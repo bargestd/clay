@@ -14,6 +14,7 @@ import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMate
 import { warmPrograms, type Warm } from '../render/warm';
 import type { GenChunkResult } from '../workers/protocol';
 import type { Attached, Cell, LayerSpec } from './streaming';
+import { occlusion } from '../render/occlusion';
 
 function box(b: Float32Array): THREE.Box3 {
   return new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
@@ -226,8 +227,12 @@ export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroM
       }
       if (!objects.length) return null;
       return { objects, bufs, bytes: meshBytes(m) + heroMeshBytes(h), tris, items };
-    }, (_c, _r, b) => track(pick, b.objects, true)),
-    detach(_c, a) { track(pick, a.objects, false); },
+    }, (c, r, b) => {
+      track(pick, b.objects, true);
+      // the buildings' walls for the occlusion worker (Quality.occlusion; src/render/occlusion.ts)
+      occlusion.addChunk(c.key, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, r.mesh?.occ);
+    }),
+    detach(c, a) { track(pick, a.objects, false); occlusion.removeChunk(c.key); },
   };
 }
 

@@ -26,6 +26,7 @@ import { TextLayers, designTexture, designOf, speedDesign, type Arrow } from './
 import type { SignPlace } from '../../data/worldEdits';
 import { broken } from '../../game/broken';
 import { ROADSIGN } from '../../game/shared';
+import { viewCull } from '../viewCull';
 
 export const SIGN = { stop: 0, giveway: 1, round: 2, busstop: 3, name: 4, board2: 5, board3: 6, overhead: 7 } as const;
 const SHAPES = 8;
@@ -212,6 +213,11 @@ export class RoadSigns {
   private dirty = false;
   private visible = true;
   private lastX = Infinity; private lastY = Infinity;
+  /** the view's version the levels were sorted for (Quality.viewCull) */
+  private cullVersion = -1;
+  /** each shape's sphere about its foot (the near model's, which holds the far one): its centre's height, its radius
+   *  taken out to hold the centre's offset to the side whichever way the sign faces, and the model's top */
+  private readonly sphere = new Float32Array(SHAPES * 3);
   private warmed: (() => boolean) | null;
   private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3();
   private readonly one = new THREE.Vector3(1, 1, 1); private readonly up = new THREE.Vector3(0, 1, 0);
@@ -225,6 +231,10 @@ export class RoadSigns {
     U.uSignText.value = this.text.texture;
     this.material = signMaterial(shared);
     for (let l = 0; l < 2; l++) for (let s = 0; s < SHAPES; s++) this.levels[l].push(this.level(shapeGeometry(s, l === 0), CAP[l], l));
+    for (let s = 0; s < SHAPES; s++) {
+      const b = this.levels[0][s].mesh.geometry.boundingSphere!;
+      this.sphere[s * 3] = b.center.y; this.sphere[s * 3 + 1] = b.radius + Math.hypot(b.center.x, b.center.z); this.sphere[s * 3 + 2] = b.center.y + b.radius;
+    }
     const none = new THREE.Matrix4().makeScale(0, 0, 0);
     this.warmed = warmPrograms(scene, this.levels.flat().map((lv) => {
       const w = new THREE.InstancedMesh(lv.mesh.geometry, this.material, 1);
@@ -349,16 +359,24 @@ export class RoadSigns {
   /** once a frame: the camera's local position */
   update(x: number, y: number): void {
     if (this.warmed?.()) this.warmed = null;
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH) return;
+    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
     this.dirty = false;
     this.lastX = x; this.lastY = y;
-    const near2 = this.near * this.near, range2 = RANGE * RANGE;
+    this.cullVersion = viewCull.version;
+    const near2 = this.near * this.near, range2 = RANGE * RANGE, S = this.sphere;
+    // (the view's choice, Quality.viewCull: the shape's sphere about the foot; the near level casts with the props, so
+    // its shadow's reach counts too, the far one casts none)
+    const kept = (a: Float32Array, i: number, near: boolean) => {
+      const s3 = a[i + 4] * 3;
+      return viewCull.keeps(a[i], a[i + 2] + S[s3], -a[i + 1], S[s3 + 1], near ? S[s3 + 2] : 0);
+    };
     const f0 = this.fill[0].fill(0), f1 = this.fill[1].fill(0);
     const count = (a: Float32Array, cull: boolean) => {
       for (let i = 0; i < a.length; i += REC) {
         const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
         // (what the game knocked down is left out where it stood, the city's and its own lists' alike)
         if ((cull && d2 > range2) || (broken.count > 0 && broken.near(a[i], a[i + 1]))) continue;
+        if (!kept(a, i, d2 < near2)) continue;
         (d2 < near2 ? f0 : f1)[a[i + 4]]++;
       }
     };
@@ -373,6 +391,7 @@ export class RoadSigns {
       for (let i = 0; i < a.length; i += REC) {
         const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
         if ((cull && d2 > range2) || (broken.count > 0 && broken.near(a[i], a[i + 1]))) continue;
+        if (!kept(a, i, d2 < near2)) continue;
         const l = d2 < near2 ? 0 : 1, s = a[i + 4], lv = this.levels[l][s], n = this.fill[l][s]++;
         this.q.setFromAxisAngle(this.up, -a[i + 3]);
         this.p.set(a[i], a[i + 2], -a[i + 1]);

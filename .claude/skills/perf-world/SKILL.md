@@ -150,10 +150,14 @@ Cheapest test first, each on the survivors of the last:
 2. layer rules (altitude, preset);
 3. chunk frustum (bounds from the worker);
 4. distance and size on screen, per instance, in the instance loop;
-5. occlusion, which is **not built**. At street level most of the loaded city is behind the first row of
-   buildings. If street-level frames become draw-bound, the approach is the one GTA V uses: a few hand-cheap
-   occluder boxes per chunk (from the building blocks the pipeline already knows), rasterised into a tiny CPU depth
-   buffer in Rust, with chunk bounds tested against it. Measure first; from the air it gains nothing.
+5. occlusion, built 10 Nov 2026 (Quality.occlusion, `src/render/occlusion.ts`): each building chunk's walls
+   (`src/gen/occluders.ts`) rasterised small in Rust in a worker (`wasm/accra-vis`), the streamed city meshes'
+   boxes tested against it, the hidden ones left out of the main view only (`src/render/mainCull.ts`: they still
+   cast). Instance systems that keep their own lists (props, the street kit, night lights) cull by view per instance
+   (`src/render/viewCull.ts`, Quality.viewCull), and the shadow pass skips casters whose shadow cannot reach the view
+   (Quality.shadowCull). A new instanced system calls `viewCull.keeps()` in its fill loop and refills on
+   `viewCull.version`; a new streamed mesh layer gets judged by adding its name prefix to `occlusion.ts` PREFIXES.
+   From the air it gains nothing (nothing is asked above 100 m). Numbers: `docs/worklog/culling-session.md`.
 
 ## Before calling it done
 

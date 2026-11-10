@@ -20,6 +20,7 @@ import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
 import { ROAD_Y, SIDEWALK_UP } from '../gen/roadKinds';
 import { broken } from '../game/broken';
+import { viewCull } from '../render/viewCull';
 
 const CELL = 256;
 /** the camera moves this far (m) before the poles in range are gathered again */
@@ -77,7 +78,7 @@ export function signalPoleSites(sig: Signals, ground: (x: number, y: number) => 
 
 export class SignalPoles {
   readonly group = new THREE.Group();
-  /** poles in the data, and in the buffers now */
+  /** poles in the data, and in range now (in the buffers or not: the view chooses, Quality.viewCull) */
   count = 0;
   shown = 0;
   private poleMeshes: THREE.InstancedMesh[] = [];
@@ -90,6 +91,8 @@ export class SignalPoles {
   private cellItems = new Uint32Array(0);
   private gx0 = 0; private gy0 = 0; private gw = 1; private gh = 1;
   private lastX = Infinity; private lastY = Infinity;
+  /** the view's version the poles were gathered for (Quality.viewCull) */
+  private cullVersion = -1;
   private built = -1;
   private warmed: (() => boolean) | null;
 
@@ -201,8 +204,9 @@ export class SignalPoles {
     const on = this.radius > 0 && agl < maxAgl;
     this.group.visible = on;
     if (!on) { this.lastX = Infinity; return; }
-    if (Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH) return;
+    if (Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
     this.lastX = x; this.lastY = y;
+    this.cullVersion = viewCull.version;
     const R = this.radius + REFRESH * 1.5, R2 = R * R, N2 = this.near * this.near;
     const i0 = Math.max(0, Math.floor((x - R - this.gx0) / CELL)), i1 = Math.min(this.gw - 1, Math.floor((x + R - this.gx0) / CELL));
     const j0 = Math.max(0, Math.floor((y - R - this.gy0) / CELL)), j1 = Math.min(this.gh - 1, Math.floor((y + R - this.gy0) / CELL));
@@ -216,12 +220,22 @@ export class SignalPoles {
           const p = this.cellItems[t], dx = this.pos[p * 2] - x, dy = this.pos[p * 2 + 1] - y;
           if (dx * dx + dy * dy > R2) continue;
           if (broken.count && broken.near(this.pos[p * 2], this.pos[p * 2 + 1])) continue;
-          const pm = this.poleMeshes[this.pole[p * PS + 16]];
+          shown++;
+          // (the view's choice, Quality.viewCull: a mast's sphere about the middle of its arm (the arm along the pole's
+          // own x, as long as its heads need, 7.7 m high), a post's 2.4 m round a point 1.9 m up (3.7 m high, its heads
+          // on brackets). The pole casts with the props, so its shadow's reach keeps it too; its heads cast nothing, so a
+          // pole kept only for its shadow stands without them)
+          const o = p * PS, arch = this.pole[o + 16], mast = arch < 3, L = mast ? OVER.armLen(arch + 2) * 0.5 : 0;
+          const cx = this.pole[o + 12] + this.pole[o] * L, cy = this.pole[o + 13] + (mast ? 3.9 : 1.9), cz = this.pole[o + 14] + this.pole[o + 2] * L;
+          const cr = mast ? Math.hypot(L, 4) + 0.3 : 2.4;
+          const seen = viewCull.keeps(cx, cy, cz, cr);
+          if (!seen && !viewCull.keeps(cx, cy, cz, cr, mast ? OVER.armY + 1.1 : CORNER.top)) continue;
+          const pm = this.poleMeshes[arch];
           if (pm.count >= POLE_CAP) continue;
-          const h0 = this.pole[p * PS + 17], hn = this.pole[p * PS + 18];
+          const h0 = this.pole[o + 17], hn = seen ? this.pole[o + 18] : 0;
           const hmesh = this.headMeshes[(hn ? this.head[h0 * HS + 16] : 0) + (dx * dx + dy * dy < N2 ? 0 : 2)];
           if (hmesh.count + hn > HEAD_CAP) continue;
-          (pm.instanceMatrix.array as Float32Array).set(this.pole.subarray(p * PS, p * PS + 16), pm.count * 16);
+          (pm.instanceMatrix.array as Float32Array).set(this.pole.subarray(o, o + 16), pm.count * 16);
           pm.count++;
           const im = hmesh.instanceMatrix.array as Float32Array, ia = hmesh.geometry.getAttribute('aInst').array as Float32Array;
           for (let k = h0; k < h0 + hn; k++) {
@@ -229,7 +243,6 @@ export class SignalPoles {
             ia[hmesh.count * 4] = this.head[k * HS + 17]; ia[hmesh.count * 4 + 1] = this.head[k * HS + 18]; ia[hmesh.count * 4 + 2] = this.head[k * HS + 19];
             hmesh.count++;
           }
-          shown++;
         }
       }
     }

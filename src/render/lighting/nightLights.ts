@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 import { memory } from '../../stream/memory';
+import { viewCull } from '../viewCull';
 
 /** per light, 12 floats: position (3), range, direction it shines towards (3, zero = all round), cone cosine (0 =
  *  hemisphere), colour times intensity (3), spare */
@@ -253,6 +254,8 @@ export class NightLightsPass extends Pass {
   private readonly mesh: THREE.Mesh;
   private readonly sources = new Map<object, Float32Array>();
   private dirty = false;
+  /** the view's version the lights were chosen for (Quality.viewCull) */
+  private cullVersion = -1;
   private capacity = 0;
   /** the dynamic block (reserveDynamic): its own instanced draw over buffers of a fixed size, with its own program, so
    *  the static lights' instances are never rebuilt for it and their program carries none of its work. At full size it
@@ -265,7 +268,7 @@ export class NightLightsPass extends Pass {
     half: { scene: THREE.Scene; comp: THREE.Scene; target: THREE.WebGLRenderTarget; bytes: number } | null } | null = null;
   /** measuring: the half-size block drawn at full size instead (where both were made) */
   dynamicFull = false;
-  /** lights drawn (updated when the pass runs, i.e. at night) */
+  /** lights drawn (updated when the pass runs, i.e. at night): those known that the view keeps */
   count = 0;
   /** entries of the dynamic block drawn this frame */
   dynamicCount = 0;
@@ -450,23 +453,26 @@ export class NightLightsPass extends Pass {
     const D = this.geometry.getAttribute('aDir') as THREE.InstancedBufferAttribute;
     const C = this.geometry.getAttribute('aCol') as THREE.InstancedBufferAttribute;
     const p = P.array as Float32Array, d = D.array as Float32Array, c = C.array as Float32Array;
+    this.cullVersion = viewCull.version;
     let k = 0;
     for (const a of this.sources.values()) {
-      for (let i = 0; i < a.length; i += LIGHT_STRIDE, k++) {
-        p.set(a.subarray(i, i + 4), k * 4);
-        d.set(a.subarray(i + 4, i + 8), k * 4);
-        c.set(a.subarray(i + 8, i + 12), k * 4);
+      for (let i = 0; i < a.length; i += LIGHT_STRIDE) {
+        // (the view's choice, Quality.viewCull: the light's volume as drawn, its range and a little more; it casts nothing)
+        if (!viewCull.keeps(a[i], a[i + 1], a[i + 2], a[i + 3] * 1.08)) continue;
+        const o = k * 4;
+        for (let e = 0; e < 4; e++) { p[o + e] = a[i + e]; d[o + e] = a[i + 4 + e]; c[o + e] = a[i + 8 + e]; }
+        k++;
       }
     }
     P.needsUpdate = D.needsUpdate = C.needsUpdate = true;
-    this.geometry.instanceCount = this.count = n;
+    this.geometry.instanceCount = this.count = k;
     // (no draw at all with none: the dynamic block may still have some)
-    this.mesh.visible = n > 0;
+    this.mesh.visible = k > 0;
     this.dirty = false;
   }
 
   override render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
-    if (this.dirty) this.rebuild();
+    if (this.dirty || this.cullVersion !== viewCull.version) this.rebuild();
     const d = this.dyn, dyn = this.dynamicCount > 0 && d !== null;
     if (!this.count && !dyn) return;
     const u = this.material.uniforms, cam = this.viewCamera;

@@ -19,6 +19,7 @@ import { memory } from '../stream/memory';
 import { PROP } from './props';
 import { warmPrograms } from './warm';
 import { broken } from '../game/broken';
+import { viewCull } from './viewCull';
 
 /** an archetype: style (0 curved, 1 angled) * 4 + (arms - 1) * 2 + solar */
 export const archOf = (style: LightStyle, heads: number, solar: boolean): number => (style === 'angled' ? 4 : 0) + (heads === 2 ? 2 : 0) + (solar ? 1 : 0);
@@ -67,6 +68,8 @@ export class StreetLights {
   private readonly fill = [new Uint32Array(8), new Uint32Array(8)];
   private dirty = false;
   private lastX = Infinity; private lastY = Infinity;
+  /** the view's version the levels were sorted for (Quality.viewCull) */
+  private cullVersion = -1;
   private visible = true;
   private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3();
   private readonly one = new THREE.Vector3(1, 1, 1); private readonly up = new THREE.Vector3(0, 1, 0);
@@ -165,17 +168,22 @@ export class StreetLights {
   /** once a frame: the camera's local position (x east, y north) */
   update(x: number, y: number): void {
     if (this.warmed?.()) this.warmed = null;
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH) return;
+    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
     this.dirty = false;
     this.lastX = x; this.lastY = y;
+    this.cullVersion = viewCull.version;
     const near2 = this.near * this.near;
+    // (the view's choice, Quality.viewCull: a lamp's sphere about its pole, 8 m round a point 5 m up; the near level
+    // casts, so its shadow's reach counts too)
+    const kept = (a: Float32Array, i: number, l: number) => viewCull.keeps(a[i], a[i + 2] + 5, -a[i + 1], 8, l === 0 ? 10 : 0);
     // count, so each buffer is big enough before any is written
     const f0 = this.fill[0].fill(0), f1 = this.fill[1].fill(0);
     const count = (a: Float32Array) => {
       for (let i = 0; i < a.length; i += REC) {
         if (broken.near(a[i], a[i + 1])) continue;
-        const dx = a[i] - x, dy = a[i + 1] - y;
-        (dx * dx + dy * dy < near2 ? f0 : f1)[a[i + 4]]++;
+        const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1;
+        if (!kept(a, i, l)) continue;
+        (l === 0 ? f0 : f1)[a[i + 4]]++;
       }
     };
     for (const a of this.chunks.values()) count(a);
@@ -185,6 +193,7 @@ export class StreetLights {
       for (let i = 0; i < a.length; i += REC) {
         if (broken.near(a[i], a[i + 1])) continue;
         const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1, arch = a[i + 4];
+        if (!kept(a, i, l)) continue;
         const m = this.meshes[l][arch]!, n = this.fill[l][arch]++;
         this.q.setFromAxisAngle(this.up, -a[i + 3]);
         this.p.set(a[i], a[i + 2], -a[i + 1]);

@@ -14,6 +14,7 @@ import { C, Model, V } from '../render/props';
 import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
 import { broken } from '../game/broken';
+import { viewCull } from '../render/viewCull';
 
 /** lens ids in aGlow */
 const LENS = { red: 1, amber: 2, green: 3 } as const;
@@ -49,7 +50,7 @@ function headModel(mast: boolean): THREE.BufferGeometry {
 
 export class SignalHeads {
   readonly group = new THREE.Group();
-  /** heads in the data, and in the instance buffers now */
+  /** heads in the data, and in range now (in the instance buffers or not: the view chooses, Quality.viewCull) */
   count = 0;
   shown = 0;
   private readonly uTime = { value: 0 };
@@ -64,6 +65,8 @@ export class SignalHeads {
   private cellItems = new Uint32Array(0);
   private gx0 = 0; private gy0 = 0; private gw = 1; private gh = 1;
   private lastX = Infinity; private lastY = Infinity;
+  /** the view's version the heads were gathered for (Quality.viewCull) */
+  private cullVersion = -1;
   /** the Signals.version the heads were gathered at */
   private built = -1;
   /** takes the warm-up heads away once the program has been drawn (null from then on) */
@@ -180,12 +183,13 @@ export class SignalHeads {
     const on = this.radius > 0 && agl < maxAgl;
     this.group.visible = on;
     if (!on) { this.lastX = Infinity; return; }
-    if (Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH) return;
+    if (Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
     this.lastX = x; this.lastY = y;
+    this.cullVersion = viewCull.version;
     const R = this.radius + REFRESH * 1.5, R2 = R * R;
     const i0 = Math.max(0, Math.floor((x - R - this.gx0) / CELL)), i1 = Math.min(this.gw - 1, Math.floor((x + R - this.gx0) / CELL));
     const j0 = Math.max(0, Math.floor((y - R - this.gy0) / CELL)), j1 = Math.min(this.gh - 1, Math.floor((y + R - this.gy0) / CELL));
-    let n0 = 0, n1 = 0;
+    let n0 = 0, n1 = 0, inRange = 0;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const c = j * this.gw + i;
@@ -196,6 +200,11 @@ export class SignalHeads {
           if (at >= CAPACITY) continue;
           // (a pole the game knocked down: a mast stood at its head, a post within 2.5 m of the heads it gathered)
           if (broken.count && broken.near(this.pos[h * 2], this.pos[h * 2 + 1], mk ? 0.6 : 2.6)) continue;
+          inRange++;
+          // (the view's choice, Quality.viewCull: a mast's sphere 6 m round a point 3 m up (its arm 4.6 m over the road,
+          // 6.2 m high), a post's 2 m round a point 1.7 m up; they cast nothing)
+          const m = h * 16;
+          if (!viewCull.keeps(this.mat[m + 12], this.mat[m + 13] + (mk ? 3 : 1.7), this.mat[m + 14], mk ? 6 : 2)) continue;
           const im = this.meshes[mk].instanceMatrix.array as Float32Array, sg = this.sig[mk].array as Float32Array;
           for (let e = 0; e < 16; e++) im[at * 16 + e] = this.mat[h * 16 + e];
           sg[at * 3] = this.tim[h * 3]; sg[at * 3 + 1] = this.tim[h * 3 + 1]; sg[at * 3 + 2] = this.tim[h * 3 + 2];
@@ -209,6 +218,6 @@ export class SignalHeads {
       mesh.visible = cnt > 0;
       if (cnt) { mesh.instanceMatrix.needsUpdate = true; this.sig[mk].needsUpdate = true; }
     }
-    this.shown = n0 + n1;
+    this.shown = inRange;
   }
 }

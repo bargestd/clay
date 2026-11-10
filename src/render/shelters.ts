@@ -29,6 +29,7 @@ import { broken } from '../game/broken';
 import { PROP } from './props';
 import { shareGeometry } from './streetLights';
 import { warmPrograms } from './warm';
+import { viewCull } from './viewCull';
 
 // ------------------------------------------------------------------ the model (metres, y up, the road towards -z)
 /** half the roof's length; the roof's front and back edges (z); its top at the front and at the back (y) */
@@ -186,6 +187,8 @@ export class Shelters {
   private dirty = false;
   private visible = true;
   private lastX = Infinity; private lastY = Infinity;
+  /** the view's version the levels were sorted for (Quality.viewCull) */
+  private cullVersion = -1;
   private warmed: (() => boolean) | null;
   private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3();
   private readonly one = new THREE.Vector3(1, 1, 1);
@@ -295,17 +298,22 @@ export class Shelters {
   /** once a frame: the camera's local position (x east, y north) */
   update(x: number, y: number): void {
     if (this.warmed?.()) this.warmed = null;
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH) return;
+    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
     this.dirty = false;
     this.lastX = x; this.lastY = y;
+    this.cullVersion = viewCull.version;
     const near2 = this.near * this.near, f = this.fill;
+    // (the view's choice, Quality.viewCull: a shelter's sphere, 3 m round a point 1.3 m up (the roof 4.4 m long, 2.62 m
+    // high at its front); the near level casts with the props, so its shadow's reach counts too, the far one none)
+    const kept = (a: Float32Array, i: number, l: number) => viewCull.keeps(a[i], a[i + 2] + 1.3, -a[i + 1], 3, l === 0 ? 2.7 : 0);
     // count, so each buffer is big enough before any is written
     f[0] = f[1] = 0;
     for (const a of this.chunks.values()) {
       for (let i = 0; i < a.length; i += REC) {
         if (broken.count && broken.near(a[i], a[i + 1])) continue;
-        const dx = a[i] - x, dy = a[i + 1] - y;
-        f[dx * dx + dy * dy < near2 ? 0 : 1]++;
+        const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1;
+        if (!kept(a, i, l)) continue;
+        f[l]++;
       }
     }
     for (let l = 0; l < 2; l++) if (f[l] > this.meshes[l].instanceMatrix.count) this.mesh(l, Math.ceil(f[l] * 1.5));
@@ -315,6 +323,7 @@ export class Shelters {
         // (one the game knocked down is drawn where its body is: src/game/draw.ts, debrisMesh)
         if (broken.count && broken.near(a[i], a[i + 1])) continue;
         const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1;
+        if (!kept(a, i, l)) continue;
         const m = this.meshes[l], n = f[l]++;
         this.q.setFromAxisAngle(UP, -a[i + 3]);
         this.p.set(a[i], a[i + 2], -a[i + 1]);

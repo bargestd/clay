@@ -13,6 +13,9 @@ import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
 import { FACADE, HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
 import { NightWindow } from './render/nightWindow';
+import { viewCull } from './render/viewCull';
+import { occlusion } from './render/occlusion';
+import { mainCull } from './render/mainCull';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
 import { WEAR_TEX_BYTES } from './render/wearNoise';
@@ -626,7 +629,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0 });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0 });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
@@ -992,7 +995,7 @@ async function main(): Promise<void> {
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
         laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null,
         structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null, veg: veg?.stats() ?? null,
-        grass: grass?.stats() ?? null };
+        grass: grass?.stats() ?? null, occlusion: occlusion.on ? { ...occlusion.stats(), mainHidden: mainCull.count } : null, viewCull: viewCull.on ? { version: viewCull.version, props: props.drawn } : null };
     },
     bench() {
       return new Promise<BenchResult>((resolve) => {
@@ -1358,6 +1361,11 @@ async function main(): Promise<void> {
   const hudWhere = $('hud').querySelector('.where') as HTMLElement, hudStats = $('hud').querySelector('.stats') as HTMLElement;
   let last = performance.now(), streamT = 1, hudT = 1, frameNo = 0, loaded = false;
   const camVel = new THREE.Vector3(), prevPos = camera.position.clone(), tmpV = new THREE.Vector3();
+  // culling by view for the systems that keep their own instance lists (Quality.viewCull): src/render/viewCull.ts
+  const cullSun = new THREE.Vector3();
+  viewCull.setMargin(q.viewCull);
+  // occlusion: the city's objects wholly behind the near buildings left out of the main view (Quality.occlusion)
+  occlusion.start(scene, q.occlusion);
   let lastStreamPass = false;
   const seaSun = new THREE.Vector3(), seaSize = new THREE.Vector2(), seaSky = { top: new THREE.Color(), horizon: new THREE.Color(), glow: 0 };
   /** the sea's and the inland water's second targets (the surroundings' reflection) as registered with memory */
@@ -1412,6 +1420,12 @@ async function main(): Promise<void> {
     // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision)
     const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
+    // which of their instances the props, the street kit and the night lights keep: two comparisons a frame, a frustum
+    // after a turn of half the margin or 8 m of travel; with props casting (or the shadow pass choosing its casters),
+    // their shadows' reach too
+    viewCull.update(camera, lighting && (q.shadowProps || q.shadowCull) && lighting.sun.castShadow ? cullSun.copy(lighting.sun.position).normalize() : null);
+    // the occlusion worker's last answer applied, and the camera sent to it when no request is in flight
+    occlusion.update(camera, p.y - ground);
     // velocity from the camera itself (free flight, fly-to, bench rails): feeds the streaming prefetch
     if (dt > 0) {
       tmpV.subVectors(p, prevPos).divideScalar(dt);
@@ -1605,7 +1619,8 @@ async function main(): Promise<void> {
     const r0 = performance.now();
     // (not while the full-screen map covers the view: the last frame stays under it, src/ui/bigMap.ts)
     const covered = minimap?.covering === true;
-    if (!covered) { if (lighting) lighting.render(sdt); else renderer.render(scene, camera); }
+    // (without the lighting the main view is this one render: the occlusion's hidden objects are left out of it)
+    if (!covered) { if (lighting) lighting.render(sdt); else { mainCull.begin(); renderer.render(scene, camera); mainCull.end(); } }
     // the editor's gizmo, outlines and handles over the finished frame (in the scene the sea's composite painted over
     // them): nothing while the editor is shut (it shows the overlay while editing)
     if (!covered && overlay.visible && overlay.children.length) {

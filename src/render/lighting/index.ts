@@ -13,6 +13,8 @@ import { DAY_GRADE, Post, type Grade } from './post';
 import { NO_PROBE_LAYER, ReflectionProbe, SKY_LAYER } from './probes';
 import { NightLightsPass, lobbyLights } from './nightLights';
 import { GLASS_ALPHA_GLSL, SSRPass } from './ssr';
+import { mainCull } from '../mainCull';
+import { viewCull } from '../viewCull';
 
 export interface LightingOptions {
   renderer: THREE.WebGLRenderer;
@@ -76,6 +78,10 @@ export class Lighting {
   private readonly hemiBase: number;
   private casters: Set<string>;
   private readonly small = new Set<THREE.Object3D>();
+  /** the casters three can bound, for the shadow pass's choice (Quality.shadowCull) */
+  private readonly casterSet = new Set<THREE.Object3D>();
+  private shadowVersion = -1;
+  private readonly sph = new THREE.Sphere();
   /** AO strength at street level (N8AO's exponent) and the debug switch */
   aoIntensity = 2.5;
   private aoOn = true;
@@ -89,6 +95,7 @@ export class Lighting {
       ob.receiveShadow = true;
       ob.castShadow = this.casters.has(pre);
       if (SMALL_CASTERS.has(pre) && ob.castShadow) this.small.add(ob); else this.small.delete(ob);
+      if (ob.castShadow && ob.frustumCulled && !(ob as THREE.InstancedMesh).isInstancedMesh) this.casterSet.add(ob); else this.casterSet.delete(ob);
       if (GLASS.has(pre)) {
         const m = (ob as THREE.Mesh).material as THREE.MeshStandardMaterial;
         this.probe?.addTarget(m);
@@ -147,10 +154,11 @@ export class Lighting {
     this.ssr = q.ssr ? new SSRPass(camera) : null;
     this.flag(scene);
     scene.addEventListener('childadded', (e) => this.flag(e.child));
-    scene.addEventListener('childremoved', (e) => e.child.traverse((ob) => { this.nightLights.set(ob, null); this.small.delete(ob); }));
+    scene.addEventListener('childremoved', (e) => e.child.traverse((ob) => { this.nightLights.set(ob, null); this.small.delete(ob); this.casterSet.delete(ob); mainCull.shadowSkip.delete(ob); }));
     if (this.shadow) {
       // small casters in the first two cascades only (-1: the shadow pass is over, everything back as flagged)
-      this.shadow.onCascade = (i) => { const on = i < 2; for (const ob of this.small) ob.castShadow = on; };
+      // (and the objects the occlusion leaves out of the main view cast while the shadow pass runs: src/render/mainCull.ts)
+      this.shadow.onCascade = (i) => { const on = i < 2; for (const ob of this.small) ob.castShadow = on; mainCull.shadows(i >= 0); };
     }
 
     this.post = new Post(renderer, scene, camera, { ao: q.ao, aoSamples: q.aoSamples, bloom: q.bloom, aa: q.aa });
@@ -221,6 +229,20 @@ export class Lighting {
     }
   }
 
+  /** the casters the shadow pass leaves out: their sphere swept along the sun misses the view (src/render/viewCull.ts) */
+  private chooseCasters(): void {
+    this.shadowVersion = viewCull.version;
+    const skip = mainCull.shadowSkip;
+    skip.clear();
+    for (const ob of this.casterSet) {
+      const g = (ob as THREE.Mesh).geometry;
+      if (!g) continue;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const s = this.sph.copy(g.boundingSphere!).applyMatrix4(ob.matrixWorld);
+      if (!viewCull.shadowReaches(s.center.x, s.center.y, s.center.z, s.radius, s.radius * 2)) skip.add(ob);
+    }
+  }
+
   setSize(): void { this.post.setSize(); this.vsky?.setSize(); }
 
   render(dt: number): void {
@@ -231,7 +253,13 @@ export class Lighting {
     renderer.shadowMap.needsUpdate = true;
     if (this.shadow && this.sun.castShadow) this.shadow.beginFrame(camera, this.sun.position);
     if (this.vsky) camera.layers.enable(this.vsky.layer);
+    // the casters whose shadow cannot fall in the view, chosen again when the view has changed (Quality.shadowCull)
+    if (this.o.q.shadowCull && viewCull.on && this.sun.castShadow) { if (viewCull.version !== this.shadowVersion) this.chooseCasters(); }
+    else if (mainCull.shadowSkip.size) { mainCull.shadowSkip.clear(); this.shadowVersion = -1; }
+    // the occlusion's hidden objects out of the main view (the probe below sees them again)
+    mainCull.begin();
     this.post.render(dt);
+    mainCull.end();
     if (this.vsky) camera.layers.disable(this.vsky.layer);
     this.probe?.step(this.o.camera, this.ground);
   }

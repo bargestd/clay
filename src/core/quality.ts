@@ -768,6 +768,30 @@ export interface Quality {
    *  = none. Shut it costs nothing; open, the view behind it is not drawn, and it holds its canvas and up to 1.2 views
    *  of tiles (at 1920 x 1080 and ratio 1 about 32 MB of tiles and 17 MB of canvas; 1.5, about twice that) */
   bigMap: number;
+  /** Culling by view for the systems that keep their own instance lists and that three cannot cull (one InstancedMesh
+   *  spans a whole disc): street and rooftop props, the street kit (lights, signs, shelters, gates, shop gates, wall
+   *  spikes, signal heads and poles, the city's power poles, flags) and the night light volumes
+   *  (src/render/viewCull.ts). The value is the margin in degrees added round the view; an instance is kept when its
+   *  sphere is inside the widened view, within 30 m of the camera, or (where it casts) when its shadow can fall inside
+   *  it. The lists are chosen again when the camera has turned half the margin or moved 8 m (a loop over what the
+   *  system holds, copying 16 floats a kept instance; nothing a frame otherwise). Measured 8 Nov 2026 at street level
+   *  on High: 96-99% of these triangles were outside the view or hidden (docs/worklog/culling-session.md).
+   *  0 = off: every instance in range drawn, as before */
+  viewCull: number;
+  /** Occlusion: the city's drawn objects wholly behind the buildings near the camera are left out of the main view
+   *  (src/render/occlusion.ts; they still cast shadows). The generation workers send each building chunk's walls
+   *  (src/gen/occluders.ts, some tens of kB a chunk, held in the worker); a worker of its own (wasm/accra-vis, 29 kB)
+   *  draws those within this range (m) into a 512 x 256 depth buffer and tests every streamed city mesh's box against
+   *  it, each frame with no request in flight; the page sends a matrix and flags the hidden objects. Nothing is asked
+   *  above 100 m. Measured 8 Nov 2026 at street level on High: 29% of the main pass's draws and 18% of its triangles
+   *  were wholly hidden (docs/worklog/culling-session.md). 0 = off: no worker, no occluders made, nothing a frame */
+  occlusion: number;
+  /** The sun's shadow pass leaves out the casters whose shadow cannot fall in the view (their sphere swept along the
+   *  sun to the ground misses the view widened by Quality.viewCull's margin): a test a caster when the view changes
+   *  (src/render/lighting chooseCasters), a flag a skipped caster a frame (src/render/mainCull.ts). three's own test
+   *  against each cascade's box stays. Only where there are shadows (High, Ultra); false = every caster in a cascade
+   *  drawn into it, as before */
+  shadowCull: boolean;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -785,6 +809,9 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8,
     minimap: 1, minimapHz: 30, bigMap: 1,
+    viewCull: 10,
+    occlusion: 400,
+    shadowCull: false,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
@@ -800,6 +827,9 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
+    viewCull: 10,
+    occlusion: 500,
+    shadowCull: false,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
@@ -815,6 +845,9 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16,
     minimap: 2, minimapHz: 0, bigMap: 1,
+    viewCull: 10,
+    occlusion: 600,
+    shadowCull: true,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
@@ -830,6 +863,9 @@ const PRESETS: Record<PresetName, Quality> = {
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24,
     minimap: 2, minimapHz: 0, bigMap: 1.5,
+    viewCull: 10,
+    occlusion: 800,
+    shadowCull: true,
   },
 };
 

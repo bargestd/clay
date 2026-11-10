@@ -8,6 +8,7 @@ import { hash32 } from '../core/hash';
 import { SHOP_COLOURS } from '../core/shopColours';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { broken } from '../game/broken';
+import { viewCull } from './viewCull';
 
 /** roads.py F */
 export const PROP = {
@@ -418,7 +419,21 @@ export class Props {
   private readonly chunks = new Map<number, Float32Array>();
   private dirty = false;
   readonly material: THREE.MeshStandardMaterial;
+  /** the props the chunks hold (drawn or not) */
   count = 0;
+  /** of those, the ones in the instance buffers now: the view's choice (Quality.viewCull) */
+  drawn = 0;
+  /** every held prop ready to draw (records()): its mesh key, matrix, colour, sphere in three's axes (x, y, z, r) */
+  private recKey = new Int32Array(0);
+  private recM = new Float32Array(0);
+  private recC = new Float32Array(0);
+  private recS = new Float32Array(0);
+  private recN = 0;
+  /** held props per mesh key */
+  private totals = new Map<number, number>();
+  private readonly fillCount = new Map<number, number>();
+  /** the view's version the buffers were chosen for */
+  private cullVersion = -1;
   /** the parts hidden from the view (setShown): their meshes are not drawn (and made so when they grow) */
   private readonly hidden = new Set<PropPart>();
   /** High and Ultra (Quality.streetPoles): the street lights are the kit's models (src/render/streetLights.ts), handed
@@ -512,10 +527,10 @@ export class Props {
     if (part === 'building') this.shopGates?.setShown(on);
   }
 
-  /** the props of a part in the instance buffers now */
+  /** the props of a part held (drawn or not: the view chooses which are in the buffers) */
   countOf(part: PropPart): number {
     let n = 0;
-    for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) n += m.count;
+    for (const [k, t] of this.totals) if (propPart(k >> 2) === part) n += t;
     return n;
   }
 
@@ -530,19 +545,55 @@ export class Props {
     this.dirty = true;
   }
 
-  /** Rebuild the instance buffers after chunk changes (call once per frame). */
+  /** Rebuild the instance buffers after chunk changes, and choose again which instances are drawn when the view has
+   *  changed (Quality.viewCull; call once per frame). A chunk change makes every record ready to draw (matrix, colour,
+   *  sphere); the view's choice then copies the kept ones into the buffers, so a turn costs a loop and a copy. */
   update(): void {
-    if (!this.dirty) return;
+    if (this.dirty) this.records();
+    else if (this.cullVersion === viewCull.version) return;
+    this.cullVersion = viewCull.version;
+    const fill = this.fillCount;
+    fill.clear();
+    const key = this.recKey, M = this.recM, C = this.recC, S = this.recS;
+    let drawn = 0;
+    for (let r = 0; r < this.recN; r++) {
+      // (a prop casts in the first cascades when shadowProps is on: its height, so its shadow's reach is kept too)
+      const s4 = r * 4, rad = S[s4 + 3];
+      if (!viewCull.keeps(S[s4], S[s4 + 1], S[s4 + 2], rad, rad * 2)) continue;
+      const k = key[r], mesh = this.meshes.get(k);
+      if (!mesh) continue;
+      const n = fill.get(k) ?? 0;
+      fill.set(k, n + 1);
+      (mesh.instanceMatrix.array as Float32Array).set(M.subarray(r * 16, r * 16 + 16), n * 16);
+      if (mesh.instanceColor) (mesh.instanceColor.array as Float32Array).set(C.subarray(r * 3, r * 3 + 3), n * 3);
+      drawn++;
+    }
+    for (const [k, mesh] of this.meshes) {
+      const n = fill.get(k) ?? 0;
+      mesh.count = n;
+      if (!n) continue;
+      // (only the part in use goes to the GPU)
+      mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, n * 16); mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) { mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, n * 3); mesh.instanceColor.needsUpdate = true; }
+    }
+    this.drawn = drawn;
+  }
+
+  /** every prop the chunks hold, ready to draw: its mesh, matrix, colour and sphere (three's axes) */
+  private records(): void {
     this.dirty = false;
     const counts = new Map<number, number>();
     const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters;
     // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
     const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate;
+    let total = 0;
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
         if (drawnElsewhere(arr[i]) || broken.near(arr[i + 1], arr[i + 2])) continue;
         const k = modelKey(arr[i], arr[i + 5]);
+        if (!this.meshes.has(k)) continue;
         counts.set(k, (counts.get(k) ?? 0) + 1);
+        total++;
       }
     }
     for (const [k, mesh] of this.meshes) {
@@ -553,10 +604,14 @@ export class Props {
         this.meshes.set(k, this.makeMesh(k, mesh.geometry, Math.ceil(need * 1.5)));
       }
     }
-    const fill = new Map<number, number>();
+    this.totals = counts;
+    if (this.recKey.length < total) {
+      const cap = Math.ceil(total * 1.5);
+      this.recKey = new Int32Array(cap); this.recM = new Float32Array(cap * 16); this.recC = new Float32Array(cap * 3); this.recS = new Float32Array(cap * 4);
+    }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
-    const up = new THREE.Vector3(0, 1, 0);
-    let total = 0;
+    const up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3();
+    let r = 0;
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
         const type = arr[i], x = arr[i + 1], y = arr[i + 2], z = arr[i + 3], head = arr[i + 4], variant = arr[i + 5];
@@ -564,8 +619,6 @@ export class Props {
         const k = modelKey(type, variant);
         const mesh = this.meshes.get(k);
         if (!mesh) continue;
-        const n = fill.get(k) ?? 0;
-        fill.set(k, n + 1);
         const hsh = hash32((Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(y * 10), 19349663)) >>> 0);
         s.set(1, 1, 1);
         if (type === PROP.speedBump) s.x = Math.max(3, variant / 10);
@@ -575,21 +628,24 @@ export class Props {
         q.setFromAxisAngle(up, -head);
         p.set(x, z, -y);
         m4.compose(p, q, s);
-        mesh.setMatrixAt(n, m4);
+        m4.toArray(this.recM, r * 16);
         const pal = type === PROP.kioskContainer ? PAL.container : type === PROP.kioskSmall ? PAL.kiosk
           : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads
           : type === PROP.awning || type === PROP.sign ? PAL.shop : null;
         col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : type === PROP.awning || type === PROP.sign ? variant >> 6 : hsh) % pal.length] : 0xffffff);
-        mesh.setColorAt(n, col);
-        total++;
+        col.toArray(this.recC, r * 3);
+        // the model's sphere where it stands (for the view's choice)
+        const g = mesh.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        c.copy(g.boundingSphere!.center).applyMatrix4(m4);
+        this.recS[r * 4] = c.x; this.recS[r * 4 + 1] = c.y; this.recS[r * 4 + 2] = c.z;
+        this.recS[r * 4 + 3] = g.boundingSphere!.radius * Math.max(s.x, s.y, s.z);
+        this.recKey[r] = k;
+        r++;
       }
     }
-    for (const [k, mesh] of this.meshes) {
-      mesh.count = fill.get(k) ?? 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-    this.count = total;
+    this.recN = r;
+    this.count = r;
   }
 
   get drawCalls(): number { let n = 0; for (const m of this.meshes.values()) if (m.count) n++; return n; }

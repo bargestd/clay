@@ -4,6 +4,7 @@ import { fetchContainer } from '../data/container';
 import { decodePack, decodeWalls, type ChunkSlice, type DecodedPack, type WallData } from '../data/pack';
 import { buildChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel } from '../gen/buildingsM5';
+import { buildOccluders } from '../gen/occluders';
 import { buildWallMesh } from '../gen/walls';
 import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
@@ -46,6 +47,7 @@ const vegPacks = new Map<string, Promise<VegPack>>();
 let vegDensity = 1;
 let gateKit = false;                       // gates as records for the instanced models (Quality.gates)
 let shopKit = false;                       // the shops' gates as records for the models (Quality.shopGates)
+let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
  *  browser's cache */
 let reloads = 0;
@@ -296,6 +298,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
         const pp = placedPack(placed, m.ci, m.cj, centre, pack.quant);
         if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides) : buildChunkMesh(pp.pack, pp.slice, centre, terrain));
       }
+      // the occluders: the pack's buildings this mesh draws, less the ones the editor changed (src/gen/occluders.ts)
+      if (mesh && occluders) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, overrides, ed?.moved) ?? undefined;
     }
     else if (m.kind === 'hdetail') {
       // the same buildings again, for their small parts only (the camera has come near enough to see them)
@@ -319,7 +323,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     }
   }
   const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, hero: heroMesh, road, detail: det, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
-  const transfer: ArrayBufferLike[] = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer, ...(mesh.styles ? [mesh.styles.buffer] : []), ...(mesh.walls ? [mesh.walls.buffer] : [])] : roadTransfer(road, det);
+  const transfer: ArrayBufferLike[] = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer, ...(mesh.styles ? [mesh.styles.buffer] : []), ...(mesh.walls ? [mesh.walls.buffer] : []), ...(mesh.occ ? [mesh.occ.buffer] : [])] : roadTransfer(road, det);
   transfer.push(...heroTransfer(heroMesh));
   active.delete(m.id);
   scope.postMessage(msg, transfer as Transferable[]);
@@ -363,6 +367,7 @@ scope.onmessage = (e: MessageEvent) => {
     vegDensity = m.vegDensity ?? 1;
     gateKit = m.gates === true;
     shopKit = m.shops === true;
+    occluders = m.occluders === true;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
   } else if (m.type === 'flush') {
     packs.clear(); wallPacks.clear(); vegPacks.clear();

@@ -425,6 +425,22 @@
       ],
       "port": 5233,
       "autoPort": false
+    },
+    {
+      "name": "accra-cull",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.cull.config.ts",
+        "--port",
+        "5241",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5241,
+      "autoPort": false
     }
   ]
 }

@@ -24,6 +24,8 @@ export interface ChunkMesh {
   genMs: number;
   /** M5 walls: the chunk's gates as records for the instanced models (src/gen/walls.ts GATE_REC; Quality.gates) */
   gates?: Float32Array;
+  /** the buildings as occluders for the occlusion worker (src/gen/occluders.ts; Quality.occlusion) */
+  occ?: Int16Array;
 }
 
 // type codes (pipeline common.py BTYPE)

@@ -29,6 +29,7 @@ import { warmPrograms } from '../warm';
 import { buoyOn } from '../kit/material';
 import { designLayer, designTexture } from './designs';
 import type { FlagPlace } from '../../data/worldEdits';
+import { viewCull } from '../viewCull';
 
 /** a flag as the renderer takes it: the frame it stands in (local metres as three.js has them: a placement's, or the
  *  canoe's it stands on), its pole's foot in that frame, the pole and the fabric; `float`: it rides a hull's buoyancy
@@ -310,6 +311,8 @@ export class Flags {
   private readonly depth: THREE.MeshDepthMaterial;
   private dirty = false;
   private lastX = Infinity; private lastY = Infinity; private lastZ = Infinity;
+  /** the view's version the flags were sorted for (Quality.viewCull) */
+  private cullVersion = -1;
   private warmed: (() => boolean) | null;
   private readonly v = new THREE.Vector3();
   private readonly need = new Int32Array(8);
@@ -405,8 +408,10 @@ export class Flags {
     U.uFlagCam.value.copy(cam);
     if (this.dirty) { this.dirty = false; this.rebuild(); this.lastX = Infinity; }
     if (this.buoyDirty) { this.buoyDirty = false; this.copyBuoy(); }
-    if (Math.abs(cam.x - this.lastX) < REFRESH && Math.abs(cam.y - this.lastY) < REFRESH && Math.abs(cam.z - this.lastZ) < REFRESH) return;
+    if (Math.abs(cam.x - this.lastX) < REFRESH && Math.abs(cam.y - this.lastY) < REFRESH && Math.abs(cam.z - this.lastZ) < REFRESH
+      && this.cullVersion === viewCull.version) return;
     this.lastX = cam.x; this.lastY = cam.y; this.lastZ = cam.z;
+    this.cullVersion = viewCull.version;
     this.sort(cam);
   }
 
@@ -419,6 +424,12 @@ export class Flags {
       let l = 0;
       while (l < 5 && d > SWITCH[l] * this.scale) l++;
       const p = d < POLE_NEAR * this.scale ? 6 : 7;
+      // (the view's choice, Quality.viewCull: a flag's sphere about the middle of its pole, reaching its foot, its top
+      // and the fabric flown any way from the top, a metre more for a hull's rocking; the two nearest fabrics and the
+      // near pole cast with the props, so their shadow's reach counts too)
+      const o = i * RS, H = this.flat[o + 20];
+      if (!viewCull.keeps(this.tops[i * 3], this.tops[i * 3 + 1] - H * 0.5, this.tops[i * 3 + 2], H * 0.5 + this.flat[o + 24] + 1,
+        l <= 1 || p === 6 ? H + this.flat[o + 25] : 0)) { this.lv[i * 2] = this.lv[i * 2 + 1] = -1; continue; }
       this.lv[i * 2] = l; this.lv[i * 2 + 1] = p;
       need[l]++; need[p]++;
     }

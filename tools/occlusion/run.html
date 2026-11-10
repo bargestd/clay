@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Accra Flight (timer frames)</title>
+<!-- The game as index.html has it, for measuring in a Browser pane that is not on screen: a hidden pane gets no
+     animation frames, so requestAnimationFrame is driven by a timer here (~8 ms, about 120 Hz, not vsync). Frame
+     intervals from this page mean nothing; draws, triangles and main-thread times do. Not part of the game. -->
+<script>
+// ?tick=ms: the timer's period (default 8; 0 = as fast as the page and the GPU allow, like the measuring tools'
+// --disable-gpu-vsync). Each frame's start and main-thread time go into window.__ticks (a ring of 2048): [start, ms].
+(() => {
+  const queue = [], cancelled = new Set();
+  const period = Number(new URLSearchParams(location.search).get('tick') ?? 8);
+  const ring = window.__ticks = { at: new Float64Array(2048), ms: new Float32Array(2048), n: 0 };
+  let id = 0, armed = false;
+  const tick = () => {
+    armed = false;
+    const now = performance.now(), list = queue.splice(0);
+    for (const [i, cb] of list) if (!cancelled.delete(i)) cb(now);
+    const k = ring.n++ & 2047;
+    ring.at[k] = now; ring.ms[k] = performance.now() - now;
+  };
+  window.requestAnimationFrame = (cb) => {
+    const i = ++id;
+    queue.push([i, cb]);
+    if (!armed) { armed = true; setTimeout(tick, period); }
+    return i;
+  };
+  window.cancelAnimationFrame = (i) => { cancelled.add(i); };
+})();
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="top">
+  <div id="hud" class="panel"><div class="where">Accra</div><div class="stats">starting…</div></div>
+</div>
+<div id="touch">
+  <button data-k="KeyQ" aria-label="Down">⤓</button>
+  <button data-k="KeyW" aria-label="Forward">▲</button>
+  <button data-k="KeyE" aria-label="Up">⤒</button>
+  <button data-k="Boost" aria-label="Boost">»</button>
+  <button data-k="KeyS" aria-label="Back">▼</button>
+  <button data-k="Slow" aria-label="Slower">«</button>
+</div>
+<div id="ui"></div>
+<div id="loading"><div class="big">Unpacking Accra</div><div class="bar"><div id="bar"></div></div><div class="msg" id="msg">starting…</div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -20,6 +20,7 @@ import { hash32 } from '../core/hash';
 import { memory } from '../stream/memory';
 import { shareGeometry } from './streetLights';
 import { warmPrograms } from './warm';
+import { viewCull } from './viewCull';
 
 /** floats a record: x, y, ground, heading (radians clockwise from north: out of the shop), opening's width, archetype
  *  at the near level, paint (0xrrggbb), its height as a share of the models' */
@@ -91,6 +92,8 @@ export class ShopGates {
   private dirty = false;
   private visible = true;
   private lastX = Infinity; private lastY = Infinity;
+  /** the view's version the gates were sorted for (Quality.viewCull) */
+  private cullVersion = -1;
   private warmed: (() => boolean) | null;
   private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion();
   private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3(); private readonly c = new THREE.Color();
@@ -182,15 +185,25 @@ export class ShopGates {
       this.geom(a);
       this.dirty = true;
     }
-    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH) return;
+    if (!this.dirty && Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH && this.cullVersion === viewCull.version) return;
     this.dirty = false;
     this.lastX = x; this.lastY = y;
+    this.cullVersion = viewCull.version;
     const near2 = this.near * this.near, far2 = this.far * this.far, f = this.fill;
+    // (the view's choice, Quality.viewCull: a gate's sphere about the middle of its opening, half its width and 1.5 m
+    // more (its height, 2.45 m at most of the models' times its share, and what stands out of the wall); the near level
+    // casts with the props, so its shadow's reach counts too, the far one none)
+    const kept = (r: Float32Array, i: number, near: boolean) => viewCull.keeps(r[i], r[i + 2] + OPEN_Y1 * r[i + 7] * 0.5, -r[i + 1],
+      r[i + 4] * 0.5 + 1.5, near ? OPEN_Y1 * r[i + 7] + 0.3 : 0);
     f.fill(0);
     for (const r of this.chunks.values()) {
       for (let i = 0; i < r.length; i += REC) {
         const dx = r[i] - x, dy = r[i + 1] - y, d2 = dx * dx + dy * dy;
-        if (d2 < far2) f[r[i + 5] + (d2 < near2 ? 0 : 1)]++;
+        if (d2 >= far2) continue;
+        const a = r[i + 5] + (d2 < near2 ? 0 : 1);
+        if (kept(r, i, d2 < near2)) f[a]++;
+        // (one out of view has its model made all the same, before the view turns to it)
+        else if (!this.geoms[a]) this.wanted.add(a);
       }
     }
     for (let a = 0; a < ARCHES; a++) {
@@ -207,6 +220,7 @@ export class ShopGates {
         const dx = r[i] - x, dy = r[i + 1] - y, d2 = dx * dx + dy * dy;
         if (d2 >= far2) continue;
         const nl = d2 < near2, a = r[i + 5] + (nl ? 0 : 1);
+        if (!kept(r, i, nl)) continue;
         if (!want[a]) continue;
         if (nl) nearN++; else farN++;
         const m = this.meshes[a]!, n = f[a]++;
