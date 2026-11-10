@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def reset() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    _mats.clear()           # (the materials went with the scene: a cached one would be a removed one)
 
 
 def site(lid: str) -> dict:
@@ -60,28 +61,58 @@ def outline(site_data: dict, osm_id: str, ring: int = 0) -> list[tuple[float, fl
     raise KeyError(osm_id)
 
 
-def export(lid: str, gpu_instances: bool = False) -> Path:
+def export(lid: str, gpu_instances: bool = False, texcoords: bool = False) -> Path:
     """Write the model, with the edits made to it in Blender (apply_edits). With `gpu_instances`, objects sharing one mesh
     under an Empty (see instances()) are written once with EXT_mesh_gpu_instancing: the runtime draws them as an
     InstancedMesh (src/render/landmarks.ts)."""
     apply_edits(lid)
-    return write_glb(lid, gpu_instances)
+    return write_glb(lid, gpu_instances, texcoords)
 
 
-def write_glb(lid: str, gpu_instances: bool = False) -> Path:
-    """The scene as it is, into the game's model (ACCRA_LANDMARK_OUT: another folder, for trials)."""
+def write_glb(lid: str, gpu_instances: bool = False, texcoords: bool = False) -> Path:
+    """The scene as it is, into the game's model (ACCRA_LANDMARK_OUT: another folder, for trials). Objects named col_*
+    are left out of it and written to <lid>-col.glb, the model's collision for the game (see col())."""
     out = Path(os.environ.get("ACCRA_LANDMARK_OUT") or ROOT / "public/data/v1/landmarks") / f"{lid}.glb"
     out.parent.mkdir(parents=True, exist_ok=True)
     was = {o.name for o in bpy.context.selected_objects} if bpy.context.view_layer else set()
+    is_col = lambda o: o.type == "MESH" and o.name.startswith("col_")
     for o in bpy.data.objects:
-        o.select_set(o.type == "MESH" or (gpu_instances and o.type == "EMPTY"))
+        o.select_set((o.type == "MESH" and not is_col(o)) or (gpu_instances and o.type == "EMPTY"))
     bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
-                              export_normals=True, export_texcoords=False, export_materials="EXPORT", export_extras=False,
+                              export_normals=True, export_texcoords=texcoords, export_materials="EXPORT", export_extras=False,
                               export_gpu_instances=gpu_instances)
+    print(f"wrote {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out} ({out.stat().st_size / 1024:.0f} KB)")
+    cols = [o for o in bpy.data.objects if is_col(o)]
+    if cols:
+        cout = out.with_name(f"{lid}-col.glb")
+        for o in bpy.data.objects:
+            o.select_set(is_col(o))
+        bpy.ops.export_scene.gltf(filepath=str(cout), export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
+                                  export_normals=True, export_texcoords=False, export_materials="EXPORT", export_extras=False,
+                                  export_gpu_instances=False)
+        print(f"wrote {cout.relative_to(ROOT) if cout.is_relative_to(ROOT) else cout} ({cout.stat().st_size / 1024:.0f} KB)")
     for o in bpy.data.objects:
         o.select_set(o.name in was)
-    print(f"wrote {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out} ({out.stat().st_size / 1024:.0f} KB)")
     return out
+
+
+# ------------------------------------------------------------------------------------------------ collision
+# A model's collision for the game: objects named col_* (never drawn), written to <lid>-col.glb and placed as the
+# model is (src/gen/landmark.ts buildLandmark: so no drape_, ground- or perch names in them). Two kinds, by material:
+# col_ground() for what is driven or walked on (decks, ramps, walkways: their tops), col_solid() for what stops a car
+# or a person (piers, parapets, walls, abutments). The game reads them in src/gen/collide.ts (COL_GROUND_RGB). Keep them
+# simple: boxes and the deck's top, a few thousand triangles, not the drawn detail.
+def col_ground() -> bpy.types.Material:
+    return _material("op_render_00ff00", "#00ff00")
+
+
+def col_solid() -> bpy.types.Material:
+    return _material("op_render_ff0000", "#ff0000")
+
+
+def col(name: str) -> "Builder":
+    """a Builder for collision: its object is col_<name>"""
+    return Builder(f"col_{name}")
 
 
 # ------------------------------------------------------------------------------------------------ edits made in Blender

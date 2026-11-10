@@ -47,3 +47,4 @@ docs/screens/drive*/
 # the sound bank's source recordings (tools/sound/fetch.mjs) and its build scratch
 tools/sound/src/
 tools/sound/build/
+docs/screens/interchanges/

@@ -15,11 +15,17 @@
 // checks every model against it).
 import type { TerrainSampler } from './terrainSampler';
 
-const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11, pitch: 12, turf: 13, lawn: 14, wood: 15 };
+const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11, pitch: 12, turf: 13, lawn: 14, wood: 15,
+  // (16..47 are the fuel stations' logos: src/render/heroMaterial.ts hLogo; 49..64 the murals' atlas tiles, mu_<tile>)
+  lamp: 48,
+  // (65: bronze or stone lit by floodlights at night, a monument: src/render/heroMaterial.ts hLit)
+  lit: 65 };
+/** a painted mural's finish: 49 + its tile in the murals' atlas (src/render/heroMaterial.ts hMural) */
+const MURAL0 = 49, MURALS = 16;
 const ROUGH: Record<string, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
   precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], pitch: [0.95, 0], turf: [0.97, 0], lawn: [0.95, 0],
-  wood: [0.7, 0],
+  wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8],
   glassy: [0.1, 0.2],                 // glazing drawn opaque (curtains behind it, frosted glass), as the authored streets' glassy
 };
 
@@ -33,6 +39,12 @@ function parseLook(name: string): Look {
     const rooms = p.includes('rooms');
     return { glass: true, clear: false, rgb: hex(p[1] ?? '445566'), a: Math.round((Number(p[2] ?? 45) / 100) * 255),
       e: [30, 70, 0, (rooms ? 1 : 0) | (2 << 1)] };
+  }
+  // a mural (blender/lib/murals.py): a tile of the murals' atlas at the face's own texture coordinates, painted on
+  // concrete (its colour the painting's; a little wear)
+  if (p[0] === 'mu') {
+    const tile = Math.min(MURALS - 1, Math.max(0, Number(p[1]) | 0));
+    return { glass: false, clear: false, rgb: [255, 255, 255], a: MURAL0 + tile, e: [Math.round(0.82 * 255), 0, 255, Math.round(0.15 * 255)] };
   }
   // clear glass, drawn see-through (heroMaterial.ts landmarkClear): its tint and face-on opacity in aCol, aPbr unused
   if (p[0] === 'cg') return { glass: false, clear: true, rgb: hex(p[1] ?? 'd3e8dc'), a: Math.round((Number(p[2] ?? 14) / 100) * 255), e: [10, 0, 255, 0] };
@@ -276,7 +288,7 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
   const read = (i: number, type: string, float: boolean): Float32Array | Uint8Array | Uint16Array | Uint32Array => {
     const a = accessors[i];
     if (!a || a.sparse || a.bufferView === undefined || a.type !== type) throw new Error(`glTF: accessor ${i} is not a plain ${type}`);
-    const v = views[a.bufferView], size = type === 'SCALAR' ? 1 : type === 'VEC3' ? 3 : 4;
+    const v = views[a.bufferView], size = type === 'SCALAR' ? 1 : type === 'VEC2' ? 2 : type === 'VEC3' ? 3 : 4;
     const bytes = a.componentType === 5126 || a.componentType === 5125 ? 4 : a.componentType === 5123 ? 2 : 1;
     if (float !== (a.componentType === 5126) || (!float && ![5121, 5123, 5125].includes(a.componentType))) throw new Error(`glTF: accessor ${i} has component type ${a.componentType}`);
     if (v.byteStride && v.byteStride !== size * bytes) throw new Error(`glTF: accessor ${i} is interleaved`);
@@ -372,9 +384,12 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
   const opaque = nOpaque ? new Out(nOpaque) : null, glass = nGlass ? new Out(nGlass) : null, clear = nClear ? new Out(nClear) : null;
   const nm = new Float64Array(9);
   /** the part's vertices into V: moved by `e` (null: left in the part's own axes), then set at (ox, oy, oz) */
-  const finish = (def: GPrimitive, e: Float64Array | null, ox: number, oy: number, oz: number, drape: boolean): number => {
+  const finish = (def: GPrimitive, e: Float64Array | null, ox: number, oy: number, oz: number, drape: boolean, look?: Look): number => {
     if (def.attributes.NORMAL === undefined) throw new Error('glTF: a primitive has no normals');
     const pos = read(def.attributes.POSITION, 'VEC3', true), nrm = read(def.attributes.NORMAL, 'VEC3', true);
+    // (a mural's own texture coordinates, its tile's: glTF's v runs down the image, the shader's up)
+    const tex = look && look.a >= MURAL0 && look.a < MURAL0 + MURALS && def.attributes.TEXCOORD_0 !== undefined
+      ? read(def.attributes.TEXCOORD_0, 'VEC2', true) : null;
     const n = pos.length / 3;
     if (nrm.length !== pos.length) throw new Error('glTF: positions and normals differ in count');
     if (V.length < n * 8) V = new Float32Array(n * 8);
@@ -398,14 +413,14 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
       V[o + 3] = nx; V[o + 4] = ny; V[o + 5] = nz;
       // facade uv: metres along the wall and above the part's ground; horizontals use world metres in the shader
       const hl = Math.hypot(nx, nz) || 1, wall = Math.abs(ny) < 0.7;
-      V[o + 6] = wall ? x * (-nz / hl) + z * (nx / hl) : x;
-      V[o + 7] = wall ? y - oy : -z;
+      V[o + 6] = tex ? tex[i * 2] : wall ? x * (-nz / hl) + z * (nx / hl) : x;
+      V[o + 7] = tex ? 1 - tex[i * 2 + 1] : wall ? y - oy : -z;
     }
     return n;
   };
   const index = (def: GPrimitive) => (def.indices !== undefined ? read(def.indices, 'SCALAR', false) : null);
   for (const p of parts) {
-    const n = finish(p.def, p.obj.world, ax, p.group ? bases.get(p.group)! : g0, -ay, p.drape);
+    const n = finish(p.def, p.obj.world, ax, p.group ? bases.get(p.group)! : g0, -ay, p.drape, p.look);
     const idx = index(p.def);
     (p.look.glass ? glass! : p.look.clear ? clear! : opaque!).add(idx, idx ? idx.length : n, p.look);
   }

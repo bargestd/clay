@@ -9,10 +9,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { TerrainSampler } from '../../../src/gen/terrainSampler';
 import type { LandmarkEntry } from '../../../src/hero/landmarks.gen';
 
-const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11, wood: 15 };
+const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11, wood: 15, lamp: 48, lit: 65 };
 const ROUGH: Record<string, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
-  precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], glassy: [0.1, 0.2], wood: [0.7, 0],
+  precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], glassy: [0.1, 0.2], wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8],
 };
 
 interface Look { glass: boolean; clear: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
@@ -28,6 +28,8 @@ function parseLook(name: string): Look {
   }
   // (clear glass, 19 Oct 2026: a third part, which the old loader did not have; mirrored here for the check)
   if (p[0] === 'cg') return { glass: false, clear: true, rgb: hex(p[1] ?? 'd3e8dc'), a: Math.round((Number(p[2] ?? 14) / 100) * 255), e: [10, 0, 255, 0] };
+  // (a mural, 10 Nov 2026: a tile of the murals' atlas at the face's own uv; mirrored here for the check)
+  if (p[0] === 'mu') return { glass: false, clear: false, rgb: [255, 255, 255], a: 49 + Math.min(15, Math.max(0, Number(p[1]) | 0)), e: [209, 0, 255, 38] };
   const finish = p[1] in FIN ? p[1] : 'render';
   let [r, m] = ROUGH[finish];
   let w = 0.3;
@@ -44,6 +46,7 @@ function convert(src: THREE.BufferGeometry, look: Look, ox: number, oy: number, 
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   if (!g.getAttribute('normal')) g.computeVertexNormals();
   const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
+  const tex = look.a >= 49 && look.a < 65 ? g.getAttribute('uv') as THREE.BufferAttribute | undefined : undefined;
   const n = pos.count;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), UV = new Float32Array(n * 2);
   const C = new Uint8Array(n * 4), E = new Uint8Array(n * 4);
@@ -56,8 +59,8 @@ function convert(src: THREE.BufferGeometry, look: Look, ox: number, oy: number, 
     N[i * 3] = nx; N[i * 3 + 1] = ny; N[i * 3 + 2] = nz;
     // facade uv: metres along the wall and above the anchor's ground; horizontals use world metres in the shader
     const hl = Math.hypot(nx, nz) || 1;
-    UV[i * 2] = Math.abs(ny) < 0.7 ? x * (-nz / hl) + z * (nx / hl) : x;
-    UV[i * 2 + 1] = Math.abs(ny) < 0.7 ? y - oy : -z;
+    UV[i * 2] = tex ? tex.getX(i) : Math.abs(ny) < 0.7 ? x * (-nz / hl) + z * (nx / hl) : x;
+    UV[i * 2 + 1] = tex ? 1 - tex.getY(i) : Math.abs(ny) < 0.7 ? y - oy : -z;
     C[i * 4] = look.rgb[0]; C[i * 4 + 1] = look.rgb[1]; C[i * 4 + 2] = look.rgb[2]; C[i * 4 + 3] = look.a;
     E[i * 4] = look.e[0]; E[i * 4 + 1] = look.e[1]; E[i * 4 + 2] = look.e[2]; E[i * 4 + 3] = look.e[3];
   }

@@ -23,6 +23,9 @@ export interface Deck {
   fl: Uint8Array; low: Float32Array;
   /** per segment: surface covered by another deck; barriers left / right */
   hide: Uint8Array; barL: Uint8Array; barR: Uint8Array;
+  /** per vertex, the edge line left / right where it lies on another deck's surface: 0 an edge line, 1 a lane line
+   *  (this deck the wider: a ramp's lane runs beside it), 2 none (this the narrower: a ramp over the deck's lanes) */
+  edgeL: Uint8Array; edgeR: Uint8Array;
   /** ends that butt into another deck (no abutment face there) */
   capStart: boolean; capEnd: boolean;
   /** road surface filling the wedges where this deck's end meets other decks' ends at an angle (resolveDecks):
@@ -75,7 +78,8 @@ export function makeDeck(inp: DeckInput, env: DeckEnv): Deck | null {
     k: inp.k, W: inp.W, hw: inp.W / 2, span: inp.span, layer: inp.layer, lanes: inp.lanes, oneway: inp.oneway, bare: !!inp.bare, track: !!inp.track,
     x: Float64Array.from(X), y: Float64Array.from(Y), z: new Float64Array(n), g: new Float64Array(n),
     nx: new Float64Array(n), ny: new Float64Array(n), fl: Uint8Array.from(F), low: new Float32Array(n),
-    hide: new Uint8Array(n - 1), barL: new Uint8Array(n - 1).fill(1), barR: new Uint8Array(n - 1).fill(1), bb: [Infinity, Infinity, -Infinity, -Infinity],
+    hide: new Uint8Array(n - 1), barL: new Uint8Array(n - 1).fill(1), barR: new Uint8Array(n - 1).fill(1),
+    edgeL: new Uint8Array(n), edgeR: new Uint8Array(n), bb: [Infinity, Infinity, -Infinity, -Infinity],
     capStart: !inp.track, capEnd: !inp.track, fills: [],
   };
   for (let i = 0; i < n; i++) {
@@ -93,6 +97,18 @@ export function makeDeck(inp: DeckInput, env: DeckEnv): Deck | null {
     const f = d.fl[i] | d.fl[i + 1];
     if (f & 1) d.barL[i] = 0;
     if (f & 2) d.barR[i] = 0;
+  }
+  // where it overlaps another deck at about its height, as the pipeline found it over the whole city (decks in other
+  // chunks: resolveDecks sees only this chunk's): the surface sunk under the wider deck's, the edge lines on the other's
+  // surface left out (the narrower) or painted as lane lines (the wider). Not on a railway's bank or span (its bits
+  // mean other things)
+  if (!d.track) {
+    for (let i = 0; i < n; i++) {
+      const f = d.fl[i];
+      if (f & 64) d.low[i] = Math.max(d.low[i], 0.03);
+      d.edgeL[i] = f & 4 ? 2 : f & 8 ? 1 : 0;
+      d.edgeR[i] = f & 16 ? 2 : f & 32 ? 1 : 0;
+    }
   }
   relax(d);
   return d;
@@ -179,7 +195,10 @@ export function resolveDecks(decks: Deck[]): void {
         const [dist, za] = nearestOn(a, b.x[j], b.y[j]);
         if (Math.abs(za - b.z[j]) > DZ) continue;
         if (aWins) {
-          if (dist < a.hw - 0.25) inside[j] = 1;
+          // (hidden only where all of it lies on a: where its centre was in a but its outer half beyond a's edge, a
+          // hole showed what was under it, a ramp merging at the Kwame Nkrumah Interchange, 10 Nov 2026; it is sunk
+          // there instead, below)
+          if (dist + b.hw < a.hw + 0.3) inside[j] = 1;
           if (dist - b.hw < a.hw + 0.3) b.low[j] = Math.max(b.low[j], 0.03);
         }
       }
@@ -197,6 +216,25 @@ export function resolveDecks(decks: Deck[]): void {
           if (side === 1 ? !b.barL[j] : !b.barR[j]) continue;
           const [dist, za] = nearestOn(a, mx + nx * o * side, my + ny * o * side);
           if (dist < a.hw - 0.05 && Math.abs(za - mz) < DZ) { if (side === 1) b.barL[j] = 0; else b.barR[j] = 0; }
+        }
+      }
+      // b's edge lines lying on a's surface: a ramp's where it tapers out of a deck or runs beside it go (they were
+      // painted across the deck's lanes); the deck's own edge line where the ramp's lane runs beside it becomes a lane
+      // line, dashed (Kobina, 10 Nov 2026, at the Flowerpot: "the over-extended lane demarcation")
+      const la = a.x.length - 1;
+      for (let j = 0; j < n; j++) {
+        // (not where the two meet end to end: pieces of one road, a ramp running on from a deck's end)
+        if (Math.min(Math.hypot(b.x[j] - a.x[0], b.y[j] - a.y[0]), Math.hypot(b.x[j] - a.x[la], b.y[j] - a.y[la])) < a.hw + 1) continue;
+        const [dc, zc] = nearestOn(a, b.x[j], b.y[j]);
+        if (Math.abs(zc - b.z[j]) > DZ) continue;
+        for (const side of [1, -1]) {
+          const o = (b.hw - 0.35) * side;
+          const [da] = nearestOn(a, b.x[j] + b.nx[j] * o, b.y[j] + b.ny[j] * o);
+          const f = side === 1 ? b.edgeL : b.edgeR;
+          // (as the pipeline's parapet_flags: the narrower's edge line goes in the wider's lanes and on the side facing
+          // it within half a metre of its edge, its outer one stays; the wider's on or beside the narrower is dashed)
+          if (aWins) { if (da < a.hw - 0.6 || (da < dc && da < a.hw + 0.5)) f[j] = 2; }
+          else if (da < a.hw + 0.5) f[j] = Math.max(f[j], 1);
         }
       }
     }
@@ -482,18 +520,30 @@ function deckMarkings(env: DeckEnv, dec: DecalSink, d: Deck): void {
     if (W >= 6) { offs.push([hw - 0.35, 0.075, DK.edge]); offs.push([-(hw - 0.35), 0.075, DK.edge]); }
   }
   for (const [o, mw, kind] of offs) {
-    let pl = -1, pr = -1, al = 0;
+    // (an edge line where it lies on another deck: a lane line, or none: resolveDecks)
+    const fl = kind === DK.edge ? (o > 0 ? d.edgeL : d.edgeR) : null;
+    let pl = -1, pr = -1, pk = -1, al = 0;
     for (let i = 0; i < n; i++) {
       if (i) al += Math.hypot(d.x[i] - d.x[i - 1], d.y[i] - d.y[i - 1]);
       if (i && d.hide[i - 1]) { pl = pr = -1; continue; }
+      const kv = !fl || fl[i] === 0 ? kind : fl[i] === 1 ? DK.laneDash : -1;
+      if (kv < 0) { pl = pr = -1; continue; }
       const cx = d.x[i] + d.nx[i] * o, cy = d.y[i] + d.ny[i] * o;
       let z = d.z[i] - d.low[i];
       if (lowDeck(d, i)) z = Math.max(z, env.ground(cx, cy) + ROAD_Y + 0.02);
       z += DECAL_Y;
-      const l = dec.v(cx + d.nx[i] * mw, cy + d.ny[i] * mw, z, al, -1, kind, 220, 7, 0);
-      const r = dec.v(cx - d.nx[i] * mw, cy - d.ny[i] * mw, z, al, 1, kind, 220, 7, 0);
-      if (pl >= 0) dec.quadUp(pl, pr, r, l);
-      pl = l; pr = r;
+      const l = dec.v(cx + d.nx[i] * mw, cy + d.ny[i] * mw, z, al, -1, kv, 220, 7, 0);
+      const r = dec.v(cx - d.nx[i] * mw, cy - d.ny[i] * mw, z, al, 1, kv, 220, 7, 0);
+      if (pl >= 0) {
+        if (pk === kv) dec.quadUp(pl, pr, r, l);
+        else {
+          // (the kind changes here: the segment arriving in the one it had, the line going on in this one)
+          const l0 = dec.v(cx + d.nx[i] * mw, cy + d.ny[i] * mw, z, al, -1, pk, 220, 7, 0);
+          const r0 = dec.v(cx - d.nx[i] * mw, cy - d.ny[i] * mw, z, al, 1, pk, 220, 7, 0);
+          dec.quadUp(pl, pr, r0, l0);
+        }
+      }
+      pl = l; pr = r; pk = kv;
     }
   }
 }

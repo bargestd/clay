@@ -44,6 +44,8 @@ export interface RoadData {
                             // 3 a railway's span, 4 a railway's bank (pipeline railbridges.py: the formation's heights)
   brLanes: Uint8Array;      // lanes, bit 7 one-way (a railway's: its gauge, cm)
   brF: Uint8Array;          // per vertex: bit 0 / 1 no parapet on the left / right (merging decks, near the ground);
+                            // over another deck: bit 2 / 4 no edge line left / right, bit 3 / 5 a lane line there, bit 6
+                            // sunk under it (pipeline roads.py parapet_flags);
                             // a railway's bank: bit 2 its abutment, bit 3 a join with the next piece
   brLen: Uint16Array;
   brVert: Uint32Array;

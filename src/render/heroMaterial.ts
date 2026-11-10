@@ -8,6 +8,7 @@
 // face each. The `faces` variants of the materials pick the face's corner for each of the quad's four vertices, take
 // its normal from the corners, and its uv from the two the record holds; from there on the shaders are the same.
 import * as THREE from 'three';
+import { loadKtx2 } from './ktx2';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, grassCanopyLight } from './grassGlsl';
 import { kitTex } from './kit/material';
@@ -106,6 +107,9 @@ export interface HeroMaterials {
   detailR: { value: number };
   /** the fuel stations' logo atlas (src/fuel/brands.ts TILES): a blank texel until loadFuelLogos() (Quality.fuel) */
   logos: { value: THREE.Texture };
+  /** the landmarks' murals atlas (4 x 4 tiles, tools/hero/murals_paint.py): a blank texel until loadMurals()
+   *  (Quality.murals) */
+  murals: { value: THREE.Texture };
 }
 
 /** The fuel stations' logos (Quality.fuel): one 1024 x 2048 atlas of 4 x 8 tiles, drawn by tools/fuel/logos.mjs. Faces
@@ -121,6 +125,18 @@ export function loadFuelLogos(m: HeroMaterials, renderer: THREE.WebGLRenderer): 
     m.logos.value = t;
     memory.add('fuelLogos', textureBytes(t.image.width, t.image.height));
   });
+}
+
+/** The landmarks' painted murals (Quality.murals; the Flower Pot Interchange's columns and caps): one 2048 x 2048 KTX2
+ *  atlas of 4 x 4 tiles, painted by tools/hero/murals_paint.py. Faces whose finish is 49 + a tile show it at their own
+ *  texture coordinates (src/gen/landmark.ts, materials mu_<tile>); loaded once, after the city. */
+export function loadMurals(m: HeroMaterials, renderer: THREE.WebGLRenderer): void {
+  loadKtx2(renderer, [`${import.meta.env.BASE_URL}textures/murals-flowerpot.ktx2`], { color: [false], aniso: 4 }).then((r) => {
+    const t = r.textures[0];
+    if (!t) return;
+    m.murals.value = t;                          // (the shader takes the texels as sRGB: srgb2lin, as the logos)
+    memory.add('murals', r.gpuBytes);
+  }).catch((e) => console.warn('murals:', e));
 }
 
 /** World position and normal for the haze, fades and weathering. Instanced landmark parts (src/render/landmarks.ts:
@@ -146,6 +162,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   blank.needsUpdate = true;
   const uLogos = { value: blank as THREE.Texture };
+  const uMurals = { value: blank as THREE.Texture };
   const uDetailR = { value: detailR };
   // ---------------------------------------------------------------------------------------------- opaque
   const makeOpaque = (detail: boolean, double = false, packed = false) => {
@@ -158,7 +175,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos,
-      uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
+      uMurals, uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
     if (rl) Object.assign(sh.uniforms, { uFacade: FACADE.uFacade, uRelief: { value: rl.tex }, uReliefG: { value: rl.g }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() } });
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
@@ -187,7 +204,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
-        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass; uniform sampler2D uLogos;
+        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass; uniform sampler2D uLogos; uniform sampler2D uMurals;
         uniform sampler2DArray uKitA; uniform sampler2DArray uKitN;
         ${HAZE_PARS}
         ${COMMON}
@@ -219,7 +236,14 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         vec2 hWq = hHoriz > 0.5 ? vHazeW.xz : hFu;
         float hMot = fbm3(hWq * vec2(0.9, 0.7));
         float hK = 1.0;
-        float hLogo = step(15.5, hFin);
+        float hLogo = step(15.5, hFin) * step(hFin, 47.5);
+        float hMural = step(48.5, hFin) * step(hFin, 64.5);
+        // a lamp (the landmarks' lamp finish, 48: a soffit light, a fountain's step lights): its colour given off, a
+        // little by day and fully at night (the bloom spreads it)
+        float hLamp = step(47.5, hFin) * step(hFin, 48.5);
+        // floodlit at night (the finish 65: the Nkrumah statue at Circle, Kobina 8 Nov 2026 "will be nice if it lights up
+        // at night"): its own colour given off at night only, as if lit from its foot, no light of its own
+        float hLit = step(64.5, hFin) * step(hFin, 65.5);
         if (hLogo > 0.5) {              // a logo (the fuel stations' atlas, 4 x 8 tiles): tile hFin - 16 at the face's uv,
           // which the kit gives as the tile's drawing; clear texels are not there (the face behind shows)
           float lt = hFin - 16.0;
@@ -227,6 +251,17 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           vec4 lg = texture2D(uLogos, (lc + clamp(vUv, 0.004, 0.996)) / vec2(4.0, 8.0));
           if (lg.a < 0.5) discard;
           hBase = srgb2lin(lg.rgb);
+        } else if (hMural > 0.5) {      // a mural (the murals' atlas, 4 x 4 tiles, rows from the top): tile hFin - 49 at the
+          // face's own uv. Tiles 0-11 wrap a column once (u round it, v up it), inside an 8 px gutter; 12-15 are prints
+          // that repeat (a cap's uv in repeats). Sampled with the uv's own gradients, so a repeat's seam takes no mip jump
+          float mt = hFin - 49.0;
+          vec2 mc = vec2(mod(mt, 4.0), floor(mt / 4.0));
+          bool rep = mt > 11.5;
+          vec2 mu = rep ? fract(vUv) : 0.015625 + clamp(vUv, 0.0, 1.0) * 0.96875;
+          vec2 mg = (rep ? vec2(0.25) : vec2(0.25 * 0.96875)) * vec2(1.0, -1.0);
+          vec4 mx = textureGrad(uMurals, (mc + vec2(mu.x, 1.0 - mu.y)) * 0.25, dFdx(vUv) * mg, dFdy(vUv) * mg);
+          hBase = srgb2lin(mx.rgb);
+          hK = 0.94 + 0.08 * hMot;        // (paint on concrete: a little of its mottling)
         } else if (hFin < 0.5) {        // render / paint
           hK = 0.93 + 0.1 * hMot + hNear * 0.05 * (vn(hWq * 9.0) - 0.5);
         } else if (hFin < 1.5) {        // concrete: mottling and formwork lines
@@ -313,7 +348,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           float streak = smoothstep(0.55, 0.85, fbm3(vec2(hFu.x * 2.3, hFu.y * 0.08))) * (0.6 + 0.4 * fract(hFu.y / 3.6));
           hBase *= 1.0 - 0.22 * hWear * streak;
           float dust = 1.0 - smoothstep(0.0, 1.4, hFu.y + 0.3 * vn(hFu * 1.7));
-          hBase = mix(hBase, hBase * vec3(0.78, 0.6, 0.48), dust * 0.5 * (1.0 - hLogo));
+          hBase = mix(hBase, hBase * vec3(0.78, 0.6, 0.48), dust * 0.5 * (1.0 - hLogo) * (1.0 - hMural));
         } else {
           hBase *= 1.0 - 0.18 * hWear * smoothstep(0.5, 0.8, fbm3(vHazeW.xz * 0.25));
         }
@@ -322,6 +357,9 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         roughnessFactor = clamp(vPbr.x + 0.08 * (hMot - 0.5), 0.04, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = vPbr.y;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += hLamp * hBase * mix(0.6, 4.0, uNight);
+        totalEmissiveRadiance += hLit * hBase * 1.6 * uNight;`)
       .replace('#include <fog_fragment>', HAZE_FOG);
     if (double) {
       // timber's grain in relief, from the kit's normal scan, in a frame made from the screen derivatives (no tangents
@@ -640,7 +678,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           }
         #endif`);
   };
-  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos };
+  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos, murals: uMurals };
 }
 
 const QUAD_POS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
