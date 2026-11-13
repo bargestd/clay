@@ -19,7 +19,7 @@ import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
+import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type OutlineOwner, type Pt } from '../draw';
 import { centred, distToLine, rowLocal, rowPts } from '../lines';
 import {
   FEATURE_DEFAULTS, arcAt, bearingDir, bearingOf, footprint, isJetKind, isPathKind, isPoolKind, jetPlaces, kindLabel, laminarArcs, laminarPts, poolOf, reachOf, rotOfBearing,
@@ -131,13 +131,22 @@ const setPts = (id: string) => (q: Pt[]): void => {
   }
   useEditor.getState().updateEntity(id, { data });
 };
-// a wall's foot and a laminar jet's nodes are the editor's paths: their nodes dragged, added, taken out
+/** where a laminar jet's nodes are drawn and dragged: on what each stands on (a pool's water, a bowl's, a coping, the
+ *  ground), as its arcs see them */
+function standHeight(): (x: number, y: number) => number {
+  const pools = poolsNow(), h = (x: number, y: number) => host().terrain.heightAt(x, y);
+  return (x, y) => standAt(x, -y, pools, h).y;
+}
+// a wall's foot and a laminar jet's nodes are the editor's paths: their nodes dragged, added, taken out. (A laminar
+// jet's are drawn on what they stand on through the owner's heightAt, the bridges' node heights in draw.ts: a draw.ts
+// without them takes the owner as it is and draws them on the ground)
 addOutlineOwner({
-  pts: (e) => (isPathFeature(e) ? rowPts(e) : null),
-  set: (e, q) => setPts(e.id)(q),
+  pts: (e: EntityBase) => (isPathFeature(e) ? rowPts(e) : null),
+  set: (e: EntityBase, q: Pt[]) => setPts(e.id)(q),
   closed: () => false,
-  label: (e) => `Reshape ${nounOf(String(e.data.kind))}`,
-});
+  label: (e: EntityBase) => `Reshape ${nounOf(String(e.data.kind))}`,
+  heightAt: (e: EntityBase) => (e.data.kind === 'laminar' ? standHeight() : null),
+} as OutlineOwner);
 function selectedPath(): EntityBase | null {
   const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
   return s.editing && s.selectedIds.length === 1 && e && isPathFeature(e) ? e : null;
