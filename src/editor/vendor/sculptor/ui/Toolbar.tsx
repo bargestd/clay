@@ -86,8 +86,10 @@ const BUILD_GROUP: GroupTool[] = [
 ];
 const WATER_GROUP: GroupTool[] = [
   { id: 'place.water', label: 'Lake', icon: 'place.water', hint: 'click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
-  { id: 'spline.river', label: 'River', icon: 'spline.river', hint: 'click along its course from its source, Enter or a double-click ends it (a river, a stream, a drain)' },
+  { id: 'spline.river', label: 'River', icon: 'spline.river', hint: 'click along its course from its source, Enter or a double-click ends it (a river, a stream): Kobina\'s fountain project\'s river, its banks carved into the ground' },
   { id: 'place.aquatic', label: 'Fishing Beach', icon: 'place.aquatic', hint: 'click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
+  // Accra Flight: Kobina's fountain system (src/editor/modules/waterFeatures.tsx; 12 Nov 2026): its kinds in the options bar
+  { id: 'place.waterfeature', label: 'Water Feature', icon: 'place.waterfeature', hint: 'its kinds in the bar at the top: Tiered, Floating Pond and Dry Deck are placed with a click; a Wall is drawn along its foot (Enter or a double-click ends it)' },
   { id: 'place.sealife', label: 'Sea Life', icon: 'place.sealife', hint: 'click round it over the water, Enter or a double-click closes it; plants on the bed (seagrass, sargassum, sea fans, sponges…) and shoals of fish over it' },
 ];
 /** the tools in a group above that an extension adds: grouped when it has added them, not as buttons of their own */

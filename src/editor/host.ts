@@ -91,6 +91,11 @@ export interface EditorHost {
   placedAssets(): Promise<PlacedAssets>;
   /** what lives under the water in the Sea life areas (src/render/seaLife), made the first time asked */
   seaLife(): Promise<SeaLife>;
+  /** the water features (Kobina's fountain system, src/render/fountain), made the first time asked; null where the
+   *  quality draws none (Quality.fountains) */
+  fountains(): Promise<import('../render/fountain').Fountains | null>;
+  /** the rivers of the fountain project's river tool (src/render/fountain/rivers.ts), made the first time asked */
+  rivers(): Promise<import('../render/fountain/rivers').Rivers | null>;
   /** the ground classes with the editor's painting in them (src/render/groundPaint.ts), made the first time asked;
    *  null until the classes are in */
   groundPaint(): Promise<GroundPaint | null>;

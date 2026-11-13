@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import type { FootbridgeStyle, SurfaceKind } from '../roads/types';
 import { DRAIN_DEFAULTS, HEDGE_DEFAULT, type DrainKind } from '../data/worldEdits';
+import type { FeatureKind, WallStyle } from '../data/waterFeatures';
 
 export interface ToolSettings {
   /** species index of the next plant (src/veg/species.ts VEG_SPECIES) */
@@ -40,6 +41,9 @@ export interface ToolSettings {
   hedgeShape: number;
   /** the angle of the bays in the next car park Draw Car Park lays (Clay's: 90, 60 or 45 degrees) */
   parkAngle: 90 | 60 | 45;
+  /** the kind of water feature the Water Feature tool makes (src/data/waterFeatures.ts FEATURE_KINDS), and a wall's style */
+  featureKind: FeatureKind;
+  featureWall: WallStyle;
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
@@ -84,6 +88,8 @@ export const useTools = create<ToolSettings>((set) => ({
   hedgePlant: HEDGE_DEFAULT.plant,
   hedgeShape: HEDGE_DEFAULT.shape,
   parkAngle: 90,
+  featureKind: 'tiered',
+  featureWall: 'both',
   surfaceBrush: null,
   blocksOpen: false,
   creditsOpen: false,

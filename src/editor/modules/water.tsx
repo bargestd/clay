@@ -102,7 +102,8 @@ function addBody(shape: 'lake' | 'river', pts: Pt[]): void {
 }
 
 addDrawTool({ id: 'place.water', closed: true, noun: 'lake', done: (q) => addBody('lake', q) });
-addDrawTool({ id: 'spline.river', closed: false, noun: 'river', done: (q) => addBody('river', q) });
+// (the River tool draws the fountain project's rivers now: src/editor/modules/rivers.tsx; the rivers drawn here before
+// stay water bodies, edited as they were)
 addOutlineOwner({
   pts: (e) => (isBody(e) || isSea(e) ? ptsOf(e) : null),
   set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }),

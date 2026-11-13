@@ -30,6 +30,21 @@ const Kerb = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }:
     <path d="M2 17h7l1.5-6H19v9" /><path d="M2 21h20" /><path d="M14 11v9" />
   </svg>
 );
+/** a fountain: a jet rising from a bowl and falling either side into a basin, in lucide's manner */
+const Fountain = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M12 15V4" /><path d="M12 4c-3.5 0-5.5 2.5-5.5 7" /><path d="M12 4c3.5 0 5.5 2.5 5.5 7" /><path d="M3 15h18" /><path d="M5 15l1 5h12l1-5" />
+  </svg>
+);
+/** a river (Kobina's drawing, 13 Nov 2026: "change the river icon and cursor to" his SVG): a winding ribbon of water,
+ *  filled, his 64-unit drawing fitted into the icons' 3..21 box (one path for the icon and the River tool's cursor:
+ *  src/editor/pathCursor.ts) */
+export const RIVER_D = 'M3.179 3.159C3 4.638 3.953 5.334 4.415 5.612c.974 .583 2.427 .888 3.06 1.13c0 0 5.374 1.733 5.882 2.487c.145 .184 -3.585 -.135 -3.585 -.135c0 0 -1.452 -.067 -1.907 0c0 0 -1.019 .061 -1.318 .128c-.584 .128 -1.137 .388 -1.688 .716C4 10.45 3.38 11.794 3.247 13.128c-.094 .938 .179 2.051 .542 2.809c.556 1.157 1.272 2.185 2.039 3.031c.241 .266 .464 .564 .705 .83c.234 .26 .503 .513 .635 .917l.17 .126l.175 -.135c.096 -.372 -.031 -.584 -.204 -.84c-.276 -.41 -.606 -.734 -.909 -1.092c-.718 -.853 -1.496 -1.724 -2.052 -2.837c-.12 -.243 -.21 -.496 -.314 -.755c-.219 -.53 -.26 -.895 -.32 -1.487c0 0 .042 -1.02 .164 -1.378c.621 -1.849 1.826 -2.207 3.08 -2.48c1.648 -.31 3.028 -.107 4.603 .08c.597 .032 1.802 .202 2.202 -.222c.167 -.177 .148 -.319 .1 -.452c-.327 -.9 -4.934 -2.762 -5.297 -2.889c-.364 -.125 -2.705 -.791 -4.041 -1.291C3.878 4.82 3.417 4.143 3.415 3.886c.186 .264 .432 .564 1.1 .769c2.161 .658 7.431 2.081 8.167 2.502c.546 .313 1.121 .6 1.593 1.123c.392 .43 1.13 1.22 .989 2.086c-.039 .24 -.196 .398 -.326 .517c-.359 .326 -.798 .407 -1.201 .528c-.466 .14 -.947 .145 -1.416 .249c0 0 -3.158 .335 -3.517 .441c-.537 .16 -1.337 .379 -1.489 1.317c-.027 .17 -.035 .333 0 .497c.031 .149 .08 .283 .141 .405c.219 .44 .59 .7 .922 .897c.639 .384 1.302 .618 1.972 .817c2.344 .7 4.715 1.123 7.077 1.646c.437 .098 1.852 .514 1.852 .514c.415 .123 .915 .292 1.225 .754c.051 .002 .076 .004 .118 .042c.057 -.053 .115 -.064 .161 -.15c.215 -.401 -.257 -.77 -.46 -.885c-.729 -.418 -1.518 -.667 -2.283 -.839c-2.577 -.569 -5.162 -1.018 -7.719 -1.778c-.646 -.192 -1.271 -.45 -1.885 -.821c-.264 -.153 -.524 -.355 -.674 -.725c0 -.505 .213 -.641 .506 -.787C9.238 12.552 9.79 12.552 10.917 12.448l1.258 -.09C13.103 12.276 13.911 12.05 14.149 11.979c.543 -.161 1.301 -.435 1.527 -1.307c.302 -1.169 -.511 -2.309 -1.089 -2.9c-.35 -.363 -1.092 -.901 -1.868 -1.268C11.26 5.813 5.943 4.259 4.766 4.047C4.105 3.925 3.55 3.66 3.179 3.159z';
+const River = ({ size = 16, color = 'currentColor', className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={color} stroke="none" className={className}>
+    <path d={RIVER_D} />
+  </svg>
+);
 /** a compound gate (two piers with caps, a double gate of bars between them), in lucide's manner */
 const Gate = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -79,6 +94,10 @@ export function registerAccraIcons(): void {
   registerIcon('drain', WavesArrowDown);
   registerIcon('drain.draw', WavesArrowDown);
   registerIcon('place.sealife', Shell);
+  registerIcon('place.waterfeature', Fountain);
+  registerIcon('waterfeature', Fountain);
+  registerIcon('river', River);
+  registerIcon('spline.river', River);
   registerIcon('place.streetlight', StreetLight);
   registerIcon('place.signal', TrafficLight);
   registerIcon('pole', StreetLight);

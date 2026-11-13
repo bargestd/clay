@@ -13,7 +13,7 @@
 // ranges; the far city's look is the photographed colour, its mass comes with M5's LOD2).
 import * as THREE from 'three';
 import { COAST_BANDS, COAST_NONE, coastAtlas, NODE, nodeLevelOffset, type CoastAtlas, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
-import { GRADE_MAX, type GradeField } from '../gen/terrainSampler';
+import { GRADE_CELL, GRADE_MAX, type GradeField } from '../gen/terrainSampler';
 import { SCULPT_N, SCULPT_P } from '../gen/sculpt';
 import { PAINT_CLASSES } from '../gen/groundPaint';
 import { BED_N, COAST, COAST_ACTIVE, EDGE_FADE, FLAT_TOL, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
@@ -21,10 +21,46 @@ import { BED_PER_ROW, type BedAtlas } from './bedAtlas';
 import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
 import { seaMaskTexture } from './water/seaExtent';
+import { warmPrograms } from './warm';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
+
+/** the rivers' carved ground (setRiverCut), shared with what grows on the terrain and must not grow in a river (the
+ *  grass blades: src/render/grass.ts): heights on a grid (1e4 where the ground is the terrain's own), the grid's world x
+ *  and z at its first texel and its spacing, its size ((1, 1): no rivers) */
+export const RIVER_CUT_U = { uRiv: { value: null as THREE.Texture | null }, uRivR: { value: new THREE.Vector3() }, uRivN: { value: new THREE.Vector2(1, 1) } };
+/** GLSL: the rivers' cut (RIVER_CUT_U), for the terrain and what grows on it. `riverCut(xz, y)`: whether ground at
+ *  world (x, y, z) gives way to a river's own (carved) ground there. Not along a line (Kobina, 12 Nov 2026: "the bank
+ *  edge ends abruptly, it should fade out"): the ground as it was reaches out over the bank's top in patches (two
+ *  octaves of noise, a metre or so across), fewer the further the bank has been cut down below it, none past 0.3 m */
+export const RIVER_CUT_FN = /* glsl */ `
+  float rvHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float rvNoise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(rvHash(i), rvHash(i + vec2(1.0, 0.0)), u.x), mix(rvHash(i + vec2(0.0, 1.0)), rvHash(i + vec2(1.0, 1.0)), u.x), u.y); }
+  bool riverCut(vec2 xz, float y) {
+    if (uRivN.x < 1.5) return false;
+    vec2 rg = (xz - uRivR.xy) / uRivR.z;
+    if (rg.x < 0.0 || rg.y < 0.0 || rg.x > uRivN.x - 1.001 || rg.y > uRivN.y - 1.001) return false;
+    ivec2 ri = ivec2(floor(rg));
+    vec2 rf = rg - vec2(ri);
+    float a = texelFetch(uRiv, ri, 0).r, b = texelFetch(uRiv, ri + ivec2(1, 0), 0).r;
+    float c = texelFetch(uRiv, ri + ivec2(0, 1), 0).r, d = texelFetch(uRiv, ri + ivec2(1, 1), 0).r;
+    float ch = max(max(a, b), max(c, d)) < 5000.0 ? mix(mix(a, b, rf.x), mix(c, d, rf.x), rf.y) : texelFetch(uRiv, ivec2(floor(rg + 0.5)), 0).r;
+    float cut = y - ch;
+    if (ch >= 5000.0 || cut <= 0.04) return false;
+    float n = rvNoise(xz * 0.9) * 0.65 + rvNoise(xz * 3.1 + 7.3) * 0.35;
+    return n >= 1.0 - smoothstep(0.04, 0.3, cut);
+  }`;
+export const RIVER_CUT_GLSL = /* glsl */ `
+  uniform sampler2D uRiv; uniform vec3 uRivR; uniform vec2 uRivN;
+  ${RIVER_CUT_FN}`;
 
 const P = 20;                          // quads per patch edge; NODE.size0 = P * MESH_STEP
 const MAX_NODES = 6000;
+/** nodes over a cutting's trench a frame (their own draws: CUT_DROP), up to this level (62.5 m spacing: beyond it a
+ *  cutting is a few pixels across), and the tiles a trench is kept as (m) */
+const MAX_CUT_NODES = 512;
+const CUT_LEVEL = 3;
+const CUT_TILE = 125;
 export type TerrainMode = 'cdlod' | 'clipmap';
 
 /** ground texture layers = ground classes 0..8 (pipeline ground.py CLASSES; 9 is water, untextured) */
@@ -112,15 +148,22 @@ export class TerrainRenderer {
     uCoast: { value: null as THREE.Texture | null }, uCoastR: { value: new THREE.Vector4() }, uCoastB: { value: new THREE.Vector4() },
     uCoastBand: { value: Array.from({ length: COAST_BANDS }, () => new THREE.Vector4()) }, uCoastW: { value: new THREE.Vector4() },
     /** grading (TerrainData.grade): the patches stacked in one texture, the mesh grid (x0, y1, 1 / res), and per patch
-     *  its rectangle on that grid (i0, j0, w, h) and its first row in the texture */
+     *  its rectangle on that grid (i0, j0, w, h) and its first row in the texture (four a vector); and the index's size
+     *  (its columns, rows, and the texture's width: gradeTexture) */
     uGrade: { value: null as THREE.Texture | null }, uGrQ: { value: new THREE.Vector3() },
-    uGrR: { value: Array.from({ length: GRADE_MAX }, () => new THREE.Vector4()) }, uGrO: { value: new Array<number>(GRADE_MAX).fill(0) },
+    uGrR: { value: Array.from({ length: GRADE_MAX }, () => new THREE.Vector4()) }, uGrO: { value: Array.from({ length: GRADE_MAX / 4 }, () => new THREE.Vector4()) },
+    uGrX: { value: new THREE.Vector4() },
     /** the editor's sculpting (setSculpt): its texture, the block grid and the tiles a row, the blocks east and north */
     uSculpt: { value: null as THREE.Texture | null }, uScQ: { value: new THREE.Vector4() }, uScG: { value: new THREE.Vector2() },
     /** the ground laid flat under the roads (setBed: src/render/bedAtlas.ts): its texture; the detail domain's west and
      *  north edges, chunks east and north (none yet: an empty table) */
     uBed: { value: emptyBed() as THREE.Texture }, uBedQ: { value: new THREE.Vector4(0, 0, 0, 0) }, uBedT: { value: 0 },
+    /** the rivers' carved ground (setRiverCut: src/render/fountain/rivers.ts): its heights on a grid (1e4 where the
+     *  ground is the terrain's own), the grid's world x and z at its first texel and its spacing, and its size */
+    ...RIVER_CUT_U,
   };
+  /** the rivers' carved ground as map squares (x0, y0, x1, y1), the nodes over it drawn with the cut material */
+  private riverBB: [number, number, number, number] | null = null;
   /** materials that sample the terrain's heights and take SCULPT with it (the grass blades' field) */
   readonly sculptMaterials: THREE.Material[] = [];
   /** how far the sculpting raises and lowers the ground at most (m): the nodes' culling boxes grow by it */
@@ -133,6 +176,17 @@ export class TerrainRenderer {
   private coastBytes = 0;
   /** the grading's patches as map rectangles (x0, y0, x1, y1): a node over one may draw vertices past its own sides */
   private readonly gradeRects: [number, number, number, number][] = [];
+  /** the cuttings' trenches (the ground inside a cutting's edge): per patch its bounds and the CUT_TILE tiles it
+   *  touches, as map rectangles out by a vertex's snap. A node over one is drawn by the cut draws, whose shader drops
+   *  what a coarse mesh slants up from the floor (CUT_DROP) */
+  private readonly cutRects: { bb: [number, number, number, number]; tiles: [number, number, number, number][] }[] = [];
+  /** the nodes over a trench (full and quarter patches), and the material that draws them */
+  private readonly instC: THREE.InstancedBufferAttribute;
+  private readonly instCQ: THREE.InstancedBufferAttribute;
+  private warmed: (() => boolean) | null = null;
+  private nc = 0;
+  private ncq = 0;
+  private readonly cutMaterial: THREE.MeshStandardMaterial;
   /** raw top (m, without the carpet) of the node nodeBox() was last asked for, and whether it is all inside the sea's
    *  extent (seaNodes: only such a node is left out under the sea) */
   private nodeTop = 0;
@@ -177,13 +231,28 @@ export class TerrainRenderer {
       u.uCoastW.value.set(ca.bandW, ca.n, c.w, c.h);
     }
     if (t.grade) {
-      const gt = gradeTexture(t.grade, u.uGrR.value, u.uGrO.value);
+      const gt = gradeTexture(t.grade, u.uGrR.value, u.uGrO.value, t.detail.bounds, u.uGrX.value);
       u.uGrade.value = gt;
       this.gradeBytes = gt.image.width * gt.image.height * 8;
       u.uGrQ.value.set(t.grade.x0, t.grade.y1, 1 / t.grade.res);
       for (const p of t.grade.patches.slice(0, GRADE_MAX)) {
         const x0 = t.grade.x0 + p.i0 * t.grade.res, y1 = t.grade.y1 - p.j0 * t.grade.res;
         this.gradeRects.push([x0, y1 - (p.h - 1) * t.grade.res, x0 + (p.w - 1) * t.grade.res, y1]);
+        // (the vertices inside the cutting's edge; a patch with none, an earthworks' grading, has no trench)
+        let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+        const tiles = new Map<string, [number, number, number, number]>();
+        for (let jj = 0; jj < p.h; jj++) {
+          for (let ii = 0; ii < p.w; ii++) {
+            if (p.sd[jj * p.w + ii] >= 0) continue;
+            const x = x0 + ii * t.grade.res, y = y1 - jj * t.grade.res;
+            a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y);
+            const tx = Math.floor(x / CUT_TILE), ty = Math.floor(y / CUT_TILE);
+            if (!tiles.has(`${tx},${ty}`)) {
+              tiles.set(`${tx},${ty}`, [tx * CUT_TILE - GRADE_REACH, ty * CUT_TILE - GRADE_REACH, (tx + 1) * CUT_TILE + GRADE_REACH, (ty + 1) * CUT_TILE + GRADE_REACH]);
+            }
+          }
+        }
+        if (a <= c) this.cutRects.push({ bb: [a - GRADE_REACH, b - GRADE_REACH, c + GRADE_REACH, d + GRADE_REACH], tiles: [...tiles.values()] });
       }
     }
     const d = t.detail.bounds, r = t.ring.bounds;
@@ -228,7 +297,10 @@ export class TerrainRenderer {
     };
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(MAX_NODES * 4), 4);
     this.instQ = new THREE.InstancedBufferAttribute(new Float32Array(MAX_NODES * 4), 4);
+    this.instC = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CUT_NODES * 4), 4);
+    this.instCQ = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CUT_NODES * 4), 4);
     const g = patch(this.inst, P * P * 6), gq = patch(this.instQ, (P / 2) * (P / 2) * 6);
+    const gc = patch(this.instC, P * P * 6), gcq = patch(this.instCQ, (P / 2) * (P / 2) * 6);
 
     // the M0 sky's blue ambient comes twice (hemisphere light and environment map); less of the latter on the ground
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
@@ -237,7 +309,7 @@ export class TerrainRenderer {
     const grass = Math.max(0, Math.min(2, Math.round(o.grass ?? 0)));
     const canopy = grass > 0 ? Math.max(0, Math.min(2, Math.round(o.grassCanopy ?? 0))) : 0;
     const water = o.water ? 1 : 0;
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, PAINT: 0 };
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, PAINT: 0, CUT_DROP: 0, RIVER_CUT: 0 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
@@ -265,16 +337,34 @@ export class TerrainRenderer {
     };
     m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-p${this.material?.defines?.PAINT ?? 0}`;
     this.material = m;
-    this.meshes = [g, gq].map((geo, n) => {
-      const mesh = new THREE.Mesh(geo, m);
+    // the nodes over a cutting: the same material, but where a coarse mesh (one row of vertices inside a 20 m cutting
+    // from 15.6 m spacing on) slants up from the floor to the land, those pixels are dropped and the cutting's model and
+    // road show (a discard costs a draw the GPU's early rejection of hidden pixels: only these nodes pay it). Drawn
+    // only with grading
+    const mc = this.cutMaterial = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
+    mc.defines = { ...m.defines, CUT_DROP: gradeN > 0 ? 1 : 0, RIVER_CUT: 0 };
+    mc.onBeforeCompile = m.onBeforeCompile;
+    mc.customProgramCacheKey = () => `terrain-m3-cut-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-p${mc.defines?.PAINT ?? 0}`;
+    this.meshes = [g, gq, gc, gcq].map((geo, n) => {
+      const mesh = new THREE.Mesh(geo, n < 2 ? m : mc);
       // (the water frame is one camera's view: the reflection probes' captures keep the terrain's own water)
       mesh.onBeforeRender = (_r, _s, camera) => { u.uWaterOn.value = this.waterCamera !== null && camera === this.waterCamera ? 1 : 0; };
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
-      mesh.name = n ? 'terrain-quarters' : 'terrain';
+      mesh.name = ['terrain', 'terrain-quarters', 'terrain-cut', 'terrain-cut-quarters'][n];
       this.object.add(mesh);
       return mesh;
     });
+    // the cut nodes' program is used while the city loads, not on the frame the first cutting comes in range
+    // (src/render/warm.ts): one node of no size (spacing 0, every vertex on one point), drawn for the first seconds
+    if (this.cutRects.length) {
+      const wg = patch(new THREE.InstancedBufferAttribute(new Float32Array(4), 4), 6);
+      wg.instanceCount = 1;
+      const w = new THREE.Mesh(wg, mc);
+      w.onBeforeRender = this.meshes[2].onBeforeRender;
+      w.name = 'terrain-cut';
+      this.warmed = warmPrograms(this.object, [w], true);
+    }
 
     // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
     this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -303,7 +393,7 @@ export class TerrainRenderer {
     if (atlas) { u.uScQ.value.copy(atlas.q); u.uScG.value.copy(atlas.g); }
     this.sculptUp = up;
     this.sculptDown = down;
-    for (const m of [this.material, this.pickMaterial, ...this.sculptMaterials] as (THREE.Material & { defines?: Record<string, unknown> })[]) {
+    for (const m of [this.material, this.cutMaterial, this.pickMaterial, ...this.sculptMaterials] as (THREE.Material & { defines?: Record<string, unknown> })[]) {
       if (!m.defines || m.defines.SCULPT === on) continue;
       m.defines.SCULPT = on;
       m.needsUpdate = true;
@@ -320,10 +410,11 @@ export class TerrainRenderer {
       this.u.uClsOn.value = 1;
       if (old && old !== classes) old.dispose();
     }
-    const m = this.material as THREE.Material & { defines: Record<string, unknown> };
-    if (m.defines.PAINT === (on ? 1 : 0)) return;
-    m.defines.PAINT = on ? 1 : 0;
-    m.needsUpdate = true;
+    for (const m of [this.material, this.cutMaterial] as (THREE.Material & { defines: Record<string, unknown> })[]) {
+      if (m.defines.PAINT === (on ? 1 : 0)) continue;
+      m.defines.PAINT = on ? 1 : 0;
+      m.needsUpdate = true;
+    }
   }
 
   setMode(mode: TerrainMode): void {
@@ -482,18 +573,19 @@ export class TerrainRenderer {
       + this.coastBytes + this.gradeBytes;
   }
 
-  get triangles(): number { return this.n * P * P * 2 + this.nq * (P / 2) * (P / 2) * 2; }
+  get triangles(): number { return (this.n + this.nc) * P * P * 2 + (this.nq + this.ncq) * (P / 2) * (P / 2) * 2; }
 
   /** nodes drawn last frame: full patches, quarter patches */
-  get nodes(): [number, number] { return [this.n, this.nq]; }
+  get nodes(): [number, number] { return [this.n + this.nc, this.nq + this.ncq]; }
 
   /** pick the nodes for this frame */
   update(camera: THREE.Camera, agl: number): void {
     this.sendRows();
     this.updateOrigin();
+    if (this.warmed?.()) this.warmed = null;
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
-    this.n = this.nq = 0;
+    this.n = this.nq = this.nc = this.ncq = 0;
     this.drawn.fill(0);
     const c = camera.position;
     if (this.mode === 'cdlod') this.visit(NODE.levels - 1, 0, 0, c);
@@ -508,6 +600,8 @@ export class TerrainRenderer {
     };
     upload(this.meshes[0], this.inst, this.n);
     upload(this.meshes[1], this.instQ, this.nq);
+    upload(this.meshes[2], this.instC, this.nc);
+    upload(this.meshes[3], this.instCQ, this.ncq);
   }
 
   private nodeBox(l: number, i: number, j: number, c: THREE.Vector3): THREE.Box3 {
@@ -534,22 +628,58 @@ export class TerrainRenderer {
     return this.box;
   }
 
+  /** the rivers' carved ground (src/render/fountain/rivers.ts), or none: heights on a grid in world x and z (`h`, 1e4
+   *  where the ground is the terrain's own), from (x0, z0) every `step` m, nx by nz. The nodes over it are drawn with
+   *  the cut material, which drops the terrain's pixels standing above the carved ground (the river's own ground mesh
+   *  is drawn there); its program takes the river's part the first time (RIVER_CUT) */
+  setRiverCut(c: { h: Float32Array; x0: number; z0: number; step: number; nx: number; nz: number } | null): void {
+    const u = this.u, mc = this.cutMaterial;
+    (u.uRiv.value as THREE.DataTexture | null)?.dispose();
+    if (!c) { u.uRiv.value = null; u.uRivN.value.set(1, 1); this.riverBB = null; return; }
+    const t = new THREE.DataTexture(c.h, c.nx, c.nz, THREE.RedFormat, THREE.FloatType);
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    u.uRiv.value = t;
+    u.uRivR.value.set(c.x0, c.z0, c.step);
+    u.uRivN.value.set(c.nx, c.nz);
+    this.riverBB = [c.x0, -(c.z0 + c.step * (c.nz - 1)), c.x0 + c.step * (c.nx - 1), -c.z0];
+    // (the cut material is at the fragment shader's 16 textures: with the rivers' it leaves out gpuocean's inland water
+    // frame, laid on the terrain's own painted water, which a river's carved ground does not have)
+    if (mc.defines!.RIVER_CUT !== 1) { mc.defines!.RIVER_CUT = 1; mc.defines!.WATER_TEX = 0; mc.needsUpdate = true; }
+  }
+
+  /** whether the map square [x0, x1] x [y0, y1] reaches a cutting's trench, or the rivers' carved ground */
+  private overCut(x0: number, y0: number, x1: number, y1: number): boolean {
+    const r = this.riverBB;
+    if (r && x0 <= r[2] && x1 >= r[0] && y0 <= r[3] && y1 >= r[1]) return true;
+    for (const { bb, tiles } of this.cutRects) {
+      if (x0 > bb[2] || x1 < bb[0] || y0 > bb[3] || y1 < bb[1]) continue;
+      for (const r of tiles) if (x0 <= r[2] && x1 >= r[0] && y0 <= r[3] && y1 >= r[1]) return true;
+    }
+    return false;
+  }
+
   private add(l: number, i: number, j: number): void {
-    if (this.n >= MAX_NODES) return;
     const size = NODE.size0 * 2 ** l;
-    const a = this.inst.array as Float32Array, k = this.n * 4;
-    a[k] = NODE.x0 + i * size; a[k + 1] = NODE.y1 - j * size; a[k + 2] = size / P; a[k + 3] = l;
-    this.n++;
+    const x0 = NODE.x0 + i * size, y1 = NODE.y1 - j * size;
+    const cut = l <= CUT_LEVEL && (this.cutRects.length > 0 || this.riverBB !== null) && this.nc < MAX_CUT_NODES && this.overCut(x0, y1 - size, x0 + size, y1);
+    if (!cut && this.n >= MAX_NODES) return;
+    const a = (cut ? this.instC : this.inst).array as Float32Array, k = (cut ? this.nc : this.n) * 4;
+    a[k] = x0; a[k + 1] = y1; a[k + 2] = size / P; a[k + 3] = l;
+    if (cut) this.nc++; else this.n++;
     this.drawn[l]++;
   }
 
   /** the area of child node (ci, cj) of a level-`l` node, drawn at level l's spacing (the patch's north-west quarter) */
   private addQuarter(l: number, ci: number, cj: number): void {
-    if (this.nq >= MAX_NODES) return;
     const half = NODE.size0 * 2 ** (l - 1);
-    const a = this.instQ.array as Float32Array, k = this.nq * 4;
-    a[k] = NODE.x0 + ci * half; a[k + 1] = NODE.y1 - cj * half; a[k + 2] = (2 * half) / P; a[k + 3] = l;
-    this.nq++;
+    const x0 = NODE.x0 + ci * half, y1 = NODE.y1 - cj * half;
+    const cut = l <= CUT_LEVEL && (this.cutRects.length > 0 || this.riverBB !== null) && this.ncq < MAX_CUT_NODES && this.overCut(x0, y1 - half, x0 + half, y1);
+    if (!cut && this.nq >= MAX_NODES) return;
+    const a = (cut ? this.instCQ : this.instQ).array as Float32Array, k = (cut ? this.ncq : this.nq) * 4;
+    a[k] = x0; a[k + 1] = y1; a[k + 2] = (2 * half) / P; a[k + 3] = l;
+    if (cut) this.ncq++; else this.nq++;
     this.drawn[l] += 0.25;
   }
 
@@ -639,10 +769,24 @@ function coastTexture(a: CoastAtlas): THREE.DataTexture {
 
 /** the grading's patches stacked in one RGBA16F texture (rows of patch k start at offs[k]): hi, lo, sd per mesh vertex
  *  (terrainSampler.ts GradePatch); texelFetch in the vertex shader, filtered in the fragment shader for the slope of
- *  `hi` and the distance to a cutting's edge. `hi` is zero along the borders, so nothing bleeds between patches. */
-function gradeTexture(g: GradeField, rects: THREE.Vector4[], offs: number[]): THREE.DataTexture {
+ *  `hi` and the distance to a cutting's edge. `hi` is zero along the borders, so nothing bleeds between patches.
+ *  Its fourth channel holds the index (read texel by texel from the start, `size` its columns, rows and the texture's
+ *  width): per GRADE_CELL x GRADE_CELL vertices of the mesh grid over the detail domain (125 m), the first patch whose
+ *  rectangle (a vertex wider) meets them + 1, or 0. A vertex reads it once and tests only that patch and the ones
+ *  after it, as gradeAt would; one with 0 tests none, so the shader can take many patches (GRADE_MAX) and ground away
+ *  from every cutting pays one fetch (the fragment shader has no texture unit to spare for an index of its own). */
+function gradeTexture(g: GradeField, rects: THREE.Vector4[], offs: THREE.Vector4[], detail: readonly number[], size: THREE.Vector4): THREE.DataTexture {
   const ps = g.patches.slice(0, GRADE_MAX);
-  const w = Math.max(1, ...ps.map((p) => p.w)), h = Math.max(1, ps.reduce((a, p) => a + p.h, 0));
+  const cells = (v: number) => Math.ceil(v / g.res / GRADE_CELL) + 1;
+  const iw = cells(detail[2] - g.x0), ih = cells(g.y1 - detail[1]);
+  const index = new Uint8Array(iw * ih);
+  ps.forEach((p, k) => {
+    const c0 = Math.max(0, Math.floor((p.i0 - 1) / GRADE_CELL)), c1 = Math.min(iw - 1, Math.floor((p.i0 + p.w) / GRADE_CELL));
+    const r0 = Math.max(0, Math.floor((p.j0 - 1) / GRADE_CELL)), r1 = Math.min(ih - 1, Math.floor((p.j0 + p.h) / GRADE_CELL));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (!index[r * iw + c]) index[r * iw + c] = k + 1;
+  });
+  const w = Math.max(1, ...ps.map((p) => p.w));
+  const h = Math.max(1, ps.reduce((a, p) => a + p.h, 0), Math.ceil(index.length / w));
   const data = new Uint16Array(w * h * 4);
   const far = THREE.DataUtils.toHalfFloat(60);
   for (let k = 2; k < data.length; k += 4) data[k] = far;
@@ -656,9 +800,11 @@ function gradeTexture(g: GradeField, rects: THREE.Vector4[], offs: number[]): TH
       }
     }
     rects[k].set(p.i0, p.j0, p.w, p.h);
-    offs[k] = row;
+    offs[k >> 2].setComponent(k & 3, row);
     row += p.h;
   });
+  for (let t = 0; t < index.length; t++) data[t * 4 + 3] = THREE.DataUtils.toHalfFloat(index[t]);
+  size.set(iw, ih, w, 0);
   const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.internalFormat = 'RGBA16F';
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
@@ -736,15 +882,26 @@ export const GRADE_GLSL = /* glsl */ `
   uniform highp sampler2D uGrade;       // per mesh vertex: hi, lo, sd
   uniform vec3 uGrQ;                    // mesh grid: x0, y1, 1 / res
   uniform vec4 uGrR[GRADE_N];           // per patch: i0, j0, w, h
-  uniform float uGrO[GRADE_N];          // its first row in the texture
+  uniform vec4 uGrO[(GRADE_N + 3) / 4]; // its first row in the texture, four a vector
+  uniform vec4 uGrX;                    // the index in the texture's fourth channel: its columns, rows; the texture's width
+  float grO(int k) { return uGrO[k >> 2][k & 3]; }
+  // the first patch a point on the mesh grid (f) can be in (GRADE_N: none near it)
+  int gradeFirst(vec2 f) {
+    ivec2 c = ivec2(floor(f / ${GRADE_CELL.toFixed(1)}));
+    int iw = int(uGrX.x), tw = int(uGrX.z);
+    if (c.x < 0 || c.y < 0 || c.x >= iw || c.y >= int(uGrX.y)) return GRADE_N;
+    int t = c.y * iw + c.x;
+    int k = int(texelFetch(uGrade, ivec2(t % tw, t / tw), 0).a + 0.5);
+    return k == 0 ? GRADE_N : k - 1;
+  }
   vec3 gradeF(vec2 p) {
     vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
-    for (int k = 0; k < GRADE_N; k++) {
+    for (int k = gradeFirst(f); k < GRADE_N; k++) {
       vec4 r = uGrR[k];
       vec2 q = f - r.xy;
       if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) {
         vec2 c = min(floor(q), r.zw - 2.0), t = q - c;
-        ivec2 i = ivec2(c) + ivec2(0, int(uGrO[k] + 0.5));
+        ivec2 i = ivec2(c) + ivec2(0, int(grO(k) + 0.5));
         vec3 tr = texelFetch(uGrade, i + ivec2(1, 0), 0).rgb, bl = texelFetch(uGrade, i + ivec2(0, 1), 0).rgb;
         if (t.x + t.y <= 1.0) { vec3 tl = texelFetch(uGrade, i, 0).rgb; return tl + (tr - tl) * t.x + (bl - tl) * t.y; }
         vec3 br = texelFetch(uGrade, i + ivec2(1, 1), 0).rgb;
@@ -771,14 +928,25 @@ export const GRADE_GLSL = /* glsl */ `
     g = f.z < 0.0 ? fq.y : fq.x;
     return true;
   }
+  // the cutting at p: the signed distance to its edge and the floor's grading (lo), from the filtered texture
+  vec2 gradeFloor(vec2 p) {
+    vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
+    vec2 sz = vec2(textureSize(uGrade, 0));
+    for (int k = gradeFirst(f); k < GRADE_N; k++) {
+      vec4 r = uGrR[k];
+      vec2 q = f - r.xy;
+      if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) return texture(uGrade, (q + vec2(0.5, 0.5 + grO(k))) / sz).bg;
+    }
+    return vec2(1e4, 0.0);
+  }
   vec3 gradeSlope(vec2 p) {
     vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
     vec2 sz = vec2(textureSize(uGrade, 0));
-    for (int k = 0; k < GRADE_N; k++) {
+    for (int k = gradeFirst(f); k < GRADE_N; k++) {
       vec4 r = uGrR[k];
       vec2 q = f - r.xy;
       if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) {
-        vec2 uv = (q + vec2(0.5, 0.5 + uGrO[k])) / sz;
+        vec2 uv = (q + vec2(0.5, 0.5 + grO(k))) / sz;
         vec2 c = texture(uGrade, uv).rb;
         return vec3(vec2(texture(uGrade, uv + vec2(1.0 / sz.x, 0.0)).r - c.x, texture(uGrade, uv - vec2(0.0, 1.0 / sz.y)).r - c.x) * uGrQ.z, c.y);
       }
@@ -1057,6 +1225,12 @@ const FRAG_PARS = /* glsl */ `
   uniform float uGTile[9];
   uniform vec3 uOrigin;
   uniform float uNight;
+  #if RIVER_CUT > 0
+  uniform sampler2D uRiv;
+  uniform vec3 uRivR;
+  uniform vec2 uRivN;
+  ${RIVER_CUT_FN}
+  #endif
   ${HAZE_PARS}
   varying vec3 vRel;
   varying vec2 vLoc;
@@ -1090,6 +1264,23 @@ const FRAG_PARS = /* glsl */ `
   }`;
 
 const FRAG_MAP = /* glsl */ `
+  #if RIVER_CUT > 0
+  {
+    // (the nodes over a river's carved ground: its own ground mesh is drawn there; the terrain's pixels standing above
+    // it are dropped. Its heights bilinear where all four are the river's, else the nearest)
+    vec3 rp = vRel + uOrigin;
+    if (riverCut(rp.xz, rp.y)) discard;
+  }
+  #endif
+  #if CUT_DROP > 0 && GRADE_N > 0
+  {
+    // (the nodes over a cutting) well inside its edge and above its floor: a coarse triangle slanting from the floor up
+    // to the land on the other side (Tantra Hills' 20 m cutting has one row of vertices in it from 15.6 m spacing on).
+    // Nothing of the ground is drawn there: the road, the verges and the walls are the cutting's model and roads
+    vec2 cf = gradeFloor(vLoc);
+    if (cf.x < -1.0 && vRel.y > (vBase + cf.y) * uExag + 0.25) discard;
+  }
+  #endif
   #if GRASS_CANOPY > 0
   grsCanopy = 0.0;
   #endif

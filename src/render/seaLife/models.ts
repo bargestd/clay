@@ -22,20 +22,20 @@ export interface SeaMesh {
 /** every plant kind's levels ([kind][level]) and every fish's */
 export interface SeaModels { plants: SeaMesh[][]; fish: SeaMesh[][]; bytes: number }
 
-type V3 = [number, number, number];
-const lin = (hex: number): V3 => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
-const mix3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export type V3 = [number, number, number];
+export const lin = (hex: number): V3 => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+export const mix3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const sc3 = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-/** a mesh being made: vertices and triangles, packed at the end */
-class Mesh {
+/** a mesh being made: vertices and triangles, packed at the end (also the rivers' plants: src/render/fountain/riverModels.ts) */
+export class Mesh {
   readonly p: number[] = []; readonly n: number[] = []; readonly c: number[] = []; readonly e: number[] = []; readonly i: number[] = [];
   /** a fish's (round its body, part): none for a plant */
   readonly b: number[] = [];
@@ -87,7 +87,7 @@ const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2]
 
 /** a ribbon along a centre line (a blade, a frond): its points, its width at each, the way across it at the root, a
  *  twist along it (rad), and its colour and sway at each point */
-function ribbon(m: Mesh, pts: V3[], width: (f: number) => number, across: V3, twist: number, colour: (f: number) => V3, flex: (f: number) => number, phase: number, rough = 0.75): void {
+export function ribbon(m: Mesh, pts: V3[], width: (f: number) => number, across: V3, twist: number, colour: (f: number) => V3, flex: (f: number) => number, phase: number, rough = 0.75): void {
   const n = pts.length;
   let prev = -1;
   for (let s = 0; s < n; s++) {
@@ -102,7 +102,7 @@ function ribbon(m: Mesh, pts: V3[], width: (f: number) => number, across: V3, tw
 }
 
 /** a tube along a centre line (a stalk, a whip, a branch): `sides` round it (3 or more), its radius at each point */
-function tube(m: Mesh, pts: V3[], radius: (f: number) => number, sides: number, colour: (f: number) => V3, flex: (f: number) => number, phase: number, rough = 0.7, cap = true): void {
+export function tube(m: Mesh, pts: V3[], radius: (f: number) => number, sides: number, colour: (f: number) => V3, flex: (f: number) => number, phase: number, rough = 0.7, cap = true): void {
   const n = pts.length, base = m.p.length / 3;
   let ref: V3 = [0, 0, 1];
   for (let s = 0; s < n; s++) {

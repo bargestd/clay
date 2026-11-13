@@ -71,6 +71,10 @@ export type EntityKind =
   | 'pole'
   /** Accra Flight: a flag on its pole (src/editor/modules/flags.tsx) */
   | 'flag'
+  /** Accra Flight: a water feature, Kobina's fountain system (src/editor/modules/waterFeatures.tsx) */
+  | 'waterfeature'
+  /** Accra Flight: a river of Kobina's fountain project's river tool (src/editor/modules/rivers.tsx) */
+  | 'river'
   /** Accra Flight: a road sign (src/editor/modules/signs.tsx) */
   | 'sign'
   /**
@@ -165,6 +169,8 @@ export type ToolId =
   | 'place.aquatic'
   /** Accra Flight: draw a Sea life area (plants on the bed, shoals over it) */
   | 'place.sealife'
+  /** Accra Flight: a water feature (src/editor/modules/waterFeatures.tsx): placed, or a water wall drawn along its foot */
+  | 'place.waterfeature'
   | 'place.rock'
   /** Drop a landmass, shaped by whatever the Terrain tab is currently set to. */
   | 'place.ground'

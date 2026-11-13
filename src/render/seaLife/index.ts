@@ -56,12 +56,12 @@ const CAUSTIC_GLSL = `
   vec3 slDeep(vec3 wp){ float d = max(0.0, uWaterY - wp.y);
     return mix(1.0, 0.45, smoothstep(1.0, 14.0, d)) * mix(1.0, 0.8, smoothstep(10.0, 45.0, d)) * vec3(max(0.5, exp(-0.035 * d)), max(0.75, exp(-0.01 * d)), 1.0); }`;
 
-interface PlantUniforms { uSeaLod: { value: THREE.Vector4 }; uSurge: { value: THREE.Vector4 }; uCaust: { value: THREE.Vector2 }; uSeaT: { value: number }; uWaterY: { value: number } }
+export interface PlantUniforms { uSeaLod: { value: THREE.Vector4 }; uSurge: { value: THREE.Vector4 }; uCaust: { value: THREE.Vector2 }; uSeaT: { value: number }; uWaterY: { value: number } }
 
 /** a plant's material: three's standard lighting on its vertices' colour times its plant's, its roughness and metalness
  *  its vertices'; `side`: two-sided for blades and sheets; `rock`: a rock formation's (its levels by its size, its
  *  stone mottled) */
-function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false): THREE.MeshStandardMaterial {
+export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side, roughness: 1, metalness: 0 });
   m.defines = { SL_ROCK: rock ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
@@ -237,7 +237,7 @@ const MARKS_GLSL = `
   }`;
 
 /** a fish's material (near or far level): its swimming in the vertex shader from the clock */
-function fishMaterial(u: { uFishLod: { value: THREE.Vector4 }; uCaust: { value: THREE.Vector2 }; uSeaT: { value: number }; uSwim: { value: THREE.Vector4[] }; uWaterY: { value: number } }, far: boolean): THREE.MeshStandardMaterial {
+export function fishMaterial(u: { uFishLod: { value: THREE.Vector4 }; uCaust: { value: THREE.Vector2 }; uSeaT: { value: number }; uSwim: { value: THREE.Vector4[] }; uWaterY: { value: number } }, far: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
   m.defines = { FISH_FAR: far ? 1 : 0, FISH_SPECIES: FISH.length };
   m.onBeforeCompile = (sh) => {
@@ -375,7 +375,7 @@ function fishMaterial(u: { uFishLod: { value: THREE.Vector4 }; uCaust: { value: 
 }
 
 /** a model's arrays as a geometry for instancing */
-function geometryOf(g: SeaMesh): THREE.InstancedBufferGeometry {
+export function geometryOf(g: SeaMesh): THREE.InstancedBufferGeometry {
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(g.nrm, 3, true));

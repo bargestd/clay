@@ -42,7 +42,7 @@ function Node({ it }: { it: Item }): ReactNode {
       // a range of few steps is Kobina's scrub field, its unit after the number; a larger one Clay's slider, the unit
       // in its label (ScrubField.tsx `fitsScrub`; Kobina, 9 Nov 2026: "about 40% of them when the range not large")
       const step = it.step ?? 0.01;
-      if (fitsScrub(it.min, it.max, step)) {
+      if (it.scrub || fitsScrub(it.min, it.max, step)) {
         return <ScrubField label={it.label} history={it.history} hint={it.hint} value={it.value} min={it.min} max={it.max} step={step} suffix={it.suffix} precision={it.precision} onChange={it.onChange} />;
       }
       const label = it.suffix ? `${it.label} (${it.suffix.trim()})` : it.label;

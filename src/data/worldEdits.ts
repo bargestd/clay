@@ -15,6 +15,8 @@ import type { PaintLayerRec } from '../gen/groundPaint';
 import type { PowerLinePlace } from '../render/powerLines';
 import type { TunnelPlace } from '../render/tunnels';
 import type { TextLabel } from '../ui/labels';
+import type { WaterFeatureRec } from './waterFeatures';
+import type { RiverRec } from './rivers';
 import type { FuelEdit } from '../fuel/types';
 import type { GrassPatchRec, GrassRec, GrassRoadRec } from '../grass/settings';
 
@@ -506,6 +508,12 @@ export interface WorldEditsData {
   poles?: PolePlace[];
   /** flags placed in the editor */
   flags?: FlagPlace[];
+  /** water features placed or drawn in the editor (src/data/waterFeatures.ts: tiered fountains, floating ponds, dry
+   *  decks, water walls), drawn by Kobina's fountain system (src/render/fountain) */
+  waterFeatures?: WaterFeatureRec[];
+  /** rivers drawn with the River tool (src/data/rivers.ts: the fountain project's rivers, Kobina 12 Nov 2026), drawn by
+   *  src/render/fountain/rivers.ts. The rivers drawn before it are water bodies (`water`, shape river) */
+  rivers?: RiverRec[];
   /** road signs placed in the editor */
   signs?: SignPlace[];
   /** the city's traffic lights moved, turned or taken out (src/traffic/headEdits.ts), by signal site id and the head's

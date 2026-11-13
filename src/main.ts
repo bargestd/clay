@@ -141,6 +141,8 @@ interface AccraApi {
   groundAt?(x: number, y: number): number;
   /** the editor's placed assets (made if there are none), for scripted checks */
   assets?(): Promise<PlacedAssets>;
+  /** the water features (src/render/fountain; made if there are none; null where the quality has none), for scripted checks */
+  fountains?(): Promise<import('./render/fountain').Fountains | null>;
   /** the view's vertical field (degrees), for look-dev at a distance (none: as it was) */
   setFov?(deg?: number): void;
   weather?(): Weather;
@@ -1260,6 +1262,33 @@ async function main(): Promise<void> {
       if (worldEdits.data.sealife?.length) await d.set(worldEdits.data.sealife);
     }
   }).catch((e: unknown) => console.error('sea life', e));
+  // water features (src/render/fountain: Kobina's fountain system; Quality.fountains): made the first time one is
+  // placed, or at load when the world has any; its pass joins the lighting chain then. None: nothing made, no pass
+  let fountains: import('./render/fountain').Fountains | null = null;
+  let fountainsMaking: Promise<import('./render/fountain').Fountains | null> | null = null;
+  const fountainsOf = (): Promise<import('./render/fountain').Fountains | null> => (fountainsMaking ??= import('./render/fountain').then((m) =>
+    (fountains = m.Fountains.create({ renderer, camera, scene, sky: sky.envScene, composer: lighting?.post.composer ?? null, preset: q.preset, on: q.fountains,
+      life: { range: q.riverLife, cap: q.riverLifeCap, fishCap: q.riverFish } }))));
+  const featureLight = { sunDir: new THREE.Vector3(0, 1, 0), sunCol: new THREE.Color(), skyCol: new THREE.Color(), groundCol: new THREE.Color(), night: 0, wind: new THREE.Vector2() };
+  api.fountains = fountainsOf;
+  // the rivers of the fountain project's river tool (src/render/fountain/rivers.ts; Quality.fountains too): its scene
+  // with the water features', made the first time a river is drawn or at load when the world has any
+  const riversOf = async (): Promise<import('./render/fountain/rivers').Rivers | null> => {
+    const f = await fountainsOf();
+    return f ? f.rivers((x, y) => terrain.heightAt(x, y), (c) => terrainR?.setRiverCut(c)) : null;
+  };
+  worldLoaded.then(async () => {
+    if (q.fountains > 0 && worldEdits.data.rivers?.length) {
+      const [r, d] = await Promise.all([riversOf(), import('./data/rivers')]);
+      r?.set(d.riverWorld(worldEdits.data.rivers));
+    }
+  }).catch((e: unknown) => console.error('rivers', e));
+  worldLoaded.then(async () => {
+    if (q.fountains > 0 && worldEdits.data.waterFeatures?.length) {
+      const [f, d] = await Promise.all([fountainsOf(), import('./data/waterFeatures')]);
+      f?.set(d.sceneSpecs(worldEdits.data.waterFeatures.flatMap(d.splitOldJets), (x, y) => terrain.heightAt(x, y)));
+    }
+  }).catch((e: unknown) => console.error('water features', e));
   // power lines placed in the editor (src/render/powerLines.ts; Quality.powerLines): the city's utility poles and
   // cables, by 500 m block; with none in world.json nothing is loaded, built or drawn
   let powerLines: PowerLines | null = null, linesMaking: Promise<PowerLines> | null = null;
@@ -1310,7 +1339,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
     streetBits: {
       props, gates, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
@@ -1527,6 +1556,19 @@ async function main(): Promise<void> {
       terrainCpuMs += (performance.now() - tu - terrainCpuMs) * 0.05;
     }
     lighting?.update(p.y - ground);
+    // the water features: their light and clock a frame, their pools' ripples where one is in view (nothing else runs
+    // with none in view: the system's own culling)
+    if (fountains) {
+      const L = featureLight, sun = lighting?.sun ?? sky.sun;
+      L.sunDir.copy(sun.position).normalize();
+      L.sunCol.copy(sun.color).multiplyScalar(sun.intensity);
+      L.skyCol.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity * 0.42);
+      L.groundCol.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.3);
+      L.night = sky.night ? 1 : 0;
+      const wv = weather?.state.wind ?? 2, wf = (((weather?.state.windFrom ?? 215) + 180) * Math.PI) / 180;
+      L.wind.set(Math.sin(wf) * wv, -Math.cos(wf) * wv);
+      fountains.update(sdt, L);
+    }
     // (a heavy sky takes the sun in: after the lighting has set it this frame)
     if (weather && lighting) weather.overcastLight(lighting.sun, sky.hemi, sky.night, sdt);
     if (ocean?.mesh.visible) ocean.update(sdt, camera, lighting?.sun ?? sky.sun);

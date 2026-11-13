@@ -35,6 +35,9 @@ export interface DrawTool {
   done(pts: Pt[]): void;
   /** where a clicked point goes (a wall's corner snaps to a wall's within 1.5 m) */
   snap?(x: number, y: number): Pt;
+  /** whether the tool draws now (none: always). A tool that places some things and draws others (Water Feature: a
+   *  wall is drawn, a fountain placed) draws only while what it makes is drawn; otherwise its clicks are a place tool's */
+  on?(): boolean;
 }
 
 // ------------------------------------------------------------------ the look every path's nodes share
@@ -80,7 +83,7 @@ export function nearNode(ray: THREE.Ray, v: THREE.Vector3): number {
 
 const tools = new Map<string, DrawTool>();
 export const addDrawTool = (t: DrawTool): void => { tools.set(t.id, t); };
-export const drawToolFor = (id: string): DrawTool | undefined => tools.get(id);
+export const drawToolFor = (id: string): DrawTool | undefined => { const t = tools.get(id); return t && (!t.on || t.on()) ? t : undefined; };
 
 let pts: Pt[] = [];
 /** the outline being drawn: thick and bright over anything (src/editor/fatLine.ts), and its points' nodes */
@@ -135,7 +138,7 @@ useEditor.subscribe((s) => {
   armed = s.activeTool;
 });
 export function drawFinish(tool: string): void {
-  const t = tools.get(tool);
+  const t = drawToolFor(tool);
   if (!t) return;
   const need = t.closed ? 3 : 2;
   if (pts.length < need) { useEditor.getState().setStatus(`A ${t.noun} needs ${need} points at least.`); return; }
@@ -200,7 +203,21 @@ useEditor.subscribe((s) => {
 /** the handles shown (null: none): blue, the selected ones larger and green, drawn over the outline through them (in
  *  the editor's yellow) when it is known whether it closes (Kobina, 16 Oct 2026: the paths yellow, their nodes blue, the
  *  selected nodes green, the nodes above the path) */
+/** the picked nodes as they change (a pane that shows the picked nodes' own settings: a river's), told after each
+ *  redraw of the handles that picked other nodes than before */
+const pickSubs = new Set<() => void>();
+let pickKey = '', pickVersion = 0;
+export const subscribePicks = (f: () => void): (() => void) => { pickSubs.add(f); return () => { pickSubs.delete(f); }; };
+export const picksVersion = (): number => pickVersion;
+function pickTold(): void {
+  const k = `${cur?.id ?? ''}:${[...picked].sort((a, b) => a - b).join(',')}`;
+  if (k === pickKey) return;
+  pickKey = k; pickVersion++;
+  for (const f of pickSubs) f();
+}
+
 export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
+  pickTold();
   const h = host();
   if (!q) { if (handles) handles.visible = false; if (path) path.visible = false; return; }
   if (!handles) {

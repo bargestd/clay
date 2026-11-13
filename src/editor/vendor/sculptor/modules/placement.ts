@@ -31,6 +31,7 @@ export const PLACE_TOOLS = new Set<ToolId>([
   'place.sign',
   'place.gate',
   'place.drop',
+  'place.waterfeature',
 ]);
 
 /** the module that places for each tool (by the entity kind it owns) */
@@ -51,6 +52,8 @@ const TOOL_KIND: Partial<Record<ToolId, string>> = {
   'place.sign': 'sign',
   'place.gate': 'gate',
   'place.drop': 'drop',
+  // (Accra Flight: the kinds placed; a water wall is drawn: src/editor/modules/waterFeatures.tsx)
+  'place.waterfeature': 'waterfeature',
 };
 
 /** Create + add the entity for `tool` at a terrain world point (y = surface). */

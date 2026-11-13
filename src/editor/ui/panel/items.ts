@@ -32,6 +32,10 @@ export interface SliderItem extends Base {
    *  `fitsScrub`), in brackets after the label on Clay's slider; and the scrub field's decimals (default: the step's) */
   suffix?: string;
   precision?: number;
+  /** drawn as Kobina's scrub field (the Scrubby slider) whatever its range (Kobina, 12 Nov 2026: the rivers' settings,
+   *  every one that was a slider and a number box in the fountain project's panel); otherwise only a range of few
+   *  steps is (ScrubField.tsx `fitsScrub`) */
+  scrub?: boolean;
   onChange(v: number): void;
 }
 /** a switch: label at the left, the switch at the right edge; the label switches it too */

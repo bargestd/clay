@@ -37,7 +37,7 @@ import { GrassPlants } from './grassPlants';
 import type { BladeShape, BladeTile } from '../grass/blades';
 import { memory } from '../stream/memory';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
-import { BED_GLSL, GRADE_GLSL, HEIGHT_GLSL, SCULPT_GLSL, type TerrainRenderer } from './terrain';
+import { BED_GLSL, GRADE_GLSL, HEIGHT_GLSL, RIVER_CUT_GLSL, RIVER_CUT_U, SCULPT_GLSL, type TerrainRenderer } from './terrain';
 import { grassWearUniforms } from './grassWear';
 import { GrassPress, PRESS_PARS, type PressOptions } from './grassPress';
 
@@ -416,6 +416,7 @@ const BLADE_PARS = /* glsl */ `
   varying vec3 vGCol;
   varying vec3 vGW;
   varying float vGT;
+  ${RIVER_CUT_GLSL}
   ${GRASS_GLSL}
   vec3 gP; vec3 gN; bool gGone;
   // how much a far blade grows dp (m) from the eye, to stand ${MIN_PX} pixels tall on average, hgt its height (times)
@@ -457,6 +458,9 @@ const BLADE_PARS = /* glsl */ `
     vec4 f = nearF ? textureLod(uGField, uv, 0.0) : textureLod(uGFieldF, uv, 0.0);
     if (f.g < 0.02) return;
     float fBase = nearF ? uGFld.w : uGFldF.w;
+    // (none where a river drawn with the River tool has its own ground, carved; at its bank's top in patches, as the
+    // terrain there: src/render/terrain.ts riverCut)
+    if (riverCut(rw.xz, f.r + fBase)) return;
     // in view at all: a sphere round the tallest it could be (grown far off) against the clip volume
     vec3 base = vec3(root.x, f.r + fBase - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).y - 0.015, root.y);
     float rs = 1.6 + 0.02 * d;
@@ -610,7 +614,7 @@ function bladeMaterial(common: Record<string, { value: unknown }>, shared: Share
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   if (press) mat.defines = { GRASS_PRESS: 1 };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, common, streetLightUniforms(shared), { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWearUniforms, press?.u ?? {});
+    Object.assign(sh.uniforms, common, streetLightUniforms(shared), { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWearUniforms, press?.u ?? {}, RIVER_CUT_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${BLADE_PARS}`)
       .replace('#include <beginnormal_vertex>', 'grassBlade();\nvec3 objectNormal = gN;')
       .replace('#include <begin_vertex>', 'vec3 transformed = gP;')
@@ -764,7 +768,7 @@ class GrassField {
       defines: { GRADE_N: terrain.gradeN, SCULPT: terrain.u.uSculpt.value ? 1 : 0 },
       uniforms: {
         uHD: t.uHD, uHR: t.uHR, uDRect: t.uDRect, uRRect: t.uRRect, uDB: t.uDB, uHQ: t.uHQ, uExag: t.uExag,
-        uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO,
+        uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO, uGrX: t.uGrX,
         uCls: t.uCls, uClsOn: t.uClsOn, uMacC: t.uMacC, uMacG: t.uMacG, uMacGOn: t.uMacGOn, uMacSat: t.uMacSat, uMacWarm: t.uMacWarm,
         uGrass: shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG, uBed: t.uBed, uBedQ: t.uBedQ, uBedT: t.uBedT, uGrows: grows,
         ...patchU, uGSlotHere: this.slotU,

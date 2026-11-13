@@ -17,7 +17,8 @@ export class Sky {
     uSunDir: { value: new THREE.Vector3(-0.45, 0.62, 0.64).normalize() }, uNight: { value: 0 },
   };
   private readonly pmrem: THREE.PMREMGenerator;
-  private readonly envScene = new THREE.Scene();
+  /** the sky alone, as the environment sees it (the water features' probe draws it too: src/render/fountain) */
+  readonly envScene = new THREE.Scene();
   private envRT: THREE.WebGLRenderTarget | null = null;
   /** colours from the volumetric sky (linear) instead of the day or night palette: the dome's, and the distance haze's */
   private override: { dome: { top: THREE.Color; horizon: THREE.Color } | null; haze: THREE.Color } | null = null;

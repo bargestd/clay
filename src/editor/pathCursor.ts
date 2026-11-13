@@ -8,6 +8,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { hasIcon, Icon } from '@sculptor/ui/icons';
+import { RIVER_D } from './icons';
 
 /** the tools that lay nodes on the ground, and the glyph each has on the toolbar */
 const PATH_TOOLS: Record<string, string> = {
@@ -26,6 +27,7 @@ const PATH_TOOLS: Record<string, string> = {
   'place.water': 'place.water',
   'place.aquatic': 'place.aquatic',
   'place.sealife': 'place.sealife',
+  'place.waterfeature': 'place.waterfeature',
   'place.settlement': 'settlement',
   'place.vegetation': 'vegetation',
 };
@@ -39,10 +41,15 @@ const EDGE = '#0b0d12';
 
 const cache = new Map<string, string>();
 
+/** the path tools whose glyph is a filled drawing, not strokes (24-unit paths): the River tool's, Kobina's river */
+const FILLED: Record<string, string> = { 'spline.river': RIVER_D };
+
 /** the cursor for a path tool (null: not one) */
 export function pathCursor(tool: string): string | null {
   const icon = PATH_TOOLS[tool];
-  return icon ? pointerCursor(icon) : null;
+  if (!icon) return null;
+  const d = FILLED[tool];
+  return d ? filledPointerCursor(tool, d) : pointerCursor(icon);
 }
 
 /** his pointer with glyph `icon` small at its bottom right (empty: the pointer alone), for any tool that takes a point:
@@ -62,5 +69,22 @@ export function pointerCursor(icon: string): string {
     + `</svg>`;
   c = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, crosshair`;
   cache.set(icon, c);
+  return c;
+}
+
+/** his pointer with a filled glyph (a 24-unit path `d`, even-odd) at its bottom right, for a tool whose glyph is a traced
+ *  picture and not strokes (the car editor's Hands) */
+export function filledPointerCursor(key: string, d: string): string {
+  const k = `fill:${key}`;
+  let c = cache.get(k);
+  if (c) return c;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-2 -2 28 28" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+    + `<path d="${ARROW}" stroke="${EDGE}" stroke-width="4.5"/>`
+    + `<g transform="${GLYPH}"><path d="${d}" fill="${EDGE}" stroke="${EDGE}" stroke-width="${glyphStroke(2.5)}"/></g>`
+    + `<path d="${ARROW}" stroke="#ffffff" stroke-width="2"/>`
+    + `<g transform="${GLYPH}"><path d="${d}" fill="#ffffff" fill-rule="evenodd"/></g>`
+    + `</svg>`;
+  c = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, crosshair`;
+  cache.set(k, c);
   return c;
 }

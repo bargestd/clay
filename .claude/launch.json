@@ -441,6 +441,31 @@
       ],
       "port": 5241,
       "autoPort": false
+    },
+    {
+      "name": "fountain",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/kobina/WebstormProjects/fountain && exec npx vite --port 5260 --strictPort --host 127.0.0.1"
+      ],
+      "port": 5260,
+      "autoPort": false
+    },
+    {
+      "name": "accra-waterfx",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.waterfx.config.ts",
+        "--port",
+        "5262",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5262
     }
   ]
 }

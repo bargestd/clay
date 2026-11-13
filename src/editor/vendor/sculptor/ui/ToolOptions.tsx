@@ -48,6 +48,7 @@ import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, gro
 import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
 import { drawCancel, drawFinish, drawUndo } from '../../../draw';
+import { FEATURE_KINDS, KIND_GROUPS, WALL_STYLES, type WallStyle } from '../../../../data/waterFeatures';
 import { DRAIN_DEFAULTS, DRAIN_KINDS, DRAIN_LABELS, HEDGE_PLANTS, HEDGE_SHAPES, WALL_MATS, WALL_MAT_HEIGHT, type DrainKind } from '../../../../data/worldEdits';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
@@ -442,6 +443,25 @@ export default function ToolOptions() {
         <Hint>click round the beach and the water off it · Enter or a double-click closes it · canoes drawn up and afloat, smokers and umbrellas: how many in Properties</Hint>
       </>
     );
+  } else if (tool === 'place.waterfeature') {
+    // Accra Flight: the water feature kinds (src/editor/modules/waterFeatures.tsx): placed with a click, a wall drawn
+    const fk = FEATURE_KINDS.find((k) => k.id === t.featureKind) ?? FEATURE_KINDS[0];
+    content = (
+      <>
+        <span className="to-name">water feature</span>
+        {/* (water features, jets and floating fountains: each a kind of its own, one a click) */}
+        {KIND_GROUPS.map((g) => (
+          <Col key={g.id} title={g.label}>{FEATURE_KINDS.filter((k) => k.group === g.id).map((k) => <MiniBtn key={k.id} active={k.id === t.featureKind} onClick={() => { if (k.id !== t.featureKind) drawCancel(); t.set({ featureKind: k.id }); }}>{k.label}</MiniBtn>)}</Col>
+        ))}
+        {fk.drawn && (
+          <>
+            {fk.id === 'wall' && <MiniSelect label="Style" value={t.featureWall} options={WALL_STYLES.map((w) => ({ value: w.id, label: w.label }))} onChange={(v) => t.set({ featureWall: v as WallStyle })} />}
+            <Col title={fk.id === 'wall' ? 'Foot' : 'Nodes'}><MiniBtn onClick={() => drawFinish(tool)}>✓ End it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+          </>
+        )}
+        <Hint>{fk.hint} · {fk.group === 'feature' ? 'its shape, water and lights' : fk.id === 'laminar' ? 'how many, height, lean, direction (a node its own), its show' : 'how many, how high, its lean and direction, its show'} in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.sealife') {
     content = (
       <>
@@ -472,7 +492,7 @@ export default function ToolOptions() {
       <>
         <span className="to-name">{lake ? 'lake' : 'river'}</span>
         <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ {lake ? 'Close it' : 'End it'}</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
-        <Hint>{lake ? 'click round its shore · Enter or a double-click closes it · its level fills it to the lowest point of its shore' : 'click along its course from its source · Enter or a double-click ends it · 16 m wide, falling to its mouth: set both in Properties'}</Hint>
+        <Hint>{lake ? 'click round its shore · Enter or a double-click closes it · its level fills it to the lowest point of its shore' : 'click along its course from its source · Enter or a double-click ends it · selected: drag a bank (orange) for its width, the sand handle past it for its shore · its water level, width, depth, shore, surface, falls and where it meets the sea in Properties'}</Hint>
       </>
     );
   } else if (tool === 'wall.draw') {

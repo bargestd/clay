@@ -49,8 +49,11 @@ export interface CoastGrid {
  */
 export interface GradePatch { i0: number; j0: number; w: number; h: number; hi: Float32Array; lo: Float32Array; sd: Float32Array }
 export interface GradeField { x0: number; y1: number; res: number; patches: GradePatch[] }
-/** patches the terrain shader takes (its rectangle uniforms) */
-export const GRADE_MAX = 8;
+/** patches the terrain shader takes (its rectangle uniforms; src/render/terrain.ts gradeIndex keeps a vertex from
+ *  testing those not near it). 8 until 8 Nov 2026, when the Odaw's ten were past it and never drawn. */
+export const GRADE_MAX = 32;
+/** the grading's index (src/render/terrain.ts): mesh vertices a cell, each way (16: 125 m) */
+export const GRADE_CELL = 16;
 
 /** a patch field at the fraction (tx, ty) of the cell whose north-west vertex is `o`: linear on the mesh's triangles */
 function gradeTri(d: Float32Array, o: number, w: number, tx: number, ty: number): number {

@@ -43,6 +43,8 @@ import { grassGroupModule, grassModule } from './grass';
 import { fxModule } from './fx';
 import { polesModule } from './poles';
 import { flagsModule } from './flags';
+import { waterFeaturesModule } from './waterFeatures';
+import { riversModule } from './rivers';
 import { signsModule } from './signs';
 import { soundModule } from './sound';
 import { roadsModule } from './roads';
@@ -121,6 +123,8 @@ export function registerAccraModules(): void {
   registerAccra(fxModule());
   registerAccra(polesModule());
   registerAccra(flagsModule());
+  registerAccra(waterFeaturesModule());
+  registerAccra(riversModule());
   registerAccra(signsModule());
   registerAccra(soundModule());
   // (after the sounds: both are `sound`, and a placed sound's kind finds the first; this row goes by its id)
