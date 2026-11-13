@@ -286,3 +286,18 @@ set as an angle". The path version had dropped Kind, How many, Lean, Leaning and
   arc south alone; a ring of 8 of a two-arc path drew 16 arcs; Bubbler kept the ring and the 45° direction with no
   node data; its Direction 270 pointed it west; back to Laminar pointed west; undo works. Nothing saved.
 - Not measured: the frame (the pane was in use).
+
+## 13 Nov 2026: the river's icon and cursor; committed
+
+- Kobina: "change the river icon and cursor to" his SVG (a filled winding ribbon, 64 units). Fitted into the icons'
+  3..21 box (`RIVER_D` in src/editor/icons.tsx, checked point for point against his, 0.002 units off at most): the
+  River tool's toolbar icon and the river entities' icon draw it filled; its cursor is the path tools' pointer with
+  it filled at the bottom right (src/editor/pathCursor.ts `FILLED`, through the car editor's filledPointerCursor). At
+  the toolbar's 16 px it is a thin line: his ribbon is thin.
+- **Committed 4eba910** (Kobina: "commit what you've done"; asked how, he chose "mine + what it needs"): this
+  session's files whole and its hunks of the shared files, built as HEAD plus those in a temporary index (scratchpad
+  commit/build.py), typechecked and built (editor and game) from that tree alone. Also in it because this work calls
+  them: the cuttings' cut material and grade index (terrain.ts, grass.ts, terrainSampler.ts) and the car editor's
+  filledPointerCursor. Left in the working tree: the laminar jet's nodes drawn on what they stand on (the module's
+  `standHeight` and the owner's `heightAt`), which needs draw.ts OutlineOwner.heightAt, the bridges session's: commit
+  it with or after theirs.
