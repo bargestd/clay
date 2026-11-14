@@ -12,6 +12,9 @@ export interface LandmarkEntry {
   low?: string;
   /** its hedges, drawn by the game's hedges with the editor's (src/render/lines.ts linesFor) */
   hedges?: HedgeLine[];
+  /** its collision for the game (blender/lib/accra.py col_*, or its low version: decks driven on, piers and parapets
+   *  solid; src/gen/collide.ts landmarkSolids) */
+  col?: string;
 }
 
 export const LANDMARKS: LandmarkEntry[] = [
@@ -1998,7 +2001,8 @@ export const LANDMARKS: LandmarkEntry[] = [
       1324
     ],
     "replace": [],
-    "low": "landmarks/cut-dimples-low.glb"
+    "low": "landmarks/cut-dimples-low.glb",
+    "col": "landmarks/cut-dimples-low.glb"
   },
   {
     "id": "ug-main-gate",
@@ -2044,7 +2048,8 @@ export const LANDMARKS: LandmarkEntry[] = [
       4778
     ],
     "replace": [],
-    "low": "landmarks/cut-legon-low.glb"
+    "low": "landmarks/cut-legon-low.glb",
+    "col": "landmarks/cut-legon-low.glb"
   },
   {
     "id": "cut-tq",
@@ -2061,7 +2066,8 @@ export const LANDMARKS: LandmarkEntry[] = [
       1885
     ],
     "replace": [],
-    "low": "landmarks/cut-tq-low.glb"
+    "low": "landmarks/cut-tq-low.glb",
+    "col": "landmarks/cut-tq-low.glb"
   },
   {
     "id": "cut-ako-adjei",
@@ -2078,7 +2084,8 @@ export const LANDMARKS: LandmarkEntry[] = [
       -3833
     ],
     "replace": [],
-    "low": "landmarks/cut-ako-adjei-low.glb"
+    "low": "landmarks/cut-ako-adjei-low.glb",
+    "col": "landmarks/cut-ako-adjei-low.glb"
   },
   {
     "id": "cut-achimota",
@@ -2095,7 +2102,98 @@ export const LANDMARKS: LandmarkEntry[] = [
       646
     ],
     "replace": [],
-    "low": "landmarks/cut-achimota-low.glb"
+    "low": "landmarks/cut-achimota-low.glb",
+    "col": "landmarks/cut-achimota-low.glb"
+  },
+  {
+    "id": "cut-alajo",
+    "name": "Alajo Bridge",
+    "file": "landmarks/cut-alajo.glb",
+    "anchor": [
+      181.763,
+      -2294.761
+    ],
+    "bounds": [
+      -158,
+      -2635,
+      522,
+      -1955
+    ],
+    "replace": [],
+    "low": "landmarks/cut-alajo-low.glb",
+    "col": "landmarks/cut-alajo-low.glb"
+  },
+  {
+    "id": "cut-underpass",
+    "name": "Spintex - East Legon Underpass",
+    "file": "landmarks/cut-underpass.glb",
+    "anchor": [
+      6935.163,
+      2123.605
+    ],
+    "bounds": [
+      6685,
+      1874,
+      7185,
+      2374
+    ],
+    "replace": [],
+    "low": "landmarks/cut-underpass-low.glb",
+    "col": "landmarks/cut-underpass-low.glb"
+  },
+  {
+    "id": "circle",
+    "name": "Kwame Nkrumah Interchange",
+    "file": "landmarks/circle.glb",
+    "anchor": [
+      510.0,
+      -4472.0
+    ],
+    "bounds": [
+      -160,
+      -5142,
+      1180,
+      -3802
+    ],
+    "replace": [],
+    "low": "landmarks/circle-low.glb",
+    "col": "landmarks/circle-low.glb"
+  },
+  {
+    "id": "flowerpot",
+    "name": "Flower Pot Interchange",
+    "file": "landmarks/flowerpot.glb",
+    "anchor": [
+      7400.0,
+      1852.0
+    ],
+    "bounds": [
+      6820,
+      1272,
+      7980,
+      2432
+    ],
+    "replace": [],
+    "low": "landmarks/flowerpot-low.glb",
+    "col": "landmarks/flowerpot-low.glb"
+  },
+  {
+    "id": "caprice-culvert",
+    "name": "Caprice culvert",
+    "file": "landmarks/caprice-culvert.glb",
+    "anchor": [
+      302.6,
+      -2704.8
+    ],
+    "bounds": [
+      253,
+      -2755,
+      353,
+      -2655
+    ],
+    "replace": [],
+    "low": "landmarks/caprice-culvert-low.glb",
+    "col": "landmarks/caprice-culvert-low.glb"
   },
   {
     "id": "bank-square",

@@ -524,8 +524,8 @@ def way_pieces(roads: list, dom, redits: dict, syn: dict, stats: Counter):
     direction (a "oneway=-1" way turned round). tools/editor/edit_index.py lays the ways out with it too."""
     for wid, t, xy, ids in roads:
         cls = CLS.get(t.get("highway"))
-        if cls is None or t.get("area") == "yes" or t.get("tunnel") not in (None, "no") or wid in cuts.DROP \
-                or wid in earthworks.DROP:
+        if cls is None or t.get("area") == "yes" or wid in cuts.DROP or wid in earthworks.DROP \
+                or (t.get("tunnel") not in (None, "no") and wid not in earthworks.KEEP):
             continue
         whole = line = LineString(xy)
         if line.length < 0.5 or not line.intersects(dom):
@@ -1330,6 +1330,59 @@ def parapet_flags(parts: list) -> None:
             if b["e"][i] < 0.35:
                 flags[i] |= 3
         b["flags"] = flags
+    # Where two decks overlap at about one height (a ramp tapering out of a deck, or running beside it as a lane), the
+    # narrower one's surface is sunk under the wider's (bit 6), its edge line lying on the wider's surface is not painted
+    # (bit 2 left, bit 4 right), and the wider's edge line lying on the narrower's is painted as a lane line (bit 3
+    # left, bit 5 right). The game does the same for decks in one chunk (src/gen/deck.ts resolveDecks), but a deck goes
+    # to the chunk of its midpoint, so a long deck and its ramp are rarely in one (Kobina, 10 Nov 2026, at the
+    # Flowerpot: the ramp's edge line across the deck's lanes, "the over-extended lane demarcation")
+    near = shapely.STRtree([b["line"].buffer(b["width"] / 2 + 4.0, cap_style="flat") for b in parts])
+
+    def wins(j: int, k: int) -> bool:
+        """deck j over deck k where they overlap: the wider, or of two alike the one first listed (as resolveDecks)"""
+        wj, wk = parts[j]["width"], parts[k]["width"]
+        return wj > wk + 0.25 or (abs(wj - wk) <= 0.25 and j < k)
+
+    for k, b in enumerate(parts):
+        cs = list(b["line"].coords)
+        hw = b["width"] / 2
+        for i, (x, y) in enumerate(cs):
+            cand = [j for j in near.query(Point(x, y).buffer(hw + 0.5), predicate="intersects") if j != k]
+            if not cand:
+                continue
+            a = cs[max(0, i - 1)]; c = cs[min(len(cs) - 1, i + 1)]
+            tx, ty = c[0] - a[0], c[1] - a[1]
+            n = math.hypot(tx, ty) or 1.0
+            nx, ny = -ty / n, tx / n
+            for j in cand:
+                o = parts[j]
+                # (not where the two meet end to end: pieces of one road, a ramp running on from a deck's end)
+                so = o["line"].project(Point(x, y))
+                if so < 0.5 or so > o["line"].length - 0.5:
+                    continue
+                oc = np.asarray(o["line"].coords)
+                zo = o["z"][int(np.argmin(np.hypot(oc[:, 0] - x, oc[:, 1] - y)))]
+                if abs(zo - b["z"][i]) > 0.9:
+                    continue
+                ohw = o["width"] / 2
+                dc = o["line"].distance(Point(x, y))
+                if wins(j, k) and dc < ohw + hw + 0.3:
+                    b["flags"][i] |= 64
+                for none_bit, dash_bit, sgn in ((4, 8, 1), (16, 32, -1)):
+                    p = Point(x + nx * sgn * (hw - 0.35), y + ny * sgn * (hw - 0.35))
+                    da = o["line"].distance(p)
+                    if wins(j, k):
+                        # (the narrower: its edge line goes where it lies in the wider's lanes, and on the side facing
+                        # the wider where it runs beside it, within half a metre of its edge; its outer edge line stays)
+                        if da < ohw - 0.6 or (da < dc and da < ohw + 0.5):
+                            b["flags"][i] |= none_bit
+                    elif da < ohw + 0.5:
+                        # (the wider: its edge line on or beside the narrower's surface is the line between their lanes)
+                        b["flags"][i] |= dash_bit
+    for b in parts:
+        f = b["flags"]
+        f[(f & 4) != 0] &= ~np.uint8(8)
+        f[(f & 16) != 0] &= ~np.uint8(32)
 
 
 def write_way_index(ways: list) -> None:
@@ -1667,6 +1720,15 @@ def laid_heights(cut: dict, k: int, w: dict, pts: list):
     if w.get("viaduct"):
         zs, on = viaducts.heights(w["viaduct"], pts, cut["ground_at"])
         return (list(pts), [float(z) if o else None for z, o in zip(zs, on)]) if any(on) else None
+    lm = viaducts.BARE.get(int(w["id"]))
+    if lm is not None and viaducts.LEVEL.get(lm) is not None:
+        # (a bare deck at its landmark's ground design's level, as the output loop lays it: inside the design's boundary,
+        # where the design raised the ground off the heightmap or the way is the bridge; outside it, as the solver has it)
+        lift, bound = viaducts.LEVEL[lm], grounds.boundary(lm)
+        if bound is not None:
+            on = [bool(shapely.contains_xy(bound, x, y)) and (w["bridge"] or cut["high_at"](x, y) + lift > ELEV_T) for x, y in pts]
+            if any(on):
+                return list(pts), [cut["ground_at"](x, y) + lift if o else None for (x, y), o in zip(pts, on)]
     return None
 
 
@@ -1941,9 +2003,11 @@ def run() -> None:
                 mid = w["line"].interpolate(0.5, normalized=True)
                 w["median_gap"] = mid.distance(ways[w["partner"]]["line"]) - w["width"] / 2 - ways[w["partner"]]["width"] / 2
     measure()
-    # the gap is measured at each way's own middle and partners are not always each other's: close what is left
+    # the gap is measured at each way's own middle and partners are not always each other's: close what is left (not a
+    # viaduct's ways, laid by hand just before: moved after the design, the Flowerpot's ramps landed 2.2 m off the lines
+    # its model is built along, earth showing between them; interchanges session, 10 Nov 2026)
     for _ in range(4):
-        short = [w for w in ways if "partner" in w and w["median_gap"] < MEDIAN_MIN - 0.05]
+        short = [w for w in ways if "partner" in w and not w.get("viaduct") and w["median_gap"] < MEDIAN_MIN - 0.05]
         if not short:
             break
         for w in short:
@@ -2179,6 +2243,14 @@ def run() -> None:
                                 "z": np.array([ground_s(x, y) + e for (x, y), e in zip(part, pes)]),
                                 "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 0 if w["bridge"] else 1,
                                 "lanes": w["lanes"], "oneway": w["oneway"]})
+    # spans a landmark's model carries (viaducts.BARE): the road surface only; where the landmark's ground design sets the
+    # road's level (viaducts.LEVEL), at that level (laid_heights gives the street cars the same)
+    for b in bridges:
+        if b["id"] in viaducts.BARE and b["kind"] in (0, 1):
+            b["kind"] = 2
+            lift = viaducts.LEVEL.get(viaducts.BARE[b["id"]])
+            if lift is not None:
+                b["z"] = np.array([cut["ground_at"](x, y) + lift for x, y in b["line"].coords])
     # parapets go by the height above the ground as graded (a ring over a cutting needs them; the kits want `e` above
     # the natural ground, so it is put back after)
     e_nat = [b["e"] for b in bridges]

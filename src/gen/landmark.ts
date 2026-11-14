@@ -387,8 +387,9 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
   const finish = (def: GPrimitive, e: Float64Array | null, ox: number, oy: number, oz: number, drape: boolean, look?: Look): number => {
     if (def.attributes.NORMAL === undefined) throw new Error('glTF: a primitive has no normals');
     const pos = read(def.attributes.POSITION, 'VEC3', true), nrm = read(def.attributes.NORMAL, 'VEC3', true);
-    // (a mural's own texture coordinates, its tile's: glTF's v runs down the image, the shader's up)
-    const tex = look && look.a >= MURAL0 && look.a < MURAL0 + MURALS && def.attributes.TEXCOORD_0 !== undefined
+    // (a mural's own texture coordinates, its tile's: glTF's v runs down the image, the shader's up; stone pitching's
+    // where the model gives them, metres along and up its bank, so the rubble runs on across the faces)
+    const tex = look && ((look.a >= MURAL0 && look.a < MURAL0 + MURALS) || look.a === FIN.pitch) && def.attributes.TEXCOORD_0 !== undefined
       ? read(def.attributes.TEXCOORD_0, 'VEC2', true) : null;
     const n = pos.length / 3;
     if (nrm.length !== pos.length) throw new Error('glTF: positions and normals differ in count');

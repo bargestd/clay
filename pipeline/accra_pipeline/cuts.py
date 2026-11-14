@@ -51,6 +51,7 @@ SIDE = 18.0              # ground held at the service level this far behind the 
 BLEND = 110.0            # ... and from there back to the heightmap over this
 PLATEAU = (45.0, 130.0)  # level with the ring to this far outside it, back to the heightmap over this
 RUN_OUT = 80.0           # the walls are down to nothing this far short of a site's `merge`
+END_FADE = 25.0          # the floor comes up onto the land over this many metres at the trench's two ends
 PAD_BLEND = 45.0         # a site's level pads go back to the land as it is over this
 LINK_CLASSES = {5, 6, 7, 8, 9}
 
@@ -653,7 +654,12 @@ def build(ways: list, rings: list, crossings: dict, ring_z: dict, dtm: np.ndarra
         hi = base + d_hi
         pts = shapely.points(px, py)
         sd = shapely.distance(edge.exterior, pts) * np.where(shapely.contains(edge, pts), -1.0, 1.0)
-        lo = np.where(sd < 3 * RES, np.minimum(f_at, hi), hi)
+        # (the floor meets the ground beside it where the edge closes across the road at the trench's ends, over its last
+        # END_FADE metres: the floor follows the road and the land fades to the heightmap, which left a step across every
+        # lane there; Kobina, 8 Nov 2026, at Ako Adjei's north-west end, 25 cm: "nasty formation", "they even cause the
+        # vehicles to jump like steep ramps")
+        end_in = np.clip(np.minimum(ps - sa, sb - ps), 0.0, None)
+        lo = np.where(sd < 3 * RES, hi + (np.minimum(f_at, hi) - hi) * _smooth(end_in / END_FADE), hi)
         d_lo = np.clip(lo - base, -20.0, 14.0)
         cm = lambda v: np.round(v * 100).astype(np.int64).reshape(hN, wN)
         patches.append({"i0": i0, "j0": j0, "w": wN, "h": hN, "hi": cm(d_hi), "lo": cm(d_lo), "sd": cm(np.clip(sd, -60.0, 60.0))})

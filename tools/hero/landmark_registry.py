@@ -175,20 +175,30 @@ MODELS = {
                     "nowalls": [[-62, -34, 80, 34]]},
     # the cuttings under the roundabouts (pipeline cuts.py lays the sites out; blender/landmarks/cut_*.py): retaining
     # walls, bridges, barriers. They carry roads, so each has a low-poly version drawn on Low and Medium
-    "cut-dimples": {"site": "cut-dimples", "name": "Dimples Roundabout", "replaces": [], "extent": 730, "low": True},
+    "cut-dimples": {"site": "cut-dimples", "name": "Dimples Roundabout", "replaces": [], "extent": 730, "low": True, "col": "low"},
     # the University of Ghana's main gate (Kobina's pictures, 12 Oct 2026): the gatehouse and the south wing from OSM, the
     # north wing and the pool's paved court (taken for a building) from Open Buildings; the forecourt is open
     "ug-main-gate": {"site": "ug-main-gate", "name": "University of Ghana main gate", "replaces": ["w320073867", "w452701541"],
                      "drop": ["ob@4306.9,4520.2", "ob@4361.4,4494.5"], "nowalls": [[-34, -37, 96, 31]]},
-    "cut-legon": {"site": "cut-legon", "name": "Legon Roundabout", "replaces": [], "extent": 260, "low": True},
+    "cut-legon": {"site": "cut-legon", "name": "Legon Roundabout", "replaces": [], "extent": 260, "low": True, "col": "low"},
     # (the interchange's earthworks: pitched banks, the motorway's bridge over the N4, its abutments and stairs;
     # pipeline earthworks.py lays the site out)
-    "cut-tq": {"site": "cut-tq", "name": "Tetteh Quarshie Interchange", "replaces": [], "extent": 420, "low": True},
+    "cut-tq": {"site": "cut-tq", "name": "Tetteh Quarshie Interchange", "replaces": [], "extent": 420, "low": True, "col": "low"},
     # (the whole interchange: the cutting, the lids and the pit, the flyover and its ramps)
-    "cut-ako-adjei": {"site": "cut-ako-adjei", "name": "Ako Adjei Interchange", "replaces": [], "extent": 340, "low": True},
+    "cut-ako-adjei": {"site": "cut-ako-adjei", "name": "Ako Adjei Interchange", "replaces": [], "extent": 340, "low": True, "col": "low"},
     # (the Achimota Overhead's earthworks, Kobina 30 Oct 2026: the N6 dug under a level N1, the banks, the abutments and
     # the bridge; pipeline earthworks.py lays the site out)
-    "cut-achimota": {"site": "cut-achimota", "name": "Achimota Overhead", "replaces": [], "extent": 380, "low": True},
+    "cut-achimota": {"site": "cut-achimota", "name": "Achimota Overhead", "replaces": [], "extent": 380, "low": True, "col": "low"},
+    # (Nsawam Road over Obibini Street and the railway at Alajo, Kobina 8 Nov 2026: pipeline earthworks.py lays it out)
+    "cut-alajo": {"site": "cut-alajo", "name": "Alajo Bridge", "replaces": [], "extent": 320, "low": True, "col": "low"},
+    # (the Spintex - East Legon underpass under the motorway, Kobina 8 Nov 2026: pipeline earthworks.py lays it out)
+    "cut-underpass": {"site": "cut-underpass", "name": "Spintex - East Legon Underpass", "replaces": [], "extent": 230, "low": True, "col": "low"},
+    # (the Kwame Nkrumah Interchange at Circle and its fountain plaza, Kobina 8 Nov 2026: viaducts.py INTERCHANGES)
+    "circle": {"site": "circle", "name": "Kwame Nkrumah Interchange", "replaces": [], "extent": 650, "low": True, "col": "low"},
+    # (the Flower Pot Interchange on Spintex Road, Kobina 8 Nov 2026: pipeline viaducts.py INTERCHANGES lays the roads)
+    "flowerpot": {"site": "flowerpot", "name": "Flower Pot Interchange", "replaces": [], "extent": 560, "low": True, "col": "low"},
+    # (Nsawam Road over the Odaw at Caprice on a five-cell box culvert, Kobina 8 Nov 2026: the road is the packs' bare deck)
+    "caprice-culvert": {"site": "caprice-culvert", "name": "Caprice culvert", "replaces": [], "extent": 30, "low": True, "col": "low"},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],
@@ -315,6 +325,10 @@ def main() -> None:
                         "bounds": [round(ax + minx - 20), round(ay + miny - 20), round(ax + maxx + 20), round(ay + maxy + 20)],
                         "replace": sorted(replace), **({"ground": m["ground"]} if "ground" in m else {}),
                         **({"low": f"landmarks/{mid}-low.glb"} if m.get("low") else {}),
+                        # its collision for the game (blender/lib/accra.py col_* objects), when the script made one
+                        # (or its plain low version, `"col": "low"`: the cuttings' have solid parapets)
+                        **({"col": f"landmarks/{mid}-col.glb"} if (ROOT / f"public/data/v1/landmarks/{mid}-col.glb").exists()
+                           else {"col": f"landmarks/{mid}-low.glb"} if m.get("col") == "low" and m.get("low") else {}),
                         **({"noWalls": [[ax + r[0], ay + r[1], ax + r[2], ay + r[3]] for r in m["nowalls"]]} if "nowalls" in m else {}),
                         **({"hedges": hedges} if hedges else {})})
         print(f"{mid}: replaces {len(replace)} shipped footprints")
@@ -332,6 +346,9 @@ def main() -> None:
                    "  low?: string;\n"
                    "  /** its hedges, drawn by the game's hedges with the editor's (src/render/lines.ts linesFor) */\n"
                    "  hedges?: HedgeLine[];\n"
+                   "  /** its collision for the game (blender/lib/accra.py col_*, or its low version: decks driven on, piers and parapets\n"
+                   "   *  solid; src/gen/collide.ts landmarkSolids) */\n"
+                   "  col?: string;\n"
                    "}\n\n"
                    f"export const LANDMARKS: LandmarkEntry[] = {json.dumps(entries, indent=2)};\n")
     print(f"wrote {out.relative_to(ROOT)}")

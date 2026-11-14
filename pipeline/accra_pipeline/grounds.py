@@ -12,6 +12,10 @@ A design is `blender/sites/<landmark>-ground.json` (written by the landmark's wo
            the pads' corners
   paves    (optional) true when the model draws every paved surface inside the boundary: the roads stage then leaves
            its own parking areas, squares and forecourts out there (they lay a second surface just under the model's)
+  rim      (optional) "ground": the boundary's corners join the spot heights at the ground as it was there, so the
+           design reaches every part of the boundary and meets the ground at it (without, the design holds only over
+           the hull of its points and pads, the ground as it was beyond: where the hull lies inside the boundary by
+           more than the feather, a step at the hull's edge)
 It becomes one patch of grade.bin: the terrain is the design inside the boundary and the ground as it was outside, one
 surface with no step (lo = hi). The terrain mesh is 7.8 m: anything sharper (kerbs, steps, retaining walls, a terrace's
 edge) is the model's, the terrain carrying only the broad shape.
@@ -64,6 +68,16 @@ def _designs() -> list[dict]:
     return [json.loads(f.read_text()) for f in sorted((ROOT / "blender" / "sites").glob("*-ground.json"))]
 
 
+def boundary(landmark: str):
+    """a design's boundary (world metres) as a polygon, or None when the landmark has no design"""
+    f = ROOT / "blender" / "sites" / f"{landmark}-ground.json"
+    if not f.exists():
+        return None
+    d = json.loads(f.read_text())
+    ax, ay = d["anchor"]
+    return shapely.make_valid(Polygon([(ax + p[0], ay + p[1]) for p in d["boundary"]]))
+
+
 def paved_by_landmarks():
     """the boundaries (world metres) of the designs whose models pave everything inside them, as one geometry or None"""
     out = []
@@ -94,6 +108,10 @@ def build(cut: dict, dtm: np.ndarray) -> list[str]:
         for p in d.get("pads", []):
             for x, y in p["poly"]:
                 sx.append(ax + x); sy.append(ay + y); sz.append(p["z"])
+        if d.get("rim") == "ground":
+            rx, ry = np.array([ax + p[0] for p in d["boundary"]]), np.array([ay + p[1] for p in d["boundary"]])
+            rz = G(rx, ry) + _prior(cut["patches"], rx, ry)
+            sx += rx.tolist(); sy += ry.tolist(); sz += (rz - datum).tolist()
         tin = LinearNDInterpolator(np.c_[sx, sy], np.asarray(sz, np.float64) + datum)
 
         # the patch: the boundary's box and two mesh cells round it

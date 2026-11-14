@@ -312,8 +312,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           #if GRASS_CANOPY > 0
           grsCanopy = hHoriz * (1.0 - 0.5 * uWet);
           #endif
-        } else if (hFin > 11.5) {       // stone pitching on a bank: rubble of about 0.4 m set in paler mortar
-          vec2 pq = hWq / 0.42, pi = floor(pq), pf = pq - pi;
+        } else if (hFin > 11.5) {       // stone pitching on a bank: rubble of about 0.4 m set in paler mortar (on the
+          // face's own coordinates at any slope: a model's bank gives its own, metres along and up it; without them a
+          // gentle face's are the world's x and z)
+          vec2 pq = hFu / 0.42, pi = floor(pq), pf = pq - pi;
           float d1 = 9.0, d2 = 9.0;
           vec2 pid = pi;
           for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {

@@ -46,7 +46,8 @@ from . import cuts
 from .frame import DETAIL
 
 RES = cuts.RES
-S_CUT, M_CUT = 1 / 1.5, 2.7      # a modelled bank, and the level strip at its foot (kerb and walk) beyond the road's edge
+S_CUT0, M_CUT0 = 1 / 1.5, 2.7    # a modelled bank, and the level strip at its foot (kerb and walk) beyond the road's edge
+                                 # (a site's `s_cut`, `m_cut` instead: the underpass's stone pitching stands at about 1:0.8)
 # The terrain beside a road is level for more than the mesh's diagonal (11.05 m): no triangle that touches the road then
 # has a corner on a slope, and the road lies flat.
 S_FILL, M_FILL = 1 / 3.0, 11.5   # a fill's slope, and its level shoulder
@@ -78,8 +79,35 @@ SITES = {
                  "under": [337484282, 514279594], "over": [112738221, 173184990], "clear": 6.6, "unsmear": (60.0, 260.0),
                  "bump": 140.0, "dig": 1.7, "banks": [],
                  "drop": [1549490519, 1549490520, 1549490521, 1549490522, 1549490523, 1549490524, 1549490525]},
+    # Alajo (Kobina, 8 Nov 2026: "the bridge that passes over the Storm drain at Alajo ... is totally broken"; surveyed
+    # from Street View, Aug 2024 under and beside it, Mar/Apr 2016 on the deck, and the satellite): Nsawam Road (N6)
+    # crosses Obibini Street and the Accra-Nsawam railway, side by side in a hollow about 6.5 m down, on one skewed deck
+    # (3 + 3 lanes, a concrete median barrier, about 27-30 m between the parapets) of precast girders, about 31 m between
+    # its abutment lines: plain cast walls each side and a pierced wall pier between the street and the track (the model:
+    # blender/landmarks/cut_alajo.py). The N6 is level with the land east of the track, where it meets Bobby Morton Lane at
+    # a signal junction at grade; north-west it runs on an embankment of crushed rock above the frontage road. The 30 m
+    # heightmap has no hollow at all (13.4 m across it), so the solver had lifted the N6 5.5 m on walled ramps over the
+    # street and taken Bobby Morton Lane's links up with it. Here the street is dug `dig` under the land (the railway lies
+    # in its level strip) and the N6 crosses `clear` over it; the dig runs out at `dig_grade` (gentle, for the track).
+    "alajo": {"name": "Alajo Bridge", "at": (187.0, -2300.0), "radius": 300.0,
+              "under": [112243446, 112243446], "over": [112243430, 112243440], "clear": 6.7, "unsmear": (40.0, 200.0),
+              "bump": 0.0, "dig": 6.6, "dig_flat": 30.0, "dig_grade": 0.03, "banks": []},
+    # The Spintex - East Legon underpass (Kobina, 8 Nov 2026: "the east legon - spintex under bridge which you didn't
+    # draw but made as disconnected roads (note the lights beneath)"; survey docs/hero/interchanges/underpass-notes.md:
+    # Street View Aug 2024, 2018 news photos): a single-cell box 8.5 m wide, about 3.9 m clear and 55.7 m long under
+    # the Accra-Tema Motorway, which runs over it at grade; the road (two lanes, two-way inside) comes down about 5 m
+    # at 6-7 % between grouted stone-pitched slopes at about 45-55 degrees from some 80 m either side. 27 m west of it
+    # the old cattle crossing (4.5 m, 1965), now a one-way service lane, passes under too. OSM maps both as tunnels
+    # (`keep`: the roads stage dropped them, leaving the roads either side as dead ends at the motorway). The model:
+    # blender/landmarks/cut_underpass.py (the box, its portals and wing walls, the lamps under its soffit).
+    "underpass": {"name": "Spintex - East Legon Underpass", "at": (6949.3, 2131.2), "radius": 220.0,
+                  "under": [120725688, 1352894214], "over": [1436994471, 390798096], "clear": 5.0, "unsmear": (30.0, 150.0),
+                  "bump": 0.0, "dig": 5.0, "dig_flat": 30.0, "dig_grade": 0.065, "s_cut": 1.25, "m_cut": 1.2,
+                  "banks": [705654547, 120725687], "keep": [120725688, 1352894214], "median": False},
 }
 DROP = {wid for s in SITES.values() for wid in s.get("drop", [])}
+# ways OSM maps as tunnels that a site digs a road for (the roads stage keeps them: roads.py way_pieces)
+KEEP = {wid for s in SITES.values() for wid in s.get("keep", [])}
 DIG_FLAT, DIG_GRADE = 20.0, 0.04  # a dug road below: level under the bridge and this far either side, then up at this grade
 _STATE: dict[str, dict] = {}
 
@@ -113,7 +141,9 @@ def place(ways: list) -> None:
         over = {k for seq, _ in _chains(ways, by_id, by_node, site["over"], site["radius"] + 300.0) for k, _f in seq}
         under = {k for seq, _ in _chains(ways, by_id, by_node, site["under"], site["radius"] + 300.0) for k, _f in seq}
         for k in over:
-            if at.distance(ways[k]["line"]) < site["radius"]:
+            # (a way kilometres long, the motorway over the underpass, is not fixed along its whole length: its own
+            # bridges' approaches elsewhere would lose their ramps; near the site the solver has nothing to lift it for)
+            if at.distance(ways[k]["line"]) < site["radius"] and ways[k]["line"].length < 2.0 * site["radius"] + 600.0:
                 ways[k].update(bridge=False, layer=0, fixed=True)
         _STATE[sid] = {"over": sorted(ways[k]["id"] for k in over), "under": sorted(ways[k]["id"] for k in under)}
 
@@ -213,6 +243,7 @@ def build(ways: list, cut: dict, dtm: np.ndarray) -> None:
         if sid not in _STATE:
             continue
         (ox, oy), Rb = site["at"], float(site["radius"])
+        S_CUT, M_CUT = float(site.get("s_cut", S_CUT0)), float(site.get("m_cut", M_CUT0))      # (a site's own banks)
         at = Point(ox, oy)
         un = _chains(ways, by_id, by_node, site["under"], Rb + 300.0)
         ov = _chains(ways, by_id, by_node, site["over"], Rb + 300.0)
@@ -238,12 +269,13 @@ def build(ways: list, cut: dict, dtm: np.ndarray) -> None:
         stU = np.arange(sU0 - Rb, sU0 + Rb + 1, 10.0)
         natU = G(*axU.at(stU))
         m = np.abs(stU - sU0) < site.get("bump", 100.0)    # (the heightmap's bump where the bridge and its fill are)
-        natU[m] = np.interp(stU[m], stU[~m], natU[~m])
+        if m.any():
+            natU[m] = np.interp(stU[m], stU[~m], natU[~m])
         zU = _avg(natU, 5)
         dig = float(site.get("dig", 0.0))
         if dig > 0:                                        # the road below dug down under the bridge
-            run = np.maximum(0.0, np.abs(stU - sU0) - DIG_FLAT)
-            zU = _avg(zU - np.maximum(0.0, dig - DIG_GRADE * run), 3)
+            run = np.maximum(0.0, np.abs(stU - sU0) - float(site.get("dig_flat", DIG_FLAT)))
+            zU = _avg(zU - np.maximum(0.0, dig - float(site.get("dig_grade", DIG_GRADE)) * run), 3)
         zb = float(np.interp(sU0, stU, zU)) + float(site["clear"])
         stO = np.arange(sO0 - Rb, sO0 + Rb + 1, 10.0)
         zO = _avg(np.maximum(_avg(G(*axO.at(stO)), 6), zb - 0.025 * np.maximum(0.0, np.abs(stO - sO0) - 25.0)), 3)
@@ -473,11 +505,14 @@ def build(ways: list, cut: dict, dtm: np.ndarray) -> None:
         mask = np.zeros(n * n, bool)
         mask[idx] = (wasR > hiR + 0.10) & ~shapely.contains(I, shapely.points(rx[idx], ry[idx]))      # (where those cuts took ground away)
         top_all = smooth(region(mask, 0.9, 12.0).buffer(0.8)).intersection(I.buffer(45.0)).difference(Is)
-        # (between the carriageways there is a median, not a bank)
-        ca, cb = (np.asarray(l.coords)[:, :2] for _q, l in un[:2])
-        if np.hypot(*(ca[-1] - cb[0])) > np.hypot(*(ca[-1] - cb[-1])):
-            cb = cb[::-1]
-        median = shapely.Polygon(np.concatenate([ca, cb])).buffer(0)
+        # (between the carriageways there is a median, not a bank; a site whose `under` ways are two roads in cuttings
+        # of their own, `median` False, has banks between them: the underpass's box and the old crossing 27 m west)
+        median = shapely.Polygon()
+        if site.get("median", True):
+            ca, cb = (np.asarray(l.coords)[:, :2] for _q, l in un[:2])
+            if np.hypot(*(ca[-1] - cb[0])) > np.hypot(*(ca[-1] - cb[-1])):
+                cb = cb[::-1]
+            median = shapely.Polygon(np.concatenate([ca, cb])).buffer(0)
         faces = whole(Is.difference(shapely.union_all([floor, surf, D, median])))
         tops = whole(top_all.difference(surf))
         rims = whole(top_all.buffer(RIM, quad_segs=2).simplify(0.4).difference(shapely.union_all([top_all, Is, surf])))
@@ -582,7 +617,13 @@ def build(ways: list, cut: dict, dtm: np.ndarray) -> None:
             "slopes": {"v": [R3(a, b, z) for (a, b), z in zip(P, zv)], "rock": rock, "grass": grass},
             "walls": walls, "check": check,
             "bridge": {"deck": [R3(x, y, z) for (x, y), z in zip(dc, zdeck(dc[:, 0], dc[:, 1]))], "beams": beams, "piers": piers,
-                       "rails": rails, "stairs": stairs}})
+                       "rails": rails, "stairs": stairs},
+            # the designed roads through the site (every 2.5 m: the line and its level, the half width): a model that is
+            # not a bridge over the road below (the underpass's boxes) builds on them; and the links whose banks are
+            # modelled (`banks`), which its banks face
+            "roads": [{"id": int(ways[w["k"]]["id"]), "under": bool(w["trunk"]), "over": bool(w["over"]), "hw": round(float(w["hw"]), 2),
+                       "pts": [R3(x, y, z) for (x, y), z in zip(w["p"], w["zp"]) if math.hypot(x - X.x, y - X.y) < Rb]} for w in W
+                      if (w["trunk"] or w["over"] or w["banked"]) and min(math.hypot(x - X.x, y - X.y) for x, y in w["p"]) < Rb]})
         print(f"  earthworks {sid}: {len(designed)} ways designed, banks along {bank_m:.0f} m of carriageway, bridge at {zb:.1f} m over "
               f"{zb - site['clear']:.1f} m, bank faces {sum(p.area for p in faces):.0f} m2 and {sum(p.area for p in tops):.0f} m2 of ground behind them "
               f"({len(rock) // 3} rock, {len(grass) // 3} grass triangles), {len(walls)} wall pieces, patch {wN} x {hN}, ground moved "
