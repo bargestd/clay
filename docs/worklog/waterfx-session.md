@@ -301,3 +301,18 @@ set as an angle". The path version had dropped Kind, How many, Lean, Leaning and
   filledPointerCursor. Left in the working tree: the laminar jet's nodes drawn on what they stand on (the module's
   `standHeight` and the owner's `heightAt`), which needs draw.ts OutlineOwner.heightAt, the bridges session's: commit
   it with or after theirs.
+
+## 13 Nov 2026: the river's icon and cursor, his second drawing
+
+- Kobina: "update the river icon and cursor to" a second SVG: a river's winding course as one stroked line (64 units,
+  stroke 2, round ends). Fitted by its curves' true bounds (sampled, not the control points) into the icons' 3..21 box
+  (`RIVER_D` in src/editor/icons.tsx, no longer exported); the icon is stroked now, not filled.
+- Line widths, from a sheet at 16, 24 and 48 px and the cursor at 1x and 2x on sand and grass: his bends sit closer
+  than lucide's lines, so at the toolbar's full 2 the top hairpin closes into a blob at 16 px. The icon draws at three
+  quarters of the toolbar's stroke (1.5 at the default 2). In the cursor the usual 1.75 white over a 4 px edge runs the
+  bends together in the 10 px glyph; it draws at 1.25 over 3 (pathCursor.ts `THIN`, pointerCursor's new optional
+  widths; every other tool's cursor is unchanged, same cache key). The River tool's cursor now draws the registered
+  icon like the other path tools; the `FILLED` table is gone (filledPointerCursor stays for the car editor's Hands).
+- In the pane: the River button's svg is the new path at stroke 1.5, fill none; with River picked the viewport's
+  cursor holds the new path at 2.25/5.4 glyph units (1.25/3 px), hot spot 2 2; no console errors. Editor only, nothing
+  in the game's frame. Committed and pushed with this entry (Kobina: "Commit and push").

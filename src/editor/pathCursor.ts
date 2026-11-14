@@ -8,7 +8,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { hasIcon, Icon } from '@sculptor/ui/icons';
-import { RIVER_D } from './icons';
 
 /** the tools that lay nodes on the ground, and the glyph each has on the toolbar */
 const PATH_TOOLS: Record<string, string> = {
@@ -41,21 +40,24 @@ const EDGE = '#0b0d12';
 
 const cache = new Map<string, string>();
 
-/** the path tools whose glyph is a filled drawing, not strokes (24-unit paths): the River tool's, Kobina's river */
-const FILLED: Record<string, string> = { 'spline.river': RIVER_D };
+/** the glyphs drawn with thinner lines than the rest, [white, dark edge] in screen px: Kobina's river, whose bends sit
+ *  about 1.6 px apart in a 10 px glyph and run together at 1.75 over 4 */
+const THIN: Record<string, [number, number]> = { 'spline.river': [1.25, 3] };
 
 /** the cursor for a path tool (null: not one) */
 export function pathCursor(tool: string): string | null {
   const icon = PATH_TOOLS[tool];
   if (!icon) return null;
-  const d = FILLED[tool];
-  return d ? filledPointerCursor(tool, d) : pointerCursor(icon);
+  const t = THIN[icon];
+  return t ? pointerCursor(icon, t[0], t[1]) : pointerCursor(icon);
 }
 
 /** his pointer with glyph `icon` small at its bottom right (empty: the pointer alone), for any tool that takes a point:
- *  the car editor's line and vertex selection too (src/editor/ui/VehiclesLibrary.tsx) */
-export function pointerCursor(icon: string): string {
-  let c = cache.get(icon);
+ *  the car editor's line and vertex selection too (src/editor/ui/VehiclesLibrary.tsx); the glyph's white line and its
+ *  dark edge `white` and `edge` px wide */
+export function pointerCursor(icon: string, white = 1.75, edge = 4): string {
+  const key = white === 1.75 && edge === 4 ? icon : `${icon}|${white}|${edge}`;
+  let c = cache.get(key);
   if (c) return c;
   // (the glyph's shapes without its <svg>: drawn twice, its dark edge under it, as the pointer is)
   const inner = icon && hasIcon(icon)
@@ -63,12 +65,12 @@ export function pointerCursor(icon: string): string {
     : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-2 -2 28 28" fill="none" stroke-linecap="round" stroke-linejoin="round">`
     + `<path d="${ARROW}" stroke="${EDGE}" stroke-width="4.5"/>`
-    + `<g transform="${GLYPH}" stroke="${EDGE}" stroke-width="${glyphStroke(4)}">${inner}</g>`
+    + `<g transform="${GLYPH}" stroke="${EDGE}" stroke-width="${glyphStroke(edge)}">${inner}</g>`
     + `<path d="${ARROW}" stroke="#ffffff" stroke-width="2"/>`
-    + `<g transform="${GLYPH}" stroke="#ffffff" stroke-width="${glyphStroke(1.75)}">${inner}</g>`
+    + `<g transform="${GLYPH}" stroke="#ffffff" stroke-width="${glyphStroke(white)}">${inner}</g>`
     + `</svg>`;
   c = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, crosshair`;
-  cache.set(icon, c);
+  cache.set(key, c);
   return c;
 }
 
