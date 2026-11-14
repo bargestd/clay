@@ -317,3 +317,100 @@ union (src/editor/merge.ts is the editor session's, untracked; grass.tsx, surfac
 rank (surfaces.tsx, beside the merge kinds), the zebra drops' carry (carry.ts, drops.tsx, tools/editor/bakepacks.py,
 bake.ts's node keys: the bake-rounds session's). landingcarry.py needs tools/roads/editcarry.py (untracked, bake
 rounds) to run. world.json and city-edits.json (Kobina's edits) are not committed.
+
+## Doubled stop lines and lights on dual carriageways: inspected (14 Nov, night)
+
+Kobina: "places where we have repeated lane markings, and consequently repeated traffic light poles or 2 stops lines
+that follow each other ... mostly on dual carriage ways. many a time I see that the NPC seem confused." Inspected only,
+nothing changed; the plan waits for his word.
+
+- **Why**: roads.py signal_sites joins OSM signal nodes only within 45 m of each other. A dual carriageway's junction
+  spreads its signal nodes wider (37: four nodes, two pairs 55 m apart), and OSM puts approach signals 50-60 m out on
+  each carriageway (Winneba Rd, Nsawam Rd at Abeka). Each group becomes a site with its own box, stop lines, lane
+  arrows 13 m before them, heads, and its own cycle offset (hash of its id). signals.json: 100 sites; 6 pairs 53-72 m
+  apart (37 Liberation Rd / Independence Ave; Winneba Rd at Obologo-Weija Rd; Nsawam Rd at Abeka Rd; J.J. Rawlings Ave /
+  La Bawaleshi Rd; Independence Ave by Barnes Ave; Independence Ave at Ring Road Central), 2 more 107-111 m apart
+  (Nsawam Rd at Avenor Rd; George W. Bush Hwy; both from SIGNALS_SEEN). 11 stop lines have another 38-146 m ahead in the
+  same lane. Shots: docs/screens/look/sig-<key>/ (views module signals-views.js), sheet signals-doubled.jpg.
+- Lane, centre and edge lines are cut only by each junction node's circle (width / 2 + 2.5 m), so through a
+  dual-carriageway junction they run on between its crossings (the 37 box).
+- **The sim** (a code read, wasm/accra-sim/src/veh.rs; not yet measured): each node is a junction of its own (radius,
+  priority, reservation, announce). A car past one stop line is stopped by the next one 50 m on, on another cycle.
+  Crossing a dual carriageway unsignalled, a car gives way again in the median link, stopping min(node radius, half
+  the link) before the far node, its tail over the first carriageway (262 median links city-wide, 132 under 20 m,
+  180 with no signals). On a signalled edge the give-way block is skipped (`ctl & 1 != 0 && !signalled`), so a car in
+  an unlit median link sees no main-road announce and pulls out in front of green traffic. Turns are a weighted
+  random pick at every node with no route, so "left into the median link, left again" is a U-turn taken by chance.
+  traffic.py keeps one approach per directed edge (the further) and drops the other silently.
+
+## Step 1: one signal site per junction (14 Nov, night): built, in scratch, NOT live
+
+Kobina: "Yes, start step 1". roads.py signal_sites, behind `SIGNAL_ONE_SITE` (False in the file: a Save on any server
+bakes the old way until his word; scratch runs set it True):
+- Signalised junction nodes up to SIGNAL_JOIN (60 m) apart are one junction (a footway crossing counts as a junction
+  node in `junction_nodes`, so signalised crossings are left out of this). Such a joined junction's box is the outline
+  round its nodes buffered by the widest road's half width + 3 m, not a circle round them all (a 49 m circle at
+  Winneba took in a residential street and put Obologo-Weija Road on Winneba Road's green).
+- A plain approach light (highway=traffic_signals off any junction, not a crossing) up to 60 m from a signalised
+  junction is that junction's stop line on its road (`outer`): inbound only, it does not widen the box, and the stop
+  line the box gave that lane further on goes. A signalised pedestrian crossing near a junction stays a site of its
+  own (taken in, it stopped the traffic coming in only).
+- coordinate_sites: sites a car meets one after the other (another site's stop line ahead in its lane within 160 m)
+  run on one cycle (the shorter's longest green made up to the longest), offsets set so the next turns green as the
+  cars let go behind arrive at SIGNAL_WAVE (11 m/s), from the busiest site along the heaviest roads first.
+- r (a site's reach) covers its farthest stop line (the editor and simSignals.probe look for stop lines within it).
+Scratch run (scratchpad sigroads/: run_sig.py, run_traffic.py, preview_sig.py, compare.py; data folder
+public/data/sig1v): 100 sites -> 97 (37 Liberation Rd / Independence Ave, Winneba Rd at Obologo, Nsawam Rd at Abeka
+joined), 86 untouched but for their reach, 8 retimed only (La Bawaleshi crossing, Independence Ave crossings, Derby /
+Barnes, Avenor, GW Bush Hwy, Hilla Limann); stop lines with another site's ahead in the lane 11 -> 6, all six now on
+one cycle with their neighbour (cars let go on green arriving on green: 57-93 %, was 36-80 %). 37: stop lines 6 -> 4,
+arrows 17 -> 11, masts 6 -> 4. No board or light edits sit on the changed sites. Shots (roads-only qset, live vs sig1v,
+same cameras): docs/screens/look/sigB-*/ and sigA-*/, sheet signals-one-site.jpg.
+Data: signals.json 77,029 -> 76,188 bytes; road packs -27 bytes; traffic.bin 11.78 MB as before (359 approaches).
+Nothing per frame. Only 4 chunks' markings change in content, yet 236 of 334 road packs differ: the stage writes a
+chunk's markings in a different order each run (2,446 chunks reordered only), so every bake swaps most road packs.
+Not checked: how the street cars drive the new timing (no count of cars standing in junctions yet: the plan's step 5).
+
+## Step 1 live (14 Nov, 22:11 to 22:20, on :5262)
+
+Kobina: "Yes, bake it". Snapshot first (scratchpad v1pre3: road packs, manifest, signals, traffic, walkroom, road
+indexes, world.json, city-edits.json, interchanges.gen.ts). SIGNAL_ONE_SITE = True; POST /__bake: roads, roadpacks,
+kits; 236 road packs swapped (the markings' order: see above), no edits carried and none by hand, world.json
+untouched, the interchange kits unchanged; live signals.json byte for byte the scratch run's (97 sites). Then
+owed.json ["traffic"] + POST: lane graph with 359 of 359 approaches placed, walkroom; nothing owed. Live shots
+(roads-only, docs/screens/look/sigL-lib37, -winneba, -abeka) match the scratch ones: 37's inner stretches clear, one
+stop line and one set of lights a lane at Winneba and Abeka. No world.json write outside the bake: open editor pages
+need no reload. Uncommitted.
+
+## Step 2: road lines out of junctions (15 Nov, 00:00): LIVE
+
+Kobina: "Yes, step 2", then "when you finish, commit and continue, don't wait for me. i'll check all when I come back".
+roads.py JUNCTION_MARKS (junction_mark_cuts): each way's lane, centre and edge lines are cut where they cross the
+carriageway of a road they meet (its ground pieces' lines buffered flat, 0.6 m wider each side), instead of a circle
+round each junction node (r = the widest half width + 2.5 m: it missed the crossings of skewed and dual-carriageway
+junctions, cut every through road's lane lines at every T, and a T of two roads of one class had none):
+- a road through the node (or one run straight on in two ways, or the next piece of a roundabout's ring) cuts every
+  line of the other; a road ending on one it passes breaks only that road's edge line across its mouth (0.5 m more
+  each side coming in along it, 3 m square on), so lane lines run on past a T as on Accra's roads; one ending where
+  the other ends too (a corner, a fork) cuts all.
+- within the two half widths + 6 m of the node; where the two leave it within 45 degrees of each other (merges, forks,
+  a roundabout's in and out arms) as far as JUNCTION_MARKS_REACH (80 m): their lines crossed in an X beyond that.
+Scratch (sigroads/, sig1v), shot live vs scratch at ten places (docs/screens/look/mkB-* vs mkD-*, marks-views.js): 37's
+crossings clear; a dual trunk road's merge in the east (24512, 19387), a tangle of crossing lines, clean; 28th
+February Rd, the Kwame Nkrumah Motorway link, Danquah Circle: lines stop at the other road's edge, edge lines open at
+the mouths; Nungua-Ashaiman Rd and GW Bush Hwy get back lines the circles had wiped. City-wide: lane lines 834 -> 944
+km, centre 539 -> 651 km, edge 2,207 -> 2,354 km (lines run on past T junctions), 163,092 -> 142,323 pieces; the most
+any 25 m cell loses is 152 m (a crossing). Known look: a small roundabout with paired in/out arms (Ayebeng Ave) keeps
+only short stretches of outer edge line between its mouths (64 of 94 m is mouth).
+Cost: the markings step 9 -> 10 s of the roads stage; road packs 17,424,393 -> 17,299,210 bytes; nothing per frame.
+(Two scratch runs once overlapped, `pkill -f sigroads/run_sig.py` did not match `python run_sig.py`: one clean run
+redone before shooting; use pgrep -f run_sig.py.)
+Live 23:53: snapshot scratchpad v1pre4; POST /__bake on :5262: roads, roadpacks, kits; 318 road packs swapped, no edits
+carried or by hand, world.json and signals.json untouched. No traffic step (lines are not in the lane graph).
+
+Sim check of step 1 (trafficcheck, native, camera held over the junction, 300 s, seeds 1 3 5 7; lane graph before
+step 1 (v1pre3) vs after): Winneba better (deadlock rings 7 -> 3, cars run into another 177 -> 107); 37 and Abeka worse
+in rings (17 -> 23, 40 -> 46). Stuck samples within 120 m of the junction: 37 681 -> 501, Abeka 204 -> 609: at Abeka two
+nodes inside the junction (8 and 19 m from it) now stall: the stop line moved out to the mapped light and the nodes
+between lost their lights, so the sim's per-node give way runs there. That is steps 3 and 4 (a junction's nodes as one
+box in the lane graph and the sim).

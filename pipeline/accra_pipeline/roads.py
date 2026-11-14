@@ -82,6 +82,13 @@ AXIS_MARGIN = 20.0
 TRAFFIC = {0: 7, 1: 6, 2: 5, 3: 4, 4: 3, 5: 5, 6: 5, 7: 4, 8: 3, 9: 2, 10: 2, 11: 1, 12: 1, 13: 0, 14: 0, 20: 4}
 # signals: seconds of amber after each green, and of all-red before the next stage
 SIGNAL_AMBER, SIGNAL_ALL_RED = 3, 2
+# signal nodes this far apart are one junction (two signalised junction nodes), or an approach's stop line of the
+# junction (a light off any junction that far from one) (m); signals.json sites this close along a road run on one
+# cycle, the one ahead turning green as the platoon let go behind arrives at SIGNAL_WAVE m/s (signal_sites)
+SIGNAL_JOIN, SIGNAL_WAVE = 60.0, 11.0
+#: one site per signalised junction, close sites timed together (live 14 Nov 2026, Kobina: "Yes, bake it"); False: the
+#: 45 m groups, each site on its own cycle, as before
+SIGNAL_ONE_SITE = True
 # roadside barriers
 G_RAIL, G_CONCRETE = 0, 1
 GUARD_KEEP = {G_RAIL: 0.4, G_CONCRETE: 0.25}     # a rail's posts and a barrier's foot stand this far from any carriageway (m):
@@ -863,6 +870,14 @@ WELD_JUNCTIONS = True
 JUNCTION_OWNER = True
 #: how far back from a junction a road bends to meet it (m; at most half the road)
 WELD_TAPER = 25.0
+# A road's lane, centre and edge lines stop where they cross the carriageway of a road they meet (Kobina, 14 Nov 2026:
+# "repeated lane markings ... mostly on dual carriage ways"): a road through the junction cuts every line, a side road
+# ending on a road it passes breaks only that road's edge line across its mouth (lane lines run on past a T), and a road
+# ending there stops its lines at the other's edge. False: a circle round each junction node cuts every line, as before
+# (it missed the crossings of skewed and dual-carriageway junctions, and a T of two roads of one class had none).
+# Live 14 Nov 2026 (Kobina: "commit and continue, don't wait for me").
+JUNCTION_MARKS = True
+JUNCTION_MARKS_REACH = 80.0     # how far from the node a road that cuts another's lines does so (m)
 
 
 # the order roads give way in at a junction (earlier: the junction is its): the major classes, then the minor ones
@@ -964,6 +979,108 @@ def own_junctions(ways: list, ground: list, junctions: list, stats: Counter) -> 
         if not poly.is_empty:
             g["poly"] = poly
             stats["junction_cuts"] += 1
+
+
+def junction_mark_cuts(ways: list, ground: list, node_ways: dict, node_xy: dict, want: set, stats: Counter) -> dict:
+    """What cuts each way's painted lines where it meets other roads (JUNCTION_MARKS): way index -> (all its lines are
+    cut by it, its edge lines also by it), shapely geometries or None. At every node a way shares with another road (not
+    a path, a bridge or a way it runs straight on into: one road mapped in two ways), the other road's carriageway near
+    the node (its ground pieces, flat-ended, 0.6 m wider each side) cuts every line of this way where that road runs
+    through the node or this way ends there too; where that road ends at the node and this way runs through it, only the
+    edge lines are cut, across its mouth (up to 3 m wider each side for the kerb's corners, as square on as it meets). Within the two half widths and
+    6 m of the node; where the two leave it within 45 degrees of each other, JUNCTION_MARKS_REACH."""
+    pieces = defaultdict(list)
+    for g in ground:
+        if "_k" in g and g["cls"] not in PATHS and g["cls"] != 14:
+            pieces[g["_k"]].append(g)
+
+    def heading(k: int, n: int):
+        """the way's direction away from node n at its end there (None: n is not an end of it)"""
+        ids, line = ways[k]["ids"], ways[k]["line"]
+        if int(ids[0]) == n and int(ids[-1]) == n:
+            return None
+        if int(ids[0]) == n:
+            q, c = line.interpolate(min(3.0, line.length / 2)), line.coords[0]
+        elif int(ids[-1]) == n:
+            q, c = line.interpolate(max(0.0, line.length - 3.0)), line.coords[-1]
+        else:
+            return None
+        dx, dy = q.x - c[0], q.y - c[1]
+        d = math.hypot(dx, dy) or 1.0
+        return dx / d, dy / d
+
+    def leaving(k: int, n: int) -> list:
+        """the way's directions away from node n (one at an end, two through it)"""
+        line = ways[k]["line"]
+        out = []
+        for j, nid in enumerate(ways[k]["ids"]):
+            if int(nid) != n:
+                continue
+            s0 = line.project(Point(line.coords[j]))
+            for s1 in (s0 + 3.0, s0 - 3.0):
+                if 0.0 <= s1 <= line.length and abs(s1 - s0) > 1e-6:
+                    q = line.interpolate(s1)
+                    dx, dy = q.x - line.coords[j][0], q.y - line.coords[j][1]
+                    d = math.hypot(dx, dy)
+                    if d > 1e-6:
+                        out.append((dx / d, dy / d))
+        return out
+
+    def band(j: int, c, R: float, more: float):
+        gs = [g["line"].buffer(g["width"] / 2 + more, cap_style="flat", quad_segs=2) for g in pieces.get(j, [])
+              if g["line"].distance(Point(c)) < R]
+        if not gs:
+            return None
+        return shapely.union_all(gs).intersection(Point(c).buffer(R, quad_segs=6))
+
+    out = {}
+    for k in want:
+        w = ways[k]
+        cut_all, cut_edge = [], []
+        for n in set(int(x) for x in w["ids"]):
+            ks = [j for j in set(node_ways.get(n, ())) if j != k and not ways[j]["bridge"] and ways[j]["cls"] not in PATHS
+                  and ways[j]["cls"] != 14]
+            if not ks or n not in node_xy:
+                continue
+            c = node_xy[n]
+            hk = heading(k, n)
+            hs = {j: heading(j, n) for j in ks}
+
+            def on(a, ha, b, hb) -> bool:
+                """way b is way a run on (one road in two ways): straight on, or the next piece of one roundabout's
+                ring (a small ring turns too sharply at its nodes to read as straight)"""
+                if ha is None or hb is None:
+                    return False
+                return ha[0] * hb[0] + ha[1] * hb[1] < -0.85 or bool(ways[a].get("roundabout") and ways[b].get("roundabout"))
+            # (the way this one runs on into is the same road: not cut by it)
+            if hk is not None:
+                ks = [j for j in ks if not on(k, hk, j, hs[j])]
+            k_through = hk is None or any(on(k, hk, j, hs[j]) for j in hs)
+            for j in ks:
+                hj = hs[j]
+                j_through = hj is None or any(on(j, hj, i, hs[i]) for i in ks if i != j)
+                R = w["width"] / 2 + ways[j]["width"] / 2 + 6.0
+                if j_through or not k_through:
+                    # (where the two leave the node within 45 degrees of each other, a merge, a fork or a roundabout's
+                    # two arms, as far as they run over each other: their lines crossed in an X beyond the node's own
+                    # reach; a crossing needs only that)
+                    lk, lj = leaving(k, n), leaving(j, n)
+                    shallow = any(a[0] * b[0] + a[1] * b[1] > 0.7 for a in lk for b in lj)
+                    b = band(j, c, JUNCTION_MARKS_REACH if shallow else R, 0.6)
+                    if b is not None and not b.is_empty:
+                        cut_all.append(b)
+                else:
+                    # (the mouth: 3 m more each side for the kerb's corners where it meets this road square on, less as
+                    # it comes in along it: five arms sliding into a small roundabout took all of its edge line)
+                    lk, lj = leaving(k, n), leaving(j, n)
+                    sq = min((abs(a[0] * b[1] - a[1] * b[0]) for a in lk for b in lj), default=1.0)
+                    b = band(j, c, R, 0.5 + 2.5 * sq)
+                    if b is not None and not b.is_empty:
+                        cut_edge.append(b)
+        if cut_all or cut_edge:
+            out[k] = (shapely.union_all(cut_all) if cut_all else None, shapely.union_all(cut_edge) if cut_edge else None)
+            stats["junction_mark_cuts"] += len(cut_all) + len(cut_edge)
+    return out
 
 
 def weld_junctions(ways: list, stats: Counter) -> int:
@@ -1985,7 +2102,8 @@ def signal_nodes() -> set[int]:
     return ({n for nodes in SIGNALS_SEEN if not off.intersection(nodes) for n in nodes} | on) - off
 
 
-def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_sidewalk, extra: list | None = None) -> list[dict]:
+def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_sidewalk, extra: list | None = None,
+                 stats: Counter | None = None) -> list[dict]:
     """One site per signalised junction, for the runtime's signal controllers (src/traffic/signals.ts) and the vehicles
     that will obey them. OSM maps signals as nodes: on the junction node, on each carriageway's crossing node of a
     dual-carriageway junction, on the approaches at their stop lines, or alone on a pelican crossing. Nodes within 45 m
@@ -1994,12 +2112,14 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
     what put the old per-node lights in the middle of the road). Approaches on one axis share a stage. Each approach gets
     a head on its kerb (a mast with an arm over a wide approach) and, on a wide one-way carriageway, one on the median,
     each checked against every carriageway and moved out or dropped."""
+    stats = Counter() if stats is None else stats
     # (a crossing mapped as signal-controlled is a signal too: 15 of them stood at no mapped junction signal)
     sig = [(int(nid), x, y) for nid, t, x, y in points if (t.get("highway") == "traffic_signals" or t.get("crossing") == "traffic_signals")
            and in_detail(x, y)]
     sig += [(int(n), x, y) for n, x, y in (extra or [])]        # junction nodes found signalised by looking (SIGNALS_SEEN, the edits file)
     if not sig:
         return []
+    xing = {int(nid) for nid, t, x, y in points if t.get("crossing") == "traffic_signals" or t.get("highway") == "crossing"}
     xy = np.array([(x, y) for _, x, y in sig])
     parent = list(range(len(sig)))
 
@@ -2013,15 +2133,60 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
         for j in tree.query(Point(x, y).buffer(45.0)):
             if j != i and math.hypot(xy[j, 0] - x, xy[j, 1] - y) <= 45.0:
                 parent[find(i)] = find(int(j))
+    # One junction, one site (Kobina, 14 Nov 2026: "2 stops lines that follow each other and consequently repeated
+    # traffic light poles ... mostly on dual carriage ways"). A dual carriageway's junction spreads its signal nodes past
+    # 45 m (37: two pairs 53 m apart), and OSM puts an approach's light 50 to 60 m out on its carriageway (Winneba Road
+    # at Obologo, Nsawam Road at Abeka): each made a site of its own, with its own stop lines, arrows, lights and cycle,
+    # one after the other. Junction nodes up to SIGNAL_JOIN apart are one junction; a light off any junction (an
+    # approach's, a crossing's) that far from a signalised junction is that junction's stop line on its road (`outer`:
+    # it places that approach's stop line and does not widen the box).
+    # (a footway crossing the road counts as a junction in `junction_nodes`: a signalised crossing is never one here)
+    isj = [s[0] in junction_nodes and s[0] not in xing for s in sig]
+    near = [find(i) for i in range(len(sig))]                     # the 45 m groups, before the joins
+    for i, (_, x, y) in enumerate(sig):
+        if not isj[i] or not SIGNAL_ONE_SITE:
+            continue
+        for j in tree.query(Point(x, y).buffer(SIGNAL_JOIN)):
+            if isj[j] and find(i) != find(int(j)) and math.hypot(xy[j, 0] - x, xy[j, 1] - y) <= SIGNAL_JOIN:
+                parent[find(i)] = find(int(j))
+                stats["signal_junctions_joined"] += 1
     groups = defaultdict(list)
     for i in range(len(sig)):
         groups[find(i)].append(i)
+    outer: set[int] = set()
+    with_j = [g for g, m in groups.items() if any(isj[i] for i in m)]
+    for g, m in list(groups.items()):
+        # (a signalised crossing near a junction stays a site of its own, timed with the junction (coordinate_sites):
+        # taken into the junction, it stopped the traffic coming in only, and walkers crossed in front of the rest)
+        if any(isj[i] for i in m) or any(sig[i][0] in xing for i in m) or not SIGNAL_ONE_SITE:
+            continue
+        best = None
+        for h in with_j:
+            d = min(math.hypot(xy[i, 0] - xy[j, 0], xy[i, 1] - xy[j, 1]) for i in m for j in groups[h] if j not in outer)
+            if d <= SIGNAL_JOIN and (best is None or d < best[0]):
+                best = (d, h)
+        if best:
+            groups[best[1]].extend(m)
+            outer.update(m)
+            del groups[g]
 
     drivable = [w for w in ground if w["cls"] not in PATHS and w["cls"] != 14]
     gtree = shapely.STRtree([w["line"] for w in drivable])
     green_for = {0: 45, 1: 45, 5: 45, 6: 45, 2: 38, 7: 38, 20: 38, 3: 30, 8: 30, 4: 24, 9: 24}
+
+    def approach(w, p, dx, dy) -> dict:
+        """an approach on way w, its stop line at p across the lanes coming in (travel dx, dy)"""
+        rgt = (dy, -dx)                                           # the right-hand side of that traffic
+        lanes_in = w["lanes"] if w["oneway"] else max(1, w["lanes"] // 2)
+        sh = w.get("sh", 0.0) if w["oneway"] else 0.0            # the stop line spans the lanes, not the shoulder
+        w_in = w["width"] - sh if w["oneway"] else w["width"] / 2
+        off = -sh / 2 if w["oneway"] else w["width"] / 4
+        px, py = p.x - dx * 0.5 + rgt[0] * off, p.y - dy * 0.5 + rgt[1] * off
+        return {"x": px, "y": py, "d": (dx, dy), "r": rgt, "w": w_in, "lanes": lanes_in, "cls": w["cls"],
+                "way": int(w["id"]), "oneway": bool(w["oneway"]), "sh": sh, "hd": math.degrees(math.atan2(dx, dy)) % 360}
     sites = []
-    for members in groups.values():
+    for every in groups.values():
+        members = [i for i in every if i not in outer]           # (the box is theirs; the outer lights are stop lines)
         cx, cy = float(xy[members, 0].mean()), float(xy[members, 1].mean())
         c = Point(cx, cy)
         spread = max(math.hypot(xy[i, 0] - cx, xy[i, 1] - cy) for i in members)
@@ -2030,16 +2195,25 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
             continue
         # the box: a node on a crossing needs the crossing road's half width and room for a zebra behind it; a node on
         # an approach marks the stop line itself; a pelican crossing is at least a zebra deep
-        R = 4.0
+        R, rb = 4.0, 4.0
         for i in members:
             d = math.hypot(xy[i, 0] - cx, xy[i, 1] - cy)
             if sig[i][0] in junction_nodes:
                 pt = Point(xy[i, 0], xy[i, 1])
                 hw = max((w["width"] / 2 for w in cand if w["line"].distance(pt) < 1.0), default=3.5)
                 R = max(R, d + hw + 3.0)
+                rb = max(rb, hw + 3.0)
             else:
                 R = max(R, d + 1.0)
-        ring = c.buffer(R, quad_segs=16).exterior
+        # (a junction joined here from groups more than 45 m apart, a dual carriageway's: its box is the outline round
+        # them, as wide as a crossing needs; a circle round them all took in side streets the junction does not have)
+        shaped = SIGNAL_ONE_SITE and len({near[i] for i in members}) > 1
+        if shaped:
+            box = shapely.MultiPoint([(xy[i, 0], xy[i, 1]) for i in members]).convex_hull.buffer(rb, quad_segs=8)
+            ring = box.exterior
+            R = max(math.hypot(x - cx, y - cy) for x, y in ring.coords)
+        else:
+            ring = c.buffer(R, quad_segs=16).exterior
         apps = []
         for w in cand:
             if w["line"].length < 8.0 or (w["cls"] == 13 and w["line"].length < 40.0):
@@ -2054,6 +2228,9 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
                 n = math.hypot(tx, ty) or 1.0
                 tx, ty = tx / n, ty / n
                 rx, ry = (cx - p.x) / R, (cy - p.y) / R                 # towards the middle of the box
+                if shaped:
+                    rn = math.hypot(cx - p.x, cy - p.y) or 1.0
+                    rx, ry = (cx - p.x) / rn, (cy - p.y) / rn
                 inward = tx * rx + ty * ry
                 if abs(inward) < 0.35 or (w["oneway"] and inward < 0):
                     continue                                              # passing by, or traffic leaving the junction
@@ -2061,14 +2238,36 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
                 run_in = sdist if inward > 0 else w["line"].length - sdist
                 if run_in < 5.0 and w["cls"] in (10, 11, 12, 13):
                     continue                                              # a stub that ends at the box
-                rgt = (dy, -dx)                                           # the right-hand side of that traffic
-                lanes_in = w["lanes"] if w["oneway"] else max(1, w["lanes"] // 2)
-                sh = w.get("sh", 0.0) if w["oneway"] else 0.0            # the stop line spans the lanes, not the shoulder
-                w_in = w["width"] - sh if w["oneway"] else w["width"] / 2
-                off = -sh / 2 if w["oneway"] else w["width"] / 4
-                px, py = p.x - dx * 0.5 + rgt[0] * off, p.y - dy * 0.5 + rgt[1] * off
-                apps.append({"x": px, "y": py, "d": (dx, dy), "r": rgt, "w": w_in, "lanes": lanes_in, "cls": w["cls"],
-                             "way": int(w["id"]), "oneway": bool(w["oneway"]), "sh": sh, "hd": math.degrees(math.atan2(dx, dy)) % 360})
+                apps.append(approach(w, p, dx, dy))
+        # the lights out on an approach (`outer`): that approach's stop line is there, inbound only, and the stop line
+        # the box gave it further on goes (one stop line, one set of lights)
+        for i in every:
+            if i not in outer:
+                continue
+            o = Point(xy[i, 0], xy[i, 1])
+            for h in gtree.query(o.buffer(1.0), predicate="intersects"):
+                w = drivable[int(h)]
+                if w["line"].length < 8.0 or w["line"].distance(o) > 1.0:
+                    continue
+                sdist = w["line"].project(o)
+                a = w["line"].interpolate(max(0.0, sdist - 1.0)); b = w["line"].interpolate(min(w["line"].length, sdist + 1.0))
+                tx, ty = b.x - a.x, b.y - a.y
+                n = math.hypot(tx, ty) or 1.0
+                tx, ty = tx / n, ty / n
+                gx, gy = cx - o.x, cy - o.y
+                gn = math.hypot(gx, gy) or 1.0
+                inward = (tx * gx + ty * gy) / gn
+                if abs(inward) < 0.35 or (w["oneway"] and inward < 0):
+                    continue
+                dx, dy = (tx, ty) if inward > 0 else (-tx, -ty)
+                new = approach(w, w["line"].interpolate(sdist), dx, dy)
+                hd = new["hd"]
+                for k in [k for k, q in enumerate(apps) if abs((q["hd"] - hd + 180) % 360 - 180) < 35
+                          and 0.0 < (q["x"] - new["x"]) * dx + (q["y"] - new["y"]) * dy < SIGNAL_JOIN + 30.0
+                          and abs(-(q["x"] - new["x"]) * dy + (q["y"] - new["y"]) * dx) < max(q["w"], new["w"]) / 2 + 3.0][::-1]:
+                    del apps[k]
+                    stats["signal_stop_lines_merged"] += 1
+                apps.append(new)
         # the same approach reached by two overlapping ways: keep the wider
         apps.sort(key=lambda a: -a["w"])
         kept = []
@@ -2135,9 +2334,88 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
                         break
         sid = min(sig[i][0] for i in members)
         cycle = sum(stages) + len(stages) * (SIGNAL_AMBER + SIGNAL_ALL_RED)
-        sites.append({"id": sid, "x": cx, "y": cy, "r": R, "stages": stages, "ped": ped,
+        # (r reaches every stop line: the editor and the simulation find a junction's stop lines within it)
+        r = max([R] + [math.hypot(a["x"] - cx, a["y"] - cy) + 1.0 for a in apps]) if SIGNAL_ONE_SITE else R
+        sites.append({"id": sid, "x": cx, "y": cy, "r": r, "stages": stages, "ped": ped,
                       "offset": int(hash32(sid & 0xFFFFFFFF) % cycle), "approaches": apps, "heads": heads})
+        stats["signal_lights_outer"] += len(every) - len(members)
+    if SIGNAL_ONE_SITE:
+        coordinate_sites(sites, stats)
     return sites
+
+
+def coordinate_sites(sites: list, stats: Counter) -> None:
+    """Signal sites a car meets one after the other (another site's stop line ahead in its lane within 160 m: two
+    junctions close together, a pelican crossing by a junction) run on one cycle, the second turning green as the cars
+    let go by the first arrive (SIGNAL_WAVE); before, each had its own cycle and offset (a hash of its id), so a car let
+    go at one stopped again inside the next, or at its line half a block on. The longest cycle of a group is everyone's
+    (a shorter one's longest green made up to it); the offsets are set from the group's busiest site, along the
+    heaviest roads first. In place: stages, offset."""
+    links = []                                      # (road class, metres from a's line to b's, site i, a, site j, b)
+    for i, s in enumerate(sites):
+        for j, t in enumerate(sites):
+            if j == i or math.hypot(t["x"] - s["x"], t["y"] - s["y"]) > 220.0:
+                continue
+            for a in s["approaches"]:
+                dx, dy = a["d"]
+                for b in t["approaches"]:
+                    if abs((a["hd"] - b["hd"] + 180) % 360 - 180) > 35:
+                        continue
+                    vx, vy = b["x"] - a["x"], b["y"] - a["y"]
+                    along, lat = vx * dx + vy * dy, abs(-vx * dy + vy * dx)
+                    if 5.0 < along < 160.0 and lat < max(a["w"], b["w"]) / 2 + 3.0:
+                        links.append((min(a["cls"], b["cls"]), along, i, a, j, b))
+    if not links:
+        return
+    parent = list(range(len(sites)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for _c, _l, i, _a, j, _b in links:
+        parent[find(i)] = find(j)
+    groups = defaultdict(list)
+    for i in {x for l in links for x in (l[2], l[4])}:
+        groups[find(i)].append(i)
+    step = SIGNAL_AMBER + SIGNAL_ALL_RED
+    cyc = lambda s: sum(s["stages"]) + len(s["stages"]) * step
+
+    def starts(s):
+        out, t = [], 0
+        for g in s["stages"]:
+            out.append(t)
+            t += g + step
+        return out
+    links.sort(key=lambda l: (l[0], l[1]))
+    for g in groups.values():
+        C = max(cyc(sites[i]) for i in g)
+        for i in g:
+            s = sites[i]
+            if cyc(s) < C:
+                k = max(range(len(s["stages"]) - (1 if s["ped"] else 0)), key=lambda q: s["stages"][q])
+                s["stages"][k] += C - cyc(s)
+        root = max(g, key=lambda i: (len(sites[i]["approaches"]), -min(a["cls"] for a in sites[i]["approaches"])))
+        sites[root]["offset"] %= C
+        done = {root}
+        grew = True
+        while grew:
+            grew = False
+            for _c, along, i, a, j, b in links:
+                if (i in done) == (j in done) or find(i) != find(g[0]):
+                    continue
+                T = int(round(along / SIGNAL_WAVE))
+                si, sj = sites[i], sites[j]
+                # the green of b at j begins T s after the green of a at i (green start = start[stage] - offset)
+                if i in done:
+                    sj["offset"] = int((starts(sj)[b["stage"]] - starts(si)[a["stage"]] + si["offset"] - T) % C)
+                    done.add(j)
+                else:
+                    si["offset"] = int((starts(si)[a["stage"]] - starts(sj)[b["stage"]] + sj["offset"] + T) % C)
+                    done.add(i)
+                grew = True
+        stats["signal_sites_coordinated"] += len(g)
 
 
 def write_signals(sites: list) -> None:
@@ -2745,10 +3023,6 @@ def run() -> None:
                                      for n, ks in node_ways.items() if len(set(ks)) >= 2], stats)
         print(f"  junction surfaces: {stats['junctions_owned']} given to the road through them, {stats['junction_ends_squared']} "
               f"road ends squared at them, {stats['junction_cuts']} road pieces stop at the owner's edge", file=sys.stderr)
-    for w in ways:
-        w.pop("_k", None)
-    for w in ground:
-        w.pop("_k", None)
     # ---- footprints on carriageways go or are cut back (clearance.py -> clear.pkl, which pack.py applies); from here
     # on the buildings are the ones left. Footpaths give way to them (a footway through a market hall is indoors).
     def strong(w: dict) -> bool:
@@ -2978,7 +3252,8 @@ def run() -> None:
                                                        and near_off(p[2], p[3]))]
         stats["signals_taken_away"] = len(off)
         stats["signal_points_dropped"] = len(osm["points"]) - len(sig_points) + n0 - len(seen_xy)
-    sites = signal_sites(sig_points, ground, {int(n) for n, _, _, _ in junctions} | seen, on_road, on_sidewalk, extra=seen_xy)
+    sites = signal_sites(sig_points, ground, {int(n) for n, _, _, _ in junctions} | seen, on_road, on_sidewalk, extra=seen_xy,
+                         stats=stats)
     stats["signal_nodes_seen"] = len(seen_xy)
     write_signals(sites)
     stats["signal_sites"] = len(sites)
@@ -2987,7 +3262,9 @@ def run() -> None:
 
     # ---------------------------------------------------------------- markings
     marks = []   # (LineString, type, width_m)
+    mark_way: list = []   # the way index (ways[k]) each of the first marks is drawn along (the lines of a road)
     for w in ground:
+        mark_way.extend([None] * (len(marks) - len(mark_way)))
         # markings set in the editor (centre none/dash/solid, lanes, edges): an edited stretch with them is marked on
         # any class of road, wherever its surface takes paint
         mk = (w.get("edit") or {}).get("marks")
@@ -3024,6 +3301,8 @@ def run() -> None:
                 c = line.offset_curve(sgn * (hw - 0.35) if not (sh and sgn < 0) else -(hw - sh - 0.1))
                 if not c.is_empty:
                     marks.append((c, MK_EDGE, 0.15))
+        mark_way.extend([w.get("_k")] * (len(marks) - len(mark_way)))
+    mark_way.extend([None] * (len(marks) - len(mark_way)))
     # stop lines at the signals' approaches, and lane arrows 8 m before them on the bigger roads
     for st in sites:
         for a in st["approaches"]:
@@ -3051,10 +3330,18 @@ def run() -> None:
                 if not c.is_empty:
                     marks.append((c, MK_RUT, 0.45))
     # keep lane/centre/edge lines out of junctions
+    cutters = junction_mark_cuts(ways, ground, node_ways, node_xy, {k for k in mark_way if k is not None}, stats) \
+        if JUNCTION_MARKS else {}
     clipped = []
-    for line, typ, wd in marks:
+    for i, (line, typ, wd) in enumerate(marks):
         g = line
-        if typ not in (MK_STOP, MK_ZEBRA, MK_ARROW) and jtree is not None:
+        k = mark_way[i] if i < len(mark_way) else None
+        if k is not None and JUNCTION_MARKS and typ in (MK_CENTRE_DASH, MK_CENTRE_SOLID, MK_LANE_DASH, MK_EDGE):
+            cut_all, cut_edge = cutters.get(k, (None, None))
+            knife = cut_all if typ != MK_EDGE else (cut_edge if cut_all is None else cut_all if cut_edge is None else cut_all.union(cut_edge))
+            if knife is not None and knife.intersects(line):
+                g = line.difference(knife)
+        elif typ not in (MK_STOP, MK_ZEBRA, MK_ARROW) and jtree is not None:
             hits = jtree.query(line, predicate="intersects")
             if len(hits):
                 g = line.difference(shapely.union_all([jcircles[h] for h in hits]))
@@ -3063,6 +3350,10 @@ def run() -> None:
                 clipped.append((part, typ, wd))
     marks = clipped
     stats["markings"] = len(marks)
+    for w in ways:
+        w.pop("_k", None)
+    for w in ground:
+        w.pop("_k", None)
 
     # ---------------------------------------------------------------- guardrails and median barriers
     # Steel W-beam along motorways, trunk roads and their links outside the built-up area; concrete barriers on the
