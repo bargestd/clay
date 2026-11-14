@@ -23,6 +23,17 @@ export class RoadGhosts {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8,
       side: THREE.DoubleSide,
+      // each pixel blended once (Kobina, 14 Nov 2026: at a junction the ghosts of the roads through a moved node
+      // overlapped darker): the first ghost fragment on a pixel sets the stencil's top bit, later ones there are left
+      // out (the marks and bands come first in the index, src/gen/place/ghost.ts). The bit is the ghosts' alone: the
+      // open drains' and the pools' masks write 1 and the terrain tests 1, before the ghosts in the frame; the frame's
+      // clear clears it (src/render/lighting/post.ts; the renderer is made with a stencil, src/main.ts)
+      stencilWrite: true,
+      stencilRef: 0x80,
+      stencilFuncMask: 0x80,
+      stencilWriteMask: 0x80,
+      stencilFunc: THREE.NotEqualStencilFunc,
+      stencilZPass: THREE.ReplaceStencilOp,
       vertexShader: /* glsl */ `
         attribute vec4 aG;      // across (-1..1), along (m), half width (m), lanes
         attribute vec4 aC;      // colour, kind

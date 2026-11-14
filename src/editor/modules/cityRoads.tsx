@@ -7,8 +7,13 @@
 // arrows the way it runs (its left and right are as you go that way), and a blue node on each of its nodes (a
 // junction's larger; picked nodes and the picked stretch green). A node dragged along the ground moves, under the node
 // cursor (src/editor/handleHover.ts), and a junction's node moves every road
-// through it; a double-click on the road adds a node there, on a handle takes it out; a click picks a node, Shift-click
-// the nodes from it to another (a stretch), Ctrl/⌘-click one more. The road's Properties
+// through it; a double-click on the road adds a node there, on a handle takes it out (Delete or Backspace takes the
+// picked ones out): an end node or a junction's too, out of this road alone where other roads have it (Kobina, 14 Nov
+// 2026); a click picks a node, Shift-click the nodes from it to another (a stretch), Ctrl/⌘-click one more or one less.
+// A road's end let go on another road is placed on it and the bake makes the junction there, as drawn roads meet (that
+// road is not changed); a T's stem end slides alone; Ctrl/⌘ K breaks a picked end away (Kobina, 14 Nov 2026:
+// src/editor/roadEdit.ts joinTarget, breakAway; roads.py attach_ends).
+// The road's Properties
 // (src/editor/panels/cityRoad.tsx, config in the bands a drawn road's pane has) change the whole road or the picked
 // stretch, as Clay's road panel does: lanes, width, one way, surface, sides (kerb, footway, drain, shoulder,
 // guardrail), markings, street lights, palms, roadside trade, bus stops and bumps at a node, a junction's signals. The
@@ -34,9 +39,11 @@ import { place } from '../../render/placeWorker';
 import type { GhostArrays } from '../../gen/place/ghost';
 import { bakeStatus, bakedVersion, currentBake, isBaked, isNodeBaked, loadBaked, onBake, startBake } from '../bake';
 import {
-  GROUP_EDITS, addNode, cannotDelete, clickNode, deleteNode, editEntity, editOf, groupEntity, isEdit, isJunction, isNodeRow, isPicked, isSignalRow,
-  moveNode, nodeEdits, nodeEntity, nodeOf, nodeSelection, nowNodes, onNodeSel, pendingCount, pidOf, roadIndex, scopeFor, setNodeSel, signalEntity,
+  GROUP_EDITS, addNode, backOnItsNode, breakAway, cannotBreak, clickNode, editEntity, editOf, groupEntity, isEdit, isJunction, isNodeRow, isPicked,
+  isSignalRow, isStemEnd, joinTarget, moveNode, nodeEdits, nodeEntity, nodeOf, nodeSelection, nowNodes, onNodeSel, pendingCount, pidOf, roadIndex, scopeFor,
+  setNodeSel, signalEntity, takeOutNodes, type JoinTarget,
 } from '../roadEdit';
+import { nodeEditKey } from '../../roads/nodeEdits';
 
 export { GROUP_EDITS, roadIndex };
 const GROUP_STREETS = 'g:streets';
@@ -257,25 +264,57 @@ const handTools = new Set(['select', 'move', 'rotate']);
 
 addHandleHover((ray) => shownWay >= 0 && pickedWay() === shownWay && handTools.has(useEditor.getState().activeTool) && nodeUnder(ray) >= 0);
 
-/** a press on a node's handle: a drag moves the node along the ground (one undo step), a click picks it */
+/** a press on a node's handle: a drag moves the node along the ground (one undo step), a click picks it. As drawn
+ *  roads meet (Kobina, 14 Nov 2026: "moving where road A joins road B doesn't reshape road B"): the road's end let go on
+ *  another road (within its half width and MEET_SLACK) is placed on it, snapping onto its line or its node there, and the
+ *  bake makes the junction; road B is not changed. The end of a T's stem slides alone (it leaves the node the road
+ *  through it keeps); a node where only ends meet, or one this road runs through, moves every road there (the
+ *  junction). Ctrl/⌘ K breaks a picked end away. */
 function pressAt(probe: MenuProbe, ev: PointerEvent): PressDrag | null {
   const way = pickedWay();
   if (way === null || way !== shownWay || !handTools.has(useEditor.getState().activeTool)) return null;
   const i = nodeUnder(probe.ray);
   if (i < 0) return null;
-  const n = shownNodes[i], x0 = ev.clientX, y0 = ev.clientY, shift = ev.shiftKey, meta = ev.ctrlKey || ev.metaKey;
-  let dragging = false;
+  const n0 = shownNodes[i], x0 = ev.clientX, y0 = ev.clientY, shift = ev.shiftKey, meta = ev.ctrlKey || ev.metaKey;
+  const ns = nowNodes(way), ring = ns.length > 2 && ns[0].id === ns[ns.length - 1].id;
+  const end = !ring && (ns[0]?.id === n0.id || ns[ns.length - 1]?.id === n0.id);
+  let dragging = false, n = n0, target: JoinTarget | null = null, said = '';
+  const status = (t: string) => { if (t !== said) { said = t; useEditor.getState().setStatus(t); } };
   return {
     move(ray, e) {
+      const st = useEditor.getState();
       if (!dragging) {
         if (Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return;
         dragging = true;
-        useEditor.getState().pushHistory(isJunction(n.id) ? 'Move junction' : 'Move road node');
+        if (end && isStemEnd(way, n0) && !cannotBreak(way, n0)) {
+          // (a T's stem: its end leaves the junction's node, which the road through it keeps where it is)
+          st.pushHistory('Move road end');
+          n = breakAway(way, n0) ?? n0;
+        } else st.pushHistory(isJunction(n0.id) ? 'Move junction' : 'Move road node');
       }
       const g = groundPointUnder(ray);
-      if (g) moveNode(n, g.x, -g.z);
+      if (!g) return;
+      let x = g.x, y = -g.z;
+      target = end ? joinTarget(way, n.id, x, y) : null;
+      if (target) {
+        x = target.x; y = target.y;
+        status(`Let go to place the end on ${target.name}${target.node === null ? '' : ' at its node'}: they meet there once baked.`);
+      } else if (end) status('Let go on another road to place the end on it (within a few metres of its edge it meets it).');
+      moveNode(n, x, y);
+      n = nowNodes(way).find((m) => m.id === n.id) ?? n;
     },
-    end() { if (!dragging) clickNode(way, n.id, shift, meta); },
+    end() {
+      if (!dragging) { clickNode(way, n.id, shift, meta); return; }
+      if (!target) { if (said) useEditor.getState().setStatus(''); return; }
+      if (backOnItsNode(way, n, target)) {
+        const back = nowNodes(way).find((m) => m.id === target!.node);
+        if (back) setNodeSel({ way, ids: [back.id], anchor: back.id });
+        useEditor.getState().setStatus(`Back on ${target.name} where it was.`);
+        return;
+      }
+      setNodeSel({ way, ids: [n.id], anchor: n.id });
+      useEditor.getState().setStatus(`Placed on ${target.name}${target.node === null ? '' : ' at its node'}: they meet there once baked (${target.name} is not changed). Drag the end off it, or Ctrl/⌘ K, to part them.`);
+    },
   };
 }
 
@@ -284,14 +323,7 @@ function doubleClickAt(probe: MenuProbe): boolean {
   const way = pickedWay();
   if (way === null || way !== shownWay || !handTools.has(useEditor.getState().activeTool)) return false;
   const s = useEditor.getState(), i = nodeUnder(probe.ray);
-  if (i >= 0) {
-    const n = shownNodes[i], why = cannotDelete(way, n);
-    if (why) { s.setStatus(why); return true; }
-    s.pushHistory('Take road node out');
-    deleteNode(way, n);
-    setNodeSel({ way, ids: [], anchor: null });
-    return true;
-  }
+  if (i >= 0) { takeOutNodes(way, [shownNodes[i].id]); return true; }
   const g = groundPointUnder(probe.ray);
   if (!g) return false;
   const x = g.x, y = -g.z, ns = nowNodes(way), hw = (roadIndex.byId.get(way)?.[0]?.width ?? 6) / 2;
@@ -304,6 +336,39 @@ function doubleClickAt(probe: MenuProbe): boolean {
   const id = addNode(way, a.id, a.x + ex * t, a.y + ey * t);
   setNodeSel({ way, ids: [id], anchor: id });
   return true;
+}
+
+// Delete (or Backspace) with nodes of the picked road picked takes them out, one undo step (before the editor's Delete,
+// which would let go of the road's row); Ctrl/⌘ K breaks the picked end away from its junction (as a path's nodes break
+// apart or away: src/editor/draw.ts); not while typing in a field
+addEventListener('keydown', (e) => {
+  const del = e.key === 'Delete' || e.key === 'Backspace', brk = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+  if (!del && !brk) return;
+  const way = pickedWay(), sel = nodeSelection(), t = e.target as HTMLElement | null;
+  if (way === null || sel.way !== way || !sel.ids.length || !handTools.has(useEditor.getState().activeTool)) return;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (del) { takeOutNodes(way, sel.ids); return; }
+  breakEnds(way, sel.ids);
+}, { capture: true });
+
+/** the picked ends of a road broken away from their junctions (one undo step); the status says what was done */
+export function breakEnds(way: number, ids: readonly number[]): void {
+  const st = useEditor.getState();
+  let done = 0, why = '';
+  const now: number[] = [];
+  for (const id of ids) {
+    const n = nowNodes(way).find((m) => m.id === id);
+    if (!n) continue;
+    const no = cannotBreak(way, n);
+    if (no) { why = no; continue; }
+    if (!done) st.pushHistory(ids.length > 1 ? 'Break road ends away' : 'Break road end away');
+    const m = breakAway(way, n);
+    if (m) now.push(m.id);
+    done++;
+  }
+  if (done) setNodeSel({ way, ids: now, anchor: now[0] ?? null });
+  st.setStatus(!done ? why || 'Nothing to break away.' : `${done === 1 ? "This road's end" : `${done} ends of this road`} broken away from the junction (pulled back off the other roads): drag ${done === 1 ? 'it' : 'one'} onto a road to join it again.`);
 }
 
 // ------------------------------------------------------------------ for its Properties (src/editor/panels/cityRoad.tsx)
@@ -354,8 +419,8 @@ export function cityRoadsModule(): AccraModule {
     apply(e) {
       const h = host();
       if (isNodeRow(e)) {
-        const n = nodeOf(e), cur = h.cityEdits.data.nodes?.find((m) => m.id === n.id);
-        if (JSON.stringify(cur) !== JSON.stringify(n)) h.cityEdits.setNode(n.id, n);
+        const n = nodeOf(e), key = nodeEditKey(n), cur = h.cityEdits.data.nodes?.find((m) => nodeEditKey(m) === key);
+        if (JSON.stringify(cur) !== JSON.stringify(n)) h.cityEdits.setNode(key, n);
         refreshGhosts(); drawRoad();
         return;
       }
@@ -373,7 +438,7 @@ export function cityRoadsModule(): AccraModule {
     },
     removed(e) {
       const h = host();
-      if (isNodeRow(e)) { h.cityEdits.setNode(nodeOf(e).id, null); refreshGhosts(); drawRoad(); return; }
+      if (isNodeRow(e)) { h.cityEdits.setNode(nodeEditKey(nodeOf(e)), null); refreshGhosts(); drawRoad(); return; }
       if (isSignalRow(e)) { h.cityEdits.setSignal((e.data.g as { node: number }).node, null); return; }
       if (!isEdit(e)) return;
       h.cityEdits.setRoad(pidOf(e), null);

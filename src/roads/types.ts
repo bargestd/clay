@@ -141,16 +141,24 @@ export interface RoadEdit {
   note?: string;
 }
 
-/** a node of the city's roads changed in the editor: moved (x, y), taken out of every way it is on (del), or new: on
- *  `way`, after node `after` along it (ids from NEW_NODE up). Moving a junction's node moves it for every road there */
+/** a node of the city's roads changed in the editor: moved (x, y), taken out of every way it is on (del), taken out of
+ *  one road alone (del with that road's `way`, no `after`: a junction's node, which the other roads there keep), or
+ *  new: on `way`, after node `after` along it (ids from NEW_NODE up). Moving a junction's node moves it for every road
+ *  there. A node has one edit, and one more for each road it is taken out of alone (src/roads/nodeEdits.ts nodeEditKey).
+ *  Joined (Kobina, 14 Nov 2026: a road's end dragged onto another road, as drawn roads meet): `to` with `way`, that
+ *  road goes through node `to` where it had node `id` (it takes `to`'s place: the roads meet there, a junction); one
+ *  such edit for each road, kept in the same place as a taking out of that road alone (a node is one or the other) */
 export interface NodeEdit {
   id: number;
   x?: number; y?: number;
   del?: boolean;
   way?: number; after?: number;
+  to?: number;
 }
 /** the editor's new nodes are numbered from here (past every OSM node id; the stage's own cut nodes start at 9e15) */
 export const NEW_NODE = 8_000_000_000_000_000;
+/** the roads stage's own nodes where an edited stretch starts or ends (roads.py SYN_NODE): numbered anew each run */
+export const SYN_NODE = 9_000_000_000_000_000;
 
 /** public/edits/city-edits.json (the pipeline also reads `lanes`, set by hand in the file) */
 export interface CityEdits {

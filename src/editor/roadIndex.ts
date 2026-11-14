@@ -61,6 +61,10 @@ export interface PackedRoads {
   cellKey: Float64Array; cellStart: Uint32Array; cellRows: Uint32Array;
   /** ways (sorted ids), their rows in order along them */
   wayId: Float64Array; wayStart: Uint32Array; wayRows: Uint32Array;
+  /** the road ends placed on another road that met it when the stage ran (roads.py attach_ends): [0, end, B] the end's
+   *  node put into B's line, [1, end, A, node] A's end taken as B's node there. The index shows the roads as authored:
+   *  B without that node, A with its own end (wayNodes) */
+  att?: number[][];
 }
 
 export const ROAD_CLASS = ['Motorway', 'Trunk road', 'Primary road', 'Secondary road', 'Tertiary road', 'Motorway link', 'Trunk link',
@@ -74,7 +78,7 @@ type Row = [number, number, number, number, number, number, number, number, numb
 const cellKey = (x: number, y: number) => Math.floor(x / CELL) * 65536 + Math.floor(y / CELL);
 
 /** the file packed (in the worker) */
-export function packRoads(d: { v?: number; q?: number; names: string[]; ways: Row[] }): PackedRoads {
+export function packRoads(d: { v?: number; q?: number; names: string[]; ways: Row[]; att?: number[][] }): PackedRoads {
   const n = d.ways.length, q = d.q ?? 1;
   let np = 0;
   for (const w of d.ways) np += w[9].length / 2;
@@ -84,6 +88,7 @@ export function packRoads(d: { v?: number; q?: number; names: string[]; ways: Ro
     pts: new Float32Array(np * 2), cum: new Float32Array(np), nid: new Float64Array(np).fill(NaN), prof: new Float32Array(n * 10).fill(NaN),
     nodeKey: new Float64Array(0), nodeStart: new Uint32Array(0), nodeWays: new Float64Array(0),
     cellKey: new Float64Array(0), cellStart: new Uint32Array(0), cellRows: new Uint32Array(0), wayId: new Float64Array(0), wayStart: new Uint32Array(0), wayRows: new Uint32Array(0),
+    att: d.att,
   };
   const cells = new Map<number, number[]>(), ways = new Map<number, number[]>(), nodes = new Map<number, number[]>();
   let o = 0;
@@ -177,7 +182,22 @@ export class RoadIndex {
     return this.loading;
   }
 
-  set(p: PackedRoads): void { this.p = p; this.loaded = true; }
+  set(p: PackedRoads): void {
+    this.p = p; this.loaded = true;
+    this.attIn.clear(); this.attOwn.clear(); this.attOf.clear();
+    for (const a of p.att ?? []) {
+      if (a[0] === 0) { (this.attIn.get(a[2]) ?? this.attIn.set(a[2], new Set()).get(a[2])!).add(a[1]); this.attOf.set(a[1], { way: a[2] }); }
+      else { (this.attOwn.get(a[2]) ?? this.attOwn.set(a[2], []).get(a[2])!).push([a[3], a[1]]); this.attOf.set(a[1], { node: a[3] }); }
+    }
+  }
+
+  /** what the stage made of the placed ends (roads.py attach_ends): the ends put into a road's line, by that road; an
+   *  end that took another road's node, by its own road ([that node, the end]); and each end's meeting */
+  private attIn = new Map<number, Set<number>>();
+  private attOwn = new Map<number, [number, number][]>();
+  private attOf = new Map<number, { way?: number; node?: number }>();
+  /** where a placed end met another road when the stage ran: the road it went into, or the node it took (null: none) */
+  attachOf(nid: number): { way?: number; node?: number } | null { return this.attOf.get(nid) ?? null; }
 
   /** a row as an object (its points are views of the index's arrays) */
   row(k: number): EditWay {
@@ -195,16 +215,20 @@ export class RoadIndex {
   /** whether the index knows its roads' nodes (version 2) */
   get hasNodes(): boolean { return !!this.p && this.p.nodeKey.length > 0; }
 
-  /** a way's nodes in order along it, through its rows (a row's first node is the one before's last) */
+  /** a way's nodes in order along it, through its rows (a row's first node is the one before's last), as authored: a
+   *  placed end the stage put into this road's line left out, this road's own end where it took another road's node */
   wayNodes(id: number): WayNode[] {
     const out: WayNode[] = [];
+    const gone = this.attIn.get(id), own = this.attOwn.get(id);
     for (const w of this.byId.get(id) ?? []) {
       for (let i = 0; i < w.cum.length; i++) {
         const nid = w.nids[i];
         if (i === 0 && out.length && (out[out.length - 1].id === nid || Math.hypot(out[out.length - 1].x - w.pts[0], out[out.length - 1].y - w.pts[1]) < 0.05)) continue;
+        if (gone?.has(nid)) continue;
         out.push({ id: nid, x: w.pts[2 * i], y: w.pts[2 * i + 1] });
       }
     }
+    if (own) for (const [v, e] of own) for (const k of [0, out.length - 1]) if (out[k]?.id === v) out[k] = { ...out[k], id: e };
     return out;
   }
 
@@ -234,6 +258,27 @@ export class RoadIndex {
       return out;
     },
   };
+
+  /** the ways with a row within maxD metres of its edge of a point (each once; the cells round it only) */
+  waysNear(x: number, y: number, maxD: number): number[] {
+    const p = this.p, out = new Set<number>();
+    if (!p) return [];
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const c = find(p.cellKey, (cx + dx) * 65536 + (cy + dy));
+      if (c < 0) continue;
+      for (let r = p.cellStart[c]; r < p.cellStart[c + 1]; r++) {
+        const k = p.cellRows[r], s = p.start[k], hw = p.width[k] / 2;
+        if (out.has(p.id[k])) continue;
+        for (let i = s; i + 1 < s + p.count[k]; i++) {
+          const ax = p.pts[i * 2], ay = p.pts[i * 2 + 1], ex = p.pts[i * 2 + 2] - ax, ey = p.pts[i * 2 + 3] - ay, l2 = ex * ex + ey * ey || 1e-9;
+          const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2));
+          if (Math.hypot(ax + ex * t - x, ay + ey * t - y) - hw < maxD) { out.add(p.id[k]); break; }
+        }
+      }
+    }
+    return [...out];
+  }
 
   /** the road nearest a point within maxD metres of its edge, and the fraction of its way there */
   nearest(x: number, y: number, maxD = 2): { w: EditWay; t: number } | null {
@@ -284,8 +329,9 @@ export class RoadIndex {
   }
 }
 
-/** a node of a way: its id (OSM, a new one, or NaN), where it is (local metres), whether the editor moved or added it */
-export interface WayNode { id: number; x: number; y: number; moved?: boolean; added?: boolean }
+/** a node of a way: its id (OSM, a new one, or NaN), where it is (local metres), whether the editor moved or added it,
+ *  or joined the way to it (another road's node this one now goes through) */
+export interface WayNode { id: number; x: number; y: number; moved?: boolean; added?: boolean; joined?: boolean }
 
 /** the fraction of its way at distance s along a row */
 export const tAt = (w: EditWay, s: number) => w.t0 + (w.t1 - w.t0) * (w.length > 0 ? s / w.length : 0);

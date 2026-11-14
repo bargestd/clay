@@ -6,6 +6,7 @@
 //   redit:<id>    an edit of a road, or of a stretch of it (from node n0 to node n1): carriageway, sides, markings,
 //                 lights, palms, roadside trade, bus stops, bumps (city-edits `roads`); listed under "Road edits"
 //   rnode:<node>  a node moved, added or taken out (city-edits `nodes`); a junction's node moves every road through it
+//   rnode:<node>@<way>  a junction's node taken out of that road alone (the other roads there keep it)
 //   rsig:<node>   a junction given signals, or its signals taken away (city-edits `signals`)
 // The node rows and the signal rows stay out of Layers (there can be many); the road's Properties lists them. This file
 // is the state and what changes it; src/editor/modules/cityRoads.tsx picks, draws and drags, and
@@ -16,9 +17,9 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, shown } from './accra';
 import { host } from './host';
 import { ROAD_CLASS, RoadIndex, lineLength, type WayNode } from './roadIndex';
-import { editedNodes } from '../roads/nodeEdits';
+import { editedNodes, isAddedEdit, isJoin, isWayDel, nodeEditKey } from '../roads/nodeEdits';
 import { isBaked, isNodeBaked, isSignalBaked } from './bake';
-import { NEW_NODE, type NodeEdit, type RoadEdit } from '../roads/types';
+import { NEW_NODE, SYN_NODE, type NodeEdit, type RoadEdit } from '../roads/types';
 
 export const roadIndex = new RoadIndex();
 export const GROUP_EDITS = 'g:roadedits';
@@ -49,22 +50,39 @@ export function prune<T>(o: T): T {
 // ------------------------------------------------------------------ the nodes
 /** the node edits as they stand */
 export const nodeEdits = (): NodeEdit[] => host().cityEdits.data.nodes ?? [];
+const indexAt = (nid: number) => roadIndex.nodeAt(nid);
 /** a way's nodes as the next bake will lay them */
-export const nowNodes = (way: number): WayNode[] => editedNodes(roadIndex.wayNodes(way), way, nodeEdits());
+export const nowNodes = (way: number): WayNode[] => editedNodes(roadIndex.wayNodes(way), way, nodeEdits(), indexAt);
+/** the roads that go through a node as the next bake will lay them: the city's (less those it was taken out of or
+ *  joined away from) and those joined to it */
+export function waysThrough(nid: number): number[] {
+  if (!Number.isFinite(nid)) return [];
+  const edits = nodeEdits(), out = new Set<number>();
+  if (!edits.some((e) => e.id === nid && e.del && !isWayDel(e))) {
+    for (const w of roadIndex.waysOf(nid)) if (!edits.some((e) => e.id === nid && e.way === w && (isWayDel(e) || isJoin(e)))) out.add(w);
+  }
+  for (const e of edits) if ((isJoin(e) && e.to === nid) || (isAddedEdit(e) && e.id === nid)) out.add(e.way!);
+  // (an end the bake placed on another road's node meets every road there)
+  const at = roadIndex.attachOf(nid);
+  if (at?.node !== undefined) for (const w of roadIndex.waysOf(at.node)) out.add(w);
+  return [...out];
+}
 /** a node more than one road goes through */
-export const isJunction = (nid: number) => Number.isFinite(nid) && roadIndex.waysOf(nid).length >= 2;
+export const isJunction = (nid: number) => waysThrough(nid).length >= 2;
 
-const nodeRowId = (id: number) => `rnode:${id}`;
+/** a node edit's row: by the node's id (its move, its taking out of every road, or the node added), or by the node
+ *  and the road it was taken out of alone */
+const nodeRowId = (key: string) => `rnode:${key}`;
 export const nodeOf = (e: EntityBase) => e.data.n as NodeEdit;
 
 export function nodeEntity(n: NodeEdit): EntityBase {
-  const what = n.way !== undefined ? 'added' : n.del ? 'taken out' : 'moved';
-  return entity({ id: nodeRowId(n.id), name: `Road node ${what}`, kind: 'roadedit', data: { node: true, offLayers: true, n } });
+  const what = isAddedEdit(n) ? 'added' : isJoin(n) ? 'joined to another road' : isWayDel(n) ? 'taken out of a road' : n.del ? 'taken out' : 'moved';
+  return entity({ id: nodeRowId(nodeEditKey(n)), name: `Road node ${what}`, kind: 'roadedit', data: { node: true, offLayers: true, n } });
 }
 
 /** a node's edit row set (made if it has none); no history step: the caller's */
 function putNode(n: NodeEdit): void {
-  const id = nodeRowId(n.id);
+  const id = nodeRowId(nodeEditKey(n));
   useEditor.setState((s) => {
     const cur = s.entities[id];
     const e = cur ? { ...cur, data: { ...cur.data, n } } : nodeEntity(n);
@@ -72,9 +90,9 @@ function putNode(n: NodeEdit): void {
   });
 }
 
-/** a node's edit row taken away (the node as the city has it again) */
-export function dropNode(nid: number): void {
-  const id = nodeRowId(nid);
+/** a node's edit row taken away (the node as the city has it again); with `way`, its taking out of that road alone */
+export function dropNode(nid: number, way?: number): void {
+  const id = nodeRowId(way === undefined ? String(nid) : `${nid}@${way}`);
   useEditor.setState((s) => {
     if (!s.entities[id]) return {};
     const entities = { ...s.entities };
@@ -86,8 +104,8 @@ export function dropNode(nid: number): void {
 /** a node moved (every road through it follows); back within 5 cm of where the city has it, no edit is left */
 export function moveNode(n: WayNode, x: number, y: number): void {
   x = +x.toFixed(2); y = +y.toFixed(2);
-  const cur = nodeEdits().find((e) => e.id === n.id);
-  if (cur?.way !== undefined) { putNode({ ...cur, x, y }); return; }
+  const cur = nodeEdits().find((e) => e.id === n.id && !isWayDel(e));
+  if (cur && isAddedEdit(cur)) { putNode({ ...cur, x, y }); return; }
   const at = roadIndex.nodeAt(n.id);
   if (at && Math.hypot(at[0] - x, at[1] - y) < 0.05) { dropNode(n.id); return; }
   putNode({ id: n.id, x, y });
@@ -96,28 +114,179 @@ export function moveNode(n: WayNode, x: number, y: number): void {
 /** a new node on a way, after node `after` along it: its id */
 export function addNode(way: number, after: number, x: number, y: number): number {
   let id = NEW_NODE;
-  for (const e of nodeEdits()) if (e.id >= id) id = e.id + 1;
+  for (const e of nodeEdits()) if (e.id >= id && e.id < SYN_NODE) id = e.id + 1;
   putNode({ id, way, after, x: +x.toFixed(2), y: +y.toFixed(2) });
   return id;
 }
 
-/** why a node cannot be taken out of its road (null: it can) */
+/** why a node cannot be taken out of its road (null: it can). An end node and a junction's node can (Kobina, 14 Nov
+ *  2026: "i can't delete ... the ending and starting (terminal) nodes of roads"): a junction's goes from this road
+ *  alone, the other roads there keep it */
 export function cannotDelete(way: number, n: WayNode): string | null {
-  const ns = nowNodes(way), k = ns.findIndex((m) => m.id === n.id);
-  if (k < 0) return 'That node is not on this road.';
-  if (isJunction(n.id)) return 'A junction\'s node stays: drag it to move the junction, or take a road out.';
-  if (k === 0 || k === ns.length - 1) return 'A road\'s end node stays (the next road starts there): drag it to move it.';
-  if (ns.length <= 2) return 'A road keeps two nodes at least.';
+  const ns = nowNodes(way);
+  if (!ns.some((m) => m.id === n.id)) return 'That node is not on this road.';
+  if (n.id >= SYN_NODE) return 'That node is where an edited stretch of this road starts or ends (the bake makes it): it goes with that edit.';
+  // (as the stage counts them: a ring's closing node once)
+  if (new Set(ns.map((m) => m.id)).size <= 2) return 'A road keeps two nodes at least.';
   return null;
 }
 
-/** a node taken out of its road (cannotDelete said it can be; the caller pushes the history step) */
-export function deleteNode(way: number, n: WayNode): void {
+/** a node taken out of a road (cannotDelete said it can be; the caller pushes the history step): where other roads
+ *  have it too (a junction, or the next road starting at this one's end) out of this road alone, else out of the city's
+ *  roads; a node added in the editor is simply gone. What was done, in words */
+export function deleteNode(way: number, n: WayNode): string {
   const ns = nowNodes(way), k = ns.findIndex((m) => m.id === n.id);
-  if (k <= 0) return;
-  // (a node added after this one now follows the one before it)
-  for (const e of nodeEdits()) if (e.after === n.id) putNode({ ...e, after: ns[k - 1].id });
-  if (n.added) dropNode(n.id); else putNode({ id: n.id, del: true });
+  if (k < 0) return 'That node is not on this road.';
+  const end = k === 0 ? ' (it now starts at its next node)' : k === ns.length - 1 ? ' (it now ends at the node before)' : '';
+  if (n.added) {
+    // (a node added after this one now follows the one before it, or what this one followed)
+    const own = nodeEdits().find((e) => e.id === n.id && isAddedEdit(e));
+    const prev = k > 0 ? ns[k - 1].id : own?.after;
+    if (prev !== undefined) for (const e of nodeEdits()) if (isAddedEdit(e) && e.after === n.id) putNode({ ...e, after: prev });
+    // (the roads joined to it end where they did before they were joined: no join is left to a node that is gone)
+    const joined = nodeEdits().filter((e) => isJoin(e) && e.to === n.id);
+    for (const e of joined) dropNode(e.id, e.way);
+    dropNode(n.id);
+    return `The node added here taken out again${joined.length ? `; the road${joined.length === 1 ? '' : 's'} joined to it end where ${joined.length === 1 ? 'it' : 'they'} did before` : ''}.`;
+  }
+  const others = new Set(waysThrough(n.id).filter((w) => w !== way)).size;
+  if (others > 0) {
+    putNode({ id: n.id, del: true, way });
+    const them = others === 1 ? 'the other road there keeps it' : `the other ${others} roads at the junction keep it`;
+    return `The node taken out of this road${end}; ${them}.`;
+  }
+  putNode({ id: n.id, del: true });
+  return end ? `The road's end node taken out${end}.` : 'The node taken out of the road.';
+}
+
+// ------------------------------------------------------------------ joining roads, and parting them
+// (Kobina, 14 Nov 2026: "junctions and joins should all behave like the procedurally drawn roads ... joining roads to make
+// T, Y (or λ sometimes), V, + style junction is easy with that approach. moving where road A joins road B doesn't reshape
+// road B". As drawn roads meet: a road's end let go on another road is only placed there, its own node moved; the bake
+// finds the meeting from where it lies (roads.py attach_ends): within that road's half width and MEET_SLACK of its line,
+// a T on its line, or at its node there (a V, a λ, a +). Road B is never changed or stored: moving A's end along B, or
+// off it, moves A's end alone.)
+
+/** metres beyond a road's half width within which an end placed by it meets it (roads.py attach_ends) */
+export const MEET_SLACK = 3;
+
+/** the road an end let go would meet, and where: at its node (`node`), or on its line */
+export interface JoinTarget { way: number; node: number | null; x: number; y: number; name: string }
+
+/** the line's nearest point to (x, y): the distance, the segment and where along it */
+function nearestOn(ns: readonly WayNode[], x: number, y: number): { d: number; k: number; t: number } {
+  let best = { d: Infinity, k: -1, t: 0 };
+  for (let k = 0; k + 1 < ns.length; k++) {
+    const a = ns[k], b = ns[k + 1], ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / l2)), d = Math.hypot(a.x + ex * t - x, a.y + ey * t - y);
+    if (d < best.d) best = { d, k, t };
+  }
+  return best;
+}
+
+/** the road (not `way`, nor one through the end's node) an end let go at (x, y) would meet: within its half width and
+ *  MEET_SLACK of its line; at its node there when one is within 3 m, else where (x, y) falls on its line */
+export function joinTarget(way: number, nid: number, x: number, y: number): JoinTarget | null {
+  const skip = new Set(waysThrough(nid));
+  skip.add(way);
+  // (the city's roads near the point, and those node edits moved: where they will be)
+  const cands = new Set(roadIndex.waysNear(x, y, MEET_SLACK));
+  for (const e of nodeEdits()) { if (e.way !== undefined) cands.add(e.way); else for (const w of roadIndex.waysOf(e.id)) cands.add(w); }
+  let best: { way: number; over: number; ns: WayNode[]; at: { d: number; k: number; t: number } } | null = null;
+  for (const c of cands) {
+    if (skip.has(c)) continue;
+    const ns = nowNodes(c), hw = (roadIndex.byId.get(c)?.[0]?.width ?? 6) / 2;
+    if (ns.length < 2) continue;
+    const at = nearestOn(ns, x, y), over = at.d - hw;
+    if (over <= MEET_SLACK && (!best || over < best.over)) best = { way: c, over, ns, at };
+  }
+  if (!best) return null;
+  const row = roadIndex.byId.get(best.way)?.[0], name = row?.name ?? `the ${(ROAD_CLASS[row?.cls ?? 11] ?? 'road').toLowerCase()}`;
+  // its node near, if any (not the stage's own cut nodes; not one this road, or another road through the end, has: it
+  // would go through it twice)
+  const taken = new Set(nowNodes(way).map((m) => m.id));
+  for (const w of skip) if (w !== way) for (const m of nowNodes(w)) taken.add(m.id);
+  let node: WayNode | null = null, nd = 3;
+  for (const n of best.ns) {
+    if (!Number.isFinite(n.id) || n.id >= SYN_NODE || taken.has(n.id)) continue;
+    const d = Math.hypot(n.x - x, n.y - y);
+    if (d < nd) { nd = d; node = n; }
+  }
+  if (node) return { way: best.way, node: node.id, x: node.x, y: node.y, name };
+  const { k, t } = best.at, a = best.ns[k], b = best.ns[k + 1];
+  return { way: best.way, node: null, x: +(a.x + (b.x - a.x) * t).toFixed(2), y: +(a.y + (b.y - a.y) * t).toFixed(2), name };
+}
+
+/** the other roads that have this node in their line as they now are (not the end of a road the bake placed on them) */
+function othersWith(way: number, nid: number): number[] {
+  return waysThrough(nid).filter((w) => w !== way && nowNodes(w).some((m) => m.id === nid));
+}
+
+/** whether a node of a road is a T's stem end: this road's end, on a node another road runs through */
+export function isStemEnd(way: number, n: WayNode): boolean {
+  const ns = nowNodes(way);
+  if (ns.length < 2 || ns[0].id === ns[ns.length - 1].id || (ns[0].id !== n.id && ns[ns.length - 1].id !== n.id)) return false;
+  return othersWith(way, n.id).some((w) => { const os = nowNodes(w), k = os.findIndex((m) => m.id === n.id); return k > 0 && k < os.length - 1; });
+}
+
+/** an end placed back on the node it was broken away from: the break's two edits go (the road as it was there) */
+export function backOnItsNode(way: number, n: WayNode, t: JoinTarget): boolean {
+  if (t.node === null) return false;
+  const back = nodeEdits().find((e) => isWayDel(e) && e.id === t.node && e.way === way);
+  const own = nodeEdits().find((e) => isAddedEdit(e) && e.id === n.id && e.way === way);
+  if (!back || !own) return false;
+  for (const e of nodeEdits()) if (isAddedEdit(e) && e.after === n.id) putNode({ ...e, after: own.after });
+  dropNode(t.node, way);
+  dropNode(n.id);
+  return true;
+}
+
+/** why a node of a road cannot break away from its junction (null: it can): only a road's end, at a junction */
+export function cannotBreak(way: number, n: WayNode): string | null {
+  const ns = nowNodes(way), k = ns.findIndex((m) => m.id === n.id);
+  if (k < 0) return 'That node is not on this road.';
+  if (ns.length > 2 && ns[0].id === ns[ns.length - 1].id) return 'A road in a ring has no end to break away.';
+  if (k !== 0 && k !== ns.length - 1) return "Only a road's end breaks away from a junction (this road goes on through it).";
+  if (waysThrough(n.id).length < 2) return 'This end meets no other road.';
+  if (n.id >= SYN_NODE) return 'That node is where an edited stretch of this road starts or ends (the bake makes it).';
+  return null;
+}
+
+/** a road's end broken away from its junction (cannotBreak said it can; the caller pushes the history step), pulled
+ *  back off the other roads there (their half width and MEET_SLACK, at most most of the way to its next node): an end
+ *  of its own (one the bake placed on another road) only moved; one the map shares with other roads given a node of its
+ *  own there, the shared node taken out of this road alone. Its new end */
+export function breakAway(way: number, n: WayNode): WayNode | null {
+  const ns = nowNodes(way), k = ns.findIndex((m) => m.id === n.id);
+  if (k < 0) return null;
+  const next = ns[k === 0 ? 1 : ns.length - 2], len = Math.hypot(next.x - n.x, next.y - n.y);
+  let gap = 2;
+  for (const w of waysThrough(n.id)) if (w !== way) gap = Math.max(gap, (roadIndex.byId.get(w)?.[0]?.width ?? 6) / 2 + MEET_SLACK + 0.5);
+  const f = len < 1 ? 0.5 : Math.min(0.7, gap / len), x = +(n.x + (next.x - n.x) * f).toFixed(2), y = +(n.y + (next.y - n.y) * f).toFixed(2);
+  if (!othersWith(way, n.id).length) moveNode(n, x, y);
+  else {
+    addNode(way, n.id, x, y);
+    putNode({ id: n.id, del: true, way });
+  }
+  return nowNodes(way)[k] ?? null;
+}
+
+/** nodes of a road taken out, each that can go (one undo step), the picks let go; the status says what was done */
+export function takeOutNodes(way: number, ids: readonly number[]): void {
+  const st = useEditor.getState();
+  let said = '', why = '', done = 0;
+  for (const id of ids) {
+    const n = nowNodes(way).find((m) => m.id === id);
+    if (!n) continue;
+    const no = cannotDelete(way, n);
+    if (no) { why = no; continue; }
+    if (!done) st.pushHistory(ids.length > 1 ? 'Take road nodes out' : 'Take road node out');
+    said = deleteNode(way, n);
+    done++;
+  }
+  if (done) setNodeSel({ way, ids: [], anchor: null });
+  st.setStatus(!done ? why || 'Nothing to take out.' : done === 1 && !why ? said
+    : `${done} node${done === 1 ? '' : 's'} taken out of this road${why ? `; ${ids.length - done} stayed: ${why}` : '.'}`);
 }
 
 // ------------------------------------------------------------------ the junctions' signals

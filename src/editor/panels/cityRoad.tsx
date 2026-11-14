@@ -14,10 +14,11 @@ import { SURFACES, surfaceOfMat } from '../../roads/ways';
 import type { LightKind, RoadSideEdit, SideSel } from '../../roads/types';
 import { minutesLeft, useBake } from '../bake';
 import {
-  cannotDelete, deleteNode, dropNode, editsOf, isEdit, isNodeRow, isSignalRow, nodeEdits, nowNodes, patchScope, pendingCount,
-  roadIndex, scopeEdit, scopeFor, setNodeSel, setSignalRow, signalEdit, useNodeSel, wholeOf, type EditBody, type Scope,
+  cannotBreak, cannotDelete, dropNode, editsOf, isEdit, isNodeRow, isSignalRow, nodeEdits, nowNodes, patchScope, pendingCount,
+  roadIndex, scopeEdit, scopeFor, setNodeSel, setSignalRow, signalEdit, takeOutNodes, useNodeSel, waysThrough, wholeOf, type EditBody, type Scope,
 } from '../roadEdit';
-import { selectRoad, signalSites } from '../modules/cityRoads';
+import { isAddedEdit, isJoin, isWayDel } from '../../roads/nodeEdits';
+import { breakEnds, selectRoad, signalSites } from '../modules/cityRoads';
 import { button, buttons, group, note, row, section, select, slider, sub, toggle, type Items } from '../ui/panel/items';
 
 const SURFACE_OPTIONS = [{ value: '', label: 'As built' }, ...SURFACES.map((x) => ({ value: x.k, label: x.label })), { value: 'pavers', label: 'Pavers' }];
@@ -93,10 +94,12 @@ function cityRoadPanel(e: EntityBase): Items {
 
   // ---- the node picked alone, and the junction it may be
   const one = sel.way === way && sel.ids.length === 1 ? ns.find((n) => n.id === sel.ids[0]) ?? null : null;
-  const through = one ? roadIndex.waysOf(one.id).length : 0;
+  const through = one ? waysThrough(one.id).length : 0, breaks = one ? !cannotBreak(way, one) : false;
   const sig = one ? signalEdit(one.id) : undefined;
   const near = one ? signalSites()?.some((s) => Math.hypot(s.x - one.x, s.y - one.y) < s.r + 15) ?? null : null;
-  const mine = nodeEdits().filter((n) => n.way === way || ns.some((m) => m.id === n.id) || roadIndex.wayNodes(way).some((m) => m.id === n.id));
+  // (this road's: its nodes moved or taken out, those added to it or taken out of it alone; not another road's taking
+  // out of a junction they share)
+  const mine = nodeEdits().filter((n) => n.way === way || (n.way === undefined && (ns.some((m) => m.id === n.id) || roadIndex.wayNodes(way).some((m) => m.id === n.id))));
 
   // ---- bus stops and bumps: kept in the whole road's edit
   const wholeEd = scopeEdit(wholeOf(way)), wr = (wholeEd?.data.r ?? {}) as Partial<EditBody>;
@@ -112,7 +115,7 @@ function cityRoadPanel(e: EntityBase): Items {
         row('Editing', stretch ? `the stretch ${Math.round(sc.t0 * len)}–${Math.round(sc.t1 * len)} m (${Math.round((sc.t1 - sc.t0) * len)} m)` : 'the whole road'),
         stretch && button('Edit the whole road', () => { setNodeSel({ way, ids: [], anchor: null }); if (isEdit(e)) selectRoad(way); }),
         note(nodes
-          ? 'Drag a node to move it (a junction\'s larger node moves every road there). Double-click the road to add a node, a node to take it out. Click a node, then Shift-click another, to edit only the stretch between them (picked nodes turn green). Left and right are as you go the way the arrows on the road point.'
+          ? 'Drag a node to move it (a junction\'s larger node moves every road there). Let go of the road\'s end on another road to place it there: the bake makes the junction (a T, a V, a +) and that road is not changed; a T\'s stem end slides along the road it meets. Ctrl/⌘ K breaks a picked end away from its junction. Double-click the road to add a node, a node to take it out. Click a node, then Shift-click another, to edit only the stretch between them (picked nodes turn green). Left and right are as you go the way the arrows on the road point.'
           : 'This road index has no node ids (an old ways-edit.json): run tools/editor/edit_index.py to edit nodes.', { tone: 'tip' }),
       ], { key: 'road' }),
 
@@ -215,20 +218,23 @@ function cityRoadPanel(e: EntityBase): Items {
     // the node picked alone: where it is, and a junction's signals
     one && group(through >= 2 ? 'Junction picked' : 'Node picked', [
       section(through >= 2 ? 'Junction' : 'Node', [
-        row('Node', `${one.added ? 'added in the editor' : `OSM node ${one.id}`}${one.moved ? ', moved' : ''}${through >= 2 ? ` · ${through} roads meet here` : ''}`),
+        row('Node', `${one.added ? 'added in the editor' : `OSM node ${one.id}`}${one.moved ? ', moved' : ''}${one.joined ? ', joined in the editor' : ''}${through >= 2 ? ` · ${through} roads meet here` : ''}`),
         through >= 2 && select('Traffic signals', sig ? (sig.off ? 'off' : 'on') : '', ONOFF_OPTIONS,
           (v) => { useEditor.getState().pushHistory('Junction signals'); setSignalRow(one.id, v === '' ? null : v === 'on'); },
           { hint: !sig && near !== null ? `As built: ${near ? 'signals' : 'no signals'}.` : undefined }),
         one.moved && button('Put the node back', () => { useEditor.getState().pushHistory('Put road node back'); dropNode(one.id); }),
-        !cannotDelete(way, one) && button('✕ Take the node out', () => { useEditor.getState().pushHistory('Take road node out'); deleteNode(way, one); setNodeSel({ way, ids: [], anchor: null }); }),
+        breaks && button('⇤ Break away from the junction', () => breakEnds(way, [one.id]),
+          { title: 'This road ends on its own, pulled back off the other roads; the other roads keep the junction (Ctrl/⌘ K does it too)' }),
+        !cannotDelete(way, one) && button(through >= 2 ? '✕ Take the node out of this road' : '✕ Take the node out', () => takeOutNodes(way, [one.id]),
+          { title: through >= 2 ? 'This road no longer goes through it; the other roads there keep it (Delete or Backspace does it too)' : 'Delete or Backspace does it too' }),
       ], { key: 'node' }),
     ], { tone: 'selection', key: 'node' }),
 
     // the road's edits (its nodes, its rows) and the bake that puts every one into the city
     group('Edits and bake', [
       mine.length > 0 && section('Nodes', [
-        note(`${mine.filter((n) => n.way === undefined && !n.del).length} moved, ${mine.filter((n) => n.way !== undefined).length} added, ${mine.filter((n) => n.del).length} taken out.`, { inline: true }),
-        button("Put this road's nodes back", () => { useEditor.getState().pushHistory('Road nodes back'); for (const n of mine) dropNode(n.id); setNodeSel({ way, ids: [], anchor: null }); }),
+        note(`${mine.filter((n) => !n.del && !isAddedEdit(n) && !isJoin(n)).length} moved, ${mine.filter(isAddedEdit).length} added, ${mine.filter((n) => n.del).length} taken out${mine.some(isJoin) ? `, ${mine.filter(isJoin).length} joined` : ''}.`, { inline: true }),
+        button("Put this road's nodes back", () => { useEditor.getState().pushHistory('Road nodes back'); for (const n of mine) dropNode(n.id, isWayDel(n) || isJoin(n) ? n.way : undefined); setNodeSel({ way, ids: [], anchor: null }); }),
       ]),
       edits.length > 0 && section('Edits of this road', edits.map((x) => {
         const b = x.data.r as EditBody, cur = x.id === ed?.id;

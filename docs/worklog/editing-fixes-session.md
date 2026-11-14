@@ -1,0 +1,319 @@
+# Work log: editing road infrastructure and grass (14 Nov 2026)
+
+**Keep this file current.** Kobina's list, 14 Nov 2026 (with a picture of a Y junction whose preview crossed in an X):
+"i can't merge: grass areas, pavements. i can't delete: grass areas, the ending and starting (terminal) nodes of roads,
+some pavements that sit flush with the ground, mostly where zebra crossings are ... can you do this for me, ie. delete
+them draw some of the raised one there together curbs and lower the parts that lead to the zebra crossing. this should
+reduce pavement count. and make it possible for me to select them ... re-aligning the a road at segment connection
+points causes so many issues ... i can't duplicate a grass area".
+
+On deleting a grass area he chose (asked): **nothing is stored for a deleted area**: its row and record go, so where it
+was picked the city's own grass shows again; to clear grass there, edit an area over it. (He also thought I had said the
+flush pavements could not be removed because they took grass with them: I had not; they could not be picked because
+the road under them won the click.)
+
+## What was built
+
+**Merging outlines** (src/editor/merge.ts unionRings, traceUnion, gapHull): a real union now, not edge to edge only.
+Every point within 2 cm of another made one, edges split where they cross or a node lies on them, edges inside another
+outline or shared by two dropped, edges alike kept once, followed round with the sharpest left turn. Pieces apart by
+up to `bridge` m (MergeKind.bridge) are joined across the gap: the convex outline of what faces each other across it
+(each ring's nodes and points every 25 cm along its edges within 1.25 x the gap + 0.1 m, at least 0.5 m, of the other,
+and their nearest points), nearest first (a spanning tree); farther, refused with the distance. Surfaces bridge 5 m,
+grass areas 5 m. Node test (scratch): edge to edge, T-split, overlap, crossing overlap, contained, a 3.8 m crossing gap
+bridged into one 25 m footway, offset strips 0.5 m apart, too far (refused, "10.0 m apart"), corner touch, a ring of
+four with its hole, 1 cm apart; a 804-node staircase ring in 8 ms.
+
+**Grass areas** (src/editor/modules/grass.tsx): merge kind `grass` (a new area of its own, orig [] so nothing is
+cleared, the first picked's settings and fullness; All grass / Road grass refused; a median's or bank's grass only with
+its like); Duplicate (duplicable for areas; the copy's orig cleared and marked edited in `apply`, ownCopy). Delete as it
+was (row and record go). Checked in the pane on real areas: two touching at a corner (343.75 + 1,856.25 m2 -> 2,200.9);
+a grass area and a forest floor 5 m apart (238 + 544 -> 856 m2); the copy 4 m off, orig 0, edited; deleting the copy
+takes it out of the game's patch list (12 -> 11), undo brings it back.
+
+**Flush paved bits pickable** (src/editor/modules/surfaces.tsx surfHit): a flat paved surface (pavers) under 30 m2 ranks
+as a pavement, over the road it touches. Checked: at block 45,6 surface 49 the road's hit was 9, the landing's 10; a
+real click there selected "Paved area 49". The two footway pieces either side of it (45,6:54 and :55, 143.9 + 312.2 m2)
+merge into one raised pavement of 459.4 m2 ("1 gap joined, up to 1.8 m"), refused before.
+
+**Road nodes** (a helper agent, reviewed): end nodes and junction nodes can be taken out. A node only this road has:
+`{id, del: true}` as before. A node other roads have (a junction, the next road's start): `{id, del: true, way}`, out of
+this road alone (pipeline roads.py way_del/node_edits/apply_node_edits; src/roads/nodeEdits.ts isWayDel, editedNodes;
+src/editor/roadEdit.ts cannotDelete/deleteNode/takeOutNodes; cityRoads.tsx Delete/Backspace on picked nodes; panel
+button "Take the node out of this road"). A moved or added node ends where the editor put it: roads.py
+pin_edited_nodes after the carriageway shifts, the median closing and the bridge welds (the index the editor draws
+from is after those shifts; the stage applied the edit before them and moved it again, and a junction's ways met
+apart). The preview ribbons (src/gen/place/ghost.ts) have mitred joins (bevel past 3x), and src/editor/roadGhost.ts
+blends each pixel once (stencil bit 0x80), so overlapping roads at a junction no longer darken.
+Open: a junction node taken out of one road disconnects it there (it ends at its previous node); dragging a stage cut
+node (>= 9e15) still writes a move the bake ignores.
+
+**Landings raised** (pipeline roads.py _tiles, LANDINGS_RAISED): a crossing's landing beside the road joins the footway
+(one pavement, not two and a flush patch), one in a median stays part of the island, the kerb runs on along it, and a
+dropped kerb is laid at each crossing end (tl["drops"]: on the kerb within 1.5 m of the road edge at the crossing, along
+it; 3 m flush, 1.2 m tapers, 1.6 m ramp; in a median `level` across the island's width, one per crossing).
+tools/editor/bakepacks.py lays them into world.json once (while pipeline/cache/bake/zebra-drops.todo exists; renamed
+.done after), through the bake's carry plan; an open editor page takes them as rows of its own beside its unsaved ones
+(src/editor/carry.ts carriedList, drops.tsx). Bake 14 Nov 00:30 on :5173: 646 dropped kerbs in 123 blocks (123 across
+medians); road packs 17,569,366 -> 17,561,910 bytes.
+
+**Edits the bake could not carry**: 26 of Kobina's edits in 39,17, 43,6, 51,8 and 53,24 (19 kerbs, 7 pavements)
+were left "for a look by hand" (pipeline/cache/bake/edits-by-hand.json), because pieces he had edited are now part of
+longer ones. tools/roads/landingcarry.py puts them back from the old pieces (the old stage run into the scratchpad with
+LANDINGS_RAISED False, outputs redirected) and the bake's before/after (GET /__bake swaps): see "Restored" below.
+
+## Restored (14 Nov, 00:58)
+
+The old stage run again into the scratchpad (LANDINGS_RAISED False; inputs symlinked from cache/stage, every output
+redirected: roads.STAGE, clearance.STAGE, roads.CACHE, cuts.ROOT, viaducts.ROOT, GRADE_OUT) reproduced the old stats
+exactly (48,309 surfaces, 16,213 footway pieces, 30,429 kerbs, 755 landings); packed into scratch packs (pack.write_packs,
+25 s). `tools/roads/landingcarry.py OLD_V1 BAKESTATE.json --blocks="39,17;43,6;51,8;53,24" --write` (BAKESTATE: GET
+/__bake saved while the bake's swap 7 was in it: each block's edits before and after) then put the 26 lost edits on
+the new pieces, touching only pieces that held a lost edit (one carried already stays as carried):
+- 39,17 kerb 10 = old 10 (as built) + 17 (his line): his line kept, across the crossing.
+- 43,6 kerbs 18, 29, 33 take the line of their old pieces (his reshaped ones and the city's); 34 and 64 (each with a
+  piece he deleted) hidden, with a kerb of his own in their place (`kerb_landing_43_6_34/64`, a gap where the deleted
+  piece was); pavement 92 (his shape + the landing) hidden, `landing_43_6_92_0` raised in its place.
+- 51,8 kerb 17 = old 21 + his 19 and 20; pavement 87 (his 86 + two landings) as one of his own.
+- 53,24 kerb 36 hidden (all four old pieces were deleted; 28, 33, 38 were already); pavements 53 and 54 hidden (the
+  pavements round a landing all deleted: the landing goes with them, he could not pick it before); 48 and 51 as his own.
+A replacement kerb is painted as the first piece left showed (the game's cityPaint ported: hash32 and rand01 checked
+against the game's on three kerbs). The rest of world.json unchanged (checked on a copy). Not yet looked at in the
+game: Kobina was using the test tab.
+
+Side effect to know: the city paints about one kerb in five by a hash of its first point; a kerb joined across a
+crossing has the first point of its first piece, so a joined kerb's later pieces may change bare/painted.
+
+## Dropped kerbs found by a grid (src/gen/drops.ts)
+
+With a dropped kerb at every crossing end, the busy blocks have ~100 drops round a chunk (98 round 43,6), and every
+vertex of a raised surface and kerb asked each: 0.34 us a vertex before the zebra drops, 0.92 after (Node, M3 Pro,
+2 M points over the drops' area). DropField now keeps the drops by an 8 m grid (coarser past 512 cells a side), a point
+asks its cell's, a box its cells' (in the drops' own order where pieces are cut). Same answers (0 of 400,000 points,
+0 of 200,000 segments differ), 0.13 us a vertex with all 98: cheaper than before the zebra drops.
+
+```
+Perf: landings raised, dropped kerbs at the crossings, the drop grid
+Scales with: dropped kerbs within a chunk's reach (98 at most round 43,6; 646 in the city); raised-surface and kerb
+  vertices near them (per chunk build, in the generation worker)
+Data: road packs 17,569,366 -> 17,561,910 bytes (-7.5 kB); footway pieces + landings 16,968 -> 16,564; kerbs
+  30,429 -> 29,947; medians 1,592 -> 1,581; world.json +646 dropped kerbs (~90 kB)
+Worker: drop lookups 0.34 us -> 0.13 us a vertex (grid, with 3x the drops); no new pass, draw, texture or program
+Frame: nothing per frame (geometry built per chunk); not measured in the pane (Kobina was using it)
+Per preset: the same on all four (street geometry); the dropped kerbs are the editor's own records, editable
+Not measured: chunk build times in the page before/after; the bench flight
+```
+
+## After the bake (14 Nov, 01:10)
+
+- The bake ended well: walls swapped (36 packs, 1 block carried, none by hand), the lane graph rebuilt. world.json's
+  last write was the walls carry, which read the file with the restored edits in.
+- 3 dropped kerbs had the same id twice (OSM maps 3 crossings twice a few cm apart): the duplicates taken out of
+  world.json (the one across a median kept where they differed); roads.py makes one there from now on. 643 left.
+- Looked at in the test tab (:5264): the crossing at (3014, -6800) on 28th February Road: the landing raised as block
+  paving, the kerb running on along the road and dropped flush at the zebra, buff blisters, the ramp up behind.
+  Not yet looked at: the restored kerbs and pavements in 43,6 / 51,8 / 53,24 / 39,17; the junction preview's stencil.
+- **Kobina's editor pages on :5173 hold world.json as it was before the restore**: reload them before the next Save, or
+  that Save writes the 26 edits out again (then run landingcarry.py again: the scratch packs are in the session
+  scratchpad, oldroads/v1old, and bakestate.json).
+- The test server :5264 (launch.json `accra-editfix`, tools/vite.editor.config.ts) is still running.
+
+## Junctions welded city-wide (14 Nov, 02:00): built, previewed; LIVE 02:25 (see below)
+
+Kobina, shown six split junctions: "okay go, seems it will fix the lane marking overlaps and wrong stop lines too".
+pipeline roads.py `weld_junctions` (WELD_JUNCTIONS, WELD_TAPER 25 m), after weld_near_bridges and before
+pin_edited_nodes: every node several ways share put at one point: a hand-laid way's (drawn, realigned, viaduct) if any;
+else a road running through it that the shifts did not move (`shifted` now set on ways shift_line moved); else any road
+through it; else an unshifted end; else the mean. Each moved way bends to it over its last 25 m (at most half the way),
+no vertices added (ids stay aligned). First try took the unshifted copy first and bent a main road 2 m toward a side
+street's end (Nii Atanya): fixed, a road through a junction never bends to one that ends there. Synthetic tests: Y with an
+unshifted trunk, side road on a shifted carriageway, a hand-laid way, a crossing road.
+Scratch build (inputs symlinked, outputs redirected; scratchpad weldroads/run_weld.py, preview.py): 1,876 junctions
+welded, 2,230 node moves; kerbs 29,947 -> 29,819, footway pieces 16,564 -> 16,550, markings 163,156 -> 163,105; 276 of
+334 road packs change. Preview data folder public/data/weld1v (?data=weld1v; links to v1 but the road packs, signals,
+grade and road index). Before/after sheets of the six (scratchpad weld-before-after-a/b.jpg): Nsawam/Kuffour's notch
+gone, Darkuman's crossing lane lines gone, Beach Road and Kwashieman meet at one point (their markings partly still
+overlap below the split), Nii Atanya's side street meets the straight main road; Independence Avenue is inside the Ako
+Adjei cutting (hand-laid): left as it is, on purpose. Stop lines: none in these six views; not checked.
+Dry carry of the edits (kerbcheck/editcarry called directly): 4 kerb edits and 22 pavement/furniture edits would go by
+hand; tools/roads/landingcarry.py now also carries a piece only moved (kerbs and drains within 3.5 m, pavements by
+overlap) and street furniture (its kind, within 8 m when the next is twice as far): on the dry list every one finds its
+piece but 3 deleted lights that no longer exist within 40 m. Live road packs snapshotted before any weld bake:
+scratchpad v1pre/ (the restore's OLD_V1).
+To go live: POST /__bake on :5173, save GET /__bake right after the road packs swap, then
+`uv run python ../tools/roads/landingcarry.py <scratchpad>/v1pre <bakestate.json> --write`, and Kobina reloads his pages.
+
+## City roads join and break apart like drawn roads (14 Nov)
+
+Kobina: "for roads that are hand drawn, there is a way that they connect when 2 meet at a junction. giving room for the
+formation of all kinds of junction styles and detacheability. add support for that to non-hand drawn roads so that when
+I break off a pre-welded connection, I can rejoin them easily by dragging it to/over another road."
+Drawn roads find their junctions from where they lie (vendor roads/three/network.ts: an end on another's flank is a T,
+ends together a node, interiors crossing a crossroads). The city's roads meet where OSM ways share a node, so a join is
+written as a node edit:
+- NodeEdit `to` (src/roads/types.ts): `{id, way, to}`: road `way` goes through node `to` where it had `id`. Kept as
+  `${id}@${way}`, like a taking out of one road (a node of a road is one or the other). nodeKey adds `to` only when set,
+  so every older edit keeps its key.
+- src/roads/nodeEdits.ts: isJoin, nodePlace, editedNodes(…, at) lays joins after the new nodes and before the moves
+  (the stage's order); ghosts (src/gen/place/ghost.ts) and nowNodes pass the road index for the joined node's place.
+- roads.py: way_join, node_edits keys it by (node, way), apply_node_edits replaces the node in that way by `to` at its
+  place (its edit's if moved or new, else a way's), stats nodes_joined / nodes_join_no_node in the log line. Synthetic
+  test: a T onto a node added on a flank, an end onto another road's end, a moved target.
+  pin_edited_nodes and weld_junctions then put the meeting at one point (an OSM node joined to: its copies welded).
+- Editor (src/editor/roadEdit.ts, modules/cityRoads.tsx, panels/cityRoad.tsx):
+  - drag a road's end (first or last node, not a ring's): over another road (within its carriageway and 0.5 m) it snaps
+    on, at that road's node within 3 m (or its half width), else on its line; let go and it joins (a node added to the
+    other road there, a T). The status line says which road. Shift held (at the press or while dragging): it only moves.
+  - Ctrl/⌘ K with an end picked (as a path's nodes break apart or away, src/editor/draw.ts), or "Break away from the
+    junction" on the node picked: a join undone, or a node of its own added and the junction's node taken out of this
+    road alone; pulled back off the other roads (their half width + 2 m, at most 70% of the way to its next node). A node
+    added to the other road only to meet it, still on its line and joined by no road now, goes too.
+    (Alt was the first try: Alt at the press is the camera's, src/camera/mouseNav.ts.)
+  - a junction's node dragged onto another road joins every road through it (the drag moves the junction, as before).
+  - waysThrough(nid): the roads through a node as the bake will lay them (less those taken out or joined away, plus
+    those joined to it and the road a node was added to): the junction handles, Properties and cannotBreak use it.
+  - taking out a node added to a road also takes away the joins to it (those roads end where they did).
+  - Tried in the test tab (:5264, nothing saved) on Ojeine Street's end at Osu Doku Lane: Ctrl/⌘ K (end 4.5 m back,
+    the lane keeps its node), dragged onto the lane 15 m on (joined at its node), Ctrl/⌘ K again, Shift-drag onto the
+    lane (moved, not joined; sent as page pointer events: the pane's drag tool sends no modifiers), drag onto the lane
+    between nodes (node added, joined), Ctrl/⌘ K (join and added node gone); undo back to the file's 20 node edits.
+    Not through a bake yet: the stage's join is tested on a synthetic case only.
+  Joining is for a road's end only; a road's middle node let go on another road only moves (a crossroads is two ends
+  joined at one node).
+
+## The weld live (14 Nov, 02:25 to 02:53)
+
+Kobina: "yes bake it". POST /__bake on :5173: the roads stage with weld_junctions, 276 of 334 road packs swapped
+(byte for byte the ones previewed in weld1v), 17 blocks of edits carried, 26 by hand as the dry run said. GET /__bake
+saved (scratchpad bakestate-weld.json); landingcarry.py with v1pre wrote 11 parts in 6 blocks (43,5 43,6 44,6 44,7 51,8
+53,8); 3 deleted lights in 44,7 and 45,8 have no light near any more (left out). A bake with no edit changed runs no
+plots, walls or lane graph (vite.world.ts `shape`), so they were put in pipeline/cache/bake/owed.json and POST /__bake
+ran them: plots (1238 s), walls (76 of 323 packs, 9 parts of 8 blocks carried, 1 by hand: a gate Kobina had taken out
+in 47,13, Independence Avenue / Jawaharlal Nehru Road, no new gate within 2 m; the old wall packs were not kept, so its
+place is unknown). Kobina stopped :5173 during it; the lane graph ran on :5262 (the water session's server, his word):
+traffic.bin and walkroom.bin 02:53, nothing owed. The restored edits checked in world.json after the walls carry.
+
+## Joins through a test bake (14 Nov, afternoon)
+
+Kobina: "Yes, test-bake one". Scratch run (scratchpad joinroads/: run_join.py = the roads stage with R.EDITS on a copy
+of city-edits.json plus test node edits, outputs redirected as for the weld; preview.py packs into public/data/join1v).
+Shots on a look server of my own (:5272, launch.json `accra-look-joins`; the other chat had :5271), views in
+docs/screens/look/joins-views.js.
+- Run 1: A (Ojeine Street broken away from Osu Doku Lane, joined 7 m along it at a node added there) and B (Wentum
+  Street broken away from Lokko Street, joined 20 m west at Lokko's node 10921142163). The stage: "2 ends joined to
+  another road, 0 whose node was gone"; the road index after it has both meetings as junctions; 2 road packs change.
+  In the game both streets moved as asked, and that was the trouble: an end dragged sideways skews the road's whole
+  last stretch (84 m and 168 m) into the plots beside it, through a house (clearance: the minor road stops at its
+  walls), with today's walls and street cars where the street was (a preview reruns no plots, walls or lane graph).
+  The joins built right; the test was not a real use.
+- Found while planning run 2: a road broken away from a node and let go on the same node again lost its end segment
+  (the taking out of that road named the node it was joined back to; editor and stage alike). Fixed: a node a join
+  put in a road is kept from that road's own taking out (nodeEdits.ts editedNodes `wayGone`, roads.py `joined_at`), and
+  joinNode drops the break-away's records when the end comes back to its node (no edits that add up to nothing).
+  Also: joinTarget never offers a node another road through the dragged node already has (it would go through twice).
+- Run 2: A2 (the break-away + rejoin's three records written raw: the stage's guard) and C (Salem Avenue's southern
+  piece, which stops 8 m short of the Lokko Street / Salem Avenue node 99387814, joined there: a real gap in the map
+  closed, a crossroads). The stage: 2 ends joined; 1 road pack changes (Salem's); site A's pack is byte for byte the
+  live one, so the rejoin comes back exactly as built.
+- Shots (look server :5272, the pane on screen: a hidden pane draws black frames; 759-byte jpgs): site C before and
+  after, 33 views each (joins-views.js `c`). After: the south piece runs through to Lokko's carriageway, Lokko's footway
+  turns both corners into the side street's footways, the kerb is opened, the stage put a STOP sign at its corner; only
+  pack (11,1) changed. Street cars in the preview are the live lane graph's (a real bake reruns it: a node edit owes
+  plots, walls and traffic). Sheet: docs/screens/look/joins-salem-before-after.jpg (sent).
+- Not from the join, seen at all three sites before and after: a side road's end is drawn with a round cap past the
+  junction's centre, so a darker road's half disc lies on a lighter one (Ojeine on Osu Doku Lane, both Lokko side
+  streets, north Salem on the south piece's concrete).
+- Learned: an end dragged sideways along the other road turns the road's whole last stretch about its previous node
+  (Ojeine's 84 m, Wentum's 168 m), through the plots beside it; the ghost shows it. Adding a node near the end first
+  keeps the bend short.
+- I closed Kobina's :5264 editor tab by mistake while freeing the GPU (nothing saved since the bake; any unsaved change
+  in it lost); reopened it after.
+
+## Junction surfaces: the round caps (14 Nov, evening): built, shot, NOT live
+
+Kobina: "Yes, fix the caps". Cause: every ground road's surface is its centreline buffered with round ends (roads.py,
+the per-chunk overlays' sources) and where surfaces overlap the material earlier in MATERIAL_ORDER wins, so a side
+street of fresh asphalt laid its round end, a half disc, over a lighter road. pipeline roads.py `JUNCTION_OWNER` and
+`own_junctions` (after the ground polygons, before clearance and by_mat): at every node two or more roads share (not
+the stage's `junctions`, which leaves out a T of two roads of one class), the owner is the road through it, or two ends
+in a nearly straight line, first by class (_OWN_RANK) then width; every other road (not a path) loses the owner's
+surface within (widest + 4 m) of the node and an end there is cut square. In an owning pair of two surfaces the lesser
+end stops at the better; at a corner or fork the first road keeps its round end and the others of other surfaces, no
+wider, stop at it. Synthetic tests (T, crossroads, pair, corner, same-surface corner): no overlap left, road outline
+unchanged.
+Scratch bake (scratchpad joinroads/, R.EDITS a copy of the live edits; preview public/data/caps1v, preview_caps.py):
+93,907 nodes owned, 97,876 ends squared, 69,913 pieces cut; 328 of 334 road packs change; road packs 17.56 -> 17.42 MB
+(-134 kB); kerbs 29,819 -> 29,500: 1.1 km of kerb moved, all where a wide road's round end bulged over the road it
+met (a dual carriageway's median crossover at (-9430, -6045), a median nose at (-3358, -4012)): those blobs are gone.
+Carry, dry: kerb 100 edits -> 0 by hand, drains 0, surfaces/furniture 116 -> 2 by hand (the restore tool for those).
+Shots (look server :5272, hidden pane at 1280x800): Ojeine St on Osu Doku Lane and both Lokko St side streets lose their
+half discs, the crossover and the median nose their blobs; Nsawam/Kuffour's link no longer lies over the trunk;
+Darkuman unchanged. docs/screens/look/caps-before-after.jpg (sent). Left: Salem Ave's south piece and the tail of the
+north piece are two unconnected ends a few cm apart (the map's gap; joining them is the fix).
+To go live: POST /__bake (the roads stage; 328 packs; walls/plots not rerun: run them by owed.json if the blob spots
+matter to plots), save GET /__bake after the swap, landingcarry.py with a snapshot of today's road packs for the 2.
+
+## Joins rebuilt the drawn-road way (14 Nov, night): built, shot, NOT live
+
+Kobina: "I told you that junctions and joins should all behave like the procedurally drawn roads ... moving where road
+A joins road B doesn't reshape road B. you didn't do it why?" He was right: the `to` joins put a node into road B and
+shared it, so moving the meeting moved B. Rebuilt as drawn roads meet (vendor network.ts findTeeSplits: topology from
+position):
+- Editor: a road's end let go on another road (within its half width and MEET_SLACK 3 m) is only placed there (its own
+  node moved, snapped onto that road's line, or its node within 3 m); nothing of road B is stored. A T's stem end
+  (this road's end on a node another road runs through) slides alone: its drag starts by breaking it away (its own node,
+  the shared node out of this road alone); a node where only ends meet, or one this road runs through, still moves the
+  junction. Let go back on the node it left: the break's two edits go. Ctrl/⌘ K breaks an end away (an end of its own
+  is only moved off, by the other roads' half width + 3.5 m). Shift no longer means "only move": within 3 m it meets,
+  as drawn roads do. The editor no longer makes `to` joins (stage and overlay still read them).
+- Stage (roads.py attach_ends, after apply_node_edits; also tools/editor/edit_index.py): an end the editor placed (a
+  node moved or added, the end of one road, footpaths not counted) within a road's half width + 3 m of its line meets
+  it: at its node within 0.3 m (the end takes that node: a V, a λ, a +), else its node goes into that road's line on the
+  line (a T; the road keeps its shape). pin_edited_nodes skips those ends (the weld puts them on the road). The meetings
+  go to ways-edit.json `att`; the editor's RoadIndex.wayNodes shows the roads as authored (B without the end's node, A
+  with its own end), attachOf(nid) says what an end met (waysThrough counts it).
+- Scratch bake (joinroads/, caps1v also has the junction surfaces): Ojeine St's end slid 7 m along Osu Doku Lane (the
+  editor's break + placed node: 2 edits) and Salem Ave's south end moved onto the Lokko/Salem node (1 edit). "ends
+  placed on another road: 1 meet it on its line, 1 at its node". Osu Doku Lane as the editor sees it: the same 5 nodes,
+  0.000 m off its line. Plots and shots (docs/screens/look/attach-before-after.jpg, sent): Ojeine meets the lane 7 m on
+  and stops square at its edge, the lane straight; Salem's south piece a crossroads (footways turn, STOP sign).
+  Bug found on the way: the Salem end shared its node with a footpath, so it was not "free": paths not counted now.
+- 14 Nov, late: JUNCTION_OWNER set False until Kobina says bake (every server's Save bakes with roads.py; on, it would
+  change 328 packs and leave 2 edits by hand without the restore). attach_ends stays on: with the file's 20 node edits
+  it attaches nothing (checked), so a Save bakes as before until an end is placed with the new editor.
+- Kobina asked where the road edit colours went: he was in the editor on ?data=caps1v, whose packs hold every edit in
+  the file (plus my two test placements), so nothing is unbaked and no ghost shows; ghostGeometry checked for an unbaked
+  node move and a width edit (colours built). The 3 "pending" there are my test edits, not in his file.
+
+## Both live (14 Nov, 19:07 on, on :5262)
+
+Kobina: "Yes, bake both". JUNCTION_OWNER back on; today's road packs snapshotted (scratchpad v1pre2, world.json copies
+world-before-capsbake / -capsrestore). POST /__bake on :5262 (the water session's server, as before): the roads stage,
+"junction surfaces: 93907 given to the road through them, 97876 road ends squared"; "ends placed on another road: 0"
+(none of the file's 20 node edits is a placed end); 328 of 334 road packs swapped, 25 blocks of edits carried, 2 by hand,
+both restored by landingcarry.py (v1pre2): 48,28 surface 16 -> 15 (reshaped, its rings); 44,7 old surfaces 5 (as built)
+and 10 (deleted) now one, 7: hidden, with piece 5's shape put back as a drawn surface. world.json: only those 2 blocks
+changed. Then plots, walls and the lane graph by owed.json (the blob spots moved road edges). Live shots
+(docs/screens/look/caps-live.jpg): Ojeine St and the Lokko St side streets lose their half discs, the crossover and the
+median nose their blobs.
+Follow-on steps (19:13 to 19:34): plots; walls 308 of 323 packs (the plots follow the road edges, which moved at the
+junctions), wall edits 74 kept, 101 moved to new indices, 27 gate edits carried, 1 by hand: block 47,6 (Osu: Castle
+Drive / 28th February Road / Salem Avenue) gate #44 hidden, no new gate within 2 m; the old wall packs were not
+snapshotted, so its place is not known (next time: copy public/data/v1/packs/w_*.bin before a walls step). Lane graph
+and walkroom done; nothing owed.
+
+## Committed (14 Nov, night)
+
+Kobina: "commit the current work". This session's own hunks only, built on HEAD in a scratch worktree and type-checked
+there (tsc clean; roads.py imported and attach_ends run on a test T): roads.py (LANDINGS_RAISED and the dropped kerbs,
+way_del / way_join / node edits, attach_ends, pin_edited_nodes, WELD_JUNCTIONS, JUNCTION_OWNER, the edit index's
+`att`), src/roads (types, nodeEdits, edits), src/editor (roadIndex, roadEdit, cityRoads, the city road panel,
+roadGhost), src/gen (drops grid, ghost ribbons), tools/editor/edit_index.py, tools/roads/landingcarry.py, two
+launch.json entries, this log. The bridges, interchanges and bake-rounds sessions' hunks in those files stay in the
+tree, uncommitted.
+
+Left uncommitted because they sit in other sessions' uncommitted files: grass merge and Duplicate and the gap-bridging
+union (src/editor/merge.ts is the editor session's, untracked; grass.tsx, surfaces.tsx), the flush paved bits' pick
+rank (surfaces.tsx, beside the merge kinds), the zebra drops' carry (carry.ts, drops.tsx, tools/editor/bakepacks.py,
+bake.ts's node keys: the bake-rounds session's). landingcarry.py needs tools/roads/editcarry.py (untracked, bake
+rounds) to run. world.json and city-edits.json (Kobina's edits) are not committed.

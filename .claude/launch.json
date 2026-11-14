@@ -466,6 +466,38 @@
         "--strictPort"
       ],
       "port": 5262
+    },
+    {
+      "name": "accra-editfix",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.editor.config.ts",
+        "--port",
+        "5264",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5264,
+      "autoPort": false
+    },
+    {
+      "name": "accra-look-joins",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.look.config.ts",
+        "--port",
+        "5272",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5272,
+      "autoPort": false
     }
   ]
 }

@@ -9,6 +9,8 @@ import { editedNodes } from '../../roads/nodeEdits';
 import { lineLength, type RoadIndex } from '../../editor/roadIndex';
 
 export const KIND = { changed: 0, hidden: 1, surface: 2, was: 3, baking: 4 } as const;
+/** a ribbon's join is mitred up to this many half widths out from the node, bevelled past it */
+const MITRE_LIMIT = 3;
 const SURFACE_RGB: Record<SurfaceKind, [number, number, number]> = {
   asphalt: [0.16, 0.17, 0.19], dirt: [0.62, 0.33, 0.19], concrete: [0.72, 0.71, 0.68], gravel: [0.55, 0.52, 0.47], pavers: [0.58, 0.5, 0.44],
 };
@@ -49,52 +51,84 @@ function along(q: readonly [number, number][], step: number): [number, number, n
 }
 
 export function ghostGeometry(items: GhostItem[], index: RoadIndex, terrain: TerrainSampler, nodes: readonly NodeEdit[] = []): GhostArrays {
-    const pos: number[] = [], g: number[] = [], c: number[] = [], idx: number[] = [];
+    // (the bodies' triangles go after everything drawn over them: the marks, the sides' bands, the dashed edges where a
+    // road is now. Each pixel is blended once (src/editor/roadGhost.ts, the stencil), so the first drawn there shows)
+    const pos: number[] = [], g: number[] = [], c: number[] = [], idx: number[] = [], over: number[] = [];
     let count = 0;
-    const ribbon = (q: [number, number][], hw: number, lanes: number, rgb: readonly number[], kind: number, lift: number) => {
-      // points every <= 3 m with the line's direction; the along-distance for the dashes
-      const xs: number[] = [], ys: number[] = [];
-      for (let i = 0; i + 1 < q.length; i++) {
-        const n = Math.max(1, Math.ceil(Math.hypot(q[i + 1][0] - q[i][0], q[i + 1][1] - q[i][1]) / 3));
-        for (let k = i === 0 ? 0 : 1; k <= n; k++) { xs.push(q[i][0] + ((q[i + 1][0] - q[i][0]) * k) / n); ys.push(q[i][1] + ((q[i + 1][1] - q[i][1]) * k) / n); }
+    // A ribbon along a line, its joins mitred (Kobina, 14 Nov 2026: at a junction the ribbons pinched and folded where a
+    // road turns sharply): at a node the edges meet on the bisector, hw / cos(half the turn) out; past MITRE_LIMIT times
+    // the half width, or where the inner corner would reach back past half a segment, the join is bevelled (the two
+    // segments' ends side by side at the node). Points every <= 3 m between nodes for the drape (none inside a mitre's
+    // inner corner, where the inner edge would fold back); the along-distance for the dashes.
+    const ribbon = (q: [number, number][], hw: number, lanes: number, rgb: readonly number[], kind: number, lift: number, body = false) => {
+      const tri = body ? idx : over;
+      const p: [number, number][] = [];
+      for (const v of q) if (!p.length || Math.hypot(v[0] - p[p.length - 1][0], v[1] - p[p.length - 1][1]) > 1e-3) p.push(v);
+      if (p.length < 2) return;
+      const m = p.length - 1, nx = new Float64Array(m), ny = new Float64Array(m), len = new Float64Array(m);
+      for (let i = 0; i < m; i++) {
+        const dx = p[i + 1][0] - p[i][0], dy = p[i + 1][1] - p[i][1], l = Math.hypot(dx, dy);
+        len[i] = l; nx[i] = -dy / l; ny[i] = dx / l;              // (the left of the line's direction)
       }
-      let prev = -1, s = 0;
-      for (let i = 0; i < xs.length; i++) {
-        if (i) s += Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
-        const a = Math.max(0, i - 1), b = Math.min(xs.length - 1, i + 1);
-        let tx = xs[b] - xs[a], ty = ys[b] - ys[a];
-        const tl = Math.hypot(tx, ty) || 1;
-        tx /= tl; ty /= tl;
-        const base = pos.length / 3;
+      // each inner node's join: its mitre (offset per metre of half width, and how far back its inner corner sits), or a
+      // bevel (mx = NaN)
+      const mx = new Float64Array(p.length).fill(NaN), my = new Float64Array(p.length), back = new Float64Array(p.length);
+      for (let i = 1; i < m; i++) {
+        let bx = nx[i - 1] + nx[i], by = ny[i - 1] + ny[i];
+        const bl = Math.hypot(bx, by);
+        if (bl < 1e-6) continue;                                   // (turning right back)
+        bx /= bl; by /= bl;
+        const cos = bx * nx[i - 1] + by * ny[i - 1];
+        if (cos < 1 / MITRE_LIMIT) continue;
+        const t = hw * Math.sqrt(Math.max(0, 1 - cos * cos)) / cos;
+        if (t > 0.5 * Math.min(len[i - 1], len[i])) continue;
+        mx[i] = bx / cos; my[i] = by / cos; back[i] = t;
+      }
+      let prev = -1, s = 0, lx = p[0][0], ly = p[0][1];
+      const put = (x: number, y: number, ox: number, oy: number) => {
+        s += Math.hypot(x - lx, y - ly); lx = x; ly = y;
+        const base = pos.length / 3, hc = terrain.heightAt(x, y);
         for (const sd of [-1, 1]) {
-          const x = xs[i] - ty * hw * sd, y = ys[i] + tx * hw * sd;
-          pos.push(x, Math.max(terrain.heightAt(x, y), terrain.heightAt(xs[i], ys[i])) + lift, -y);
+          const ex = x + ox * hw * sd, ey = y + oy * hw * sd;
+          pos.push(ex, Math.max(terrain.heightAt(ex, ey), hc) + lift, -ey);
           g.push(sd, s, hw, lanes);
           c.push(rgb[0], rgb[1], rgb[2], kind);
         }
-        if (prev >= 0) idx.push(prev, prev + 1, base + 1, prev, base + 1, base);
+        if (prev >= 0) tri.push(prev, prev + 1, base + 1, prev, base + 1, base);
         prev = base;
+      };
+      put(p[0][0], p[0][1], nx[0], ny[0]);
+      for (let i = 0; i < m; i++) {
+        const a = p[i], b = p[i + 1], l = len[i], n = Math.max(1, Math.ceil(l / 3));
+        const s0 = back[i], s1 = l - back[i + 1];
+        for (let k = 1; k < n; k++) {
+          const d = (l * k) / n;
+          if (d > s0 && d < s1) put(a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l, nx[i], ny[i]);
+        }
+        if (i + 1 === m) put(b[0], b[1], nx[i], ny[i]);
+        else if (Number.isNaN(mx[i + 1])) { put(b[0], b[1], nx[i], ny[i]); put(b[0], b[1], nx[i + 1], ny[i + 1]); }
+        else put(b[0], b[1], mx[i + 1], my[i + 1]);
       }
     };
     /** a small square mark on the ground */
     const mark = (x: number, y: number, tx: number, ty: number, size: number, rgb: readonly number[], lift: number) =>
       ribbon([[x - tx * size / 2, y - ty * size / 2], [x + tx * size / 2, y + ty * size / 2]], size / 2, 0, rgb, KIND.surface, lift + 0.03);
     // every road a node edit changes: its new line (cyan, its lanes marked), and dashed edges where it is now
-    const nodeWays = new Set<number>();
+    const nodeWays = new Set<number>(), at = (nid: number) => index.nodeAt(nid);
     for (const n of nodes) {
       if (n.way !== undefined) nodeWays.add(n.way);
       else for (const w of index.waysOf(n.id)) nodeWays.add(w);
     }
     const lineOf = new Map<number, [number, number][]>();
     for (const way of nodeWays) {
-      const base = index.wayNodes(way), now = editedNodes(base, way, nodes);
+      const base = index.wayNodes(way), now = editedNodes(base, way, nodes, at);
       const row = index.byId.get(way)?.[0];
       if (!row || now.length < 2) continue;
       const q = now.map((n) => [n.x, n.y] as [number, number]), was = base.map((n) => [n.x, n.y] as [number, number]);
       lineOf.set(way, q);
       count++;
       for (const sd of [-1, 1]) ribbon(offsetLine(was, sd * (row.width / 2)), 0.18, 0, [1.0, 0.55, 0.15], KIND.was, 0.3);
-      ribbon(q, row.width / 2, row.lanes, [0.15, 0.75, 0.95], KIND.changed, 0.32);
+      ribbon(q, row.width / 2, row.lanes, [0.15, 0.75, 0.95], KIND.changed, 0.32, true);
     }
     for (const { edit: e, baking, selected } of items) {
       const was = index.stretch(e.way, e.t0, e.t1);
@@ -105,7 +139,7 @@ export function ghostGeometry(items: GhostItem[], index: RoadIndex, terrain: Ter
       let line = e.line && e.line.length >= 2 ? e.line : was;
       const nowWay = lineOf.get(e.way);
       if (!(e.line && e.line.length >= 2) && (nowWay || e.n0 !== undefined)) {
-        const ns = editedNodes(index.wayNodes(e.way), e.way, nodes), q = ns.map((n) => [n.x, n.y] as [number, number]), L = lineLength(q);
+        const ns = editedNodes(index.wayNodes(e.way), e.way, nodes, at), q = ns.map((n) => [n.x, n.y] as [number, number]), L = lineLength(q);
         const sAt = (nid: number | undefined, t: number) => {
           const k = nid === undefined ? -1 : ns.findIndex((n) => n.id === nid);
           return k < 0 ? t * L : lineLength(q.slice(0, k + 1));
@@ -118,7 +152,7 @@ export function ghostGeometry(items: GhostItem[], index: RoadIndex, terrain: Ter
       const lanes = e.lanes ?? lanes0;
       const lift = selected ? 0.42 : 0.32;
       count++;
-      if (e.hidden) { ribbon(was, w0 / 2 + 0.2, 0, [0.95, 0.22, 0.18], KIND.hidden, lift); continue; }
+      if (e.hidden) { ribbon(was, w0 / 2 + 0.2, 0, [0.95, 0.22, 0.18], KIND.hidden, lift, true); continue; }
       const moved = !!e.line || Math.abs(width - w0) > 0.05;
       if (moved) {
         // dashed edges where it is now
@@ -126,7 +160,7 @@ export function ghostGeometry(items: GhostItem[], index: RoadIndex, terrain: Ter
       }
       const geom = moved || e.lanes !== undefined;
       const rgb = geom ? (selected ? [0.35, 0.92, 1.0] : [0.15, 0.75, 0.95]) : e.surface ? SURFACE_RGB[e.surface] : [0.15, 0.75, 0.95];
-      ribbon(line, width / 2, geom ? lanes : 0, rgb, baking ? KIND.baking : geom ? KIND.changed : e.surface ? KIND.surface : KIND.changed, lift);
+      ribbon(line, width / 2, geom ? lanes : 0, rgb, baking ? KIND.baking : geom ? KIND.changed : e.surface ? KIND.surface : KIND.changed, lift, true);
       // its sides as set: kerb, footway, drain, shoulder outwards from the carriageway (left: side 1, offset positive)
       const hw = width / 2, sides = row?.sides;
       const off = (sd: 1 | -1, side: RoadSideEdit | undefined) => {
@@ -182,7 +216,9 @@ export function ghostGeometry(items: GhostItem[], index: RoadIndex, terrain: Ter
         ribbon([[x - tx * 0.4, y - ty * 0.4], [x + tx * 0.4, y + ty * 0.4]], hw - 0.3, 0, MARK_RGB.bump, KIND.surface, lift + 0.03);
       }
     }
-    return { pos: new Float32Array(pos), g: new Float32Array(g), c: new Float32Array(c), index: new Uint32Array(idx), count };
+    const tris = new Uint32Array(over.length + idx.length);
+    tris.set(over); tris.set(idx, over.length);
+    return { pos: new Float32Array(pos), g: new Float32Array(g), c: new Float32Array(c), index: tris, count };
 }
 
 

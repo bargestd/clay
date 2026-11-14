@@ -47,6 +47,7 @@ osm_roads, _pts = osm["roads"], osm["points"]
 nedits = roads.node_edits(baked.get("nodes", []))
 if nedits:
     osm_roads, _pts = roads.apply_node_edits(osm_roads, _pts, nedits, stats)
+    osm_roads, attached = roads.attach_ends(osm_roads, nedits, stats)
 surf_by_hand = {int(r[0]): roads.OVERRIDE_TAG[r[1]] for r in baked.get("baked", []) if r[1] in roads.OVERRIDE_TAG}
 pieces = list(roads.way_pieces(osm_roads, region_geom(150.0), roads.road_edits(baked.get("roads", [])), {}, stats))
 
@@ -110,4 +111,4 @@ for wid, t, cls, whole, oneway, line, ids, edit, ta, tb, cut in pieces:
                      "ids": [int(n) for n in ids], "mat": mat})
 if stats:
     print(f"  {dict(stats)}", file=sys.stderr)
-roads.write_edit_index(ways, Path(args.out))
+roads.write_edit_index(ways, Path(args.out), att=attached if nedits else None)

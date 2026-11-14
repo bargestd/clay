@@ -3,6 +3,7 @@
 // static build it keeps them in this browser and offers the file to download. Loaded before the road chunks generate,
 // so the pipeline's decks under moved structures give way from the start.
 import type { AreaEdit, CityEdits, NodeEdit, RoadEdit, StructureEdit, SurfaceKind } from './types';
+import { nodeEditKey } from './nodeEdits';
 
 const LOCAL_KEY = 'accra.cityEdits';
 const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [], surfaces: [], roads: [] });
@@ -88,9 +89,10 @@ export class EditStore {
     this.changed();
   }
 
-  /** a road node's edit set (by the node's id), or taken out with `null` */
-  setNode(id: number, e: NodeEdit | null): void {
-    const list = (this.data.nodes ??= []), i = list.findIndex((n) => n.id === id);
+  /** a road node's edit set (by its key: the node's id, and the road for a taking out of one road alone), or taken out
+   *  with `null` */
+  setNode(key: string, e: NodeEdit | null): void {
+    const list = (this.data.nodes ??= []), i = list.findIndex((n) => nodeEditKey(n) === key);
     if (e && i >= 0) list[i] = e;
     else if (e) list.push(e);
     else if (i >= 0) list.splice(i, 1);
