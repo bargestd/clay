@@ -922,6 +922,64 @@ def activity(edges: list, nodes: np.ndarray, osm: dict, spots: list, sea: np.nda
     return P, V
 
 
+def _tier(cls: int, flags: int) -> int:
+    """a road's standing where roads meet (wasm/accra-sim graph.rs tier(): lower goes first)"""
+    if flags & F_ROUNDABOUT:
+        return 0
+    return 1 if cls in (0, 1) else 2 if cls == 2 else 3 if cls in (3, 5, 6, 7, 8) else 4 if cls in (4, 9) else 5 if 10 <= cls <= 12 else 6
+
+
+def junction_section(nodes: np.ndarray, edges: list, sites: list, ways: list, stats: Counter) -> bytes:
+    """A junction of several nodes, for the simulation (Kobina, 14 Nov 2026: "many a time I see that the NPC seem
+    confused", at the dual carriageways' junctions): the lane graph's nodes are where roads meet, and a dual
+    carriageway's junction is four of them (two where a road crosses it), which the simulation took for four junctions.
+    After the activity map, a section the simulation reads if it is there (graph.rs; an older one stops before it):
+      'JNCT' u32 n, then n x (u32 node, u32 site): the nodes inside a signalised junction's box (the outline of its
+             approaches' stop lines, 2 m out: from a stop line out on its road, the stretch in to the junction too)
+      u32 m, then m x (u32 edge, u32 kind): kind 1, an edge inside a signalised junction's box from one of its nodes
+             to another, no lesser a road than its least approach (traffic let in by a light goes on through it); kind 2,
+             a short link across a median between a dual carriageway's two carriageways where a road crosses it
+             without signals (a vehicle starts across the first only if it can go on across the second, or wait wholly
+             inside the link)."""
+    box = np.full(len(nodes), -1, np.int64)
+    if sites:
+        tree = shapely.STRtree([shapely.Point(float(x), float(y)) for x, y in nodes])
+        for si, st in enumerate(sites):
+            pts = [(a["x"], a["y"]) for a in st["approaches"]] + [(st["x"], st["y"])]
+            hull = shapely.MultiPoint(pts).convex_hull.buffer(2.0)
+            for h in tree.query(hull, predicate="intersects"):
+                h = int(h)
+                if box[h] < 0 or math.hypot(nodes[h, 0] - st["x"], nodes[h, 1] - st["y"]) < \
+                        math.hypot(nodes[h, 0] - sites[box[h]]["x"], nodes[h, 1] - sites[box[h]]["y"]):
+                    box[h] = si
+    least = [max((_tier(a["cls"], 0) for a in st["approaches"]), default=6) for st in sites]
+    # (in the roads stage a way's partner is the other carriageway's index in `ways`)
+    partner = {int(w["id"]): int(ways[w["partner"]]["id"]) for w in ways if w.get("partner") is not None}
+    at = defaultdict(set)                                    # node -> the ways of the edges there
+    for e in edges:
+        at[e["a"]].add(e["way"])
+        at[e["b"]].add(e["way"])
+    degree = Counter()
+    for e in edges:
+        degree[e["a"]] += 1
+        degree[e["b"]] += 1
+    kinds = []
+    for ei, e in enumerate(edges):
+        a, b = e["a"], e["b"]
+        if box[a] >= 0 and box[a] == box[b] and _tier(e["cls"], e["flags"]) <= least[box[a]]:
+            kinds.append((ei, 1))
+        elif box[a] < 0 and box[b] < 0 and e["len"] < 30.0 and degree[a] >= 3 and degree[b] >= 3 and \
+                any(partner.get(wa) == wb for wa in at[a] - {e["way"]} for wb in at[b] - {e["way"]}):
+            kinds.append((ei, 2))
+    inside = np.flatnonzero(box >= 0)
+    stats["junction_box_nodes"] = len(inside)
+    stats["junction_box_edges"] = sum(1 for _, k in kinds if k == 1)
+    stats["median_links"] = sum(1 for _, k in kinds if k == 2)
+    out = b"JNCT" + struct.pack("<I", len(inside)) + np.stack([inside, box[inside]], axis=1).astype("<u4").tobytes()
+    out += struct.pack("<I", len(kinds)) + (np.array(kinds, "<u4").tobytes() if kinds else b"")
+    return out
+
+
 def run() -> None:
     t0 = time.time()
     got = capture()
@@ -1076,6 +1134,7 @@ def run() -> None:
     tree = shapely.STRtree([LineString(e["pts"]) for e in edges])
     lines = tree.geometries
     appr = []
+    sig_sites: list = []                                     # signals.json's sites (junction_section)
     boxes = []                                               # each signalised junction's box (no car parks in one)
     amber = all_red = 0.0
     # (the roads stage writes signals.json into the live data folder; a run into a staging folder reads it from there,
@@ -1087,6 +1146,7 @@ def run() -> None:
         e["sig"] = [0xFFFF, 0xFFFF]; e["sigS"] = [0.0, 0.0]
     if sig_path.exists():
         S = json.loads(sig_path.read_text())
+        sig_sites = S["sites"]
         amber, all_red = float(S["amber"]), float(S["allRed"])
         for site in S["sites"]:
             boxes.append(Point(site["x"], site["y"]).buffer(site["r"]))
@@ -1338,7 +1398,7 @@ def run() -> None:
     # the activity map, after everything else: its 16-byte header, then people on foot, then vehicles, rows from the south
     act = ACT_HEAD.pack(act_p.shape[1], act_p.shape[0], DETAIL[0], DETAIL[1], ACT_CELL) + act_p.tobytes() + act_v.tobytes()
     assert act_p.shape == act_v.shape and act_p.dtype == act_v.dtype == np.uint8 and len(act) == 16 + 2 * act_p.size
-    body = b"ATRF" + struct.pack("<I", VERSION) + tail + act
+    body = b"ATRF" + struct.pack("<I", VERSION) + tail + act + junction_section(nodes, edges, sig_sites, ways, stats)
     packed = gzip.compress(body, 9, mtime=0)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(packed)

@@ -1327,9 +1327,27 @@ impl Sim {
             if box_full && fl & F_ROUNDABOUT != 0 && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT != 0 {
                 box_full = false;
             }
+            // ---- across a dual carriageway's median where a road crosses it without signals (traffic.py
+            // junction_section, kind 2): into the short link only if it can go on across the second carriageway now, or
+            // wait wholly inside the link. Stopped halfway, its tail stood across the first carriageway, whose traffic
+            // stood for it, and the other way round at the other end: a ring of four waiting on each other
+            if nd != NONE && !box_full && self.g.ekind[(nd >> 1) as usize] == 2 && self.g.de_ctl[nd as usize] & 2 != 0 && dist_end < 40.0 {
+                let ne = (nd >> 1) as usize;
+                let n2 = self.g.end_node(nd) as usize;
+                let l2 = self.g.elen[ne];
+                if l2 - self.g.nrad[n2].min(l2 * 0.5) < half * 2.0 + 1.0 {
+                    let fresh = self.step_no.wrapping_sub(self.n_prio_step[n2]) <= 1;
+                    let across = dist_end.max(0.0) + l2 + self.g.nrad[n2] + half * 2.0;
+                    let other = self.n_res_until[n2] > now && self.n_res_de[n2] != nd;
+                    if (fresh && self.n_prio_eta[n2] < 2.8 + across / 6.0) || other {
+                        box_full = true;
+                    }
+                }
+            }
             // ---- the signal at the end of this edge
             let sig = self.g.esig[e][d];
             let mut signalled = false;
+            let mut held_red = false;
             if sig != NO_SIG {
                 let line = self.g.esigs[e][d];
                 signalled = true;
@@ -1343,11 +1361,26 @@ impl Sim {
                     let need = vel * vel / (2.0 * dist.max(0.05));
                     let amber_stop = asp == 1 && (need < 3.2 || ((dist + 0.8) / vel.max(0.1) > left && need < 7.0));
                     if asp == 0 || amber_stop {
+                        held_red = true;
                         hold(dist.max(0.0), vel, 0.6, C_SIGNAL, NONE, &mut acc, &mut cause, &mut by);
                     } else if box_full {
                         // (a green light with no room beyond: waiting on the vehicle there, not on the light, so that
                         // standing there counts as getting nowhere)
                         hold(dist.max(0.0), vel, 0.6, C_BOX, box_who, &mut acc, &mut cause, &mut by);
+                    }
+                }
+                // let in by the light, it says when it will be at the junction, as a main road does: a road with no light
+                // of its own into the same node gives way to it (it heard of nobody and pulled out in front of the green)
+                if !held_red && self.g.de_ctl[de as usize] & 1 != 0 {
+                    let n = self.g.end_node(de) as usize;
+                    let dstop = len_e - self.g.nrad[n].min(len_e * 0.5) - front;
+                    if dstop < 16.0 + vel * 6.0 && dstop > -2.5 {
+                        let eta = dstop.max(0.0) / vel.max(1.0);
+                        if self.n_prio_step[n] != self.step_no || eta < self.n_prio_eta[n] {
+                            self.n_prio_eta[n] = eta;
+                            self.n_prio_step[n] = self.step_no;
+                            self.n_prio_sig[n] = true;
+                        }
                     }
                 }
             }
@@ -1393,6 +1426,7 @@ impl Sim {
                         if self.n_prio_step[n] != self.step_no || eta < self.n_prio_eta[n] {
                             self.n_prio_eta[n] = eta;
                             self.n_prio_step[n] = self.step_no;
+                            self.n_prio_sig[n] = false;
                         }
                         if live && !mine && holder != NONE && self.g.de_ctl[holder as usize] & 2 != 0 && dstop > 1.0 {
                             hold(dstop, vel, 0.8, C_GIVE_WAY, NONE, &mut acc, &mut cause, &mut by);
@@ -1403,7 +1437,11 @@ impl Sim {
                             hold(dstop, vel, 0.8, C_BOX, box_who, &mut acc, &mut cause, &mut by);
                         }
                     } else {
-                        let fresh = self.step_no.wrapping_sub(self.n_prio_step[n]) <= 1;
+                        // (already inside a signalised junction's box, let in by its own light, it goes on through
+                        // before what a light has just let in: it waited there on the green and its queue backed up
+                        // across the junction, at Abeka; one coming into the junction from outside waits on it)
+                        let inside = self.g.nbox[self.g.end_node(de ^ 1) as usize] != NONE || self.g.ekind[e] == 1;
+                        let fresh = self.step_no.wrapping_sub(self.n_prio_step[n]) <= 1 && !(inside && self.n_prio_sig[n]);
                         let clear = !fresh || self.n_prio_eta[n] > 2.8 + through / 6.0;
                         // (into a roundabout it does not push in, and enters only with room on the ring beyond it: one that
                         // pushed in, or stopped on the ring, held up the ring behind it, and the ring was what it waited on)
@@ -1428,7 +1466,8 @@ impl Sim {
             // (and at the junction after this one, where the road between is short: approaches are cut into pieces of
             // ten or twenty metres by side roads and the gaps in a median, and a side road there that heard of the main
             // road's traffic only once it was on the last piece pulled out in front of it)
-            if nd != NONE && dist_end < 60.0 {
+            // (not while it stands at a red: it is not coming, and the side road there waited on it)
+            if nd != NONE && dist_end < 60.0 && !held_red {
                 let c2 = self.g.de_ctl[nd as usize];
                 let ne = (nd >> 1) as usize;
                 if c2 & 1 != 0 && c2 & 2 == 0 && self.g.esig[ne][(nd & 1) as usize] == NO_SIG {
@@ -1440,6 +1479,7 @@ impl Sim {
                         if self.n_prio_step[n2] != self.step_no || eta < self.n_prio_eta[n2] {
                             self.n_prio_eta[n2] = eta;
                             self.n_prio_step[n2] = self.step_no;
+                            self.n_prio_sig[n2] = false;
                         }
                     }
                 }

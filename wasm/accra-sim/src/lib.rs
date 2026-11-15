@@ -169,6 +169,9 @@ pub struct Sim {
     pub(crate) n_res_until: Vec<f32>,
     pub(crate) n_prio_eta: Vec<f32>,
     pub(crate) n_prio_step: Vec<u32>,
+    /// whether the soonest said there came from a light's green (a car let into a junction by its light: one already
+    /// inside the junction's box goes on before it, veh.rs)
+    pub(crate) n_prio_sig: Vec<bool>,
     pub(crate) p: ped::Peds,
     /// per edge: the first person crossing it (a list through Peds::cnext), and the edges that have one
     pub(crate) e_cross: Vec<u32>,
@@ -310,7 +313,7 @@ impl Sim {
             out_w: core::array::from_fn(|o| ped::OUTFITS[o].w), men_share: ped::MEN_SHARE,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
-            n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn],
+            n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn], n_prio_sig: vec![false; nn],
             p: ped::Peds::new(cfg.ped_cap + cfg.dog_cap),
             e_cross: vec![NONE; ne], cross_edges: Vec::with_capacity(64), eside_n: vec![0; ne * 2],
             spot_live: vec![0; spots / 32 + 1],

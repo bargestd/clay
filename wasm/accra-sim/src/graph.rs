@@ -209,6 +209,12 @@ pub struct Graph {
     pub nrad: Vec<f32>,
     /// per directed edge, about the node it ends at: bit 0 = roads meet there (3 or more), bit 1 = it gives way
     pub de_ctl: Vec<u8>,
+    /// per node: the signalised junction whose box it is inside (traffic.py junction_section: the outline of its
+    /// approaches' stop lines), NONE outside one (and everywhere in a lane graph made before 15 Nov 2026)
+    pub nbox: Vec<u32>,
+    /// per edge: 1 inside a signalised junction's box from one of its nodes to another (traffic let in by a light goes
+    /// on through it), 2 a short link across a dual carriageway's median where a road crosses it without signals, else 0
+    pub ekind: Vec<u8>,
     /// signal approaches: cycle, when the green begins in it, the green's length
     pub appr: Vec<f32>,
     /// approaches from traffic.bin (those after them were set while the game runs: placed.rs)
@@ -454,6 +460,33 @@ impl Graph {
                 g.act_cell = f32le(d, o + 12).max(1.0);
                 g.act_ped = d[o + 16..o + 16 + gw * gh].to_vec();
                 g.act_veh = d[o + 16 + gw * gh..o + 16 + 2 * gw * gh].to_vec();
+                o += 16 + 2 * gw * gh;
+            }
+        }
+        // after it, if there: a junction of several nodes (traffic.py junction_section)
+        g.nbox = vec![NONE; g.nx.len()];
+        g.ekind = vec![0; g.ea.len()];
+        if o + 8 <= d.len() && &d[o..o + 4] == b"JNCT" {
+            let n = u32le(d, o + 4) as usize;
+            o += 8;
+            if o + n * 8 + 4 <= d.len() {
+                for k in 0..n {
+                    let (node, site) = (u32le(d, o + k * 8) as usize, u32le(d, o + k * 8 + 4));
+                    if node < g.nbox.len() {
+                        g.nbox[node] = site;
+                    }
+                }
+                o += n * 8;
+                let m = u32le(d, o) as usize;
+                o += 4;
+                if o + m * 8 <= d.len() {
+                    for k in 0..m {
+                        let (e, kind) = (u32le(d, o + k * 8) as usize, u32le(d, o + k * 8 + 4));
+                        if e < g.ekind.len() {
+                            g.ekind[e] = kind.min(255) as u8;
+                        }
+                    }
+                }
             }
         }
         g.eprof = vec![NONE; ne];
@@ -565,6 +598,21 @@ impl Graph {
                 for k in a..b {
                     let de = self.nadj[k] ^ 1; // the same road, arriving
                     self.de_ctl[de as usize] = 1 | if k == line.0 || k == line.1 { 0 } else { 2 };
+                }
+            }
+            // A node inside a signalised junction's box (a junction of several nodes: a dual carriageway's, or one whose
+            // stop line is out on its road): a road that comes into it from outside with no light of its own gives way
+            // to the traffic the lights let through (Kobina, 14 Nov 2026: "many a time I see that the NPC seem
+            // confused"); within the box the node's own line keeps its right of way (made all the box's roads' instead,
+            // a slip road and its main road met at a merge with neither giving way: 75 -> 94 vehicles driven into
+            // another in trafficcheck's city run).
+            if b - a >= 3 && self.nbox[n] != NONE {
+                for k in a..b {
+                    let de = self.nadj[k] ^ 1;
+                    let e = (de >> 1) as usize;
+                    if self.esig[e][(de & 1) as usize] == NO_SIG && self.ekind[e] != 1 {
+                        self.de_ctl[de as usize] = 1 | 2;
+                    }
                 }
             }
         }

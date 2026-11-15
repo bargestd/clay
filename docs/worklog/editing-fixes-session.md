@@ -414,3 +414,39 @@ in rings (17 -> 23, 40 -> 46). Stuck samples within 120 m of the junction: 37 68
 nodes inside the junction (8 and 19 m from it) now stall: the stop line moved out to the mapped light and the nodes
 between lost their lights, so the sim's per-node give way runs there. That is steps 3 and 4 (a junction's nodes as one
 box in the lane graph and the sim).
+
+## Steps 3 and 4: a junction of several nodes in the lane graph and the sim (15 Nov, 00:00 to 00:30)
+
+The sim took every lane-graph node for a junction of its own (its radius, who gives way, its reservation, the main
+road's announced arrival), so a dual carriageway's junction was two or four junctions, and a signal site's box with
+several nodes in it had per-node give way inside it.
+
+- traffic.py junction_section: after the activity map, an optional 'JNCT' section (an older sim stops before it):
+  the nodes inside a signal site's box (the convex outline of its approaches' stop lines and its centre, 2 m out;
+  271 nodes in 85 sites), the edges inside a box from one of its nodes to another no lesser than its least approach
+  (kind 1, 239), and short links (< 30 m) across a dual carriageway's median where a road crosses it without signals
+  (kind 2, 282: the two nodes' ways are partners; in the roads stage a way's `partner` is an index into `ways`).
+  traffic.bin 5,680,221 -> 5,682,235 bytes.
+- graph.rs: reads it (nbox per node, ekind per edge); at a box node an unlit road coming in from outside the box gives
+  way. (Tried first: every road inside a box given the right of way: a slip road and its main road then met at a merge
+  with neither giving way, 75 -> 94 vehicles driven into another in the city run: dropped.)
+- veh.rs: (1) into a short median link (kind 2) where it gives way at the far end, only if it can go on across the
+  second carriageway now or wait wholly in the link (else it holds as for a full box); (2) a car let in by a green says
+  when it will be at the node, as an unlit main road does, so an unlit road into that node gives way to it (it heard of
+  nobody and pulled out in front of the green); (3) a car standing at a red says nothing at the junction beyond;
+  (4) one already inside a signal box (let in by its own light) does not wait on what a light has just let in (at Abeka
+  the link across the median, with Abeka Road's traffic in it, waited on Nsawam Road's southbound green and its queue
+  backed up across the junction: 196 -> 499 stuck samples at one node with (2) alone). lib.rs n_prio_sig.
+Measured with trafficcheck (native, 300 s, 8 seeds, camera held over the place; the city run drifts at 8 m/s), the
+old sim on the live lane graph vs the new sim on the new one:
+  37:      standing > 20 s 5.42 -> 4.26 a sample, driven into another 67.8 -> 52.0, deadlock ring-s 70 -> 64
+  Abeka:   standing 12.27 -> 11.10, going regardless 23.4 -> 20.1, rings 9.9 -> 9.2 (ring-s 138 -> 155), hits 54 -> 60
+  Winneba: the same (8.1 -> 8.2 standing, 26 -> 25 hits)
+  city:    hits 75.4 -> 57.1, ring-s 68 -> 54, standing 3.21 -> 3.35
+  unlit dual crossings: (3317, -6288) about the same; (194, -6053) rings 6.4 -> 3.5, hits 92 -> 71, standing 35 -> 32;
+  (3826, -4483) worse in the area (hits 138 -> 173, ring-s 40 -> 62) though within 35 m of it the stuck samples fall
+  2,754 -> about 2,180 (Ring Road East's congestion round it varies a lot between seeds).
+  Step time the same: median 0.58-0.64 ms both, p99 1.43-1.57 vs 1.43-1.57 ms (native, this machine under load).
+Perf: sim per vehicle a few more loads at a junction (two arrays and a flag); wasm 422,851 -> 425,861 bytes; lane
+graph +2 kB gzip; nothing on the main thread. Not measured: the sim worker's step in the browser.
+The baseline sim for the comparison: scratchpad simbase/ (HEAD's veh.rs, the box override off).
