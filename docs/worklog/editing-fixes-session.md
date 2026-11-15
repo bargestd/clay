@@ -509,3 +509,53 @@ sites where two ways come in over one carriageway; top, two obliques and a view 
 back), scratch and live (docs/screens/look/arA-*, arL-* before, arV-* live after). Every turn arrow bends to its
 turn, one arrow to a lane. Still seen: a lane line runs about a metre past some stop lines (a tick across them), not
 from this change.
+
+## Stray lines, arrows in their lanes, turn arrows redrawn, gores with chevrons (15 Nov, 02:30 to 04:00)
+
+Kobina, with four pictures (the crossing at (2438, -3986) from where he left the look page's camera, and a junction
+mouth): "yes fix it [lane lines past the stop line]. also: 1. some places still have weird marks ... 2. I also saw
+places with over lapping arrow marks; arrow marks should be in the centre of a lane. 3. the turn arrow marks look ugly,
+fix it. 4. now may be a good time to draw chevron marks where they should be as well".
+
+What the weird marks were: two carriageways mapped over one another, side by side (a slip road joining or leaving
+along the road, a turn lane drawn on it): each painted its own centre, lane and edge lines, so at the crossing the slip
+road's edge line ran diagonally through the primary road's lanes and its lane line lay half a lane off theirs. 43
+places had such a line across or along an arrow (scratchpad stable/arrow_lines.py).
+
+The fix (roads.py, OVERLAP_MARKS, GORES; shader):
+- overlap_mark_cuts: where two drivable carriageways run within 30 degrees and their surfaces overlap, the narrower's
+  lines are not painted on the wider's surface (nor on a sliver of its own under 2 m beyond it, nor within 0.6 m of
+  it); where the narrower adds a lane of its own (2 m or more beyond, the same way), the wider's edge line on that side
+  becomes a lane line. Sampled every metre along the overlap (47 km of lines cut, 12 km of edge made lane lines).
+- box_mark_cuts: no lane or centre line inside a signal site's box, nor on from a stop line through it (the tick).
+- lane_arrows after the lines: each arrow moved across to the middle of the lane the painted lines make there (499 of
+  530), none with a line under it, none touching another arrow whatever way it points, none in the same lane within
+  14 m of another (the rows of two ways over one carriageway had left one behind the other).
+- Shader (kind 14) in metres on a 5 m x 2.2 m quad (straight: 0.9 m): stem 18 cm, straight head 0.86 m wide; a turn
+  leaves the stem in a curve and ends in a head pointing 60 degrees out; straight-and-turn has the turn branching
+  lower, under the straight head.
+- gore_fills / gore_chevrons: where a one-way link leaves or joins a carriageway at a node within 35 degrees, the V
+  between their surfaces is paved at its tip until it is GORE_GAP (4 m) wide, a rounded nose, and the area between
+  their edge lines is painted with chevrons: 0.45 m bars every 3 m, each a V with its point in the middle of the gore
+  pointing the way the traffic goes, arms at 45 degrees out to the edge lines. Only where the V is open ground: not
+  where a footway, a median, a shoulder or a paved area takes a fifth of it (73), not where it closes into a traffic
+  island within 60 m (133: the islands at slip lanes), a metre clear of footways, only the piece at the tip, at most
+  GORE_LEN (90 m) from the node, none on decks or in a signal box; chevrons only as whole Vs where the gore is 2 m
+  across, three at least. 23 gores paved, 4 hatched (76 bars: the wide ones beside the slip roads at (4830, 6510) and
+  (-5850, -2670)), 19 too small to hatch (their tips paved). Kobina asked "what's going on here" of two of the first
+  version's: a row of squeezed Vs along the 1.5 m strip between two motorway shoulders at a split (-6030, 7950), and
+  lone bars at a junction (1890, -6450): hence the shoulders, whole-Vs and 2 m rules (live 04:25, both gone).
+- What went wrong on the way (and is why the islands rule exists): the first bake of this (03:05) paved into traffic
+  islands the editor had shaped (footway islands and a kerbed grass island at slip lanes), and the bake left 6 of
+  Kobina's edits by hand (2 island kerbs, 4 pavements in blocks 43,9 44,6 53,24). Undone: live put back to the
+  snapshot (scratchpad v1pre6: road packs, manifest, signals, roads.pkl) and world.json's 11 carried blocks to the
+  bake's own before (GET /__bake, saved as bakestate-chevrons.json; written with JSON.stringify(W, null, 1) + newline,
+  byte for byte the editor's format: world.json 3,271,413 bytes as before), the 6 stale records taken out of
+  pipeline/cache/bake/edits-by-hand.json. Each version of the rule was dry-run first: editcarry.py plan and
+  kerbcheck.py carry / carry_drains from v1pre6 to the scratch packs with the edits as they were (scratchpad
+  world_pre.json): runs G and I lost one island kerb, run J none (116 surface/furniture, 123 kerb, 23 drain-block edits
+  all carried). Then baked (03:42): 169 road packs, edits carried in 3 blocks, none by hand; live roads.pkl and every
+  road pack byte for byte scratch run J's. Two more bakes for the gore rules (L 04:05: 22 packs; M 04:25: 14 packs),
+  each dry-run first from the live packs (no edit by hand), none carried or lost; live = scratch run M byte for byte.
+- Roads stage: the new steps about 4.5 s (overlaps 3.4, gores 0.9, arrows 0.2). Road packs 17,259,013 -> 17,258,049
+  bytes. Scratch run E vs D (D without the last two fixes): only the markings of 96 chunks differ (the order holds).

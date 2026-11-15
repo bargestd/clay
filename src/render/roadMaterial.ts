@@ -1052,7 +1052,18 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
         #endif
         ${STREETLIGHT_GLSL}
         // signed coverage of [a, b] along x, anti-aliased by the pixel footprint w
-        float band(float x, float a, float b, float w){ return clamp(min(x - a, b - x) / max(w, 1e-4) + 0.5, 0.0, 1.0); }`)
+        float band(float x, float a, float b, float w){ return clamp(min(x - a, b - x) / max(w, 1e-4) + 0.5, 0.0, 1.0); }
+        // the lane arrows' shapes: distance to a segment, signed distance to a triangle (negative inside; I. Quilez)
+        float arrowSeg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+        float arrowTri(vec2 p, vec2 p0, vec2 p1, vec2 p2){
+          vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2, v0 = p - p0, v1 = p - p1, v2 = p - p2;
+          vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0), q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+          vec2 q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+          float s = sign(e0.x * e2.y - e0.y * e2.x);
+          vec2 d = min(min(vec2(dot(q0, q0), s * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), s * (v1.x * e1.y - v1.y * e1.x))),
+                       vec2(dot(q2, q2), s * (v2.x * e2.y - v2.y * e2.x)));
+          return -sqrt(d.x) * sign(d.y);
+        }`)
       .replace('#include <map_fragment>', /* glsl */ `
         float dRough = 0.62;
         {
@@ -1121,28 +1132,31 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
               float ring = smoothstep(0.78, 0.82, r) * (1.0 - smoothstep(0.86, 0.9, r));
               float hatch = step(0.5, fract((p.x + p.y) * 9.0)) * 0.3;
               col = mix(vec3(0.045, 0.043, 0.04) * (0.85 + hatch), vec3(0.11, 0.1, 0.09), ring); rough = 0.45;
-            } else if (kind == 14) {                 // lane arrow: p.x from tail (0) to tip (1), v across
+            } else if (kind == 14) {                 // lane arrow, in metres: qa.x along from the tail, qa.y across
               // types (src/gen/roads.ts arrowDecal): 1 straight, 2 left, 3 right, 4 straight and left, 5 straight and
-              // right, 6 left and right. The quad spans v = -1..1, +1 on the left of travel (it was read the other
-              // way round, and every turn arrow bent to the wrong side: Kobina, 15 Nov 2026)
+              // right, 6 left and right. The quad is 5 m long and +-0.45 m (straight) or +-1.1 m across, +y the left
+              // of travel. A stem, a straight head, and a turn that leaves the stem in a curve and ends in a head
+              // pointing 60 degrees out (Kobina, 15 Nov 2026: the turn arrows "look ugly", and bent the wrong way)
               int at = int(vPrm.w + 0.5);
-              float v = p.y, fwv = fwidth(v) * 1.5 + 0.02, fwu = fwidth(p.x) + 0.01;
+              vec2 qa = vec2(p.x * 5.0, p.y * (at == 1 ? 0.45 : 1.1));
+              float aa = max(fwidth(qa.x), fwidth(qa.y)) * 0.75 + 0.004;
               bool ahead = at == 1 || at == 4 || at == 5;
-              float shaft = band(v, -0.11, 0.11, fwv) * band(p.x, 0.0, 0.66, fwu);
-              float head = 0.0;
-              if (ahead) {                           // (beside a turn, in the turn arrows' wider quad: the same size)
-                float hw = (at == 1 ? 0.95 : 0.53) * (1.0 - p.x) / 0.34;
-                head = band(v, -hw, hw, fwv) * step(0.6, p.x);
-              }
+              float d = arrowSeg(qa, vec2(0.0), vec2(ahead ? 3.42 : 3.02, 0.0)) - 0.09;
+              if (ahead) d = min(d, arrowTri(qa, vec2(3.3, 0.43), vec2(3.3, -0.43), vec2(5.0, 0.0)));
               if (at != 1) {
-                float s = at == 2 || at == 4 ? v : at == 6 ? abs(v) : -v;     // out from the shaft on the turn's side
-                float lo = ahead ? 0.3 : 0.0;        // with a straight head, the turn branches off lower down
-                float bendU = clamp((p.x - 0.5 + lo) / 0.3, 0.0, 1.0);
-                float arm = band(s, 0.0, 0.25 + 0.6 * bendU, fwv) * band(p.x, 0.5 - lo, 0.72 - lo, fwu);
-                float tip = band(s, 0.55, 0.55 + (0.85 - abs(p.x - 0.61 + lo) * 4.0) * 0.5, fwv) * band(p.x, 0.4 - lo, 0.82 - lo, fwu);
-                head = max(head, max(arm, tip));
+                float b0 = ahead ? 1.15 : 3.0;       // where the turn leaves the stem (lower beside a straight head)
+                for (int k = 0; k < 2; k++) {
+                  if (k == 1 && at != 6) break;
+                  float side = (at == 3 || at == 5 || k == 1) ? -1.0 : 1.0;
+                  vec2 r = vec2(qa.x, qa.y * side);
+                  vec2 A = vec2(b0, 0.0), C = vec2(b0 + 0.6, 0.0), E = vec2(b0 + 0.85, 0.45);
+                  vec2 P1 = mix(mix(A, C, 0.34), mix(C, E, 0.34), 0.34), P2 = mix(mix(A, C, 0.67), mix(C, E, 0.67), 0.67);
+                  float dc = min(min(arrowSeg(r, A, P1), arrowSeg(r, P1, P2)), arrowSeg(r, P2, E)) - 0.09;
+                  vec2 nn = normalize(E - C), pp = vec2(-nn.y, nn.x);
+                  d = min(d, min(dc, arrowTri(r, E + pp * 0.38, E - pp * 0.38, E + nn * 0.7)));
+                }
               }
-              a = max(shaft, head) * fade * wear;
+              a = clamp(0.5 - d / aa, 0.0, 1.0) * fade * wear;
             } else if (kind == 15) {                 // puddle in a laterite low spot: dark, wet, glossy, muddy rim
               float r = length(q) + (n - 0.5) * 0.45;
               a = (1.0 - smoothstep(0.55, 0.95, r)) * 0.85;

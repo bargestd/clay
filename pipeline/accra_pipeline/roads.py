@@ -107,6 +107,13 @@ ARROW_LEN, ARROW_BACK = 5.0, 13.0      # a lane arrow's length, and how far befo
 # ways out of each junction (an approach's `turns`), none at a signalised crossing, each laid whole in one chunk on its
 # own carriageway and one to a lane; False: as before (left in the left lane, right in the third, at every site)
 ARROWS_BY_TURNS = True
+# (15 Nov 2026) the lines of a carriageway mapped over a wider one not painted on it (overlap_mark_cuts), and no lane or
+# centre line in a signal site past its stop lines (box_mark_cuts); False: as before
+OVERLAP_MARKS = True
+# (15 Nov 2026) gores where a slip road leaves or joins a carriageway, paved to a nose GORE_GAP wide and painted with
+# chevrons (gore_fills, gore_chevrons); False: as before (grass from where the two part)
+GORES = True
+GORE_GAP, GORE_LEN = 4.0, 90.0
 # furniture
 F = {"streetlight": 0, "streetlight_double": 1, "streetlight_solar": 2, "utility_pole": 3, "utility_pole_lamp": 4,
      "traffic_light": 5, "stop_sign": 6, "giveway_sign": 7, "speed_sign": 8, "name_sign": 9, "bus_stop_pole": 10,
@@ -1089,6 +1096,283 @@ def junction_mark_cuts(ways: list, ground: list, node_ways: dict, node_xy: dict,
     return out
 
 
+def overlap_mark_cuts(ground: list, want: set, stats: Counter) -> tuple[dict, dict]:
+    """Two carriageways mapped over one another, side by side (a slip road joining or leaving along the road, a turn
+    lane drawn on it, a road mapped twice; Kobina, 15 Nov 2026: "weird marks"): each painted its own lines, so an edge
+    line ran down the middle of the other's lane and lane lines lay half a lane apart. Where the two run within 30
+    degrees of each other, the narrower's lines (centre, lane, edge) are not painted on the wider's surface, nor on a
+    sliver of its own beyond it under 2 m wide; where the narrower adds a lane of its own (2 m or more beyond the
+    wider, the same way), the wider's edge line on that side is painted as a lane line. Returns, by way key, the
+    areas where its lines are cut, and the areas where its edge lines become lane lines. Crossings at junctions are
+    junction_mark_cuts'."""
+    drv = [w for w in ground if w["cls"] not in PATHS and w["cls"] != 14 and w.get("_k") is not None]
+    lines = [w["line"] for w in drv]
+    tree = shapely.STRtree(lines)
+    rank = lambda w: (w["width"], -w["cls"], -int(w["id"]))     # the wider; of two alike the bigger class, the older
+    cut, dash = defaultdict(list), defaultdict(list)
+    cos_par = math.cos(math.radians(30.0))
+
+    def frame(L, ss):
+        """points at ss along L, the unit tangents there, and the right-hand normals"""
+        p = shapely.get_coordinates(shapely.line_interpolate_point(L, ss))
+        a = shapely.get_coordinates(shapely.line_interpolate_point(L, np.clip(ss - 0.5, 0.0, L.length)))
+        b = shapely.get_coordinates(shapely.line_interpolate_point(L, np.clip(ss + 0.5, 0.0, L.length)))
+        t = b - a
+        t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-9)[:, None]
+        return p, t, np.stack([t[:, 1], -t[:, 0]], axis=1)
+
+    def quads(p, r, lo, hi, ok):
+        """the strips from lo to hi (metres to the right of the line) between consecutive samples that are both ok"""
+        out = []
+        for k in np.nonzero(ok[:-1] & ok[1:])[0]:
+            q = [p[k] + r[k] * lo[k], p[k] + r[k] * hi[k], p[k + 1] + r[k + 1] * hi[k + 1], p[k + 1] + r[k + 1] * lo[k + 1]]
+            poly = Polygon(q)
+            if poly.is_valid and poly.area > 1e-3:
+                out.append(poly)
+        return out
+
+    for i, w in enumerate(drv):
+        if w["_k"] not in want or w["line"].length < 2.0:
+            continue
+        L, hw = w["line"], w["width"] / 2
+        idx = [int(j) for j in tree.query(L.buffer(hw + 13.0)) if int(j) != i]
+        if not idx:
+            continue
+        dist = shapely.distance(L, [lines[j] for j in idx])
+        for j, dd in zip(idx, dist):
+            v = drv[j]
+            hv = v["width"] / 2
+            if v["_k"] == w["_k"] or dd > hw + hv - 0.3 or rank(v) <= rank(w):
+                continue
+            near = L.intersection(v["line"].buffer(hw + hv, quad_segs=2))
+            if near.is_empty:
+                continue
+            spans = [(L.project(Point(g.coords[0])), L.project(Point(g.coords[-1]))) for g in getattr(near, "geoms", [near])
+                     if g.geom_type == "LineString"]
+            for s0, s1 in spans:
+                s0, s1 = min(s0, s1), max(s0, s1)
+                if s1 - s0 < 2.0:
+                    continue
+                ss = np.linspace(s0, s1, max(2, int((s1 - s0) / 1.0) + 1))
+                p, t, r = frame(L, ss)
+                pts = shapely.points(p)
+                sv = shapely.line_locate_point(v["line"], pts)
+                q, tv, _ = frame(v["line"], sv)
+                dot = np.einsum("ij,ij->i", t, tv)
+                o = np.einsum("ij,ij->i", q - p, r)                   # v's centre, metres to w's right
+                over = (np.abs(dot) > cos_par) & (np.minimum(hw, o + hv) - np.maximum(-hw, o - hv) > 0.3)
+                if not over.any():
+                    continue
+                e_r, e_l = hw - (o + hv), (o - hv) + hw                # w beyond v on its right, on its left
+                # (and w's lines within 0.6 m beyond v's surface, which stood beside v's own edge line)
+                lo = np.where(e_l < 2.0, -hw - 0.1, np.maximum(-hw, o - hv) - 0.6)
+                hi = np.where(e_r < 2.0, hw + 0.1, np.minimum(hw, o + hv) + 0.6)
+                got = quads(p, r, lo, hi, over)
+                if got:
+                    cut[w["_k"]].extend(got)
+                    stats["overlap_mark_cut_m"] += float(np.count_nonzero(over))
+                same = over & (dot > 0) & bool(w["oneway"]) & bool(v["oneway"])
+                sh = v.get("sh", 0.0)
+                for side, e, edge in ((1, e_r, o + hv), (-1, e_l, o - hv)):
+                    ok = same & (e >= 2.0)
+                    if ok.any():
+                        # (v's edge line on that side: 0.35 m in from its surface, or in by its shoulder on its right)
+                        inner, outer = edge - side * (0.9 + (sh if side > 0 else 0.0)), edge + side * 0.2
+                        got = quads(p, r, np.minimum(inner, outer), np.maximum(inner, outer), ok)
+                        if got:
+                            dash[v["_k"]].extend(got)
+                            stats["overlap_edge_to_lane_m"] += float(np.count_nonzero(ok))
+    return ({k: shapely.union_all(v) for k, v in cut.items()}, {k: shapely.union_all(v) for k, v in dash.items()})
+
+
+def gore_fills(ground: list, deck_fp: list, keep_out: list, beside: list, stats: Counter) -> tuple[list, list]:
+    """The gores where a slip road leaves or joins a carriageway (Kobina, 15 Nov 2026: "draw chevron marks where they
+    should be"). A link (one way) and the carriageway it leaves or joins at one node, running within 35 degrees of each
+    other from it: the V between their surfaces, which was grass from where they parted, is paved on until it is
+    GORE_GAP wide (a rounded nose), and the area between their edge lines there, from where they part to the nose, is
+    the gore its chevrons are painted in (gore_chevrons). Not on decks, and only where the V is open ground: where a
+    footway, a median, a shoulder or a paved area (`keep_out`) takes more than a fifth of it (an island at a junction's
+    slip lane; a motorway's split, its shoulders along both sides: a strip 1.5 m wide between them, hatched in ticks,
+    Kobina 15 Nov 2026 "what's going on here"), there is no gore; `beside` is only kept clear. Returns the paving (material, polygon) and the gores (area, the node, the direction
+    the gore opens along, +1 a diverge (traffic leaves the node), -1 a merge)."""
+    drv = [w for w in ground if w["cls"] not in PATHS and w["cls"] != 14 and w.get("poly") is not None
+           and w["mat"] in ASPHALTS + (M_CONCRETE,) and w["line"].length > 8.0]
+    at = defaultdict(list)
+    for i, w in enumerate(drv):
+        for end, n in enumerate(w.get("ids") or ()):
+            if n is not None and int(n) >= 0:
+                at[int(n)].append((i, end))
+    deck_u = shapely.union_all(deck_fp) if deck_fp else None
+    ko = [g for g in keep_out if g is not None and not g.is_empty]
+    ko_tree = shapely.STRtree(ko) if ko else None
+    bs = [g for g in beside if g is not None and not g.is_empty]
+    bs_tree = shapely.STRtree(bs) if bs else None
+    ptree = shapely.STRtree([w["poly"] for w in drv])
+    fills, gores, done = [], [], set()
+
+    def away(w, end, reach):
+        """the way's line from the node out to `reach` metres, and its direction there"""
+        L = w["line"]
+        part = substring(L, 0.0, min(reach, L.length)) if end == 0 else substring(L, max(0.0, L.length - reach), L.length).reverse()
+        c = list(part.coords)
+        (x0, y0), (x1, y1) = c[0], part.interpolate(min(6.0, part.length)).coords[0]
+        n = math.hypot(x1 - x0, y1 - y0) or 1.0
+        return part, ((x1 - x0) / n, (y1 - y0) / n)
+
+    for node, lst in at.items():
+        for a_i, a_end in lst:
+            w = drv[a_i]
+            if w["cls"] not in (5, 6, 7, 8, 9) or not w["oneway"]:
+                continue
+            flow = 1 if a_end == 0 else -1                        # the link leaves the node (diverge) or comes to it
+            for b_i, b_end in lst:
+                v = drv[b_i]
+                if b_i == a_i or (b_i, a_i, node) in done or v["width"] < w["width"] - 0.5:
+                    continue
+                if v["oneway"] and (1 if b_end == 0 else -1) != flow:
+                    continue                                      # its traffic runs the other way at the node
+                wl, wd = away(w, a_end, 90.0)
+                vl, vd = away(v, b_end, 90.0)
+                ang = math.degrees(math.acos(max(-1.0, min(1.0, wd[0] * vd[0] + wd[1] * vd[1]))))
+                if not 2.0 < ang < 35.0:
+                    continue
+                done.add((a_i, b_i, node))
+                nx, ny = wl.coords[0]
+                near = Point(nx, ny).buffer(90.0)
+                U = shapely.make_valid(shapely.union_all([w["poly"].intersection(near), v["poly"].intersection(near)]))
+                closed = U.buffer(GORE_GAP / 2, quad_segs=6).buffer(-GORE_GAP / 2, quad_segs=6)
+                gap = shapely.make_valid(closed.difference(U))
+                # the V: between the two lines as they leave the node
+                bis = (wd[0] + vd[0], wd[1] + vd[1])
+                bn = math.hypot(*bis) or 1.0
+                bis = (bis[0] / bn, bis[1] / bn)
+                cosv = math.cos(math.radians(ang / 2 + 6.0))
+                pick = []
+                for g in getattr(gap, "geoms", [gap]):
+                    if g.geom_type != "Polygon" or g.area < 1.0:
+                        continue
+                    c = g.representative_point()
+                    dx, dy = c.x - nx, c.y - ny
+                    dn = math.hypot(dx, dy) or 1.0
+                    if dn < 70.0 and (dx * bis[0] + dy * bis[1]) / dn > cosv:
+                        pick.append(g)
+                if not pick:
+                    continue
+                # (only the piece at the V's tip, the nearest the node: a narrow waist of an island further on, which
+                # the closing fills too, cut an island in two)
+                fill = min(pick, key=lambda g: g.distance(Point(nx, ny)))
+                if fill.distance(Point(nx, ny)) > 40.0:
+                    continue
+                # (a gore is at most GORE_LEN from where the roads part: two running on side by side at under 4 m had
+                # a paved and hatched strip all along)
+                fill = shapely.make_valid(fill.intersection(Point(nx, ny).buffer(GORE_LEN, quad_segs=8)))
+                if fill.is_empty or fill.area < 1.0:
+                    continue
+                # (a V that closes into a small island between roads, all round within 60 m, is a traffic island:
+                # no gore; two at its corners left an island the editor had shaped in pieces)
+                disc = Point(nx, ny).buffer(60.0, quad_segs=8)
+                roads_near = shapely.union_all([drv[int(h)]["poly"] for h in ptree.query(disc, predicate="intersects")])
+                open_ = shapely.make_valid(disc.difference(roads_near))
+                probe = fill.representative_point()
+                isl = next((g for g in getattr(open_, "geoms", [open_]) if g.geom_type == "Polygon" and g.buffer(0.5).contains(probe)), None)
+                if isl is not None and isl.area < 2500.0 and isl.exterior.distance(disc.exterior) > 0.5:
+                    stats["gores_at_islands"] += 1
+                    continue
+                if deck_u is not None and fill.intersects(deck_u):
+                    continue
+                if ko_tree is not None:
+                    hits = ko_tree.query(fill.buffer(1.0, quad_segs=2), predicate="intersects")
+                    if len(hits):
+                        taken = shapely.make_valid(fill.intersection(shapely.union_all([ko[h] for h in hits]))).area
+                        if taken > 0.2 * fill.area:
+                            stats["gores_not_open_ground"] += 1
+                            continue
+                        # (and a metre clear of them: an island's kerb stays on the ground it stood on)
+                        fill = shapely.make_valid(fill.difference(shapely.union_all([ko[h] for h in hits]).buffer(1.0, quad_segs=4)))
+                        if fill.is_empty or fill.area < 1.0:
+                            continue
+                if bs_tree is not None:
+                    hits = bs_tree.query(fill, predicate="intersects")
+                    if len(hits):
+                        fill = shapely.make_valid(fill.difference(shapely.union_all([bs[h] for h in hits])))
+                        if fill.is_empty or fill.area < 1.0:
+                            continue
+                lanes = shapely.union_all([wl.buffer(w["width"] / 2 - 0.35, cap_style="flat"), vl.buffer(v["width"] / 2 - 0.35, cap_style="flat")])
+                reach = shapely.convex_hull(shapely.union_all([fill, Point(nx, ny)])).buffer(0.3)
+                area = shapely.make_valid(shapely.union_all([U, fill]).intersection(reach).difference(lanes))
+                parts = [g for g in getattr(area, "geoms", [area]) if g.geom_type == "Polygon" and g.intersects(fill)]
+                if not parts:
+                    continue
+                fills.append((v["mat"], fill))
+                gores.append((shapely.union_all(parts), (nx, ny), bis, flow))
+                stats["gores"] += 1
+                stats["gore_paved_m2"] += int(fill.area)
+    return fills, gores
+
+
+def gore_chevrons(gores: list, sites: list, stats: Counter) -> list:
+    """The chevrons painted in the gores (gore_fills): white bars 0.45 m wide every 3 m along the gore, each a V
+    whose point is in the middle of the gore across and points the way the traffic goes past it (away from the node
+    at a diverge, towards it at a merge), its arms back out to the edge lines at 45 degrees. Only whole Vs, where the
+    gore is 2 m across or more, and three of them at least; none in a signal site's box."""
+    box = shapely.union_all([s["box"] for s in sites]) if sites else None
+    out = []
+    for area, (nx, ny), (tx, ty), flow in gores:
+        if box is not None and box.contains(Point(nx, ny)):
+            continue
+        inner = area.buffer(-0.15)
+        if inner.is_empty:
+            continue
+        fx, fy = (tx, ty) if flow > 0 else (-tx, -ty)            # the way the traffic goes along the gore
+        px, py = -ty, tx
+        far = max((x - nx) * tx + (y - ny) * ty for x, y in shapely.get_coordinates(area))
+        bars = []
+        for s_ in np.arange(1.0, far, 3.0):
+            cx, cy = nx + tx * s_, ny + ty * s_
+            cs = LineString([(cx - px * 30.0, cy - py * 30.0), (cx + px * 30.0, cy + py * 30.0)]).intersection(inner)
+            segs = [g for g in getattr(cs, "geoms", [cs]) if g.geom_type == "LineString" and g.length >= 2.0]
+            if not segs:
+                continue
+            seg = min(segs, key=lambda g: g.distance(Point(cx, cy)))
+            m = seg.interpolate(0.5, normalized=True)
+            arms = []
+            for sgn in (1.0, -1.0):
+                ex, ey = -fx * 0.7071 + sgn * px * 0.7071, -fy * 0.7071 + sgn * py * 0.7071
+                arm = LineString([(m.x, m.y), (m.x + ex * 12.0, m.y + ey * 12.0)]).intersection(area)   # (to the edge lines)
+                got = [g for g in getattr(arm, "geoms", [arm]) if g.geom_type == "LineString" and g.length > 0.5 and g.distance(m) < 0.05]
+                arms += got[:1]
+            if len(arms) == 2:                                    # (a whole V, or none: a lone arm read as a stray mark)
+                bars.append(arms)
+        if len(bars) < 3:                                         # (fewer than three Vs: too small a gore to hatch)
+            stats["gores_too_small_to_hatch"] += 1
+            continue
+        n = 0
+        for arms in bars:
+            for g in arms:
+                out.append((g, MK_EDGE, 0.45))
+                n += 1
+        stats["gore_chevron_bars"] += n
+        stats["gores_painted"] += n > 0
+    return out
+
+
+def box_mark_cuts(sites: list) -> list:
+    """Where no lane or centre line is painted at a signal site: inside its box, and on from each stop line through it
+    (lane lines ran a metre on past the stop line, a tick across it, and over the crossings: Kobina, 15 Nov 2026)."""
+    out = []
+    for st in sites:
+        out.append(st["box"].buffer(0.3, quad_segs=4))
+        for a in st["approaches"]:
+            (dx, dy), (rx, ry) = a["d"], a["r"]
+            along = (st["x"] - a["x"]) * dx + (st["y"] - a["y"]) * dy
+            f = min(max(2.0 * along, 1.5), 2.0 * st["r"] + 4.0)
+            h = a["w"] / 2 + a.get("sh", 0.0) + 0.25
+            x0, y0 = a["x"] - dx * 0.1, a["y"] - dy * 0.1
+            out.append(Polygon([(x0 + rx * h, y0 + ry * h), (x0 - rx * h, y0 - ry * h),
+                                (x0 - rx * h + dx * f, y0 - ry * h + dy * f), (x0 + rx * h + dx * f, y0 + ry * h + dy * f)]))
+    return [p for p in out if p.is_valid and not p.is_empty]
+
+
 def lane_kinds(n: int, turns: str) -> list:
     """The arrow in each of an approach's n lanes, from the left, for the ways out it has (`turns`, of "LSR"): the left
     lane takes the left turn and the right lane the right one, a lane with two ways out has both in one arrow, the
@@ -1107,7 +1391,7 @@ def lane_kinds(n: int, turns: str) -> list:
     return [ARROW_LEFT if L else ARROW_STRAIGHT] + [ARROW_STRAIGHT] * (n - 2) + [ARROW_RIGHT if R else ARROW_STRAIGHT]
 
 
-def lane_arrows(sites: list, ground: list, stats: Counter) -> list:
+def lane_arrows(sites: list, ground: list, stats: Counter, lines: list | None = None) -> list:
     """The lane arrows before the signalised junctions' stop lines on the bigger roads (ARROWS_BY_TURNS), as markings.
     What a lane's arrow says comes from the ways out of its junction (lane_kinds); a site that is a crossing only has
     none. An arrow's tail lies ARROW_BACK before its stop line, or as near that as it can (1 m steps, 8 to 18 m) where
@@ -1115,7 +1399,9 @@ def lane_arrows(sites: list, ground: list, stats: Counter) -> list:
     a whole arrow: two small ones, one behind the other), on a carriageway carrying its traffic at both ends (along a
     one-way, or on the right-hand half of a two-way road) and on no road crossing it. Where two approaches come in over
     one another (two ways mapped on one carriageway, a turn lane drawn over the road), the wider's arrows are laid and
-    the other's in the same lanes are not."""
+    the other's in the same lanes are not. With the lines painted (`lines`, (line, type)), each arrow is moved across
+    to the middle of the lane they make there, none has a line under it, and none touches another arrow, whatever
+    way it points (Kobina, 15 Nov 2026: "arrow marks should be in the centre of a lane")."""
     drv = [w for w in ground if w["cls"] not in PATHS and w["cls"] != 14]
     tree = shapely.STRtree([w["line"] for w in drv])
 
@@ -1161,7 +1447,54 @@ def lane_arrows(sites: list, ground: list, stats: Counter) -> list:
     rows = sorted(((s, a) for s in sites if not s["ped"] for a in s["approaches"] if big(a)),
                   key=lambda sa: (-sa[1]["w"], sa[0]["id"], sa[1]["way"], sa[1]["hd"]))
     backs = [ARROW_BACK + k * sgn for k in range(6) for sgn in ((1,) if k == 0 else (-1, 1))]
-    laid = defaultdict(list)                                      # 10 m cell -> the laid arrows' middles and directions
+    lines = lines or []
+    ltree = shapely.STRtree([g for g, _ in lines]) if lines else None
+    laid = defaultdict(list)                                      # 10 m cell -> the laid arrows' footprints
+
+    def centred(bx, by, dx, dy, rx, ry):
+        """the arrow moved across to the middle of the lane painted where it lies: between the nearest lines along it
+        either side, where they are 2.2 to 5.5 m apart (else where it was)"""
+        mx, my = bx + dx * ARROW_LEN / 2, by + dy * ARROW_LEN / 2
+        cs = LineString([(mx - rx * 5.5, my - ry * 5.5), (mx + rx * 5.5, my + ry * 5.5)])
+        offs = []
+        for h in (ltree.query(cs, predicate="intersects") if ltree is not None else []):
+            g = lines[int(h)][0]
+            x = g.intersection(cs)
+            for pt in getattr(x, "geoms", [x]):
+                if pt.geom_type != "Point":
+                    continue
+                s_ = g.project(pt)
+                a_, b_ = g.interpolate(max(0.0, s_ - 1.0)), g.interpolate(min(g.length, s_ + 1.0))
+                tx, ty = b_.x - a_.x, b_.y - a_.y
+                if abs(tx * dx + ty * dy) < 0.95 * (math.hypot(tx, ty) or 1.0):
+                    continue
+                offs.append((pt.x - mx) * rx + (pt.y - my) * ry)
+        left, right = max((o for o in offs if o < 0.0), default=None), min((o for o in offs if o >= 0.0), default=None)
+        if left is None or right is None or not 2.2 <= right - left <= 5.5:
+            return bx, by
+        c = (left + right) / 2
+        return bx + rx * c, by + ry * c
+
+    def footprint(bx, by, dx, dy, kind):
+        hwk = 0.45 if kind == ARROW_STRAIGHT else 1.1                 # (the quad's half width: src/gen/roads.ts arrowDecal)
+        return LineString([(bx, by), (bx + dx * ARROW_LEN, by + dy * ARROW_LEN)]).buffer(hwk, cap_style="flat")
+
+    def free(fp, dx, dy) -> str:
+        """'' where the arrow can lie: no line under it, no arrow on it, and none in the same lane within 14 m"""
+        if ltree is not None and len(ltree.query(fp.buffer(-0.15), predicate="intersects")):
+            return "line"
+        c = fp.centroid
+        ci, cj = math.floor(c.x / 10.0), math.floor(c.y / 10.0)
+        for i in range(ci - 2, ci + 3):
+            for j in range(cj - 2, cj + 3):
+                for q, qx, qy, qdx, qdy in laid[(i, j)]:
+                    if fp.intersects(q):
+                        return "arrow"
+                    ex, ey = qx - c.x, qy - c.y
+                    if qdx * dx + qdy * dy > 0.9 and abs(ex * dx + ey * dy) < 14.0 and abs(ey * dx - ex * dy) < 1.4:
+                        return "arrow"
+        return ""
+
     out = []
     for s, a in rows:
         (dx, dy), (rx, ry) = a["d"], a["r"]
@@ -1171,20 +1504,24 @@ def lane_arrows(sites: list, ground: list, stats: Counter) -> list:
                 stats["arrows_nothing_to_tell"] += 1
                 continue
             o = (li + 0.5) * lw - a["w"] / 2                     # from the centre-line side out to the kerb
+            why = "room"
             for back in backs:
                 bx, by = a["x"] - dx * back + rx * o, a["y"] - dy * back + ry * o
-                if fits(bx, by, dx, dy):
+                if not fits(bx, by, dx, dy):
+                    continue
+                cx, cy = centred(bx, by, dx, dy, rx, ry)
+                if (cx, cy) != (bx, by) and fits(cx, cy, dx, dy):
+                    bx, by = cx, cy
+                    stats["arrows_centred"] += 1
+                fp = footprint(bx, by, dx, dy, kind)
+                why = free(fp, dx, dy)
+                if not why:
                     break
             else:
-                stats["arrows_no_room"] += 1
+                stats[f"arrows_left_out_{why}"] += 1
                 continue
-            mx, my = bx + dx * ARROW_LEN / 2, by + dy * ARROW_LEN / 2
-            ci, cj = math.floor(mx / 10.0), math.floor(my / 10.0)
-            if any(qx * dx + qy * dy > 0.87 and abs((px - mx) * dx + (py - my) * dy) < 9.0 and abs((py - my) * dx - (px - mx) * dy) < 1.6
-                   for i in (ci - 1, ci, ci + 1) for j in (cj - 1, cj, cj + 1) for px, py, qx, qy in laid[(i, j)]):
-                stats["arrows_on_another_left_out"] += 1
-                continue
-            laid[(ci, cj)].append((mx, my, dx, dy))
+            c = fp.centroid
+            laid[(math.floor(c.x / 10.0), math.floor(c.y / 10.0))].append((fp, c.x, c.y, dx, dy))
             out.append((LineString([(bx, by), (bx + dx * ARROW_LEN, by + dy * ARROW_LEN)]), MK_ARROW, kind))
             stats["arrows_moved_along"] += back != ARROW_BACK
             stats[f"arrows_kind_{kind:.0f}"] += 1
@@ -2459,7 +2796,8 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
         # (r reaches every stop line: the editor and the simulation find a junction's stop lines within it)
         r = max([R] + [math.hypot(a["x"] - cx, a["y"] - cy) + 1.0 for a in apps]) if SIGNAL_ONE_SITE else R
         sites.append({"id": sid, "x": cx, "y": cy, "r": r, "stages": stages, "ped": ped,
-                      "offset": int(hash32(sid & 0xFFFFFFFF) % cycle), "approaches": apps, "heads": heads})
+                      "offset": int(hash32(sid & 0xFFFFFFFF) % cycle), "approaches": apps, "heads": heads,
+                      "box": Polygon(ring.coords)})                  # (the markings only: not written)
         stats["signal_lights_outer"] += len(every) - len(members)
     if SIGNAL_ONE_SITE:
         coordinate_sites(sites, stats)
@@ -3236,6 +3574,7 @@ def run() -> None:
     by_mat = defaultdict(list)
     for w in ground:
         by_mat[w["mat"]].append(w["poly"])
+    n_ground = {m: len(v) for m, v in by_mat.items()}          # (what follows in by_mat is paved areas: gore_fills)
     # extra paved areas: parking, pedestrian squares, fuel forecourts, aprons, runways and taxiways (not inside a ground
     # a landmark grades and paves itself: grounds.py)
     landmark_paved = grounds.paved_by_landmarks()
@@ -3287,6 +3626,14 @@ def run() -> None:
                 c = w["line"].offset_curve(sgn * (hw + p["shoulder"] / 2), join_style="round", quad_segs=3)
                 if not c.is_empty:
                     shoulders.append(c.buffer(p["shoulder"] / 2, cap_style="flat", quad_segs=2))
+    # the gores, where nothing else lies (not on a footway, a shoulder, a median or a paved area: an island the editor
+    # shaped was cut into, 15 Nov 2026)
+    t_ = time.time()
+    keep_out = sw_strips + corridors + shoulders + [g for m, v in by_mat.items() for g in v[n_ground.get(m, 0):]]
+    gore_paving, gores = gore_fills(ground, deck_fp, keep_out, [], stats) if GORES else ([], [])
+    stats["gore_fills_s"] = round(time.time() - t_, 1)
+    for m, g in gore_paving:
+        by_mat[m].append(g)
     rails_src = []
     for kind, wid, t, xy, ids in osm["lines"]:
         if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no"):
@@ -3440,8 +3787,6 @@ def run() -> None:
                     bx, by = a["x"] - dx * 13.0 + rx * o, a["y"] - dy * 13.0 + ry * o
                     if on_road(bx, by, 0.2):
                         marks.append((LineString([(bx, by), (bx + dx * 5.0, by + dy * 5.0)]), MK_ARROW, kind))
-    if ARROWS_BY_TURNS:
-        marks.extend(lane_arrows(sites, ground, stats))
     # zebras on marked crossings (found above, with their landings)
     for x, y, nx, ny, hw, w in xings:
         a = hw - 0.2
@@ -3456,11 +3801,18 @@ def run() -> None:
     # keep lane/centre/edge lines out of junctions
     cutters = junction_mark_cuts(ways, ground, node_ways, node_xy, {k for k in mark_way if k is not None}, stats) \
         if JUNCTION_MARKS else {}
+    # (and off the carriageways mapped over them, and out of the signal sites past the stop lines: OVERLAP_MARKS)
+    t_ = time.time()
+    over_cut, over_dash = overlap_mark_cuts(ground, {k for k in mark_way if k is not None}, stats) if OVERLAP_MARKS else ({}, {})
+    stats["overlap_marks_s"] = round(time.time() - t_, 1)
+    boxes = box_mark_cuts(sites) if OVERLAP_MARKS else []
+    btree = shapely.STRtree(boxes) if boxes else None
+    LONG = (MK_CENTRE_DASH, MK_CENTRE_SOLID, MK_LANE_DASH, MK_EDGE)
     clipped = []
     for i, (line, typ, wd) in enumerate(marks):
         g = line
         k = mark_way[i] if i < len(mark_way) else None
-        if k is not None and JUNCTION_MARKS and typ in (MK_CENTRE_DASH, MK_CENTRE_SOLID, MK_LANE_DASH, MK_EDGE):
+        if k is not None and JUNCTION_MARKS and typ in LONG:
             cut_all, cut_edge = cutters.get(k, (None, None))
             knife = cut_all if typ != MK_EDGE else (cut_edge if cut_all is None else cut_all if cut_edge is None else cut_all.union(cut_edge))
             if knife is not None and knife.intersects(line):
@@ -3469,10 +3821,28 @@ def run() -> None:
             hits = jtree.query(line, predicate="intersects")
             if len(hits):
                 g = line.difference(shapely.union_all([jcircles[h] for h in hits]))
-        for part in getattr(g, "geoms", [g]):
-            if part.geom_type == "LineString" and part.length > 1.0:
-                clipped.append((part, typ, wd))
+        if k is not None and typ in LONG and k in over_cut and over_cut[k].intersects(g):
+            g = g.difference(over_cut[k])
+        if btree is not None and typ in (MK_CENTRE_DASH, MK_CENTRE_SOLID, MK_LANE_DASH) and not g.is_empty:
+            hits = btree.query(g, predicate="intersects")
+            if len(hits):
+                g = g.difference(shapely.union_all([boxes[h] for h in hits]))
+        out = [(g, typ, wd)]
+        if k is not None and typ == MK_EDGE and k in over_dash and over_dash[k].intersects(g):
+            out = [(g.difference(over_dash[k]), MK_EDGE, wd), (g.intersection(over_dash[k]), MK_LANE_DASH, 0.12)]
+            stats["edge_lines_to_lane_lines"] += 1
+        for gg, tt, ww in out:
+            for part in getattr(gg, "geoms", [gg]):
+                if part.geom_type == "LineString" and part.length > 1.0:
+                    clipped.append((part, tt, ww))
     marks = clipped
+    if GORES:
+        marks.extend(gore_chevrons(gores, sites, stats))
+    if ARROWS_BY_TURNS:
+        # (after the lines: an arrow goes in the middle of its lane between the lines painted there)
+        t_ = time.time()
+        marks.extend(lane_arrows(sites, ground, stats, [(g, t) for g, t, _ in marks if t in LONG]))
+        stats["lane_arrows_s"] = round(time.time() - t_, 1)
     stats["markings"] = len(marks)
     for w in ways:
         w.pop("_k", None)

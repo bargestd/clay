@@ -1502,7 +1502,7 @@ function arrowDecal(c: Ctx, dec: Decals, pts: Float64Array, type: number, k: num
   const len = Math.hypot(x1 - x0, y1 - y0);
   if (len < 1) return;
   const tx = (x1 - x0) / len, ty = (y1 - y0) / len, nx = -ty, ny = tx;
-  const hw = type === 1 ? 0.45 : 0.8;
+  const hw = type === 1 ? 0.45 : 1.1;              // (the shader draws in metres on this quad: roadMaterial.ts)
   const fade = Math.round(255 * (0.4 + 0.6 * rand01(hash32((k + c.seed) >>> 0), 5)));
   const ids = [[0, -1], [1, -1], [1, 1], [0, 1]].map(([u, v]) => {
     const X = x0 + tx * len * u + nx * hw * v, Y = y0 + ty * len * u + ny * hw * v;
