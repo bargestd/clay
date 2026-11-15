@@ -12,7 +12,8 @@
 // at the pieces' ends, a few thousand a step, and posts the buffer as a message of its own. All of it after the step's
 // snapshot has gone, which therefore never waits.
 import init, { Sim } from '../wasm/sim/accra_sim.js';
-import { ROAD_Y } from '../gen/roadKinds';
+import { DECK_DROP, ROAD_Y } from '../gen/roadKinds';
+import { BridgeIndex, joined } from '../bridges/path';
 import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/terrainSampler';
 import { FLOW_REC, H, type SimRequest, type SimResponse } from '../npc/layout';
 import type { WorkerScope } from './protocol';
@@ -30,6 +31,22 @@ let drawn: MeshGround | null = null;
 let flowOn = false;
 let flowSpare: ArrayBuffer | null = null;
 
+/** the bridges (src/bridges): a road point a bridge carries takes the deck's height (the point's own, from the lane
+ *  data or the ground, tells which bridge, if any: src/bridges/path.ts BridgeIndex.roadZ) */
+let bridges: BridgeIndex | null = null;
+function deckZ(x: number, y: number, z: number, onGround: boolean): number {
+  if (!bridges) return z;
+  const b = bridges.roadZ(x, y, onGround ? NaN : z, z);
+  return b === b ? b + ROAD_Y : z;
+}
+
+/** a deck's height from traffic.bin as the deck is drawn (src/gen/roads.ts deckOf, src/gen/deck.ts makeDeck): DECK_DROP
+ *  under its record, and never under the ground as drawn + 2 cm, where it comes down onto ground the road bed has
+ *  raised (by a junction the lanes rode 8 to 12 cm under the deck drawn on it) */
+function deckAt(x: number, y: number, z: number, high: boolean): number {
+  return Math.max(z - DECK_DROP, drawn!.at(x, y, high) + 0.02) + ROAD_Y;
+}
+
 /** The height profiles the simulation has asked for (roads newly in range): at most 4,000 points a step, about a
  *  millisecond, and only while new roads keep coming. A road on a deck brings its own heights; the rest are the
  *  terrain's, or the ground as it was beside a cutting for a ring over one. */
@@ -40,7 +57,7 @@ function profiles(s: Sim): void {
   const qx = new Float32Array(buf, s.qx_ptr(), n), qy = new Float32Array(buf, s.qy_ptr(), n), qz = new Float32Array(buf, s.qz_ptr(), n);
   const high = new Uint8Array(buf, s.qh_ptr(), n);
   for (let i = 0; i < n; i++) {
-    qz[i] = (qz[i] === qz[i] ? qz[i] : drawn.at(qx[i], qy[i], high[i] !== 0)) + ROAD_Y;
+    qz[i] = deckZ(qx[i], qy[i], qz[i] === qz[i] ? deckAt(qx[i], qy[i], qz[i], high[i] !== 0) : drawn.at(qx[i], qy[i], high[i] !== 0) + ROAD_Y, qz[i] !== qz[i]);
   }
   s.profile_commit();
 }
@@ -66,7 +83,7 @@ function flow(s: Sim): void {
   const qx = new Float32Array(buf, s.flow_qx_ptr(), n), qy = new Float32Array(buf, s.flow_qy_ptr(), n), qz = new Float32Array(buf, s.flow_qz_ptr(), n);
   const high = new Uint8Array(buf, s.flow_qh_ptr(), n);
   for (let i = flowAt; i < end; i++) {
-    qz[i] = (qz[i] === qz[i] ? qz[i] : drawn.at(qx[i], qy[i], high[i] !== 0)) + ROAD_Y;
+    qz[i] = deckZ(qx[i], qy[i], qz[i] === qz[i] ? deckAt(qx[i], qy[i], qz[i], high[i] !== 0) : drawn.at(qx[i], qy[i], high[i] !== 0) + ROAD_Y, qz[i] !== qz[i]);
   }
   flowAt = end;
   if (end < n) { flowMs += performance.now() - t0; return; }
@@ -114,6 +131,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   // the terrain as drawn, sampled every 4 m along each road at both its edges, so wheels and feet meet the ground on
   // a rise between two far-apart corner points and on a cross slope.
   terrain = new TerrainSampler(m.terrain);
+  if (m.bridges?.length) bridges = new BridgeIndex(joined(m.bridges));
   // (the ground laid flat under the roads: the road chunks' tiles the page has, and from now on as they come)
   terrain.bed = new RoadBed(m.terrain.detail.bounds);
   for (const b of bedsWaiting.values()) terrain.bed.set(b.ci, b.cj, b.tile);

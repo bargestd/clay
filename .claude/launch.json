@@ -380,6 +380,54 @@
       "autoPort": false
     },
     {
+      "name": "accra-bridges-view",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "/private/tmp/claude-501/-Users-kobina-WebstormProjects-accra-above-1-files/31f5ed95-958b-4f88-a631-890f02d8480a/scratchpad/view/vite.config.ts",
+        "--port",
+        "5209",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5209,
+      "autoPort": false
+    },
+    {
+      "name": "accra-walls-view",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "/private/tmp/claude-501/-Users-kobina-WebstormProjects-accra-above-1-files/ac0404bf-8705-49db-950d-5e8ceff28c3d/scratchpad/view/vite.view.config.ts",
+        "--port",
+        "5211",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5211,
+      "autoPort": false
+    },
+    {
+      "name": "accra-walls-live",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "/private/tmp/claude-501/-Users-kobina-WebstormProjects-accra-above-1-files/ac0404bf-8705-49db-950d-5e8ceff28c3d/scratchpad/viewlive/vite.view.config.ts",
+        "--port",
+        "5212",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5212,
+      "autoPort": false
+    },
+    {
       "name": "accra-minimap",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -392,6 +440,19 @@
       ],
       "port": 5231,
       "autoPort": false
+    },
+    {
+      "name": "accra-ugtrain",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5224",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5224
     },
     {
       "name": "accra-clothes",
@@ -424,6 +485,16 @@
         "--strictPort"
       ],
       "port": 5233,
+      "autoPort": false
+    },
+    {
+      "name": "accra-grass",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "SHOT_DIR=/private/tmp/claude-501/-Users-kobina-WebstormProjects-accra-above-1-files/c2925ec6-3d0b-49b1-981c-feff9f5168c8/scratchpad/shots exec npx vite --config tools/vite.grass.config.ts --port 5235 --host 127.0.0.1 --strictPort"
+      ],
+      "port": 5235,
       "autoPort": false
     },
     {
@@ -468,6 +539,23 @@
       "port": 5262
     },
     {
+      "name": "accra-fingers",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "LOWPOLY_PUBLIC=models/fingers-stage/public",
+        "npx",
+        "vite",
+        "--config",
+        "tools/vite.lowpoly.config.ts",
+        "--port",
+        "5243",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5243
+    },
+    {
       "name": "accra-editfix",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -484,6 +572,22 @@
       "autoPort": false
     },
     {
+      "name": "accra-look",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.look.config.ts",
+        "--port",
+        "5271",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5271,
+      "autoPort": false
+    },
+    {
       "name": "accra-look-joins",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -497,6 +601,22 @@
         "--strictPort"
       ],
       "port": 5272,
+      "autoPort": false
+    },
+    {
+      "name": "accra-look-n1",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.look.config.ts",
+        "--port",
+        "5281",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5281,
       "autoPort": false
     }
   ]

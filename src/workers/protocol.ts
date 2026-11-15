@@ -1,4 +1,5 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
+import type { BridgeUpdate } from '../bridges/types';
 import type { NightPixels } from '../gen/nightPainter';
 import type { ChunkMesh } from '../gen/buildings';
 import type { HeroMesh } from '../gen/hero/out';
@@ -26,7 +27,7 @@ import type { CollideChunk } from '../game/shared';
  *  `cj` is the chunk's key (ci * 4096 + cj) */
 /** 'collide': the chunk as collision for the game (src/gen/collide.ts); its `file` is the buildings', roads' and walls'
  *  packs joined by '|' */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide';
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide' | 'bridges';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
@@ -39,6 +40,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;
   /** the staggered and old compound walls as themselves (Quality.wallStyles; src/gen/wallStyles.ts) */ wallStyles?: boolean;
   /** most of the city's render and block walls with piers (Quality.wallPiers) */ wallPiers?: boolean;
+  /** the walls jobs' plain form, for the buildings' M0 program (Quality.plainWalls where M5 is off) */ plainWalls?: boolean;
   /** how much of a crash's fracture is made (src/destruct/blows.ts FractureLook: Quality.fractureBodies, fractureRubble,
    *  fractureRough, crackMin) */ fracture?: [number, number, number, number];
   /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }
@@ -68,7 +70,13 @@ export interface GenFlush { type: 'flush' }
  *  setBarrierDamage): sent whole whenever it changes, before the wall chunks it touches are made again */
 export interface GenBarriers { type: 'barriers'; bends: Float32Array; damage: Float32Array;
   /** the damage records (by serial) whose pieces the walls job is to make, once (src/destruct/pieces.ts) */ want?: Float32Array }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenBarriers;
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers;
+/** the bridges (src/bridges, world.json `bridges`): the road chunks build them in place of the old decks; all of them at
+ *  load, then the ones the editor changes (src/bridges/types.ts BridgeUpdate) */
+export interface GenBridges extends BridgeUpdate { type: 'bridges' }
+/** a model (a GLB in the landmarks' form) read into a landmark's parts on flat ground, in its own axes, for the main
+ *  thread to place where it likes (the trains: src/rail/trains.ts) */
+export interface GenModel { type: 'model'; id: number; file: string }
 
 export interface GenChunkResult {
   type: 'chunk';
@@ -95,6 +103,7 @@ export interface GenChunkResult {
 export interface GenError { type: 'error'; id: number; message: string }
 export interface GenCancelled { type: 'cancelled'; id: number }
 export interface GenDrawnRoadsResult { type: 'drawnRoads'; id: number; result: DrawnRoadsResult | null; ms: number; message?: string }
+export interface GenModelResult { type: 'model'; id: number; model: LandmarkMesh | null; message?: string }
 export type GenResponse = GenChunkResult | GenError | GenCancelled;
 
 export interface WorldInit {

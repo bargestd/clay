@@ -159,6 +159,21 @@ pub const EV_DENT: f32 = 7.0;
 pub const EV_SHAKE: f32 = 8.0;
 /// a tree's type among the tagged colliders (src/gen/collide.ts TREE)
 pub const TREE: u32 = 40;
+/// a utility pole leant over by a blow (pole_hit): where its foot is (city x, y, z), the way its top went (x, z, unit),
+/// how far it leans now (radians), the vehicle
+pub const EV_LEAN: f32 = 14.0;
+/// a utility pole's blow, half the vehicle's mass times its speed squared along the ground (J): from the first it leans
+/// over, from the second it comes down; timber, then concrete. The test's sedan (examples/poleknock.rs) leaves timber
+/// standing at 15 km/h, leans it from 20 (3.5 degrees) to 40 (16), brings it down at 45; concrete stands at 20, leans
+/// from 25 (3) to 55 (18), comes down at 60. A vehicle twice the mass does as much at 0.7 of the speed. (A street light
+/// comes down at 18 km/h whatever strikes it; before 7 Nov 2026 a utility pole came down at 40 and stood below.)
+const POLE_WOOD: (f32, f32) = (18_000.0, 100_000.0);
+const POLE_CONCRETE: (f32, f32) = (30_000.0, 170_000.0);
+/// a blow that leans a pole leans it this far (degrees) at the least, this far just short of bringing it down; a pole
+/// leant past POLE_DOWN_DEG by the blows together comes down
+const POLE_LEAN_DEG: f32 = 3.0;
+const POLE_LEAN_MAX: f32 = 20.0;
+const POLE_DOWN_DEG: f32 = 30.0;
 /// a sign drawn by the signs' renderer from a list of its own (src/render/signs/signs.ts: a junction's direction board,
 /// overhead board or speed limit, or one placed in the editor), made by the game worker: its shape (signs.ts SIGN) in
 /// the variant's low three bits, its printed design + 1 above them
@@ -1017,11 +1032,15 @@ impl Game {
 
     /// A piece of street furniture `h`, hit by vehicle `vs`, comes loose if the vehicle came fast enough for its kind:
     /// a sign gives at walking pace, a direction board at 11 km/h, a street light at 18, a traffic light at 29, a palm
-    /// or a medium billboard at 32, an overhead board's mast at 36, a utility pole at 40 (slower, it stops the car as a
-    /// wall does; a large billboard's mast always does). The static collider goes, a loose body of the same shape takes its
+    /// or a medium billboard at 32, an overhead board's mast at 36 (slower, it stops the car as a wall does; a large
+    /// billboard's mast always does); a utility pole by the blow's energy, leaning over first (pole_hit). The static collider goes, a loose body of the same shape takes its
     /// place moving with the car, and the car keeps its momentum less what it gave (it goes through rather than
     /// stopping dead).
     fn knock_loose(&mut self, h: ColliderHandle, vs: usize, ty: u32, variant: u32, heading: f32) {
+        // (a utility pole leans over before it comes down)
+        if (ty == 3 || ty == 4) && !self.pole_hit(h, vs, variant) {
+            return;
+        }
         let trunk = self.ph.w.colliders.get(h).and_then(|c| c.shape().as_capsule()).map(|c| c.radius).unwrap_or(0.0);
         // (speed needed m/s, mass kg) by type: src/render/props.ts PROP
         let (need, mass) = match ty {
@@ -1033,7 +1052,8 @@ impl Game {
                 _ => return,
             },
             0..=2 => (5.0, 180.0),
-            3 | 4 => (11.0, 450.0),
+            // (a utility pole: pole_hit has said it comes down)
+            3 | 4 => (0.0, 450.0),
             // (a signal's mast, its archetype 0 .. 2, a steel pole to a 7 m arm; a corner post, 3)
             5 if variant < 3 => (10.0, 450.0),
             5 => (5.0, 90.0),
@@ -1132,6 +1152,54 @@ impl Game {
             b.set_angvel(turn_before + (turn_now - turn_before) * share, true);
         }
         push_ev(&mut self.ev, [EV_BREAK, ty as f32, variant as f32, east as f32, cpose.translation.y - half, -north as f32, speed, vs as f32]);
+    }
+
+    /// A utility pole struck by vehicle `vs` (Kobina, 7 Nov 2026: "wood and concrete poles can be knocked by cars. they
+    /// either tilt in place or fall; with their cable moved to match new position. it takes a lot more force to knock
+    /// them down compared to street light poles"): by the blow's energy along the ground (POLE_WOOD, POLE_CONCRETE: its
+    /// variant's low bit is timber) it stands, and the car stops as at a wall; or it leans over about its foot, away
+    /// from the car, the same collider turned (EV_LEAN, remembered for its chunk's return: statics.rs Lean); or it comes
+    /// down (true: knock_loose takes it on), as it does once the leans of its blows together pass POLE_DOWN_DEG.
+    fn pole_hit(&mut self, h: ColliderHandle, vs: usize, variant: u32) -> bool {
+        let Some(v) = self.vehicles.get(vs).and_then(|v| v.as_ref()) else { return false };
+        let flat = Vector::new(v.vel_before.x, 0.0, v.vel_before.z);
+        let speed = flat.length();
+        let mass = self.ph.w.bodies.get(v.body).map_or(1200.0, |b| b.mass());
+        let e = 0.5 * mass * speed * speed;
+        let (lean, down) = if variant & 1 == 1 { POLE_WOOD } else { POLE_CONCRETE };
+        if e < lean {
+            return false;
+        }
+        let Some(c) = self.ph.w.colliders.get(h) else { return false };
+        let pose = *c.position();
+        let half = c.shape().as_capsule().map_or(c.compute_aabb().half_extents().y, |s| s.half_height() + s.radius);
+        let foot = pose.translation - pose.rotation * (Vector::Y * half);
+        let (east, north) = (foot.x as f64 + self.ph.ox, self.ph.oy - foot.z as f64);
+        let at = self.statics.leans.iter().position(|l| (l.east - east).abs() < 0.6 && (l.north - north).abs() < 0.6);
+        let (ox, oz) = at.map_or((0.0, 0.0), |i| (self.statics.leans[i].x, self.statics.leans[i].z));
+        let dir = flat / speed.max(1e-3);
+        let add = (POLE_LEAN_DEG + (POLE_LEAN_MAX - POLE_LEAN_DEG) * ((e - lean) / (down - lean)).min(1.0)).to_radians();
+        let (lx, lz) = (ox + dir.x * add, oz + dir.z * add);
+        let a = (lx * lx + lz * lz).sqrt();
+        if e >= down || a >= POLE_DOWN_DEG.to_radians() {
+            if let Some(i) = at {
+                self.statics.leans.swap_remove(i);
+            }
+            return true;
+        }
+        if let Some(c) = self.ph.w.colliders.get_mut(h) {
+            c.set_position(statics::leant(foot + Vector::Y * half, half, Rotation::IDENTITY, lx, lz));
+        }
+        match at {
+            Some(i) => {
+                self.statics.leans[i].x = lx;
+                self.statics.leans[i].z = lz;
+            }
+            None if self.statics.leans.len() < 4096 => self.statics.leans.push(statics::Lean { east, north, x: lx, z: lz }),
+            None => {}
+        }
+        push_ev(&mut self.ev, [EV_LEAN, east as f32, foot.y, -north as f32, lx / a, lz / a, a, vs as f32]);
+        false
     }
 
     // ---- damage (damage.rs)
@@ -1715,8 +1783,12 @@ impl Game {
         let (key, cx, cy) = self.part;
         self.surface.roads(key, cx, cy, r);
     }
+    /// the ground part's heightfield triangles over open drains taken out (statics.rs cut)
+    pub fn chunk_cut(&mut self, cells: &[u32]) {
+        self.statics.cut(&mut self.ph, cells);
+    }
     pub fn chunk_end(&mut self) {
-        self.statics.end();
+        self.statics.end(&mut self.ph);
     }
     /// a chunk part's walls taken out, the rest of it kept (then chunk_begin(key, .., false), chunk_walls, chunk_end put
     /// them back as they are now: a crash's fracture, src/destruct/pieces.ts)

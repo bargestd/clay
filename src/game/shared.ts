@@ -135,6 +135,9 @@ export type GameRequest =
   /** the signs the signs' renderer draws from lists of its own, 6 floats each (local x, y, foot's height, heading,
    *  shape, design: src/render/signs/signs.ts solid) */
   | { type: 'signs'; r: Float32Array }
+  /** the power lines' poles the page draws, 7 floats each (local x, y, foot's height, heading, variant, height, type:
+   *  src/render/powerLines.ts solid) */
+  | { type: 'powerPoles'; r: Float32Array }
   | { type: 'stop' }
   /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
   | SoundMsg
@@ -156,6 +159,9 @@ export type GameResponse =
   | { type: 'streetTaken'; c: Float32Array }
   /** street furniture knocked loose: its type and variant, where its base stood (three.js axes) */
   | { type: 'broke'; prop: number; variant: number; x: number; y: number; z: number }
+  /** a utility pole leant over by a blow (three.js axes): where its foot is, the way its top went (x, z, unit), how far
+   *  it leans now (radians) */
+  | { type: 'lean'; x: number; y: number; z: number; dx: number; dz: number; a: number }
   /** a guard rail bent by a blow (three.js axes): where it was struck, the way it was pushed (x, z, unit), how far (m),
    *  over how far along it the bend eases out (m) */
   | { type: 'bend'; x: number; y: number; z: number; dx: number; dz: number; depth: number; reach: number }
@@ -202,6 +208,9 @@ export interface CollideChunk {
   prims: Float32Array;
   /** carriageway centre lines (6 floats a segment: src/gen/roads.ts carriageways), in the road base part */
   roads: Float32Array;
+  /** the ground part's heightfield triangles taken out over open drains, ((row << 8 | column) << 2 | 1 left, 2 right),
+   *  in the street detail part (src/gen/collide.ts cutGround; its meshes bring the ground back round the openings) */
+  cut?: Uint32Array;
   /** ms to build it, in the generation worker */
   ms: number;
 }
@@ -209,6 +218,7 @@ export interface CollideChunk {
 export function collideTransfer(c: CollideChunk | null): ArrayBuffer[] {
   if (!c) return [];
   const out: ArrayBuffer[] = [c.prims.buffer as ArrayBuffer, c.roads.buffer as ArrayBuffer];
+  if (c.cut) out.push(c.cut.buffer as ArrayBuffer);
   for (const t of c.tiles) out.push(t.h.buffer as ArrayBuffer);
   for (const m of c.meshes) { out.push(m.v.buffer as ArrayBuffer, m.i.buffer as ArrayBuffer); if (m.m) out.push(m.m.buffer as ArrayBuffer); }
   return out;

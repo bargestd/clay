@@ -16,6 +16,7 @@ export const game_char_spawn: (a: number, b: number, c: number, d: number, e: nu
 export const game_char_stroll: (a: number, b: number, c: number, d: number) => number;
 export const game_char_valid: (a: number, b: number) => number;
 export const game_chunk_begin: (a: number, b: number, c: number, d: number, e: number) => void;
+export const game_chunk_cut: (a: number, b: number, c: number) => void;
 export const game_chunk_end: (a: number) => void;
 export const game_chunk_has: (a: number, b: number) => number;
 export const game_chunk_heightfield: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;

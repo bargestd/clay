@@ -52,6 +52,10 @@ export class Game {
     char_stroll(slot: number, heading: number, speed: number): boolean;
     char_valid(slot: number): boolean;
     chunk_begin(key: number, cx: number, cy: number, fresh: boolean): void;
+    /**
+     * the ground part's heightfield triangles over open drains taken out (statics.rs cut)
+     */
+    chunk_cut(cells: Uint32Array): void;
     chunk_end(): void;
     chunk_has(key: number): boolean;
     chunk_heightfield(nx: number, nz: number, cell: number, e0: number, n0: number, h: Float32Array): void;
@@ -392,6 +396,7 @@ export interface InitOutput {
     readonly game_char_stroll: (a: number, b: number, c: number, d: number) => number;
     readonly game_char_valid: (a: number, b: number) => number;
     readonly game_chunk_begin: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_chunk_cut: (a: number, b: number, c: number) => void;
     readonly game_chunk_end: (a: number) => void;
     readonly game_chunk_has: (a: number, b: number) => number;
     readonly game_chunk_heightfield: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;

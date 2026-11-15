@@ -253,7 +253,7 @@ function ready(): boolean {
 }
 
 /** the step's events from the physics (wasm/accra-phys lib.rs EV_*) to the graphs, read in place */
-const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', '', '', 'barrierBent', 'wallDamaged'];
+const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', '', 'poleLeant', 'barrierBent', 'wallDamaged'];
 let evView: Float32Array | null = null;
 const evCopy = new Float32Array(64 * 8);
 function events(g: Game, gr: Graphs): void {
@@ -271,6 +271,8 @@ function events(g: Game, gr: Graphs): void {
     if (c[o] === 7) dentLater(g, c[o + 1], c[o + 2]);
     // (furniture knocked loose: the page leaves it out where it stood and draws it where it falls)
     if (c[o] === 6) post({ type: 'broke', prop: c[o + 1], variant: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
+    // (a utility pole leant over: the page draws it leant, its cables' ends with its top: wasm/accra-phys lib.rs pole_hit)
+    if (c[o] === 14) post({ type: 'lean', x: c[o + 1], y: c[o + 2], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], a: c[o + 6] });
     // (a guard rail bent: the page draws it bent, wasm/accra-phys lib.rs rail_hit)
     if (c[o] === 15) post({ type: 'bend', x: c[o + 1], y: c[o + 2], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], depth: c[o + 6], reach: c[o + 7] });
     // (a wall or a jersey unit cracked, holed, broken off or broken through: the page draws it, wasm/accra-phys lib.rs wall_hit)
@@ -438,6 +440,9 @@ let poles: Float32Array | null = null;
 /** the signs the signs' renderer draws from lists of its own (local x, y, foot's height, heading, shape, design: src/
  *  render/signs/signs.ts solid), from the page: none on Low and Medium, which do not draw them */
 let signs: Float32Array | null = null;
+/** the power lines' poles drawn by the page (the editor's lines and the city's runs changed in it: local x, y, foot's
+ *  height, heading, variant, height, type: src/render/powerLines.ts solid), from the page */
+let powerPoles: Float32Array | null = null;
 
 /** a chunk's signal poles and own signs as its part 3: a pole a capsule (a mast's pole to its arm, 7 m; a corner post,
  *  3.7 m: src/render/kit/poles.ts OVER, CORNER), knocked loose as street furniture's type 5 with its archetype as the
@@ -454,6 +459,14 @@ function polesInto(g: Game, k: number): void {
     out.push(1, x - cx, y - cy, p[o + 2] + h / 2, r, h / 2 - r, 0, 0, 5, p[o + 4], p[o + 3], 0, 0, 0);
   }
   if (signs) signsInto(signs, x0, y0, cx, cy, out);
+  // (a power line's pole: as the city's utility pole, 0.15 m round, its timber or concrete in the variant's low bit and
+  // its look for its fall above: struck, it leans or comes down as the city's do, wasm/accra-phys lib.rs pole_hit)
+  const q = powerPoles ?? new Float32Array(0);
+  for (let o = 0; o + 6 < q.length; o += 7) {
+    const x = q[o], y = q[o + 1], h = q[o + 5];
+    if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK || h < 1) continue;
+    out.push(1, x - cx, y - cy, q[o + 2] + h / 2, 0.15, h / 2 - 0.15, 0, 0, q[o + 6], q[o + 4], q[o + 3], 0, 0, 0);
+  }
   g.chunk_begin(k, cx, cy, true);
   if (out.length) g.chunk_prims(new Float32Array(out));
   g.chunk_end();
@@ -522,7 +535,7 @@ function want(g: Game): void {
 
 let applyMs = 0, applyMax = 0;
 /** a part's meshes and primitives, waiting to go into the world a few a tick (the ground went in when it arrived) */
-interface Piece { key: number; cx: number; cy: number; mesh: CollideChunk['meshes'][number] | null; prims: Float32Array | null }
+interface Piece { key: number; cx: number; cy: number; mesh: CollideChunk['meshes'][number] | null; prims: Float32Array | null; cut?: Uint32Array }
 const pieces: Piece[] = [];
 let pieceAt = 0;
 
@@ -537,6 +550,8 @@ function arrive(g: Game, c: CollideChunk): void {
   g.chunk_end();
   for (const m of c.meshes) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: m, prims: null });
   if (c.prims.length) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: null, prims: c.prims });
+  // (the ground over the open drains is taken out last, once the ground round them is in: never a hole to fall through)
+  if (c.cut?.length) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: null, prims: null, cut: c.cut });
 }
 
 /** pieces into the world until `budget` ms have gone (at least one a tick) */
@@ -551,6 +566,7 @@ function insert(g: Game, budget: number): void {
     // (a walls mesh with its triangles' materials: blows break it by them, wasm/accra-phys lib.rs wall_hit)
     if (p.mesh) { if (p.mesh.m) g.chunk_walls(p.mesh.v, p.mesh.i, p.mesh.m); else g.chunk_mesh(p.mesh.kind, p.mesh.v, p.mesh.i); }
     if (p.prims) g.chunk_prims(p.prims);
+    if (p.cut) g.chunk_cut(p.cut);
     g.chunk_end();
     const ms = performance.now() - t1;
     applyMs = applyMs ? applyMs + (ms - applyMs) * 0.1 : ms;
@@ -625,9 +641,9 @@ scope.onmessage = (e: MessageEvent) => {
       for (const slot of waitingMesh.get(m.model) ?? []) dentQueue.add(slot);
       waitingMesh.delete(m.model);
     }
-  } else if (m.type === 'poles' || m.type === 'signs') {
-    // (the sites or the signs changed: every chunk's part 3 again, as want() finds it missing)
-    if (m.type === 'poles') poles = m.r; else signs = m.r.length ? m.r : null;
+  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles') {
+    // (the sites, the signs or the power lines changed: every chunk's part 3 again, as want() finds it missing)
+    if (m.type === 'poles') poles = m.r; else if (m.type === 'signs') signs = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
     if (game) for (const k of game.chunk_keys()) if (k >= POLES * PART) game.chunk_remove(k);
     wanted = new Set();
   } else if (m.type === 'look') {

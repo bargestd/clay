@@ -9,6 +9,7 @@ import type { WallData } from '../data/pack';
 import type { BlockEdits } from '../data/worldEdits';
 import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
+import { clipLine } from './clip';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
 import { BESIDE_EXTRA, PLACED_PAINT, besideSide, cityLook, lookOfStyle, openingOf, pierXs, placedLook, unpackLook } from '../render/kit/gateLook';
@@ -135,10 +136,13 @@ const CRACK: RGB = [46, 43, 40];
  *  wall it builds. `styles` (Quality.wallStyles): the staggered and old walls as themselves (some of the city's
  *  walls among them), their finishes and spike runs; without, those types draw as plain render and the city's walls
  *  keep the pack's types. `piers` (Quality.wallPiers): most of the city's render and block walls with piers (panel
- *  walls keep their pilasters either way; walls given piers in the editor have them either way). */
+ *  walls keep their pilasters either way; walls given piers in the editor have them either way). `plain`
+ *  (Quality.plainWalls, where the M5 walls are not drawn): for the buildings' M0 program, which has neither aStyle nor
+ *  aWall (left out) and paints windows where uv.x is under 5000 (so 10000 is added to it); no spikes, and a crash's
+ *  damage the old way (no fracture spans, no pieces: the physics throws its own there). */
 export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
   cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false, size = 500,
-  styles = true, piers = true): ChunkMesh | null {
+  styles = true, piers = true, plain = false): ChunkMesh | null {
   const t0 = performance.now();
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
   const edits = block?.walls;
@@ -159,7 +163,9 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
   const vert = (x: number, y: number, z: number, u: number, v: number, c: RGB, cls: number, seed: number, hash: number): number => {
-    pos.push(x, y, z); uv.push(u, v); col.push(c[0], c[1], c[2]); sty.push(cls, TYP.hut, 1, seed); wal.push(finH, 0, hash, fin);
+    pos.push(x, y, z); col.push(c[0], c[1], c[2]);
+    if (plain) uv.push(u + 10000, v);
+    else { uv.push(u, v); sty.push(cls, TYP.hut, 1, seed); wal.push(finH, 0, hash, fin); }
     if (x < minX) minX = x; if (x > maxX) maxX = x;
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
@@ -410,8 +416,10 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     return out;
   };
   /** the blow's span on its segment of the line (as much as the segment has either side, and no more than `lim`, from
-   *  roomsOf), fractured (cached), or null where the segment is too short to hold one (the record is drawn the old way) */
+   *  roomsOf), fractured (cached), or null where the segment is too short to hold one (the record is drawn the old way;
+   *  every record, for the plain walls) */
   const spanOf = (px: number[], py: number[], at: number[], d: Dm, lim: [number, number] | undefined, make: (room: [number, number]) => Placed, tag: string): Span | null => {
+    if (plain) return null;
     const before = lim?.[0] ?? Infinity, after = lim?.[1] ?? Infinity;
     for (let s = 0; s + 1 < px.length; s++) {
       const el = at[s + 1] - at[s];
@@ -605,7 +613,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     for (let k = 0; k + 1 < n; k++) { const el = Math.hypot(px[k + 1] - px[k], py[k + 1] - py[k]); A.push(A[k] + (el < 1e-3 ? 0 : el)); }
     // the records drawn by their fracture (src/destruct), each over its span of the line; the rest the old way
     const wallAt = (d: Dm, room: [number, number]) => wallFracture({ level: d.level, kJ: d.kJ, h: d.h, seed: d.seed }, hgt, t, mat === MAT.panel ? null : [block[1], block[0]], fLook, room);
-    const rooms = dm.length > 1 ? roomsOf(dm, wallAt) : null;
+    const rooms = !plain && dm.length > 1 ? roomsOf(dm, wallAt) : null;
     const fx = dm.length ? dm.map((d) => spanOf(px, py, A, d, rooms?.get(d), (room) => wallAt(d, room), `w${mat}|${hgt.toFixed(2)}|${t}`)).filter((f): f is Span => !!f) : NO_SPANS;
     const oldWay = fx.length ? dm.filter((d) => !fx.some((f) => f.d === d)) : dm;
     const gone = oldWay.length ? oldWay.filter((d) => d.level >= 2).map((d) => ({ d, cs: courses(d.seed, d.level, d.kJ, d.h, hgt, breachHalf(d.kJ), block) })) : NO_GONE;
@@ -740,7 +748,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     const dmJ = damage.length ? damageOn(px, py, 1) : NONE;
     // (those drawn by their fracture, src/destruct: each over its span, clear of the tapers; the rest the old way)
     const jerseyAt = (d: Dm, room: [number, number]) => jerseyFracture({ level: d.level, kJ: d.kJ, h: d.h, seed: d.seed }, fLook, MEDIAN.h, room);
-    const roomsJ = dmJ.length > 1 ? roomsOf(dmJ, jerseyAt) : null;
+    const roomsJ = !plain && dmJ.length > 1 ? roomsOf(dmJ, jerseyAt) : null;
     const fxJ = dmJ.length ? dmJ.map((d) => spanOf(px, py, at, d, roomsJ?.get(d), (room) => jerseyAt(d, room), `j${MEDIAN.h}`))
       .filter((f): f is Span => !!f && f.s0 >= tA - 1e-3 && f.s1 <= total - tB + 1e-3) : NO_SPANS;
     const oldJ = fxJ.length ? dmJ.filter((d) => !fxJ.some((f) => f.d === d)) : dmJ;
@@ -1120,15 +1128,18 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     const o = wallOpts(cityWallOpts(cityMat, cs, k, ci, cj, piers), ed);
     walls.push({ px, py, mat, hgt, c: ed?.colour ? hexRGB(ed.colour) : look.c, cls: look.cls, seed, hash, o });
   }
-  // walls drawn in the editor
+  // walls drawn in the editor, or made there of the city's (merged or broken apart: coloured as the city's they were
+  // made of), that cross this chunk, wherever they are kept: their part here
+  const bounds = [ox - size / 2, oy - size / 2, ox + size / 2, oy + size / 2] as const;
   for (const a of edits?.added ?? []) {
     if (a.hidden || a.pts.length < 2) continue;
-    const look = wallColourOf(a.mat, TYP.bungalow, 0, 0, 0);
+    const look = a.look ? wallColourOf(a.mat, a.look[0], a.look[1] & 15, a.look[1] >> 4, a.look[2]) : wallColourOf(a.mat, TYP.bungalow, 0, 0, 0);
     let hs = 0;
     for (let i = 0; i < a.id.length; i++) hs = (hs * 31 + a.id.charCodeAt(i)) >>> 0;
     const seed = hs & 255;
-    walls.push({ px: a.pts.map((p) => p[0]), py: a.pts.map((p) => p[1]), mat: plainOf(a.mat), hgt: a.h, c: a.colour ? hexRGB(a.colour) : look.c, cls: look.cls, seed, hash: (seed * 31) & 255,
-      o: wallOpts(drawnWallOpts(plainOf(a.mat)), a) });
+    for (const p of clipLine(a.pts, bounds, a.gaps))
+      walls.push({ px: p.pts.map((q) => q[0]), py: p.pts.map((q) => q[1]), mat: plainOf(a.mat), hgt: a.h, c: a.colour ? hexRGB(a.colour) : look.c, cls: look.cls, seed, hash: (seed * 31) & 255,
+        o: wallOpts(drawnWallOpts(plainOf(a.mat)), a) });
   }
 
   /** the wall segment nearest (x, y) within `r` m: its direction (radians from east) and the point on it */
@@ -1260,12 +1271,14 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   const idx32 = new Uint32Array(idx);
   return {
     ci, cj, buildings: lines,
-    positions: pos.a.slice(0, pos.n), uvs: uv.a.slice(0, uv.n), colors: col.a.slice(0, col.n), styles: sty.a.slice(0, sty.n), walls: wal.a.slice(0, wal.n),
+    positions: pos.a.slice(0, pos.n), uvs: uv.a.slice(0, uv.n), colors: col.a.slice(0, col.n),
+    // (the plain walls have neither: src/render/materials.ts M0 reads position, uv and colour)
+    ...(plain ? {} : { styles: sty.a.slice(0, sty.n), walls: wal.a.slice(0, wal.n) }),
     indices: nv < 65536 ? new Uint16Array(idx32) : idx32,
     bounds: new Float32Array([minX, minY, minZ, maxX, maxY, maxZ]),
     genMs: performance.now() - t0,
     ...(recs ? { gates: recs } : {}),
-    ...(spk.n ? { spikes: spk.a.slice(0, spk.n) } : {}),
+    ...(spk.n && !plain ? { spikes: spk.a.slice(0, spk.n) } : {}),
     ...(brec.length ? { barriers: new Float32Array(brec), barrierTris: new Uint32Array(barTri) } : {}),
     ...(wallTri.length ? { wallTris: new Uint32Array(wallTri) } : {}),
     ...(fractureOut.length ? { fracture: fractureOut } : {}),

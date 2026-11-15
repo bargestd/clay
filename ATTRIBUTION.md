@@ -17,6 +17,13 @@ The map packs are a **derivative database of OpenStreetMap** that the game uses 
 | ESA WorldCover 10 m 2021 v200 | Land cover: ground classes, sea mask, tree mask for the bare earth | CC BY 4.0, © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium |
 | Copernicus Sentinel-2 L2A via Element 84 Earth Search (24 clearest dry-season scenes, tiles 30NYM and 30NZM; 40 m ring composite over the 40 km ring) | Road-surface classifier (paved vs laterite) from a 10 m median composite (M4); ground colour at 10 m over the city and 40 m over the ring, ground-class refinement (M3) | Contains modified Copernicus Sentinel data 2023-2025 |
 
+## The University of Ghana Sports Stadium (`public/data/v1/landmarks/ug-stadium.glb`)
+
+Converted by `blender/landmarks/ug_stadium.py` from the 3D map of the BHIM Festival 2026 (https://bhimfestival.com/map,
+its file `assets/stadium.glb`), taken on 30 Oct 2026 on Kobina's instruction; no licence is published with it. Its
+geometry is re-materialled, its textures turned into geometry, its seats replaced by an instanced seat; its props, trees,
+roads and signs left out.
+
 ## Textures shipped in `public/textures` (M4, M3)
 
 Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipeline/textures.py` from ambientCG and

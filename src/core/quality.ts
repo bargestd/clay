@@ -77,6 +77,11 @@ export interface Quality {
    *  atlas (10.7 MB with mips, loaded only when on). Off, the stations' canopy footprints keep the procedural shells.
    *  Cost in docs/worklog/routes-session.md; `?qset=fuel:0` for an A/B */
   fuel: boolean;
+  /** the hand-built landmarks' painted murals (the Flower Pot Interchange's columns and caps): one 2048 x 2048 KTX2
+   *  atlas (src/render/heroMaterial.ts loadMurals; about 4-6 MB on the GPU with mips, about 2 MB to download), loaded
+   *  after the city; one texture fetch a pixel on mural faces only. Low and Medium draw the landmarks' low versions,
+   *  which have none. Cost in docs/worklog/interchanges-session.md; `?qset=murals:0` for an A/B (mural faces white) */
+  murals: boolean;
   /** authored buildings' small parts (mullions, frames, sills, rails) within this distance (m); beyond, the glass
    *  shader draws the mullion lines. They stream on their own (layer 'hdetail'), so a chunk's small parts are built
    *  and held only while the camera is within about this distance of it, not for as far as the buildings load */
@@ -220,6 +225,14 @@ export interface Quality {
   /** how far (m) walls' spikes are drawn (an option on any wall: the old walls and some others in the city; src/render/
    *  wallSpikes.ts: a metre strip of 41 triangles instanced along them, one draw, no shadow); 0 none */
   wallSpikes: number;
+  /** the compound walls as plain boxes where the M5 walls are not drawn (`m5` off: Low and Medium), so a car never
+   *  stops at a wall nobody can see (the physics has the walls on every preset). How far (m) round the camera (whole
+   *  500 m chunks within it, less 2 m a metre of height); 0 none. The walls job's plain form: no staggered or old looks,
+   *  no piers, no spikes, the gates as the collision has them (a leaf and its piers), a crash's damage drawn the old way
+   *  (holes course by course, crack lines, rubble boxes: the physics throws its own pieces where the fracture is off);
+   *  drawn with the buildings' own M0 program (position, uv, colour: nothing new to compile), no shadow (Low and Medium
+   *  have none). Cost: being measured (docs/worklog/editing-fixes-session.md, "Plain walls on Low and Medium") */
+  plainWalls: number;
   /** shop gates as models (src/render/shopGates.ts, src/render/kit/shopGates.ts: Kobina, 24 Oct 2026, five pictures):
    *  in every shopfront's opening of the mixed and market buildings, the building's kind (perforated roller grille,
    *  roller shutter, glass doors, steel bar grille, ribbed steel doors; the editor sets it) shut or open, the shop lit
@@ -265,6 +278,12 @@ export interface Quality {
    *  drawn, 1 their surfaces, kerbs, footways and markings, 2 with their street furniture too (lamps, signals, street
    *  trees: one instanced draw per archetype). However many roads: 2 draws and the furniture's archetypes, built only
    *  when world.json has roads (none: nothing loaded, built or drawn). Phones keep the roads and drop the furniture */
+  /** the city's bridges and flyovers as bridges of nodes (src/bridges, world.json `bridges`; Kobina, 12 Nov 2026): each
+   *  one built whole by the road chunks it crosses, in place of the pipeline's deck records and the interchange kits
+   *  over them. On every preset: they are the roads cars drive on (gameplay), and they cost what the decks they replace
+   *  cost (one road mesh a chunk, no draw of their own; measured in docs/worklog/bridges-session.md 12 Nov 2026). Off:
+   *  the old decks and kits */
+  bridgePaths: boolean;
   drawnRoads: number;
   /** the drawn roads in the city's own materials (Kobina, 22 Oct 2026: "the road lacks texture material, the curbs are
    *  basic"; src/roads/cityMesh.ts): their carriageways, kerbs, footways and paint meshed in the city's road layout and
@@ -367,6 +386,21 @@ export interface Quality {
    *  draw a pole kind (the street furniture's program) and one draw of wires, whatever the number of lines; built only
    *  when world.json has lines. Wires are a pixel wide: past a kilometre or so they are not seen */
   powerLines: number;
+  /** those power lines close up (src/render/powerLines.ts, Kobina, 7 Nov 2026): within this distance of the camera (m)
+   *  their timber and concrete poles and lamps are the kit's models (src/render/kit/powerPoles.ts: 1,500 to 4,500
+   *  triangles a pole, scanned wood and concrete, porcelain insulators; the street lights' program, so it needs
+   *  streetPoles), one instanced draw a look in use, sorted every 8 m of travel; and within min(this, 45) m the wires
+   *  are ribbons as wide as the conductor, round and stranded (one program, one draw a block in reach). 0 none: the far
+   *  models everywhere, no ribbons built */
+  powerNear: number;
+  /** the passenger trains (src/rail/trains.ts: Pesa's Link, unit 002 from Tema Harbour to Afienya and a second unit from
+   *  Accra Central to Tema, on routes from public/data/v1/rail) are drawn within this distance of the camera (m); 0 none,
+   *  and nothing is loaded. A frame: a lookup along each train's route and five matrices a train; one instanced draw a
+   *  car model, glass and bogie in range (at most eight, and the two cars' shells again in each shadow cascade) */
+  trains: number;
+  /** the trains' near model (about 620 triangles a car, bogies on their own) within this distance (m); beyond it the far
+   *  one (a painted box, 60 triangles a car, no bogies) */
+  trainNear: number;
   /** drains drawn in the editor (src/render/lines.ts, src/gen/drains.ts: open U and V drains, storm drains, covered
    *  drains, and drawn roads' side drains) are drawn within this distance of the camera (m, less from high up); 0 none.
    *  Built by the generation workers by 500 m chunk, only where world.json has drains: a chunk with drains is one draw of
@@ -702,6 +736,14 @@ export interface Quality {
    *  steers). false = the packer's one pose for every car from uniforms, the hands still, no texture but the editor's
    *  re-posed cars'. Needs lifeDriver. Measured: docs/worklog/game-session.md */
   lifeDriverSteer: boolean;
+  /** The Sketchfab people's fingers posed (Kobina, 12 Nov 2026; src/npc/fingers.ts): their near and close levels'
+   *  finger bones drawn as their hand times a hand shape, the grip while a clip holds a phone or a head load's rim, a
+   *  driver's round the wheel (its own shape a car). Costs: a hand shapes' texture (22 kB) and a drivers' one (115 kB),
+   *  made at load; per finger vertex of those levels three texel fetches and a matrix product more (about 1,000 of a
+   *  person's 5,000 to 7,500 near vertices, 2,300 to 3,200 of the close level's 21,000 to 23,000); nothing at the middle
+   *  and far levels or for the people built here. false = each finger rigid with its hand, as before 12 Nov 2026 (no
+   *  table, no fetch). Only where the near level is drawn (High, Ultra). */
+  lifeFingers: boolean;
   /** the cars Kobina brought from Sketchfab and the 3D Warehouse (21 Oct 2026; tools/models/convert.mjs, then
    *  tools/npc/carpack.py: eleven of them, a Corolla, two Civics, two Yarises, a Veloster, two CR-Vs, an ix35, a Voxy
    *  and a Sprinter van) in the traffic, each as one of the roles (saloon, hatchback, 4x4, lorry) as often as its weight
@@ -849,13 +891,13 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
-    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0,
+    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, aoSamples: 16, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, fractureBodies: 6, fractureRubble: 8, fractureRough: 0, crackMin: 0.0006, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, drains: 250, stormDrains: 700, hedges: 200, hedgeCards: 0, tunnels: true, medians: true, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0,
+    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, fractureBodies: 6, fractureRubble: 8, fractureRough: 0, crackMin: 0.0006, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, bridgePaths: true, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, powerNear: 0, trains: 1500, trainNear: 150, drains: 250, stormDrains: 700, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: false,
-    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, playerModel: 1, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, playerModel: 1, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8,
     minimap: 1, minimapHz: 30, bigMap: 1,
@@ -867,13 +909,13 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
-    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0,
+    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, aoSamples: 16, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, drains: 400, stormDrains: 1100, hedges: 300, hedgeCards: 0, tunnels: true, medians: true, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0,
+    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, powerNear: 0, trains: 2500, trainNear: 250, drains: 400, stormDrains: 1100, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
-    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, playerModel: 1, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, playerModel: 1, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
@@ -885,13 +927,13 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
-    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60,
+    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, aoSamples: 16, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
-    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, drains: 700, stormDrains: 1800, hedges: 450, hedgeCards: 70, tunnels: true, medians: true, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300,
+    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, plainWalls: 0, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, flags: 1, flagTex: 512, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, powerNear: 110, trains: 4000, trainNear: 450, drains: 700, stormDrains: 1800, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1200, grassBladeR: 350, grassCover: 4, grassPlants: 30, grassPress: 64, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
-    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, playerModel: 2, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, playerModel: 2, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16,
     minimap: 2, minimapHz: 0, bigMap: 1,
@@ -903,13 +945,13 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
-    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90,
+    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, aoSamples: 64, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
-    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, drains: 1000, stormDrains: 2600, hedges: 600, hedgeCards: 110, tunnels: true, medians: true, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600,
+    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, plainWalls: 0, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, flags: 1.4, flagTex: 768, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, powerNear: 160, trains: 6000, trainNear: 700, drains: 1000, stormDrains: 2600, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1600, grassBladeR: 800, grassCover: 6, grassPlants: 40, grassPress: 128, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
-    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, playerModel: 2, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, playerModel: 2, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24,
     minimap: 2, minimapHz: 0, bigMap: 1.5,

@@ -151,6 +151,15 @@ export class Game {
     chunk_begin(key, cx, cy, fresh) {
         wasm.game_chunk_begin(this.__wbg_ptr, key, cx, cy, fresh);
     }
+    /**
+     * the ground part's heightfield triangles over open drains taken out (statics.rs cut)
+     * @param {Uint32Array} cells
+     */
+    chunk_cut(cells) {
+        const ptr0 = passArray32ToWasm0(cells, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_chunk_cut(this.__wbg_ptr, ptr0, len0);
+    }
     chunk_end() {
         wasm.game_chunk_end(this.__wbg_ptr);
     }

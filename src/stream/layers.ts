@@ -321,6 +321,42 @@ export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: 
   };
 }
 
+/**
+ * The bridges the editor is changing (src/bridges/build.ts `apart`), built on their own a chunk at a time, so an edit
+ * rebuilds them alone (a few milliseconds a chunk) and not the chunk's roads (90 ms or so each, and they were rebuilt
+ * at every step of a drag: Kobina, 12 Nov 2026, "it looks like it's caused perf problems. the machine gets hot when
+ * editing it"). Off (radius 0: no job, no draw) until the editor changes a bridge; then a chunk with no such bridge
+ * makes nothing. Its meshes are named as the roads' (roads_br_, decals_br_), so the editor's picking, the grass and the
+ * occlusion take them as roads. The road material's programs are the roads layer's.
+ */
+export function bridgeLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality, active: () => boolean): LayerSpec {
+  return {
+    kind: 'bridges', memKind: 'roads', bias: 0.85,
+    radius: (agl) => (active() && agl < q.roadMaxAgl ? q.roadRadius : 0),
+    bytes: (r) => solidBytes(r.road?.surface ?? null) + solidBytes(r.road?.up ?? null) + decalBytes(r.road?.decals ?? null),
+    gen: (r) => (r.road && (r.road.surface || r.road.decals) ? { ms: r.road.genMs, items: 1 } : null),
+    ...staged((c, r) => {
+      const rb = r.road;
+      if (!rb) return null;
+      const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
+      let tris = 0;
+      if (rb.surface) {
+        objects.push(named(new THREE.Mesh(solidGeometry(rb.surface, bufs), roadMat), `roads_br_${c.ci}_${c.cj}`, ORDER.cut));
+        tris += rb.surface.indices.length / 3;
+      }
+      if (rb.up) {
+        objects.push(named(new THREE.Mesh(solidGeometry(rb.up, bufs), roadMat), `roads_brup_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += rb.up.indices.length / 3;
+      }
+      if (rb.decals) {
+        objects.push(named(new THREE.Mesh(decalGeometry(rb.decals, bufs), decalMat), `decals_br_${c.ci}_${c.cj}`, ORDER.cut));
+        tris += rb.decals.indices.length / 3;
+      }
+      return { objects, bufs, bytes: solidBytes(rb.surface) + solidBytes(rb.up) + decalBytes(rb.decals), tris, items: 1 };
+    }),
+  };
+}
+
 /** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts) */
 export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, cableMat: THREE.LineBasicMaterial, props: Props, q: Quality, scene: THREE.Scene): LayerSpec {
   const warm = [warmSolid(solidMat, 'detail_warm', ORDER.detail, false),
@@ -364,10 +400,12 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
  *  to `spikes` (src/render/wallSpikes.ts, Quality.wallSpikes). */
 export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key: number, recs: Float32Array | null): void } | null = null,
   spikes: { set(key: number, recs: Float32Array | null): void } | null = null,
-  fracture: { take(list: FracturePieces[] | undefined, walls?: ChunkMesh['fractureWalls']): void } | null = null): LayerSpec {
+  fracture: { take(list: FracturePieces[] | undefined, walls?: ChunkMesh['fractureWalls']): void } | null = null,
+  /** how far (m) they are drawn: the M5 walls the near buildings' radius, the plain ones Quality.plainWalls */
+  range = q.lod0Radius): LayerSpec {
   return {
     kind: 'walls', memKind: 'walls', bias: 0.6,
-    radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
+    radius: (agl) => Math.max(0, range - agl * 2),
     bytes: (r) => meshBytes(r.mesh),
     gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
     ...staged((c, r) => {

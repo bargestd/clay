@@ -17,7 +17,17 @@ struct Chunk {
     mats: Vec<(ColliderHandle, Vec<u8>)>,
     /// its carriageways' centre lines (records of ROAD_REC), where spawns are put
     roads: Vec<f32>,
+    /// the ground part's heightfield (one tile a chunk)
+    hf: Option<ColliderHandle>,
+    /// the street detail part's cut: the ground part's heightfield triangles taken out over open drains (records of
+    /// cut(), applied while both parts are held)
+    cut: Vec<u32>,
 }
+
+/// a chunk part's key is the chunk's (i 4096 + j) and the part's number times PART: 0 the ground, 2 the street detail
+/// (src/workers/game.worker.ts)
+const PART: u32 = 1 << 24;
+const PART_DETAIL: u32 = 2;
 
 /// the nearest point of a carriageway's centre line: east, north, the line's way (unit, east and north), half the
 /// road's width (m), its lanes and whether it is one-way (its traffic goes the line's way)
@@ -36,6 +46,8 @@ pub struct Statics {
     pub turned: u32,
     /// where furniture was knocked loose (east, north)
     pub broken: Vec<(f64, f64)>,
+    /// utility poles leant over by a blow (lib.rs pole_hit): they stand leant when their chunk comes back
+    pub leans: Vec<Lean>,
     /// the chunk being built
     cur: Option<Chunk>,
 }
@@ -55,6 +67,9 @@ pub const PRIM_REC: usize = 14;
 /// in 65536ths of a turn (16 .. 31); a tree's two bytes more (32 .. 47), its scale (48 .. 79) and height (80 .. 111) as
 /// f32 bits
 pub const TAG: u128 = 1 << 127;
+/// a compound walls mesh's colliders (src/gen/collide.ts part 0, kind 2): a blow into one cracks, holes or breaks through
+/// the wall where it struck (lib.rs wall_hit), by the wall's material (`mats`)
+pub const WALLS_TAG: u128 = 1 << 126;
 pub fn tag(ty: u32, variant: u32, heading: f32, more: u32, scale: f32, tall: f32) -> u128 {
     let h = ((heading.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU) * 65536.0) as u128 & 0xffff;
     TAG | (ty as u128 & 0xff) | ((variant as u128 & 0xff) << 8) | (h << 16) | ((more as u128 & 0xffff) << 32)
@@ -70,13 +85,31 @@ pub fn untag(t: u128) -> Option<(u32, u32, f32)> {
     }
     Some(((t & 0xff) as u32, ((t >> 8) & 0xff) as u32, ((t >> 16) & 0xffff) as f32 / 65536.0 * std::f32::consts::TAU))
 }
-
-/// a compound walls mesh's colliders (src/gen/collide.ts part 0, kind 2): a blow into one cracks, holes or breaks through
-/// the wall where it struck (lib.rs wall_hit), by the wall's material (`mats`)
-pub const WALLS_TAG: u128 = 1 << 126;
 /// a carriageway segment: east and north at each end (m from the chunk centre), half the width (m), lanes | one-way
 /// << 4 (src/gen/roads.ts carriageways)
 pub const ROAD_REC: usize = 6;
+
+/// a utility pole leant over (lib.rs pole_hit): where its foot is (east, north), and its lean: the way its top went (x, z,
+/// the physics' axes) times the angle (radians)
+#[derive(Clone, Copy)]
+pub struct Lean {
+    pub east: f64,
+    pub north: f64,
+    pub x: f32,
+    pub z: f32,
+}
+
+/// a standing collider centred `half` m over its foot (`centre` as it stands upright, turned `rot`), leant over about
+/// its foot by the lean (x, z: the way its top goes times the angle)
+pub fn leant(centre: Vector, half: f32, rot: Rotation, lx: f32, lz: f32) -> Pose {
+    let a = (lx * lx + lz * lz).sqrt();
+    if a < 1e-4 {
+        return Pose::from_parts(centre, rot);
+    }
+    let q = Rotation::from_axis_angle(Vector::Y.cross(Vector::new(lx / a, 0.0, lz / a)), a);
+    let foot = centre - Vector::Y * half;
+    Pose::from_parts(foot + q * (Vector::Y * half), q * rot)
+}
 
 pub const PRIM_BOX: u32 = 0; // half extents along its heading, across, up
 pub const PRIM_CAPSULE: u32 = 1; // radius, half height of the straight part
@@ -117,7 +150,7 @@ pub fn jersey_points(half: f32, top: f32) -> Vec<Vector> {
 
 impl Statics {
     pub fn new() -> Self {
-        Statics { chunks: Vec::with_capacity(32), turned: 0, broken: Vec::with_capacity(64), cur: None }
+        Statics { chunks: Vec::with_capacity(32), turned: 0, broken: Vec::with_capacity(64), leans: Vec::new(), cur: None }
     }
 
     pub fn len(&self) -> usize {
@@ -136,8 +169,20 @@ impl Statics {
         }
         self.cur = Some(match self.chunks.iter().position(|c| c.key == key) {
             Some(i) => self.chunks.swap_remove(i),
-            None => Chunk { key, cx, cy, cols: Vec::with_capacity(64), mats: Vec::new(), roads: Vec::new() },
+            None => Chunk { key, cx, cy, cols: Vec::with_capacity(64), mats: Vec::new(), roads: Vec::new(), hf: None, cut: Vec::new() },
         });
+    }
+
+    /// The street detail part's open drains (src/gen/collide.ts cutGround): its ground part's heightfield triangles
+    /// over them taken out, ((row << 8 | column) << 2 | 1 left, 2 right). They come after the part's meshes, which put
+    /// the ground round the openings back; a ground part that comes later is cut as it comes (end).
+    pub fn cut(&mut self, ph: &mut Phys, cells: &[u32]) {
+        let Some(cur) = self.cur.as_mut() else { return };
+        cur.cut.extend_from_slice(cells);
+        let ground = cur.key % PART;
+        if let Some(hf) = self.chunks.iter().find(|c| c.key == ground).and_then(|c| c.hf) {
+            set_cut(ph, hf, cells, true);
+        }
     }
 
     fn place(&self, ph: &Phys) -> Option<Vector> {
@@ -210,6 +255,9 @@ impl Statics {
             .collision_groups(groups(G_GROUND, G_ALL))
             .build();
         self.insert(ph, c);
+        if let Some(cur) = self.cur.as_mut() {
+            cur.hf = cur.cols.last().copied();
+        }
     }
 
     /// A triangle mesh: vertices east, north (m from the chunk centre), height (absolute), then triangles.
@@ -260,11 +308,6 @@ impl Statics {
         }
     }
 
-    /// every collider the chunks held hold (a blow's neighbours are looked for among them: lib.rs rail_hit)
-    pub fn cols(&self) -> impl Iterator<Item = ColliderHandle> + '_ {
-        self.chunks.iter().flat_map(|c| c.cols.iter().copied())
-    }
-
     /// Boxes, capsules and cylinders standing upright (records of PRIM_REC).
     pub fn prims(&mut self, ph: &mut Phys, r: &[f32]) {
         let Some(at) = self.place(ph) else { return };
@@ -275,8 +318,17 @@ impl Statics {
             if self.broken.iter().any(|b| (b.0 - e).abs() < 0.6 && (b.1 - n).abs() < 0.6) {
                 continue;
             }
-            let pos = at + Vector::new(p[1], p[3], -p[2]);
+            let mut pos = at + Vector::new(p[1], p[3], -p[2]);
             let mut rot = Rotation::from_rotation_y(p[7]);
+            // (a utility pole leant over this session stands leant again)
+            if (p[8] as u32 == 3 || p[8] as u32 == 4) && !self.leans.is_empty() {
+                if let Some(l) = self.leans.iter().find(|l| (l.east - e).abs() < 0.6 && (l.north - n).abs() < 0.6) {
+                    let half = p[5] + p[4];
+                    let lp = leant(pos, half, rot, l.x, l.z);
+                    pos = lp.translation;
+                    rot = lp.rotation;
+                }
+            }
             let b = match p[0] as u32 {
                 PRIM_BOX => ColliderBuilder::cuboid(p[4].max(0.01), p[6].max(0.01), p[5].max(0.01)),
                 PRIM_CAPSULE => ColliderBuilder::capsule_y(p[5].max(0.0), p[4].max(0.01)),
@@ -284,11 +336,6 @@ impl Statics {
                     rot = Rotation::from_rotation_y(-p[10]);
                     ColliderBuilder::new(crate::props::shelter())
                 }
-                PRIM_RAIL => ColliderBuilder::capsule_x(p[4].max(0.05), p[5].max(0.05)),
-                PRIM_JERSEY => match ColliderBuilder::convex_hull(&jersey_points(p[4].max(0.05), p[5])) {
-                    Some(b) => b,
-                    None => continue,
-                },
                 PRIM_BILLBOARD => {
                     rot = Rotation::from_rotation_y(-p[10]);
                     ColliderBuilder::new(crate::props::billboard())
@@ -297,6 +344,11 @@ impl Statics {
                     rot = Rotation::from_rotation_y(-p[10]);
                     ColliderBuilder::new(crate::props::board(p[4].max(0.1), p[5].max(0.0), p[6].max(0.05)))
                 }
+                PRIM_RAIL => ColliderBuilder::capsule_x(p[4].max(0.05), p[5].max(0.05)),
+                PRIM_JERSEY => match ColliderBuilder::convex_hull(&jersey_points(p[4].max(0.05), p[5])) {
+                    Some(b) => b,
+                    None => continue,
+                },
                 _ => ColliderBuilder::cylinder(p[5].max(0.01), p[4].max(0.01)),
             };
             let c = b.position(Pose::from_parts(pos, rot)).friction(0.6).collision_groups(groups(G_PROP, G_ALL))
@@ -305,8 +357,15 @@ impl Statics {
         }
     }
 
-    pub fn end(&mut self) {
+    pub fn end(&mut self, ph: &mut Phys) {
         if let Some(c) = self.cur.take() {
+            // (a ground part come in after its street detail: cut where the detail's drains are)
+            if let Some(hf) = c.hf {
+                let detail = c.key + PART_DETAIL * PART;
+                if let Some(d) = self.chunks.iter().find(|d| d.key == detail && !d.cut.is_empty()) {
+                    set_cut(ph, hf, &d.cut, true);
+                }
+            }
             self.chunks.push(c);
         }
     }
@@ -316,6 +375,13 @@ impl Statics {
             let c = self.chunks.swap_remove(i);
             for h in c.cols {
                 ph.w.remove_collider(h);
+            }
+            // (a street detail part gone: its ground part whole again, as it was before the drains' ground came)
+            if !c.cut.is_empty() {
+                let ground = c.key % PART;
+                if let Some(hf) = self.chunks.iter().find(|g| g.key == ground).and_then(|g| g.hf) {
+                    set_cut(ph, hf, &c.cut, false);
+                }
             }
         }
     }
@@ -422,6 +488,11 @@ impl Statics {
         true
     }
 
+    /// every collider the chunks held hold (a blow's neighbours are looked for among them: lib.rs rail_hit)
+    pub fn cols(&self) -> impl Iterator<Item = ColliderHandle> + '_ {
+        self.chunks.iter().flat_map(|c| c.cols.iter().copied())
+    }
+
     /// a collider out of the world and out of its chunk (knocked loose), where it stood remembered
     pub fn take(&mut self, ph: &mut Phys, h: ColliderHandle, east: f64, north: f64) {
         for c in self.chunks.iter_mut() {
@@ -440,6 +511,29 @@ impl Statics {
     pub fn keys(&self, out: &mut Vec<u32>) {
         out.clear();
         out.extend(self.chunks.iter().map(|c| c.key));
+    }
+}
+
+/// The heightfield's triangles in `cells` (records of Statics::cut) taken out (`out`) or put back.
+fn set_cut(ph: &mut Phys, hf: ColliderHandle, cells: &[u32], out: bool) {
+    let Some(c) = ph.w.colliders.get_mut(hf) else { return };
+    let Some(h) = c.shape_mut().as_heightfield_mut() else { return };
+    let (rows, cols) = h.num_cells_ij();
+    for &v in cells {
+        let (i, j) = ((v >> 10) as usize, ((v >> 2) & 255) as usize);
+        if i >= rows || j >= cols {
+            continue;
+        }
+        let mut bits = HeightFieldCellStatus::empty();
+        if v & 1 != 0 {
+            bits |= HeightFieldCellStatus::LEFT_TRIANGLE_REMOVED;
+        }
+        if v & 2 != 0 {
+            bits |= HeightFieldCellStatus::RIGHT_TRIANGLE_REMOVED;
+        }
+        let mut s = h.cell_status(i, j);
+        s.set(bits, out);
+        h.set_cell_status(i, j, s);
     }
 }
 

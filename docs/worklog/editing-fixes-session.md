@@ -1125,3 +1125,51 @@ Programs: made while loading (the batch's and rubble's), none at a crash. Memory
 Download: unchanged. Frame interval: not measured (the pane is capped and was drawing other sessions' work; the
   synchronous render timing above instead).
 Not measured: other hardware; the frame of the first crash itself (only the main thread's take).
+
+## Plain walls on Low and Medium (15 Nov, 18:40 on; a side session)
+
+The bug: the walls layer is only added with `Quality.m5` (High, Ultra), but the physics builds the walls' collision on
+every preset. On Medium a car driven at 50 km/h into the Al-Waleed Bin-Talal Highway wall (look page, `drive` scene
+at 2655.03, 2203.23, heading -73.3) stopped at nothing drawn, left a 119 kJ breach record at (2646.54, -2200.58) and
+drove into the compound (docs/screens/look/lw-repro-med). Since this morning's median work the N1's jersey barriers and
+the steel guard rails are walls too (types 9, 10), so they are just as invisible on Low and Medium: seen on Low at
+Kwashieman (docs/screens/look/lw-jersey-low, `_without` = Low as it ships).
+
+Prototype, OFF on every preset until Kobina picks a range (`?qset=plainWalls:<m>` turns it on):
+- `Quality.plainWalls` (m): where `m5` is off, the walls layer is added with that range (whole 500 m chunks within
+  it, less 2 m a metre of height), drawn with `buildingMat` itself (the M0 program, which the Low and Medium buildings
+  already use with the same layout: position, uv, colour; nothing new compiled).
+- The walls job's plain form (`buildWallMesh(..., plain)`, worker init `plainWalls`): no aStyle or aWall (8 bytes a
+  vertex less), uv.x + 10000 (M0 paints windows where uv.x < 5000), no spike records, no fracture spans (every record
+  the old way: holes block by block, crack lines, rubble boxes; the physics throws its own pieces there, as it does on
+  Low and Medium now). The staggered and old walls are plain render and there are no piers (wallStyles, wallPiers are 0
+  there already); the collision keeps both, so the drawn wall can be up to 4 to 9 cm inside a pier.
+- Driven crash on Low with it: the wall opens in steps, crack lines either side, rubble on the ground, the physics'
+  blocks flying (docs/screens/look/lw-crash-low).
+
+Measured in the Browser pane (no Playwright), M3 Pro, one page a preset with `plainWalls:350` loaded and the smaller
+ranges' chunks picked from it in the same page (a chunk is drawn when the camera is within the range of its square).
+GPU time: the scene rendered 4 times in one synchronous call, ended by a 1-pixel `readPixels`, walls drawn 33 times
+over (`onAfterRender` -> `renderBufferDirect`), on and off interleaved 12 rounds, (on - off) / 33. Poses: the crash
+site at eye level along the road (2655, -2230), the densest wall district at a corner where four chunks meet
+(-4000, -2000) and in a chunk's middle (-3750, -1750), 25 m over it, 220 m over it.
+
+Medium (1280 x 800 at 1.5 = 1920 x 1200 drawn; scene 816 k to 1.13 M triangles, 116 to 160 draws):
+  range | crash site                 | dense corner              | dense middle
+  150   | 1 draw, 4.7 k tri, 0.2 MB, 0 ms (noise) | 4, 60 k, 3.0 MB, 0.07 ms | 1, 16 k, 0.8 MB, 0.006 ms
+  250   | 2, 15 k, 1.2 MB, 0.007 ms  | 4, 60 k, 3.0 MB, 0.06 ms  | 1, 16 k, 0.8 MB, 0.002 ms
+  350   | 4, 44 k, 2.9 MB, 0.024 ms  | 4, 60 k, 3.0 MB, 0.04 to 0.063 ms | 3, 43 k, 3.6 MB, 0.013 ms
+Low (412 x 915 at 1.5 = 618 x 1372 drawn; scene 324 k to 493 k triangles, 50 to 68 draws):
+  150   | 1, 4.7 k, 0.2 MB, 0.03 ms  | 4, 60 k, 3.0 MB, 0.035 ms | 1, 16 k, 0.8 MB, 0.006 ms
+  260   | 2, 15 k, 1.2 MB, 0.025 ms  | 4, 60 k, 3.0 MB, 0.044 ms | 3, 43 k, 3.6 MB, 0.019 ms
+  350   | 2, 15 k, 2.9 MB, 0.029 ms  | 4, 60 k, 3.0 MB, 0.047 ms | 3, 43 k, 3.6 MB, 0.021 ms
+(draws and triangles: those drawn, in view; MB: the chunks loaded; ms: one draw of the walls a frame. Times under
+about 0.02 ms are within the noise.) 220 m up: none loaded, nothing drawn. Walls job 6.3 ms (Low) to 8 to 9 ms
+(Medium) a chunk in a worker. Programs: none new (the buildings' M0). Memory registered (`walls`).
+125 m tiles instead of whole chunks (built in the page from the loaded chunks, timed the same way): at the dense
+corner 11 draws and 8.9 k triangles for 150 m, but 0.035 to 0.087 ms against 0.046 to 0.072 for the 4 chunks: the
+walls' cost is their near pixels, not their far triangles. Not worth the draws or the code.
+Against the allowances: time well inside (Low 0.1 ms, Medium 0.25 ms); memory inside (10, 25 MB); draws +4 at most
+(+6 % of Low's 68 at the dense corner, +3 % on Medium); triangles +60 k at the dense corner whatever the range
+(+12 % of Low's 493 k, +7 % of Medium's 893 k): over the +5 % allowance there, which needs Kobina's word.
+Not measured: frame intervals (the pane is capped), phones and M1 / Iris Xe (Low's and Medium's hardware), the bench.

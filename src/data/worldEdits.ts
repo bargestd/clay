@@ -9,6 +9,7 @@
 // Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
+import type { BridgeDef } from '../bridges/types';
 import type { WallOptEdit } from '../gen/wallStyles';
 import type { DrawnRoad } from '../roads/drawn';
 import type { SculptLayerRec } from '../gen/sculpt';
@@ -152,6 +153,10 @@ export interface BlockEdits {
   /** road kerbs (src/gen/roads.ts): the city's changed, by their index among the block's road lines in the road pack,
    *  and kerbs drawn in the editor */
   kerbs?: { edits?: Record<string, KerbEdit>; added?: KerbLine[] };
+  /** road drains (src/gen/roads.ts): the city's changed, by their index among the block's road lines in the road pack,
+   *  and road drains the editor made of the city's (merged or broken apart: built as the city's are). New drains are
+   *  drawn as world.json `drains` */
+  drains?: { edits?: Record<string, CityDrainEdit>; added?: CityDrainLine[] };
   /** the city's street furniture (street lights, signs, bus stops, billboards, kiosks...: the road pack's) moved,
    *  turned, changed or taken out, by its index among the block's furniture in the road pack */
   furniture?: Record<string, FurnEdit>;
@@ -175,7 +180,10 @@ export const PAVE_SCHEMES = ['Grey', 'Faded terracotta', 'Grey, red bands', 'Gre
 export interface SurfEdit { hidden?: boolean; rings?: [number, number][][]; mat?: number; pave?: PaveLook }
 /** a surface drawn in the editor: flat (at the roads' level) or `raised` (a pavement, a kerb's height up, its edges
  *  faced); it cuts the city's surfaces under it away unless `keep` */
-export interface SurfArea { id: string; rings: [number, number][][]; mat: number; raised?: boolean; pave?: PaveLook; keep?: boolean; hidden?: boolean; name?: string }
+export interface SurfArea { id: string; rings: [number, number][][]; mat: number; raised?: boolean; pave?: PaveLook; keep?: boolean; hidden?: boolean; name?: string;
+  /** what of the city's it stands for, when it was made of the city's surfaces (merged): 4 a median (at a median's
+   *  height), 2 a shoulder; none: a surface at the roads' level, or a pavement when `raised` */
+  sk?: number }
 /** what a surface can be made of: [road texture layer (src/gen/roadKinds.ts L), label] */
 export const SURFACE_MATS: readonly [number, string][] = [
   [0, 'Asphalt'], [1, 'Worn asphalt'], [2, 'Dusty asphalt'], [3, 'Concrete'], [4, 'Old concrete'], [8, 'Clean concrete'], [5, 'Block paving'],
@@ -194,11 +202,23 @@ export interface DropKerb { id: string; x: number; y: number; hd: number; len: n
 export const DROP_DEFAULTS = { len: 1.8, slope: 1.2, depth: 1.6, tactile: 1, tw: 0.8 } as const;
 
 /** a kerb of the city changed in the editor: taken out, or its line (`pts`, the carriageway on its left) and paint
- *  (0 bare concrete, 1 black and yellow, 2 black and white; none: as the city has it) */
+ *  (0 bare concrete, 1 black and yellow, 2 black and white; none: as the city has it). One merged into another
+ *  (src/editor/merge.ts) is deleted: `hidden` alone, as the city's walls, drains and surfaces merged are */
 export interface KerbEdit { hidden?: boolean; pts?: [number, number][]; paint?: number }
+/** where a line of the editor's own is broken into parts (src/gen/clip.ts Gaps): a node listed has no run on to the
+ *  next (Kobina, 6 Nov 2026: one kerb, wall or drain in several parts); none: it runs through every node */
+type LineGaps = number[];
 /** a kerb drawn in the editor (local metres; the carriageway on the left of the line, the kerb's back on its right) */
-export interface KerbLine { id: string; pts: [number, number][]; paint?: number; hidden?: boolean; name?: string }
+export interface KerbLine { id: string; pts: [number, number][]; gaps?: LineGaps; paint?: number; hidden?: boolean; name?: string }
 export const KERB_PAINTS = ['Bare concrete', 'Black and yellow', 'Black and white'] as const;
+
+/** a road drain of the city changed in the editor: taken out, its line (`pts`), what it is (CITY_DRAIN_KINDS by index;
+ *  none: as the city has it) and its width inside (m) */
+export interface CityDrainEdit { hidden?: boolean; pts?: [number, number][]; kind?: number; w?: number }
+/** a road drain the editor made of the city's (merged or broken apart), built as the city's are: its line (local
+ *  metres), what it is (CITY_DRAIN_KINDS by index) and its width inside (m); kept in the block of its first point */
+export interface CityDrainLine { id: string; pts: [number, number][]; gaps?: LineGaps; kind: number; w: number; hidden?: boolean; name?: string }
+export const CITY_DRAIN_KINDS = ['Open (concrete U)', 'Covered (slabs)', 'Earth ditch'] as const;
 
 /** a piece of the city's street furniture, or one of its traffic lights or junction boards, changed in the editor:
  *  taken out, moved (local metres), turned (degrees clockwise from north, the way its face looks: a street light's arm
@@ -284,7 +304,7 @@ export const DRAIN_DEFAULTS: Record<DrainKind, DrainSpec> = {
 /** a drain drawn in the editor along the ground through its points (local metres). `road`: one of a drawn road's own
  *  drains ("<road id>:l" or ":r"), laid along the road by the editor whenever the road changes (src/editor/modules/
  *  drains.tsx roadDrains): saved here too, so the game builds it as it builds the others */
-export interface DrainLine extends DrainSpec { id: string; pts: [number, number][]; name?: string; hidden?: boolean; road?: string }
+export interface DrainLine extends DrainSpec { id: string; pts: [number, number][]; gaps?: LineGaps; name?: string; hidden?: boolean; road?: string }
 
 /** hedges drawn in the editor (src/gen/hedges.ts; Kobina, 16 Oct 2026): the plants Accra's hedges are of. `leaf` and
  *  `dark` the foliage's sunlit and shaded colours, `flower` its flowers' (null: none), sRGB */
@@ -317,7 +337,10 @@ export interface WallEdit extends WallOptEdit { hidden?: boolean; h?: number; ma
 
 /** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
  *  and colour; it is kept in the block of its first point */
-export interface WallLine extends WallOptEdit { id: string; pts: [number, number][]; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string }
+export interface WallLine extends WallOptEdit { id: string; pts: [number, number][]; gaps?: LineGaps; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string;
+  /** coloured as the city's wall it was made of (merged or broken apart): its building type, colour scheme and palette
+   *  (the wall pack's typ, cs, pal); none: as a drawn wall */
+  look?: [number, number, number] }
 
 /** a settlement drawn in the editor (src/editor/modules/settlements.tsx): its outline, its style and the numbers its
  *  plots are laid out by; the buildings and walls it makes are in the blocks' `placed` and `walls.added`, marked with
@@ -518,6 +541,9 @@ export interface WorldEditsData {
   /** rivers drawn with the River tool (src/data/rivers.ts: the fountain project's rivers, Kobina 12 Nov 2026), drawn by
    *  src/render/fountain/rivers.ts. The rivers drawn before it are water bodies (`water`, shape river) */
   rivers?: RiverRec[];
+  /** bridges as paths of nodes (src/bridges/types.ts; the city's made by tools/roads/bridgeseed.py): the road chunks
+   *  build them in place of the pipeline's decks (Quality.bridgePaths) */
+  bridges?: BridgeDef[];
   /** road signs placed in the editor */
   signs?: SignPlace[];
   /** the city's traffic lights moved, turned or taken out (src/traffic/headEdits.ts), by signal site id and the head's

@@ -63,6 +63,9 @@ export interface GameOptions {
   /** the signs the signs' renderer draws from lists of its own (a junction's direction boards, overhead boards and speed
    *  limits, the editor's: High and Ultra, Quality.roadSigns), which stand in the game's collision where they are drawn */
   signs?: () => { version: number; solid(): Float32Array } | null;
+  /** the power lines the page draws (the editor's, and the city's runs changed in it: src/render/powerLines.ts), whose
+   *  poles stand in the game's collision and lean over or come down as the city's do */
+  powerPoles?: () => { version: number; solid(): Float32Array } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
    *  walls there are made again */
   barriers?: (x: number, y: number, r: number) => void;
@@ -208,6 +211,7 @@ export class GameMode {
   /** the signals' version whose poles the worker has */
   private polesV = -1;
   private signsV = -1;
+  private powerV = -1;
 
   start(): void {
     // (dev: the worker is made once a page and kept through stop and start, so a physics or graphs rebuilt since the page
@@ -286,6 +290,8 @@ export class GameMode {
       // (a guard rail bent by a blow: drawn bent from now on, src/game/barriers.ts)
       barrierDamage.bend(m.x, -m.z, m.dx, -m.dz, m.depth, m.reach);
       this.o.barriers?.(m.x, -m.z, m.reach + 4);
+    } else if (m.type === 'lean') {
+      broken.lean(m.x, -m.z, m.dx, -m.dz, m.a);
     } else if (m.type === 'shake') {
       this.o.shake?.(m.x, m.z, m.dx, m.dz, m.s);
     } else if (m.type === 'blood') {
@@ -399,6 +405,13 @@ export class GameMode {
       this.signsV = signs.version;
       const r = signs.solid();
       this.send({ type: 'signs', r }, [r.buffer]);
+    }
+    // the power lines' poles, again when the lines are drawn anew (the editor)
+    const pl = this.o.powerPoles?.();
+    if (pl && pl.version !== this.powerV && this.worker) {
+      this.powerV = pl.version;
+      const r = pl.solid();
+      this.send({ type: 'powerPoles', r }, [r.buffer]);
     }
     const sh = this.shared;
     if (sh) {

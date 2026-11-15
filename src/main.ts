@@ -9,7 +9,8 @@ import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming, type LayerSpec } from './stream/streaming';
 import { LANDMARKS } from './hero/landmarks.gen';
-import { buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
+import { bridgeLayer, buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
+import { apart as bridgesApart } from './bridges/editing';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
 import { FACADE, HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
@@ -17,7 +18,7 @@ import { NightWindow } from './render/nightWindow';
 import { viewCull } from './render/viewCull';
 import { occlusion } from './render/occlusion';
 import { mainCull } from './render/mainCull';
-import { createHeroMaterials, heroFaceDepth, loadFuelLogos } from './render/heroMaterial';
+import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
 import { WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
@@ -146,6 +147,8 @@ interface AccraApi {
   flags?: Flags | null;
   /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
   groundAt?(x: number, y: number): number;
+  /** the passenger trains: each one's route (its gauge), metres along it and the route's length (once they have loaded) */
+  trains?(): { route: string; s: number; length: number; x: number; y: number; heading: number }[];
   /** the editor's placed assets (made if there are none), for scripted checks */
   assets?(): Promise<PlacedAssets>;
   /** the water features (src/render/fountain; made if there are none; null where the quality has none), for scripted checks */
@@ -638,7 +641,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -647,6 +650,11 @@ async function main(): Promise<void> {
   const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
+  // the bridges (src/bridges, world.json `bridges`): built by the road chunks in place of the pipeline's decks, and of
+  // the interchange kits made from those decks, so the kits stand down while they are on
+  const bridgesOn = q.bridgePaths && (worldEdits.data.bridges?.length ?? 0) > 0;
+  if (bridgesOn) { structures.kitsOff = true; structures.sync(); }
+  if (q.bridgePaths) pool.setBridges({ type: 'bridges', bridges: worldEdits.data.bridges ?? [], on: bridgesOn });
   pool.setZones({ type: 'zones', zones: structures.zones() });
   // (and the drains and hedges drawn in the editor: src/render/lines.ts)
   pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {}, lines: linesFor(worldEdits.data, q) });
@@ -694,6 +702,7 @@ async function main(): Promise<void> {
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy) : undefined;
   // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
   if (heroMats && q.fuel) loadFuelLogos(heroMats, renderer);
+  if (heroMats && q.murals) loadMurals(heroMats, renderer);
   // their packed-face meshes in the scene, which the picker draws with a depth material of their own
   const heroFaceMeshes = new Set<THREE.Mesh>();
   // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
@@ -720,7 +729,12 @@ async function main(): Promise<void> {
       groundMoved();
     }),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
+    // the bridges the editor is changing, on their own (nothing until one is changed: src/bridges/editing.ts)
+    ...(q.bridgePaths ? [bridgeLayer(roadMat, decalMat, q, () => bridgesApart.size > 0)] : []),
     ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    // without M5 (Low, Medium) the walls as plain boxes near the camera, in the buildings' M0 program: the physics has
+    // them on every preset, so a car never stops at a wall nobody can see (Quality.plainWalls)
+    ...(!q.m5 && q.plainWalls > 0 ? [wallLayer(buildingMat, q, null, null, null, q.plainWalls)] : []),
     ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
     withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
@@ -760,13 +774,17 @@ async function main(): Promise<void> {
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
     life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, blood: q.gameBlood, player: q.playerModel, night: () => sky.night, layer: lighting ? 2 : 0,
     // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
+    // (a utility pole of the power lines' looks, the city's or a line's: its own model, src/render/powerLines.ts)
     debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null
       : t === DEBRIS ? (v >= PIECE_VARIANT ? fracturePieces.object : rubbleDebris(v, cap))
+      : (t === PROP.utilityPole || t === PROP.utilityPoleLamp) && (v & 2) && powerLines ? powerLines.debrisMesh(t, v, cap)
       : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns,
+    // (the power lines' poles stand in its collision: struck, they lean over or come down, src/render/powerLines.ts)
+    powerPoles: () => powerLines,
     // (the walls are drawn, so a crash's real pieces fly off them: src/destruct/pieces.ts)
     fracture: q.m5,
     // (a tree struck shakes; one knocked down leaves its place: src/render/vegetation.ts)
@@ -1168,7 +1186,7 @@ async function main(): Promise<void> {
       setRingEdits(worldEdits.data.settings.hero);
       const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
         birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
-      const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, bed: roadBed, layer: lighting ? 2 : 0,
+      const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, bed: roadBed, bridges: q.bridgePaths ? worldEdits.data.bridges : undefined, layer: lighting ? 2 : 0, game: !!game,
         sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
       pickHide.push(l.group);
       life = api.life = l;
@@ -1319,11 +1337,25 @@ async function main(): Promise<void> {
       f?.set(d.sceneSpecs(worldEdits.data.waterFeatures.flatMap(d.splitOldJets), (x, y) => terrain.heightAt(x, y)));
     }
   }).catch((e: unknown) => console.error('water features', e));
+  // the passenger trains (src/rail/trains.ts; Quality.trains, trainNear): Pesa's Link on Tema Harbour - Afienya and on
+  // Accra Central - Tema, on a timetable; with trains 0 nothing is loaded or drawn
+  let trains: import('./rail/trains').Trains | null = null;
+  if (q.trains > 0) worldLoaded.then(async () => {
+    const m = await import('./rail/trains');
+    const t = new m.Trains(scene, landmarkMats, q.trains, q.trainNear, (x, y) => terrain.heightAt(x, y));
+    await t.load(pool);
+    trains = t;
+    api.trains = () => t.stats();
+  }).catch((e: unknown) => console.error('trains', e));
   // power lines placed in the editor (src/render/powerLines.ts; Quality.powerLines): the city's utility poles and
-  // cables, by 500 m block; with none in world.json nothing is loaded, built or drawn
+  // cables, by 500 m block; and since 7 Nov 2026 the city's own utility poles, handed over by the props (green timber or
+  // concrete as the city has them there, close up their kit models): made at the start on a preset that draws them
   let powerLines: PowerLines | null = null, linesMaking: Promise<PowerLines> | null = null;
   const lines = (): Promise<PowerLines> => (linesMaking ??= import('./render/powerLines').then((m) =>
-    (powerLines = new m.PowerLines(scene, props, cableMat, terrain, q.powerLines))));
+    (powerLines = new m.PowerLines(scene, props, cableMat, terrain, q.powerLines,
+      // (close up on High and Ultra: the kit's poles, drawn with the street lights' program)
+      q.powerNear > 0 && streetLights ? { material: streetLights.material, range: q.powerNear } : null))));
+  if (q.powerLines > 0) void lines().then((pl) => props.attachPoles(pl)).catch((e: unknown) => console.error('power lines', e));
   worldLoaded.then(async () => {
     if (q.powerLines > 0 && worldEdits.data.powerLines?.length) (await lines()).set(worldEdits.data.powerLines);
   }).catch((e: unknown) => console.error('power lines', e));
@@ -1390,6 +1422,13 @@ async function main(): Promise<void> {
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
+    flyToTrain: (i) => {
+      // (the flight's length as freecam's flyTo takes it, then 4 s more: the train runs into the view)
+      const t = trains?.ahead(i, camera.position, (d) => Math.min(6, 1.5 + d / 2500) + 4);
+      if (!t) return false;
+      cam.flyTo(cam.viewOf(t.x, t.y, t.heading, 18, 70));
+      return true;
+    },
     resize,
     night: () => sky.night,
     setNight,
@@ -1479,8 +1518,12 @@ async function main(): Promise<void> {
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
     // the minimap: where the view is, into shared memory (its worker draws it); its night colours with the sky's
     minimap?.update(camera, p.y - ground, camVel, game, sky.night);
-    // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision)
-    const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12));
+    // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision);
+    // and beside a power pole or its wires up in the air, nearer than they are (0.45 of the way: none of them cut at the
+    // view's corners), 15 cm at least (Kobina, 7 Nov 2026: a pole's top was cut off from 1.1 m). The camera, whatever
+    // moves it, is kept 35 cm off them (src/render/powerLines.ts CAMERA_KEEP), so that is never nearer than they are
+    // (a cable was cut 13 cm from it)
+    const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
     // which of their instances the props, the street kit and the night lights keep: two comparisons a frame, a frustum
     // after a turn of half the margin or 8 m of travel; with props casting (or the shadow pass choosing its casters),
@@ -1517,7 +1560,10 @@ async function main(): Promise<void> {
     // (the sea life: while the camera is in the water, the sea's or a body's, a few comparisons and its clock a frame; the
     // place worker asked when it has moved or turned)
     if (seaLife) seaLife.update(p, sNow, !!gpuSea && ((gpuSea.on && gpuSea.ocean.camDepth > -0.3) || (!!gpuSea.inland?.on && gpuSea.inland.ocean.camDepth > -0.3)), camVel);
-    if (powerLines && (frameNo & 7) === 4) powerLines.update(p);
+    // (and in the frame the view's choice changes: its city poles are chosen by it, src/render/viewCull.ts)
+    if (powerLines && ((frameNo & 7) === 4 || powerLines.viewStale)) powerLines.update(p);
+    // the trains: where each is on its timetable (the scene's clock), five matrices a train in range
+    trains?.update(sNow, p);
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(sdt);
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
