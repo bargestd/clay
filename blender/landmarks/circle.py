@@ -235,7 +235,11 @@ def build(low: bool) -> None:
                     x, y, _ = rt.P(sa, 0.0)
                     tx, ty = rt.tan(sa)
                     zg = min(rt.ground(sa), rt.ground(sa + fd * 1.2)) - 0.4
-                    b.obox(((x, y), (tx * fd, ty * fd), (-ty, tx)), 0.0, 1.2, to(sa), ti(sa), zg, rt.road(sa) - 0.05, PANEL)
+                    # (its top level under the road's lower end: the box runs 1.2 m down the ramp's 5 to 8 % from the
+                    # abutment, and topped at the road there it stood 1 to 4.5 cm out of the road at its far end, a white
+                    # strip across the deck: Kobina, 15 Nov 2026)
+                    top = min(rt.road(sa), rt.road(sa + fd * 1.2)) - 0.06
+                    b.obox(((x, y), (tx * fd, ty * fd), (-ty, tx)), 0.0, 1.2, to(sa), ti(sa), zg, top, PANEL)
         return deep, fill, ti, to
 
     built = {name: deck(name) for name in R}

@@ -674,6 +674,19 @@ Shader: one more branch in the decal shader, run only on a joint's pixels (two c
 Per preset: the same on all four (decals are drawn on every preset; the fingers fade to their mean by the pixel size).
 Bench flight: not run (no frame-capped-free run possible in the hidden pane). Not measured: the uncapped frame A/B.
 
+The white strip at the Circle's abutments (Kobina, 15 Nov ~07:00: "Yes, fix and publish"): circle.py's abutment wall,
+a box running 1.2 m from the abutment down the ramp, was topped flat 5 cm under the road at the abutment; the ramps
+fall 5 to 8 % there, so its far end stood 1.2 to 4.5 cm out of the road (all 8 abutments; the game's deck and the
+model's road agree to 2 mm there). Now topped 6 cm under the road's lower end. Rebuilt (Blender, 8 s): only that
+primitive's 96 vertices move (the 8 box tops, down by up to 10.6 cm), in circle.glb and circle-low.glb alike.
+PUBLISHED 07:05 over public/data/v1/landmarks/circle{,-low}.glb; the old ones in
+pipeline/cache/interchanges-backup-2026-11-15/landmarks (with circle.py before and after). NOT yet seen in the game:
+the pane was hidden and the look page does not run there (Chrome's tab was closed); the shots are queued in the pane
+(docs/screens/look/circfix1v, the preview folder public/data/circfix1v holds the same model byte for byte).
+Flowerpot's model has the same box (flowerpot.py, both abutment loops; the strip shows at its south abutment,
+docs/screens/look/fp-abut/sb_1583_near.jpg): fixed in the script and built (72 vertices, the box tops only), in the
+preview folder, NOT published (it needs Kobina's word).
+
 ## Slip roads beside the carriageway (15 Nov, 05:30 to 06:15): built, off, not live
 
 His yes to "Lay slip roads beside the carriageway so gores and chevrons form at the islands?". roads.py SLIP_BESIDE
