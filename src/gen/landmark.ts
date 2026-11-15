@@ -19,13 +19,15 @@ const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, 
   // (16..47 are the fuel stations' logos: src/render/heroMaterial.ts hLogo; 49..64 the murals' atlas tiles, mu_<tile>)
   lamp: 48,
   // (65: bronze or stone lit by floodlights at night, a monument: src/render/heroMaterial.ts hLit)
-  lit: 65 };
+  lit: 65,
+  // (66: crushed rock on a bank, loose stones with no mortar, on the model's own texture coordinates)
+  gravel: 66 };
 /** a painted mural's finish: 49 + its tile in the murals' atlas (src/render/heroMaterial.ts hMural) */
 const MURAL0 = 49, MURALS = 16;
 const ROUGH: Record<string, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
   precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], pitch: [0.95, 0], turf: [0.97, 0], lawn: [0.95, 0],
-  wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8],
+  wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8], gravel: [0.97, 0],
   glassy: [0.1, 0.2],                 // glazing drawn opaque (curtains behind it, frosted glass), as the authored streets' glassy
 };
 
@@ -74,8 +76,9 @@ export interface LandmarkPart {
 }
 
 /** A part repeated many times (EXT_mesh_gpu_instancing): its shape once, in its own axes, and a matrix per instance
- *  in the model's frame (the mesh stands at the anchor, at the anchor's ground level `g0`). */
-export interface LandmarkInstances { glass: boolean; shape: LandmarkPart; matrices: Float32Array; count: number; sphere: [number, number, number, number] }
+ *  in the model's frame (the mesh stands at the anchor, at the anchor's ground level `g0`). `near`: under an Empty
+ *  named near_* (a stadium's seats), drawn only within the detail range, dithered out towards its end. */
+export interface LandmarkInstances { glass: boolean; near: boolean; shape: LandmarkPart; matrices: Float32Array; count: number; sphere: [number, number, number, number] }
 
 export interface LandmarkMesh {
   opaque: LandmarkPart | null;
@@ -389,7 +392,7 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     const pos = read(def.attributes.POSITION, 'VEC3', true), nrm = read(def.attributes.NORMAL, 'VEC3', true);
     // (a mural's own texture coordinates, its tile's: glTF's v runs down the image, the shader's up; stone pitching's
     // where the model gives them, metres along and up its bank, so the rubble runs on across the faces)
-    const tex = look && ((look.a >= MURAL0 && look.a < MURAL0 + MURALS) || look.a === FIN.pitch) && def.attributes.TEXCOORD_0 !== undefined
+    const tex = look && ((look.a >= MURAL0 && look.a < MURAL0 + MURALS) || look.a === FIN.pitch || look.a === FIN.gravel) && def.attributes.TEXCOORD_0 !== undefined
       ? read(def.attributes.TEXCOORD_0, 'VEC2', true) : null;
     const n = pos.length / 3;
     if (nrm.length !== pos.length) throw new Error('glTF: positions and normals differ in count');
@@ -445,10 +448,11 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     const shapeOut = new Out(idx ? idx.length : n);
     shapeOut.add(idx, shapeOut.count, s.look);
     const shape = shapeOut.part(s.look.glass);
-    let perch = false, onTerrain = false;
+    let perch = false, onTerrain = false, near = false;
     for (let q: Obj | null = s.obj; q; q = q.parent) {
       if (q.name.startsWith('perch')) perch = true;
       if (q.name.startsWith('perchT')) onTerrain = true;
+      if (q.name.startsWith('near')) near = true;
     }
     const T = s.trs.TRANSLATION !== undefined ? read(s.trs.TRANSLATION, 'VEC3', true) : null;
     const R = s.trs.ROTATION !== undefined ? read(s.trs.ROTATION, 'VEC4', true) : null;
@@ -480,7 +484,7 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
       union(sph, (m0 * cx + m4 * cy + m8 * cz + matrices[m + 12]) * w, (m1 * cx + m5 * cy + m9 * cz + matrices[m + 13]) * w,
         (m2 * cx + m6 * cy + m10 * cz + matrices[m + 14]) * w, shape.sphere[3] * scale);
     }
-    made.push({ glass: s.look.glass, shape, matrices, count, sphere: [sph[0], sph[1], sph[2], sph[3]] });
+    made.push({ glass: s.look.glass, near: near && !s.look.glass, shape, matrices, count, sphere: [sph[0], sph[1], sph[2], sph[3]] });
     tris += (shapeOut.count / 3) * count;
   }
   return { opaque: opaque ? opaque.part(false) : null, glass: glass ? glass.part(true) : null, clear: clear ? clear.part(false) : null, instanced: made, g0, tris,

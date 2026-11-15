@@ -5,7 +5,8 @@
 For each interchange: the elevated ways near its centre, taken whole (every chunk piece of each way, so a kit never
 ends in the middle of a deck), plus any other piece whose middle falls inside their hull; the hull (1 m out) is the
 zone where the runtime leaves the pipeline's own decks out. Pieces of a way are joined across chunk cuts into one deck
-with its heights above the ground (`e`) and barrier flags, relative to the centre. The kit is then a placed structure:
+with its heights above the ground (`e`), its absolute heights (`z`: what the lanes on it are given, traffic.py) and
+barrier flags, relative to the centre. The kit is then a placed structure:
 the toolbox moves, turns and stretches it, scales its levels and raises, lowers, hides or re-types single decks.
 """
 from __future__ import annotations
@@ -77,7 +78,8 @@ def main() -> None:
                 continue
             seen.add(key)
             mid = b["line"].interpolate(0.5, normalized=True)
-            parts.append({"id": int(b["id"]), "cs": cs, "e": np.asarray(b["e"], float), "flags": np.asarray(b["flags"], int),
+            parts.append({"id": int(b["id"]), "cs": cs, "e": np.asarray(b["e"], float), "z": np.asarray(b["z"], float),
+                          "flags": np.asarray(b["flags"], int),
                           "w": float(b["width"]), "mat": int(b["mat"]), "kind": int(b["kind"]), "lanes": int(b["lanes"]),
                           "oneway": bool(b["oneway"]), "mid": (mid.x, mid.y)})
     by_id = defaultdict(list)
@@ -115,13 +117,13 @@ def main() -> None:
         decks = []
         for wid in sorted({parts[j]["id"] for j in take}):
             for chain in join_parts([parts[j] for j in by_id[wid] if j in take]):
-                cs, e, fl = chain["cs"], chain["e"], chain["fl"]
+                cs, e, z, fl = chain["cs"], chain["e"], chain["z"], chain["fl"]
                 deck = {
                     "id": f"w{wid}" + (f"-{chain['n']}" if chain["n"] else ""),
                     "w": round(chain["w"], 2), "lanes": chain["lanes"], "oneway": chain["oneway"], "span": chain["kind"] == 0,
                     "mat": chain["mat"],
                     "path": [[round(float(x - cx), 2), round(float(y - cy), 2)] for x, y in cs],
-                    "e": [round(float(v), 2) for v in e], "fl": [int(v) for v in fl],
+                    "e": [round(float(v), 2) for v in e], "z": [round(float(v), 2) for v in z], "fl": [int(v) for v in fl],
                 }
                 if names.get(wid):
                     deck["name"] = names[wid]
@@ -153,7 +155,7 @@ def join_parts(ps: list) -> list:
         if used[i]:
             continue
         used[i] = True
-        cs, e, fl = [p["cs"]], [p["e"]], [p["flags"]]
+        cs, e, z, fl = [p["cs"]], [p["e"]], [p["z"]], [p["flags"]]
         head, tail = p["cs"][0], p["cs"][-1]
         grown = True
         while grown:
@@ -162,14 +164,14 @@ def join_parts(ps: list) -> list:
                 if used[j] or q["kind"] != p["kind"] or abs(q["w"] - p["w"]) > 0.05:
                     continue
                 if math.dist(q["cs"][0], tail) < 0.3:
-                    cs.append(q["cs"][1:]); e.append(q["e"][1:]); fl.append(q["flags"][1:]); tail = q["cs"][-1]
+                    cs.append(q["cs"][1:]); e.append(q["e"][1:]); z.append(q["z"][1:]); fl.append(q["flags"][1:]); tail = q["cs"][-1]
                 elif math.dist(q["cs"][-1], head) < 0.3:
-                    cs.insert(0, q["cs"][:-1]); e.insert(0, q["e"][:-1]); fl.insert(0, q["flags"][:-1]); head = q["cs"][0]
+                    cs.insert(0, q["cs"][:-1]); e.insert(0, q["e"][:-1]); z.insert(0, q["z"][:-1]); fl.insert(0, q["flags"][:-1]); head = q["cs"][0]
                 else:
                     continue
                 used[j] = True
                 grown = True
-        chains.append({"cs": np.concatenate(cs), "e": np.concatenate(e), "fl": np.concatenate(fl), "w": p["w"], "lanes": p["lanes"],
+        chains.append({"cs": np.concatenate(cs), "e": np.concatenate(e), "z": np.concatenate(z), "fl": np.concatenate(fl), "w": p["w"], "lanes": p["lanes"],
                        "oneway": p["oneway"], "kind": p["kind"], "mat": p["mat"], "n": n})
         n += 1
     if len(chains) == 1:

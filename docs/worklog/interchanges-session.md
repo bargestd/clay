@@ -85,6 +85,293 @@ osmbox.py,tema_overlay.py}. Nothing committed.
 
 Tema Motorway: not started in code (see "Next" below for the way ids and why cuts.py cannot take it as it is).
 
+## 14 Nov 2026, ~14:40: fixing Alajo's remaining faults (Kobina: "Yes, keep fixing"; in progress)
+
+- **Every deck in the city carried its street life 10 cm up** (measured in the game: +9 to +11 cm on the Circle's and
+  Alajo's decks, -1 to +1 cm on ground roads; a walker on a deck footway +26 cm): decks are drawn `brZ - 0.1`
+  (roads.ts deckOf) and traffic.bin's deck lanes carry `brZ`. Fixed in the game (live on the next reload, every
+  bridge): `DECK_DROP` in src/gen/roadKinds.ts, taken off the deck heights in src/workers/sim.worker.ts (profiles and the
+  far traffic) and used by deckOf. After: the Circle 0 of 80 vehicles over 5 cm (max +1.1 cm on decks); Alajo's deck
+  -1.0 to -0.3 cm. Cost: one subtraction a profile point (nothing measurable).
+- **Alajo's junction (the sunk traffic)**: the N6's two carriageways came to the junction half a metre apart (small
+  fills "followed the land" per carriageway), the south-bound's level ground held the junction down and the north-bound
+  ran over it as a bare deck with the crossing links' traffic inside it (18 of 64 cars 2-49 cm under the surface drawn
+  over them). Scratch earthworks.py site keys: `over_design` (the roads above and their links keep their design where it
+  is over the land), `over_links` [515701496] (the link joining the N6 at the slab's east end laid as a road above: a
+  walled deck over the ground behind the abutment), and the bare decks' heights never under the terrain as drawn
+  (`deck_level`, DECK_ON_GROUND 0.03: the game draws an absolute deck 2 cm over the ground where it comes down).
+- **The mound in the track's opening and the dirt foot at the rock's toe**: the track's narrow level margin (3 m) ramped
+  up on the mesh's 7.8 m cells. `rails` "soft" 11.5 + "s_soft" 2.0 (level 11.5 m from the rail's edge, then 2:1), but
+  "soft_near" 3.0 within "near" 8 m of the junction's links (else their ground sank under them). Checked in sections
+  across the track (scratch alajo/sections.py on a dump of the earthworks' inputs, alajo/ewharness.py: 7 s a try, not
+  6 min): level to the face/toe in every row from 60 m south to 80 m north but two (0.2-0.3 m), the terrain under the
+  rock face everywhere behind it. Tried and dropped on the way: a step snapped along the abutment's face (its edges
+  dragged the bank's height over the rails, 0.7-1.8 m), the banks' region lowered with a fade (pits by the junction).
+- Model (blender/landmarks/cut_alajo.py): the embankment's texture coordinates count up the face as the bank's do.
+  Crushed rock (src/render/heroMaterial.ts, finish 66): each stone lit as a lump from above, dark stones among the grey,
+  wider irregular gaps (it read as crazy paving), and beyond the stones a mean of 0.78 with a 35 cm speckle (it read as
+  pale plaster from 20 m).
+- The look page hung twice: the editor's boot after the city is ready (another session's editor work; `?ui=0` skips the
+  editor, which the look check does not need) and a closed tab's renderer that kept drawing the city (the pane's shared
+  GPU; it exited by itself).
+- **~17:00 (Kobina: "Wait and retry"):** the GPU came free at 14:57 (the leftover renderer exited by itself). Shots of
+  alj21v-alj28v found and fixed, in rounds: pits and a trench behind the east abutment where the wide margin left the
+  ground 4-7 m under the roads coming off the slab, and the per-deck approach walls stopped short of each other (now
+  one walled fill: earthworks `approach_fill` writes the fill's outline and a cap triangulated with points a metre
+  apart at the road's level into the site file, `approach`; cut_alajo.py builds the cap in dark gravel and walls round
+  its outline, none on a road, rims of the bank skipped inside it); the north parapet's last piece in the lane of the
+  link parting at the slab's end (skipped where it lies in another road); a fill pocket out in the junction (fills must
+  touch the deck runs); the south-bound's verge diving into the low ground at the deck's south-east corner (the spikes
+  seen from the air: road triangles, not the model; the fill now reaches it); the west embankment's dirt wedge (sv32):
+  the game levels the ground under the frontage road and there stood 0.2 m over the site's terrain: the embankment's
+  face now at least 0.3 m over it (FILL_LIFT); the rock's stones darker towards their rims; texture coordinates up the
+  bank by the slope's length (stretched to scales where the rock lies flat). Rock close up still reads as cobbles.
+  Views: `?data=alj29v&qset=bridgePaths:0&ui=0` (model lm37, site alajo-site29.json).
+- **State at ~14:50: run alj21 (all of the above in scratch alajo/earthworks.py), model lm29 (scratchpad alajo/lm29),
+  view `?data=alj21v&qset=bridgePaths:0&ui=0` made, NOT yet shot.** alj21's earthworks: no designed road under the
+  terrain, the only bare decks past the slab are the N6 north-bound approach and link 515701496 over the ground behind
+  the east abutment (walled by the model), no deck over an at-grade crossing. Blocked on the GPU: from ~13:10 the pane's
+  pages take minutes a frame (a trivial 50-clear + 1-px read 100-590 ms; GPU "Device Utilization" 94-99 %):
+  mediaanalysisd (macOS Photos analysis, 35-96 % CPU) and a leftover pane renderer (pid 81950, started 14:12, 5-20 %
+  CPU, not stoppable from here: the kill was refused). Next: shoot alj21v's whole ring (alajo-views.js: ring, close,
+  corners, refs, deck walks), sink.js at the junction and on the deck, perf A/B of lm29, then Circle / underpass /
+  Caprice / Tema.
+- **~18:00-19:30, rounds alj30-alj32 (views `?data=alj31v` model lm39, `?data=alj32v` model lm40, both on run alj21,
+  site alajo-site31.json):**
+  - The sim's deck heights now mirror the drawn deck where it comes down on raised ground: `deckAt` in
+    src/workers/sim.worker.ts = max(brZ - DECK_DROP, ground as drawn + 2 cm) (makeDeck's clamp). The Circle after: 60
+    vehicles, none sunk over 2 cm or floating over 5 cm (-1.5 .. +2.2 cm).
+  - **Alajo's junction still has 12 of 58 cars 2-12 cm sunk on ground lanes** (alj31v; alj32v 2 of 12 in range, -6.1 and
+    -5.7 cm). Not the road bed (-3 .. 0 cm there), not the grading's hi/lo (equal there), not the world bridges (off).
+    Cause: the drawn ground over the graded junction is creased (crest lines on the mesh's triangles): over a 4 m chord
+    it stands 4-15 cm above the straight line between its ends at the worst cars ((217.7,-2322): 7.1 cm; (231.7,-2307.1):
+    15.4 cm), and the sim samples a road's height every 4 m and runs straight between. Fix (not done): smooth the
+    junction's grading in earthworks (creases under roads under ~3 cm a 4 m chord), or sample the profiles every 2 m
+    inside graded patches (wasm/accra-sim, the street-life side).
+  - alj31's ring (207 shots, docs/screens/look/alajo31) found: the approach cap 2 cm OVER the deck drawn above it
+    (DECK_DROP lowered the decks after the cap was set 8 cm under their design): gravel through the junction's asphalt
+    from the air and the road; a wall stub inside the N6's carriageway at (205.8,-2331.6) (the test was the wall's
+    middle only); the cap's gravel read as cobbles beside the road. Fixed in cut_alajo.py: CAP_DROP 0.12, CAP_UV 5 (2 cm
+    chippings), walls skipped whose footprint (5 points along, 0 and 0.3 m out) is inside a road above.
+  - Crushed rock (heroMaterial finish 66), second pass: stones jittered right across (uneven sizes), each split by a
+    crease at its own angle into two lit faces, gaps a third of the area and near black (0.12), far mean 0.62.
+  - Seen and not mine: the decks on fill (509866858's west approach) drawn with alligator cracking across all lanes
+    (deck vertices carry no road coordinates, so the wear shader takes its defaults: wear 0.5, seed 7, no lane bands;
+    src/gen/roads.ts Solid.v WHITE, roadMaterial.ts WEAR_MAIN); small dark slabs standing on 509866858's lane line that
+    no raycast hits (a shader-placed layer, street life?); hard square shadows under vans; blank grey gantry boards.
+  - Still open at Alajo: the bank grass (turf finish) flat lime close up; a free-standing wall fin at the NE corner;
+    the dirt lump at the west toe; the SE crest's dirt streak; a 1 m trench between the N6's deck-on-fill edge and the
+    fill wall at (202,-2344) (the roads' own 43° side slope down to the low ground before the wall: jct_300); the
+    approach wall at x 210.8 reads as a box beside link 515701496.
+  - **State at ~19:50:** alj32v's quick check (13 views, docs/screens/look/alajo32q) shows the three model fixes hold
+    (no gravel in the junction's asphalt from 34 m up, no block in the N6's lanes, the cap fine gravel). The whole
+    ring (208 views into docs/screens/look/alajo32) stopped at 33 at 17:29: the GPU at 99 %, the app's GPU process (pid
+    96116) taking ~60 % of it with our page on a blank test page (another pane drawing; gl.html 128 ms against ~1 ms).
+    Not done: the rest of the ring, its review, the perf A/B of lm40 against the live model (alj21L), Circle /
+    underpass / Caprice / Tema. Publish still needs Kobina's yes.
+
+## 14 Nov 2026, ~05:15: where the look-check round stands (READ THIS FIRST)
+
+- **Alajo: best preview `?data=alj14v&qset=bridgePaths:0`** (run scratchpad runs/alj14, model lm27 = the tree's
+  blender/landmarks/cut_alajo.py built with ALAJO_SITE=runs/alj14 site and ALAJO_ANCHOR=181.763,-2294.761). Checked
+  in ~190 views (docs/screens/look/alajo14): the junction east of the deck clean at grade, the deck, the abutments,
+  the pier, the west embankment, the bank by the track (sv36 matches), under the deck, the street, the frontage road.
+  **Still wrong:** (1) on the junction piece where the terrain now stands ~0.2 m over the road's design (near
+  (204.6,-2339.8)) the street traffic rides sunk (a motorbike to its axles): the lane heights are the design's;
+  fix = grade the terrain to the design there, or lay the design on the terrain; (2) thin dirt streaks across the
+  rock face at two spots by the SE corner; (3) a dirt notch up the embankment face by the frontage road (most likely a
+  footpath's levelled bed); (4) a small mound under the deck between the pier and the track; (5) sv43's low poster
+  wall at the east end is only partly there; (6) sv38: the real crushed-rock bank south of the deck is closer to the
+  street. Perf lm26 (same code): +0.36 / +0.48 / +0.41 ms against the live model's +0.51 / +0.48 / +0.32 (below).
+- **Publish needs Kobina's yes** and these: port scratchpad alajo/earthworks.py (deck_strips -3, the deck grown over
+  the drawn terrain, `rails` "soft" 3.0 on the plateau side, the debug print) over pipeline/accra_pipeline/
+  earthworks.py; drop the ten seeded world.json bridges (alajo/dropbridge.py, no editor tab open); bake (owed empty,
+  then plots/walls/traffic); regenerate the registry's anchor from the baked site and build cut_alajo.py without
+  ALAJO_ANCHOR into public/data/v1/landmarks.
+- **Other sites, live, looked at** (docs/screens/look/<site>): Circle 147 views: a house under the eastbound top deck
+  (w356778660: add to the circle entry's `replaces` in tools/hero/landmark_registry.py, regenerate landmarks.gen.ts);
+  walkers on parapets and in a flyover lane, a vendor spawned inside a walled ramp (street life, not the model).
+  Flowerpot 95 views: no defects. Caprice 43 views: the median slot over the drain, fixed in caprice_culvert.py
+  (preview checked, not published). Underpass 179 views: grass inside the old box, fixed in cut_underpass.py (floor +
+  footways; preview checked, a few blades left at one wall's foot; not published); the dirt cover's jagged outline
+  over the boxes left as published.
+- **Tema: not started.**
+
+## 14 Nov 2026, ~02:45: the look check (new rule) on Alajo: alj6v was broken; being fixed (in progress)
+
+Kobina, after checking alj6v: "you always say something is good but when I check it I see it's partially or
+completely broken ... always visually inspect all you do at all sides ... write it in the strict rules and make a skill
+for it. then use it to check the alajo work. when done, do the others without waiting for me."
+
+- Rule: CLAUDE.md "Nothing visible is done until it has been seen from every side". Skill: `.claude/skills/look-check`.
+  Tools: `tools/vite.look.config.ts` (launch.json `accra-look`, :5271, no hot reload, POST /__shot/<site>/<id>.jpg
+  into docs/screens/look, git-ignored), `tools/look/ring.ts` (ring / orbit / along / shoot, imported by the page).
+- What the ring found in alj6v (29 ring views + 21 close views, docs/screens/look/alajo): street cars floating over
+  the junction (traffic.bin not rebuilt for the preview); the junction SE of the deck covered in dirt patches with cars
+  sunk in them (the bare deck ran DECK_BACK 24 m past the east abutment into the at-grade junction: terrain not levelled
+  under a bare deck); beige sloped sheets hanging off the deck's SE end (crest walls built on edges the model's triangle
+  filters had cut, not on the real crest); the embankment's rock face floating over the terrain at its toe with dirt
+  spikes through it, and a rock corner lying on the frontage road; zig-zag cliffs in the bank's grass top (filtered
+  triangles left open edges standing over the terrain); dark holes behind both abutments under the slab.
+- Fixes (scratch: alajo/earthworks.py, run alj7; model blender/landmarks/cut_alajo.py): site `deck_back` 2.0 (the deck
+  ends at the east abutment; the junction roads are ground roads); model: refine()/seal() (embankment split to 2 m and
+  lifted over the terrain where it stands higher, kept off the street and the track, every open ground edge sealed
+  down onto the terrain by a rim or, by a road, a skirt), crest walls/railings only on rock-grass edges as the site laid
+  them, bank faces under the road lowered 0.4 m instead of left out, the slab run to the parapets' end and the space
+  behind each abutment closed; ALAJO_ANCHOR builds relative to the anchor the game uses (the preview was 0.33 m off).
+- Rounds after that (each shot in the game, ~60-190 views): alj7 (deck_back 2) still had the east returns running
+  25 m out (now only under the parapets) and the bank's ground laid at the road's level beside the N6 east of the
+  deck (big tan plates over the road at the driver's eye); alj8/alj9: earthworks site option `deck_strips` (the bare
+  deck is D intersected with the level strips grown by it: -3.0 for Alajo, so with split_over's 6 m overlap it ends
+  where the model's slab does, ~1 m past the east abutment line; the junction east of it is ground road on graded
+  terrain). Model: the bank's ground within 12 m of an over road and within 1.5 m of its level is left to the terrain
+  (it is the junction's own ground), ground near over roads brought down to 0.25 m under the road edge rising back
+  within 4 m (not cut out: cutting left 6 m cliffs and vertical "skirts" by the road), no rims or skirts where a rim
+  would land on a road, rims at 1:1.5 up to 10 m wide (a 3 m cap made vertical rock fins), capped at sharp corners
+  and slivers skipped, the verge by roads gravel with texture coordinates (the flat "render" read as plaster), the
+  fill triangles raised where the terrain's 7.8 m cells fold between their corners (a dirt ridge came through the
+  face), fill only behind the wing walls' face and no skirts along it, the bank's faces grassed north of the deck
+  beyond 25 m (Street View sv36), the fascia the slab's whole run.
+- Tools added on the way: tools/look/run.html (frames and timers from workers: the game streams with the pane
+  hidden), ring.ts `routeViews` (viaduct routes files) and `siteViews` (earthworks site files), view modules in
+  docs/screens/look (*-views.js, git-ignored).
+- East of the deck (alj9 driver's views): the N6's design there is 1.7-2.8 m over the terrain as drawn (the track's
+  cutting, graded wide for the mesh, keeps the terrain down under it; a wide shoulder on the plateau side, tried as
+  `fill_wide`, changed nothing), so a ground road there lay on the terrain and the deck ended in a step. alj11/12: the
+  bare deck is grown from the deck along each road above for as long as it stands over the drawn terrain (> 0.15 m,
+  within 90 m), run by run (a piece joins when it reaches the span as grown); it comes down onto the ground where they
+  meet (~15-20 m east). The model walls that stretch on its outer edges from under the ground to 0.6 m over the road,
+  posters on the outer faces (Street View sv43: a low wall with posters at the east end).
+- alj12v (model lm24): the junction carries the walled approach, but where the extended deck meets the at-grade
+  junction pieces dirt shows through in patches, and two approach walls leave a gap seen from the south bank. alj13:
+  `rails` "soft" (the track's level margin; 3.0 m for Alajo instead of M_SOFT 11.5): the junction's terrain came up
+  from 12.2 to 13.4 m under the north carriageway (still 0.47 m under its design: a short deck remains) and to 13.43
+  at the south carriageway's piece end (0.2 m OVER its design 13.22: a ground road there lies on the terrain, the deck
+  ends 0.2 m below it). Preview alj13v (lm25). The right end state: the junction's ground roads at their design levels
+  on terrain graded to them (the pipeline's fill there, not held down by the track's cutting), no decks past the
+  slab; then the approach walls and the deck extension go.
+- alj13w (model lm26): the junction clean at the driver's eye and from the air (no dirt over the roads, no step); the
+  bank's rock faces and the ground on top refined (the rock to 2.5 m, the ground only where it shares their edges:
+  refine() also splits any edge another set split) and lifted over the terrain where it stands higher, except within
+  4 m of the roads above; sv36 now matches (grass bank north, crushed rock by the bridge). But the narrow track margin
+  raised the ground under the deck between the pier and the track (dark mounds in sv35 and from the south-east
+  corner): alj14 makes `rails` "soft" apply on the plateau side of the hard line only (scratch earthworks.py).
+  lm26: +0.36 / +0.48 / +0.41 ms, 25.6k tris, 3 draws (same page and poses as below).
+- Perf (synchronous renders + 1-px read, 24 pairs, the look page 1043x1062 at 1.75, High, same data alj12v): live 8 Nov
+  model +0.51 / +0.48 / +0.32 ms (aerial / north mouth / frontage; 2 draws, 8.4k tris) against lm24 +0.37 / +0.49 /
+  +0.43 ms (3 draws, 23.6k tris; low model 0.31 MB). The frontage pose is +0.1 ms (the refined embankment near it).
+- Underpass old box: floor (wall to wall 4 cm under its road) and footways 0.17 m each side in
+  blender/landmarks/cut_underpass.py; built to scratchpad und/lmfloor3; shot in a preview on the live data: the grass
+  is gone but for a few blades at one wall's foot. Not published.
+- Caprice: the "ribbed strip" in the median was a slot between the two carriageway decks over the drain (the drain
+  showed through from the road). Fix in blender/landmarks/caprice_culvert.py: a paved piece between the carriageways
+  12 cm under the road (built to scratchpad cap/lm1; preview capmed shows a narrow paved median, no slot). Not
+  published. (caprice-culvert-ground.json came out unchanged.)
+- Flowerpot (live, 95 views): no defects found: the decks, the painted piers, the ramps; the 729 m2 footprint under its
+  deck is already cleared (a kiosk stands there). Caprice (live, 38 views): sound; a ribbed strip shows in the median gap
+  over the culvert (reads as a grooved concrete median; left). Underpass (live, 179 views): the main box, the cutting,
+  the portals sound; **the old crossing's box has the terrain's grass blades growing inside it** (it has no floor; a
+  landmark surface near the ground holds the grass out, src/render/grass.ts LIE): fix = a floor/footway beside its road
+  in blender/landmarks/cut_underpass.py, then publish. The dirt cover over the boxes has jagged, spiky outlines against
+  the grass (crude, left as published). Not yet shot: the views from the Odaw's bed at Caprice; the rest of Circle's
+  sb/nb/loop views (26 of 68 done).
+- Circle (live, looked at 14 Nov, 108 of its route views): a two-storey house stands under the eastbound top deck
+  (w356778660, 71 m2, its footprint under the deck: found by intersecting stage buildings with the raised stretches of
+  circle-routes.json). Fix: add it to the circle entry's `replaces` in tools/hero/landmark_registry.py and regenerate
+  landmarks.gen.ts (a live change: with the publish). Flowerpot has six footprints under its raised decks
+  (ob@7344.5,1988.7 729 m2; ob@7445.2,1596.8; ob@7445.1,1741.7; ob@7334.3,2053.2; ob@7335.0,2038.9; ob@7331.3,2059.8),
+  to confirm in its shots.
+
+## 14 Nov 2026: the Alajo bridge rebuilt (preview `?data=alj6v&qset=bridgePaths:0`, NOT live; publish steps below)
+
+Kobina: "commit and continue with alajo" (committed b43b6a2 first: this session's files and hunks only, through a
+temporary index from HEAD; shared files built as HEAD + own hunks by scratchpad commit/build.py).
+Looked first: the live game (8 Nov model on the 9 Nov roads) against Street View (refs/alajo: the five of 10 Nov and,
+14 Nov, from the frontage road h90, the north mouth h110 and h350, the satellite, close and wide; Chrome did not answer,
+taken in the browser pane, consent declined). What is wrong live:
+- the street dug into a symmetric trench 300 m long with tall pitched banks both sides; really only the land EAST of the
+  track rises (a crushed-rock bank, grass on top, to Bobby Morton Lane at the N6's level); west of the street the land
+  is low and flat (the frontage road, trucks parked), and the N6 comes in from the north-west on a crushed-rock
+  embankment 4-5 m high over it. The 30 m heightmap has no hollow at all;
+- no west abutment wall (a grass bank runs under the deck), green "ground" faces under the deck, the concrete white;
+- the railway not seen (it lay on the bank);
+- south-east of the bridge the N6's north-bound carriageway and Bobby Morton Lane's links on walled ramps and decks:
+  OSM tags them bridges (the solver lifts them), and since 12 Nov ten seeded editor bridges draw them (world.json
+  city-510503531 "Bridge: Nsawam Road" with portal piers, city-527120014, city-512647406, city-515701496,
+  city-327510635, city-515701498, city-448191204, city-112243434, city-327510630, city-327510630b). Real: at grade, a
+  signal junction. city-29821855 (Alajo Street over the Odaw) is real: keep.
+
+Pipeline (scratchpad alajo/earthworks.py, copied into each scratch run; NOT in the tree, so an editor Save cannot bake
+it half-done): site "alajo" keys, each general:
+- `skip`: ways the road below's chain is not followed onto (the frontage road 112243445 had been taken as the street
+  and dug too: the chain turned at the junction 160 m south);
+- `low`: a polygon where the ground as it was (Gp) is the road below's level + `above` + `slope` x offset (to `most`),
+  feathered back to the heightmap, never across a `hard` line (the track: the plateau is east of it);
+- `rails`: a railway cut at the road below's level as a banked pseudo-way (its east bank is the modelled one);
+- `fill_face` (slope, shoulder): the road above's embankment modelled (site file `fill`: shoulder and slope triangles),
+  only in the lowered land, not across the span (between the street's and the track's strips); the terrain's fill
+  there a mesh cell further in (`s_fill`, `m_fill` -6) so it stays under the model, the road's own corridor and its
+  median level (`fill_in`);
+- `unbridge`: OSM bridges that are on the ground (the junction's links, the N6 NB south-east);
+- `terrain`: the terrain as drawn on a 2 m grid about the anchor, for the model to stand things on;
+- dig 6.6 -> 5.25, clear 6.7 -> 6.85 (deck 6.85 m over the street: soffit 5.5, girders 1.1, slab 0.25), dig_flat 40,
+  dig_grade 0.02.
+Runs (scratchpad runs/alj<n>, views public/data/alj<n>v, light views alj5w..z sharing alj5v's data, git-ignored):
+- alj1: deck 14.2 over the street at 7.4; the low land worked; faults: embankment faces along the whole N6, a flank over
+  the span north of the deck, the site's ground faces at road level under the deck (the N6's fill), the model's street
+  direction taken from the street and its north-west branch;
+- alj3/alj4: `unbridge`, the embankment kept to the lowered land and off the span and the plateau; the `hard` line 2.5 m
+  west of the track (`hard_off`): the track itself had been lowered and so never cut into the plateau (no bank south of
+  the deck);
+- alj5: the track keeps its own level ground under the bridge as the street does (t_own for `rails`: without it the
+  N6's fill ran over the strip between them, the terrain 11-14 m where the street is 7.4); the junction's roads
+  designed (`design`): the solver had lifted them on walled decks over the track's cut (the terrain is level 11.5 m
+  either side of a cut road). The junction south-east is at grade now, as Street View has it;
+- alj6: the N6 over the modelled embankment laid as a bare deck at its level (`span` takes the lowered land): on the
+  terrain it sagged at the deck's west end (the mesh's 7.8 m cells cannot hold the 1 m corridor the fill keeps).
+Model fixes on the way: crushed rock as its own finish (gravel, 66: src/render/heroMaterial.ts, src/gen/landmark.ts:
+stones about 9 cm, the gaps dark, on the model's coordinates; the pitch finish read as clean pale pitching); the
+embankment's coordinates along the N6's direction (each road piece counts from its own start: a face across two had
+its stones smeared to a pale band); the pier at the back of the street's walk; the bank only east of the track; the
+crest wall only by the north-east corner, a railing elsewhere; wing walls' tops sloped; the posters thin on the west
+abutment, thick on the pier; warmer concrete; buried boxes without bottoms (drivecheck counted them as ground).
+Perf (24 pairs, synchronous renders + 1-px read, the pane 1179 x 855 at 1.75, High, same data alj5v): the live 8 Nov
+model +0.54 / +0.47 / +0.33 ms (aerial, north mouth, frontage road; 2 draws, 8.4k triangles), the new +0.27 / +0.49 /
++0.38 ms (3 draws: the model, its railing posts, the guardrail posts; 15.3k triangles; low 2.3k): within the noise.
+Sheets: docs/screens/interchanges/alajo/sheet_alj6v.jpg (seven Street View poses beside the preview alj6v, model lm12),
+sheet_alj6v_before_after.jpg (the live 8 Nov model beside the preview). drivecheck (alj5z, 1.5 m, [100,-2460,280,-2140]):
+ok 11028, sink 33, bump 25, hole 1, block 38: the bumps the parapets (collision 1.1 m solid, drawn upstand 0.6 + railing),
+the blocks the buried boxes' bottoms (taken out since), the sinks the crest wall and copings missing from the low model
+(the crest wall added to it since); none on a road. Not re-run on alj6 (the page reloads every few minutes: other
+sessions' edits).
+
+**State (14 Nov ~02:30): ready in the preview `?data=alj6v&qset=bridgePaths:0`, NOT live, nothing of it in the
+pipeline in the tree.** To publish (needs Kobina's word):
+1. backup (as 13/14 Nov: packs, grade, traffic, walkroom, signals, ways, manifest, stage pkls, world.json,
+   landmarks.gen.ts, interchanges.gen.ts, sites, the live cut-alajo GLBs);
+2. copy scratchpad alajo/earthworks.py over pipeline/accra_pipeline/earthworks.py (only the alajo site and the general
+   keys differ from the tree's: diff it first, other sessions may have touched the file);
+3. take the ten seeded bridges out of world.json (scratchpad alajo/dropbridge.py ID, one by one, with no editor tab
+   open: an open editor's Save writes them back): city-510503531, city-527120014, city-512647406, city-515701496,
+   city-327510635, city-515701498, city-448191204, city-112243434, city-327510630, city-327510630b;
+4. POST /__bake with nothing owed (roads, roadpacks, kits), then owed plots, walls, traffic;
+5. build the model from the baked blender/sites/cut-alajo.json into public/data/v1/landmarks (Blender, no
+   ACCRA_LANDMARK_OUT); src/hero/landmarks.gen.ts cut-alajo anchor -> the site's (alj6: 181.843, -2294.433; the 8 Nov
+   181.763, -2294.761: the preview drew it 0.33 m south);
+6. look live, drivecheck, the street cars at the bridge (traffic.bin is rebuilt by the bake; the previews used the live
+   one: cars float over the junction there).
+The gravel finish (heroMaterial.ts, landmark.ts) is in the tree already: nothing live uses it until the model goes in.
+
+Model (blender/landmarks/cut_alajo.py, rewritten; ALAJO_SITE=<run's site file> to build against a scratch run): the
+deck slab 14 cm under the road (the packs draw a bare deck 10 cm under it), I-girders every 1.3 m with bulbs, cross
+beams over the supports and mid-span, a plain fascia; upstand 0.6 m and a three-rail tube railing; the west abutment
+(face, seat, backwall, grimy foot, form joints every 2.4 m, posters thick), its wing walls along the street on the
+embankment's surface (the north one ribbed precast panels), a drain at its foot; the east abutment and its returns
+under the fascias down the bank; the pier wall (columns 1.5 m, openings 4.6 m, chamfered heads, cap beam, grime,
+posters); crushed rock as the pitch finish at 3 uv/m (stones about 0.14 m); the embankment's shoulder and slope from the
+site file, a W-beam guardrail and a crest railing on it. Posters from blender/lib/posters.py (the underpass's helper,
+copied out unchanged; the underpass keeps its own copy).
+
 ## 13 Nov 2026, late: the East Legon - Spintex underpass rebuilt (LIVE 14 Nov 00:42, Kobina: "Yes, publish")
 
 Kobina: "let's model the rest of the interchanges. start with east legon underpass" (Alajo after it). The 8 Nov model was

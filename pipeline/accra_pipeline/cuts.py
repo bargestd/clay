@@ -115,8 +115,31 @@ SITES = {
                               "crest": 7.3, "crest_len": 40.0, "sag": 30.0, "abutment": 28.0, "bents": [-13.6, 0.0, 13.6]},
                   # the pit between the lids (half length along the cutting) and the lids' outer edges (the portals)
                   "model": {"pit": 10.8, "portal": 29.0}},
+    # Tantra Hills roundabout over the N6, the Achimota-Ofankor road (Kobina, 29 Oct 2026; Street View Oct 2024): two
+    # lanes each way with a paved strip, split by a concrete barrier with twin-arm lights, dip under the ring between
+    # plain cast walls about 6 m high with steel railings on their tops; the one-way service roads (OSM's secondary
+    # ways) run at the land's level behind them. The ring crosses on two flat slabs, each over two openings with a wall
+    # pier in the median, open to the sky between them. The through road leaves the land some 340 m south-east of the
+    # ring and is back on it about 300 m north-west, where the land falls away (Spintell Lane runs below the road's
+    # wall). OSM maps the cut carriageways as a 444 m tunnel (layer -1) and the ring with no bridge: the site keeps
+    # them (`UNDER_IDS`) and its ring starts the cutting (`ring_site`). `under[0]` runs south-east.
+    "tantra": {"ring": "Tantra Hills Roundabout", "at": (-2958.0, 3876.0), "under": [804654778, 804654780],
+               "under_lanes": 2, "under_shoulder": 1.0, "median": 1.0, "ring_lanes": 2, "merge": (300.0, 340.0)},
 }
 DROP = {wid for s in SITES.values() for wid in s.get("drop", [])}
+# the through roads the sites name: kept even where OSM calls them a tunnel (the cutting is what is under the ring)
+UNDER_IDS = {wid for s in SITES.values() for wid in s.get("under", [])}
+
+
+def ring_site(ways: list, ring: list) -> str | None:
+    """the site whose ring this roundabout is (by name, within 150 m of the site's `at`), or None"""
+    name = next((ways[k].get("name") for k in ring if ways[k].get("name")), None)
+    if not name:
+        return None
+    rc = np.array([c for k in ring for c in ways[k]["line"].coords])
+    cx, cy = float(rc[:, 0].mean()), float(rc[:, 1].mean())
+    return next((sid for sid, s in SITES.items() if s.get("ring") == name
+                 and ("at" not in s or math.hypot(s["at"][0] - cx, s["at"][1] - cy) < 150.0)), None)
 _AXES: dict[str, np.ndarray] = {}        # site id -> the centre line `place` laid its roads out on
 _SLIPS: dict[str, list] = {}             # site id -> the service roads found beside its cutting (way ids)
 _UNDER: dict[str, list] = {}             # site id -> the ways of the through road that run in its cutting

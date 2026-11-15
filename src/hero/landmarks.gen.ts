@@ -590,20 +590,41 @@ export const LANDMARKS: LandmarkEntry[] = [
       3210.0
     ],
     "bounds": [
-      4326,
-      3071,
+      4166,
+      2933,
       4518,
-      3349
+      3421
     ],
     "replace": [
       "w1273337670",
       "w1273337671",
       "w1273337672",
-      "w1273337673"
+      "w1273337673",
+      "w765264264"
     ],
     "ground": [
       0,
       0
+    ],
+    "noWalls": [
+      [
+        4302.0,
+        3070.0,
+        4522.0,
+        3350.0
+      ],
+      [
+        4182.0,
+        2950.0,
+        4362.0,
+        3174.0
+      ],
+      [
+        4327.0,
+        3360.0,
+        4377.0,
+        3415.0
+      ]
     ]
   },
   {
@@ -2086,6 +2107,24 @@ export const LANDMARKS: LandmarkEntry[] = [
     "replace": [],
     "low": "landmarks/cut-ako-adjei-low.glb",
     "col": "landmarks/cut-ako-adjei-low.glb"
+  },
+  {
+    "id": "cut-tantra",
+    "name": "Tantra Hills Roundabout",
+    "file": "landmarks/cut-tantra.glb",
+    "anchor": [
+      -2958.293,
+      3876.67
+    ],
+    "bounds": [
+      -3358,
+      3477,
+      -2558,
+      4277
+    ],
+    "replace": [],
+    "low": "landmarks/cut-tantra-low.glb",
+    "col": "landmarks/cut-tantra-low.glb"
   },
   {
     "id": "cut-achimota",

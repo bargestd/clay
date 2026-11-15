@@ -220,6 +220,11 @@ def build(low: bool) -> None:
         for i in range(len(piece)):
             p0, p1 = piece[i], piece[(i + 1) % len(piece)]
             C.out(b, [(p0[0], p0[1], PAD - 0.05), (p1[0], p1[1], PAD - 0.05), (p1[0], p1[1], TOP), (p0[0], p0[1], TOP)], TOPM, (pcx, pcy, -0.5))
+    # (and between the carriageways, 12 cm under the road: the two decks do not meet over the drain, and through the
+    # slot between them the drain showed from the road; look check 14 Nov)
+    middle = clip(clip(foot, *shift(sbw, 0.1), keep_right=False), *shift(nbe, -0.1), keep_right=True)
+    if len(middle) >= 3:
+        C.up(b, [(x, y, -0.05) for x, y in middle], PAVE)
     if not low:
         # (the ground laid down 2 m past the drain's walls each way across it and half a metre past each face: the
         # drain's copings stand on it, and at its edge one showed through the road as a thin line)

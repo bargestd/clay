@@ -105,9 +105,15 @@ MODELS = {
     },
     "ug-stadium": {
         "site": "ug-stadium", "name": "University of Ghana Sports Stadium",
-        "replaces": ["w1273337670", "w1273337671", "w1273337672", "w1273337673"],  # the OB stand building: skip spec in ugSouth.ts
+        # (and the gate's roof over Jubilee Drive, w765264264, which the model draws)
+        "replaces": ["w1273337670", "w1273337671", "w1273337672", "w1273337673", "w765264264"],  # the OB stand building: skip spec in ugSouth.ts
         # the pitch is flat in the terrain (terrain.flatten_stadiums): the model stands on it
         "ground": [0, 0],
+        # the warm-up track (OSM r18357328), draped by the model
+        "grounds": [[-236, -257, -65, -36]],
+        # no generated compound walls anywhere in the grounds or round the warm-up track (Kobina, 30 Oct 2026: "delete
+        # the walls completely", after the main stand's plot drew one across the track)
+        "nowalls": [[-120, -140, 100, 140], [-240, -260, -60, -36], [-95, 150, -45, 205]],
     },
     # street 5: the city's other landmarks
     "national-mosque": {"site": "national-mosque", "name": "Ghana National Mosque", "replaces": ["r13161605"]},
@@ -186,6 +192,8 @@ MODELS = {
     "cut-tq": {"site": "cut-tq", "name": "Tetteh Quarshie Interchange", "replaces": [], "extent": 420, "low": True, "col": "low"},
     # (the whole interchange: the cutting, the lids and the pit, the flyover and its ramps)
     "cut-ako-adjei": {"site": "cut-ako-adjei", "name": "Ako Adjei Interchange", "replaces": [], "extent": 340, "low": True, "col": "low"},
+    # (the N6 dug under the Tantra Hills roundabout, Kobina 29 Oct 2026: walls, railings, the two slabs and their pier)
+    "cut-tantra": {"site": "cut-tantra", "name": "Tantra Hills Roundabout", "replaces": [], "extent": 380, "low": True, "col": "low"},
     # (the Achimota Overhead's earthworks, Kobina 30 Oct 2026: the N6 dug under a level N1, the banks, the abutments and
     # the bridge; pipeline earthworks.py lays the site out)
     "cut-achimota": {"site": "cut-achimota", "name": "Achimota Overhead", "replaces": [], "extent": 380, "low": True, "col": "low"},

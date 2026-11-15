@@ -101,6 +101,8 @@ export interface HeroMaterials {
   /** double-sided twins for the hand-built landmark models (src/render/landmarks.ts), whose faces are not all wound
    *  outwards: same shaders, no back-face culling */
   landmark: THREE.MeshStandardMaterial;
+  /** the landmarks' near parts (a stadium's seats: near_* in Blender), double-sided, dithered out to `detailR` */
+  landmarkDetail: THREE.MeshStandardMaterial;
   landmarkGlass: THREE.MeshStandardMaterial;
   /** the landmark models' clear glass (balustrades, glass boxes): seen through, blended after the opaque scene */
   landmarkClear: THREE.MeshStandardMaterial;
@@ -291,6 +293,37 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
+        } else if (hFin > 65.5) {       // crushed rock on a bank (66): loose grey stones of 5 to 12 cm, no mortar, the gaps
+          // between them in shadow; as the pitching, on the face's own coordinates (a model's bank gives metres along and
+          // up it). Kobina, 14 Nov 2026, the Alajo bridge's banks: crushed rock, not stone pitching
+          vec2 pq = hFu / 0.09, pi = floor(pq), pf = pq - pi;
+          float d1 = 9.0, d2 = 9.0;
+          vec2 pid = pi, r1 = vec2(0.0);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 o = vec2(float(i), float(j));
+            vec2 r = o + vec2(hh12(pi + o), hh12(pi + o + 17.3)) - pf;     // (jittered right across: stones of uneven size)
+            float dd = dot(r, r);
+            if (dd < d1) { d2 = d1; d1 = dd; pid = pi + o; r1 = r; } else if (dd < d2) d2 = dd;
+          }
+          // each stone a lump lit from above (r1 runs from the pixel to its stone's middle, y up the face): its upper side
+          // bright, its lower side in its own shade; dark stones among the grey; the gaps wide and irregular, black where
+          // they open between three. Flat cells with thin dark joints read as crazy paving, not loose rock (14 Nov 2026)
+          float edge = sqrt(d2) - sqrt(d1);
+          float lump = clamp(-0.6 * r1.y + 0.1 * r1.x, -0.3, 0.3);
+          // (broken stone: each split by a line through its middle at an angle of its own into two faces that catch the
+          // light differently, a sharp crease, not a rounded cobble; the crease fades with the pixel's size in stones)
+          float fa = 6.2832 * hh12(pid + 5.1);
+          float fw = max(hPx / 0.09, 0.02);
+          float face = (2.0 * smoothstep(-fw, fw, dot(r1, vec2(cos(fa), sin(fa)))) - 1.0) * (0.12 + 0.16 * hh12(pid + 7.7));
+          // (and each stone darker towards its rim, in its neighbours' shade)
+          float tone = (0.42 + 0.78 * hh12(pid + 3.7)) * (1.0 + lump + face) * mix(0.62, 1.0, smoothstep(0.0, 0.25, edge));
+          float gap = hNear * (1.0 - smoothstep(0.03, 0.14 + 0.2 * hh12(pid + 9.1), edge));    // (a third of a loose pile is the dark between its stones)
+          // (beyond the stones the mean of stones and gaps, about 0.62, with a speckle of 35 cm that lasts further: at 0.9
+          // and plain the face read as pale plaster from 20 m on; Street View has it a grainy mid grey from 40 m)
+          // (two fetches at scales and turns that do not share a period: the noise texture repeats every 4 cells)
+          float spk = vn(hFu / 0.35) + vn(mat2(0.8, -0.6, 0.6, 0.8) * hFu / 0.27 + 7.3) - 1.0;
+          float far = 0.62 + 0.22 * spk * (1.0 - smoothstep(0.15, 0.6, hPx));      // (the near look's mean, gaps and all)
+          hK = mix(mix(far, tone, hNear), 0.12, gap) * (0.88 + 0.24 * hMot);
         } else if (hFin > 14.5) {       // timber (the hand-built landmarks): the props kit's timber scan, as the canoes' insides
           // have it (layer 5, 2 m a tile), its grain up a wall and along x on a soffit; the scan over its own mean colour, so
           // the vertex colour is the wood's (with the 1-texel means before the arrays arrive, the plain colour)
@@ -449,6 +482,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   return opaque;
   };
   const opaque = makeOpaque(false, false, faces), detail = makeOpaque(true, false, faces), landmark = makeOpaque(false, true);
+  const landmarkDetail = makeOpaque(true, true);
 
   // ---------------------------------------------------------------------------------------------- glass
   const makeGlass = (double = false, packed = false) => {
@@ -680,7 +714,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           }
         #endif`);
   };
-  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos, murals: uMurals };
+  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkDetail, landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos, murals: uMurals };
 }
 
 const QUAD_POS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);

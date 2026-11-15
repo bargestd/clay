@@ -496,6 +496,32 @@ def build(low: bool) -> None:
                               FP(fr, c, side * (hw + WALL_T), zr(c)), FP(fr, a, side * (hw + WALL_T), zr(a))], CONC, mid((a + c) / 2))
             C.up(b, [FP(fr, a, -hw, zt(a)), FP(fr, c, -hw, zt(c)), FP(fr, c, hw, zt(c)), FP(fr, a, hw, zt(a))], SOFF_OLD if old else SOFF, down=True)
 
+        # The old box's floor beside its track: a footway 0.12 m over the road each side, out to the walls (the bare
+        # ground there grew the game's grass blades inside the box, up its walls, in the dark: a landmark's surface near
+        # the ground holds them out, src/render/grass.ts LIE; look check 14 Nov)
+        if old:
+            rhw = next((r["hw"] for r in S["roads"] if r["id"] == bx["way"]), 2.5)
+            ln_ = lines[key]
+            for i in range(len(sb) - 1):
+                a, c = sb[i], sb[i + 1]
+                sides = []
+                for s_ in (a, c):
+                    x0, y0, _ = FP(fr, s_, 0.0, 0.0)
+                    rx, ry = ln_.at(ln_.near(x0, y0)[1])
+                    dr = (rx - x0) * nx + (ry - y0) * ny     # (the track's middle, metres across the box)
+                    sides.append((dr - rhw - 0.05, dr + rhw + 0.05, zf(s_) + 0.17))
+                (la, ra, za), (lc, rc, zc) = sides
+                # (and under the track, 4 cm below its surface wall to wall: where the track runs close by a wall, the
+                # ground left between was enough for blades)
+                C.up(b, [FP(fr, a, -hw, zf(a) + 0.01), FP(fr, c, -hw, zf(c) + 0.01), FP(fr, c, hw, zf(c) + 0.01), FP(fr, a, hw, zf(a) + 0.01)], CONC)
+                for d0a, d1a, d0c, d1c, toward in ((-hw, la, -hw, lc, 1.0), (ra, hw, rc, hw, -1.0)):
+                    if max(d1a - d0a, d1c - d0c) < 0.02:
+                        continue
+                    C.up(b, [FP(fr, a, d0a, za), FP(fr, c, d0c, zc), FP(fr, c, d1c, zc), FP(fr, a, d1a, za)], CONC)
+                    ka, kc = (d1a, d1c) if toward > 0 else (d0a, d0c)       # (its kerb, facing the track)
+                    C.out(b, [FP(fr, a, ka, za - 0.17), FP(fr, c, kc, zc - 0.17), FP(fr, c, kc, zc), FP(fr, a, ka, za)], CONC,
+                          FP(fr, (a + c) / 2, (ka + kc) / 2 - toward * 1.0, za))
+
         # The top, covered flat (Kobina, 14 Nov 2026: "the top does not have holes, it's covered flat"): over the box and
         # beside it, out to `cover` metres past its walls, the motorway's verges and median in bare dirt at the motorway's level (its
         # nearest carriageway's, 8 cm under the packs' decks, which lie over it where they run); over the box at least
