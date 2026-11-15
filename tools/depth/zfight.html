@@ -1,0 +1,238 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Depth precision test</title>
+<style>body{background:#111;color:#ddd;font:12px/1.4 ui-monospace,monospace;margin:8px}canvas{display:block;width:640px;height:360px;border:1px solid #333}table{border-collapse:collapse;margin-top:8px}td,th{border:1px solid #333;padding:2px 6px;text-align:right}th{text-align:left}</style>
+</head><body>
+<canvas id="c" width="1280" height="720"></canvas>
+<pre id="info"></pre>
+<div id="out"></div>
+<script>
+// Depth precision test for Accra Flight (reverse-Z investigation, 7 Nov 2026).
+// Draws a nearer plane (green) first and a farther one (red) second, so any red pixel is a depth-test failure
+// (z-fighting). Positions are 2 km tiles in local coordinates with per-tile model-view matrices made in doubles,
+// as three does, and projection * (modelView * position) in the vertex shader, as three does.
+const W = 1280, H = 720, FOV = 62 * Math.PI / 180, FAR = 90000;
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, depth: true, stencil: true });
+const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+const clip = gl.getExtension('EXT_clip_control');
+const cbf = gl.getExtension('EXT_color_buffer_float');
+const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+const info = {
+  ua: navigator.userAgent,
+  renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+  vendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+  EXT_clip_control: !!clip, EXT_color_buffer_float: !!cbf, EXT_disjoint_timer_query_webgl2: !!tq,
+  canvasDepthBits: gl.getParameter(gl.DEPTH_BITS), canvasStencilBits: gl.getParameter(gl.STENCIL_BITS),
+  extensions: gl.getSupportedExtensions(),
+};
+document.getElementById('info').textContent = JSON.stringify({ ...info, extensions: info.extensions.length + ' extensions' }, null, 1);
+
+const vs = `#version 300 es
+uniform mat4 uMV, uP; in vec3 p;
+void main() { gl_Position = uP * (uMV * vec4(p, 1.0)); }`;
+const fs = `#version 300 es
+precision highp float; uniform vec4 uCol; out vec4 o; void main() { o = uCol; }`;
+function sh(t, s) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; }
+const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog);
+gl.useProgram(prog);
+const uMV = gl.getUniformLocation(prog, 'uMV'), uP = gl.getUniformLocation(prog, 'uP'), uCol = gl.getUniformLocation(prog, 'uCol');
+// a 2 km square tile in local coordinates, 8x8 quads (horizontal, y = 0) and one vertical 400 m wall (z = 0)
+const T = 2000, N = 8;
+function grid() { const a = []; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x0 = i * T / N, z0 = j * T / N, x1 = x0 + T / N, z1 = z0 + T / N; a.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z0, x1, 0, z1, x0, 0, z1); } return new Float32Array(a); }
+const ground = grid();
+const wall = new Float32Array([-200, -50, 0, 200, -50, 0, 200, 150, 0, -200, -50, 0, 200, 150, 0, -200, 150, 0]);
+function vao(data) { const v = gl.createVertexArray(); gl.bindVertexArray(v); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); return { v, n: data.length / 3 }; }
+const G = vao(ground), Wl = vao(wall);
+
+// column-major mat4 helpers in doubles
+function persp(n, f, rev) {
+  const y = 1 / Math.tan(FOV / 2), x = y / (W / H);
+  const m = new Float64Array(16); m[0] = x; m[5] = y; m[11] = -1;
+  if (rev) { m[10] = n / (f - n); m[14] = f * n / (f - n); } else { m[10] = -(f + n) / (f - n); m[14] = -2 * f * n / (f - n); }
+  return m;
+}
+// view: camera at (cx, cy, cz), pitch (rad, + up) looking along -z
+function view(cx, cy, cz, pitch) {
+  const c = Math.cos(pitch), s = Math.sin(pitch);
+  // camera basis: right (1,0,0), up (0,c,-s)?? rotation about x by pitch: forward = (0, s, -c), up = (0, c, s)
+  const m = new Float64Array(16);
+  m[0] = 1; m[4] = 0; m[8] = 0; m[12] = -cx;
+  m[1] = 0; m[5] = c; m[9] = s; m[13] = -(c * cy + s * cz);
+  m[2] = 0; m[6] = -s; m[10] = c; m[14] = -(-s * cy + c * cz);
+  m[3] = 0; m[7] = 0; m[11] = 0; m[15] = 1;
+  return m;
+}
+function mul(a, b) { const o = new Float64Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; }
+function trans(x, y, z) { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; m[12] = x; m[13] = y; m[14] = z; return m; }
+
+// render targets
+function target(depthFmt) {
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  const c = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, c); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, W, H);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c);
+  const d = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, d); gl.texStorage2D(gl.TEXTURE_2D, 1, depthFmt, W, H);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.TEXTURE_2D, d, 0);
+  const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (st !== gl.FRAMEBUFFER_COMPLETE) throw 'fbo ' + st;
+  return fb;
+}
+const fbs = { d24: target(gl.DEPTH24_STENCIL8), d32f: target(gl.DEPTH32F_STENCIL8), canvas: null };
+
+function setRev(rev) {
+  if (clip) clip.clipControlEXT(clip.LOWER_LEFT_EXT, rev ? clip.ZERO_TO_ONE_EXT : clip.NEGATIVE_ONE_TO_ONE_EXT);
+  gl.depthFunc(rev ? gl.GEQUAL : gl.LEQUAL); gl.clearDepth(rev ? 0 : 1);
+}
+const buf = new Uint8Array(W * H * 4);
+// draws: list of [geom, model matrix, colour, polygonOffset or null]
+function render(cfg, cam, draws) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbs[cfg.fb]);
+  gl.viewport(0, 0, W, H);
+  setRev(cfg.rev);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  const P = persp(cfg.near, FAR, cfg.rev);
+  gl.uniformMatrix4fv(uP, false, new Float32Array(P));
+  const V = view(cam.x, cam.y, cam.z, cam.pitch);
+  for (const [geo, M, col, po] of draws) {
+    if (po) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(po[0], po[1]); } else gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.uniformMatrix4fv(uMV, false, new Float32Array(mul(V, M)));
+    gl.uniform4fv(uCol, col);
+    gl.bindVertexArray(geo.v); gl.drawArrays(gl.TRIANGLES, 0, geo.n);
+  }
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+  // show it
+  if (fbs[cfg.fb]) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbs[cfg.fb]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
+  setRev(false);
+  return buf;
+}
+const GREEN = [0, 1, 0, 1], RED = [1, 0, 0, 1];
+// the camera stands well away from the world origin, as in the city (x 21 km, z -14 km)
+const OX = 21000, OZ = -14000, R = 20000;
+function tiles(y, col, po) { const d = []; for (let x = -R; x < R; x += T) for (let z = -R; z < R; z += T) d.push([G, trans(OX + x, y, OZ + z), col, po]); return d; }
+// slant distance of a row's middle to the ground plane y = 0
+function rowDist(row, cam) {
+  const ny = ((row + 0.5) / H) * 2 - 1, t = Math.tan(FOV / 2);
+  const dy = ny * t, c = Math.cos(cam.pitch), s = Math.sin(cam.pitch);
+  const wy = dy * c + s;  // world y of the view ray (0, dy, -1) rotated by pitch: up*(dy) + fwd*1 -> y = c*dy + s
+  if (wy >= -1e-9) return Infinity;
+  const len = Math.hypot(dy, 1);
+  return (cam.y / -wy) * len;
+}
+function groundTest(cfg, cam, dy, po) {
+  // nearer plane (y = dy) first, farther (y = 0) second; with polygon offset: coplanar, the ground first, the decal second
+  const draws = po ? [...tiles(0, RED, null), ...tiles(0, GREEN, po)] : [...tiles(dy, GREEN, null), ...tiles(0, RED, null)];
+  const b = render(cfg, cam, draws);
+  const bands = [[0, 250], [250, 1000], [1000, 2000], [2000, 5000], [5000, 10000], [10000, 18000]];
+  const bad = bands.map(() => [0, 0]);
+  let firstBad = Infinity;
+  for (let r = 0; r < H; r++) {
+    const d = rowDist(r, cam);
+    if (!(d < 18000)) continue;
+    let red = 0, any = 0;
+    for (let x = 0; x < W; x++) { const i = (r * W + x) * 4; if (b[i] > 128) red++; if (b[i] > 128 || b[i + 1] > 128) any++; }
+    if (!any) continue;
+    const f = red / any;
+    if (f > 0.01 && d < firstBad) firstBad = d;
+    for (let k = 0; k < bands.length; k++) if (d >= bands[k][0] && d < bands[k][1]) { bad[k][0] += red; bad[k][1] += any; }
+  }
+  return { firstBad: isFinite(firstBad) ? Math.round(firstBad) : '-', bands: bad.map(([r, a]) => a ? (100 * r / a).toFixed(1) : 'n/a') };
+}
+function wallTest(cfg, D, gap) {
+  const cam = { x: OX, y: 1.7, z: OZ, pitch: 0 };
+  const draws = [[Wl, trans(OX, 0, OZ - D + gap), GREEN, null], [Wl, trans(OX, 0, OZ - D), RED, null]];
+  const b = render(cfg, cam, draws);
+  let red = 0, any = 0;
+  for (let i = 0; i < W * H * 4; i += 4) { if (b[i] > 128) red++; if (b[i] > 128 || b[i + 1] > 128) any++; }
+  return any ? (100 * red / any).toFixed(1) : 'n/a';
+}
+
+
+// GPU time of a depth-heavy pass at 2560x1440: clear + 48 screen-filling walls (back to front: every one passes and
+// writes; front to back: all but the first rejected by the depth test), per depth format and direction
+async function timing() {
+  if (!tq) return { skipped: 'no timer query' };
+  const TW = 2560, TH = 1440;
+  function big(depthFmt) {
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    const c = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, c); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA16F, TW, TH);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c);
+    const d = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, d); gl.texStorage2D(gl.TEXTURE_2D, 1, depthFmt, TW, TH);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.TEXTURE_2D, d, 0);
+    return fb;
+  }
+  const tf = { d24: big(gl.DEPTH24_STENCIL8), d32f: big(gl.DEPTH32F_STENCIL8) };
+  const cam = { x: OX, y: 1.7, z: OZ, pitch: 0 };
+  const V = view(cam.x, cam.y, cam.z, cam.pitch);
+  const out = {}, keys = [], times = {};
+  for (const order of ['backToFront', 'frontToBack']) for (const fb of ['d24', 'd32f']) for (const rev of [false, true]) keys.push({ order, fb, rev, key: `${order} ${fb} ${rev ? 'reversed' : 'standard'}` });
+  for (const k of keys) {
+    k.P = new Float32Array(persp(0.02, FAR, k.rev));
+    k.mvs = []; for (let i = 0; i < 48; i++) { const D = k.order === 'backToFront' ? 400 - i * 8 : 10 + i * 8; k.mvs.push(new Float32Array(mul(V, trans(OX, 0, OZ - D)))); }
+    times[k.key] = [];
+  }
+  // round robin: every config once per round, so drift in clocks and load falls on all of them alike
+  for (let rep = 0; rep < 40; rep++) for (const k of (rep & 1 ? [...keys].reverse() : keys)) {
+    const q = gl.createQuery();
+    gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tf[k.fb]); gl.viewport(0, 0, TW, TH);
+    setRev(k.rev); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.uniformMatrix4fv(uP, false, k.P);
+    gl.bindVertexArray(Wl.v);
+    for (let i = 0; i < 48; i++) { gl.uniformMatrix4fv(uMV, false, k.mvs[i]); gl.uniform4fv(uCol, [i / 48, 0.5, 0.2, 1]); gl.drawArrays(gl.TRIANGLES, 0, Wl.n); }
+    gl.endQuery(tq.TIME_ELAPSED_EXT);
+    setRev(false);
+    gl.flush();
+    for (let w = 0; w < 200 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); w++) await new Promise((r) => setTimeout(r, 4));
+    if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) times[k.key].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+    gl.deleteQuery(q);
+  }
+  for (const k of keys) {
+    const t = times[k.key].sort((a, b) => a - b);
+    out[k.key] = { p10: +t[Math.floor(t.length * 0.1)].toFixed(3), median: +t[t.length >> 1].toFixed(3), n: t.length };
+  }
+  return out;
+}
+
+const configs = [
+  { name: 'today street: standard, D24S8, near 0.20', fb: 'd24', rev: false, near: 0.204 },
+  { name: 'today air: standard, D24S8, near 2', fb: 'd24', rev: false, near: 2 },
+  { name: 'standard, D24S8, near 0.02', fb: 'd24', rev: false, near: 0.02 },
+  { name: 'standard, D32F_S8, near 0.02', fb: 'd32f', rev: false, near: 0.02 },
+  { name: 'REVERSED, D32F_S8, near 0.02', fb: 'd32f', rev: true, near: 0.02 },
+  { name: 'REVERSED, D32F_S8, near 0.01', fb: 'd32f', rev: true, near: 0.01 },
+  { name: 'REVERSED, D24S8 (texture), near 0.02', fb: 'd24', rev: true, near: 0.02 },
+  { name: 'REVERSED, canvas default depth, near 0.02', fb: 'canvas', rev: true, near: 0.02 },
+  { name: 'standard, canvas default depth, near 0.20', fb: 'canvas', rev: false, near: 0.204 },
+];
+const street = { x: OX, y: 1.7, z: OZ, pitch: 0 }, air = { x: OX, y: 300, z: OZ, pitch: -10 * Math.PI / 180 };
+const results = { info, rows: [] };
+function run() {
+  for (const cfg of configs) {
+    if (cfg.rev && !clip) { results.rows.push({ name: cfg.name, skipped: 'no EXT_clip_control' }); continue; }
+    const row = { name: cfg.name };
+    row.street2cm = groundTest(cfg, street, 0.02);
+    row.street10cm = groundTest(cfg, street, 0.10);
+    row.air2cm = groundTest(cfg, air, 0.02);
+    row.air10cm = groundTest(cfg, air, 0.10);
+    // coplanar decal with the game's road offset (factor -1, units -4), as GL gets it: standard as is; reversed as
+    // three r186 passes it (factor flipped, units not) and with both flipped
+    row.streetDecal = groundTest(cfg, street, 0, cfg.rev ? [1, -4] : [-1, -4]);
+    row.airDecal = groundTest(cfg, air, 0, cfg.rev ? [1, -4] : [-1, -4]);
+    if (cfg.rev) { row.streetDecalBoth = groundTest(cfg, street, 0, [1, 4]); row.airDecalBoth = groundTest(cfg, air, 0, [1, 4]); }
+    row.wall = {}; for (const g of [0.005, 0.02, 0.1]) row.wall[g] = [0.5, 2, 50, 200, 1000, 5000, 10000, 20000].map((D) => D > cfg.near * 4 ? wallTest(cfg, D, Math.min(g, D * 0.002)) : 'clip').join('/');
+    results.rows.push(row);
+  }
+  window.__results = results;
+  // table
+  let h = '<table><tr><th>config</th><th>street 2 cm: first fight (m) / % red by band 0-250,250-1k,1-2k,2-5k,5-10k,10-18k</th><th>street 10 cm</th><th>air 300 m, 2 cm</th><th>air 10 cm</th><th>road decal street</th><th>road decal air</th><th>wall 2 cm @1/5/10/20 km (% red)</th></tr>';
+  const f = (g) => g ? `${g.firstBad} | ${g.bands.join(' ')}` : '';
+  for (const r of results.rows) h += r.skipped ? `<tr><th>${r.name}</th><td colspan=7>${r.skipped}</td></tr>` : `<tr><th>${r.name}</th><td>${f(r.street2cm)}</td><td>${f(r.street10cm)}</td><td>${f(r.air2cm)}</td><td>${f(r.air10cm)}</td><td>${f(r.streetDecal)}${r.streetDecalBoth ? '<br>both flipped: ' + f(r.streetDecalBoth) : ''}</td><td>${f(r.airDecal)}${r.airDecalBoth ? '<br>both flipped: ' + f(r.airDecalBoth) : ''}</td><td>${Object.entries(r.wall).map(([g, v]) => g + ': ' + v).join('<br>')}</td></tr>`;
+  document.getElementById('out').innerHTML = h + '</table>';
+}
+try { run(); timing().then((t) => { results.timing = t; const pre = document.createElement('pre'); pre.textContent = JSON.stringify(t, null, 1); document.body.appendChild(pre); }); } catch (e) { document.getElementById('out').textContent = 'ERROR ' + e; window.__results = { error: String(e), info }; }
+</script>
+</body></html>
