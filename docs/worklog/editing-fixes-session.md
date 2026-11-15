@@ -684,8 +684,9 @@ pipeline/cache/interchanges-backup-2026-11-15/landmarks (with circle.py before a
 the pane was hidden and the look page does not run there (Chrome's tab was closed); the shots are queued in the pane
 (docs/screens/look/circfix1v, the preview folder public/data/circfix1v holds the same model byte for byte).
 Flowerpot's model has the same box (flowerpot.py, both abutment loops; the strip shows at its south abutment,
-docs/screens/look/fp-abut/sb_1583_near.jpg): fixed in the script and built (72 vertices, the box tops only), in the
-preview folder, NOT published (it needs Kobina's word).
+docs/screens/look/fp-abut/sb_1583_near.jpg): fixed in the script and built (72 vertices, the box tops only, down by
+up to 11.7 cm). PUBLISHED 08:26 on his "Yes, publish it" over public/data/v1/landmarks/flowerpot{,-low}.glb; the old
+ones in the same backup folder (with flowerpot.py after; before is HEAD 1d01ef4's).
 
 ## Slip roads beside the carriageway (15 Nov, 05:30 to 06:15): built, off, not live
 

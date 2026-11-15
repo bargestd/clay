@@ -324,7 +324,11 @@ def build(low: bool) -> None:
                     x, y, _ = rt.P(sa, 0.0)
                     tx, ty = rt.tan(sa)
                     zg = min(rt.ground(sa), rt.ground(sa + fd * 1.2)) - 0.4
-                    b.obox(((x, y), (tx * fd, ty * fd), (-ty, tx)), 0.0, 1.2, to(sa), ti(sa), zg, rt.road(sa) - 0.05, WALL,
+                    # (its top level under the road's lower end: running 1.2 m down the ramp from the abutment, topped
+                    # at the road there it stood out of the road at its far end, a white strip across the deck: as the
+                    # Circle's, Kobina, 15 Nov 2026)
+                    top = min(rt.road(sa), rt.road(sa + fd * 1.2)) - 0.06
+                    b.obox(((x, y), (tx * fd, ty * fd), (-ty, tx)), 0.0, 1.2, to(sa), ti(sa), zg, top, WALL,
                            skip_bottom=True)
                     # the ballast wall's cap a little proud of the abutment's face, under the deck's end
                     b.obox(((x, y), (tx * fd, ty * fd), (-ty, tx)), -0.15, 0.0, to(sa) + 0.4, ti(sa) - 0.4, rt.road(sa) - D(sa) - 0.25,
@@ -405,7 +409,8 @@ def build(low: bool) -> None:
                     x, y, _ = rt.P(sa, 0.0)
                     tx, ty = rt.tan(sa)
                     zg = min(rt.ground(sa), rt.ground(sa + fd * 1.2)) - 0.4
-                    b.obox(((x, y), (tx * fd, ty * fd), (-ty, tx)), 0.0, 1.2, -hd, hd, zg, rt.road(sa) - 0.05, WALL)
+                    top = min(rt.road(sa), rt.road(sa + fd * 1.2)) - 0.06       # (under the road's lower end: above)
+                    b.obox(((x, y), (tx * fd, ty * fd), (-ty, tx)), 0.0, 1.2, -hd, hd, zg, top, WALL)
         # parapets: the outer one where the ramp's outer edge is beyond the main deck's; the inner one where the ramp
         # has parted from it; a nose where the two parapets meet; ends at grade coming down
         # (the outer one from the corner, where its outer edge crosses the deck's, exactly; the inner from the nose)
