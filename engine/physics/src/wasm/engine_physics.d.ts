@@ -143,6 +143,11 @@ export class Physics {
     release(): void;
     remove(item: number): void;
     remove_joint(j: number): void;
+    /**
+     * Creature `creature` (a person) riding two-wheeler `vehicle` (ride.rs): seated on it, moving with it. False when it
+     * cannot (not a person, not a two-wheeler, already ridden, down, out cold).
+     */
+    ride(creature: number, vehicle: number): boolean;
     set_gravity(g: number): void;
     /**
      * An item's material, live: friction, bounce and (keeping its shape) density.
@@ -166,6 +171,27 @@ export class Physics {
     spawn(): number;
     step(n: number): void;
     time(): number;
+    /**
+     * A vehicle (0 a saloon, 1 a van, 2 a bicycle, 3 a motorbike) on the ground at (x, z) facing `heading`, moving at
+     * `speed` (m/s) and holding it; its driver brakes hard `brake_after` s after it strikes someone (< 0: drives on). A
+     * two-wheeler stands only while someone rides it (`ride`). Its id, or -1.
+     */
+    vehicle_add(kind: number, x: number, z: number, heading: number, speed: number, brake_after: number): number;
+    /**
+     * Vehicle `id` holds `cruise` m/s (< 0: it rolls), brakes by `brake` (0..1) and turns its front wheels `steer` rad
+     */
+    vehicle_drive(id: number, cruise: number, brake: number, steer: number): void;
+    /**
+     * A two-wheeler's rider steers for `heading` (rad about +y, 0 faces +z; NaN: `vehicle_drive`'s steer stands).
+     */
+    vehicle_heading(id: number, heading: number): void;
+    vehicle_remove(id: number): void;
+    /**
+     * Vehicle `id` into `out`: its speed (m/s), how long since it struck someone (s; -1 not yet), its speed then, where
+     * it is (x y z), its rider (0 none, 1 sitting still, 2 simulated on its holds), whether it is down, its lean (rad, +
+     * to its left). Returns the floats written (0: no such vehicle).
+     */
+    vehicle_report(id: number): number;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -217,6 +243,7 @@ export interface InitOutput {
     readonly physics_release: (a: number) => void;
     readonly physics_remove: (a: number, b: number) => void;
     readonly physics_remove_joint: (a: number, b: number) => void;
+    readonly physics_ride: (a: number, b: number, c: number) => number;
     readonly physics_set_gravity: (a: number, b: number) => void;
     readonly physics_set_material: (a: number, b: number, c: number) => void;
     readonly physics_set_solver: (a: number, b: number) => void;
@@ -227,6 +254,11 @@ export interface InitOutput {
     readonly physics_spawn: (a: number) => number;
     readonly physics_step: (a: number, b: number) => void;
     readonly physics_time: (a: number) => number;
+    readonly physics_vehicle_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly physics_vehicle_drive: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly physics_vehicle_heading: (a: number, b: number, c: number) => void;
+    readonly physics_vehicle_remove: (a: number, b: number) => void;
+    readonly physics_vehicle_report: (a: number, b: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;

@@ -601,3 +601,565 @@ Not measured: several people stumbling at once in the page; the look judged by K
 Open: a stagger that stays on its feet longer when knocked hard sideways (crossover steps that land; the body tips
 over its stance foot in 0.3 s), staggering while running, the stumble's lean (from where the feet land rather than
 laid on), a stumble that turns into a fall with steps (Euphoria's staggerFall going down).
+
+## 30 Oct 2026
+
+### The jitter Kobina saw (30 Oct, early)
+
+Kobina, playing: shots and pushes look good, but "characters get a bit jiggly or jittery sometimes". Then: do the list
+in order (jitter, uneven ground, running, car hits, grabbing, harder staggers, awareness, animals, tuning, into the
+game), with awareness of surroundings added ("when someone throws something at them, they react").
+
+Measured two ways. The page (`tools/judder.mjs`, new: headless, a walker's drawn pelvis and the following camera every
+frame) and the bodies themselves (`examples/shake.rs`, new: each body's origin and centre of mass less a 13-step
+Savitzky-Golay smoothing, per state, with the band spectrum of a part, a joint's servo step by step, and the peaks).
+Five causes, four fixed:
+
+1. **The drawing.** The page drew between the two newest snapshots by when each *arrived*. The worker's 4 ms timer
+   brings one, two or three steps a frame, so bodies hopped: a 1.47 m/s walker moved 60 % further than its mean in one
+   frame in 20 (J, frame-to-frame change of speed over speed, 0.26 to 0.37), and shook up to 13 to 14 mm against the
+   camera. Now the client keeps four snapshots with their world times (`client.between(t)`), and the stage draws on a
+   clock of its own, two steps behind the newest, run on the frames' time and eased towards that lag (`stage.ts`
+   DRAW_LAG). First try eased before moving on, against the last frame's time, and ate the lag whole at 60 fps (found
+   with the clock read-out: drawn time 0.2 ms behind the newest, a third of frames from one snapshot). After: no frame
+   without a pair, drawn 14 to 18 ms behind, rate 1.00 +- 0.02; J 0.03 (kinematic walker; even drawing of this walk is
+   about 0.02), no 60 % frames.
+2. **The camera follow (Walking scene).** It panned by the creature report's centre of mass, which comes on its own
+   clock a step or two ahead of the drawing. Now it follows the pelvis as drawn this frame, eased over a quarter second
+   (`dummies.drawnAt`, `ragdoll.ts follow`). Against the camera, before -> after: kinematic walker max 13-14 -> 3.2
+   mm, simulated walker 13 -> 5.7 mm.
+3. **The kinematic walker's feet flipped.** At push off the clip points the rigid foot nearly straight down (heel 21 cm
+   up, toe 4.5 cm under the floor), and the stepped sole correction (3 rounds of up to 0.6 rad on the lever's slope)
+   found the toe under the ankle, where either way raises it, and flipped the foot 1.5 rad between steps: the foot's
+   centre jumped 11 cm for 50 ms once a stride on each foot. Now each sole point's height is solved as the sine of the
+   turn it is (`sole_wave`, `turn_to`): a low toe bends up, a low heel points, so the answer moves with the clip; an
+   ankle too low for both holds heel and toe level. Also: a swinging foot's 1.2 cm clearance came in all at once with
+   the clip's contacts (a centimetre at the toe in a step), now over the first few steps of the swing (CLEAR_IN); and a
+   near-straight leg's knee, bent towards the clip's knee, had almost nothing to bend by and wobbled 6 mm a step
+   sideways, now bent towards the clip's knee plus 5 % of the thigh the way the thigh faces (KNEE_FORWARD). Kinematic
+   walker, worst part a step: p95 25.8 -> 4.1 mm, max 55 -> 8.9 (the rest is a swinging foot's real landing).
+   Simulated walker: p95 6.9 -> 4.5, max 13.3 -> 8.9.
+   The milder forms matter: the clearance over a sixth of the swing and the knee by the thigh alone each took 4 to 6
+   more of 60 hard walking shoves to the ground (scuffing, a different swing). Over three builds (180 hard shoves):
+   committed 115 fell (on feet 2.09 s), the sole solve alone 109 (2.23), all three as kept 117 (2.04): level with the
+   committed within the test's spread.
+4. **A whole-body tremor at 11.6 Hz** standing still: hands 1.6 mm, upper arms 1.3, thighs and shins 0.65, trunk 0.15;
+   getting up the feet 4.3 mm at 10-20 Hz; lying the hands 2.3 mm at 15-20 Hz. Not the arms (any stiffness), not the
+   limit rows, the foot's load cap or the target's speed (already off for people): the servo rows not converging with
+   no extra solver passes. The planted ankle asks -0.7 rad/s all the time and gets +-0.1 using 2 of its 24 N m, the
+   hip's torque swings +-25 N m at 11.6 Hz. One pass removes it: standing still worst part median 0.95 -> 0.00 mm, max
+   2.1 -> 0.03; getting up (`getup.passes` 1) feet 4.3 -> 0.6 mm, max 31 -> 4.5; lying (`body.fall_passes` 1) hands 2.3
+   -> 0.6, p95 8.0 -> 2.1, max 48 -> 11. Native cost (one person, fastest of three interleaved): standing 21.6 -> 25.1
+   us, lying 26.0 -> 33.5, getting up 29.5 -> 32.6. **Not changed**: `body.steady_passes` 0 is Kobina's decision of
+   27 Oct (made for cost, before this tremor was known); the three are his to trade, asked in the reply. Cheaper ways
+   measured: leg stiffness 10 (tremor 0.25 mm, but 40 of 72 standing pushes held against 47), knees bent 0.3 rad
+   (0.11 mm, a crouch).
+5. Left: going kinematic, a part keeps its place but takes the clip's speed at once (a swinging foot 25 -> 33 mm a
+   step, a 10 mm kink in the shake); the balance overlay comes from the report, a step or two ahead of the drawn body.
+
+Also: the playground home's Impacts card lacked Newton's cradle (`pages.ts`).
+
+**Checks** (native, M3 Pro, load 5 to 10): `suite short` 8/8 stand, 16/16 pushes, drops 1 and 2 m stand, 4/4 shoved
+over get up, 12/12 get-ups, animals stand and get up; `push` 47 of 72; `walk battery` 20-80 N s walk on, 120 sideways
+and up fall as before; `walk staggers` above; 60 s walks, five builds, square and there and back: no let-go, no fall;
+`crowd n=16 balls=2 secs=40` 0 falls, kinematic 87 %; `art`, `kin` unchanged. The page headless (`scratchpad
+allscenes.mjs`): every scene of both pages built and acted, no console errors.
+
+**Cost.** Wasm in Node (`scratchpad wasmwalk.mjs --dir=`, fastest of five runs, committed build against the new, two
+interleaved rounds, load 6): walking 43.4 -> 41.2 to 42.0 us, kinematic 4.5 -> 4.4, standing 32.0 -> 32.0, stumbling
+42.7 -> 43.5 to 44.2 (within the noise). Page: per frame a loop over four kept snapshots and three stores an item drawn;
+memory two more snapshot buffers (256 KB each at 8192 items).
+
+Perf: the jitter fixes (engine playground only; the game does not host this crate yet)
+Scales with: drawn items (three floats each a frame); walkers laid (one sine solve a foot a step, cheaper than the
+three rounds it replaced)
+Worker: unchanged within noise (above). Main thread: not measured, a loop of four and three stores an item
+Memory: page +512 KB (two snapshot buffers). Download: wasm 2172 -> 2173 KB
+Per preset: n/a until the game hosts it
+Not measured: the page at 120 Hz (headless runs at 60); several hundred items drawn
+
+### Uneven ground (30 Oct; plan D18)
+
+Below the hips everything took one height: the ground under the centre of mass (balance), and the ground where the walk
+started (the walk, set once in `Mover::begin`). Now:
+
+- **Senses** (`senses.rs feel_ground`, `feel_under`, `probed`): a ray under each sole (from 60 cm over the ankle) and at
+  up to four places the nerves ask about (`Nerves::ask`), each felt again only once it has moved 1 cm, so a body
+  standing still casts none. A miss is never kept: the world's first step has no ray queries yet, and a foot kept the
+  ground 60 m down (the first try's flat standing drifted 13 cm for it). The kinematic tier feels too, from where it
+  places the parts.
+- **Balance**: the hips from the lower supporting sole's ground (a foot on a kerb bends its leg, the other does not
+  reach); each planted sole along its slope (at most 0.45 rad); a step lands at the ground felt at its target and
+  lifts over the highest of the ground it left, where it lands, and a third and two thirds along.
+- **Walking** (`moving.rs feel`): a planted foot on the ground felt under it; a swinging one from the ground it left to
+  the ground where the clip sets it down (its swing's end on the track; one cycle's travel from where it lifted put a
+  walk's first step, half a stride, two stairs up), lifted over a bump half way (ground standing above the line between
+  them: counting the ends lifted a foot 15 cm too high up a ramp); each sole along the plane of its ground; the hips'
+  ground follows the ground under the body but never more than 4 cm over the lower planted foot (set by that foot alone
+  it jumped a stride's rise up a ramp as the foot behind lifted); the clip waits at 0.3 of its speed while a foot it has
+  set down is still 4 cm over its ground and touching nothing (stepping down, the leg on the kerb lifted while it still
+  carried the body and folded to 86 degrees).
+- `body.feel_ground` (1; 0 as before), people and animals set down on the ground under them (`api.rs stand_on`, the
+  world's queries brought up to date first: a person set down on the page's stairs stood inside the landing), the
+  ragdoll page's **Ground** scene (slopes 10 and 20, a kerb, stairs up and down, a ledge, a ramp; standing or walking;
+  shove), `examples/ground.rs`.
+
+Tried and dropped (each measured on the 66 walks below): weight support by real contact rather than the clip's (24
+through, 9 fell), slowing uphill by the slope (worse), the clip slowing for a body behind its pin (30 through, 12
+fell), the landing reckoned from where the body is rather than the track (27, 8), stronger pins up a slope (`move.pin`
+1: none through, none fell).
+
+**Checks** (`examples/ground.rs`, one build, `body.feel_ground` 0 against 1; walks: three builds from two starts each):
+
+| standing 10 s | off | on |
+|---|---|---|
+| slope 10 facing up | 14 steps, lean 9.4 deg | 0 steps, 7.5 |
+| slope 10 across | 3 steps, 10.8 | 10 steps, 9.1 |
+| slope 10 facing down | 10 steps, 13.7 | 0 steps, 6.0 |
+| slope 20 facing up | 8 steps, 11.6 | 2 steps, 11.0 |
+| slope 20 across | 6 steps, 9.7 | 2 steps, 4.2 |
+| a foot dropped off a 15 or 30 cm kerb | falls | falls |
+
+Shoved 60 N s from four sides on a 10 degree slope (up and across): 2 of 8 fell, now none. In front of a kerb (60, 80):
+none fell either way. Set down with one foot dangling over a kerb's edge: 2 of 4 fell, now 3 (the test sets both feet
+at the kerb's height; not a fair stance).
+
+| walking, 6 walks each | off: through / let go, on / fell | on |
+|---|---|---|
+| flat | 6 / 0 / 0 | 6 / 0 / 0 |
+| kerb up 15 cm | 0 / 1 / 5 | 3 / 3 / 0 |
+| kerb down 15 cm | 5 / 1 / 0 | 3 / 3 / 0 |
+| ramp up 10 deg | 0 / 3 / 3 | 0 / 5 / 1 |
+| ramp down 10 deg | 3 / 3 / 0 | 6 / 0 / 0 |
+| on a 10 deg slope, up | 1 / 4 / 1 | 0 / 5 / 1 |
+| on a 10 deg slope, down | 6 / 0 / 0 | 6 / 0 / 0 |
+| stairs up 17/28 x5 | 0 / 0 / 6 | 0 / 1 / 5 |
+| stairs down 17/28 x5 | 5 / 1 / 0 | 5 / 1 / 0 |
+| ledge 30 cm | 4 / 2 / 0 | 2 / 3 / 1 |
+| ledge 60 cm | 1 / 5 / 0 | 3 / 3 / 0 |
+| all 66 | 31 through, 15 fell | 34 through, 8 fell |
+
+Open: up a slope the flat walk clip lags its pins 4 to 8 cm and sinks 10 cm below them (legs on the flat walk's angles
+do not push the body up); up stairs its 70 cm stride lands two or three treads up. Wants an uphill lean and push, and
+Mixamo's stair clips (not in tools/npc/mixamo/fbx). Standing with a foot dropped off a kerb still falls.
+
+On the flat nothing changed: `suite short` all pass, `push` 47 of 72, `walk battery` as before, `walk staggers` over
+three builds 117 of 180 (as after the jitter fixes), 60 s walks five builds both routes no let-go, `crowd` 0 falls
+(kinematic 89 %), `art` and `kin` unchanged. The page headless (`scratchpad groundpage.mjs`, `allscenes.mjs`): every
+ground standing and walking as natively, every scene of both pages, no console errors.
+
+**Cost** (wasm in Node, fastest of five runs, the jitter build against this one, two interleaved rounds, load 5):
+walking 41.0 / 40.7 -> 41.6 / 41.1 us, standing 31.5 -> 31.5 (still: no rays), kinematic 4.3 -> 4.6 (its feet move
+every step: two to five rays), stumbling 40.1 / 40.0 -> 41.6 / 41.3. Wasm 2173 -> 2187 KB.
+
+Perf: uneven ground (engine playground only; the game does not host this crate yet)
+Scales with: creatures moving (up to seven rays each a step, none while still); scenery near their feet (Rapier's BVH)
+Worker: walking +0.5 us, kinematic +0.3 us (7 %), standing 0, stumbling +1.4 (wasm, above)
+Main thread: none. Download: wasm +14 KB
+Per preset: n/a until the game hosts it (`body.feel_ground` 0 turns it off for a crowd that never leaves the flat)
+Not measured: a crowd on uneven ground; scenery of thousands of colliders near the rays
+
+### The tremor: one solver pass more, where it shakes (30 Oct; plan D19)
+
+Kobina: "Yes, all three" (`body.steady_passes`, `getup.passes`, `body.fall_passes` from 0 to 1). Measured again first:
+the pass for falling also runs while a body falls, flies or lies out cold, where it costs 10 us a step falling and 16 out
+cold and steadies nothing (out cold p95 11.4 -> 15.2 mm, eight falls). The tremor lying is while it lies awake and
+moving (`Mode::Ground`), so that got the pass, as `body.lie_passes` (1); `body.fall_passes` stays 0 for falling, flying
+and out cold. Told Kobina in the reply.
+
+`shake` gained `turn=rad` (the shove turned about the vertical), so one case gives several falls: lying and getting up
+are each one chaotic fall otherwise, and a single fall said the lying pass did nothing (p95 7.3 -> 7.7 mm).
+
+| shake, worst part a step (mm) | none: median / p95 / most | one pass |
+|---|---|---|
+| standing still (one run) | 0.95 / 1.88 / 2.12 | 0.00 / 0.01 / 0.03 |
+| lying awake, eight falls | 0.45 / 5.58 / 30.6 | 0.42 / 4.29 / 15.9 |
+| getting up, eight falls | 1.80 / 4.58 / 14.1 | 1.02 / 3.02 / 6.0 |
+
+Native cost (shake, fastest of three interleaved for standing; mean of eight falls for the others, load 3 to 7):
+standing still 21.6 -> 25.0 us, lying awake 30.2 -> 32.8, getting up 28.7 -> 33.4.
+
+Checks: `suite short` all pass (8/8 stand 30 s, 16/16 pushes, drops 1 and 2 m, 4/4 shoved over get up, 12/12 get-ups,
+animals); `push` 46 of 72 (47 with `body.steady_passes` 0 on the same build: one shove, the battery's spread); `crowd
+n=16 balls=2 secs=40` 0 falls, kinematic 89 %; `getup` up at 5.7 s. The page headless (`allscenes.mjs`): every scene of
+both pages, no console errors.
+
+**Cost** (wasm in Node, `wasmwalk.mjs`, fastest of five runs, the uneven-ground build against this one, two interleaved
+rounds, load 7): standing 31.6 / 31.6 -> 34.7 / 35.1 us, walking 41.4 / 41.8 -> 41.7 / 42.1 (unchanged), kinematic 4.6
+-> 4.6, stumbling 41.5 / 42.0 -> 47.5 / 48.0 (its shoves put it down: lying and getting up now take the pass).
+
+Perf: one extra solver pass standing still, lying awake and getting up (engine playground only; the game does not host
+this crate yet)
+Scales with: simulated people in those states (a crowd's calm people are kinematic and pay nothing)
+Worker: standing still +3.3 us a person a step (wasm), lying awake +2.6, getting up +4.7 (native)
+Main thread: none. Download: none (wasm 2187 KB)
+Per preset: n/a until the game hosts it; the three numbers are params, so a preset can set them
+Not measured: a crowd of simulated people standing still at once
+
+### Running, and knocks while running (30 Oct; plan D20)
+
+Item 3 of Kobina's list. The run (Mixamo's Medium Run, baked 29 Oct, 17 frames, 4.38 m/s) was on the page's API but
+never shown: from standing it fell in under a second; with a slower start it ran 3 to 5 s and let go.
+
+What was wrong, in the order found (`walk run dbg dbgs dbgm=from@to`, the last new: the legs' muscles each step):
+- **It tipped by its own lean.** Let go at 0.6 rad from upright, but the run leans 20 to 28 degrees of its own. Now
+  measured from the clip's chest.
+- **It was never "caught".** A run's pelvis surges against its pin far more than a walk's within a stride, so after any
+  stumble its speed against the clip stayed over 0.2 m/s and it let go after 2.5 s. Caught now under 0.12 of the clip's
+  speed when that is more (0.53 m/s running); and on a fast clip falling behind it along its way is not counted (a
+  knocked runner whose pins ease slows to 3.6 m/s against 4.4; caught, the pins bring it back).
+- **The legs gave way under the landings.** At strength 2.5 it ran 20 s; at 1 its hips sank 10 to 18 cm under the pins.
+  Tried and dropped: a stance leg carrying the body while the clip has it in the air (no change once the pins held);
+  the stance legs' feed-forward set to what the clip's motion asks (up to 2.5 g, and closed-loop on the pin's height):
+  it threw the body 20 cm over its pins, and closed-loop was no steadier than without. What works: stronger pins on a
+  faster clip, `move.pin` x its speed over 1.5 m/s (`PIN_PACE`; a walk keeps 0.5). Four bodies (25 to 95 kg), 30 s,
+  pins against weight: 0.5 none ran 11 s, 1.0 two of four, 1.25 and over all four.
+- **The pins then hid every knock**: 120 N s from the side took it 12 cm off and it ran on as if nothing happened (the
+  pins at 90 to 146 % of its weight all the time). Pins capped at a walk's along the ground made three of eight runs let
+  go. So on a fast clip a knock is felt as a blow: the centre of mass's speed along the ground jumping 0.6 m/s in a step
+  (`KNOCK_DV`, 45 N s on 75 kg), whatever the pins hold; then the stumble eases them along the ground as for a walk.
+- **A calm runner stumbled every second or two**, three causes: the wait for a foot stepping down (uneven ground, D18)
+  also waited on the flat when a run's foot landed late, and the body flew 14 cm past its slowed pins (now only to ground
+  4 cm lower than it lifted from); Mixamo's run carries the left toe 6.5 cm up through its stance against the right's 4,
+  over the bake's 6, so it was down 2 frames of 6 and that leg jolted the body 0.5 m/s at every left toe-off
+  (`clip_bake.mjs`: a loop's toe is also down within 4 cm of its own lowest; walk and get-ups bake identically); and a
+  run strays 12 to 20 cm from its pins within a stride, so the give, and the kinematic tier's calm, grow with the root
+  of its speed over a walk's (`Mover::stray`, 1.71: give 21 cm, calm 8.5 cm). Left alone, the four bodies now stumble 0
+  to 1 times a minute.
+- **Corners**: at a walk's 1.5 rad/s a run leans 34 degrees; it now turns no faster than a walk's turn pulls it round
+  (0.5 rad/s at 4.4 m/s). Round a 30 m square (`walk route=big`), four bodies, 60 s: no let-go.
+
+Knocked while running (`walk staggers run`, three builds, 75 kg / 50 kg woman / 1.95 m 95 kg): every shove from 60 N s
+stumbles on for about 2 s and runs on; 200 N s falls 2 of 5 from behind, 4 of 5 from the sides; hard shoves (120 and
+over) 12, 35 and 1 of 60 fell. `walk battery run`: 20 to 160 N s run on, 200 falls from behind and the sides, from the
+front it stops, stands and runs on. A kinematic runner shoved wakes, stumbles 0.46 m sideways for 120 N s from its
+left, runs on, and is kinematic again within 3 s; left alone 26 to 27.5 s of 30 kinematic.
+
+Walking unchanged (the two changes that touch it switched old and new in one build): `walk staggers` three builds 36 /
+57 / 19 against 36 / 57 / 20; `walk battery` within a step or two; `ground` walks 35 through, 9 fell against 38, 11 (a
+coin toss each); 60 s walks five builds, both routes, no let-go; `suite short` all pass; `push` 46 of 72; `crowd` 0
+falls, kinematic 87 %. Page: Walking gains Gait (walk, run); running, its routes are four times the size. Headless
+(`scratchpad walkpage.mjs --gait=1`): runs, goes kinematic at 2 s, shoved 120 N s at 8 s stumbles on, kinematic again
+at 11 s, round a 24 m square; no console errors.
+
+Open: a run let go falls from standing balance (feet together at 4 m/s, then forward), not a running fall; walk to run
+without stopping (the switch jumps 1.5 to 4.4 m/s); a jog between them (jog.fbx, runSlow.fbx are on disk); the run is
+crouched in Mixamo's clip (pelvis 7 cm under a walk's).
+
+**Cost** (wasm in Node, `wasmwalk.mjs` with running, run kin and run hit added, fastest of five runs, this morning's
+passes build against this one, two interleaved rounds, load 8): walking 42.6 / 43.1 -> 42.6 / 42.7 us, kinematic 4.7
+-> 4.7, standing 35.7 / 35.6 -> 35.5 / 35.5, stumbling 48.7 / 48.6 -> 48.5 / 48.5; running 52.2 / 52.0 (the morning's
+runner fell in 2 s: its 45 us was mostly lying), a runner in the kinematic tier 12.9 mean, 4.8 p50 (dynamic for its
+first 2 s), a runner shoved every 2.5 s 51.5. Wasm 2187 -> 2189 KB. clips.bin unchanged in size.
+
+Perf: running, and knocks while running (engine playground only; the game does not host this crate yet)
+Scales with: simulated runners (52 us a step each in wasm, as a walker under a shove); calm runners glide at 4.8 us
+Worker: walking, standing, kinematic, stumbling unchanged; a runner 52 us simulated, 4.8 kinematic
+Main thread: none. Download: wasm +2 KB
+Per preset: n/a until the game hosts it
+Not measured: a crowd of runners; runners on uneven ground
+
+### The running fall: a runner let go dives (30 Oct; plan D21)
+
+Kobina: fix the running fall, then on to car hits. A runner let go (tipped, carried off too fast, not caught) went into
+standing balance at 4 m/s: its legs went straight and together under a trunk pitching forward, stay-upright held the
+trunk a quarter second, and it went down stiff as a plank (`walk run shove=200@4 side=behind film=`).
+
+Tried first, and dropped: the legs running on under the falling body for a step or two (the clip's timing, quicker as
+the body outran it; each swinging foot carried towards the capture point, at most 0.6 m from under its hip; a planted
+foot held where it came down; each leg reaching from the hip as the body had it). From behind at 200 N s it took a
+step and dived onto its hands, which looked right; but a planted foot with the body going 4 to 7 m/s over it is a pole,
+and from the side it vaulted the body onto its head (spin 10 rad/s, 0.8 s standing on its head). With the feet set
+nearer, the planted leg soft or weak, the end measured at the pelvis: no better. Falling at once with the standing
+fall's legs (hips bent, knees bent, a catch on the knees) swung the legs over the head (0.11 s a fall on average).
+
+Now (`nerves/mod.rs`, `behave::dive`): let go faster than 2.5 m/s along the ground on a run, it falls at once; the
+arms reach for the ground (catch fall, or the hands to the head when tumbling) and the legs and back dive: hips 0.2 rad
+back of straight, knees bent 0.9, the back arched 0.2, the head up. The run's own speed no longer counts towards
+covering the head (`fall.protect`, 6 m/s, is now over the run's pace). Falling backwards, the dive is left to catch
+fall's turn.
+
+`walk runfalls` (new: hard shoves at the chest while running, 160 to 300 N s from four sides at points of the stride,
+each fall watched from the moment it lets go: the steps before anything but a foot touches, what touches first, the
+head's speed when it first touches, whether it covers its head, how long its legs are over its head, how long it goes
+straight-legged and tipped) at `phases=16`, 144 falls, the old fall against the dive:
+
+| | old | dive |
+|---|---|---|
+| hands first | 96 | 105 |
+| head first | 24 | 18 |
+| head touched (falls, mean, most) | 132, 3.5, 12.3 m/s | 113, 3.0, 9.4 m/s |
+| straight-legged and tipped | 0.06 s | 0 |
+| legs over the head (mean, most) | 0.02, 0.52 s | 0.07, 0.87 s |
+
+The legs over the head are a tumble over its hands at 250 to 300 N s from behind (thrown to 8 m/s), where the old
+fall landed on its face (head first 11 of 16 at 300 N s; the dive 3). At 200 N s and under the two fall alike, the dive
+without the plank. Single falls are chaotic: the same 48 falls twice gave legs over the head 0.04 and 0.09 s, so the
+table is three times that. Less knee bend (0.5, 0.3) or more hip (0.4): no better. `walk trips` (new: running into a
+bar 8 to 20 cm high across its way, at six points of a stride): it runs over every one (it feels the bar on its way
+and lifts the foot over it), so a trip is not yet a way to fall.
+
+Walking untouched (`walk staggers` 36 of 60 as before); `walk staggers run` 12 of 60 as before. Page: every scene
+headless, no console errors; Walking, run, 250 N s from behind: move, fall, ground, no standing between.
+
+**Cost** (wasm in Node, `wasmwalk.mjs` run fall: running, 250 N s from behind every 5 s, only its falling steps timed;
+the running build against this one, two interleaved rounds, load 11): falling 52.9 / 51.6 -> 59.1 / 54.6 us, walking
+48.4 / 46.7 -> 48.0 / 48.4, standing 41.5 / 39.2 -> 42.7 / 39.2, running 58.7 / 59.1 -> 60.2 / 60.8. The dive is ten
+joint targets a step; the fall itself goes another way (onto its hands), and the machine was loaded. Wasm 2189 ->
+2191 KB.
+
+Perf: the running fall (engine playground only)
+Scales with: falling runners (a second or so each); nothing else changes
+Worker: a falling runner 52 -> 55 to 59 us a step (load 11: within the spread); walking, standing, running unchanged
+Main thread: none. Download: wasm +2 KB
+Not measured: the page at 120 Hz with several runners falling at once
+
+### Car hits: the engine's first vehicles, and a person struck (30 Oct; plan D22, D23)
+
+Item 4 of Kobina's list ("being struck, rolling over the bonnet, riders thrown from motorbikes and bicycles; needs the
+engine's own dummy vehicles first"). Done: the vehicles and a person struck. Not yet: riders.
+
+**Vehicles** (`crate/src/vehicle.rs`; `Sim::add_vehicle`, `vehicles`; wasm `vehicle_add`, `vehicle_drive`,
+`vehicle_report`, `vehicle_remove`). A chassis of the engine's primitives on Rapier's ray-cast vehicle controller (four
+rays, a spring and damper each at 20 per kilogram, about 1.4 Hz, a fifth of critical; tyres' grip 0.9); its mass,
+centre of mass and inertia set rather than taken from its shapes; it holds a speed (front-wheel drive), brakes, steers;
+its driver brakes hard a set time after it strikes someone (`Vehicle::strike`, from the step's impacts in sim.rs); the
+wheels are virtual items placed where the rays put them after the step, rolled by the distance gone. The rays see only
+fixed ground (a body in the road is pushed by the chassis, not driven over). CCD on the chassis. Two kinds:
+- a saloon, 4.6 m, 1300 kg: bumper 0.25 to 0.55 m up, bonnet edge 0.76 m, bonnet rising to 0.95 m at the windscreen's
+  foot (a wrap-around distance of 1.9 m; at first 2.14 m, and no head ever reached the glass), windscreen raked 27
+  degrees to the roof at 1.42 m;
+- a van, 5.0 m, 2200 kg: a flat front 1.1 m up, a short bonnet, a steep windscreen to 2.2 m.
+
+Braking: Rapier's controller follows Bullet's, which weighs the impulse along a tyre's way at half against its grip,
+so a tyre brakes at twice its grip: braked to that a saloon stopped from 40 km/h at 1.8 g, and the person struck slid
+off a car that had already stopped (thrown 6.7 m at 40 km/h). The brakes are capped at 0.85 g (`BRAKE_G`): 40 km/h
+stops in 7.3 m (`carhit brakes`).
+
+**A person struck** (`crate/examples/carhit.rs`: standing side-on, facing or back to the car, walking or running
+across it, each at three places across its front; 20 to 50 km/h; the driver brakes as it strikes; what touched first,
+where the head came down on the car and the wrap-around distance there, the head's speed against the car, how far the
+body was thrown, its legs over its head, the head on the ground). Two changes to the nervous system came out of it:
+- **Overwhelmed** (D23, `nerve.overwhelm`, `State::overwhelmed_ago`): falling, the body held its pose at 80 % of its
+  strength until its reaction delay, so through the strike it went over the bonnet stiff as a mannequin, heads meeting
+  the car at 0.65 to 0.8 of its speed. Now a blow from something moving (a hit's `fixed` marks the ground) that changes
+  a part's speed by 3 m/s and the whole body's by 0.4 m/s makes it fall at once (walking or running, its pins let go)
+  with its muscles at resting tone until the reaction delay after the last such blow (layer 4096). A runner's toe
+  striking the ground made runners fall before the car came until the ground was left out; a light ball at a hand
+  would have floored someone until the whole body's share was asked for.
+- **Knocked out** (`body.out_tone`, 0.02; `body.tone` stays 0.06 for lying awake): at 0.06 a body knocked out on the
+  bonnet held its legs straight up, standing on its head, for 0.4 s; at 0.02 they come over within a frame or two.
+
+`carhit` (saloon; slack after the blow against held; and the references: Collins' throw formula, v = 12.5 x root of
+the distance; heads striking at about the car's speed):
+
+| km/h | head on the car (of 15) | wrap-around (m) | head against the car (m/s) | thrown (m) | reference throw (m) |
+|---|---|---|---|---|---|
+| 20 | 13 (held 6) | 1.6 | 4.8 (held 4.7) | 3.0 (2.6) | 2.6 |
+| 30 | 14 (13) | 1.7 | 7.7 (5.6) | 5.8 (5.6) | 5.8 |
+| 40 | 14 (14), 9 on the glass | 1.8 | 9.9 (7.9) | 10.1 (9.1) | 10.2 |
+| 50 | 14 (14), 8 on the glass | 1.8 | 12.0 (9.9) | 14.4 (13.6) | 16 |
+
+The van: head on its glass in 6, 12, 12, 14 of 15; thrown 3.9, 7.2, 13.1, 17.7 m. Legs over the head on the saloon 0.1
+to 0.3 s a strike at 30 to 50 km/h: the wrap (in crash tests the legs swing up as the head strikes) and the body lying
+head first down the sloping bonnet. Filmed (`film.mjs`, now drawing the car's outline): at 40 km/h side-on, the shins
+taken, the body folded over the bonnet by 0.12 s, the legs up as the head lands, lying along the bonnet by 0.5 s,
+sliding off its front as it brakes, on the ground at 1.3 s 10 m on. Facing the car, it ends head down in the corner of
+bonnet and windscreen for 0.4 s before falling off.
+
+Kinematic walkers and runners wake before the car reaches them (30, 50, 70 km/h struck as simulated ones are; the
+test's own timing had to come from the pelvis, as a kinematic walker's senses keep no speed). Page: the ragdoll page's
+Car scene (vehicle, speed, when the driver brakes, standing or walking or running across, the way it faces, where
+across the front; Enter drives; a Car read-out: its speed, when and how fast it struck, how far the person went). Every
+scene headless, no console errors. Unchanged: `walk staggers` 36 of 60, `walk run runfalls` (48 falls as before),
+`suite short` every outcome, `crowd secs=40 balls=2` 0 falls, kinematic 87 %; knocked-down shake no worse.
+
+**Cost** (wasm in Node, `wasmwalk.mjs` with car and car hit added, fastest of five, this morning's running build against
+this one, two interleaved rounds, load 6): walking 43.4 / 43.1 -> 41.7 / 42.0 us, kinematic 4.7 / 4.6 -> 4.4 / 4.5,
+standing 36.6 / 36.2 -> 34.8 / 34.8, stumbling 49.2 / 49.3 -> 47.9 / 47.7, running 52.6 / 53.0 -> 51.8 / 51.2, a
+runner falling 48.1 / 47.5 -> 52.6 / 52.1 (the dive). A saloon driving by a standing person 44.0 / 43.9 against
+standing 34.3 / 34.5: 9.6 us a step a car (the plan's budget 25). A person struck at 40 km/h, the 3 s after: 70.2 /
+69.9 us a step, p95 108, person and car. Wasm 2189 -> 2213 KB (the controller and vehicle.rs 22, the dive 2).
+
+Perf: vehicles and car hits (engine playground only; the game does not host this crate yet)
+Scales with: vehicles (9.6 us a step each driving); people struck (70 us a step for the 3 s after, person and car)
+Worker: walking, standing, running, stumbling, kinematic unchanged (within the spread); a falling runner +4.6 us
+Main thread: none; the page draws a car's 13 boxes and 4 wheels as instanced dummies (no new draw calls)
+Download: wasm +24 KB
+Not measured: many vehicles at once; the page at 120 Hz
+
+Open: riders thrown from bicycles and motorbikes (the vehicles and a rider held by breakable joints); trucks; seeing a
+car coming and jumping or turning (item 7, awareness); a body run over (the wheels' rays see only fixed ground).
+
+
+### Riders: bicycles and motorbikes, and riders thrown (30 Oct; plan D24, D25)
+
+Kobina: "fix then running fall and the move on to the next item", then "Riders next" (item 4's last part).
+
+**The bikes** (`vehicle.rs`): a city bicycle (15 kg, wheels 1.05 m apart, saddle 0.94 m, bars 1.03 m: a frame of
+tubes) and a 125 cc commuter motorbike, Accra's okada (120 kg, 1.28 m, seat 0.8 m, the tank's back rising from the
+seat, bars 1.04 m, a headlamp). Rapier's ray-cast controller on two rays in line; the wheels are solid pieces of the
+chassis that meet anything but the ground while it runs. Each kind says where its rider sits (`saddle`: the hips over
+the saddle, the grips, the pedals' axle and cranks or the pegs, the trunk's lean). Ridden, its rider steers it for the
+heading it holds (a turn of at most 0.4 g of sideways pull at its speed) and it is held towards the lean that turn
+wants; a blow that changes its speed by 3 m/s in a step wrecks it (down: no more rays, its wheels meet the ground).
+
+**What did not work, and why riding has two tiers.** A rider simulated the whole time on holds to the bike:
+- held up by a torque on the bike alone, the 15 kg frame swung under its 75 kg rider and the seat's hold pulled 8 cm
+  sideways: off in 0.2 s. Held up as one body (a sideways force in every part, as rolls a rigid body): steady;
+- the tyres: Rapier works a tyre's sideways grip out for the chassis alone, so a bicycle's 15 kg frame slid out from
+  under its rider's sway; sized for both (`side_friction_stiffness`), it held;
+- pedalling: each stroke's push on a pedal 11 cm off the middle twisted the light frame a quarter of a radian a
+  second either way; steering for its heading against that, and leaning for the turn it made, rocked it over within
+  seconds. Leaning for the turn its rider meant threw it out of turns it did not make;
+- the rider's pelvis, held at 40 km/h, was stopped short every step by its own continuous-collision sweep, 7.7 cm
+  behind its hold (a standing person moved at the same speed is not: only a body joined to the bike).
+So (D25): while nothing is near, the rider **sits still**: kinematic, every part placed each step where the riding
+pose (`nerves/riding.rs`: four limbs reached to the grips and the pedals or pegs, the trunk leaning, the head up)
+puts it on the bike as the bike will stand after the step, its weight part of the bike's chassis; the pedals go round
+(about 70 a minute at 18 km/h, at most 76) and the legs with them. Anything dynamic about to reach it (the walker's
+`near`, its own bike aside), the bike jolted by 0.4 m/s in a step, or its host waking it, and it is **simulated**: its
+parts go on at the speeds they were placed with, held to the bike at five points by springs only as strong as a rider
+holds on (the seat 1500 N an axis and the pelvis's turn, each hand 450 N, each foot 400 N), its weight hung on the
+bike; it coasts (no pedalling), the two held up together. It lets go when a hold is pulled 8 cm, a blow overwhelms it
+(D23) or the bike goes over; calm for a second on its holds, it sits still again. Its parts and its own bike never
+touch while it rides.
+
+**Riding** (`examples/ride.rs`; native, M3 Pro): sitting still, a cyclist at 5 to 30 km/h and a motorcyclist at 20
+to 80 km/h for 10 s ride straight, lean 0.0 degrees, the rider's speed against the bike 0.000 m/s (the trunk's and
+hands' rms); braked hard from 18 km/h (bicycle) and 50 km/h (motorbike), they stop upright. Turns: 90 degrees at 18
+km/h on the bicycle leaning 30 (the turn wants 31), at 40 km/h on the motorbike leaning 28; a U-turn at 25 km/h.
+Simulated on its holds and braked at 0.85 g from 50 km/h, the holds pulled at most 1.3 cm.
+
+**Crashes** (`ride battery`; each at three places, mean; the pedestrians' reference throws are Collins's as for car
+hits, which accident reconstruction also uses for cyclists struck side-on (Fanta et al. 2010: Searle's formula
+slightly under the real speed for cyclists)):
+
+| saloon at | cyclist (15 km/h) struck, thrown | motorcyclist (25 km/h) struck, thrown | pedestrian reference |
+|---|---|---|---|
+| 20 km/h | 3.6 m | 2.5 m | 2.6 m |
+| 30 km/h | 6.6 m | 4.0 m | 5.8 m |
+| 40 km/h | 7.4 m | 7.4 m | 10.2 m |
+| 50 km/h | 12.0 m | 11.9 m | 16 m |
+
+Ridden into a parked saloon's side (the back door, the front door, the front wing): into a door the rider is stopped
+by the car's side, the head on the roof's edge (2.2 to 5.3 m/s on a bicycle at 15 to 25 km/h, 2.4 to 10.7 m/s on the
+motorbike at 20 to 60 km/h; knocked out from about 40 km/h); into the front wing it goes over the bonnet, thrown 4.9 to
+10.6 m at 40 to 60 km/h. No closed formula exists for a rider into a car's side to check these against (reconstructions
+use Searle's throw band and simulation); in crash tests the roof's edge is where riders' heads commonly strike, but
+whether a rider should go over the roof of a saloon at 50 to 60 km/h is not checked.
+
+Found on the way:
+- a saloon striking a motorbike at 40 km/h rolled onto its roof: the struck bike, still on its rays, was pushed down
+  through the road and the car rode up over it; and both having full continuous collision, which never sweeps two such
+  bodies against each other, the bike's thin tubes sank 11 cm into the car's body in a step. Wrecked bikes meet the
+  ground, and bikes do not sweep (the car's sweep stops at them): the most any car tilts in the battery is 6 degrees;
+- (D22's) a vehicle added standing still to a world that had already stepped went NaN on its first step and Rapier
+  switched it off for good (the wheels' braking friction divides by the chassis's effective mass, which Rapier works
+  out in a body's first step: 0 x infinity at rest). Its wheels now push from its second step. Moving cars (the Car
+  scene's) only clamped, which is why it was not seen.
+
+Unchanged: `carhit` saloon and van summaries identical, `walk staggers` 36 of 60, `walk run runfalls` 48 falls,
+`suite short` every outcome, `crowd secs=40 balls=2` 0 falls and kinematic 87 %. Page: the ragdoll page's Riding scene
+(bicycle or motorbike, its speed, struck from the side, into a parked saloon or ridden on turning every 4 s; Enter sets
+off; a Bike read-out: its speed and lean, the rider sitting still, simulated or off, how far it went); headless, no
+console errors; the film tool draws the bike's outline.
+
+```
+Perf: riders on bicycles and motorbikes (engine playground only; the game does not host this crate yet)
+Scales with: riders (sitting still, about 14 us a step with their bike); riders near anything or crashing (simulated,
+  about 50 us a step each while it lasts)
+Worker (wasm in Node, wasmwalk.mjs, fastest of five, two interleaved rounds, load 8 to 13):
+  walking 44.8 / 42.8 us (the build before running falls and cars: 46.2 / 43.7), standing 35.7 / 35.8 (38.1 / 36.2),
+  running 55.9 / 53.3 (53.6 / 53.5), stumbling 52.5 / 48.9 (51.1 / 49.9), kinematic 4.7 / 4.5 (5.0 / 4.8): within the spread
+  a saloon by a standing person 48.6 / 48.5, a person struck 76.4 / 73.3 (this morning's car-hits build, at load 6:
+  44.0 / 43.9 and 70.2 / 69.9; that build was not kept, so not side by side)
+  a cyclist sitting still with its bicycle 14.2 / 13.4, a motorcyclist 15.0 / 14.1; two cyclists 6 m apart 33.4 / 31.6,
+  1 m apart (each wakes the other: both simulated) 105.9 / 100.1; a motorbike into a parked saloon at 40 km/h, the 3 s
+  from the crash, 86.7 / 81.7
+Main thread: none (a bike's 11 to 13 primitives drawn as the page's instanced dummies)
+Download: wasm 2213 -> 2248 KB (+35)
+Not measured: many riders at once; the page at 120 Hz; the car scenes against the car-hits build side by side
+```
+
+Open: whether the car scenes' 3 to 5 us a step more than this morning is the change or the load; a passenger behind
+the rider (okadas carry one); trucks; a body run over; riders seeing a car coming and braking or swerving (item 7);
+riders going over a saloon's roof (unchecked).
+
+## 31 Oct 2026
+
+### Holding on: hands to walls, grabbing, teetering (31 Oct; plan D26, D27)
+
+Kobina: "Grabbing next" (item 5: grabbing, hands to walls, teetering).
+
+**What it does.**
+- **Feeling for holds** (`senses.rs reach_around`): only while the body falls, is in the air, staggers harder than
+  0.5 or has its capture point 20 cm past its feet, or teeters: one shape query round the shoulders and a point
+  projection on each thing found, for each arm the nearest wall or hold within 0.75 m of its shoulder, over 0.5 m off
+  the ground, ahead the way it goes or out to that arm's side, a thing to hold preferred. A hold is anything a hand can
+  close round (a ball, capsule or cylinder 6 cm thick or less, a box that thin one way, or a box's edge: a ledge, a
+  wall's top, a car roof's edge); anything else is a wall. Dynamic things under 40 kg are not held; creatures are not.
+- **Hands to walls** (`behave::reach_hold`): the arms go for the wall straight, as far as they reach, so on it the arm
+  takes the body's weight along its bones (reached for with the elbow bent, the arms folded under a 150 N s shove and
+  the head met the wall); with a hand on it a quarter of a second, its feet down and the capture point past its feet,
+  it pushes itself off, the arm square to the wall, the legs straightening.
+- **Grabbing** (the creature's `grip_hands`): a hand that reaches a hold, or touches anything within 20 cm of it,
+  closes on it where it is nearest the palm: a spring capped at the grip (`hold.grip` 450 N each way, by strength and
+  size), so a falling body is slowed only as hard as a hand holds; pulled 10 cm off, it lets go. A held hand's point
+  joins the support polygon (`Senses::lean_on`): its balance settles while it holds instead of stepping against the
+  arm. It lets go once it has stood steady `hold.for` (1 s), or 1.5 s after its capture point is back over its feet;
+  falling with a hand held and its feet under it, it stands again from a lean of up to 0.5 rad.
+- **Teetering** (`balance.rs`, `behave::teeter`): standing, the ground is felt 20 cm past the feet the way the
+  capture point runs; 0.4 m lower (`teeter.drop`) is an edge, kept for 0.3 s. No step goes over an edge: it holds on
+  with its ankles and hips while both arms circle together, and goes over only when it cannot.
+
+**What did not work.**
+- the hold point is the nearest to the shoulder, which moves as the body does: a hand reaching for a post was seldom
+  within 6 cm of it, and closed on it in none of 16 shoves; closing on what it touches near the hold, 8;
+- reaching for anything at every step a shove needed: a gentle sideways shove at a rail set the arm reaching, the
+  reach upset the balance its one step would have settled, and it fell in 3 of 16 where without holding on none did.
+  Reaching only past what steps can catch: none fell, as without;
+- holding on, the balance did not count the hand: it staggered against the arm for 6 s, let go and grabbed again.
+
+**Checks** (`examples/reach.rs battery`; native, M3 Pro; on against `hold.on` and `teeter.on` 0):
+
+| shoved towards | shoves | a hand on it first | a hand held on | fell | head on it over 1.5 m/s |
+|---|---|---|---|---|---|
+| a wall 0.5 to 1.1 m ahead or to its left, 60 to 200 N s | 24 | 13 (8 off) | - | 1 (1) | 12 at 3.5 m/s (10 at 3.9) |
+| a rail 1 m up, 0.4 or 0.6 m away | 16 | 5 (3) | 7 | 0 (0) | 0 (0) |
+| a post 8 cm thick, 0.4 or 0.6 m away | 16 | 3 (0) | 4 | 2 (1) | 5 at 4.0 m/s (4 at 4.7) |
+
+| at a 2 m ledge, toes 3 to 20 cm from its edge | 30 to 90 N s | 120 and 150 N s |
+|---|---|---|
+| teetering on | stood (teetered from 60) | over the edge after teetering 0.3 to 0.9 s |
+| off | stepped off from 60 N s (12 of 15 over) | over |
+
+A wall shoved at hard and close is still met by the head: arms that reach it in time cannot stop 75 kg at 2 m/s (an
+elbow holds about 50 N m; stopping it within the arm's 0.3 m wants 500 N, 125 N m). Filmed (`reach wall ns=150
+d=0.8 film=`): the arms up straight by 0.17 s, the hands on the wall, the body leaning on them, pushed off by 0.7 s,
+standing.
+
+Unchanged with both off: the saloon battery (one 20 km/h detail moved, from a hand on a bonnet no longer counting as
+on the ground). With them on, a struck person reaches for the car's edges: thrown 9.5 m at 40 km/h (10.1) and 14.3 at
+50 (14.4), the head down on the ground slower (3.6 and 5.0 m/s against 4.0 and 5.7). Riders: cyclists struck 3.2 /
+6.3 / 7.4 / 12.0 m (3.6 / 6.6 / 7.4 / 12.0), motorcyclists 2.5 / 4.1 / 7.1 / 11.2 (2.5 / 4.0 / 7.4 / 11.9). `walk
+staggers` 36 of 60, `walk run runfalls` 48 falls as before, `suite short` every outcome, `crowd secs=40 balls=2` 0
+falls and kinematic 87 %, `ground` 35 of 66 through and 8 fell (9 with both off). Page: the ragdoll page's Holding on
+scene (a wall, a rail, a post or a ledge; how far; the shove; ahead or to its left; the ledge's height; Enter shoves;
+the Holding on group of numbers); headless, every scene of both pages with no console errors.
+
+```
+Perf: holding on (walls, rails, posts, edges) and teetering (engine playground only; the game does not host this crate yet)
+Scales with: people falling, staggering hard or teetering (one shape query each a step while it lasts); hands holding
+  (a joint each)
+Worker (wasm in Node, engine/physics/tools/holdcost.mjs, one build, on against off through the numbers, fastest of five, load 2 to 4):
+  standing 35.2 against 35.1 us, walking 43.1 against 43.2: nothing (the senses look only while it falls or staggers)
+  shoved at a wall, the 3 s after: 54.7 against 51.0 (+3.7: the arms on the wall, more contacts)
+  shoved at a rail: 49.4 against 49.6; teetering at a ledge: 45.0 against 48.8 (it stays up rather than falling off)
+Main thread: none
+Download: wasm 2248 -> 2267 KB (+19)
+Not measured: many people at once by holds; the page at 120 Hz
+```
+
+Open: grabbing another person (Euphoria's grabs people; creatures are not held yet), a hand to a wall while walking
+(stumbling into one), stepping back from an edge once steady again, the arms' windmill tuned against a recording.

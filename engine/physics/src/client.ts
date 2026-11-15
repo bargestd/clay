@@ -1,12 +1,16 @@
 // The page's end of the physics worker: calls into the world (each a promise for its answer), the items as the worker
-// describes them, the events, and the latest two snapshots for drawing between them.
+// describes them, the events, and the newest few snapshots with the world's time of each, for drawing between the two
+// either side of a time.
 //
 // Cost on the page, per frame: one read of the newest shared slot (or of the newest transferred buffer) into a buffer
-// of its own; no allocation once the buffers have their size.
+// of its own; no allocation once the buffers have their size. Memory: RING + 1 snapshot buffers.
 import { CTL, H, ITEM_REC, MAT, SLOTS, SNAP_HEAD, packBody, sharedBytes, type BodySpec, type FromWorker, type ItemDesc, type NerveDef, type ToWorker } from './protocol';
 
 export interface Stats { stepMs: number; steps: number; time: number; items: number }
 type Listener<T> = (v: T) => void;
+
+/** snapshots kept: a page drawing two steps behind the newest needs the three before it as well */
+const RING = 4;
 
 export class PhysicsClient {
   readonly worker: Worker;
@@ -14,11 +18,17 @@ export class PhysicsClient {
   /** items as the worker last described them, by slot */
   readonly items = new Map<number, ItemDesc>();
   stats: Stats = { stepMs: 0, steps: 0, time: 0, items: 0 };
-  /** the two newest snapshots (older, newer) and the page's time each arrived */
+  /** the two newest snapshots (older, newer) */
   prev: Float32Array = new Float32Array(0);
   cur: Float32Array = new Float32Array(0);
-  prevAt = 0;
-  curAt = 0;
+  /** set by `between`: the snapshots either side of the time asked (older, newer) and how far between them it is */
+  a: Float32Array = this.cur;
+  b: Float32Array = this.cur;
+  k = 1;
+  private ring: Float32Array[] = [];
+  /** the world's time of each kept snapshot (-Infinity: none) */
+  private times = new Float64Array(RING).fill(-Infinity);
+  private head = 0;
   private scratch: Float32Array = new Float32Array(0);
   private sab: SharedArrayBuffer | null = null;
   private ctl: Int32Array | null = null;
@@ -39,8 +49,8 @@ export class PhysicsClient {
         const m = e.data;
         switch (m.type) {
           case 'ready':
-            this.prev = new Float32Array(m.snapCap);
-            this.cur = new Float32Array(m.snapCap);
+            this.ring = Array.from({ length: RING }, () => new Float32Array(m.snapCap));
+            this.prev = this.cur = this.a = this.b = this.ring[0];
             this.scratch = new Float32Array(m.snapCap);
             if (this.sab) {
               this.ctl = new Int32Array(this.sab, 0, CTL);
@@ -184,6 +194,28 @@ export class PhysicsClient {
   async creatureRoute(id: number, use: number, x0: number, z0: number, x1: number, z1: number): Promise<boolean> {
     return Boolean((await this.call('creature_route', [id, use, x0, z0, x1, z1])).value);
   }
+  // ---- vehicles (crate/src/vehicle.rs)
+  /** a vehicle (VEHICLE: saloon, van, bicycle, motorbike) on the ground at (x, z) facing `heading` (rad, 0 faces +z),
+   *  moving at `speed` m/s and holding it; its driver brakes hard `brakeAfter` s after it strikes someone (< 0 drives
+   *  on). A two-wheeler stands only while someone rides it (`ride`). Its id, or -1 */
+  async vehicle(kind: number, x: number, z: number, heading: number, speed: number, brakeAfter = 0): Promise<number> {
+    return Number((await this.call('vehicle_add', [kind, x, z, heading, speed, brakeAfter])).value);
+  }
+  /** holds `cruise` m/s (< 0: rolls), brakes by `brake` (0..1), turns its front wheels `steer` rad */
+  vehicleDrive(id: number, cruise: number, brake: number, steer = 0): void { void this.call('vehicle_drive', [id, cruise, brake, steer]); }
+  /** a two-wheeler's rider steers for `heading` (rad, 0 faces +z; NaN: vehicleDrive's steer stands) */
+  vehicleHeading(id: number, heading: number): void { void this.call('vehicle_heading', [id, heading]); }
+  /** creature `creature` (a person) riding two-wheeler `vehicle`: seated on it, moving with it; false when it cannot */
+  async ride(creature: number, vehicle: number): Promise<boolean> {
+    return Boolean((await this.call('ride', [creature, vehicle])).value);
+  }
+  /** its speed (m/s), seconds since it struck someone (-1 not yet), its speed then, where it is (x y z), its rider (0
+   *  none, 1 sitting still, 2 simulated on its holds), whether it is down (1), its lean (rad, + to its left); or null */
+  async vehicleReport(id: number): Promise<Float32Array | null> {
+    const r = await this.call('vehicle_report', [id], undefined, -1);
+    return r.out && r.out.length ? r.out : null;
+  }
+  vehicleRemove(id: number): void { void this.call('vehicle_remove', [id]); }
   /** may go kinematic (its cheapest tier) while it walks calmly on a clip */
   creatureTier(id: number, kinematic: boolean): void { void this.call('creature_tier', [id, kinematic ? 1 : 0]); }
   /** how many creatures, how many kinematic, then how many in each mode (MODES order) */
@@ -228,13 +260,38 @@ export class PhysicsClient {
       const slot = Atomics.load(this.ctl, 0);
       if (this.slots[slot] === s && (Atomics.load(this.ctl, 1 + slot) & 1)) return false;
     }
-    const old = this.prev;
-    this.prev = this.cur;
-    this.prevAt = this.curAt;
-    this.cur = this.scratch;
+    const time = this.scratch[H.time];
+    // (the world started again: what was kept is not its past)
+    if (time < this.lastSlotTime) this.times.fill(-Infinity);
+    this.head = (this.head + 1) % RING;
+    const old = this.ring[this.head];
+    this.ring[this.head] = this.scratch;
+    this.times[this.head] = time;
     this.scratch = old;
-    this.lastSlotTime = this.cur[H.time];
-    this.curAt = now;
+    this.prev = this.cur;
+    this.cur = this.ring[this.head];
+    this.lastSlotTime = time;
     return true;
+  }
+
+  /** Picks the kept snapshots either side of the world's time `t` into `a` and `b`, `k` of the way from one to the
+   *  other; before the oldest kept or past the newest, that one alone. */
+  between(t: number): void {
+    let ia = -1, ib = -1;
+    for (let i = 0; i < RING; i++) {
+      const ti = this.times[i];
+      if (ti === -Infinity) continue;
+      if (ti <= t) { if (ia < 0 || ti > this.times[ia]) ia = i; }
+      else if (ib < 0 || ti < this.times[ib]) ib = i;
+    }
+    if (ia < 0 || ib < 0) {
+      const one = ia >= 0 ? ia : ib;
+      this.a = this.b = one >= 0 ? this.ring[one] : this.cur;
+      this.k = 1;
+      return;
+    }
+    this.a = this.ring[ia];
+    this.b = this.ring[ib];
+    this.k = (t - this.times[ia]) / (this.times[ib] - this.times[ia]);
   }
 }

@@ -5,7 +5,9 @@
 pub mod body;
 pub mod creature;
 pub mod material;
+pub mod ride;
 pub mod sim;
+pub mod vehicle;
 pub mod world;
 
 #[cfg(feature = "wasm")]

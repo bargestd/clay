@@ -1,11 +1,15 @@
 // The senses: what the body knows of itself and its surroundings each step, before any delay. Proprioception (every
 // part's place, turn and speed; the centre of mass and its speed), the vestibular sense (the chest's and head's
 // uprightness, turning and acceleration), touch (which parts touch anything, which are held up by what they touch,
-// and the hits this step), the ground (its height and slope under the body, the support polygon of the feet on it),
-// and sight (the most pressing thing coming at the body: when and where it will hit).
+// and the hits this step), the ground (its height and slope under the body and under each sole, the support polygon
+// of the feet on it, and the ground at a few places the nerves ask about: where a foot will come down, what lies on
+// its way), sight (the most pressing thing coming at the body: when and where it will hit), and, while it falls,
+// staggers or teeters, what is within an arm's reach to catch itself on (reach_around: a wall to push on, a rail, a
+// post or an edge to hold).
 //
-// Cost: one pass over the parts and their contact pairs, two ray casts, one shape query for threats (a few colliders);
-// nothing allocated.
+// Cost: one pass over the parts and their contact pairs, a ray under the body, a ray under each sole and each place
+// asked about that moved more than FEEL_MOVED since its last (none for a body standing still), one shape query for
+// threats (a few colliders), and while it needs one, one shape query round the chest for holds; nothing allocated.
 use super::plan::{BodyPlan, Role};
 use super::pose::{hull, inside, xz, MAX_PARTS};
 
@@ -18,6 +22,23 @@ const TOUCH_DIST: f32 = 0.005;
 /// and went for a step made the balance give up
 const SUPPORT_HOLD: f32 = 0.06;
 const SUPPORT_RISE: f32 = 0.02;
+/// places on the ground the nerves may ask about a step (Nerves::asks)
+pub const PROBES: usize = 4;
+/// a ray for the ground under a sole starts this far above its ankle and reaches this far below (m, any body)
+const FEEL_ABOVE: f32 = 0.6;
+const FEEL_BELOW: f32 = 1.5;
+/// a sole or an asked place is felt again once it has moved this far (m) since it last was
+const FEEL_MOVED: f32 = 0.01;
+/// holds (reach_around): within this of a shoulder (m, the reference adult's: the arm's 0.62 m to the palm, and a little
+/// for the body still coming towards it); no lower than LOW over the ground (the ground itself is the fall's to catch);
+/// thin enough to close a hand round at GRIP_THICK (a radius or a half thickness, m), or an edge (a box's point within
+/// EDGE_NEAR of two of its faces: a ledge, a wall's top, a car roof's edge); a dynamic thing lighter than HOLD_MASS (kg)
+/// gives no hold (a crate is knocked over, not leant on)
+const REACH: f32 = 0.75;
+const LOW: f32 = 0.5;
+const GRIP_THICK: f32 = 0.06;
+const EDGE_NEAR: f32 = 0.03;
+const HOLD_MASS: f32 = 40.0;
 use crate::world::{ud_item, ud_owner, World, G_ALL, NONE};
 use rapier3d::prelude::*;
 
@@ -51,6 +72,24 @@ pub struct Hit {
     /// from what hit towards the part
     pub dir: Vector,
     pub other: u32,
+    /// what hit is fixed (the ground, a wall): a fall's landing, not a blow from something moving
+    pub fixed: bool,
+}
+
+/// Something within an arm's reach a hand could catch the body on (Senses::reach_around): a wall to push on (`grip`
+/// false: the palm flat on it), or a thing thin enough to close a hand round (a rail, a post, a ledge's or a car roof's
+/// edge) to hold.
+#[derive(Clone, Copy, Debug)]
+pub struct Hold {
+    /// the point on it nearest the shoulder, and its surface's way out there (towards the shoulder)
+    pub at: Vector,
+    pub normal: Vector,
+    pub grip: bool,
+    pub item: u32,
+    /// its collider, its body (RigidBodyHandle::invalid() for a collider on none), and the shoulder's distance from it (m)
+    pub collider: ColliderHandle,
+    pub body: RigidBodyHandle,
+    pub dist: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -86,6 +125,16 @@ pub struct Senses {
     pub ground_y: f32,
     pub ground_n: Vector,
     pub height: f32,
+    /// the ground under each standing limb's sole (plan.rs support_limb): its height and normal where a ray down
+    /// through the sole's middle meets it (the ground under the centre of mass when nothing does)
+    pub foot_ground: [(f32, Vector); 4],
+    foot_felt: [Vector; 4],
+    /// the ground at the places the nerves asked about last step (`probe_at`, from Nerves::asks): its height and
+    /// normal, NEG_INFINITY where nothing is under it
+    pub probe: [(f32, Vector); PROBES],
+    pub probe_at: [Vec2; PROBES],
+    pub probe_n: usize,
+    probe_felt: [Vector; PROBES],
     /// the chest's up and the head's, the chest's tilt from vertical (rad), the chest's turning (rad/s)
     pub up: Vector,
     pub head_up: Vector,
@@ -112,6 +161,10 @@ pub struct Senses {
     pub threat: Option<Threat>,
     /// time to the ground when falling free (s), or 0
     pub landing: f32,
+    /// what each arm (left, right) could catch the body on now, found while it falls, staggers or teeters (reach_around)
+    pub holds: [Option<Hold>; 2],
+    /// what each hand holds (Creature's hand holds: the hold it closed on)
+    pub held: [Option<Hold>; 2],
     first: bool,
 }
 
@@ -131,6 +184,12 @@ impl Default for Senses {
             ground_y: 0.0,
             ground_n: Vector::Y,
             height: 1.0,
+            foot_ground: [(0.0, Vector::Y); 4],
+            foot_felt: [Vector::splat(f32::MAX); 4],
+            probe: [(f32::NEG_INFINITY, Vector::Y); PROBES],
+            probe_at: [Vec2::ZERO; PROBES],
+            probe_n: 0,
+            probe_felt: [Vector::splat(f32::MAX); PROBES],
             up: Vector::Y,
             head_up: Vector::Y,
             tilt: 0.0,
@@ -148,6 +207,8 @@ impl Default for Senses {
             nhits: 0,
             threat: None,
             landing: 0.0,
+            holds: [None; 2],
+            held: [None; 2],
             first: true,
         }
     }
@@ -156,7 +217,7 @@ impl Default for Senses {
 impl Senses {
     /// Reads the body and its surroundings. `bodies`/`colliders`: the parts' (one collider each); `owner`: this
     /// creature's index, so its own parts are not mistaken for the world.
-    pub fn update(&mut self, world: &World, plan: &BodyPlan, bodies: &[RigidBodyHandle], colliders: &[ColliderHandle], owner: u32, dt: f32) {
+    pub fn update(&mut self, world: &World, plan: &BodyPlan, bodies: &[RigidBodyHandle], colliders: &[ColliderHandle], owner: u32, asks: Option<&[Vec2]>, dt: f32) {
         let n = bodies.len().min(MAX_PARTS);
         self.n = n;
         let (mut com, mut mom, mut mass) = (Vector::ZERO, Vector::ZERO, 0.0);
@@ -282,16 +343,16 @@ impl Senses {
         self.poly_center = if self.poly_n > 0 { super::pose::centroid(&self.poly[..self.poly_n]) } else { xz(self.com) };
 
         // ---- the ground under the centre of mass
-        let filter = QueryFilter::default().groups(crate::world::groups(G_ALL, crate::world::G_STATIC | crate::world::G_PROP | crate::world::G_VEHICLE));
-        let ray = Ray::new(self.com + Vector::new(0.0, 0.2, 0.0), Vector::NEG_Y);
-        if let Some((_, hit)) = world.w.cast_ray_and_get_normal(&ray, 60.0, true, filter) {
-            self.ground_y = self.com.y + 0.2 - hit.time_of_impact;
-            self.ground_n = hit.normal;
-        } else {
-            self.ground_y = self.com.y - 60.0;
-            self.ground_n = Vector::Y;
+        self.feel_under(world);
+        // (the ground under each sole and where asked; or, not feeling it, the ground under the body everywhere)
+        match asks {
+            Some(asks) => self.feel_ground(world, plan, asks),
+            None => {
+                self.foot_ground = [(self.ground_y, self.ground_n); 4];
+                self.foot_felt = [Vector::splat(f32::MAX); 4];
+                self.probe_n = 0;
+            }
         }
-        self.height = self.com.y - self.ground_y;
 
         // ---- the vestibular sense
         let chest = plan.limbs.spine.last().copied().unwrap_or(0);
@@ -341,6 +402,71 @@ impl Senses {
 
     /// The most pressing thing coming at the body within `radius`: the dynamic body whose closest approach to the body's
     /// centre line (within its height) is soonest, nearer than its own size plus half a metre, in under 1.2 s.
+    /// The ground under the centre of mass: its height, its normal, and the centre of mass's height over it. Also for a
+    /// body placed rather than simulated (the kinematic tier).
+    pub fn feel_under(&mut self, world: &World) {
+        let filter = QueryFilter::default().groups(crate::world::groups(G_ALL, crate::world::G_STATIC | crate::world::G_PROP | crate::world::G_VEHICLE));
+        let ray = Ray::new(self.com + Vector::new(0.0, 0.2, 0.0), Vector::NEG_Y);
+        if let Some((_, hit)) = world.w.cast_ray_and_get_normal(&ray, 60.0, true, filter) {
+            self.ground_y = self.com.y + 0.2 - hit.time_of_impact;
+            self.ground_n = hit.normal;
+        } else {
+            self.ground_y = self.com.y - 60.0;
+            self.ground_n = Vector::Y;
+        }
+        self.height = self.com.y - self.ground_y;
+    }
+
+    /// The ground under each sole and at the places asked about (`asks`, xz; up to PROBES), each felt again only once
+    /// it has moved FEEL_MOVED since it last was. Also for a body placed rather than simulated (the kinematic tier).
+    pub fn feel_ground(&mut self, world: &World, plan: &BodyPlan, asks: &[Vec2]) {
+        let filter = QueryFilter::default().groups(crate::world::groups(G_ALL, crate::world::G_STATIC | crate::world::G_PROP | crate::world::G_VEHICLE));
+        let sc = plan.scale_len;
+        let down = |from: Vector, reach: f32| -> Option<(f32, Vector)> {
+            let ray = Ray::new(from, Vector::NEG_Y);
+            world.w.cast_ray_and_get_normal(&ray, reach, true, filter).map(|(_, h)| (from.y - h.time_of_impact, h.normal))
+        };
+        let along = plan.foot_len * (0.5 - plan.ankle_along);
+        for k in 0..super::plan::SUPPORT_LIMBS {
+            let Some(&foot) = plan.support_limb(k).and_then(|l| l.last()) else { continue };
+            if foot >= self.n {
+                continue;
+            }
+            let f = &self.parts[foot];
+            let sole = f.pos + f.rot * Vector::new(0.0, 0.0, along);
+            if (sole - self.foot_felt[k]).length_squared() < FEEL_MOVED * FEEL_MOVED {
+                continue;
+            }
+            // (a miss is not kept: the world's first step has no ray queries yet, and a foot kept the ground 60 m down)
+            match down(sole + Vector::new(0.0, FEEL_ABOVE * sc, 0.0), (FEEL_ABOVE + FEEL_BELOW) * sc) {
+                Some(g) => {
+                    self.foot_felt[k] = sole;
+                    self.foot_ground[k] = g;
+                }
+                None => {
+                    self.foot_felt[k] = Vector::splat(f32::MAX);
+                    self.foot_ground[k] = (self.ground_y, self.ground_n);
+                }
+            }
+        }
+        // (an asked place is felt from the height of the centre of mass: a step up ahead is below it, a ledge's foot far below)
+        self.probe_n = asks.len().min(PROBES);
+        for (i, &at) in asks.iter().take(PROBES).enumerate() {
+            let from = Vector::new(at.x, self.com.y + 0.3 * sc, at.y);
+            self.probe_at[i] = at;
+            if (from - self.probe_felt[i]).length_squared() < FEEL_MOVED * FEEL_MOVED {
+                continue;
+            }
+            self.probe[i] = down(from, 60.0).unwrap_or((f32::NEG_INFINITY, Vector::Y));
+            self.probe_felt[i] = if self.probe[i].0.is_finite() { from } else { Vector::splat(f32::MAX) };
+        }
+    }
+
+    /// The ground the nerves asked about nearest `at` (xz) and its distance from it, if any was asked.
+    pub fn probed(&self, at: Vec2) -> Option<((f32, Vector), f32)> {
+        (0..self.probe_n).map(|i| (self.probe[i], (self.probe_at[i] - at).length())).filter(|(g, _)| g.0.is_finite()).min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     pub fn look(&mut self, world: &World, owner: u32, radius: f32, top: f32) {
         self.threat = None;
         let center = self.com;
@@ -377,6 +503,73 @@ impl Senses {
         self.threat = best;
     }
 
+    /// A hand holding on (a rail, a post, an edge) at `at` (xz) is part of what holds the body up: its point joins the
+    /// support polygon, so the balance settles while it holds rather than stepping against the arm.
+    pub fn lean_on(&mut self, at: Vec2) {
+        if self.poly_n == 0 || self.poly_n >= 16 {
+            return;
+        }
+        let mut pts = [Vec2::ZERO; 16];
+        pts[..self.poly_n].copy_from_slice(&self.poly[..self.poly_n]);
+        pts[self.poly_n] = at;
+        self.poly_n = hull(&pts[..self.poly_n + 1], &mut self.poly);
+        self.poly_center = super::pose::centroid(&self.poly[..self.poly_n]);
+    }
+
+    /// What each arm could catch the body on (`holds`): the nearest wall, rail, post or edge within REACH of its shoulder
+    /// and over LOW, ahead the way it goes (`dir`, xz) or out to that arm's side, a thing to hold preferred over a wall.
+    /// One shape query round the shoulders and a point projection on each thing found; other creatures are not held.
+    pub fn reach_around(&mut self, world: &World, plan: &BodyPlan, dir: Vec2) {
+        self.holds = [None; 2];
+        let sc = plan.scale_len;
+        let reach = REACH * sc;
+        let arms = &plan.limbs.arms;
+        if arms[0].is_empty() || arms[1].is_empty() || arms[0][0] >= self.n || arms[1][0] >= self.n {
+            return;
+        }
+        let shoulders = [self.parts[arms[0][0]].pos, self.parts[arms[1][0]].pos];
+        let mid = (shoulders[0] + shoulders[1]) * 0.5;
+        let ball = Ball::new(reach + (shoulders[0] - mid).length());
+        let mut best = [f32::MAX; 2];
+        for (ch, col) in world.w.intersect_shape(Pose::from_translation(mid), &ball, QueryFilter::default()).take(16) {
+            let u = col.user_data;
+            if col.is_sensor() || crate::world::ud_okind(u) == crate::world::O_CREATURE {
+                continue;
+            }
+            let bh = col.parent().unwrap_or(RigidBodyHandle::invalid());
+            if let Some(b) = world.w.bodies.get(bh) {
+                if b.is_dynamic() && b.mass() < HOLD_MASS {
+                    continue;
+                }
+            }
+            for k in 0..2 {
+                let sh = shoulders[k];
+                let pr = col.shape().project_point(col.position(), sh, true);
+                if pr.is_inside {
+                    continue;
+                }
+                let d = pr.point - sh;
+                let dist = d.length();
+                if dist > reach || dist < 1e-3 || pr.point.y < self.ground_y + LOW * sc {
+                    continue;
+                }
+                // (ahead the way it goes, or out to this arm's own side; not behind it)
+                let side = (sh - mid).normalize_or_zero();
+                let flat = xz(d).normalize_or_zero();
+                let along = flat.dot(dir);
+                if along < -0.2 && flat.dot(xz(side)) < 0.3 {
+                    continue;
+                }
+                let grip = graspable(col, pr.point);
+                let score = dist * (1.5 - 0.5 * along.max(0.0)) - if grip { 0.1 * sc } else { 0.0 };
+                if score < best[k] {
+                    best[k] = score;
+                    self.holds[k] = Some(Hold { at: pr.point, normal: -d / dist, grip, item: ud_item(u), collider: ch, body: bh, dist });
+                }
+            }
+        }
+    }
+
     /// how far the capture point is inside the support polygon (negative: outside), and the point itself
     pub fn capture(&self) -> (f32, Vec2) {
         let w0 = (9.81 / self.height.max(0.3)).sqrt();
@@ -384,4 +577,28 @@ impl Senses {
         let (d, _) = inside(&self.poly[..self.poly_n], cp);
         (d, cp)
     }
+}
+
+/// Whether a hand could close round `col` at `p` (on its surface): a ball, capsule or cylinder no thicker than
+/// GRIP_THICK, a box no thicker than that one way (a rail, a plank's edge), or a box's edge (a ledge, a wall's top).
+fn graspable(col: &Collider, p: Vector) -> bool {
+    let sh = col.shape();
+    if let Some(c) = sh.as_capsule() {
+        return c.radius <= GRIP_THICK;
+    }
+    if let Some(c) = sh.as_cylinder() {
+        return c.radius <= GRIP_THICK;
+    }
+    if let Some(b) = sh.as_ball() {
+        return b.radius <= GRIP_THICK;
+    }
+    let half = sh.as_cuboid().map(|c| c.half_extents).or_else(|| sh.as_round_cuboid().map(|c| c.inner_shape.half_extents + Vector::splat(c.border_radius)));
+    if let Some(h) = half {
+        if h.min_element() <= GRIP_THICK {
+            return true;
+        }
+        let l = col.position().inverse_transform_point(p);
+        return (0..3).filter(|&i| l[i].abs() >= h[i] - EDGE_NEAR).count() >= 2;
+    }
+    false
 }

@@ -7,10 +7,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PhysicsClient } from '../src/client';
 import { Dummies } from '../src/dummies';
 import { Panel } from '../src/ui/panel';
-import { EV, EV_REC, MAT, P, prim } from '../src/protocol';
+import { EV, EV_REC, H, MAT, P, prim } from '../src/protocol';
 import './stage.css';
 
 export type Tool = 'grab' | 'push' | 'shoot' | 'explode' | 'drop';
+
+/** how far behind the world's newest step the page draws (s): two of its 1/120 s steps, more than the worker's timer
+ *  let a step arrive late in the checks, so there was always a snapshot either side (tools/judder.mjs) */
+const DRAW_LAG = 2 / 120;
 
 export interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -291,16 +295,26 @@ export async function createStage(title: string, sub: string): Promise<Stage> {
   addEventListener('resize', resize);
   resize();
 
+  // the drawing clock: the world's time two steps behind its newest snapshot, run on the frames' own time (at the
+  // clock's scale) and eased towards that lag; held, it shows the newest. The worker's steps arrive unevenly (a 4 ms
+  // timer, sometimes two steps a tick), and drawn by when each arrived, bodies hopped: a walker moved 60 % further than
+  // its mean in one frame in twenty, and shook up to 14 mm against a camera following it.
+  let drawT = -1;
   let last = performance.now(), fps = 60, lastRate = last;
   renderer.setAnimationLoop(() => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05;
     client.poll(now);
-    // (between the two newest snapshots: they arrive about every 1/120 s of the world's time)
-    const span = Math.max(1, client.curAt - client.prevAt);
-    const t = Math.min(1, (now - client.curAt) / span);
-    dummies.update(client.prev, client.cur, client.prevAt ? t : 1);
+    const newest = client.cur[H.time], want = newest - (client.paused ? 0 : DRAW_LAG);
+    if (drawT < 0 || Math.abs(want - drawT) > 0.1) drawT = want;
+    else {
+      // (on first, then eased: eased first, against the last frame's time, the lag was eaten whole at 60 frames a second)
+      if (!client.paused) drawT += dt * client.scale;
+      drawT = Math.min(newest, drawT + (want - drawT) * Math.min(1, dt * (client.paused ? 12 : 3)));
+    }
+    client.between(drawT);
+    dummies.update(client.a, client.b, client.k);
     controls.update();
     sun.target.position.copy(controls.target);
     sun.position.copy(controls.target).addScaledVector(sunDir, 80);

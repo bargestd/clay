@@ -16,15 +16,15 @@ export const PAGES: PlaygroundPage[] = [
   {
     title: 'Ragdoll',
     href: 'ragdoll.html',
-    blurb: 'Flat dummy people and animals on muscles under a nervous system: standing, pushes, falls, getting up, walking by motion capture, crowds, hits.',
-    scenes: ['Standing', 'Pushes', 'Falls', 'Getting up', 'Walking', 'Crowd', 'Hit', 'Animals'],
-    state: 'Stands and steps out of shoves; falls, catches itself, gets up; walks by mocap and staggers when knocked; crowds kinematic until touched',
+    blurb: 'Flat dummy people and animals on muscles under a nervous system: standing, pushes, falls, getting up, walking and running by motion capture, uneven ground, crowds, hits, holding on to walls, rails and posts, teetering at a ledge, struck by a car, riding a bicycle or a motorbike.',
+    scenes: ['Standing', 'Pushes', 'Falls', 'Getting up', 'Walking', 'Ground', 'Crowd', 'Hit', 'Holding on', 'Car', 'Riding', 'Animals'],
+    state: 'Stands and steps out of shoves; falls, catches itself, gets up; walks and runs by mocap and stumbles on when knocked, a runner diving when it falls; stands on slopes and kerbs, walks over kerbs and down stairs; crowds kinematic until touched; struck by a saloon or a van, wraps over it or is thrown ahead (throw distances as crash reconstructions); rides a bicycle or a motorbike, leaning into turns, thrown off when struck or riding into a car; shoved at a wall it takes it on its hands and pushes off, grabs a rail or a post, teeters at a ledge',
   },
   {
     title: 'Impacts',
     href: 'impact.html',
     blurb: 'Rigid bodies on a plain floor: materials bouncing and sliding, stacks, walls, dominoes, a wrecking ball, projectiles, explosions, a bridge that breaks.',
-    scenes: ['Materials', 'Stack', 'Wall', 'Dominoes', 'Wrecking ball', 'Projectiles', 'Explosion', 'Bridge', 'Friction ramp', 'Momentum'],
+    scenes: ['Materials', 'Stack', 'Wall', 'Dominoes', "Newton's cradle", 'Wrecking ball', 'Projectiles', 'Explosion', 'Bridge', 'Friction ramp', 'Momentum'],
     state: 'Done: bounce, friction and momentum checked against their formulas',
   },
   {

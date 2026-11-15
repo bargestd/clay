@@ -256,7 +256,7 @@ impl Physics {
     pub fn creature_human(&mut self, x: f32, z: f32, heading: f32, height: f32, mass: f32, female: f32, strength: f32) -> i32 {
         use crate::creature::human::{human, HumanSpec};
         let spec = HumanSpec { height: height.clamp(0.5, 2.5), mass: mass.clamp(10.0, 250.0), female: female.clamp(0.0, 1.0), strength: strength.clamp(0.1, 3.0) };
-        let at = Vector::new(x, 0.0, z);
+        let at = Vector::new(x, self.stand_on(x, z, heading, 0.09 * spec.height / 1.75), z);
         self.sim.add_creature(|w, id| crate::creature::Creature::spawn(w, id, human(spec), at, heading, Vector::ZERO)).map_or(-1, |i| i as i32)
     }
 
@@ -264,8 +264,21 @@ impl Physics {
     pub fn creature_animal(&mut self, kind: u32, x: f32, z: f32, heading: f32, mass: f32) -> i32 {
         use crate::creature::animal::{quadruped, Animal};
         let a = match kind { 1 => Animal::Goat, 2 => Animal::Cow, _ => Animal::Dog };
-        let at = Vector::new(x, 0.0, z);
+        let at = Vector::new(x, self.stand_on(x, z, heading, 0.1), z);
         self.sim.add_creature(|w, id| crate::creature::Creature::spawn(w, id, quadruped(a, mass.max(1.0)), at, heading, Vector::ZERO)).map_or(-1, |i| i as i32)
+    }
+
+    /// The height a body set down at (x, z) facing `heading` stands at: the higher of the ground under its two sides,
+    /// `half` m either side (0: the floor, where nothing is under it). (The world's queries are brought up to date
+    /// first: scenery made since its last step was not in them, and a person set down on stairs made just before stood
+    /// inside the landing.)
+    fn stand_on(&mut self, x: f32, z: f32, heading: f32, half: f32) -> f32 {
+        self.sim.world.w.detect_collisions(&(), &());
+        let (s, c) = heading.sin_cos();
+        let (lx, lz) = (c * half, -s * half);
+        let w = &self.sim.world;
+        let g = [w.ground_at(x + lx, z + lz), w.ground_at(x - lx, z - lz)].into_iter().flatten().fold(f32::NEG_INFINITY, f32::max);
+        if g.is_finite() { g } else { 0.0 }
     }
 
     pub fn creature_remove(&mut self, id: u32) {
@@ -509,6 +522,70 @@ impl Physics {
         if let Some(c) = self.sim.clips.get_mut(clip as usize) {
             c.set_loop(Vector::new(tx, 0.0, tz));
         }
+    }
+
+    // ---- vehicles (vehicle.rs)
+
+    /// A vehicle (0 a saloon, 1 a van, 2 a bicycle, 3 a motorbike) on the ground at (x, z) facing `heading`, moving at
+    /// `speed` (m/s) and holding it; its driver brakes hard `brake_after` s after it strikes someone (< 0: drives on). A
+    /// two-wheeler stands only while someone rides it (`ride`). Its id, or -1.
+    pub fn vehicle_add(&mut self, kind: u32, x: f32, z: f32, heading: f32, speed: f32, brake_after: f32) -> i32 {
+        use crate::vehicle::Kind;
+        let k = match kind {
+            1 => Kind::Van,
+            2 => Kind::Bicycle,
+            3 => Kind::Motorbike,
+            _ => Kind::Saloon,
+        };
+        let Some(id) = self.sim.add_vehicle(k, x, z, heading, speed) else { return -1 };
+        if let Some(v) = self.sim.vehicle(id) {
+            v.brake_after = brake_after;
+        }
+        id as i32
+    }
+
+    /// Vehicle `id` holds `cruise` m/s (< 0: it rolls), brakes by `brake` (0..1) and turns its front wheels `steer` rad
+    pub fn vehicle_drive(&mut self, id: u32, cruise: f32, brake: f32, steer: f32) {
+        if let Some(v) = self.sim.vehicle(id) {
+            v.cruise = cruise;
+            v.brake = brake;
+            v.steer = steer;
+        }
+    }
+
+    /// A two-wheeler's rider steers for `heading` (rad about +y, 0 faces +z; NaN: `vehicle_drive`'s steer stands).
+    pub fn vehicle_heading(&mut self, id: u32, heading: f32) {
+        if let Some(v) = self.sim.vehicle(id) {
+            if v.kind.two_wheels() {
+                v.heading = heading;
+            }
+        }
+    }
+
+    /// Vehicle `id` into `out`: its speed (m/s), how long since it struck someone (s; -1 not yet), its speed then, where
+    /// it is (x y z), its rider (0 none, 1 sitting still, 2 simulated on its holds), whether it is down, its lean (rad, +
+    /// to its left). Returns the floats written (0: no such vehicle).
+    pub fn vehicle_report(&mut self, id: u32) -> u32 {
+        let Some(Some(v)) = self.sim.vehicles.get(id as usize) else { return 0 };
+        let w = &self.sim.world;
+        let (at, lean) = w.w.bodies.get(v.body).map_or((Vector::ZERO, 0.0), |b| {
+            let r = b.position().rotation;
+            (b.translation(), (r * Vector::Y).cross(Vector::Y).dot(r * Vector::Z).clamp(-1.0, 1.0).asin())
+        });
+        let since = if v.struck_t >= 0.0 { w.time as f32 - v.struck_t } else { -1.0 };
+        let rider = self.sim.rides.iter().find(|r| r.vehicle == id).map_or(0.0, |r| if r.still() { 1.0 } else { 2.0 });
+        self.out[..9].copy_from_slice(&[v.speed(w), since, v.struck_speed, at.x, at.y, at.z, rider, v.down as u32 as f32, lean]);
+        9
+    }
+
+    /// Creature `creature` (a person) riding two-wheeler `vehicle` (ride.rs): seated on it, moving with it. False when it
+    /// cannot (not a person, not a two-wheeler, already ridden, down, out cold).
+    pub fn ride(&mut self, creature: u32, vehicle: u32) -> bool {
+        self.sim.ride(creature, vehicle)
+    }
+
+    pub fn vehicle_remove(&mut self, id: u32) {
+        self.sim.remove_vehicle(id);
     }
 
     /// (checks) creature `id`'s muscles without gravity's load given as torques

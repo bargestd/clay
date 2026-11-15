@@ -10,7 +10,8 @@
 // back. While kinematic its joints are off and its parts' colliders too (Rapier solved the joints of a kinematic tree
 // and kept 17 colliders in its broad phase: 12 us of a 13 us step); one sensor capsule round the whole body (`proxy`)
 // stands in for them, so a ray (a shot, a pick) still finds it. Two kinematic creatures pass through each other
-// (keeping people apart is the host's steering).
+// (keeping people apart is the host's steering). A rider sitting its bike while nothing happens is kinematic the same
+// way (ride.rs places its parts on the bike each step; `riding` is the vehicle it sits), and wakes the same way.
 pub mod animal;
 pub mod clip;
 pub mod human;
@@ -30,6 +31,14 @@ use senses::Senses;
 
 /// how long a foot that slipped slides before it holds again (s)
 const GRIP_SLIP_WAIT: f32 = 0.15;
+/// a hand closes on a hold once its palm is this near the point it reached for, or touching anything this near it (m, the
+/// reference adult's), where the thing is nearest the palm; held, it lets go when pulled HAND_SLIP off it. Its hold is a
+/// spring of HAND_K (N/m) and HAND_C (N s/m) a 75 kg body's, capped at hold.grip each way
+const GRAB_NEAR: f32 = 0.06;
+const GRAB_TOUCH: f32 = 0.2;
+const HAND_SLIP: f32 = 0.1;
+const HAND_K: f32 = 20_000.0;
+const HAND_C: f32 = 400.0;
 /// the kinematic tier: anything dynamic whose gap to the body (a vertical cylinder of BODY_R) is under WAKE_GAP, or
 /// closing within WAKE_AHEAD at the speed between them, wakes it; looked for within WAKE_LOOK of it (m, s; lengths the
 /// reference adult's)
@@ -83,6 +92,10 @@ pub struct Creature {
     places: [(Vector, Rotation); MAX_PARTS],
     /// the sensor round the whole body that stands in for its parts while kinematic (on the pelvis)
     pub proxy: ColliderHandle,
+    /// the vehicle it rides (ride.rs; NONE: none): kinematic, it sits it as ride.rs places it; its bike never wakes it
+    pub riding: u32,
+    /// each hand's hold on a thing it closed on (a rail, a post, an edge: grip_hands): the joint, and the hold
+    pub hand_hold: [Option<(ImpulseJointHandle, senses::Hold)>; 2],
 }
 
 impl Creature {
@@ -191,11 +204,14 @@ impl Creature {
         // through the balance, which aims from where the body is, and the first step threw the arms at 14 m/s)
         let whole = world.whole_bodies;
         Some(Creature { id, plan, items, bodies, colliders, joints, sub, senses: Senses::default(), nerves, muscles: Muscles { no_tgt_vel: whole, ..Muscles::default() }, motor: MotorPlan::default(), arms_quiet: false, passes: 0, passes_floor: 0, substeps: 0, rounds: 0, grip: [None; plan::SUPPORT_LIMBS], grip_wait: [0.0; plan::SUPPORT_LIMBS],
-            tier_kinematic: false, kinematic: false, calm_for: 0.0, to_kinematic: false, kin_off: [(Vector::ZERO, Rotation::IDENTITY); MAX_PARTS], kin_t: 0.0, places: [(Vector::ZERO, Rotation::IDENTITY); MAX_PARTS], proxy })
+            tier_kinematic: false, kinematic: false, calm_for: 0.0, to_kinematic: false, kin_off: [(Vector::ZERO, Rotation::IDENTITY); MAX_PARTS], kin_t: 0.0, places: [(Vector::ZERO, Rotation::IDENTITY); MAX_PARTS], proxy, riding: NONE, hand_hold: [None; 2] })
     }
 
     pub fn remove(&self, world: &mut World) {
         for jh in self.grip.iter().flatten() {
+            world.w.impulse_joints.remove(*jh, false);
+        }
+        for (jh, _) in self.hand_hold.iter().flatten() {
             world.w.impulse_joints.remove(*jh, false);
         }
         for &it in &self.items {
@@ -210,14 +226,34 @@ impl Creature {
             self.go_kinematic(world);
         }
         if self.kinematic {
+            // (sitting a bike: ride.rs placed it)
+            if self.riding != NONE {
+                return;
+            }
             if self.glide(world, clips, dt) {
                 return;
             }
             self.go_dynamic(world);
         }
-        self.senses.update(world, &self.plan, &self.bodies, &self.colliders, self.id, dt);
+        let n_asks = self.nerves.n_asks;
+        let feel = (self.nerves.params.get(nerves::params::P::FeelGround) > 0.5).then_some(&self.nerves.asks[..n_asks]);
+        self.senses.update(world, &self.plan, &self.bodies, &self.colliders, self.id, feel, dt);
         if self.nerves.wants_sight() {
             self.senses.look(world, self.id, 6.0, self.plan.height);
+        }
+        // (what its hands hold, and while it falls, staggers or teeters, what is within reach to catch itself on)
+        self.senses.held = [self.hand_hold[0].map(|h| h.1), self.hand_hold[1].map(|h| h.1)];
+        for (jh, _) in self.hand_hold.iter().flatten() {
+            if let Some(j) = world.w.impulse_joints.get(*jh) {
+                let at = world.w.bodies.get(j.body1()).map_or(j.data.local_anchor1(), |b| b.position().transform_point(j.data.local_anchor1()));
+                self.senses.lean_on(pose::xz(at));
+            }
+        }
+        if self.nerves.wants_reach() {
+            let dir = self.nerves.reach_dir(&self.senses);
+            self.senses.reach_around(world, &self.plan, dir);
+        } else {
+            self.senses.holds = [None; 2];
         }
         self.nerves.step(&self.plan, &self.sub, &self.senses, clips, &mut self.motor, &mut self.muscles, dt);
         // (its simulation level: extra solver passes and substeps by what it is doing, nerves.level)
@@ -263,6 +299,7 @@ impl Creature {
             }
         }
         self.grip_feet(world, dt);
+        self.grip_hands(world);
         // (the hits have been felt)
         self.senses.nhits = 0;
         self.muscles.apply(world, &self.plan, &self.sub, &self.bodies, &self.joints, &self.senses, &self.motor, dt);
@@ -272,7 +309,7 @@ impl Creature {
         let calm = self.tier_kinematic
             && self.nerves.mode == nerves::Mode::Move
             && mv.cruising(&self.plan)
-            && mv.off < CALM_OFF * self.plan.scale_len
+            && mv.off < CALM_OFF * self.plan.scale_len * mv.stray()
             && self.nerves.state.hit_ago > CALM_AFTER_HIT
             && self.nerves.want.is_some_and(|w| w.clip == mv.clip);
         self.calm_for = if calm { self.calm_for + dt } else { 0.0 };
@@ -293,6 +330,9 @@ impl Creature {
         let aabb = Aabb::new(Vector::new(at.x - reach, low, at.z - reach), Vector::new(at.x + reach, high, at.z + reach));
         for (_, col) in world.w.intersect_aabb_conservative(aabb, QueryFilter::only_dynamic()) {
             if ud_okind(col.user_data) == O_CREATURE && ud_owner(col.user_data) == self.id {
+                continue;
+            }
+            if ud_okind(col.user_data) == O_VEHICLE && ud_owner(col.user_data) == self.riding {
                 continue;
             }
             let Some(b) = col.parent().and_then(|h| world.w.bodies.get(h)) else { continue };
@@ -325,7 +365,7 @@ impl Creature {
         }
         w.steer(at, 0.8 * k);
         let heading = w.heading;
-        if !self.nerves.mover.glide(&self.plan, &self.nerves.params, clips, heading, dt) {
+        if !self.nerves.mover.glide(&self.plan, &self.nerves.params, clips, heading, &self.senses, dt) {
             return false;
         }
         self.nerves.mover.place_all(&self.plan, &mut self.places);
@@ -357,6 +397,12 @@ impl Creature {
             s.com = com / m;
             s.vel = vel / m;
         }
+        // (the ground under the placed soles and where the walk asked, for the next step's laying)
+        if self.nerves.params.get(nerves::params::P::FeelGround) > 0.5 {
+            let mv = &self.nerves.mover;
+            self.senses.feel_under(world);
+            self.senses.feel_ground(world, &self.plan, &mv.asks[..mv.n_asks]);
+        }
         true
     }
 
@@ -379,10 +425,65 @@ impl Creature {
                 world.w.impulse_joints.remove(j, true);
             }
         }
+        self.let_go_hands(world);
         self.kinematic = true;
         self.kin_t = 0.0;
         // (its nerves rest while it glides: no change of mode to tell)
         self.nerves.changed = false;
+    }
+
+    /// Kinematic sitting a vehicle (ride.rs places every part each step, `place`): its joints, colliders and planted feet
+    /// off as a walker's are, its nervous system resting.
+    pub fn sit_still(&mut self, world: &mut World) {
+        for &bh in &self.bodies {
+            let Some(b) = world.w.bodies.get_mut(bh) else { continue };
+            b.set_body_type(RigidBodyType::KinematicPositionBased, true);
+            let mp = b.mass_properties().local_mprops;
+            b.set_additional_mass_properties(mp, false);
+        }
+        self.solid(world, false);
+        for jh in self.grip.iter_mut() {
+            if let Some(j) = jh.take() {
+                world.w.impulse_joints.remove(j, true);
+            }
+        }
+        self.let_go_hands(world);
+        self.kinematic = true;
+        self.nerves.changed = false;
+    }
+
+    /// Kinematic: every part to `places` (each part's joint place and turn, world) by the end of the step, and its senses
+    /// kept from it (each part's centre of mass where it sits on the part, its speed from how far it goes).
+    pub fn place(&mut self, world: &mut World, places: &[(Vector, Rotation)], dt: f32) {
+        // (its nervous system rests, but its time in the mode goes on)
+        self.nerves.time += dt;
+        self.nerves.mode_t += dt;
+        let s = &mut self.senses;
+        s.n = self.bodies.len();
+        let (mut com, mut vel, mut m) = (Vector::ZERO, Vector::ZERO, 0.0);
+        for (i, &bh) in self.bodies.iter().enumerate() {
+            let (p, r) = places[i];
+            let ps = &mut s.parts[i];
+            let mut local = Vector::ZERO;
+            if let Some(b) = world.w.bodies.get_mut(bh) {
+                b.set_next_kinematic_position(Pose::from_parts(p, r));
+                let mp = b.mass_properties().local_mprops;
+                local = mp.local_com;
+                ps.mass = mp.mass();
+            }
+            let c = p + r * local;
+            ps.vel = (c - ps.com) / dt;
+            ps.com = c;
+            ps.pos = p;
+            ps.rot = r;
+            com += c * ps.mass;
+            vel += ps.vel * ps.mass;
+            m += ps.mass;
+        }
+        if m > 0.0 {
+            s.com = com / m;
+            s.vel = vel / m;
+        }
     }
 
     /// Its joints and its parts' colliders on (simulated) or off with the stand-in on (kinematic).
@@ -485,6 +586,58 @@ impl Creature {
         }
     }
 
+    /// Hands hold on (Nerves::hold_want: a rail, a post, an edge it reaches for): a hand whose palm comes within
+    /// GRAB_NEAR of its hold closes on it, a spring from the palm to the point held capped at the grip (hold.grip, by
+    /// strength and size) each way, so a body falling on it is slowed only as hard as a hand can hold; it lets go when the
+    /// nerves no longer want it, or pulled HAND_SLIP off it.
+    fn grip_hands(&mut self, world: &mut World) {
+        let p = &self.nerves.params;
+        let grip = p.get(nerves::params::P::HoldGrip) * p.get(nerves::params::P::Strength) * self.plan.scale_mass.powf(2.0 / 3.0);
+        let k = self.plan.scale_mass;
+        let sc = self.plan.scale_len;
+        for a in 0..2 {
+            let Some(&hand) = self.plan.limbs.arms[a].last() else { continue };
+            let at_hand = nerves::riding::hand_point(&self.plan, hand);
+            let Some(hb) = world.w.bodies.get(self.bodies[hand]) else { continue };
+            let palm = hb.position().transform_point(at_hand);
+            let want = self.nerves.hold_want[a];
+            if let Some((jh, _)) = self.hand_hold[a] {
+                let slipped = world.w.impulse_joints.get(jh).is_none_or(|j| {
+                    let held = world.w.bodies.get(j.body1()).map_or(j.data.local_anchor1(), |b| b.position().transform_point(j.data.local_anchor1()));
+                    (held - palm).length() > HAND_SLIP * sc
+                });
+                if want.is_none() || slipped {
+                    world.w.impulse_joints.remove(jh, true);
+                    self.hand_hold[a] = None;
+                }
+            } else if let Some(h) = want {
+                let Some(b) = world.w.bodies.get(h.body) else { continue };
+                let near = (palm - h.at).length();
+                let touching = self.senses.contact & (1 << hand) != 0;
+                if grip <= 0.0 || (near > GRAB_NEAR * sc && !(touching && near < GRAB_TOUCH * sc)) {
+                    continue;
+                }
+                // (closed where the thing is nearest the palm: the point reached for moves as the shoulder does)
+                let at = world.w.colliders.get(h.collider).map_or(h.at, |c| c.shape().project_point(c.position(), palm, true).point);
+                let mut j = GenericJointBuilder::new(JointAxesMask::empty()).local_anchor1(b.position().inverse_transform_point(at)).local_anchor2(at_hand);
+                for ax in [JointAxis::LinX, JointAxis::LinY, JointAxis::LinZ] {
+                    j = j.motor_model(ax, MotorModel::ForceBased).motor_position(ax, 0.0, HAND_K * k, HAND_C * k).motor_max_force(ax, grip);
+                }
+                let jh = world.w.impulse_joints.insert(h.body, self.bodies[hand], j.build(), true);
+                self.hand_hold[a] = Some((jh, h));
+            }
+        }
+    }
+
+    /// Both hands let go of whatever they hold.
+    pub fn let_go_hands(&mut self, world: &mut World) {
+        for a in 0..2 {
+            if let Some((jh, _)) = self.hand_hold[a].take() {
+                world.w.impulse_joints.remove(jh, true);
+            }
+        }
+    }
+
     /// Laid on the ground where it stands, still: `how` 0 on its back, 1 on its front, 2 on its side (turned about its own
     /// axes, whichever way it faced), as if it had fallen and lain a moment.
     pub fn lay(&mut self, world: &mut World, how: u32) {
@@ -515,6 +668,7 @@ impl Creature {
                 world.w.impulse_joints.remove(j, true);
             }
         }
+        self.let_go_hands(world);
         self.nerves.go(nerves::Mode::Ground);
     }
 

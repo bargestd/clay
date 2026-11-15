@@ -23,6 +23,8 @@ pub struct State {
     pub hit_point: rapier3d::prelude::Vector,
     /// a startle is felt this long ago (s); f32::MAX: none
     pub startle_ago: f32,
+    /// the last blow too hard for any muscle to answer (nerve.overwhelm) was this long ago (s); f32::MAX: none
+    pub overwhelmed_ago: f32,
 }
 
 impl Default for State {
@@ -38,17 +40,28 @@ impl Default for State {
             hit_dir: rapier3d::prelude::Vector::ZERO,
             hit_point: rapier3d::prelude::Vector::ZERO,
             startle_ago: f32::MAX,
+            overwhelmed_ago: f32::MAX,
         }
     }
 }
+
+/// a blow that overwhelms the muscles also changes the whole body's speed by this much (m/s): a car's bumper at 20 km/h
+/// does (40 to 100 N s on a 75 kg body in a step), a half-kilo ball at a hand or the head does not
+const OVERWHELM_BODY: f32 = 0.4;
 
 impl State {
     /// The step's hits, then healing and settling.
     pub fn update(&mut self, plan: &BodyPlan, s: &Senses, p: &Params, load: f32, dt: f32) {
         self.hit_ago = (self.hit_ago + dt).min(f32::MAX / 2.0);
         self.startle_ago = (self.startle_ago + dt).min(f32::MAX / 2.0);
+        self.overwhelmed_ago = (self.overwhelmed_ago + dt).min(f32::MAX / 2.0);
         for h in &s.hits[..s.nhits] {
             let dv = h.dv;
+            // (only from something moving: a runner's toe striking the ground, or the hands catching a fall, is no blow;
+            // and only one that moves the whole body: a light ball's at a hand or the head is a flinch, not a fall)
+            if dv >= p.get(P::Overwhelm) && !h.fixed && h.impulse >= OVERWHELM_BODY * s.mass {
+                self.overwhelmed_ago = 0.0;
+            }
             if dv >= p.get(P::Startle) {
                 self.startle_ago = 0.0;
                 self.arousal = (self.arousal + 0.15 * dv).min(1.0);

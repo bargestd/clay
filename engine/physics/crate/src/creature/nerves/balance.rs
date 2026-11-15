@@ -9,6 +9,9 @@
 //     to where the body will be after the prediction time (Euphoria's predictionTime), re-aimed every step of its
 //     swing; stance feet are kept apart, never crossed;
 // and it gives up when the chest leans past its limit, the centre of mass sinks too low, or the steps run out.
+// At an edge (teeter.on: the ground a little way past the feet, the way the capture point runs, lower by teeter.drop or
+// more) no step goes over it: it holds on with its ankles and hips while the arms windmill (mod.rs), and falls over it
+// only when it cannot.
 // Staggering (Euphoria's staggerFall): once it has needed two steps, or was knocked off a walk, and its capture point is
 // well outside its feet, it turns towards where it is going (a shove from the side becomes a stumble forward its steps
 // can keep up with), steps quicker, leans into it, and gives up later; the arms flail and the head looks where it goes
@@ -41,6 +44,20 @@ pub struct Balance {
     pub phase: f32,
     pub from: Vector,
     pub to: Vector,
+    /// the ground the swinging foot left, the ground where it comes down, and the highest on its way between (felt by
+    /// the senses where it asked last step, `feel`)
+    pub from_g: f32,
+    pub to_g: f32,
+    pub way_g: f32,
+    /// the ground's normal where it comes down (the sole turns to it as it lands)
+    pub to_n: Vector,
+    /// places on the ground to feel next step (Nerves::ask): where the swinging foot goes, a third and two thirds along
+    pub feel: [Vec2; 4],
+    pub n_feel: usize,
+    /// an edge the way the capture point runs (teeter.on), its way (xz), and how long it is kept after it was last felt
+    pub edge: bool,
+    pub edge_dir: Vec2,
+    edge_for: f32,
     pub steps: u32,
     /// how long the capture point has been outside the feet
     pub out_for: f32,
@@ -83,6 +100,15 @@ impl Default for Balance {
             phase: 0.0,
             from: Vector::ZERO,
             to: Vector::ZERO,
+            from_g: 0.0,
+            to_g: 0.0,
+            way_g: 0.0,
+            to_n: Vector::Y,
+            feel: [Vec2::ZERO; 4],
+            n_feel: 0,
+            edge: false,
+            edge_dir: Vec2::ZERO,
+            edge_for: 0.0,
             steps: 0,
             out_for: 0.0,
             heading: 0.0,
@@ -139,6 +165,11 @@ const CROSS_SPEED: f32 = 0.35;
 /// how far the hips come down while a foot swings (m, for the reference adult): what lets a leg reach out a step from
 /// a standing leg that is nearly straight
 const STEP_DROP: f32 = 0.07;
+/// an edge is felt for this far past the feet (m, the reference adult's), and kept this long after it was last felt (s)
+const EDGE_LOOK: f32 = 0.2;
+const EDGE_KEEP: f32 = 0.3;
+/// a sole lies along a slope up to this steep (rad); past it, as on this (the edge of a step, a wall's face)
+const GROUND_TILT: f32 = 0.45;
 
 #[inline]
 fn smooth(t: f32) -> f32 {
@@ -197,7 +228,20 @@ impl Balance {
             }
             return Outcome::Busy;
         }
-        let ground = s.ground_y;
+        // the ground it stands on: the lower of its supporting soles' (the hips are set from it, so a foot on a kerb bends
+        // its leg rather than the other reaching down for the ground), else the ground under the centre of mass
+        let ground = {
+            let g = (0..2).filter(|&k| sup[k]).map(|k| s.foot_ground[k].0).fold(f32::INFINITY, f32::min);
+            if g.is_finite() { g } else { s.ground_y }
+        };
+        self.n_feel = 0;
+        // a sole turned to lie on ground of normal `n` (at most GROUND_TILT from level), from its turn `level` on the flat
+        let on_slope = |n: Vector, level: Rotation| {
+            let n = n.normalize_or(Vector::Y);
+            let a = n.angle_between(Vector::Y);
+            let n = if a > GROUND_TILT { Vector::Y.slerp(n, GROUND_TILT / a) } else { n };
+            Rotation::from_rotation_arc(Vector::Y, n) * level
+        };
         // the middle of a sole, from its ankle
         let sole = |k: usize| {
             let f = &s.parts[foot_of(k)];
@@ -211,6 +255,30 @@ impl Balance {
         let (cp_in, _) = inside(&s.poly[..s.poly_n], cp);
         self.cp = cp;
         self.cp_in = cp_in;
+
+        // ---- an edge the way the capture point runs: the ground felt EDGE_LOOK past the feet that way (asked this step,
+        // answered the next); lower by teeter.drop or more, no step goes that way
+        self.edge_for = (self.edge_for - dt).max(0.0);
+        if p.get(P::Teeter) > 0.0 && s.poly_n > 0 && self.swing < 0 {
+            let away = cp - s.poly_center;
+            if away.length() > 0.02 * sc {
+                let dir = away.normalize();
+                let past = s.poly[..s.poly_n].iter().map(|q| (*q - s.poly_center).dot(dir)).fold(0.0, f32::max);
+                let at = s.poly_center + dir * (past + EDGE_LOOK * sc);
+                self.feel[self.n_feel] = at;
+                self.n_feel += 1;
+                if let Some((g, _)) = s.probed(at).filter(|(_, d)| *d < 0.1 * sc) {
+                    if g.0 < ground - p.get(P::TeeterDrop) * sc {
+                        self.edge_for = EDGE_KEEP;
+                        self.edge_dir = dir;
+                    }
+                }
+            }
+        }
+        if p.get(P::Teeter) <= 0.0 {
+            self.edge_for = 0.0;
+        }
+        self.edge = self.edge_for > 0.0;
 
         // ---- how hard it staggers (quick to rise, slower to ease)
         let margin = p.get(P::StepMargin) * sc;
@@ -348,14 +416,23 @@ impl Balance {
                 if (aim(k, step_t).0 - xz(s.parts[foot_of(k)].pos)).length() < 0.05 * sc {
                     k = 1 - k;
                 }
-                self.swing = k as i32;
-                self.phase = 0.0;
-                self.lifted = false;
-                self.from = s.parts[foot_of(k)].pos;
-                self.steps += 1;
-                self.calm = 0.0;
-                if self.stagger {
-                    self.weak = (self.weak - p.get(P::StaggerLoss)).max(0.2);
+                // (at an edge, no step over it: it teeters on its ankles and hips instead, and falls only if it must)
+                let over_edge = self.edge && (aim(k, step_t).0 - xz(s.parts[foot_of(k)].pos)).dot(self.edge_dir) > 0.03 * sc;
+                if over_edge {
+                    self.out_for = 0.0;
+                } else {
+                    self.swing = k as i32;
+                    self.phase = 0.0;
+                    self.lifted = false;
+                    self.from = s.parts[foot_of(k)].pos;
+                    self.from_g = s.foot_ground[k].0;
+                    self.to_g = self.from_g;
+                    self.way_g = self.from_g;
+                    self.steps += 1;
+                    self.calm = 0.0;
+                    if self.stagger {
+                        self.weak = (self.weak - p.get(P::StaggerLoss)).max(0.2);
+                    }
                 }
             }
         }
@@ -370,7 +447,20 @@ impl Balance {
             let t_left = ((1.0 - self.phase).max(0.0)) * step_time / urgency;
             let (t2, crossing) = aim(k, t_left);
             self.crossing = crossing;
-            self.to = Vector::new(t2.x, ground + plan.ankle_height, t2.y);
+            // (where it comes down: the ground felt there, asked last step; and what lies on its way, felt a third and
+            // two thirds along. Till the senses answer near enough, the ground it stands on)
+            let f2 = xz(self.from);
+            let felt = |at: Vec2| s.probed(at).filter(|(_, d)| *d < 0.1 * sc).map(|(g, _)| g);
+            let to_ground = felt(t2);
+            self.to_g = to_ground.map_or(ground, |g| g.0);
+            let to_n = to_ground.map_or(Vector::Y, |g| g.1);
+            self.way_g = [1.0 / 3.0, 2.0 / 3.0].iter().filter_map(|&u| felt(f2.lerp(t2, u))).fold(self.from_g.max(self.to_g), |m, g| m.max(g.0));
+            for at in [t2, f2.lerp(t2, 1.0 / 3.0), f2.lerp(t2, 2.0 / 3.0)] {
+                self.feel[self.n_feel] = at;
+                self.n_feel += 1;
+            }
+            self.to_n = to_n;
+            self.to = Vector::new(t2.x, self.to_g + plan.ankle_height, t2.y);
             if !sup[k] {
                 self.lifted = true;
             }
@@ -463,7 +553,8 @@ impl Balance {
                 // from the planted foot to the wanted pelvis: the motors then carry the pelvis there
                 let hip_w = pel_goal + pel_rot * hip_off;
                 let ankle = s.parts[ft].pos;
-                let t = reach(plan, chain, hip_w, pel_rot, ankle, pole, foot_yaw, 1.0);
+                // (the sole lying on the ground it stands on: level on the flat, along a slope)
+                let t = reach(plan, chain, hip_w, pel_rot, ankle, pole, on_slope(s.foot_ground[k].1, foot_yaw), 1.0);
                 mp.target[th] = t[0];
                 mp.target[sh] = t[1];
                 mp.target[ft] = t[2];
@@ -494,12 +585,17 @@ impl Balance {
                 // sine's slow start left a loaded foot on it; held while it travels; down near the end or the target)
                 let up = smooth(self.phase / 0.2);
                 let down = smooth((1.0 - self.phase) / 0.25).max(left_to_go * (self.phase < 1.0) as u8 as f32);
-                let lift = p.get(P::StepHeight) * sc * up.min(down);
-                let y = ground + plan.ankle_height + lift - 0.04 * sc * (self.phase - 1.0).max(0.0);
+                // (from the ground it left to the ground it comes down on, lifted over the highest of them and of what
+                // lies between; turned to lie on where it lands as it comes down)
+                let base_g = self.from_g + (self.to_g - self.from_g) * e;
+                let top = self.from_g.max(self.to_g).max(self.way_g);
+                let lift = (p.get(P::StepHeight) * sc + (top - base_g)) * up.min(down);
+                let y = base_g + plan.ankle_height + lift - 0.04 * sc * (self.phase - 1.0).max(0.0);
                 let ankle = Vector::new(at.x, y, at.y);
                 self.swing_at = ankle;
                 let hip_w = s.parts[th].pos;
-                let t = reach(plan, chain, hip_w, s.parts[pelvis].rot, ankle, pole, foot_yaw, 1.0);
+                let land_rot = foot_yaw.slerp(on_slope(self.to_n, foot_yaw), e);
+                let t = reach(plan, chain, hip_w, s.parts[pelvis].rot, ankle, pole, land_rot, 1.0);
                 mp.target[th] = t[0];
                 mp.target[sh] = t[1];
                 mp.target[ft] = t[2];
@@ -512,7 +608,7 @@ impl Balance {
             } else {
                 // a foot off the ground and not stepping (hit, slipping): reach it down under the hip
                 let hip_w = s.parts[th].pos;
-                let under = Vector::new(hip_w.x, ground + plan.ankle_height, hip_w.z) + fwd * 0.05 * sc;
+                let under = Vector::new(hip_w.x, s.foot_ground[k].0 + plan.ankle_height, hip_w.z) + fwd * 0.05 * sc;
                 let t = reach(plan, chain, hip_w, s.parts[pelvis].rot, under, pole, foot_yaw, 1.0);
                 mp.target[th] = t[0];
                 mp.target[sh] = t[1];

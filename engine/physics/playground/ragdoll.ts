@@ -13,7 +13,7 @@
 // system is doing (its mode, the body's lean, how far the capture point is inside the feet, the steps).
 import * as THREE from 'three';
 import { createStage } from './stage';
-import { CLIP_USE, CR, EV, EV_REC, JOINT_REC, MAT, MODES, O, P, prim, type NerveDef } from '../src/protocol';
+import { CLIP_USE, CR, EV, EV_REC, JOINT_REC, MAT, MODES, O, P, prim, VEHICLE, VEHICLE_FRONT, type NerveDef } from '../src/protocol';
 import { hashScene, sceneFromHash } from './pages';
 
 const stage = await createStage('Ragdoll', 'Creatures on their muscles under a nervous system. Pick a scene, tune its numbers, Reset (R), act (Enter).');
@@ -175,9 +175,10 @@ const scenes: Scene[] = [
   },
   {
     name: 'Walking',
-    doc: 'A human walking by motion capture (Mixamo\'s walk through its muscles, its pelvis and chest pinned to the walk\'s path) round a route. Shove it (Enter): the pins hold what they can; knocked further off its path, it stumbles on in its walk, its feet landing where the knock takes it and its arms flailing; harder, its balance takes it as it is, moving: it staggers or falls, gets up, and walks on.',
+    doc: 'A human walking or running by motion capture (Mixamo\'s walk or run through its muscles, its pelvis and chest pinned to its path) round a route. Shove it (Enter): the pins hold what they can; knocked further off its path, or running and struck at all hard, it stumbles on, its feet landing where the knock takes it and its arms flailing; harder, its balance takes it as it is, moving: it staggers or falls (running, it dives for its hands), gets up, and goes on. A runner turns no faster than a walker\'s turn pulls it round, so its routes are four times the size.',
     sliders: [
       ...BUILD,
+      { key: 'gait', label: 'Gait (walk, run)', min: 0, max: 1, step: 1, value: 0, doc: 'Mixamo\'s Standard Walk (1.47 m/s) or Medium Run (4.38 m/s)' },
       { key: 'route', label: 'Route (square, there and back, straight on)', min: 0, max: 2, step: 1, value: 0 },
       { key: 'tier', label: 'Kinematic when calm', min: 0, max: 1, step: 1, value: 1, doc: 'Walking calmly, its parts follow the clip exactly (about 3 us a step against 35 simulated); anything coming near wakes it first' },
       { key: 'ns', label: 'Shove', min: 5, max: 300, step: 5, value: 60, unit: 'N s' },
@@ -190,11 +191,37 @@ const scenes: Scene[] = [
       const id = await human(p);
       walk.leg = 0;
       walk.heading = 0;
-      if (id >= 0 && !(await client.creatureMove(id, CLIP_USE.walk, 0))) walk.note = 'No walk clip: run node engine/physics/tools/clip_bake.mjs.';
+      walk.at = null;
+      if (id >= 0 && !(await client.creatureMove(id, gait(), 0))) walk.note = 'No walk or run clip: run node engine/physics/tools/clip_bake.mjs.';
       else walk.note = '';
       if (id >= 0) client.creatureTier(id, p.tier > 0);
     },
     act: { label: 'Shove', run(p) { const id = creatures[0]; if (id !== undefined) push(id, PARTS[p.part] ?? 'chest', p.side, p.ns, 0, walk.heading); } },
+  },
+  {
+    name: 'Ground',
+    doc: 'A human on uneven ground: slopes, a kerb, stairs, a ledge. It feels the ground under each foot and where a foot will come down: standing, its soles lie along the slope and its hips are set from the lower foot; stepping, the foot lands at the ground\'s height there and lifts over what lies between; walking, each foot is laid on its own floor and the hips follow the ground. Shove it (Enter). Up a ramp or stairs it still lets go of its walk (stairs want a stair clip).',
+    sliders: [
+      ...BUILD,
+      { key: 'ground', label: 'Ground (slope 10, slope 20, kerb, stairs up, stairs down, ledge, ramp up)', min: 0, max: 6, step: 1, value: 0 },
+      { key: 'walk', label: 'Walks (0 stands, 1 walks)', min: 0, max: 1, step: 1, value: 0 },
+      { key: 'face', label: 'Faces (up, across, down)', min: 0, max: 2, step: 1, value: 0, doc: 'Standing on a slope: the way it faces' },
+      { key: 'ns', label: 'Shove', min: 5, max: 300, step: 5, value: 60, unit: 'N s' },
+      { key: 'side', label: 'From (behind, front, right, left)', min: 0, max: 3, step: 1, value: 2 },
+    ],
+    groups: ['Balance', 'Moving', 'Staggering', 'Body'],
+    camera: [[-4.5, 2.4, -1.5], [0, 0.9, 1.5]],
+    async build(p) {
+      await groundFor(p.ground);
+      const heading = p.walk > 0 ? 0 : [0, Math.PI / 2, Math.PI][p.face] ?? 0;
+      const id = await client.human(0, 0, heading, p.height, p.mass, p.female, p.strength).then(made);
+      walk.at = null;
+      walk.heading = heading;
+      if (id >= 0 && p.walk > 0) {
+        if (!(await client.creatureMove(id, CLIP_USE.walk, 0))) walk.note = 'No walk clip: run node engine/physics/tools/clip_bake.mjs.';
+      }
+    },
+    act: { label: 'Shove', run(p) { const id = creatures[0]; if (id !== undefined) push(id, 'chest', p.side, p.ns, 0, walk.heading); } },
   },
   {
     name: 'Crowd',
@@ -248,6 +275,128 @@ const scenes: Scene[] = [
     },
   },
   {
+    name: 'Car',
+    doc: 'A human struck by a car (Enter): a saloon, which the person wraps over, its head coming down on the bonnet or the windscreen, or a van, whose flat front throws the person ahead of it; driven at the speed set, and braked hard by its driver the time set after it strikes someone. The person stands, or walks or runs across the road. Struck by a blow no muscle can answer, its muscles go slack until it can react; then it covers its head or reaches for the ground. Measured against crash reconstructions (examples/carhit.rs): thrown about 3, 6, 10 and 15 m at 20, 30, 40 and 50 km/h, the head striking the car at about the car\'s speed.',
+    sliders: [
+      ...BUILD,
+      { key: 'car', label: 'Vehicle (saloon, van)', min: 0, max: 1, step: 1, value: 0 },
+      { key: 'kmh', label: 'Speed', min: 5, max: 80, step: 5, value: 40, unit: 'km/h' },
+      { key: 'brake', label: 'Driver brakes after striking (2: drives on)', min: 0, max: 2, step: 0.1, value: 0, unit: 's' },
+      { key: 'moving', label: 'The person (stands, walks across, runs across)', min: 0, max: 2, step: 1, value: 0 },
+      { key: 'face', label: 'Standing, it faces (across, the car, away)', min: 0, max: 2, step: 1, value: 0 },
+      { key: 'at', label: 'Struck where across the front', min: -0.8, max: 0.8, step: 0.1, value: 0, unit: 'm', doc: '+ the car\'s left' },
+    ],
+    groups: ['Nerves', 'Falling', 'Reactions', 'Body'],
+    camera: [[-7.5, 2.6, 2.5], [0, 0.8, 1]],
+    async build(p) {
+      car.id = -1;
+      car.pending = false;
+      car.from = null;
+      // (it stands on the car's way, or sets off across it from the right, far enough back to be at speed)
+      const across = p.moving > 0;
+      const back = p.moving === 2 ? 16 : 6;
+      const heading = across ? Math.PI / 2 : [Math.PI / 2, Math.PI, 0][p.face] ?? 0;
+      const id = await client.human(across ? p.at - back : p.at, 0, heading, p.height, p.mass, p.female, p.strength).then(made);
+      if (id >= 0 && across) await client.creatureMove(id, p.moving === 2 ? CLIP_USE.run : CLIP_USE.walk, heading);
+    },
+    act: { label: 'Drive', run() { if (car.id < 0) car.pending = true; } },
+  },
+  {
+    name: 'Holding on',
+    doc: 'A human shoved (Enter) towards a wall, a rail, a post or the drop of a ledge. Staggering past what its steps can catch, or falling, its arms go for what is within reach the way it goes: the palms flat on a wall, the arms straight, taking its weight and pushing it off again; a hand closing round a rail or a post and holding on, only as hard as a grip holds, the hold helping it stand until it is steady and lets go. At a ledge it will not step over the edge: it teeters on its ankles and hips, the arms windmilling, and goes over only when it cannot hold on. Measured (examples/reach.rs): at a 2 m ledge it stood to 90 N s and went over from 120 (stepping off from 60 without); hands met the wall first in 13 of 24 shoves (8 without). Holding on: the Holding on group below.',
+    sliders: [
+      ...BUILD,
+      { key: 'thing', label: 'Next to it (wall, rail, post, ledge)', min: 0, max: 3, step: 1, value: 0 },
+      { key: 'd', label: 'How far', min: 0.02, max: 1.5, step: 0.01, value: 0.8, unit: 'm', doc: 'from its middle to the wall, the rail or the post; a ledge: from its toes to the edge' },
+      { key: 'ns', label: 'Shove', min: 10, max: 300, step: 5, value: 120, unit: 'N s' },
+      { key: 'side', label: 'It stands (ahead, to its left)', min: 0, max: 1, step: 1, value: 0, doc: 'a ledge is always ahead' },
+      { key: 'h', label: 'Ledge height', min: 0.5, max: 6, step: 0.1, value: 2, unit: 'm' },
+    ],
+    groups: ['Holding on', 'Balance', 'Staggering', 'Falling', 'Nerves'],
+    camera: [[-4.5, 1.8, 0.8], [0, 1, 0.6]],
+    async build(p) {
+      // (the body faces +z; ahead is +z, its left +x)
+      const left = p.side === 1 && p.thing !== 3;
+      const at = (along: number, up: number, across = 0): [number, number, number] => (left ? [along, up, across] : [across, up, along]);
+      const half = (along: number, up: number, across: number): [number, number, number] => (left ? [along, up, across] : [across, up, along]);
+      const fixed = (pr: ReturnType<typeof prim>, pos: [number, number, number], mat: number, rot: [number, number, number, number] = [0, 0, 0, 1]) =>
+        client.spawn({ prims: [pr], material: mat, fixed: true, pos, rot });
+      const s = Math.SQRT1_2;
+      // (on a ledge the camera looks at the body on top of it, from below the edge's side)
+      const up = p.thing === 3 ? p.h : 0;
+      stage.look([-4.5, up + 1.8, 0.8 + (up ? 1.5 : 0)], [0, up + 0.8, 0.6]);
+      if (p.thing === 0) await fixed(prim(P.box, half(0.1, 1.25, 2)), at(p.d + 0.1, 1.25), MAT.concrete);
+      else if (p.thing === 1) {
+        await fixed(prim(P.capsule, [2, 0.025]), at(p.d, 1), MAT.steel, left ? [s, 0, 0, s] : [0, 0, s, s]);
+        for (const e of [-1.9, 1.9]) await fixed(prim(P.box, [0.03, 0.5, 0.03]), at(p.d, 0.5, e), MAT.steel);
+      } else if (p.thing === 2) await fixed(prim(P.capsule, [1.2, 0.04]), at(p.d, 1.25), MAT.steel);
+      else {
+        // (a platform whose edge is d ahead of the toes, the body on it)
+        const edge = 0.152 * (p.height ?? 1.75) * 0.75 + p.d;
+        await fixed(prim(P.box, [3, p.h / 2, 3]), [0, p.h / 2, edge - 3], MAT.concrete);
+      }
+      await human(p);
+    },
+    act: {
+      label: 'Shove',
+      run(p) {
+        const id = creatures[0];
+        if (id !== undefined) push(id, 'chest', p.side === 1 && p.thing !== 3 ? 2 : 0, p.ns);
+      },
+    },
+  },
+  {
+    name: 'Riding',
+    doc: 'A human riding a bicycle or a motorbike (Enter sets off): struck from the side by a saloon, ridden into the side of a parked saloon, or just ridden (the rider steering for its heading, leaning for its turns). While nothing is near, the rider sits still on the bike, its weight part of the bike\'s, its legs going round with the pedals; once anything may touch it, or the bike is jolted, it is simulated, held to the saddle, the grips and the pedals or pegs only as hard as a rider holds on, so a crash throws it off. Measured (examples/ride.rs): struck from the side a motorcyclist is thrown about as far as a pedestrian, a cyclist a little less; ridden into a car\'s doors the rider\'s head meets the roof\'s edge, into its front wing it goes over the bonnet.',
+    sliders: [
+      ...BUILD,
+      { key: 'bike', label: 'Bike (bicycle, motorbike)', min: 0, max: 1, step: 1, value: 1 },
+      { key: 'kmh', label: 'Its speed', min: 5, max: 80, step: 5, value: 30, unit: 'km/h' },
+      { key: 'crash', label: 'Crash (struck from the side, into a parked car, none)', min: 0, max: 2, step: 1, value: 0 },
+      { key: 'car', label: 'The saloon\'s speed (struck)', min: 10, max: 80, step: 5, value: 40, unit: 'km/h' },
+      { key: 'at', label: 'Where along it is struck or strikes', min: -1, max: 1.5, step: 0.1, value: 0, unit: 'm', doc: 'struck: the car\'s front this far ahead of the bike\'s middle; into: the bike\'s front wheel this far ahead of the car\'s middle (-0.6 the back door, 0.4 the front door, 1.5 the front wing)' },
+      { key: 'brake', label: 'Driver brakes after striking (2: drives on)', min: 0, max: 2, step: 0.1, value: 0, unit: 's' },
+      { key: 'turn', label: 'Ridden on, it turns every 4 s by', min: -3, max: 3, step: 0.1, value: 1.6, unit: 'rad' },
+    ],
+    groups: ['Nerves', 'Falling', 'Reactions', 'Body'],
+    camera: [[-7, 2.4, -2], [0, 0.9, 3]],
+    async build(p) {
+      bike.id = -1;
+      bike.car = -1;
+      bike.going = false;
+      bike.from = null;
+      // (the rider on its bike, standing still, where Enter sets it off from)
+      const id = await client.human(0, 0, 0, p.height, p.mass, p.female, p.strength).then(made);
+      if (id < 0) return;
+      const start = rideStart(p, 0);
+      bike.id = await client.vehicle(VEHICLE.bicycle + p.bike, start[0], start[1], start[2], 0, -1);
+      if (bike.id >= 0) await client.ride(id, bike.id);
+    },
+    act: {
+      label: 'Set off',
+      async run(p) {
+        const id = creatures[0];
+        if (id === undefined || bike.going) return;
+        bike.going = true;
+        // (set off again at speed: the standing bike taken away, a moving one in its place, the rider seated on it)
+        const v = p.kmh / 3.6;
+        const start = rideStart(p, v);
+        if (bike.id >= 0) client.vehicleRemove(bike.id);
+        bike.id = await client.vehicle(VEHICLE.bicycle + p.bike, start[0], start[1], start[2], v, -1);
+        if (bike.id < 0 || !(await client.ride(id, bike.id))) return;
+        bike.t = 0;
+        const lead = 2.5;
+        if (p.crash === 0) {
+          const vc = p.car / 3.6;
+          bike.car = await client.vehicle(VEHICLE.saloon, 0, -VEHICLE_FRONT[0] - 0.06 - vc * lead, 0, vc, p.brake >= 2 ? -1 : p.brake);
+        } else if (p.crash === 1) {
+          bike.car = await client.vehicle(VEHICLE.saloon, -p.at, v * lead + VEHICLE_FRONT[2 + p.bike] + 0.89, Math.PI / 2, 0, -1);
+          if (bike.car >= 0) client.vehicleDrive(bike.car, -1, 1);
+        }
+      },
+    },
+  },
+  {
     name: 'Animals',
     doc: 'A dog, goat and cow standing on their four legs, each shoved from the side (Enter; the cow six times as hard). Knocked down, or sunk and staying so, each rolls onto its belly with its legs tucked and pushes up, a capped helper turning it upright.',
     sliders: [{ key: 'ns', label: 'Push', min: 5, max: 400, step: 5, value: 40, unit: 'N s' }],
@@ -270,22 +419,106 @@ const scenes: Scene[] = [
   },
 ];
 
-// ---- the walking scene's route: corners in turn (a 6 m square turning left; there and back; straight on), the way to
-// the next sent each report; the camera follows
+// ---- the Ground scene's ground: fixed concrete boxes on the floor (a slope is a box turned), the person at the origin
+// facing +z (as examples/ground.rs builds them)
+async function groundFor(kind: number): Promise<void> {
+  const slab = (pos: [number, number, number], half: [number, number, number], ax = 0) =>
+    client.spawn({ prims: [prim(P.box, half)], material: MAT.concrete, fixed: true, pos, rot: [Math.sin(ax / 2), 0, 0, Math.cos(ax / 2)] });
+  // (a level block whose top runs from z0 to z1 at height top)
+  const block = (z0: number, z1: number, top: number) => slab([0, top / 2, (z0 + z1) / 2], [4, top / 2, (z1 - z0) / 2]);
+  // (a slope rising towards +z by deg degrees, its top through (0, y0, z0), running len m)
+  const slope = (deg: number, z0: number, y0: number, len: number) => {
+    const a = (-deg * Math.PI) / 180;
+    const n = [0, Math.cos(a), Math.sin(a)], along = [0, -Math.sin(a), Math.cos(a)];
+    return slab([0, y0 + along[1] * (len / 2) - n[1] * 0.5, z0 + along[2] * (len / 2) - n[2] * 0.5], [4, 0.5, len / 2], a);
+  };
+  const rise = 0.17, going = 0.28, steps = 5;
+  switch (kind) {
+    case 0: await slope(10, -12, -12 * Math.tan(Math.PI / 18), 24); break;
+    case 1: await slope(20, -12, -12 * Math.tan(Math.PI / 9), 24); break;
+    case 2: await block(0.3, 12, 0.15); break;
+    case 3: for (let i = 0; i < steps; i++) await block(1.2 + i * going, 1.2 + (i + 1) * going + (i + 1 === steps ? 4 : 0), (i + 1) * rise); break;
+    case 4:
+      await block(-4, 1.2, steps * rise);
+      for (let i = 1; i < steps; i++) await block(1.2 + (i - 1) * going, 1.2 + i * going, (steps - i) * rise);
+      break;
+    case 5: await block(-4, 1.5, 0.3); break;
+    case 6: await slope(10, 1, 0, 16); break;
+  }
+}
+
+// ---- the car scene: the car sets off once the person will be where it is struck 1.5 s on (a walker or runner crossing
+// is caught where the slider says), its driver braking as set; the read-out follows it
+const car = { id: -1, pending: false, from: null as [number, number] | null, struckAt: 0 };
+function carTick(r: Float32Array): void {
+  const p = params.Car;
+  if (!car.pending || car.id >= 0) return;
+  const v = p.kmh / 3.6;
+  const lead = p.moving > 0 ? (r[CR.velX] > 0.3 ? (p.at - r[CR.comX]) / r[CR.velX] : 99) : 1.5;
+  if (lead > 1.5) return;
+  car.pending = false;
+  const z0 = r[CR.comZ] - 0.2 - VEHICLE_FRONT[p.car] - v * Math.max(0, lead);
+  car.id = 0;
+  void client.vehicle(p.car, 0, z0, 0, v, p.brake >= 2 ? -1 : p.brake).then((id) => { car.id = id; });
+}
+
+// ---- the riding scene: where the bike sets off (x, z, heading): struck, it crosses the car's way towards +x, its middle
+// where the slider says 2.5 s on; else it goes along +z from the origin. Ridden on, it turns every 4 s
+const bike = { id: -1, car: -1, going: false, from: null as [number, number] | null, t: 0, heading: 0 };
+function rideStart(p: Record<string, number>, v: number): [number, number, number] {
+  if (p.crash === 0) return [-v * 2.5 - p.at, 0, Math.PI / 2];
+  return [0, 0, 0];
+}
+function rideTick(r: Float32Array, dt: number): void {
+  const p = params.Riding;
+  if (bike.id < 0) { rideOut.set('-'); return; }
+  bike.t += dt;
+  if (bike.going && p.crash === 2 && bike.t > 4) {
+    bike.t = 0;
+    bike.heading = (bike.heading + p.turn) % (Math.PI * 2);
+    client.vehicleHeading(bike.id, bike.heading);
+  }
+  void client.vehicleReport(bike.id).then((c) => {
+    if (!c) return;
+    const rider = ['off', 'sitting still', 'simulated on its holds'][c[6]] ?? '-';
+    if (c[6] === 0 && !bike.from && bike.going) bike.from = [r[CR.comX], r[CR.comZ]];
+    const on = bike.from ? `; the rider ${Math.hypot(r[CR.comX] - bike.from[0], r[CR.comZ] - bike.from[1]).toFixed(1)} m on from where it came off` : '';
+    rideOut.set(`${(c[0] * 3.6).toFixed(0)} km/h, leaning ${((c[8] * 180) / Math.PI).toFixed(0)} deg${c[7] ? ', down' : ''}; rider ${rider}${on}`);
+  });
+}
+
+// ---- the walking scene's route: corners in turn (a 6 m square turning left; there and back; straight on; four times
+// the size running), the way to the next sent each report; the camera follows
 const ROUTES: [number, number][][] = [[[0, 6], [6, 6], [6, 0], [0, 0]], [[0, 8], [0, 0]], [[0, 1000]]];
 const walk = { leg: 0, heading: 0, note: '', at: null as [number, number] | null };
+/** the walking scene's clip: the walk or the run */
+const gait = (): number => (params.Walking.gait > 0 ? CLIP_USE.run : CLIP_USE.walk);
 function steer(id: number, x: number, z: number): void {
   const route = ROUTES[params.Walking.route] ?? ROUTES[0];
+  const k = params.Walking.gait > 0 ? 4 : 1;
   let [tx, tz] = route[walk.leg % route.length];
-  if (Math.hypot(tx - x, tz - z) < 0.8) {
+  if (Math.hypot(tx * k - x, tz * k - z) < 0.8 * k) {
     walk.leg++;
     [tx, tz] = route[walk.leg % route.length];
   }
-  const h = Math.atan2(tx - x, tz - z);
+  const h = Math.atan2(tx * k - x, tz * k - z);
   if (Math.abs(h - walk.heading) > 1e-3) {
     walk.heading = h;
-    void client.creatureMove(id, CLIP_USE.walk, h);
+    void client.creatureMove(id, gait(), h);
   }
+}
+
+/** the camera keeps its place relative to the walker: its pelvis as drawn this frame, eased over a quarter second (the
+ *  report it used to follow came on its own clock, a step or two ahead of the drawing, so the walker shook in view) */
+function follow(id: number, dt: number): void {
+  const item = partItem.get(`${id}:0`);
+  if (item === undefined || !dummies.drawnAt(item, tmp)) return;
+  if (!walk.at) { walk.at = [tmp.x, tmp.z]; return; }
+  const k = Math.min(1, dt * 4);
+  const dx = (tmp.x - walk.at[0]) * k, dz = (tmp.z - walk.at[1]) * k;
+  stage.pan(dx, dz);
+  walk.at[0] += dx;
+  walk.at[1] += dz;
 }
 
 // ---- the overlays: the support polygon, the centre of mass over it, the capture point, the swinging foot's target
@@ -324,6 +557,8 @@ const feelOut = read.readout('Conscious / pain');
 const helpOut = read.readout('Get-up helper / pins');
 const pathOut = read.readout('Off its path / up to speed');
 const crowdOut = read.readout('Kinematic / walking / down');
+const carOut = read.readout('Car');
+const rideOut = read.readout('Bike');
 const costOut = read.readout('A step, wall time');
 const workOut = read.readout('A step\'s work');
 read.button('Measure the work', () => {
@@ -452,6 +687,8 @@ stage.onFrame((dt) => {
   since += dt;
   sinceJ += dt;
   const id = creatures[0];
+  if ((current.name === 'Walking' || current.name === 'Car' || current.name === 'Riding' || (current.name === 'Ground' && params.Ground.walk > 0)) && id !== undefined) follow(id, dt);
+  else walk.at = null;
   if (id === undefined || asking) return;
   asking = true;
   void client.report(id).then((r) => {
@@ -473,12 +710,20 @@ stage.onFrame((dt) => {
     cl.setXYZ(1, r[CR.comX], r[CR.comY], r[CR.comZ]);
     cl.needsUpdate = true;
     cpDot.position.set(r[CR.cpX], gy, r[CR.cpZ]);
-    if (current.name === 'Walking') {
-      steer(id, r[CR.comX], r[CR.comZ]);
-      // (the camera keeps its place relative to the walker)
-      if (walk.at) stage.pan(r[CR.comX] - walk.at[0], r[CR.comZ] - walk.at[1]);
-      walk.at = [r[CR.comX], r[CR.comZ]];
-    } else walk.at = null;
+    if (current.name === 'Walking') steer(id, r[CR.comX], r[CR.comZ]);
+    if (current.name === 'Car') {
+      carTick(r);
+      if (car.id >= 0) {
+        void client.vehicleReport(car.id).then((c) => {
+          if (!c) return;
+          if (c[1] >= 0 && !car.from) { car.from = [r[CR.comX], r[CR.comZ]]; car.struckAt = c[2]; }
+          const thrown = car.from ? Math.hypot(r[CR.comX] - car.from[0], r[CR.comZ] - car.from[1]) : 0;
+          carOut.set(c[1] < 0 ? `${(c[0] * 3.6).toFixed(0)} km/h, coming` : `${(c[0] * 3.6).toFixed(0)} km/h; struck at ${(car.struckAt * 3.6).toFixed(0)} km/h ${c[1].toFixed(1)} s ago; the person ${thrown.toFixed(1)} m on`);
+        });
+      } else carOut.set(car.pending ? 'waiting for the person' : 'Enter drives it');
+    } else carOut.set('-');
+    if (current.name === 'Riding') rideTick(r, dt);
+    else rideOut.set('-');
     target.visible = Number.isFinite(r[CR.toX]);
     if (target.visible) target.position.set(r[CR.toX], gy, r[CR.toZ]);
     if (since > 0.1) {

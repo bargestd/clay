@@ -129,7 +129,7 @@ export const prim = (shape: number, dims: number[], pos: [number, number, number
 
 // ---- creatures (crate/src/api.rs creature_*, creature/nerves)
 /** the nervous system's modes, by number */
-export const MODES = ['stand', 'fall', 'air', 'ground', 'limp', 'get up', 'move'] as const;
+export const MODES = ['stand', 'fall', 'air', 'ground', 'limp', 'get up', 'move', 'ride'] as const;
 /** a creature's report (api.rs creature_report): offsets of what it carries */
 export const CR = {
   mode: 0, modeT: 1, cpX: 2, cpZ: 3, cpIn: 4, swing: 5, steps: 6, conscious: 7, arousal: 8, pain: 9, fatigue: 10, threat: 11, layers: 12,
@@ -148,6 +148,9 @@ export const CR = {
 export const CREATURE_REPORT = 33 + 32 + 6;
 /** what a motion clip is for (crate/src/creature/clip.rs ClipUse), by the bake's `use` */
 export const CLIP_USE: Record<string, number> = { back: 0, front: 1, prone: 2, walk: 3, run: 4 };
+/** vehicles' kinds (vehicle.rs Kind), and how far each one's front stands ahead of its middle (m) */
+export const VEHICLE = { saloon: 0, van: 1, bicycle: 2, motorbike: 3 } as const;
+export const VEHICLE_FRONT = [2.3, 2.5, 0.86, 0.94];
 /** floats a joint in creature_joints: now x y z, target x y z (rad), effort (share of strength), load held (N m) */
 export const JOINT_REC = 8;
 /** a nervous-system number as the crate describes it (params.rs) */

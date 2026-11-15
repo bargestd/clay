@@ -1,11 +1,14 @@
-// The simulation: the world and everything that acts in it each step. A step is: every creature senses, its nervous
-// system decides and its muscles are set; Rapier steps; the step's hits on creatures' parts are handed to their senses
+// The simulation: the world and everything that acts in it each step. A step is: every rider is told where its bike
+// holds it; every creature senses, its nervous system decides and its muscles are set; the holds of riders who let go
+// are taken away; every vehicle's wheels push on its chassis; Rapier steps; the step's hits on creatures' parts are handed to their senses
 // (felt next step, as pain, a startle, a knock-out) and their changes of behaviour are told as events. The page or a
 // game calls `step` from its own fixed clock and reads the snapshot and the events after.
 use crate::creature::clip::Clip;
 use crate::creature::senses::Hit;
 use crate::creature::Creature;
-use crate::world::{World, DT, EV_IMPACT, EV_REC, O_CREATURE};
+use crate::ride::Ride;
+use crate::vehicle::{Kind as VehicleKind, Vehicle};
+use crate::world::{World, DT, EV_IMPACT, EV_REC, K_VEHICLE, O_CREATURE, O_VEHICLE};
 use rapier3d::prelude::*;
 
 /// a creature changed behaviour: creature, new mode, old mode, time (s), its centre of mass x y z
@@ -20,21 +23,61 @@ pub struct Sim {
     pub creatures: Vec<Option<Creature>>,
     /// the motion clips every creature may play (one of each, shared)
     pub clips: Vec<Clip>,
+    pub vehicles: Vec<Option<Vehicle>>,
+    /// people riding two-wheelers (ride.rs)
+    pub rides: Vec<Ride>,
 }
 
 impl Sim {
     pub fn new(max_items: usize) -> Sim {
-        Sim { world: World::new(max_items), creatures: Vec::new(), clips: Vec::new() }
+        Sim { world: World::new(max_items), creatures: Vec::new(), clips: Vec::new(), vehicles: Vec::new(), rides: Vec::new() }
     }
 
     /// `n` steps of 1/120 s, then the snapshot.
     pub fn step(&mut self, n: u32) {
         for _ in 0..n {
+            for r in self.rides.iter_mut() {
+                if let (Some(Some(c)), Some(Some(v))) = (self.creatures.get_mut(r.creature as usize), self.vehicles.get_mut(r.vehicle as usize)) {
+                    r.before(&mut self.world, c, v, DT);
+                }
+            }
             for c in self.creatures.iter_mut().flatten() {
                 c.pre_step(&mut self.world, &self.clips, DT);
             }
+            // (riders who let go: off)
+            let mut i = self.rides.len();
+            while i > 0 {
+                i -= 1;
+                let (cid, vid) = (self.rides[i].creature as usize, self.rides[i].vehicle as usize);
+                let off = match self.creatures.get(cid) {
+                    Some(Some(c)) => self.rides[i].let_go(c),
+                    _ => true,
+                };
+                if off {
+                    let mut r = self.rides.swap_remove(i);
+                    let c = self.creatures.get_mut(cid).and_then(|c| c.as_mut());
+                    let v = self.vehicles.get_mut(vid).and_then(|v| v.as_mut());
+                    r.end(&mut self.world, c, v);
+                }
+            }
+            for r in self.rides.iter() {
+                if let (Some(Some(c)), Some(Some(v))) = (self.creatures.get(r.creature as usize), self.vehicles.get(r.vehicle as usize)) {
+                    r.hold_up(&mut self.world, c, v, DT);
+                }
+            }
+            for v in self.vehicles.iter_mut().flatten() {
+                v.pre_step(&mut self.world, DT);
+            }
             let start = self.world.out.len();
             self.world.step_physics();
+            for v in self.vehicles.iter_mut().flatten() {
+                v.post_step(&mut self.world, DT);
+            }
+            for r in self.rides.iter_mut() {
+                if let (Some(Some(c)), Some(Some(v))) = (self.creatures.get_mut(r.creature as usize), self.vehicles.get_mut(r.vehicle as usize)) {
+                    r.after(&mut self.world, c, v, DT);
+                }
+            }
             self.feel_hits(start);
             for c in self.creatures.iter_mut().flatten() {
                 if c.nerves.changed {
@@ -59,6 +102,13 @@ impl Sim {
             let (a, b) = (e[1] as u32, e[2] as u32);
             let owner = |it: u32| self.world.items.get(it as usize).filter(|x| x.alive && x.okind == O_CREATURE).map(|x| (x.owner, x.part as usize));
             let (oa, ob) = (owner(a), owner(b));
+            // (a vehicle striking someone: its driver's clock starts)
+            let vehicle = |it: u32| self.world.items.get(it as usize).filter(|x| x.alive && x.okind == O_VEHICLE && x.kind == K_VEHICLE).map(|x| x.owner);
+            if let Some(v) = vehicle(a).filter(|_| ob.is_some()).or(vehicle(b).filter(|_| oa.is_some())) {
+                if let Some(Some(vh)) = self.vehicles.get_mut(v as usize) {
+                    vh.strike(&self.world);
+                }
+            }
             // (a creature touching itself is not a hit)
             if let (Some(x), Some(y)) = (oa, ob) {
                 if x.0 == y.0 {
@@ -84,7 +134,8 @@ impl Sim {
                 if dv < if foot && dir.y > 0.5 { FOOT_LAND_DV } else { 0.3 } {
                     continue;
                 }
-                c.senses.hit(Hit { part, impulse, dv, point, dir, other });
+                let fixed = self.world.items.get(other as usize).is_none_or(|x| x.kind == crate::world::K_STATIC);
+                c.senses.hit(Hit { part, impulse, dv, point, dir, other, fixed });
             }
         }
     }
@@ -101,6 +152,7 @@ impl Sim {
     }
 
     pub fn remove_creature(&mut self, id: u32) {
+        self.unseat(|r| r.creature == id);
         if let Some(slot) = self.creatures.get_mut(id as usize) {
             if let Some(c) = slot.take() {
                 c.remove(&mut self.world);
@@ -126,13 +178,75 @@ impl Sim {
         }
     }
 
+    /// A vehicle of `kind` on the ground at (x, z) facing `heading`, moving at `speed` (m/s) and holding it; its id.
+    pub fn add_vehicle(&mut self, kind: VehicleKind, x: f32, z: f32, heading: f32, speed: f32) -> Option<u32> {
+        let id = self.vehicles.iter().position(|v| v.is_none()).unwrap_or(self.vehicles.len()) as u32;
+        let v = Vehicle::spawn(&mut self.world, id, kind, x, z, heading, speed)?;
+        if id as usize == self.vehicles.len() {
+            self.vehicles.push(Some(v));
+        } else {
+            self.vehicles[id as usize] = Some(v);
+        }
+        Some(id)
+    }
+
+    pub fn remove_vehicle(&mut self, id: u32) {
+        // (its rider let go first: it falls next step)
+        self.unseat(|r| r.vehicle == id);
+        if let Some(slot) = self.vehicles.get_mut(id as usize) {
+            if let Some(v) = slot.take() {
+                v.remove(&mut self.world);
+            }
+        }
+    }
+
+    /// Creature `cid` riding two-wheeler `vid` (ride.rs): seated on it, moving with it, held. False when it cannot.
+    pub fn ride(&mut self, cid: u32, vid: u32) -> bool {
+        if self.rides.iter().any(|r| r.creature == cid || r.vehicle == vid) {
+            return false;
+        }
+        let (Some(Some(c)), Some(Some(v))) = (self.creatures.get_mut(cid as usize), self.vehicles.get_mut(vid as usize)) else { return false };
+        match crate::ride::seat(&mut self.world, c, v) {
+            Some(r) => {
+                self.rides.push(r);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// whom creature `cid` rides (a vehicle id), if anyone
+    pub fn rides(&self, cid: u32) -> Option<u32> {
+        self.rides.iter().find(|r| r.creature == cid).map(|r| r.vehicle)
+    }
+
+    /// The rides `which` picks ended: their holds taken away, the rider's nerves and the bike told.
+    fn unseat(&mut self, which: impl Fn(&Ride) -> bool) {
+        let mut i = self.rides.len();
+        while i > 0 {
+            i -= 1;
+            if which(&self.rides[i]) {
+                let mut r = self.rides.swap_remove(i);
+                let c = self.creatures.get_mut(r.creature as usize).and_then(|c| c.as_mut());
+                let v = self.vehicles.get_mut(r.vehicle as usize).and_then(|v| v.as_mut());
+                r.end(&mut self.world, c, v);
+            }
+        }
+    }
+
+    pub fn vehicle(&mut self, id: u32) -> Option<&mut Vehicle> {
+        self.vehicles.get_mut(id as usize).and_then(|v| v.as_mut())
+    }
+
     pub fn creature(&mut self, id: u32) -> Option<&mut Creature> {
         self.creatures.get_mut(id as usize).and_then(|c| c.as_mut())
     }
 
     /// Everything taken away.
     pub fn clear(&mut self) {
+        self.rides.clear();
         self.creatures.clear();
+        self.vehicles.clear();
         self.world.clear();
     }
 }

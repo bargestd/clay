@@ -2,9 +2,10 @@
 // off it, and walking on. The clips are the bake's (engine/physics/tools/clip_bake.mjs, in public/data/v1/engine, out of
 // git).
 //   cargo run --release --offline --example walk [-- secs=12 run heading=0 turn=1.2@4 stop=8 shove=60@4 side=left
-//     part=chest height=1.75 mass=75 strength=1 set:key=value quiet film=path]
+//     part=chest height=1.75 mass=75 strength=1 set:key=value quiet film=path route=square|back|big tier dbgm=from@to]
 //   cargo run --release --offline --example walk -- battery [run]
 //   cargo run --release --offline --example walk -- staggers [run]
+//   cargo run --release --offline --example walk -- runfalls [phases=5]|trips
 // Without `battery`: every 1/4 s its mode, phase, speed up, where it is, its speed, how far off its path, the pins' force.
 // `turn=a@t`: sent the way `a` (rad) from `t` s; `stop=t`: asked to stop at `t` s; `shove=Ns@t`: shoved at `part` from
 // `side` (behind, front, left, right) at `t` s. `battery`: shoves of 20 to 200 N s at the chest from four sides while it
@@ -16,6 +17,7 @@ use engine_physics::body;
 use engine_physics::creature::clip::ClipUse;
 use engine_physics::creature::human::*;
 use engine_physics::creature::nerves::{Mode, Want};
+use engine_physics::creature::plan::Role;
 use engine_physics::creature::pose::xz;
 use engine_physics::creature::Creature;
 use engine_physics::material;
@@ -111,6 +113,14 @@ fn main() {
         staggers(&o);
         return;
     }
+    if args.iter().any(|a| a == "trips") {
+        trips(&o);
+        return;
+    }
+    if args.iter().any(|a| a == "runfalls") {
+        runfalls(&o, num("phases", 5.0) as usize);
+        return;
+    }
     if args.iter().any(|a| a == "battery") {
         battery(&o);
         return;
@@ -127,6 +137,8 @@ fn main() {
     let route: Vec<(f32, f32)> = match arg("route").as_deref() {
         Some("square") => vec![(0.0, 6.0), (6.0, 6.0), (6.0, 0.0), (0.0, 0.0)],
         Some("back") => vec![(0.0, 8.0), (0.0, 0.0)],
+        // (route=big: round a 30 m square, for a run)
+        Some("big") => vec![(0.0, 30.0), (30.0, 30.0), (30.0, 0.0), (0.0, 0.0)],
         _ => vec![],
     };
     let mut leg = 0usize;
@@ -290,6 +302,19 @@ fn main() {
                 c.senses.up.z,
             );
         }
+        // (dbgm=from@to: the legs' muscles each step between those times: asked speed, speed, gravity's torque held, the
+        // torque given against its cap, about each joint's first axis)
+        if let Some((a0, a1)) = arg("dbgm").and_then(|v| v.split_once('@').map(|(x, y)| (x.parse::<f32>().unwrap_or(0.0), y.parse::<f32>().unwrap_or(0.0)))) {
+            if t >= a0 && t <= a1 {
+                let m = &c.muscles;
+                let mut line = format!("{t:6.3} {:5} clip {}{} body {}{} pel y {:4.2} |", MODES[mode as usize], (c.nerves.mover.touch >> 13) & 1, (c.nerves.mover.touch >> 16) & 1, (c.senses.contact >> 13) & 1, (c.senses.contact >> 16) & 1, c.senses.parts[0].pos.y);
+                for i in [11usize, 12, 13, 14, 15, 16] {
+                    let d = m.dbg[i];
+                    line += &format!(" {} w {:5.1}/{:5.1} tq {:5.0}/{:4.0}", &c.plan.parts[i].name[..2], d[0], d[1], d[4], m.cap[i][0]);
+                }
+                println!("{line}");
+            }
+        }
         if args.iter().any(|a| a == "dbgs") && mode == Mode::Move && c.nerves.mover.stumble_t >= 0.0 && k % 3 == 0 {
             let m = &c.nerves.mover;
             println!("{t:6.3} move  stumble {:4.2} for {:4.2} off {:4.2} drift ({:5.2} {:5.2}) tilt {:4.2} touch {}{} v ({:5.2} {:5.2})",
@@ -425,6 +450,230 @@ fn staggers(o: &Setup) {
         all_steps / n_hard as f32,
         all_t / n_hard as f32
     );
+}
+
+/// How a fall went from the moment it let go: the steps it took before anything but a foot touched the ground, what
+/// touched first (a hand, a knee or leg, an arm, the trunk, the head), how fast the head was going when it first
+/// touched, whether it protected its head, the fastest it spun, how long it had its legs over its head, how long it went
+/// straight-legged and tipped (a plank) before it was down.
+#[derive(Default)]
+struct FallWatch {
+    at: f32,
+    steps: u32,
+    feet_was: u32,
+    first: Option<Role>,
+    head_hit: Option<f32>,
+    guard: bool,
+    spin: f32,
+    upside: f32,
+    /// how long it went with both knees straight (under 0.3 rad) and the chest tipped past 0.6 rad, before it was down
+    plank: f32,
+}
+
+impl FallWatch {
+    /// one step of watching: false until it falls (Mode::Fall), then for 3 s
+    fn watch(&mut self, c: &Creature, t: f32) {
+        if self.at <= 0.0 {
+            if c.nerves.mode != Mode::Fall {
+                return;
+            }
+            self.at = t;
+        }
+        if t > self.at + 3.0 {
+            return;
+        }
+        let (mut feet, mut other) = (0u32, None);
+        for i in 0..c.senses.n {
+            if c.senses.contact & (1 << i) == 0 {
+                continue;
+            }
+            match c.plan.parts[i].role {
+                Role::Foot => feet |= 1 << i,
+                r => other = other.or(Some(r)),
+            }
+            if c.plan.parts[i].role == Role::Head && self.head_hit.is_none() {
+                self.head_hit = Some(c.senses.parts[i].vel.length());
+            }
+        }
+        if self.first.is_none() {
+            self.steps += (feet & !self.feet_was).count_ones();
+            self.first = other;
+        }
+        self.feet_was = feet;
+        self.guard |= c.nerves.layers & 32 != 0;
+        self.spin = self.spin.max(c.senses.spin.length());
+        // (upside down: the pelvis 35 cm or more over the head, on its hands or its head with its legs up)
+        let head = (0..c.senses.n).find(|&i| c.plan.parts[i].role == Role::Head).unwrap_or(0);
+        if c.senses.parts[0].pos.y - c.senses.parts[head].pos.y > 0.35 {
+            self.upside += DT;
+        }
+        if self.first.is_none() && c.senses.tilt > 0.6 {
+            let straight = c.plan.limbs.legs.iter().take(2).all(|l| {
+                let (a, b) = (c.senses.parts[l[0]].rot, c.senses.parts[l[1]].rot);
+                (a.inverse() * b).to_axis_angle().1.abs() < 0.3
+            });
+            if straight {
+                self.plank += DT;
+            }
+        }
+    }
+}
+
+/// Falls added up: how many, the steps, what touched first, the head's hits, guarding, spin, upside down.
+#[derive(Default)]
+struct Falls {
+    n: u32,
+    steps: u32,
+    first: [u32; 5],
+    head_v: f32,
+    head_n: u32,
+    head_max: f32,
+    guards: u32,
+    spin: f32,
+    spin_max: f32,
+    upside: f32,
+    up_max: f32,
+    plank: f32,
+}
+
+impl Falls {
+    fn add(&mut self, w: &FallWatch) {
+        if w.at <= 0.0 {
+            return;
+        }
+        self.n += 1;
+        self.steps += w.steps;
+        if let Some(r) = w.first {
+            self.first[match r {
+                Role::Hand => 0,
+                Role::Thigh | Role::Shin => 1,
+                Role::UpperArm | Role::Forearm => 2,
+                Role::Head | Role::Neck => 4,
+                _ => 3,
+            }] += 1;
+        }
+        if let Some(v) = w.head_hit {
+            self.head_v += v;
+            self.head_n += 1;
+            self.head_max = self.head_max.max(v);
+        }
+        self.guards += w.guard as u32;
+        self.spin += w.spin;
+        self.spin_max = self.spin_max.max(w.spin);
+        self.upside += w.upside;
+        self.up_max = self.up_max.max(w.upside);
+        self.plank += w.plank;
+    }
+    fn merge(&mut self, o: &Falls) {
+        self.n += o.n;
+        self.steps += o.steps;
+        for k in 0..5 {
+            self.first[k] += o.first[k];
+        }
+        self.head_v += o.head_v;
+        self.head_n += o.head_n;
+        self.head_max = self.head_max.max(o.head_max);
+        self.guards += o.guards;
+        self.spin += o.spin;
+        self.spin_max = self.spin_max.max(o.spin_max);
+        self.upside += o.upside;
+        self.up_max = self.up_max.max(o.up_max);
+        self.plank += o.plank;
+    }
+    fn row(&self) -> String {
+        let m = |a: f32, n: u32| if n > 0 { format!("{:.1}", a / n as f32) } else { "-".into() };
+        format!(
+            "{:4}  {:>5}        {:4} {:3} {:3} {:5} {:4}   {:>8}   {:4}    {:>8}      {:>8}",
+            self.n, m(self.steps as f32, self.n), self.first[0], self.first[1], self.first[2], self.first[3], self.first[4],
+            m(self.head_v, self.head_n), self.guards, m(self.spin, self.n), if self.n > 0 { format!("{:.2}", self.upside / self.n as f32) } else { "-".into() }
+        )
+    }
+    fn total(&self) -> String {
+        let nf = self.n.max(1) as f32;
+        format!(
+            "{} falls ({} protecting the head): {:.1} steps each; first down hand {} leg {} arm {} trunk {} head {}; head touched in {} at {:.1} m/s on average (most {:.1}); spin {:.1} rad/s on average; legs over the head {:.2} s on average (most {:.2}); straight-legged and tipped {:.2} s on average",
+            self.n, self.guards, self.steps as f32 / nf, self.first[0], self.first[1], self.first[2], self.first[3], self.first[4],
+            self.head_n, self.head_v / self.head_n.max(1) as f32, self.head_max, self.spin / nf, self.upside / nf, self.up_max, self.plank / nf
+        )
+    }
+}
+
+const FALLS_HEAD: &str = "falls  steps  first: hand leg arm trunk head   head hit (m/s)  guard  spin (rad/s)  legs over head (s)";
+
+/// Hard shoves at the chest while it runs (160 to 300 N s from four sides at `phases` points of the stride), and how each
+/// fall went from the moment it let go (FallWatch).
+fn runfalls(o: &Setup, phases: usize) {
+    let sides = ["behind", "front", "left", "right"];
+    println!("shove (N s)  side     {FALLS_HEAD}");
+    let mut all = Falls::default();
+    for ns in [160.0f32, 200.0, 250.0, 300.0] {
+        for side in sides {
+            let mut row = Falls::default();
+            for ph in 0..phases {
+                let (mut s, id) = make(o);
+                let shove_at = 4.0 + ph as f32 * 0.55 / phases as f32;
+                let mut w = FallWatch::default();
+                for k in 0..((shove_at + 4.0) / DT) as usize {
+                    let t = k as f32 * DT;
+                    if (t - shove_at).abs() < DT * 0.5 {
+                        let c = s.creatures[id as usize].as_mut().unwrap();
+                        let ps = c.senses.parts[2];
+                        let d = side_dir(side, c.nerves.mover.yaw);
+                        c.push(&mut s.world, 2, d * ns, ps.com);
+                    }
+                    s.step(1);
+                    if t > shove_at {
+                        w.watch(s.creature(id).unwrap(), t);
+                    }
+                }
+                row.add(&w);
+            }
+            println!("{ns:8.0}     {side:7}  {}", row.row());
+            all.merge(&row);
+        }
+    }
+    println!("{}", all.total());
+}
+
+/// Running into a bar across its way (8 cm deep, 8 to 20 cm high) at six places along a stride: whether it ran on
+/// (over it, or stumbling), or fell, and how each fall went (FallWatch).
+fn trips(o: &Setup) {
+    println!("bar (m)  ran on  stumbled  {FALLS_HEAD}");
+    let mut all = Falls::default();
+    for h in [0.08f32, 0.12, 0.16, 0.20] {
+        let (mut on, mut stumbled) = (0, 0);
+        let mut row = Falls::default();
+        for at in 0..6 {
+            let (mut s, id) = make(o);
+            let z = 12.0 + at as f32 * 0.21;
+            body::spawn(&mut s.world, body::BodyDesc {
+                prims: vec![body::prim(engine_physics::world::P_BOX, [3.0, h * 0.5, 0.04, 0.0])],
+                material: material::CONCRETE,
+                pos: Vector::new(0.0, h * 0.5, z),
+                fixed: true,
+                ..Default::default()
+            });
+            let mut w = FallWatch::default();
+            let mut stum = false;
+            for k in 0..(9.0 / DT) as usize {
+                let t = k as f32 * DT;
+                s.step(1);
+                let c = s.creature(id).unwrap();
+                stum |= c.nerves.mover.stumble_t > 0.0 && c.senses.com.z > z - 2.0;
+                w.watch(c, t);
+            }
+            if w.at > 0.0 {
+                row.add(&w);
+            } else if stum {
+                stumbled += 1;
+            } else {
+                on += 1;
+            }
+        }
+        println!("{h:6.2}   {on:5}  {stumbled:7}    {}", row.row());
+        all.merge(&row);
+    }
+    println!("{}", all.total());
 }
 
 /// Shoves at the chest while it walks: what became of it.

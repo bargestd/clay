@@ -1,6 +1,6 @@
 // The dummies: every item drawn from the primitives it was described with, one instanced mesh per primitive kind
 // (boxes, spheres, cylinders; a capsule is a cylinder and two spheres), flat colours, no textures. Each frame the
-// items' poses are read from the two newest snapshots and drawn between them.
+// items' poses are read from two snapshots and drawn between them (the client's `between`).
 //
 // Cost (perf-gate): three draws (and three in each shadow pass) whatever the count; per frame one matrix product per
 // primitive, written straight into the instance buffers; nothing allocated per frame.
@@ -26,6 +26,8 @@ export class Dummies {
   private owners: Record<Kind, Int32Array>;
   private used: Record<Kind, number> = { box: 0, sphere: 0, cyl: 0 };
   private drawn = new Map<number, Drawn>();
+  /** each item's position as last drawn, by id */
+  private at: Float32Array;
   private m = new THREE.Matrix4();
   private p = new THREE.Vector3();
   private q = new THREE.Quaternion();
@@ -36,7 +38,8 @@ export class Dummies {
   colourOf = (d: ItemDesc, p: Prim): number => (p.tint > 0 ? TINTS[p.tint % TINTS.length] : MATERIAL_COLOURS[d.material] ?? 0xb8b8b8);
 
   constructor(readonly capacity = 8192) {
-    const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.0, flatShading: true });
+    this.at = new Float32Array(capacity * 3);
+    const mat =() => new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.0, flatShading: true });
     const make = (g: THREE.BufferGeometry) => {
       const im = new THREE.InstancedMesh(g, mat(), capacity);
       im.count = 0;
@@ -151,6 +154,7 @@ export class Dummies {
         this.q2.slerp(this.q, k);
         this.q.copy(this.q2);
       }
+      if (id < this.capacity) this.p.toArray(this.at, id * 3);
       this.m.compose(this.p, this.q, this.s);
       for (let i = 0; i < dr.insts.length; i++) {
         const inst = dr.insts[i];
@@ -166,6 +170,13 @@ export class Dummies {
 
   private hide(dr: Drawn): void {
     for (const inst of dr.insts) this.zero.toArray(this.meshes[inst.kind].instanceMatrix.array as Float32Array, inst.index * 16);
+  }
+
+  /** Where an item was drawn by the last `update` (false when it is not drawn). */
+  drawnAt(id: number, pos: THREE.Vector3): boolean {
+    if (!this.drawn.has(id) || id >= this.capacity) return false;
+    pos.fromArray(this.at, id * 3);
+    return true;
   }
 
   /** The world pose of an item in the newest snapshot (null when it is not there). */

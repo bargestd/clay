@@ -17,13 +17,14 @@ pub mod getup;
 pub mod limb;
 pub mod moving;
 pub mod params;
+pub mod riding;
 pub mod state;
 
 use super::clip::Clip;
 use super::muscle::{MotorPlan, Muscles};
 use super::plan::{BodyPlan, Kind, Role};
 use super::pose::{xz, Pose};
-use super::senses::Senses;
+use super::senses::{Senses, PROBES};
 use crate::world::World;
 use balance::{Balance, Outcome};
 use cpg::Cpg;
@@ -48,6 +49,8 @@ pub enum Mode {
     GetUp = 5,
     /// moving by motion capture (a walk, a run: moving.rs), pinned to its path until knocked off it
     Move = 6,
+    /// riding a bicycle or a motorbike (riding.rs), held to it (sim's ride.rs) until it lets go
+    Ride = 7,
 }
 
 /// what a creature is asked to do (a host's command): move on clip `clip` (an index into the simulation's clips) the
@@ -94,6 +97,9 @@ pub struct Nerves {
     pub base: Pose,
     pub stand_com: f32,
     pub fall_dir: Vec2,
+    /// the speed along the ground that is the body's own in this fall (m/s): a runner's pace, which is no reason to
+    /// protect the head
+    pub fall_own: f32,
     /// how long the hands have been on the ground in this fall; how long the body has lain quiet
     pub hands_down: f32,
     pub still_for: f32,
@@ -106,7 +112,9 @@ pub struct Nerves {
     pub from_mode: Mode,
     /// the behaviour layers active this step, as bits (for the read-outs): 1 brace, 2 look, 4 flinch, 8 reach for the
     /// wound, 16 loose, 32 protect the head, 64 catch the fall, 128 writhe, 256 stepping, 512 prepare to land, 1024
-    /// staggering (arms flailing, looking where it goes)
+    /// staggering (arms flailing, looking where it goes), 2048 diving (falling from a run), 4096 overwhelmed (slack after
+    /// a blow too hard to answer), 8192 reaching for or holding on to a wall, a rail, a post or an edge, 16384 pushing
+    /// itself off a wall, 32768 teetering at an edge
     pub layers: u32,
     /// how long the body has stood steady (s; 0 while it steps, falls, is hit or anything but stands): the extra solver
     /// passes it gets (its simulation level) come off once it has been steady a while
@@ -118,6 +126,18 @@ pub struct Nerves {
     /// moving by motion capture: what it is asked to do (None: stand), and the clip it plays
     pub want: Option<Want>,
     pub mover: moving::Mover,
+    /// places on the ground (xz) the senses should feel next step, asked this step by what runs (a step's target and
+    /// what lies on its way; a walking foot's way ahead): Senses::probe answers them
+    pub asks: [Vec2; PROBES],
+    pub n_asks: usize,
+    /// riding: where the bike holds it this step (sim's ride.rs writes it; None when it rides nothing)
+    pub seat: Option<riding::Seat>,
+    /// what each hand should close on and hold (a rail, a post, an edge: the creature's hand holds take it once the palm
+    /// is there, and let go when it is None), set each step; how long it has leant on a wall with its feet down
+    pub hold_want: [Option<crate::creature::senses::Hold>; 2],
+    pub wall_for: f32,
+    /// how long a hand has held on
+    pub held_for: f32,
 }
 
 impl Nerves {
@@ -141,6 +161,7 @@ impl Nerves {
             base: if plan.kind == Kind::Quadruped { super::animal::stance(plan) } else { behave::stance_pose(plan) },
             stand_com: c / m.max(1e-3),
             fall_dir: Vec2::Y,
+            fall_own: 0.0,
             hands_down: 0.0,
             still_for: 0.0,
             threat_t: 0.0,
@@ -153,6 +174,20 @@ impl Nerves {
             low_for: 0.0,
             want: None,
             mover: moving::Mover::default(),
+            asks: [Vec2::ZERO; PROBES],
+            n_asks: 0,
+            seat: None,
+            hold_want: [None; 2],
+            wall_for: 0.0,
+            held_for: 0.0,
+        }
+    }
+
+    /// Asks the senses to feel the ground at `at` (xz) next step (at most PROBES a step; Senses::probed finds it).
+    pub fn ask(&mut self, at: Vec2) {
+        if self.n_asks < PROBES {
+            self.asks[self.n_asks] = at;
+            self.n_asks += 1;
         }
     }
 
@@ -168,10 +203,50 @@ impl Nerves {
             self.hands_down = 0.0;
             self.still_for = 0.0;
             self.low_for = 0.0;
+            self.fall_own = 0.0;
             if m == Mode::Stand {
                 self.balance.reset();
             }
         }
+    }
+
+    /// whether the senses should look for holds within reach this step (Senses::reach_around): falling, in the air,
+    /// staggering or with its capture point past its feet, or teetering
+    pub fn wants_reach(&self) -> bool {
+        self.state.conscious >= 0.3
+            && self.params.get(P::Holds) > 0.0
+            && match self.mode {
+                Mode::Fall | Mode::Air => true,
+                Mode::Stand => self.balance.urgency > REACH_URGENCY || self.balance.cp_in < -REACH_OUT || self.balance.edge,
+                _ => false,
+            }
+    }
+
+    /// the way to look for holds (xz): the way it falls, or the way its capture point runs from its feet
+    pub fn reach_dir(&self, s: &Senses) -> Vec2 {
+        match self.mode {
+            Mode::Stand => (self.balance.cp - s.poly_center).normalize_or(self.fall_dir),
+            _ => self.fall_dir,
+        }
+    }
+
+    /// Each arm to its hold (what its hand holds, or what the senses found within its reach), if it has one: a thing to
+    /// hold is to be held (`hold_want`), a wall is leant on, `push` (0..1) pushing the body off it. Whether any arm went.
+    #[allow(clippy::too_many_arguments)]
+    fn reach_for_holds(&mut self, plan: &BodyPlan, s: &Senses, mp: &mut MotorPlan, w: f32, push: f32, weight: f32) -> bool {
+        let mut any = false;
+        for k in 0..2 {
+            let Some(h) = s.held[k].or(s.holds[k]) else { continue };
+            behave::reach_hold(plan, s, mp, k, &h, w, if h.grip { 0.0 } else { push }, weight);
+            if h.grip {
+                self.hold_want[k] = Some(h);
+            }
+            any = true;
+        }
+        if any {
+            self.layers |= 8192;
+        }
+        any
     }
 
     /// whether the senses should look for threats this step
@@ -185,6 +260,8 @@ impl Nerves {
         self.mode_t += dt;
         self.changed = false;
         self.layers = 0;
+        self.n_asks = 0;
+        self.hold_want = [None; 2];
         let n = s.n;
         let load = muscles.load[..n].iter().sum::<f32>() / n.max(1) as f32;
         self.state.update(plan, s, &self.params, load, dt);
@@ -218,6 +295,14 @@ impl Nerves {
         if let Some(w) = self.want.as_mut() {
             w.steer(xz(s.com), 0.8 * plan.scale_len);
         }
+        // (how long a hand has been on a wall it reached for)
+        let on_wall = (0..2).any(|k| {
+            let hand = plan.limbs.arms[k].last().copied().unwrap_or(0);
+            s.holds[k].is_some_and(|h| !h.grip) && s.contact & (1 << hand) != 0
+        });
+        self.wall_for = if on_wall { self.wall_for + dt } else { 0.0 };
+        let holding = s.held.iter().any(|h| h.is_some());
+        self.held_for = if holding { self.held_for + dt } else { 0.0 };
         if p.get(P::Statue) > 0.0 {
             // every joint at the standing pose, as stiff as standing legs, both feet carrying the body
             for i in 1..n {
@@ -231,6 +316,10 @@ impl Nerves {
         match self.mode {
             Mode::Stand => {
                 let out = self.balance.run(plan, s, p, &self.base, mp, self.stand_com, 9.81, dt);
+                for i in 0..self.balance.n_feel {
+                    let at = self.balance.feel[i];
+                    self.ask(at);
+                }
                 self.steady_for = if out == balance::Outcome::Steady && s.nhits == 0 { self.steady_for + dt } else { 0.0 };
                 if self.balance.swing >= 0 {
                     self.layers |= 256;
@@ -245,7 +334,33 @@ impl Nerves {
                 } else {
                     self.cpg.quiet();
                 }
-                if out == Outcome::Lost {
+                // (at an edge it will not step over, its capture point past its feet: teetering, the arms windmilling)
+                if self.balance.edge && self.balance.cp_in < p.get(P::StepMargin) * plan.scale_len {
+                    let k = ((p.get(P::StepMargin) * plan.scale_len - self.balance.cp_in) / (0.1 * plan.scale_len)).clamp(0.0, 1.0);
+                    behave::teeter(plan, p, &mut self.cpg, mp, k);
+                    self.layers |= 32768;
+                }
+                // (holding on to a rail, a post or an edge, or staggering hard or past its feet with one or a wall within
+                // reach: the arms go for it; holding on and steady a while, it lets go)
+                // (a hand on a wall with the capture point past the feet: it pushes itself off the wall)
+                // (holding on: it lets go once it has stood steady hold.for, or after HOLD_MOST with its capture point back
+                // over its feet)
+                if p.get(P::Holds) > 0.0 {
+                    // (only past what its steps can catch: reaching out for a gentle shove's sake upset the balance that
+                    // would have caught it with a step)
+                    let urgent = self.balance.urgency > REACH_URGENCY || self.balance.cp_in < -REACH_OUT * plan.scale_len || self.balance.edge;
+                    let push = if self.balance.cp_in < 0.0 { ((self.wall_for - WALL_PUSH_AFTER) / 0.3).clamp(0.0, 1.0) } else { 0.0 };
+                    let let_go = holding && (self.steady_for > p.get(P::HoldFor) || (self.held_for > HOLD_MOST && self.balance.cp_in > 0.0));
+                    if (urgent || holding || push > 0.0) && !let_go {
+                        let w = if push > 0.0 { p.get(P::BraceStiffness) } else { p.get(P::ArmStiffness).max(p.get(P::FallArms)) };
+                        self.reach_for_holds(plan, s, mp, w, push, 1.0);
+                        if push > 0.0 {
+                            self.layers |= 16384;
+                        }
+                    }
+                }
+                // (lost, or struck by a blow no muscle can answer: falling)
+                if out == Outcome::Lost || self.state.overwhelmed_ago < dt {
                     self.fall_dir = behave::fall_dir(plan, s);
                     self.go(Mode::Fall);
                 } else if s.airborne > p.get(P::AirAfter) {
@@ -260,6 +375,22 @@ impl Nerves {
                     }
                 }
             }
+            // riding (riding.rs; ride.rs holds the body to the bike): let go (a blow no muscle answers, a hold pulled loose,
+            // the bike going over, the bike gone), it falls
+            Mode::Ride => match self.seat {
+                Some(seat) if self.state.overwhelmed_ago >= dt && !seat.down && seat.stretch <= riding::SLIP * plan.scale_len => {
+                    riding::ride(plan, s, p, mp, &seat);
+                }
+                _ => {
+                    self.fall_dir = behave::fall_dir(plan, s);
+                    self.go(Mode::Fall);
+                }
+            },
+            // struck moving by a blow no muscle can answer: the pins let go, it falls
+            Mode::Move if self.state.overwhelmed_ago < dt => {
+                self.fall_dir = behave::fall_dir(plan, s);
+                self.go(Mode::Fall);
+            }
             Mode::Move => {
                 let base = self.base;
                 match self.want {
@@ -269,6 +400,10 @@ impl Nerves {
                 }
                 let heading = self.want.map_or(self.mover.yaw, |w| w.heading);
                 let going = self.mover.step(plan, s, p, clips, heading, &base, mp, dt);
+                for i in 0..self.mover.n_asks {
+                    let at = self.mover.asks[i];
+                    self.ask(at);
+                }
                 // (stumbling on in its walk: the arms flail and the head looks where it goes, as in a stagger)
                 if self.mover.stumble > 0.02 {
                     behave::stagger(plan, s, p, &mut self.cpg, mp, self.mover.stumble);
@@ -280,6 +415,14 @@ impl Nerves {
                     Some(true) => {}
                     // stopped where it was asked to: it stands
                     Some(false) => self.go(Mode::Stand),
+                    // let go at a run's speed: it falls, diving (behave::dive). Standing balance's steps catch no one at
+                    // 4 m/s: its legs went straight and together, trailed behind the trunk, and it went down flat as a
+                    // plank
+                    None if self.mover.runs() && xz(s.vel).length() > RUN_FALL * plan.scale_len / plan.scale_time => {
+                        self.fall_dir = behave::fall_dir(plan, s);
+                        self.go(Mode::Fall);
+                        self.fall_own = self.mover.pace() * plan.scale_len / plan.scale_time;
+                    }
                     // knocked off its path: its balance has it as it is, moving (a stagger from the first step)
                     None => {
                         self.go(Mode::Stand);
@@ -288,29 +431,58 @@ impl Nerves {
                 }
             }
             Mode::Fall => {
-                // the body holds what it has as it goes (a little tense), the legs give way
-                behave::hold_current(plan, s, mp);
-                for i in 1..n {
-                    mp.stiffness[i] = p.get(P::FallTrunk);
-                    mp.effort[i] = 0.8;
-                    mp.gravity[i] = 0.3;
+                // the body holds what it has as it goes (a little tense), the legs give way; overwhelmed by a blow, its
+                // muscles are slack until it can react
+                let stunned = self.state.overwhelmed_ago < p.get(P::ReactDelay);
+                if stunned {
+                    behave::limp(plan, s, mp, p.get(P::Tone), 2.0);
+                    self.layers |= 4096;
+                } else {
+                    behave::hold_current(plan, s, mp);
+                    for i in 1..n {
+                        mp.stiffness[i] = p.get(P::FallTrunk);
+                        mp.effort[i] = 0.8;
+                        mp.gravity[i] = 0.3;
+                    }
                 }
                 let dir = behave::fall_dir(plan, s);
                 self.fall_dir = self.fall_dir.lerp(dir, (dt * 4.0).min(1.0)).normalize_or(dir);
-                let hands = plan.parts.iter().enumerate().any(|(i, d)| d.role == Role::Hand && s.contact & (1 << i) != 0);
+                // (hands on the ground: a hand on a wall or a rail is not catching a fall to the ground)
+                let low = s.ground_y + HANDS_LOW * plan.scale_len;
+                let hands = plan.parts.iter().enumerate().any(|(i, d)| d.role == Role::Hand && s.contact & (1 << i) != 0 && s.parts[i].pos.y < low);
                 if hands {
                     self.hands_down += dt;
                 }
                 // after the reaction delay: catch the fall, or protect the head when it is going too fast or tumbling
                 let react = p.get(P::ReactDelay);
-                let k = ((self.mode_t - react) / 0.12).clamp(0.0, 1.0);
-                let fast = s.vel.length() > p.get(P::ProtectHead) || s.spin.length() > 7.0;
+                let k = if stunned { 0.0 } else { ((self.mode_t - react) / 0.12).clamp(0.0, 1.0) };
+                let fast = s.vel.length() - self.fall_own > p.get(P::ProtectHead) || s.spin.length() > 7.0;
                 if fast {
                     behave::protect_head(plan, s, p, mp, k);
                     self.layers |= 32;
                 } else {
                     behave::catch_fall(plan, s, p, mp, self.fall_dir, self.mode_t, self.hands_down, k);
                     self.layers |= 64;
+                }
+                // (falling from a run: diving, over the arms)
+                if self.fall_own > 0.0 && !stunned && behave::dive(plan, s, p, mp, self.fall_dir) {
+                    self.layers |= 2048;
+                }
+                // (a wall, a rail, a post or an edge within reach the way it falls: the arms go for it rather than the
+                // ground; leaning on a wall with its feet down and slow, it pushes itself off it, its legs straightening)
+                if p.get(P::Holds) > 0.0 && !stunned {
+                    let feet = behave::on_ground(plan, s, &[Role::Foot]);
+                    let slow = s.vel.length() < WALL_SLOW * plan.scale_len / plan.scale_time;
+                    let push = if feet && slow { ((self.wall_for - WALL_PUSH_AFTER) / 0.3).clamp(0.0, 1.0) } else { 0.0 };
+                    let w = if push > 0.0 { p.get(P::BraceStiffness) } else { p.get(P::FallArms) };
+                    if self.reach_for_holds(plan, s, mp, w, push, k) && push > 0.0 {
+                        for leg in plan.limbs.legs.iter() {
+                            for &j in leg.iter() {
+                                behave::over(mp, j, self.base[j], p.get(P::LegStiffness), 1.0, push);
+                            }
+                        }
+                        self.layers |= 16384;
+                    }
                 }
                 let trunk_down = behave::on_ground(plan, s, &[Role::Pelvis, Role::Spine, Role::Chest, Role::Head]);
                 let slow = s.vel.length() < 0.8;
@@ -321,11 +493,23 @@ impl Nerves {
                 } else if self.mode_t > 0.5 && s.tilt < 0.25 && s.vel.length() < 0.3 && behave::on_ground(plan, s, &[Role::Foot]) && !trunk_down {
                     // caught itself on its feet after all
                     self.go(Mode::Stand);
+                } else if holding && self.mode_t > 0.3 && s.tilt < HELD_TILT && s.vel.length() < 0.5 && behave::on_ground(plan, s, &[Role::Foot]) && !trunk_down {
+                    // held up by a hand on a rail or a post, its feet under it: it stands again, the hand helping
+                    self.go(Mode::Stand);
                 }
             }
             Mode::Air => {
-                behave::hold_current(plan, s, mp);
-                behave::high_fall(plan, s, p, &mut self.cpg, mp, 1.0);
+                if self.state.overwhelmed_ago < p.get(P::ReactDelay) {
+                    behave::limp(plan, s, mp, p.get(P::Tone), 2.0);
+                    self.layers |= 4096;
+                } else {
+                    behave::hold_current(plan, s, mp);
+                    behave::high_fall(plan, s, p, &mut self.cpg, mp, 1.0);
+                    // (falling past a ledge, a rail or a post within reach: a hand goes for it)
+                    if p.get(P::Holds) > 0.0 {
+                        self.reach_for_holds(plan, s, mp, p.get(P::FallArms), 0.0, 1.0);
+                    }
+                }
                 if s.landing > 0.0 && s.landing < p.get(P::LandTime) {
                     self.layers |= 512;
                 }
@@ -372,7 +556,7 @@ impl Nerves {
                 }
             }
             Mode::Limp => {
-                behave::limp(plan, s, mp, p.get(P::Tone), 2.0);
+                behave::limp(plan, s, mp, p.get(P::OutTone), 2.0);
                 self.cpg.quiet();
                 self.still_for = if s.vel.length() < 0.4 { self.still_for + dt } else { 0.0 };
                 if conscious {
@@ -472,8 +656,8 @@ impl Nerves {
         let conscious = self.state.conscious >= 0.3;
         let feet = plan.limbs.arms.iter().chain(plan.limbs.legs.iter()).filter_map(|l| l.last()).filter(|&&f| s.support & (1 << f) != 0).count();
         match self.mode {
-            // (four legs do not move on clips yet: it stands)
-            Mode::Move => self.go(Mode::Stand),
+            // (four legs do not move on clips or ride yet: it stands)
+            Mode::Move | Mode::Ride => self.go(Mode::Stand),
             Mode::GetUp => {
                 let base = self.base;
                 match self.getup.step_four(plan, s, p, &base, mp, dt) {
@@ -537,7 +721,7 @@ impl Nerves {
                 }
             }
             Mode::Limp => {
-                behave::limp(plan, s, mp, p.get(P::Tone), 2.0);
+                behave::limp(plan, s, mp, p.get(P::OutTone), 2.0);
                 self.still_for = if s.vel.length() < 0.4 { self.still_for + dt } else { 0.0 };
                 if conscious {
                     self.go(Mode::Ground);
@@ -582,7 +766,7 @@ impl Nerves {
                 }
             }
         }
-        if self.mode != Mode::Air || self.state.conscious < 0.3 {
+        if self.mode != Mode::Air || self.state.conscious < 0.3 || self.state.overwhelmed_ago < self.params.get(P::ReactDelay) {
             return;
         }
         let cap = self.params.get(P::Orient) * plan.scale_mass * plan.scale_len;
@@ -677,10 +861,13 @@ impl Nerves {
         match self.mode {
             Mode::GetUp => (n(P::GetUpPasses), n(P::GetUpSubsteps), 0),
             Mode::Move => (n(P::MovePasses), 0, p.get(P::MoveRounds).clamp(1.0, 3.0) as u8),
+            // (riding: held at five points, as steady as standing still)
+            Mode::Ride => (n(P::SteadyPasses), n(P::SteadySubsteps), 0),
             _ if self.steady_for > 0.5 => (n(P::SteadyPasses), n(P::SteadySubsteps), 0),
             Mode::Ground | Mode::Limp if self.still_for > 0.2 => (n(P::SteadyPasses), n(P::SteadySubsteps), 0),
             _ if catching || landing => (n(P::ReactPasses), n(P::ReactSubsteps), 0),
             Mode::Stand => (n(P::MovingPasses), n(P::MovingSubsteps), 0),
+            Mode::Ground => (n(P::LiePasses), n(P::FallSubsteps), p.get(P::FallRounds).clamp(1.0, 3.0) as u8),
             _ => (n(P::FallPasses), n(P::FallSubsteps), p.get(P::FallRounds).clamp(1.0, 3.0) as u8),
         }
     }
@@ -723,6 +910,21 @@ fn wrap(a: f32) -> f32 {
     (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
+/// let go faster than this along the ground (m/s, the reference adult's) on a run, it dives (behave::dive)
+const RUN_FALL: f32 = 2.5;
+/// leaning on a wall with its feet down and slower than WALL_SLOW (m/s) for WALL_PUSH_AFTER (s), it pushes itself off
+const WALL_SLOW: f32 = 0.6;
+const WALL_PUSH_AFTER: f32 = 0.25;
+/// a hand lower than this over the ground (m) is on the ground, catching the fall
+const HANDS_LOW: f32 = 0.35;
+/// holding on, it stands again from a fall leaning no more than HELD_TILT (rad), and lets go after HOLD_MOST (s) once its
+/// capture point is back over its feet
+const HELD_TILT: f32 = 0.5;
+const HOLD_MOST: f32 = 1.5;
+/// standing, it reaches for a hold only staggering harder than REACH_URGENCY or with its capture point REACH_OUT (m) past
+/// its feet (or at an edge)
+const REACH_URGENCY: f32 = 0.5;
+const REACH_OUT: f32 = 0.2;
 /// how hard a landing's sway is damped (1/s), scaled with the stay-upright assist
 const LAND_DAMP: f32 = 6.0;
 /// lying still this long (s) before getting up

@@ -452,6 +452,17 @@ export class Physics {
         wasm.physics_remove_joint(this.__wbg_ptr, j);
     }
     /**
+     * Creature `creature` (a person) riding two-wheeler `vehicle` (ride.rs): seated on it, moving with it. False when it
+     * cannot (not a person, not a two-wheeler, already ridden, down, out cold).
+     * @param {number} creature
+     * @param {number} vehicle
+     * @returns {boolean}
+     */
+    ride(creature, vehicle) {
+        const ret = wasm.physics_ride(this.__wbg_ptr, creature, vehicle);
+        return ret !== 0;
+    }
+    /**
      * @param {number} g
      */
     set_gravity(g) {
@@ -527,6 +538,57 @@ export class Physics {
     time() {
         const ret = wasm.physics_time(this.__wbg_ptr);
         return ret;
+    }
+    /**
+     * A vehicle (0 a saloon, 1 a van, 2 a bicycle, 3 a motorbike) on the ground at (x, z) facing `heading`, moving at
+     * `speed` (m/s) and holding it; its driver brakes hard `brake_after` s after it strikes someone (< 0: drives on). A
+     * two-wheeler stands only while someone rides it (`ride`). Its id, or -1.
+     * @param {number} kind
+     * @param {number} x
+     * @param {number} z
+     * @param {number} heading
+     * @param {number} speed
+     * @param {number} brake_after
+     * @returns {number}
+     */
+    vehicle_add(kind, x, z, heading, speed, brake_after) {
+        const ret = wasm.physics_vehicle_add(this.__wbg_ptr, kind, x, z, heading, speed, brake_after);
+        return ret;
+    }
+    /**
+     * Vehicle `id` holds `cruise` m/s (< 0: it rolls), brakes by `brake` (0..1) and turns its front wheels `steer` rad
+     * @param {number} id
+     * @param {number} cruise
+     * @param {number} brake
+     * @param {number} steer
+     */
+    vehicle_drive(id, cruise, brake, steer) {
+        wasm.physics_vehicle_drive(this.__wbg_ptr, id, cruise, brake, steer);
+    }
+    /**
+     * A two-wheeler's rider steers for `heading` (rad about +y, 0 faces +z; NaN: `vehicle_drive`'s steer stands).
+     * @param {number} id
+     * @param {number} heading
+     */
+    vehicle_heading(id, heading) {
+        wasm.physics_vehicle_heading(this.__wbg_ptr, id, heading);
+    }
+    /**
+     * @param {number} id
+     */
+    vehicle_remove(id) {
+        wasm.physics_vehicle_remove(this.__wbg_ptr, id);
+    }
+    /**
+     * Vehicle `id` into `out`: its speed (m/s), how long since it struck someone (s; -1 not yet), its speed then, where
+     * it is (x y z), its rider (0 none, 1 sitting still, 2 simulated on its holds), whether it is down, its lean (rad, +
+     * to its left). Returns the floats written (0: no such vehicle).
+     * @param {number} id
+     * @returns {number}
+     */
+    vehicle_report(id) {
+        const ret = wasm.physics_vehicle_report(this.__wbg_ptr, id);
+        return ret >>> 0;
     }
 }
 if (Symbol.dispose) Physics.prototype[Symbol.dispose] = Physics.prototype.free;

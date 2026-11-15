@@ -118,6 +118,73 @@ pub fn catch_fall(plan: &BodyPlan, s: &Senses, p: &Params, mp: &mut MotorPlan, d
     }
 }
 
+/// Reaching for a hold with arm `k` (Senses::reach_around, or what the hand holds): the wrist just off it, the elbow
+/// bent out and down; on a wall the palm flat on it (the wrist bent back, WALL_WRIST off the wall), on a thing to hold
+/// the hand closing round it (GRIP_WRIST short of it towards the shoulder). `push` (0..1) pushes the body off a wall:
+/// the wrist aimed an arm's length into it square from the shoulder, so the arm straightens against it.
+#[allow(clippy::too_many_arguments)]
+pub fn reach_hold(plan: &BodyPlan, s: &Senses, mp: &mut MotorPlan, k: usize, h: &crate::creature::senses::Hold, w: f32, push: f32, weight: f32) {
+    let Some(arm) = plan.limbs.arms.get(k) else { return };
+    if arm.len() < 3 || weight <= 0.0 {
+        return;
+    }
+    let sc = plan.scale_len;
+    let side = if k == 0 { 1.0 } else { -1.0 };
+    let parent = plan.parts[arm[0]].parent.max(0) as usize;
+    let shoulder = s.parts[arm[0]].pos;
+    let wrist = if h.grip {
+        h.at + (shoulder - h.at).normalize_or(h.normal) * (GRIP_WRIST * sc)
+    } else {
+        // (straight towards the wall, as far as the arm reaches: on it the arm takes the body's weight along its bones,
+        // where reached for with the elbow bent it folded; pushing off, square to it)
+        let (l1, l2) = lengths(plan, arm);
+        let toward = shoulder + (h.at + h.normal * (WALL_WRIST * sc) - shoulder).normalize_or(-h.normal) * (l1 + l2);
+        toward.lerp(shoulder - h.normal * (l1 + l2), push)
+    };
+    let left = s.parts[parent].rot * Vector::X;
+    let pole = Vector::NEG_Y + left * (0.6 * side);
+    let t = reach(plan, arm, shoulder, s.parts[parent].rot, wrist, pole, s.parts[arm[1]].rot, -1.0);
+    over(mp, arm[0], t[0], w, 1.0, weight);
+    over(mp, arm[1], t[1], w, 1.0, weight);
+    over(mp, arm[2], if h.grip { rx(0.3) } else { rz(side * -0.3) * rx(-0.9) }, w * 0.6, 0.8, weight);
+}
+
+/// reaching for a hold: the wrist this far off a wall, and this far short of a thing to hold (m, the reference adult's)
+const WALL_WRIST: f32 = 0.07;
+const GRIP_WRIST: f32 = 0.09;
+
+/// Diving, falling forwards from a run (laid over catch fall or protect the head): the hips straight with the trunk,
+/// the knees bent so the shins come up behind, the back arched a little, so it lands on its hands and chest. Bent at
+/// the hips, as a standing fall's catch on the knees has it, a runner knocked from behind swung its legs over its head
+/// (0.11 s legs over the head a fall on average, up to 0.7 s on its hands or head); straight-legged, as standing
+/// balance left it, it went down stiff as a plank. False falling backwards: catch fall's turn towards the fall has it.
+pub fn dive(plan: &BodyPlan, s: &Senses, p: &Params, mp: &mut MotorPlan, dir: Vec2) -> bool {
+    let chest = *plan.limbs.spine.last().unwrap();
+    let facing = xz(s.parts[chest].rot * Vector::Z).normalize_or(dir);
+    if facing.dot(dir) < -0.3 {
+        return false;
+    }
+    for leg in plan.limbs.legs.iter() {
+        if leg.len() < 3 {
+            continue;
+        }
+        over(mp, leg[0], rx(DIVE_HIP), p.get(P::FallLegs), 0.6, 1.0);
+        over(mp, leg[1], rx(DIVE_KNEE), p.get(P::FallLegs), 0.6, 1.0);
+        over(mp, leg[2], rx(0.3), p.get(P::FallLegs), 0.5, 1.0);
+    }
+    let spine = &plan.limbs.spine;
+    let n = (spine.len() - 1).max(1) as f32;
+    for &j in spine.iter().skip(1) {
+        over(mp, j, rx(-DIVE_ARCH / n), p.get(P::FallTrunk), 0.9, 1.0);
+    }
+    true
+}
+
+/// diving: the hips this far back of straight (rad), the knees bent this much, the back arched this much in all
+const DIVE_HIP: f32 = 0.2;
+const DIVE_KNEE: f32 = 0.9;
+const DIVE_ARCH: f32 = 0.2;
+
 /// Protect the head: hands to the sides of the head, forearms before the face, chin in, knees drawn up a little.
 pub fn protect_head(plan: &BodyPlan, s: &Senses, p: &Params, mp: &mut MotorPlan, weight: f32) {
     let head = *plan.limbs.head.last().unwrap_or(&0);
@@ -224,6 +291,27 @@ pub fn high_fall(plan: &BodyPlan, s: &Senses, p: &Params, cpg: &mut Cpg, mp: &mu
     if plan.limbs.head.len() >= 2 {
         over(mp, plan.limbs.head[0], rx(0.15), p.get(P::NeckStiffness), 1.0, weight);
         over(mp, plan.limbs.head[1], Rotation::IDENTITY, p.get(P::NeckStiffness), 1.0, weight);
+    }
+}
+
+/// Teetering at an edge (Euphoria's teeter): both arms circling together on the spinal oscillators, up in front and
+/// down past the hips, as an arm's turning the way the body pitches pushes the body back the other way; elbows soft,
+/// the head looking down at the edge. `k`: how hard (the capture point past the feet).
+pub fn teeter(plan: &BodyPlan, p: &Params, cpg: &mut Cpg, mp: &mut MotorPlan, k: f32) {
+    cpg.set([1.0, 1.0, 0.0, 0.0, 0.0, 0.0], p.get(P::Rhythm), [0.0; 6], 0.05);
+    for (j, arm) in plan.limbs.arms.iter().enumerate() {
+        if arm.len() < 3 {
+            continue;
+        }
+        let side = if j == 0 { 1.0 } else { -1.0 };
+        let (c, sn) = (cpg.cos(j), cpg.sin(j));
+        over(mp, arm[0], rx(-1.3 + 1.3 * c) * rz(side * (0.5 + 0.35 * sn)), 10.0, 0.9, k);
+        over(mp, arm[1], rx(-0.4), 8.0, 0.8, k);
+        over(mp, arm[2], rx(0.0), 6.0, 0.6, k);
+    }
+    if plan.limbs.head.len() >= 2 {
+        over(mp, plan.limbs.head[0], rx(0.3), p.get(P::NeckStiffness), 1.0, k);
+        over(mp, plan.limbs.head[1], rx(0.2), p.get(P::NeckStiffness), 1.0, k);
     }
 }
 

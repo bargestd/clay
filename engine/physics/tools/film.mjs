@@ -1,5 +1,6 @@
 // A strip of pictures of a creature's motion, for judging how a stagger, a fall or a walk looks without the playground:
-// reads the frames `examples/walk.rs film=path` writes (every part's joint and centre of mass, 24 a second) and draws
+// reads the frames `examples/walk.rs film=path` (or carhit.rs, with the car's outline; ride.rs, with the bike's) writes (every part's joint and
+// centre of mass, 24 a second) and draws
 // every `--every`th as a stick figure, from behind (the way it walked, +z) and from its left, in a headless Chromium;
 // the picture goes to --out.
 //
@@ -29,6 +30,23 @@ F.forEach((f, i) => {
     const px = (p) => x0 + (view === 0 ? -(p[0] - com[0]) : (p[2] - com[2])) * S;
     const py = (p) => y0 - p[1] * S;
     g.strokeStyle = '#ccc'; g.lineWidth = 1; g.beginPath(); g.moveTo(col * CELL + 4, y0); g.lineTo(col * CELL + CELL - 4, y0); g.stroke();
+    // (a car's outline in side view, when the frames carry one: [z, y] points, from examples/carhit.rs)
+    if (view === 1 && f.car) {
+      g.save(); g.beginPath(); g.rect(col * CELL, y0 - CELL, CELL, CELL + 6); g.clip();
+      g.fillStyle = '#e6e6e6'; g.strokeStyle = '#999'; g.lineWidth = 1.2; g.beginPath();
+      f.car.forEach(([z, y], i) => { const X = x0 + (z - com[2]) * S, Y = y0 - y * S; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); });
+      g.closePath(); g.fill(); g.stroke(); g.restore();
+    }
+    // (a bike's outline in side view, when the frames carry one: its wheels' middles and frame, [z, y], from
+    // examples/ride.rs; a line through them, the wheels as circles)
+    if (view === 1 && f.bike) {
+      g.save(); g.beginPath(); g.rect(col * CELL, y0 - CELL, CELL, CELL + 6); g.clip();
+      g.strokeStyle = '#7a7a7a'; g.lineWidth = 1.5; g.beginPath();
+      f.bike.lines.forEach(([z, y], i) => { const X = x0 + (z - com[2]) * S, Y = y0 - y * S; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); });
+      g.stroke();
+      for (const [z, y] of f.bike.wheels) { g.beginPath(); g.arc(x0 + (z - com[2]) * S, y0 - y * S, f.bike.r * S, 0, Math.PI * 2); g.stroke(); }
+      g.restore();
+    }
     f.parts.forEach((p, k) => {
       const end = [2 * p[3] - p[0], 2 * p[4] - p[1], 2 * p[5] - p[2]];
       const leg = [11, 12, 13, 14, 15, 16].includes(k), left = [5, 6, 7, 11, 12, 13].includes(k);

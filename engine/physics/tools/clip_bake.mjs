@@ -56,6 +56,9 @@ const TOUCH = [[0, 'Hips', 18], [2, 'Spine2', 16], [4, 'Head', 12], [6, 'LeftFor
   [10, 'RightHand', 9], [12, 'LeftLeg', 14], [15, 'RightLeg', 14], [13, 'LeftToeBase', 6], [16, 'RightToeBase', 6], [13, 'LeftFoot', 13],
   [16, 'RightFoot', 13]];
 
+/** a loop's toe within this of its own lowest (cm) is down too */
+const TOE_NEAR = 4;
+
 const Q = () => new THREE.Quaternion();
 // the turn from the body's rest to Mixamo's for each part: a quarter turn about forward for the arms (hanging, -y, to
 // held out, +x on the left)
@@ -89,12 +92,22 @@ function bake(c) {
   const out = new Float32Array(len * REC);
   const world = PARTS.map(() => Q());
   const local = Q();
+  // (a loop's toe is also down within TOE_NEAR of its own lowest in the loop: Mixamo's Medium Run carries the left toe
+  // 6.5 cm up through its stance against the right's 4, over TOUCH's 6, and had it down for 2 frames of a 6-frame stance)
+  const lowest = {};
+  if (c.loop) {
+    for (const [, bone] of TOUCH) {
+      if (!/ToeBase$/.test(bone)) continue;
+      lowest[bone] = Infinity;
+      for (let f = from; f <= to; f++) lowest[bone] = Math.min(lowest[bone], m.frames[f][bone].p.y);
+    }
+  }
   let touchSum = 0;
   for (let f = 0; f < len; f++) {
     const fr = m.frames[from + f];
     const o = f * REC;
     let touch = 0;
-    for (const [part, bone, cm] of TOUCH) if (fr[bone].p.y < cm) touch |= 1 << part;
+    for (const [part, bone, cm] of TOUCH) if (fr[bone].p.y < cm || fr[bone].p.y < (lowest[bone] ?? -Infinity) + TOE_NEAR) touch |= 1 << part;
     touchSum += touch ? 1 : 0;
     out[o] = touch;
     const hp = new THREE.Vector3().addVectors(fr.LeftUpLeg.p, fr.RightUpLeg.p).multiplyScalar(0.5).applyQuaternion(turn);

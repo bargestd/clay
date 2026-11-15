@@ -18,20 +18,23 @@ params! {
     // ---- the body as a whole
     Strength, "body.strength", "Body", "Strength", "x", 1.0, 0.1, 2.5, "All the muscles' strength against an average adult's (frail 0.6, athletic 1.4)";
     Health, "body.health", "Body", "Health", "", 1.0, 0.0, 1.0, "How well the body is: weak and slow to rise when low; nothing below 0.05";
-    Tone, "body.tone", "Body", "Resting tone", "", 0.06, 0.0, 0.4, "The muscles' strength left when relaxed or knocked out";
+    Tone, "body.tone", "Body", "Resting tone", "", 0.06, 0.0, 0.4, "The muscles' strength left when relaxed (lying, this and a little more)";
+    OutTone, "body.out_tone", "Body", "Tone knocked out", "", 0.02, 0.0, 0.4, "The muscles' strength left knocked out: they hold the body as it is no harder than this. At 0.06 a body knocked out on a car's bonnet stood on its head there, legs straight up, for 0.4 s";
     PainScale, "body.pain", "Body", "Pain from hits", "x", 1.0, 0.0, 3.0, "How much a hit hurts (pain weakens the part hit and draws a hand to it)";
     Knockout, "body.knockout", "Body", "Knocked out at", "m/s", 7.0, 2.0, 30.0, "A blow to the head that changes its speed by this much knocks the body out";
     Fatigue, "body.fatigue", "Body", "Tiring", "x", 1.0, 0.0, 5.0, "How fast hard work tires the muscles";
     Grip, "body.grip", "Body", "Planted feet hold", "", 1.0, 0.0, 1.0, "A planted foot is held where it stands (static friction kept exactly) until it steps, lifts, or is pushed along harder than its friction holds; 0: the solver's friction alone, which lets a loaded foot creep a few centimetres a second";
     // (its simulation level: extra solver passes and extra solver substeps, by what it is doing; each pass solves the
     // whole body (the vendored Rapier's articulations, docs/plan.md D13) and its contacts again)
-    SteadyPasses, "body.steady_passes", "Body", "Solver passes when steady", "", 0.0, 0.0, 15.0, "Extra solver passes once it has stood steady half a second, or lies still (no extra substeps then). None is the default (Kobina, 27 Oct): its servos converge less, and some builds drift off their feet and fall after a minute or two of standing still";
+    SteadyPasses, "body.steady_passes", "Body", "Solver passes when steady", "", 1.0, 0.0, 15.0, "Extra solver passes once it has stood steady half a second, or lies still (no extra substeps then). One is the default (Kobina, 30 Oct; none from 27 Oct): with none its servos never converge and the whole body trembles at 11.6 Hz, about 1.6 mm at the hands; one stills it for about 3.5 us a step standing";
     SteadySubsteps, "body.steady_substeps", "Body", "Solver substeps when steady", "", 0.0, 0.0, 8.0, "Extra solver substeps once it has stood steady half a second, or lies still";
+    FeelGround, "body.feel_ground", "Body", "Feels uneven ground", "", 1.0, 0.0, 1.0, "Feels the ground under each foot and where a foot will come down (a ray each, only once it has moved): it stands, steps and walks on slopes, kerbs and stairs. 0: the ground under its centre of mass everywhere, as if flat";
     ReactPasses, "body.react_passes", "Body", "Solver passes catching itself", "", 2.0, 0.0, 15.0, "Extra solver passes while it catches itself (a shove pushing it off its feet, a foot swinging, a landing taken): each pass solves the whole body again against its contacts";
     ReactSubsteps, "body.react_substeps", "Body", "Solver substeps catching itself", "", 0.0, 0.0, 8.0, "Extra solver substeps while it catches itself (about 4 us each for a human)";
     MovingPasses, "body.moving_passes", "Body", "Solver passes standing", "", 2.0, 0.0, 15.0, "Extra solver passes while it stands otherwise: settling, swaying, an animal on its four feet";
     MovingSubsteps, "body.moving_substeps", "Body", "Solver substeps standing", "", 0.0, 0.0, 8.0, "Extra solver substeps while it stands otherwise";
-    FallPasses, "body.fall_passes", "Body", "Solver passes falling", "", 0.0, 0.0, 15.0, "Extra solver passes while it falls, flies, lies moving or is out cold (not a landing it takes on its feet): Rapier's own single pass is enough for a body that is not holding itself up, and halves what a fall costs";
+    LiePasses, "body.lie_passes", "Body", "Solver passes lying", "", 1.0, 0.0, 15.0, "Extra solver passes while it lies awake and moving (hurt, writhing, readying to get up). One is the default (Kobina, 30 Oct): with none its hands tremble at 15 to 20 Hz, p95 8 mm a step against 3.5; one costs about 2.5 us a step";
+    FallPasses, "body.fall_passes", "Body", "Solver passes falling", "", 0.0, 0.0, 15.0, "Extra solver passes while it falls, flies or is out cold and moving (not a landing it takes on its feet): Rapier's own single pass is enough for a body that is not holding itself up, and one more costs 10 us a step falling and 16 out cold for no steadier a body (30 Oct)";
     FallSubsteps, "body.fall_substeps", "Body", "Solver substeps falling", "", 0.0, 0.0, 8.0, "Extra solver substeps while it falls, flies, lies moving or is out cold";
     FallRounds, "body.fall_rounds", "Body", "Muscle rounds falling", "", 1.0, 1.0, 3.0, "While it falls, flies, lies moving or is out cold: the most times a solver pass solves the whole body again for the muscles that reach their strength and let go (3 otherwise). A limp body's weak muscles flip most passes, and three rounds settled only a third of them anyway";
 
@@ -39,6 +42,7 @@ params! {
     ReflexDelay, "nerve.reflex", "Nerves", "Reflex delay", "s", 0.035, 0.0, 0.15, "Spinal reflexes (stretch, withdrawal): about 25 to 50 ms";
     PostureDelay, "nerve.posture", "Nerves", "Postural delay", "s", 0.09, 0.0, 0.3, "Automatic balance responses (a step, the arms out): about 100 ms";
     ReactDelay, "nerve.react", "Nerves", "Reaction delay", "s", 0.17, 0.0, 0.5, "Chosen reactions (brace, protect the head, catch the fall): 150 to 250 ms";
+    Overwhelm, "nerve.overwhelm", "Nerves", "Overwhelmed at", "m/s", 3.0, 0.5, 30.0, "A blow that changes a part's speed by this much (a car's bumper, a heavy thing thrown) leaves the muscles slack, at their resting tone, until the body can react (the reaction delay after the last such blow): struck by a car it wraps over the bonnet. Held at 80 % of its strength, a person struck at 40 km/h stood on its head on the bonnet, legs straight up, for 0.4 s";
     Startle, "nerve.startle", "Nerves", "Startle at", "m/s", 1.2, 0.1, 10.0, "A hit that changes a part's speed by this much startles (a flinch)";
 
     // ---- balance (the brainstem)
@@ -104,6 +108,13 @@ params! {
     ReachWound, "hit.reach", "Reactions", "Reach for the wound", "", 1.0, 0.0, 1.0, "A hand goes to a part that hurts";
     LookAt, "look.on", "Reactions", "Look at threats", "", 1.0, 0.0, 1.0, "The head turns to what comes and to where it was hit";
 
+    // ---- holding on (senses reach_around; behave reach_hold; the creature's hand holds; balance's edges)
+    Holds, "hold.on", "Holding on", "Reaches for holds", "", 1.0, 0.0, 1.0, "Falling, staggering or teetering, the arms go for a wall, a rail, a post or an edge within reach the way it goes: the palms flat on a wall to take the body's weight, a hand closing round a rail, a post or an edge and holding on. 0: the ground's catch only";
+    HoldGrip, "hold.grip", "Holding on", "Grip", "N", 450.0, 0.0, 1500.0, "How hard a hand holds on (each way; scaled by strength and size): a man's grip slips at about 450 N. Pulled harder, it slides, and pulled 10 cm off, it lets go";
+    HoldFor, "hold.for", "Holding on", "Lets go after steady", "s", 1.0, 0.1, 10.0, "Standing steady this long with a hand holding on, it lets go";
+    Teeter, "teeter.on", "Holding on", "Teeters at an edge", "", 1.0, 0.0, 1.0, "At a drop (teeter.drop or deeper) it will not step off: it bends at the hips, windmills its arms and steps back from it. 0: it steps where its balance says, edge or not";
+    TeeterDrop, "teeter.drop", "Holding on", "An edge is a drop of", "m", 0.4, 0.15, 3.0, "Ground this much lower than where it stands, where a step would come down, is an edge";
+
     // ---- on the ground
     Writhe, "ground.writhe", "On the ground", "Writhe", "", 0.6, 0.0, 2.0, "How much it writhes when hurt";
     WritheSpeed, "ground.writhe_speed", "On the ground", "Writhe speed", "Hz", 0.6, 0.1, 3.0, "";
@@ -116,7 +127,7 @@ params! {
     GetUpAssist, "getup.assist", "Getting up", "Helper force", "x weight", 1.0, 0.0, 2.0, "The most the helping force at the pelvis and chest gives, against the body's weight (0: the muscles alone)";
     GetUpLift, "getup.lift", "Getting up", "Helper carries", "", 0.0, 0.0, 1.0, "The share of the risen body's weight the helper carries on top of steering it along the clip (0: the legs and arms carry it all; carrying more uses up the helper's strength and it steers worse)";
     GetUpRate, "getup.rate", "Getting up", "Helper stiffness", "rad/s", 6.0, 1.0, 20.0, "How tightly the helper keeps the body on the clip's path";
-    GetUpPasses, "getup.passes", "Getting up", "Solver passes", "", 0.0, 0.0, 15.0, "Extra solver passes while it gets up (none needed: the helper steers it, and its muscles are as strong with any number of passes)";
+    GetUpPasses, "getup.passes", "Getting up", "Solver passes", "", 1.0, 0.0, 15.0, "Extra solver passes while it gets up. One is the default (Kobina, 30 Oct): with none the feet tremble at 11.6 Hz, about 4 mm, as it rises; one costs about 3 us a step";
     GetUpSubsteps, "getup.substeps", "Getting up", "Solver substeps", "", 0.0, 0.0, 8.0, "Extra solver substeps while it gets up";
     GetUpTorque, "getup.torque", "Getting up", "Helper torque", "N m", 300.0, 0.0, 1500.0, "The most the helper turns the trunk towards the clip's, for an average adult";
 

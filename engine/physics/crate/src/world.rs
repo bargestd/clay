@@ -91,6 +91,14 @@ pub fn ud_class(u: u128) -> u8 {
 /// a part that touches nothing of its own creature for now (a standing person's arms against their sides: contacts
 /// that hold nothing up and were a third of a standing person's solver work)
 pub const UD_QUIET: u128 = 1 << 80;
+/// a rider's part: the vehicle it rides, + 1 (0: none), in bits 96 to 119. It does not touch that vehicle while it
+/// rides (ride.rs: the holds place it; a thigh against the tank only fought them)
+pub const UD_RIDES_SHIFT: u32 = 96;
+pub const UD_RIDES: u128 = 0xff_ffff << UD_RIDES_SHIFT;
+#[inline]
+pub fn ud_rides(u: u128) -> u32 {
+    ((u & UD_RIDES) >> UD_RIDES_SHIFT) as u32
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Prim {
@@ -219,7 +227,8 @@ impl EventHandler for StepEvents {
 }
 
 /// The contact filter: two colliders of one owner meet only when they are parts of a creature of different classes
-/// (an arm and the chest, the two legs); a vehicle's own pieces never meet each other.
+/// (an arm and the chest, the two legs); a vehicle's own pieces never meet each other; a rider's parts and the vehicle it
+/// rides do not meet while it rides.
 pub struct Hooks;
 
 impl PhysicsHooks for Hooks {
@@ -229,6 +238,10 @@ impl PhysicsHooks for Hooks {
         };
         let (ua, ub) = (a.user_data, b.user_data);
         let (oa, ob) = (ud_owner(ua), ud_owner(ub));
+        let (ra, rb) = (ud_rides(ua), ud_rides(ub));
+        if (ra != 0 && ud_okind(ub) == O_VEHICLE && ra == ob.wrapping_add(1)) || (rb != 0 && ud_okind(ua) == O_VEHICLE && rb == oa.wrapping_add(1)) {
+            return None;
+        }
         if oa != NONE && oa == ob && ud_okind(ua) == ud_okind(ub) {
             if ud_okind(ua) == O_CREATURE && ud_class(ua) != ud_class(ub) && (ua | ub) & UD_QUIET == 0 {
                 return Some(SolverFlags::COMPUTE_RIGID_IMPULSES);
@@ -556,6 +569,13 @@ impl World {
         if let Some((anchor, _)) = self.grab.take() {
             self.w.remove_body(anchor);
         }
+    }
+
+    /// The height of the ground (anything fixed, a prop or a vehicle) at (x, z), from 50 m up; None where there is none.
+    pub fn ground_at(&self, x: f32, z: f32) -> Option<f32> {
+        let filter = QueryFilter::default().groups(groups(G_ALL, G_STATIC | G_PROP | G_VEHICLE));
+        let ray = Ray::new(Vector::new(x, 50.0, z), Vector::NEG_Y);
+        self.w.cast_ray_and_get_normal(&ray, 100.0, true, filter).map(|(_, h)| 50.0 - h.time_of_impact)
     }
 
     /// The first item a ray meets, where, and the surface's normal.
