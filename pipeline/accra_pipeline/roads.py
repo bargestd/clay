@@ -101,6 +101,12 @@ LANDING_W, LANDING_D = 3.8, 1.8      # a pedestrian landing: along the road (a 3
 # flush, the footway, median and kerb cut round them (to read the old pieces back: tools/roads/landingcarry.py)
 LANDINGS_RAISED = True
 ARROW_STRAIGHT, ARROW_LEFT, ARROW_RIGHT = 1.0, 2.0, 3.0
+ARROW_AHEAD_LEFT, ARROW_AHEAD_RIGHT, ARROW_LEFT_RIGHT = 4.0, 5.0, 6.0      # two ways out of one lane (the road shader)
+ARROW_LEN, ARROW_BACK = 5.0, 13.0      # a lane arrow's length, and how far before its stop line its tail lies (m)
+# (15 Nov 2026, Kobina: "the arrows that point to the wrong directions and the repeated arrows") lane arrows from the
+# ways out of each junction (an approach's `turns`), none at a signalised crossing, each laid whole in one chunk on its
+# own carriageway and one to a lane; False: as before (left in the left lane, right in the third, at every site)
+ARROWS_BY_TURNS = True
 # furniture
 F = {"streetlight": 0, "streetlight_double": 1, "streetlight_solar": 2, "utility_pole": 3, "utility_pole_lamp": 4,
      "traffic_light": 5, "stop_sign": 6, "giveway_sign": 7, "speed_sign": 8, "name_sign": 9, "bus_stop_pole": 10,
@@ -1080,6 +1086,108 @@ def junction_mark_cuts(ways: list, ground: list, node_ways: dict, node_xy: dict,
         if cut_all or cut_edge:
             out[k] = (shapely.union_all(cut_all) if cut_all else None, shapely.union_all(cut_edge) if cut_edge else None)
             stats["junction_mark_cuts"] += len(cut_all) + len(cut_edge)
+    return out
+
+
+def lane_kinds(n: int, turns: str) -> list:
+    """The arrow in each of an approach's n lanes, from the left, for the ways out it has (`turns`, of "LSR"): the left
+    lane takes the left turn and the right lane the right one, a lane with two ways out has both in one arrow, the
+    stem of a T is split between left and right. None where an arrow would tell nothing (one lane with all three)."""
+    L, S, R = "L" in turns, "S" in turns, "R" in turns
+    if not (L or S or R):
+        return [None] * n
+    if not S:
+        if L and R:
+            return [ARROW_LEFT_RIGHT] if n == 1 else [ARROW_LEFT if i < n / 2 else ARROW_RIGHT for i in range(n)]
+        return [ARROW_LEFT if L else ARROW_RIGHT] * n
+    if n == 1:
+        return [ARROW_STRAIGHT if not (L or R) else ARROW_AHEAD_LEFT if not R else ARROW_AHEAD_RIGHT if not L else None]
+    if n == 2:
+        return [ARROW_AHEAD_LEFT if L else ARROW_STRAIGHT, ARROW_AHEAD_RIGHT if R else ARROW_STRAIGHT]
+    return [ARROW_LEFT if L else ARROW_STRAIGHT] + [ARROW_STRAIGHT] * (n - 2) + [ARROW_RIGHT if R else ARROW_STRAIGHT]
+
+
+def lane_arrows(sites: list, ground: list, stats: Counter) -> list:
+    """The lane arrows before the signalised junctions' stop lines on the bigger roads (ARROWS_BY_TURNS), as markings.
+    What a lane's arrow says comes from the ways out of its junction (lane_kinds); a site that is a crossing only has
+    none. An arrow's tail lies ARROW_BACK before its stop line, or as near that as it can (1 m steps, 8 to 18 m) where
+    the arrow is wholly in one chunk (the road packs cut lines at chunk edges, and each piece of an arrow was drawn as
+    a whole arrow: two small ones, one behind the other), on a carriageway carrying its traffic at both ends (along a
+    one-way, or on the right-hand half of a two-way road) and on no road crossing it. Where two approaches come in over
+    one another (two ways mapped on one carriageway, a turn lane drawn over the road), the wider's arrows are laid and
+    the other's in the same lanes are not."""
+    drv = [w for w in ground if w["cls"] not in PATHS and w["cls"] != 14]
+    tree = shapely.STRtree([w["line"] for w in drv])
+
+    def tangent(w, pt):
+        s = w["line"].project(pt)
+        a = w["line"].interpolate(max(0.0, s - 1.0)); b = w["line"].interpolate(min(w["line"].length, s + 1.0))
+        tx, ty = b.x - a.x, b.y - a.y
+        n = math.hypot(tx, ty) or 1.0
+        return tx / n, ty / n, w["line"].interpolate(s)
+
+    def cell(x, y):
+        return math.floor((x - DETAIL[0]) / CHUNK), math.floor((y - DETAIL[1]) / CHUNK)
+
+    def fits(bx, by, dx, dy) -> bool:
+        ex, ey = bx + dx * ARROW_LEN, by + dy * ARROW_LEN
+        if cell(bx, by) != cell(ex, ey):
+            return False
+        seg = LineString([(bx, by), (ex, ey)])
+        mid, ends, good = seg.interpolate(0.5, normalized=True), (Point(bx, by), Point(ex, ey)), [False, False]
+        for h in tree.query(seg.buffer(15.0)):                  # (a wide carriageway's centre line is metres off)
+            w = drv[int(h)]
+            hw = w["width"] / 2
+            if w["line"].distance(seg) > hw + 0.3:
+                continue                                          # its surface is not under the arrow
+            tx, ty, _ = tangent(w, mid)
+            if abs(tx * dx + ty * dy) < 0.9:
+                return False                                      # a road across it: in a junction
+            for e, pt in enumerate(ends):
+                if w["line"].distance(pt) > hw - 0.3:
+                    continue
+                tx, ty, c = tangent(w, pt)
+                dot = tx * dx + ty * dy
+                if w["oneway"]:
+                    if dot < -0.9:
+                        return False                              # on a carriageway the other way
+                    good[e] = good[e] or dot >= 0.9
+                elif abs(dot) >= 0.9 and (pt.x - c.x) * dy - (pt.y - c.y) * dx > -0.3:
+                    good[e] = True                                # the right-hand half of a two-way road
+        return good[0] and good[1]
+
+    big = lambda a: (a["cls"] in MAJOR or a["cls"] in (4, 9)) and a["w"] / 2 - 0.3 >= 0.8
+    stats["arrow_rows_at_crossings_left_out"] = sum(1 for s in sites if s["ped"] for a in s["approaches"] if big(a))
+    rows = sorted(((s, a) for s in sites if not s["ped"] for a in s["approaches"] if big(a)),
+                  key=lambda sa: (-sa[1]["w"], sa[0]["id"], sa[1]["way"], sa[1]["hd"]))
+    backs = [ARROW_BACK + k * sgn for k in range(6) for sgn in ((1,) if k == 0 else (-1, 1))]
+    laid = defaultdict(list)                                      # 10 m cell -> the laid arrows' middles and directions
+    out = []
+    for s, a in rows:
+        (dx, dy), (rx, ry) = a["d"], a["r"]
+        lw = a["w"] / a["lanes"]
+        for li, kind in enumerate(lane_kinds(a["lanes"], a.get("turns", ""))):
+            if kind is None:
+                stats["arrows_nothing_to_tell"] += 1
+                continue
+            o = (li + 0.5) * lw - a["w"] / 2                     # from the centre-line side out to the kerb
+            for back in backs:
+                bx, by = a["x"] - dx * back + rx * o, a["y"] - dy * back + ry * o
+                if fits(bx, by, dx, dy):
+                    break
+            else:
+                stats["arrows_no_room"] += 1
+                continue
+            mx, my = bx + dx * ARROW_LEN / 2, by + dy * ARROW_LEN / 2
+            ci, cj = math.floor(mx / 10.0), math.floor(my / 10.0)
+            if any(qx * dx + qy * dy > 0.87 and abs((px - mx) * dx + (py - my) * dy) < 9.0 and abs((py - my) * dx - (px - mx) * dy) < 1.6
+                   for i in (ci - 1, ci, ci + 1) for j in (cj - 1, cj, cj + 1) for px, py, qx, qy in laid[(i, j)]):
+                stats["arrows_on_another_left_out"] += 1
+                continue
+            laid[(ci, cj)].append((mx, my, dx, dy))
+            out.append((LineString([(bx, by), (bx + dx * ARROW_LEN, by + dy * ARROW_LEN)]), MK_ARROW, kind))
+            stats["arrows_moved_along"] += back != ARROW_BACK
+            stats[f"arrows_kind_{kind:.0f}"] += 1
     return out
 
 
@@ -2215,6 +2323,7 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
         else:
             ring = c.buffer(R, quad_segs=16).exterior
         apps = []
+        exits = []                                                # the headings of the traffic leaving the box
         for w in cand:
             if w["line"].length < 8.0 or (w["cls"] == 13 and w["line"].length < 40.0):
                 continue
@@ -2232,6 +2341,11 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
                     rn = math.hypot(cx - p.x, cy - p.y) or 1.0
                     rx, ry = (cx - p.x) / rn, (cy - p.y) / rn
                 inward = tx * rx + ty * ry
+                if abs(inward) >= 0.35 and (not w["oneway"] or inward < 0):
+                    run_out = sdist if inward > 0 else w["line"].length - sdist
+                    if not (run_out < 5.0 and w["cls"] in (10, 11, 12, 13)):
+                        ox, oy = (-tx, -ty) if inward > 0 else (tx, ty)
+                        exits.append(math.degrees(math.atan2(ox, oy)) % 360)
                 if abs(inward) < 0.35 or (w["oneway"] and inward < 0):
                     continue                                              # passing by, or traffic leaving the junction
                 dx, dy = (tx, ty) if inward > 0 else (-tx, -ty)           # direction of travel into the junction
@@ -2278,6 +2392,14 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
         apps = kept
         if not apps:
             continue
+        # the ways out an approach's traffic has: straight on (within 30 degrees), left or right (to 150; a turn back is
+        # not one), from the roads leaving the box (the lane arrows, lane_arrows)
+        for a in apps:
+            t = set()
+            for hd in exits:
+                d = (hd - a["hd"] + 540.0) % 360.0 - 180.0
+                t.add("S" if abs(d) <= 30.0 else "R" if 30.0 < d <= 150.0 else "L" if -150.0 <= d < -30.0 else "U")
+            a["turns"] = "".join(k for k in "LSR" if k in t)
         # stages: approaches along one axis run together
         axes: list[list] = []
         for a in sorted(apps, key=lambda a: (a["cls"], -a["w"])):
@@ -3310,7 +3432,7 @@ def run() -> None:
             if half < 0.8:
                 continue
             marks.append((LineString([(a["x"] - rx * half, a["y"] - ry * half), (a["x"] + rx * half, a["y"] + ry * half)]), MK_STOP, 0.4))
-            if a["cls"] in MAJOR or a["cls"] in (4, 9):
+            if not ARROWS_BY_TURNS and (a["cls"] in MAJOR or a["cls"] in (4, 9)):
                 lw = a["w"] / a["lanes"]
                 for li in range(a["lanes"]):
                     o = (li + 0.5) * lw - a["w"] / 2                     # from the centre-line side out to the kerb
@@ -3318,6 +3440,8 @@ def run() -> None:
                     bx, by = a["x"] - dx * 13.0 + rx * o, a["y"] - dy * 13.0 + ry * o
                     if on_road(bx, by, 0.2):
                         marks.append((LineString([(bx, by), (bx + dx * 5.0, by + dy * 5.0)]), MK_ARROW, kind))
+    if ARROWS_BY_TURNS:
+        marks.extend(lane_arrows(sites, ground, stats))
     # zebras on marked crossings (found above, with their landings)
     for x, y, nx, ny, hw, w in xings:
         a = hw - 0.2
@@ -3814,7 +3938,9 @@ def run() -> None:
         for ci in range(nx_c):
             for cj in range(ny_c):
                 rect = cell_rect(ci, cj)
-                for h in tree_.query(rect, predicate="intersects"):
+                # (in the lines' own order: the tree's order changes with every line added anywhere in the city, so
+                # each bake rewrote most road packs in a new order with nothing in them changed)
+                for h in np.sort(tree_.query(rect, predicate="intersects")):
                     g = geoms[h].intersection(rect)
                     for q in getattr(g, "geoms", [g]):
                         if q.geom_type == "LineString" and q.length > 0.3:
@@ -3867,7 +3993,7 @@ def run() -> None:
                 if (ci, cj) not in chunks or not chunks[(ci, cj)]["surfaces"]:
                     continue
                 big = rect.buffer(AXIS_MARGIN, join_style="mitre")
-                for h in ax_tree.query(big, predicate="intersects"):
+                for h in np.sort(ax_tree.query(big, predicate="intersects")):     # (in their own order: split_lines)
                     line = axes[h][0]
                     g = line.intersection(big)
                     for q in getattr(g, "geoms", [g]):

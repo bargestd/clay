@@ -1495,7 +1495,8 @@ function edgeDust(c: Ctx, dec: Decals, rings: Float64Array[], k: number, otherRo
   });
 }
 
-/** lane arrow, tail to tip along the line: type 1 straight, 2 left, 3 right (drawn by the decal shader) */
+/** lane arrow, tail to tip along the line: type 1 straight, 2 left, 3 right, 4 straight and left, 5 straight and right,
+ *  6 left and right (drawn by the decal shader, src/render/roadMaterial.ts); v = +1 is the left of travel */
 function arrowDecal(c: Ctx, dec: Decals, pts: Float64Array, type: number, k: number): void {
   const x0 = pts[0], y0 = pts[1], x1 = pts[pts.length - 2], y1 = pts[pts.length - 1];
   const len = Math.hypot(x1 - x0, y1 - y0);

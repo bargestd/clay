@@ -1121,19 +1121,26 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
               float ring = smoothstep(0.78, 0.82, r) * (1.0 - smoothstep(0.86, 0.9, r));
               float hatch = step(0.5, fract((p.x + p.y) * 9.0)) * 0.3;
               col = mix(vec3(0.045, 0.043, 0.04) * (0.85 + hatch), vec3(0.11, 0.1, 0.09), ring); rough = 0.45;
-            } else if (kind == 14) {                 // lane arrow: p.x from tail (0) to tip (1), q.y across
+            } else if (kind == 14) {                 // lane arrow: p.x from tail (0) to tip (1), v across
+              // types (src/gen/roads.ts arrowDecal): 1 straight, 2 left, 3 right, 4 straight and left, 5 straight and
+              // right, 6 left and right. The quad spans v = -1..1, +1 on the left of travel (it was read the other
+              // way round, and every turn arrow bent to the wrong side: Kobina, 15 Nov 2026)
               int at = int(vPrm.w + 0.5);
-              float v = p.y, fwv = fwidth(v) * 1.5 + 0.02;      // the arrow quad spans v = -1..1 across
-              float shaft = band(v, -0.11, 0.11, fwv) * band(p.x, 0.0, 0.66, fwidth(p.x) + 0.01);
+              float v = p.y, fwv = fwidth(v) * 1.5 + 0.02, fwu = fwidth(p.x) + 0.01;
+              bool ahead = at == 1 || at == 4 || at == 5;
+              float shaft = band(v, -0.11, 0.11, fwv) * band(p.x, 0.0, 0.66, fwu);
               float head = 0.0;
-              if (at == 1) head = band(v, -(1.0 - p.x) / 0.34 * 0.95, (1.0 - p.x) / 0.34 * 0.95, fwv) * step(0.6, p.x);
-              else {
-                float sgn = at == 2 ? -1.0 : 1.0;    // left arrows bend to -v (left of travel), right ones to +v
-                float bendU = clamp((p.x - 0.5) / 0.3, 0.0, 1.0);
-                float arm = band(v * sgn, 0.0, 0.25 + 0.6 * bendU, fwv) * band(p.x, 0.5, 0.72, fwidth(p.x) + 0.01);
-                float tip = band(v * sgn, 0.55, 0.55 + (0.85 - abs(p.x - 0.61) * 4.0) * 0.5, fwv) * band(p.x, 0.4, 0.82, fwidth(p.x) + 0.01);
-                head = max(arm, tip);
-                shaft *= step(p.x, 0.72);
+              if (ahead) {                           // (beside a turn, in the turn arrows' wider quad: the same size)
+                float hw = (at == 1 ? 0.95 : 0.53) * (1.0 - p.x) / 0.34;
+                head = band(v, -hw, hw, fwv) * step(0.6, p.x);
+              }
+              if (at != 1) {
+                float s = at == 2 || at == 4 ? v : at == 6 ? abs(v) : -v;     // out from the shaft on the turn's side
+                float lo = ahead ? 0.3 : 0.0;        // with a straight head, the turn branches off lower down
+                float bendU = clamp((p.x - 0.5 + lo) / 0.3, 0.0, 1.0);
+                float arm = band(s, 0.0, 0.25 + 0.6 * bendU, fwv) * band(p.x, 0.5 - lo, 0.72 - lo, fwu);
+                float tip = band(s, 0.55, 0.55 + (0.85 - abs(p.x - 0.61 + lo) * 4.0) * 0.5, fwv) * band(p.x, 0.4 - lo, 0.82 - lo, fwu);
+                head = max(head, max(arm, tip));
               }
               a = max(shaft, head) * fade * wear;
             } else if (kind == 15) {                 // puddle in a laterite low spot: dark, wet, glossy, muddy rim

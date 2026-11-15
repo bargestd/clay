@@ -456,3 +456,56 @@ The baseline sim for the comparison: scratchpad simbase/ (HEAD's veh.rs, the box
   hits 88 -> 57; (3826, -4483) hits 173 -> 142, going regardless 19.3 -> 16.3; 37 ring-s 64 -> 49, hits 52 -> 48; the
   city's drifting run mixed (standing 3.35 -> 2.86, hits 57 -> 65, ring-s 54 -> 74: that run moves by +-15 between
   builds that differ only in another session's height profiles). wasm rebuilt (the game's dev servers serve it).
+
+## Lane arrows and the markings' order (15 Nov, 01:30 to 03:00)
+
+Kobina, with a top-down shot of five arrows in two rows on a dual carriageway: "yes fix it [the markings' order] and
+also the arrows that point to the wrong directions and the repeated arrows".
+
+What was wrong (live data, roads.pkl and signals.json, scratchpad stable/arrows_*.py):
+- Every turn arrow bent the wrong way. The road shader (src/render/roadMaterial.ts, decal kind 14) read the arrow
+  quad's v = +1 as the right of travel; arrowDecal (src/gen/roads.ts) puts it on the left. The pipeline put the left
+  arrow in the left lane, and it was drawn bending right (seen at 37, docs/screens/look/mkL-lib37/top.jpg).
+- An arrow said left in the left lane and right in the third lane whatever the junction had: a left arrow where no
+  road goes left, at a T a straight arrow into the kerb.
+- Arrows at 19 signalised crossings (22 rows), where there is no junction to turn at.
+- 12 rows of arrows over another row: two ways mapped over one carriageway into one site (a slip road or a turn lane
+  drawn on the road). Kobina's picture is one of them, or of the next kind.
+- 8 arrows cut by a chunk edge: the road packs cut lines at chunk edges, and arrowDecal draws each piece as a whole
+  arrow, so one arrow became two small ones, one behind the other.
+- 8 arrows lying across their road (13 m back from a stop line on a short link: on the junction behind it).
+- The markings' order: the roads stage split each chunk's lines in the order an STRtree query gives, and that order
+  changes with every line added anywhere in the city. Two runs of the same code give the same packs (checked), but
+  any change to the markings rewrote most road packs (236 to 318 swapped per bake, 4 with anything new in them).
+
+The fix (roads.py, ARROWS_BY_TURNS; shader):
+- signal_sites keeps the headings of the traffic leaving each box (`exits`) and gives every approach its `turns`:
+  straight (within 30 degrees), left, right (to 150; a turn back is not one). Not written to signals.json.
+- lane_kinds: the left lane takes the left turn, the right lane the right one, a lane with two ways out has both in
+  one arrow (new types 4 straight and left, 5 straight and right, 6 left and right, the stem of a T in one lane);
+  one lane with all three gets none.
+- lane_arrows: none at a crossing-only site; each arrow 13 m before its stop line or as near as it can be (8 to 18 m)
+  where it lies wholly in one chunk, on a carriageway carrying its traffic at both ends (along a one-way, or on the
+  right-hand half of a two-way road) and on no road across it; one arrow to a lane (the wider approach's first).
+- split_lines and the wear axes take the tree's hits in the lines' own order (np.sort).
+- Shader: v = +1 is the left of travel; types 4 to 6 drawn (a straight head with the turn branching lower down, or
+  both turns).
+
+Scratch runs (scratchpad stable/: run_arrows.py A = new, B = old arrows, both with the sorted split; C dumped
+lane_arrows' inputs for diag_arrows.py): A vs B differ in 91 chunks, all arrows (2 more only reordered: the old code
+put each arrow after its stop line), 39 of 334 road packs; before the sort the same change rewrote ~300. Arrows 646 (8
+in two pieces) -> 537: straight 177, left 85, right 82, straight-left 93, straight-right 89, left-right 11; left out: 22 rows at
+crossings, 40 single lanes with every way out, 24 lanes with no clear spot (a road across every place 8 to 18 m back:
+a slip road leaving there, a link from the junction behind, a busway), 5 on another lane's arrow; 57 moved from 13 m.
+Checks on A: no arrow on or just behind another in its lane, none cut by a chunk edge, none across or against its
+road. Road packs 17,299,210 -> 17,259,013 bytes (the lines in road order pack smaller). Roads stage time as before
+(229 s). Shader: a few more operations for arrow pixels only; no new program, draw or texture.
+Live 02:22 (15 Nov): snapshot scratchpad v1pre5 (road packs, manifest, signals, traffic, walkroom, way indexes,
+city-edits, interchanges, roads.pkl); POST /__bake on :5262: roads, roadpacks, kits; 330 road packs swapped (the
+markings' new order, once), no edits carried or by hand, world.json and signals.json untouched; live roads.pkl the
+scratch run's in every layer and every road pack byte for byte. No traffic step (arrows are not in the lane graph).
+Look check (roads-only qset, look page :5272): 37, Winneba Rd at Obologo, the crossing at (2438, -3986) and four
+sites where two ways come in over one carriageway; top, two obliques and a view over every approach (6 m up, 28 m
+back), scratch and live (docs/screens/look/arA-*, arL-* before, arV-* live after). Every turn arrow bends to its
+turn, one arrow to a lane. Still seen: a lane line runs about a metre past some stop lines (a tick across them), not
+from this change.
