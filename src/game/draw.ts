@@ -203,7 +203,9 @@ export class GameDraw {
     if (have) this.dropVehicle(have);
     this.shutPanels(slot);
     const k = this.kit, veh = k.veh;
-    const geom = veh?.near[model] ?? veh?.mid[model] ?? null;
+    // (the nearest level the preset has; on Low, which has neither the near nor the middle one, the middle one made for
+    // the game the first time it draws the model: assets.ts loadVehicles `game`)
+    const geom = veh?.game(model) ?? null;
     if (!veh || !geom || !k.vehicle) return null;
     this.vehMat ??= k.vehicle(this.u, false);
     const at = VEH_AT + slot * 3;
@@ -224,7 +226,7 @@ export class GameDraw {
   private riderless(model: number): THREE.BufferAttribute | null {
     const have = this.noRider.get(model);
     if (have !== undefined) return have;
-    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+    const g = this.kit.veh?.game(model);
     const pm = g?.getAttribute('aPM'), idx = g?.index;
     let out: THREE.BufferAttribute | null = null;
     if (pm && idx) {
@@ -387,7 +389,7 @@ export class GameDraw {
       // (an okada nobody rides: its rider thrown off, or the player off it, is drawn without its model's own)
       const ridden = role !== 7 || (c[o + V.flags] & 16) !== 0;
       if (ridden !== vm.ridden) {
-        const full = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+        const full = this.kit.veh?.game(model);
         const ix = ridden ? full?.index : this.riderless(model);
         if (ix) { vm.body.geometry.setIndex(ix); vm.ridden = ridden; }
       }
@@ -521,7 +523,7 @@ export class GameDraw {
    *  shader squares: the people's packing is their square root, the same bytes), worked out once a model */
   private bikeColours(model: number): [number, number] | null {
     if (this.bikeCol.has(model)) return this.bikeCol.get(model)!;
-    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+    const g = this.kit.veh?.game(model);
     const pm = g?.getAttribute('aPM'), col = g?.getAttribute('aCol');
     let out: [number, number] | null = null;
     if (pm && col) {
@@ -551,7 +553,7 @@ export class GameDraw {
       if (c[o + 7] !== KIND_HELMET) continue;
       const bike = c[o + 8], model = c[o + 9], id = c[o + 10];
       const h = this.helmetOf(model);
-      const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+      const g = this.kit.veh?.game(model);
       if (!h || !g || !this.vehMat) continue;
       // (over the bike's record: made once a model and slot)
       const gk = model * 16 + bike;
@@ -587,7 +589,7 @@ export class GameDraw {
    *  middle at the origin; null where it has none */
   private helmetOf(model: number): { index: THREE.BufferAttribute; centre: THREE.Matrix4 } | null {
     if (this.helmets.has(model)) return this.helmets.get(model)!;
-    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+    const g = this.kit.veh?.game(model);
     const pm = g?.getAttribute('aPM'), pos = g?.getAttribute('position'), idx = g?.index;
     let out: { index: THREE.BufferAttribute; centre: THREE.Matrix4 } | null = null;
     if (g && pm && pos && idx) {
@@ -761,7 +763,7 @@ export class GameDraw {
 
   /** a vehicle model's own vertices, normals (as floats), triangles and wheel vertices, for its damage in the worker */
   baseOf(model: number): { pos: Float32Array; nrm: Float32Array; idx: Uint32Array; wheel: Uint8Array } | null {
-    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model] ?? null;
+    const g = this.kit.veh?.game(model) ?? null;
     if (!g || !g.index) return null;
     const P = g.getAttribute('position') as THREE.BufferAttribute, N = g.getAttribute('normal') as THREE.BufferAttribute, M = g.getAttribute('aPM') as THREE.BufferAttribute;
     const n = P.count, pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), wheel = new Uint8Array(n);

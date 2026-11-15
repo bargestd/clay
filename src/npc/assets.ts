@@ -7,8 +7,10 @@ import { MAX_VARIANT, MODELS, MODEL_STRIDE, N_MODEL, N_ROLE } from './layout';
 import { HK, type HairMeta } from './hairLook';
 import type { ClothMeta } from './clothLook';
 import { setPieceCentres } from './hair';
+import { FINGER_W, N_SHAPE, fingerTexture, gripRows, type FingerMeta } from './fingers';
 import { cabinData, type CabinData, type CabinJson } from './vehicleLook';
 import type { DriverJson } from './driver';
+import { memory } from '../stream/memory';
 
 /** clips, in the simulation's order (wasm/accra-sim/src/ped.rs C_*, tools/npc/pack_models.py CLIPS) */
 export const N_CLIP = 40;
@@ -94,6 +96,8 @@ interface PeopleJson {
   cloth?: Partial<ClothMeta>;
   /** the skeletons the clips are baked for, side by side in each frame's row (the rig's first) */
   skeletons?: number;
+  /** the finger bones (the Sketchfab people's near and close levels; src/npc/fingers.ts) */
+  fingers?: FingerMeta;
   /** metres to one step of a Sketchfab person's hairstyle vertex's place from the head's centre (in aChild) */
   hairUnit?: number;
   /** and of a Sketchfab dress's skirt's drop from the waist */
@@ -180,6 +184,11 @@ export interface VehicleModels {
   /** per model: near and middle geometry (null where the preset does not draw that level or the model is missing) */
   near: (THREE.BufferGeometry | null)[];
   mid: (THREE.BufferGeometry | null)[];
+  /** the level the game draws model `m` at (src/game/draw.ts): its near level, else its middle one; on a preset that
+   *  makes neither (Low) its middle level made on the first call (null: a model never drawn, or the game not on) */
+  game(m: number): THREE.BufferGeometry | null;
+  /** bytes of middle levels kept for `game` and not made yet (JS heap, Low with the game alone) */
+  kept(): number;
   /** every model's far level in one geometry: `aModel` says whose a vertex is */
   far: THREE.BufferGeometry;
   /** length, width, wheel radius, role and weight per model slot (for the simulation: layout.ts MODEL_STRIDE) and half
@@ -269,7 +278,12 @@ export interface PeopleLook {
   /** what the shader needs of their hairstyles (people.json `hair`: src/npc/hairLook.ts) */
   hair: HairMeta | null;
   /** a tunic's and a skirt's lengths (null: drawn as made) and the cloth looks' places (src/npc/clothLook.ts) */
-  lengths: { tunic: number[]; skirt: number[] } | null; cloth: Partial<ClothMeta> | null }
+  lengths: { tunic: number[]; skirt: number[] } | null; cloth: Partial<ClothMeta> | null;
+  /** the hand shapes' texture and the clips whose hands grip ([first row, hands]); null: a pack without finger bones
+   *  (src/npc/fingers.ts) */
+  fingers?: { tex: THREE.Texture; grips: [number, number][] } | null;
+  /** the pack's near and close levels have finger bones (drawn with their hand where `fingers` is null) */
+  fingerBones?: boolean }
 
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
@@ -289,6 +303,8 @@ export interface PeopleModels {
   /** the variants' names, in the simulation's order */
   names: string[];
   look: PeopleLook;
+  /** the Sketchfab man's and woman's rest finger joints (30 x 3; null: a pack without them), for posing a driver's */
+  fingerRest: { m: number[] | null; f: number[] | null };
   bytes: number; download: number;
 }
 
@@ -376,7 +392,10 @@ export function toGeometry(parts: ReturnType<typeof vehicleGeometry>[], radius: 
 /** `outer`: Quality.lifeCarOuter above 0 (the converted cars' outer level made, vehicles0o.bin fetched) */
 /** `police`, `motos`: Quality.lifePolice, lifeMotos (the police vehicles, the ARCADE motorbikes beside the okada; off:
  *  their weights 0, nothing of theirs made) */
-export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false, police = true, motos = true): Promise<VehicleModels> {
+/** `game`: the game may draw its own vehicles with these models (src/game/draw.ts). Where `detail` is 0 (Low) the street
+ *  makes no near or middle level, so each model's middle level is kept as its packed bytes (a copy out of vehicles.bin,
+ *  which Low fetches anyway) and made the first time the game draws one: `VehicleModels.game` */
+export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false, police = true, motos = true, game = false): Promise<VehicleModels> {
   const meta = await json<VehiclesJson>(root + 'vehicles.json');
   // the slots: the roles' own models, then the converted cars (as many as there are slots)
   const own = MODELS.map((name) => meta.models.find((x) => x.name === name));
@@ -408,7 +427,8 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   // (?car=<id>, for looking at and measuring one car: every vehicle of its role is that car)
   const only = new URLSearchParams(location.search).get('car');
   const onlyRole = only ? conv.find((x) => x.name === only)?.role : undefined;
-  let bytes = 0;
+  let bytes = 0, keptBytes = 0;
+  const kept: ({ b: ArrayBuffer; L: LodRec; len: number } | null)[] = Array.from({ length: N_MODEL }, () => null);
   for (let m = 0; m < N_MODEL; m++) {
     const rec = recs[m];
     const name = m < N_ROLE ? MODELS[m] : rec?.name ?? null;
@@ -453,9 +473,32 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
       bytes += s.bytes;
     }
     mid.push(detail >= 1 ? mk(buf, rec.lods[1]) : null);
+    if (detail < 1 && game) {
+      // (its middle level's vertices and triangles, out of the file into a buffer of their own, for the game alone)
+      const L = rec.lods[1], vb = L.nv * 20, ib = (L.ni ?? 0) * (L.i32 ? 4 : 2), b = new Uint8Array(vb + ib);
+      b.set(new Uint8Array(buf, L.v, vb));
+      b.set(new Uint8Array(buf, L.i, ib), vb);
+      kept[m] = { b: b.buffer, L: { ...L, v: 0, i: vb }, len };
+      keptBytes += b.byteLength;
+    }
   }
+  // the game's level of a model: the nearest the street made, or the middle one made now from its kept bytes (once a
+  // model; its bytes then go, the geometry holds them)
+  const made: (THREE.BufferGeometry | null)[] = Array.from({ length: N_MODEL }, () => null);
+  const gameLevel = (m: number): THREE.BufferGeometry | null => {
+    const have = near[m] ?? mid[m] ?? made[m];
+    if (have) return have;
+    const k = kept[m];
+    if (!k) return null;
+    const g = toGeometry([vehicleGeometry(k.b, k.L, m)], k.len);
+    made[m] = g.geom;
+    kept[m] = null;
+    keptBytes -= k.b.byteLength;
+    memory.add('life', g.bytes);
+    return g.geom;
+  };
   const f = toGeometry(far, 8);
-  return { near, mid, far: f.geom, sizes, role, names, half, halfW, height, wheels, panels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
+  return { near, mid, game: gameLevel, kept: () => keptBytes, far: f.geom, sizes, role, names, half, halfW, height, wheels, panels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
     cabin: cabinData(names.map((x) => x ?? ''), recs.concat(Array.from({ length: N_MODEL - recs.length }, () => undefined))), driver: meta.driver ?? null,
     steering: Array.from({ length: N_MODEL }, (_, m) => recs[m]?.grips?.wheel ?? null),
     bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
@@ -550,7 +593,7 @@ export const VTAB = 6;
 /** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
 /** `close`: the Sketchfab people's close level is drawn (Quality.lifeClose): its file is fetched */
 /** `shells`: the hair's layers are drawn (Quality.hairShells): the Sketchfab variants' near and close hair alone */
-export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, shells = false): Promise<PeopleModels> {
+export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, shells = false, fingersOn = true): Promise<PeopleModels> {
   const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
   const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
@@ -599,11 +642,16 @@ export async function loadPeople(root: string, variants: number, own: number, de
   const clips = new Float32Array(N_CLIP * 3);
   meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
   setPieceCentres(meta.hair);
-  return { lods, shells: shellGeoms, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
+  // the hand shapes (src/npc/fingers.ts): made once here, for every skeleton
+  // (off, Quality.lifeFingers: no texture; a finger bone is drawn with its hand)
+  const fingers = meta.fingers && fingersOn ? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(meta.fingers, meta.clips) } : null;
+  if (fingers) bytes += FINGER_W * (meta.skeletons ?? 1) * N_SHAPE * 16;
+  const restOf = (female: boolean) => { const V = meta.variants.find((x) => x.own && x.female === female && x.skel !== undefined); return V ? meta.fingers?.rest[V.skel!] ?? null : null; };
+  return { fingerRest: fingersOn ? { m: restOf(false), f: restOf(true) } : { m: null, f: null }, lods, shells: shellGeoms, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
     look: { frames: meta.frames, animW: bands > 1 ? w : 0, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
       childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null,
-      lengths: meta.lengths ?? null, cloth: meta.cloth ?? null },
+      lengths: meta.lengths ?? null, cloth: meta.cloth ?? null, fingers, fingerBones: !!meta.fingers },
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

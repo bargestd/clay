@@ -28,10 +28,13 @@ import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from 
 import { simSignals } from '../traffic/simSignals';
 import { Headlights, type HeadlightSink } from './headlights';
 import type { SoundMsg } from '../sound/bus';
+import type { BridgeDef } from '../bridges/types';
 
 export interface LifeOptions {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; q: Quality; shared: SharedUniforms;
   dataRoot: string; terrain: TerrainData;
+  /** the bridges (src/bridges): where one carries a road, its lanes take the deck's height */
+  bridges?: BridgeDef[];
   /** the ground laid flat under the roads (the road chunks' tiles as they are now; each change follows by bed()) */
   bed?: RoadBed;
   /** the layer its meshes are drawn on (the lighting's reflection probes leave one layer out: nothing that moves belongs in them) */
@@ -43,6 +46,9 @@ export interface LifeOptions {
   /** the models and materials only (`kit`), no street simulation: the physics playground (src/playground/main.tsx),
    *  which draws the game's own people and vehicles with them and has no city */
   kitOnly?: boolean;
+  /** the game is there to draw its own vehicles with the kit (src/game/draw.ts): on Low their middle levels are kept
+   *  for it (assets.ts loadVehicles `game`); a page without the game keeps none */
+  game?: boolean;
 }
 
 /** What the game (src/game/draw.ts) needs to draw its own vehicles and people as street life draws them: the models,
@@ -202,7 +208,7 @@ export class StreetLife {
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null;
     try {
       // (the windows a draw of their own where the near level is drawn and has its finish: Quality.lifeGlass, lifeGloss)
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly)) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0, q.lifeFingers) : null]);
     } catch (e) {
       this.note = `no street life: its models are missing (${e instanceof Error ? e.message : String(e)})`;
       return;
@@ -361,7 +367,7 @@ export class StreetLife {
       // the drivers of the near vehicles (src/npc/driver.ts; Quality.lifeDriver): two of the people's near levels, seated;
       // a draw for each one's body and one for its hair, over the simulation's run of the vehicles that have them
       const who = [ppl.names.indexOf(DRIVERS.m), ppl.names.indexOf(DRIVERS.f)];
-      const dd = veh?.driver && this.driverR > 0 ? driverData(veh.driver, veh.cabin.seat, veh.steering, q.lifeDriverSteer) : null;
+      const dd = veh?.driver && this.driverR > 0 ? driverData(veh.driver, veh.cabin.seat, veh.steering, q.lifeDriverSteer, ppl?.fingerRest) : null;
       if (veh && dd && who.every((v) => v >= 0 && ppl.lods[v][0] && ppl.lods[v][1])) {
         // (two levels: the people's near one within their near range, the middle one beyond, as the street's people have)
         for (const level of [0, 1]) {
@@ -454,7 +460,7 @@ export class StreetLife {
       veh?.outer.some((g) => g) ? q.lifeCarOuter : 0]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
-      seed: (Math.random() * 0xffffffff) >>> 0 };
+      seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}) };
     worker.postMessage(init);
     // (the road chunks' ground laid flat so far; the rest as it comes: bed())
     this.o.bed?.forEach((ci, cj, tile) => worker.postMessage({ type: 'bed', ci, cj, tile: tile.slice() } satisfies SimRequest));
