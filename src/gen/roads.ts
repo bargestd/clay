@@ -16,7 +16,7 @@ import { BED_N, levelChunk, MESH_STEP, MeshGround, RoadBed, type TerrainSampler 
 import { DropField } from './drops';
 import { overDrain } from './lines';
 import type { RoadZone } from '../roads/types';
-import { buildDeck, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
+import { buildDeck, deckJoints, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
 import { DECAL_Y, DK, L, ROAD_Y, SIDEWALK_UP, type Rgb } from './roadKinds';
 
 export { DK, L };
@@ -1447,6 +1447,8 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     for (let i = 0; i < d.x.length && !over; i++) over = overDrain(d.x[i], d.y[i], d.hw);
     buildDeck(env, over ? (up ??= new Solid()) : solid, dec, d);
   }
+  // (the expansion joints over every deck's paint: a ramp's lines running onto a wider deck stop at its joint)
+  for (const d of decks) deckJoints(env, dec, d);
   // ---- a railway up on its bridge and banks (pipeline railbridges.py): the structure and its ballast
   for (const k of railUp) {
     if (rd.brKind[k] === 3) railSpan(c, env, solid, dec, k);

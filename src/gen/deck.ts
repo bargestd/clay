@@ -366,7 +366,6 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
   if (d.track) return;
   if (!d.bare) deckLights(env, s, d, bw, railed ? RAIL.h : DECK.barH);
   deckMarkings(env, dec, d);
-  deckJoints(env, dec, d);
 }
 
 /** a finger joint's steel across the deck: this far along it each side of the joint's line (m) */
@@ -375,8 +374,9 @@ export const JOINT_HALF = 0.34;
 /**
  * The expansion joints across a deck (Kobina, 15 Nov 2026: "the circle interchange has expansion gaps you left as
  * holes. fill them to match the design", with a picture of a steel finger joint): at each vertex the pipeline flagged,
- * a decal from one edge of the road to the other, JOINT_HALF along each side, on the deck's grade there, drawn after
- * the markings so the paint stops at it. The decal shader draws the plates, their fingers and bolts (DK.joint).
+ * a decal from one edge of the road to the other, JOINT_HALF along each side, on the deck's grade there. Called once
+ * every deck of the chunk is built (src/gen/roads.ts), so all their paint stops at it, a ramp's lines running onto a
+ * wider deck's joint too. The decal shader draws the plates, their fingers and bolts (DK.joint).
  */
 export function deckJoints(env: DeckEnv, dec: DecalSink, d: Deck): void {
   const n = d.x.length;
