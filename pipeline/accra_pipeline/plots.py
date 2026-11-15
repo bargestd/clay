@@ -776,6 +776,11 @@ def do_tile(tile: tuple[int, int]) -> dict:
         for part in (substring(ls, 0.0, c0 - gw / 2), substring(ls, c0 + gw / 2, ls.length)):
             if part.geom_type == "LineString" and part.length >= 0.6:
                 walls.append({**w, "xy": np.asarray(part.coords)})
+        # (its head runs along its wall as the plot's outline does, which puts its street on the left: the runtime turns
+        # the gate's street face to the head's left (src/gen/walls.ts). Checked 7 Nov 2026: 98.8 % of gates then face
+        # the nearest street, the rest mostly in walls between two compounds. Turning heads to keep the main building
+        # on the right (a house fronting its street has its middle out past the gate wall's line) or the plot itself
+        # on the right both came out worse, 403,684 and 404,481 against 404,668 of 409,409)
         gates.append({"x": gp.x, "y": gp.y, "head": math.atan2(gb.y - ga.y, gb.x - ga.x), "w": gw, "typ": code, "ctx": int(ctx[main]),
                       "pal": int(G["pal"][main]), "src": 0})
         stats["gates"] += 1
@@ -949,9 +954,20 @@ def run() -> None:
     with open(STAGE / "osm.pkl", "rb") as f:
         osm = pickle.load(f)
     mg = []
+
+    def street_left(x: float, y: float) -> float:
+        """a head with the nearest street on its left (a mapped gate's only use of it: the runtime stands the gate along
+        the wall nearest and faces it to that side)"""
+        p = Point(x, y)
+        i = G["street_tree"].nearest(p)
+        if i is None:
+            return 0.0
+        q = shapely.get_coordinates(shapely.shortest_line(p, G["street_polys"][i]))[1]
+        return math.atan2(q[1] - y, q[0] - x) - math.pi / 2 if (q[0] - x) or (q[1] - y) else 0.0
+
     for nid, t, x, y in osm["points"]:
         if t.get("barrier") == "gate" and in_detail(x, y):
-            mg.append({"x": x, "y": y, "head": 0.0, "w": 3.0, "typ": TYP["compound"], "ctx": CTX["planned"], "pal": 0, "src": 1})
+            mg.append({"x": x, "y": y, "head": street_left(x, y), "w": 3.0, "typ": TYP["compound"], "ctx": CTX["planned"], "pal": 0, "src": 1})
     out["gates"] += mg
     out["stats"] = {"plots": int(stats["plots"]), "generated_lines": int(len(out["walls"]) - len(mapped) - len(medians)), "generated_km": round(stats["wall_m"] / 1000, 1),
                     "mapped_lines": len(mapped), "mapped_km": round(sum(LineString(w["xy"]).length for w in mapped) / 1000, 1),

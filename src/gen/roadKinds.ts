@@ -10,9 +10,11 @@ export const L = { asphalt: 0, asphaltWorn: 1, asphaltLight: 2, concrete: 3, con
   /** rough laterite: stones and ruts in red earth (texture layer 9: Poly Haven red_laterite_soil_stones) */ lateriteRough: 13,
   /** procedural: blister paving for blind people at a dropped kerb, on the clean concrete scan, the vertex colour its
    *  tint (road shader) */ tactile: 14,
-  /** a railway's ballast: grey gravel stones (texture layer 10: Poly Haven gravel_stones) */ ballast: 15 } as const;
+  /** a railway's ballast: grey gravel stones (texture layer 10: Poly Haven gravel_stones) */ ballast: 15,
+  /** procedural: grouted riprap on a bridge's retaining wall, on the old concrete scan; the vertex colour its relief,
+   *  stone size and tone (road shader) */ riprap: 16 } as const;
 /** the texture-array layer a surface layer samples (the procedural ones draw on a scan) */
-export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8, 15: 10 };
+export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8, 15: 10, 16: 4 };
 /** decal kinds, read by the decal shader (src/render/roadMaterial.ts) */
 export const DK = { dash: 1, solid: 2, laneDash: 3, edge: 4, stop: 5, zebra: 6, rut: 7, dust: 8, patch: 9, pothole: 10, oil: 11, grate: 12, manhole: 13, arrow: 14, puddle: 15,
   /** a steel finger joint across a deck (src/gen/deck.ts deckJoints): u metres along from its middle, w metres across */
@@ -25,6 +27,11 @@ export const DK = { dash: 1, solid: 2, laneDash: 3, edge: 4, stop: 5, zebra: 6, 
  *  paint is 1.2 cm up (2 cm before) so that its lines may follow the ground more loosely than the surfaces (roads.ts
  *  LINE_UNDER): a third fewer triangles in the markings in the hills */
 export const ROAD_Y = 0, DECAL_Y = 0.012;
+/** a deck from the packs (a bridge the solver lifted, an interchange's bare deck) is drawn this far under the height its
+ *  record carries (roads.ts deckOf), and traffic.bin's lanes on it carry that same height: the street life takes it off
+ *  (sim.worker.ts), or every car and walker on a deck rides 10 cm over it (measured 14 Nov 2026: +9 to +11 cm on the
+ *  Circle's and Alajo's decks, -1 to +1 cm on ground roads) */
+export const DECK_DROP = 0.1;
 /** a raised sidewalk's top over the road (m): under its kerb's top (KERB_H 0.15 in roads.ts), where a pole, a stop,
  *  a walker stand (src/traffic/signalPoles.ts, wasm/accra-sim ped.rs walk_off) */
 export const SIDEWALK_UP = 0.13;

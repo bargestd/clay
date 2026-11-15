@@ -46,6 +46,9 @@ export interface KitDeck {
   mat: number;
   path: [number, number][];
   e: number[];
+  /** the pipeline's absolute heights (what the lanes on the deck are given: pipeline traffic.py); kits made before
+   *  29 Oct 2026 have none */
+  z?: number[];
   fl: number[];
 }
 

@@ -12,7 +12,7 @@ import { useEditor } from '@sculptor/state/store';
 import { DRAIN_KIND, LANE_W, ROAD_CLASS, lineLength, type RoadSide } from '../roadIndex';
 import { SURFACES, surfaceOfMat } from '../../roads/ways';
 import type { LightKind, RoadSideEdit, SideSel } from '../../roads/types';
-import { minutesLeft, useBake } from '../bake';
+import { BAKE_STEP, minutesLeft, minutesToRoads, startBake, useBake } from '../bake';
 import {
   cannotBreak, cannotDelete, dropNode, editsOf, isEdit, isNodeRow, isSignalRow, nodeEdits, nowNodes, patchScope, pendingCount,
   roadIndex, scopeEdit, scopeFor, setNodeSel, setSignalRow, signalEdit, takeOutNodes, useNodeSel, waysThrough, wholeOf, type EditBody, type Scope,
@@ -41,14 +41,21 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 /** the bake: running, done, stopped, or what waits for it */
 function bakeItems(b: ReturnType<typeof useBake>): Items {
   const s = b.state, pending = pendingCount();
-  if (s?.running) {
-    return [note(`Baking: ${s.stage} (${s.step + 1} of ${s.steps.length}), ${minutesLeft(s)}. The ghosts pulse until it is done; a reload then shows the roads as built.`, { inline: true })];
+  const follows = (owed: string[]) => owed.map((k) => BAKE_STEP[k] ?? k).join(', ');
+  if (s?.running && s.phase === 'roads') {
+    return [note(`Baking: ${BAKE_STEP[s.stage] ?? s.stage} (${s.step + 1} of ${s.steps.length}), ${minutesToRoads(s)} until the roads show. Their ghosts pulse until then; the roads come in by themselves.`, { inline: true })];
   }
-  if (b.finished && s?.ok) return [note("Baked. Reload to see the roads as the city's own.", { inline: true }), button('Reload', () => location.reload())];
+  if (s?.running) {
+    return [note(`The roads are in the city. Following them now: ${BAKE_STEP[s.stage] ?? s.stage} (${s.step + 1} of ${s.steps.length}), ${minutesLeft(s)}; the walls come in by themselves, the traffic drives the new roads after a page reload.`, { inline: true })];
+  }
   if (s && s.ok === false) return [note(`The last bake stopped: ${s.error}. ${s.tail.slice(-2).join(' ')}`, { inline: true })];
+  if (b.finished && s?.ok && !pending) return [note('Baked: every road edit is in the city. The traffic drives the new roads after a page reload.', { inline: true }), button('Reload', () => location.reload())];
+  if (!pending && s?.owed?.length && import.meta.env.DEV) {
+    return [note(`Every road edit is in the city; ${follows(s.owed)} still to follow them.`, { inline: true }), button('Finish now', () => { void startBake(); })];
+  }
   if (!pending) return [note('Every road edit is in the city.', { inline: true })];
   return [
-    note(`${pending} road change${pending === 1 ? '' : 's'} wait${pending === 1 ? 's' : ''} for the bake: shown as ghosts until then. Save bakes them${import.meta.env.DEV ? ' (in the background, minutes)' : ' with the next data run (npm run data -- roads pack)'}.`, { inline: true }),
+    note(`${pending} road change${pending === 1 ? '' : 's'} wait${pending === 1 ? 's' : ''} for the bake: shown as ghosts until then. Save bakes them${import.meta.env.DEV ? ' (in the background: they show by themselves in a few minutes)' : ' with the next data run (npm run data -- roads pack)'}.`, { inline: true }),
     import.meta.env.DEV && button('Save and bake now', () => { void import('../actions').then((a) => a.saveAll()); }),
   ];
 }

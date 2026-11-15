@@ -28,7 +28,8 @@ Layout (little-endian), after gunzip:
   f32 amber, f32 allRed                                                                          (60 bytes so far)
   nodes      f32 x, y
   edges      32 bytes each (EDGE below; `built` is the building coverage round the road, 255 = half the ground;
-             `nowalk` the sides nobody walks, their walking line over another road: bit 0 left, bit 1 right)
+             `nowalk` the sides nobody walks, their walking line over another road: bit 0 left, bit 1 right; and
+             the sides with an open drain or a ditch: bit 2 left, bit 3 right)
   first      i32 x, y per edge (dm): its first point
   delta      i16 dx, dy per further point (dm)
   deck z     per deck edge in edge order: i16 per point, cm above datum, -32768 = on the ground
@@ -80,7 +81,7 @@ from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point
 
-from . import cuts, roads, stormdrains
+from . import cuts, drape, roads, stormdrains
 from .common import hash32
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL, in_region, region_overlaps
@@ -102,6 +103,7 @@ BIRD_GRASS, BIRD_BEACH, BIRD_MARKET, BIRD_YARD = 0, 1, 2, 3
 # ---- parked cars (parking()): a car is a rectangle along its road, its centre PARK_OFF beyond the carriageway's edge
 PARK_CLS = {4, 9, 10, 11, 12, 13}                           # tertiary and its link, unclassified, residential, living street, service
 PARK_DRAINS = {roads.D_NONE}                                # the drains a car may stand over: none (add roads.D_SLAB to park on covered ones)
+OPEN_DRAINS = {roads.D_OPEN, roads.D_DITCH}                 # the drains nobody walks along in (EDGE nowalk bits 2, 3)
 PARK_LEN, PARK_WID, PARK_OFF, PARK_GROW = 4.8, 2.0, 1.3, 0.4
 PARK_STEP, PARK_END, PARK_MIN = 6.5, 12.0, 40.0             # between candidates, kept free at each end, shortest edge
 PARK_BLOCK = 9                                              # of every 9 candidates one run of 2 to 4 is kept: a third
@@ -986,17 +988,11 @@ def run() -> None:
     ways, elev = got["ways"], got["elev"]
     ring_z = {**got["ring_z"], **got["cut"]["ring_z"]}
     ring_of = {k for r, ring in enumerate(got["rings"]) for k in ring if r in ring_z}
-    dtm = np.load(STAGE / "terrain.npz")["dtm"]
+    terr0 = np.load(STAGE / "terrain.npz")
+    dtm = terr0["dtm"]
+    # roads.run's own (the ground bridge decks were set on: with the land beside the storm drains put back)
+    ground_h = stormdrains.Lifted(drape.Ground(terr0), stormdrains.all_patches(np.asarray(dtm, np.float64)))
     print(f"  traffic: {len(ways)} ways as built ({time.time() - t0:.0f} s)", file=sys.stderr)
-
-    def ground_0(x: float, y: float) -> float:              # roads.run's own (the height bridge decks were given)
-        fx = (x - DETAIL[0]) / 31.25 - 0.5
-        fy = (DETAIL[3] - y) / 31.25 - 0.5
-        i = int(min(max(fx, 0), dtm.shape[1] - 1.001)); j = int(min(max(fy, 0), dtm.shape[0] - 1.001))
-        tx, ty = min(max(fx - i, 0), 1), min(max(fy - j, 0), 1)
-        return float((dtm[j, i] * (1 - tx) + dtm[j, i + 1] * tx) * (1 - ty) + (dtm[j + 1, i] * (1 - tx) + dtm[j + 1, i + 1] * tx) * ty)
-    # (with the land beside the storm drains put back, as roads.run lays the decks over them)
-    ground_h = stormdrains.Lifted(ground_0, stormdrains.all_patches(np.asarray(dtm, np.float64)))
 
     # ---------------------------------------------------------------- which ways, and where they meet
     keep = [k for k, w in enumerate(ways)
@@ -1064,7 +1060,10 @@ def run() -> None:
                           "built": int(round(255 * min(1.0, max(0.0, float(w.get("density", 0.0)) / 0.5)))),
                           # for parking only (not written): the drain each side, and which side is a dual carriageway's median
                           "drL": int(left.get("drain", roads.D_NONE)), "drR": int(right.get("drain", roads.D_NONE)),
-                          "med": int(w.get("median_side") or 0)})
+                          "med": int(w.get("median_side") or 0),
+                          # the sides with an open drain or a ditch beside the carriageway (bit 2 left, 3 right): with no
+                          # sidewalk, people walk the carriageway's edge there, not in the drain (Kobina, 4 Nov 2026)
+                          "nowalk": (4 if left.get("drain") in OPEN_DRAINS else 0) | (8 if right.get("drain") in OPEN_DRAINS else 0)})
     nodes = np.array([[s[0] / s[2], s[1] / s[2]] for s in node_sum], np.float32)
     stats["edges"], stats["nodes"] = len(edges), len(nodes)
 
@@ -1110,7 +1109,8 @@ def run() -> None:
         for k, side in ((0, 1), (1, -1)):
             sw = e["swL"] if side > 0 else e["swR"]
             cls = e["cls"]
-            d = e["hw"] + sw * 0.5 if sw > 0.3 else (e["hw"] + 0.7 if cls <= 3 or 5 <= cls <= 9 else max(0.7, e["hw"] - 0.5))
+            drain = e.get("nowalk", 0) & (4 << k)
+            d = e["hw"] + sw * 0.5 if sw > 0.3 else (e["hw"] + 0.7 if not drain and (cls <= 3 or 5 <= cls <= 9) else max(0.7, e["hw"] - 0.5))
             off = core.offset_curve(d * side)
             if off.is_empty or off.length < (2.0 if short else 6.0):
                 continue

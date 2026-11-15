@@ -18,8 +18,9 @@
 // stretch, as Clay's road panel does: lanes, width, one way, surface, sides (kerb, footway, drain, shoulder,
 // guardrail), markings, street lights, palms, roadside trade, bus stops and bumps at a node, a junction's signals. The
 // rows are src/editor/roadEdit.ts's. Save writes the file and, on the dev server, starts the bake (src/editor/bake.ts):
-// the roads stage and what follows from it, in the background; a reload when it is done shows the edits as the city's
-// own.
+// the roads stage, in the background; when its road packs are live the editor loads them again by itself
+// (src/editor/reloadCanvas.tsx reloadPacks), the edits show as the city's own and their ghosts go. The walls and the
+// lane graph follow later, on their own.
 import * as THREE from 'three';
 import { DATA_ROOT } from '../../data/manifest';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
@@ -44,6 +45,7 @@ import {
   setNodeSel, signalEntity, takeOutNodes, type JoinTarget,
 } from '../roadEdit';
 import { nodeEditKey } from '../../roads/nodeEdits';
+import { keepShown } from '../shown';
 
 export { GROUP_EDITS, roadIndex };
 const GROUP_STREETS = 'g:streets';
@@ -76,10 +78,12 @@ export function refreshGhosts(): void {
     const h = host(), s = useEditor.getState();
     if (!roadIndex.loaded) return;
     ghosts ??= new RoadGhosts(h.scene);
-    const baking = !!currentBake()?.running;
-    const items = h.cityEdits.data.roads.filter((r) => baking || !isBaked(r))
+    // (what the live packs do not hold yet: ways-baked.json says what they do, and the bake holds it back until its
+    // road packs are live; they pulse while the roads stage runs)
+    const baking = currentBake()?.phase === 'roads';
+    const items = h.cityEdits.data.roads.filter((r) => !isBaked(r))
       .map((edit) => ({ edit, baking, selected: s.selectedIds.includes(`redit:${edit.id}`) }));
-    const nodes = nodeEdits().filter((n) => baking || !isNodeBaked(n));
+    const nodes = nodeEdits().filter((n) => !isNodeBaked(n));
     const mine = ++asked;
     void place<GhostArrays>({ type: 'ghost', items, nodes }).then((a) => { if (mine === asked) ghosts?.set(a, useEditor.getState().editing); })
       .catch((e: unknown) => console.warn('road ghosts', e));
@@ -257,6 +261,7 @@ function materialise(hit: MenuHitCandidate): void {
     if (!st.entities[GROUP_STREETS]) add[GROUP_STREETS] = entity({ id: GROUP_STREETS, name: 'Streets picked', kind: 'group', data: {} });
     return { entities: { ...st.entities, ...add }, order: st.entities[GROUP_STREETS] ? st.order : [...st.order, GROUP_STREETS] };
   });
+  keepShown([e, useEditor.getState().entities[GROUP_STREETS]]);
 }
 
 // ------------------------------------------------------------------ the nodes, by hand
@@ -469,7 +474,7 @@ export function cityRoadsModule(): AccraModule {
       const pending = pendingCount();
       if (!pending || to !== 'file') return '';
       void startBake().then(() => refreshGhosts());
-      return `; baking ${pending} road edit${pending === 1 ? '' : 's'} in the background (minutes: reload when the road's Properties say it is done)`;
+      return `; baking ${pending} road edit${pending === 1 ? '' : 's'} in the background: they show by themselves when the roads stage is done (a few minutes)`;
     },
     // (not while the City's Roads are hidden from the view)
     contextMenu: { hitTest: (p) => (cityShown('roads') ? hitTest(p) : null), provider: () => null },
@@ -494,9 +499,9 @@ useEditor.subscribe((s) => {
   drawRoad();
 });
 onNodeSel(() => drawRoad());
-// (the bake starting or ending: the ghosts pulse, or go)
-let lastRunning = false, lastVersion = 0;
+// (the roads stage starting or ending, the baked list read again: the ghosts pulse, or go)
+let lastPhase = '', lastVersion = 0;
 onBake(() => {
-  const running = !!currentBake()?.running;
-  if (running !== lastRunning || bakedVersion !== lastVersion) { lastRunning = running; lastVersion = bakedVersion; refreshGhosts(); }
+  const phase = currentBake()?.phase ?? '';
+  if (phase !== lastPhase || bakedVersion !== lastVersion) { lastPhase = phase; lastVersion = bakedVersion; refreshGhosts(); }
 });

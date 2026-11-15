@@ -11,13 +11,16 @@
 import earcut from 'earcut';
 import { hash32, rand01 } from '../core/hash';
 import type { ChunkSlice, DecodedPack, RoadData } from '../data/pack';
-import type { BlockEdits, FurnEdit, KerbEdit, PaveLook, SurfArea, SurfEdit } from '../data/worldEdits';
+import type { BlockEdits, CityDrainLine, FurnEdit, KerbEdit, PaveLook, SurfArea, SurfEdit } from '../data/worldEdits';
+import { clipLine, clipRings, runsOf, type LinePiece } from './clip';
 import { BED_N, levelChunk, MESH_STEP, MeshGround, RoadBed, type TerrainSampler } from './terrainSampler';
 import { DropField } from './drops';
-import { overDrain } from './lines';
+import { drainFloorAt, overDrain } from './lines';
+import { buildBridges, bridgesNear, bridgesOn, type BridgeEnv } from '../bridges/build';
+import { cityWiresAt } from '../data/powerLines';
 import type { RoadZone } from '../roads/types';
 import { buildDeck, deckJoints, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
-import { DECAL_Y, DK, L, ROAD_Y, SIDEWALK_UP, type Rgb } from './roadKinds';
+import { DECAL_Y, DECK_DROP, DK, L, ROAD_Y, SIDEWALK_UP, type Rgb } from './roadKinds';
 
 export { DK, L };
 
@@ -25,6 +28,10 @@ export { DK, L };
 const LK = { kerb: 0, kerbPainted: 1, drainOpen: 10, drainSlab: 11, ditch: 12, drainCrossing: 13, centreDash: 20, centreSolid: 21, laneDash: 22, edge: 23, stop: 24, zebra: 25, rut: 26, arrow: 27, rail: 30, guardrail: 31, barrier: 32, axis: 40 } as const;
 /** furniture types (roads.py F) */
 export const FT = { streetlightDouble: 1, streetlightSolar: 2, busStopPole: 10, speedBump: 17 } as const;
+/** the utility poles' types (roads.py F) */
+const PROP_UTILITY = 3, PROP_UTILITY_LAMP = 4;
+/** a quantised point (the pack's 16-bit pair) as one number */
+const qKey = (qx: number, qy: number) => (qx + 32768) * 65536 + (qy + 32768);
 /** the roadside trade and advertising placed by rule (roads.py F: billboards 12 and 13, kiosks 14 and 15, umbrella
  *  stalls 16): they give way where `clear` says (a fuel station's forecourt, its totem and signs: src/fuel) */
 const isTrade = (type: number): boolean => type >= 12 && type <= 16;
@@ -64,6 +71,10 @@ export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors
   road?: Float32Array }
 export interface DecalMesh { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array; bounds: Float32Array }
 export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bounds: Float32Array }
+/** the open drains as collision (src/gen/collide.ts cuts the ground over them): `open` their openings as convex
+ *  polygons (a corner count, then that many east, north pairs, absolute), `tris` what is inside them (walls, floor,
+ *  ends: east, north, height for each corner, absolute) */
+export interface Pits { open: number[]; tris: number[] }
 /** `up`: the decks over an open drain the editor drew (drawn before the drains' stencil mask, so it never cuts them) */
 export interface RoadBase { surface: SolidMesh | null; up: SolidMesh | null; decals: DecalMesh | null; genMs: number;
   /** the ground laid flat under this chunk's roads (src/gen/terrainSampler.ts levelChunk: metres added at its mesh
@@ -261,14 +272,16 @@ interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampl
   /** the surfaces drawn in the editor that cut the city's away under them, and the dropped kerbs (null: none near) */
   cut: Cutter | null; drop: DropField | null;
   /** whether the polygon being draped is the city's (cut by the drawn surfaces) and raised (lowered by the drops) */
-  useCut: boolean; useDrop: boolean }
+  useCut: boolean; useDrop: boolean;
+  /** the open drains' openings and insides, when the chunk is made as collision (null: drawn) */
+  pits: Pits | null }
 
 function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number,
   edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Ctx {
   const [ox, oy] = centre;
   const c: Ctx = { rd: p.roads!, ox, oy, q: p.quant, t, m: null as unknown as MeshGround, bed: null, g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
     bounds: [ox - chunk / 2, oy - chunk / 2, ox + chunk / 2, oy + chunk / 2],
-    seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false, cut: null, drop: null, useCut: false, useDrop: false };
+    seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false, cut: null, drop: null, useCut: false, useDrop: false, pits: null };
   c.bed = bedOf(c, p, s, edits, round);
   let rb: RoadBed | null = null;
   if (c.bed) {
@@ -381,6 +394,8 @@ function editsNear(c: Ctx, round: readonly (BlockEdits | undefined)[] | undefine
 
 /** rings as an edit keeps them ([x, y][] each) */
 const ringsFrom = (rings: [number, number][][]): Float64Array[] => rings.filter((r) => r.length >= 3).map((r) => Float64Array.from(r.flat()));
+/** a line's part in a chunk: which of its ends are the line's own (1 the first, 2 the last), to be capped */
+const capsOf = (p: LinePiece): number => (p.start ? 1 : 0) | (p.end ? 2 : 0);
 
 /** a surface's rings and layer as the editor left them (null: taken out) */
 function surfOf(c: Ctx, k: number, ed: SurfEdit | undefined): { rings: Float64Array[]; layer: number } | null {
@@ -1171,9 +1186,9 @@ function drapeSurface(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
  * Walk a polyline, visiting its vertices and every point where it crosses a terrain triangle edge.
  * cb gets the point, the unit left normal (mitred at vertices), the distance along and the exact terrain height.
  */
-function walk(c: Ctx, pts: Float64Array, cb: (x: number, y: number, nx: number, ny: number, along: number, h: number) => void): void {
+function walk(c: Ctx, pts: Float64Array, cb: (x: number, y: number, nx: number, ny: number, along: number, h: number) => void, along0 = 0): void {
   const n = pts.length / 2;
-  let along = 0;
+  let along = along0;
   const ts: number[] = [];
   for (let k = 0; k < n; k++) {
     const x = pts[2 * k], y = pts[2 * k + 1];
@@ -1254,6 +1269,28 @@ export function setRoadZones(zones: RoadZone[]): void {
   });
 }
 
+/** `f` run with no zones: the game's collision keeps the pipeline's decks under a placed structure (its own meshes are
+ *  made in the structures worker, which the collision never sees; laid in place, a kit's decks are built from the same
+ *  heights: src/roads/interchange.ts). Kobina, 8 Nov 2026, at the Kwame Nkrumah Interchange: "you fall through while
+ *  driving". */
+export function withoutZones<T>(f: () => T): T {
+  const was = COLLIDE;
+  COLLIDE = true;
+  try { return f(); } finally { COLLIDE = was; }
+}
+/** inside withoutZones: the collision's chunk (the zones kept; every bridge, the ones the editor is changing too) */
+let COLLIDE = false;
+
+/** a deck left out: under a placed structure (not for the collision), or one of the old decks the bridges (src/bridges)
+ *  replace wherever they are on: every deck on piers or on fill that no structure stands on (a bridge deleted in the
+ *  editor is gone, none of the old decks coming back in its place: Kobina, 12 Nov 2026, "deleting a path doesn't delete
+ *  the bridge") */
+function deckOut(c: Ctx, k: number): boolean {
+  const zoned = zonedOut(c, k);
+  if (bridgesOn() && c.rd.brKind[k] <= 1 && !zoned) return true;
+  return zoned && !COLLIDE;
+}
+
 function zonedOut(c: Ctx, k: number): boolean {
   if (!ZONES.length) return false;
   const rd = c.rd, n = rd.brLen[k], v0 = rd.brVert[k];
@@ -1288,22 +1325,12 @@ function zonedOut(c: Ctx, k: number): boolean {
   return false;
 }
 
-// ------------------------------------------------------------------------------------------------ base
-/** `kerbs`: the block's kerbs as the editor changed them (their gully grates go with them) */
-export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler,
-  edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): RoadBase | null {
-  const t0 = performance.now();
-  const rd = p.roads;
-  const added = edits?.surfaces?.added?.filter((a) => !a.hidden && !a.raised && a.rings[0]?.length >= 3) ?? [];
-  if (!rd || (!s.surf.count && !s.line.count && !s.bridge.count && !added.length)) return null;
-  const c = makeCtx(p, s, centre, chunk, t, 0, edits, round);
-  editsNear(c, round);
-  const solid = new Solid();
-  const dec = new Decals();
-  const kerbs = edits?.kerbs, sEd = edits?.surfaces?.edits;
-
-  // carriageway polygons of this chunk, for "is the other side of this edge more road?"
-  const carriage: { k: number; rings: Float64Array[]; bb: [number, number, number, number] }[] = [];
+// ------------------------------------------------------------------------------------------------ bridges
+/** the chunk's carriageway polygons (kinds 0 and 3, as the editor left them): whether a point is on one, other than
+ *  polygon `self` (-1: any) */
+function carriagewaysOf(c: Ctx, s: ChunkSlice, sEd?: Record<string, SurfEdit>):
+  { at: (x: number, y: number, self: number) => boolean; list: { k: number; rings: Float64Array[]; bb: [number, number, number, number] }[] } {
+  const rd = c.rd, carriage: { k: number; rings: Float64Array[]; bb: [number, number, number, number] }[] = [];
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
     if (rd.rsKind[k] !== 0 && rd.rsKind[k] !== 3) continue;
     const sf = surfOf(c, k, sEd?.[k - s.surf.first]);
@@ -1314,13 +1341,64 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     for (let i = 0; i < r0.length; i += 2) { x0 = Math.min(x0, r0[i]); x1 = Math.max(x1, r0[i]); y0 = Math.min(y0, r0[i + 1]); y1 = Math.max(y1, r0[i + 1]); }
     carriage.push({ k, rings, bb: [x0, y0, x1, y1] });
   }
-  const otherRoadAt = (x: number, y: number, self: number): boolean => {
+  const at = (x: number, y: number, self: number): boolean => {
     for (const o of carriage) {
       if (o.k === self || x < o.bb[0] || x > o.bb[2] || y < o.bb[1] || y > o.bb[3]) continue;
       if (pointInRings(x, y, o.rings)) return true;
     }
     return false;
   };
+  return { at, list: carriage };
+}
+
+/** where a bridge stands in a chunk: the ground as drawn, the ground to decide by, the roads under it, the open drains,
+ *  and whether road wear is on (the kerbstones and the asphalt's wear in road coordinates) */
+function bridgeEnv(c: Ctx, t: TerrainSampler, inRoad: (x: number, y: number) => boolean): BridgeEnv {
+  const ground = (x: number, y: number) => H(c, x, y);
+  return { ground, decide: (x, y) => t.bareAt(x, y), inRoad, overDrain, floor: (x, y) => drainFloorAt(x, y, ground), wear: WEAR };
+}
+
+/** the bridges the editor is changing (src/bridges: built apart from the road chunks, so an edit rebuilds them alone, a
+ *  few milliseconds, and not the chunk's roads): their parts in this chunk, as a chunk's roads would hold them */
+export function buildBridgeChunk(p: DecodedPack | null, s: ChunkSlice | null, centre: [number, number], chunk: number, t: TerrainSampler,
+  edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): RoadBase | null {
+  const t0 = performance.now();
+  const box: [number, number, number, number] = [centre[0] - chunk / 2, centre[1] - chunk / 2, centre[0] + chunk / 2, centre[1] + chunk / 2];
+  if (!bridgesNear(box, 'apart')) return null;
+  // (the ground as the chunk's roads lay it: the same bed under the bridge's piers and walls)
+  const c = p && s && p.roads ? makeCtx(p, s, centre, chunk, t, 0, edits, round) : null;
+  const solid = new Solid(), dec = new Decals();
+  let up: Solid | null = null;
+  const H0 = (x: number, y: number) => t.heightAt(x, y);
+  const roadAt = c && s ? carriagewaysOf(c, s, edits?.surfaces?.edits).at : null;
+  const env: BridgeEnv = c ? bridgeEnv(c, t, (x, y) => roadAt!(x, y, -1))
+    : { ground: H0, decide: (x, y) => t.bareAt(x, y), overDrain, floor: (x, y) => drainFloorAt(x, y, H0), wear: WEAR };
+  buildBridges(box, env, solid, () => (up ??= new Solid()), dec, 'apart');
+  const surface = solid.out(), decals = dec.out();
+  if (!surface && !decals) return null;
+  return { surface, up: (up as Solid | null)?.out() ?? null, decals, bed: null, genMs: performance.now() - t0 };
+}
+
+// ------------------------------------------------------------------------------------------------ base
+/** `kerbs`: the block's kerbs as the editor changed them (their gully grates go with them) */
+export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler,
+  edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): RoadBase | null {
+  const t0 = performance.now();
+  const rd = p.roads;
+  // (the flat surfaces drawn or merged in the editor that cross this chunk, wherever they are kept: their part here)
+  const added = edits?.surfaces?.added?.filter((a) => !a.hidden && !a.raised && a.rings[0]?.length >= 3) ?? [];
+  // (a bridge drawn in the editor may cross a chunk the pipeline left empty of roads)
+  const box: [number, number, number, number] = [centre[0] - chunk / 2, centre[1] - chunk / 2, centre[0] + chunk / 2, centre[1] + chunk / 2];
+  const which = COLLIDE ? 'all' : 'roads';
+  if (!rd || (!s.surf.count && !s.line.count && !s.bridge.count && !added.length && !bridgesNear(box, which))) return null;
+  const c = makeCtx(p, s, centre, chunk, t, 0, edits, round);
+  editsNear(c, round);
+  const solid = new Solid();
+  const dec = new Decals();
+  const kerbs = edits?.kerbs, sEd = edits?.surfaces?.edits;
+
+  // carriageway polygons of this chunk, for "is the other side of this edge more road?"
+  const { at: otherRoadAt, list: carriage } = carriagewaysOf(c, s, sEd);
 
   // ---- surfaces (carriageways, aprons, squares) and laterite shoulders
   const axes = WEAR ? axesOf(c, s) : [];
@@ -1383,8 +1461,11 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   // ---- the flat surfaces drawn in the editor (kept in this block): at the roads' level where they cut the city's
   // away, a little over it where they are kept over it
   for (const a of added) {
-    const rings = ringsFrom(a.rings);
-    if (rings.length) drapeSurface(c, rings, solid, a.mat, a.keep ? ROAD_Y + 0.008 : ROAD_Y, false, a.pave);
+    const rings = ringsFrom(clipRings(a.rings, c.bounds));
+    if (!rings.length) continue;
+    // (one merged from the city's medians or shoulders lies at their height, a median of turf unless made otherwise)
+    if (a.sk === 4) { c.useDrop = true; drapeSurface(c, rings, solid, a.mat, MEDIAN_Y, true, a.pave); c.useDrop = false; }
+    else drapeSurface(c, rings, solid, a.mat, a.sk === 2 ? SHOULDER_Y : a.keep ? ROAD_Y + 0.008 : ROAD_Y, false, a.pave);
   }
 
   // ---- markings and ruts
@@ -1409,24 +1490,31 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     const kind = add ? LK.kerb : rd.lnKind[k];
     if (kind !== LK.kerb && kind !== LK.kerbPainted && kind !== LK.centreDash && kind !== LK.centreSolid) continue;
     const kerb = kind === LK.kerb || kind === LK.kerbPainted;
-    const pts = add ? Float64Array.from(add.pts.flat()) : kerb ? kerbLineOf(c, k, kerbs?.edits?.[j]) : lineOf(c, k);
-    if (!pts) continue;
-    const total = polyLength(pts);
-    const step = kerb ? 26 : 70;
-    const h0 = hash32((Math.imul(Math.round(pts[0] * 4), 73856093) ^ Math.imul(Math.round(pts[1] * 4), 19349663)) >>> 0);
-    for (let d = 6 + rand01(h0, 9) * step; d < total - 2; d += step * (0.8 + 0.4 * rand01(h0 + Math.round(d), 11))) {
-      if (!kerb && rand01(h0 + Math.round(d), 13) > 0.55) continue;
-      const p = at(pts, d);
-      if (!p) break;
-      const [x, y, nx, ny] = p;
-      const tx = ny, ty = -nx;                            // along the line
-      const off = kerb ? 0.32 : 0, cx = x + nx * off, cy = y + ny * off;
-      const [hl, hw] = kerb ? [0.48, 0.24] : [0.36, 0.36];
-      const ids = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]].map(([a, b, u, v]) => {
-        const X = cx + tx * a * hl + nx * b * hw, Y = cy + ty * a * hl + ny * b * hw;
-        return dec.v(X, Y, H(c, X, Y) + ROAD_Y + DECAL_Y * 0.9, u, v, kerb ? DK.grate : DK.manhole, 230, h0 & 255, 0);
-      });
-      dec.quadUp(ids[0], ids[1], ids[2], ids[3]);
+    // (a drawn kerb in parts: the grates along each part, none over its gaps)
+    const runs = add?.gaps?.length ? runsOf(add.pts.length, add.gaps) : null;
+    for (let r = 0; r < (runs?.length ?? 1); r++) {
+      const pts = add ? Float64Array.from((runs ? add.pts.slice(runs[r][0], runs[r][1] + 1) : add.pts).flat()) : kerb ? kerbLineOf(c, k, kerbs?.edits?.[j]) : lineOf(c, k);
+      if (!pts) continue;
+      // (a drawn kerb crosses blocks: each lays the grates along it that fall in it)
+      const [bx0, by0, bx1, by1] = c.bounds;
+      const total = polyLength(pts);
+      const step = kerb ? 26 : 70;
+      const h0 = hash32((Math.imul(Math.round(pts[0] * 4), 73856093) ^ Math.imul(Math.round(pts[1] * 4), 19349663)) >>> 0);
+      for (let d = 6 + rand01(h0, 9) * step; d < total - 2; d += step * (0.8 + 0.4 * rand01(h0 + Math.round(d), 11))) {
+        if (!kerb && rand01(h0 + Math.round(d), 13) > 0.55) continue;
+        const p = at(pts, d);
+        if (!p) break;
+        const [x, y, nx, ny] = p;
+        if (add && (x < bx0 || x >= bx1 || y < by0 || y >= by1)) continue;
+        const tx = ny, ty = -nx;                            // along the line
+        const off = kerb ? 0.32 : 0, cx = x + nx * off, cy = y + ny * off;
+        const [hl, hw] = kerb ? [0.48, 0.24] : [0.36, 0.36];
+        const ids = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]].map(([a, b, u, v]) => {
+          const X = cx + tx * a * hl + nx * b * hw, Y = cy + ty * a * hl + ny * b * hw;
+          return dec.v(X, Y, H(c, X, Y) + ROAD_Y + DECAL_Y * 0.9, u, v, kerb ? DK.grate : DK.manhole, 230, h0 & 255, 0);
+        });
+        dec.quadUp(ids[0], ids[1], ids[2], ids[3]);
+      }
     }
   }
 
@@ -1435,7 +1523,7 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   const railUp: number[] = [];
   for (let k = s.bridge.first; k < s.bridge.first + s.bridge.count; k++) {
     if (rd.brKind[k] >= 3) { railUp.push(k); continue; }
-    if (zonedOut(c, k)) continue;
+    if (deckOut(c, k)) continue;
     const d = deckOf(c, k);
     if (d) decks.push(d);
   }
@@ -1449,6 +1537,8 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   }
   // (the expansion joints over every deck's paint: a ramp's lines running onto a wider deck stop at its joint)
   for (const d of decks) deckJoints(env, dec, d);
+  // ---- the bridges (src/bridges): this chunk's part of each, in place of the decks they replace
+  buildBridges(box, bridgeEnv(c, t, (x, y) => otherRoadAt(x, y, -1)), solid, () => (up ??= new Solid()), dec, which);
   // ---- a railway up on its bridge and banks (pipeline railbridges.py): the structure and its ballast
   for (const k of railUp) {
     if (rd.brKind[k] === 3) railSpan(c, env, solid, dec, k);
@@ -1563,16 +1653,17 @@ function deckOf(c: Ctx, k: number): Deck | null {
   const rd = c.rd;
   const n0 = rd.brLen[k], v0 = rd.brVert[k];
   if (n0 < 2) return null;
-  const x: number[] = [], y: number[] = [], e: number[] = [], fl: number[] = [];
+  const x: number[] = [], y: number[] = [], z: number[] = [], fl: number[] = [];
   for (let i = 0; i < n0; i++) {
     const px = c.ox + rd.brVerts[(v0 + i) * 2] * c.q, py = c.oy + rd.brVerts[(v0 + i) * 2 + 1] * c.q;
-    // the pipeline's deck height is above its bilinear DTM; re-base it on the rendered mesh, and meet the ground roads
-    // (lifted ROAD_Y) a couple of centimetres above them where the deck comes down
-    const clear = rd.brZ[v0 + i] - c.t.heightAt(px, py);
-    x.push(px); y.push(py); e.push(Math.max(ROAD_Y + 0.02, clear - 0.1)); fl.push(rd.brF[v0 + i]);
+    // the pipeline sets decks on this same ground (pipeline drape.py): its heights are used as they are, absolute, so
+    // between two points the deck runs straight, as the lanes on it do (traffic.bin), instead of following every dip
+    // of the ground under it (a stream's carved bed, a cutting); it meets the ground roads (lifted ROAD_Y) a couple of
+    // centimetres above them where it comes down (makeDeck keeps it there)
+    x.push(px); y.push(py); z.push(rd.brZ[v0 + i] - DECK_DROP); fl.push(rd.brF[v0 + i]);
   }
   return makeDeck({ k, W: rd.brW[k] / 10, span: rd.brKind[k] === 0, bare: rd.brKind[k] === 2, layer: rd.brMat[k], lanes: rd.brLanes[k] & 127,
-    oneway: (rd.brLanes[k] & 128) !== 0, x, y, e, fl }, deckEnv(c, () => false));
+    oneway: (rd.brLanes[k] & 128) !== 0, x, y, z, fl }, deckEnv(c, () => false));
 }
 
 function deckEnv(c: Ctx, inRoad: (x: number, y: number) => boolean): DeckEnv {
@@ -1761,11 +1852,12 @@ function railBank(c: Ctx, solid: Solid, k: number): void {
 /** `edits`: the block's edits (src/data/worldEdits.ts): its kerbs changed, taken out or drawn, its furniture moved,
  *  turned, changed or taken out */
 export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler,
-  clear?: ((x: number, y: number) => boolean) | null, edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): RoadDetail | null {
+  clear?: ((x: number, y: number) => boolean) | null, edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[], pits?: Pits): RoadDetail | null {
   const t0 = performance.now();
   const rd = p.roads;
   if (!rd) return null;
   const c = makeCtx(p, s, centre, chunk, t, 0x5bd1, edits, round);
+  c.pits = pits ?? null;
   editsNear(c, round);
   const solid = new Solid();
   const mask = new Solid();
@@ -1849,7 +1941,8 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   // ---- the raised surfaces drawn in the editor (kept in this block): pavements a kerb's height up, faced all round
   for (const a of edits?.surfaces?.added ?? []) {
     if (a.hidden || !a.raised) continue;
-    const rings = ringsFrom(a.rings);
+    // (its part in this chunk: the edges cut at the chunk's own are left unfaced, as the city's are)
+    const rings = ringsFrom(clipRings(a.rings, c.bounds));
     if (!rings.length) continue;
     c.useDrop = true;
     drapeSurface(c, rings, solid, a.mat, SIDEWALK_Y, true, a.pave);
@@ -1879,7 +1972,9 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   // With road wear: precast half-battered kerbstones (a battered face, a rounded nose) in one run, with their
   // coordinates (metres along, across from the road face, above the road) for the shader, which draws the 915 mm units,
   // their joints, chips and grime, and the paint block by block. The colour is the paint (black = bare concrete).
-  const kerbStones = (pts: Float64Array, paint: Rgb) => {
+  // (`along0`: where on its whole line the run starts, so a kerb built in parts, one a block, keeps its stones' and its
+  // paint's rhythm; `caps`: its ends that are the kerb's own, 1 the first and 2 the last, not a cut at the block's edge)
+  const kerbStones = (pts: Float64Array, paint: Rgb, along0 = 0, caps = 3) => {
     let prev: number[] | null = null, first: number[] | null = null;
     const cap = (r: number[]) => { for (let j = 1; j + 1 < r.length; j++) { solid.tri(r[0], r[j], r[j + 1]); solid.tri(r[0], r[j + 1], r[j]); } };
     walk(c, pts, (x, y, nx, ny, along, h) => {
@@ -1890,18 +1985,22 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
       if (prev) for (let j = 0; j + 1 < cur.length; j++) solid.quad(prev[j], prev[j + 1], cur[j + 1], cur[j]);
       else first = cur;
       prev = cur;
-    });
-    if (first && prev && first !== prev) { cap(first); cap(prev); }
+    }, along0);
+    if (first && prev && first !== prev) { if (caps & 1) cap(first); if (caps & 2) cap(prev); }
   };
   const YELLOW: Rgb = [236, 188, 36], PAINT_WHITE: Rgb = [236, 236, 230];
   /** a kerb laid along `pts`, bare or painted in 1 m blocks of `paint` and black */
-  const kerbAlong = (pts0: Float64Array, paint: Rgb | null) => {
+  const kerbAlong = (pts0: Float64Array, paint: Rgb | null, along0 = 0, caps = 3) => {
     // (a point wherever it passes a dropped kerb's breaks, so its tapers run between them)
     const pts = c.drop ? c.drop.densify(pts0) : pts0;
-    if (WEAR) kerbStones(pts, paint ?? [0, 0, 0]);
+    if (WEAR) kerbStones(pts, paint ?? [0, 0, 0], along0, caps);
     else if (paint) {
       const total = polyLength(pts);
-      for (let d = 0, i = 0; d < total; d += 1, i++) kerbRun(slice(pts, d, Math.min(total, d + 1)), i % 2 ? [42, 42, 42] : paint);
+      for (let d = 0, i = Math.floor(along0); d < total; i++) {
+        const e = Math.min(total, i + 1 - along0);
+        kerbRun(slice(pts, d, e), i % 2 ? [42, 42, 42] : paint);
+        d = e;
+      }
     } else kerbRun(pts, kerbCol);
   };
   // (the editor's paint: 0 bare, 1 black and yellow, 2 black and white)
@@ -1918,17 +2017,28 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     const painted = (kind === LK.kerbPainted || rand01(hk, 17) < 0.2) && polyLength(orig) >= 12;
     kerbAlong(pts, ed?.paint !== undefined ? paintOf(ed.paint) : painted ? (rand01(hk, 19) < 0.55 ? YELLOW : PAINT_WHITE) : null);
   }
-  for (const a of edits?.kerbs?.added ?? []) if (!a.hidden && a.pts.length >= 2) kerbAlong(Float64Array.from(a.pts.flat()), paintOf(a.paint ?? 0));
+  // (the kerbs drawn or made in the editor that cross this chunk, wherever they are kept: their part here)
+  for (const a of edits?.kerbs?.added ?? []) {
+    if (a.hidden || a.pts.length < 2) continue;
+    for (const p of clipLine(a.pts, c.bounds, a.gaps)) kerbAlong(Float64Array.from(p.pts.flat()), paintOf(a.paint ?? 0), p.along0, capsOf(p));
+  }
 
   // ---- drains
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
     const kind = rd.lnKind[k];
     if (kind !== LK.drainOpen && kind !== LK.drainSlab && kind !== LK.ditch) continue;
-    const pts = lineOf(c, k);
-    const hw = Math.max(0.4, rd.lnW[k] / 10) / 2;
-    if (kind === LK.drainSlab) slabDrain(c, solid, mask, pts, hw, k);
-    else channel(c, solid, mask, pts, hw, kind === LK.ditch);
+    // (as the editor left it: taken out, moved, reshaped, made another kind or width: CityDrainEdit)
+    const ed = edits?.drains?.edits?.[k - s.line.first];
+    if (ed?.hidden) continue;
+    const pts = ed?.pts && ed.pts.length >= 2 ? Float64Array.from(ed.pts.flat()) : lineOf(c, k);
+    const hw = Math.max(0.4, ed?.w ?? rd.lnW[k] / 10) / 2;
+    const as = ed?.kind ?? (kind === LK.drainSlab ? 1 : kind === LK.ditch ? 2 : 0);
+    if (as === 1) slabDrain(c, solid, mask, pts, hw, k);
+    else channel(c, solid, mask, pts, hw, as === 2);
   }
+  // (the road drains made in the editor of the city's, merged or broken apart, that cross this chunk: their part here,
+  // built as the city's are, capped only at their own ends; slabs each by the chunk its start is in)
+  for (const a of edits?.drains?.added ?? []) drawnDrain(c, solid, mask, a);
 
   // ---- roadside guardrails (steel W-beam on posts) and median barriers (concrete, New Jersey profile)
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
@@ -1966,6 +2076,8 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   let props = new Float32Array(s.furn.count * 6);
   let n = 0;
   let lamps: LampAxes | null = null;
+  /** the utility poles by their place, quantised as the cables' ends are: their record in props (its foot, its heading) */
+  const poleAt = new Map<number, number>();
   const fe = edits?.furniture;
   for (let j = 0; j < s.furn.count; j++) {
     const k = s.furn.first + j;
@@ -1981,28 +2093,44 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     props[i * 6 + 3] = H(c, x, y) + (onSidewalk ? SIDEWALK_Y - (c.drop ? c.drop.pave(x, y) * (SIDEWALK_Y - ROAD_Y - 0.01) : 0) : type === FT.speedBump ? ROAD_Y : 0.0);
     props[i * 6 + 4] = (rd.fxHead[k] / 256) * Math.PI * 2;
     props[i * 6 + 5] = type === FT.speedBump ? v : v & 127;
+    if (type === PROP_UTILITY || type === PROP_UTILITY_LAMP) poleAt.set(qKey(rd.fxQ[2 * k], rd.fxQ[2 * k + 1]), i * 6);
     if (type <= FT.streetlightSolar) lampLook(lamps ??= lampAxes(c, s), props, i * 6);
     else if (type === FT.busStopPole) busStopLook(lamps ??= lampAxes(c, s), props, i * 6);
     if (ed) furnEdited(c, props, i * 6, ed, onSidewalk);
   }
   if (n < s.furn.count) props = props.slice(0, n * 6);
 
-  // ---- overhead cables between utility poles: three wires with catenary sag, as line segments
+  // ---- overhead cables between utility poles, with catenary sag, as line segments: since 7 Nov 2026 from each pole's
+  // insulators as the city's pole there has them (src/data/powerLines.ts cityWiresAt: the mains one above another down
+  // a timber pole, or three on an arm; src/render/powerLines.ts draws the poles), across the pole's arm as it stands
+  // (its heading, as the pole is turned), each wire to the one in the same place on the next pole (highest first, then
+  // from the span's left); a pole out of this chunk's furniture, across the span. Before, three wires at fixed places
+  // (a run of the city's poles taken out or redrawn in the editor, src/editor/modules/powerLines.tsx, has its poles
+  // hidden: a span with a hidden pole at either end here goes with them; the span and the pole are quantised alike, so
+  // they meet exactly)
+  let poleOff: Set<number> | null = null;
+  if (fe) for (const j in fe) {
+    const jj = Number(j), k = s.furn.first + jj;
+    if (!fe[jj]?.hidden || jj >= s.furn.count || (rd.fxType[k] !== PROP_UTILITY && rd.fxType[k] !== PROP_UTILITY_LAMP)) continue;
+    (poleOff ??= new Set()).add(qKey(rd.fxQ[2 * k], rd.fxQ[2 * k + 1]));
+  }
   const cab = new F32();
   for (let i = 0; i < s.cable.count; i++) {
     const k = s.cable.first + i;
+    if (poleOff && (poleOff.has(qKey(rd.cbQ[4 * k], rd.cbQ[4 * k + 1])) || poleOff.has(qKey(rd.cbQ[4 * k + 2], rd.cbQ[4 * k + 3])))) continue;
     const x0 = c.ox + rd.cbQ[4 * k] * c.q, y0 = c.oy + rd.cbQ[4 * k + 1] * c.q, x1 = c.ox + rd.cbQ[4 * k + 2] * c.q, y1 = c.oy + rd.cbQ[4 * k + 3] * c.q;
     const len = Math.hypot(x1 - x0, y1 - y0);
     if (len < 2 || len > 80) continue;
     const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
-    const h0 = H(c, x0, y0), h1 = H(c, x1, y1);
-    for (const [off, top, sagF] of [[0.62, 8.62, 0.022], [-0.62, 8.62, 0.025], [0.0, 7.4, 0.032]] as const) {
-      const sag = sagF * len;
+    const a = cableEnd(poleAt, props, qKey(rd.cbQ[4 * k], rd.cbQ[4 * k + 1]), x0, y0, nx, ny, H(c, x0, y0), END_A);
+    const b = cableEnd(poleAt, props, qKey(rd.cbQ[4 * k + 2], rd.cbQ[4 * k + 3]), x1, y1, nx, ny, H(c, x1, y1), END_B);
+    for (let w = 0; w < Math.min(a, b); w++) {
+      const ax = END_A[w * 5], ay = END_A[w * 5 + 1], az = END_A[w * 5 + 2], bx = END_B[w * 5], by = END_B[w * 5 + 1], bz = END_B[w * 5 + 2];
+      const sag = ((END_A[w * 5 + 3] + END_B[w * 5 + 3]) / 2) * len;
       let px = 0, py = 0, pz = 0;
       for (let sg = 0; sg <= 8; sg++) {
         const f = sg / 8;
-        const x = x0 + (x1 - x0) * f + nx * off, y = y0 + (y1 - y0) * f + ny * off;
-        const z = h0 + (h1 - h0) * f + top - sag * 4 * f * (1 - f);
+        const x = ax + (bx - ax) * f, y = ay + (by - ay) * f, z = az + (bz - az) * f - sag * 4 * f * (1 - f);
         if (sg) { cab.push3(px, pz, -py); cab.push3(x, z, -y); }
         px = x; py = y; pz = z;
       }
@@ -2014,13 +2142,61 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     genMs: performance.now() - t0 };
 }
 
+/** a cable span's end's wires (five floats each: east, north, height where it rests, sag a metre, its place across the
+ *  span), from its pole's insulators (src/data/powerLines.ts cityWiresAt) across the pole's arm as it stands (its
+ *  heading: the arm along the model's x, turned by -heading as src/render/powerLines.ts turns it), its foot the pole's;
+ *  a pole not among this chunk's furniture, across the span from the ground there. In order: highest first, then from
+ *  the span's left (`n`), so a pole turned round still meets each wire on its own insulator. How many */
+const END_A = new Float32Array(8 * 5), END_B = new Float32Array(8 * 5);
+function cableEnd(poleAt: Map<number, number>, props: Float32Array, key: number, x: number, y: number, nx: number, ny: number, ground: number, out: Float32Array): number {
+  const at = poleAt.get(key), wires = cityWiresAt(x, y);
+  // (the arm's +x: three's x turned by -heading about up, as east and north)
+  const hd = at === undefined ? NaN : props[at + 4], ex = Number.isNaN(hd) ? nx : Math.cos(hd), ey = Number.isNaN(hd) ? ny : -Math.sin(hd);
+  const foot = at === undefined ? ground : props[at + 3], side = ex * nx + ey * ny, n = Math.min(8, wires.length);
+  for (let i = 0; i < n; i++) {
+    const w = wires[i];
+    out[i * 5] = x + ex * w.off; out[i * 5 + 1] = y + ey * w.off; out[i * 5 + 2] = foot + w.z; out[i * 5 + 3] = w.sag; out[i * 5 + 4] = w.off * side;
+  }
+  // (highest first, then from the span's left: a few, by insertion)
+  for (let i = 1; i < n; i++) for (let j = i; j > 0; j--) {
+    const p = (j - 1) * 5, q = j * 5;
+    if (out[p + 2] - out[q + 2] > 0.05 || (Math.abs(out[p + 2] - out[q + 2]) <= 0.05 && out[p + 4] >= out[q + 4])) break;
+    for (let t = 0; t < 5; t++) { const v = out[p + t]; out[p + t] = out[q + t]; out[q + t] = v; }
+  }
+  return n;
+}
+
 /** open U-channel (or a V-shaped earth ditch): inner walls, floor, lips, end caps, and the opening for the stencil mask */
-function channel(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, ditch: boolean): void {
+/** a road drain made in the editor (CityDrainLine), its part in the chunk */
+function drawnDrain(c: Ctx, s: Solid, mask: Solid, a: CityDrainLine): void {
+  if (a.hidden || a.pts.length < 2) return;
+  const hw = Math.max(0.4, a.w) / 2;
+  if (a.kind === 1) {
+    let k = 0;
+    for (let i = 0; i < a.id.length; i++) k = (Math.imul(k, 31) + a.id.charCodeAt(i)) >>> 0;
+    // (slabs laid along each part of it on its own, from its start: a part's last slab ends where the part does)
+    for (const [r0, r1] of runsOf(a.pts.length, a.gaps)) {
+      const run = r0 === 0 && r1 === a.pts.length - 1 ? a.pts : a.pts.slice(r0, r1 + 1), whole = Float64Array.from(run.flat());
+      for (const p of clipLine(run, c.bounds)) slabDrain(c, s, mask, whole, hw, k + r0, p.along0, p.along0 + polyLength(Float64Array.from(p.pts.flat())), p.end);
+    }
+    return;
+  }
+  for (const p of clipLine(a.pts, c.bounds, a.gaps)) channel(c, s, mask, Float64Array.from(p.pts.flat()), hw, a.kind === 2, capsOf(p));
+}
+
+/** `caps`: which ends are capped, 1 the first and 2 the last (both: a whole drain; a drain built in parts, one a chunk,
+ *  is capped at its own ends only) */
+function channel(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, ditch: boolean, caps = 3): void {
   const depth = ditch ? 0.35 : 0.6;
   const wall: Rgb = ditch ? [175, 128, 98] : [182, 178, 170];
   const floor: Rgb = ditch ? [128, 86, 60] : [86, 82, 74];
   const layer = ditch ? L.laterite : L.concreteOld;
   let prev: number[] | null = null, prevM: number[] | null = null;
+  // as collision (c.pits): each step's opening, wall to wall, and its walls and floor (a ditch's two slopes), and the
+  // ends; a section is its left top, right top, middle and floor
+  const P = c.pits;
+  let prevP: number[] | null = null;
+  const quad = (a: readonly number[], b: readonly number[], d: readonly number[], e: readonly number[]) => P!.tris.push(...a, ...b, ...d, ...a, ...d, ...e);
   walk(c, pts, (x, y, nx, ny, _along, h) => {
     const lx = x + nx * hw, ly = y + ny * hw, rx = x - nx * hw, ry = y - ny * hw;
     // each lip sits on its own ground (drains cross slopes); the floor follows the centreline
@@ -2047,30 +2223,47 @@ function channel(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, d
         s.quad(prev[5], prev[7], cur[7], cur[5]);       // right lip
       }
       mask.quad(prevM[0], prevM[1], m[1], m[0]); mask.quad(prevM[0], m[0], m[1], prevM[1]);
-    } else if (!ditch) {
+    } else if (!ditch && caps & 1) {
       s.quad(cur[1], cur[0], cur[5], cur[4]);           // start cap, faces along the channel
     }
     prev = cur; prevM = m;
+    if (P) {
+      // (the walls' tops at the ground: the lip drawn on them is left out, a rim a walker would stub a toe on)
+      const top = ditch ? 0 : -0.03;
+      const lt = [lx, ly, hl + top], rt = [rx, ry, hr + top], lb = ditch ? [x, y, bot] : [lx, ly, bot], rb = ditch ? lb : [rx, ry, bot];
+      const sec = (q: number[], k: number) => q.slice(3 * k, 3 * k + 3);
+      if (prevP) {
+        P.open.push(4, prevP[0], prevP[1], lx, ly, rx, ry, prevP[3], prevP[4]);
+        quad(sec(prevP, 0), sec(prevP, 2), lb, lt);
+        if (!ditch) quad(sec(prevP, 2), sec(prevP, 3), rb, lb);
+        quad(sec(prevP, 3), sec(prevP, 1), rt, rb);
+      } else if (!ditch && caps & 1) quad(lt, lb, rb, rt);
+      prevP = [...lt, ...rt, ...lb, ...rb];
+    }
   });
   const e = prev as number[] | null;
-  if (!ditch && e) s.quad(e[4], e[5], e[0], e[1]);    // end cap
+  if (!ditch && e && caps & 2) s.quad(e[4], e[5], e[0], e[1]);    // end cap
+  const lp = prevP as number[] | null;
+  if (P && lp && !ditch && caps & 2) quad(lp.slice(0, 3), lp.slice(6, 9), lp.slice(9, 12), lp.slice(3, 6));
 }
 
-/** precast slabs over a channel: 1 m slabs with a grate slot every third, about one in ten broken or missing */
-function slabDrain(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, k: number): void {
+/** precast slabs over a channel: 1 m slabs with a grate slot every third, about one in ten broken or missing. `from`,
+ *  `to`: the slabs whose start is that far along (m) are this chunk's, of a drain built in parts (`last`: its part is
+ *  the drain's last) */
+function slabDrain(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, k: number, from = 0, to = Infinity, last = true): void {
   const total = polyLength(pts);
   const slab: Rgb = [196, 192, 184], slot: Rgb = [58, 55, 50];
-  const ns = Math.floor(total);
+  const ns = Math.floor(total), i0 = Math.max(0, Math.ceil(from - 1e-6)), i1 = last ? ns : Math.min(ns, Math.ceil(to - 1e-6));
   let openFrom = -1;
-  for (let i = 0; i <= ns; i++) {
+  for (let i = i0; i <= i1; i++) {
     const r = i < ns ? rand01(hash32((Math.imul(k, 7919) + i) >>> 0), 1) : 0;
-    const broken = i < ns && r < 0.09;
+    const broken = i < i1 && r < 0.09;
     if (broken && openFrom < 0) openFrom = i;
     if (!broken && openFrom >= 0) {        // a run of missing slabs: show the channel underneath
       channel(c, s, mask, slice(pts, openFrom + 0.02, i - 0.02), hw, false);
       openFrom = -1;
     }
-    if (broken || i === ns) continue;
+    if (broken || i === i1) continue;
     const p0 = at(pts, i + 0.01), p1 = at(pts, i + 0.99);
     if (!p0 || !p1) continue;
     const [x0, y0, nx, ny] = p0, [x1, y1] = p1;

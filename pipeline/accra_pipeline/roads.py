@@ -23,7 +23,7 @@ import shapely
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import substring
 
-from . import clearance, cuts, drawn, earthworks, grounds, median_survey, railbridges, stormdrains, viaducts
+from . import bridgepaths, clearance, cuts, drape, drawn, earthworks, grounds, median_survey, railbridges, stormdrains, viaducts
 from .common import hash32, parse_length
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL, REGION, in_detail, in_region, region_geom
@@ -783,7 +783,7 @@ def way_pieces(roads: list, dom, redits: dict, syn: dict, stats: Counter):
     for wid, t, xy, ids in roads:
         cls = CLS.get(t.get("highway"))
         if cls is None or t.get("area") == "yes" or wid in cuts.DROP or wid in earthworks.DROP \
-                or (t.get("tunnel") not in (None, "no") and wid not in earthworks.KEEP):
+                or (t.get("tunnel") not in (None, "no") and wid not in cuts.UNDER_IDS and wid not in earthworks.KEEP):
             continue
         whole = line = LineString(xy)
         if line.length < 0.5 or not line.intersects(dom):
@@ -2228,12 +2228,33 @@ def _local_mat(m: int, area) -> list:
 
 # ------------------------------------------------------------------------------------------- elevated roads
 GRADE_MAJOR, GRADE_LINK, GRADE_MINOR, GRADE_PATH, GRADE_UP = 0.05, 0.07, 0.06, 0.10, 0.10
+GRADE_STEPS = 0.7        # a flight of steps (35 degrees): a footbridge's stairs, not 55 m of path at 10 %
+GRADE_SPUR = 0.3         # how steeply a road that ends nowhere (a yard's access) may come down off a ramp
 ELEV_T = 0.15            # metres above ground from which a road is built as a deck instead of draped
 CUT_RINGS = True         # a roundabout bridging a through road stands on the ground; the road below is dug out (cuts.py)
+# Water a bridge crosses, from its surface to the road on the deck (m). A waterway line is cleared from the bed of its
+# channel (the lowest ground along it near the crossing); a drain or a ditch passes under the road in a culvert, at the
+# road's own level (until 29 Oct 2026 every crossing was 2.5 m over the ground under the road: humps on walled
+# embankments over every mapped drain, and decks dipping into the carved river beds).
+WATER_CLEAR = {"river": 1.2, "canal": 1.0, "stream": 0.6}
+# a water area (natural=water, waterway=riverbank) from its surface: the body's level less 0.3 (terrain.py hydro)
+POOL_CLEAR = {"lagoon": 2.0, "lake": 1.8, "reservoir": 1.8, "river": 1.2, "pond": 0.8}
+# an approach may stand this many times higher above the ground than a ramp that follows the ground (so it crosses a
+# dip level, but comes down a hillside with the hill)
+RAMP_FOLLOW = 1.5
+# A long road bridge over roads or a railway (a viaduct through a junction) stands up between its ends, as Street View
+# shows them, rather than only as high as the roads it crosses need: the Achimota flyover at Mile 7 sat 1 to 2.5 m up
+# for most of its 484 m, its girder a wall (the kit held it at 6.5 m on its own: src/roads/interchange.ts). A run of
+# bridge ways this long rises from its ends at HOLD_GRADE to HOLD_H over the ground and holds it.
+HOLD_MIN, HOLD_H, HOLD_GRADE = 200.0, 6.5, 0.05
+# A bridge way mapped from ground to ground is a span on piers only where it crosses something or stands high enough
+# for one; its low ends are walled ramps (pack kind 1), as Accra's flyovers are built, not a girder sunk into the road
+SPAN_E = 2.5
 
 
 def _grade(cls: int) -> float:
-    return GRADE_MAJOR if cls in (0, 1, 2, 3, 20) else GRADE_LINK if cls in (5, 6, 7, 8, 9) else GRADE_PATH if cls in PATHS else GRADE_MINOR
+    return (GRADE_MAJOR if cls in (0, 1, 2, 3, 20) else GRADE_LINK if cls in (5, 6, 7, 8, 9) else GRADE_STEPS if cls == 18
+            else GRADE_PATH if cls in PATHS else GRADE_MINOR)
 
 
 def _cum(coords) -> np.ndarray:
@@ -2266,9 +2287,19 @@ def roundabout_rings(ways: list) -> list[list[int]]:
     return rings
 
 
-def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, stats: Counter, ground=None):
+def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, stats: Counter, ground=None,
+                     ww_kinds: list | None = None, waters: list | None = None):
     """Height above ground per OSM node (plus virtual nodes inserted on densified ways). Sets w["dcoords"], w["dids"].
-    `ground(x, y)` (terrain height) lets elevated roundabouts come out as one flat deck.
+    `ground` is the ground as drawn (drape.Ground: `ground(x, y)`, `ground.many(xs, ys)`); `ww_kinds` the waterway
+    type of each line in `ww_tree`; `waters` the water areas as (polygon, kind, surface height or None).
+
+    Heights are solved as absolute levels and handed back as heights above the drawn ground. A bridge must clear what
+    it crosses, measured from what it crosses: a road or railway from the ground under it, water from its surface (a
+    water body's level, or the bed of a stream's channel). From there the road falls away along every connected way at
+    its design grade, as a level (the deck crosses a dip in a straight line) but never further above the ground than a
+    ramp that follows the ground would be (it comes down a hillside with the hill). A bridge's own deck never sags: a
+    run of bridge ways is lifted to the smallest crest over its heights, and a road that stays up between two crossings
+    is held level across the dip; both are then spread again as new sources.
 
     A roundabout that bridges a through road is not lifted (CUT_RINGS): in Accra those stand on the ground as it was and
     the road below was dug out (Dimples, Legon, Ako Adjei). Their rings stay at the highest ground under them, nothing
@@ -2280,11 +2311,26 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
         next_id[0] -= 1
         return next_id[0]
 
+    if ground is None:
+        class _Flat:
+            def __call__(self, x, y):
+                return 0.0
+
+            def many(self, x, y):
+                return np.zeros(len(np.atleast_1d(x)))
+        ground = _Flat()
+
     # A roundabout on an interchange is one deck, but OSM often tags only the arcs that span the road below as bridge
     # (Ako Adjei / Kanda): the rest of the ring would be pinned to the ground under the flyover above it. If any arc of
     # a ring is a bridge, the whole ring is, at the highest layer among its arcs.
     lifted_rings = []
     for ring in roundabout_rings(ways):
+        if not any(ways[k]["bridge"] for k in ring) and cuts.ring_site(ways, ring):
+            # a ring OSM maps on the ground over a road it calls a tunnel (Tantra Hills): a cutting's site names it
+            for k in ring:
+                ways[k]["bridge"] = True
+                ways[k]["layer"] = max(ways[k]["layer"], 1)
+            stats["rings_by_site"] += 1
         if any(ways[k]["bridge"] for k in ring) and not all(ways[k]["bridge"] for k in ring):
             top = max(ways[k]["layer"] for k in ring if ways[k]["bridge"])
             for k in ring:
@@ -2304,12 +2350,22 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
         near = {k for k, w in enumerate(ways) if len(btree.query(w["line"], predicate="intersects"))}
     way_tree = shapely.STRtree([w["line"] for w in ways])
     node_sets = [set(int(n) for n in w["ids"]) for w in ways]
+    wtree = shapely.STRtree([p for p, _, _ in waters]) if waters else None
 
-    # crossings of every bridge (positions along it and the clearance each needs), and the roads they pin down
-    src: dict[int, float] = {}
-    pins: set[int] = set()
-    cross_at: dict[int, list] = defaultdict(list)       # way index -> [(s along the bridge, clearance)]
+    def channel_bed(line: LineString, p: Point) -> float:
+        """the lowest drawn ground along a waterway within 25 m of where a bridge crosses it: its channel's bed"""
+        s0 = line.project(p)
+        ss = np.arange(max(0.0, s0 - 25.0), min(line.length, s0 + 25.0) + 0.01, 5.0)
+        q = np.array([line.interpolate(s_).coords[0] for s_ in ss]) if len(ss) else np.array([p.coords[0]])
+        return float(np.min(ground.many(q[:, 0], q[:, 1])))
+
+    # what every bridge must clear (absolute heights) and over how much of its length, and the roads it pins down
+    cross_at: dict[int, list] = defaultdict(list)       # way index -> [(s along the bridge, height to clear, half reach)]
+    over_road: set[int] = set()                         # bridges over a road or a railway (HOLD_*)
     pin_spans: dict[int, list] = defaultdict(list)      # way index -> [(s along the road below)]
+    # a footbridge over a road clears the road at the road's own height (solved first: the footbridges move no road),
+    # and pins nothing: way index -> [(s along the footbridge, road's way index, s along the road, clearance, reach)]
+    foot_over: dict[int, list] = defaultdict(list)
     for k, w in enumerate(ways):
         if not w["bridge"]:
             continue
@@ -2338,85 +2394,132 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
                     # height above the ground: one storey of clearance per level, so a deck over a lower deck clears
                     # that deck (a layer-2 flyover over a layer-1 roundabout needs ~11.5 m, not 5.5)
                     c = 6.0 * max(1, w["layer"], (o["layer"] + 1) if o["bridge"] else 1) - 0.5
-                cross_at[k].append((line.project(p), c))
-                if not o["bridge"]:
-                    pin_spans[j].append(o["line"].project(p))
+                # the deck is at full height across the whole road below, however obliquely it crosses it
+                sb, so = line.project(p), o["line"].project(p)
+                a = line.interpolate(min(line.length, sb + 1.0)).coords[0], line.interpolate(max(0.0, sb - 1.0)).coords[0]
+                b = o["line"].interpolate(min(o["line"].length, so + 1.0)).coords[0], o["line"].interpolate(max(0.0, so - 1.0)).coords[0]
+                u, v = np.subtract(a[0], a[1]), np.subtract(b[0], b[1])
+                sin = abs(u[0] * v[1] - u[1] * v[0]) / max(1e-6, math.hypot(*u) * math.hypot(*v))
+                reach = min(40.0, max(14.0, (o["width"] / 2 + 3.0) / max(sin, 0.35)))
+                cross_at[k].append((sb, ground(p.x, p.y) + c, reach))
+                if o["cls"] not in PATHS:
+                    over_road.add(k)
+                if w["cls"] in PATHS and o["cls"] not in PATHS:
+                    foot_over[k].append((sb, j, so, c, reach))
+                elif not o["bridge"]:
+                    pin_spans[j].append(so)
+        if k in cut_ring:
+            continue
         if rl_tree is not None:
             for j in rl_tree.query(line, predicate="intersects"):
                 inter = line.intersection(rail_lines[j])
                 for p in getattr(inter, "geoms", [inter]):
                     if p.geom_type == "Point":
-                        cross_at[k].append((line.project(p), 6.5))
-        wet = []
+                        cross_at[k].append((line.project(p), ground(p.x, p.y) + 6.5, 14.0))
+                        over_road.add(k)
+        if ww_tree is not None:
+            for j in ww_tree.query(line, predicate="intersects"):
+                # (a drain or a ditch passes under the road in a culvert: its bed and nothing more, so no lift)
+                c = WATER_CLEAR.get(ww_kinds[j] if ww_kinds else "stream", 0.0)
+                wl = ww_tree.geometries[j]
+                inter = line.intersection(wl)
+                for p in getattr(inter, "geoms", [inter]):
+                    if p.geom_type == "Point":
+                        cross_at[k].append((line.project(p), channel_bed(wl, p) + c, 8.0))
         if water_u.intersects(line):
             g = line.intersection(water_u)
+            wet = []
             for part in getattr(g, "geoms", [g]):
                 if part.geom_type == "LineString" and part.length > 0:
                     a, b = line.project(Point(part.coords[0])), line.project(Point(part.coords[-1]))
-                    wet.append((min(a, b), max(a, b)))
-        if ww_tree is not None:
-            for j in ww_tree.query(line, predicate="intersects"):
-                inter = line.intersection(ww_tree.geometries[j])
-                for p in getattr(inter, "geoms", [inter]):
-                    if p.geom_type == "Point":
-                        cross_at[k].append((line.project(p), 2.5))
-        for a, b in wet:
-            cross_at[k].append(((a + b) / 2, 2.5))
-            w["wet"] = wet
+                    a, b = min(a, b), max(a, b)
+                    mid = line.interpolate((a + b) / 2)
+                    kind, surf = "water", None
+                    if wtree is not None:
+                        for h in wtree.query(mid, predicate="intersects"):
+                            kind, surf = waters[h][1], waters[h][2]
+                            break
+                    if surf is None:                            # (no level: the banks either side, less what hydro leaves)
+                        ea, eb = line.interpolate(max(0.0, a - 2.0)), line.interpolate(min(line.length, b + 2.0))
+                        surf = max(ground(ea.x, ea.y), ground(eb.x, eb.y)) - 0.55
+                    zc = surf + POOL_CLEAR.get(kind, 1.0)
+                    cross_at[k].append(((a + b) / 2, zc, (b - a) / 2 + 8.0))
+                    wet.append((a, b))
+            if wet:
+                w["wet"] = wet
         if not cross_at[k]:
-            cross_at[k].append((line.length / 2, 0.0 if k in cut_ring else 5.5 if w["layer"] >= 1 else 1.2))
+            # a bridge over nothing that is mapped: a culvert at the road's own level, or (a main road a layer above) an
+            # overpass; a minor road's bridge is tagged layer 1 as often as not
+            mid = line.interpolate(0.5, normalized=True)
+            over = w["layer"] >= 1 and w["cls"] in MAJOR
+            cross_at[k].append((line.length / 2, ground(mid.x, mid.y) + (5.5 if over else ELEV_T), 14.0 if over else 0.0))
     stats["bridge_ways"] = sum(1 for w in ways if w["bridge"])
+    for k, items in cross_at.items():                   # where a bridge is a span (run(): SPAN_E)
+        ways[k]["span_at"] = [(sc, r) for sc, _, r in items]
 
     # densify ways near bridges (12 m) and insert the crossing points into bridge ways
     for k, w in enumerate(ways):
         cs = [tuple(c) for c in w["line"].coords]
         ids = [int(n) for n in w["ids"]]
         sv = _cum(cs)
-        extra = sorted(s_ for s_, _ in cross_at.get(k, []))
+        extra = sorted(s_ for s_, _, _ in cross_at.get(k, []))
         out_c, out_i, out_s = [cs[0]], [ids[0]], [0.0]
         for i in range(1, len(cs)):
             s0, s1 = sv[i - 1], sv[i]
-            cuts = [s_ for s_ in extra if s0 + 0.5 < s_ < s1 - 0.5]
+            stops = [s_ for s_ in extra if s0 + 0.5 < s_ < s1 - 0.5]
             if k in near:
                 n = int((s1 - s0) // 12)
-                cuts += [s0 + (s1 - s0) * (q + 1) / (n + 1) for q in range(n)]
-            for s_ in sorted(cuts):
+                stops += [s0 + (s1 - s0) * (q + 1) / (n + 1) for q in range(n)]
+            for s_ in sorted(stops):
                 f = (s_ - s0) / (s1 - s0)
                 out_c.append((cs[i - 1][0] + (cs[i][0] - cs[i - 1][0]) * f, cs[i - 1][1] + (cs[i][1] - cs[i - 1][1]) * f))
                 out_i.append(virt()); out_s.append(s_)
             out_c.append(cs[i]); out_i.append(ids[i]); out_s.append(s1)
         w["dcoords"], w["dids"], w["ds"] = out_c, out_i, np.array(out_s)
 
-    # sources: every bridge node at least 1 m up, and the clearance within 14 m of a crossing (plus over water)
+    # the drawn ground under every node, once (a node shared by ways moved apart by shift_line takes its first position)
+    gn: dict[int, float] = {}
+    for k in sorted(near) + [k for k in range(len(ways)) if k not in near]:
+        w = ways[k]
+        new = [(n, c) for n, c in zip(w["dids"], w["dcoords"]) if n not in gn]
+        if new:
+            xy = np.asarray([c for _, c in new], np.float64)
+            for (n, _), h in zip(new, ground.many(xy[:, 0], xy[:, 1])):
+                gn[n] = float(h)
+
+    # sources: every node of a bridge at its own ground or higher, and what it must clear over each crossing's reach
+    # (kept apart: a road bridge's height spreads along the roads, a footbridge's along the paths, so its stairs come
+    # down to the pavement and a road they land on is not lifted)
+    src: dict[bool, dict[int, float]] = {False: {}, True: {}}     # footbridge? -> node -> absolute height it must reach
+    road_nodes = {int(n) for w in ways if w["cls"] not in PATHS for n in w["dids"]}
     for k, w in enumerate(ways):
         if not w["bridge"]:
             continue
-        wet = w.get("wet", [])
+        sk = src[w["cls"] in PATHS]
         for n, s_ in zip(w["dids"], w["ds"]):
-            need = 0.0 if k in cut_ring else 1.0
-            for sc, c in cross_at[k]:
-                if abs(s_ - sc) <= 14:
-                    need = max(need, c)
-            if any(a - 8 <= s_ <= b + 8 for a, b in wet):
-                need = max(need, 2.5)
-            src[n] = max(src.get(n, 0.0), need)
+            if w["cls"] in PATHS and n in road_nodes:
+                continue                                # (a footbridge mapped onto a road ends at the road's level)
+            need = gn[n] + (0.0 if k in cut_ring else ELEV_T)
+            for sc, zc, r in cross_at[k]:
+                if abs(s_ - sc) <= r:
+                    need = max(need, zc)
+            sk[n] = max(sk.get(n, -1e9), need)
     # an elevated roundabout is one flat deck: every node of the ring at the highest absolute height any of them needs
     ring_nodes = []
-    if ground is not None:
-        for r, ring in enumerate(lifted_rings):
-            ns = [(n, c) for k in ring for n, c in zip(ways[k]["dids"], ways[k]["dcoords"])]
-            gs = {n: ground(*c) for n, c in ns}
-            if cut_ring:
-                # on the ground as it was: level at the middle height under the ring (its high side cut in a little, its
-                # low side filled), set as absolute heights by the caller; nothing is lifted towards it
-                ring_level[r] = float(np.median(list(gs.values()))) + 0.3
-                ring_nodes.append({})
-                continue
-            top = max(gs[n] + src.get(n, 1.0) for n, _ in ns)
-            for n, _ in ns:
-                src[n] = top - gs[n]
-            ring_nodes.append(gs)
+    for r, ring in enumerate(lifted_rings):
+        ns = [n for k in ring for n in ways[k]["dids"]]
+        if cut_ring:
+            # on the ground as it was: level at the middle height under the ring (its high side cut in a little, its
+            # low side filled), set as absolute heights by the caller; nothing is lifted towards it
+            ring_level[r] = float(np.median([gn[n] for n in ns])) + 0.3
+            ring_nodes.append([])
+            continue
+        top = max(src[False].get(n, gn[n] + 1.0) for n in ns)
+        for n in ns:
+            src[False][n] = top
+        ring_nodes.append(ns)
     # pins: roads passing under a bridge stay down for 100 m either side; underpasses stay down entirely
+    pins: set[int] = set()
     for j, spans in pin_spans.items():
         for n, s_ in zip(ways[j]["dids"], ways[j]["ds"]):
             if any(abs(s_ - sp) < 100 for sp in spans):
@@ -2424,32 +2527,36 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
     for w in ways:
         if w["layer"] < 0 and not w["bridge"]:
             pins.update(w["dids"])
-
-    # graph over the densified ways
-    adj: dict[int, list] = defaultdict(list)
+    # a road near a bridge that ends nowhere (a yard's access, a car park's aisle) is on the ground at its end: the road
+    # it leaves comes down to meet it, rather than it climbing with that road and stopping in the air
+    road_ends: Counter = Counter()
     for w in ways:
-        g = _grade(w["cls"])
+        if w["cls"] not in PATHS:
+            for n in w["ids"]:
+                road_ends[int(n)] += 1
+    spurs: set[int] = set()
+    for k in near:
+        w = ways[k]
+        if w["bridge"] or w["cls"] in PATHS or w.get("fixed") or w.get("fly") or w.get("viaduct"):
+            continue
+        for n in (int(w["dids"][0]), int(w["dids"][-1])):
+            if road_ends[n] == 1:
+                pins.add(n)
+                spurs.add(k)
+                stats["dead_ends_pinned"] += 1
+
+    # graph over the densified ways (each edge knows whether it is a path's)
+    adj: dict[int, list] = defaultdict(list)
+    for k, w in enumerate(ways):
+        g, path = _grade(w["cls"]), w["cls"] in PATHS
+        gf = GRADE_SPUR if k in spurs else max(g, GRADE_UP)          # (the steepest this way may come down: `floor`)
         cs, ids = w["dcoords"], w["dids"]
         for i in range(1, len(cs)):
             L = math.dist(cs[i - 1], cs[i])
-            adj[ids[i - 1]].append((ids[i], L, g))
-            adj[ids[i]].append((ids[i - 1], L, g))
+            adj[ids[i - 1]].append((ids[i], L, g, path, gf))
+            adj[ids[i]].append((ids[i - 1], L, g, path, gf))
 
-    # lower bound: clearance falling away at the grade (max-plus Dijkstra from the sources)
-    low: dict[int, float] = {}
-    heap = [(-v, n) for n, v in src.items()]
-    heapq.heapify(heap)
-    while heap:
-        nv, n = heapq.heappop(heap)
-        v = -nv
-        if low.get(n, -1.0) >= v:
-            continue
-        low[n] = v
-        for m, L, g in adj[n]:
-            wv = v - g * L
-            if wv > 0.02 and wv > low.get(m, 0.0):
-                heapq.heappush(heap, (-wv, m))
-    # upper bound: rising from the pinned roads at a steeper grade
+    # upper bound: rising from the pinned roads at a steeper grade (height above the ground)
     up: dict[int, float] = {}
     heap = [(0.0, n) for n in pins]
     heapq.heapify(heap)
@@ -2460,21 +2567,220 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
         up[n] = v
         if v > 20:
             continue
-        for m, L, g in adj[n]:
+        for m, L, g, _, _ in adj[n]:
             wv = v + GRADE_UP * L
             if wv < up.get(m, 1e9):
                 heapq.heappush(heap, (wv, m))
+
+    def spread(seeds: dict, rel: bool, paths: bool, steepest: bool = False) -> dict:
+        """max-plus Dijkstra: v(m) = the highest of seed(n) - grade x path length, kept while above the ground; along
+        the paths only, or the roads only; at each way's design grade, or (`steepest`) the steepest it may take"""
+        out: dict[int, float] = {}
+        heap = [(-v, n) for n, v in seeds.items()]
+        heapq.heapify(heap)
+        while heap:
+            nv, n = heapq.heappop(heap)
+            v = -nv
+            if out.get(n, -1e9) >= v:
+                continue
+            out[n] = v
+            for m, L, g, path, gf in adj[n]:
+                if path != paths:
+                    continue
+                wv = v - (gf if steepest else g) * L
+                if wv > (0.02 if rel else gn[m] + 0.02) and wv > out.get(m, -1e9):
+                    heapq.heappush(heap, (-wv, m))
+        return out
+
+    def solve(sources: dict) -> dict:
+        """absolute heights of every node lifted off the ground: as a level (`za`), but no higher above the ground than
+        half again a ramp that follows it (`er`), and never above the rise from the pinned roads"""
+        za: dict[int, float] = {}
+        er: dict[int, float] = {}
+        for paths in (False, True):
+            sd = sources[paths]
+            # (a road's node takes the roads' heights only: a path reaching it does not lift it)
+            for n, v in spread(sd, False, paths).items():
+                if not paths or n not in road_nodes:
+                    za[n] = max(za.get(n, -1e9), v)
+            for n, v in spread({n: z - gn[n] for n, z in sd.items()}, True, paths).items():
+                if not paths or n not in road_nodes:
+                    er[n] = max(er.get(n, -1e9), v)
+        # a pinned road pulls the ramp down, but never steeper than GRADE_UP from what a bridge must clear (a spur
+        # GRADE_SPUR): two constraints that meet (a road climbing to its own bridge within reach of a pin) make a
+        # slope, not a cliff
+        floor: dict[int, float] = {}
+        for paths in (False, True):
+            for n, v in spread(sources[paths], False, paths, True).items():
+                if not paths or n not in road_nodes:
+                    floor[n] = max(floor.get(n, -1e9), v)
+        hard = sources[False].keys() | sources[True].keys()
+        z = {}
+        for n, v in za.items():
+            g0 = gn[n]
+            if n in hard:
+                z[n] = v
+            else:
+                z[n] = max(g0, min(v, g0 + RAMP_FOLLOW * er.get(n, 0.0), g0 + up.get(n, 1e9)), floor.get(n, -1e9))
+        return z
+
+    def bridge_runs() -> list[list]:
+        """runs of bridge ways joined end to end (at a node where exactly two of them end), as [(way, reversed)]"""
+        ks = [k for k, w in enumerate(ways) if w["bridge"] and k not in cut_ring and not w.get("fixed")]
+        ends: dict[int, list] = defaultdict(list)
+        for k in ks:
+            ends[int(ways[k]["dids"][0])].append(k)
+            ends[int(ways[k]["dids"][-1])].append(k)
+
+        def other(k: int, n: int) -> int:
+            d = ways[k]["dids"]
+            return int(d[-1]) if int(d[0]) == n else int(d[0])
+
+        seen, runs = set(), []
+        for k0 in ks:
+            if k0 in seen:
+                continue
+            seen.add(k0)
+            walks = []
+            for tip, ahead in ((int(ways[k0]["dids"][-1]), True), (int(ways[k0]["dids"][0]), False)):
+                walk = []
+                while len(ends[tip]) == 2:
+                    nxt = [q for q in ends[tip] if q not in seen]
+                    if len(nxt) != 1:
+                        break
+                    q = nxt[0]
+                    seen.add(q)
+                    # ahead, the next way starts at the tip (else it runs reversed); behind, the one before ends there
+                    walk.append((q, int(ways[q]["dids"][-1 if ahead else 0]) == tip))
+                    tip = other(q, tip)
+                walks.append(walk)
+            runs.append(walks[1][::-1] + [(k0, False)] + walks[0])
+        return runs
+
+    def upper_hull(s: np.ndarray, z: np.ndarray) -> np.ndarray:
+        """the smallest concave profile over (s, z), at each s"""
+        h: list[int] = []
+        for i in range(len(s)):
+            while len(h) >= 2:
+                a, b = h[-2], h[-1]
+                if (s[b] - s[a]) * (z[i] - z[a]) - (z[b] - z[a]) * (s[i] - s[a]) >= 0:
+                    h.pop()
+                else:
+                    break
+            h.append(i)
+        return np.interp(s, s[h], z[h])
+
+    sources = {False: dict(src[False]), True: dict(src[True])}
+    z = solve(sources)
+    # the footbridges over roads: over the road as solved (a road climbing to a bridge of its own under one is cleared)
+    if foot_over:
+        for k, items in foot_over.items():
+            w = ways[k]
+            for sb, j, so, c, reach in items:
+                o = ways[j]
+                zo = float(np.interp(so, o["ds"], [z.get(int(n), gn[int(n)]) for n in o["dids"]]))
+                for n, s_ in zip(w["dids"], w["ds"]):
+                    if abs(s_ - sb) <= reach and n not in road_nodes:
+                        sources[True][n] = max(sources[True].get(n, -1e9), zo + c)
+        z = solve(sources)
+    runs = bridge_runs()
+    # long viaducts over roads held up between their ends (HOLD_*)
+    held = 0
+    for run in runs:
+        if ways[run[0][0]]["cls"] in PATHS or not any(k in over_road for k, _ in run):
+            continue
+        L = sum(float(ways[k]["ds"][-1]) for k, _ in run)
+        if L < HOLD_MIN:
+            continue
+        ns, ss, off = [], [], 0.0
+        for k, rv in run:
+            d, s_ = list(ways[k]["dids"]), list(ways[k]["ds"])
+            if rv:
+                d, s_ = d[::-1], [s_[-1] - v for v in s_[::-1]]
+            start = 1 if ns else 0
+            ns += [int(n) for n in d[start:]]
+            ss += [off + v for v in s_[start:]]
+            off += s_[-1]
+        z0, z1 = z.get(ns[0], gn[ns[0]]), z.get(ns[-1], gn[ns[-1]])
+        for k, _ in run:
+            ways[k]["held"] = True                      # (a span end to end: run())
+        for n, s_ in zip(ns, ss):
+            near0 = s_ < L - s_
+            t = min(gn[n] + HOLD_H, (z0 if near0 else z1) + HOLD_GRADE * (s_ if near0 else L - s_))
+            if t > z.get(n, gn[n]) + 0.02:
+                sources[False][n] = max(sources[False].get(n, -1e9), t)
+                held += 1
+    if held:
+        stats["viaduct_nodes_held"] = held
+        z = solve(sources)
+    for it in range(3):
+        raised = 0
+        # a bridge's deck: no sag, a straight line or a crest from end to end of the run
+        for run in runs:
+            ns, ss, off = [], [], 0.0
+            for k, rv in run:
+                d, s_ = list(ways[k]["dids"]), list(ways[k]["ds"])
+                if rv:
+                    d, s_ = d[::-1], [s_[-1] - v for v in s_[::-1]]
+                start = 1 if ns else 0
+                ns += [int(n) for n in d[start:]]
+                ss += [off + v for v in s_[start:]]
+                off += s_[-1]
+            if len(ns) < 3:
+                continue
+            zs = np.array([z.get(n, gn[n]) for n in ns])
+            zh = upper_hull(np.array(ss), zs)
+            foot = ways[run[0][0]]["cls"] in PATHS
+            sk = sources[foot]
+            for n, a, b in zip(ns, zs, zh):
+                if b > a + 0.02 and not (foot and n in road_nodes):
+                    sk[n] = max(sk.get(n, -1e9), float(b))
+                    raised += 1
+        # a road that stays up between two crossings is held level across the dip between them
+        for k, w in enumerate(ways):
+            if k in cut_ring or w.get("fixed"):
+                continue
+            d = [int(n) for n in w["dids"]]
+            zs = np.array([z.get(n, gn[n]) for n in d])
+            up_ = zs - np.array([gn[n] for n in d]) > ELEV_T
+            i = 0
+            while i < len(d):
+                if not up_[i]:
+                    i += 1
+                    continue
+                j = i
+                while j < len(d) and up_[j]:
+                    j += 1
+                if j - i >= 3:
+                    seg = zs[i:j]
+                    fill = np.minimum(np.maximum.accumulate(seg), np.maximum.accumulate(seg[::-1])[::-1])
+                    # (never above the rise from a pinned road: a road under a bridge, a dead end's)
+                    fill = np.minimum(fill, [gn[n] + up.get(n, 1e9) for n in d[i:j]])
+                    foot = w["cls"] in PATHS
+                    sk = sources[foot]
+                    for q in np.nonzero(fill > seg + 0.02)[0]:
+                        n = d[i + q]
+                        if foot and n in road_nodes:
+                            continue
+                        sk[n] = max(sk.get(n, -1e9), float(fill[q]))
+                        raised += 1
+                i = j
+        if not raised:
+            break
+        z = solve(sources)
+        stats[f"deck_lifts_{it}"] = raised
+
+    for ns in ring_nodes:                  # keep the ring flat after the solve (a neighbour may have raised a node)
+        if not ns:
+            continue
+        top = max(z.get(n, gn[n]) for n in ns)
+        for n in ns:
+            z[n] = top
     elev = {}
-    for n, v in low.items():
-        e = v if n in src else min(v, up.get(n, 1e9))
+    for n, v in z.items():
+        e = v - gn[n]
         if e > 0.02:
             elev[n] = e
-    for gs in ring_nodes:                  # keep the ring flat after the solve (a neighbour may have raised a node)
-        if not gs:
-            continue
-        top = max(gs[n] + elev.get(n, 0.0) for n in gs)
-        for n in gs:
-            elev[n] = top - gs[n]
     stats["elevated_nodes"] = sum(1 for e in elev.values() if e > ELEV_T)
     stats["pinned_nodes"] = len(pins)
     return elev, lifted_rings, (cut_cross if CUT_RINGS else {}), ring_level
@@ -2842,6 +3148,8 @@ def write_way_index(ways: list) -> None:
             more = {k: d[k] for k in ("nodes", "signals") if k in d}
         except (ValueError, OSError):
             roads_baked = []
+    # (and the bridges drawn in the editor whose roads this run lifted: src/editor/modules/bridgePaths.tsx compares them)
+    more["bridges"] = bridgepaths.baked_keys()
     (dst.parent / "ways-baked.json").write_text(json.dumps({"v": 1, "baked": baked, "roads": roads_baked, **more}, separators=(",", ":")))
 
 
@@ -3325,6 +3633,12 @@ def laid_heights(cut: dict, k: int, w: dict, pts: list):
             on = [bool(shapely.contains_xy(bound, x, y)) and (w["bridge"] or cut["high_at"](x, y) + lift > ELEV_T) for x, y in pts]
             if any(on):
                 return list(pts), [cut["ground_at"](x, y) + lift if o else None for (x, y), o in zip(pts, on)]
+    if w.get("bpath"):
+        # (a bridge drawn in the editor: the lanes on its deck, at its heights; off it, the ground)
+        zs, on = bridgepaths.heights(w["bpath"], pts)
+        es = [float(z) - cut["ground_at"](x, y) for (x, y), z in zip(pts, zs)]
+        up = [bool(o) and e > ELEV_T for o, e in zip(on, es)]
+        return (list(pts), [float(z) if u else None for z, u in zip(zs, up)]) if any(up) else None
     return None
 
 
@@ -3736,27 +4050,27 @@ def run() -> None:
     # (OSM maps most of them as ordinary roads next to a short bridge span). Roads passing under a bridge stay on the
     # ground. Ways near bridges are densified so the ramps end where the grade says, not at the next OSM node.
     terr_dtm = terr["dtm"]
-
-    def ground_h(x: float, y: float) -> float:
-        fx = (x - DETAIL[0]) / 31.25 - 0.5
-        fy = (DETAIL[3] - y) / 31.25 - 0.5
-        i = int(min(max(fx, 0), terr_dtm.shape[1] - 1.001)); j = int(min(max(fy, 0), terr_dtm.shape[0] - 1.001))
-        tx, ty = min(max(fx - i, 0), 1), min(max(fy - j, 0), 1)
-        a = terr_dtm
-        return float((a[j, i] * (1 - tx) + a[j, i + 1] * tx) * (1 - ty) + (a[j + 1, i] * (1 - tx) + a[j + 1, i + 1] * tx) * ty)
-
-    # the ground with the land beside the storm drains put back (stormdrains.py): the bridges over them are laid on that
+    # the ground as the game draws it (bicubic, coast model): decks, their ends and the lanes on them are set on it
+    ground_h = drape.Ground(terr)
+    # ... and with the land beside the storm drains put back (stormdrains.py): the bridges over them are laid on that
     drain_patches = stormdrains.all_patches(np.asarray(terr["dtm"], np.float64), osm)
     ground_s = stormdrains.Lifted(ground_h, drain_patches)
 
-    water_u = shapely.union_all([g for key, t, g in osm["areas"] if t.get("natural") == "water" or t.get("waterway") == "riverbank"])
+    water_areas = [(key, t, g) for key, t, g in osm["areas"] if t.get("natural") == "water" or t.get("waterway") == "riverbank"]
+    water_u = shapely.union_all([g for _, _, g in water_areas])
     shapely.prepare(water_u)
-    waterways = [LineString(xy) for kind, wid, t, xy, ids in osm["lines"] if kind == "waterway"]
-    ww_tree = shapely.STRtree(waterways) if waterways else None
+    levels = {b["osm"]: float(b["level"]) for b in json.loads(str(terr["water"])) if b.get("level") is not None} if "water" in terr.files else {}
+    waters = [(g, t.get("water") or ("river" if t.get("waterway") == "riverbank" else "water"),
+               levels[key] - 0.3 if key in levels else None) for key, t, g in water_areas]
+    ww = [(LineString(xy), t.get("waterway") or "") for kind, wid, t, xy, ids in osm["lines"] if kind == "waterway"]
+    ww_tree = shapely.STRtree([l for l, _ in ww]) if ww else None
     rail_lines = [LineString(xy) for kind, wid, t, xy, ids in osm["lines"]
                   if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no")]
     rl_tree = shapely.STRtree(rail_lines) if rail_lines else None
-    elev, rings, cut_cross, ring_z = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats, ground=ground_s)
+    elev, rings, cut_cross, ring_z = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats, ground=ground_s,
+                                                      ww_kinds=[k for _, k in ww], waters=waters)
+    # the roads the bridges drawn in the editor carry (bridgepaths.py: world.json `bridges`): their heights over the deck
+    bridgepaths.mark(ways, stats)
     # cuttings: the roads those roundabouts bridge are dug out by a grading of the terrain; their slip roads get heights
     # of their own between the two levels
     cut = cuts.build(ways, rings, cut_cross, ring_z, np.asarray(terr_dtm, np.float64))
@@ -3829,6 +4143,30 @@ def run() -> None:
                                     "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 2,
                                     "lanes": w["lanes"], "oneway": w["oneway"]})
             continue
+        if w.get("bpath"):
+            # a road a bridge drawn in the editor carries (bridgepaths.py): the deck's heights over the bridge, a deck
+            # record there (on fill or open, as the bridge says; the game builds the bridge itself over it), the ground
+            # either side
+            zs, on = bridgepaths.heights(w["bpath"], cs)
+            es = [float(z) - cut["ground_at"](x, y) if up_ else 0.0 for (x, y), z, up_ in zip(cs, zs, on)]
+            for part, pids, pes in split_by_elevation(cs, ids, es, bridge=False):
+                if pes is None:
+                    gw = dict(w)
+                    gw["line"] = LineString(part)
+                    gw["ids"] = [pids[0], pids[-1]]
+                    ground.append(gw)
+                    continue
+                z = np.array([cut["ground_at"](x, y) + e for (x, y), e in zip(part, pes)])
+                kinds = np.where(bridgepaths.fill_of(w["bpath"], part, pes), 1, 0)
+                brk = [0] + [i for i in range(1, len(part)) if kinds[i] != kinds[i - 1]] + [len(part)]
+                for c0, c1 in zip(brk[:-1], brk[1:]):
+                    lo = max(0, c0 - 1)
+                    if c1 - lo < 2:
+                        continue
+                    bridges.append({"id": w["id"], "line": LineString(part[lo:c1]), "e": np.array(pes[lo:c1]), "z": z[lo:c1],
+                                    "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": int(kinds[c0]),
+                                    "lanes": w["lanes"], "oneway": w["oneway"], "bpath": w["bpath"]})
+            continue
         if w.get("viaduct"):
             # a viaduct laid by hand (viaducts.py): its heights are given; where it is up, a bare deck (the road surface
             # and its markings: what carries it is the landmark's model)
@@ -3856,10 +4194,30 @@ def run() -> None:
                 gw["ids"] = [pids[0], pids[-1]]
                 ground.append(gw)
             else:
-                bridges.append({"id": w["id"], "line": LineString(part), "e": np.array(pes),
-                                "z": np.array([ground_s(x, y) + e for (x, y), e in zip(part, pes)]),
-                                "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 0 if w["bridge"] else 1,
-                                "lanes": w["lanes"], "oneway": w["oneway"]})
+                z = np.array([ground_s(x, y) + e for (x, y), e in zip(part, pes)])      # (heights over the solver's ground)
+                kinds = np.full(len(part), 0 if w["bridge"] else 1)
+                if w["bridge"] and not w.get("held") and w["cls"] not in PATHS and len(part) == len(w["ds"]):
+                    # a span where it crosses something or stands SPAN_E up; from each end until then, a walled ramp
+                    sv = np.asarray(w["ds"])
+                    span = np.asarray(pes) >= SPAN_E
+                    for sc, r in w.get("span_at", []):
+                        span |= np.abs(sv - sc) <= r
+                    if span.any():
+                        i0, i1 = int(np.argmax(span)), len(span) - 1 - int(np.argmax(span[::-1]))
+                        kinds[:i0] = 1
+                        kinds[i1 + 1:] = 1
+                        stats["bridge_ends_walled"] += int(i0 > 0) + int(i1 < len(span) - 1)
+                    else:
+                        kinds[:] = 1
+                # one record a run of one kind, each from the last vertex of the run before (they share it)
+                brk = [0] + [i for i in range(1, len(part)) if kinds[i] != kinds[i - 1]] + [len(part)]
+                for c0, c1 in zip(brk[:-1], brk[1:]):
+                    lo = max(0, c0 - 1)
+                    if c1 - lo < 2:
+                        continue
+                    bridges.append({"id": w["id"], "line": LineString(part[lo:c1]), "e": np.array(pes[lo:c1]), "z": z[lo:c1],
+                                    "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": int(kinds[c0]),
+                                    "lanes": w["lanes"], "oneway": w["oneway"]})
     # spans a landmark's model carries (viaducts.BARE): the road surface only; where the landmark's ground design sets the
     # road's level (viaducts.LEVEL), at that level (laid_heights gives the street cars the same)
     for b in bridges:

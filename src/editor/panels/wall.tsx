@@ -5,11 +5,12 @@ import { host } from '../host';
 import { setData, setDataStep } from '../ui/props';
 import { button, color, group, note, row, section, select, slider, sub, toggle, type Items } from '../ui/panel/items';
 import { WALL_MATS, WALL_MAT_HEIGHT } from '../../data/worldEdits';
-import { dataPts, isDrawn, lineOf, optsForType } from '../modules/walls';
+import { dataPts, isDrawn, optsForType, wallLine } from '../modules/walls';
 import { MEDIAN, PIERED, PIER_RANGE, STAGGER_RANGE, TAPER_DEFAULT, TAPER_RANGE, WALL_MAT } from '../../gen/wallStyles';
 
 /** the mesh fence's top on a median barrier (m above the ground) */
 const MESH_TOP = [1.2, 3.5] as const;
+import { pathLength } from '../draw';
 
 const MAT_OPTIONS = WALL_MATS.map((m, i) => ({ value: String(i), label: m }));
 /** a steel guard rail's beams (src/gen/wallStyles.ts WallOpts.faces) */
@@ -17,9 +18,7 @@ const FACE_OPTIONS = [{ value: '0', label: 'Both faces (a median)' }, { value: '
 
 /** a wall's pane: the wall (its height, type and colour), then its path */
 export function wallsPanel(e: EntityBase): Items {
-  const d = e.data, line = lineOf(e);
-  let len = 0;
-  for (let k = 0; k + 3 < line.length; k += 2) len += Math.hypot(line[k + 2] - line[k], line[k + 3] - line[k + 1]);
+  const d = e.data, { q, gaps } = wallLine(e), len = pathLength(q, false, gaps);
   const moved = !isDrawn(e) && !!host().worldEdits.data.blocks[String(d.block)]?.walls?.edits?.[Number(d.i)]?.pts;
   return [group(e.name, [
     section(isDrawn(e) ? 'Drawn wall' : 'Compound wall', ([
@@ -68,7 +67,7 @@ export function wallsPanel(e: EntityBase): Items {
         : 'The eye or Delete hides it (undo brings it back). Walls show on High and Ultra, near the ground.'),
     ].filter(Boolean) as Items)),
     section('Path', [
-      row('Line', `${len.toFixed(1)} m · ${line.length / 2} points${isDrawn(e) ? '' : d.src === 1 ? ' · mapped in OpenStreetMap' : d.src === 2 ? ' · a median barrier laid along its road' : ' · laid out by the plots stage'}`),
+      row('Line', `${len.toFixed(1)} m · ${q.length} points${gaps.length ? ` · in ${gaps.length + 1} parts` : ''}${isDrawn(e) ? '' : d.src === 1 ? ' · mapped in OpenStreetMap' : d.src === 2 ? ' · a median barrier laid along its road' : ' · laid out by the plots stage'}`),
       moved && button('Back to where it was', () => {
         const s = useEditor.getState(), cur = s.entities[e.id];
         if (!cur) return;
@@ -79,7 +78,7 @@ export function wallsPanel(e: EntityBase): Items {
         s.pushHistory('Wall line');
         s.updateEntity(e.id, { position: [cx, host().terrain.heightAt(cx, cy), -cy], rotation: [0, 0, 0], data: { ...cur.data, local: q.map(([x, y]) => [x - cx, y - cy]) } });
       }),
-      note('Drag a node to move a corner (Ctrl or ⌘ picks more, or draws a box round them: they move together, Delete takes them out); a double-click on the wall adds a corner, on a node takes it out. Move (M) and Turn (R) move the whole wall; it stands on the ground point by point.', { tone: 'tip' }),
+      note('Drag a node to move a corner (Ctrl or ⌘ picks more, or draws a box round them: they move together, Delete takes them out); a double-click on the wall adds a corner, on a node takes it out. Shift-click picks the nodes between it and the one picked before. Right-click a node: Break apart (the node made two, the wall parted there, still one wall), Join (two nodes either side of a gap), Break away (a part whose two end nodes are picked becomes a wall of its own). Right-click a stretch: Delete this stretch. Move (M) and Turn (R) move the whole wall; it stands on the ground point by point.', { tone: 'tip' }),
     ]),
   ], { tone: 'selection', key: 'wall' })];
 }

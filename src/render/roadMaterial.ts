@@ -99,6 +99,26 @@ export function updateRoadOrigin(u: RoadUniforms, camera: THREE.Camera): void {
     u.uGrOff2.value.set(fract((ROT.c * ux - ROT.s * uy) * ROT.scale), fract((ROT.s * ux + ROT.c * uy) * ROT.scale)); }
 }
 
+/** grouted riprap's stones about a point (in stone units): the offset from the nearest stone's middle, its hash, and
+ *  how high the face is there (0 in the grout, 1 on a stone's crown) */
+const RIPRAP_GLSL = /* glsl */ `
+  vec4 rrStone(vec2 p0) {
+    // (the point warped a little first: the stones' edges wander, not the straight lines between their middles)
+    vec2 p = p0 + (vec2(rnoise(p0 * 1.9 + 3.1), rnoise(p0 * 1.9 + 11.7)) - 0.5) * 0.34;
+    vec2 si = floor(p), sf = fract(p), near = vec2(0.0), sid = si;
+    float d1 = 8.0, d2 = 8.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 o = g + 0.12 + 0.76 * vec2(rhash(si + g), rhash(si + g + 17.31));
+      float d = length(o - sf);
+      if (d < d1) { d2 = d1; d1 = d; sid = si + g; near = o; } else if (d < d2) d2 = d;
+    }
+    // (the grout wider here and there; each stone a pillow: its crown flat, rounding down to the grout)
+    float gw = 0.03 + 0.04 * rnoise(p0 * 0.7 + 5.0);
+    float h = sqrt(smoothstep(gw, gw + 0.2, (d2 - d1) * 0.5));
+    return vec4(sf - near, rhash(sid + 5.3), h);
+  }`;
+
 const NOISE = /* glsl */ `
   float rhash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float rnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -184,8 +204,18 @@ const WEAR_MAIN = /* glsl */ `
               lanes = max(1.0, mod(pa, 16.0)); traffic = floor(pa / 32.0) / 7.0;
               wearL = prm.g; seed = int(prm.b * 255.0 + 0.5);
             }
+            // (a drawn road's or a bridge's dust, carried on top of the fourth coordinate: 64 times a code, the amount in
+            // eighths plus 32 with the edge dust off; src/roads/cityMesh.ts dustCode. The city's roads carry none)
+            float rw = vRd.w, dustAmt = 1.0, edgeDust = 1.0;
+            if (rw > 32.0) {
+              float code = floor((rw + 32.0) / 64.0);
+              rw -= code * 64.0;
+              code -= 1.0;
+              if (code >= 31.5) { edgeDust = 0.0; code -= 32.0; }
+              dustAmt = code / 8.0;
+            }
             float e = hw - abs(t);                              // metres in from the road's own (nominal) edge
-            float eK = ax ? clamp(e - vRd.w, 0.0, 6.0) : 6.0;   // metres to the surface's real edge (kerb, verge), up to 6
+            float eK = ax ? clamp(e - rw, 0.0, 6.0) : 6.0;      // metres to the surface's real edge (kerb, verge), up to 6
             float inRoad = ax ? 1.0 - smoothstep(0.15, 1.5, -e) : 0.0;   // lane features fade past the road's width
             float tp = ax ? t : mod(t, 8.0) - 4.0;              // off the roads: rows 8 m wide
             float px = max(fwidth(s), fwidth(t));               // metres a pixel
@@ -356,9 +386,9 @@ const WEAR_MAIN = /* glsl */ `
             float dfine = px < 0.2 ? mix(0.5, wn(vRel.xz, 1.75, 4), 1.0 - smoothstep(0.03, 0.2, px)) : 0.5;
             float dn = dz.r * 0.6 + dz.g * 0.25 + dfine * 0.15;
             // it gathers against the real edge: the kerb or the verge, wherever the road's nominal width ends
-            float dEdge = ax && eK < 3.0 ? (exp(-eK * 2.0) * 0.3 + exp(-eK * 10.0) * 0.45) * (0.45 + 0.55 * (dz.b * 0.6 + dfine * 0.4)) : 0.0;
+            float dEdge = ax && eK < 3.0 ? (exp(-eK * 2.0) * 0.3 + exp(-eK * 10.0) * 0.45) * (0.45 + 0.55 * (dz.b * 0.6 + dfine * 0.4)) * edgeDust : 0.0;
             float dust = clamp((mix(0.6, 0.2, traffic) * (0.55 + 0.5 * wearL) * (li == 2 ? 1.2 : li == 0 ? 0.7 : 1.0) * 0.55 + dEdge)
-              * smoothstep(0.3, 0.8, dn + dEdge * 0.35) * (1.0 - 0.85 * trk), 0.0, 1.0);
+              * smoothstep(0.3, 0.8, dn + dEdge * 0.35) * (1.0 - 0.85 * trk) * dustAmt, 0.0, 1.0);
 
             // ---- put together
             crk *= 1.0 - fresh;                                 // a new patch has not cracked yet
@@ -649,6 +679,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         flat varying float vLayer;
         varying vec3 vRel;
         ${NOISE}
+        ${RIPRAP_GLSL}
         ${PAVERS_GLSL}
         #if ROAD_WEAR > 0
         varying vec4 vRd;
@@ -692,10 +723,11 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           bool pitch = li == 12;                       // stone pitching on a railway bank: the old concrete scan's grain, stones drawn here
           bool tactile = li == 14;                     // blister paving at a dropped kerb: the clean concrete scan, domes drawn here
           bool ballast = li == 15;                     // a railway's ballast: Poly Haven's gravel_stones, the array's eleventh layer
+          bool riprap = li == 16;                      // grouted riprap on a bridge's retaining wall: stones drawn here, on the old concrete scan
           bool pav = li == 5;                          // block paving: drawn here, each block a patch of the clean concrete scan
           if (panel || kerb || tactile || pav) li = 8;
           if (turf || li == 11) li = 6;
-          if (pitch) li = 4;
+          if (pitch || riprap) li = 4;
           if (ballast) li = 10;
           if (li == 13) li = 9;                        // rough laterite: its own scan, the array's tenth layer
           float lay = float(li);
@@ -889,10 +921,33 @@ ${GRASS_MAIN}
           #if ROAD_WEAR > 0
 ${KERB_MAIN}
           #endif
+          // stones laid in a face (pitching, riprap): drawn in its own coordinates where its vertices carry them (a
+          // bridge's walls and slopes on High and Ultra: metres along and down it, vRd.xy, flagged by vRd.z -1), else
+          // on the map's axes (a bank's slope) or an upright face's (a wall), the frame of the stones' normals made from
+          // how those coordinates run over the screen
+          vec2 faceP = wxz;
+          bool faceOwn = false;
+          if (pitch || riprap) {
+            vec3 wP = vRel + uOrigin;
+            #if ROAD_WEAR > 0
+            faceOwn = vRd.z < -0.5;
+            if (faceOwn) faceP = vRd.xy;
+            #endif
+            if (!faceOwn && !top) faceP = vec2(abs(nW.x) > abs(nW.z) ? wP.z : wP.x, wP.y);
+            if (faceOwn || !top || riprap) {
+              vec3 dp1 = dFdx(vRel), dp2 = dFdy(vRel);
+              vec2 du1 = dFdx(faceP), du2 = dFdy(faceP);
+              vec3 q2 = cross(dp2, nW), q1 = cross(nW, dp1);
+              vec3 Tf = q2 * du1.x + q1 * du2.x, Bf = q2 * du1.y + q1 * du2.y;
+              float im = inversesqrt(max(max(dot(Tf, Tf), dot(Bf, Bf)), 1e-14));
+              T = Tf * im; B = Bf * im;
+            }
+          }
           if (pitch) {
             // field stones about 0.3 m across bedded in grey mortar, a tone per stone, dust in the joints; laid on the
-            // bank's slope, so drawn on the map's axes (stretched a fifth up the 1:1.5 slope). From afar their average
-            vec2 sp = wxz * 3.3;
+            // bank's slope, so drawn on the map's axes (stretched a fifth up the 1:1.5 slope), or on its own. From afar
+            // their average
+            vec2 sp = faceP * 3.3;
             vec2 si = floor(sp), sf = fract(sp), sid = si, near = vec2(0.5);
             float d1 = 8.0, d2 = 8.0;
             for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -910,8 +965,50 @@ ${KERB_MAIN}
             base = mix(avgS, mix(stone, mortarC, mortar), detailS) * (1.0 - 0.25 * smoothstep(0.55, 0.9, rnoise(wxz * 0.15 + 21.0)));
             // each stone domed a little, the joints recessed
             vec2 dome = (sf - near) * (1.0 - mortar);
-            tn = normalize(vec3(tn.xy * 0.4 + vec2(dome.x, -dome.y) * 0.5 * detailS, 1.0));     // (tangent space: east, north)
+            if (!faceOwn && top) dome.y = -dome.y;                // (tangent space: east, north; the map's z runs south)
+            tn = normalize(vec3(tn.xy * 0.4 + dome * 0.5 * detailS, 1.0));
             rough = 0.93;
+          }
+          if (riprap) {
+            // grouted riprap (Kobina, 12 Nov 2026: "the stone pitching retaining wall material is shit, it should be a
+            // grouted riprap with depth and a normal map"): quarried granite, rounded and irregular, set in a grey
+            // cement grout and standing out of it. The vertex colour says how far (r: 0.25 m at 1), how big the stones
+            // are (g: metres across) and a tone (b). Each stone a dome, lit by its own normal; on High and Ultra the view
+            // steps into the face once (offset mapping), so the stones stand in front of the grout as the eye moves
+            vec3 prm = vColor.rgb;
+            diffuseColor.rgb = vec3(1.0);
+            float depthM = prm.r * 0.25, size = max(0.15, prm.g), tone0 = prm.b;
+            vec2 sp = faceP / size;
+            float fwS = fwidth(sp.x) + fwidth(sp.y);
+            float detailS = 1.0 - smoothstep(0.15, 0.6, fwS);
+            #if DIRT_RELIEF > 0
+            if (detailS > 0.0 && depthM > 0.0) {
+              vec3 Vw = normalize(cameraPosition - (vRel + uOrigin));
+              vec3 Vt = vec3(dot(Vw, T), dot(Vw, B), dot(Vw, nW));
+              float h0 = rrStone(sp).w;
+              sp -= Vt.xy / max(Vt.z, 0.35) * (1.0 - h0) * (depthM / size) * detailS;
+            }
+            #endif
+            vec4 rs = rrStone(sp);
+            float grout = 1.0 - smoothstep(0.0, 0.1 + fwS, rs.w);
+            vec3 stoneC = mix(vec3(0.15, 0.145, 0.14), vec3(0.37, 0.355, 0.33), fract(rs.z * 7.13));
+            stoneC = mix(stoneC, vec3(0.33, 0.25, 0.18), step(0.84, rs.z) * 0.7);           // the odd rust-brown stone
+            stoneC = mix(stoneC, vec3(0.1, 0.1, 0.105), step(0.93, fract(rs.z * 3.7)) * 0.6);   // and the odd dark one
+            float gl = clamp(dot(alb, vec3(0.2126, 0.7152, 0.0722)) / 0.2, 0.6, 1.4);
+            // granite's speckle and each stone's own weathering, darker towards its rim
+            float speck = rnoise(faceP * 23.0 + rs.z * 40.0);
+            stoneC *= gl * mix(0.85, 1.12, tone0) * mix(0.82, 1.12, speck) * mix(0.78, 1.0, rs.w);
+            vec3 groutC = vec3(0.31, 0.30, 0.28) * mix(1.0, 0.72, smoothstep(0.4, 0.9, rnoise(faceP * 1.7)));
+            float ao = mix(0.5, 1.0, smoothstep(0.0, 0.5, rs.w));
+            vec3 nearC = mix(stoneC, groutC, grout) * ao;
+            // rain streaks down an upright face, a grimy band here and there; from afar their average
+            float streak = top ? 0.0 : smoothstep(0.55, 1.0, rnoise(vec2(faceP.x * 2.3, faceP.y * 0.18))) * 0.22;
+            base = mix(vec3(0.235, 0.225, 0.205), nearC, detailS) * (1.0 - streak) * (1.0 - 0.2 * smoothstep(0.55, 0.9, rnoise(faceP * 0.15 + 21.0)));
+            // (a pillow: gently domed over its crown, falling away steeply at its rim)
+            vec2 out2 = rs.xy / max(length(rs.xy), 1e-3);
+            vec2 dome = (rs.xy * 0.7 + out2 * (1.0 - rs.w) * 1.5) * (1.0 - grout);
+            tn = normalize(vec3(tn.xy * 0.35 + (speck - 0.5) * 0.25 + dome * detailS, 1.0));
+            rough = mix(0.8, 0.96, grout);
           }
           if (panel && !top) {
             // 1.5 m panels in staggered rows, 2 cm joints, a tone per panel, rain streaks under the joints

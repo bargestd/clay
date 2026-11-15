@@ -23,11 +23,16 @@ pub const PSTEP: f32 = 4.0;
 /// a raised sidewalk's top over the road, the ground the road lies on (m): src/gen/roadKinds.ts SIDEWALK_UP, under the
 /// kerb's 0.15
 pub const SIDEWALK_UP: f32 = 0.13;
-/// (three floats a station: the left edge, the right edge, the centre line)
 const PROF_FLOATS: usize = 1_200_000;
 /// the room beside a road (walkroom.bin): its step (m), and what stands for "nothing within reach" (m)
 pub const ROOM_UNIT: f32 = 0.05;
 pub const ROOM_OPEN: f32 = 12.75;
+/// steepest a road's surface may be across it, from its centre line to an edge sample (a hillside's cross slope): a
+/// steeper sample is off the road, over a step it does not share (the wall of a cutting it runs beside or in, an
+/// embankment's face), and that side takes the other side's slope (the road a plane), or none if both are steeper.
+/// Without it a car beside the Ako Adjei cutting rode half the wall's 6 m down into it, and one in the cutting half of
+/// it up
+const CROSS_MAX: f32 = 0.12;
 /// cells of the edge and bird grids, and of the grid of standing spots (m)
 pub const CELL: f32 = 128.0;
 /// a squeeze's samples are this far apart along a road (m)
@@ -153,7 +158,8 @@ pub struct Graph {
     pub esigs: Vec<[f32; 2]>,
     pub ebuilt: Vec<u8>,
     /// the sides of an edge nobody walks (their walking line over another road's carriageway): bit 0 left of its
-    /// first-to-last direction, bit 1 right (traffic.py; 0 in a lane graph made before)
+    /// first-to-last direction, bit 1 right (traffic.py; 0 in a lane graph made before); and the sides with an open
+    /// drain or a ditch beside the carriageway, bit 2 left, bit 3 right
     pub enowalk: Vec<u8>,
     /// the room beside each side of an edge (pipeline walkroom.py -> walkroom.bin, set_room): from the carriageway's
     /// edge to the nearest roof, compound wall or gate along its middle, left then right of its first-to-last
@@ -178,8 +184,9 @@ pub struct Graph {
     /// Height profiles: for a road in use, the surface's height every PSTEP metres along it at its left and its right
     /// edge (sidewalks included) and on its centre line, three a station, taken by the host from the ground as the
     /// terrain draws it (the roads lie on it: src/gen/terrainSampler.ts MeshGround), so wheels and feet meet it on
-    /// rises between far-apart corner points and on cross slopes. `eprof`: where an edge's profile starts in `prof`
-    /// (NONE = not asked for, PENDING = asked). Asked for as roads come into range; a fixed arena, started again when full.
+    /// rises between far-apart corner points and on cross slopes (an edge's sample over a step replaced: CROSS_MAX).
+    /// `eprof`: where an edge's profile starts in `prof` (NONE = not asked for, PENDING = asked). Asked for as roads
+    /// come into range; a fixed arena, started again when full.
     pub eprof: Vec<u32>,
     /// Squeezes. Two one-way roads running opposite ways can lie closer together than their widths: where a dual
     /// carriageway begins or ends at one point, or its median is narrow. Each one's lanes, laid out about its own
@@ -1126,12 +1133,24 @@ impl Graph {
         self.qx.len()
     }
 
-    /// the host has written the heights: keep them (three a station, left, right, centre: the ground as drawn bends
-    /// across a wide road, at the terrain mesh's lines, and the centre line is where the wheels mostly are)
+    /// the host has written the heights: keep them, an edge's that is off the road (CROSS_MAX) replaced
     pub fn profile_commit(&mut self) {
         let mut at = 0usize;
         for k in 0..self.qbatch.len() {
             let (e, n) = self.qbatch[k];
+            let (wl, wr) = self.reach(e as usize);
+            for i in 0..n as usize {
+                let o = at + 3 * i;
+                let zc = self.qz[o + 2];
+                let (zl, zr) = (self.qz[o], self.qz[o + 1]);
+                // the rise towards the left seen from each side
+                let (pl, pr) = ((zl - zc) / wl.max(0.1), (zc - zr) / wr.max(0.1));
+                let (okl, okr) = (pl.abs() <= CROSS_MAX, pr.abs() <= CROSS_MAX);
+                // (kept three a station, left, right, centre, in place: the ground as drawn bends across a wide road, at
+                // the terrain mesh's lines, and the centre line is where the wheels mostly are)
+                self.qz[o] = if okl { zl } else { zc + (if okr { pr } else { 0.0 }) * wl };
+                self.qz[o + 1] = if okr { zr } else { zc - (if okl { pl } else { 0.0 }) * wr };
+            }
             let floats = 3 * n as usize;
             if self.prof_used + floats > self.prof.len() {
                 // the arena is full: every road gives its profile up and asks again when it is next used
@@ -1146,7 +1165,7 @@ impl Graph {
             self.prof[self.prof_used..self.prof_used + floats].copy_from_slice(&self.qz[at..at + floats]);
             self.eprof[e as usize] = self.prof_used as u32;
             self.prof_used += floats;
-            at += floats;
+            at += 3 * n as usize;
         }
         self.qbatch.clear();
     }

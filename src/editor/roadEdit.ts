@@ -18,7 +18,7 @@ import { entity, shown } from './accra';
 import { host } from './host';
 import { ROAD_CLASS, RoadIndex, lineLength, type WayNode } from './roadIndex';
 import { editedNodes, isAddedEdit, isJoin, isWayDel, nodeEditKey } from '../roads/nodeEdits';
-import { isBaked, isNodeBaked, isSignalBaked } from './bake';
+import { bakedGone, isBaked, isNodeBaked, isSignalBaked } from './bake';
 import { NEW_NODE, SYN_NODE, type NodeEdit, type RoadEdit } from '../roads/types';
 
 export const roadIndex = new RoadIndex();
@@ -426,8 +426,10 @@ export function patchScope(sc: Scope, f: (r: EditBody) => EditBody, history: str
 /** the whole road's scope (bus stops and bumps are kept in the whole road's edit) */
 export const wholeOf = (way: number): Scope => ({ way, t0: 0, t1: 1 });
 
-/** what waits for the bake: road edits, node edits and junctions' signals the packs do not hold yet */
+/** what waits for the bake: road edits, node edits and junctions' signals the packs do not hold yet, and those they
+ *  hold that were taken out */
 export function pendingCount(): number {
-  const d = host().cityEdits.data;
-  return d.roads.filter((r) => !isBaked(r)).length + (d.nodes ?? []).filter((n) => !isNodeBaked(n)).length + (d.signals ?? []).filter((g) => !isSignalBaked(g)).length;
+  const d = host().cityEdits.data, nodes = d.nodes ?? [], signals = d.signals ?? [];
+  return d.roads.filter((r) => !isBaked(r)).length + nodes.filter((n) => !isNodeBaked(n)).length + signals.filter((g) => !isSignalBaked(g)).length
+    + bakedGone(d.roads, nodes, signals);
 }

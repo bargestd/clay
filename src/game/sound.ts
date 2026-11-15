@@ -255,17 +255,21 @@ export class GameSound {
       if (ty === TREE || ty === PROP.palm) {
         this.shot(SH.leaves, s, x, y + 3, z);
         this.shot(SH.wood, s * 0.8, x, y, z, 0.05);
-      } else if (ty === PROP.utilityPole || ty === PROP.kioskSmall || ty === PROP.umbrellaStall) {
+      } else if ((ty === PROP.utilityPole && (c[o + 2] & 1)) || ty === PROP.kioskSmall || ty === PROP.umbrellaStall) {
+        // (a timber pole: its variant's low bit; a concrete one lands heavy, below)
         this.shot(SH.wood, s, x, y, z);
       } else if (ty === PROP.speedBump) {
         return;
       } else {
-        const heavy = ty === PROP.trafficLight || ty === PROP.busShelter || ty === PROP.billboardLarge || ty === PROP.billboardMedium || ty === PROP.kioskContainer
+        const heavy = ty === PROP.trafficLight || ty === PROP.busShelter || ty === PROP.utilityPole || ty === PROP.utilityPoleLamp || ty === PROP.billboardLarge || ty === PROP.billboardMedium || ty === PROP.kioskContainer
           || (ty === ROADSIGN && (c[o + 2] & 7) === 7);
         this.shot(SH.clang, s, x, y, z, 0, heavy ? 1 : 0);
         const lamp = ty === PROP.streetlight || ty === PROP.streetlightDouble || ty === PROP.streetlightSolar || ty === PROP.utilityPoleLamp || ty === PROP.trafficLight;
         if (lamp) this.shot(SH.glass, 0.4, x, y + 5, z, 0.7);
       }
+    } else if (kind === 14) {
+      // a utility pole leant over (its foot, the way, how far it leans now): its wood or its footing giving
+      this.shot(SH.wood, 0.55, c[o + 1], c[o + 2] + 1, c[o + 3], 0.1);
     } else if (kind === 8) {
       // a tree struck: its place, the push's way, how hard
       this.shot(SH.leaves, Math.min(1, c[o + 6] + 0.2), c[o + 1], c[o + 2] + 3, c[o + 3]);
