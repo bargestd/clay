@@ -66,6 +66,14 @@ pub enum State {
 
 const RADIUS: f32 = 0.3;
 const HALF: f32 = 0.6;
+/// over or in a trench (trench()): the capsule's radius (m: a foot, and room for one in a 0.45 m drain), how much lower
+/// its floor is than the ground either side (m), and how far out the sides are looked at (m: the widest drain a 0.6 m
+/// capsule would rest across, and a hand)
+const SLIM: f32 = 0.16;
+const DIP: f32 = 0.15;
+const TRENCH: f32 = 0.45;
+/// in one, the highest side climbed out of with Space (m: an open drain is 0.6 deep; a storm drain is not climbed)
+const CLAMBER: f32 = 0.75;
 const GETUP: f32 = 1.1;
 /// seconds a pose handed over (ease_from: out of a vehicle by its clip) takes to blend into the clips' own
 const EASE: f32 = 0.4;
@@ -176,6 +184,9 @@ pub struct Character {
     climb: f32,
     /// just stepped up: held at the step's height until it is over its top (s left), not snapped back down its face
     perch: f32,
+    /// over or in a trench narrower than the capsule (an open drain: src/gen/collide.ts cuts the ground over it): the
+    /// capsule as thin as a foot, so it goes in as a foot does instead of resting across it (trench())
+    pub slim: bool,
     /// its feet on the ground (feet): each foot's ground and where it may land (physics y, eased), where each ankle was
     /// along the ground and how high the clip had it last step (how fast it swings and falls), and how much the stepping
     /// applies (0 .. 1)
@@ -260,6 +271,7 @@ impl Character {
             fours_phase: 0.0,
             climb: 0.0,
             perch: 0.0,
+            slim: false,
             foot_g: [at.y; 2],
             land_g: [at.y; 2],
             foot_w: [at; 2],
@@ -599,7 +611,9 @@ impl Character {
         let airborne = (!self.grounded || self.lift > 0.0) && self.perch <= 0.0;
         // (stepping up, a hair upwards, which the snap leaves alone)
         v.y = if self.perch > 0.0 { 0.02 } else if airborne { self.vel.y - get(T::Gravity) * DT } else if n.y > 0.3 { -(n.x * v.x + n.z * v.z) / n.y } else { 0.0 };
-        let shape = Capsule::new_y(HALF, RADIUS);
+        // (over or in an open drain, thin: the same height, its foot as round as a foot)
+        let r = if self.slim { SLIM } else { RADIUS };
+        let shape = Capsule::new_y(HALF + RADIUS - r, r);
         let at = Pose3::from_translation(self.pos + Vector::new(0.0, HALF + RADIUS + LIFT, 0.0));
         let filter = QueryFilter::default().exclude_rigid_body(self.body).groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_TRAFFIC | G_PEDS));
         let asked = v * DT + carry;
@@ -628,10 +642,12 @@ impl Character {
         let mut stepped = 0.0;
         // (against the way it means to go: sliding along a kerb met at an angle, the eased velocity soon runs along it)
         let intent = Vector::new(want.x, 0.0, want.z);
-        if on(T::StepOn) && (was || self.grounded) && !airborne && self.perch <= 0.0 && ask_h.length() > 0.003 && intent.length() > 0.2 {
+        // (or, slim, in or across a drain: a stride over an opening is off the ground a moment, and its far edge is a
+        // kerb; and with Space it climbs up the drain's side, as high as CLAMBER)
+        if on(T::StepOn) && (((was || self.grounded) && !airborne) || self.slim) && self.perch <= 0.0 && ask_h.length() > 0.003 && intent.length() > 0.2 {
             let dir = intent.normalize();
             if got_h.dot(dir) < intent.length() * DT * 0.6 {
-                if let Some(dy) = self.step_up(ph, dir) {
+                if let Some(dy) = self.step_up(ph, dir, if self.slim && self.jumped { CLAMBER } else { get(T::Step) }) {
                     self.pos.y += dy;
                     stepped = dy;
                     self.grounded = true;
@@ -641,8 +657,11 @@ impl Character {
         }
         // the ground's slope for the next step: a ray down from the capsule's middle
         let rf = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).exclude_sensors();
-        self.ground_n = ph.w.cast_ray_and_get_normal(&Ray::new(self.pos + Vector::new(0.0, 0.5, 0.0), -Vector::Y), 1.2, true, rf)
-            .map(|(_, h)| h.normal).filter(|n| n.y > 0.0).unwrap_or(Vector::Y);
+        let under = ph.w.cast_ray_and_get_normal(&Ray::new(self.pos + Vector::new(0.0, 0.5, 0.0), -Vector::Y), 1.2, true, rf);
+        self.ground_n = under.map(|(_, h)| h.normal).filter(|n| n.y > 0.0).unwrap_or(Vector::Y);
+        // over a gap (the ground under the middle well below the feet, or none), or in one already: is it a trench?
+        let dip = under.map(|(_, h)| h.time_of_impact - 0.5).unwrap_or(0.7);
+        self.slim = (dip > DIP || self.slim) && self.trench(ph, !self.slim);
         // (what a gesture carried is not walking: the gaits and the next step's easing leave it out; nor is a step up)
         let moved = mv.translation - Vector::new(0.0, 0.0, 0.0);
         let walked = if carry == Vector::ZERO { moved } else {
@@ -830,24 +849,45 @@ impl Character {
         }
     }
 
+    /// Whether it stands over or in a trench (an open drain, a ditch): the ground under its middle lower by DIP than the
+    /// ground on both sides of it, looked at eight ways round, TRENCH out (Kobina, 4 Nov 2026: "I am supposed to fall in
+    /// them"); a kerb or a step is lower one side only. Once in (`!enter`), it is still in while the ground any way round
+    /// is that much higher: off the middle of a drain, against a wall, the far side may be floor too. Asked only over a
+    /// gap or while in one: nine rays then, none else.
+    fn trench(&self, ph: &Phys, enter: bool) -> bool {
+        let f = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).exclude_sensors();
+        let top = self.pos.y + 1.2;
+        let g = |dx: f32, dz: f32| ph.w.cast_ray(&Ray::new(Vector::new(self.pos.x + dx, top, self.pos.z + dz), -Vector::Y), 3.0, true, f).map(|(_, t)| top - t);
+        let Some(mid) = g(0.0, 0.0) else { return false };
+        let d = TRENCH * std::f32::consts::FRAC_1_SQRT_2;
+        let ring = [(TRENCH, 0.0), (d, d), (0.0, TRENCH), (-d, d)];
+        let higher = |s: Option<f32>| s.is_some_and(|s| s > mid + DIP);
+        if enter {
+            ring.iter().any(|&(x, z)| higher(g(x, z)) && higher(g(-x, -z)))
+        } else {
+            ring.iter().any(|&(x, z)| higher(g(x, z)) || higher(g(-x, -z)))
+        }
+    }
+
     /// Stopped against something no higher than foot.step (a kerb, a step): how far up onto it, when there is room above
     /// and ahead and a walkable top. A capsule's round foot meets a kerb's edge as a slope steeper than it may climb.
-    fn step_up(&self, ph: &Phys, dir: Vector) -> Option<f32> {
-        let shape = Capsule::new_y(HALF, RADIUS);
+    fn step_up(&self, ph: &Phys, dir: Vector, step: f32) -> Option<f32> {
+        // (as thin as it is: slim in a drain)
+        let r = if self.slim { SLIM } else { RADIUS };
+        let shape = Capsule::new_y(HALF + RADIUS - r, r);
         let filter = QueryFilter::default().exclude_rigid_body(self.body).exclude_sensors().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_TRAFFIC));
         let base = self.pos + Vector::new(0.0, HALF + RADIUS + LIFT, 0.0);
         let opts = |d: f32| ShapeCastOptions { max_time_of_impact: d, target_distance: 0.0, stop_at_penetration: true, compute_impact_geometry_on_penetration: false };
-        let step = get(T::Step);
         // room overhead, then ahead at the step's height
         if ph.w.cast_shape(&Pose3::from_translation(base), Vector::Y, &shape, opts(step), filter).is_some() {
             return None;
         }
         let raised = base + Vector::new(0.0, step, 0.0);
-        if ph.w.cast_shape(&Pose3::from_translation(raised), dir, &shape, opts(RADIUS), filter).is_some() {
+        if ph.w.cast_shape(&Pose3::from_translation(raised), dir, &shape, opts(r), filter).is_some() {
             return None;
         }
         // the top it would stand on, a little past the edge, and that it is level enough to stand on
-        let probe = self.pos + dir * (RADIUS + 0.12) + Vector::new(0.0, step + 0.05, 0.0);
+        let probe = self.pos + dir * (r + 0.12) + Vector::new(0.0, step + 0.05, 0.0);
         let (_, hit) = ph.w.cast_ray_and_get_normal(&Ray::new(probe, -Vector::Y), step + 0.1, true, filter)?;
         let rise = step + 0.05 - hit.time_of_impact;
         (rise > 0.02 && rise <= step && hit.normal.y > 0.7).then_some(rise + 0.02)

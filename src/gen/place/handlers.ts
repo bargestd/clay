@@ -26,6 +26,7 @@ import { hashString } from '../../editor/vendor/sculptor/math/prng';
 import { cityMarkets, cityNear } from './cityAmb';
 import { buoyStep, setCalm, setWaveNoise, type WaveState } from './buoy';
 import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptStamp, seabedRects, stampTransfer, tilesTransfer, type PaintLayer, type PaintStamp, type SculptStamp } from './strokes';
+import { ceilingAt, decksIn } from './deckCeiling';
 import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
@@ -130,8 +131,9 @@ export const placeHandlers: Record<string, Handler> = {
   },
   /** the power lines' poles and wires, by block */
   async lines(m, ctx) {
-    const { terrain } = need(ctx), b = linesGeometry(m.list as PowerLinePlace[], terrain);
-    return { data: b, transfer: b.flatMap((x) => [...x.poles.map((p) => p.m.buffer), ...(x.wires ? [x.wires.buffer] : [])]) as ArrayBuffer[] };
+    const { terrain } = need(ctx), b = linesGeometry(m.list as PowerLinePlace[], terrain, !!m.near, (m.knocked as Float32Array | null | undefined) ?? null);
+    return { data: b, transfer: b.flatMap((x) => [...x.poles.map((p) => p.m.buffer), ...(x.wires ? [x.wires.buffer] : []),
+      ...(x.ribbon ? [x.ribbon.pos.buffer, x.ribbon.wire.buffer, x.ribbon.along.buffer, x.ribbon.index.buffer] : [])]) as ArrayBuffer[] };
   },
   /** the tunnels as one merged geometry, and whose each triangle is */
   async tunnels(m) {
@@ -156,7 +158,11 @@ export const placeHandlers: Record<string, Handler> = {
   },
   /** a sculpt brush's stamp: the ground's changed tiles */
   async sculptstamp(m, ctx) {
-    const { terrain, frame } = need(ctx), r = sculptStamp(m as unknown as SculptStamp, terrain, frame);
+    const { terrain, frame } = need(ctx), s = m as unknown as SculptStamp;
+    // Raise to Road: the decks round the brush first (read from the road packs, a few packs kept: ./deckCeiling.ts)
+    const reach = s.brush.radius * 1.5 + 20;
+    const decks = s.tool === 'sculpt.toRoad' ? await decksIn(ctx.dataRoot, frame, [s.x - reach, s.y - reach, s.x + reach, s.y + reach]) : null;
+    const r = sculptStamp(s, terrain, frame, decks ? (x, y) => ceilingAt(decks, x, y) : undefined);
     return { data: r, transfer: stampTransfer(r) };
   },
   /** a sculpt stroke's own changes, at its end (and the row it joins with them) */

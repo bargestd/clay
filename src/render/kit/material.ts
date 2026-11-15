@@ -4,7 +4,8 @@
 // pipeline props_textures.py: CC0 scans and this project's signs), the layer, paint, metalness and glow per vertex
 // (`aKit`), the texture coordinates per vertex in the layer's tiles (`aKUv`). Where the scan is paint (the AO/roughness
 // texture's third channel) the vertex colour times the placement's colour tints it, over its own chips and rust.
-// Normals from the normal map in a frame made from the screen derivatives (no tangents stored). At night the city's
+// Normals from the normal map in a frame made from the screen derivatives (no tangents stored). On the wood scans, which
+// have no paint, `paint` is a stain: the wood's own grain in the colour (the treated power poles). At night the city's
 // street light and the signs' own glow, as the street furniture's look material does. Quality.kitTex: 2 every texture,
 // 1 the colours only (Low: the signs and the scans' colour, flat normals and each layer's mean roughness), 0 none (each
 // layer its mean colour): the same program whichever, nothing loaded at 0.
@@ -168,7 +169,15 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         // surface that takes no paint, darkened or tinted by its colour (soot on an oven, a stained board)
         // (the multiplier as the hex reads, not as light: sqrt is near enough the sRGB curve)
         vec3 kOther = vKit.y > 0.002 ? vec3(1.0) : sqrt(vColor.rgb);
-        diffuseColor.rgb = mix(kA.rgb * kOther, kA.rgb * vColor.rgb * 2.0, kPaint);`)
+        diffuseColor.rgb = mix(kA.rgb * kOther, kA.rgb * vColor.rgb * 2.0, kPaint);
+        // a stain: \`paint\` on a scan of wood, which has no paint in it (timber, plywood), colours the wood itself, its
+        // grain's lights and darks in the vertex's colour as the paint's are (mean 0.5 under it; Kobina, 7 Nov 2026: the
+        // canoes' timber, green, for the treated poles)
+        float kWood = abs(vKit.x - 5.0) < 0.5 ? 0.0825 : abs(vKit.x - 12.0) < 0.5 ? 0.1424 : 0.0;
+        if (kWood > 0.0 && vKit.y > 0.002) {
+          float kL = dot(kA.rgb, vec3(0.2126, 0.7152, 0.0722)) / kWood;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * 0.43 * (1.0 + (kL - 1.0) * 0.8), vKit.y);
+        }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kO.g, 0.04, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vKit.z * (1.0 - kPaint);')
       .replace('#include <normal_fragment_maps>', `{

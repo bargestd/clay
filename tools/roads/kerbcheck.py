@@ -77,11 +77,13 @@ def read_roads(data: Path, only: set | None = None) -> dict:
             ox, oy = DETAIL[0] + (ci + 0.5) * CHUNK, DETAIL[1] + (cj + 0.5) * CHUNK
             nl, ns, nb = int(s["ln_n"][c]), int(s["rs_n"][c]), int(s["br_n"][c])
             if only is None or (ci, cj) in only:
-                ch = {"kerbs": [], "surf": [], "decks": [], "ends": []}
+                ch = {"kerbs": [], "drains": [], "surf": [], "decks": [], "ends": []}
                 for k in range(nl):
                     kind = int(s["ln_kind"][la + k])
                     if kind in (0, 1):
                         ch["kerbs"].append((k, kind, lines[la + k] * QUANT + (ox, oy)))
+                    elif kind in (10, 11, 12):                       # (the drains: open, covered, ditch)
+                        ch["drains"].append((k, kind, lines[la + k] * QUANT + (ox, oy)))
                 r = ra
                 for p in range(ns):
                     nr = int(s["rs_rings"][pa + p])
@@ -226,9 +228,10 @@ def _match(old: np.ndarray, cands: list, tol: float = 0.6):
     return best, share, cover
 
 
-def cmd_carry(a: Path, b: Path, edits: Path, out: str | None) -> None:
-    W = json.loads(edits.read_text())
-    blocks = {k: v["kerbs"] for k, v in W.get("blocks", {}).items() if isinstance(v, dict) and v.get("kerbs", {}).get("edits")}
+def carry_blocks(a: Path, b: Path, blocks: dict, say=print) -> tuple[dict, list]:
+    """blocks: {"ci,cj": world.json blocks[k].kerbs with edits}, from the packs of data folder `a` to those of `b`:
+    ({"ci,cj": kerbs as they would be}, the edits left for a look by hand). Also the editor's bake
+    (tools/editor/bakepacks.py), as its road packs go live."""
     only = {tuple(int(t) for t in k.split(",")) for k in blocks}
     A, B = read_roads(a, only), read_roads(b, only)
     plan, byhand = {}, []
@@ -236,7 +239,7 @@ def cmd_carry(a: Path, b: Path, edits: Path, out: str | None) -> None:
         c = tuple(int(t) for t in key.split(","))
         if c not in A:                    # (a pack BEFORE does not have: the same in both, so are its edits)
             plan[key] = kz
-            print(f"  block {key}: not in BEFORE, its edits kept as they are")
+            say(f"  block {key}: not in BEFORE, its edits kept as they are")
             continue
         old = {j: pts for j, kind, pts in A.get(c, {}).get("kerbs", [])}
         new = B.get(c, {}).get("kerbs", [])
@@ -265,12 +268,58 @@ def cmd_carry(a: Path, b: Path, edits: Path, out: str | None) -> None:
                 pts = ed.get("pts") or [[round(float(x), 2), round(float(y), 2)] for x, y in old[j]]
                 added.append({"pts": pts, **({"paint": ed["paint"]} if "paint" in ed else {})})
                 rows.append(f"    {j} ({what}): its kerb is gone ({left:.0%} left): his line kept as a drawn kerb")
-        print(f"  block {key}: {len(kz['edits'])} edits, {len(old)} -> {len(new)} kerbs")
-        print("\n".join(rows))
+        say(f"  block {key}: {len(kz['edits'])} edits, {len(old)} -> {len(new)} kerbs")
+        say("\n".join(rows))
         nk = {"edits": moved}
         if kz.get("added") or added:
             nk["added"] = list(kz.get("added", [])) + added
         plan[key] = nk
+    return plan, byhand
+
+
+def carry_drains(a: Path, b: Path, blocks: dict, say=print) -> tuple[dict, list]:
+    """blocks: {"ci,cj": world.json blocks[k].drains with edits} (the city's road drains changed in the editor:
+    src/editor/modules/drains.tsx), carried as kerbs are: each to the new drain lying along its old one. A drain that is
+    gone takes a hidden edit with it; any other edit of a gone drain is left for a look by hand."""
+    only = {tuple(int(t) for t in k.split(",")) for k in blocks}
+    A, B = read_roads(a, only), read_roads(b, only)
+    plan, byhand = {}, []
+    for key, dz in sorted(blocks.items()):
+        c = tuple(int(t) for t in key.split(","))
+        if c not in A:
+            plan[key] = dz
+            say(f"  block {key}: not in BEFORE, its drain edits kept as they are")
+            continue
+        old = {j: pts for j, kind, pts in A[c]["drains"]}
+        new = B.get(c, {}).get("drains", [])
+        moved, rows = {}, []
+        for js, ed in sorted(dz["edits"].items(), key=lambda kv: int(kv[0])):
+            j = int(js)
+            if j not in old:
+                rows.append(f"    {j}: no such drain in BEFORE (the edit already points nowhere)")
+                continue
+            to = _match(old[j], new)[0]
+            if to is None and ed.get("pts"):
+                to = _match(np.asarray(ed["pts"], np.float64), new)[0]
+            what = "hidden" if ed.get("hidden") else ",".join(ed)
+            if to is not None:
+                moved[str(to)] = ed
+                rows.append(f"    {j} ({what}): -> {to}" + ("" if to == j else "  (index changed)"))
+            elif ed.get("hidden"):
+                rows.append(f"    {j} (hidden): gone: the edit is dropped")
+            else:
+                rows.append(f"    {j} ({what}): its drain is gone: by hand")
+                byhand.append({"kind": "drains", "block": key, "was": j, "edit": ed})
+        say(f"  block {key}: {len(dz['edits'])} drain edits, {len(old)} -> {len(new)} drains")
+        say("\n".join(rows))
+        plan[key] = {"edits": moved} if moved else None
+    return plan, byhand
+
+
+def cmd_carry(a: Path, b: Path, edits: Path, out: str | None) -> None:
+    W = json.loads(edits.read_text())
+    blocks = {k: v["kerbs"] for k, v in W.get("blocks", {}).items() if isinstance(v, dict) and v.get("kerbs", {}).get("edits")}
+    plan, byhand = carry_blocks(a, b, blocks)
     if out:
         Path(out).write_text(json.dumps({"blocks": plan, "by_hand": byhand}, indent=1))
         print(f"carried edits: {out} (blocks[k].kerbs as they would be; world.json itself is not touched)")

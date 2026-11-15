@@ -73,7 +73,7 @@ function foot(k: Kit, r: number, s: Surf, near: boolean): void {
 
 /** the street lamp's head at the end of an arm, its lens underneath; `m` puts its neck on the arm's end, its length
  *  running along -Z */
-function luminaire(k: Kit, style: LightStyle, m: THREE.Matrix4, near: boolean): void {
+export function luminaire(k: Kit, style: LightStyle, m: THREE.Matrix4, near: boolean): void {
   k.within(m, () => {
     if (style === 'curved') {
       // a long paddle, narrow at the neck: his first picture's (left) and third's grey heads

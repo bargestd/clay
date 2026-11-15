@@ -49,6 +49,8 @@ export const loadedBuildings = (key: string): BlockBuildings | null => readyB.ge
 
 const walls = new Map<string, Promise<BlockWalls | null>>();
 const readyW = new Map<string, BlockWalls | null>();
+/** how many times a bake swapped the wall packs (as roadsSwapped below) */
+let wallsSwapped = 0;
 
 /** a block's compound walls (read once while it is isolated; none on presets without them, or in packs that have none) */
 export function blockWalls(key: string): Promise<BlockWalls | null> {
@@ -57,18 +59,28 @@ export function blockWalls(key: string): Promise<BlockWalls | null> {
   const [ci, cj] = parseKey(key), h = host(), per = h.frame.chunksPerPack;
   const file = h.manifest.packs.find((x) => x.i === Math.floor(ci / per) && x.j === Math.floor(cj / per))?.walls ?? null;
   p = file
-    ? ask({ type: 'walls', dataRoot: h.dataRoot, file, ci, cj, centre: h.frame.chunkCentre(ci, cj) })
+    ? ask({ type: 'walls', dataRoot: h.dataRoot, file: wallsSwapped ? `${file}?v=${wallsSwapped}` : file, ci, cj, centre: h.frame.chunkCentre(ci, cj) })
       .then((r) => (r.type === 'walls' ? r.data : (console.error('block walls', r), null)))
     : Promise.resolve(null);
-  p.then((d) => readyW.set(key, d));
+  p.then((d) => { if (walls.get(key) === p) readyW.set(key, d); });
   walls.set(key, p);
   return p;
 }
 
 export const loadedWalls = (key: string): BlockWalls | null => readyW.get(key) ?? null;
 
+/** the wall packs were swapped (a bake): the isolated blocks' walls are read again from them, now */
+export function forgetWalls(): Promise<unknown> {
+  const keys = [...walls.keys()];
+  walls.clear(); readyW.clear(); wallsSwapped++;
+  return Promise.all(keys.map(blockWalls));
+}
+
 const roadBits = new Map<string, Promise<BlockRoadBits | null>>();
 const readyR = new Map<string, BlockRoadBits | null>();
+/** how many times a bake swapped the road packs (src/editor/reloadCanvas.tsx reloadPacks): the packs are asked for under
+ *  a name of their own each time, so the editor worker's copies of the old ones are passed by */
+let roadsSwapped = 0;
 
 /** a block's kerbs and street furniture (read once a session: the kerbs and furniture modules pick from them in any
  *  block near the camera, isolated or not) */
@@ -78,7 +90,7 @@ export function blockRoadBits(key: string): Promise<BlockRoadBits | null> {
   const [ci, cj] = parseKey(key), h = host(), per = h.frame.chunksPerPack;
   const file = h.manifest.packs.find((x) => x.i === Math.floor(ci / per) && x.j === Math.floor(cj / per))?.roads ?? null;
   p = file
-    ? ask({ type: 'roadbits', dataRoot: h.dataRoot, file, ci, cj, centre: h.frame.chunkCentre(ci, cj) })
+    ? ask({ type: 'roadbits', dataRoot: h.dataRoot, file: roadsSwapped ? `${file}?v=${roadsSwapped}` : file, ci, cj, centre: h.frame.chunkCentre(ci, cj) })
       .then((r) => (r.type === 'roadbits' ? r.data : (console.error('block road bits', r), null)))
     : Promise.resolve(null);
   p.then((d) => { if (roadBits.get(key) === p) readyR.set(key, d); });
@@ -89,6 +101,11 @@ export function blockRoadBits(key: string): Promise<BlockRoadBits | null> {
 }
 
 export const loadedRoadBits = (key: string): BlockRoadBits | null => readyR.get(key) ?? null;
+/** whether a block's road bits have been read (a block of no roads reads as none) */
+export const roadBitsRead = (key: string): boolean => readyR.has(key);
+
+/** the road packs were swapped (a bake): every block's kerbs and furniture are read again from them when next asked */
+export function forgetRoadBits(): void { roadBits.clear(); readyR.clear(); roadsSwapped++; }
 
 /** the Blocks panel's map: 25 m a pixel over the grid, painted once a session in the worker */
 export const MAP_WIDTH = 1280;

@@ -59,7 +59,22 @@ function section(l: DrainLine, st: Station, terrain: TerrainSampler, f: number):
   const g = (o: number) => terrain.heightAt(st.x + st.nx * st.m * o, st.y + st.ny * st.m * o);
   const w = l.w1 ? l.w + (l.w1 - l.w) * f : l.w;
   const a = Math.max(0.15, w / 2), d = Math.max(0.1, l.d), h = Math.max(0, l.h);
-  const gl = g(a), gr = g(-a), floor = Math.min(gl, gr) - d, top = Math.max(gl, gr);
+  // (a storm drain where the terrain holds the real channel's hollow (its line more than a metre under the lower bank,
+  // within 16 m along it): the banks' samples fall into the hollow and pulled the floor metres down, in steps section
+  // to section, the Odaw at the Caprice culvert 6-7 m under the road where it is 4 (10 Nov 2026). There the floor is
+  // `d` under the higher bank found within 16 m along the line, kept 0.3 m under the lower; elsewhere `d` under the
+  // lower bank as before (a road's embankment beside the drain, as at Alajo, is a higher bank that is not its own)
+  const gl = g(a), gr = g(-a), top = Math.max(gl, gr), lo = Math.min(gl, gr);
+  let floor = lo - d;
+  if (l.kind === 'storm') {
+    let hi = top, hollow = false;
+    for (const s of [-16, -8, 0, 8, 16]) {
+      const x = st.x + st.ny * s, y = st.y - st.nx * s;
+      if (terrain.heightAt(x, y) < lo - 1.0) hollow = true;
+      if (s !== 0) hi = Math.max(hi, terrain.heightAt(x + st.nx * a, y + st.ny * a), terrain.heightAt(x - st.nx * a, y - st.ny * a));
+    }
+    if (hollow) floor = Math.min(hi - d, lo - 0.3);
+  }
   const edges: Edge[] = [];
   if (l.kind === 'closed') {
     // slabs bearing on the walls, 10 cm past them each side; their edges into the ground

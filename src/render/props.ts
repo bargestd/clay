@@ -10,6 +10,14 @@ import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './ma
 import { broken } from '../game/broken';
 import { viewCull } from './viewCull';
 
+/** a leant pole's lean (src/game/broken.ts leanAt), and its turn about the foot: about the level axis across the way
+ *  its top went (up x that way, in three's axes: the way is east dx, north dy) */
+const LEAN = { x: 0, y: 0, dx: 0, dy: 0, a: 0 };
+const LEAN_Q = new THREE.Quaternion(), LEAN_AXIS = new THREE.Vector3();
+export function leanOf(l: { dx: number; dy: number; a: number }, out = LEAN_Q): THREE.Quaternion {
+  return out.setFromAxisAngle(LEAN_AXIS.set(-l.dy, 0, -l.dx), l.a);
+}
+
 /** roads.py F */
 export const PROP = {
   streetlight: 0, streetlightDouble: 1, streetlightSolar: 2, utilityPole: 3, utilityPoleLamp: 4, trafficLight: 5,
@@ -445,6 +453,17 @@ export class Props {
   shelters: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.shopGates): the shop gates of the building detail (src/render/shopGates.ts) */
   shopGates: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** the utility poles: drawn by the power lines' renderer since 7 Nov 2026 (src/render/powerLines.ts setCity: green
+   *  timber or concrete, close up their kit models), on every preset that draws power lines, and not drawn here */
+  private poleLines: { setCity(chunkKey: number, props: Float32Array | null): void; setCityShown(on: boolean): void; cityCount: number } | null = null;
+
+  /** hand the utility poles to the power lines' renderer: the chunks held now, and every one after */
+  attachPoles(p: { setCity(chunkKey: number, props: Float32Array | null): void; setCityShown(on: boolean): void; cityCount: number }): void {
+    this.poleLines = p;
+    for (const [k, arr] of this.chunks) p.setCity(k, arr);
+    p.setCityShown(!this.hidden.has('poles'));
+    this.dirty = true;
+  }
 
   constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
@@ -525,12 +544,14 @@ export class Props {
     for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
     if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); this.shelters?.setShown(on); }
     if (part === 'building') this.shopGates?.setShown(on);
+    if (part === 'poles') this.poleLines?.setCityShown(on);
   }
 
   /** the props of a part held (drawn or not: the view chooses which are in the buffers) */
   countOf(part: PropPart): number {
     let n = 0;
     for (const [k, t] of this.totals) if (propPart(k >> 2) === part) n += t;
+    if (part === 'poles' && this.poleLines) n += this.poleLines.cityCount;
     return n;
   }
 
@@ -540,6 +561,7 @@ export class Props {
     this.signs?.set(chunkKey, props);
     this.shelters?.set(chunkKey, props);
     this.shopGates?.set(chunkKey, props);
+    this.poleLines?.setCity(chunkKey, props);
     if (props && props.length) this.chunks.set(chunkKey, props);
     else if (!this.chunks.delete(chunkKey)) return;
     this.dirty = true;
@@ -585,7 +607,9 @@ export class Props {
     const counts = new Map<number, number>();
     const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters;
     // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
-    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate;
+    const poles = !!this.poleLines;
+    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate
+      || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp));
     let total = 0;
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
@@ -626,6 +650,8 @@ export class Props {
         if (type === PROP.awning || type === PROP.sign) s.x = Math.max(0.8, (variant & 63) / 10);
         if (type === PROP.bulkhead && variant === 1) s.set(1.5, 1.15, 1.35);
         q.setFromAxisAngle(up, -head);
+        // (a utility pole the game leant over: turned about its foot, its top the way it went: src/game/broken.ts)
+        if ((type === PROP.utilityPole || type === PROP.utilityPoleLamp) && broken.leanAt(x, y, LEAN)) q.premultiply(leanOf(LEAN));
         p.set(x, z, -y);
         m4.compose(p, q, s);
         m4.toArray(this.recM, r * 16);

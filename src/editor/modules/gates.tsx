@@ -18,12 +18,15 @@ import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
+import { carriedKind } from '../carry';
 import { blockWalls, loadedWalls } from '../blockData';
 import { roadIndex } from '../roadEdit';
 import { pointAt, sAt } from '../roadIndex';
 import { GATE_REC } from '../../gen/walls';
+import { runsOf } from '../../gen/clip';
 import type { GateEdit, GatePlace } from '../../data/worldEdits';
 import { PLACED_LOOK, leafSpan, lookName, openingOf, placedLook, topRise, unpackLook } from '../../render/kit/gateLook';
+import { keepShown } from '../shown';
 
 const PLACED = 'g:gates';
 const isGate = (e: EntityBase) => e.kind === 'gate';
@@ -173,6 +176,15 @@ function writePlaced(rec: GatePlace | null, id: string): void {
   } else keptIn.delete(id);
 }
 
+// a bake's new numbering of the wall packs (src/editor/carry.ts)
+carriedKind('gates', {
+  row: 'gate', layers: ['walls'],
+  drawn: {
+    row: 'pgate', kept: keptIn, entity: (r) => placedEntity(r as GatePlace),
+    keep: (key, r) => { const g = r as GatePlace; keptIn.set(g.id, { key, x: g.x, y: g.y }); return blocksRound(g.x, g.y, 6); },
+  },
+});
+
 // ------------------------------------------------------------------ the Gate tool
 /** the wall nearest (x, y) within `r` m: the point on it and its direction (radians from east), from the city's walls
  *  of the blocks round it (as the editor left them) and the walls drawn there */
@@ -187,7 +199,8 @@ function nearestWall(x: number, y: number, r: number): { x: number; y: number; a
   const line = (q: readonly (readonly [number, number])[]) => { for (let k = 0; k + 1 < q.length; k++) seg(q[k][0], q[k][1], q[k + 1][0], q[k + 1][1]); };
   for (const key of blocksRound(x, y, 4)) {
     const b = host().worldEdits.data.blocks[key];
-    for (const a of b?.walls?.added ?? []) if (!a.hidden) line(a.pts);
+    // (a drawn wall in parts: its gaps are no wall)
+    for (const a of b?.walls?.added ?? []) if (!a.hidden) for (const [r0, r1] of runsOf(a.pts.length, a.gaps)) line(a.pts.slice(r0, r1 + 1));
     const d = loadedWalls(key);
     if (!d) { void blockWalls(key); continue; }
     for (let i = 0; i < d.n; i++) {
@@ -303,7 +316,7 @@ export function gatesModule(): AccraModule {
       const sub = hit.subject as { key: string; j: number } | null;
       if (!sub) return;
       const e = cityGate(sub.key, sub.j);
-      if (e) useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
+      if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
     },
     createEntity: (pos) => createGate(pos),
     duplicable: (e) => isPlacedGate(e),

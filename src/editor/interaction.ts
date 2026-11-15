@@ -2,8 +2,10 @@
 // right-drag pan, wheel zoom, double-click fly-to, the W A S D keys), as the old toolbox did; a click (under 5 px and
 // 600 ms) is the armed tool's:
 //   select / move / turn / stretch  the thing under the pointer (each module says what of its own is there, through
-//                                   Clay's hit-test registry), Shift adds; the gizmo appears for move, turn, stretch
-//   blocks                          a block of the grid (Shift adds or removes; Shift-drag picks a rectangle)
+//                                   Clay's hit-test registry), Ctrl or Cmd adds it or takes it out (never Shift: Kobina,
+//                                   6 Nov 2026, CLAUDE.md "Editor input"); the gizmo appears for move, turn, stretch
+//   blocks                          a block of the grid (Ctrl or Cmd adds or removes; Shift picks the range from the
+//                                   block clicked before; Ctrl or Cmd dragged picks a rectangle)
 //   place tools                     a new plant or footbridge where you click
 //   area, road surface              a corner of the area being drawn, a street
 //   brushes (Paint Plants)          a drag paints, Shift-drag erases; a ring on the ground shows the brush
@@ -12,7 +14,7 @@
 // keeping the selection box on a structure that is still being rebuilt.
 import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { resolveMenuHit, type MenuProbe } from '@sculptor/core/contextMenu';
+import { menuContributions, type MenuHit, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { decomposeFrames, parentWorldFrame } from '@sculptor/state/sceneGraph';
@@ -29,11 +31,31 @@ import { viewRect } from '../ui/viewport';
 import { blockAt, blocksInRect, clickBlock } from './modules/blocks';
 import { blockLabel, isLocked } from './blockMeta';
 import { surfaceClick } from './modules/roads';
-import { drawCancel, drawClick, drawCount, drawFinish, drawToolFor, drawUndo } from './draw';
+import { NODE, OUTLINE_MENU, drawCancel, drawClick, drawCount, drawFinish, drawToolFor, drawUndo, groundSegments, makeHandles, outlineOf, outlineUnder, pathLength, setHandles } from './draw';
 import { EDITOR_LINE, FatLine } from './fatLine';
 import { gizmoMode, makeGizmo, makeTurnRing } from './gizmo';
 
 const CLICK_PX = 5, CLICK_MS = 600;
+/** a double-click's two clicks and the dblclick come within this (ms; the system's double-click time is shorter) */
+const DOUBLE_MS = 1000;
+
+/**
+ * What a click picks: what is under the pointer, found as the context menu finds it (every module's hit test, the most
+ * specific answer, then the nearest), but not the outline of what is picked already. A press on one of its nodes is the
+ * node's (src/editor/draw.ts handlePress) and never reaches here; its line runs along what lies beside it (a kerb's along
+ * its pavement, a pavement's over its kerb), and a click there picks what is there (Kobina, 5 Nov 2026: "you have to go
+ * and select one that is far away first": the picked row's line took every click within 8 m of it).
+ */
+function pickHit(probe: MenuProbe): MenuHit | null {
+  let best: MenuHit | null = null;
+  for (const c of menuContributions()) {
+    if (c.id === OUTLINE_MENU || !c.hitTest) continue;
+    const h = c.hitTest(probe);
+    if (!h) continue;
+    if (!best || h.specificity > best.specificity || (h.specificity === best.specificity && (h.distance ?? Infinity) < (best.distance ?? Infinity))) best = { ...h, source: c.id };
+  }
+  return best;
+}
 
 export class Interaction {
   private readonly tc: TransformControls;
@@ -46,10 +68,19 @@ export class Interaction {
   private readonly proxy = new THREE.Object3D();
   /** the selection's box: thick and bright over anything (src/editor/fatLine.ts) */
   private readonly box = new FatLine(12, EDITOR_LINE.select, 2.5, 'editor_selection_box');
+  /** several rows selected (Kobina, 6 Nov 2026: "none of them have their paths showing"): each one's path (a kerb's,
+   *  a wall's, a drain's, a pavement's outline) as the one selected alone shows it, or its box when it has none */
+  private readonly many = new FatLine(32768, EDITOR_LINE.select, 2, 'editor_selection_many');
+  /** and of those, each one whose path is one node (a power line of one pole, as most of the city's are picked: Kobina,
+   *  7 Nov 2026, "the ones with only single poles show nothing"), its node, as the one selected alone shows it */
+  private readonly manyNodes = makeHandles('editor_selection_many_nodes');
+  private readonly manyBox = new THREE.Box3();
   private readonly bbox = new THREE.Box3();
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private down: { x: number; y: number; t: number; button: number; shift: boolean; alt?: boolean; meta?: boolean; rect: boolean } | null = null;
+  /** the selection as it was before the first of a run of clicks on one spot, when it came, and where */
+  private before: { ids: readonly string[]; t: number; x: number; y: number } | null = null;
   private readonly rectEl: HTMLDivElement;
   private attached: string | null = null;
   private frames = 0;
@@ -70,7 +101,7 @@ export class Interaction {
     this.turnHelper = this.turnTc.getHelper();
     this.proxy.name = 'editor_gizmo_target';
     // (over the finished frame, sea and all: host().overlay)
-    h.overlay.add(this.helper, this.turnHelper, this.proxy, this.box.group);
+    h.overlay.add(this.helper, this.turnHelper, this.proxy, this.box.group, this.many.group, this.manyNodes);
 
     // (one drag at a time: the arrows, made first, take a press both could have; the other waits until it is let go)
     for (const [tc, other, label] of [[this.tc, this.turnTc, ''], [this.turnTc, this.tc, 'Turn']] as const) {
@@ -104,7 +135,14 @@ export class Interaction {
       if (drawToolFor(useEditor.getState().activeTool)) { e.stopImmediatePropagation(); drawFinish(useEditor.getState().activeTool); return; }
       // a module's own double-click (a road's anchor or ribbon), instead of flying there
       const probe = this.probe(e.clientX, e.clientY);
-      if (!useEditor.getState().navMode && accraModules().some((m) => m.doubleClickAt?.(probe))) e.stopImmediatePropagation();
+      if (useEditor.getState().navMode) return;
+      // (on the outline of what was picked before the double-click's first click, which picked what lies there, a kerb
+      // along a pavement's edge: the double-click is that outline's, and it is picked again)
+      const s = useEditor.getState(), b = this.before, was = b && b.ids.length === 1 ? s.entities[b.ids[0]] : undefined;
+      if (b && was && s.selectedIds.join() !== b.ids.join() && performance.now() - b.t < DOUBLE_MS && Math.hypot(e.clientX - b.x, e.clientY - b.y) < CLICK_PX
+        && !lockedNow(was) && outlineUnder(probe.ray, was)) s.select([...b.ids]);
+      this.before = null;
+      if (accraModules().some((m) => m.doubleClickAt?.(probe))) e.stopImmediatePropagation();
     };
     const onCtx = (e: MouseEvent) => this.onContext(e);
     const onKey = (e: KeyboardEvent) => this.onKey(e);
@@ -147,6 +185,15 @@ export class Interaction {
       last = { sel, tool: s.activeTool, rec, editing: s.editing };
       this.refresh();
     }));
+    // (several selected: redrawn when the selection, or one of the rows in it, changes)
+    let lastMany: { ids: readonly string[]; recs: (EntityBase | undefined)[]; editing: boolean } = { ids: [], recs: [], editing: false };
+    this.unsub.push(useEditor.subscribe((s) => {
+      const many = s.editing && s.selectedIds.length > 1;
+      if (!many && !this.many.visible && !this.manyNodes.visible) { lastMany = { ids: s.selectedIds, recs: [], editing: s.editing }; return; }
+      if (s.selectedIds === lastMany.ids && s.editing === lastMany.editing && s.selectedIds.every((id, i) => s.entities[id] === lastMany.recs[i])) return;
+      lastMany = { ids: s.selectedIds, recs: s.selectedIds.map((id) => s.entities[id]), editing: s.editing };
+      this.fitMany();
+    }));
     this.unsub.push(onFrame(() => {
       // a structure rebuilds after an edit: keep its box on it for a few seconds' worth of frames
       if (this.attached && ++this.frames % 15 === 0 && this.frames < 600) this.fitBox();
@@ -159,8 +206,11 @@ export class Interaction {
     this.tc.dispose();
     this.turnTc.detach();
     this.turnTc.dispose();
-    host().overlay.remove(this.helper, this.turnHelper, this.proxy, this.box.group, this.ring.group);
+    host().overlay.remove(this.helper, this.turnHelper, this.proxy, this.box.group, this.ring.group, this.many.group, this.manyNodes);
+    this.manyNodes.geometry.dispose();
+    (this.manyNodes.material as THREE.Material).dispose();
     this.box.dispose();
+    this.many.dispose();
     this.ring.dispose();
     this.rectEl.remove();
   }
@@ -224,6 +274,39 @@ export class Interaction {
     this.turnHelper.visible = false;
   }
 
+  /** several rows selected: each one's path drawn along the ground (none over its gaps), or its box; one line of
+   *  segments, a point every 6 m or more (32768 segments in all at most); a path of one node, its node. Runs when the
+   *  selection changes, not a frame */
+  private fitMany(): void {
+    const s = useEditor.getState();
+    if (!s.editing || s.selectedIds.length < 2) { this.many.visible = false; this.manyNodes.visible = false; return; }
+    const paths: NonNullable<ReturnType<typeof outlineOf>>[] = [], boxes: THREE.Box3[] = [], nodes: number[] = [];
+    const t = host().terrain;
+    let total = 0;
+    for (const id of s.selectedIds) {
+      const e = s.entities[id];
+      if (!e) continue;
+      const o = outlineOf(e);
+      if (o && o.q.length > 1) { paths.push(o); total += pathLength(o.q, o.closed !== false, o.gaps); continue; }
+      // (one node: drawn as a node, at its owner's height over the ground as the path would be)
+      if (o && o.q.length === 1) { const [x, y] = o.q[0]; nodes.push(x, t.heightAt(x, y) + NODE.lift + o.lift, -y); continue; }
+      const m = moduleOf(e), b = this.manyBox;
+      if (!m?.ownOutline?.(e) && m?.bounds?.(e, b) && !b.isEmpty()) boxes.push(b.clone());
+    }
+    const seg: number[] = [];
+    const step = Math.max(6, total / (32768 - boxes.length * 12 - 64));
+    for (const o of paths) groundSegments(o.q, o.closed !== false, o.gaps, step, seg, o.lift);
+    for (const b of boxes) {
+      const x = [b.min.x, b.max.x], y = [b.min.y, b.max.y], z = [b.min.z, b.max.z];
+      for (const j of [0, 1]) for (const k of [0, 1]) seg.push(x[0], y[j], z[k], x[1], y[j], z[k]);
+      for (const i of [0, 1]) for (const k of [0, 1]) seg.push(x[i], y[0], z[k], x[i], y[1], z[k]);
+      for (const i of [0, 1]) for (const j of [0, 1]) seg.push(x[i], y[j], z[0], x[i], y[j], z[1]);
+    }
+    this.many.segments(seg, seg.length / 6);
+    this.many.visible = seg.length > 0;
+    setHandles(this.manyNodes, new Float32Array(nodes), new Float32Array(nodes.length / 3));
+  }
+
   private fitBox(): void {
     const e = this.selectedEntity(), b = this.bbox;
     const m = e ? moduleOf(e) : undefined;
@@ -272,7 +355,7 @@ export class Interaction {
         if (!d) continue;
         h.nav.enabled = false;
         this.drag = d;
-        this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, rect: false };
+        this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, alt: e.altKey, meta: e.ctrlKey || e.metaKey, rect: false };
         return;
       }
     }
@@ -286,9 +369,9 @@ export class Interaction {
         brush.begin(p, e.shiftKey);
       }
     }
-    const rect = e.button === 0 && tool === 'blocks' && e.shiftKey;
+    const rect = e.button === 0 && tool === 'blocks' && (e.ctrlKey || e.metaKey);
     if (rect) {
-      h.nav.enabled = false;                     // Shift-drag is the camera's pan elsewhere; here it picks blocks
+      h.nav.enabled = false;                     // a Ctrl or Cmd drag is the camera's elsewhere; here it picks blocks
       this.rectEl.hidden = true;
     }
     this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, alt: e.altKey, meta: e.ctrlKey || e.metaKey, rect };
@@ -317,7 +400,17 @@ export class Interaction {
     this.down = null;
     const h = host();
     if (!this.tc.dragging && !this.turnTc.dragging) h.nav.enabled = true;
-    if (this.drag) { this.drag.end(); this.drag = null; return; }
+    if (this.drag) {
+      const g = this.drag;
+      this.drag = null;
+      g.end();
+      // (a Ctrl or Cmd press off a path's nodes that never drew its box: the click it was, picking or unpicking what is
+      // under the pointer)
+      if (g.clickThrough && this.editing() && Math.hypot(e.clientX - d.x, e.clientY - d.y) < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) {
+        this.click(e.clientX, e.clientY, d.shift, d.alt === true, d.meta === true);
+      }
+      return;
+    }
     if (this.stroke) { this.stroke.end(); this.stroke = null; return; }
     this.rectEl.hidden = true;
     if (!this.editing()) return;
@@ -361,18 +454,22 @@ export class Interaction {
     const at = drawToolFor(tool) ? this.groundHit(this.setRay(x, y), 0, true) : h.pick(x, y), atKey = at ? blockAt(at.x, -at.z) : null;
     if (tool !== 'blocks' && atKey && (s.isolated.length ? !s.isolated.includes(atKey) : isLocked(atKey))) {
       s.setStatus(s.isolated.length ? 'Outside the isolated blocks: locked while they are isolated (Show all, or isolate it too)' : `${blockLabel(atKey) || 'This block'} (${atKey}) is locked: unlock it in the Blocks window`);
-      if (!shift) s.select([]);
+      if (!meta) s.select([]);
       return;
     }
     if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale' || tool === 'road.edit') {
+      // (what was picked before a run of clicks on one spot: a double-click there may be meant for its outline)
+      const now = performance.now(), b = this.before;
+      if (!b || now - b.t > DOUBLE_MS || Math.hypot(x - b.x, y - b.y) >= CLICK_PX) this.before = { ids: s.selectedIds, t: now, x, y };
       // (Alt: the road surface under what is on top: a dirt ground under its road, a pavement under its lamp)
-      const probe = this.probe(x, y), hit = (alt ? surfaceUnder(probe) : null) ?? resolveMenuHit(probe);
-      if (!hit) { if (!shift) s.select([]); return; }
+      const probe = this.probe(x, y), hit = (alt ? surfaceUnder(probe) : null) ?? pickHit(probe);
+      // (Ctrl or Cmd: what is under the pointer added to the selection, or taken out of it; nothing under it keeps it)
+      if (!hit) { if (!meta) s.select([]); return; }
       if (!s.entities[hit.entityId]) moduleFor(hit.kind)?.materialise?.(hit);
       const picked = useEditor.getState().entities[hit.entityId];
       // a locked layer (or one in a locked group) is not picked in the view: it is chosen in Layers, if at all
-      if (picked && lockedNow(picked)) { s.setStatus(`${picked.name} is locked: unlock it in Layers to pick it here`); if (!shift) s.select([]); return; }
-      if (picked) s.select([hit.entityId], shift);
+      if (picked && lockedNow(picked)) { s.setStatus(`${picked.name} is locked: unlock it in Entities to pick it here`); if (!meta) s.select([]); return; }
+      if (picked) s.select([hit.entityId], meta);
       return;
     }
     const p = at;
