@@ -155,6 +155,9 @@ kept out of git). Mixamo's trim does not reach the file.
 - Looked at in the browser (`:5183`, frames pinned on a stall-keeper and walkers): cower, startle and backing away draw as
   whole bodies in their poses. Download: people.bin 2.38 -> 2.59 MB.
 
+Committed a8ec791 (his "commit", 7 Nov), own hunks only: the plates and stencils in materials.ts and
+pack_models.py and the drain line in ped.rs stay in the tree; the wasm in the commit built from its own sources.
+
 ## Open
 
 Bags are not dropped (an optional part not on the head: its own draw), nor phones as objects (the run's clip puts them

@@ -497,8 +497,11 @@ impl Sim {
         if cls <= 1 || fl & F_DECK != 0 || (one_way && cls <= 9 && side > 0) {
             return None;
         }
-        // (beside the carriageway; on its edge where a wall or a house stands close beside it)
-        if cls <= 3 || (5..=9).contains(&cls) {
+        // (beside the carriageway, unless an open drain or a ditch runs there: the roads stage lays it 5 cm past the
+        // kerb, where this line would be (Kobina, 4 Nov 2026: "NPCs walk on these too"); then on the carriageway's edge;
+        // and on its edge too where a wall or a house stands close beside it)
+        let drain = g.enowalk[e] & (4 << k) != 0;
+        if !drain && (cls <= 3 || (5..=9).contains(&cls)) {
             let off = hw + 0.45 + 0.5 * u;
             if off <= most || most >= hw + 0.15 {
                 return Some((off.min(most), 0.0));
