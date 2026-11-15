@@ -368,6 +368,31 @@ const FACADE_GLSL = /* glsl */ `
       alb *= 0.93 + 0.07 * cos(u * 82.7) * (1.0 - lod);
       rough = 0.5;
     }
+    // compound walls' finishes (aWall's fourth byte: src/gen/wallStyles.ts WALL_FINISH; 0 on everything else)
+    if (wl.w > 0.5 && wl.w < 1.5) {                             // sprayed (tyrolean) render: a coarse stipple (picture 7)
+      // (the grain only where a pixel is smaller than it; beyond, a soft mottle of the sprayed coats)
+      float st = vnoise(uv * 48.0 + sd * 50.0) * 0.6 + vnoise(uv * 113.0 + 3.1) * 0.4;
+      float fine = 1.0 - smoothstep(0.004, 0.014, px);
+      alb *= mix(1.0, 0.86 + 0.26 * smoothstep(0.3, 0.7, st), fine) * (0.94 + 0.12 * vnoise(uv * vec2(7.0, 9.0) + sd * 9.0));
+      rough = 0.97;
+    } else if (wl.w > 1.5 && wl.w < 2.5) {                      // old render: paint peeled to grey cement, damp, drips (picture 8)
+      vec3 cement = vec3(0.17, 0.165, 0.15) * (0.8 + 0.4 * vnoise(uv * 5.0 + hs * 3.0));
+      // (patches of all sizes, more of them low down)
+      float n = fbm(vec2(u * 1.3, v * 1.8) + sd * 37.0 + hs * 11.0) + 0.1 * (1.0 - clamp(v * 0.5, 0.0, 1.0));
+      float peel = smoothstep(0.62, 0.65, n + 0.08 * vnoise(uv * 9.0));
+      // (rising damp: a ragged band from the ground, darker and higher in places)
+      float damp = 1.0 - smoothstep(0.0, 0.18, v - 0.25 - 0.55 * fbm(vec2(u * 0.9, 1.7) + hs * 5.0));
+      // (dark drips down from the coping)
+      float drip = smoothstep(0.6, 0.85, vnoise(vec2(u * 4.3 + hs * 13.0, 0.5))) * smoothstep(0.9, 2.1, v) * (0.5 + 0.5 * vnoise(vec2(u * 4.3, v * 0.7)));
+      alb = mix(alb, cement, max(peel, damp * 0.85));
+      alb = mix(alb, cement * 0.55, damp * 0.6 + drip * 0.6);
+      // (the coping along its top: a lighter band, a shadow line under its lip; wl.x the wall's height in 5 cm)
+      float wh = wl.x * 0.05, cop = smoothstep(wh - 0.075 - aa, wh - 0.075 + aa, v) * step(0.5, wl.x);
+      alb = mix(alb, mix(alb, vec3(lum0 * 0.9), 0.35) * 1.06, cop);
+      alb *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.03 + aa, abs(v - wh + 0.095))) * (1.0 - lod) * step(0.5, wl.x);
+      alb *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.025, abs(n + 0.08 * vnoise(uv * 9.0) - 0.635))) * (1.0 - lod);
+      rough = 0.95;
+    }
     float dust = (1.0 - smoothstep(0.0, 0.9, v + (vnoise(vec2(u * 2.5, 0.5)) - 0.5) * 0.6)) * 0.42;
     alb = mix(alb, alb * vec3(1.06, 0.78, 0.58) * 0.92, dust * (1.0 - win));
     float mot = 0.93 + 0.14 * vnoise(vec2(u * 0.9, v * 1.1) + sd * 40.0);

@@ -29,6 +29,7 @@ import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptSta
 import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
+import { gateGeometry, gateTransfer } from './gateModels';
 
 export interface PlaceCtx {
   terrain: TerrainSampler | null; classes: Classes | null; frame: FrameInfo | null; dataRoot: string; roads?: RoadIndex;
@@ -81,6 +82,11 @@ const need = (ctx: PlaceCtx) => { if (!ctx.terrain || !ctx.frame) throw new Erro
 type Handler = (m: Record<string, unknown>, ctx: PlaceCtx) => Promise<{ data: unknown; transfer: Transferable[] }>;
 
 export const placeHandlers: Record<string, Handler> = {
+  /** a compound gate's model at a level, or a pier's lamp (src/render/gates.ts) */
+  async gateModel(m) {
+    const g = gateGeometry(Number(m.look), Number(m.w), Number(m.h), Number(m.lod));
+    return { data: g, transfer: gateTransfer(g) };
+  },
   /** the road index's arrays, for the page's picking (a copy: the worker keeps its own) */
   async roads(m, ctx) {
     // (the editor's Reload reads the file again: a bake may have written it)

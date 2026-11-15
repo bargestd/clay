@@ -37,6 +37,8 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
   /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;
+  /** the staggered and old compound walls as themselves (Quality.wallStyles; src/gen/wallStyles.ts) */ wallStyles?: boolean;
+  /** most of the city's render and block walls with piers (Quality.wallPiers) */ wallPiers?: boolean;
   /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }

@@ -46,6 +46,8 @@ const MAX_PACKS = 12;          // building and road packs of the ~6 packs around
 const vegPacks = new Map<string, Promise<VegPack>>();
 let vegDensity = 1;
 let gateKit = false;                       // gates as records for the instanced models (Quality.gates)
+let wallStyles = true;                     // the staggered and old walls as themselves (Quality.wallStyles)
+let wallPiers = true;                      // the city's walls with piers (Quality.wallPiers)
 let shopKit = false;                       // the shops' gates as records for the models (Quality.shopGates)
 let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
@@ -235,10 +237,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (with the editor's walls and gates, changed, drawn and placed, and the gates placed in the blocks round it, which
     // may cut its walls: src/data/worldEdits.ts)
     const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit, wallStyles, wallPiers) : null;
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
-    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer, ...(wm.gates ? [wm.gates.buffer] : [])] : []) as Transferable[]);
+    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer, ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : [])] : []) as Transferable[]);
     return;
   }
   const { pack: pp, cached } = getPack(m.file);
@@ -366,6 +368,8 @@ scope.onmessage = (e: MessageEvent) => {
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;
     gateKit = m.gates === true;
+    wallStyles = m.wallStyles !== false;
+    wallPiers = m.wallPiers !== false;
     shopKit = m.shops === true;
     occluders = m.occluders === true;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });

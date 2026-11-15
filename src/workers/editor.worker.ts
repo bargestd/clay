@@ -3,6 +3,7 @@
 // ob@x,y for Open Buildings, by the area centroid), outlines, heights, levels, roofs and colours. A few packs are kept
 // (an LRU), as the generation workers keep theirs. And the Blocks panel's map of the city (src/gen/mapPainter.ts).
 // (A block's plants: src/workers/editorPlants.worker.ts.)
+import { cityWallMat } from '../gen/wallStyles';
 import { fetchContainer } from '../data/container';
 import { paintMap } from '../gen/mapPainter';
 import type { Bounds } from '../geo/frame';
@@ -18,8 +19,13 @@ export type EditorRequest =
 /** a block's compound walls (the pack's, in the block's order: their index is the editor's key), as columns */
 export interface BlockWalls {
   n: number;
+  /** the first wall's index in its pack (the walls job seeds a wall's look by it: src/gen/wallStyles.ts) */
+  first: number;
   /** material (pipeline plots.py MAT), height (m), source (0 generated, 1 mapped in OSM) */
   mat: Uint8Array; h: Float32Array; src: Uint8Array;
+  /** the pack's colour scheme byte (district | source): the city's wall options are seeded by it as the walls job's are
+   *  (src/gen/wallStyles.ts cityWallOpts) */
+  cs: Uint8Array;
   /** the line, local metres x, y pairs: wall k's from at[k] to at[k + 1] */
   pts: Float32Array; at: Uint32Array;
 }
@@ -128,10 +134,12 @@ async function walls(m: Extract<EditorRequest, { type: 'walls' }>): Promise<Bloc
   const ch = w.chunks.find((c) => c.ci === m.ci && c.cj === m.cj);
   if (!ch || !ch.wl.count) return null;
   const n = ch.wl.count, q = w.quant, [ox, oy] = m.centre, pts: number[] = [];
-  const out: BlockWalls = { n, mat: new Uint8Array(n), h: new Float32Array(n), src: new Uint8Array(n), pts: new Float32Array(0), at: new Uint32Array(n + 1) };
+  const out: BlockWalls = { n, first: ch.wl.first, mat: new Uint8Array(n), h: new Float32Array(n), src: new Uint8Array(n), cs: new Uint8Array(n), pts: new Float32Array(0), at: new Uint32Array(n + 1) };
   for (let i = 0; i < n; i++) {
     const k = ch.wl.first + i, v0 = w.vert[k];
-    out.mat[i] = w.mat[k]; out.h[i] = w.h[k] / 10; out.src[i] = w.cs[k] >> 4;
+    // (as the walls job draws it: some of the city's become the staggered or old walls, src/gen/wallStyles.ts)
+    out.mat[i] = cityWallMat(w.mat[k], w.typ[k], w.cs[k], k, m.ci, m.cj); out.h[i] = w.h[k] / 10; out.src[i] = w.cs[k] >> 4;
+    out.cs[i] = w.cs[k];
     out.at[i] = pts.length;
     for (let s = 0; s < w.len[k]; s++) pts.push(ox + w.verts[(v0 + s) * 2] * q, oy + w.verts[(v0 + s) * 2 + 1] * q);
   }

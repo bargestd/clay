@@ -30,6 +30,7 @@ import { Flags, placedFlags } from './render/flags/flags';
 import { RoadSigns, placedSigns } from './render/signs/signs';
 import { Shelters } from './render/shelters';
 import { Gates } from './render/gates';
+import { WallSpikes } from './render/wallSpikes';
 import { ShopGates } from './render/shopGates';
 import { junctionSigns } from './render/signs/roadside';
 import { LandmarkFlags } from './render/flags/landmarkFlags';
@@ -134,6 +135,7 @@ interface AccraApi {
   /** the bus shelters (src/render/shelters.ts; Quality.busShelters 0: the props' own), for scripted checks */
   shelters?: Shelters | null;
   gates?: Gates | null;
+  wallSpikes?: WallSpikes | null;
   shopGates?: ShopGates | null;
   /** the flags (src/render/flags), for scripted checks */
   flags?: Flags | null;
@@ -631,7 +633,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0 });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0 });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
@@ -658,7 +660,9 @@ async function main(): Promise<void> {
   // each chunk's furniture
   const shelters = q.busShelters > 0 ? new Shelters(scene, shared, q.busShelters) : null;
   // compound gates as the kit's models, with the walls (src/render/gates.ts; Quality.gates 0: the walls' own leaf)
-  const gates = q.m5 && q.gates > 0 ? new Gates(scene, shared, q.gates, Math.max(q.gates, q.gateFar), (x, y) => terrain.heightAt(x, y)) : null;
+  const gates = q.m5 && q.gates > 0 ? new Gates(scene, shared, Math.min(q.gateDetail, q.gates), q.gates, Math.max(q.gates, q.gateFar), (x, y) => terrain.heightAt(x, y)) : null;
+  // the spikes on old compound walls near the camera (src/render/wallSpikes.ts; Quality.wallSpikes)
+  const wallSpikes = q.m5 && q.wallSpikes > 0 ? new WallSpikes(scene, shared, q.wallSpikes) : null;
   props.shelters = shelters;
   // the shops' gates as the kit's models, with the building detail (src/render/shopGates.ts; Quality.shopGates 0: the
   // facade shader's painted shutters), and the facade shows the shops' insides within their range
@@ -706,7 +710,7 @@ async function main(): Promise<void> {
       groundMoved();
     }),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
-    ...(q.m5 ? [wallLayer(buildingMat, q, gates), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
     ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
     withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
@@ -1110,6 +1114,7 @@ async function main(): Promise<void> {
   api.signs = roadSigns;
   api.shelters = shelters;
   api.gates = gates;
+  api.wallSpikes = wallSpikes;
   api.shopGates = shopGates;
   api.groundAt = (x, y) => terrain.heightAt(x, y);
   // (the ground laid flat under the roads, on the CPU and in the terrain's atlas: tools/roads/flatstats.mjs)
@@ -1204,7 +1209,7 @@ async function main(): Promise<void> {
   const city = new CityLayers(scene, streaming, props, {
     trees: { roots: () => [...(veg?.roots ?? []), ...(grass ? [grass.root] : [])] },
     signals: { roots: () => (signalHeads ? [signalHeads.group] : signalPoles ? [signalPoles.group] : []), count: () => signalHeads?.shown ?? signalPoles?.shown ?? 0 },
-    walls: { roots: () => (gates ? [gates.group] : []) },
+    walls: { roots: () => [...(gates ? [gates.group] : []), ...(wallSpikes ? [wallSpikes.group] : [])] },
   });
   if (params.has('debug')) debugPanel(api);
 
@@ -1500,6 +1505,7 @@ async function main(): Promise<void> {
     // the bus shelters: sorted near and far when the chunks change or the camera has moved 25 m
     shelters?.update(p.x, -p.z);
     gates?.update(p.x, -p.z);
+    wallSpikes?.update(p.x, -p.z);
     shopGates?.update(p.x, -p.z);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, sdt);

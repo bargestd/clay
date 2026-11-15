@@ -5,7 +5,7 @@
 // the walls job sends (src/gen/walls.ts). A click on a gate picks it (any block near the camera); Move (M) moves it on
 // the ground and its ring turns it (where it stands now it cuts its opening in the wall; the gap it left is walled up,
 // as when it is taken out, unless told not to), Delete or the eye takes it out, Properties (src/editor/panels/gate.tsx)
-// sets its style, width, height and paint. The Gate tool places one: clicked on a wall it stands in it (along it,
+// sets its look (body, top, crest, leaves, door, hinged or sliding), width, height and colours. The Gate tool places one: clicked on a wall it stands in it (along it,
 // facing the road nearest) and cuts its opening; elsewhere it stands where it was clicked. Saved in world.json
 // `blocks["ci,cj"].gates` (`edits` by the gate's index among the block's in the wall pack: only what changed; `added`:
 // a placed gate, kept in the block it stands in); the walls of the blocks it reaches are made again.
@@ -22,7 +22,8 @@ import { blockWalls, loadedWalls } from '../blockData';
 import { roadIndex } from '../roadEdit';
 import { pointAt, sAt } from '../roadIndex';
 import { GATE_REC } from '../../gen/walls';
-import { GATE_STYLES, type GateEdit, type GatePlace } from '../../data/worldEdits';
+import type { GateEdit, GatePlace } from '../../data/worldEdits';
+import { PLACED_LOOK, leafSpan, lookName, openingOf, placedLook, topRise, unpackLook } from '../../render/kit/gateLook';
 
 const PLACED = 'g:gates';
 const isGate = (e: EntityBase) => e.kind === 'gate';
@@ -32,7 +33,13 @@ const hdOf = (rotationY: number) => ((((-rotationY * 180) / Math.PI) % 360) + 36
 const turnOf = (hd: number) => (-hd * Math.PI) / 180;
 const angleNear = (a: number, b: number, eps: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180) <= eps;
 /** a placed gate's own, as the tool lays it */
-export const GATE_DEFAULT = { w: 3, h: 2.1, style: 0 };
+export const GATE_DEFAULT = { w: 3.4, h: 2.1, look: PLACED_LOOK };
+/** a gate's box in its own frame (x along it, z out of it): its opening with any door beside, up over a shaped top */
+function gateBox(w: number, h: number, look: number, out: THREE.Box3, pad = 0): THREE.Box3 {
+  const l = unpackLook(look), o = openingOf(w, l.door);
+  out.min.set(o.shift - o.half - pad, -0.1, -0.35); out.max.set(o.shift + o.half + pad, h + topRise(l.top, leafSpan(w)) + 0.45, 0.35);
+  return out;
+}
 
 const blockOfPoint = (x: number, y: number): string | null => {
   const f = host().frame;
@@ -70,11 +77,11 @@ function cityGate(key: string, j: number): EntityBase | null {
   const { r, i } = rec, ed = editsOf(key)?.[j] ?? {};
   const x = r[i], y = r[i + 1], hd = deg(r[i + 3]);
   return entity({
-    id: cityId(key, j), name: `${GATE_STYLES[r[i + 6]] ?? 'Gate'} gate`, kind: 'gate', parentId: parentFor(`block:${key}:walls`),
+    id: cityId(key, j), name: `${lookName(r[i + 6])} gate`, kind: 'gate', parentId: parentFor(`block:${key}:walls`),
     position: [x, host().terrain.heightAt(x, y), -y], rotation: [0, turnOf(hd), 0], visible: !ed.hidden,
     data: {
-      block: key, j, w: r[i + 4], h: r[i + 5], style: r[i + 6], colour: hex(r[i + 7]), fill: ed.fill !== false, lamps: (r[i + 9] & 2) !== 0,
-      base: { x, y, hd, w: r[i + 4], h: r[i + 5], style: r[i + 6], colour: hex(r[i + 7]), lamps: (r[i + 9] & 2) !== 0 }, had: Object.keys(ed),
+      block: key, j, w: r[i + 4], h: r[i + 5], look: r[i + 6], colour: hex(r[i + 7]), trim: hex(r[i + 12]), fill: ed.fill !== false, lamps: (r[i + 9] & 2) !== 0,
+      base: { x, y, hd, w: r[i + 4], h: r[i + 5], look: r[i + 6], colour: hex(r[i + 7]), trim: hex(r[i + 12]), lamps: (r[i + 9] & 2) !== 0 }, had: Object.keys(ed),
     },
   });
 }
@@ -89,8 +96,11 @@ function writeCity(e: EntityBase): void {
   if (!shown(e)) want.hidden = true;
   if (had.includes('x') || Math.abs(x - Number(b.x)) > 0.02 || Math.abs(y - Number(b.y)) > 0.02) { want.x = +x.toFixed(2); want.y = +y.toFixed(2); }
   if (had.includes('hd') || !angleNear(hd, Number(b.hd), 0.5)) want.hd = +hd.toFixed(1);
-  for (const k of ['w', 'h', 'style'] as const) if (had.includes(k) || Math.abs(Number(d[k]) - Number(b[k])) > 0.004) want[k] = +Number(d[k]).toFixed(2);
+  for (const k of ['w', 'h'] as const) if (had.includes(k) || Math.abs(Number(d[k]) - Number(b[k])) > 0.004) want[k] = +Number(d[k]).toFixed(2);
+  // (an old edit's style is kept as the look it drew)
+  if (had.includes('look') || had.includes('style') || Number(d.look) !== Number(b.look)) want.look = Number(d.look);
   if (had.includes('colour') || d.colour !== b.colour) want.colour = String(d.colour);
+  if (had.includes('trim') || d.trim !== b.trim) want.trim = String(d.trim);
   if (had.includes('lamps') || !!d.lamps !== !!b.lamps) want.lamps = !!d.lamps;
   if (d.fill === false) want.fill = false;
   const blocks = host().worldEdits.data.blocks;
@@ -124,8 +134,9 @@ export const gateEdited = (e: EntityBase): boolean => !isPlacedGate(e) && !!edit
 // ------------------------------------------------------------------ placed gates
 function placedRec(e: EntityBase): GatePlace {
   const w = worldOf(e), d = e.data;
-  const r: GatePlace = { id: e.id.slice(6), x: +w.x.toFixed(2), y: +(-w.z).toFixed(2), hd: +hdOf(w.rotationY).toFixed(1), w: +Number(d.w).toFixed(2), h: +Number(d.h).toFixed(2), style: Number(d.style) };
+  const r: GatePlace = { id: e.id.slice(6), x: +w.x.toFixed(2), y: +(-w.z).toFixed(2), hd: +hdOf(w.rotationY).toFixed(1), w: +Number(d.w).toFixed(2), h: +Number(d.h).toFixed(2), look: Number(d.look) };
   if (d.colour) r.colour = String(d.colour);
+  if (d.trim && d.trim !== d.colour) r.trim = String(d.trim);
   if (d.piers === false) r.piers = false;
   if (d.lamps) r.lamps = true;
   if (!shown(e)) r.hidden = true;
@@ -137,7 +148,7 @@ function placedEntity(r: GatePlace): EntityBase {
   return entity({
     id: `pgate:${r.id}`, name: r.name ?? 'Gate', kind: 'gate', parentId: PLACED,
     position: [r.x, host().terrain.heightAt(r.x, r.y), -r.y], rotation: [0, turnOf(r.hd), 0], visible: !r.hidden,
-    data: { placed: true, w: r.w, h: r.h, style: r.style, colour: r.colour ?? '', piers: r.piers !== false, lamps: !!r.lamps },
+    data: { placed: true, w: r.w, h: r.h, look: placedLook(r), colour: r.colour ?? '', trim: r.trim ?? '', piers: r.piers !== false, lamps: !!r.lamps },
   });
 }
 
@@ -237,8 +248,7 @@ function gateHit(probe: MenuProbe): MenuHitCandidate | null {
       if (!onTrack(gx, gy)) continue;
       M.compose(V.set(gx, r[i + 2], -gy), Q.setFromAxisAngle(UP, -r[i + 3]), ONE).invert();
       R.copy(probe.ray).applyMatrix4(M);
-      B3.min.set(-r[i + 4] / 2 - 0.1, -0.1, -0.35); B3.max.set(r[i + 4] / 2 + 0.1, r[i + 5] + 0.5, 0.35);
-      if (!R.intersectBox(B3, HIT)) continue;
+      if (!R.intersectBox(gateBox(r[i + 4], r[i + 5], r[i + 6], B3, 0.1), HIT)) continue;
       const d = HIT.distanceTo(R.origin), key = keyOfChunk(ck), id = r[i + 10];
       if (best && d >= best.d) continue;
       const placed = id < 0 ? host().worldEdits.data.blocks[key]?.gates?.added?.[-1 - id] : null;
@@ -286,8 +296,7 @@ export function gatesModule(): AccraModule {
       if (!isGate(e)) return false;
       const w = worldOf(e), d = e.data;
       M.compose(V.set(w.x, w.y, w.z), Q.setFromAxisAngle(UP, w.rotationY), ONE);
-      B3.min.set(-Number(d.w) / 2, 0, -0.3); B3.max.set(Number(d.w) / 2, Number(d.h) + 0.4, 0.3);
-      out.copy(B3.applyMatrix4(M));
+      out.copy(gateBox(Number(d.w), Number(d.h), Number(d.look), B3).applyMatrix4(M));
       return true;
     },
     materialise(hit) {

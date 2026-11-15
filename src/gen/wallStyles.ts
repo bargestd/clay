@@ -1,0 +1,84 @@
+// Two compound walls from Kobina's pictures (6 Nov 2026, with the gates: "Yes, add the walls"): picture 7, a wall of
+// short panels stepped in and out along its line, each level-topped, in a rough sprayed (tyrolean) render; picture 8,
+// an old rendered wall, its paint peeling to grey cement and damp rising from the ground, proud piers, a coping and
+// spikes set along its top. The walls job builds them (src/gen/walls.ts), the facade shader finishes them by aWall's
+// fourth byte (src/render/materials.ts), the spikes are instanced near the camera (src/render/wallSpikes.ts).
+//
+// The city's walls carry the plots stage's types (pipeline plots.py MAT); some become these here, by a hash of the wall
+// (the same in the walls job and in the editor's worker, so the editor shows the type drawn). No three.js: workers.
+import { osmSeed } from '../core/hash';
+
+/** wall types (src/data/worldEdits.ts WALL_MATS): pipeline plots.py's, the editor's two, and these two */
+export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6, staggered: 7, old: 8 } as const;
+/** aWall's fourth byte: the facade shader's finish (0 none) */
+export const WALL_FINISH = { rough: 1, old: 2 } as const;
+/** the staggered wall's panels: length (m) */
+export const STAGGER = { panel: 1.9 } as const;
+/** the old wall's painted coping's depth (m) */
+export const OLD_WALL = { coping: 0.07 } as const;
+
+/**
+ * A wall's options (Kobina, 7 Nov 2026: "the spikes should be an option, that can be applied on top of any wall ... the
+ * staggered design lacks a depth settings ... almost all walls have the interleaved piers. make it a togglable option
+ * and add width and depth settings to it as well"): piers, their width along the wall, how far they stand proud of
+ * each face and how far apart; spikes along the top; how far a staggered wall's panels stand out of its line or back
+ * from it (m).
+ */
+export interface WallOpts { piers: boolean; pierW: number; pierD: number; pierEvery: number; spikes: boolean; stagger: number }
+/** the edits' optional fields of the same (src/data/worldEdits.ts WallEdit, WallLine) */
+export type WallOptEdit = Partial<WallOpts>;
+/** the types piers stand in (the balustrade and the railing have their own; sheet, hoarding and the staggered panels none) */
+export const PIERED = new Set<number>([WALL_MAT.panel, WALL_MAT.render, WALL_MAT.block, WALL_MAT.old]);
+/** the ranges the editor offers (m) */
+export const PIER_RANGE = { w: [0.2, 0.8], d: [0.02, 0.25], every: [1.5, 8] } as const, STAGGER_RANGE = [0.02, 0.3] as const;
+
+
+/** a wall laid in the editor: its type's own (panel walls their pilasters every 4 m, the old wall piers and spikes,
+ *  other render and block walls piers every 3 m) */
+export function drawnWallOpts(mat: number): WallOpts {
+  if (mat === WALL_MAT.panel) return { piers: true, pierW: 0.36, pierD: 0.08, pierEvery: 4, spikes: false, stagger: 0.07 };
+  return { piers: mat === WALL_MAT.render || mat === WALL_MAT.block || mat === WALL_MAT.old, pierW: 0.34, pierD: 0.06, pierEvery: 3, spikes: mat === WALL_MAT.old, stagger: 0.07 };
+}
+
+/** typology.ts TYP and CTX codes this reads (the wall pack's typ and the low nibble of cs) */
+const TYP_BUNGALOW = 2, TYP_VILLA = 3, TYP_COMPOUND = 1, CTX_INFORMAL = 0, CTX_COMMERCIAL = 1, CTX_PLANNED = 2, CTX_ESTATE = 3, CTX_SPARSE = 5;
+
+/**
+ * A city wall's type: the pack's, or one of these two for some of its generated render and panel walls. Staggered
+ * rough render round newer houses (villas and bungalows in planned, estate and sparse districts: 16 %); old render
+ * with spikes round older ones (compound houses anywhere 20 %, other houses in informal, commercial and planned
+ * districts 9 %). `k` the wall's index in the pack, ci, cj its chunk (as the walls job seeds it).
+ */
+export function cityWallMat(mat: number, typ: number, cs: number, k: number, ci: number, cj: number): number {
+  if (cs >> 4 !== 0 || (mat !== WALL_MAT.render && mat !== WALL_MAT.panel)) return mat;
+  const ctx = cs & 15, r = (osmSeed(k * 7919 + ci * 131 + cj, 3) >>> 8) & 1023;
+  if ((typ === TYP_VILLA || typ === TYP_BUNGALOW) && (ctx === CTX_PLANNED || ctx === CTX_ESTATE || ctx === CTX_SPARSE) && r < 164) return WALL_MAT.staggered;
+  if (mat === WALL_MAT.render && (typ === TYP_COMPOUND ? r >= 820 : (ctx === CTX_INFORMAL || ctx === CTX_COMMERCIAL || ctx === CTX_PLANNED) && r >= 932)) return WALL_MAT.old;
+  return mat;
+}
+
+/**
+ * A city wall's options, `mat` its type as cityWallMat gives it: panel walls their pilasters as they had them (every
+ * 4 m, 0.36 m wide, 8 cm proud); most render and block walls piers 2.8 to 3.6 m apart, 0.3 to 0.4 m wide, 4 to 9 cm
+ * proud (`piers`: Quality.wallPiers; without, only the panel walls'); the old walls piers and spikes; spikes on 7 % of
+ * the other render and block walls in informal, commercial and planned districts; a staggered wall's panels 6 to 10 cm
+ * out of its line and back.
+ */
+export function cityWallOpts(mat: number, cs: number, k: number, ci: number, cj: number, piers = true): WallOpts {
+  const h = osmSeed(k * 7919 + ci * 131 + cj, 4) >>> 0, r = (b: number) => ((h >>> b) & 255) / 255;
+  const ctx = cs & 15, o = drawnWallOpts(mat);
+  if (mat === WALL_MAT.panel) return o;
+  const own = mat === WALL_MAT.old || (PIERED.has(mat) && r(0) < 0.86);
+  o.piers = own && (piers || mat === WALL_MAT.old);
+  o.pierEvery = 2.8 + 0.8 * r(8); o.pierW = 0.3 + 0.1 * r(16); o.pierD = 0.04 + 0.05 * r(24);
+  o.spikes = mat === WALL_MAT.old || ((mat === WALL_MAT.render || mat === WALL_MAT.block) && (ctx === CTX_INFORMAL || ctx === CTX_COMMERCIAL || ctx === CTX_PLANNED) && r(4) < 0.07);
+  o.stagger = 0.06 + 0.04 * r(12);
+  return o;
+}
+
+/** a wall's options: its edit's over its own (the city's or its type's) */
+export function wallOpts(base: WallOpts, ed?: WallOptEdit): WallOpts {
+  if (!ed) return base;
+  return { piers: ed.piers ?? base.piers, pierW: ed.pierW ?? base.pierW, pierD: ed.pierD ?? base.pierD, pierEvery: ed.pierEvery ?? base.pierEvery,
+    spikes: ed.spikes ?? base.spikes, stagger: ed.stagger ?? base.stagger };
+}

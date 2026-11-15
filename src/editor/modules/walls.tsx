@@ -23,6 +23,7 @@ import { blockWalls, loadedWalls } from '../blockData';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { useTools } from '../tools';
 import { WALL_MATS, type WallEdit, type WallLine } from '../../data/worldEdits';
+import { cityWallOpts, drawnWallOpts, wallOpts, type WallOptEdit, type WallOpts } from '../../gen/wallStyles';
 
 const DRAWN = 'g:walls';
 const isWall = (e: EntityBase) => e.kind === 'wall';
@@ -77,8 +78,35 @@ function cityWall(key: string, i: number): EntityBase | null {
     id: cityId(key, i), name: `${WALL_MATS[ed.mat ?? d.mat[i]] ?? 'Wall'} ${i}`, kind: 'wall', parentId: `block:${key}:walls`,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !ed.hidden,
     data: { block: key, i, mat: ed.mat ?? d.mat[i], h: ed.h ?? d.h[i], colour: ed.colour ?? '', src: d.src[i], baseMat: d.mat[i], baseH: d.h[i],
-      local: q.map(([x, y]) => [x - cx, y - cy]) },
+      local: q.map(([x, y]) => [x - cx, y - cy]), ...cityOpts(key, i, ed) },
   });
+}
+
+// ------------------------------------------------------------------ a wall's options (piers, spikes, stagger)
+const OPT_KEYS = ['piers', 'pierW', 'pierD', 'pierEvery', 'spikes', 'stagger'] as const;
+/** a city wall's options as the city has them (the walls job's: src/gen/wallStyles.ts), and with its edit */
+function cityOpts(key: string, i: number, ed: WallOptEdit): WallOpts & { baseOpts: WallOpts } {
+  const d = loadedWalls(key)!, [ci, cj] = key.split(',').map(Number);
+  const base = cityWallOpts(d.mat[i], d.cs[i], d.first + i, ci, cj, host().q.wallPiers > 0);
+  return { ...wallOpts(base, ed), baseOpts: base };
+}
+/** a wall's options for a type it is given in Properties: a drawn wall's type's own, a city wall's as the city would
+ *  have them for that type */
+export function optsForType(e: EntityBase, mat: number): WallOpts {
+  if (isDrawn(e)) return drawnWallOpts(mat);
+  const key = String(e.data.block), i = Number(e.data.i), d = loadedWalls(key), [ci, cj] = key.split(',').map(Number);
+  return d ? cityWallOpts(mat, d.cs[i], d.first + i, ci, cj, host().q.wallPiers > 0) : drawnWallOpts(mat);
+}
+/** the options of an entity's data that differ from `base`, as an edit's fields */
+function optsEdit(d: Record<string, unknown>, base: WallOpts): WallOptEdit {
+  const out: WallOptEdit = {};
+  for (const k of OPT_KEYS) {
+    const v = d[k];
+    if (v === undefined) continue;
+    if (typeof base[k] === 'boolean') { if (!!v !== base[k]) (out as Record<string, unknown>)[k] = !!v; }
+    else if (Math.abs(Number(v) - Number(base[k])) > 0.004) (out as Record<string, unknown>)[k] = +Number(v).toFixed(2);
+  }
+  return out;
 }
 
 /** a city wall's entity into its edit (only what differs from the data) */
@@ -89,6 +117,7 @@ function writeCity(e: EntityBase): void {
   if (Number(d.h) !== Number(d.baseH)) want.h = +Number(d.h).toFixed(2);
   if (Number(d.mat) !== Number(d.baseMat)) want.mat = Number(d.mat);
   if (d.colour) want.colour = String(d.colour);
+  if (d.baseOpts) Object.assign(want, optsEdit(d, d.baseOpts as WallOpts));
   // (its line, when it was moved, turned or reshaped)
   const now = wallPts(e), base = dataPts(key, i);
   if (base.length && (now.length !== base.length || now.some(([x, y], k) => Math.abs(x - base[k][0]) > 0.02 || Math.abs(y - base[k][1]) > 0.02))) want.pts = now;
@@ -151,6 +180,7 @@ addOutlineOwner({
 function drawnRec(e: EntityBase): WallLine {
   const r: WallLine = { id: e.id.startsWith('dwall:') ? e.id.slice(6) : e.id, pts: wallPts(e), h: Number(e.data.h), mat: Number(e.data.mat) };
   if (e.data.colour) r.colour = String(e.data.colour);
+  Object.assign(r, optsEdit(e.data, drawnWallOpts(r.mat)));
   if (!shown(e)) r.hidden = true;
   if (e.name !== 'Wall') r.name = e.name;
   return r;
@@ -165,7 +195,8 @@ function drawnEntity(r: WallLine): EntityBase {
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
     // (to the mm, as a reshape's: its corners come back to the cm they were saved at, which rounding both to the cm
     // could move by one)
-    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), h: r.h, mat: r.mat, colour: r.colour ?? '' },
+    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), h: r.h, mat: r.mat, colour: r.colour ?? '',
+      ...wallOpts(drawnWallOpts(r.mat), r) },
   });
 }
 

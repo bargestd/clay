@@ -9,6 +9,7 @@
 // Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
+import type { WallOptEdit } from '../gen/wallStyles';
 import type { DrawnRoad } from '../roads/drawn';
 import type { SculptLayerRec } from '../gen/sculpt';
 import type { PaintLayerRec } from '../gen/groundPaint';
@@ -207,14 +208,14 @@ export interface FurnEdit {
   style?: 'curved' | 'angled'; heads?: 1 | 2; solar?: boolean; colour?: 'orange' | 'white';
 }
 
-/** compound gate styles (src/render/kit/gates.ts) */
-export const GATE_STYLES = ['Sheet panels', 'Bars over sheet', 'Spear bars', 'Ribbed sheet', 'Sheet with a door', 'Grille', 'Arched top', 'Sliding'] as const;
 /** a gate of the city changed in the editor: taken out (`fill`: its gap walled up, as a generated gate's is unless
  *  told), moved and turned (local metres; degrees clockwise from north, the way it faces out of its compound), its
- *  width and height (m), style (GATE_STYLES), colour */
-export interface GateEdit { hidden?: boolean; fill?: boolean; x?: number; y?: number; hd?: number; w?: number; h?: number; style?: number; colour?: string; lamps?: boolean }
-/** a gate placed in the editor: it cuts the walls it stands in; `lamps`: globe lamps on its piers */
-export interface GatePlace { id: string; x: number; y: number; hd: number; w: number; h: number; style: number; colour?: string; piers?: boolean; lamps?: boolean; hidden?: boolean; name?: string }
+ *  width (its opening, a door beside it not counted) and height (m), look (packed: src/render/kit/gateLook.ts; `style`,
+ *  one of the eight old styles, in edits saved before 6 Nov 2026), paint and trim colours */
+export interface GateEdit { hidden?: boolean; fill?: boolean; x?: number; y?: number; hd?: number; w?: number; h?: number; look?: number; style?: number; colour?: string; trim?: string; lamps?: boolean }
+/** a gate placed in the editor: it cuts the walls it stands in (and its door beside, if it has one); `lamps`: globe
+ *  lamps on its piers; `look` as a GateEdit's (`style` in those saved before 6 Nov 2026) */
+export interface GatePlace { id: string; x: number; y: number; hd: number; w: number; h: number; look?: number; style?: number; colour?: string; trim?: string; piers?: boolean; lamps?: boolean; hidden?: boolean; name?: string }
 
 /** shop gates (src/render/kit/shopGates.ts; Kobina's pictures, 24 Oct 2026) */
 export const SHOP_GATES = ['Perforated roller grille', 'Roller shutter', 'Glass doors', 'Steel bar grille', 'Ribbed steel doors'] as const;
@@ -232,7 +233,7 @@ export interface VegAreaRec { id: string; name: string; ring: [number, number][]
 /** wall materials (pipeline plots.py MAT), and two the editor alone lays (src/gen/walls.ts: Kobina, 16 Oct 2026): a white
  *  balustrade (its height the rail's top, 1 m as a rule), and white piers with black arched railings on a white base,
  *  the Law Courts' fence (its height the piers', 2.2 m as a rule) */
-export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings'] as const;
+export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings', 'Staggered rough render', 'Old render with spikes'] as const;
 /** the height a wall type is laid at when it is chosen (m), where its own differs from a wall's 2.2 m */
 export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1 };
 
@@ -309,11 +310,13 @@ export const HEDGE_DEFAULT: Omit<HedgeLine, 'id' | 'pts'> = { h: 1.2, w: 0.8, pl
 
 /** one of the city's compound walls changed in the editor; `pts`: its line moved, turned or reshaped (local metres,
  *  every point; none: as the data has it) */
-export interface WallEdit { hidden?: boolean; h?: number; mat?: number; colour?: string; pts?: [number, number][] }
+/** a city wall changed in the editor; with its options (piers, spikes, a staggered wall's depth: src/gen/wallStyles.ts
+ *  WallOpts) where they differ from the city's */
+export interface WallEdit extends WallOptEdit { hidden?: boolean; h?: number; mat?: number; colour?: string; pts?: [number, number][] }
 
 /** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
  *  and colour; it is kept in the block of its first point */
-export interface WallLine { id: string; pts: [number, number][]; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string }
+export interface WallLine extends WallOptEdit { id: string; pts: [number, number][]; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string }
 
 /** a settlement drawn in the editor (src/editor/modules/settlements.tsx): its outline, its style and the numbers its
  *  plots are laid out by; the buildings and walls it makes are in the blocks' `placed` and `walls.added`, marked with

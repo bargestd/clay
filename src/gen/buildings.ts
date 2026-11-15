@@ -17,13 +17,16 @@ export interface ChunkMesh {
   colors: Uint8Array;
   /** M5: per-vertex [surface class, building type, floors, seed] (4 bytes), read by the building shader */
   styles?: Uint8Array;
-  /** M5: per-vertex [wall segment length (0.25 m), edge class (0 side, 1 front, 2 party), segment hash, 0] */
+  /** M5: per-vertex [wall segment length (0.25 m), edge class (0 side, 1 front, 2 party), segment hash, finish (compound
+   *  walls: src/gen/wallStyles.ts WALL_FINISH; 0 elsewhere)] */
   walls?: Uint8Array;
   indices: Uint16Array | Uint32Array;
   bounds: Float32Array;     // minX, minY, minZ, maxX, maxY, maxZ (three.js axes)
   genMs: number;
   /** M5 walls: the chunk's gates as records for the instanced models (src/gen/walls.ts GATE_REC; Quality.gates) */
   gates?: Float32Array;
+  /** M5 walls: the old walls' spike runs (src/gen/walls.ts SPIKE_REC; src/render/wallSpikes.ts, Quality.wallSpikes) */
+  spikes?: Float32Array;
   /** the buildings as occluders for the occlusion worker (src/gen/occluders.ts; Quality.occlusion) */
   occ?: Int16Array;
 }

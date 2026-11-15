@@ -360,8 +360,10 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
 }
 
 /** M5: compound walls and gates around the camera (the same material and attributes as the buildings); the gates as
- *  records for the kit's models when `gates` draws them (src/render/gates.ts, Quality.gates). */
-export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key: number, recs: Float32Array | null): void } | null = null): LayerSpec {
+ *  records for the kit's models when `gates` draws them (src/render/gates.ts, Quality.gates), the old walls' spike runs
+ *  to `spikes` (src/render/wallSpikes.ts, Quality.wallSpikes). */
+export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key: number, recs: Float32Array | null): void } | null = null,
+  spikes: { set(key: number, recs: Float32Array | null): void } | null = null): LayerSpec {
   return {
     kind: 'walls', memKind: 'walls', bias: 0.6,
     radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
@@ -373,8 +375,8 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
       // (a chunk of gates and no wall: nothing of its own to draw)
       const objects = m.indices.length ? [named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`)] : [];
       return { objects, bufs, bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
-    }, (c, r) => gates?.set(c.key, r.mesh?.gates ?? null)),
-    detach(c: { key: number }, _a: Attached) { gates?.set(c.key, null); },
+    }, (c, r) => { gates?.set(c.key, r.mesh?.gates ?? null); spikes?.set(c.key, r.mesh?.spikes ?? null); }),
+    detach(c: { key: number }, _a: Attached) { gates?.set(c.key, null); spikes?.set(c.key, null); },
   };
 }
 

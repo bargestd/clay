@@ -2,7 +2,8 @@
 // Walls are boxes along the polylines, draped on the terrain, with pilasters on panel walls; gates are a metal leaf between
 // two posts. Two kinds the editor lays are piers with something between them: a balustrade (turned balusters between a
 // plinth and a rail) and the Law Courts' fence (a white base, piers with caps, black arched railings with spear points). They use the building material and attributes (surface class "fence" has no openings but gets the dado, dust and
-// mottling of the facade shader), so a wall is painted like the house it belongs to.
+// mottling of the facade shader), so a wall is painted like the house it belongs to. Two more from Kobina's pictures
+// (src/gen/wallStyles.ts): panels stepped in and out in a rough render, and an old wall with piers, a coping and spikes.
 import { osmSeed } from '../core/hash';
 import type { WallData } from '../data/pack';
 import type { BlockEdits } from '../data/worldEdits';
@@ -10,13 +11,17 @@ import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
+import { BESIDE_EXTRA, PLACED_PAINT, besideSide, cityLook, lookOfStyle, openingOf, pierXs, placedLook, unpackLook } from '../render/kit/gateLook';
+import { PIERED, STAGGER, WALL_FINISH, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
 
-/** pipeline plots.py MAT; and two the editor alone lays (src/data/worldEdits.ts WALL_MATS): a white balustrade, and
- *  white piers with black arched railings on a white base (the Law Courts' fence: docs/hero/courts/notes.md) */
-const MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6 } as const;
+/** pipeline plots.py MAT; two the editor alone lays (src/data/worldEdits.ts WALL_MATS): a white balustrade, and white
+ *  piers with black arched railings on a white base (the Law Courts' fence: docs/hero/courts/notes.md); and the
+ *  staggered and old walls (src/gen/wallStyles.ts) */
+const MAT = WALL_MAT;
+/** floats a spike run (src/render/wallSpikes.ts): x, y, top height at its start, the same at its end, seed */
+export const SPIKE_REC = 7;
 /** painted white, and the railings' black */
 const WHITE: RGB = [236, 234, 228], IRON: RGB = [18, 18, 20];
-const GATE_COLOURS: RGB[] = [[14, 14, 16], [62, 18, 18], [26, 40, 74], [30, 52, 36], [110, 114, 118]];
 /** a placed gate's piers when no wall is near: white render */
 const RENDER_WHITE: RGB = [226, 220, 208];
 /** a gate's leaf top over the ground (m), as the plots stage's walls stand (2.2 m) */
@@ -24,17 +29,12 @@ const GATE_H = 2.1;
 /** half a chunk (m): the blocks round one whose placed gates may reach its walls */
 const CHUNK_HALF = 250;
 /** floats a gate record (src/render/gates.ts): x, y, ground, facing (radians clockwise from north: out of its
- *  compound), width, height, style (GATE_STYLES), paint (0xrrggbb), piers' colour, flags (1 piers, 2 lamps on them),
- *  id (its index among the block's gates in the pack; a placed one's -1 - its index among the block's placed), seed */
-export const GATE_REC = 12;
+ *  compound), width (its opening between the piers' middles, a door beside it not counted), height, look (packed:
+ *  src/render/kit/gateLook.ts), paint (0xrrggbb), piers' colour, flags (1 piers, 2 lamps on them), id (its index among
+ *  the block's gates in the pack; a placed one's -1 - its index among the block's placed), seed, trim (0xrrggbb) */
+export const GATE_REC = 13;
 const rgbInt = (c: RGB) => (c[0] << 16) | (c[1] << 8) | c[2];
-/** a city gate's style by its seed and width (GATE_STYLES): sheet panels the most, a sliding gate only where it is wide */
-function gateStyle(seed: number, w: number): number {
-  const r = (seed * 2654435761) >>> 24;     // 0..255
-  if (w < 1.8) return r < 110 ? 0 : r < 160 ? 2 : r < 210 ? 3 : 5;
-  if (w >= 3 && r < 14) return 7;
-  return r < 80 ? 0 : r < 130 ? 1 : r < 155 ? 2 : r < 180 ? 3 : r < 220 ? 4 : r < 235 ? 5 : 6;
-}
+const intRGB = (v: number): RGB => [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 
 class F32 {
   a = new Float32Array(8192); n = 0;
@@ -64,6 +64,11 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
     case MAT.block: return { c: RES_DULL[5], cls: CLS.block };
     case MAT.sheet: return { c: SHEET_INFORMAL[pal % SHEET_INFORMAL.length], cls: CLS.metal };
     case MAT.balustrade: case MAT.railing: return { c: WHITE, cls: CLS.fence };
+    // (picture 7's sand render, lighter than the house's; picture 8's faded cream)
+    // (the walls' vertex colours are read as linear: the photos' sand (205, 180, 140) and pale yellow (222, 212, 165)
+    // are these bytes)
+    case MAT.staggered: { const c = wallColour(spec, ctx, pal); return { c: [Math.round(c[0] * 0.15 + 158 * 0.85), Math.round(c[1] * 0.15 + 118 * 0.85), Math.round(c[2] * 0.15 + 70 * 0.85)], cls: CLS.fence }; }
+    case MAT.old: { const c = wallColour(spec, ctx, pal); return { c: [Math.round(c[0] * 0.2 + 188 * 0.8), Math.round(c[1] * 0.2 + 170 * 0.8), Math.round(c[2] * 0.2 + 98 * 0.8)], cls: CLS.fence }; }
     default: return { c: [46, 78, 44], cls: CLS.metal };           // site hoarding: green sheet
   }
 }
@@ -72,22 +77,30 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
  *  `block`: the editor's edits of the block (src/data/worldEdits.ts): its walls hidden, changed or moved (`pts`), walls
  *  drawn there, its gates changed and gates placed there; `round`: the blocks about it, whose placed gates near its
  *  edge cut its walls too. `gateKit`: the gates go out as records for the instanced models (src/render/gates.ts,
- *  Quality.gates) rather than as a leaf and two posts in this mesh. */
+ *  Quality.gates) rather than as a leaf and two posts in this mesh. `styles` (Quality.wallStyles): the staggered and
+ *  old walls as themselves (some of the city's walls among them), their finishes and spike runs; without, those types
+ *  draw as plain render and the city's walls keep the pack's types. `piers` (Quality.wallPiers): most of the city's
+ *  render and block walls with piers (panel walls keep their pilasters either way; walls given piers in the editor have
+ *  them either way). */
 export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
-  cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false): ChunkMesh | null {
+  cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false,
+  styles = true, piers = true): ChunkMesh | null {
   const t0 = performance.now();
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
   const edits = block?.walls;
   if (!ch && !edits?.added?.length && !block?.gates?.added?.length) return null;
   const [ox, oy] = centre;
   const q = w.quant;
-  const pos = new F32(), uv = new F32(), col = new U8(), sty = new U8(), wal = new U8();
+  const pos = new F32(), uv = new F32(), col = new U8(), sty = new U8(), wal = new U8(), spk = new F32();
+  /** the finish of what is being built now (aWall's fourth byte: src/gen/wallStyles.ts WALL_FINISH), and its wall's
+   *  height in 5 cm (aWall's first byte, where a finish is set: the old wall's coping is painted at its top) */
+  let fin = 0, finH = 0;
   const idx: number[] = [];
   let nv = 0;
   let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
   const vert = (x: number, y: number, z: number, u: number, v: number, c: RGB, cls: number, seed: number, hash: number): number => {
-    pos.push(x, y, z); uv.push(u, v); col.push(c[0], c[1], c[2]); sty.push(cls, TYP.hut, 1, seed); wal.push(0, 0, hash, 0);
+    pos.push(x, y, z); uv.push(u, v); col.push(c[0], c[1], c[2]); sty.push(cls, TYP.hut, 1, seed); wal.push(finH, 0, hash, fin);
     if (x < minX) minX = x; if (x > maxX) maxX = x;
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
@@ -151,6 +164,27 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       const ox = tx * (a + a2) + nx * (b + b2), oy = ty * (a + a2) + ny * (b + b2);
       tri(cs[k], cs[(k + 1) % 4], top, [ox, 0.5, -oy]);
     }
+  };
+
+  /**
+   * A box along (tx, ty) centred on (cx, cy), `la` long and `wa` across, from world height yb up to yt at its start and
+   * yt1 at its end (a coping on a slope), its faces' u running along it from u0 (the finishes' noise follows the wall),
+   * v the height over `g`: four sides, the top, both ends.
+   */
+  const prism = (cx: number, cy: number, tx: number, ty: number, la: number, wa: number, g: number, yb: number, yt: number, yt1: number, u0: number,
+    c: RGB, cls: number, seed: number, hash: number): void => {
+    const nx = -ty, ny = tx, hl = la / 2, hw = wa / 2;
+    const P = (sa: number, sb: number) => [cx + tx * sa * hl + nx * sb * hw, cy + ty * sa * hl + ny * sb * hw] as const;
+    const ytop = (sa: number) => (sa < 0 ? yt : yt1);
+    const face = (a: number, b: number, a2: number, b2: number, ua: number, ub: number, out: [number, number, number]) => {
+      const [x0, y0] = P(a, b), [x1, y1] = P(a2, b2);
+      quad(vert(x0, yb, -y0, ua, yb - g, c, cls, seed, hash), vert(x1, yb, -y1, ub, yb - g, c, cls, seed, hash),
+        vert(x1, ytop(a2), -y1, ub, ytop(a2) - g, c, cls, seed, hash), vert(x0, ytop(a), -y0, ua, ytop(a) - g, c, cls, seed, hash), out);
+    };
+    face(-1, 1, 1, 1, u0, u0 + la, [nx, 0, -ny]); face(1, -1, -1, -1, u0 + la, u0, [-nx, 0, ny]);
+    face(1, 1, 1, -1, u0 + la, u0 + la + wa, [tx, 0, -ty]); face(-1, -1, -1, 1, u0 - wa, u0, [-tx, 0, ty]);
+    const t = (sa: number, sb: number, u: number) => { const [x, y] = P(sa, sb); return vert(x, ytop(sa), -y, u, ytop(sa) - g, c, cls, seed, hash); };
+    quad(t(-1, -1, u0), t(1, -1, u0 + la), t(1, 1, u0 + la), t(-1, 1, u0), [0, 1, 0]);
   };
 
   /** the balustrade's proportions, as shares of its height (to the top of the rail; 1 m as drawn): the plinth's top,
@@ -228,12 +262,20 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   };
 
   let lines = 0;
-  /** a wall along px, py: its material, height (m), colour and surface class, and its look's seed */
-  const wallLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number): void => {
+  /**
+   * A wall along px, py: its material, height (m), colour and surface class, its look's seed, and its options
+   * (src/gen/wallStyles.ts WallOpts): piers (where its type takes them) at both ends, at sharp corners and evenly
+   * between at its spacing; spikes along its top (runs for src/render/wallSpikes.ts).
+   */
+  const wallLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number, o: WallOpts): void => {
     if (mat === MAT.balustrade || mat === MAT.railing) { pierLine(px, py, mat, hgt, c, cls, seed, hash); return; }
+    if (mat === MAT.staggered) { staggered(px, py, hgt, c, cls, seed, hash, o); return; }
+    const old = mat === MAT.old;
+    fin = old ? WALL_FINISH.old : 0;
+    finH = old ? Math.min(255, Math.round(hgt * 20)) : 0;
     const n = px.length;
     const t = mat === MAT.sheet ? 0.08 : mat === MAT.hoarding ? 0.06 : 0.2;
-    let run = 0, nextPilaster = 0;
+    let run = 0;
     for (let s = 0; s + 1 < n; s++) {
       const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s];
       const len = Math.hypot(dx, dy);
@@ -269,38 +311,103 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
           vert(arx, ga + ha, -ary, u0, ha, c, cls, seed, hash), vert(brx, gb + hb, -bry, u1, hb, c, cls, seed, hash), [-nx, 0, ny]);
         quad(vert(alx, ga + ha, -aly, u0, ha, c, cls, seed, hash), vert(blx, gb + hb, -bly, u1, hb, c, cls, seed, hash),
           vert(brx, gb + hb, -bry, u1, hb, c, cls, seed, hash), vert(arx, ga + ha, -ary, u0, ha, c, cls, seed, hash), [0, 1, 0]);
-      }
-      // pilasters on panel walls, every 4 m along the line
-      if (mat === MAT.panel) {
-        while (nextPilaster <= run + len) {
-          const f = (nextPilaster - run) / len;
-          const x = px[s] + dx * f, y = py[s] + dy * f;
-          if (f >= 0 && !cut?.(x, y)) {
-            box(x, y, tx, ty, 0.36, 0.36, terrain.heightAt(x, y), -0.2, hgt + 0.18, lighten(c, 0.08), cls, seed, hash);
-          }
-          nextPilaster += 4;
-        }
+        // spikes set along its top (picture 8)
+        if (o.spikes) spk.push(ax, ay, ga + hgt, bx, by, gb + hgt, seed);
       }
       run += len;
     }
+    if (o.piers && PIERED.has(mat)) piersAlong(px, py, run, hgt, t, mat === MAT.panel ? 0.18 : 0.08, o, mat === MAT.panel ? lighten(c, 0.08) : lighten(c, 0.03), cls, seed, hash);
+    fin = 0; finH = 0;
     lines++;
   };
+  /**
+   * A wall's piers: `o.pierW` along it, `o.pierD` proud of each face of a wall `t` thick, `over` above its top, centred
+   * on its ends, its corners sharper than 35 degrees and evenly between them about `o.pierEvery` apart (`total`: its
+   * length). A pier where a gate cut the wall stands inside the gate's own pier.
+   */
+  const piersAlong = (px: number[], py: number[], total: number, hgt: number, t: number, over: number, o: WallOpts, c: RGB, cls: number, seed: number, hash: number): void => {
+    const n = px.length;
+    if (total < 0.3) return;
+    // (the line's anchors: its ends and sharp corners, as distances along it)
+    const at: number[] = [0];
+    let d = 0;
+    for (let s = 0; s + 1 < n; s++) {
+      d += Math.hypot(px[s + 1] - px[s], py[s + 1] - py[s]);
+      if (s + 2 < n) {
+        const a0 = Math.atan2(py[s + 1] - py[s], px[s + 1] - px[s]), a1 = Math.atan2(py[s + 2] - py[s + 1], px[s + 2] - px[s + 1]);
+        if (Math.abs(Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0))) > 0.61 && d - at[at.length - 1] > 0.5) at.push(d);
+      }
+    }
+    if (total - at[at.length - 1] < 0.5) at[at.length - 1] = total; else at.push(total);
+    const fin0 = finH;
+    finH = 0;
+    let s = 0, s0 = 0;
+    const place = (pos: number) => {
+      // (the segment it falls in, walking on: positions come in order)
+      while (s + 2 < n && s0 + Math.hypot(px[s + 1] - px[s], py[s + 1] - py[s]) < pos - 1e-6) { s0 += Math.hypot(px[s + 1] - px[s], py[s + 1] - py[s]); s++; }
+      const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s], len = Math.hypot(dx, dy) || 1, f = Math.min(1, Math.max(0, (pos - s0) / len));
+      const x = px[s] + dx * f, y = py[s] + dy * f;
+      if (cut?.(x, y)) return;
+      const g = terrain.heightAt(x, y), top = g + hgt + over;
+      prism(x, y, dx / len, dy / len, o.pierW, t + 2 * o.pierD, g, g - 0.2, top, top, pos - o.pierW / 2, c, cls, seed, hash);
+    };
+    for (let i = 0; i + 1 < at.length; i++) {
+      const a = at[i], b = at[i + 1], k = Math.max(1, Math.round((b - a) / Math.max(0.5, o.pierEvery)));
+      for (let j = 0; j < k; j++) place(a + ((b - a) * j) / k);
+    }
+    place(total);
+    finH = fin0;
+  };
+  /**
+   * Picture 7's wall: panels of about 1.9 m along the line, each stood `o.stagger` out of it or back from it in turn and
+   * level on top (stepping down a slope), in a rough sprayed render. Their ends show where one stands out of the next.
+   * With spikes, a run along each panel's top.
+   */
+  const staggered = (px: number[], py: number[], hgt: number, c: RGB, cls: number, seed: number, hash: number, o: WallOpts): void => {
+    fin = WALL_FINISH.rough;
+    const t = 0.2;
+    let run = 0, k = seed & 1;
+    for (let s = 0; s + 1 < px.length; s++) {
+      const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s], len = Math.hypot(dx, dy);
+      if (len < 0.05) continue;
+      const tx = dx / len, ty = dy / len, nx = -ty, ny = tx, np = Math.max(1, Math.round(len / STAGGER.panel)), pl = len / np;
+      for (let p = 0; p < np; p++, k++) {
+        const f = (p + 0.5) / np, mx = px[s] + dx * f, my = py[s] + dy * f;
+        if (cut?.(mx, my)) continue;
+        const off = (k & 1 ? 1 : -1) * o.stagger, cx = mx + nx * off, cy = my + ny * off;
+        const ga = terrain.heightAt(mx - tx * pl / 2, my - ty * pl / 2), gb = terrain.heightAt(mx + tx * pl / 2, my + ty * pl / 2), gm = terrain.heightAt(cx, cy);
+        // (each panel a little longer than its share, so the steps close up: the ends show only where it stands out)
+        const top = Math.max(ga, gb, gm) + hgt - 0.5 * Math.abs(ga - gb), hl = (pl + t * 0.5) / 2;
+        prism(cx, cy, tx, ty, pl + t * 0.5, t, gm, Math.min(ga, gb) - 0.2, top, top, run + len * f - pl / 2, c, cls, seed, hash);
+        if (o.spikes) spk.push(cx - tx * hl, cy - ty * hl, top, cx + tx * hl, cy + ty * hl, top, seed);
+      }
+      run += len;
+    }
+    fin = 0;
+    lines++;
+  };
+  /** without Quality.wallStyles the staggered and old walls are plain render */
+  const plainOf = (m: number) => (!styles && (m === MAT.staggered || m === MAT.old) ? MAT.render : m);
   const hexRGB = (h: string): RGB => { const v = parseInt(h.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
   /** every wall to build: its line, look and seeds (the city's as the editor left them, then those drawn there) */
-  const walls: { px: number[]; py: number[]; mat: number; hgt: number; c: RGB; cls: number; seed: number; hash: number }[] = [];
+  const walls: { px: number[]; py: number[]; mat: number; hgt: number; c: RGB; cls: number; seed: number; hash: number; o: WallOpts }[] = [];
   for (let k = ch ? ch.wl.first : 0; ch && k < ch.wl.first + ch.wl.count; k++) {
     const n = w.len[k], v0 = w.vert[k];
     if (n < 2) continue;
     // (the editor's change to it, by its index among the block's walls)
     const ed = edits?.edits?.[k - ch.wl.first];
     if (ed?.hidden) continue;
-    const mat = ed?.mat ?? w.mat[k], hgt = ed?.h ?? w.h[k] / 10, cs = w.cs[k];
+    // (the city's own type, or one of the two from his pictures for some: src/gen/wallStyles.ts)
+    const cs = w.cs[k], cityMat = styles ? cityWallMat(w.mat[k], w.typ[k], cs, k, ci, cj) : w.mat[k], mat = plainOf(ed?.mat ?? cityMat), hgt = ed?.h ?? w.h[k] / 10;
     const look = wallColourOf(mat, w.typ[k], cs & 15, cs >> 4, w.pal[k]);
     const seed = osmSeed(k * 7919 + ci * 131 + cj, 0) & 255, hash = (seed * 31) & 255;
     const px: number[] = [], py: number[] = [];
     if (ed?.pts && ed.pts.length >= 2) for (const [x, y] of ed.pts) { px.push(x); py.push(y); }
     else for (let s = 0; s < n; s++) { px.push(ox + w.verts[(v0 + s) * 2] * q); py.push(oy + w.verts[(v0 + s) * 2 + 1] * q); }
-    walls.push({ px, py, mat, hgt, c: ed?.colour ? hexRGB(ed.colour) : look.c, cls: look.cls, seed, hash });
+    // (its piers, spikes and stagger: the city's for the type the city gave it, as edited (the editor saves what differs
+    // from those): src/gen/wallStyles.ts)
+    const o = wallOpts(cityWallOpts(cityMat, cs, k, ci, cj, piers), ed);
+    walls.push({ px, py, mat, hgt, c: ed?.colour ? hexRGB(ed.colour) : look.c, cls: look.cls, seed, hash, o });
   }
   // walls drawn in the editor
   for (const a of edits?.added ?? []) {
@@ -309,7 +416,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     let hs = 0;
     for (let i = 0; i < a.id.length; i++) hs = (hs * 31 + a.id.charCodeAt(i)) >>> 0;
     const seed = hs & 255;
-    walls.push({ px: a.pts.map((p) => p[0]), py: a.pts.map((p) => p[1]), mat: a.mat, hgt: a.h, c: a.colour ? hexRGB(a.colour) : look.c, cls: look.cls, seed, hash: (seed * 31) & 255 });
+    walls.push({ px: a.pts.map((p) => p[0]), py: a.pts.map((p) => p[1]), mat: plainOf(a.mat), hgt: a.h, c: a.colour ? hexRGB(a.colour) : look.c, cls: look.cls, seed, hash: (seed * 31) & 255,
+      o: wallOpts(drawnWallOpts(plainOf(a.mat)), a) });
   }
 
   /** the wall segment nearest (x, y) within `r` m: its direction (radians from east) and the point on it */
@@ -329,8 +437,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   // ---- gates: the city's (the plots stage cut a gap for each; OSM's barrier=gate stand where they were mapped), as the
   // editor left them, and those placed there
   /** a gate: where it stands, its direction along the wall (radians from east) and the way it faces (radians clockwise
-   *  from north: out of its compound; a city gate's side by its seed), its look */
-  interface Gate { x: number; y: number; a: number; face: number; w: number; h: number; style: number; c: RGB; pier: RGB; piers: boolean; lamps: boolean; seed: number; id: number; cuts: boolean }
+   *  from north: out of its compound, to its street), its look */
+  interface Gate { x: number; y: number; a: number; face: number; w: number; h: number; look: number; c: RGB; trim: RGB; pier: RGB; piers: boolean; lamps: boolean; seed: number; id: number; cuts: boolean }
   const gates: Gate[] = [];
   /** gaps walled up: a generated gate's taken out or moved */
   const fills: { x: number; y: number; a: number; w: number }[] = [];
@@ -340,7 +448,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     if (cut?.(x, y)) continue;
     const j = k - ch.gt.first, ed = ge?.edits?.[j], src = w.gCs[k] >> 4;
     let a = (w.gHead[k] / 256) * Math.PI * 2;
-    const width = w.gW[k] / 10, seed = osmSeed(k * 104729 + ci * 17 + cj, 1) & 255;
+    const head = a, width = w.gW[k] / 10, seed = osmSeed(k * 104729 + ci * 17 + cj, 1) & 255, hash = osmSeed(k * 104729 + ci * 17 + cj, 2);
     if (src === 0 && ed && (ed.hidden || ed.x !== undefined) && ed.fill !== false) fills.push({ x, y, a, w: width });
     if (ed?.hidden) continue;
     let moved = false;
@@ -353,12 +461,23 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       x = nw.x; y = nw.y; a = nw.a;
     }
     const spec = specOf(w.gTyp[k]);
-    const style = ed?.style ?? gateStyle(seed, ed?.w ?? width);
-    const side = seed & 1 ? 1 : -1, face = ed?.hd !== undefined ? (ed.hd * Math.PI) / 180 : Math.atan2(-Math.sin(a) * side, Math.cos(a) * side);
+    // (the pack's head runs along the wall with the street on its left (plots.py), so its street face looks out to the
+    // left; a mapped gate takes the line of the wall it stands in and the side its head gives. Until 7 Nov 2026 the
+    // side was the seed's lowest bit, and half the city's gates showed the street their back)
+    const side = Math.cos(a - head) >= 0 ? 1 : -1, face = ed?.hd !== undefined ? (ed.hd * Math.PI) / 180 : Math.atan2(-Math.sin(a) * side, Math.cos(a) * side);
+    // its look: as edited, else one of the city's designs (a door beside it only where its wall goes on past it)
+    const gw = ed?.w ?? width, ex = Math.cos(face), ey = -Math.sin(face);
+    const city = cityLook(hash, gw, (sd) => {
+      const o = sd * (gw / 2 + BESIDE_EXTRA + 0.3), nw = nearestWall(x + ex * o, y + ey * o, 0.4);
+      return !!nw && Math.abs(Math.sin(nw.a - Math.atan2(ey, ex))) < 0.5;
+    });
+    const look = ed?.look ?? (ed?.style !== undefined ? lookOfStyle(ed.style) : city.look);
     gates.push({
-      x, y, a: -face + (ed?.hd !== undefined || side > 0 ? 0 : Math.PI), face, w: ed?.w ?? width, h: ed?.h ?? GATE_H, style,
-      c: ed?.colour ? hexRGB(ed.colour) : GATE_COLOURS[seed % GATE_COLOURS.length], pier: lighten(wallColour(spec, w.gCs[k] & 15, w.gPal[k]), 0.35),
-      piers: true, lamps: ed?.lamps ?? ((seed >> 3) % 5 === 0 && width >= 2.4), seed, id: j, cuts: moved || src === 1 || ed?.hd !== undefined || (ed?.w ?? width) > width + 0.05,
+      x, y, a: -face + (ed?.hd !== undefined || side > 0 ? 0 : Math.PI), face, w: gw, h: ed?.h ?? GATE_H, look,
+      c: ed?.colour ? hexRGB(ed.colour) : intRGB(city.paint), trim: ed?.trim ? hexRGB(ed.trim) : ed?.colour ? hexRGB(ed.colour) : intRGB(city.trim),
+      pier: lighten(wallColour(spec, w.gCs[k] & 15, w.gPal[k]), 0.35),
+      piers: true, lamps: ed?.lamps ?? ((seed >> 3) % 5 === 0 && width >= 2.4), seed, id: j,
+      cuts: moved || src === 1 || ed?.hd !== undefined || gw > width + 0.05 || besideSide(unpackLook(look).door) !== 0,
     });
   }
   (ge?.added ?? []).forEach((g, n) => {
@@ -367,17 +486,22 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     for (let i = 0; i < g.id.length; i++) hs = (hs * 31 + g.id.charCodeAt(i)) >>> 0;
     // (its piers in the colour of the wall it stands in)
     const nw = nearestWall(g.x, g.y, 1.5);
-    gates.push({ x: g.x, y: g.y, a: (-g.hd * Math.PI) / 180, face: (g.hd * Math.PI) / 180, w: g.w, h: g.h, style: g.style, c: g.colour ? hexRGB(g.colour) : GATE_COLOURS[0],
+    const c = g.colour ? hexRGB(g.colour) : intRGB(PLACED_PAINT);
+    gates.push({ x: g.x, y: g.y, a: (-g.hd * Math.PI) / 180, face: (g.hd * Math.PI) / 180, w: g.w, h: g.h, look: placedLook(g), c, trim: g.trim ? hexRGB(g.trim) : c,
       pier: nw ? lighten(walls[nw.wall].c, 0.2) : RENDER_WHITE, piers: g.piers !== false, lamps: !!g.lamps, seed: hs & 255, id: -1 - n, cuts: true });
   });
   // what the gates cut out of the walls: each gate that stands where no gap was cut for it, and the gates placed in the
   // blocks round this one (near its edge)
+  // (a door beside a gate lengthens its opening on that side: src/render/kit/gateLook.ts openingOf)
   const cutsBy: { x: number; y: number; tx: number; ty: number; hw: number }[] = [];
-  for (const g of gates) if (g.cuts) cutsBy.push({ x: g.x, y: g.y, tx: Math.cos(g.a), ty: Math.sin(g.a), hw: g.w / 2 - 0.05 });
+  const cutOf = (x: number, y: number, a: number, face: number, gw: number, look: number) => {
+    const o = openingOf(gw, unpackLook(look).door), ex = Math.cos(face), ey = -Math.sin(face);
+    cutsBy.push({ x: x + ex * o.shift, y: y + ey * o.shift, tx: Math.cos(a), ty: Math.sin(a), hw: o.half - 0.05 });
+  };
+  for (const g of gates) if (g.cuts) cutOf(g.x, g.y, g.a, g.face, g.w, g.look);
   for (const b of round) for (const g of b?.gates?.added ?? []) {
     if (g.hidden || Math.abs(g.x - ox) > CHUNK_HALF + 6 || Math.abs(g.y - oy) > CHUNK_HALF + 6) continue;
-    const a = (-g.hd * Math.PI) / 180;
-    cutsBy.push({ x: g.x, y: g.y, tx: Math.cos(a), ty: Math.sin(a), hw: g.w / 2 - 0.05 });
+    cutOf(g.x, g.y, (-g.hd * Math.PI) / 180, (g.hd * Math.PI) / 180, g.w, placedLook(g));
   }
   // gaps walled up, in the look of the wall that ends at them
   for (const f of fills) {
@@ -385,21 +509,22 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     const nw = nearestWall(f.x + tx * (hw + 0.3), f.y + ty * (hw + 0.3), 1.2) ?? nearestWall(f.x - tx * (hw + 0.3), f.y - ty * (hw + 0.3), 1.2);
     if (!nw) continue;
     const l = walls[nw.wall];
-    walls.push({ px: [f.x - tx * (hw + 0.1), f.x + tx * (hw + 0.1)], py: [f.y - ty * (hw + 0.1), f.y + ty * (hw + 0.1)], mat: l.mat, hgt: l.hgt, c: l.c, cls: l.cls, seed: l.seed, hash: l.hash });
+    walls.push({ px: [f.x - tx * (hw + 0.1), f.x + tx * (hw + 0.1)], py: [f.y - ty * (hw + 0.1), f.y + ty * (hw + 0.1)], mat: l.mat, hgt: l.hgt, c: l.c, cls: l.cls, seed: l.seed, hash: l.hash,
+      o: { ...l.o, piers: false } });
   }
-  for (const l of walls) for (const piece of cutLine(l.px, l.py, cutsBy)) wallLine(piece[0], piece[1], l.mat, l.hgt, l.c, l.cls, l.seed, l.hash);
+  for (const l of walls) for (const piece of cutLine(l.px, l.py, cutsBy)) wallLine(piece[0], piece[1], l.mat, l.hgt, l.c, l.cls, l.seed, l.hash, l.o);
 
   // the gates themselves: records for the instanced models, or a metal leaf between two posts here
   // (with the models, the piers are built here, in the walls' render: a plinth, the shaft, a band, a cap, its top
   // chamfered or, with a lamp (the models'), flat)
   const recs = gateKit ? new Float32Array(gates.length * GATE_REC) : null;
   gates.forEach((g, n) => {
-    const tx = Math.cos(g.a), ty = Math.sin(g.a);
-    const ground = terrain.heightAt(g.x, g.y);
+    const tx = Math.cos(g.a), ty = Math.sin(g.a), ex = Math.cos(g.face), ey = -Math.sin(g.face);
+    const ground = terrain.heightAt(g.x, g.y), door = unpackLook(g.look).door, piers = pierXs(g.w, besideSide(door) ? door : 0);
     if (recs) {
-      recs.set([g.x, g.y, ground, g.face, g.w, g.h, g.style, rgbInt(g.c), rgbInt(g.pier), (g.piers ? 1 : 0) | (g.lamps ? 2 : 0), g.id, g.seed], n * GATE_REC);
-      if (g.piers) for (const sg of [-1, 1]) {
-        const x = g.x + tx * sg * (g.w / 2 - 0.06), y = g.y + ty * sg * (g.w / 2 - 0.06), gp = terrain.heightAt(x, y), top = g.h + 0.25;
+      recs.set([g.x, g.y, ground, g.face, g.w, g.h, g.look, rgbInt(g.c), rgbInt(g.pier), (g.piers ? 1 : 0) | (g.lamps ? 2 : 0), g.id, g.seed, rgbInt(g.trim)], n * GATE_REC);
+      if (g.piers) for (const o of piers) {
+        const x = g.x + ex * o, y = g.y + ey * o, gp = terrain.heightAt(x, y), top = g.h + 0.25;
         box(x, y, tx, ty, 0.48, 0.48, gp, -0.2, 0.22, lighten(g.pier, 0.04), CLS.fence, g.seed, g.seed);
         box(x, y, tx, ty, 0.4, 0.4, gp, 0.22, top, g.pier, CLS.fence, g.seed, g.seed);
         box(x, y, tx, ty, 0.43, 0.43, gp, top - 0.21, top - 0.16, g.pier, CLS.fence, g.seed, g.seed);
@@ -410,7 +535,10 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       return;
     }
     box(g.x, g.y, tx, ty, Math.max(g.w - 0.3, 0.8), 0.07, ground, 0.05, g.h, g.c, CLS.metal, g.seed, g.seed);
-    if (g.piers) for (const sg of [-1, 1]) box(g.x + tx * sg * (g.w / 2 - 0.06), g.y + ty * sg * (g.w / 2 - 0.06), tx, ty, 0.4, 0.4, ground, -0.2, g.h + 0.25, g.pier, CLS.fence, g.seed, g.seed);
+    // (a door beside it: its leaf between the second and third piers)
+    const bs = besideSide(door);
+    if (bs) { const o = bs * (g.w / 2 + BESIDE_EXTRA / 2 - 0.06); box(g.x + ex * o, g.y + ey * o, tx, ty, BESIDE_EXTRA - 0.4, 0.07, ground, 0.05, g.h, g.c, CLS.metal, g.seed, g.seed); }
+    if (g.piers) for (const o of piers) box(g.x + ex * o, g.y + ey * o, tx, ty, 0.4, 0.4, ground, -0.2, g.h + 0.25, g.pier, CLS.fence, g.seed, g.seed);
     lines++;
   });
   if (nv === 0 && !recs?.length) return null;
@@ -422,6 +550,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     bounds: new Float32Array([minX, minY, minZ, maxX, maxY, maxZ]),
     genMs: performance.now() - t0,
     ...(recs ? { gates: recs } : {}),
+    ...(spk.n ? { spikes: spk.a.slice(0, spk.n) } : {}),
   };
 }
 
