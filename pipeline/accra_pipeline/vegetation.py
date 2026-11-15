@@ -170,6 +170,9 @@ def load() -> None:
     roads = []
     for ch in R["chunks"].values():
         roads += [s[0] for s in ch["surfaces"]]
+        # and the decks (bridges, the walled ramps up to them, the flyovers' and railways' decks): a tree there grew up
+        # through the road (Kobina, 29 Oct 2026: "trees in the roads")
+        roads += [b["line"].buffer(b["width"] / 2 + 1.0, cap_style="flat") for b in ch.get("bridges", []) if b["line"].length > 0]
     del R
     roads = [r for r in roads if r is not None and not r.is_empty]
     _W["road"] = (roads, shapely.STRtree(roads))

@@ -16,6 +16,8 @@ function fly(h: SearchHit): void {
   const g = host();
   if (h.bm) { g.flyToBookmark(h.bm); return; }
   if (h.fuel) { g.flyTo(h.x, h.y, 45, 110); selectFuelStation(h.fuel); return; }
+  // (a train: to where it will be when the camera gets there; to its line's middle while the trains are off)
+  if (h.train !== undefined && g.flyToTrain(h.train)) return;
   const wide = h.group === GROUP.area || h.group === GROUP.neighbourhood;
   g.flyTo(h.x, h.y, wide ? 330 : 170, wide ? 950 : 450);
 }

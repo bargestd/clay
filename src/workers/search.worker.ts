@@ -44,6 +44,17 @@ async function init(m: Extract<SearchRequest, { type: 'init' }>): Promise<void> 
   }
   // (the stations by brand and the area they stand in: "Goil filling station Tabora")
   items.push(...fuelItems(places.map((p) => ({ n: p.n, x: p.x, y: p.y, t: p.t }))));
+  // the passenger trains (src/rail/trains.ts), one entry a route, at its middle: picked, the camera flies to the train
+  const rail = await get<{ routes: { name: string; gauge: number; n: number; x0: number; y0: number; dx: number[]; dy: number[] }[] }>(m.dataRoot + 'rail/routes.json').catch(() => null);
+  rail?.routes.forEach((r, k) => {
+    let x = r.x0, y = r.y0, sx = 0, sy = 0;
+    for (let i = 0; i < r.n; i++) {
+      if (i > 0) { x += r.dx[i - 1] / 10; y += r.dy[i - 1] / 10; }
+      sx += x; sy += y;
+    }
+    // (named from "train", so typing it finds them first: "Train, Tema Harbour - Afienya (Pesa Link 002)")
+    items.push({ name: `Train, ${r.name} (Pesa Link${r.gauge === 1435 ? ' 002' : ''})`, group: GROUP.train, x: sx / r.n, y: sy / r.n, train: k });
+  });
   index.add(items);
   index.add(m.areas, GROUP.named);
   post({ type: 'ready', size: index.size });

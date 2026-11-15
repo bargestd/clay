@@ -28,8 +28,9 @@ function modelBytes(m: LandmarkMesh): number {
 
 const sphere = (s: [number, number, number, number]) => new THREE.Sphere(new THREE.Vector3(s[0], s[1], s[2]), s[3]);
 
-/** A part's geometry over the worker's buffers; its attributes are added to `bufs`, the model's upload list. */
-function geometry(p: LandmarkPart, glass: boolean, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+/** A part's geometry over the worker's buffers; its attributes are added to `bufs`, the model's upload list (the trains'
+ *  models too: src/rail/trains.ts). */
+export function geometry(p: LandmarkPart, glass: boolean, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   const set = (name: string, a: THREE.BufferAttribute) => { g.setAttribute(name, a); bufs.push(a); };
   set('position', new THREE.BufferAttribute(p.positions, 3));
@@ -64,6 +65,7 @@ export function placeLandmark(objects: THREE.Object3D[], anchor: readonly [numbe
     _M.multiplyMatrices(_P, base).decompose(o.position, o.quaternion, o.scale);
     o.updateMatrix();
     o.visible = !e?.hidden;
+    o.userData.hidden = !!e?.hidden;
   }
 }
 
@@ -113,6 +115,17 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
   {
     const part: LandmarkPart = { positions: new Float32Array(9), normals: new Float32Array(9), uvs: new Float32Array(6), colors: new Uint8Array(12),
       extra: new Uint8Array(12), sphere: [0, 0, 0, 1] };
+    const m = new THREE.InstancedMesh(geometry(part, false, []), mats.landmarkDetail, 1);
+    m.name = 'landmarkseat_warm';
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.onAfterRender = () => { warmDraws++; };
+    scene.add(m);
+    warm.push(m);
+  }
+  {
+    const part: LandmarkPart = { positions: new Float32Array(9), normals: new Float32Array(9), uvs: new Float32Array(6), colors: new Uint8Array(12),
+      extra: new Uint8Array(12), sphere: [0, 0, 0, 1] };
     const m = new THREE.Mesh(geometry(part, false, []), mats.landmarkClear);
     m.name = 'landmarkclear_warm';
     m.frustumCulled = false;
@@ -122,6 +135,20 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
     warm.push(m);
   }
   /** (at the streamer's 4 Hz) the warm-up triangles go once they have been drawn a while with materials that have settled */
+  // The near parts (near_* in Blender: a stadium's seats) are drawn only within the detail range: their material dithers
+  // them out over its last 30%, and beyond it (with 25 m of hysteresis) they are not drawn at all. At the streamer's
+  // 4 Hz, over the near parts of the models that are in (a few dozen meshes at most).
+  const near = new Set<THREE.InstancedMesh>();
+  const _c = new THREE.Vector3();
+  const reach = (camera: THREE.Camera): void => {
+    const R = mats.detailR.value;
+    for (const m of near) {
+      if (m.userData.hidden) { m.visible = false; continue; }
+      const s = m.boundingSphere!;
+      const d = _c.copy(s.center).applyMatrix4(m.matrixWorld).distanceTo(camera.position) - s.radius;
+      m.visible = m.visible ? d < R + 25 : d < R;
+    }
+  };
   const warmed = (): void => {
     // the clear glass reflects what the glass reflects: the lighting's probe, once it has one
     if (mats.landmarkClear.envMap !== mats.landmarkGlass.envMap) {
@@ -158,13 +185,15 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
     // instanced parts: the mesh stands at the anchor, at the anchor's ground level (heroMaterial.ts reads the instance
     // matrix for the haze, the normal and the facade uv)
     for (const inst of model.instanced) {
-      const m = new THREE.InstancedMesh(geometry(inst.shape, inst.glass, bufs), inst.glass ? mats.landmarkGlass : mats.landmark, 0);
+      const m = new THREE.InstancedMesh(geometry(inst.shape, inst.glass, bufs), inst.glass ? mats.landmarkGlass : inst.near ? mats.landmarkDetail : mats.landmark, 0);
       m.instanceMatrix = new THREE.InstancedBufferAttribute(inst.matrices, 16);
       m.count = inst.count;
       bufs.push(m.instanceMatrix);
       m.boundingSphere = sphere(inst.sphere);
       m.position.set(entry.anchor[0], model.g0, -entry.anchor[1]);
-      m.name = (inst.glass ? 'landmarkglass_' : 'landmark_') + entry.id + '_inst';
+      // (a near part casts no shadow: its name is not a caster's)
+      m.name = (inst.glass ? 'landmarkglass_' : inst.near ? 'landmarkseat_' : 'landmark_') + entry.id + '_inst';
+      if (inst.near) { m.userData.near = true; m.visible = false; }
       objects.push(m);
     }
     return { objects, bufs };
@@ -180,7 +209,7 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
       staged.set(r, s);
       return s.bufs;
     },
-    update: warmed,
+    update(camera) { warmed(); reach(camera); },
     unstage(_c, r) { staged.delete(r); },
     attach(c, r) {
       const model = r.landmark!;
@@ -192,11 +221,12 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
         const [ax, ay] = entry.anchor;
         placeLandmark(s.objects, entry.anchor, e, placement.groundAt(ax + (e.dx ?? 0), ay + (e.dy ?? 0)) - placement.groundAt(ax, ay));
       }
+      for (const o of s.objects) if (o.userData.near) near.add(o as THREE.InstancedMesh);
       return { objects: s.objects, bytes: modelBytes(model), tris: model.tris, items: 1 };
     },
     detach(_c, a) {
       // (the streamer disposes the geometries; an instanced mesh holds its matrices' buffer itself)
-      for (const o of a.objects) if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      for (const o of a.objects) if ((o as THREE.InstancedMesh).isInstancedMesh) { near.delete(o as THREE.InstancedMesh); (o as THREE.InstancedMesh).dispose(); }
     },
   };
 }

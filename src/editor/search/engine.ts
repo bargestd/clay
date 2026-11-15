@@ -29,10 +29,12 @@ export interface SearchItem {
   bm?: string;
   /** a fuel station's id (src/fuel: the editor selects it) */
   fuel?: string;
+  /** a train's index (src/rail/trains.ts: the camera flies to where it will be) */
+  train?: number;
 }
 
-export const GROUPS = ['Bookmark', 'Landmark', 'Building', 'Area', 'Neighbourhood', 'Named', 'Junction', 'Street', 'Place', 'Stop', 'Fuel station'];
-export const GROUP = { bookmark: 0, landmark: 1, building: 2, area: 3, neighbourhood: 4, named: 5, junction: 6, street: 7, place: 8, stop: 9, fuel: 10 } as const;
+export const GROUPS = ['Bookmark', 'Landmark', 'Building', 'Area', 'Neighbourhood', 'Named', 'Junction', 'Street', 'Place', 'Stop', 'Fuel station', 'Train'];
+export const GROUP = { bookmark: 0, landmark: 1, building: 2, area: 3, neighbourhood: 4, named: 5, junction: 6, street: 7, place: 8, stop: 9, fuel: 10, train: 11 } as const;
 
 export interface SearchHit extends SearchItem { tier: number }
 
@@ -122,7 +124,7 @@ export class SearchIndex {
       return [
         ...this.items.filter((i) => i.group === GROUP.bookmark),
         ...this.items.filter((i) => i.group === GROUP.landmark).sort(near).slice(0, 8),
-      ].map((i) => ({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, fuel: i.fuel, tier: 0 }));
+      ].map((i) => ({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, fuel: i.fuel, train: i.train, tier: 0 }));
     }
     const qWords = q.split(' ');
     const qAlts: Alt[][] = qWords.map((w) => [{ form: w, exact: false }, ...(ALIASES.get(w) ?? [])]);
@@ -167,7 +169,7 @@ export class SearchIndex {
     const out: SearchHit[] = [];
     for (let k = 0; k < scored.length && out.length < limit; k++) {
       const { i, tier } = scored[k];
-      out.push({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, fuel: i.fuel, tier });
+      out.push({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, fuel: i.fuel, train: i.train, tier });
     }
     return out;
   }
