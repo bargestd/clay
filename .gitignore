@@ -48,3 +48,6 @@ docs/screens/drive*/
 tools/sound/src/
 tools/sound/build/
 docs/screens/interchanges/
+
+# the look check's ring shots (tools/vite.look.config.ts, .claude/skills/look-check): not kept (no screenshots in git)
+docs/screens/look/

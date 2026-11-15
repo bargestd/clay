@@ -50,3 +50,42 @@ When you hand work to a subagent that will touch game code, tell it to load `per
 
 Budgets and gates: `.claude/skills/perf-gate/references/budgets.md`. Check a benchmark result with
 `node .claude/skills/perf-gate/scripts/gate.mjs`.
+
+## Nothing visible is done until it has been seen from every side
+
+Kobina, 14 Nov 2026: "you always say something is good but when I check it I see it's partially or completely
+broken ... we are making a AAA game and we can't afford foolish mistakes." Strict, in every session, for anything
+that shows in the game (a model, road, bridge, terrain, ground, material, shader, prop, building, effect, editor
+drawing):
+
+1. **Load the `look-check` skill and follow it before saying it is done, fixed, good, matching or ready**, before
+   sending pictures to Kobina, and before asking to publish. A drivecheck, a test, a Blender render or a number is not
+   a look check.
+2. **Look in the game itself**, at the full ring of views: aerial (top-down and four obliques), far, middle distance
+   from every side, close up at eye level all round, from below (under every deck, span and overhang, looking up),
+   from above (on every deck and road over it, at the driver's eye, both ways), behind and inside, along every road
+   through it, and from every reference picture's own spot with its field of view.
+3. **Assume it is broken until the pictures show otherwise.** Look at every shot at full size and write what is
+   wrong in it: holes, gaps, floating or sunk parts, terrain or grass through roads, seams, steps, stretched or
+   smeared textures, wrong colours or scale against the reference, missing back faces, flicker, cars or people
+   floating or sinking. Then compare with the reference and list every difference.
+4. **Fix, then shoot the whole ring again**, not only the view that was fixed: fixes break other views.
+5. **Report with evidence.** "Done" comes with the sheet of views and the list of what was checked; whatever is still
+   wrong, or was not checked, is said plainly. Never "looks good" or "matches" without the shot that shows it.
+
+## Editor input
+
+Kobina, 6 Nov 2026, after finding Shift was the key to pick more than one thing: "it must be cmd/ctrl ... this should
+not be repeated anywhere". In every editor, window and tool (the world editor, the car and people editors, Entities,
+the Blocks window, path nodes, road anchors, anything added later):
+
+- **Ctrl or ⌘ adds to a selection or takes out of it**: a click toggles one thing, a drag boxes things in.
+- **Shift picks a range**, and only where things have an order: rows in Entities, nodes along one path, road anchors,
+  blocks from the one clicked before. In the 3D view, where things have no order, Shift picks nothing extra.
+- **Shift never adds to a selection.** Shift may still do what is not selecting: square a marquee, erase with a brush,
+  double a brush's strength, pan the camera.
+- **A bridge's nodes** (Kobina, 12 Nov 2026): a drag moves a node along its level, never up or down; Ctrl or ⌘ and a
+  drag on a node raises or lowers it (and the picked nodes with it). A Ctrl or ⌘ click on a node still adds or takes it
+  out, and a Ctrl or ⌘ drag off the nodes still boxes them.
+
+Check any new pick, click or box handler against this before it lands.
