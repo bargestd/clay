@@ -560,6 +560,48 @@ The fix (roads.py, OVERLAP_MARKS, GORES; shader):
 - Roads stage: the new steps about 4.5 s (overlaps 3.4, gores 0.9, arrows 0.2). Road packs 17,259,013 -> 17,258,049
   bytes. Scratch run E vs D (D without the last two fixes): only the markings of 96 chunks differ (the order holds).
 
+## Median barriers as walls: concrete median barrier and a new steel guard rail type (15 Nov, 04:45 to 06:00)
+
+Kobina, with three pictures of thin grey slabs on medians: "most are supposed to be galvanised steel guard rails. or
+concrete median guard rails. change them all. use the concrete median guard rails walls we made, as a wall type for
+the concrete ones and steel guard rails for the steel ones. make the steel guard rail another wall type, so they can
+be laid by hand."
+
+What the slabs were: the roads stage's median barriers (roads.py G_CONCRETE, 75.7 km on 21 roads), packed as road-pack
+line kind 32 and drawn by src/gen/roads.ts jerseyBarrier: a flat jersey section with no units, standing in the raised
+median island, so from the road only its thin top showed. OpenStreetMap maps no guard rail or jersey barrier in Accra
+(1,093 walls and 44 fences in the detail area), so which is which comes from a rule.
+
+Built:
+
+- **A wall type "Steel guard rail"** (WALL_MAT.guardrail = 10, src/gen/wallStyles.ts GUARD, walls.ts guardLine): a
+  galvanised W-beam 0.31 m deep with its two ridges 83 mm proud, its top at the wall's height (0.75 m as laid), on
+  spacer blocks 0.15 m deep and posts 0.15 x 0.1 m every 2 m, the beams in panels of about 4 m that follow the ground,
+  mitred at corners, each run's ends turned back 0.4 m past the last post. Beams on both faces (a median's) or on
+  one: the wall's new option `faces` (0 both, 1 left, 2 right of its line from its first point), "Beams" in its
+  Properties. Laid by hand like any wall (Draw Wall, type "Steel guard rail", 0.75 m when chosen; a city wall turned
+  into one takes 0.75 m). Finish 4 in the facade shader (src/render/materials.ts): zinc's spangle and dull patches,
+  metalness 0.4, no dado, dust, render grain, weathering or block joints.
+- **roads.py MEDIAN_WALLS**: the median barriers leave the road packs (the roadside rails stay there) and go whole to
+  roads.pkl `barriers`; plots.py median_walls() lays them as walls (source 2) after every other wall, so the city's
+  walls keep their numbers in each block. A rail whose median island, as drawn under it, is planted is the steel guard
+  rail; a paved one, the concrete median barrier (type 9, 0.8 m, no mesh); every median of Nsawam Road is concrete
+  (MEDIAN_CONCRETE: his 8 Nov picture there). A stretch along a median barrier or guard rail laid by hand is left to
+  that one. Result: 54.6 km steel, 20.4 km concrete (14 stretches went concrete for paved islands under them).
+- Spikes are no longer offered on the median barrier or the guard rail (neither draws them).
+
+Checked: scratch run A against live, every layer of every chunk the same but the guard lines; ways*.json, signals,
+grade, clear.pkl byte-identical. Carry dry runs: 116 surface/furniture edits keep their index, kerbs 24 blocks and
+drains 23 blocks unchanged, 0 by hand; wall edits keep their index (the new walls come last in each chunk: the 261
+wall packs without a barrier came out byte-identical). LIVE 15 Nov 05:21-05:24 on :5262 (POST /__bake?packs=1&walls=1
+with run A's roads.pkl and walls.pkl = live walls.pkl + the median walls): 62 road packs, 62 wall packs, 0 edits
+carried or left by hand, world.json untouched. Snapshot of the live packs before: scratchpad v1pre-med.
+
+Download: road packs 17,258,049 -> 17,245,648 bytes, wall packs 16,967,808 -> 16,986,878 (+6.7 kB in all).
+
+Presets: walls are drawn only with Quality.m5 (High, Ultra), so on Low and Medium the median barriers now go with the
+compound walls, street poles and signs those presets already leave out.
+
 ## Expansion joints: the Circle's holes filled, finger joints at every interchange (15 Nov, 04:45 to 06:30)
 
 Kobina, with a picture of a steel finger joint (two bolted plates, their fingers interlocking across the gap, the paint
@@ -606,3 +648,32 @@ pairing fixed after, not re-run in the game.
 
 Dry run of the bake's carry, live packs to run N's (9 road packs change, +234 bytes): editcarry 116 edits keep their
 index, 0 unmatched; kerbcheck carry no kerb lost; carry_drains 23 blocks, 0 by hand.
+
+## Slip roads beside the carriageway (15 Nov, 05:30 to 06:15): built, off, not live
+
+His yes to "Lay slip roads beside the carriageway so gores and chevrons form at the islands?". roads.py SLIP_BESIDE
+(False), slips_beside() after the node pins: a one-way link (cls 5-9) leaving or joining a carriageway at least 1 m
+wider at 2 to 35 degrees (link_pairs, node_arms: the carriageway both ways through the node) comes out of it from the
+node over SLIP_TAPER 30 m and runs beside it, its near edge on the carriageway's edge, until its own line is clear by
+SLIP_ROUND, the bend rounded (a smooth max); new vertices every 2 m with ids SLIP_NODE + way id * 256 + end * 128 + k;
+the node stays put; ways-edit.json keeps the authored line (w["authored"]). Left alone: decks, roads laid out by hand,
+a link with a node moved in the editor in that stretch.
+
+Scratch run C (live code + SLIP_BESIDE): 106 slip road ends laid beside (6.4 km), 277 already clear of the carriageway
+within the taper, 132 never clear within 160 m. Gores 23 -> 26, hatched 4 -> 10, chevron bars 76 -> 160; still 134 V's
+closing into small islands and 81 with footways or shoulders in them get none. Carry dry runs on run C: 116
+surface/furniture edits keep their index, kerbs and drains 0 by hand. Not baked: roads.py also holds the other
+session's unbaked deck-joint work (run C differs from live in 17 chunks' bridges), and the look check could not be shot
+(two sessions' game tabs on one GPU freeze each other). To go live: SLIP_BESIDE = True, a roads bake with plots, walls
+and traffic owed (the lane graph follows the new lines), after a look at the gores and tapers.
+
+Tried and dropped: gore_fills finding pairs through every vertex of the ground pieces (5 gores instead of 23: the
+ground's pieces are not split at every node, so a piece "ending" at the node is what it can measure).
+
+Look check of the median rails (live, High, :5272): the motorway's steel rail from above, an oblique, the driver's eye
+on the inside lane and two close views (posts, spacer blocks, two beams, lamp posts between them on its line). Found:
+too white for weathered galvanised steel: colour 158,163,167 -> 118,123,127, roughness 0.38 -> 0.5, metalness 0.4 ->
+0.3 (game code: no bake). Not shot: the retoned rail, the concrete barrier (Nsawam, Aflao, Dr Busia), a run's turned-
+back end, the editor's Beams option. Frame time not measured (the GPU was shared the whole time). Triangles: the steel
+rail about 33 a metre (both beams, posts, spacers), the concrete barrier about 4 a metre, in the walls' range
+(lod0Radius - 2 x height: 450 m on High).

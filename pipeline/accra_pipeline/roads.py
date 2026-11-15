@@ -90,9 +90,21 @@ SIGNAL_JOIN, SIGNAL_WAVE = 60.0, 11.0
 #: 45 m groups, each site on its own cycle, as before
 SIGNAL_ONE_SITE = True
 # roadside barriers
-G_RAIL, G_CONCRETE = 0, 1
-GUARD_KEEP = {G_RAIL: 0.4, G_CONCRETE: 0.25}     # a rail's posts and a barrier's foot stand this far from any carriageway (m):
-#                                                  less than a rail stands from its own road (0.5) and a barrier from its two (0.3)
+G_RAIL, G_CONCRETE, G_STEEL = 0, 1, 2       # (a steel median rail, G_STEEL, only with MEDIAN_WALLS)
+GUARD_KEEP = {G_RAIL: 0.4, G_CONCRETE: 0.25, G_STEEL: 0.4}   # a rail's posts and a barrier's foot stand this far from any
+#                                                  carriageway (m): less than a rail stands from its own road (0.5) and a
+#                                                  barrier from its two (0.3)
+# The median barriers as walls (Kobina, 15 Nov 2026, of the thin grey slabs on the city's medians: "most are supposed to
+# be galvanised steel guard rails. or concrete median guard rails ... use the concrete median guard rails walls we made,
+# as a wall type for the concrete ones and steel guard rails for the steel ones"): the stage keeps them whole in
+# roads.pkl `barriers` and the plots stage lays them as walls of those two types (src/gen/wallStyles.ts), so the editor
+# moves, retypes and hides them as walls; the road packs keep only the roadside rails. A planted median (as wide as
+# MEDIAN_PAVED or wider) has a steel rail with a beam on each face, a paved one the concrete barrier, and so does every
+# median of the roads in MEDIAN_CONCRETE (Nsawam Road: his picture north of the Kwame Nkrumah Interchange, 8 Nov 2026).
+# OpenStreetMap maps no guard rail or jersey barrier in Accra to go by. False: the concrete barrier in the road packs
+# on every median, as before
+MEDIAN_WALLS = True
+MEDIAN_CONCRETE = {"Nsawam Road"}
 GUARD_MIN = 12.0             # shorter pieces left between two roads are not barriers
 MEDIAN_MAX = 18.0            # wider than this between two carriageways is land, not a median
 MEDIAN_PAVED = 2.4           # a median island narrower than this is paved; wider ones are planted
@@ -114,6 +126,17 @@ OVERLAP_MARKS = True
 # chevrons (gore_fills, gore_chevrons); False: as before (grass from where the two part)
 GORES = True
 GORE_GAP, GORE_LEN = 4.0, 90.0
+# Slip roads beside the carriageway (Kobina, 15 Nov 2026: yes to "Lay slip roads beside the carriageway so gores and
+# chevrons form at the islands?"). OSM draws a slip road from a node on the carriageway's centre line, so it lay over
+# the carriageway until it had drawn clear of it and the V between them, from where they parted, was grass or a kerbed
+# island. Now a one-way link (cls 5-9) leaving or joining a wider carriageway at under 35 degrees comes out of it over
+# SLIP_TAPER and runs on beside it (a lane added: the carriageway's edge line becomes a lane line there,
+# overlap_mark_cuts) until its own line has drawn clear, the bend rounded over SLIP_ROUND; the V then opens past that,
+# its tip a painted gore (gore_fills). Its node stays where it is (the junction and the lane graph as before); the
+# editor shows it as drawn (ways-edit.json: the authored line). Not on decks, nor on roads laid out by hand.
+SLIP_BESIDE = False
+SLIP_TAPER, SLIP_REACH, SLIP_ROUND, SLIP_STEP = 30.0, 160.0, 4.0, 2.0
+SLIP_NODE = 8_500_000_000_000_000      # the bent slip roads' new vertices: SLIP_NODE + way id * 256 + end * 128 + k
 # furniture
 F = {"streetlight": 0, "streetlight_double": 1, "streetlight_solar": 2, "utility_pole": 3, "utility_pole_lamp": 4,
      "traffic_light": 5, "stop_sign": 6, "giveway_sign": 7, "speed_sign": 8, "name_sign": 9, "bus_stop_pole": 10,
@@ -1183,6 +1206,143 @@ def overlap_mark_cuts(ground: list, want: set, stats: Counter) -> tuple[dict, di
                             dash[v["_k"]].extend(got)
                             stats["overlap_edge_to_lane_m"] += float(np.count_nonzero(ok))
     return ({k: shapely.union_all(v) for k, v in cut.items()}, {k: shapely.union_all(v) for k, v in dash.items()})
+
+
+def node_arms(w: dict, i: int, reach: float) -> list:
+    """The way `w` out of its vertex `i` both ways along it, as far as `reach`: (the line from the node out, its
+    direction there, the traffic's along it: +1 leaving the node, -1 coming to it, 0 both ways)"""
+    L = w["line"]
+    xy = np.asarray(L.coords)[:, :2]
+    d = float(np.r_[0.0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))][i])
+    out = []
+    for sgn in (1, -1):
+        if (sgn == 1 and i >= len(xy) - 1) or (sgn == -1 and i <= 0):
+            continue
+        part = substring(L, d, min(L.length, d + reach)) if sgn == 1 else substring(L, max(0.0, d - reach), d).reverse()
+        if part.is_empty or part.length < 1.0:
+            continue
+        (x0, y0), (x1, y1) = part.coords[0][:2], part.interpolate(min(6.0, part.length)).coords[0][:2]
+        n = math.hypot(x1 - x0, y1 - y0) or 1.0
+        out.append((part, ((x1 - x0) / n, (y1 - y0) / n), sgn if w["oneway"] else 0))
+    return out
+
+
+def link_pairs(items: list, links: list, mains: list, reach: float, wider: float):
+    """Each one-way link of `links` (indices into `items`) at one of its ends and the carriageway of `mains` it leaves
+    or joins there: one sharing the node, at least `wider` wider, its traffic the same way, running within 2 to 35
+    degrees of the link from the node (the nearest in angle). Yields (link, its end vertex, its arm, main, its arm,
+    node, angle). A carriageway going on through the node counts both ways along it.
+    (gore_fills takes a piece of carriageway at the node as ending there, measured from its end; tried this way on
+    15 Nov 2026 it found 5 gores where that finds 23: the ground's pieces are not split at every node)"""
+    at = defaultdict(list)
+    for k in set(links) | set(mains):
+        ids = items[k].get("ids")
+        for i, n in enumerate(() if ids is None else ids):
+            if n is not None and int(n) >= 0:
+                at[int(n)].append((k, i))
+    lk, mk = set(links), set(mains)
+    for node in sorted(at):
+        lst = at[node]
+        for a, ia in lst:
+            w = items[a]
+            last = len(w["ids"]) - 1
+            if a not in lk or ia not in (0, last) or not w["oneway"]:
+                continue
+            arms = node_arms(w, ia, reach)
+            if len(arms) != 1:
+                continue
+            wl, wd, flow = arms[0]
+            best = None
+            for b, ib in lst:
+                v = items[b]
+                if b == a or b not in mk or v["width"] < w["width"] + wider:
+                    continue
+                for vl, vd, vf in node_arms(v, ib, reach):
+                    if vf != 0 and vf != flow:
+                        continue
+                    ang = math.degrees(math.acos(max(-1.0, min(1.0, wd[0] * vd[0] + wd[1] * vd[1]))))
+                    if 2.0 < ang < 35.0 and (best is None or ang < best[-1]):
+                        best = (a, ia, (wl, wd, flow), b, (vl, vd, vf), node, ang)
+            if best is not None:
+                yield best
+
+
+def slips_beside(ways: list, edited: set, stats: Counter) -> None:
+    """SLIP_BESIDE: each slip road leaving or joining a wider carriageway comes out of it from the node over SLIP_TAPER
+    and runs beside it until its own line has drawn clear of it (its near edge on the carriageway's edge), the bend
+    rounded over SLIP_ROUND; the stretch replaced by points every SLIP_STEP (ids from SLIP_NODE), the authored line
+    kept for the editor (w["authored"]). Left alone: a link or carriageway on a deck or laid out by hand, a link with a
+    node moved in the editor in that stretch, one that never draws clear within SLIP_REACH, and one already clear of
+    the carriageway's edge by the end of the taper."""
+    drv = [k for k, w in enumerate(ways) if w["cls"] not in PATHS and w["cls"] not in (13, 14) and not w["bridge"]
+           and not w.get("drawn") and not w.get("realigned") and w["line"].length > 8.0]
+    links = [k for k in drv if ways[k]["cls"] in (5, 6, 7, 8, 9) and ways[k]["oneway"]]
+    mains = [k for k in drv if ways[k]["cls"] <= 9]
+    done = set()
+
+    def smax(a, b, k):
+        # max(a, b) with its corner rounded over k (exactly the larger once they are k apart)
+        d = abs(a - b)
+        return max(a, b) if d >= k else (a + b) / 2 + (d * d / k + k) / 4
+
+    for a, ia, (wl, wd, flow), b, (vl, vd, vf), node, ang in list(link_pairs(ways, links, mains, SLIP_REACH, 1.0)):
+        if (a, ia) in done:
+            continue
+        w, v = ways[a], ways[b]
+        side = 1.0 if vd[0] * wd[1] - vd[1] * wd[0] > 0 else -1.0
+        D = v["width"] / 2 + w["width"] / 2
+        n = max(2, int(wl.length // SLIP_STEP))
+        pts = [wl.interpolate(min(wl.length, j * SLIP_STEP)) for j in range(n + 1)]
+        st = []
+        for p in pts:
+            u = vl.project(p)
+            if u >= vl.length - 1.0:
+                break
+            q0, q1 = vl.interpolate(max(0.0, u - 0.5)), vl.interpolate(min(vl.length, u + 0.5))
+            tx, ty = q1.x - q0.x, q1.y - q0.y
+            tl = math.hypot(tx, ty) or 1.0
+            nx, ny = -ty / tl * side, tx / tl * side                   # (out of the carriageway, to the link's side)
+            c = vl.interpolate(u)
+            st.append((u, (p.x - c.x) * nx + (p.y - c.y) * ny, c.x, c.y, nx, ny))
+        clear = next((j for j, s_ in enumerate(st) if s_[1] >= D + SLIP_ROUND), None)
+        if clear is None or clear < 3:
+            stats["slips_never_clear" if clear is None else "slips_already_beside"] += 1
+            continue
+        if st[min(clear, len(st) - 1)][0] <= SLIP_TAPER:
+            stats["slips_already_beside"] += 1
+            continue
+        s_end = min(wl.length, clear * SLIP_STEP)
+        # (the link's own vertices in that stretch: none moved in the editor)
+        L = w["line"]
+        xy = np.asarray(L.coords)[:, :2]
+        cum = np.r_[0.0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]
+        far = cum if ia == 0 else (cum[-1] - cum)
+        inside = [j for j in range(len(xy)) if 0.0 < far[j] < s_end]
+        if any(int(w["ids"][j]) in edited for j in inside):
+            stats["slips_edited_kept"] += 1
+            continue
+        new = [tuple(wl.coords[0][:2])]                               # (the node itself, as it was)
+        for j in range(1, clear + 1):
+            u, lat, cx, cy, nx, ny = st[j]
+            t = min(1.0, u / SLIP_TAPER)
+            off = smax(D * t * t * (3.0 - 2.0 * t), lat, SLIP_ROUND)
+            new.append((cx + nx * off, cy + ny * off))
+        keep = [j for j in range(len(xy)) if far[j] > s_end + 0.5]
+        base = SLIP_NODE + int(w["id"]) * 256 + (0 if ia == 0 else 128)
+        if ia == 0:
+            cs = new + [tuple(xy[j]) for j in keep]
+            ids = [w["ids"][0]] + [base + j for j in range(1, len(new))] + [w["ids"][j] for j in keep]
+        else:
+            cs = [tuple(xy[j]) for j in keep] + new[::-1]
+            ids = [w["ids"][j] for j in keep] + [base + j for j in range(len(new) - 1, 0, -1)] + [w["ids"][-1]]
+        if len(cs) < 2 or len(set(map(int, ids))) != len(ids):
+            stats["slips_odd"] += 1
+            continue
+        w.setdefault("authored", (w["line"], list(w["ids"])))
+        w["line"], w["ids"] = LineString(cs), ids
+        done.add((a, ia))
+        stats["slips_beside"] += 1
+        stats["slips_beside_m"] += int(s_end)
 
 
 def gore_fills(ground: list, deck_fp: list, keep_out: list, beside: list, stats: Counter) -> tuple[list, list]:
@@ -2662,9 +2822,11 @@ def write_edit_index(ways: list, dst: Path | None = None, att: list | None = Non
         mid = w["line"].interpolate(0.5, normalized=True)
         if not in_detail(mid.x, mid.y):
             continue
-        q = np.round(np.asarray(w["line"].coords)[:, :2] * 10).astype(np.int64)
+        # (a slip road laid beside its carriageway as the editor drew it: SLIP_BESIDE)
+        line_, ids_ = w.get("authored") or (w["line"], w["ids"])
+        q = np.round(np.asarray(line_.coords)[:, :2] * 10).astype(np.int64)
         flat = np.vstack([q[:1], np.diff(q, axis=0)]).ravel().tolist()
-        ids = [int(n) for n in w["ids"]]
+        ids = [int(n) for n in ids_]
         if len(ids) == len(q):
             nids = [ids[0]] + [b - a for a, b in zip(ids, ids[1:])]
         else:
@@ -3417,6 +3579,11 @@ def run() -> None:
     if nedits:
         print(f"  {stats['nodes_pinned']} vertices of {stats['nodes_pinned_ways']} ways put back where the editor put their nodes "
               f"({stats['nodes_pin_kept']} pieces left as they were)", file=sys.stderr)
+    if SLIP_BESIDE:
+        slips_beside(ways, {int(e["id"]) for e in nedits} if nedits else set(), stats)
+        print(f"  slip roads: {stats['slips_beside']} laid beside their carriageway ({stats['slips_beside_m']} m), "
+              f"{stats['slips_already_beside']} already beside, {stats['slips_never_clear']} never clear of it, "
+              f"{stats['slips_edited_kept']} with nodes moved in the editor kept", file=sys.stderr)
     stats["carriageways_placed"] = len(plan)
     stats["separators_given_up"] = merged
     stats["carriageways_tight"] = tight
@@ -4078,8 +4245,10 @@ def run() -> None:
             if w.get("median_side") == side:
                 if w.get("median_gap", 0) > 0.6 and w["id"] < ways[w["partner"]]["id"]:
                     c = w["line"].offset_curve(side * (hw + w["median_gap"] / 2))
+                    steel = MEDIAN_WALLS and w["median_gap"] >= MEDIAN_PAVED and w["name"] not in MEDIAN_CONCRETE \
+                        and ways[w["partner"]]["name"] not in MEDIAN_CONCRETE
                     if not c.is_empty:
-                        guards.append((c, G_CONCRETE))
+                        guards.append((c, G_STEEL if steel else G_CONCRETE))
                 continue
             if side in ge:
                 continue                               # (set in the editor: above)
@@ -4111,6 +4280,27 @@ def run() -> None:
     guards = gclipped
     stats["guard_m"] = int(sum(g.length for g, _ in guards))
     stats["guardrails"] = len(guards)
+    # (the median barriers, whole, for the plots stage's walls: 0 the concrete barrier, 1 the steel rail; a rail laid as
+    # steel whose median islands, as drawn, are mostly paved under it is the concrete barrier)
+    median_walls = []
+    if MEDIAN_WALLS:
+        isl = [(g, m) for tl in tiles.values() for g, m in tl["medians"]]
+        itree = shapely.STRtree([g for g, _ in isl]) if isl else None
+        for g, typ in guards:
+            if typ == G_RAIL:
+                continue
+            kind = 1 if typ == G_STEEL else 0
+            if kind and itree is not None:
+                on = Counter()
+                for h in itree.query(g, predicate="intersects"):
+                    on[isl[h][1]] += g.intersection(isl[h][0]).length
+                if on[M_PAVERS] > on[M_TURF]:
+                    kind = 0
+                    stats["median_walls_paved_under"] += 1
+            median_walls.append((g, kind))
+        guards = [(g, typ) for g, typ in guards if typ == G_RAIL]
+        stats["median_walls_concrete_m"] = int(sum(g.length for g, k in median_walls if k == 0))
+        stats["median_walls_steel_m"] = int(sum(g.length for g, k in median_walls if k == 1))
     print(f"  {len(marks)} marking lines ({time.time() - t0:.0f} s)", file=sys.stderr)
 
     stats["bridges"] = sum(1 for b in bridges if b["kind"] == 0)
@@ -4601,7 +4791,7 @@ def run() -> None:
                  for w in ways if w["cls"] in MAJOR or w["cls"] in (4, 9)]
     out = {"chunks": dict(chunks), "stats": dict(stats), "classifier": cv, "cut_areas": cut["areas"] + cut["earth"], "ways": ways_meta,
            "surface_sources": dict(src_counts), "materials": {int(k): v for k, v in mat_counts.items()},
-           "furniture_counts": {k: v for k, v in fc.items() if v}}
+           "furniture_counts": {k: v for k, v in fc.items() if v}, "barriers": median_walls}
     with open(STAGE / "roads.pkl", "wb") as f:
         pickle.dump(out, f, protocol=pickle.HIGHEST_PROTOCOL)
     print(f"roads: {len(chunks)} chunks with road data, {dict(stats)} in {time.time() - t0:.0f} s", file=sys.stderr)

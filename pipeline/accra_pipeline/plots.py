@@ -41,6 +41,7 @@ tools/walls/wallmap.py; `PLOTS_BBOX=x0,y0,x1,y1[;x0,y0,x1,y1...]` walls only the
 from __future__ import annotations
 
 import gc
+import json
 import math
 import os
 import pickle
@@ -48,6 +49,7 @@ import sys
 import time
 from collections import Counter, defaultdict
 from multiprocessing import get_context
+from pathlib import Path
 
 import numpy as np
 import shapely
@@ -787,6 +789,40 @@ def tile_job(tile: tuple[int, int]) -> tuple[tuple[int, int], dict]:
     return tile, do_tile(tile)
 
 
+# the median barriers the roads stage leaves for the walls (roads.py MEDIAN_WALLS): its kind -> the wall type (src/gen/
+# wallStyles.ts WALL_MAT: 0 the concrete median barrier, 1 the steel guard rail) and height (dm: the barrier's top, the
+# rail's beam's top; the median barrier's mesh only above 1 m)
+MEDIAN_MAT, MEDIAN_H = {0: 9, 1: 10}, {0: 8, 1: 8}
+MEDIAN_SRC = 2               # the wall pack's source of a median barrier (0 generated, 1 mapped in OSM)
+MEDIAN_BY_HAND = 1.5         # a stretch a median barrier or guard rail laid in the editor stands within this of is its
+
+
+def median_walls(roads_stage: dict, world: Path | None = None) -> list[dict]:
+    """The roads stage's median barriers (roads.pkl `barriers`) as walls, their stretches along a median barrier or a
+    steel guard rail Kobina laid in the editor (world.json blocks' `walls.added`) left to his: they go after every other
+    wall, so the city's walls keep their numbers in each block (world.json keys their edits by those)"""
+    bars = roads_stage.get("barriers") or []
+    if not bars:
+        return []
+    hand = []
+    try:
+        W = json.loads((world or CACHE.parent.parent / "public" / "edits" / "world.json").read_text())
+        for b in (W.get("blocks") or {}).values():
+            for a in ((b.get("walls") or {}).get("added") or []):
+                if a.get("mat") in MEDIAN_MAT.values() and not a.get("hidden") and len(a.get("pts") or []) >= 2:
+                    hand.append(LineString(a["pts"]))
+    except FileNotFoundError:
+        pass
+    mine = unary_union([h.buffer(MEDIAN_BY_HAND) for h in hand]) if hand else None
+    out = []
+    for g, kind in bars:
+        for pc in (pieces(g.difference(mine)) if mine is not None and g.intersects(mine) else [g]):
+            if pc.length >= 3.0:
+                out.append({"xy": np.asarray(pc.coords), "mat": MEDIAN_MAT[kind], "h": MEDIAN_H[kind], "typ": TYP["civic"], "ctx": CTX["planned"],
+                            "pal": 0, "src": MEDIAN_SRC, "owner": -1})
+    return out
+
+
 def run() -> None:
     t0 = time.time()
     with open(STAGE / ("buildings_t.pkl"), "rb") as f:
@@ -818,6 +854,7 @@ def run() -> None:
     print(f"  {int(walled.sum()):,} of {n:,} buildings get a compound wall in {time.time() - t0:.0f} s", file=sys.stderr)
 
     street_polys, bars = barriers(roads_stage, ov)
+    medians = median_walls(roads_stage)
     del roads_stage
     poly_tree = shapely.STRtree(polys)
     lab = compounds(polys, walled, area, poly_tree)
@@ -905,6 +942,8 @@ def run() -> None:
                 if pc.length >= 1.0:
                     kept.append({**w, "xy": np.asarray(pc.coords)})
         out["walls"] = kept + mapped
+    # the median barriers, after every other wall
+    out["walls"] += medians
     with open(STAGE / "osm.pkl", "rb") as f:
         osm = pickle.load(f)
     mg = []
@@ -912,9 +951,10 @@ def run() -> None:
         if t.get("barrier") == "gate" and in_detail(x, y):
             mg.append({"x": x, "y": y, "head": 0.0, "w": 3.0, "typ": TYP["compound"], "ctx": CTX["planned"], "pal": 0, "src": 1})
     out["gates"] += mg
-    out["stats"] = {"plots": int(stats["plots"]), "generated_lines": int(len(out["walls"]) - len(mapped)), "generated_km": round(stats["wall_m"] / 1000, 1),
+    out["stats"] = {"plots": int(stats["plots"]), "generated_lines": int(len(out["walls"]) - len(mapped) - len(medians)), "generated_km": round(stats["wall_m"] / 1000, 1),
                     "mapped_lines": len(mapped), "mapped_km": round(sum(LineString(w["xy"]).length for w in mapped) / 1000, 1),
-                    "gates": int(stats["gates"]), "mapped_gates": len(mg), "walled_buildings": int(walled.sum()), "buildings": n}
+                    "gates": int(stats["gates"]), "mapped_gates": len(mg), "walled_buildings": int(walled.sum()), "buildings": n,
+                    "median_lines": len(medians), "median_km": round(sum(LineString(w["xy"]).length for w in medians) / 1000, 1)}
     dst = STAGE / (os.environ.get("PLOTS_OUT") or ("walls_debug.pkl" if bb else "walls.pkl"))
     tmp = dst.with_suffix(".tmp")
     with open(tmp, "wb") as f:
