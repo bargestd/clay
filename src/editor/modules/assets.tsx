@@ -95,7 +95,7 @@ function AssetsPanel() {
           <AssetCard id="vehicle" icon="streetlife" label="Parked vehicle" off="Placed vehicles need the street-life simulation (wasm/accra-sim) to keep agents it did not spawn: the next step" />
 
         </div>
-        <Note>Vehicles, people and the street-life densities are in Layers → Street life meanwhile.</Note>
+        <Note>Vehicles, people and the street-life densities are in Entities → Street life meanwhile.</Note>
       </Section>
     </div>
   );

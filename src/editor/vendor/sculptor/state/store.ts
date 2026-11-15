@@ -152,6 +152,8 @@ export interface EditorState {
   setRoadPaint: (p: Partial<{ spacing: number; smoothing: number; spline: boolean }>) => void;
   /** Accra Flight: isolate these blocks for editing (empty: show the whole city again) */
   isolate: (keys: string[]) => void;
+  /** Accra Flight: the whole city again, nothing isolated and no block picked (Kobina, 4 Nov 2026: the picks stayed) */
+  showWholeCity: () => void;
   /** Accra Flight: the edits were saved */
   markSaved: () => void;
   setStatus: (status: string) => void;
@@ -657,6 +659,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       return { blocks: [...next] };
     }),
   isolate: (keys) => set({ isolated: [...new Set(keys)] }),
+  showWholeCity: () => set({ isolated: [], blocks: [] }),
   markSaved: () => set({ dirty: 0 }),
   setStatus: (status) => set({ status }),
 }));

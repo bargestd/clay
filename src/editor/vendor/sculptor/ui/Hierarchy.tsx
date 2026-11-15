@@ -387,7 +387,7 @@ export default function Hierarchy() {
             <ActionButton
               icon="scrollToSelected"
               label="Scroll to selected"
-              detail={selectedIds.length > 1 ? 'show the first of the selected layers in the list' : 'show the selected layer in the list'}
+              detail={selectedIds.length > 1 ? 'show the first of the selected entities in the list' : 'show the selected entity in the list'}
               onClick={scrollToSelected}
             />
             {naming ? (

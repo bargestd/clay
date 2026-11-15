@@ -179,7 +179,20 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 /* a tool this page cannot use (src/editor/toolAvailability.ts): a greyed group button still opens its flyout, where
    each member says why */
 .tool.tool-off { opacity: 0.4; }
-.tgb-item:disabled { opacity: 0.4; cursor: default; }
+.tool.tool-off:hover { background: none; }
+.tgb-item:disabled, .tgb-item.tgb-off { opacity: 0.4; cursor: default; }
+.tgb-item.tgb-off:hover { background: none; }
+/* a tool's key at the right of its fly-out row, as a menu's shortcut is (.ctx-item-key) */
+#ui .tgb-item .tgb-key { margin-left: auto; padding-left: 14px; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 500; line-height: 1; }
+/* the toolbox's tooltips (src/editor/ui/ToolTip.tsx): the hint card's look, small, never in the pointer's way */
+.hint-pop.tool-tip { flex-direction: column; gap: 2px; max-width: 300px; padding: 6px 9px; pointer-events: none; z-index: 500;
+  line-height: 1.45; }
+.tool-tip-head { display: flex; align-items: center; gap: 10px; }
+.tool-tip-head b { color: var(--text-strong); font-weight: 600; }
+.tool-tip-key { margin-left: auto; padding: 0 5px; min-width: 18px; text-align: center; border: 1px solid var(--border);
+  border-radius: 4px; background: var(--sunken); color: var(--text); font: 600 11px/17px 'Inter', system-ui, sans-serif; }
+.tool-tip-hint { color: var(--muted); }
+.tool-tip-off { color: var(--warn, #e0a040); }
 /* Layers' action bar (Scroll to selected, Group, Ungroup, Merge, Duplicate, Delete) stays at the top of the panel as
    the list scrolls under it */
 .hierarchy .hier-actions { position: sticky; top: 0; z-index: 2; background: var(--panel); }
@@ -322,6 +335,14 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .panel-group-collapsed { padding-bottom: 1px; }
 .panel-group-collapsed > .panel-group-label { margin-bottom: 7px; }
 .panel-group-plain { background: var(--panel); box-shadow: inset 0 0 0 1px var(--border); }
+/* a band in a colour of its own (items.ts GroupItem.hue: a bridge's road): its head a bar of it, the band tinted */
+.panel-group-hued { background: color-mix(in srgb, var(--group-hue) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--group-hue) 42%, transparent);
+  padding-top: 0; overflow: hidden; }
+.panel-group-hued > .panel-group-label { color: var(--group-hue); font-weight: 700; margin: 0 -8px 8px; padding: 6px 8px;
+  background: color-mix(in srgb, var(--group-hue) 16%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--group-hue) 40%, transparent); }
+.panel-group-hued.panel-group-collapsed > .panel-group-label { margin-bottom: 1px; border-bottom: none; }
+.panel-group-hued > .panel-group-label .panel-group-chev { color: var(--group-hue); }
+.panel-body:focus { outline: none; }
 /* an inner section: a heading over its own fields inside a section */
 .panel-sub { margin: 10px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-strong); }
 .section-content > .panel-sub:first-child { margin-top: 2px; }

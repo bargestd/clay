@@ -23,6 +23,7 @@ import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
+import { carriedKind } from '../carry';
 import { blockRoadBits, loadedRoadBits } from '../blockData';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { PROP } from '../../render/props';
@@ -32,6 +33,7 @@ import { SIGN, type SignRec } from '../../render/signs/signs';
 import { junctionSigns } from '../../render/signs/roadside';
 import { poleGroups } from '../../traffic/headEdits';
 import type { FurnEdit } from '../../data/worldEdits';
+import { keepShown } from '../shown';
 
 const isFurn = (e: EntityBase) => e.kind === 'furniture';
 export const srcOf = (e: EntityBase): 'road' | 'head' | 'board' => (e.data.src as 'road' | 'head' | 'board') ?? 'road';
@@ -179,7 +181,11 @@ async function expandFurniture(key: string): Promise<void> {
   const add: Record<string, EntityBase> = {};
   for (let j = 0; j < d.fn; j++) if (!s.entities[roadId(key, j)]) { const e = roadEntity(key, j); if (e) add[e.id] = e; }
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
+  keepShown(Object.values(add));
 }
+
+// a bake's new numbering of the road packs (src/editor/carry.ts)
+carriedKind('furniture', { row: 'furn', layers: ['detail'], flat: true });
 
 // ------------------------------------------------------------------ the signals' heads, as poles
 const headId = (siteId: number, h0: number) => `shead:${siteId}:${h0}`;
@@ -421,7 +427,7 @@ export function furnitureModule(): AccraModule {
       const sub = hit.subject as { src: string; key: string; j: number; si: number; h0: number } | null;
       if (!sub) return;
       const e = sub.src === 'road' ? roadEntity(sub.key, sub.j) : sub.src === 'head' ? headEntity(sub.si, sub.h0) : boardEntity(sub.key);
-      if (e) useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
+      if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
     },
     canReparent: (e, parent) => !!parent && parent.id === e.parentId,
     contextMenu: { hitTest: (p) => furnHit(p), provider: () => null },

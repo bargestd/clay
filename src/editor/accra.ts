@@ -70,6 +70,10 @@ export interface AccraModule extends EditorModule {
 export interface PressDrag {
   move(ray: THREE.Ray, e: PointerEvent): void;
   end(): void;
+  /** a press that never moved is the view's click after all (a Ctrl or Cmd press off a path's nodes is a box round
+   *  them only once it drags; as a click it picks, or unpicks, what is under the pointer: Kobina, 6 Nov 2026, "I can't
+   *  seem to pick 2 walls") */
+  clickThrough?: boolean;
 }
 
 const modules: AccraModule[] = [];

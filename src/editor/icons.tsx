@@ -4,7 +4,7 @@
 import {
   Box, BrickWall, Flag, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
   LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pause, Pentagon, PenLine, Plane, Play, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
-  Smile, Video, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut,
+  Smile, Video, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -117,6 +117,10 @@ export function registerAccraIcons(): void {
   registerIcon('drop', Drop);
   registerIcon('place.drop', Drop);
   registerIcon('round-corner', RoundCorner);
+  registerIcon('break-apart', Scissors);
+  // (a path in parts: joined across a gap, a part broken away as an entity of its own)
+  registerIcon('join', Link2);
+  registerIcon('break-away', Unlink2);
   registerIcon('sign', Signpost);
   registerIcon('flag', Flag);
   registerIcon('sealife', Shell);

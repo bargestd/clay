@@ -194,7 +194,7 @@ export function BuildingsPanel() {
           ))}
         </div>
       </Section>
-      <Note>{n} placed. They are built like the city's own buildings, into each block's one mesh; Layers → Placed buildings lists them.</Note>
+      <Note>{n} placed. They are built like the city's own buildings, into each block's one mesh; Entities → Placed buildings lists them.</Note>
     </div>
   );
 }

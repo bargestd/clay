@@ -232,9 +232,9 @@ function FilterList({ entities, maxHeight }: Readonly<{ entities: EntityMap; max
   return (
     <div className="hier-filter-pop su-thin" role="dialog" aria-label="Show and hide layers" style={{ maxHeight }}>
       <div className="hier-filter-head">
-        <button type="button" disabled={hiddenRoots === 0} title="Open the eye of every top-level layer (one undo step)"
+        <button type="button" disabled={hiddenRoots === 0} title="Open the eye of every top-level entity (one undo step)"
           onClick={() => setShown(model.roots.map((e) => e.id), true, 'all')}>Show all</button>
-        <button type="button" disabled={hiddenRoots === model.roots.length} title="Shut the eye of every top-level layer (one undo step)"
+        <button type="button" disabled={hiddenRoots === model.roots.length} title="Shut the eye of every top-level entity (one undo step)"
           onClick={() => setShown(model.roots.map((e) => e.id), false, 'all')}>Hide all</button>
       </div>
       {model.kinds.length > 0 && <div className="hier-filter-title">Kinds</div>}
@@ -244,7 +244,7 @@ function FilterList({ entities, maxHeight }: Readonly<{ entities: EntityMap; max
         return (
           <TriCheck key={k.kind} label={k.label} state={state} depth={0}
             count={state === 'mixed' ? `${k.shown}/${k.ids.length}` : String(k.ids.length)}
-            title={`${state === 'on' ? 'Hide' : 'Show'} every ${k.kind} layer (${k.ids.length}; one undo step)`}
+            title={`${state === 'on' ? 'Hide' : 'Show'} every ${k.kind} entity (${k.ids.length}; one undo step)`}
             onToggle={() => setShown(k.ids, state !== 'on', what)} />
         );
       })}
@@ -306,8 +306,8 @@ export function LayersFoot({
           ref={inputRef}
           type="text"
           value={text}
-          placeholder="Search layers"
-          aria-label="Search layers by name or kind"
+          placeholder="Search entities"
+          aria-label="Search entities by name or kind"
           spellCheck={false}
           autoComplete="off"
           onChange={(e) => change(e.target.value)}

@@ -20,6 +20,7 @@ import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import { blockRoadBits, loadedRoadBits } from '../blockData';
+import { carriedList } from '../carry';
 import { DROP_DEFAULTS, type DropKerb } from '../../data/worldEdits';
 import type { LayerKind } from '../../workers/protocol';
 import type { Pt } from '../draw';
@@ -94,6 +95,20 @@ function writeDrop(rec: DropKerb | null, id: string): void {
   clearTimeout(roadsDue);
   roadsDue = window.setTimeout(() => host().drawnRoads.rebuild(), 300);
 }
+
+// the dropped kerbs a bake lays once at the zebra crossings' ends (tools/editor/bakepacks.py), taken by an open page
+// (src/editor/carry.ts) as rows of its own beside the ones it has
+carriedList('drops', {
+  layers: LAYERS,
+  entity: (r) => dropEntity(r as DropKerb),
+  keep(key, r) {
+    const reach = reachOf(r as DropKerb);
+    keptIn.set(r.id, { key, reach });
+    clearTimeout(roadsDue);
+    roadsDue = window.setTimeout(() => host().drawnRoads.rebuild(), 300);
+    return [key, ...reach];
+  },
+});
 
 // ------------------------------------------------------------------ placing
 const segNear = (x: number, y: number, ax: number, ay: number, bx: number, by: number) => {

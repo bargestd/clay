@@ -23,6 +23,7 @@ import { SHRUB_SCALE, SHRUB_SP } from '../../../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../../../veg/shrubs.gen';
 import { parseKey } from '../../modules/blocks';
 import { plantGrid } from './data';
+import { keepShown } from '../../shown';
 
 export { PLACED };
 export const SPECIES_NAMES = ['Street tree (neem)', 'Park tree', 'Umbrella crown (flamboyant)', 'Small tree (mango)', 'Casuarina', 'Shrub', 'Coconut palm', 'Royal palm'];
@@ -118,6 +119,7 @@ export async function expandPlants(key: string): Promise<void> {
     add[a.id] = plantEntity(a.id, key, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind }, { placed: true, saved: true });
   }
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
+  keepShown(Object.values(add));
 }
 
 /** a plant's entry in its block's plant edits: taken out of the pack (moved, changed or deleted) and/or added */
@@ -215,6 +217,7 @@ function materialise(hit: MenuHitCandidate): void {
   if (e) {
     const add = e;
     useEditor.setState((st) => ({ entities: { ...st.entities, [add.id]: add } }));
+    keepShown([add]);
   }
 }
 

@@ -20,6 +20,7 @@ import {
   FolderOpen,
   Download,
   ChevronsUp,
+  ArrowUpToLine,
   ChevronsDown,
   Square,
   Spline,
@@ -157,6 +158,7 @@ const registry: Record<string, Renderer> = {
   // A tool glyph is deliberately its own key even where it matches the kind it
   // places, so retuning the button never moves the Layers row's icon.
   'sculpt.raise': ChevronsUp,
+  'sculpt.toRoad': ArrowUpToLine,
   'sculpt.lower': ChevronsDown,
   'sculpt.flatten': Square,
   'sculpt.smooth': Spline,
@@ -170,6 +172,7 @@ const registry: Record<string, Renderer> = {
   'place.building': Building,
   'place.vegetation': Trees,
   'place.bridge': Bridge,
+  'bridge.draw': Bridge,
   'place.tunnel': Tunnel,
   'place.water': Droplet,
   'place.aquatic': Fish,

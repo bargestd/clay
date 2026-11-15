@@ -3,7 +3,9 @@
 // terrain brushes, the grid's blocks and isolation, the place tools for what the
 // game can place (with Clay's own Road and Paint Road), Clay's terrain brushes, and Save into the world data instead of
 // Clay's project file and GLB export. A tool this page cannot use is greyed out with the reason (toolAvailability.ts),
-// and so are undo, redo, duplicate, delete and save when there is nothing for them to do.
+// and so are undo, redo, duplicate, delete and save when there is nothing for them to do. Every button's tooltip is the
+// toolbox's (src/editor/ui/ToolTip.tsx, mounted here): its name, its key (src/editor/toolKeys.ts, the same table the keys
+// work from), how it is used, and why it cannot be used here (Kobina, 6 Nov 2026).
 import { useRef, useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
@@ -18,16 +20,20 @@ import { toolBlocked } from '../../../toolAvailability';
 import { UndoRedo } from '../../../ui/HistoryMenu';
 import { CAMERA_TOOLS, TRANSFORM_TOOLS } from '../../../gizmo';
 import { host } from '../../../host';
+import { labelParts, MOD } from '../../../toolKeys';
+import ToolTips, { tipAttrs } from '../../../ui/ToolTip';
 
 // Accra Flight: the transform tools are shared with the vehicles' viewer (src/editor/gizmo.ts)
 const TRANSFORM = TRANSFORM_TOOLS;
 
 // terrain brushes shown as individual buttons (Clay's, with Clay's keys: P raise, L lower; [ and ] the radius)
 const SCULPT: { id: ToolId; label: string }[] = [
-  { id: 'sculpt.raise', label: 'Raise (P)' },
-  { id: 'sculpt.lower', label: 'Lower (L)' },
-  { id: 'sculpt.flatten', label: 'Flatten (F): levels the ground to the height where the stroke began' },
-  { id: 'sculpt.smooth', label: 'Smooth (E)' },
+  { id: 'sculpt.raise', label: 'Raise' },
+  // Accra Flight: the ground raised under a road that stands above it, up to the road and no further (Kobina, 29 Oct 2026)
+  { id: 'sculpt.toRoad', label: 'Raise to Road: raises the ground under a road above it until it meets the road' },
+  { id: 'sculpt.lower', label: 'Lower' },
+  { id: 'sculpt.flatten', label: 'Flatten: levels the ground to the height where the stroke began' },
+  { id: 'sculpt.smooth', label: 'Smooth' },
   { id: 'sculpt.noise', label: 'Noise' },
   { id: 'sculpt.erosion', label: 'Erosion' },
 ];
@@ -35,8 +41,8 @@ const SCULPT: { id: ToolId; label: string }[] = [
 // related tools housed in fly-out group buttons
 /** Accra Flight: the ground selection the brushes keep to (src/editor/selection.tsx; Kobina, 16 Oct 2026) */
 const SELECT_GROUP: GroupTool[] = [
-  { id: 'mask.rect', label: 'Rectangular Select', icon: 'marquee.rect', hint: 'drag on the ground · Shift as you start adds, Alt takes away · Shift while dragging: a square, Alt: from the middle' },
-  { id: 'mask.ellipse', label: 'Elliptical Select', icon: 'marquee.ellipse', hint: 'drag on the ground · Shift as you start adds, Alt takes away · Shift while dragging: a circle, Alt: from the middle' },
+  { id: 'mask.rect', label: 'Rectangular Select', icon: 'marquee.rect', hint: 'drag on the ground · Ctrl/⌘ as you start adds, Alt takes away · Shift: a square, Alt while dragging: from the middle' },
+  { id: 'mask.ellipse', label: 'Elliptical Select', icon: 'marquee.ellipse', hint: 'drag on the ground · Ctrl/⌘ as you start adds, Alt takes away · Shift: a circle, Alt while dragging: from the middle' },
   { id: 'mask.poly', label: 'Polygonal Select', icon: 'marquee.poly', hint: 'click its corners, a double-click closes it' },
 ];
 const ROAD_GROUP: GroupTool[] = [
@@ -60,7 +66,10 @@ const ROAD_GROUP: GroupTool[] = [
   { id: 'place.signal', label: 'Traffic Light', icon: 'place.signal', hint: 'click at a junction or a crossing; turn it to face the traffic · it joins the signals there (or signals the junction), and vehicles stop for it · over the road or a corner post, and its heads, in Properties' },
 ];
 const INFRA_GROUP: GroupTool[] = [
-  { id: 'place.bridge', label: 'Bridge', icon: 'place.bridge' },
+  // Accra Flight: bridges as paths of nodes, each node its deck's height and its pier (src/editor/modules/bridgePaths.tsx;
+  // Kobina, 12 Nov 2026); Clay's own bridge after it
+  { id: 'bridge.draw', label: 'Bridge', icon: 'place.bridge', hint: 'click along the ground from one end to the other, Enter or a double-click ends it · each node is a pier and its deck\'s height; an end on a road or another bridge takes its height · Alt-drag a node up or down; piers, walls, rails in Properties' },
+  { id: 'place.bridge', label: 'Clay Bridge', icon: 'place.bridge' },
   { id: 'place.tunnel', label: 'Tunnel', icon: 'place.tunnel' },
 ];
 /**
@@ -96,7 +105,7 @@ const WATER_GROUP: GroupTool[] = [
 const GROUPED = new Set<string>(['place.plant', 'paint.plant']);
 const added = (t: GroupTool) => !GROUPED.has(t.id) || toolButtonList().some((b) => b.id === t.id);
 const PLACE: { id: ToolId; label: string; icon?: string }[] = [
-  { id: 'paint.texture', label: 'Paint Ground (B): the ground classes (Clay\'s Paint Texture); Shift erases' },
+  { id: 'paint.texture', label: 'Paint Ground: the ground classes (Clay\'s Paint Texture); Shift erases' },
   { id: 'place.settlement', label: 'Settlement: click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city\'s patterns, built like its own buildings', icon: 'settlement' },
   { id: 'place.powerline', label: 'Power Line: a run of the city\'s utility poles and cables; click the ground' },
   { id: 'place.fx', label: 'Effect: smoke, fire, dust, a fountain\'s spray or steam; click the ground' },
@@ -115,11 +124,11 @@ function FilesMenu() {
   const ref = useRef<HTMLDivElement>(null);
   useDismissOnOutside(open, ref, () => setOpen(false));
   const item = (label: string, title: string, run: () => void) => (
-    <button type="button" className="ctx-item" title={title} onClick={() => { setOpen(false); run(); }}>{label}</button>
+    <button type="button" className="ctx-item" {...tipAttrs({ name: label, hint: title })} onClick={() => { setOpen(false); run(); }}>{label}</button>
   );
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button className={`tool wide ${open ? 'tool-active' : ''}`} title="The edit files: download, open, export GLB" onClick={() => setOpen(!open)}><Icon name="download" /> Files</button>
+      <button className={`tool wide ${open ? 'tool-active' : ''}`} {...tipAttrs({ name: 'Files', hint: 'The edit files: download, open, export GLB' })} onClick={() => setOpen(!open)}><Icon name="download" /> Files</button>
       {open && (
         <div className="status-dropup" style={{ top: 'calc(100% + 6px)', bottom: 'auto', width: 250, padding: 4 }}>
           {item('Download edit files', 'world.json and city-edits.json, as downloads', downloadAll)}
@@ -149,7 +158,8 @@ export default function Toolbar() {
   const tool = (id: ToolId, label: string, icon: string = id) => {
     const why = toolBlocked(id);
     return (
-      <button key={id} className={`tool ${editActive(id) ? 'tool-active' : ''}`} title={why ? `${label} — not available: ${why}` : label} disabled={!!why} onClick={() => setTool(id)}>
+      <button key={id} className={`tool ${editActive(id) ? 'tool-active' : ''} ${why ? 'tool-off' : ''}`} {...tipAttrs({ ...labelParts(label, id), off: why || undefined })}
+        aria-disabled={!!why} onClick={() => { if (!why) setTool(id); }}>
         <Icon name={icon} />
       </button>
     );
@@ -157,6 +167,7 @@ export default function Toolbar() {
 
   return (
     <div className="toolbar">
+      <ToolTips />
       {/* Accra Flight: the editor is Clay, with Clay's icon (public/icons; Kobina, 15 Oct 2026) */}
       <span className="brand"><img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={18} height={18} alt="" style={{ borderRadius: 4 }} /> Clay</span>
 
@@ -181,7 +192,7 @@ export default function Toolbar() {
         <ToolGroupButton tools={MEDIA_GROUP} defaultToolId="place.sound" title="Sound & Text" />
         {tool('place.asset', 'Place Asset: the asset armed in the Assets panel (Clay\'s library); click the ground')}
         <ToolGroupButton tools={ROAD_GROUP} defaultToolId="road.edit" title="Roads" />
-        <ToolGroupButton tools={INFRA_GROUP} defaultToolId="place.bridge" title="Bridges" />
+        <ToolGroupButton tools={INFRA_GROUP} defaultToolId="bridge.draw" title="Bridges" />
         {tool('area.draw', 'Name an area: click its corners, Enter or double-click to close it')}
       </div>
 
@@ -190,33 +201,36 @@ export default function Toolbar() {
             each with a cyan chevron opening its list of changes, to go back or forward several at once (17 Oct 2026:
             src/editor/ui/HistoryMenu.tsx) */}
         <UndoRedo />
-        <button className="tool" title={selectedIds.length ? 'Duplicate (Ctrl+D)' : 'Duplicate (Ctrl+D): select something first'} onClick={() => duplicate(selectedIds)} disabled={!selectedIds.length}><Icon name="duplicate" /></button>
-        <button className="tool" title={selectedIds.length ? 'Delete (Del)' : 'Delete (Del): select something first'} onClick={() => remove(selectedIds)} disabled={!selectedIds.length}><Icon name="delete" /></button>
+        <button className={`tool${selectedIds.length ? '' : ' tool-off'}`} {...tipAttrs({ name: 'Duplicate', key: `${MOD}D`, hint: selectedIds.length ? undefined : 'Select something first' })}
+          aria-disabled={!selectedIds.length} onClick={() => { if (selectedIds.length) duplicate(selectedIds); }}><Icon name="duplicate" /></button>
+        <button className={`tool${selectedIds.length ? '' : ' tool-off'}`} {...tipAttrs({ name: 'Delete', key: 'Del', hint: selectedIds.length ? undefined : 'Select something first' })}
+          aria-disabled={!selectedIds.length} onClick={() => { if (selectedIds.length) remove(selectedIds); }}><Icon name="delete" /></button>
       </div>
 
       <div className="tool-group">
         {CAMERA_TOOLS.map((t) => (
-          <button key={t.id} className={`tool ${navMode && cameraMode === t.id ? 'tool-active' : ''}`} title={t.label} onClick={() => setCameraMode(t.id)}><Icon name={t.id} /></button>
+          <button key={t.id} className={`tool ${navMode && cameraMode === t.id ? 'tool-active' : ''}`} {...tipAttrs(labelParts(t.label))} onClick={() => setCameraMode(t.id)}><Icon name={t.id} /></button>
         ))}
-        <button className={`tool ${navMode && cameraMode === 'fly' ? 'tool-active' : ''}`} title="Fly Camera: drag looks round, W A X D fly, Space and Q up and down" onClick={() => setCameraMode('fly')}><Icon name="fly" /></button>
+        <button className={`tool ${navMode && cameraMode === 'fly' ? 'tool-active' : ''}`} {...tipAttrs(labelParts('Fly Camera: drag looks round, W A X D fly, Space and Q up and down'))} onClick={() => setCameraMode('fly')}><Icon name="fly" /></button>
         {/* Zoom sits with orbit/pan/fly because that is where a user looks for it, but it is
             a `setTool` and not a `setCameraMode`: it owns its own drag. */}
-        <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} title="Zoom (Z) — drag right/up to zoom in · click to step in · ⌥click to step out" onClick={() => setTool('zoom')}>
+        <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} {...tipAttrs(labelParts('Zoom: drag right or up to zoom in · click to step in · ⌥click to step out', 'zoom'))} onClick={() => setTool('zoom')}>
           <Icon name={ZOOM_ICON} />
         </button>
       </div>
 
       <div className="tool-group push-right">
-        <button className={`tool wide ${dirty ? 'tool-active' : ''}`} title={dirty ? 'Save into the world data (Ctrl+S)' : 'Saved: nothing new to save'} disabled={!dirty} onClick={() => void saveAll()}>
+        <button className={`tool wide ${dirty ? 'tool-active' : 'tool-off'}`} {...tipAttrs({ name: dirty ? 'Save' : 'Saved', key: `${MOD}S`, hint: dirty ? 'Into the world data' : 'Nothing new to save' })}
+          aria-disabled={!dirty} onClick={() => { if (dirty) void saveAll(); }}>
           <Icon name="save" /> {dirty ? 'Save' : 'Saved'}
         </button>
         <FilesMenu />
         {/* Accra Flight: the city reloaded from the data files, not the page (src/editor/reloadCanvas.tsx; Kobina, 16 Oct 2026) */}
-        <button className="tool" title="Reload the city: every chunk made again from the data files as they are now (after a bake, say), without reloading the page; the editor, its selection and the view stay" disabled={reloading} onClick={() => void reloadCanvas()}><Icon name="reload" /></button>
+        <button className="tool" {...tipAttrs(labelParts('Reload the city: every chunk made again from the data files as they are now (after a bake, say), without reloading the page; the editor, its selection and the view stay'))} disabled={reloading} onClick={() => void reloadCanvas()}><Icon name="reload" /></button>
         {/* Accra Flight: Play is a filled green play glyph, no fill or border round it (Kobina, 15 Oct 2026); it closes
             Clay and starts the game, you on foot where the camera looks (25 Oct: "when I press play, I expect to be taken
             to character that can take a car and drive"). T only closes Clay: the edit checks fly on after it */}
-        <button className="tool tool-play" title="Play: close Clay and play, on foot where the camera looks (T closes Clay and flies)" aria-label="Play"
+        <button className="tool tool-play" {...tipAttrs({ name: 'Play', hint: 'Close Clay and play, on foot where the camera looks (T closes Clay and flies)' })}
           onClick={() => { setEditing(false); host().play(); }}><Icon name="play" size={18} /></button>
       </div>
     </div>

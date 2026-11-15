@@ -267,8 +267,8 @@ try {
   if (steps.has('blocks')) {
     // the Blocks window: a block named and locked, its neighbour isolated (locked blocks are refused), the city veiled
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('select'); });
-    // (K: B is Clay's paint brush now)
-    await page.keyboard.press('KeyK');
+    // (G: B is Clay's paint brush, K the Dropped Kerb tool since 6 Nov 2026)
+    await page.keyboard.press('KeyG');
     await page.waitForTimeout(1500);
     const ok = await page.evaluate(() => !!document.querySelector('.bmod'));
     const key = await page.evaluate(() => {

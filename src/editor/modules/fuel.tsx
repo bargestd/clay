@@ -22,6 +22,7 @@ import { liveryOf } from '../../fuel/brands';
 import { stationName, type PlacePt } from '../../fuel/names';
 import type { FuelEdit, StationRow } from '../../fuel/types';
 import type { LayerKind } from '../../workers/protocol';
+import { keepShown } from '../shown';
 
 const BY_ID = new Map(STATIONS.map((s) => [s.id, s]));
 export const SID = (sid: string) => `fuel:${sid}`;
@@ -89,6 +90,7 @@ function materialiseStation(sid: string): void {
     for (const e of list) add[e.id] = e;
     return { entities: { ...st.entities, ...add } };
   });
+  keepShown(list);
 }
 
 /** Fly-to chose a station: into the scene graph and selected */

@@ -1,6 +1,6 @@
 /** Small reusable, dependency-free control widgets used across all panels. */
-import { Children, cloneElement, Fragment, isValidElement, useId, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import RangeSlider from './RangeSlider';
 import { HintChip, type HintTone } from './Hint';
 import { Icon } from './icons';
@@ -225,11 +225,19 @@ export function Divider() {
  * panel still flows into columns *within* each band rather than interleaving the
  * two kinds across one shared set of columns.
  */
+/** ACCRA: every band in a pane shut or opened at once (Kobina, 12 Nov 2026: with the Properties pane in focus,
+ *  Ctrl/⌘+Shift+− shuts its open bands and Ctrl/⌘+Shift++ opens them, as Ctrl/⌘ −/+ do in Entities): `root` the pane */
+const bandListeners = new Set<(root: Element, open: boolean) => void>();
+export function setPanelGroupsOpen(root: Element, open: boolean): void {
+  for (const f of bandListeners) f(root, open);
+}
+
 export function PanelGroup({
   kind,
   title,
   children,
   defaultOpen,
+  hue,
 }: {
   /** ACCRA: `plain`, a band of its own subject (neither adding to the world nor the selection) */
   kind: 'create' | 'selection' | 'plain';
@@ -238,13 +246,22 @@ export function PanelGroup({
   children: ReactNode;
   /** ACCRA: open on first render (default open); the band then keeps its own flag, as a Section does */
   defaultOpen?: boolean;
+  /** ACCRA: a colour of its own for its head and tint (a CSS colour) */
+  hue?: string;
 }) {
   // ACCRA: the band collapses as a section does (Kobina, 18 Oct 2026): its label is the button, with a cyan chevron at
   // its right end (as the undo and redo lists have), down while open
   const [open, setOpen] = useState(defaultOpen ?? true);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const f = (root: Element, v: boolean) => { if (ref.current && root.contains(ref.current)) setOpen(v); };
+    bandListeners.add(f);
+    return () => { bandListeners.delete(f); };
+  }, []);
   const name = title ?? (kind === 'create' ? 'Add to scene' : kind === 'plain' ? '' : 'Selected');
   return (
-    <div className={`panel-group panel-group-${kind}${open ? '' : ' panel-group-collapsed'}`}>
+    <div ref={ref} className={`panel-group panel-group-${kind}${hue ? ' panel-group-hued' : ''}${open ? '' : ' panel-group-collapsed'}`}
+      style={hue ? ({ '--group-hue': hue } as CSSProperties) : undefined}>
       <button type="button" className="panel-group-label" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <span className="panel-group-name">{name}</span>
         <Icon name="chevronDown" size={12} strokeWidth={2.5} className="panel-group-chev" />

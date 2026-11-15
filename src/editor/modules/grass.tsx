@@ -15,17 +15,24 @@
 // edit its outline is its grass: drag its nodes, move, turn or scale it with the gizmo, and the grass goes with it (none
 // left where it was picked and no longer is), as full as its fullness, in its settings. Ctrl or Cmd picks more, and a
 // change in the pane goes to every patch picked.
+// Kobina, 14 Nov 2026: "i can't merge grass areas", "i can't duplicate a grass area", and on deleting one: nothing is
+// kept of an area deleted (its row and its record go, so where it was picked the city's grass is as the city has it;
+// to clear grass there, edit an area over it). Areas merge (the selection's Merge) into one new area of their own round
+// them all, meeting, overlapping or up to a few metres apart, with the first picked's settings; Duplicate makes a copy
+// of an area beside it, its grass its own (nothing is cleared where the copy came from).
 // Saved in world.json `grass` (All grass's, none while it is the defaults), `grassRoad` (Road grass's) and `grassPatches`
 // (the patches edited). The game draws them in src/render/grass.ts and grassPlants.ts.
 import * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
 import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
-import { useEditor } from '@sculptor/state/store';
+import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, lockedNow, seededRows, shown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
+import { keepShown } from '../shown';
 import { addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
+import { addMergeKind } from '../merge';
 import { inside } from '../../gen/place/geom';
 import { patchAt, patchFill, patchIndex, patchRing, patchRuns, turfRingAt } from '../grassPatches';
 import { PATCH_KINDS, grassOf, growsWeights, isDefaultGrass, patchCells, ringArea, type GrassPatchRec, type GrassRec, type GrassRoadRec } from '../../grass/settings';
@@ -176,7 +183,7 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
  *  median's of Road grass's), made as the click lands without a history step; nothing in the game changes until it is
  *  edited */
 function materialise(hit: MenuHitCandidate): void {
-  const sub = hit.subject as { grass: string; k?: number; turf?: { ring: Pt[]; kind: number } };
+  const sub = hit.subject as { grass: string; k?: number; turf?: { ring: Pt[]; kind: number; heightAt?: (x: number, y: number) => number | null } };
   const s = useEditor.getState();
   if (s.entities[sub.grass]) return;
   const all = s.entities[GRASS_ALL], road = s.entities[GRASS_ROAD];
@@ -184,6 +191,7 @@ function materialise(hit: MenuHitCandidate): void {
   if (sub.turf) {
     // (a median's grass is the road's: full where it is)
     const ring = sub.turf.ring;
+    if (sub.turf.heightAt) surfaces.set(sub.grass, sub.turf.heightAt);
     rec = { id: sub.grass, name: patchName(sub.turf.kind, ringArea(ring)), kind: sub.turf.kind, ring, orig: ring,
       rec: structuredClone(road ? effectiveRec(road) : recOf(all)), fullness: 0.9 };
   } else {
@@ -196,6 +204,7 @@ function materialise(hit: MenuHitCandidate): void {
   }
   const e = patchRow(rec, false);
   useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
+  keepShown([e]);
 }
 
 /** whether a patch's grass is its outline's: it was edited (a setting, its fullness, its nodes: `data.edited`), hidden,
@@ -213,12 +222,64 @@ const setRing = (id: string) => (q: Pt[]): void => {
   const cur = useEditor.getState().entities[id];
   if (cur) useEditor.getState().updateEntity(id, { data: { ...cur.data, local: localOf(cur, q), edited: true } });
 };
+/** the surface a road's grass patch lies on (a median's, a bridge's slope, a cutting's bank), by patch: its outline
+ *  drawn, picked and dragged on it, not on the ground under it (traced with the patch, or again when first asked) */
+const surfaces = new Map<string, ((x: number, y: number) => number | null) | null>();
+function surfaceFor(e: EntityBase): ((x: number, y: number) => number | null) | null {
+  if (Number(e.data.kind) < 4) return null;
+  if (!surfaces.has(e.id)) {
+    const q = ringOf(e);
+    let f: ((x: number, y: number) => number | null) | null = null;
+    // (traced from a point of its grass: its middle, or a little in from a corner)
+    const cx = q.reduce((a, p) => a + p[0], 0) / Math.max(1, q.length), cy = q.reduce((a, p) => a + p[1], 0) / Math.max(1, q.length);
+    for (const [x, y] of [[cx, cy], ...q.map(([x, y]) => [x + (cx - x) * 0.1, y + (cy - y) * 0.1])].slice(0, 6)) {
+      const t = turfRingAt(x, y);
+      if (t) { f = t.heightAt; break; }
+    }
+    surfaces.set(e.id, f);
+  }
+  return surfaces.get(e.id) ?? null;
+}
 addOutlineOwner({
   pts: (e) => (isGrassPatch(e) && !lockedNow(e) ? ringOf(e) : null),
   set: (e, q) => setRing(e.id)(q),
   closed: () => true,
   label: () => 'Reshape grass patch',
+  heightAt(e) {
+    const f = surfaceFor(e);
+    if (!f) return null;
+    const g = host().terrain;
+    // (above the ground only where its grass is: a few centimetres over it, as every path's line is over the ground)
+    return (x, y) => Math.max(f(x, y) ?? -Infinity, g.heightAt(x, y)) + 0.05;
+  },
 });
+// merged (src/editor/merge.ts): grass areas into one of their own, the outline round them all (the areas they were are
+// deleted: nothing kept of them), with the settings and fullness of the first picked
+addMergeKind('grass', {
+  noun: ['grass area', 'grass areas'], shape: 'area', bridge: 5, city: () => false,
+  geom: (e) => [ringOf(e)],
+  refuse(sources) {
+    const not = sources.find((e) => !isGrassPatch(e));
+    if (not) return `${not.name} is the whole city's grass, not an area: pick grass areas to merge.`;
+    const road = new Set(sources.map((e) => Number(e.data.kind) >= 4));
+    return road.size > 1 ? 'A median\'s or a bank\'s grass lies on the road: merge it only with grass like it.' : undefined;
+  },
+  make(home, rings) {
+    const ring = (rings as Pt[][])[0], kind = Number(home.data.kind);
+    const named = home.name !== home.data.named;
+    return patchRow({ id: nextId('grass'), name: named ? home.name : patchName(kind, ringArea(ring)), kind, ring, orig: [], rec: structuredClone(recOf(home)),
+      fullness: Number(home.data.fullness) }, true);
+  },
+});
+/** a grass area Duplicate made: its grass is its own where it is now; nothing is cleared where it came from */
+function ownCopy(e: EntityBase): void {
+  queueMicrotask(() => {
+    const cur = useEditor.getState().entities[e.id];
+    if (!cur || !((cur.data.orig as Pt[] | undefined)?.length)) return;
+    useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: { ...cur, data: { ...cur.data, orig: [], edited: true, named: cur.name } } } }));
+  });
+}
+
 const editingPatch = (): EntityBase | null => {
   const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
   return s.editing && e && isGrassPatch(e) && s.selectedIds.length === 1 && !lockedNow(e) ? e : null;
@@ -240,6 +301,8 @@ export function grassModule(): AccraModule {
       if (!isGrass(e)) return;
       if (prev && prev.data === e.data && prev.visible === e.visible && prev.position === e.position && prev.rotation === e.rotation && prev.scale === e.scale) return;
       if (isGrassPatch(e)) {
+        // (a copy Duplicate made: its ids are the store's, not a picked area's)
+        if (!prev && !e.id.startsWith('grass:') && (e.data.orig as Pt[] | undefined)?.length) ownCopy(e);
         if (moving?.id === e.id) moving = null;
         flushPatches();
       } else if (isGrassRoad(e)) flushRoad(e);
@@ -265,7 +328,7 @@ export function grassModule(): AccraModule {
         fullness: Number(e.data.fullness), ...(e.visible ? {} : { hidden: true }) }));
       if (list.length) w.grassPatches = list; else delete w.grassPatches;
     },
-    duplicable: () => false,
+    duplicable: (e) => isGrassPatch(e),
     canReparent: (e, parent) => !isGrass(e) || parent?.id === GRASS_GROUP,
     // (a patch is moved, turned and scaled on the ground; All grass and Road grass are not places)
     gizmo: (e) => (isGrassPatch(e) && !lockedNow(e) ? { translate: true, rotate: true, scale: true, planar: true } : null),

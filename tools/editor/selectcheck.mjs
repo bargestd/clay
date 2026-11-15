@@ -1,18 +1,20 @@
 // The ground selection and its mask (src/editor/selection.tsx, src/gen/place/selection.ts; Kobina, 16 Oct 2026),
 // checked on the real GPU against a dev server, with the pointer: a rectangle dragged on the ground (the marching ants
-// drawn), a Raise stroke across its edge (the ground inside raised, outside not), an ellipse added with Shift, one taken
+// drawn), a Raise stroke across its edge (the ground inside raised, outside not), an ellipse added with Ctrl or Cmd, one taken
 // out with Alt, a polygon clicked out and closed with a double-click, Invert, then Deselect in a brush's options and
 // Ctrl+D; the strokes undone. Nothing is saved. Screenshots into docs/screens/<out>/ (kept out of git).
 //   node tools/editor/selectcheck.mjs [--base=http://localhost:5191/] [--out=editor-select]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { chromium } from 'playwright';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://localhost:5191/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor-select');
 await mkdir(out, { recursive: true });
-const browser = await launchGpuBrowser();
+// (Playwright's own Chromium when it is installed, else the Mac's Google Chrome in a fresh profile of its own)
+const browser = await launchGpuBrowser().catch(() => chromium.launch({ headless: true, channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }));
 const errors = [], fail = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fail.push(what); };
 try {
@@ -42,7 +44,7 @@ try {
   const heights = (pts) => page.evaluate((q) => q.map(([x, y]) => window.__accra.editor.host.terrain.heightAt(x, y)), pts);
 
   // the toolbar's Selection group
-  const group = await page.evaluate(() => [...document.querySelectorAll('.toolbar button')].some((b) => /Rectangular Select/.test(b.title ?? '')));
+  const group = await page.evaluate(() => [...document.querySelectorAll('.toolbar button')].some((b) => /Rectangular Select/.test(b.dataset.tip ?? '')));
   check(group, 'the toolbar has the Selection group');
 
   // a rectangle dragged on the ground
@@ -66,12 +68,12 @@ try {
   check(tail, "the brush's options end with Deselect");
   await shot('2-raised-inside');
 
-  // an ellipse added with Shift, one taken out with Alt
+  // an ellipse added with Ctrl or Cmd held as it starts (never Shift: CLAUDE.md "Editor input"), one taken out with Alt
   await page.evaluate(() => window.__accra.editor.store.getState().setTool('mask.ellipse'));
-  await drag(at(0.5, 0.3), at(0.7, 0.5), ['Shift']);
+  await drag(at(0.5, 0.3), at(0.7, 0.5), [process.platform === 'darwin' ? 'Meta' : 'Control']);
   await drag(at(0.32, 0.47), at(0.42, 0.57), ['Alt']);
   s = await sel();
-  check(s.ops.join() === 'add rect,add ellipse,subtract ellipse', `Shift adds an ellipse, Alt takes one out (${s.ops.join(', ')})`);
+  check(s.ops.join() === 'add rect,add ellipse,subtract ellipse', `Ctrl or Cmd adds an ellipse, Alt takes one out (${s.ops.join(', ')})`);
   await shot('3-add-subtract');
 
   // a polygon: four clicks, closed with a double-click (Add from the tool options)

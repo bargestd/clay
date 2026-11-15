@@ -4,7 +4,10 @@
 // public/edits/assets (a .glb, or a .gltf with its buffers inside), under a name made safe, and answers with it. Dev
 // only. The city edits (structures, named areas, road surfaces) keep their own file and endpoint (tools/vite.edits.ts).
 // GET /__bake tells, and POST /__bake starts, the bake of the road edits (public/edits/city-edits.json "roads"): the
-// pipeline's roads stage and what follows from it, in the background (see bake() below).
+// pipeline's roads stage, its road packs swapped live, and what follows from them, in the background (see bake() below).
+// POST /__bake?packs=1 (when none runs) leaves the roads stage out the first time round: the road packs swapped from
+// the stage's roads.pkl as it is (after a roads stage run by hand; tools/editor/carrycheck.mjs); with &walls=1 the
+// wall packs too, from walls.pkl as it is.
 // GET /__carpack tells, and POST /__carpack starts, the packing of the traffic's vehicles again (tools/npc/pack_models.py
 // --vehicles, about 12 s), which reads the cars' edits saved in public/edits/world.json (the editor's vehicles' viewer);
 // ?edits=<hash> is written into vehicles.json (what it was packed with: src/editor/carPack.ts).
@@ -18,15 +21,44 @@
 import { spawn } from 'node:child_process';
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
 import type { Plugin } from 'vite';
 
+/** the edits a swap carried to the new packs' numbering (keyed by index in them: world.json blocks[k].kerbs, surfaces
+ *  and furniture for road packs, walls and gates for wall packs): each carried block's parts before and after, and how
+ *  many edits were left for a look by hand */
+interface EditsCarried { blocks: Record<string, { before: Record<string, unknown>; after: Record<string, unknown> }>; byHand: number }
+interface BakeSwap { seq: number; kind: 'roads' | 'walls'; packs: [number, number][]; at: number; edits?: EditsCarried }
 interface BakeState {
   running: boolean; stage: string; steps: string[]; step: number; startedAt: number; finishedAt: number;
   ok: boolean | null; error: string; tail: string[]; again: boolean; estimate: number;
+  /** 'roads' until this round's road packs are live, then 'follow' (what follows from them); '' when no bake runs */
+  phase: '' | 'roads' | 'follow';
+  /** when the roads should be live (ms since 1970; 0 once they are) */
+  roadsBy: number;
+  /** the last few swaps of packs into public/data/v1, which the open editors load again (seq counts them since this
+   *  server started, at `boot`) */
+  swaps: BakeSwap[]; seq: number; boot: number;
+  /** what still has to follow the roads that are live (pipeline/cache/bake/owed.json, so a restart keeps it) */
+  owed: string[];
 }
-const bakeState: BakeState = { running: false, stage: '', steps: [], step: 0, startedAt: 0, finishedAt: 0, ok: null, error: '', tail: [], again: false, estimate: 0 };
-/** a step's usual time (s), for the estimate */
-const STEP_S: Record<string, number> = { roads: 130, kits: 25, traffic: 130, plots: 560, pack: 110, copy: 5 };
+// (kept on the process, not this module: a change to these files restarts the dev server, and a bake running then
+// carries on in the old module; the new one must see it and not start a second)
+const shared = ((globalThis as Record<string, unknown>).__accraBake ??= {
+  state: { running: false, stage: '', steps: [], step: 0, startedAt: 0, finishedAt: 0, ok: null, error: '', tail: [], again: false, estimate: 0,
+    phase: '', roadsBy: 0, swaps: [], seq: 0, boot: Date.now(), owed: [] } satisfies BakeState,
+  stoppable: null, held: null,
+}) as { state: BakeState; stoppable: { pid: number; stopped: boolean } | null; held: Buffer | null };
+const bakeState = shared.state;
+/** a step's usual time (s), for the estimates (measured 30 Oct 2026 with other sessions' work on the machine) */
+const STEP_S: Record<string, number> = { roads: 220, roadpacks: 15, kits: 20, plots: 700, walls: 35, traffic: 170 };
+/** what follows the roads, in order: the interchanges' decks, the plots and their walls (they give way to the
+ *  carriageways), the lane graph (it reads the walls for where cars park) */
+const FOLLOW = ['kits', 'plots', 'walls', 'traffic'];
+// shared.stoppable: a step a new save may stop (it stays owed, and runs again after the new roads are live)
+// shared.held: ways-baked.json as the live packs have it, served in place of the file while the roads stage (which
+// writes it as it starts) runs
+class Stopped extends Error {}
 
 /** a value as JSON with its keys in order (src/editor/bake.ts stable) */
 const stable = (v: unknown): string => Array.isArray(v) ? `[${v.map(stable).join(',')}]`
@@ -36,80 +68,183 @@ const stable = (v: unknown): string => Array.isArray(v) ? `[${v.map(stable).join
 const edKey = (r: Record<string, unknown>) => { const { id: _i, note: _n, ...rest } = r; return stable(rest); };
 
 /**
- * The bake: the roads stage (it reads the edits), the interchange and footbridge kits made again from it, the lane graph
- * (traffic) and the plots and walls (plots, about 9 minutes) when a stretch's width, lanes, line or presence changed,
- * then the packs written into a staging folder and only the road packs (and the wall packs, when the plots ran) copied
- * over the live ones by checksum, each file replaced whole, so pages loading packs meanwhile never see a hole, and their
- * entries in the manifest updated (the rest of the manifest as it was). A reload then shows the edits as the city's own. One at a time: a bake asked for while one runs runs after it.
+ * The bake, in rounds (Kobina, 30 Oct 2026: "when a road is edited and the editor save button is pressed, the edit is
+ * saved and applied and the ghost goes away"). A round puts the roads in first: the roads stage (it reads the edits,
+ * minutes), then only the road packs written again and those that changed swapped live (tools/editor/bakepacks.py,
+ * seconds; each file replaced whole, so a page loading packs meanwhile never sees a hole), with ways-baked.json, which
+ * the stage writes as it starts, held back until then so it always says what the live packs hold. The open editors
+ * load those packs again by themselves (src/editor/bake.ts): the edits show and their ghosts go. What follows from the
+ * roads then runs, owed until it has: the interchange kits (src/roads/interchanges.gen.ts, written only when it
+ * changed, as a write reloads the pages), and when a carriageway's width, lanes, line, sides or presence changed or a
+ * node moved, the plots (about 12 minutes) and their wall packs swapped the same way; and the lane graph (traffic.bin)
+ * when the carriageways, one ways, signals, stops, bumps or roadside trade changed. A save while a round runs starts a
+ * new one at the next step, and stops the plots or the lane graph to do so (they stay owed, and traffic.bin is put back
+ * as it was). One bake at a time.
  */
-async function bake(root: string): Promise<void> {
-  const pipe = `${root}/pipeline`, stage = `${pipe}/cache/bake`, log = `${stage}/bake.log`;
-  await mkdir(stage, { recursive: true });
+async function bake(root: string, packsOnly = false, wallsToo = false): Promise<void> {
+  // (said before anything is awaited, so the answer to the POST that started it says it runs)
+  const t = Date.now();
+  Object.assign(bakeState, { running: true, ok: null, error: '', tail: [], finishedAt: 0, phase: 'roads', steps: ['roads', 'roadpacks'], step: 0, stage: 'roads',
+    startedAt: t, estimate: STEP_S.roads + STEP_S.roadpacks, roadsBy: t + (STEP_S.roads + STEP_S.roadpacks) * 1000 });
+  const pipe = `${root}/pipeline`, stage = `${pipe}/cache/bake`, log = `${stage}/bake.log`, v1 = `${root}/public/data/v1`;
   const read = async (f: string) => { try { return JSON.parse(await readFile(f, 'utf8')) as Record<string, unknown>; } catch { return {}; } };
-  const file = await read(`${root}/public/edits/city-edits.json`), done = await read(`${root}/public/data/v1/ways-baked.json`);
-  const edits = (file.roads ?? []) as Record<string, unknown>[];
-  const baked = (done.roads ?? []) as Record<string, unknown>[];
-  // what changed since the last bake (new, changed and removed edits), and whether any of it moves the carriageways or
-  // their sides (the plots and walls give way to them): a node moved, added or taken out does
-  const now = new Set(edits.map(edKey)), was = new Set(baked.map(edKey));
-  const changed = [...edits.filter((r) => !was.has(edKey(r))), ...baked.filter((r) => !now.has(edKey(r)))];
-  const nodesMoved = stable(file.nodes ?? []) !== stable(done.nodes ?? []);
-  const geometry = nodesMoved || changed.some((r) => r.width !== undefined || r.lanes !== undefined || r.hidden || r.line || r.sides);
-  const steps = ['roads', 'kits', ...(geometry ? ['traffic', 'plots'] : []), 'pack', 'copy'];
-  Object.assign(bakeState, { running: true, steps, step: 0, stage: steps[0], startedAt: Date.now(), finishedAt: 0, ok: null, error: '', tail: [], again: false,
-    estimate: steps.reduce((a, k) => a + (STEP_S[k] ?? 30), 0) });
-  await writeFile(log, `bake ${new Date().toISOString()}: ${changed.length} edits changed, steps ${steps.join(' ')}\n`);
-  const run = (cmd: string, args: string[], cwd: string) => new Promise<void>((resolve, reject) => {
-    const p = spawn(cmd, args, { cwd, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
-    const take = (b: Buffer) => {
+  let owed = new Set<string>();
+  const keepOwed = async () => {
+    bakeState.owed = FOLLOW.filter((k) => owed.has(k));
+    await writeFile(`${stage}/owed.json`, JSON.stringify({ owed: bakeState.owed }) + '\n');
+  };
+  /** a command's stdout, once it ends well (its output also in the log and the tail) */
+  const run = (cmd: string, args: string[], cwd: string, stop = false) => new Promise<string>((resolve, reject) => {
+    // (its own process group, so a stop reaches the workers it starts)
+    const p = spawn(cmd, args, { cwd, env: { ...process.env, PYTHONUNBUFFERED: '1' }, detached: true });
+    const me = stop && p.pid ? { pid: p.pid, stopped: false } : null;
+    if (me) shared.stoppable = me;
+    let out = '';
+    const take = (b: Buffer, stdout: boolean) => {
       const t = b.toString('utf8');
+      if (stdout) out += t;
       void appendFile(log, t);
       bakeState.tail = [...bakeState.tail, ...t.split('\n').filter(Boolean)].slice(-12);
     };
-    p.stdout.on('data', take); p.stderr.on('data', take);
+    p.stdout.on('data', (b: Buffer) => take(b, true)); p.stderr.on('data', (b: Buffer) => take(b, false));
     p.on('error', reject);
-    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${args.slice(-2).join(' ')} exited ${code}`))));
+    p.on('close', (code, signal) => {
+      if (me && shared.stoppable === me) shared.stoppable = null;
+      if (me?.stopped) reject(new Stopped(`${args.slice(-2).join(' ')} stopped for a new save`));
+      else if (code === 0) resolve(out);
+      else reject(new Error(`${args.slice(-2).join(' ')} exited ${code ?? signal}`));
+    });
   });
   const py = (...a: string[]) => run('uv', ['run', 'python', ...a], pipe);
+  /** what a bakepacks.py run says it did (its last line) */
+  const told = (out: string) => {
+    const m = [...out.matchAll(/^bakepacks (\{.*\})$/gm)].pop();
+    return (m ? JSON.parse(m[1]) : { changed: [], edits: null }) as
+      { changed: [number, number][]; edits: { plan: string | null; before: Record<string, Record<string, unknown>>; byHand: number } | null };
+  };
+  /** the edits it carried, written into world.json as the packs go live (tools/editor/carryapply.mjs), with each
+   *  carried block's parts before and after for the open editors */
+  const carried = async (out: string): Promise<EditsCarried | undefined> => {
+    const k = told(out).edits;
+    if (!k) return undefined;
+    if (k.plan) try {
+      await run(process.execPath, ['tools/editor/carryapply.mjs', k.plan, 'public/edits/world.json'], root);
+    } catch (e) {
+      // (the packs are live already: the bake goes on; the plan can be applied by hand)
+      await appendFile(log, `the edits were not carried (${String(e)}): node tools/editor/carryapply.mjs ${k.plan}\n`);
+      return undefined;
+    }
+    const w = (await read(`${root}/public/edits/world.json`)) as { blocks?: Record<string, Record<string, unknown>> };
+    return {
+      blocks: Object.fromEntries(Object.entries(k.before).map(([key, b]) => [key, { before: b, after: Object.fromEntries(Object.keys(b).map((f) => [f, w.blocks?.[key]?.[f] ?? null])) }])),
+      byHand: k.byHand,
+    };
+  };
+  /** the packs a bakepacks.py run swapped, told to the pages (a roads swap is told even when no pack changed: the
+   *  baked list and the road index are new) */
+  const swapped = (kind: 'roads' | 'walls', out: string, edits?: EditsCarried) => {
+    const packs = told(out).changed;
+    if (!packs.length && kind === 'walls') return;
+    bakeState.seq++;
+    bakeState.swaps = [...bakeState.swaps, { seq: bakeState.seq, kind, packs, at: Date.now(), ...(edits ? { edits } : {}) }].slice(-8);
+  };
+  /** a file replaced whole */
+  const put = async (path: string, data: Buffer) => { await writeFile(`${path}.tmp`, data); await rename(`${path}.tmp`, path); };
+
   try {
-    for (let i = 0; i < steps.length; i++) {
-      bakeState.step = i; bakeState.stage = steps[i];
-      switch (steps[i]) {
-        case 'roads': await py('-m', 'accra_pipeline.run', 'roads'); break;
-        case 'kits': await py('../tools/roads/interchanges.py'); await py('../tools/roads/footbridges.py'); break;
-        case 'traffic': await py('-m', 'accra_pipeline.traffic'); break;
-        case 'plots': await py('-m', 'accra_pipeline.run', 'plots'); break;
-        // (the pack writes docs/data-report.md too: kept as it was, the packs this bake copies being only some of them)
-        case 'pack': await py('-c', `import accra_pipeline.pack as p; from pathlib import Path; r = p.REPO / 'docs' / 'data-report.md'; t = r.read_text(); p.OUT = Path(${JSON.stringify(stage)}) / 'v1'; p.run(); r.write_text(t)`); break;
-        case 'copy': {
-          const walls = steps.includes('plots');
-          await run('rsync', ['-rc', '--include=packs/', '--include=packs/r_*.bin', ...(walls ? ['--include=packs/w_*.bin'] : []),
-            '--exclude=*', `${stage}/v1/`, `${root}/public/data/v1/`], root);
-          // the live manifest keeps its entries; only the road (and wall) packs' names and sizes come from the staged one,
-          // so packs this bake did not copy keep the sizes of the files that are there
-          type Pack = Record<string, unknown> & { i: number; j: number };
-          const live = await read(`${root}/public/data/v1/manifest.json`) as { packs?: Pack[] };
-          const staged = await read(`${stage}/v1/manifest.json`) as { packs?: Pack[] };
-          const by = new Map((staged.packs ?? []).map((p) => [`${p.i},${p.j}`, p]));
-          for (const p of live.packs ?? []) {
-            const q = by.get(`${p.i},${p.j}`);
-            if (!q) continue;
-            for (const k of ['roads', 'roadBytes', 'roadRaw', ...(walls ? ['walls', 'wallBytes', 'wallRaw'] : [])]) {
-              if (q[k] !== undefined) p[k] = q[k]; else delete p[k];
-            }
+    await mkdir(stage, { recursive: true });
+    await writeFile(log, '');
+    owed = new Set(((await read(`${stage}/owed.json`)).owed ?? []) as string[]);
+    do {
+      bakeState.again = false;
+      // what changed since the live packs (new, changed and removed edits, nodes, signals), and so what follows
+      const file = await read(`${root}/public/edits/city-edits.json`), done = await read(`${v1}/ways-baked.json`);
+      const edits = (file.roads ?? []) as Record<string, unknown>[], baked = (done.roads ?? []) as Record<string, unknown>[];
+      const now = new Set(edits.map(edKey)), was = new Set(baked.map(edKey));
+      const changed = [...edits.filter((r) => !was.has(edKey(r))), ...baked.filter((r) => !now.has(edKey(r)))];
+      const nodesMoved = stable(file.nodes ?? []) !== stable(done.nodes ?? []);
+      const signals = stable(file.signals ?? []) !== stable(done.signals ?? []);
+      // (the bridges drawn in the editor, world.json `bridges` not made from the city's decks: the roads they carry are
+      // lifted by the roads stage, pipeline bridgepaths.py; ways-baked.json says which it lifted, as stable JSON)
+      const world = await read(`${root}/public/edits/world.json`);
+      const drawnNow: Record<string, string> = {};
+      for (const b of ((world.bridges ?? []) as Record<string, unknown>[])) {
+        if (!b.hidden && typeof b.id === 'string' && !b.id.startsWith('city-')) drawnNow[b.id] = stable(b);
+      }
+      const bridgesMoved = stable(drawnNow) !== stable(done.bridges ?? {});
+      const shape = nodesMoved || bridgesMoved || changed.some((r) => r.width !== undefined || r.lanes !== undefined || r.hidden || r.line || r.sides);
+      const fresh = packsOnly || changed.length > 0 || nodesMoved || signals || bridgesMoved || !owed.size;
+      if (fresh) owed.add('kits');
+      if (shape) { owed.add('plots'); owed.add('walls'); }
+      if (wallsToo) owed.add('walls');
+      if (shape || signals || changed.some((r) => r.oneway !== undefined || r.stops || r.bumps || r.trade !== undefined)) owed.add('traffic');
+      await keepOwed();
+      const steps = [...(fresh ? [...(packsOnly ? [] : ['roads']), 'roadpacks'] : []), ...bakeState.owed];
+      const t0 = Date.now();
+      Object.assign(bakeState, { steps, step: 0, stage: steps[0], phase: fresh ? 'roads' : 'follow', startedAt: t0,
+        estimate: steps.reduce((a, k) => a + (STEP_S[k] ?? 30), 0), roadsBy: fresh ? t0 + (STEP_S.roads + STEP_S.roadpacks) * 1000 : 0 });
+      await appendFile(log, `bake ${new Date(t0).toISOString()}: ${changed.length} edits changed${nodesMoved ? ', nodes moved' : ''}${signals ? ', signals' : ''}${bridgesMoved ? ', drawn bridges' : ''}, steps ${steps.join(' ')}\n`);
+      if (fresh) {
+        const wb = `${v1}/ways-baked.json`, next = `${stage}/ways-baked.next.json`, held = await readFile(wb).catch(() => null);
+        shared.held = held;
+        try {
+          if (!packsOnly) {
+            await py('-m', 'accra_pipeline.run', 'roads');
+            await rename(wb, next);
+            if (held) await put(wb, held);
           }
-          await writeFile(`${root}/public/data/v1/manifest.json.tmp`, JSON.stringify(live, null, 1));
-          await rename(`${root}/public/data/v1/manifest.json.tmp`, `${root}/public/data/v1/manifest.json`);
-          break;
+          bakeState.step = steps.indexOf('roadpacks'); bakeState.stage = 'roadpacks';
+          const out = await py('../tools/editor/bakepacks.py', 'roads');
+          const edits = await carried(out);
+          if (!packsOnly) await rename(next, wb);
+          shared.held = null;
+          swapped('roads', out, edits);
+        } catch (e) {
+          if (held) await put(wb, held);
+          shared.held = null;
+          throw e;
         }
       }
-    }
+      bakeState.phase = 'follow'; bakeState.roadsBy = 0; packsOnly = false; wallsToo = false;
+      for (const k of [...bakeState.owed]) {
+        if (bakeState.again) break;
+        bakeState.step = steps.indexOf(k); bakeState.stage = k;
+        try {
+          switch (k) {
+            case 'kits': {
+              const out = `${stage}/interchanges.gen.ts`, live = `${root}/src/roads/interchanges.gen.ts`;
+              await py('../tools/roads/interchanges.py', `--out=${out}`);
+              const a = await readFile(out), b = await readFile(live).catch(() => null);
+              if (!b || !a.equals(b)) await put(live, a);
+              break;
+            }
+            case 'plots': await run('uv', ['run', 'python', '-m', 'accra_pipeline.run', 'plots'], pipe, true); break;
+            case 'walls': { const out = await py('../tools/editor/bakepacks.py', 'walls'); swapped('walls', out, await carried(out)); break; }
+            case 'traffic': {
+              // (it writes traffic.bin as it ends: kept, and put back if a save stops it then)
+              const tb = `${v1}/traffic.bin`, keep = await readFile(tb).catch(() => null);
+              try {
+                await run('uv', ['run', 'python', '-m', 'accra_pipeline.traffic'], pipe, true);
+              } catch (e) {
+                if (keep && e instanceof Stopped) await put(tb, keep);
+                throw e;
+              }
+              break;
+            }
+          }
+          owed.delete(k);
+          await keepOwed();
+        } catch (e) {
+          if (e instanceof Stopped) { await appendFile(log, `${k} stopped for a new save: it runs again after the new roads\n`); break; }
+          throw e;
+        }
+      }
+    } while (bakeState.again);
     bakeState.ok = true;
   } catch (e) {
     bakeState.ok = false; bakeState.error = String(e);
   }
-  bakeState.running = false; bakeState.finishedAt = Date.now();
-  if (bakeState.again) void bake(root);
+  bakeState.running = false; bakeState.phase = ''; bakeState.roadsBy = 0; bakeState.finishedAt = Date.now();
 }
 
 /** the vehicles' packing (one at a time; one asked for while one runs runs after it) */
@@ -191,10 +326,25 @@ export function worldEdits(root: string): Plugin {
         res.setHeader('content-type', 'application/json');
         res.statusCode = 200; res.end(JSON.stringify({ kind, file: path.slice(root.length + 1) }));
       });
+      // ways-baked.json while the roads stage runs: as the live packs have it
+      server.middlewares.use((req, res, next) => {
+        if (!shared.held || (req.url ?? '').split('?')[0] !== '/data/v1/ways-baked.json') { next(); return; }
+        res.setHeader('content-type', 'application/json'); res.setHeader('Cache-Control', 'no-store');
+        res.statusCode = 200; res.end(shared.held);
+      });
+      // (what an earlier server left owed)
+      void readFile(`${root}/pipeline/cache/bake/owed.json`, 'utf8').then((t) => { if (!bakeState.running) bakeState.owed = (JSON.parse(t) as { owed: string[] }).owed; }, () => {});
       server.middlewares.use('/__bake', (req, res) => {
         if (req.method === 'POST') {
-          if (bakeState.running) bakeState.again = true;
-          else void bake(root);
+          if (bakeState.running) {
+            bakeState.again = true;
+            // (the plots or the lane graph give way: the new edits' roads come first)
+            const st = shared.stoppable;
+            if (st && bakeState.phase === 'follow') {
+              st.stopped = true;
+              try { process.kill(-st.pid, 'SIGTERM'); } catch { /* it has ended */ }
+            }
+          } else { const q = new URL(req.url ?? '', 'http://x').searchParams; void bake(root, q.get('packs') === '1', q.get('walls') === '1'); }
         } else if (req.method !== 'GET') { res.statusCode = 405; res.end(); return; }
         res.setHeader('content-type', 'application/json');
         res.statusCode = 200; res.end(JSON.stringify(bakeState));
@@ -207,6 +357,39 @@ export function worldEdits(root: string): Plugin {
         } else if (req.method !== 'GET') { res.statusCode = 405; res.end(); return; }
         res.setHeader('content-type', 'application/json');
         res.statusCode = 200; res.end(JSON.stringify(carState));
+      });
+      // POST /__carpreview?id=<car> with the cars' edits as the editor holds them (JSON): that car packed alone by the
+      // packer itself (tools/npc/carpreview.py, about 2 s) into a file the game never reads, sent back as its near
+      // level's bytes, how to read them in the `x-lod` header (Kobina, 12 Nov 2026: the door trim seen before packing)
+      server.middlewares.use('/__carpreview', (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        const sp = new URL(req.url ?? '', 'http://x').searchParams, id = sp.get('id') ?? '', nobox = sp.get('box') === '0';
+        const fail = (code: number, e: string) => { res.statusCode = code; res.setHeader('content-type', 'text/plain'); res.end(e); };
+        if (!/^[a-z0-9-]+$/.test(id)) { fail(400, 'no such car'); return; }
+        const parts: Buffer[] = [];
+        let n = 0;
+        req.on('data', (c: Buffer) => { parts.push(c); n += c.length; if (n > 32e6) req.destroy(); });
+        req.on('end', async () => {
+          try {
+            const dir = `${tmpdir()}/accra-carpreview`, edits = `${dir}/${id}.edits.json`, out = `${dir}/${id}.bin`;
+            await mkdir(dir, { recursive: true });
+            JSON.parse(Buffer.concat(parts).toString('utf8'));
+            await writeFile(edits, Buffer.concat(parts));
+            const tail: string[] = [];
+            const code = await new Promise<number>((ok) => {
+              const p = spawn('uv', ['run', 'python', '../tools/npc/carpreview.py', id, edits, out, ...(nobox ? ['--nobox'] : [])], { cwd: `${root}/pipeline`, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
+              const take = (b: Buffer) => { for (const l of b.toString('utf8').split('\n')) if (l.trim()) tail.push(l); };
+              p.stdout.on('data', take); p.stderr.on('data', take);
+              p.on('error', (e) => { tail.push(String(e)); ok(1); });
+              p.on('close', (c) => ok(c ?? 1));
+            });
+            if (code !== 0) { fail(500, tail.slice(-4).join('\n')); return; }
+            const [bin, lod] = await Promise.all([readFile(out), readFile(`${out}.json`, 'utf8')]);
+            res.setHeader('content-type', 'application/octet-stream');
+            res.setHeader('x-lod', lod.replace(/\s+/g, ''));
+            res.statusCode = 200; res.end(bin);
+          } catch (e) { fail(500, String(e)); }
+        });
       });
       server.middlewares.use('/__cars', (req, res) => {
         const u = new URL(req.url ?? '', 'http://x'), q = u.searchParams, json = (code: number, v: unknown) => {

@@ -10,6 +10,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
+import { MOD } from '../toolKeys';
+import { tipAttrs } from './ToolTip';
 
 type Which = 'undo' | 'redo';
 
@@ -93,14 +95,15 @@ export function UndoRedo() {
   useDismissOnOutside(open !== null, ref, close);
   const pair = (which: Which) => {
     const list = which === 'undo' ? past : future, next = which === 'undo' ? past[past.length - 1] : future[0];
-    const verb = which === 'undo' ? 'Undo' : 'Redo', keys = which === 'undo' ? 'Ctrl+Z' : 'Ctrl+Y';
+    const verb = which === 'undo' ? 'Undo' : 'Redo', keys = which === 'undo' ? `${MOD}Z` : MOD === '⌘' ? '⌘⇧Z' : 'Ctrl+Y';
     return (
       <span className="hist-pair">
-        <button className="tool" title={next ? `${verb} ${next.label} (${keys})` : `${verb} (${keys}): nothing to ${which}`} onClick={which === 'undo' ? undo : redo} disabled={!list.length}>
+        <button className={`tool${list.length ? '' : ' tool-off'}`} {...tipAttrs({ name: verb, key: keys, hint: next ? next.label : `Nothing to ${which}` })}
+          aria-disabled={!list.length} onClick={() => { if (list.length) (which === 'undo' ? undo : redo)(); }}>
           <Icon name={which} />
         </button>
         <button className={`tool hist-chev${open === which ? ' on' : ''}`} aria-label={`${verb} history`} aria-haspopup="menu" aria-expanded={open === which}
-          title={list.length ? `${verb} history: ${list.length} change${list.length === 1 ? '' : 's'}; pick how far to go` : `${verb} history: nothing to ${which}`}
+          {...tipAttrs({ name: `${verb} history`, hint: list.length ? `${list.length} change${list.length === 1 ? '' : 's'}: pick how far to go` : `Nothing to ${which}` })}
           disabled={!list.length} onClick={() => setOpen(open === which ? null : which)}>
           <Icon name="chevronDown" size={12} strokeWidth={2.5} />
         </button>

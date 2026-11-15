@@ -16,7 +16,12 @@ interface Base {
 }
 /** a band of sections doing one kind of job: adding to the world (create), the thing selected (selection), or a
  *  subject of its own (plain); collapsible */
-export interface GroupItem extends Base { type: 'group'; title: string; tone?: 'create' | 'selection' | 'plain'; open?: boolean; items: Items }
+export interface GroupItem extends Base {
+  type: 'group'; title: string; tone?: 'create' | 'selection' | 'plain'; open?: boolean; items: Items;
+  /** its head in a colour of its own, the band tinted with it (a CSS colour: a bridge's road, set apart from the
+   *  bridge's own bands; Kobina, 12 Nov 2026: "head, colored for distinction") */
+  hue?: string;
+}
 /** a titled run of controls, collapsible; `card` on a raised surface; `wide` one row of its own in a wide dock; `hint`
  *  what it is for, as its title's tooltip */
 export interface SectionItem extends Base { type: 'section'; title: string; open?: boolean; wide?: boolean; card?: boolean; hint?: string; items: Items }

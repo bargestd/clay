@@ -2,7 +2,7 @@
 // which way it looks, and the blocks picked (filled), isolated (outlined) and edited (a dot). Only the city is drawn:
 // the grid's corners outside the city's data cannot be picked and are cut out, so the map is the city's own shape on
 // the window's backdrop. A click picks a block, Ctrl/⌘-click adds or takes one away, Shift-click picks the range from
-// the block clicked before (clickBlock), Shift-drag picks a rectangle, a double-click isolates the block and flies
+// the block clicked before (clickBlock), Ctrl/⌘-drag adds a rectangle (never Shift: CLAUDE.md "Editor input"), a double-click isolates the block and flies
 // there; a drag moves the map and the wheel zooms it. Hovering a block outlines it in the view as well. The window
 // works it through `api` (its toolbox and keys).
 // The map itself is one image painted in the editor's worker (src/gen/mapPainter.ts); this draws it with the grid and
@@ -59,7 +59,7 @@ export function BlockMap({ api, follow, onFollow, onHover, onIsolate }: {
   const [hover, setHover] = useState<string | null>(null);
   const [panning, setPanning] = useState(false);
   const view = useRef<View | null>(null);
-  const drag = useRef<{ x: number; y: number; moved: boolean; shift: boolean; cx: number; cy: number; ex: number; ey: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean; box: boolean; cx: number; cy: number; ex: number; ey: number } | null>(null);
   const camKey = useRef('');
   /** `follow` as it is now: a pan or zoom stops it before the state that says so has come back round */
   const following = useRef(follow);
@@ -169,7 +169,7 @@ export function BlockMap({ api, follow, onFollow, onHover, onIsolate }: {
     ctx.restore();
     // the rectangle being dragged out
     const d = drag.current;
-    if (d && d.shift && d.moved) {
+    if (d && d.box && d.moved) {
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
       ctx.strokeRect(Math.min(d.x, d.ex) + 0.5, Math.min(d.y, d.ey) + 0.5, Math.abs(d.ex - d.x), Math.abs(d.ey - d.y));
       ctx.setLineDash([]);
@@ -262,7 +262,7 @@ export function BlockMap({ api, follow, onFollow, onHover, onIsolate }: {
     if (e.button !== 0 || !view.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = local(e);
-    drag.current = { x: p.mx, y: p.my, ex: p.mx, ey: p.my, moved: false, shift: e.shiftKey, cx: view.current.cx, cy: view.current.cy };
+    drag.current = { x: p.mx, y: p.my, ex: p.mx, ey: p.my, moved: false, box: e.ctrlKey || e.metaKey, cx: view.current.cx, cy: view.current.cy };
   };
   const onMove = (e: RPointerEvent<HTMLCanvasElement>) => {
     if (!view.current) return;
@@ -270,9 +270,9 @@ export function BlockMap({ api, follow, onFollow, onHover, onIsolate }: {
     if (!d) { setHover(pickableAt(p.x, p.y)); return; }
     d.ex = p.mx; d.ey = p.my;
     if (!d.moved && Math.hypot(p.mx - d.x, p.my - d.y) < 4) return;
-    if (!d.moved && !d.shift) setPanning(true);
+    if (!d.moved && !d.box) setPanning(true);
     d.moved = true;
-    if (!d.shift) { v.cx = d.cx - (p.mx - d.x) * v.mpp; v.cy = d.cy + (p.my - d.y) * v.mpp; unfollow(); }
+    if (!d.box) { v.cx = d.cx - (p.mx - d.x) * v.mpp; v.cy = d.cy + (p.my - d.y) * v.mpp; unfollow(); }
     draw();
   };
   const onUp = (e: RPointerEvent<HTMLCanvasElement>) => {
@@ -282,7 +282,7 @@ export function BlockMap({ api, follow, onFollow, onHover, onIsolate }: {
     if (!d || !v) return;
     const p = local(e);
     if (!d.moved) { clickBlock(blockAt(p.x, p.y), e.shiftKey, e.ctrlKey || e.metaKey); return; }
-    if (d.shift) {
+    if (d.box) {
       // the blocks the rectangle touches
       const r = canvas.current!.getBoundingClientRect();
       const ax = v.cx + (Math.min(d.x, d.ex) - r.width / 2) * v.mpp, bx = v.cx + (Math.max(d.x, d.ex) - r.width / 2) * v.mpp;

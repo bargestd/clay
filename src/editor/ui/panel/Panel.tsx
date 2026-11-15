@@ -31,7 +31,7 @@ const Tip = ({ text, children }: { text?: string; children: ReactNode }) => (tex
 function Node({ it }: { it: Item }): ReactNode {
   switch (it.type) {
     case 'group':
-      return <PanelGroup kind={it.tone ?? 'selection'} title={it.title} defaultOpen={it.open}><PanelItems items={it.items} /></PanelGroup>;
+      return <PanelGroup kind={it.tone ?? 'selection'} title={it.title} defaultOpen={it.open} hue={it.hue}><PanelItems items={it.items} /></PanelGroup>;
     case 'section':
       return it.card
         ? <CollapsibleCard title={it.title} defaultOpen={it.open} wide={it.wide}>{renderItems(it.items)}</CollapsibleCard>

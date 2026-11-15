@@ -13,6 +13,7 @@ import { grassPanelOf } from './grass';
 import { assetsPanel } from './asset';
 import { blocksPanel } from './block';
 import { bridgesPanel } from './bridges';
+import { bridgePathPanel } from './bridgePath';
 import { buildingsPanel } from './building';
 import { cityPanel } from './city';
 import { cityRoadsPanel } from './cityRoad';
@@ -54,6 +55,7 @@ export const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = {
   assets: assetsPanel,
   blocks: blocksPanel,
   bridges: bridgesPanel,
+  bridgepaths: bridgePathPanel,
   buildings: buildingsPanel,
   city: cityPanel,
   cityroads: cityRoadsPanel,

@@ -4,7 +4,8 @@
 // added: src/gen/worldEditsPlants.ts, beside the vegetation.) The page sends the edits whenever they change (protocol GenEdits), then has the chunks generated again.
 // Buildings are named as the authored specs name them: w123 / r123 / p123, or ob@x,y by the area centroid.
 import type { ChunkSlice, DecodedPack } from '../data/pack';
-import type { BlockEdits, BuildingEdit } from '../data/worldEdits';
+import type { BlockEdits, BuildingEdit, CityDrainLine, KerbLine, SurfArea, WallLine } from '../data/worldEdits';
+import { boxMeets, type Rect } from './clip';
 import type { HeroSpec, ProceduralOverride } from '../hero/types';
 import { centroid, type V2 } from './hero/outline';
 
@@ -14,10 +15,86 @@ const OB_MATCH = 0.75;
 
 let blocks: Record<string, BlockEdits> = {};
 
-export function setWorldEdits(b: Record<string, BlockEdits>): void { blocks = b; }
+export function setWorldEdits(b: Record<string, BlockEdits>): void { blocks = b; crossing = null; views.clear(); }
 
-/** the edits of one block ("ci,cj") as the page last sent them */
-export const blockEditsOf = (ci: number, cj: number): BlockEdits | undefined => blocks[`${ci},${cj}`];
+/** the blocks' frame: the south-west corner of block 0,0 and a block's size (m), for what crosses into which block */
+let frame: { x0: number; y0: number; size: number } | null = null;
+export function setEditsFrame(x0: number, y0: number, size: number): void { frame = { x0, y0, size }; crossing = null; views.clear(); }
+
+/** the kerbs, walls, surfaces and road drains drawn or made in the editor, by the blocks they reach into (a record is
+ *  kept in one block, and built by each block it crosses, its own part: src/gen/clip.ts) */
+interface Drawn { kerbs: KerbLine[]; walls: WallLine[]; surfaces: SurfArea[]; drains: CityDrainLine[] }
+let crossing: Map<string, Drawn> | null = null;
+const views = new Map<string, BlockEdits | undefined>();
+
+function crossingIndex(): Map<string, Drawn> {
+  if (crossing) return crossing;
+  const out = new Map<string, Drawn>(), f = frame;
+  const put = (pts: readonly (readonly [number, number])[], add: (d: Drawn) => void, home: string): void => {
+    if (!f || !pts.length) { const d = out.get(home) ?? { kerbs: [], walls: [], surfaces: [], drains: [] }; out.set(home, d); add(d); return; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const i0 = Math.floor((x0 - f.x0) / f.size), i1 = Math.floor((x1 - f.x0) / f.size), j0 = Math.floor((y0 - f.y0) / f.size), j1 = Math.floor((y1 - f.y0) / f.size);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const r: Rect = [f.x0 + i * f.size, f.y0 + j * f.size, f.x0 + (i + 1) * f.size, f.y0 + (j + 1) * f.size];
+      // (a long line's box reaches blocks it never enters: those are left out)
+      if ((i !== i0 || j !== j0 || i0 !== i1 || j0 !== j1) && !crossesRect(pts, r)) continue;
+      const k = `${i},${j}`, d = out.get(k) ?? { kerbs: [], walls: [], surfaces: [], drains: [] };
+      out.set(k, d);
+      add(d);
+    }
+  };
+  for (const [home, b] of Object.entries(blocks)) {
+    for (const a of b.kerbs?.added ?? []) put(a.pts, (d) => d.kerbs.push(a), home);
+    for (const a of b.walls?.added ?? []) put(a.pts, (d) => d.walls.push(a), home);
+    for (const a of b.surfaces?.added ?? []) put(a.rings[0] ?? [], (d) => d.surfaces.push(a), home);
+    for (const a of b.drains?.added ?? []) put(a.pts, (d) => d.drains.push(a), home);
+  }
+  crossing = out;
+  return out;
+}
+
+/** whether a line or ring through `pts` passes into the rect (a point in it, or a segment through it) */
+function crossesRect(pts: readonly (readonly [number, number])[], r: Rect): boolean {
+  if (!boxMeets(pts, r)) return false;
+  for (const [x, y] of pts) if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) return true;
+  for (let s = 0; s < pts.length; s++) {
+    const [ax, ay] = pts[s], [bx, by] = pts[(s + 1) % pts.length];
+    let t0 = 0, t1 = 1;
+    const dx = bx - ax, dy = by - ay;
+    const ok = [[-dx, ax - r[0]], [dx, r[2] - ax], [-dy, ay - r[1]], [dy, r[3] - ay]].every(([p, q]) => {
+      if (Math.abs(p) < 1e-12) return q >= 0;
+      const t = q / p;
+      if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+      return true;
+    });
+    if (ok && t1 >= t0) return true;
+  }
+  return false;
+}
+
+/** the edits of one block ("ci,cj") as the page last sent them, with the kerbs, walls, surfaces and road drains drawn
+ *  in the editor that cross it, from whichever block keeps them (each builder builds its part of them) */
+export function blockEditsOf(ci: number, cj: number): BlockEdits | undefined {
+  const key = `${ci},${cj}`;
+  if (views.has(key)) return views.get(key);
+  const own = blocks[key], d = crossingIndex().get(key);
+  const same = (a: readonly unknown[] | undefined, b: readonly unknown[]) => (a?.length ?? 0) === b.length && (!a || a.every((x, i) => x === b[i]));
+  let v: BlockEdits | undefined = own;
+  if (d && !(same(own?.kerbs?.added, d.kerbs) && same(own?.walls?.added, d.walls) && same(own?.surfaces?.added, d.surfaces) && same(own?.drains?.added, d.drains))) {
+    v = { ...own };
+    if (d.kerbs.length || own?.kerbs) v.kerbs = { ...own?.kerbs, added: d.kerbs };
+    if (d.walls.length || own?.walls) v.walls = { ...own?.walls, added: d.walls };
+    if (d.surfaces.length || own?.surfaces) v.surfaces = { ...own?.surfaces, added: d.surfaces };
+    if (d.drains.length || own?.drains) v.drains = { ...own?.drains, added: d.drains };
+  } else if (!d && own && (own.kerbs?.added?.length || own.walls?.added?.length || own.surfaces?.added?.length || own.drains?.added?.length) && frame) {
+    // (its own drawn ones all lie in other blocks: none of them here)
+    v = { ...own, kerbs: own.kerbs && { ...own.kerbs, added: [] }, walls: own.walls && { ...own.walls, added: [] },
+      surfaces: own.surfaces && { ...own.surfaces, added: [] }, drains: own.drains && { ...own.drains, added: [] } };
+  }
+  views.set(key, v);
+  return v;
+}
 /** the edits of a block and the eight about it (what reaches over a block's edge: drawn surfaces, dropped kerbs) */
 export const blocksAround = (ci: number, cj: number): (BlockEdits | undefined)[] =>
   [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => blocks[`${ci + di},${cj + dj}`]));

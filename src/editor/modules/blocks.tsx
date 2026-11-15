@@ -1,5 +1,5 @@
 // The grid's blocks: the 500 m chunks the city is generated and streamed in. With the Blocks tool a click picks a
-// block, Ctrl/⌘-click adds or removes one, Shift-click picks a range, Shift-drag a rectangle (clickBlock); Isolate (I)
+// block, Ctrl/⌘-click adds or removes one, Shift-click picks a range, Ctrl/⌘-drag adds a rectangle (clickBlock); Isolate (I)
 // then shows only the picked blocks (every streamed layer outside them is hidden), frames them, and puts a row for
 // each in Layers whose Buildings and Plants open into one entity per building and per plant: each selectable, editable
 // and movable on its own. Saved, they go back into the block's merged meshes and instanced plants, so the game draws
@@ -24,6 +24,7 @@ import { EDITOR_LINE, FatLine } from '../fatLine';
 import { MENU_ORDER, type MenuContext, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { menuAction } from '@sculptor/state/menuBuilders';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
+import { forgetShown, keepShown } from '../shown';
 
 const ORANGE = 0xf06808;
 const GRID_R = 6;                 // blocks either side of the camera's that the grid is drawn over
@@ -470,20 +471,24 @@ function isolationChanged(keys: string[]): void {
   const want = new Set(keys.map((k) => `block:${k}`));
   const entities = { ...s.entities };
   let changed = false;
-  // blocks no longer isolated leave Layers with what was opened in them (their edits are in the world edits already)
+  // (the rows made and dropped here only show the blocks: kept in the undo history while shown, src/editor/shown.ts)
+  const added: EntityBase[] = [], gone: string[] = [];
+  // blocks no longer isolated leave Entities with what was opened in them (their edits are in the world edits already)
   for (const e of Object.values(s.entities)) {
     if (e.kind !== 'block' || want.has(e.id)) continue;
     // (and anything filed in it: groups made among its buildings go with them)
     const under = new Set(descendantIdsOf(e.id, s.entities));
-    for (const d of Object.values(s.entities)) if (d.id === e.id || under.has(d.id) || d.id.startsWith(`${e.id}:`) || (d.data.block === e.data.key && (d.kind === 'building' || d.kind === 'plant'))) { delete entities[d.id]; changed = true; }
+    for (const d of Object.values(s.entities)) if (d.id === e.id || under.has(d.id) || d.id.startsWith(`${e.id}:`) || (d.data.block === e.data.key && (d.kind === 'building' || d.kind === 'plant'))) { delete entities[d.id]; gone.push(d.id); changed = true; }
   }
-  if (keys.length && !entities[BLOCKS_GROUP]) { entities[BLOCKS_GROUP] = entity({ id: BLOCKS_GROUP, name: 'Isolated blocks', kind: 'group', data: { view: 'blocks' } }); changed = true; }
-  if (!keys.length && entities[BLOCKS_GROUP]) { delete entities[BLOCKS_GROUP]; changed = true; }
-  for (const k of keys) if (!entities[`block:${k}`]) { for (const e of blockEntity(k)) entities[e.id] = e; changed = true; }
+  if (keys.length && !entities[BLOCKS_GROUP]) { entities[BLOCKS_GROUP] = entity({ id: BLOCKS_GROUP, name: 'Isolated blocks', kind: 'group', data: { view: 'blocks' } }); added.push(entities[BLOCKS_GROUP]); changed = true; }
+  if (!keys.length && entities[BLOCKS_GROUP]) { delete entities[BLOCKS_GROUP]; gone.push(BLOCKS_GROUP); changed = true; }
+  for (const k of keys) if (!entities[`block:${k}`]) { for (const e of blockEntity(k)) { entities[e.id] = e; added.push(e); } changed = true; }
   if (changed) {
     const order = Object.values(entities).filter((e) => !e.parentId).map((e) => e.id);
     teardown.on = true;
     try { useEditor.setState({ entities, order, selectedIds: s.selectedIds.filter((id) => entities[id]) }); } finally { teardown.on = false; }
+    forgetShown(gone);
+    keepShown(added);
   }
   for (const e of Object.values(s.entities)) if (e.kind === 'block' && !want.has(e.id)) forgetBlock(String(e.data.key));
   // (isolated from the view's menu, the view stays: it is already on the block)
@@ -545,7 +550,7 @@ function blockMenu(ctx: MenuContext): MenuSection[] | null {
   if (picked && free.length > 1 && !(free.length === iso.length && free.every((k) => iso.includes(k)))) {
     items.push(menuAction({ id: 'block.isolate.picked', label: `Isolate the ${free.length} selected blocks`, icon: 'isolate', run: () => { isolateFromView(free); said(`${free.length} blocks isolated`); } }));
   }
-  if (iso.length) items.push(menuAction({ id: 'block.showAll', label: 'Show the whole city', icon: 'bm.all', run: () => s.isolate([]) }));
+  if (iso.length) items.push(menuAction({ id: 'block.showAll', label: 'Show the whole city', icon: 'bm.all', run: () => s.showWholeCity() }));
   return [{ id: 'block', label: what, items }];
 }
 
@@ -645,7 +650,7 @@ export function blockRowsRemoved(ids: string[]): string[] {
     if (e?.kind === 'block') { keys.add(String(e.data.key)); return false; }
     return true;
   });
-  if (all) s.isolate([]);
+  if (all) s.showWholeCity();
   else if (keys.size) s.isolate(s.isolated.filter((k) => !keys.has(k)));
   return rest;
 }

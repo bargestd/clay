@@ -206,9 +206,10 @@ function simplify(q: [number, number][], tol: number): [number, number][] {
  *  a verge; a site's made ground's grass finish, 13: a cutting's bank) in the road and site meshes round it, the one
  *  under the point and every one joined to it by a corner (across the meshes' seams), their outer edges traced into a
  *  loop and simplified (to 0.2 m, at most MAX_NODES nodes). Null: no such grass there. A click's work, never a frame's. */
-export function turfRingAt(x: number, y: number): { ring: [number, number][]; kind: number } | null {
+export function turfRingAt(x: number, y: number): { ring: [number, number][]; kind: number; heightAt: (x: number, y: number) => number | null } | null {
   const wx = x, wz = -y, REACH = 1500;
   const tri: number[] = [];   // a triangle's three corners' world x and z
+  const triY: number[] = [];  // and their heights
   let seed = -1, kind = 4;
   const sph = new THREE.Sphere();
   const inTri = (px: number, pz: number, t: number) => {
@@ -234,6 +235,7 @@ export function turfRingAt(x: number, y: number): { ring: [number, number][]; ki
       for (const v of [v0, v1, v2]) {
         const lx = p[v * 3], ly = p[v * 3 + 1], lz = p[v * 3 + 2];
         tri.push(e[0] * lx + e[4] * ly + e[8] * lz + e[12], e[2] * lx + e[6] * ly + e[10] * lz + e[14]);
+        triY.push(e[1] * lx + e[5] * ly + e[9] * lz + e[13]);
       }
       if (seed < 0 && inTri(wx, wz, tri.length / 6 - 1)) { seed = tri.length / 6 - 1; kind = road ? 4 : 5; }
     }
@@ -281,7 +283,50 @@ export function turfRingAt(x: number, y: number): { ring: [number, number][]; ki
   }
   if (!runs.length) return null;
   const ring = patchRing(Uint16Array.from(runs), gx0, -gz0, cell, { minTol: 0.3, at: [x, y] });
-  return ring.length >= 3 ? { ring, kind } : null;
+  return ring.length >= 3 ? { ring, kind, heightAt: surfaceOf(tri, triY, inIt) } : null;
+}
+
+/** the height of the grass's own surface under a point (null: off it), from its triangles (a bridge's slope, a cutting's
+ *  bank stand above the ground: its outline is drawn on them, not on the ground; Kobina, 12 Nov 2026, "the shape gizmo
+ *  doesn't sit along the edge of the grass but rather on the ground"): the triangles in a 2 m grid, the one under the
+ *  point found, its height by its corners' (off them all, the nearest corner's within a metre) */
+function surfaceOf(tri: readonly number[], triY: readonly number[], set: ReadonlySet<number>): (x: number, y: number) => number | null {
+  const C = 2, cells = new Map<number, number[]>();
+  const key = (i: number, j: number) => (i + 32768) * 65536 + (j + 32768);
+  const P = new Float64Array(set.size * 6), Y = new Float64Array(set.size * 3);
+  let n = 0;
+  for (const t of set) {
+    for (let k = 0; k < 6; k++) P[n * 6 + k] = tri[t * 6 + k];
+    for (let k = 0; k < 3; k++) Y[n * 3 + k] = triY[t * 3 + k];
+    const xs = [P[n * 6], P[n * 6 + 2], P[n * 6 + 4]], zs = [P[n * 6 + 1], P[n * 6 + 3], P[n * 6 + 5]];
+    for (let i = Math.floor(Math.min(...xs) / C); i <= Math.floor(Math.max(...xs) / C); i++) {
+      for (let j = Math.floor(Math.min(...zs) / C); j <= Math.floor(Math.max(...zs) / C); j++) {
+        const kk = key(i, j);
+        let l = cells.get(kk);
+        if (!l) cells.set(kk, (l = []));
+        l.push(n);
+      }
+    }
+    n++;
+  }
+  // (a point of the outline traced round the triangles may lie a little outside them: the triangle it is least outside
+  // of, its plane carried on that far)
+  return (x: number, y: number) => {
+    const px = x, pz = -y;
+    let best = -Infinity, bestY: number | null = null;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      for (const t of cells.get(key(Math.floor(px / C) + di, Math.floor(pz / C) + dj)) ?? []) {
+        const ax = P[t * 6], az = P[t * 6 + 1], bx = P[t * 6 + 2], bz = P[t * 6 + 3], cx = P[t * 6 + 4], cz = P[t * 6 + 5];
+        const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        if (Math.abs(det) <= 1e-12) continue;
+        const u = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / det, v = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / det, w = 1 - u - v;
+        const m = Math.min(u, v, w);
+        if (m >= -1e-4) return u * Y[t * 3] + v * Y[t * 3 + 1] + w * Y[t * 3 + 2];
+        if (m > best) { best = m; bestY = u * Y[t * 3] + v * Y[t * 3 + 1] + w * Y[t * 3 + 2]; }
+      }
+    }
+    return best > -0.35 ? bestY : null;
+  };
 }
 
 /** how full of grass the ground of a patch's cells is, as All grass grows it (0..1: the classes' "grows on" weights over

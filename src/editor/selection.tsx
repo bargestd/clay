@@ -5,9 +5,10 @@
 // a deselect tool (ctrl/cmd+D) always if a selection is active").
 //
 // Three tools in one toolbar group: Rectangular and Elliptical Select drag a shape on the ground, its sides along the
-// view's heading (Shift held from the start adds to the selection, Alt takes away; Shift pressed during the drag makes it
-// a square or a circle, Alt draws it out from its middle, as Photoshop has them); Polygonal Select clicks its corners
-// and closes on a double-click or Enter (Shift or Alt at its first click adds or takes away). Their tool options: Replace,
+// view's heading (Ctrl or Cmd held from the start adds to the selection, Alt takes away; Shift makes it a square or a
+// circle, Alt pressed during the drag draws it out from its middle); Polygonal Select clicks its corners and closes on a
+// double-click or Enter (Ctrl or Cmd, or Alt, at its first click adds or takes away). Never Shift to add (Kobina, 6 Nov
+// 2026: CLAUDE.md "Editor input"). Their tool options: Replace,
 // Add, Subtract, and Invert. While anything is selected every tool's options end with Deselect, and Ctrl/⌘+D deselects
 // (before Clay's Duplicate). The sculpt brushes and Paint Ground then change only what is selected: the selection is
 // drawn into a mask in the place worker, where their stamps are made (src/gen/place/selection.ts), and the mask's
@@ -188,8 +189,11 @@ function viewHeading(): number {
   return Math.atan2(-d.x, -d.z);
 }
 
-/** the mode a press asks for: Shift held at the start adds, Alt takes away, else the tool options' */
-const modeOf = (e: { shiftKey: boolean; altKey: boolean }): SelMode => (e.altKey && !e.shiftKey ? 'subtract' : e.shiftKey && !e.altKey ? 'add' : mode);
+/** the mode a press asks for: Ctrl or Cmd held at the start adds, Alt takes away, else the tool options' */
+const modeOf = (e: { ctrlKey: boolean; metaKey: boolean; altKey: boolean }): SelMode => {
+  const add = e.ctrlKey || e.metaKey;
+  return e.altKey && !add ? 'subtract' : add && !e.altKey ? 'add' : mode;
+};
 
 /** a press with the rectangular or elliptical marquee: the shape dragged out from it */
 function pressAt(probe: MenuProbe, e: PointerEvent): PressDrag | null {
@@ -199,9 +203,10 @@ function pressAt(probe: MenuProbe, e: PointerEvent): PressDrag | null {
   if (!g) return null;
   const ax = g.x, ay = -g.z, rot = viewHeading(), c = Math.cos(rot), sn = Math.sin(rot);
   const how = modeOf(e), x0 = e.clientX, y0 = e.clientY;
-  // (a key held from the press set the mode: it constrains only once let go and pressed again, as in Photoshop)
-  let shiftLatched = e.shiftKey, altLatched = e.altKey, moved = false, shape: SelShape | null = null;
-  const up = (k: KeyboardEvent) => { if (k.key === 'Shift') shiftLatched = false; if (k.key === 'Alt') altLatched = false; };
+  // (Alt held from the press set the mode: it draws from the middle only once let go and pressed again, as in
+  // Photoshop; Shift sets no mode, so it squares the shape whenever it is down)
+  let altLatched = e.altKey, moved = false, shape: SelShape | null = null;
+  const up = (k: KeyboardEvent) => { if (k.key === 'Alt') altLatched = false; };
   addEventListener('keyup', up);
   return {
     move(ray, ev) {
@@ -211,7 +216,7 @@ function pressAt(probe: MenuProbe, e: PointerEvent): PressDrag | null {
       if (!q) return;
       // the drag in the frame of the view's heading
       const dx = q.x - ax, dy = -q.z - ay, u = dx * c + dy * sn, v = -dx * sn + dy * c;
-      const square = ev.shiftKey && !shiftLatched, fromMiddle = ev.altKey && !altLatched;
+      const square = ev.shiftKey, fromMiddle = ev.altKey && !altLatched;
       let du = u, dv = v;
       if (square) { const m = Math.max(Math.abs(u), Math.abs(v)); du = Math.sign(u || 1) * m; dv = Math.sign(v || 1) * m; }
       const mu = fromMiddle ? 0 : du / 2, mv = fromMiddle ? 0 : dv / 2;
@@ -222,7 +227,7 @@ function pressAt(probe: MenuProbe, e: PointerEvent): PressDrag | null {
     end() {
       removeEventListener('keyup', up);
       drawDraft(null);
-      // (a click with no drag lets go of the selection, as in Photoshop; with Shift or Alt it does nothing)
+      // (a click with no drag lets go of the selection, as in Photoshop; with Ctrl, Cmd or Alt it does nothing)
       if (!moved || !shape) { if (how === 'replace') deselect(); return; }
       if (shape.kind !== 'poly' && (shape.hx < 0.5 || shape.hy < 0.5)) return;
       commit(shape, how);
@@ -268,7 +273,7 @@ const GLYPH: Record<SelMode, JSX.Element> = {
 };
 const MODES: { m: SelMode; label: string; title: string }[] = [
   { m: 'replace', label: 'Replace', title: 'Replace: a new selection in place of the one there' },
-  { m: 'add', label: 'Add', title: 'Add to the selection (or hold Shift as you start)' },
+  { m: 'add', label: 'Add', title: 'Add to the selection (or hold Ctrl/⌘ as you start)' },
   { m: 'subtract', label: 'Subtract', title: 'Subtract from the selection (or hold Alt as you start)' },
 ];
 
@@ -296,8 +301,8 @@ function SelectBar() {
       <MiniSlider label="Feather (m)" value={cur.feather ?? 0} min={0} max={40} step={0.5} onChange={setFeather} />
       <button className={`to-btn ${cur.inverted ? 'to-btn-on' : ''}`} title="everything but what is selected (Ctrl/⌘+Shift+I)" disabled={!active} onClick={invert}>Invert</button>
       <Hint>{tool === 'mask.poly'
-        ? 'click the corners on the ground · a double-click or Enter closes it · Backspace takes a corner back, Esc drops it · Shift or Alt at the first click adds or takes away'
-        : 'drag on the ground (its sides along the view) · Shift as you start adds, Alt takes away · Shift during the drag: a square or a circle, Alt: from the middle · a click lets go'}
+        ? 'click the corners on the ground · a double-click or Enter closes it · Backspace takes a corner back, Esc drops it · Ctrl/⌘ or Alt at the first click adds or takes away'
+        : 'drag on the ground (its sides along the view) · Ctrl/⌘ as you start adds, Alt takes away · Shift: a square or a circle, Alt during the drag: from the middle · a click lets go'}
         {' '}· the sculpt brushes and Paint Ground then change only what is selected · Feather fades a stroke out over that many metres across the edge (0: it stops at the edge)</Hint>
     </>
   );

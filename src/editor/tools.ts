@@ -58,6 +58,12 @@ export interface ToolSettings {
   /** how the city's models are drawn while editing (src/editor/whitebox.ts): their own materials, white box (plain,
    *  without their materials' painting) or their normals */
   viewMode: ViewMode;
+  /** the next bridge the Bridge tool lays (src/editor/modules/bridgePaths.tsx): its width (m), lanes, one way, and how
+   *  far its deck clears the ground at its middle nodes (m) */
+  bridgeW: number;
+  bridgeLanes: number;
+  bridgeOneway: boolean;
+  bridgeClear: number;
   set(p: Partial<Omit<ToolSettings, 'set'>>): void;
 }
 
@@ -96,5 +102,9 @@ export const useTools = create<ToolSettings>((set) => ({
   peopleOpen: null,
   blocksVersion: 0,
   viewMode: 'textured',
+  bridgeW: 7.3,
+  bridgeLanes: 2,
+  bridgeOneway: false,
+  bridgeClear: 6.5,
   set: (p) => set(p),
 }));

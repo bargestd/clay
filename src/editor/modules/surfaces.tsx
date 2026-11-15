@@ -26,11 +26,15 @@ import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
+import { carriedKind } from '../carry';
 import { blockRoadBits, loadedRoadBits } from '../blockData';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { roundKerbsNear } from './kerbs';
+import { absorbedInto, addMergeKind } from '../merge';
+import { L } from '../../gen/roadKinds';
 import { SURFACE_MATS, type PaveLook, type SurfArea, type SurfEdit } from '../../data/worldEdits';
 import type { LayerKind } from '../../workers/protocol';
+import { keepShown } from '../shown';
 
 const DRAWN = 'g:surfaces';
 /** what a surface's change makes again: the flat ones (road base) and the raised ones (street detail) */
@@ -144,10 +148,13 @@ function writeCity(e: EntityBase): void {
   const key = String(e.data.block), j = Number(e.data.j), d = e.data;
   const want: SurfEdit = {};
   if (!shown(e)) want.hidden = true;
-  if (Number(d.mat) >= 0) want.mat = Number(d.mat);
-  if (d.pave) want.pave = d.pave as PaveLook;
-  const now = ringsNow(e), base = surfDataRings(key, j);
-  if (base.length && (now.length !== base.length || now.some((r, i) => differs(r, base[i])))) want.rings = now;
+  // (deleted by a merge into another: its edit is that alone)
+  if (!d.gone) {
+    if (Number(d.mat) >= 0) want.mat = Number(d.mat);
+    if (d.pave) want.pave = d.pave as PaveLook;
+    const now = ringsNow(e), base = surfDataRings(key, j);
+    if (base.length && (now.length !== base.length || now.some((r, i) => differs(r, base[i])))) want.rings = now;
+  }
   const blocks = host().worldEdits.data.blocks;
   const cur = blocks[key]?.surfaces?.edits?.[j];
   if (JSON.stringify(cur ?? {}) === JSON.stringify(want)) return;
@@ -167,6 +174,7 @@ async function expandSurfaces(key: string): Promise<void> {
   const add: Record<string, EntityBase> = {};
   for (let j = 0; j < d.sn; j++) if (!s.entities[cityId(key, j)]) { const e = cityEntity(key, j); if (e) add[e.id] = e; }
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
+  keepShown(Object.values(add));
 }
 
 /** the layer a surface is laid in now (its own, or the city's) */
@@ -233,7 +241,7 @@ export function roundPavementsNear(corner: Pt, kerbR: number, kerbTurn: number):
       if (!e || lockedNow(e)) continue;
       const k = near(ringsNow(e)[0] ?? []);
       if (k < 0) continue;
-      if (!have) useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
+      if (!have) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
       found.push({ e, k });
     }
   }
@@ -299,6 +307,7 @@ function drawnRec(e: EntityBase): SurfArea {
   if (e.data.raised) r.raised = true;
   if (e.data.pave) r.pave = e.data.pave as PaveLook;
   if (e.data.keep) r.keep = true;
+  if (Number(e.data.sk) === 4 || Number(e.data.sk) === 2) r.sk = Number(e.data.sk);
   if (!shown(e)) r.hidden = true;
   if (e.name !== (r.raised ? 'Pavement' : 'Surface')) r.name = e.name;
   return r;
@@ -312,9 +321,39 @@ function drawnEntity(r: SurfArea): EntityBase {
   return entity({
     id: `dsurf:${r.id}`, name: r.name ?? (r.raised ? 'Pavement' : 'Surface'), kind: 'surface', parentId: DRAWN,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
-    data: { drawn: true, local: loc(o), holes: r.rings.slice(1).map(loc), mat: r.mat, raised: !!r.raised, keep: !!r.keep, pave: r.pave ?? null },
+    data: { drawn: true, local: loc(o), holes: r.rings.slice(1).map(loc), mat: r.mat, raised: !!r.raised, keep: !!r.keep, pave: r.pave ?? null, ...(r.sk ? { sk: r.sk } : {}) },
   });
 }
+
+/** what a surface is, for merging like with like: 1 a pavement (raised), 4 a median, 2 a shoulder, 0 any other */
+const sortOf = (e: EntityBase): number => (raisedNow(e) ? 1 : Number(e.data.sk) === 4 ? 4 : Number(e.data.sk) === 2 ? 2 : 0);
+/** the layer it is laid in as it looks (a city pavement is block paving, a city median turf, unless made otherwise) */
+function looksLaid(e: EntityBase): number {
+  if (isDrawnSurf(e) || Number(e.data.mat) >= 0) return matNow(e);
+  const k = sortOf(e), m = matNow(e);
+  return k === 1 ? L.pavers : k === 4 ? (m === L.pavers ? L.pavers : L.turf) : m;
+}
+const SORT_NAMES = ['surfaces', 'pavements', 'shoulders', '', 'medians'];
+
+// merged (src/editor/merge.ts): those that meet, overlap or stand a few metres apart (a footway's two pieces either side
+// of a crossing), of one sort (pavements, medians, shoulders, or the flat rest: lawns, carriageways, dirt and paved
+// grounds), into one new drawn surface laid as the first picked looks
+addMergeKind('surface', {
+  noun: ['surface', 'surfaces'], shape: 'area', city: (e) => !isDrawnSurf(e), bridge: 5,
+  geom: (e) => ringsNow(e),
+  refuse(sources) {
+    const sorts = new Set(sources.map(sortOf));
+    return sorts.size > 1 ? `Merge needs one sort of surface at a time (selected: ${[...sorts].map((k) => SORT_NAMES[k]).join(', ')}).` : undefined;
+  },
+  make(home, rings) {
+    const k = sortOf(home), pave = (home.data.pave as PaveLook | null) ?? undefined;
+    return drawnEntity({
+      id: nextId('surf'), rings: rings as Pt[][], mat: looksLaid(home), ...(k === 1 ? { raised: true } : {}), ...(k === 4 || k === 2 ? { sk: k } : {}),
+      ...(pave ? { pave } : {}), ...(isDrawnSurf(home) && home.data.keep ? { keep: true } : !isDrawnSurf(home) && k !== 1 ? { keep: true } : {}),
+      ...(isDrawnSurf(home) && home.name !== (k === 1 ? 'Pavement' : 'Surface') ? { name: home.name } : {}),
+    });
+  },
+});
 
 /** where each drawn surface is kept (its id -> block) and the blocks it reaches */
 const keptIn = new Map<string, { key: string; blocks: Set<string> }>();
@@ -340,6 +379,15 @@ function writeDrawn(rec: SurfArea | null, id: string): void {
   // (the block that keeps it builds it; the blocks it reaches cut their surfaces under it)
   for (const k of touched) regenBlock(k, LAYERS);
 }
+
+// a bake's new numbering of the road packs (src/editor/carry.ts)
+carriedKind('surfaces', {
+  row: 'surf', layers: LAYERS,
+  drawn: {
+    row: 'dsurf', kept: keptIn, entity: (r) => drawnEntity(r as SurfArea),
+    keep: (key, r) => { const reach = blocksOfBox((r as SurfArea).rings); keptIn.set(r.id, { key, blocks: reach }); return [key, ...reach]; },
+  },
+});
 
 // ------------------------------------------------------------------ the draw tools, and the blocks near the camera
 /** a point near a surface's or a kerb's corner snaps to it (within 1 m): the city's of the blocks round it */
@@ -417,8 +465,11 @@ function surfHit(probe: MenuProbe): MenuHitCandidate | null {
       const live = s.entities[cityId(key, j)];
       const rings = live ? ringsNow(live) : ed?.rings ?? surfDataRings(key, j);
       if (!insideRings(x, y, rings)) continue;
-      const rank = kind === 1 ? (up ? 4 : 2) : kind === 4 ? 2 : 1;
-      offer(cityId(key, j), rank, Math.abs(areaOf(rings[0])), key, j);
+      // (a small paved patch level with the road, a crossing's landing among them, over the road it touches: Kobina,
+      // 14 Nov 2026, "I can't even select them to delete")
+      const a = Math.abs(areaOf(rings[0])), landing = kind === 0 && (ed?.mat ?? b.sMat[j]) === L.pavers && a < 30;
+      const rank = kind === 1 ? (up ? 4 : 2) : kind === 4 || landing ? 2 : 1;
+      offer(cityId(key, j), rank, a, key, j);
     }
   }
   if (!best) return null;
@@ -463,8 +514,9 @@ export function surfacesModule(): AccraModule {
     },
     removed(e) {
       if (!isSurf(e) || teardown.on) return;
-      // (the city's: taken out, the ground showing; a drawn one: gone)
-      if (isDrawnSurf(e)) writeDrawn(null, e.id.slice(6)); else writeCity({ ...e, visible: false });
+      // (the city's: taken out, the ground showing, its edit only that when it went into another; a drawn one: gone)
+      if (isDrawnSurf(e)) writeDrawn(null, e.id.slice(6));
+      else writeCity({ ...e, visible: false, data: absorbedInto(e.id) ? { ...e.data, gone: true } : e.data });
     },
     gizmo: (e) => (isSurf(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
     pressAt(probe) {
@@ -487,7 +539,7 @@ export function surfacesModule(): AccraModule {
       const sub = hit.subject as { key: string; j: number } | null;
       if (!sub) return;
       const e = cityEntity(sub.key, sub.j);
-      if (e) useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
+      if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
     },
     doubleClickAt(probe) {
       const e = selectedSurf();

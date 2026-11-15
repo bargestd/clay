@@ -72,6 +72,9 @@ export type MergePlan = MergeAccepted | MergeRejected;
 
 const reject = (reason: string): MergeRejected => ({ ok: false, reason });
 
+/** Accra Flight seam: planners for the game's own kinds, by kind (src/editor/merge.ts registers them) */
+export const accraMergePlanners = new Map<string, (sources: readonly EntityBase[], entities: EntityMap) => MergePlan>();
+
 /** Kinds that are handles on something else, or singletons. Never merged. */
 const UNMERGEABLE_KINDS = new Set(['terrain', 'weather', 'worldpart', 'light']);
 
@@ -116,6 +119,11 @@ export const planMerge = (ids: readonly string[], entities: EntityMap): MergePla
   }
   const kind = kinds[0];
   if (UNMERGEABLE_KINDS.has(kind)) return reject(`${kind} layers cannot be merged.`);
+
+  // Accra Flight seam: the game's kerbs, walls, drains and surfaces merge by its own rules (src/editor/merge.ts), from
+  // whichever groups they are in (a city kerb is filed under its block, a drawn one under "Drawn kerbs")
+  const own = accraMergePlanners.get(kind);
+  if (own) return own(sources, entities);
 
   const parentIds = new Set(sources.map((entity) => entity.parentId));
   if (parentIds.size > 1) {

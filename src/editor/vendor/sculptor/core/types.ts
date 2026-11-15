@@ -77,6 +77,8 @@ export type EntityKind =
   | 'river'
   /** Accra Flight: a road sign (src/editor/modules/signs.tsx) */
   | 'sign'
+  /** Accra Flight: a bridge as a path of nodes, each with its deck's height and its pier (src/editor/modules/bridgePaths.tsx) */
+  | 'bridgepath'
   /**
    * A piece of an opened **game world** — the airport, a city district, a lake,
    * a terrain-shaping op. Its own kind rather than a reuse of `building`/`water`
@@ -153,6 +155,8 @@ export type ToolId =
    */
   | 'zoom'
   | 'sculpt.raise'
+  /** Accra Flight: Raise, stopping where the ground meets the road above it (src/gen/place/deckCeiling.ts) */
+  | 'sculpt.toRoad'
   | 'sculpt.lower'
   | 'sculpt.flatten'
   | 'sculpt.smooth'
@@ -193,7 +197,7 @@ export type ToolId =
   | 'place.flag'
   /** Accra Flight: a road sign where you click (src/editor/modules/signs.tsx) */
   | 'place.sign'
-  /** Accra Flight: pick grid blocks (click, Shift-click, drag a rectangle) to isolate them for editing */
+  /** Accra Flight: pick grid blocks (click, Ctrl/⌘-click, Shift-click a range, Ctrl/⌘-drag a rectangle) to isolate them for editing */
   | 'blocks'
   /** Accra Flight: place a plant of the chosen species where you click */
   | 'place.plant'
@@ -209,6 +213,8 @@ export type ToolId =
   | 'wall.draw'
   /** Accra Flight: click along the ground to lay a drain, or a hedge */
   | 'drain.draw'
+  /** Accra Flight: click along the ground to lay a bridge (src/editor/modules/bridgePaths.tsx) */
+  | 'bridge.draw'
   | 'hedge.draw'
   /** Accra Flight: draw a kerb along the ground (src/editor/modules/kerbs.tsx) */
   | 'kerb.draw'

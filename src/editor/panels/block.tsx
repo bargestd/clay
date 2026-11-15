@@ -13,6 +13,6 @@ export function blocksPanel(e: EntityBase): Items {
     row('Grid', `${key} (500 m)`),
     row('Edited', `${nb} building${nb === 1 ? '' : 's'}, ${np} plant change${np === 1 ? '' : 's'}`),
     button('Stop isolating this block', () => { const s = useEditor.getState(); s.isolate(s.isolated.filter((k) => k !== key)); }),
-    note('Open Buildings or Plants in Layers to edit them one by one; a click in the view picks one too.', { tone: 'tip' }),
+    note('Open Buildings or Plants in Entities to edit them one by one; a click in the view picks one too.', { tone: 'tip' }),
   ])], { tone: 'selection', key: 'block' })];
 }

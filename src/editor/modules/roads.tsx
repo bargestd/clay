@@ -30,6 +30,7 @@ import type { AreaEdit, FootbridgeStyle, KitDeckEdit, StructureEdit, SurfaceKind
 import { WAY_CLASS, wayLine, type Way } from '../../roads/ways';
 import { roadIndexUsable } from './cityRoads';
 import { addDrawTool, addOutlineOwner, drawToolFor, handleDouble, handlePress, type Pt } from '../draw';
+import { keepShown } from '../shown';
 
 const ORANGE = 0xf06808;
 
@@ -334,6 +335,7 @@ function materialiseStreet(hit: MenuHitCandidate): void {
     if (!st.entities[GROUP_STREETS]) add[GROUP_STREETS] = entity({ id: GROUP_STREETS, name: 'Streets picked', kind: 'group', data: {} });
     return { entities: { ...st.entities, ...add }, order: st.entities[GROUP_STREETS] ? st.order : [...st.order, GROUP_STREETS] };
   });
+  keepShown([e, useEditor.getState().entities[GROUP_STREETS]]);
 }
 
 /** the selected road's centreline, drawn over it */

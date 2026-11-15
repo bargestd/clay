@@ -7,7 +7,9 @@
  *     so the button's face always shows the active member's icon.
  *
  * Accra Flight: a member this page cannot use is greyed out in the flyout with the reason, the face shows the first
- * member that can be used, and with none the button is greyed out (src/editor/toolAvailability.ts).
+ * member that can be used, and with none the button is greyed out (src/editor/toolAvailability.ts). Its tooltips are the
+ * toolbox's (src/editor/ui/ToolTip.tsx: the name, the key, how it is used, why not here), and each fly-out row shows its
+ * tool's key at its right (src/editor/toolKeys.ts; Kobina, 6 Nov 2026).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
@@ -15,6 +17,8 @@ import type { ToolId } from '@sculptor/core/types';
 import { Icon } from './icons';
 import { useDismissOnOutside } from './useDismissOnOutside';
 import { toolBlocked } from '../../../toolAvailability';
+import { TOOL_KEYS } from '../../../toolKeys';
+import { tipAttrs } from '../../../ui/ToolTip';
 
 export interface GroupTool {
   id: ToolId;
@@ -88,7 +92,8 @@ export default function ToolGroupButton({
     <div className="tool-group-btn" ref={wrapRef}>
       <button
         className={`tool ${isActive ? 'tool-active' : ''} ${why ? 'tool-off' : ''}`}
-        title={why ? `${title ?? current.label}: not available: ${why}` : `${current.label}${current.hint ? `: ${current.hint}` : ''}${title ? ` · ${title}` : ''} (hold for more)`}
+        {...tipAttrs({ name: current.label, key: TOOL_KEYS[current.id],
+          hint: `${current.hint ? `${current.hint}. ` : ''}${title ? `${title}: ` : ''}hold, or the corner, for the others`, off: why ?? undefined })}
         aria-disabled={!!why}
         onClick={onClick}
         onPointerDown={startPress}
@@ -103,7 +108,7 @@ export default function ToolGroupButton({
       </button>
       <span
         className="tgb-tri"
-        title="More tools"
+        {...tipAttrs({ name: title ? `${title}: more tools` : 'More tools' })}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
@@ -114,13 +119,14 @@ export default function ToolGroupButton({
           {tools.map((t) => (
             <button
               key={t.id}
-              className={`tgb-item ${t.id === current.id ? 'tgb-item-on' : ''}`}
-              disabled={!!toolBlocked(t.id)}
-              title={toolBlocked(t.id) ? `Not available: ${toolBlocked(t.id)}` : t.hint}
+              className={`tgb-item ${t.id === current.id ? 'tgb-item-on' : ''} ${toolBlocked(t.id) ? 'tgb-off' : ''}`}
+              aria-disabled={!!toolBlocked(t.id)}
+              {...tipAttrs({ name: t.label, key: TOOL_KEYS[t.id], hint: t.hint, off: toolBlocked(t.id) ?? undefined })}
               onClick={() => pick(t.id)}
             >
               <Icon name={t.icon} />
               <span>{t.label}</span>
+              {TOOL_KEYS[t.id] && <kbd className="tgb-key">{TOOL_KEYS[t.id]}</kbd>}
             </button>
           ))}
         </div>

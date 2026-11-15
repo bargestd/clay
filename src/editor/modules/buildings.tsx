@@ -18,6 +18,7 @@ import { regenBlock } from '../regen';
 import type { BuildingEdit } from '../../data/worldEdits';
 import { BuildingsPanel, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, recOf, removedPlaced, seedPlaced } from './placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
+import { keepShown } from '../shown';
 
 const TYP_NAMES = ['Building', 'Compound house', 'Bungalow', 'Villa', 'Block of flats', 'Shops and flats', 'Unfinished building', 'Kiosk', 'Hut',
   'Shed', 'Warehouse', 'Church', 'Mosque', 'School', 'Hospital', 'Hotel', 'Tower', 'Mid-rise', 'Shop', 'Civic building', 'Market', 'Fuel station',
@@ -62,6 +63,7 @@ export async function expandBuildings(key: string): Promise<void> {
     if (e) add[e.id] = e;
   }
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
+  keepShown(Object.values(add));
 }
 
 /** whether `parent` is the block's row or something filed in it (a building or plant of the block may go only there) */
@@ -286,5 +288,5 @@ useEditor.subscribe((s) => {
 export function materialiseBuilding(hit: MenuHitCandidate): void {
   const sub = hit.subject as { key: string; i: number };
   const e = buildingEntity(sub.key, sub.i);
-  if (e) useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
+  if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
 }

@@ -63,7 +63,7 @@ function Modal() {
       if (e.ctrlKey || e.metaKey) return;
       e.stopPropagation();
       const k = e.key.toLowerCase();
-      if (k === 'escape' || k === 'g' || k === 'k') {
+      if (k === 'escape' || k === 'g') {
         e.preventDefault();
         if (k === 'escape' && popNow.current) setPop(null);
         else close();
@@ -132,7 +132,7 @@ function Modal() {
           <Tool icon="bm.fly" label={blocks.length ? 'Fly there' : 'Fly there: pick blocks first'} disabled={!blocks.length} onClick={() => flyThere(blocks)} />
           <Tool icon="bm.clear" label="Clear the picks" disabled={!blocks.length} onClick={() => s.setBlocks([])} />
           <span className="bgrid-sep" />
-          <Tool icon="bm.all" label={isolated.length ? `Show the whole city again (${isolated.length} isolated)` : 'Show the whole city: nothing is isolated'} disabled={!isolated.length} onClick={() => s.isolate([])} />
+          <Tool icon="bm.all" label={isolated.length ? `Show the whole city again (${isolated.length} isolated)` : 'Show the whole city: nothing is isolated'} disabled={!isolated.length} onClick={() => s.showWholeCity()} />
           <Tool icon="bm.view" label="Pick blocks in the view: close the map and keep the Blocks tool" onClick={() => closeBlocks(true)} />
           <span className="bgrid-anchor">
             <Tool icon="bm.lists" label="Isolated, named, locked and edited blocks" on={pop === 'lists'} onClick={() => setPop(pop === 'lists' ? null : 'lists')} />
@@ -144,7 +144,7 @@ function Modal() {
       <div className="bgrid-help">
         <HintChip glyph="help" label="How the city's map works">
           <b>Pick</b>: click a block · <b>Ctrl/⌘-click</b> adds or takes one away, keeping the rest · <b>Shift-click</b> picks the range
-          from the block clicked before · <b>Shift-drag</b> picks a rectangle · <b>double-click</b> isolates a block and flies there.
+          from the block clicked before · <b>Ctrl/⌘-drag</b> adds a rectangle · <b>double-click</b> isolates a block and flies there.
           <br /><b>Map</b>: drag moves it · the wheel or <b>+</b> and <b>−</b> zoom.
           <br />The grid is the {f.chunksX} × {f.chunksY} blocks of 500 m the city is built and streamed in; where it holds no city,
           it is left out. <b>Esc</b> or <b>G</b> closes the map and gives back the tool you had.

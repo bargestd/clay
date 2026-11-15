@@ -2,11 +2,12 @@
 // side's drain shares (src/editor/panels/roadSides.tsx).
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { lengthOf } from '../draw';
+import { pathLength } from '../draw';
 import { setData, setDataStep } from '../ui/props';
 import { button, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
-import { DRAIN_KINDS, DRAIN_LABELS, type DrainKind, type DrainSpec } from '../../data/worldEdits';
-import { drainRec, isDrain, kindChange } from '../modules/drains';
+import { CITY_DRAIN_KINDS, DRAIN_KINDS, DRAIN_LABELS, type DrainKind, type DrainSpec } from '../../data/worldEdits';
+import { cityDrainBack, cityDrainData, cityDrainMoved, drainGaps, drainRec, isCityDrain, isDrain, isMadeDrain, kindChange } from '../modules/drains';
+import { rowPts } from '../lines';
 
 const KIND_OPTIONS = DRAIN_KINDS.map((k) => ({ value: k, label: DRAIN_LABELS[k] }));
 
@@ -40,14 +41,35 @@ function drainPanel(e: EntityBase): Items {
         : 'Cut into the ground: each side on its own ground, the floor following the lower side. Water stands in it and flows; the rubbish drifts on it.'),
     ]),
     section('Path', [
-      row('Line', `${lengthOf(r.pts).toFixed(1)} m · ${r.pts.length} nodes`),
+      row('Line', `${pathLength(r.pts, false, r.gaps).toFixed(1)} m · ${r.pts.length} nodes${r.gaps?.length ? ` · in ${r.gaps.length + 1} parts` : ''}`),
       button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])),
-      note('Drag a node to reshape it (Ctrl or ⌘ picks more, or boxes them; Delete takes them out), double-click the line to add a node, a node to take it out; Move (M) and Turn (R) the whole drain.', { tone: 'tip' }),
+      note('Drag a node to reshape it (Ctrl or ⌘ picks more, or boxes them; Delete takes them out), double-click the line to add a node, a node to take it out. Shift-click picks the nodes between it and the one picked before. Right-click a node: Break apart (the node made two, the drain parted there, still one drain), Join (two nodes either side of a gap), Break away (a part whose two end nodes are picked becomes a drain of its own). Right-click a stretch: Delete this stretch. Move (M) and Turn (R) the whole drain.', { tone: 'tip' }),
+    ]),
+  ], { tone: 'selection', key: 'drain' })];
+}
+
+/** a city road drain's pane (src/editor/modules/drains.tsx): what it is and its width, then its path */
+function cityDrainPanel(e: EntityBase): Items {
+  // (one made of the city's, merged or broken apart, has its own kind and width: no "as the city has it")
+  const made = isMadeDrain(e);
+  const own = cityDrainData(String(e.data.block), Number(e.data.j)), as = Number(e.data.as), w = Number(e.data.w) > 0 ? Number(e.data.w) : own.w;
+  const kinds = [...(made ? [] : [{ value: '-1', label: `As the city has it: ${['open', 'covered', 'a ditch'][own.kind] ?? 'open'}` }]), ...CITY_DRAIN_KINDS.map((k, i) => ({ value: String(i), label: k }))];
+  const pts = rowPts(e), gaps = drainGaps(e, pts.length);
+  return [group(e.name, [
+    section('Road drain', [
+      select('Kind', String(as >= 0 ? as : -1), kinds, (v) => setDataStep(e.id, 'as', Number(v), 'Drain kind')),
+      slider('Width inside (m)', w, [0.4, 2, 0.05], (v) => setData(e.id, 'w', v), { history: 'Drain width' }),
+      note('Laid by the roads stage beside its road: an open drain is 0.6 m deep, a ditch 0.35. Open ones and ditches are holes in the ground: people and cars fall in. Delete or the eye takes it out (undo brings it back).'),
+    ]),
+    section('Path', [
+      row('Line', `${pathLength(pts, false, gaps).toFixed(1)} m · ${pts.length} nodes${gaps.length ? ` · in ${gaps.length + 1} parts` : ''} · ${made ? 'made in the editor of the city\'s' : 'laid by the roads stage'}`),
+      cityDrainMoved(e) && button('Back to where it was', () => cityDrainBack(e)),
+      note('Drag a node to reshape it (Ctrl or ⌘ picks more, or boxes them; Delete takes them out), double-click the line to add a node, a node to take it out. Shift-click picks the nodes between it and the one picked before. Right-click a node: Break apart (the node made two, the drain parted there, still one drain), Join (two nodes either side of a gap), Break away (a part whose two end nodes are picked becomes a drain of its own). Right-click a stretch: Delete this stretch. Move (M) and Turn (R) the whole drain.', { tone: 'tip' }),
     ]),
   ], { tone: 'selection', key: 'drain' })];
 }
 
 /** a drain's pane (none for the drains' group) */
 export function drainsPanel(e: EntityBase): Items {
-  return isDrain(e) ? drainPanel(e) : [];
+  return isCityDrain(e) ? cityDrainPanel(e) : isDrain(e) ? drainPanel(e) : [];
 }

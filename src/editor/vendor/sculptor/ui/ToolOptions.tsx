@@ -207,6 +207,7 @@ export default function ToolOptions() {
   const isolated = useEditor((s) => s.isolated);
   const isolate = useEditor((s) => s.isolate);
   const setBlocks = useEditor((s) => s.setBlocks);
+  const showWholeCity = useEditor((s) => s.showWholeCity);
   const selected = useSelectedEntities();
   const addEntity = useEditor((s) => s.addEntity);
   const t = useTools();
@@ -359,7 +360,7 @@ export default function ToolOptions() {
     const e = selected[0];
     if (!e) {
       content = tool === 'select'
-        ? armedWith('select', 'click a structure, an area, a hand-built model, or (in an isolated block) a building or a plant; the sky, the ground, the water and street life are in Layers')
+        ? armedWith('select', 'click a structure, an area, a hand-built model, or (in an isolated block) a building or a plant; the sky, the ground, the water and street life are in Entities')
         : needsSelection(tool === 'scale' ? 'stretch' : tool === 'rotate' ? 'turn' : tool);
     } else {
       const g = gizmoFor(e);
@@ -374,7 +375,8 @@ export default function ToolOptions() {
       );
     }
   } else if (tool.startsWith('sculpt')) {
-    const name = tool.split('.')[1];
+    // Accra Flight: Raise to Road's name in words (its id is sculpt.toRoad)
+    const name = tool === 'sculpt.toRoad' ? 'raise to road' : tool.split('.')[1];
     const inverse = altVerb(tool as SculptTool);
     content = (
       <>
@@ -393,10 +395,13 @@ export default function ToolOptions() {
               direction (sculptModifiers.ts flattenOnly) */}
           {tool === 'sculpt.flatten'
             ? 'Flatten levels the ground to the height where the stroke began: start on the level you want · hold Shift to flatten upward only (the low ground comes up to the level, nothing is lowered) · hold Alt to flatten downward only (the high ground comes down to it, nothing is raised) · Ctrl/⌘ ×½'
-            : `Shift ×2 · Ctrl/⌘ ×½ · both ×1${inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}`}
+            // Accra Flight: Raise to Road (src/gen/place/deckCeiling.ts; Kobina, 29 Oct 2026)
+            : tool === 'sculpt.toRoad'
+              ? 'Raise to Road raises the ground under a bridge, a ramp or a flyover until it meets the road above (the deck\'s underside), and leaves the ground with no road over it as it is · Shift ×2 · Ctrl/⌘ ×½'
+              : `Shift ×2 · Ctrl/⌘ ×½ · both ×1${inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}`}
           {' '}· radius in metres, strength in metres a stamp · feather: how much of the radius the brush fades over, 0 a
           sharp edge, 1 from the middle; smoothness softens the edge too, so 0 and 0 make the sharpest · the strokes of
-          one brush join one layer in Layers
+          one brush join one entity in Entities
         </Hint>
       </>
     );
@@ -423,7 +428,7 @@ export default function ToolOptions() {
         {/* Accra Flight: down to half a metre; below a 10 m cell it paints the one cell under the pointer */}
         <MiniSlider label="Radius" value={brush.radius} min={0.5} max={SCULPT_RADIUS_MAX} step={0.5} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
         <MiniSlider label="Strength" value={Math.min(1, brush.strength)} min={0.01} max={1} step={0.01} onChange={(v) => setBrush({ strength: v })} />
-        <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · strokes of one class join one layer in Layers</Hint>
+        <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · strokes of one class join one entity in Entities</Hint>
       </>
     );
   } else if (tool === 'place.bridge') {
@@ -505,6 +510,18 @@ export default function ToolOptions() {
           onChange={(v) => { const m = Number(v), was = WALL_MAT_HEIGHT[t.wallMat]; t.set({ wallMat: m, wallHeight: WALL_MAT_HEIGHT[m] ?? (was !== undefined ? 2.2 : t.wallHeight) }); }} />
         <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End wall</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
         <Hint>click along the ground · a point snaps to a wall's corner within 1.5 m · Enter or a double-click ends the wall, Esc drops it · walls show on High and Ultra</Hint>
+      </>
+    );
+  } else if (tool === 'bridge.draw') {
+    // Accra Flight: a bridge as a path of nodes (src/editor/modules/bridgePaths.tsx; Kobina, 12 Nov 2026)
+    content = (
+      <>
+        <span className="to-name">bridge</span>
+        <MiniSlider label="Width" value={t.bridgeW} min={3} max={30} step={0.1} onChange={(v) => t.set({ bridgeW: v })} />
+        <MiniSlider label="Lanes" value={t.bridgeLanes} min={1} max={8} step={1} onChange={(v) => t.set({ bridgeLanes: v })} />
+        <MiniSlider label="Clearance" value={t.bridgeClear} min={2} max={20} step={0.1} onChange={(v) => t.set({ bridgeClear: v })} />
+        <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End bridge</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click along the ground from one end to the other · Enter or a double-click ends it, Esc drops it · an end on a road or another bridge takes its height, the middle clears the ground by the clearance and climbs at 6 % at most · a pier stands at each node</Hint>
       </>
     );
   } else if (tool === 'drain.draw') {
@@ -614,11 +631,11 @@ export default function ToolOptions() {
         <Col>
           <div className="to-btn-row">
             <MiniBtn onClick={() => isolate(blocks)} active={isolated.length > 0 && isolated.join() === blocks.join()}>⌖ Isolate</MiniBtn>
-            <MiniBtn onClick={() => isolate([])}>Show all</MiniBtn>
+            <MiniBtn onClick={showWholeCity}>Show all</MiniBtn>
             <MiniBtn onClick={() => setBlocks([])}>Clear</MiniBtn>
           </div>
         </Col>
-        <Hint>click a block of the 500 m grid · Ctrl/⌘-click adds or removes one · Shift-click picks the range from the last block clicked · Shift-drag picks a rectangle · I isolates the picked blocks: their buildings and plants become editable one by one · G opens the city's map</Hint>
+        <Hint>click a block of the 500 m grid · Ctrl/⌘-click adds or removes one · Shift-click picks the range from the last block clicked · Ctrl/⌘-drag adds a rectangle · I isolates the picked blocks: their buildings and plants become editable one by one · G opens the city's map</Hint>
       </>
     );
   } else if (tool === 'place.structure') {

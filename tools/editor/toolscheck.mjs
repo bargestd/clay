@@ -198,7 +198,7 @@ try {
     const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(); return `${s.activeTool} r=${s.brush.radius}`; });
     await page.mouse.move(view.x + view.w * 0.5, view.y + view.h * 0.5);
     const out = [];
-    for (const k of ['p', 'l', 'b', 'k']) { await page.keyboard.press(k); await page.waitForTimeout(150); out.push(`${k} -> ${await st()}`); }
+    for (const k of ['p', 'l', 'b']) { await page.keyboard.press(k); await page.waitForTimeout(150); out.push(`${k} -> ${await st()}`); }
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.__accra.editor.store.getState().setBrush({ radius: 10 }));
     for (const k of ['BracketLeft', 'BracketLeft', 'BracketLeft', 'BracketLeft', 'BracketRight']) { await page.keyboard.press(k); out.push(`${k} -> ${await st()}`); }
@@ -235,7 +235,7 @@ try {
     await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.sound'));
     await page.waitForTimeout(800);
     const cards = await page.evaluate(() => [...document.querySelectorAll('.asset-card')].map((b) => b.textContent).filter((t) => /Surf|Crowd|Traffic|Wind/.test(t)).slice(0, 4));
-    console.log('panel: Clay\'s library cards', JSON.stringify(cards), '| the group button', await page.evaluate(() => !!document.querySelector('[title*="Sound & Text"]')));
+    console.log('panel: Clay\'s library cards', JSON.stringify(cards), '| the group button', await page.evaluate(() => !!document.querySelector('[data-tip-hint*="Sound & Text"]')));
     await page.getByRole('button', { name: /Ocean Surf/ }).first().click();
     await page.waitForTimeout(800);
     const r = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; return e ? { kind: e.kind, name: e.name, src: e.data.sourceId, parent: e.parentId } : null; });
@@ -355,7 +355,7 @@ try {
       await new Promise((r) => setTimeout(r, 2000));
       await window.__accra.idle(30000);
     });
-    const tb = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.toolbar button.tool')].filter((b) => /^(Undo|Redo|Save|Saved)/.test(b.title)).map((b) => [b.title.split(' (')[0].split(':')[0], b.disabled ? 'off' : 'on'])));
+    const tb = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.toolbar button.tool')].filter((b) => /^(Undo|Redo|Save|Saved)$/.test(b.dataset.tip ?? '')).map((b) => [b.dataset.tip, b.disabled || b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on'])));
     const A = await page.evaluate(async () => { const h = window.__accra.editor.host, v = (await import('/src/ui/viewport.ts')).viewRect, p = h.pick(v.x + v.w / 2, v.y + v.h * 0.6); return { x: p.x, y: -p.z }; });
     const scr = (x, y) => page.evaluate(async ([x, y]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, Math.max(h.terrain.heightAt(x, y), 0), -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y]);
     const profile = () => page.evaluate(([x, y]) => { const h = window.__accra.editor.host, o = []; for (let d = -30; d <= 30; d += 5) o.push(+h.terrain.heightAt(x + d, y).toFixed(2)); return o; }, [A.x, A.y]);
@@ -610,16 +610,16 @@ try {
     await low.evaluate(() => window.__accra.idle(90000));
     await low.keyboard.press('KeyT');
     await low.waitForTimeout(1500);
-    const off = await low.evaluate(() => [...document.querySelectorAll('.toolbar button.tool')].filter((b) => b.disabled || b.classList.contains('tool-off')).map((b) => b.title.slice(0, 90)));
+    const off = await low.evaluate(() => [...document.querySelectorAll('.toolbar button.tool')].filter((b) => b.disabled || b.classList.contains('tool-off')).map((b) => `${b.dataset.tip}${b.dataset.tipOff ? ` — not available: ${b.dataset.tipOff}` : ''}`.slice(0, 90)));
     console.log('avail: Low, trees off: greyed out\n  ' + off.join('\n  '));
     // (in the groups: each one's face, and its members greyed out in the fly-out)
     const n = await low.locator('.toolbar .tool-group-btn').count();
     for (let i = 0; i < n; i++) {
       const g = low.locator('.toolbar .tool-group-btn').nth(i);
-      const face = (await g.locator('button.tool').getAttribute('title')).slice(0, 60);
+      const face = ((await g.locator('button.tool').getAttribute('data-tip')) ?? '').slice(0, 60);
       await g.locator('.tgb-tri').click();
       await low.waitForTimeout(120);
-      const grey = await g.locator('.tgb-item:disabled').evaluateAll((els) => els.map((e) => `${e.textContent.trim()} (${e.title.replace('Not available: ', '')})`));
+      const grey = await g.locator('.tgb-item.tgb-off').evaluateAll((els) => els.map((e) => `${e.dataset.tip} (${e.dataset.tipOff})`));
       if (grey.length) console.log(`  group showing "${face}…": greyed ${grey.join('; ')}`);
       await low.keyboard.press('Escape');
     }
@@ -914,18 +914,18 @@ try {
   }
   if (steps.has('groups')) {
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.select([]); });
-    const groups = await page.evaluate(() => [...document.querySelectorAll('.toolbar .tool-group-btn')].map((g) => g.querySelector('button.tool').title.split(' · ').pop().replace(' (hold for more)', '')));
+    const groups = await page.evaluate(() => [...document.querySelectorAll('.toolbar .tool-group-btn')].map((g) => /(?:^|\. )([^.]+): hold, or the corner/.exec(g.querySelector('button.tool').dataset.tipHint ?? '')?.[1] ?? ''));
     for (let i = 0; i < groups.length; i++) {
       const g = page.locator('.toolbar .tool-group-btn').nth(i);
       await g.locator('.tgb-tri').click();
       await page.waitForTimeout(150);
-      const items = await g.locator('.tgb-item').evaluateAll((els) => els.map((e) => e.textContent.trim() + (e.disabled ? ' (greyed)' : '')));
+      const items = await g.locator('.tgb-item').evaluateAll((els) => els.map((e) => (e.dataset.tip ?? '') + (e.classList.contains('tgb-off') ? ' (greyed)' : '')));
       console.log(`groups: ${groups[i]}: ${items.join(', ')}`);
       if (groups[i] === 'Plants') await page.screenshot({ path: join(out, '17-toolbar-plants.jpg'), type: 'jpeg', quality: 88, clip: { x: 300, y: 0, width: 900, height: 230 } });
       await page.keyboard.press('Escape');
       await page.waitForTimeout(100);
     }
-    const singles = await page.evaluate(() => [...document.querySelectorAll('.toolbar .tool-group')].slice(2, 3).flatMap((grp) => [...grp.children].map((c) => (c.classList.contains('tool-group-btn') ? `[${c.querySelector('button.tool').title.split(' · ').pop().replace(' (hold for more)', '')}]` : c.title.split(':')[0]))));
+    const singles = await page.evaluate(() => [...document.querySelectorAll('.toolbar .tool-group')].slice(2, 3).flatMap((grp) => [...grp.children].map((c) => (c.classList.contains('tool-group-btn') ? `[${/(?:^|\. )([^.]+): hold, or the corner/.exec(c.querySelector('button.tool').dataset.tipHint ?? '')?.[1] ?? ''}]` : c.dataset.tip))));
     console.log(`groups: the place tools, in order: ${singles.join(' | ')}`);
     await page.screenshot({ path: join(out, '17-toolbar.jpg'), type: 'jpeg', quality: 88, clip: { x: 0, y: 0, width: 1600, height: 50 } });
   }

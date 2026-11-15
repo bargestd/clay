@@ -1,6 +1,11 @@
 /**
  * "Is a selection modifier held right now?" — the one piece of state that lets
- * ctrl/cmd/shift-click extend a selection **in the viewport**.
+ * ctrl/cmd-click extend a selection **in the viewport**.
+ *
+ * Accra Flight (Kobina, 6 Nov 2026): Ctrl or Cmd only. Shift never adds to a
+ * selection anywhere in the editor; it picks a range where things have an order
+ * (rows in Entities, nodes along a path, blocks), and nothing in the view
+ * (CLAUDE.md "Editor input").
  *
  * ## Why this exists rather than a parameter
  *
@@ -24,7 +29,7 @@
 
 let held = false;
 
-/** True when the click currently being handled carries shift/ctrl/cmd. */
+/** True when the click currently being handled carries ctrl/cmd. */
 export const additiveModifierHeld = (): boolean => held;
 
 /** Test seam: force the flag. Returns a restore function. */
@@ -36,11 +41,11 @@ export const setAdditiveModifierForTest = (value: boolean): (() => void) => {
   };
 };
 
-type ModifierEvent = Pick<KeyboardEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>;
+type ModifierEvent = Pick<KeyboardEvent, 'ctrlKey' | 'metaKey'>;
 
 /** Exported for the test suite: the same reducer the listeners run. */
 export const readModifiers = (event: ModifierEvent): void => {
-  held = event.shiftKey || event.ctrlKey || event.metaKey;
+  held = event.ctrlKey || event.metaKey;
 };
 
 const record = (event: Event) => readModifiers(event as unknown as ModifierEvent);

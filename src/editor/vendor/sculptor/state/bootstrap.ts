@@ -6,8 +6,9 @@
  * hand-built models) instead of Clay's generated terrain, lake and forest, and the keys are the game's: the flight
  * keys (W A S D, Q E, Shift, + -) and N night, T editor stay theirs, and the dock toggles (T / N in Clay) are left to the
  * rails. Clay's brush keys are Clay's (Kobina, 15 Oct 2026): P raise, L lower, B paint (the game's P perf and L labels
- * give way while the editor is open; ` still shows the perf). The Blocks window is G (Kobina, 15 Oct 2026), and K as it
- * was; either closes it again. Kobina, 16 Oct 2026: F flatten, E smooth, S scale; while the editor is open the free
+ * give way while the editor is open; ` still shows the perf). The Blocks window is G (Kobina, 15 Oct 2026), which
+ * closes it again; K, which opened it too, is the Dropped Kerb tool since 6 Nov 2026 (Kobina: "K : drop curb"). The
+ * tools' keys are one table (src/editor/toolKeys.ts), which the toolbox shows in its tooltips and fly-outs. Kobina, 16 Oct 2026: F flatten, E smooth, S scale; while the editor is open the free
  * camera flies back on X (S is scale) and up on Space (E is smooth): src/camera/freecam.ts editorKeys. The fly camera
  * mode has no key now (its toolbar button).
  */
@@ -16,6 +17,8 @@ import { applyZoomCommand, getZoomApi, resolveZoomShortcut } from '@sculptor/vie
 import { seedScene } from '../../../seed';
 import { saveAll } from '../../../actions';
 import { toggleBlocks } from '../../../blocksWindow';
+import { toolOfKey } from '../../../toolKeys';
+import { toolBlocked } from '../../../toolAvailability';
 import { SCULPT_RADIUS_MAX } from '@sculptor/modules/terrain/sculpt';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -49,9 +52,10 @@ let hotkeysInstalled = false;
  * Global keyboard shortcuts, while the editor is open. Single-key bindings are
  * ignored while typing in a field; modifier combos (undo/redo/save) work everywhere.
  *
- *   V/M/R/X  select / move / rotate / scale (stretch)
- *   B paint ground · P raise · L lower (Clay's brush keys)
- *   G (or K) the Blocks window, open and closed · I isolate the picked blocks (again: show the whole city)
+ *   V/M/R/S  select / move / rotate / scale (stretch)
+ *   B paint ground · P raise · L lower · F flatten · E smooth (Clay's brush keys) · K dropped kerb
+ *   (all of these from src/editor/toolKeys.ts)
+ *   G the Blocks window, open and closed · I isolate the picked blocks (again: show the whole city)
  *   O / H / F  camera: orbit / pan(hand) / fly · Z zoom (scrubby)
  *   Ctrl+Shift+0 frame the selection
  *   [ / ]    brush radius  + / -
@@ -94,26 +98,21 @@ export function installHotkeys() {
 
     if (isTyping()) return;
 
+    // a tool's key (the transform tools, Clay's brushes, Zoom, Dropped Kerb: src/editor/toolKeys.ts); one this page
+    // cannot use says why
+    const tool = e.altKey ? undefined : toolOfKey(k);
+    if (tool) {
+      const why = toolBlocked(tool);
+      if (why) s.setStatus(`Not available here: ${why}`); else s.setTool(tool);
+      return;
+    }
     switch (k) {
-      // transform tools
-      case 'v': s.setTool('select'); break;
-      case 'm': s.setTool('move'); break;
-      case 'r': s.setTool('rotate'); break;
-      case 's': s.setTool('scale'); break;
-      // sculpt / paint brushes (Clay's keys)
-      case 'b': s.setTool('paint.texture'); break;
-      case 'p': s.setTool('sculpt.raise'); break;
-      case 'l': s.setTool('sculpt.lower'); break;
-      case 'f': s.setTool('sculpt.flatten'); break;
-      case 'e': s.setTool('sculpt.smooth'); break;
       // the grid
-      case 'g': case 'k': toggleBlocks(); break;
-      case 'i': s.isolate(s.isolated.length ? [] : s.blocks); break;
+      case 'g': toggleBlocks(); break;
+      case 'i': if (s.isolated.length) s.showWholeCity(); else s.isolate(s.blocks); break;
       // camera modes (Clay's keys; the game's own flight keys work in every mode: W A X D, Q down, Space up)
       case 'o': s.setCameraMode('orbit'); break;
       case 'h': s.setCameraMode('pan'); break;
-      // Zoom is `setTool`, not `setCameraMode`: it owns its drag. Plain Z — Ctrl+Z is handled above.
-      case 'z': s.setTool('zoom'); break;
       // brush radius — [ decreases, ] increases
       case '[': s.setBrush({ radius: clamp(stepDown(s.brush.radius), BRUSH_MIN, BRUSH_MAX) }); break;
       case ']': s.setBrush({ radius: clamp(stepUp(s.brush.radius), BRUSH_MIN, BRUSH_MAX) }); break;

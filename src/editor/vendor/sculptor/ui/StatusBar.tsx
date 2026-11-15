@@ -26,9 +26,9 @@ const navigationHint = (navMode: boolean, cameraMode: string, tool: string): str
   }
   // Accra Flight: the game's mouse keeps the camera in every tool; a click (not a drag) is the tool's
   if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
-    return 'click selects · drag orbits · right-drag pans · wheel zooms · Ctrl/⌘+Shift+0 frames the selection';
+    return 'click selects · Ctrl/⌘-click adds or takes out · drag orbits · right-drag pans · wheel zooms · Ctrl/⌘+Shift+0 frames the selection';
   }
-  if (tool === 'blocks') return 'click a block · Ctrl/⌘-click adds or removes · Shift-click a range · Shift-drag a rectangle · I isolates';
+  if (tool === 'blocks') return 'click a block · Ctrl/⌘-click adds or removes · Shift-click a range · Ctrl/⌘-drag a rectangle · I isolates';
   if (tool === 'area.draw') return 'click the corners · Enter or double-click closes · Esc cancels';
   return `${tool} — click to use · drag orbits · wheel zooms`;
 };
@@ -71,6 +71,7 @@ function EditSwitches() {
   const blocks = useEditor((s) => s.blocks);
   const isolated = useEditor((s) => s.isolated);
   const isolate = useEditor((s) => s.isolate);
+  const showWholeCity = useEditor((s) => s.showWholeCity);
   const tool = useEditor((s) => s.activeTool);
   return (
     <span className="gamectl">
@@ -80,7 +81,7 @@ function EditSwitches() {
       </button>
       <button className={`status-tool-btn ${isolated.length ? 'on' : ''}`} disabled={!isolated.length && !blocks.length}
         title={isolated.length ? `Show the whole city again (I) — ${isolated.length} block${isolated.length > 1 ? 's' : ''} isolated` : 'Isolate the picked blocks for editing (I)'}
-        onClick={() => isolate(isolated.length ? [] : blocks)}>
+        onClick={() => (isolated.length ? showWholeCity() : isolate(blocks))}>
         <Icon name="isolate" size={13} />
       </button>
       <ViewModes />

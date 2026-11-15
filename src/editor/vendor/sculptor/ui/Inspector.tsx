@@ -8,9 +8,22 @@
  * the group header names it and minimises it, and the group's resizer sizes it,
  * exactly as they do for every other panel. What is left is the content.
  */
+import type { KeyboardEvent } from 'react';
 import { useSelectedEntities } from '@sculptor/state/store';
 import { registry } from '@sculptor/core/moduleRegistry';
-import { Section } from './controls';
+import { Section, setPanelGroupsOpen } from './controls';
+
+/** Accra Flight (Kobina, 12 Nov 2026): with the pane in focus, Ctrl/⌘+Shift+− shuts every open band in it and
+ *  Ctrl/⌘+Shift++ opens them, as Ctrl/⌘ −/+ do in Entities (and not the browser's zoom or the view's) */
+function onKeys(e: KeyboardEvent<HTMLDivElement>): void {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return;
+  const open = e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+' || e.key === '=' ? true
+    : e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-' || e.key === '_' ? false : null;
+  if (open === null) return;
+  e.preventDefault();
+  e.stopPropagation();
+  setPanelGroupsOpen(e.currentTarget, open);
+}
 import { ObjectGroup } from '../../../ui/panel/ObjectGroup';
 
 export default function Inspector() {
@@ -21,13 +34,13 @@ export default function Inspector() {
   if (!e) {
     return (
       <div className="panel-body">
-        <p className="hint">Select something in the view or in Layers to edit its properties.</p>
+        <p className="hint">Select something in the view or in Entities to edit its properties.</p>
       </div>
     );
   }
 
   return (
-    <div className="panel-body">
+    <div className="panel-body" tabIndex={-1} onKeyDown={onKeys}>
       {/* Accra Flight: the properties pane. The module that owns the kind draws
           its panel groups (src/editor/panels, as config: src/editor/ui/panel);
           Clay's raw data list is the fallback. The Object group (name, kind,

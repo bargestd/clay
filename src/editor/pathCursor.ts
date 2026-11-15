@@ -17,6 +17,7 @@ const PATH_TOOLS: Record<string, string> = {
   'spline.river': 'spline.river',
   'hedge.draw': 'hedge.draw',
   'drain.draw': 'drain.draw',
+  'bridge.draw': 'bridge.draw',
   'wall.draw': 'wall.draw',
   'kerb.draw': 'kerb.draw',
   'surface.draw': 'surface.draw',

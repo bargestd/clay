@@ -146,7 +146,7 @@ export function LayerRow({
       {!entity.data?.undeletable && (
         <button
           className="hier-btn hier-del"
-          title="Delete layer"
+          title="Delete entity"
           onClick={(event) => {
             event.stopPropagation();
             onDelete(entity.id);
