@@ -86,6 +86,8 @@ export interface SimInit {
   /** wasm/accra-sim Sim::new: caps and radii, vehicle sizes, clips, people variants */
   cfg: Float32Array; models: Float32Array; clips: Float32Array; variants: Float32Array;
   seed: number;
+  /** the bridges (src/bridges): the lanes they carry take their decks' heights */
+  bridges?: import('../bridges/types').BridgeDef[];
 }
 export interface SimStep {
   type: 'step';

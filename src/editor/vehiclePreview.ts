@@ -37,7 +37,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { buildTopo, cornersAt, hidden, vpos, type Topo } from './carTopo';
-import { GripsOverlay, OutlineOverlay, fitRim, openedMesh, panelGuess, panelHinges, panelOf, panelsMaterial, withPanels, type Grips, type Outlines } from './carPanels';
+import { GripsOverlay, HingeOverlay, OutlineOverlay, PANEL_KINDS, fitRim, hingeOf, hingeWhole, hingesOpen, openedMesh, panelGuess, panelHinges, panelOf, panelsMaterial, withPanels, type Grips, type Hinges, type Outlines } from './carPanels';
 
 type ModelRec = VehiclesJson['models'][number] & { base?: LodRec & { e?: number } };
 
@@ -465,6 +465,8 @@ export interface CarEdits {
   /** its panels: marked by id (`<id>:b`: src/editor/carPanels.ts; 255 as packed) and its outlines now (as packed with
    *  the editor's over them), which the edited copy shows as the packer will make them */
   marks?: Uint8Array | null; outlines?: Outlines | null;
+  /** its panels' hinges as set here (`<id>:e`: src/editor/carPanels.ts Hinges; null: as found) */
+  hinges?: Hinges | null;
 }
 
 /** a model at its middle or far level */
@@ -519,7 +521,8 @@ function overlayMaterial(points: boolean, color: number, opacity: number): THREE
 
 /** what the gizmo let go of: a move (turn, stretch) of the triangles selected, as a transform in the car's frame, or a
  *  plate's new place */
-export type GizmoDone = { kind: 'ids'; m: number[] } | { kind: 'verts'; m: number[]; corners: number[] } | { kind: 'plate'; k: number; plate: Plate };
+export type GizmoDone = { kind: 'ids'; m: number[] } | { kind: 'verts'; m: number[]; corners: number[] } | { kind: 'plate'; k: number; plate: Plate }
+  | { kind: 'hinge'; name: string; at: number[] };
 
 /** the wheels' vertices (bit 128 of the part, the axle in bits 32 and 64; the left at -z) moved by `moves` (WheelRec
  *  moves), as the packer moves them */
@@ -569,13 +572,22 @@ export class VehicleStage {
    *  parts shown (PART_CLASSES' names; none: all), on the level as packed where the editor keeps an uncut copy */
   explore: { open: readonly number[]; only: readonly string[] } = { open: [], only: [] };
   /** Edit's Open: the doors, lids and bumpers opened as they are designated here, saved or not (their hinges from the
-   *  mesh as it is: carPanels.ts panelHinges, in the pack's table while it is on), the car as the game draws it */
-  openHere = false;
-  /** the table openHere put in for a car (the pack's own goes back when it is off), and the mesh it was made from */
-  private hereHinges: { slot: number; mesh: CarMesh; table: number[][] | null } | null = null;
-  /** the copy here opened, for the Panels and Parts views with Open on (their programs do not open panels): its places
-   *  and normals of its own, the rest the copy's; made again when the copy or its hinges change */
-  private opened: { mesh: CarMesh; table: number[][]; g: THREE.InstancedBufferGeometry } | null = null;
+   *  mesh as it is: carPanels.ts panelHinges, in the pack's table while it is on), the car as the game draws it.
+   *  Which are open: bit k, the hinges' slot k (src/editor/carPanels.ts PANEL_KINDS[k >> 1], its left then its right;
+   *  0: none; each on its own, a door apart from its pair: Kobina, 12 Nov 2026) */
+  openMask = 0;
+  /** the panel whose hinge is in hand (its place and axis drawn over the car, the gizmo on it: attachHinge), and the
+   *  hinges as the gizmo has them while it is dragged */
+  hinge: string | null = null;
+  private hingeDraft: Hinges | null = null;
+  private readonly hingeView = new HingeOverlay();
+  /** the table Open put in for a car (the pack's own goes back when it is off), what it was made from, and all its
+   *  hinges whichever are open (`full`) */
+  private hereHinges: { slot: number; mesh: CarMesh; own: Hinges | null; mask: number; table: number[][] | null; full: number[][] | null } | null = null;
+  /** the copy here opened: its places and normals of its own, the rest the copy's; made again when the copy or its
+   *  hinges change. What is drawn in the Panels and Parts views with Open on (their programs do not open panels), what
+   *  the pointer picks in any view (a click on an open door is on the door) and where the selection's mark is drawn */
+  private opened: { mesh: CarMesh; table: number[][]; g: THREE.InstancedBufferGeometry; pos: Float32Array; marks: THREE.BufferGeometry } | null = null;
   /** View (not Edit): a car the editor keeps an uncut copy of is shown as packed, as the game draws it (round tyres,
    *  panels cut); Edit shows the copy with the changes as they are made */
   packedView = false;
@@ -607,7 +619,8 @@ export class VehicleStage {
   private readonly noMarks = new THREE.BufferGeometry();
   private readonly proxy = new THREE.Object3D();
   private readonly gizmo: TransformControls;
-  private gz: { kind: 'ids' | 'verts'; ids: number[]; start: THREE.Matrix4; verts?: Uint32Array; pos0?: Float32Array; nrm0?: Int8Array; corners?: number[] } | { kind: 'plate'; k: number; start: Plate } | null = null;
+  private gz: { kind: 'ids' | 'verts'; ids: number[]; start: THREE.Matrix4; verts?: Uint32Array; pos0?: Float32Array; nrm0?: Int8Array; corners?: number[] } | { kind: 'plate'; k: number; start: Plate }
+    | { kind: 'hinge'; name: string; whole: boolean; start: THREE.Matrix4 } | null = null;
   // ---- the edges' and vertices' marks (the visible edges and the editor's lines; every vertex, small; the vertices and
   // edges selected, large, over everything)
   /** the near level's faces in depth alone, a little behind where they are, drawn after the car and before the marks: the
@@ -691,7 +704,7 @@ export class VehicleStage {
     this.ground.renderOrder = -1;
     this.scene.add(this.ground);
     for (const m of [this.body, this.pane, this.plates, this.partsMesh, this.wire, this.hl, this.pickMesh, this.pickPlates]) { m.frustumCulled = false; m.visible = false; }
-    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines, this.outlineView.group, this.gripsView.group);
+    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines, this.outlineView.group, this.gripsView.group, this.hingeView.group);
     // (after the car's opaque meshes, the driver and the cabin seen through the glass: it hides marks, not them)
     this.occluder.renderOrder = 1;
     this.occluder.frustumCulled = false;
@@ -809,6 +822,39 @@ export class VehicleStage {
     this.nearsView.set(slot, this.build(slot, base, rec.len ?? 4, rec.name === 'moto', undefined, true));
   }
 
+  // ---- the packer's own result for one car, before packing (tools/npc/carpreview.py through /__carpreview)
+
+  /** each car's near level as the packer would make it from the edits sent, and the edits' hash it was made from */
+  private readonly previews = new Map<number, { near: Near; hash: string }>();
+  /** the packed preview drawn in place of the editor's copy (in every view but Parts and Panels) */
+  previewOn = false;
+
+  /** car `slot` packed alone from `edits` (the cars' edits, saved or not) by the dev server; resolves when it is shown
+   *  (throws the packer's last lines where it fails) */
+  async previewPack(slot: number, edits: Record<string, unknown>, hash: string): Promise<void> {
+    await this.ready();
+    const p = this.p!, rec = p.recs[slot];
+    if (!rec) throw new Error(`no model in slot ${slot}`);
+    const r = await fetch(`/__carpreview?id=${encodeURIComponent(rec.name)}${(globalThis as { __carBox?: number }).__carBox === 0 ? '&box=0' : ''}`, { method: 'POST', body: JSON.stringify(edits) });
+    if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
+    const L = JSON.parse(r.headers.get('x-lod') ?? '{}') as LodRec, buf = await r.arrayBuffer(), size = p.json.vertex0 ?? p.json.vertex;
+    const g = vehicleGeometry(buf, L, slot, size);
+    const pm = new Uint8Array(g.part.length * 2);
+    for (let v = 0; v < g.part.length; v++) { pm[v * 2] = g.part[v]; pm[v * 2 + 1] = slot; }
+    const base = { pos: g.pos, nrm: g.nrm, col: g.col, pm, uv: g.uv, idx: g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx) };
+    this.dropPreview(slot);
+    this.previews.set(slot, { near: this.build(slot, base, rec.len ?? 4, rec.name === 'moto', undefined, true), hash });
+    this.previewOn = true;
+  }
+
+  /** the hash of the edits car `slot`'s preview was packed from (null: it has none) */
+  previewOf(slot: number): string | null { return this.previews.get(slot)?.hash ?? null; }
+
+  dropPreview(slot: number): void {
+    const v = this.previews.get(slot);
+    if (v) { this.freeNear(v.near, false); this.previews.delete(slot); }
+  }
+
   /** the near level from `base` with its edits (`packed`: the level as packed, the edits in it already) */
   private build(slot: number, base: Near['base'], len: number, moto: boolean, extra?: GeoOp, packed = false): Near {
     const e = packed ? null : this.editsBy.get(slot) ?? null, nSrc = e?.nSrc ?? base.idx.length / 3;
@@ -841,6 +887,7 @@ export class VehicleStage {
   setEdits(slot: number, e: CarEdits): void {
     const was = this.editsBy.get(slot);
     this.editsBy.set(slot, e);
+    if (e.hinges !== was?.hinges) this.hingeDraft = null;
     // (the materials' numbers: the model's row of the table, at once, no geometry made again)
     if (e.specs !== was?.specs) setVehicleMats(slot, e.specs ? e.specs.flatMap(encode) : this.p?.recs[slot]?.mats);
     const n = this.nears.get(slot);
@@ -868,6 +915,7 @@ export class VehicleStage {
   private dropNear(slot: number): void {
     const n = this.nears.get(slot), v = this.nearsView.get(slot);
     if (v) { this.freeNear(v, false); this.nearsView.delete(slot); }
+    this.dropPreview(slot);
     if (!n) return;
     this.freeNear(n, false);
     this.nears.delete(slot);
@@ -1081,13 +1129,19 @@ export class VehicleStage {
     const id = this.under(cx, cy, 0).ids[0] ?? (r > 0 ? this.under(cx, cy, r).ids[0] : undefined);
     const k = id === undefined ? -1 : this.drawOf(nr)[id] ?? -1;
     if (k < 0) return null;
-    const m = nr.mesh, P = (c: number) => new THREE.Vector3().fromArray(m.pos, m.idx[k * 3 + c] * 3);
-    const a = P(0), n = new THREE.Vector3().crossVectors(P(1).sub(a), P(2).sub(a));
-    if (n.lengthSq() < 1e-20) return null;
-    n.normalize();
-    const ray = this.rayAt(cx, cy), dn = ray.direction.dot(n);
-    const at = Math.abs(dn) > 1e-6 ? ray.at(a.clone().sub(ray.origin).dot(n) / dn, new THREE.Vector3()) : a;
-    return { id, k, at, n };
+    // (with panels open the triangle is met where it is drawn; the place is given back on it as it is shut, where every
+    // record is kept: a handle clicked on an open door is the shut door's)
+    const m = nr.mesh, o = this.openNow(nr);
+    const P = (pos: ArrayLike<number>, c: number) => new THREE.Vector3().fromArray(pos, m.idx[k * 3 + c] * 3);
+    const face = (pos: ArrayLike<number>) => { const a = P(pos, 0), b = P(pos, 1), c = P(pos, 2); return { a, b, c, n: new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)) }; };
+    const f = face(o ? o.pos : m.pos);
+    if (f.n.lengthSq() < 1e-20) return null;
+    f.n.normalize();
+    const ray = this.rayAt(cx, cy), dn = ray.direction.dot(f.n);
+    const at = Math.abs(dn) > 1e-6 ? ray.at(f.a.clone().sub(ray.origin).dot(f.n) / dn, new THREE.Vector3()) : f.a.clone();
+    if (!o) return { id, k, at, n: f.n };
+    const bc = new THREE.Triangle(f.a, f.b, f.c).getBarycoord(at, new THREE.Vector3()) ?? new THREE.Vector3(1, 0, 0), s = face(m.pos);
+    return { id, k, at: s.a.multiplyScalar(bc.x).addScaledVector(s.b, bc.y).addScaledVector(s.c, bc.z), n: s.n.normalize() };
   }
 
   /** triangles `ids` as the near level shown draws them (their places in its lists; those not drawn left out) */
@@ -1116,22 +1170,54 @@ export class VehicleStage {
   }
 
   /** the visible edges, the editor's lines and every vertex, made again with the model */
-  private baseMarks(T: Topo): void {
-    if (this.marksOf !== T) {
-      // (made again with the model: the visible edges, the editor's lines, every vertex)
+  private baseMarks(T: Topo, open: Float32Array | null = null): void {
+    if (this.marksOf !== T || this.marksOpen !== open) {
+      // (made again with the model, and as panels open or shut: the visible edges, the editor's lines, every vertex. With
+      // panels open, each where its triangles are drawn: an edge on a door's seam twice, on the door and on the body)
       this.marksOf = T;
-      const vis: number[] = [], lo: number[] = [];
+      this.marksOpen = open;
+      const vis: number[] = [], lo: number[] = [], dots: number[] = [], idx = T.mesh.idx;
+      // (vertex v's place on drawn triangle k, opened)
+      const at = (k: number, v: number, out: number[]): void => {
+        for (let c = 0; c < 3; c++) if (T.vOf[k * 3 + c] === v) { const i = idx[k * 3 + c] * 3; out.push(open![i], open![i + 1], open![i + 2]); return; }
+        out.push(T.vp[v * 3], T.vp[v * 3 + 1], T.vp[v * 3 + 2]);
+      };
+      const seen: number[] = [], same = (q: number[], o: number): boolean => {
+        for (let j = 0; j < o; j += 6) if (Math.abs(q[j] - q[o]) + Math.abs(q[j + 1] - q[o + 1]) + Math.abs(q[j + 2] - q[o + 2]) + Math.abs(q[j + 3] - q[o + 3]) + Math.abs(q[j + 4] - q[o + 4]) + Math.abs(q[j + 5] - q[o + 5]) < 1e-4) return true;
+        return false;
+      };
       T.edges.forEach((E, e) => {
         if (hidden(T, e)) return;
-        const out = E.tris.length ? vis : lo;
-        out.push(T.vp[E.a * 3], T.vp[E.a * 3 + 1], T.vp[E.a * 3 + 2], T.vp[E.b * 3], T.vp[E.b * 3 + 1], T.vp[E.b * 3 + 2]);
+        if (!E.tris.length || !open) {
+          (E.tris.length ? vis : lo).push(T.vp[E.a * 3], T.vp[E.a * 3 + 1], T.vp[E.a * 3 + 2], T.vp[E.b * 3], T.vp[E.b * 3 + 1], T.vp[E.b * 3 + 2]);
+          return;
+        }
+        seen.length = 0;
+        for (const k of E.tris) {
+          const o = seen.length;
+          at(k, E.a, seen); at(k, E.b, seen);
+          if (o && same(seen, o)) seen.length = o;
+        }
+        for (const x of seen) vis.push(x);
       });
       for (const [m, a] of [[this.edgeLines, vis], [this.looseLines, lo]] as const) { m.geometry.dispose(); m.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); }
-      const used = Array.from({ length: T.nV }, (_, v) => v).filter((v) => T.vEdges[v].length);
+      for (let v = 0; v < T.nV; v++) {
+        if (!T.vEdges[v].length) continue;
+        if (!open || !T.vTris[v].length) { dots.push(T.vp[v * 3], T.vp[v * 3 + 1], T.vp[v * 3 + 2]); continue; }
+        // (a vertex on a seam: one dot on each side of it once opened)
+        const o = dots.length, q: number[] = [];
+        for (const k of T.vTris[v]) {
+          q.length = 0; at(k, v, q);
+          let dup = false;
+          for (let j = o; j < dots.length; j += 3) if (Math.abs(dots[j] - q[0]) + Math.abs(dots[j + 1] - q[1]) + Math.abs(dots[j + 2] - q[2]) < 1e-4) { dup = true; break; }
+          if (!dup) dots.push(q[0], q[1], q[2]);
+        }
+      }
       this.dots.geometry.dispose();
-      this.dots.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(used.flatMap((v) => [T.vp[v * 3], T.vp[v * 3 + 1], T.vp[v * 3 + 2]]), 3));
+      this.dots.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(dots, 3));
     }
   }
+  private marksOpen: Float32Array | null = null;
 
   /** the marks of vertices `verts` and edges `edges` selected (made when the selection or the model changes) */
   markPath(verts: readonly number[], edges: readonly number[]): void {
@@ -1169,7 +1255,10 @@ export class VehicleStage {
     const x0 = Math.max(0, Math.floor(ax)), y0 = Math.max(0, Math.floor(ay));
     const rw = Math.min(w, Math.floor(bx) + 1) - x0, rh = Math.min(h, Math.floor(by) + 1) - y0;
     if (rw <= 0 || rh <= 0) return { ids: [], plates: [] };
-    this.pickMesh.geometry = n.edited;
+    // (panels open: what is under the pointer is the car as it is drawn, a door's inside too)
+    const o = this.openNow(n);
+    this.pickMesh.geometry = o ? o.g : n.edited;
+    this.pickMesh.material.side = o ? THREE.DoubleSide : THREE.FrontSide;
     this.pickPlates.geometry = n.plates ?? new THREE.BufferGeometry();
     this.pickPlates.visible = !!n.plates;
     this.pickTurned.rotation.y = this.turn;
@@ -1186,7 +1275,7 @@ export class VehicleStage {
     this.frame(w, h);
     const buf = new Uint8Array(rw * rh * 4);
     this.renderer.readRenderTargetPixels(this.pickTarget, 0, 0, rw, rh, buf);
-    const m = n.mesh, inc = (n.inc ??= incident(m.idx, m.pos.length / 3));
+    const m = n.mesh, inc = (n.inc ??= incident(m.idx, m.pos.length / 3)), pos = o ? o.pos : m.pos;
     const inv = this.pickTurned.matrixWorld.clone().invert(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
     const ids = new Set<number>(), plates = new Set<number>();
     for (let j = 0; j < rh; j++) {
@@ -1200,7 +1289,7 @@ export class VehicleStage {
         ray.ray.applyMatrix4(inv);
         let best = Infinity, bt = -1;
         for (let k = inc.off[id - 1]; k < inc.off[id]; k++) {
-          const t = inc.list[k], dd = hit(m.pos, m.idx, t, ray.ray.origin, ray.ray.direction);
+          const t = inc.list[k], dd = hit(pos, m.idx, t, ray.ray.origin, ray.ray.direction);
           if (dd < best) { best = dd; bt = t; }
         }
         if (bt >= 0 && m.id[bt] >= 0) ids.add(m.id[bt]);
@@ -1413,6 +1502,44 @@ export class VehicleStage {
     this.gizmo.enabled = false;
     this.gizmo.getHelper().visible = false;
     this.gz = null;
+    this.hingeDraft = null;
+  }
+
+  /** the gizmo on panel `name`'s hinge, to move where it turns about (Open on: the panel swings about it as it is
+   *  dragged); on the side of the car the camera is on, for a panel with two. False: it has no such panel */
+  attachHinge(name: string): boolean {
+    if (this.gizmo.dragging) return true;
+    const n = this.nearNow(), sh = this.shown, full = n && sh ? this.hingesHere(n, sh.slot)?.full : null;
+    const i = PANEL_KINDS.findIndex((k) => k.name === name);
+    if (!n || !sh || !full || i < 0) { this.detach(); return false; }
+    const side = this.eye().z < 0 ? 0 : 1, row = [full[i * 2 + side], full[i * 2 + 1 - side]].find((r) => r[4] !== 0);
+    if (!row) { this.detach(); return false; }
+    const e = this.editsBy.get(sh.slot);
+    this.proxy.position.set(row[1], row[2], row[3]);
+    this.proxy.quaternion.identity();
+    this.proxy.scale.set(1, 1, 1);
+    this.proxy.updateMatrix();
+    this.gz = { kind: 'hinge', name, whole: hingeWhole(name, hingeOf(name, e?.outlines ?? this.p?.recs[sh.slot]?.outlines, e?.hinges)), start: this.proxy.matrix.clone() };
+    this.gizmo.setMode('translate');
+    this.gizmo.showX = this.gizmo.showY = this.gizmo.showZ = true;
+    if (this.gizmo.object !== this.proxy) this.gizmo.attach(this.proxy);
+    this.gizmo.enabled = true;
+    this.gizmo.getHelper().visible = true;
+    return true;
+  }
+
+  /** panel `name`'s hinge as Open has it now (a row of the hinges' table, src/editor/carPanels.ts panelHinges: kind,
+   *  where it turns about, its angle ...), on its left where it has one there; null: no such panel */
+  hingePlace(name: string): number[] | null {
+    const n = this.nearNow(), sh = this.shown, full = n && sh ? this.hingesHere(n, sh.slot)?.full : null;
+    const i = PANEL_KINDS.findIndex((k) => k.name === name);
+    return (full && i >= 0 ? [full[i * 2], full[i * 2 + 1]].find((r) => r[4] !== 0) : null) ?? null;
+  }
+
+  /** where the gizmo has a hinge: as its record keeps it (a sided panel's z its distance out) */
+  private hingeAt(whole: boolean): number[] {
+    const q = this.proxy.position, r = (x: number) => Math.round(x * 1e4) / 1e4;
+    return [r(q.x), r(q.y), r(whole ? q.z : Math.abs(q.z))];
   }
 
   /** whether the pointer is on the gizmo (a press there is its drag) */
@@ -1427,6 +1554,10 @@ export class VehicleStage {
   private dragged(on: boolean): void {
     const g = this.gz, n = this.nearNow(), sh = this.shown;
     if (!g || !n || !sh) return;
+    if (g.kind === 'hinge') {
+      if (!on) this.onGizmo?.({ kind: 'hinge', name: g.name, at: this.hingeAt(g.whole) });
+      return;
+    }
     if (on) {
       if (g.kind === 'plate') return;
       // (the triangles on vertices of their own, which then follow the gizmo as it is dragged; the vertices' corners on
@@ -1467,6 +1598,12 @@ export class VehicleStage {
   private moved(): void {
     const g = this.gz, n = this.nearNow(), sh = this.shown;
     if (!g || !n || !sh) return;
+    if (g.kind === 'hinge') {
+      // (the panel swings about where the gizmo is: the table made again as it moves, draw's care)
+      const own = this.editsBy.get(sh.slot)?.hinges ?? null;
+      this.hingeDraft = { ...(own ?? {}), [g.name]: { ...own?.[g.name], at: this.hingeAt(g.whole) } };
+      return;
+    }
     if (g.kind === 'plate') {
       // (the plate made again where the gizmo has it: four vertices)
       const atlas = this.p?.json.atlas, plates = [...(n.edits?.plates ?? [])];
@@ -1497,9 +1634,10 @@ export class VehicleStage {
     return (this.drvLoad ??= (async () => {
       await this.ready();
       const p = this.p!, j = (p.json as unknown as { driver?: DriverJson }).driver;
-      const data = j ? driverData(j, p.cabin.seat, Array.from({ length: N_MODEL }, (_, m) => p.recs[m]?.grips?.wheel ?? null)) : null;
-      if (!data) return false;
+      if (!j) return false;
       const ppl = await loadPeople(this.root, 0, 4, 2, true, false, 2, false);
+      const data = driverData(j, p.cabin.seat, Array.from({ length: N_MODEL }, (_, m) => p.recs[m]?.grips?.wheel ?? null), true, ppl.fingerRest);
+      if (!data) return false;
       const mk = (m: THREE.Material) => {
         const f = m.onBeforeCompile;
         m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); Object.assign(sh.uniforms, this.own); };
@@ -1509,7 +1647,7 @@ export class VehicleStage {
       (['m', 'f'] as const).forEach((sex, k) => {
         const v = ppl.names.indexOf(DRIVERS[sex]);
         if (v < 0 || !ppl.lods[v][0]) return;
-        const geo = driverGeometry(ppl.lods[v][0]!, ppl.cuts[v]?.[0] ?? null);
+        const geo = driverGeometry(ppl.lods[v][0]!, ppl.cuts[v]?.[0] ?? null, true);
         const parts: [THREE.InstancedBufferGeometry, THREE.Material][] = [[geo.body, mk(driverMaterial(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look), data, k, p.cabin))]];
         if (geo.cut) parts.push([geo.cut, mk(driverMaterial(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look, 0, undefined, true), data, k, p.cabin))]);
         for (const [g, mat] of parts) {
@@ -1550,17 +1688,15 @@ export class VehicleStage {
     // (the parts explorer: the level as packed where the editor keeps an uncut copy, its panels as they are set, and the
     // parts chosen alone)
     // (Edit's Open: the copy here, its panels as designated now, opened about hinges made from it)
-    const here = this.openHere && !!n;
-    if (here && (this.hereHinges?.mesh !== n.mesh || this.hereHinges.slot !== sh.slot)) {
-      this.hereBack();
-      const table = panelHinges(n.mesh, this.editsBy.get(sh.slot)?.outlines ?? rec.outlines);
-      setPanels(p.panels, sh.slot, table);
-      this.hereHinges = { slot: sh.slot, mesh: n.mesh, table };
-    } else if (!here) this.hereBack();
-    const ht = here ? this.hereHinges?.table ?? null : null;
+    const here = this.openMask !== 0 && !!n;
+    const hh = n ? this.hingesHere(n, sh.slot) : (this.hereBack(), null);
+    const ht = here ? hh?.table ?? null : null;
+    const og = here && ht ? this.openedOf(n, ht) : null;
     const ex = this.explore, open = here ? !!ht : ex.open.some((x) => x > 0);
     const mask = here ? 0 : PART_CLASSES.reduce((a, c) => (ex.only.includes(c.id) ? a | c.bit : a), 0);
-    const nv = n && !here && !this.showParts && !this.showPanels && (this.packedView || open || mask) ? this.nearsView.get(sh.slot) ?? n : n;
+    // (the packer's preview, where one was made and is on: its seals, its doors' trim, as the game will have them)
+    const pv = n && this.previewOn && !this.showParts && !this.showPanels ? this.previews.get(sh.slot)?.near : undefined;
+    const nv = pv ?? (n && !here && !this.showParts && !this.showPanels && (this.packedView || open || mask) ? this.nearsView.get(sh.slot) ?? n : n);
     const alone = !!n && nv === n && !!this.onlySel?.length && !mask;
     const near = !!n, see = !!nv && look.glass && look.gloss && !!nv.glass && !mask && !alone, parts = !!n && (this.showParts || this.showPanels);
     this.body.geometry = nv ? (mask ? this.onlyOf(nv, mask) : alone ? this.aloneOf(nv, this.onlySel!) : see ? nv.body : nv.closed) : s!.body;
@@ -1578,27 +1714,38 @@ export class VehicleStage {
     const eyeZ = n && this.outline ? this.eyeAt.copy(this.camera.position).applyMatrix4(this.inv.copy(this.turned.matrixWorld).invert()).z : 1;
     this.outlineView.set(n && this.outline ? this.outline.all : null, this.outline?.active ?? null, this.outline?.point ?? -1, (eyeZ >= 0 ? 1 : -1) * ((rec.wid ?? 1.8) / 2 + 0.02));
     this.gripsView.set(n && this.grips ? this.grips.all : null, this.grips?.active ?? null);
+    const hk = this.hinge ? PANEL_KINDS.findIndex((k) => k.name === this.hinge) : -1;
+    this.hingeView.set(hk >= 0 && hh?.full ? [hh.full[hk * 2], hh.full[hk * 2 + 1]] : null, hk >= 0 ? PANEL_KINDS[hk].colour : '#ffffff');
     // (the mesh's view: its visible edges, the hidden ones inside a face left out, as SketchUp draws them)
     this.wire.visible = false;
-    if (n) { this.partsMesh.geometry = here && ht && parts ? this.openedOf(n, ht) : n.edited; this.wire.geometry = n.edited; }
+    if (n) { this.partsMesh.geometry = og && parts ? og.g : n.edited; this.wire.geometry = n.edited; }
+    // (an open panel's inside is seen: both faces of the views' colours then)
+    this.panelsMat.side = this.partsMat.side = og ? THREE.DoubleSide : THREE.FrontSide;
     const dragging = this.gz?.kind === 'verts' && this.gizmo.dragging;
     const lines = !!n && this.showLoose && n.mesh.loose.some((L) => L.alive);
-    if (n && (this.showWire || this.showEdges || this.showDots || lines)) this.baseMarks(this.topo()!);
-    this.edgeLines.visible = !!n && (this.showWire || this.showEdges) && !dragging;
+    if (n && (this.showWire || this.showEdges || this.showDots || lines)) this.baseMarks(this.topo()!, og?.pos ?? null);
+    // (the packer's preview has triangles of its own, cut and sealed: the editor copy's marks are not drawn over it)
+    this.edgeLines.visible = !!n && !pv && (this.showWire || this.showEdges) && !dragging;
     this.looseLines.visible = lines && !dragging;
-    this.dots.visible = !!n && this.showDots && !dragging;
+    this.dots.visible = !!n && !pv && this.showDots && !dragging;
     this.selDots.visible = !!n && this.pathMarks.verts && !dragging;
     this.selLines.visible = !!n && this.pathMarks.edges && !dragging;
     // (the marks of the faces seen only, unless seen through; the selected ones are over everything either way)
     this.occluder.visible = !!n && !this.seeThrough && (this.edgeLines.visible || this.looseLines.visible || this.dots.visible);
-    if (n && this.occluder.visible) this.occluder.geometry = n.edited;
+    if (n && this.occluder.visible) this.occluder.geometry = og ? og.g : n.edited;
+    this.occluder.material.side = og ? THREE.DoubleSide : THREE.FrontSide;
     for (const mk of [this.edgeLines, this.looseLines, this.dots]) (mk.material as THREE.ShaderMaterial).uniforms.uThrough.value = this.seeThrough ? 1 : 0;
     const pr = typeof devicePixelRatio === 'number' ? Math.min(2, devicePixelRatio) : 1;
     (this.dots.material as THREE.ShaderMaterial).uniforms.uSize.value = 4 * pr;
     (this.selDots.material as THREE.ShaderMaterial).uniforms.uSize.value = 9 * pr;
     (this.selLines.material as LineMaterial).resolution.set(w, h);
     this.turned.rotation.y = this.turn;
-    this.hl.visible &&= near && !here;
+    this.hl.visible &&= near;
+    // (the selection's mark where its triangles are drawn: on the opened copy with panels open)
+    if (n && this.hl.visible) {
+      if (og) og.marks.setDrawRange(0, n.marks.drawRange.count);
+      this.hl.geometry = og ? og.marks : n.marks;
+    }
     const wr = near ? this.wheels : null;
     this.guide.visible = !!wr;
     if (wr) {
@@ -1739,19 +1886,43 @@ export class VehicleStage {
   }
 
   /** the copy here with its panels opened about `table` (made once a copy and table) */
-  private openedOf(n: Near, table: number[][]): THREE.InstancedBufferGeometry {
+  private openedOf(n: Near, table: number[][]): NonNullable<VehicleStage['opened']> {
     const o = this.opened;
-    if (o && o.mesh === n.mesh && o.table === table) return o.g;
+    if (o && o.mesh === n.mesh && o.table === table) return o;
     this.dropOpened();
     const { pos, nrm } = openedMesh(n.mesh, table), g = sharing(n.edited);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
-    this.opened = { mesh: n.mesh, table, g };
-    return g;
+    // (the selection's mark over it: the copy's own list of marked triangles, on the opened places)
+    const marks = new THREE.BufferGeometry();
+    marks.setAttribute('position', g.attributes.position);
+    marks.setIndex(n.marks.index);
+    return (this.opened = { mesh: n.mesh, table, g, pos, marks });
+  }
+
+  /** the hinges Open has for the car shown, made again when its copy, its hinges or which are open change, and put in
+   *  the pack's table while any is open (the pack's own back when none is) */
+  private hingesHere(n: Near, slot: number): VehicleStage['hereHinges'] {
+    const p = this.p, e = this.editsBy.get(slot), own = this.hingeDraft ?? e?.hinges ?? null, mask = this.openMask, h = this.hereHinges;
+    if (!p) return null;
+    if (!mask && !this.hinge) { this.hereBack(); return null; }
+    if (h && h.mesh === n.mesh && h.slot === slot && h.own === own && h.mask === mask) return h;
+    this.hereBack();
+    const full = panelHinges(n.mesh, e?.outlines ?? p.recs[slot]?.outlines, own), table = full && mask ? hingesOpen(full, mask) : null;
+    if (mask) setPanels(p.panels, slot, table);
+    return (this.hereHinges = { slot, mesh: n.mesh, own, mask, table, full });
+  }
+
+  /** the copy opened as it is drawn now (null: nothing is open, or the picture is not drawn yet since it changed) */
+  private openNow(n: Near): VehicleStage['opened'] {
+    const h = this.hereHinges;
+    return this.openMask && h?.table && h.mesh === n.mesh ? this.openedOf(n, h.table) : null;
   }
 
   /** (its geometry let go: its own places and normals with it; the copy's buffers it shares are made again when drawn) */
   private dropOpened(): void {
+    if (this.opened && this.hl.geometry === this.opened.marks) this.hl.geometry = this.noMarks;
+    this.opened?.marks.dispose();
     this.opened?.g.dispose();
     this.opened = null;
   }
@@ -1761,7 +1932,7 @@ export class VehicleStage {
   private hereBack(): void {
     const h = this.hereHinges, p = this.p;
     if (!h || !p) return;
-    setPanels(p.panels, h.slot, p.recs[h.slot]?.panels);
+    if (h.mask) setPanels(p.panels, h.slot, p.recs[h.slot]?.panels);
     this.hereHinges = null;
     this.dropOpened();
   }
@@ -1772,6 +1943,7 @@ export class VehicleStage {
     this.gizmo.dispose();
     this.outlineView.dispose();
     this.gripsView.dispose();
+    this.hingeView.dispose();
     this.panelsMat.dispose();
     for (const k of [...this.nears.keys()]) this.dropNear(k);
     for (const s of this.made.values()) s.body.dispose();

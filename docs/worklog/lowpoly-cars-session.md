@@ -656,6 +656,65 @@ Bench flight: not run (the flight is aerial: no car at the middle level is near 
 Not measured: Medium, Ultra, a quiet machine, other hardware
 ```
 
+## 30 Oct 2026, afternoon: open doors' insides (done from the game session)
+
+The player now gets into the driver's seat by Mixamo's clips, so a driver's door stands wide open for a few seconds each
+time (docs/worklog/game-session.md, "Getting in and out by Mixamo's clips"). Its inside drew as black blocks with a
+saw-tooth lower edge and a long fin over the window, on every converted car with doors.
+
+Found (a probe on carpack.cut_panels per car, and the near level as the game draws it decoded and drawn by depth):
+
+| Cause | Where | Now |
+|---|---|---|
+| The seal strip went one depth all round: the door's "skin to lining" on the whole (0.28 m on the C63, the cap 0.3), straight in from every point of the seam. Round the window frame, where the door is only a frame round its glass, that is a fin 0.28 m wide; under the sill, where the skin tucks in, it reached 0.55 m into the cabin: 1.77 m2 of the C63's door more than 0.25 m in was seal | `seal_panels` | each point of a door's seam is sealed as deep as the door's own inside (its faces towards the cabin) is behind it within 10 cm across, at most the old depth; 5 cm (a frame) where there is none (`_seal_depths`). An outline's own `seal` is still one depth |
+| A door took a cut triangle of the body by its middle alone: a large triangle of a cabin piece (a Range Rover's, 0.18 m2) went with the door and stood out of it as a spike | `cut_panels` | every corner inside the door's outline and depth too, give or take 2 cm (`_near_inside`); glass as before. No door skin is left on the body by it (checked on eight cars: 0 triangles) |
+
+The inside is still dark on most cars: their door cards are the models' own dark trim (BMW M3 and Escalade 0.7-0.8 m2 at
+32, 32, 32); the C63's door has hardly any card, and shows its paint's back (the game's cars draw a panel's both faces).
+
+Over the 23 converted cars (scratch doorcompare.py, the game's near level): a door's area more than 0.25 m inside its
+paint 66.0 -> 19.6 m2 (what is left is mostly the thick SUV doors' real cards); near level 334,582 -> 333,067 triangles
+(-0.45%), vehicles0g.bin 13.15 -> 13.09 MB, vehicles0c.bin 16.17 -> 16.12 MB; hinges' pivots moved 1-3 mm (measured on
+the door's vertices, seals included); middle levels a few vertices. Live (stage.py into models/lowpoly-stage, then its
+vehicle files copied into public/data/v1/npc; the set before is in the game session's scratchpad). Pictures before and
+after, the same door at the same angle in the foot playground (the player getting out, paused with the door wide): C63,
+BMW M3, Escalade, Golf, Urus, GT86 clean.
+
+Then the Range Rover Sport's door card (Kobina: "Fix it here"): a zigzag of red and white when it opened. Three causes, all
+the model's whole inside being its paint's material (white in the source: the paint's colour stands for the body's):
+
+| Cause | Where | Now |
+|---|---|---|
+| The cabin's box (from the windows, which lean in) has its side at the windows' width less 6 cm: it ran through the door card (|z| 0.57-0.69 against 0.67), so the card's triangles were cabin trim and paint by turns | `classify` | a face turned to the cabin short of the flank (4 cm) is the cabin's too |
+| The cabin made of the paint's material kept the paint's white (TRIM shows its own colour): the Range Rover's, the G63's and the Mini's whole insides drew white (16.5, 16.4, 10.6 m2; patches on the Escalade, DB11, Cayenne, Urus, 4 Series) | `classify` | in the car's own trim's colour (the area mean of its other trim), or `CABIN_GREY` (0.015 linear) where it has under 0.3 m2 of its own; in `corner`, so the editor's materials still go over it |
+| Below the cabin's box, faces turned down, and the card's triangles wound the wrong way (0.33 m2 on the Range Rover's front door) stayed paint: drawn from inside (the game's cars draw a panel's both faces) they were red | `cut_panels`, after the cut | a door's paint turned however little to the cabin and 3 cm behind its skin, or anything below its window 12 cm behind its skin, is trim in the cabin's colour |
+
+Checked: no trim within 15 cm of any car's flank facing out (the middle level leaves trim out: nothing outside goes dark
+or missing); the G63's new trim facing out is all inside the cabin. Pictures (foot playground, the door held open): the
+Range Rover, G63 and Mini's door cards and cabins dark and whole, the Golf and C63 as after the seals.
+
+All three passes together over the 23 converted cars: the game's near level 353,489 -> 351,270 triangles (all models;
+-0.6%), the middle level 92,083 -> 92,303 (+0.24%: more part boundaries held by its reduction; the Sprinter police van
+2,428 -> 2,660 the most), vehicles0g.bin 13.15 -> 13.09 MB, vehicles.bin 3.77 -> 3.78 MB. Not measured: the frame (near
+triangles down, middle up a quarter of a percent); the editor's pictures (partsheet.mjs did not open the vehicles
+window on :5173). A step-down: the door's paint deeper than 12 cm below the window is trim even where a model meant it
+painted (a shut face's inner part).
+
+
+## 30 Oct 2026, evening: steps up to the trucks' doors (done from the game session)
+
+For the player climbing into a truck (docs/worklog/game-session.md, "Up a truck's steps to its door"), with Kobina's
+yes to plain steps where a model has none: `carpack.py steps_under` and `step_mesh`. Where the driver's door's sill is
+over 0.6 m (fire engine, rubbish truck, tow truck, Ural), steps up to it no more than 0.42 m apart: the model's own
+where it has them (the Ural's plate at 0.81 m), plain dark grey treads on two brackets added for the rest, on both
+sides, under the door's back part or just ahead of the front wheel's arch on the cab-overs. 72 to 96 triangles a model;
+vehicles.json `steps` {y, x, z, sill, back}. Their front doors open 83 degrees, not 66 (`STEP_DOOR`). Staged, then live;
+the files before are in the game session's scratchpad (climb/veh-before).
+
+Open, for Kobina: the three cab-overs' seats sit level with their door outline's foot (fire engine 1.07 against 1.15,
+rubbish truck 1.19 / 1.15, tow truck 1.04 / 1.02; the seat is the window belt less 0.40 m). Either the outlines are
+drawn too high or the seats are too low.
+
 ## 31 Oct 2026: panels designated as parts are
 
 Kobina: a toggle for the Panels view in the view tools; "I want the panel designation experience to be like the part
@@ -727,3 +786,226 @@ the hinges and one for the opened copy; nothing per frame.
   whole view back (turn, tilt, pan, zoom); its frames are requestAnimationFrame while Edit is open (a quaternion compare
   a frame, the bubbles moved only when the view turned). Over the views at the room's right (carsLibrary.css).
   Checked: +Y, −Z, +X and the middle on the Golf.
+
+## 31 Oct 2026: where the hands go (grips), done from the game session
+
+Kobina asked for "car designations like the doors, trunk etc for door handle(s) position, steering wheel position" (the
+game puts hands on them: docs/worklog/game-session.md, "Hands where they go"). In carpack.py: `grips` finds the steering
+wheel (`_rim`: a circle through three corners that most corners of a piece ahead of the seat lie on, facing back and up,
+0.15 to 0.28 m, the larger of two rings) and each door's handles (outside: what stands out of the skin below the window's
+back corner, else back + 0.10, belt - 0.12; inside: the card's inmost face at 0.42 of the door's length, belt - 0.20),
+with the editor's `<id>:i` over them; vehicles.json `grips` {wheel: [x, y, z, face x, y, z, r], doors: [[outside xyz,
+inside xyz] x 4]}. The wheel's vertices (its pieces' corners within 4 cm of its plane) are marked as the fourth axle's
+wheel (`WHEEL_TURNS` 4: no model has four axles) and turn in materials.ts with the steering; they are left out of the
+middle level. The driver's seat moves across to the wheel's middle. The editor: Panel section, Hands (G), with
+`GripsOverlay`, `fitRim` and `rimAt` (vehiclePreview.ts); 'i' is in PACKED_KINDS. Staged and live 31 Oct 07:00 (the
+vehicle files before it in the game session's scratchpad, marks/veh-before). Found on 16 of 33: not the Sprinters, the
+BMW 4, the Aston, the fire engine, the tow truck, the Ural.
+
+## 12 Nov 2026: Open, panel by panel; picking on open panels; hinges moved; linings; the Hands icon
+
+Kobina, with pictures of a door swung clear of its car and a door's inside in the body's paint: with Open on he could
+not select and designate, could not open panels one at a time, could not move a hinge, and a door's inside had no
+lining; the Hands tool had Pan's hand for an icon and grip dots for a cursor.
+
+- **Picking with panels open** (vehiclePreview.ts): `under` draws the opened copy for the ids (both faces, so a door's
+  inside is picked) and tests the ray against its places; `surfaceAt` meets the triangle where it is drawn and gives
+  the place back on it shut (barycentric), so Hands places a handle on an open door; the selection's mark is drawn on
+  the opened copy (`opened.marks`: the copy's index over the opened places). The opened copy is made in every view now,
+  not only Panels and Parts. Not done: the Move/Turn/Stretch gizmo and the vertex and edge marks still sit where the
+  car is shut.
+- **Open, each panel on its own**: `VehicleStage.openMask` (bit i, PANEL_KINDS[i]) in place of `openHere`;
+  carPanels.ts `hingesOpen` zeroes the rows of what stays shut. Panel section: a chip a panel under Open.
+- **Hinges** (`<id>:e`, carEdits.ts hingesKey, in PACKED_KINDS): JSON by panel {at, hinge, deg} over the outline's and
+  the kind's usual; a sided panel's z is its distance out, the same both sides. carPanels.ts `panelHinges(m, outlines,
+  own)`, `HingeOverlay`; the stage's `hinge`, `attachHinge` (the gizmo on the pivot when no transform tool is chosen;
+  the panel swings as it is dragged, `hingeDraft`), `hingePlace`. Panel section: Hinge (the panel in hand), Hung, Opens,
+  Along / Up / Out, As found. carpack.py `own_hinges` puts them in the regions; `hinges` takes `at`. Not packed or
+  tried in the game yet.
+- **Linings** (materials.ts, `lining`): in the program that draws both faces (`panels.inside`: the game's own vehicles,
+  the check, the editor's Open), the back of every panel triangle but its glass is a dark matt trim (0.022 linear,
+  roughness 0.9, no coat, no metal, no glow). The street's program is unchanged. The Panels and Parts views draw both
+  faces while anything is open, a panel's back darker.
+- **Hands**: `car.grip` is a hand on a steering wheel traced from his picture (src/editor/ui/gripIcon.ts GRIP_PATH, a
+  filled path): the left hand out, the rim one line, the right hand and arm scaled 0.8 about their bottom left corner
+  onto it. Two drawn by hand first were refused ("the hand looks like shit", "why not trace what I gave you"): trace
+  what he gives. The cursor is the pointer with it at its corner (pathCursor.ts filledPointerCursor), as the road
+  tools'. The traced icon was looked at as a rendered picture, not yet in the toolbar.
+
+Checked in the Browser pane on the Golf: front doors opened alone, a piece selected on the open door and marked there,
+the front doors' hinge dragged by the gizmo (record `{"door":{"at":[0.5943,0,0.8571]}}`, then As found), the finish
+view's door inside dark, the cursor's image. Nothing saved.
+
+Perf: linings
+Scales with: the pixels of panels' back faces on vehicles drawn with both faces (the game's own few; none on the street)
+Frame, before -> after: not measured (the pane was hidden for most of the run, and Playwright is not to be used)
+Draws / triangles / GPU MB: unchanged. Programs: the same count (the both-faces program's text changed, key +I)
+Per preset: follows Quality.lifePanels; Low/Medium as before
+Not measured: the frame cost in ?game=1 with a door open, close up
+
+Later 12 Nov, his three follow-ups:
+- "remove the arm, leave the hand": the icon is the wheel and the fist alone (shut at its cuff), where it sat.
+- "i want to be able to open the front doors separately": `openMask` is by the hinges' slot now (bit k: PANEL_KINDS[k >> 1],
+  left then right; carPanels.ts OPEN_ALL); the doors' chips are Front left door, Front right door (rear the same), the
+  lids and bumpers one chip each. Checked on the Golf: the left door alone.
+- "move the studio light settings in the edit panel into a toolbox at the top right corner of the canvas area and make
+  the max brightness 3x": the Studio light group is out of the right panel (View and Edit); a toolbox (`.veh-light`:
+  the light, Bright, Turn), brightness to 7.5 (was 2.5). First put at the top right; he meant the top left ("my bad"):
+  now at the picture's top left, right of the left panel (`--veh-tl`).
+
+## 12 Nov 2026, later: the driver's size and legs, triangles on open panels, Pack preview, doors closed into boxes
+
+Kobina, with a picture of the C63's door open in the triangles view: no driver settings for size, height, thighs, legs,
+knees, feet; the triangles view drew the car shut with panels open; he wants to see the door trim before packing; cars
+with inner panels have holes between the outer and inner panel once cut.
+
+- **Driver: Body and Legs** (VehiclesLibrary Driver group): Size (×, about the hips), Height (×, the body stretched along
+  its length), Thighs up, Thighs apart, Thigh length, Knees, Leg length (the shins), Feet. They are `<id>:d` numbers 7
+  to 14 (src/npc/driver.ts BODY_KEYS, bodyOf; shorter edits read as BODY_DEFAULTS). src/npc/driverPose.ts: the rest
+  joints scaled about the hips (S), the thighs and shins stretched along themselves (A), a vertex of bone b posed by
+  W A S, so the arms still solve to the wheel. Checked (scratch posetest.ts): with nothing set the matrices equal HEAD's
+  exactly (max difference 0); each setting moves the joint it names; the hands stay on the rim. The editor draws the
+  driver's shins and feet (driverGeometry `legs`); the game still leaves them out (the door and dash hide them).
+- **Triangles on open panels** (vehiclePreview.ts baseMarks): with Open on, the edges and vertex dots are drawn where
+  each triangle is opened (an edge on a door's seam twice, on the door and on the body), the occluder is the opened copy.
+- **Pack preview** (the view toolbar's package button, Edit): this car packed alone by carpack itself from the edits as
+  they are, saved or not (tools/npc/carpreview.py through the dev server's POST /__carpreview, about 2 s, into the
+  system temp dir), drawn in place of the editor's copy in the finished view, opened as Open says. Nothing under public/
+  is written. A click packs afresh (so it is the packer as it is now) or hides it; a dot when the edits changed since.
+  The editor copy's edge marks are not drawn over it.
+- **Doors closed into boxes** (carpack.seal_panels, DOOR_BOX; _plate): below the window, a door's seal goes to the card
+  where the card is within 10 cm of the seam, else to a plate in the card's trim 5 mm behind the card's face (the depth
+  three quarters of the card's area below the window is nearer the cabin than), over what the door's skin covers seen
+  from the side (its outward skin triangles' union, not the outline: the M3's doors are marked wider than drawn). No
+  plate where the skin comes within 1.5 cm of it. The window's slot along the sill stays open, as on a real door.
+  Measured (scratch doorgap.py: the band along a door's skin edge below its window, from the card's face out to the skin,
+  with no surface within 1.2 cm): 9.31 -> 4.23 m2 over every car's doors; C63 0.98 -> 0.58 (what is left is the window
+  slot), GT86 0.54 -> 0.05, M3 1.44 -> 0.58, Range Rover 1.32 -> 0.33, Golf 0.08 -> 0.01; trucks without a card as they
+  were. Picture: the C63's front left door before and after, from the cabin, its front edge and below (scratch).
+
+Not packed into the game: the doors change when Kobina packs (Save & pack).
+
+Perf: driver body and legs; triangles on open panels; Pack preview; door boxes
+Scales with: the drivers' poses, made when a car's pose is edited or loaded (none a frame); the editor only (marks,
+  preview); the door boxes with the converted cars' near level triangles
+Frame: not measured (the pane was hidden and the page kept reloading; Playwright is not to be used)
+Triangles, near level, all converted cars: 518,947 -> 519,695 (+748, +0.14%); middle level 120,422 -> 120,422
+Main thread: none a frame. Worker: none. Download: vehicles0c/0g grow by the plates (about 18 kB, not measured packed)
+Per preset: the same data on all four; the plates are panel triangles, drawn where the near level is
+Not measured: the frame at the jam pose, the packed files' sizes
+
+Then (Kobina, pictures of the GT86's door open: "the doors have funny extraneous parts"): blades standing into the cabin
+and black strips in the opening. Drawn apart (scratch sealpic.py: door, its seals, plate), they were seal strips, there
+before today too: the card's own cut edges sealed further inward, and the window frame sealed 5 cm all round where
+nothing is behind it, each mirrored on the body as a jamb strip. Now, on a door closed into a box: a seam point is
+sealed to the door's inside where that is within reach, else below the window to the plate, else not at all; nothing
+on the card's own edges (the point no further out than the card's face). Doors without a card as before. Open band
+4.23 -> 4.28 m2 (the same doors closed); near level, all converted cars, 518,947 before today -> 512,039 now (-1.33%: fewer strips), middle 120,422 -> 120,342;
+the GT86 28,220 -> 27,796 drawn. Left: slivers the outline's cut makes of the model's own triangles round the window
+frame's corner (white, on the door and the pillar), as before.
+
+Then "Yes, clean slivers": carpack.cut_panels, after the panels and marks are set (SLIVERS, SLIVER = 0.06 m, 0.35; off
+with CARPACK_SLIVERS=0): a piece of a triangle the outline cut, under 6 cm high and under 35% of that triangle's area,
+not glass, not a wheel, and not the side's skin facing out (there the straight cut is the seam), goes with the panel
+that has most of that triangle. The GT86: 320 pieces moved; the wedge at its door's top rear corner (a pillar
+triangle's tip that swung out with the door, its stump left jagged on the pillar) back on the pillar; the front corner
+by the mirror clean. Tried first and dropped: dropping slivers (740 triangles off the GT86, the door/body seam broken, the
+open band 4.28 -> 6.73 m2, the middle level +5.6%); a narrower rule (3 cm, 15%; a cut makes three pieces, the door's up
+to a third); the rule on the skin too (door skin up to +0.18 m2, the seam zigzagging along the model's triangles). Now:
+outward door skin unchanged on every car (largest change 0.0 m2); open band 4.33 m2; near level 518,947 before today ->
+512,783 (-1.19%); middle 120,422 -> 119,675. Left: a point or two at the GT86's rear frame corner.
+
+Then (Kobina: "add wrist and fingers posing too for grip posing, foot side angle ... generic enough to be used in other
+char poses, although the vehicle posing should be a sub set of the full posing"):
+- **src/npc/pose.ts**, a person's posing on the people's rig: a turn per bone (rest frame, L = Rz Ry Rx under the
+  parent), size, height, bone lengths, arms reaching for grips (two-bone, elbow to a pole), the hand's own turn after the
+  reach. CONTROLS: the full set (Body, Torso, Head, Arms, Hands, Legs, Feet), each a turn of named bones about an axis or
+  a size or length; `…L`/`…R` one side, the ones without both, mirrored (a turn about Y or Z the other way on the right).
+  applyControls(values) -> turns, sizes; posePerson(rest, …) -> skinning matrices.
+- **driverPose.ts** is now the driver's base (recline, the head level, the packer's legs) + its controls + the reach to
+  the rim; DRIVER_CONTROLS is its subset in `<id>:d` order from the 8th number: size, height, thighUp, thighOut,
+  thighLen, knee, shinLen, foot (as before), then wristBend, wristSide, wristTwist, footOut, footTilt (new). Checked
+  (scratch posetest.ts): with nothing set, both people at three turns of the wheel, equal to HEAD's (max difference 0);
+  each new control moves the hand's or the toe's point, the two sides mirrored.
+- **src/editor/ui/poseItems.ts**: the sliders for any list of control keys, by group; the Driver group shows its subset.
+- **Fingers: not possible on this rig.** The people have 18 bones; a hand is one bone from the wrist. Posing fingers needs
+  finger bones in the people's pack (rig.py, the Sketchfab people's hands weighted to them, the clips, N_BONE in the
+  shaders and textures): not started, asked Kobina.
+Perf: none a frame (a pose is made when edited or loaded); the drivers' poses texture unchanged in size.
+
+## Fingers: the plan (12 Nov 2026, asked for; not started)
+
+Found: Kobina's two Sketchfab people (low_poly_male/female.glb, 66 and 71 joints) have Mixamo's full hands: a thumb and
+four fingers, four joints each, weighted. tools/npc/people/lowpoly.py rig_bones folds every `…Hand…` joint into the
+rig's hand bone; the rig (rig.py BONES, 18) is shared by the street's shader (materials.ts NB 18, the clips texture:
+NB x 3 texels a frame), the game (src/game/draw.ts NB, wasm/accra-phys anim.rs NB, ragdolls) and the drivers.
+
+Design: fingers as **hand shapes**, not clip data. The clips, the simulation, the game's physics and the clips texture
+stay at 18 bones; nobody's walk changes or costs more.
+1. Pack (lowpoly.py, pack_models.py): the near and close levels keep the finger joints as bones 18+ (per hand: thumb
+   and four fingers, three joints each: 30), their rest joints in the people's json; the middle and far levels fold them
+   into the hand as now.
+2. Shader (materials.ts skinning): a vertex of a finger bone is posed by its hand's matrix times that joint's turn in a
+   small table of hand shapes (relaxed, the steering grip, a fist, open, pointing; 30 joints x 3 texels a shape). Which
+   shape and how far: a person's record (a few bits), or a driver's pose row. Only finger vertices of the near and close
+   levels pay: two more texel fetches and a matrix product each.
+3. pose.ts: finger bones in the rig's list; controls Fingers curl, Thumb curl, Fingers spread (and each finger's curl,
+   one side or both) in a Hands group; posePerson writes the finger joints' matrices.
+4. Drivers: each car's pose row gains the finger joints (POSE_W 55 -> 145 texels, 64 rows: +45 kB), so the grip on the
+   rim is posed per car; the Driver group shows curl, thumb, spread.
+5. The game: the main character and the game's people take a shape by what they do (the grip when holding, a fist in a
+   fight) from the same table; their bones and physics unchanged.
+6. The people built here (Low/Medium; extremities.py rod fingers) stay one hand bone at first; their fingers can follow
+   later with weights by rod.
+Check: the driver's hands round the rim in the car editor; the street's people at a junction unchanged (a pixel
+compare); perf A/B at the jam pose (finger vertices, the extra fetches), the pack's size (bones 18+ only near/close).
+Open questions for Kobina: which shapes the street's people use (relaxed only, or some carrying with a grip); whether
+the built people need fingers.
+
+## 12 Nov 2026, later: fingers built (staged, not live)
+
+Kobina: "yes build it"; grips for "the phone holding and things carrying people"; no fingers for the people built here.
+- **Pack** (tools/npc/people/lowpoly.py, pack_models.py): the Sketchfab people's Mixamo finger joints kept: `fw` per
+  vertex (each finger joint's share; the hand's `w` column still holds hand + fingers, so nothing else changes meaning),
+  carried by part/sub/join/split/loop; FINGER_REST per skeleton (the joints moved with their hand into the rest pose).
+  pack_models.with_fingers makes them bones 18..47 (left thumb, index, middle, ring, pinky x 3 joints, then right) at
+  the near and close levels; the middle and far fold them. people.json `fingers` {parents, rest per skeleton, grips}.
+  hand_frame (the phone in the palm) counts a hand's fingers with it: without that the phone moved up to 11 cm.
+  GRIP_CLIPS: walkPhone, walkPhoneF, phone (right hand), walkLoad (right hand on the load's rim). cabin.driver appends
+  the finger rest to the drivers' rest skeletons (in vehicles.json at the next vehicles pack; the drivers take theirs
+  from the people pack meanwhile: PeopleModels.fingerRest).
+  Checked against live: the Sketchfab people's near and close levels differ only in their bones (764-1,042 near and
+  2,341-3,176 close vertices on finger bones); every other byte of every level, people.bin (middle, far, all clips)
+  identical; people.json gains `fingers` only.
+- **Posing** (src/npc/pose.ts): finger bones in the general posing; a joint curls about an axis made from the hand
+  (square to the finger and the palm's normal), the first joint spreads towards the index's side. Controls in a Fingers
+  group: Fingers curl, Thumb curl, Fingers spread, each finger's curl, a hand's curl and thumb alone. fingerSkins: the
+  finger bones' matrices with the hand still (a hand shape). Checked on the man's joints: grip brings each tip in and up
+  towards the palm, fist further, open fans them; left and right mirror exactly.
+- **Street** (src/npc/fingers.ts, materials.ts skinGlsl): a finger bone = its hand's matrix x its place in a shape
+  (relaxed, grip, fist, open, point) from a 90-texel-a-row texture (skeleton x shape); the grip while the clip (by its
+  first row) holds something in that hand. Near level only (four bones; the close level is drawn by it). The pose layer
+  and spiderbench's bodyShape (via a macro over aSI) read a finger as its hand.
+- **Drivers** (driver.ts): a hand shape a car and sex in a 90 x 80 texture; default the grip (Fingers curl 60, thumb 35);
+  the Driver group's Fingers section sets them per car (`<id>:d` numbers 20-22).
+- **Quality.lifeFingers**: High, Ultra true; Low, Medium false (they do not draw the near level). false: no textures, a
+  finger bone read as its hand (rigid, as before).
+- Seen in the Browser pane on the staged pack (server accra-fingers :5243, public = links + models/fingers-stage/npc via
+  `node tools/npc/clothes_stage.mjs --stage=fingers-stage`): the Golf's driver, curl 60 wrapped over the rim, 0 straight
+  up past it; the people viewer's texting man, the phone hand closed round the phone (the free hand was a claw while the
+  clip had both hands: walkPhone now the right only); the head load's raised hand curled on the rim. No console errors
+  with lifeFingers on or off.
+LIVE 12 Nov 2026 on his word ("Make it live now"), frame cost unmeasured; the pack before is in
+models/fingers-stage/live-backup-12nov (people.json, people0.bin, people00.bin). How it went live: copy
+models/fingers-stage/npc/{people.json,people0.bin,people00.bin} over public/data/v1/npc (people.bin and the faces are
+byte-identical), after a backup.
+
+Perf: fingers (Quality.lifeFingers)
+Scales with: Sketchfab people drawn at the near and close levels (their finger vertices: ~1,000 of 5,000-7,500 near,
+  ~2,300-3,200 of 21,000-23,000 close), drivers near (their near level)
+Frame: not measured. The session was not open in a window, so the pane was hidden: the game loop does not run there, no
+  street people were spawned (every people draw had 0 instances), and Playwright is not to be used
+Draws / triangles: unchanged. Programs: the near people's and drivers' programs get a variant key (f / h), same count
+GPU MB: +0.02 (shapes) + 0.12 (drivers' shapes) on High/Ultra; Download: people.json +1.7 kB; bins the same size
+Main thread: shapes made at load (30 bones x 5 shapes x 2 skeletons), a driver's on edit
+Not measured: the frame at a crowded street pose, on and off

@@ -3,107 +3,78 @@
 // pedals, the head level, the arms solved to hold the wheel at ten and two), here with a car's own numbers: how far the
 // seat reclines, where the wheel is (its middle from the hips' joint, in the person's frame: X their left, Y up, Z
 // forward) and where on the rim the hands hold. The same arithmetic, so a car left as it is gets the packer's pose.
+// Kobina, 12 Nov 2026, the car editor's Driver: "no settings for driver overall size and height ... thigh, leg, knee,
+// foot": the person's size and height, the thighs' lift, spread and length, the knees' bend, the shins' length, the feet;
+// then the wrists and the feet's side angles, and the posing made general (src/npc/pose.ts), the driver's a subset of it.
 // Cost: a few hundred operations a skeleton, when a car's driver is posed (at load, and as the editor's sliders move).
 
-/** the rig's bones (tools/npc/people/rig.py BONES): their parents, and the ones posed here */
-const PARENT = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15, 10];
-const B = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, upperArmL: 5, forearmL: 6, handL: 7, upperArmR: 8, forearmR: 9, handR: 10, thighL: 11, shinL: 12, footL: 13, thighR: 14, shinR: 15, footR: 16, prop: 17 };
-export const N_BONE = 18;
+import { B, N_BONE, add, applyControls, noTurns, posePerson, rad, sc, type FingerTurns, type V3 } from './pose';
+
+export { N_BONE };
 
 /** what a pose is made from (vehicles.json driver.params, as cabin.py has them): the recline (degrees back from upright),
  *  the wheel's middle (person's frame, m), its radius, how far its face leans back (degrees), where the hands hold the
  *  rim (degrees from its top) */
 export interface PoseParams { recline: number; wheel: [number, number, number]; wheelR: number; tilt: number; grip: number;
   /** the wheel turned this far (radians, clockwise as the driver sees it: a turn to the right), the hands with it */
-  turn?: number }
+  turn?: number;
+  /** the driver's controls (DRIVER_CONTROLS, by key; missing: as packed) */
+  body?: Readonly<Record<string, number>> }
 
-type M3 = number[]; // 3 x 3, by rows
-type V3 = [number, number, number];
-const mul = (a: M3, b: M3): M3 => {
-  const o = new Array(9).fill(0);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) o[i * 3 + j] += a[i * 3 + k] * b[k * 3 + j];
-  return o;
-};
-const app = (a: M3, v: V3): V3 => [a[0] * v[0] + a[1] * v[1] + a[2] * v[2], a[3] * v[0] + a[4] * v[1] + a[5] * v[2], a[6] * v[0] + a[7] * v[1] + a[8] * v[2]];
-const tr = (a: M3): M3 => [a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]];
-const eye = (): M3 => [1, 0, 0, 0, 1, 0, 0, 0, 1];
-const rx = (a: number): M3 => { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; };
-const rz = (a: number): M3 => { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; };
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const sc = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: V3) => Math.sqrt(dot(a, a));
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: V3): V3 => sc(a, 1 / len(a));
-const rad = (d: number) => (d * Math.PI) / 180;
-
-/** a frame whose columns are `a`, `b` made square to it, and their cross (cabin.py _frame) */
-function frame(a0: V3, b0: V3): M3 {
-  const a = unit(a0), b = unit(sub(b0, sc(a, dot(b0, a)))), c = cross(a, b);
-  return [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]];
-}
+/** the controls a driver is posed with: a subset of the full posing (pose.ts CONTROLS), in the order a car's driver edit
+ *  keeps them (`<id>:d` from its eighth number), each with the value the packer's pose has (tools/npc/cabin.py: thighs 6°
+ *  apart, knees 55°, feet 20°). The wrists turn the hands on the rim; the feet's side angles turn them on the pedals. */
+export const DRIVER_CONTROLS: readonly { key: string; def: number }[] = [
+  { key: 'size', def: 1 }, { key: 'height', def: 1 }, { key: 'thighUp', def: 0 }, { key: 'thighOut', def: 6 }, { key: 'thighLen', def: 1 },
+  { key: 'knee', def: 55 }, { key: 'shinLen', def: 1 }, { key: 'foot', def: 20 },
+  { key: 'wristBend', def: 0 }, { key: 'wristSide', def: 0 }, { key: 'wristTwist', def: 0 }, { key: 'footOut', def: 0 }, { key: 'footTilt', def: 0 },
+  // (the fingers round the rim: a grip unless a car's says otherwise; the hand as modelled is 0)
+  { key: 'fingersCurl', def: 60 }, { key: 'thumbCurl', def: 35 }, { key: 'fingersSpread', def: 0 },
+];
+/** the controls a driver's value is as it is (the fingers': from the hand as modelled), not from the packer's pose */
+const ABSOLUTE = new Set(['size', 'height', 'thighLen', 'shinLen', 'fingersCurl', 'thumbCurl', 'fingersSpread']);
 
 /** the pose on a skeleton whose rest joints are `rest` (eighteen, x y z): its skinning matrices (eighteen 3 x 4 by
  *  rows, the hips' joint at the origin) and the posed head joint */
 export function driverPose(rest: ArrayLike<number>, p: PoseParams): { m: Float32Array; head: V3 } {
-  const h: V3[] = Array.from({ length: N_BONE }, (_, b) => [rest[b * 3], rest[b * 3 + 1], rest[b * 3 + 2]]);
-  const recl = rad(-p.recline);
-  const L: M3[] = Array.from({ length: N_BONE }, eye);
-  L[B.hips] = rx(recl);
-  L[B.spine] = rx(rad(2));
-  L[B.chest] = rx(rad(4));
-  // the head level again: what the torso leans back, the neck and head bring forward
+  // the packer's seated pose: reclined, the head level, thighs forward, shins down to the pedals
+  const turns = noTurns(), recl = rad(-p.recline);
+  turns[B.hips][0] = recl;
+  turns[B.spine][0] = rad(2);
+  turns[B.chest][0] = rad(4);
+  // (the head level again: what the torso leans back, the neck and head bring forward)
   const back = -(recl + rad(6));
-  L[B.neck] = rx(back * 0.5);
-  L[B.head] = rx(back * 0.5);
+  turns[B.neck][0] = back * 0.5;
+  turns[B.head][0] = back * 0.5;
   for (const [s, out] of [['L', 1], ['R', -1]] as const) {
-    L[B[`thigh${s}`]] = mul(rz(out * rad(6)), rx(rad(-95) - recl));
-    L[B[`shin${s}`]] = rx(rad(55));
-    L[B[`foot${s}`]] = rx(rad(20));
+    turns[B[`thigh${s}`]] = [rad(-95) - recl, 0, out * rad(6)];
+    turns[B[`shin${s}`]][0] = rad(55);
+    turns[B[`foot${s}`]][0] = rad(20);
   }
-  const W: M3[] = Array.from({ length: N_BONE }, eye), P: V3[] = Array.from({ length: N_BONE }, () => [0, 0, 0] as V3);
-  for (let b = 0; b < N_BONE; b++) {
-    const q = PARENT[b];
-    if (q < 0) { W[b] = L[b]; P[b] = [...h[b]]; } else { W[b] = mul(W[q], L[b]); P[b] = add(P[q], app(W[q], sub(h[b], h[q]))); }
+  // the car's own: each control from the packer's value (a turn's the difference; a size or length as it is)
+  const vals: Record<string, number> = {};
+  for (const c of DRIVER_CONTROLS) {
+    const v = p.body?.[c.key];
+    const fingers = c.key === 'fingersCurl' || c.key === 'thumbCurl' || c.key === 'fingersSpread';
+    if (fingers) vals[c.key] = typeof v === 'number' ? v : c.def;
+    else if (typeof v === 'number' && v !== c.def) vals[c.key] = ABSOLUTE.has(c.key) ? v : v - c.def;
   }
-  const origin: V3 = [...P[B.hips]];
+  const { size, height, lengths, fingers } = applyControls(vals, turns);
   // the grips: ten and two on the rim, its up and its side
   const tilt = rad(p.tilt), up: V3 = [0, Math.cos(tilt), Math.sin(tilt)], side: V3 = [1, 0, 0], a = rad(p.grip), t = p.turn ?? 0;
   const C = p.wheel as V3;
   // (turned clockwise as the driver sees it, both hands go round towards their right: X is their left)
   const rim = (b: number) => add(C, sc(add(sc(side, Math.sin(b)), sc(up, Math.cos(b))), p.wheelR));
-  const grips: V3[] = [rim(a - t), rim(-a - t)];
   // the arms: from where the shoulders now are to the grips, the elbows out and down
-  for (const [s, k, out] of [['L', 0, 1], ['R', 1, -1]] as const) {
-    const ua = B[`upperArm${s}`], fa = B[`forearm${s}`], ha = B[`hand${s}`];
-    const S = P[ua], la = len(sub(h[fa], h[ua])), lb = len(sub(h[ha], h[fa]));
-    const G = add(grips[k], origin);
-    // (the wrist short of the grip by the palm's reach, along the way the forearm comes in)
-    let T = sub(G, sc(unit(sub(G, S)), 0.075));
-    const d = Math.min(len(sub(T, S)), la + lb - 1e-3);
-    const u = unit(sub(T, S));
-    const pole: V3 = [0.55 * out, -1.0, -0.15];
-    const n = unit(sub(pole, sc(u, dot(pole, u))));
-    const ca = (la * la + d * d - lb * lb) / (2 * la * d);
-    const E = add(S, sc(add(sc(u, ca), sc(n, Math.sqrt(Math.max(0, 1 - ca * ca)))), la));
-    T = add(S, sc(u, d));
-    const tu = sc(sub(E, S), 1 / la), tf = unit(sub(T, E));
-    let sd = cross(tu, tf);
-    sd = len(sd) > 1e-6 ? unit(sd) : [-1, 0, 0];
-    const ru = sc(sub(h[fa], h[ua]), 1 / la), rf = sc(sub(h[ha], h[fa]), 1 / lb), x: V3 = [-1, 0, 0];
-    W[ua] = mul(frame(tu, sd), tr(frame(ru, x)));
-    W[fa] = mul(frame(tf, sd), tr(frame(rf, x)));
-    W[ha] = W[fa];
-    P[fa] = E;
-    P[ha] = T;
-  }
-  W[B.prop] = W[B.handR];
-  P[B.prop] = P[B.handR];
-  const m = new Float32Array(N_BONE * 12);
-  for (let b = 0; b < N_BONE; b++) {
-    const t = sub(sub(P[b], app(W[b], h[b])), origin);
-    for (let r = 0; r < 3; r++) m.set([W[b][r * 3], W[b][r * 3 + 1], W[b][r * 3 + 2], t[r]], b * 12 + r * 4);
-  }
-  return { m, head: sub(P[B.head], origin) };
+  return posePerson(rest, { turns, size, height, lengths, fingers, reach: {
+    L: { grip: rim(a - t), pole: [0.55, -1.0, -0.15], palm: 0.075 },
+    R: { grip: rim(-a - t), pole: [-0.55, -1.0, -0.15], palm: 0.075 },
+  } });
+}
+
+/** a driver's fingers' turns from its controls (`body`: DRIVER_CONTROLS by key; missing: the grip as by default) */
+export function driverFingers(body?: Readonly<Record<string, number>>): FingerTurns {
+  const vals: Record<string, number> = {};
+  for (const c of DRIVER_CONTROLS) if (c.key === 'fingersCurl' || c.key === 'thumbCurl' || c.key === 'fingersSpread') vals[c.key] = body?.[c.key] ?? c.def;
+  return applyControls(vals, noTurns()).fingers;
 }

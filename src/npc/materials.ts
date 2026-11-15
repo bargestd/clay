@@ -23,6 +23,7 @@ import type { PeopleLook, VehicleWheels } from './assets';
 import { N_MODEL, PANEL_AT, STEP } from './layout';
 import { MAX_RINGS, heroRingUniform } from './heroRings';
 import { BODY_SHAPE } from './bodyShape';
+import { SHAPE, fingerGlsl } from './fingers';
 import { FACE_VEC4, faceTexture } from './faces';
 import { HEAD_LMS, HEAD_Q, headGlsl } from './headMorph';
 import { HAIR_SLOTS, hairColourUniform, hairLineUniform, hairLookUniform, hairShellUniform, hairUniform, pieceTexture } from './hair';
@@ -244,6 +245,10 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
   // game's few vehicles and the check, never the street's hundreds)
   const panel = !far && !cast ? panels : null;
   if (panel?.inside && !pane) mat.side = THREE.DoubleSide;
+  // (and a panel's inside is its lining, not its paint (Kobina, 12 Nov 2026: "except the glass part the inner side of a
+  // door shows as inner lining"): the back of every panel triangle but its glass a dark matt trim, no coat, no glow.
+  // Only in the program that draws both faces: one varying and four selects a pixel there, nothing on the street's)
+  const lining = !!panel?.inside && !pane;
   // (flakes on the near level only: the middle one's cars are too small to have any)
   const flakes = !!lk && !pane && lk.gloss >= 2 && tex;
   mat.onBeforeCompile = (sh, renderer) => {
@@ -270,6 +275,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         ${wheels ? `uniform vec4 uAxle[${N_MODEL}]; uniform vec4 uWheel[${N_MODEL}];   // per model: the axles' x; the wheel's radius, the front pair's centre from the middle, whether they steer
         uniform highp sampler2D uWheelAt;                // per model, the front left, front right, rear left, rear right wheel's centre where the editor moved it (w 1), the steering wheel's (a bicycle's head tube), a bicycle's cranks (assets.ts setBike)` : ''}
         ${panel ? 'uniform highp sampler2D uPanel;                  // per model, its panels\' hinges (assets.ts setPanels)' : ''}
+        ${lining ? 'varying float vLIn;                              // 1 on a panel\'s triangles but its glass: their backs are lining' : ''}
         ${tread ? 'varying vec4 vTread; varying float vTreadS;      // where on a tyre (TREAD_FRAG), how fast it spins' : ''}
         ${tex ? 'attribute vec2 aUv; varying vec3 vLUv;      // where in the atlas, and whether' : mats ? 'attribute vec2 aUv;' : ''}
         ${mats ? `uniform highp sampler2D uMats;               // the cars' own materials (vehicleLook.ts vehicleMats)${patterns ? '\n        varying vec4 vLPat;' : ''}` : ''}
@@ -488,7 +494,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           vLCol = c * mix(1.0, aCol.a, 0.6);
           vLMat = vec3(rough, glow, metal);
         }
-        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}`)
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}${lining ? '\n        vLIn = aPM.x > 31.5 && aPM.x < 127.5 && abs(mod(aPM.x, 32.0) - 3.0) > 0.5 ? 1.0 : 0.0;' : ''}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nif (lHide || uLifeWarm > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
     if (cast) castFragment(sh);
     else {
@@ -503,8 +509,9 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             diffuseColor.rgb = vLUv.z > 1.5 ? mix(diffuseColor.rgb, vec3(${STENCIL_INK}), lAt.g) : diffuseColor.rgb * lAt;
           }
         }${tread ? TREAD_FRAG : ''}` : '';
+      const liningPaint = lining ? '\n        bool lLine = vLIn > 0.5 && !gl_FrontFacing;\n        if (lLine) diffuseColor.rgb = vec3(0.022);' : '';
       fragment(sh, atlasPars + (lk ? `${LOOK_FRAG_PARS}${pane ? '\nuniform float uGlassR;' : ''}` : '') + (objFrame ? '\nvarying vec3 vLEye; varying vec3 vLNrmM; varying vec2 vLYaw;' : '') + (bowls ? '\nuniform highp sampler2D uMats;' : '')
-        + (patterns ? `\nvarying vec4 vLPat;\n${PATTERN_GLSL}` : ''), atlasPaint);
+        + (patterns ? `\nvarying vec4 vLPat;\n${PATTERN_GLSL}` : '') + (lining ? '\nvarying float vLIn;' : ''), atlasPaint + liningPaint);
       if (lk) {
         sh.fragmentShader = sh.fragmentShader
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${flakes ? FLAKE_FRAG : ''}${bowls ? LAMP_FRAG : ''}${patterns ? MAT_FRAG : ''}`)
@@ -514,9 +521,16 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${pane ? '' : CABIN_FRAG}`);
         if (pane) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', PANE_FRAG);
       }
+      if (lining) {
+        sh.fragmentShader = sh.fragmentShader
+          .replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = lLine ? 0.9 : vLMat.x;')
+          .replace('float metalnessFactor = vLMat.z;', 'float metalnessFactor = lLine ? 0.0 : vLMat.z;')
+          .replace('material.clearcoat = vLCoat.x;', 'material.clearcoat = lLine ? 0.0 : vLCoat.x;')
+          .replace('totalEmissiveRadiance += diffuseColor.rgb * vLMat.y;', 'totalEmissiveRadiance += diffuseColor.rgb * (lLine ? 0.0 : vLMat.y);');
+      }
     }
   };
-  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${tread ? 'g' : ''}`;
+  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${lining ? 'I' : ''}${tread ? 'g' : ''}`;
   return mat;
 }
 
@@ -543,6 +557,7 @@ const POSE_GLSL = /* glsl */ `
         mat4 pAbout(mat3 r, vec3 p) { return mat4(vec4(r[0], 0.0), vec4(r[1], 0.0), vec4(r[2], 0.0), vec4(p - r * p, 1.0)); }
         mat4 layerBone(float bf, float yaw, float pitch, float lean, bool brace) {
           int b = int(bf + 0.5);
+          if (b >= 18) b = b < 33 ? 7 : 10;   // (a finger with its hand)
           mat4 t = mat4(1.0);
           bool arm = b >= 5 && b <= 10 || b == 17;
           if (brace && arm) {
@@ -629,8 +644,13 @@ const ANIM_BAND = 2048;
 /** The people's skinning (their baked clips' rows, or the game's live rows laid out as they are): a bone's matrix at a
  *  row, a clip's pose of a bone at the clock, and a vertex's blend of its bones (four at `level` 0, two at 1, one at 2;
  *  frames blended below 2). `frames`: a skeleton's rows; the next skeleton's start this many on, in the next columns */
-function skinGlsl(frames: number, level: number, bandW = 0): string {
+function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [number, number][] | null = null, hands = false): string {
   const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
+  // (finger bones, 18 on, at the near and close levels: their hand's matrix over their place in the hand's shape, the
+  // grip while the clip holds something in that hand: src/npc/fingers.ts)
+  const fb = !!fingers && level === 0;
+  // (finger bones with the shapes off: each with its hand, rigid, as before)
+  const B = (b: string) => (fb ? `boneM(C, D, ${b})` : hands && level === 0 ? `poseBone(C, D, ${b} > 17.5 ? (${b} < 32.5 ? 7.0 : 10.0) : ${b})` : `poseBone(C, D, ${b})`);
   return /* glsl */ `
         mat4 boneRow(float row, float b) {
           // (rows past the clips' frames are another skeleton's, the Sketchfab people's: the bone turns as on the rig, and
@@ -653,11 +673,19 @@ function skinGlsl(frames: number, level: number, bandW = 0): string {
           float w = clamp((uLifeTime - D.w) * 4.0, 0.0, 1.0);
           if (w < 1.0) m = boneRow(floor(D.x), b) * (1.0 - w) + m * w;
           return m;
-        }
+        }${fb ? `
+        ${fingerGlsl(fingers!, frames)}
+        mat4 boneM(vec4 C, vec4 D, float b) {
+          if (b < 17.5) return poseBone(C, D, b);
+          int f = int(b + 0.5) - 18, side = f / 15;
+          int sk = int(floor((C.x + 0.5) / ${frames.toFixed(1)}));
+          int k = ((fingerGrips(C.x) >> side) & 1) == 1 ? ${SHAPE.grip} : ${SHAPE.relaxed};
+          return poseBone(C, D, side == 0 ? 7.0 : 10.0) * fingerShape(sk, k, f);
+        }` : ''}
         mat4 skin(vec4 C, vec4 D) {
           ${bones === 1 ? 'return poseBone(C, D, aSI.x);'
     : bones === 2 ? 'float w1 = aSW.y / max(aSW.x + aSW.y, 1e-4);\n          mat4 m = poseBone(C, D, aSI.x) * (1.0 - w1);\n          if (w1 > 0.01) m += poseBone(C, D, aSI.y) * w1;\n          return m;'
-      : 'mat4 m = poseBone(C, D, aSI.x) * aSW.x;\n          if (aSW.y > 0.0) m += poseBone(C, D, aSI.y) * aSW.y;\n          if (aSW.z > 0.0) m += poseBone(C, D, aSI.z) * aSW.z;\n          if (aSW.w > 0.0) m += poseBone(C, D, aSI.w) * aSW.w;\n          return m;'}
+      : `mat4 m = ${B('aSI.x')} * aSW.x;\n          if (aSW.y > 0.0) m += ${B('aSI.y')} * aSW.y;\n          if (aSW.z > 0.0) m += ${B('aSI.z')} * aSW.z;\n          if (aSW.w > 0.0) m += ${B('aSI.w')} * aSW.w;\n          return m;`}
         }`;
 }
 
@@ -701,7 +729,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         const float L_TUNIC[4] = float[4](${lens.tunic.map((x) => x.toFixed(4)).join(', ')});
         const float L_SKIRT[4] = float[4](${lens.skirt.map((x) => x.toFixed(4)).join(', ')});` : '';
   mat.onBeforeCompile = (sh, renderer) => {
-    Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uFaceTex: { value: faceTexture() }, uHair: hairUniform, uHairCol: hairColourUniform, uSkirt: skirtUniform,
+    Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uFaceTex: { value: faceTexture() }, uFingers: { value: look?.fingers?.tex ?? null }, uHair: hairUniform, uHairCol: hairColourUniform, uSkirt: skirtUniform,
       ...(hairUnit > 0 ? { uHairLook: hairLookUniform, uHairLine: hairLineUniform, uHairPieces: { value: pieceTexture() } } : {}),
       ...(shells ? { uHairShell: hairShellUniform, uShellReach: { value: new THREE.Vector2(reach[0], reach[1]) } } : {}) }));
     if (faces) {
@@ -735,8 +763,13 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${forms ? 'varying vec3 vPB0; varying vec3 vPB1;       // the rest pose\'s x and y axes as the eye sees them, for the face\'s forms' : ''}
         ${art ? '' : crop}
         vec4 iM;                 // the build, where spiderbench's bodyShape reads it
+        // (its bones with a finger read as its hand: the build widens a hand and its fingers alike. bodyShape.ts is
+        // spiderbench's, copied as it is, so the bones it reads are renamed here rather than edited there)
+        vec4 lSIh;
+        #define aSI lSIh
         ${BODY_SHAPE}
-        ${skinGlsl(frames, level, look?.animW ?? 0)}
+        #undef aSI
+        ${skinGlsl(frames, level, look?.animW ?? 0, look?.fingers ? look.fingers.grips : null, !!look?.fingerBones)}
         ${POSE_GLSL.replace('POSE_BLEND', bones === 1 ? 'return layerBone(si.x, yaw, pitch, lean, brace);'
     : bones === 2 ? 'float w1 = sw.y / max(sw.x + sw.y, 1e-4);\n          return layerBone(si.x, yaw, pitch, lean, brace) * (1.0 - w1) + (w1 > 0.01 ? layerBone(si.y, yaw, pitch, lean, brace) * w1 : mat4(0.0));'
       : 'mat4 t = layerBone(si.x, yaw, pitch, lean, brace) * sw.x;\n          if (sw.y > 0.0) t += layerBone(si.y, yaw, pitch, lean, brace) * sw.y;\n          if (sw.z > 0.0) t += layerBone(si.z, yaw, pitch, lean, brace) * sw.z;\n          if (sw.w > 0.0) t += layerBone(si.w, yaw, pitch, lean, brace) * sw.w;\n          return t;')}`)
@@ -876,6 +909,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         }
         lRest = (lPose * vec4(lRest, 1.0)).xyz;
         iM = vec4(0.0, 0.0, (lF.w - 2.0 * lCode + 0.2) * 100.0 + 0.5, 0.0);
+        lSIh = vec4(aSI.x >= 17.5 ? (aSI.x < 32.5 ? 7.0 : 10.0) : aSI.x, aSI.y >= 17.5 ? (aSI.y < 32.5 ? 7.0 : 10.0) : aSI.y,
+          aSI.z >= 17.5 ? (aSI.z < 32.5 ? 7.0 : 10.0) : aSI.z, aSI.w >= 17.5 ? (aSI.w < 32.5 ? 7.0 : 10.0) : aSI.w);
         vec3 transformed = turnY((lSk * vec4(bodyShape(lRest), 1.0)).xyz * lD.z, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
         {
           // the pattern (src/npc/clothLook.ts PAT: look's three print bits, look2's bits 18 and 19 the high ones) and where
@@ -1062,7 +1097,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       }
     } else fragment(sh, cut ? '\nvarying float vLCut;' : '', cut ? '\n        if (vLCut < 0.5) discard;' : '');
   };
-  mat.customProgramCacheKey = () => `life-ped10-${cut ? 1 : 0}-${hairUnit > 0 ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-${shells}`;
+  mat.customProgramCacheKey = () => `life-ped10${look?.fingers && level === 0 ? 'f' : look?.fingerBones && level === 0 ? 'h' : ''}-${cut ? 1 : 0}-${hairUnit > 0 ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-${shells}`;
   return mat;
 }
 

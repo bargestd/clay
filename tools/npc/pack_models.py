@@ -886,6 +886,22 @@ def phone_vertices(src: bytes, L: dict) -> tuple[np.ndarray, np.ndarray]:
 # the forearm taking half the turn (grip_phones). The other clips fold the phone away as before.
 #: the clips that hold the phone, and the hands that hold it (the phone is in the right; the left is turned with it)
 PHONE_CLIPS = {"walkPhone": ("handR", "handL"), "walkPhoneF": ("handR",), "phone": ("handR",)}
+#: the clips whose hands hold something, which grip it (a bit a hand: 1 the left, 2 the right): the phone's, and the
+#: head load's right hand on its rim (Kobina, 12 Nov 2026: "some should use a grip, like the phone holding and things
+#: carrying people")
+GRIP_CLIPS = {"walkPhone": 2, "walkPhoneF": 2, "phone": 2, "walkLoad": 2}
+
+
+def finger_parents() -> list[int]:
+    """each finger bone's parent (tools/npc/people/lowpoly.py FINGERS order): a finger's first joint its hand, the next
+    the joint before"""
+    from people import lowpoly, rig
+    out = []
+    for side, hand in ((0, rig.B["handL"]), (1, rig.B["handR"])):
+        for f in range(len(lowpoly.FINGERS)):
+            for j in range(3):
+                out.append(hand if j == 0 else rig.NB + side * 15 + f * 3 + j - 1)
+    return out
 #: the phone's middle this far from the palm's middle towards the fingers (m), and the most a hand is turned (rad)
 PHONE_IN = 0.02
 PHONE_TURN = 1.75
@@ -901,7 +917,10 @@ def hand_frame(v: np.ndarray, h: np.ndarray, hand: int, fore: int, ref: np.ndarr
     from people import rig
     d = h[hand] - h[fore]
     d = d / np.linalg.norm(d)
-    on = (v["si"][:, 0] == hand) & (v["sw"][:, 0] > 200)
+    # (the hand with its fingers, which are bones of their own after the rig's: with_fingers)
+    si = v["si"].astype(np.int64)
+    si = np.where(si >= rig.NB, np.where(si < rig.NB + 15, rig.B["handL"], rig.B["handR"]), si)
+    on = ((si == hand) * v["sw"]).sum(1) > 200
     P = v["p"][on].astype(np.float64)
     c = P.mean(0)
     Q = P - c
@@ -1021,6 +1040,23 @@ def hold_feet(t: np.ndarray, rows: np.ndarray, h: np.ndarray) -> np.ndarray:
     return out
 
 
+def with_fingers(w: np.ndarray, fw: np.ndarray | None) -> np.ndarray:
+    """a level's weights with its finger joints as bones of their own after the rig's (tools/npc/people/lowpoly.py
+    FINGERS: bone NB + k), each joint's share taken out of its hand's; as they are where it has none"""
+    from people import rig
+    if fw is None or not np.any(fw > 0.02):
+        return w
+    w = w.copy()
+    half = fw.shape[1] // 2
+    for side, hb in ((0, rig.B["handL"]), (1, rig.B["handR"])):
+        f = fw[:, side * half:(side + 1) * half]
+        take = np.minimum(f.sum(1), w[:, hb])
+        k = np.where(f.sum(1) > 1e-9, take / np.maximum(f.sum(1), 1e-9), 0.0)
+        fw[:, side * half:(side + 1) * half] = f * k[:, None]
+        w[:, hb] -= take
+    return np.concatenate([w, fw], 1)
+
+
 def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     """a built person (tools/npc/people/build.py) in the game's vertex. The Sketchfab people's (lowpoly.py) use `child`
     for a face part's offset from its centre and, in HAIR_UNIT steps, a hairstyle's from the head's centre, and the
@@ -1028,7 +1064,7 @@ def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     from people import rig
     v = np.zeros(len(m["p"]), VERTEX)
     v["p"], v["n"], v["reg"] = m["p"], np.round(np.clip(m["n"], -1, 1) * 127), m["reg"]
-    v["si"], v["sw"] = rig.pack_weights(m["w"])
+    v["si"], v["sw"] = rig.pack_weights(with_fingers(m["w"], m.get("fw")))
     v["ao"] = np.round(np.clip(m["shade"], 0, 1) * 255)
     v["opt"], v["hair"] = m["opt"], m["hair"]
     # (a skirt's or a tunic's rings: their drop from its top, which the shader draws up to a person's length)
@@ -1165,12 +1201,14 @@ def pack_people() -> None:
     # to each (below), and they walk at their own stride
     from people import lowpoly
     skeletons = [rig.HEAD]
+    finger_rests = []
     for spec, meshes, h in lowpoly.variants():
         name, shape = spec["name"], LOADS.get(spec["name"])
         skel = next((k for k, x in enumerate(skeletons) if np.allclose(x, h)), None)
         if skel is None:
             skeletons.append(h)
             skel = len(skeletons) - 1
+            finger_rests.append(lowpoly.FINGER_REST[bool(spec["female"])])
         lods = []
         frame = hand_frame(person_vertices(meshes[0])[0], h, rig.B["handR"], rig.B["forearmR"], palm_ref)
         for k, m in enumerate(meshes):
@@ -1259,6 +1297,11 @@ def pack_people() -> None:
         "v": 7, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
         "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT,
+        # the finger bones (bones nb on, the Sketchfab people's near and close levels): their parents and each skeleton's
+        # finger joints in the rest pose (null for the rig's, which has none), and which hands each clip holds something
+        # in (a bit a hand: 1 the left, 2 the right): src/npc/fingers.ts
+        "fingers": {"parents": finger_parents(), "rest": [None] + [[round(float(x), 5) for x in f.reshape(-1)] for f in finger_rests],
+                    "grips": {c: GRIP_CLIPS[c] for c in GRIP_CLIPS}},
         # the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks), and the bit of `hair` that marks theirs;
         # what the shader needs of their hairstyles (lowhair.hairstyles: the men's hairline, the women's patterns' poles)
         "heads": lowpoly.heads(), "ownBit": OWN_BIT, "hair": lowpoly.HAIR_INFO,

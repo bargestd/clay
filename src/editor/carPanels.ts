@@ -124,20 +124,46 @@ function quantile(xs: number[], q: number): number {
   return i + 1 < xs.length ? xs[i] * (1 - f) + xs[i + 1] * f : xs[i];
 }
 
+/** A panel's hinge as the editor set it (Kobina, 12 Nov 2026: "I can't edit the pivot/hinge origin, even though some
+ *  cars have their doors far away from the vehicle when open"), kept by panel in `<id>:e` (JSON), over its outline's and
+ *  its kind's usual: `at` where it turns about (x, y, z in the car's frame; for a panel with a left and a right, z is
+ *  how far out from the middle, the same both sides), `hinge` how it is hung (HINGES), `deg` how far it opens */
+export interface Hinge { at?: number[]; hinge?: string; deg?: number }
+export type Hinges = Record<string, Hinge>;
+export function hingesNow(own: string | undefined): Hinges | null {
+  if (!own) return null;
+  try { const o = JSON.parse(own) as Hinges; return o && typeof o === 'object' && Object.keys(o).length ? o : null; } catch { return null; }
+}
+/** how panel `name` is hung now: the editor's, its outline's, its kind's usual */
+export const hingeOf = (name: string, outlines: Outlines | null | undefined, own: Hinges | null | undefined): string => {
+  const h = own?.[name]?.hinge ?? outlines?.[name]?.hinge;
+  return h && HINGES[name]?.some(([k]) => k === h) ? h : HINGES[name][0][0];
+};
+/** whether a panel turns as one piece (a bonnet, a boot lid or tailgate): its hinge's z is the car's, not mirrored */
+export const hingeWhole = (name: string, hinge: string) => (name === 'bonnet' || name === 'boot') && hinge !== 'outer';
+
+/** `table` (panelHinges) with only the panels of `mask` opening (bit k: the table's slot k, PANEL_KINDS[k >> 1], its
+ *  left then its right); the rest stay shut */
+export function hingesOpen(table: readonly number[][], mask: number): number[][] {
+  return table.map((s, k) => ((mask >> k) & 1 ? s : new Array<number>(11).fill(0)));
+}
+/** every panel open */
+export const OPEN_ALL = 0xfff;
+
 /** the table the game turns the panels by (src/npc/assets.ts setPanels), from the mesh as the editor has it now, its
  *  panels as designated here, saved or not (tools/npc/carpack.py hinges, by the same rules): per slot of 12 (front
  *  doors, rear doors, bonnet, boot, front bumper, rear bumper; each left then right) [kind, pivot x y z, angle (rad, its
  *  sign the way out), axis x y z, the door's belt (-1 none), slide x z]. A panel's hinge is its outline's, or its kind's
  *  usual; null: no panel */
-export function panelHinges(m: CarMesh, outlines: Outlines | null | undefined): number[][] | null {
+export function panelHinges(m: CarMesh, outlines: Outlines | null | undefined, own: Hinges | null = null): number[][] | null {
   const nv = m.pos.length / 3, pan = new Uint8Array(nv), p = m.pos;
   for (let v = 0; v < nv; v++) pan[v] = panelOf(m.pm[v * 2], m.col[v * 4 + 3]);
   const slots = Array.from({ length: 12 }, () => new Array<number>(11).fill(0));
   let any = false;
   PANEL_KINDS.forEach((kind, i) => {
-    const o = outlines?.[kind.name], h = o?.hinge ?? HINGES[kind.name][0][0];
+    const o = outlines?.[kind.name], mine = own?.[kind.name], h = hingeOf(kind.name, outlines, own);
     // (a bonnet or a boot lid turns as one: the same hinge in both its halves' slots)
-    const whole = (kind.id === 3 || kind.id === 5) && h !== 'outer';
+    const whole = hingeWhole(kind.name, h);
     for (const side of [-1, 1]) {
       const at: number[] = [];
       for (let v = 0; v < nv; v++) if (pan[v] === kind.id && (whole || p[v * 3 + 2] * side > 0)) at.push(v);
@@ -163,7 +189,10 @@ export function panelHinges(m: CarMesh, outlines: Outlines | null | undefined): 
       else if (h === 'top') { piv = [hi[0], hi[1], 0]; ang = -1.3; axis = [0, 0, 1]; }
       else if (h === 'bottom') { piv = [hi[0], lo[1], 0]; ang = 1.55; axis = [0, 0, 1]; }
       else if (h === 'droop') { kd = DROOP; piv = [(lo[0] + hi[0]) / 2, hi[1], 0]; ang = side * 0.4; axis = [1, 0, 0]; }
-      if (o?.deg !== undefined) ang = (ang < 0 ? -1 : 1) * (o.deg * Math.PI) / 180;
+      const deg = mine?.deg ?? o?.deg;
+      if (deg !== undefined) ang = (ang < 0 ? -1 : 1) * (deg * Math.PI) / 180;
+      // (where the editor put it: a sided panel's the same distance out on each side)
+      if (mine?.at?.length === 3) piv = [mine.at[0], mine.at[1], whole ? mine.at[2] : side * Math.abs(mine.at[2])];
       slots[i * 2 + (side < 0 ? 0 : 1)] = [kd, ...piv, ang, ...axis, glass >= 3 ? gy : -1, ...slide];
       any = true;
     }
@@ -252,6 +281,8 @@ export function panelsMaterial(): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `uniform vec3 uPal[8]; varying vec3 vN; varying float vP; varying float vW;
       void main() {
         vec3 c = vW > 0.5 ? vec3(0.22) : uPal[int(vP + 0.5)];
+        // (a panel's inside, seen when it is open: its colour darker, as a lining)
+        if (!gl_FrontFacing && vP > 0.5) c *= 0.45;
         vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
         gl_FragColor = vec4(c * (0.4 + 0.6 * max(dot(n, normalize(vec3(0.35, 0.8, 0.55))), 0.0)), 1.0);
       }`,
@@ -297,6 +328,43 @@ export class OutlineOverlay {
     };
     put(this.lines.geometry, lp, lc);
     put(this.points.geometry, pp, pc);
+  }
+
+  dispose(): void {
+    this.lines.geometry.dispose(); (this.lines.material as THREE.Material).dispose();
+    this.points.geometry.dispose(); (this.points.material as THREE.Material).dispose();
+  }
+}
+
+/** a panel's hinge over the car, always on top: where it turns about as a dot and the line it turns about (a sliding
+ *  door's and a bumper's: the dot alone), for each side that has one */
+export class HingeOverlay {
+  readonly group = new THREE.Group();
+  private readonly lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
+  private readonly points = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 10, sizeAttenuation: false, color: 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
+
+  constructor() {
+    this.lines.renderOrder = this.points.renderOrder = 31;
+    this.lines.frustumCulled = this.points.frustumCulled = false;
+    this.group.add(this.lines, this.points);
+    this.group.visible = false;
+  }
+
+  /** `rows`: the panel's slots of the hinges' table (carPanels.ts panelHinges), null: none */
+  set(rows: readonly (readonly number[])[] | null, colour: string): void {
+    const on = (rows ?? []).filter((r) => r && r[4] !== 0);
+    this.group.visible = on.length > 0;
+    if (!on.length) return;
+    const lp: number[] = [], pp: number[] = [];
+    for (const r of on) {
+      pp.push(r[1], r[2], r[3]);
+      // (a door's upright from the sill to the roof; a lid's across the car)
+      if (r[0] === SWING) lp.push(r[1] - r[5] * 0.7, r[2] - r[6] * 0.1, r[3] - r[7] * 0.7, r[1] + r[5] * 0.7, r[2] + r[6] * 1.5, r[3] + r[7] * 0.7);
+    }
+    (this.lines.material as THREE.LineBasicMaterial).color.set(colour);
+    (this.points.material as THREE.PointsMaterial).color.set(colour);
+    this.lines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+    this.points.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
   }
 
   dispose(): void {

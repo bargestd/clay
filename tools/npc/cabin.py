@@ -157,6 +157,9 @@ def driver() -> dict:
         out["poses"][key] = [round(float(v), 5) for v in M.reshape(-1)]
         out["heads"][key] = [round(float(v), 4) for v in P[rig.B["head"]]]
         out["rest"][key] = [round(float(v), 5) for v in np.asarray(h, np.float64).reshape(-1)]
+        # (and the Sketchfab people's finger joints after the rig's bones, for posing a driver's fingers: src/npc/pose.ts)
+        if key in ("m", "f"):
+            out["rest"][key] += [round(float(v), 5) for v in lowpoly.FINGER_REST[key == "f"].reshape(-1)]
     return out
 
 

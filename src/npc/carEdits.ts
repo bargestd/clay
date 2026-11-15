@@ -72,10 +72,13 @@ export const outlinesKey = (id: string): string => `${id}:l`;
 /** where the hands go: its steering wheel and its doors' handles, placed in the editor (JSON: src/editor/carPanels.ts
  *  Grips; tools/npc/carpack.py grips) */
 export const gripsKey = (id: string): string => `${id}:i`;
+/** its panels' hinges as the editor set them (JSON, by panel: where it turns about, how it is hung, how far it opens:
+ *  src/editor/carPanels.ts Hinges; tools/npc/carpack.py own_hinges) */
+export const hingesKey = (id: string): string => `${id}:e`;
 /** the kinds of edit the packer reads (a change to one needs a pack to reach the game; the rest the game takes at once).
  *  `b` and `l`, the panels designated and outlined, were missing, and the viewer never asked for a pack after them
  *  (Kobina, 7 Nov 2026) */
-export const PACKED_KINDS = new Set(['p', 'w', 'g', 'n', 'm', 'u', 'j', 'c', 'o', 'v', 'i', 'b', 'l']);
+export const PACKED_KINDS = new Set(['p', 'w', 'g', 'n', 'm', 'u', 'j', 'c', 'o', 'v', 'i', 'b', 'l', 'e']);
 
 /** the roles a taxi is by default (layout.ts MODELS: sedan, hatch) */
 export const TAXI_ROLES = new Set([0, 1]);

@@ -77,6 +77,13 @@
 .veh-hint { font-size: 11.5px; color: var(--muted); }
 .veh-view { position: absolute; right: 10px; top: 10px; display: flex; align-items: center; gap: 2px; padding: 4px; z-index: 2;
   background: var(--panel); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow-pop); cursor: default; }
+/* the Pack preview button: packing (a slow pulse), out of date (a dot at its corner) */
+.veh-view .tool { position: relative; }
+.veh-view .tool:has(.veh-tool-label) { width: auto; gap: 6px; padding: 0 10px; display: inline-flex; align-items: center; }
+.veh-view .veh-tool-label { font-size: 12px; white-space: nowrap; }
+.veh-view .tool.veh-busy { animation: veh-busy 0.9s ease-in-out infinite alternate; }
+@keyframes veh-busy { from { opacity: 1; } to { opacity: 0.35; } }
+.veh-view .veh-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #f0a030; }
 .veh-count { padding: 0 6px 0 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .veh-marquee { position: absolute; border: 1px dashed #ff8a2a; background: rgba(255, 138, 42, .08); pointer-events: none; }
 .veh-every { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 2px 0 4px; }
@@ -180,6 +187,9 @@
 .veh-keep .tool { height: 30px; }
 .veh-keep .tool.wide { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; width: auto; font: inherit; font-size: 12.5px; white-space: nowrap; }
 .veh-keep-sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--glass-line, var(--border)); }
+/* the studio's light: a toolbox at the picture's top left, right of the left panel */
+.veh-win .fmod-look.veh-light { position: absolute; left: var(--veh-tl); bottom: auto; top: 60px; right: auto; z-index: 3; min-height: 36px; padding: 4px 10px; gap: 8px; border-radius: 11px; flex-wrap: nowrap; }
+.veh-win .fmod-look.veh-light input[type=range] { width: 84px; }
 .veh-pack-pop { position: absolute; top: 104px; right: var(--veh-tr); z-index: 3; width: 320px; }
 .veh-pack-head { display: flex; align-items: flex-start; gap: 6px; }
 .veh-pack-head > span { flex: 1; }

@@ -2,13 +2,16 @@
 // `public`, except the people pack (people.json, people.bin, people0.bin, people00.bin), which is the staged one in
 // models/clothes-stage/npc (written by `pack_models.py --people --out=models/clothes-stage/npc`). Run again after
 // files are added to public. With --live the people pack links to the live one too (the "before" of an A/B).
-//   node tools/npc/clothes_stage.mjs [--live]
+//   node tools/npc/clothes_stage.mjs [--live] [--stage=<models/ folder>]
 import { mkdirSync, readdirSync, rmSync, symlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../lib.mjs';
 
 const live = process.argv.includes('--live');
-const pub = join(ROOT, 'public'), out = join(ROOT, 'models/clothes-stage/public'), npcOut = join(ROOT, 'models/clothes-stage/npc');
+// (--stage=<name>: another session's staged pack in models/<name>/npc, served from models/<name>/public; the fingers'
+// on 12 Nov 2026)
+const stage = process.argv.find((a) => a.startsWith('--stage='))?.slice(8) || 'clothes-stage';
+const pub = join(ROOT, 'public'), out = join(ROOT, `models/${stage}/public`), npcOut = join(ROOT, `models/${stage}/npc`);
 const PACK = new Set(['people.json', 'people.bin', 'people0.bin', 'people00.bin', 'faces.webp', 'faces_n.webp']);
 rmSync(out, { recursive: true, force: true });
 // (a folder on the way to the people pack is made; everything else in it is a link)

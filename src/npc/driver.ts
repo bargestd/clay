@@ -34,7 +34,9 @@
 import * as THREE from 'three';
 import { N_MODEL } from './layout';
 import { CABIN_GLSL, lifeWarm, vehicleRole } from './vehicleLook';
-import { driverPose, type PoseParams } from './driverPose';
+import { DRIVER_CONTROLS, driverFingers, driverPose, type PoseParams } from './driverPose';
+import { FINGER_W } from './fingers';
+import { N_FINGER, fingerSkins } from './pose';
 
 /** the seated pose (tools/npc/cabin.py, in vehicles.json `driver`): per skeleton (`rig`, the Sketchfab man's `m` and
  *  woman's `f`), the eighteen bones' skinning matrices (a 3 x 4 by rows, twelve numbers a bone) with the hips' joint at
@@ -106,10 +108,11 @@ function driverShirt(u: number, woman: boolean): number[] {
 const DROP_BONES = new Set([12, 13, 15, 16, 17]);
 
 /** A driver's geometry: the person's near level over its own vertices (no copy of them), its body's triangles and its
- *  hair's cut-out ones (the variant's `cuts` geometry), without the legs below the knee and the phone */
-export function driverGeometry(person: THREE.BufferGeometry, cutOf: THREE.BufferGeometry | null): { body: THREE.InstancedBufferGeometry; cut: THREE.InstancedBufferGeometry | null; bytes: number } {
+ *  hair's cut-out ones (the variant's `cuts` geometry), without the legs below the knee (`legs`: with them) and the phone */
+export function driverGeometry(person: THREE.BufferGeometry, cutOf: THREE.BufferGeometry | null, legs = false): { body: THREE.InstancedBufferGeometry; cut: THREE.InstancedBufferGeometry | null; bytes: number } {
   const si = person.attributes.aSI.array as Uint8Array, sw = person.attributes.aSW.array as Uint8Array;
-  const dropped = (i: number) => DROP_BONES.has(si[i * 4]) && sw[i * 4] > 160;
+  // (the editor keeps the shins and feet, to pose them: the phone's bone only)
+  const dropped = legs ? (i: number) => si[i * 4] === 17 && sw[i * 4] > 160 : (i: number) => DROP_BONES.has(si[i * 4]) && sw[i * 4] > 160;
   let bytes = 0;
   const make = (src: THREE.BufferGeometry | null): THREE.InstancedBufferGeometry | null => {
     if (!src?.index) return null;
@@ -134,7 +137,11 @@ export interface DriverData { pose: THREE.DataTexture; flat: Float32Array; head:
   /** per model slot its steering wheel (vehicles.json grips.wheel: middle, the way it faces, radius; null: none) */
   wheels: readonly (readonly number[] | null)[];
   /** the turns of the wheel posed a car and sex (STEPS; 1: Quality.lifeDriverSteer off, the hands still) */
-  steps: number }
+  steps: number;
+  /** each car's and sex's hand shape (a row a model and sex: the finger bones' matrices with the hand still,
+   *  src/npc/fingers.ts), and the people's rest finger joints it is made on (null: a pack without fingers, the hand
+   *  still) */
+  fingers: THREE.DataTexture | null; fingerRest: { m: number[] | null; f: number[] | null } }
 const POSE_W = 55;
 /** The hands go round with the steering wheel (Kobina, 31 Oct 2026: "I want the driver hands to be steering (moving
  *  around the steering wheel)"): each car's driver posed at STEPS turns of the wheel, from STEER_MAX to the left to as
@@ -142,7 +149,8 @@ const POSE_W = 55;
  *  two nearest to its steering blended in the shader; the hands at RIM_HOLD of the wheel's radius (board.rs). */
 const STEPS = 7, STEER_TURN = 2.6, STEER_MAX = 1.75, RIM_HOLD = 0.97;
 
-export function driverData(j: DriverJson, seat: Float32Array, wheels: readonly (readonly number[] | null)[] = [], steer = true): DriverData | null {
+export function driverData(j: DriverJson, seat: Float32Array, wheels: readonly (readonly number[] | null)[] = [], steer = true,
+  fingerRest: { m: number[] | null; f: number[] | null } = { m: null, f: null }): DriverData | null {
   const m = j.poses.m, f = j.poses.f;
   if (!m || !f || m.length !== 216 || f.length !== 216) return null;
   const steps = steer ? STEPS : 1;
@@ -154,10 +162,27 @@ export function driverData(j: DriverJson, seat: Float32Array, wheels: readonly (
   flat.set(f, 216);
   const head = new Float32Array(8);
   head.set([...(j.heads.m ?? [0, 0.55, -0.15]), 0, ...(j.heads.f ?? [0, 0.45, -0.15]), 0]);
-  const d: DriverData = { pose, flat, head, seat, seat0: seat.slice(), json: j, wheels, steps };
+  // (none without the people's finger joints, Quality.lifeFingers off: a finger is drawn with its hand)
+  const fingers = fingerRest.m || fingerRest.f ? new THREE.DataTexture(new Float32Array(FINGER_W * N_MODEL * 2 * 4), FINGER_W, N_MODEL * 2, THREE.RGBAFormat, THREE.FloatType) : null;
+  if (fingers) { fingers.minFilter = fingers.magFilter = THREE.NearestFilter; fingers.generateMipmaps = false; }
+  const d: DriverData = { pose, flat, head, seat, seat0: seat.slice(), json: j, wheels, steps, fingers, fingerRest };
+  // (every car's driver's fingers round the rim, as DRIVER_CONTROLS' defaults have them, until a car's are posed)
+  for (let k = 0; k < N_MODEL; k++) setDriverFingers(d, k, null);
   // (every car's driver at its own wheel, its hands at each turn of it)
   if (steer) for (let k = 0; k < N_MODEL; k++) if (d.seat0[k * 4 + 3] > 0.5) poseDriver(d, k, null);
   return d;
+}
+
+/** a car's driver's fingers (model slot `m`) from its edit `a` (null: as by default) */
+function setDriverFingers(d: DriverData, m: number, a: readonly number[] | null): void {
+  if (!d.fingers) return;
+  const img = d.fingers.image.data as Float32Array, t = driverFingers(a && a.length >= 7 ? bodyOf(a) : undefined);
+  (['m', 'f'] as const).forEach((sex, k) => {
+    const rest = d.fingerRest[sex], o = (m * 2 + k) * FINGER_W * 4;
+    if (!rest) { for (let b = 0; b < N_FINGER; b++) for (let r = 0; r < 3; r++) img.set(r === 0 ? [1, 0, 0, 0] : r === 1 ? [0, 1, 0, 0] : [0, 0, 1, 0], o + (b * 3 + r) * 4); return; }
+    img.set(fingerSkins(rest, t), o);
+  });
+  d.fingers.needsUpdate = true;
 }
 
 /** a car's driver (model slot `m`) posed again: [seat x, y, z (the vehicle's frame, m), recline (degrees), the wheel
@@ -166,6 +191,7 @@ export function driverData(j: DriverJson, seat: Float32Array, wheels: readonly (
  *  hold it at each of its turns. */
 export function poseDriver(d: DriverData, m: number, a: readonly number[] | null): void {
   const j = d.json, img = d.pose.image.data as Float32Array, p0 = j.params;
+  if (d.seat0[m * 4 + 3] > 0.5) setDriverFingers(d, m, a);
   if (!p0 || !j.rest?.m || !j.rest?.f || d.seat0[m * 4 + 3] < 0.5) return;
   const own = !!a && a.length >= 7;
   // (the hands still: a car's driver from the uniforms unless the editor posed it again)
@@ -180,9 +206,9 @@ export function poseDriver(d: DriverData, m: number, a: readonly number[] | null
   (['m', 'f'] as const).forEach((sex, k) => {
     for (let s = 0; s < d.steps; s++) {
       const turn = d.steps > 1 ? -STEER_MAX + (2 * STEER_MAX * s) / (d.steps - 1) : 0;
-      const r = driverPose(j.rest![sex], { ...p0, ...base, wheel, recline: own ? a![3] : p0.recline, grip: own ? a![6] : p0.grip, turn });
+      const r = driverPose(j.rest![sex], { ...p0, ...base, wheel, recline: own ? a![3] : p0.recline, grip: own ? a![6] : p0.grip, turn, body: own ? bodyOf(a!) : undefined });
       const row = ((m * 2 + k) * d.steps + s) * POSE_W * 4;
-      img.set(r.m, row);
+      img.set(r.m.subarray(0, 216), row);
       img.set([...r.head, 0], row + 54 * 4);
     }
   });
@@ -191,15 +217,24 @@ export function poseDriver(d: DriverData, m: number, a: readonly number[] | null
   d.seat.set([seat[0], seat[1], seat[2], 2], m * 4);
 }
 
+/** the driver's controls from a car's driver edit: numbers 7 on, in DRIVER_CONTROLS' order (an edit made before one was
+ *  added is shorter: those are as packed) */
+export function bodyOf(a: readonly number[]): Record<string, number> {
+  const o: Record<string, number> = {};
+  DRIVER_CONTROLS.forEach((c, i) => { o[c.key] = typeof a[7 + i] === 'number' ? a[7 + i] : c.def; });
+  return o;
+}
+
 /** GLSL before the people's vertex main(): the record of a driver made from the vehicle's, the seated skinning, the head's
  *  idle turn */
-function driverGlsl(steps: number): string {
+function driverGlsl(steps: number, fingers: boolean): string {
   return /* glsl */ `
   uniform float uDrvSex;
   uniform vec4 uDrvPose[108];
   uniform vec4 uDrvHead[2];
   uniform highp sampler2D uDrvPoses;
-  int lDrvRow = 0;
+  ${fingers ? 'uniform highp sampler2D uDrvFingers;' : ''}
+  int lDrvRow = 0, lDrvFRow = 0;
   bool lDrvOwn = false;
   // (the hands round the wheel: the two poses nearest its turn, and how far between them)
   int lDrvStep = 0;
@@ -248,6 +283,7 @@ function driverGlsl(steps: number): string {
     lDrvStep = int(min(floor(st), ${(steps - 2).toFixed(1)}));
     lDrvStepF = st - float(lDrvStep);` : ''}
     lDrvRow = (m * 2 + (woman ? 1 : 0)) * ${steps};
+    lDrvFRow = m * 2 + (woman ? 1 : 0);
     // the seat's hip point on the vehicle, as its body is turned and tilted
     vec3 sc = vec3(seat.x, seat.y + seat.x * (floor(VM.z) / 4000.0 - 0.5), seat.z);
     float ya = VA.w - 1.5707963, yb = VB.w - 1.5707963;
@@ -303,7 +339,7 @@ function driverGlsl(steps: number): string {
     else { int o = int(lDrvSk + 0.5) * 54 + i; r0 = uDrvPose[o]; r1 = uDrvPose[o + 1]; r2 = uDrvPose[o + 2]; }
     return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
   }
-  mat4 lDrvBone(float b) {
+  mat4 lDrvBone0(float b) {
     mat4 m = lDrvRows(int(b + 0.5) * 3);
     if (b > 2.5 && b < 4.5) {
       // the neck takes a little of the head's turn, the head the rest, about the head's joint
@@ -314,6 +350,15 @@ function driverGlsl(steps: number): string {
       m = mat4(vec4(R[0], 0.0), vec4(R[1], 0.0), vec4(R[2], 0.0), vec4(p - R * p, 1.0)) * m;
     }
     return m;
+  }
+  // a finger bone (18 on): its hand's matrix over its place in this car's hand shape (src/npc/fingers.ts)
+  mat4 lDrvBone(float b) {
+    if (b < 17.5) return lDrvBone0(b);
+    int f = int(b + 0.5) - 18;
+    ${fingers ? `ivec2 c = ivec2(f * 3, lDrvFRow);
+    vec4 r0 = texelFetch(uDrvFingers, c, 0), r1 = texelFetch(uDrvFingers, c + ivec2(1, 0), 0), r2 = texelFetch(uDrvFingers, c + ivec2(2, 0), 0);
+    return lDrvBone0(f < 15 ? 7.0 : 10.0) * mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);`
+    : 'return lDrvBone0(f < 15 ? 7.0 : 10.0);'}
   }
   mat4 lDrvSkinM() {
     mat4 m = lDrvBone(aSI.x) * aSW.x;
@@ -338,7 +383,7 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
   const key = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev(sh, r);
-    Object.assign(sh.uniforms, { uDrvPose: { value: d.flat }, uDrvHead: { value: d.head }, uDrvPoses: { value: d.pose }, uSeat: { value: d.seat }, uRole: vehicleRole, uDrvSex: { value: sex },
+    Object.assign(sh.uniforms, { uDrvPose: { value: d.flat }, uDrvHead: { value: d.head }, uDrvPoses: { value: d.pose }, uDrvFingers: { value: d.fingers }, uSeat: { value: d.seat }, uRole: vehicleRole, uDrvSex: { value: sex },
       uBox: { value: cabin.box }, uCabin: { value: cabin.cabin }, uLifeWarm: lifeWarm });
     let v = sh.vertexShader;
     const ok = RECORD.test(v) && v.includes(SKIN) && v.includes(HIDE) && v.includes(WORLD) && v.includes('void main() {');
@@ -347,7 +392,7 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
       sh.vertexShader = v.replace('void main() {', 'void main() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;');
       return;
     }
-    v = v.replace('void main() {', `${driverGlsl(d.steps)}\nvoid main() {`)
+    v = v.replace('void main() {', `${driverGlsl(d.steps, !!d.fingers)}\nvoid main() {`)
       .replace(RECORD, /* glsl */ `float lBase = aStart + float(gl_InstanceID) * 3.0;
         vec4 lA, lB, lC, lD, lE, lF;
         bool lDrvHide;
@@ -369,6 +414,6 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
         reflectedLight.indirectDiffuse *= 0.5 + 0.3 * vDrvSun; reflectedLight.indirectSpecular *= 0.3 + 0.3 * vDrvSun;
         totalEmissiveRadiance *= 0.3;`);
   };
-  mat.customProgramCacheKey = () => `${key()}-drv1-${d.steps}`;
+  mat.customProgramCacheKey = () => `${key()}-drv2-${d.steps}${d.fingers ? 'f' : ''}`;
   return mat;
 }

@@ -74,6 +74,28 @@ def rig_bones(joint: str) -> list[tuple[str, float]]:
     return [("foot" + s, 1.0)]                                 # Foot, ToeBase, Toe_End
 
 
+# ---- the fingers (Kobina, 12 Nov 2026: fingers posed, a grip on a phone, a load, a steering wheel): the model's own
+# finger joints kept beside the rig's bones as bones NB on, the near and close levels only (the middle and far fold
+# them into the hand, as every level did before). Per side, left then right, a thumb and four fingers, three joints
+# each (Mixamo's fourth, the tip's end, goes with the third). A vertex's `fw`: each finger joint's share of its weight,
+# which its hand's column in `w` holds too (so all else reads `w` as before).
+FINGERS = ("Thumb", "Index", "Middle", "Ring", "Pinky")
+NF = 2 * len(FINGERS) * 3
+
+
+def finger_index(joint: str) -> int:
+    """a Mixamo joint's finger bone (0 .. NF - 1), -1 for any other"""
+    m = re.match(r"(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)(\d)$", re.sub(r"_\d+$", "", joint.replace("mixamorig:", "")))
+    if not m:
+        return -1
+    side = 0 if m.group(1) == "Left" else 1
+    return side * 15 + FINGERS.index(m.group(2)) * 3 + min(int(m.group(3)), 3) - 1
+
+
+#: each skeleton's finger joints in the rest pose (NF x 3), the man's (False) and the woman's (True): rest_pose sets them
+FINGER_REST: dict[bool, np.ndarray] = {}
+
+
 # ---- the glTF file
 _CT = {5126: ("<f4", 4), 5123: ("<u2", 2), 5125: ("<u4", 4), 5121: ("u1", 1), 5120: ("i1", 1), 5122: ("<i2", 2)}
 _NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -119,9 +141,12 @@ def load(female: bool) -> tuple[list[dict], dict[str, np.ndarray]]:
     ibm = g.get(skin["inverseBindMatrices"]).reshape(-1, 4, 4)
     heads = {re.sub(r"_\d+$", "", n.replace("mixamorig:", "")): np.linalg.inv(m.T)[:3, 3] / 100.0 for n, m in zip(names, ibm)}
     to_rig = np.zeros((len(names), NB))
+    to_f = np.zeros((len(names), NF))
     for k, n in enumerate(names):
         for b, s in rig_bones(n):
             to_rig[k, B[b]] += s
+        if finger_index(n) >= 0:
+            to_f[k, finger_index(n)] = 1.0
     mats = g.j["materials"]
     parts = []
     for m in g.j["meshes"]:
@@ -130,12 +155,16 @@ def load(female: bool) -> tuple[list[dict], dict[str, np.ndarray]]:
         J = g.get(at["JOINTS_0"]).astype(np.int64)
         W = g.get(at["WEIGHTS_0"]).astype(np.float64)
         w = np.zeros((len(J), NB))
+        fw = np.zeros((len(J), NF))
         for c in range(4):
             w += W[:, c:c + 1] * to_rig[J[:, c]]
-        w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+            fw += W[:, c:c + 1] * to_f[J[:, c]]
+        tot = np.maximum(w.sum(1, keepdims=True), 1e-9)
+        w /= tot
+        fw /= tot
         name = m["name"].replace("female player character_", "").replace("male player character_", "").rsplit("_", 1)[0]
         parts.append({"name": name, "mat": mats[p.get("material", 0)]["name"], "p": g.get(at["POSITION"]).astype(np.float64) / 100.0,
-                      "n": g.get(at["NORMAL"]).astype(np.float64), "w": w, "tri": g.get(p["indices"]).reshape(-1, 3).astype(np.int64)})
+                      "n": g.get(at["NORMAL"]).astype(np.float64), "w": w, "fw": fw, "tri": g.get(p["indices"]).reshape(-1, 3).astype(np.int64)})
     return parts, heads
 
 
@@ -193,6 +222,14 @@ def rest_pose(parts: list[dict], heads: dict[str, np.ndarray], female: bool) -> 
     k = HEIGHT[female] / top
     for q in parts:
         q["p"] = q["p"] * k
+    # (the finger joints, each with its hand)
+    hf = np.zeros((NF, 3))
+    for name, at in heads.items():
+        i = finger_index(name)
+        if i >= 0 and name[-1] in "123":
+            hb = B["hand" + ("L" if i < 15 else "R")]
+            hf[i] = (at - h[hb]) @ R[hb].T + h2[hb]
+    FINGER_REST[female] = hf * k
     return h2 * k
 
 
@@ -232,15 +269,20 @@ def stride_k(h_new: np.ndarray) -> float:
 # ---- meshes. A part: p, n, w (over the rig's bones), tri; per vertex its region, optional-part bits and hair bits
 #: per-vertex keys a part has besides its triangles; `off` is a face part's offset from its own centre (an eye's, a
 #: brow's, the lips'), by which the shader reshapes it (src/npc/faces.ts)
-VKEYS = ("p", "n", "w", "reg", "opt", "hair", "off", "ramp", "uv")
+VKEYS = ("p", "n", "w", "reg", "opt", "hair", "off", "ramp", "uv", "fw")
 
 
-def part(p, n, w, tri, reg, opt=0, hair=0) -> dict:
+def _vk(q: dict, k: str) -> np.ndarray:
+    """a part's per-vertex `k`, its finger weights none where it was made without them"""
+    return q[k] if k in q else np.zeros((len(q["p"]), NF))
+
+
+def part(p, n, w, tri, reg, opt=0, hair=0, fw=None) -> dict:
     nv = len(p)
     per = lambda x: np.full(nv, x, np.int64) if np.isscalar(x) else np.asarray(x, np.int64)
     return {"p": np.asarray(p, np.float64), "n": np.asarray(n, np.float64), "w": np.asarray(w, np.float64),
             "tri": np.asarray(tri, np.int64).reshape(-1, 3), "reg": per(reg), "opt": per(opt), "hair": per(hair), "off": np.zeros((nv, 3)),
-            "ramp": np.zeros(nv), "uv": np.zeros((nv, 2))}
+            "ramp": np.zeros(nv), "uv": np.zeros((nv, 2)), "fw": np.zeros((nv, NF)) if fw is None else np.asarray(fw, np.float64)}
 
 
 def sub(q: dict, keep: np.ndarray) -> dict:
@@ -249,14 +291,14 @@ def sub(q: dict, keep: np.ndarray) -> dict:
     used = np.unique(tri)
     remap = np.full(len(q["p"]), -1, np.int64)
     remap[used] = np.arange(len(used))
-    out = {k: q[k][used] for k in VKEYS}
+    out = {k: _vk(q, k)[used] for k in VKEYS}
     out["tri"] = remap[tri]
     return out
 
 
 def join(parts: list[dict]) -> dict:
     parts = [q for q in parts if q is not None and len(q["tri"])]
-    out = {k: np.concatenate([q[k] for q in parts]) for k in VKEYS}
+    out = {k: np.concatenate([_vk(q, k) for q in parts]) for k in VKEYS}
     base = np.cumsum([0] + [len(q["p"]) for q in parts])[:-1]
     out["tri"] = np.concatenate([q["tri"] + b for q, b in zip(parts, base)])
     return out
@@ -300,8 +342,8 @@ def split(q: dict, f) -> tuple[dict, dict]:
     full = {"p": np.concatenate([q["p"], np.reshape(new_p, (-1, 3))]), "n": np.concatenate([q["n"], np.reshape(new_n, (-1, 3))]),
             "w": np.concatenate([q["w"], np.reshape(new_w, (-1, NB))])}
     idx = np.concatenate([np.arange(nv), np.asarray(src, np.int64)])
-    for k in ("reg", "opt", "hair", "off", "ramp", "uv"):
-        full[k] = q[k][idx]
+    for k in ("reg", "opt", "hair", "off", "ramp", "uv", "fw"):
+        full[k] = _vk(q, k)[idx]
     tris = np.asarray(pos + neg, np.int64).reshape(-1, 3)
     full["tri"] = tris
     k = np.zeros(len(tris), bool)
@@ -400,11 +442,12 @@ class Model:
         self.female = female
         parts, heads = load(female)
         self.h = rest_pose(parts, heads, female)
+        self.hf = FINGER_REST[female]
         self.parts: dict[str, dict] = {}
         for q in parts:
             name = q["name"]
             if name in REGION:
-                self.parts[name] = part(q["p"], q["n"], q["w"], q["tri"], REGION[name])
+                self.parts[name] = part(q["p"], q["n"], q["w"], q["tri"], REGION[name], fw=q["fw"])
             elif name == "shoes":
                 sole, up = split(part(q["p"], q["n"], q["w"], q["tri"], SHOES), 0.018 - q["p"][:, 1])
                 sole["reg"][:] = SOLE
@@ -973,7 +1016,7 @@ def loop(q: dict) -> dict:
     key = np.round(q["p"] / 1e-5).astype(np.int64)
     _, first, weld = np.unique(key, axis=0, return_index=True, return_inverse=True)
     weld = weld.reshape(-1)
-    P, W, Rm = q["p"][first], q["w"][first], q["ramp"][first]
+    P, W, Rm, FW = q["p"][first], q["w"][first], q["ramp"][first], _vk(q, "fw")[first]
     tri = weld[q["tri"]]
     tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
     n, T = len(P), len(tri)
@@ -999,7 +1042,7 @@ def loop(q: dict) -> dict:
     m01, m12, m20 = inv[:T] + n, inv[T:2 * T] + n, inv[2 * T:] + n
     t0, t1, t2 = tri[:, 0], tri[:, 1], tri[:, 2]
     newT = np.concatenate([np.stack([t0, m01, m20], 1), np.stack([t1, m12, m01], 1), np.stack([t2, m20, m12], 1), np.stack([m01, m12, m20], 1)])
-    out = part(newP, vnormals(newP, newT), newW, newT, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0]))
+    out = part(newP, vnormals(newP, newT), newW, newT, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0]), fw=np.concatenate([FW, 0.5 * (FW[a] + FW[b])]))
     out["ramp"] = newR
     # (a piece's id, which is the same over all of it: lowhair.PIECES)
     out["uv"][:, 0] = q["uv"][0, 0]
@@ -1291,7 +1334,9 @@ def variants(levels=(0, 1, 2, 3), occlude: bool = True):
             # are never children)
             out.append({"p": q["p"].astype(np.float32), "n": q["n"], "reg": q["reg"].astype(np.uint8), "w": q["w"], "shade": q["shade"],
                         "opt": q["opt"].astype(np.uint8), "hair": q["hair"].astype(np.uint16), "child": q["off"], "ramp": q["ramp"],
-                        "uv": q["uv"], "lift": q["lift"], "tri": q["tri"].astype(np.uint32)})
+                        "uv": q["uv"], "lift": q["lift"], "tri": q["tri"].astype(np.uint32),
+                        # (the fingers' weights at the near and close levels; the middle and far fold them into the hand)
+                        **({"fw": _vk(q, "fw")} if k in (0, 3) else {})})
         yield v, out, m.h
 
 
