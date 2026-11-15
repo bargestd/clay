@@ -23,7 +23,7 @@ import shapely
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import substring
 
-from . import clearance, cuts, drawn, earthworks, grounds, railbridges, stormdrains, viaducts
+from . import clearance, cuts, drawn, earthworks, grounds, median_survey, railbridges, stormdrains, viaducts
 from .common import hash32, parse_length
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL, REGION, in_detail, in_region, region_geom
@@ -1343,6 +1343,51 @@ def slips_beside(ways: list, edited: set, stats: Counter) -> None:
         done.add((a, ia))
         stats["slips_beside"] += 1
         stats["slips_beside_m"] += int(s_end)
+
+
+def median_midlines(w: dict, opp: list, tree, step: float = 5.0) -> list:
+    """A carriageway's median barrier down the median's middle (median_survey.py's roads): every `step` m along it, the
+    nearest carriageway the other way across the median (between 0.3 m and MEDIAN_MAX of edge to edge), and the point
+    halfway between the two edges; the line breaks where there is none"""
+    line, hw = w["line"], w["width"] / 2
+    L = line.length
+    n = max(2, int(L // step) + 1)
+    runs, cur = [], []
+    for k in range(n):
+        d = L * k / (n - 1)
+        p, a, b = line.interpolate(d), line.interpolate(max(0.0, d - 2)), line.interpolate(min(L, d + 2))
+        tx, ty = b.x - a.x, b.y - a.y
+        tl = math.hypot(tx, ty) or 1.0
+        tx, ty = tx / tl, ty / tl
+        best = None
+        for h in tree.query(p.buffer(MEDIAN_MAX + hw + 8.0)):
+            o = opp[h]
+            if o is w:
+                continue
+            od = o["line"].project(p)
+            q = o["line"].interpolate(od)
+            dist = p.distance(q)
+            if dist < 1e-3 or not 0.3 < dist - hw - o["width"] / 2 < MEDIAN_MAX:
+                continue
+            if abs(((q.x - p.x) * tx + (q.y - p.y) * ty) / dist) > 0.5:
+                continue                                       # (not across from here)
+            qa, qb = o["line"].interpolate(max(0.0, od - 2)), o["line"].interpolate(min(o["line"].length, od + 2))
+            ox, oy = qb.x - qa.x, qb.y - qa.y
+            if (ox * tx + oy * ty) / (math.hypot(ox, oy) or 1.0) > -0.7:
+                continue                                       # (not the other way)
+            if best is None or dist < best[0]:
+                best = (dist, q, o)
+        if best is None:
+            if len(cur) >= 2:
+                runs.append(cur)
+            cur = []
+            continue
+        dist, q, o = best
+        s = (dist + hw - o["width"] / 2) / 2
+        cur.append((p.x + (q.x - p.x) / dist * s, p.y + (q.y - p.y) / dist * s))
+    if len(cur) >= 2:
+        runs.append(cur)
+    return [LineString(r) for r in runs]
 
 
 def gore_fills(ground: list, deck_fp: list, keep_out: list, beside: list, stats: Counter) -> tuple[list, list]:
@@ -4226,9 +4271,23 @@ def run() -> None:
     # says; where that side has a footway or a drain, the rail stands beyond them (the clipping below keeps rails off
     # footways). The median barriers stay as they are.
     guards = []
+    opp = opp_tree = None
     for w in ground:
         ge = w.get("guard") or {}
         std = w["cls"] in (0, 1, 5, 6) and w["line"].length >= 40
+        # A road read off Street View (median_survey.py) has its median barrier down the middle of the median as it is
+        # there, point by point between each carriageway of the survey's direction and the nearest one the other way:
+        # its ways are paired one to one with a median width each, and where the real median is narrower than that
+        # (the N1 at Achimota: 1.2 m against its pair's 2.4) the barrier stood in the other carriageway and was cut away
+        surveyed = MEDIAN_WALLS and w["cls"] in (0, 1) and w.get("oneway") and w["line"].length >= 4 and median_survey.along(w["line"])
+        if surveyed and median_survey.forward(w["line"]):
+            if opp is None:
+                opp = [x for x in ground if x["cls"] in (0, 1) and x.get("oneway")]
+                opp_tree = shapely.STRtree([x["line"] for x in opp])
+            steel = w.get("median_gap", 0) >= MEDIAN_PAVED
+            for c in median_midlines(w, opp, opp_tree):
+                guards.append((c, G_STEEL if steel else G_CONCRETE))
+                stats["median_survey_m"] += int(c.length)
         if not std and not ge:
             continue
         hw = w["width"] / 2
@@ -4243,6 +4302,8 @@ def run() -> None:
             if not std:
                 continue
             if w.get("median_side") == side:
+                if surveyed:
+                    continue                           # (its median's barrier: above)
                 if w.get("median_gap", 0) > 0.6 and w["id"] < ways[w["partner"]]["id"]:
                     c = w["line"].offset_curve(side * (hw + w["median_gap"] / 2))
                     steel = MEDIAN_WALLS and w["median_gap"] >= MEDIAN_PAVED and w["name"] not in MEDIAN_CONCRETE \
@@ -4260,11 +4321,23 @@ def run() -> None:
     # alongside, a road widened since) it stood in that road: 10.4 km of rail and 8.5 km of barrier, city-wide, most
     # of it at the interchanges. Every carriageway, sidewalk and landing is cut out of it with room to spare, and
     # what is left in pieces too short to be a barrier goes.
+    # A median barrier along a road read off Street View (median_survey.py) is not cut at every junction node: a slip
+    # road or service lane merging on the outside makes a junction there, and the median runs on past it (the N1 at
+    # Achimota, Lapaz, Kwashieman); it opens only where a road on the ground crosses its line.
     gclipped = []
     occ_tree0 = shapely.STRtree(occ_parts)
+    cross_tree = None
     for line, typ in guards:
         g = line
-        if jtree is not None:
+        if typ != G_RAIL and median_survey.along(line):
+            if cross_tree is None:
+                cross_ws = [w for w in ground if w["cls"] not in PATHS and not w.get("bridge")]
+                cross_tree = shapely.STRtree([w["line"] for w in cross_ws])
+            hits = [h for h in cross_tree.query(line, predicate="intersects")]
+            if hits:
+                g = line.difference(shapely.union_all([line.intersection(cross_ws[h]["line"]).buffer(cross_ws[h]["width"] / 2 + 3.0) for h in hits]))
+                stats["median_survey_crossings"] += len(hits)
+        elif jtree is not None:
             hits = jtree.query(line, predicate="intersects")
             if len(hits):
                 g = line.difference(shapely.union_all([jcircles[h].buffer(6) for h in hits]))

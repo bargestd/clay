@@ -716,3 +716,90 @@ too white for weathered galvanised steel: colour 158,163,167 -> 118,123,127, rou
 back end, the editor's Beams option. Frame time not measured (the GPU was shared the whole time). Triangles: the steel
 rail about 33 a metre (both beams, posts, spacers), the concrete barrier about 4 a metre, in the walls' range
 (lod0Radius - 2 x height: 450 m on High).
+
+## The N1's median barriers from Street View, the jersey's mesh and tapers, impact physics (15 Nov, 07:00 to 09:40)
+
+Kobina: "check the n1 from tetteh quarshie to mallam, it's a mix of steel and jersey barriers, mostly jersey barriers
+actually"; after I jumped ahead: "I didn't say make it concrete throughout. I said check first"; shown the readings: "yes
+match street view. i hope when we create the jersey barrier walls, we have an option to add a mesh like you did for
+circle. else pls add the option and also options to taper the beginning or the end and the taper amount for each.
+next, commit and add impact physics to both guard rails and jersey barriers."
+
+**The check.** Street View in his Chrome (svlook.mjs is Playwright: not run), a look along the westbound carriageway every
+200 m, 58 points, mostly Aug-Sep 2024; westbound 9-10.3 km only May 2016, so the eastbound 2024 pictures decide there.
+Street View: steel about 6.4 km, jersey about 3.6 km (Achimota to Akweteyman 5.7-7.6 km, 8.4, 8.8-10.5 km with a mesh
+fence, Kwashieman 11-11.4), a kerbed strip or grass median with nothing at 1.6 and 5.0-5.5 km, the flyover's parapets at
+Mallam. The game's planted-steel/paved-jersey rule agreed at 30 of 55 points (worst: the cutting at 3.2-4.4 km, steel
+both sides, the game jersey). Sheets: scratchpad n1-sv-vs-game.png, n1-sv-spots.jpg (Google imagery: never in the repo).
+
+**Matched.** pipeline/accra_pipeline/median_survey.py: the readings as (lat, lon, kind) on the westbound carriageway; a
+barrier within REACH 40 m of the survey's line and within TURN 30 degrees of its heading takes the nearest reading along
+the road (each standing for half way to its neighbours), cut where the readings change (STEP 4 m); kinds jersey 0, steel
+1, mesh 2 (plots.py MEDIAN_MAT 9, MEDIAN_H 21 dm), none (left out). Applied in plots.median_walls. A first scratch run
+showed the survey could only relabel what the roads stage laid, and the N1 had no barrier on about 2 km (Achimota,
+8.8-9.5, Kwashieman, before Mallam): the ways are paired one to one with one median width each, and where the median is
+narrower than its pair's average (Achimota 1.2 m against 2.4) the offset line stood in the other carriageway and was
+clipped. roads.py: for a surveyed road the barrier is laid down the true middle (median_midlines: every 5 m from each
+carriageway of the survey's direction to the nearest one the other way, half way between the edges), from that
+direction's carriageways only, and cut only where a road on the ground crosses its line (not at every junction node:
+merges on the outside made junctions there). Run E2: median_survey_m 13,030, 37 crossings; the strip after
+(n1-sv-vs-game-after2.png) matches Street View along the whole road but the Mallam ramps and flyover (none there).
+
+Baked on :5262 (09:09 to 09:21, roads + road packs + kits + walls): 10 wall packs changed (the N1 corridor), median
+walls 434 -> 421 city-wide, 0 edits carried. tools/editor/bakepacks.py's walls step now lays the median walls afresh from
+the stage's roads.pkl (plots.median_walls) and writes walls.pkl back, so a roads bake with &walls=1 never leaves them
+stale (that file is the road-bake session's and uncommitted, so this stays uncommitted with it).
+
+**The jersey's options** (src/gen/walls.ts medianLine, wallStyles.ts TAPER_RANGE, panels/wall.tsx): Properties of a median
+barrier have "Mesh fence on top" (the mesh existed: a wall taller than 1.01 m had it; now a switch, and "Mesh top (m)"
+1.2 to 3.5 when on; the generic Height slider hidden for this type) and Ends: "Taper the start" / "Taper the end", each
+with its length (0.5 to 8 m, 3.8 when switched on). WallOpts taperA/taperB (0 square), saved through OPT_KEYS like the
+rail's faces. A taper slopes the top from full height down to the section's slope break (MEDIAN.tip 0.33 m), the
+reference's sloped end unit; the mesh and its posts stop where a taper starts. While at it: the sweep had no end faces
+(open at every run end) and no mitres; now mitred at corners and closed where the barrier stops (run ends, cuts, a unit
+knocked out). First version closed every unit with a 1 cm joint: 26 triangles a unit instead of 14, dropped for units
+end to end (14 a unit, 12 more a run end).
+
+**Impact physics.** The barriers leave the walls' collision mesh (buildWallMesh's barrierTris ranges) and come in as
+pieces of their own (BARRIER_REC records -> collide.ts barrierPrims): a jersey unit a convex hull of its section
+(statics.rs PRIM_JERSEY, type JERSEY 42), a rail span post to post a capsule along its beams (PRIM_RAIL, type RAIL 43;
+boxes first, but a turned box's corner stood out at each joint and stopped a car sliding along a bend). lib.rs: rail_hit
+bends the rail back by the blow's energy across it (from 6 kJ, 1 m per 100 kJ, at most 0.9 m) over a reach of 3 to 7 m:
+every rail span within it moved and turned so both its ends lie on the bend's cosine curve, never further back than its
+deepest blow at each end (a car sliding on strikes it every step); EV_BEND to the page. jersey_hit: a blow across a unit
+over 120 kJ (1.3 t car about 50 km/h straight on, 120 km/h at 25 degrees) shoves it off its line as a loose body of its
+own shape (2 t), with its share of the push and a turn by where it was struck; the car keeps its speed along the line;
+EV_BREAK of JERSEY. The page (src/game/barriers.ts) keeps the bends and units gone (bounded 128/256), sends them to every
+generation worker (protocol GenBarriers, walls.ts setBarrierDamage) and has the walls round the blow made again: guardLine
+adds stations every 0.5 m over a bend's reach and pushes them out (posts and beams follow), medianLine leaves the gone
+unit out and closes its neighbours; a chunk's collision made again has the same. The loose unit is drawn by
+src/render/jerseyDebris.ts (one geometry, stretched to its length). A rail bend plays a steel crash over the hit's.
+
+Native test (wasm/accra-phys/examples/barrierknock.rs, a 1,300 kg sedan): rail at 50 km/h 20 deg bends 0.16 m, car 17
+km/h along it 0.3 s after (a plain capsule wall 26); 80 at 20: 0.41 m, 35 km/h on (plain 22); 100 at 25: 0.9 m, 56 on
+(plain 38); never through. Jersey: stands at 25, 35 km/h straight on and 60, 100 km/h at 20 deg; shoved at 50 straight
+on (car 8 km/h after) and 120 at 25. Cost (--bench, native, best of 5): a chunk with 250 rail spans and 130 jersey units
+made in 0.71 ms (none: 0.01), a step 0.006 ms against 0.003 with a car driving beside them.
+
+**Look check** (look server :5272, live data, High, one tab): the N1 from seven Street View spots (pano place, 2.5 m up,
+its heading; the median at the driver's eye; close; from above: n1sv) and Achimota on the main carriageway plus both ends
+of its jersey run (n1ach): kerbed strip at Dzorwulu, steel through the cutting, jersey at Achimota and Kwashieman, jersey
+with mesh at 9.9 km, steel before Mallam, as Street View; run ends closed. Test walls in the page's memory only (never
+saved): a meshed jersey with 3.8 and 2 m tapers round a corner and a plain one with 1.5 and 6 m tapers (jtest, then dmg2
+and dmg3 after the joint change): tapers slope to the foot, the corner mitres, ends closed, mesh stops before the tapers.
+Damage fed in by hand (barrierDamage + the walls made again, dmg): a 0.6 m bend over 5.7 m at 2.8 km reads as a smooth
+dent from above and at the driver's eye; a unit gone at Kwashieman leaves a gap with both neighbours closed. Not seen in
+the game: a real crash (the game started away from the N1 and the start pose did not follow the camera), the loose
+unit's model, sparks or dust (none built). The mesh's wires fade beyond about 14 m (its dither), as the Circle's.
+
+Perf: barriers as pieces. Scales with the barrier length in the physics' chunks (the N1's busiest chunk about 250 spans
+and 130 units). Physics: chunk build +0.7 ms native (wasm about 1.5x) in the game worker, step +0.003 ms. GPU: jersey 14
+triangles a unit as before, +12 a run end; a bend adds stations only where bent. Download: wall packs as baked
+(16,986,878 bytes before the N1 bake; the 10 changed packs not re-summed). Frame time not measured (the pane is capped and
+shares the GPU); every preset the same (gameplay, no Quality field); the drawing only where walls draw (High, Ultra).
+
+Committed (scratch worktree from HEAD, my hunks only): the pipeline (median_survey.py, roads.py median_midlines and the
+surveyed medians, plots.py kinds) and the crate's barriers (lib.rs, statics.rs, examples/barrierknock.rs). Not committed:
+the game side (walls.ts, wallStyles.ts, materials.ts, the editor's wall panel and module, collide.ts, the workers, main.ts,
+game.ts, barriers.ts, jerseyDebris.ts, the built wasm) sits on the gates session's uncommitted wall work spread through
+the same files and others; bakepacks.py is the road-bake session's untracked file.

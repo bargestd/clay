@@ -58,7 +58,7 @@ from scipy.sparse.csgraph import connected_components
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import substring, unary_union
 
-from . import clearance
+from . import clearance, median_survey
 from .common import parse_length
 from .fetch import CACHE
 from .frame import DETAIL, in_detail
@@ -789,10 +789,11 @@ def tile_job(tile: tuple[int, int]) -> tuple[tuple[int, int], dict]:
     return tile, do_tile(tile)
 
 
-# the median barriers the roads stage leaves for the walls (roads.py MEDIAN_WALLS): its kind -> the wall type (src/gen/
-# wallStyles.ts WALL_MAT: 0 the concrete median barrier, 1 the steel guard rail) and height (dm: the barrier's top, the
-# rail's beam's top; the median barrier's mesh only above 1 m)
-MEDIAN_MAT, MEDIAN_H = {0: 9, 1: 10}, {0: 8, 1: 8}
+# the median barriers the roads stage leaves for the walls (roads.py MEDIAN_WALLS, then the roads read off Street View:
+# median_survey.py): its kind -> the wall type (src/gen/wallStyles.ts WALL_MAT: 0 the concrete median barrier, 1 the
+# steel guard rail, 2 the concrete barrier with its wire mesh fence) and height (dm: the barrier's top, the rail's
+# beam's top, the mesh's top; the median barrier has its mesh only above 1 m)
+MEDIAN_MAT, MEDIAN_H = {0: 9, 1: 10, 2: 9}, {0: 8, 1: 8, 2: 21}
 MEDIAN_SRC = 2               # the wall pack's source of a median barrier (0 generated, 1 mapped in OSM)
 MEDIAN_BY_HAND = 1.5         # a stretch a median barrier or guard rail laid in the editor stands within this of is its
 
@@ -804,6 +805,7 @@ def median_walls(roads_stage: dict, world: Path | None = None) -> list[dict]:
     bars = roads_stage.get("barriers") or []
     if not bars:
         return []
+    bars = median_survey.apply(bars)
     hand = []
     try:
         W = json.loads((world or CACHE.parent.parent / "public" / "edits" / "world.json").read_text())

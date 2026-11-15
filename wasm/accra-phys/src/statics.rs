@@ -78,6 +78,36 @@ pub const PRIM_CYLINDER: u32 = 2; // radius, half height
 pub const PRIM_SHELTER: u32 = 3; // a bus shelter (props.rs shelter), turned by the furniture's heading
 pub const PRIM_BILLBOARD: u32 = 4; // a medium billboard (props.rs billboard), turned so
 pub const PRIM_BOARD: u32 = 5; // a direction board on two posts (props.rs board): half its width, the plate's foot, its height; turned so
+/// a median barrier's precast unit (src/gen/collide.ts barrierPrims): its height the ground under its foot, then half its
+/// length, its top and its mesh's top (0 none); turned by its yaw as a box is; its New Jersey section swept along it
+pub const PRIM_JERSEY: u32 = 6;
+/// a guard rail's span post to post (src/gen/collide.ts barrierPrims): a capsule lying along it at its beams' height (its
+/// height the capsule's middle), half its length and its radius (half the rail's depth); round at its ends, so a car
+/// sliding along a bent rail goes over the joints between spans (a box's corner stood out at each one: lib.rs rail_hit)
+pub const PRIM_RAIL: u32 = 7;
+
+/// half the length of a rail span's or a box's shape along its x (lib.rs rail_hit)
+pub fn half_along(s: &dyn Shape) -> f32 {
+    if let Some(c) = s.as_capsule() {
+        return c.half_height() + c.radius;
+    }
+    s.as_cuboid().map(|c| c.half_extents.x).unwrap_or(1.0)
+}
+
+/// a median barrier unit's corners, half its length `half` and its top `top` (a tapered end's lower), its foot at 0: the
+/// section of src/gen/walls.ts medianLine (across in z, up in y) at both ends
+pub fn jersey_points(half: f32, top: f32) -> Vec<Vector> {
+    let top = top.max(0.34);
+    let xt = 0.125 - 0.05 * ((top - 0.33) / (0.81 - 0.33)).clamp(0.0, 1.0);
+    let sec = [(-0.3, 0.0), (-0.3, 0.075), (-0.125, 0.33), (-xt, top), (xt, top), (0.125, 0.33), (0.3, 0.075), (0.3, 0.0)];
+    let mut v = Vec::with_capacity(16);
+    for x in [-half, half] {
+        for (o, h) in sec {
+            v.push(Vector::new(x, h, o));
+        }
+    }
+    v
+}
 
 impl Statics {
     pub fn new() -> Self {
@@ -212,6 +242,11 @@ impl Statics {
         self.insert(ph, c);
     }
 
+    /// every collider the chunks held hold (a blow's neighbours are looked for among them: lib.rs rail_hit)
+    pub fn cols(&self) -> impl Iterator<Item = ColliderHandle> + '_ {
+        self.chunks.iter().flat_map(|c| c.cols.iter().copied())
+    }
+
     /// Boxes, capsules and cylinders standing upright (records of PRIM_REC).
     pub fn prims(&mut self, ph: &mut Phys, r: &[f32]) {
         let Some(at) = self.place(ph) else { return };
@@ -231,6 +266,11 @@ impl Statics {
                     rot = Rotation::from_rotation_y(-p[10]);
                     ColliderBuilder::new(crate::props::shelter())
                 }
+                PRIM_RAIL => ColliderBuilder::capsule_x(p[4].max(0.05), p[5].max(0.05)),
+                PRIM_JERSEY => match ColliderBuilder::convex_hull(&jersey_points(p[4].max(0.05), p[5])) {
+                    Some(b) => b,
+                    None => continue,
+                },
                 PRIM_BILLBOARD => {
                     rot = Rotation::from_rotation_y(-p[10]);
                     ColliderBuilder::new(crate::props::billboard())

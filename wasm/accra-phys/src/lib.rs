@@ -64,7 +64,11 @@ pub struct Game {
     touch_buf: Vec<world::Touch>,
     hit_buf: Vec<world::Hit>,
     /// furniture hit this step: collider, vehicle, type, variant, heading
-    breaks: Vec<(ColliderHandle, usize, u32, u32, f32)>,
+    breaks: Vec<(ColliderHandle, usize, u32, u32, f32, Vector)>,
+    /// the guard rail spans a bend moves (rail_hit), and by how much: a scratch list, so a blow allocates nothing
+    rail_moves: [(ColliderHandle, Vector); 16],
+    /// each guard rail span a blow moved (rail_hit): where it stood, and how far back each of its ends (-x, +x) stands now
+    rail_bent: Vec<(ColliderHandle, Pose, f32, f32)>,
     /// vehicles dented this step
     dent_ev: Vec<u32>,
     /// the vehicle models' own vertices (damage.rs), as the page sent them, by model
@@ -154,6 +158,23 @@ pub const TREE: u32 = 40;
 /// overhead board or speed limit, or one placed in the editor), made by the game worker: its shape (signs.ts SIGN) in
 /// the variant's low three bits, its printed design + 1 above them
 pub const ROADSIGN: u32 = 41;
+/// the walls' median barriers and guard rails, each unit or span its own collider (src/gen/collide.ts barrierPrims;
+/// Kobina, 15 Nov 2026: "add impact physics to both guard rails and jersey barriers"): a jersey unit (its variant 1:
+/// with its mesh fence), a guard rail's span post to post (its variant: which faces have beams)
+pub const JERSEY: u32 = 42;
+pub const RAIL: u32 = 43;
+/// a guard rail bent by a blow (rail_hit): where it was struck (city x, y, z), the way it was pushed (x, z, unit), how
+/// far it went (m), over how far along it the bend eases out (m)
+pub const EV_BEND: f32 = 15.0;
+/// a blow across a guard rail (half the vehicle's mass times its speed across the rail squared, J): from the first it
+/// bends; it bends a metre for the second, to RAIL_MAX. A W-beam on posts gives about 0.6 to 1 m to a car at 100 km/h
+/// and 25 degrees (EN 1317 N2 / MASH TL-3 working widths): 1,300 kg at 27.8 m/s, 11.7 across, is 90 kJ
+const RAIL_BEND: (f32, f32) = (6_000.0, 100_000.0);
+const RAIL_MAX: f32 = 0.9;
+/// a blow across a jersey unit (J) that shifts it off its line: a precast unit of 2 t standing on the road, held by its
+/// neighbours' ends, moves for a car of 1.3 t at about 50 km/h straight on, or 120 km/h at 25 degrees
+const JERSEY_SHIFT: f32 = 120_000.0;
+const JERSEY_MASS: f32 = 2_000.0;
 const EV_MAX: usize = 64;
 
 pub(crate) fn push_ev(ev: &mut Vec<f32>, r: [f32; EV_REC]) {
@@ -190,6 +211,8 @@ impl Game {
             touch_buf: Vec::with_capacity(64),
             hit_buf: Vec::with_capacity(64),
             breaks: Vec::with_capacity(16),
+            rail_moves: [(ColliderHandle::invalid(), Vector::ZERO); 16],
+            rail_bent: Vec::new(),
             dent_ev: Vec::with_capacity(8),
             bases: Vec::new(),
             def_pos: Vec::new(),
@@ -618,7 +641,7 @@ impl Game {
                 } };
                 if let Some((ty, variant, heading)) = self.ph.w.colliders.get(other).and_then(|c| statics::untag(c.user_data)) {
                     if self.breaks.len() < 16 {
-                        self.breaks.push((other, vs, ty, variant, heading));
+                        self.breaks.push((other, vs, ty, variant, heading, h.point));
                     }
                 }
                 let at = self.ph.w.bodies[body].translation();
@@ -685,8 +708,16 @@ impl Game {
         self.dent_ev.clear();
         // street furniture hit hard enough comes loose
         for k in 0..self.breaks.len() {
-            let (h, vs, ty, variant, heading) = self.breaks[k];
-            self.knock_loose(h, vs, ty, variant, heading);
+            let (h, vs, ty, variant, heading, at) = self.breaks[k];
+            // (a collider touched at several points in the step is met once)
+            if self.breaks[..k].iter().any(|b| b.0 == h) {
+                continue;
+            }
+            match ty {
+                JERSEY => self.jersey_hit(h, vs, variant, at),
+                RAIL => self.rail_hit(h, vs, at),
+                _ => self.knock_loose(h, vs, ty, variant, heading),
+            }
         }
         self.breaks.clear();
         // people back on their feet
@@ -697,6 +728,143 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// A guard rail's span `h`, struck by vehicle `vs` at `at` (physics coordinates): a blow hard enough across it bends
+    /// it back the way the car pushed, by the blow's energy (RAIL_BEND, RAIL_MAX): the spans within the bend's reach
+    /// stand back with it, eased from the full depth at the blow to nothing at its reach, so the car goes on into the bend
+    /// as it would into a rail that gives (not against a step at the next span); the page draws the beams and posts bent
+    /// there (EV_BEND: src/game/barriers.ts, src/gen/walls.ts guardLine bend).
+    fn rail_hit(&mut self, h: ColliderHandle, vs: usize, at: Vector) {
+        let Some(v) = self.vehicles.get(vs).and_then(|v| v.as_ref()) else { return };
+        let before = v.vel_before;
+        let mass = self.ph.w.bodies[v.body].mass();
+        let Some(c) = self.ph.w.colliders.get(h) else { return };
+        let pose = *c.position();
+        let n = pose.rotation * Vector::Z;
+        let n = Vector::new(n.x, 0.0, n.z).normalize_or(Vector::Z);
+        let vn = before.x * n.x + before.z * n.z;
+        let e = 0.5 * mass * vn * vn;
+        if e < RAIL_BEND.0 {
+            return;
+        }
+        let depth = (e / RAIL_BEND.1).min(RAIL_MAX);
+        let reach = 3.0 + 4.0 * depth / RAIL_MAX;
+        let push = n * vn.signum();
+        let along = pose.rotation * Vector::X;
+        let along = Vector::new(along.x, 0.0, along.z).normalize_or(Vector::X);
+        // (where it was struck, on the rail's line)
+        let rel = at - pose.translation;
+        let hit = pose.translation + along * (rel.x * along.x + rel.z * along.z);
+        // the spans about the blow: every rail span of the chunks held within the reach (and its own half) of it, running
+        // the same way, each moved and turned so both its ends lie on the bend (eased from the full depth at the blow to
+        // nothing at its reach): the rail stays one line, with no step at a span's end for the car to catch. A span stands
+        // back only as far as the deepest blow it has had at each end (a car sliding on along it strikes it every step).
+        let curve = |s: f32| if s.abs() >= reach { 0.0 } else { depth * (0.5 + 0.5 * (std::f32::consts::PI * s / reach).cos()) };
+        let mut moved = 0;
+        for k in self.statics.cols() {
+            let Some(o) = self.ph.w.colliders.get(k) else { continue };
+            if !statics::untag(o.user_data).is_some_and(|t| t.0 == RAIL) {
+                continue;
+            }
+            let i = self.rail_bent.iter().position(|b| b.0 == k);
+            let orig = i.map(|i| self.rail_bent[i].1).unwrap_or(*o.position());
+            let p = orig.translation;
+            let d = Vector::new(p.x - hit.x, 0.0, p.z - hit.z);
+            let half = statics::half_along(o.shape());
+            if d.length() > reach + half + 0.5 {
+                continue;
+            }
+            let oa = orig.rotation * Vector::X;
+            let dot = oa.x * along.x + oa.z * along.z;
+            if dot.abs() < 0.9 {
+                continue;
+            }
+            // (its ends along the rail from the blow: its own +x end, its -x end)
+            let sm = d.x * along.x + d.z * along.z;
+            let (w1, w0) = (curve(sm + half * dot), curve(sm - half * dot));
+            let (h0, h1) = i.map(|i| (self.rail_bent[i].2, self.rail_bent[i].3)).unwrap_or((0.0, 0.0));
+            let (n0, n1) = (w0.max(h0), w1.max(h1));
+            if n0 < h0 + 0.02 && n1 < h1 + 0.02 {
+                continue;
+            }
+            if moved < 16 {
+                self.rail_moves[moved] = (k, Vector::new(n0, n1, 0.0));
+                moved += 1;
+                match i {
+                    Some(i) => { self.rail_bent[i].2 = n0; self.rail_bent[i].3 = n1; }
+                    None if self.rail_bent.len() < 512 => self.rail_bent.push((k, orig, n0, n1)),
+                    None => {}
+                }
+            }
+        }
+        for &(k, w) in &self.rail_moves[..moved] {
+            let Some(orig) = self.rail_bent.iter().find(|b| b.0 == k).map(|b| b.1) else { continue };
+            if let Some(o) = self.ph.w.colliders.get_mut(k) {
+                let half = statics::half_along(o.shape());
+                let a0 = orig.rotation * Vector::X;
+                let a1 = (a0 * (2.0 * half) + push * (w.y - w.x)).normalize_or(a0);
+                let turn = Rotation::from_rotation_arc(a0, a1);
+                o.set_position(Pose::from_parts(orig.translation + push * ((w.x + w.y) * 0.5), turn * orig.rotation));
+            }
+        }
+        if moved == 0 {
+            return;
+        }
+        for &(k, by) in &self.rail_moves[..moved] {
+            if let Some(o) = self.ph.w.colliders.get_mut(k) {
+                let p = *o.position();
+                o.set_position(Pose::from_parts(p.translation + by, p.rotation));
+            }
+        }
+        let east = hit.x as f64 + self.ph.ox;
+        let north = self.ph.oy - hit.z as f64;
+        push_ev(&mut self.ev, [EV_BEND, east as f32, hit.y, -north as f32, push.x, push.z, depth, reach]);
+    }
+
+    /// A jersey unit `h`, struck by vehicle `vs` at `at`: a blow hard enough across it (JERSEY_SHIFT) shoves it off its
+    /// line, a loose body of its own shape and weight taking its place with its share of the car's push across it, turned
+    /// by where along it the car struck; the car goes on across with the unit (the step had met it as a wall). The page
+    /// leaves it out of the barrier's line and draws it where it goes (EV_BREAK, src/game/barriers.ts).
+    fn jersey_hit(&mut self, h: ColliderHandle, vs: usize, variant: u32, at: Vector) {
+        let Some(v) = self.vehicles.get(vs).and_then(|v| v.as_ref()) else { return };
+        let (before, body) = (v.vel_before, v.body);
+        let car = self.ph.w.bodies[body].mass();
+        let Some(c) = self.ph.w.colliders.get(h) else { return };
+        let pose = *c.position();
+        let n = pose.rotation * Vector::Z;
+        let n = Vector::new(n.x, 0.0, n.z).normalize_or(Vector::Z);
+        let vn = before.x * n.x + before.z * n.z;
+        if 0.5 * car * vn * vn < JERSEY_SHIFT {
+            return;
+        }
+        let shape = c.shared_shape().clone();
+        let (half, top) = shape.as_convex_polyhedron().map(|p| {
+            let a = p.local_aabb();
+            (a.half_extents().x, a.maxs.y)
+        }).unwrap_or((1.9, 0.81));
+        let mass = JERSEY_MASS * half / 1.9 + if variant & 1 == 1 { 60.0 } else { 0.0 };
+        let dir = n * vn.signum();
+        let share = car * vn.abs() / (car + mass);
+        let along = pose.rotation * Vector::X;
+        let off = ((at.x - pose.translation.x) * along.x + (at.z - pose.translation.z) * along.z) / half.max(0.5);
+        // (struck off its middle, it turns about up: the end struck goes, the other lags)
+        let spin = Vector::Y * (-(along.x * dir.z - along.z * dir.x) * off * share / half.max(0.5) * 0.8);
+        let east = pose.translation.x as f64 + self.ph.ox;
+        let north = self.ph.oy - pose.translation.z as f64;
+        self.statics.take(&mut self.ph, h, east, north);
+        self.props.loose(&mut self.ph, shape, Pose::IDENTITY, pose.translation, pose.rotation, mass, dir * share * 0.9, spin, 10 + JERSEY as u16,
+            variant as f32, half, 0.0, top, world::G_ALL, 0.6);
+        // (the car keeps its speed along the line, and goes on across with the unit it shoved at its share of the push: the
+        // step had met the unit as a wall)
+        if let Some(b) = self.ph.w.bodies.get_mut(body) {
+            let u = b.linvel();
+            let al = Vector::new(along.x, 0.0, along.z).normalize_or(Vector::X);
+            let keep = before.x * al.x + before.z * al.z;
+            b.set_linvel(Vector::new(0.0, u.y, 0.0) + al * keep + dir * share, true);
+        }
+        let speed = Vector::new(before.x, 0.0, before.z).length();
+        push_ev(&mut self.ev, [EV_BREAK, JERSEY as f32, variant as f32, east as f32, pose.translation.y, -north as f32, speed, vs as f32]);
     }
 
     /// Vehicle `vs` crashed this step (into a car, or the world): of the turn about up the contacts gave it the share
