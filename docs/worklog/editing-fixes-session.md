@@ -687,6 +687,13 @@ Flowerpot's model has the same box (flowerpot.py, both abutment loops; the strip
 docs/screens/look/fp-abut/sb_1583_near.jpg): fixed in the script and built (72 vertices, the box tops only, down by
 up to 11.7 cm). PUBLISHED 08:26 on his "Yes, publish it" over public/data/v1/landmarks/flowerpot{,-low}.glb; the old
 ones in the same backup folder (with flowerpot.py after; before is HEAD 1d01ef4's).
+Look check, 09:45 (after the median session's 09:21 bake): 112 shots in the game (docs/screens/look/abutfix2, views
+abut-views.js: the 14 abutments, 8 Circle and 6 Flowerpot, found by diffing the old and new GLBs against the routes
+files: top-down, a driver's eye 14 m out both ways, two close obliques, from the ground beyond each edge, under the
+span). No white strip at any of them; the joint lies flat across each deck; the walls' faces, shelves and wing walls
+meet the ground. Seen and not from this change: the road wear's repair patches (dark squares with a dark outline,
+roadMaterial patchAt) and the crazed cracking (Circle's south ramp, Flowerpot's south decks) are drawn on these decks
+too; close up beside a joint a patch reads as a sunk panel (c_eb_w_nearf).
 
 ## Slip roads beside the carriageway (15 Nov, 05:30 to 06:15): built, off, not live
 
