@@ -649,6 +649,31 @@ pairing fixed after, not re-run in the game.
 Dry run of the bake's carry, live packs to run N's (9 road packs change, +234 bytes): editcarry 116 edits keep their
 index, 0 unmatched; kerbcheck carry no kerb lost; carry_drains 23 blocks, 0 by hand.
 
+LIVE (bake on :5262, 15 Nov ~06:50, after the median session's 05:21 bake had put its walls live; it was told before):
+a scratch run of roads.py exactly as it stood (run O) differed from live only in the bare decks (13 chunks) and kerbs
+and median islands moved under half a metre at the foot of the Circle's west ramps (chunk 39,10: a deck end moved by
+the gap closing; counts and order the same). Dry run O: 116 edits keep their index, no kerb lost, 0 drain blocks by
+hand. The bake: 9 road packs, each byte for byte run O's; 0 edits carried, 0 by hand. Snapshot before: scratchpad
+v1pre8 (road packs, manifest, signals, traffic, grade, roads.pkl, world.json). Live stage: 83 joints, 19 gaps closed
+(the one other bit-7 flag is a railway bank's, its own meaning). Shot on live (docs/screens/look/joints-baked,
+joints-baked2): both holes now finger joints, Flowerpot's, and the loop's merge joint on Nsawam Road's deck; there the
+loop's lane line was painted over the steel (each deck drew its joint after its own paint): now every deck's joints
+are drawn after all the chunk's paint (roads.ts), shot again: the line stops at the joint.
+
+Perf: expansion joints
+Scales with: joints within the road detail's range (83 on the interchanges' decks city-wide, 3 to 6 on a flyover);
+  one quad (2 triangles) each, inside the road decal mesh: no draw, program or texture of its own.
+Frame, before -> after (the look page, Circle's westbound deck, live packs before and after the bake, same code;
+  median of 32 samples over 8 s, M3 Pro, 1280x800 at 2x, High; the pane holds 62.5 fps):
+  3 m from the joint: fps 62.5 -> 62.5; render CPU 3.40 -> 3.56 ms; GPU timer 32.7 -> 34.4 ms (unreliable here)
+  a driver 14 m before it: fps 62.5 -> 62.5; render CPU 2.99 -> 3.02 ms; GPU timer 25.3 -> 23.5 ms
+Draws / triangles: 482 -> 472 and 381 -> 401 calls, 4.70 -> 4.37 M and 3.26 -> 3.51 M triangles: the street life and
+  streaming between runs, not the joints (+2 triangles each).
+Shader: one more branch in the decal shader, run only on a joint's pixels (two capsule distances, a few smoothsteps);
+  the same program. Road packs +265 bytes. Worker: the joints' quads, nothing measurable.
+Per preset: the same on all four (decals are drawn on every preset; the fingers fade to their mean by the pixel size).
+Bench flight: not run (no frame-capped-free run possible in the hidden pane). Not measured: the uncapped frame A/B.
+
 ## Slip roads beside the carriageway (15 Nov, 05:30 to 06:15): built, off, not live
 
 His yes to "Lay slip roads beside the carriageway so gores and chevrons form at the islands?". roads.py SLIP_BESIDE
