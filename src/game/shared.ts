@@ -149,6 +149,9 @@ export type GameResponse =
   | { type: 'streetTaken'; c: Float32Array }
   /** street furniture knocked loose: its type and variant, where its base stood (three.js axes) */
   | { type: 'broke'; prop: number; variant: number; x: number; y: number; z: number }
+  /** a guard rail bent by a blow (three.js axes): where it was struck, the way it was pushed (x, z, unit), how far (m),
+   *  over how far along it the bend eases out (m) */
+  | { type: 'bend'; x: number; y: number; z: number; dx: number; dz: number; depth: number; reach: number }
   /** a tree struck by a vehicle (three.js axes): where it stands, the push's way (x, z), how hard (0 .. 1) */
   | { type: 'shake'; x: number; z: number; dx: number; dz: number; s: number }
   /** blood oozing from under someone lying still (three.js axes, y the physics' ground), how much (0 .. 1), killed */
@@ -166,6 +169,9 @@ export const TREE = 40;
  *  board, overhead board or speed limit, or the editor's), made into the collision by the game worker: its shape
  *  (signs.ts SIGN) in the variant's low three bits, its design + 1 above them (wasm/accra-phys lib.rs ROADSIGN) */
 export const ROADSIGN = 41;
+/** the walls' median barriers (a jersey unit) and guard rails (a span post to post) as breakables: src/gen/collide.ts
+ *  barrierPrims, wasm/accra-phys lib.rs jersey_hit and rail_hit (the same numbers there) */
+export const JERSEY = 42, RAIL = 43;
 
 /** A chunk's collision (src/gen/collide.ts), metres from the chunk's centre (east, north) with heights absolute */
 export interface CollideChunk {

@@ -251,7 +251,7 @@ function ready(): boolean {
 }
 
 /** the step's events from the physics (wasm/accra-phys lib.rs EV_*) to the graphs, read in place */
-const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', ''];
+const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', '', '', 'barrierBent'];
 let evView: Float32Array | null = null;
 const evCopy = new Float32Array(64 * 8);
 function events(g: Game, gr: Graphs): void {
@@ -269,6 +269,8 @@ function events(g: Game, gr: Graphs): void {
     if (c[o] === 7) dentLater(g, c[o + 1], c[o + 2]);
     // (furniture knocked loose: the page leaves it out where it stood and draws it where it falls)
     if (c[o] === 6) post({ type: 'broke', prop: c[o + 1], variant: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
+    // (a guard rail bent: the page draws it bent, wasm/accra-phys lib.rs rail_hit)
+    if (c[o] === 15) post({ type: 'bend', x: c[o + 1], y: c[o + 2], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], depth: c[o + 6], reach: c[o + 7] });
     // (a tree struck: the page's vegetation shakes it)
     if (c[o] === 8) post({ type: 'shake', x: c[o + 1], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], s: c[o + 6] });
     // (blood from under someone lying still: src/game/blood.ts; wasm/accra-phys injury.rs)

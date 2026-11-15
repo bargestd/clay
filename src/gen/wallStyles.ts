@@ -8,10 +8,26 @@
 // (the same in the walls job and in the editor's worker, so the editor shows the type drawn). No three.js: workers.
 import { osmSeed } from '../core/hash';
 
-/** wall types (src/data/worldEdits.ts WALL_MATS): pipeline plots.py's, the editor's two, and these two */
-export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6, staggered: 7, old: 8 } as const;
+/** wall types (src/data/worldEdits.ts WALL_MATS): pipeline plots.py's, the editor's two, these two, the median barrier
+ *  and the steel guard rail */
+export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6, staggered: 7, old: 8, median: 9, guardrail: 10 } as const;
+/** the median barrier (Kobina, 8 Nov 2026, Nsawam Road north of the Kwame Nkrumah Interchange: "draw the concrete
+ *  median (as a new wall type) and the square wire mesh on top of it"): a precast New Jersey barrier 0.81 m high and
+ *  0.6 m at its foot, in 3.8 m units, and above it, where the wall stands higher than the barrier, a welded square
+ *  wire mesh (100 mm openings) on steel posts about 2.75 m apart, rusted */
+export const MEDIAN = { h: 0.81, foot: 0.6, unit: 3.8, post: 2.75, mesh: 0.1, tip: 0.33 } as const;
+/** the median barrier's tapered ends the editor offers (m, 0 a square end) */
+export const TAPER_RANGE = [0, 8] as const, TAPER_DEFAULT = 3.8;
+/** the steel guard rail (Kobina, 15 Nov 2026, of the barriers on the city's medians: "most are supposed to be
+ *  galvanised steel guard rails. or concrete median guard rails ... make the steel guard rail another wall type, so they
+ *  can be laid by hand"): a galvanised W-beam `depth` deep, its two ridges standing `ridge` proud of its back, its top at
+ *  the wall's height (0.75 m as a rule), bolted through spacer blocks `block` deep to posts `postW` across the line and
+ *  `postT` along it about `post` apart; its beams in panels of about `unit` that follow the ground, each end turned back
+ *  `flare` past its last post. `w`: the beam's section, (out from its back, up from its bottom) */
+export const GUARD = { depth: 0.31, ridge: 0.083, block: 0.15, postW: 0.15, postT: 0.1, post: 2.0, unit: 4.0, flare: 0.4,
+  w: [[0, 0], [0.014, 0.022], [0.083, 0.072], [0.083, 0.108], [0.03, 0.142], [0.03, 0.168], [0.083, 0.202], [0.083, 0.238], [0.014, 0.288], [0, 0.31]] } as const;
 /** aWall's fourth byte: the facade shader's finish (0 none) */
-export const WALL_FINISH = { rough: 1, old: 2 } as const;
+export const WALL_FINISH = { rough: 1, old: 2, mesh: 3, galv: 4 } as const;
 /** the staggered wall's panels: length (m) */
 export const STAGGER = { panel: 1.9 } as const;
 /** the old wall's painted coping's depth (m) */
@@ -24,7 +40,13 @@ export const OLD_WALL = { coping: 0.07 } as const;
  * each face and how far apart; spikes along the top; how far a staggered wall's panels stand out of its line or back
  * from it (m).
  */
-export interface WallOpts { piers: boolean; pierW: number; pierD: number; pierEvery: number; spikes: boolean; stagger: number }
+export interface WallOpts { piers: boolean; pierW: number; pierD: number; pierEvery: number; spikes: boolean; stagger: number;
+  /** a steel guard rail's beams: on both faces (0, a median's), or only on the left (1) or right (2) of its line, looking
+   *  from its first point */
+  faces: number;
+  /** a median barrier's ends tapered: its top sloping down over this many metres from its first point (taperA) and to
+   *  its last (taperB) to where the section's lower slope begins; 0 a square end */
+  taperA: number; taperB: number }
 /** the edits' optional fields of the same (src/data/worldEdits.ts WallEdit, WallLine) */
 export type WallOptEdit = Partial<WallOpts>;
 /** the types piers stand in (the balustrade and the railing have their own; sheet, hoarding and the staggered panels none) */
@@ -36,8 +58,8 @@ export const PIER_RANGE = { w: [0.2, 0.8], d: [0.02, 0.25], every: [1.5, 8] } as
 /** a wall laid in the editor: its type's own (panel walls their pilasters every 4 m, the old wall piers and spikes,
  *  other render and block walls piers every 3 m) */
 export function drawnWallOpts(mat: number): WallOpts {
-  if (mat === WALL_MAT.panel) return { piers: true, pierW: 0.36, pierD: 0.08, pierEvery: 4, spikes: false, stagger: 0.07 };
-  return { piers: mat === WALL_MAT.render || mat === WALL_MAT.block || mat === WALL_MAT.old, pierW: 0.34, pierD: 0.06, pierEvery: 3, spikes: mat === WALL_MAT.old, stagger: 0.07 };
+  if (mat === WALL_MAT.panel) return { piers: true, pierW: 0.36, pierD: 0.08, pierEvery: 4, spikes: false, stagger: 0.07, faces: 0, taperA: 0, taperB: 0 };
+  return { piers: mat === WALL_MAT.render || mat === WALL_MAT.block || mat === WALL_MAT.old, pierW: 0.34, pierD: 0.06, pierEvery: 3, spikes: mat === WALL_MAT.old, stagger: 0.07, faces: 0, taperA: 0, taperB: 0 };
 }
 
 /** typology.ts TYP and CTX codes this reads (the wall pack's typ and the low nibble of cs) */
@@ -80,5 +102,6 @@ export function cityWallOpts(mat: number, cs: number, k: number, ci: number, cj:
 export function wallOpts(base: WallOpts, ed?: WallOptEdit): WallOpts {
   if (!ed) return base;
   return { piers: ed.piers ?? base.piers, pierW: ed.pierW ?? base.pierW, pierD: ed.pierD ?? base.pierD, pierEvery: ed.pierEvery ?? base.pierEvery,
-    spikes: ed.spikes ?? base.spikes, stagger: ed.stagger ?? base.stagger };
+    spikes: ed.spikes ?? base.spikes, stagger: ed.stagger ?? base.stagger, faces: ed.faces ?? base.faces,
+    taperA: ed.taperA ?? base.taperA, taperB: ed.taperB ?? base.taperB };
 }

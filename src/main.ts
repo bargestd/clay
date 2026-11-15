@@ -24,7 +24,9 @@ import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
 import { PROP, Props } from './render/props';
-import { ROADSIGN, TREE } from './game/shared';
+import { JERSEY, ROADSIGN, TREE } from './game/shared';
+import { barrierDamage } from './game/barriers';
+import { jerseyDebris } from './render/jerseyDebris';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
 import { RoadSigns, placedSigns } from './render/signs/signs';
@@ -749,14 +751,22 @@ async function main(): Promise<void> {
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
     life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, blood: q.gameBlood, player: q.playerModel, night: () => sky.night, layer: lighting ? 2 : 0,
     // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
-    debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
+    debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null
+      : t === JERSEY ? jerseyDebris(cap)
+      : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns,
     // (a tree struck shakes; one knocked down leaves its place: src/render/vegetation.ts)
     shake: (x, z, dx, dz, s) => veg?.shake(x, z, dx, dz, s),
-    broke: (t, x, z) => { if (t === TREE) veg?.gone(x, z); } }) : null;
+    broke: (t, x, z) => { if (t === TREE) veg?.gone(x, z); },
+    // (a rail bent or a jersey unit shoved off its line: the workers get the damage and the walls about it are made
+    // again, src/game/barriers.ts)
+    barriers: (x, y, r) => {
+      pool.setBarriers({ type: 'barriers', bends: barrierDamage.bends, gone: barrierDamage.goneUnits });
+      streaming.refresh(['walls'], x - r, y - r, x + r, y + r);
+    } }) : null;
   /** play (the editor's Play, G): the game started, the player on foot at the road nearest where the camera looks
    *  (src/game/graphs/player.spawn.graph.json), and its camera with the mouse looking round; already running, back to
    *  the player */

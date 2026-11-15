@@ -82,8 +82,8 @@ function cityWall(key: string, i: number): EntityBase | null {
   });
 }
 
-// ------------------------------------------------------------------ a wall's options (piers, spikes, stagger)
-const OPT_KEYS = ['piers', 'pierW', 'pierD', 'pierEvery', 'spikes', 'stagger'] as const;
+// ------------------------------------------------------------------ a wall's options (piers, spikes, stagger, a rail's faces, a barrier's tapers)
+const OPT_KEYS = ['piers', 'pierW', 'pierD', 'pierEvery', 'spikes', 'stagger', 'faces', 'taperA', 'taperB'] as const;
 /** a city wall's options as the city has them (the walls job's: src/gen/wallStyles.ts), and with its edit */
 function cityOpts(key: string, i: number, ed: WallOptEdit): WallOpts & { baseOpts: WallOpts } {
   const d = loadedWalls(key)!, [ci, cj] = key.split(',').map(Number);

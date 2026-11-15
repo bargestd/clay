@@ -5,7 +5,7 @@ import { decodePack, decodeWalls, type ChunkSlice, type DecodedPack, type WallDa
 import { buildChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
-import { buildWallMesh } from '../gen/walls';
+import { buildWallMesh, setBarrierDamage } from '../gen/walls';
 import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import { buildLandmark, landmarkTransfer } from '../gen/landmark';
@@ -238,6 +238,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // may cut its walls: src/data/worldEdits.ts)
     const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
     const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit, wallStyles, wallPiers) : null;
+    // (the barriers' collision records are the collision's alone: src/gen/collide.ts)
+    if (wm) { delete wm.barriers; delete wm.barrierTris; }
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
     scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer, ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : [])] : []) as Transferable[]);
@@ -384,6 +386,9 @@ scope.onmessage = (e: MessageEvent) => {
       terrain.sculpt ??= new SculptField(m.grid);
       for (const k in m.tiles) terrain.sculpt.set(k, m.tiles[k]);
     }
+  } else if (m.type === 'barriers') {
+    // the barriers the game's crashes bent or knocked out (src/game/barriers.ts): every wall chunk made from now on has them
+    setBarrierDamage(m.bends, m.gone);
   } else if (m.type === 'edits') {
     setWorldEdits(m.blocks);
     plantsOnly = m.only ? new Set(m.only) : null;

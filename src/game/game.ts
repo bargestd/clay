@@ -16,7 +16,7 @@ import type { GenResponse } from '../workers/protocol';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
 import { GameInput } from './input';
-import { BOX_OFF, BOX_REC, C, CHUNK, IN, S, SNAP_LEN, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
+import { BOX_OFF, BOX_REC, C, CHUNK, IN, JERSEY, S, SNAP_LEN, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
 import { DATA_ROOT } from '../data/manifest';
 import { GameDraw, type Debris } from './draw';
 import { DRIVERS } from '../npc/driver';
@@ -24,6 +24,7 @@ import { signalPoleSites } from '../traffic/signalPoles';
 import { watchFallenCables } from './cables';
 import type { Signals } from '../traffic/signals';
 import { broken } from './broken';
+import { barrierDamage } from './barriers';
 import type { StreetLife } from '../npc/life';
 import { CMD, CMD_REC, LINK_BYTES } from './link';
 import { Shards } from './shards';
@@ -61,6 +62,9 @@ export interface GameOptions {
   /** the signs the signs' renderer draws from lists of its own (a junction's direction boards, overhead boards and speed
    *  limits, the editor's: High and Ultra, Quality.roadSigns), which stand in the game's collision where they are drawn */
   signs?: () => { version: number; solid(): Float32Array } | null;
+  /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
+   *  walls there are made again */
+  barriers?: (x: number, y: number, r: number) => void;
   /** a tree struck (three.js x, z; the push's way; how hard, 0 .. 1), and a piece of furniture or a tree knocked down
    *  (its type, where it stood: three.js x, z): for the vegetation, which shakes the one and takes the other away */
   shake?: (x: number, z: number, dx: number, dz: number, s: number) => void;
@@ -262,8 +266,17 @@ export class GameMode {
       // (dev: the game's code and physics as this worker loaded them, to tell at a later start when they change)
       if (import.meta.env.DEV) void this.builtNow().then((b) => { this.built = b; });
     } else if (m.type === 'broke') {
-      broken.add(m.x, -m.z);
+      // (a jersey unit shoved off its line: the walls leave it out from now on, src/game/barriers.ts; its loose body is
+      // drawn where it goes as other furniture's is)
+      if (m.prop === JERSEY) {
+        barrierDamage.gone(m.x, -m.z);
+        this.o.barriers?.(m.x, -m.z, 6);
+      } else broken.add(m.x, -m.z);
       this.o.broke?.(m.prop, m.x, m.z);
+    } else if (m.type === 'bend') {
+      // (a guard rail bent by a blow: drawn bent from now on, src/game/barriers.ts)
+      barrierDamage.bend(m.x, -m.z, m.dx, -m.dz, m.depth, m.reach);
+      this.o.barriers?.(m.x, -m.z, m.reach + 4);
     } else if (m.type === 'shake') {
       this.o.shake?.(m.x, m.z, m.dx, m.dz, m.s);
     } else if (m.type === 'blood') {

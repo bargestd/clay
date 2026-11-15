@@ -23,13 +23,19 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { ChunkMesh } from './buildings';
 import type { SolidMesh } from './roads';
 import { MESH_STEP, MeshGround, RoadBed, type TerrainSampler } from './terrainSampler';
-import { CHUNK, TREE, type CollideChunk } from '../game/shared';
+import { CHUNK, JERSEY, RAIL, TREE, type CollideChunk } from '../game/shared';
+import { BARRIER_REC } from './walls';
+import { GUARD } from './wallStyles';
 import { PROP } from '../render/props';
 import type { VegChunk } from './vegetation';
 import { VEG_ARCH, VEG_HT, VEG_STEM } from '../veg/species';
 import { VEG_MODEL_INFO } from '../veg/models.gen';
 import { shelterHash, shelterPaint } from '../render/kit/shelterPaint';
 
+/** wasm/accra-phys statics.rs PRIM_JERSEY and PRIM_RAIL */
+const PRIM_JERSEY = 6, PRIM_RAIL = 7;
+/** a guard rail's depth out from its line on a face: the post's half, the spacer block, the beam's ridges */
+const RAIL_DEPTH = GUARD.postW / 2 + GUARD.block + GUARD.ridge;
 /** a bus shelter's height (wasm/accra-phys props.rs SHELTER_H: its shape is made there, centred on half of it) */
 const SHELTER_H = 2.62;
 /** a medium billboard's height, its two legs and board as one shape (props.rs BILLBOARD_H, billboard) */
@@ -168,7 +174,35 @@ function all(m: ChunkMesh | null, centre: [number, number], out: Tris): void {
   const P = m.positions, I = m.indices, [ox, oy] = centre;
   const base = out.v.length / 3;
   for (let k = 0; k < P.length; k += 3) out.add(P[k] - ox, -P[k + 2] - oy, P[k + 1]);
-  for (let k = 0; k < I.length; k++) out.i.push(base + I[k]);
+  // (a walls mesh's median barriers and guard rails go as their own pieces: barrierPrims)
+  const skip = m.barrierTris;
+  let r = 0;
+  for (let k = 0; k < I.length; k++) {
+    if (skip) {
+      while (r + 1 < skip.length && k >= skip[r + 1]) r += 2;
+      if (r + 1 < skip.length && k >= skip[r]) continue;
+    }
+    out.i.push(base + I[k]);
+  }
+}
+
+/** the walls' median barriers and guard rails (src/gen/walls.ts BARRIER_REC) as pieces of their own, each its own
+ *  collider a crash can move (wasm/accra-phys lib.rs jersey_hit, rail_hit): a jersey unit as its section swept along it
+ *  (PRIM_JERSEY: its foot on the ground, its top, its mesh in the variant), a rail's span post to post as a capsule lying
+ *  along it at its beams (PRIM_RAIL: as deep as the rail, both faces or the one, its top at the beams' top) */
+function barrierPrims(b: Float32Array, centre: [number, number], out: number[]): void {
+  const [ox, oy] = centre;
+  for (let k = 0; k + BARRIER_REC - 1 < b.length; k += BARRIER_REC) {
+    const x = b[k + 1] - ox, y = b[k + 2] - oy, g = b[k + 3], half = b[k + 4], dir = b[k + 5], top = b[k + 6];
+    // (heading clockwise from north, as the furniture's; yaw as statics.rs turns a box)
+    const hd = Math.PI / 2 - dir;
+    if (b[k] === 0) out.push(PRIM_JERSEY, x, y, g, half, top, b[k + 7], dir, JERSEY, b[k + 7] > 0 ? 1 : 0, hd, 0, 0, 0);
+    else {
+      // (a capsule as deep as the rail, its top at the beam's: round ends, so a car slides over the joints)
+      const both = b[k + 7] === 0, r = (both ? RAIL_DEPTH * 2 : RAIL_DEPTH + 0.075) / 2;
+      out.push(PRIM_RAIL, x, y, g + top - r, Math.max(0.05, half - r), r, 0, dir, RAIL, b[k + 7], hd, 0, 0, 0);
+    }
+  }
 }
 
 /** street furniture from the detail's instance list (per instance: type, x, y, ground, heading clockwise from north,
@@ -242,6 +276,7 @@ export function collideBase(key: number, centre: [number, number], chunk: number
   walls.out(2, half, meshes);
   const prims: number[] = [];
   if (veg) trunks(veg, prims);
+  if (wallMesh?.barriers) barrierPrims(wallMesh.barriers, centre, prims);
   return { key, cx: ox, cy: oy, tiles: [{ nx: n, nz: n, cell: CELL, e0: -half, n0: half, h }], meshes, prims: new Float32Array(prims), roads: new Float32Array(0),
     ms: performance.now() - t0 };
 }

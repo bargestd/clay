@@ -210,6 +210,9 @@ export class GameSound {
       if (this.t - this.crashAt < 0.15 && Math.hypot(x - this.crashX, z - this.crashZ) < 4) return;
       this.crashAt = this.t; this.crashX = x; this.crashZ = z;
       this.shot(SH.crash, what === 3 ? s * 0.5 : s, x, y, z, 0, what === 0 ? 0 : 1);
+    } else if (kind === 15) {
+      // a guard rail bent (wasm/accra-phys lib.rs rail_hit): steel giving, over the crash's own sound
+      this.shot(SH.crash, Math.min(1, 0.35 + c[o + 6] / 0.9), c[o + 1], c[o + 2], c[o + 3], 0, 1);
     } else if (kind === 2) {
       // someone down (knocked by a vehicle: its hit has played; else they go down by themselves, with a cry)
       const p = c[o + 1];

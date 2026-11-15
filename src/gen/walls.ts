@@ -12,7 +12,7 @@ import type { TerrainSampler } from './terrainSampler';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
 import { BESIDE_EXTRA, PLACED_PAINT, besideSide, cityLook, lookOfStyle, openingOf, pierXs, placedLook, unpackLook } from '../render/kit/gateLook';
-import { PIERED, STAGGER, WALL_FINISH, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
+import { GUARD, MEDIAN, PIERED, STAGGER, WALL_FINISH, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
 
 /** pipeline plots.py MAT; two the editor alone lays (src/data/worldEdits.ts WALL_MATS): a white balustrade, and white
  *  piers with black arched railings on a white base (the Law Courts' fence: docs/hero/courts/notes.md); and the
@@ -64,6 +64,8 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
     case MAT.block: return { c: RES_DULL[5], cls: CLS.block };
     case MAT.sheet: return { c: SHEET_INFORMAL[pal % SHEET_INFORMAL.length], cls: CLS.metal };
     case MAT.balustrade: case MAT.railing: return { c: WHITE, cls: CLS.fence };
+    case MAT.median: return { c: [150, 147, 140], cls: CLS.fence };      // (grimy precast concrete)
+    case MAT.guardrail: return { c: [118, 123, 127], cls: CLS.fence };   // (galvanised steel, weathered dull grey)
     // (picture 7's sand render, lighter than the house's; picture 8's faded cream)
     // (the walls' vertex colours are read as linear: the photos' sand (205, 180, 140) and pale yellow (222, 212, 165)
     // are these bytes)
@@ -72,6 +74,22 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
     default: return { c: [46, 78, 44], cls: CLS.metal };           // site hoarding: green sheet
   }
 }
+
+/** a median barrier's unit or a guard rail's span as the game's collision (src/gen/collide.ts barrierPrims, wasm/accra-phys
+ *  statics.rs PRIM_JERSEY and RAIL): kind (0 a jersey unit, 1 a rail span), its middle (east, north, local metres), the
+ *  ground there, half its length, its direction (radians from east, anticlockwise), its top (the barrier's, the rail's
+ *  beam's), and then a jersey's mesh top (0 none) or a rail's beams (WallOpts.faces) */
+export const BARRIER_REC = 8;
+/** what the game's crashes did to the barriers this session (src/game/barriers.ts, sent to every generation worker:
+ *  protocol GenBarriers): rails bent (x, y, push east, push north, depth, reach: BEND_REC each) and jersey units knocked
+ *  out of their line (x, y each: the unit whose middle is within GONE_R is left out) */
+export const BEND_REC = 6, GONE_R = 0.8;
+let bends: Float32Array = new Float32Array(0), gone: Float32Array = new Float32Array(0);
+export function setBarrierDamage(b: Float32Array, g: Float32Array): void { bends = b; gone = g; }
+const goneAt = (x: number, y: number): boolean => {
+  for (let k = 0; k + 1 < gone.length; k += 2) if (Math.abs(gone[k] - x) < GONE_R && Math.abs(gone[k + 1] - y) < GONE_R) return true;
+  return false;
+};
 
 /** `cut` leaves out the pieces of wall (and gates) it is true for: the forecourts of the hand-built landmarks (M5).
  *  `block`: the editor's edits of the block (src/data/worldEdits.ts): its walls hidden, changed or moved (`pts`), walls
@@ -92,6 +110,9 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   const [ox, oy] = centre;
   const q = w.quant;
   const pos = new F32(), uv = new F32(), col = new U8(), sty = new U8(), wal = new U8(), spk = new F32();
+  /** the barriers as collision records (BARRIER_REC each), and the index ranges their drawn triangles take (the
+   *  collision leaves those out: the records stand for them) */
+  const brec: number[] = [], barTri: number[] = [];
   /** the finish of what is being built now (aWall's fourth byte: src/gen/wallStyles.ts WALL_FINISH), and its wall's
    *  height in 5 cm (aWall's first byte, where a finish is set: the old wall's coping is painted at its top) */
   let fin = 0, finH = 0;
@@ -269,6 +290,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
    */
   const wallLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number, o: WallOpts): void => {
     if (mat === MAT.balustrade || mat === MAT.railing) { pierLine(px, py, mat, hgt, c, cls, seed, hash); return; }
+    if (mat === MAT.median) { medianLine(px, py, hgt, c, cls, seed, hash, o); return; }
+    if (mat === MAT.guardrail) { guardLine(px, py, hgt, c, cls, seed, hash, o.faces); return; }
     if (mat === MAT.staggered) { staggered(px, py, hgt, c, cls, seed, hash, o); return; }
     const old = mat === MAT.old;
     fin = old ? WALL_FINISH.old : 0;
@@ -319,6 +342,298 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     if (o.piers && PIERED.has(mat)) piersAlong(px, py, run, hgt, t, mat === MAT.panel ? 0.18 : 0.08, o, mat === MAT.panel ? lighten(c, 0.08) : lighten(c, 0.03), cls, seed, hash);
     fin = 0; finH = 0;
     lines++;
+  };
+  /**
+   * The median barrier (src/gen/wallStyles.ts MEDIAN) along px, py: the New Jersey section swept along the line in its
+   * precast units end to end, closed where the barrier stops (its ends, a gate's or a forecourt's cut, a unit a crash
+   * knocked out), mitred round the line's corners, on the ground; its ends tapered where the options say (`taperA` at its first point, `taperB` at its last: the top sloping
+   * down over that many metres to where the section's lower slope begins, Kobina's picture of 15 Nov 2026); where the
+   * wall stands higher than the barrier, a square wire mesh up to its height over the barrier's full-height length (two
+   * faces, the mesh finish: the shader keeps the wires and drops the openings) on rusted posts.
+   */
+  const RUST: RGB = [96, 62, 40];
+  const medTop = new Float64Array(2);            // (a station's section: the top's half width and height, reused)
+  const medianLine = (px0: number[], py0: number[], hgt: number, c: RGB, cls: number, seed: number, hash: number, o: WallOpts): void => {
+    // the line without its doubled points, and each point's distance along it
+    const px: number[] = [], py: number[] = [], at: number[] = [];
+    for (let i = 0; i < px0.length; i++) {
+      if (px.length && Math.hypot(px0[i] - px[px.length - 1], py0[i] - py[py.length - 1]) < 0.05) continue;
+      at.push(px.length ? at[at.length - 1] + Math.hypot(px0[i] - px[px.length - 1], py0[i] - py[py.length - 1]) : 0);
+      px.push(px0[i]); py.push(py0[i]);
+    }
+    const n = px.length, total = at[n - 1] ?? 0;
+    if (n < 2 || total < 0.05) return;
+    const i0 = idx.length;
+    let tA = Math.max(0, o.taperA), tB = Math.max(0, o.taperB);
+    if (tA + tB > total) { const f = total / (tA + tB); tA *= f; tB *= f; }
+    const F = MEDIAN.foot / 2, TIP = MEDIAN.tip;
+    // the barrier's top at a distance along the line, and the section there: its top's half width
+    const top = (u: number): number => {
+      let h: number = MEDIAN.h;
+      if (tA > 0 && u < tA) h = TIP + (MEDIAN.h - TIP) * (u / tA);
+      if (tB > 0 && u > total - tB) h = Math.min(h, TIP + (MEDIAN.h - TIP) * ((total - u) / tB));
+      return h;
+    };
+    const section = (h: number, q: number): [number, number] => {
+      const xt = 0.125 - 0.05 * (h - TIP) / (MEDIAN.h - TIP);
+      switch (q) {
+        case 0: return [-F, -0.15]; case 1: return [-F, 0.075]; case 2: return [-0.125, TIP]; case 3: return [-xt, h];
+        case 4: return [xt, h]; case 5: return [0.125, TIP]; case 6: return [F, 0.075]; default: return [F, -0.15];
+      }
+    };
+    // each point's offset direction: the segment's normal at the ends, the mitre (bisector, lengthened) at a corner
+    const mx: number[] = [], my: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+      const s0 = i > 0 ? i - 1 : 0, s1 = i < n - 1 ? i : n - 2;
+      const l0 = at[s0 + 1] - at[s0], l1 = at[s1 + 1] - at[s1];
+      const n0x = -(py[s0 + 1] - py[s0]) / l0, n0y = (px[s0 + 1] - px[s0]) / l0, n1x = -(py[s1 + 1] - py[s1]) / l1, n1y = (px[s1 + 1] - px[s1]) / l1;
+      let bx = n0x + n1x, by = n0y + n1y;
+      const bl = Math.hypot(bx, by);
+      if (bl < 1e-6 || a === b) { mx.push(n1x); my.push(n1y); continue; }
+      bx /= bl; by /= bl;
+      const m = 1 / Math.max(0.5, bx * n1x + by * n1y);
+      mx.push(bx * m); my.push(by * m);
+    }
+    // one piece of the sweep between two stations (x, y, the offset direction, the ground, the top, u along)
+    const piece = (ax: number, ay: number, anx: number, any: number, ga: number, ha: number, ua: number,
+      bx: number, by: number, bnx: number, bny: number, gb: number, hb: number, ub: number, nx: number, ny: number): void => {
+      for (let q = 0; q < 7; q++) {
+        const [o0, h0] = section(ha, q), [o1, h1] = section(ha, q + 1), [p0, k0] = section(hb, q), [p1, k1] = section(hb, q + 1);
+        const om = (o0 + o1) / 2, hm = (h0 + h1) / 2;
+        // (the face's outward normal: out from the section's middle, three.js axes)
+        const sx = o1 - o0, sy = h1 - h0, sl = Math.hypot(sx, sy) || 1;
+        const on = sy / sl, ou = -sx / sl;
+        const sgn = on * om + ou * (hm - 0.4) > 0 ? 1 : -1;
+        const out: [number, number, number] = [nx * on * sgn, ou * sgn, -ny * on * sgn];
+        quad(vert(ax + anx * o0, ga + h0, -(ay + any * o0), ua, h0, c, cls, seed, hash), vert(bx + bnx * p0, gb + k0, -(by + bny * p0), ub, k0, c, cls, seed, hash),
+          vert(bx + bnx * p1, gb + k1, -(by + bny * p1), ub, k1, c, cls, seed, hash), vert(ax + anx * o1, ga + h1, -(ay + any * o1), ua, h1, c, cls, seed, hash), out);
+      }
+    };
+    // a unit's end closed: the section in three bands, facing along the line (sgn -1 at its start, 1 at its end)
+    const cap = (x: number, y: number, nx: number, ny: number, g: number, h: number, u: number, tx: number, ty: number, sgn: number): void => {
+      const out: [number, number, number] = [tx * sgn, 0, -ty * sgn];
+      const V = (q: number) => { const [oo, hh] = section(h, q); return vert(x + nx * oo, g + hh, -(y + ny * oo), u + oo, hh, c, cls, seed, hash); };
+      quad(V(0), V(1), V(6), V(7), out); quad(V(1), V(2), V(5), V(6), out); quad(V(2), V(3), V(4), V(5), out);
+    };
+    for (let s = 0; s + 1 < n; s++) {
+      const len = at[s + 1] - at[s], dx = px[s + 1] - px[s], dy = py[s + 1] - py[s];
+      const tx = dx / len, ty = dy / len, nx = -ty, ny = tx;
+      const units = Math.max(1, Math.round(len / MEDIAN.unit));
+      // (a unit is left out where a gate or a forecourt cuts the line, and where a crash knocked it out this session)
+      const cutAt = (ss: number, k: number, ks: number): boolean => {
+        const f = (k + 0.5) / ks, x = px[ss] + (px[ss + 1] - px[ss]) * f, y = py[ss] + (py[ss + 1] - py[ss]) * f;
+        return !!cut?.(x, y) || (gone.length > 0 && goneAt(x, y));
+      };
+      for (let k = 0; k < units; k++) {
+        if (cutAt(s, k, units)) continue;
+        const f0 = k / units, f1 = (k + 1) / units, ua = at[s] + len * f0, ub = at[s] + len * f1;
+        // the stations: the unit's ends and where a taper begins inside it
+        const us = [ua];
+        if (tA > ua + 0.02 && tA < ub - 0.02) us.push(tA);
+        if (total - tB > ua + 0.02 && total - tB < ub - 0.02) us.push(total - tB);
+        us.push(ub);
+        const st = (u: number): [number, number, number, number, number, number] => {
+          const f = (u - at[s]) / len, x = px[s] + dx * f, y = py[s] + dy * f;
+          // (the mitre at the segment's own points, the segment's normal between)
+          const [ox, oy] = f < 1e-6 ? [mx[s], my[s]] : f > 1 - 1e-6 ? [mx[s + 1], my[s + 1]] : [nx, ny];
+          return [x, y, ox, oy, terrain.heightAt(x, y), top(u)];
+        };
+        // (the unit as the game's collision: its middle, the ground there, its top as the mean of its ends')
+        {
+          const um = (ua + ub) / 2, f = (um - at[s]) / len, x = px[s] + dx * f, y = py[s] + dy * f;
+          brec.push(0, x, y, terrain.heightAt(x, y), (ub - ua) / 2, Math.atan2(ty, tx), (top(ua) + top(ub)) / 2, hgt > MEDIAN.h + 0.2 ? hgt : 0);
+        }
+        let A = st(us[0]);
+        for (let i = 1; i < us.length; i++) {
+          const B = st(us[i]);
+          piece(A[0], A[1], A[2], A[3], A[4], A[5], us[i - 1], B[0], B[1], B[2], B[3], B[4], B[5], us[i], nx, ny);
+          A = B;
+        }
+        // its ends closed where the barrier stops: the line's ends, and beside a unit cut away or knocked out (the units
+        // meet end to end, so a joint needs no faces: 14 triangles a unit, not 26)
+        const unitsOf = (ss: number) => Math.max(1, Math.round((at[ss + 1] - at[ss]) / MEDIAN.unit));
+        const prevGone = k > 0 ? cutAt(s, k - 1, units) : s === 0 || cutAt(s - 1, unitsOf(s - 1) - 1, unitsOf(s - 1));
+        const nextGone = k + 1 < units ? cutAt(s, k + 1, units) : s + 2 >= n || cutAt(s + 1, 0, unitsOf(s + 1));
+        if (prevGone) { const S = st(ua); cap(S[0], S[1], S[2], S[3], S[4], S[5], ua, tx, ty, -1); }
+        if (nextGone) { const S = st(ub); cap(S[0], S[1], S[2], S[3], S[4], S[5], ub, tx, ty, 1); }
+        // the mesh over the barrier's full height: one panel a unit, both faces, the mesh finish (aWall's fourth byte)
+        if (hgt > MEDIAN.h + 0.2) {
+          const m0 = Math.max(ua, tA), m1 = Math.min(ub, total - tB);
+          if (m1 - m0 > 0.05) {
+            fin = WALL_FINISH.mesh;
+            const P = st(m0), Q = st(m1), z0 = MEDIAN.h, z1 = hgt;
+            for (const side of [1, -1]) {
+              const ox = nx * 0.006 * side, oy = ny * 0.006 * side;
+              quad(vert(P[0] + ox, P[4] + z0, -(P[1] + oy), m0, z0, RUST, cls, seed, hash), vert(Q[0] + ox, Q[4] + z0, -(Q[1] + oy), m1, z0, RUST, cls, seed, hash),
+                vert(Q[0] + ox, Q[4] + z1, -(Q[1] + oy), m1, z1, RUST, cls, seed, hash), vert(P[0] + ox, P[4] + z1, -(P[1] + oy), m0, z1, RUST, cls, seed, hash), [nx * side, 0, -ny * side]);
+            }
+            fin = 0;
+          }
+        }
+      }
+      // the mesh's posts along it (and at its ends)
+      if (hgt > MEDIAN.h + 0.2) {
+        const posts = Math.max(1, Math.round(len / MEDIAN.post)), m0 = tA, m1 = total - tB;
+        for (let k = 0; k <= posts; k++) {
+          if (k === posts && s + 2 < n) continue;
+          let u = at[s] + len * (k / posts);
+          if (u < m0 - 0.01 || u > m1 + 0.01) {
+            // (the post where the mesh begins or ends over a taper)
+            if (m0 > at[s] && m0 < at[s + 1] && u < m0 && at[s] + len * ((k + 1) / posts) > m0) u = m0;
+            else if (m1 > at[s] && m1 < at[s + 1] && u > m1 && at[s] + len * ((k - 1) / posts) < m1) u = m1;
+            else continue;
+          }
+          const x = px[s] + dx * ((u - at[s]) / len), y = py[s] + dy * ((u - at[s]) / len);
+          if (cut?.(x, y)) continue;
+          box(x, y, tx, ty, 0.05, 0.05, terrain.heightAt(x, y), MEDIAN.h, hgt + 0.03, RUST, cls, seed, hash);
+        }
+      }
+    }
+    barTri.push(i0, idx.length);
+    lines++;
+  };
+  /**
+   * The steel guard rail (src/gen/wallStyles.ts GUARD) along px, py: galvanised W-beams, their top at the wall's height,
+   * on both faces of the posts (a median's) or on one (`faces`), bolted through spacer blocks to posts about 2 m apart;
+   * the beams in panels of about 4 m that follow the ground, mitred at the line's corners, each run's ends turned back
+   * past its last post towards the line (on a median the two beams' ends close up). Every part takes the galvanised
+   * finish (aWall's fourth byte: the facade shader's zinc).
+   */
+  const guardLine = (px: number[], py: number[], hgt: number, c: RGB, cls: number, seed: number, hash: number, faces: number): void => {
+    const top = Math.min(1.5, Math.max(0.45, hgt)), bot = top - GUARD.depth, back = GUARD.postW / 2 + GUARD.block;
+    const i0 = idx.length;
+    const sides = faces === 1 ? [1] : faces === 2 ? [-1] : [1, -1];
+    const W = GUARD.w, post = c, blk: RGB = [Math.round(c[0] * 0.82), Math.round(c[1] * 0.82), Math.round(c[2] * 0.82)];
+    fin = WALL_FINISH.galv;
+    // the stations along it: every corner and a panel's end about every GUARD.unit between (their along-distance, the
+    // line's mitred normal there); a stretch a gate or a landmark's forecourt takes out parts it into runs
+    type St = { x: number; y: number; nx: number; ny: number; tx: number; ty: number; m: number; d: number };
+    const runs: St[][] = [];
+    let cur: St[] = [], dist = 0;
+    const n = px.length;
+    for (let s = 0; s + 1 < n; s++) {
+      const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s], len = Math.hypot(dx, dy);
+      if (len < 0.05) continue;
+      const tx = dx / len, ty = dy / len;
+      const k = Math.max(1, Math.round(len / GUARD.unit));
+      for (let i = 0; i <= k; i++) {
+        if (i === 0 && cur.length) continue;                 // (a corner's station is the segment before's last)
+        const f = i / k, x = px[s] + dx * f, y = py[s] + dy * f;
+        if (i > 0 && cut?.(x - dx / k / 2, y - dy / k / 2)) { if (cur.length > 1) runs.push(cur); cur = []; continue; }
+        if (!cur.length && i > 0) cur.push({ x: x - dx / k, y: y - dy / k, nx: -ty, ny: tx, tx, ty, m: 1, d: dist + len * (f - 1 / k) });
+        cur.push({ x, y, nx: -ty, ny: tx, tx, ty, m: 1, d: dist + len * f });
+      }
+      dist += len;
+    }
+    if (cur.length > 1) runs.push(cur);
+    for (const r of runs) {
+      // (at a corner the beams meet on the bisector: the normal there the two segments' between, lengthened)
+      for (let i = 1; i + 1 < r.length; i++) {
+        const a = r[i - 1], b = r[i + 1], ax = r[i].x - a.x, ay = r[i].y - a.y, bx = b.x - r[i].x, by = b.y - r[i].y;
+        const la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1;
+        const t1x = ax / la + bx / lb, t1y = ay / la + by / lb, tl = Math.hypot(t1x, t1y);
+        if (tl < 1e-3) continue;
+        const nx = -t1y / tl, ny = t1x / tl, cosh = nx * -(ay / la) + ny * (ax / la);
+        r[i].nx = nx; r[i].ny = ny; r[i].m = 1 / Math.max(0.5, cosh);
+      }
+      // bent by a crash this session: stations every half metre along the bend, each pushed the way the car went by
+      // the bend's depth, eased to nothing at its reach (src/game/barriers.ts); the posts and beams follow them
+      if (bends.length) bend(r);
+      const L = r[r.length - 1].d - r[0].d;
+      // the posts: one inside each end, evenly between about GUARD.post apart
+      const np = Math.max(1, Math.round(Math.max(0, L - 0.5) / GUARD.post));
+      const postAt: number[] = [];
+      let j = 0;
+      for (let i = 0; i <= np; i++) {
+        const d = r[0].d + 0.25 + (Math.max(0, L - 0.5) * i) / np;
+        while (j + 2 < r.length && r[j + 1].d < d) j++;
+        const A = r[j], B = r[j + 1], f = Math.min(1, Math.max(0, (d - A.d) / Math.max(1e-6, B.d - A.d)));
+        const x = A.x + (B.x - A.x) * f, y = A.y + (B.y - A.y) * f, tx = B.x - A.x, ty = B.y - A.y, tl = Math.hypot(tx, ty) || 1;
+        const g = terrain.heightAt(x, y);
+        postAt.push(x, y, g, d);
+        box(x, y, tx / tl, ty / tl, GUARD.postT, GUARD.postW, g, -0.25, top - 0.03, post, cls, seed, hash);
+        for (const sd of sides) {
+          const o = sd * (GUARD.postW / 2 + GUARD.block / 2), bxx = x + (-ty / tl) * o, byy = y + (tx / tl) * o;
+          box(bxx, byy, tx / tl, ty / tl, GUARD.postT, GUARD.block, g, bot + 0.03, top - 0.05, blk, cls, seed, hash);
+        }
+      }
+      // the spans between the posts (the end ones out to the beams' turned-back ends) as the game's collision: a span
+      // from post to post, its middle across the line where the beams are (both faces: on the line; one: towards it)
+      const across = faces === 1 ? 1 : faces === 2 ? -1 : 0, depthC = across ? (back + GUARD.ridge - GUARD.postW / 2) / 2 : 0;
+      const P = postAt.length / 4;
+      for (let k = 0; k + 1 < P; k++) {
+        const ax = postAt[k * 4], ay = postAt[k * 4 + 1], bx = postAt[k * 4 + 4], by = postAt[k * 4 + 5];
+        let ux = bx - ax, uy = by - ay;
+        const ul = Math.hypot(ux, uy);
+        if (ul < 0.05) continue;
+        ux /= ul; uy /= ul;
+        // (the end spans run on past their outer post to where the beam turns back)
+        const ea = k === 0 ? 0.25 + GUARD.flare : 0, eb = k + 2 === P ? 0.25 + GUARD.flare : 0;
+        const sx = ax - ux * ea, sy = ay - uy * ea, fx = bx + ux * eb, fy = by + uy * eb;
+        const mx = (sx + fx) / 2 - uy * depthC * across, my = (sy + fy) / 2 + ux * depthC * across;
+        brec.push(1, mx, my, terrain.heightAt(mx, my), Math.hypot(fx - sx, fy - sy) / 2, Math.atan2(uy, ux), top, faces);
+      }
+      // the beams: each face's section swept from station to station, and the turned-back ends
+      for (const sd of sides) {
+        const ends = (st: St, way: number): St & { back: number } => ({ ...st, x: st.x + st.tx * way * GUARD.flare, y: st.y + st.ty * way * GUARD.flare, m: 1, d: st.d + way * GUARD.flare, back: back * 0.35 });
+        const line: (St & { back: number })[] = [ends(r[0], -1), ...r.map((st) => ({ ...st, back })), ends(r[r.length - 1], 1)];
+        let prevF: number[] | null = null, prevB: number[] | null = null;
+        for (const st of line) {
+          const g = terrain.heightAt(st.x, st.y), front: number[] = [], rear: number[] = [];
+          for (const [o, z] of W) {
+            const off = sd * (st.back + o) * st.m, offB = sd * (st.back + o - 0.004) * st.m;
+            front.push(vert(st.x + st.nx * off, g + bot + z, -(st.y + st.ny * off), st.d, bot + z, c, cls, seed, hash));
+            rear.push(vert(st.x + st.nx * offB, g + bot + z, -(st.y + st.ny * offB), st.d, bot + z, c, cls, seed, hash));
+          }
+          if (prevF && prevB) for (let q = 0; q + 1 < W.length; q++) {
+            // (the face's outward normal in the section, out from the posts on this side: three.js axes)
+            const so = W[q + 1][0] - W[q][0], sz = W[q + 1][1] - W[q][1], sl = Math.hypot(so, sz) || 1;
+            const on = sz / sl, oz = -so / sl;
+            const out: [number, number, number] = [st.nx * on * sd, oz, -st.ny * on * sd];
+            quad(prevF[q], front[q], front[q + 1], prevF[q + 1], out);
+            quad(prevB[q], rear[q], rear[q + 1], prevB[q + 1], [-out[0], -out[1], -out[2]]);
+          }
+          prevF = front; prevB = rear;
+        }
+      }
+    }
+    fin = 0;
+    barTri.push(i0, idx.length);
+    lines++;
+  };
+  /** a run of a guard rail's stations bent where a crash bent it (BEND_REC: x, y, push, depth, reach): stations added
+   *  every half metre over each bend's reach, each moved the way the car pushed by the depth eased to its reach */
+  type BendSt = { x: number; y: number; nx: number; ny: number; tx: number; ty: number; m: number; d: number };
+  const bend = (r: BendSt[]): void => {
+    for (let b = 0; b + BEND_REC - 1 < bends.length; b += BEND_REC) {
+      const bx = bends[b], by = bends[b + 1], px_ = bends[b + 2], py_ = bends[b + 3], depth = bends[b + 4], reach = bends[b + 5];
+      // the nearest point of the run to the bend, as a distance along it
+      let best = Infinity, bd = 0;
+      for (let i = 0; i + 1 < r.length; i++) {
+        const A = r[i], B = r[i + 1], ex = B.x - A.x, ey = B.y - A.y, el = ex * ex + ey * ey || 1;
+        const f = Math.min(1, Math.max(0, ((bx - A.x) * ex + (by - A.y) * ey) / el)), qx = A.x + ex * f - bx, qy = A.y + ey * f - by;
+        const q = qx * qx + qy * qy;
+        if (q < best) { best = q; bd = A.d + (B.d - A.d) * f; }
+      }
+      if (best > 2.5 * 2.5) continue;
+      // (the stations over its reach, half a metre apart, each where the run is)
+      for (let d = bd - reach + 0.25; d < bd + reach; d += 0.5) {
+        if (d <= r[0].d + 0.05 || d >= r[r.length - 1].d - 0.05) continue;
+        let i = 0;
+        while (i + 2 < r.length && r[i + 1].d < d) i++;
+        const A = r[i], B = r[i + 1];
+        if (Math.abs(A.d - d) < 0.1 || Math.abs(B.d - d) < 0.1) continue;
+        const f = (d - A.d) / (B.d - A.d);
+        r.splice(i + 1, 0, { x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, nx: A.tx === B.tx && A.ty === B.ty ? A.nx : -B.ty, ny: A.tx === B.tx && A.ty === B.ty ? A.ny : B.tx, tx: B.tx, ty: B.ty, m: 1, d });
+      }
+      for (const st of r) {
+        const u = Math.abs(st.d - bd) / reach;
+        if (u >= 1) continue;
+        const w = depth * (0.5 + 0.5 * Math.cos(Math.PI * u));
+        st.x += px_ * w; st.y += py_ * w;
+      }
+    }
   };
   /**
    * A wall's piers: `o.pierW` along it, `o.pierD` proud of each face of a wall `t` thick, `over` above its top, centred
@@ -551,6 +866,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     genMs: performance.now() - t0,
     ...(recs ? { gates: recs } : {}),
     ...(spk.n ? { spikes: spk.a.slice(0, spk.n) } : {}),
+    ...(brec.length ? { barriers: new Float32Array(brec), barrierTris: new Uint32Array(barTri) } : {}),
   };
 }
 

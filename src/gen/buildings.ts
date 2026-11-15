@@ -25,6 +25,10 @@ export interface ChunkMesh {
   genMs: number;
   /** M5 walls: the chunk's gates as records for the instanced models (src/gen/walls.ts GATE_REC; Quality.gates) */
   gates?: Float32Array;
+  /** walls: the median barriers' units and the guard rails' spans as collision records (src/gen/walls.ts BARRIER_REC),
+   *  and the index ranges (start, end pairs) of their drawn triangles, which the collision leaves out */
+  barriers?: Float32Array;
+  barrierTris?: Uint32Array;
   /** M5 walls: the old walls' spike runs (src/gen/walls.ts SPIKE_REC; src/render/wallSpikes.ts, Quality.wallSpikes) */
   spikes?: Float32Array;
   /** the buildings as occluders for the occlusion worker (src/gen/occluders.ts; Quality.occlusion) */

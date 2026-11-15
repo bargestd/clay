@@ -62,7 +62,10 @@ export interface GenSculpt { type: 'sculpt'; grid: Omit<SculptData, 'tiles'>; ti
 /** the editor's Reload (src/editor/reloadCanvas.ts): the packs held are forgotten and fetched again, past the browser's
  *  cache, so chunks made after it read the data files as they are now (after a bake) */
 export interface GenFlush { type: 'flush' }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush;
+/** the barriers the game's crashes bent or knocked out this session (src/game/barriers.ts; src/gen/walls.ts
+ *  setBarrierDamage): sent whole whenever they change, before the wall chunks they touch are made again */
+export interface GenBarriers { type: 'barriers'; bends: Float32Array; gone: Float32Array }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenBarriers;
 
 export interface GenChunkResult {
   type: 'chunk';

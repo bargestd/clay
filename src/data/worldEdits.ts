@@ -233,9 +233,10 @@ export interface VegAreaRec { id: string; name: string; ring: [number, number][]
 /** wall materials (pipeline plots.py MAT), and two the editor alone lays (src/gen/walls.ts: Kobina, 16 Oct 2026): a white
  *  balustrade (its height the rail's top, 1 m as a rule), and white piers with black arched railings on a white base,
  *  the Law Courts' fence (its height the piers', 2.2 m as a rule) */
-export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings', 'Staggered rough render', 'Old render with spikes'] as const;
-/** the height a wall type is laid at when it is chosen (m), where its own differs from a wall's 2.2 m */
-export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1 };
+export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings', 'Staggered rough render', 'Old render with spikes', 'Median barrier with mesh', 'Steel guard rail'] as const;
+/** the height a wall type is laid at when it is chosen (m), where its own differs from a wall's 2.2 m (a steel guard
+ *  rail's: its beam's top) */
+export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1, 9: 2.06, 10: 0.75 };
 
 /** drains drawn in the editor (src/gen/drains.ts; Kobina, 16 Oct 2026: "open and closed drains; open drains can be V or
  *  U or storm drains"): an open U channel, an open V channel (concrete, or flat stones pitched in mortar), a storm drain

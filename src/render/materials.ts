@@ -205,6 +205,14 @@ const FACADE_GLSL = /* glsl */ `
   void facade(inout vec3 alb, inout float rough, inout vec3 emis, vec2 uv, float px, float cls, float typ, float nowin, vec4 sty, vec4 wl, float night) {
     float L = wl.x * 0.25, ec = wl.y, hs = wl.z / 255.0, sd = sty.w / 255.0, nfl = max(sty.z, 1.0);
     float u = uv.x, v = uv.y;
+    if (wl.w > 3.5 && wl.w < 4.5) {
+      // galvanised steel (a steel guard rail: src/gen/wallStyles.ts GUARD): the zinc's spangle and duller patches where
+      // it has weathered; no dado, dust or render (its metalness is set after this)
+      float sp = vnoise(uv * vec2(7.0, 19.0) + hs * 17.0), wz = vnoise(uv * vec2(0.45, 1.3) + sd * 13.0);
+      alb *= (0.92 + 0.12 * sp) * (0.88 + 0.18 * wz);
+      rough = 0.5 + 0.14 * sp + 0.12 * wz;
+      return;
+    }
     float lod = smoothstep(0.06, 0.45, px);
     float aa = px * 1.2;
     float lum0 = dot(alb, vec3(0.2126, 0.7152, 0.0722));
@@ -375,6 +383,15 @@ const FACADE_GLSL = /* glsl */ `
       float fine = 1.0 - smoothstep(0.004, 0.014, px);
       alb *= mix(1.0, 0.86 + 0.26 * smoothstep(0.3, 0.7, st), fine) * (0.94 + 0.12 * vnoise(uv * vec2(7.0, 9.0) + sd * 9.0));
       rough = 0.97;
+    } else if (wl.w > 2.5 && wl.w < 3.5) {                      // the median barrier's square wire mesh (wallStyles.ts MEDIAN)
+      // the wires (2.8 mm, every 100 mm each way) kept, the openings dropped; where a wire is thinner than a pixel it is
+      // kept at the mesh's coverage, dithered (screen-door), so it greys out with distance instead of shimmering
+      vec2 gw = abs(fract(uv / 0.1 + 0.5) - 0.5) * 0.1;
+      float wire = 0.0028, near = step(px, wire * 2.0);
+      float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+      if (near > 0.5 ? min(gw.x, gw.y) > wire : ign > 0.11) discard;
+      alb *= 0.8 + 0.4 * vnoise(uv * 6.0 + hs * 7.0);
+      rough = 0.8;
     } else if (wl.w > 1.5 && wl.w < 2.5) {                      // old render: paint peeled to grey cement, damp, drips (picture 8)
       vec3 cement = vec3(0.17, 0.165, 0.15) * (0.8 + 0.4 * vnoise(uv * 5.0 + hs * 3.0));
       // (patches of all sizes, more of them low down)
@@ -496,6 +513,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           float pxm = max(max(fwidth(vUv.x), fwidth(vUv.y)), 1e-4);
           if (roofCls < 0.5) {
             facade(diffuseColor.rgb, roughnessFactor, totalEmissiveRadiance, vUv, pxm, cls, typ, noWin, vStyle, vWallA, uNight);
+            if (vWallA.w > 3.5 && vWallA.w < 4.5) metalnessFactor = 0.3;                // (galvanised steel)
           }
           if (roofCls > 0.5) {
             // roof surfaces: uv = (metres along the eave, metres up the slope); flat roofs use world metres
@@ -606,6 +624,9 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
               sSl += reliefAt(vUv, 2.3, 0.0, 0.004, sU0, sU1).xy;
               metalnessFactor = mix(metalnessFactor, 0.75 * sGalv, sK);
               roughnessFactor = mix(roughnessFactor, mix(0.34, 0.5, 1.0 - rib), sK);
+            } else if (vWallA.w > 3.5 && vWallA.w < 4.5) {
+              // galvanised steel (a steel guard rail): rolled smooth, only the zinc's faint ripple
+              sSl = reliefAt(vUv, 2.9, 0.0, 0.0012, sU0, sU1).xy * 0.5;
             } else {
               // render (walls, gables, parapets, soffits, compound walls): a coarse sand finish (grains of 3 to 7 mm
               // in its skin), the trowel's broad waves (the same pattern turned and seen large), its hollows darker
@@ -620,7 +641,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             }
             normal = normalize(normal - sK * (sSl.x * sT + sSl.y * sB));
           }
-          if (roofCls < 0.5 && (cls < 2.5 || cls > 3.5) && sDist < uFacade.y * 1.8) {
+          if (roofCls < 0.5 && (cls < 2.5 || cls > 3.5) && sDist < uFacade.y * 1.8 && (vWallA.w < 3.5 || vWallA.w > 4.5)) {
             // weathering on the walls, out to 1.8 times the relief's range (one fetch: surfaces.ts layer 2): mould
             // and rain streaks running down, repainted patches, and on rendered blockwork the blocks' joints
             // ghosting through the render (450 x 200 mm, every other building)

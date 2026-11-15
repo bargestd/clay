@@ -810,3 +810,30 @@ surveyed medians, plots.py kinds) and the crate's barriers (lib.rs, statics.rs, 
 the game side (walls.ts, wallStyles.ts, materials.ts, the editor's wall panel and module, collide.ts, the workers, main.ts,
 game.ts, barriers.ts, jerseyDebris.ts, the built wasm) sits on the gates session's uncommitted wall work spread through
 the same files and others; bakepacks.py is the road-bake session's untracked file.
+
+## The game side committed (15 Nov, 09:50 to 10:25)
+
+Committed from a scratch worktree on main, whole files where every hunk belonged, hunks picked elsewhere, `npx tsc
+--noEmit -p .` clean at each commit:
+- 902cad8: the gates session's work of 6-7 Nov (gate looks, the staggered and old walls, piers, spikes, stagger depth,
+  Quality.gateDetail/wallStyles/wallPiers/wallSpikes, the culling session's view test in gates.ts and wallSpikes.ts,
+  docs/worklog/gates-session.md).
+- 25d49d7: the median barrier type 9 (the interchanges session's of 8 Nov, rewritten here with the mesh switch, tapers,
+  closed ends and mitres; the two could not be told apart), the steel guard rail type 10, the barrier impacts' game
+  side, and src/wasm/phys rebuilt from a3a028e's crate (only the .wasm changed; its glue was the same).
+
+Left uncommitted, and why:
+- Drawn walls clipped per block and kept in parts (walls.ts `size`, clipLine, `gaps`, `look`; gen.worker.ts's
+  `chunkSize` arguments; src/gen/clip.ts untracked): the editor session's merge and break-apart work.
+- The editor's carry (bake renumbering), merge, paths, keepShown and near-block picking in modules/walls.tsx and
+  gates.tsx, wall.tsx's path length with gaps, BlockWalls typ and pal: the editor session's. (BlockWalls `cs` and
+  `first` went in with the gates: cityWallOpts needs them.)
+- Open drains cut in the collision, the cuttings' steps, landmark collision (collide.ts, gen.worker.ts, shared.ts
+  `cut`, game.worker.ts chunk_cut), power poles' looks, leans and sound (EV 14 'lean', 'powerPoles'), bridges as paths,
+  trains, murals and the other Quality fields: other sessions' work in the same files.
+- Breakable compound walls and jersey damage (buildings.ts wallTris, collide.ts, lib.rs/statics.rs chunk_walls and
+  EV_DAMAGE 16, examples/barrierknock.rs): being written in the working tree while this was committed.
+- src/wasm/phys in the shared checkout: its own build (with the drains', pole leans' and wall damage's Rust) stays and
+  is what the checkout runs; the committed one is built from the committed crate.
+- tools/editor/bakepacks.py's median walls step: the road-bake session's untracked file.
+- Not measured still: the city-wide cost of the piers (docs/worklog/gates-session.md).
