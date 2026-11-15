@@ -523,6 +523,20 @@ impl Sim {
 
     /// where the vehicle goes after the edge it is on: a way out of the node ahead, weighted towards straight on and
     /// towards roads of its own standing
+    /// whether the road beyond directed edge `o` (a median link) offers one way on only (the other carriageway, back)
+    fn only_back(&self, o: u32) -> bool {
+        let n2 = self.g.end_node(o) as usize;
+        let mut ways = 0;
+        for k in self.g.noff[n2] as usize..self.g.noff[n2 + 1] as usize {
+            let o2 = self.g.nadj[k];
+            let oe2 = (o2 >> 1) as usize;
+            if o2 != (o ^ 1) && self.g.lanes(o2) > 0 && self.g.ecls[oe2] <= 13 && self.g.eflags[oe2] & F_STUB == 0 {
+                ways += 1;
+            }
+        }
+        ways <= 1
+    }
+
     fn choose_next(&mut self, i: usize) {
         let de = self.v.de[i];
         let e = (de >> 1) as usize;
@@ -563,6 +577,9 @@ impl Sim {
                 if big && (ocls >= 11 || ab > 1.9) { w *= 0.1 }
                 // (a road found blocked across by one who turned round there: taken only where there is no other way)
                 if self.road_closed(o) { w *= 0.002 }
+                // (a gap in a dual carriageway's median that leads only back the other way is a U-turn, taken now and
+                // then, as a sharp turn is: weighed as a turn, a quarter of those passing every gap turned round there)
+                if self.g.ekind[oe] == 2 && self.only_back(o) { w *= 0.15 }
                 if pass == 0 {
                     total += w;
                 } else {

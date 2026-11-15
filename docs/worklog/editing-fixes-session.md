@@ -450,3 +450,9 @@ old sim on the live lane graph vs the new sim on the new one:
 Perf: sim per vehicle a few more loads at a junction (two arrays and a flag); wasm 422,851 -> 425,861 bytes; lane
 graph +2 kB gzip; nothing on the main thread. Not measured: the sim worker's step in the browser.
 The baseline sim for the comparison: scratchpad simbase/ (HEAD's veh.rs, the box override off).
+- (00:45) U-turns: a gap in a dual carriageway's median that leads only back the other way (veh.rs only_back) is
+  weighed as a sharp turn (x 0.15): weighed as a turn, about a quarter of the cars passing every gap turned round
+  there. trafficcheck, the same code with and without it (8 seeds): median gap (3317, -6288) deadlock ring-s 138 -> 68,
+  hits 88 -> 57; (3826, -4483) hits 173 -> 142, going regardless 19.3 -> 16.3; 37 ring-s 64 -> 49, hits 52 -> 48; the
+  city's drifting run mixed (standing 3.35 -> 2.86, hits 57 -> 65, ring-s 54 -> 74: that run moves by +-15 between
+  builds that differ only in another session's height profiles). wasm rebuilt (the game's dev servers serve it).
