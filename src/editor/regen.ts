@@ -33,6 +33,12 @@ function flush(): void {
   rects.length = 0;
 }
 
+/** what is due sent now, not in a moment: the workers have the edits as they are before the next chunk is made */
+export function regenNow(): void {
+  if (timer) clearTimeout(timer);
+  flush();
+}
+
 /** have the chunks of these layers that meet the area (local metres) built again with the edits as they are now */
 export function regenRect(kinds: LayerKind[], x0: number, y0: number, x1: number, y1: number): void {
   rects.push({ kinds, r: [x0, y0, x1, y1] });

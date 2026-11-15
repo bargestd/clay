@@ -13,7 +13,11 @@ import { registerIcon } from '@sculptor/ui/icons';
 import { useEditor } from '@sculptor/state/store';
 import { host } from './host';
 import { roadIndex } from './roadEdit';
-import { reloadBaked } from './bake';
+import { bakeStatus, currentBake, onSwap, reloadBaked, type BakeSwap } from './bake';
+import { forgetRoadBits, forgetWalls } from './blockData';
+import { takeCarried } from './carry';
+import { regenNow } from './regen';
+import type { LayerKind } from '../workers/protocol';
 
 registerIcon('reload', RefreshCw);
 
@@ -50,6 +54,51 @@ export async function reloadCanvas(): Promise<void> {
   tell();
   useEditor.getState().setStatus(`Reloaded the city from the data files in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 }
+
+/**
+ * The packs a bake swapped live, loaded again where they are, with nothing veiled (the bake tells them: src/editor/bake.ts
+ * onSwap): the road packs' roads and street detail, then the road index and the list of baked edits the bake wrote with
+ * them, so the edits' ghosts go once the roads they stand for are in; or the wall packs' walls. The workers forget the
+ * packs they hold (as the Reload has them do) and only the chunks of these packs are made again, the old shown until
+ * the new is in. What was read from the old packs (kerbs, surfaces and furniture; an isolated block's walls) goes, and
+ * the edits keyed by index in them that the bake carried to the new numbering are this page's before a chunk is made
+ * (src/editor/carry.ts).
+ */
+export async function reloadPacks(s: BakeSwap): Promise<void> {
+  const h = host(), per = h.frame.chunksPerPack, t0 = performance.now();
+  let lost: string[] = [];
+  if (s.packs.length) {
+    const kinds: LayerKind[] = s.kind === 'roads' ? ['roads', 'detail'] : ['walls'];
+    h.pool.flush();
+    if (s.kind === 'roads') forgetRoadBits(); else await forgetWalls();
+    if (s.edits) lost = takeCarried(s.edits.blocks);
+    regenNow();
+    for (const [i, j] of s.packs) {
+      const [x0, y0] = h.frame.chunkBounds(i * per, j * per), [, , x1, y1] = h.frame.chunkBounds(i * per + per - 1, j * per + per - 1);
+      h.streaming.refresh(kinds, x0, y0, x1, y1);
+    }
+    // (until they are made again, twenty seconds at most)
+    await new Promise<void>((done) => {
+      const tick = () => (h.streaming.idle() || performance.now() - t0 > 20000 ? done() : setTimeout(tick, 250));
+      setTimeout(tick, 250);
+    });
+  }
+  if (s.kind === 'roads') {
+    await Promise.allSettled([roadIndex.loaded ? roadIndex.reload() : Promise.resolve(), reloadBaked()]);
+    void import('./modules/cityRoads').then((m) => m.refreshGhosts());
+  }
+  const n = s.packs.length, what = s.kind === 'roads' ? 'The road edits are in the city' : 'The walls follow the edited roads';
+  const kb = s.edits ? Object.keys(s.edits.blocks).length : 0, hand = s.edits?.byHand ?? 0;
+  const things = s.kind === 'roads' ? 'kerbs, surfaces and furniture' : 'walls and gates';
+  const carried = (kb ? `; edits in ${kb} block${kb === 1 ? '' : 's'} moved to the new numbers of their ${things}` : '')
+    + (hand ? `; ${hand} edit${hand === 1 ? ' has' : 's have'} nothing to go to and ${hand === 1 ? 'is' : 'are'} left out (pipeline/cache/bake/edits-by-hand.json)` : '')
+    + (lost.length ? `; edits of the city's ${things} made here since Save in ${lost.join(' ')} were on the old numbers: make them again` : '');
+  useEditor.getState().setStatus(`${what}: ${n} pack${n === 1 ? '' : 's'} loaded again in ${((performance.now() - t0) / 1000).toFixed(1)} s${carried}`);
+}
+onSwap((s) => { void reloadPacks(s); });
+// (a page that did not start the bake hears of its swaps too, or its next Save writes the kerbs' old numbers: asked
+// every 10 s; while a bake runs it asks every 3 s)
+if (import.meta.env.DEV) setInterval(() => { if (!currentBake()?.running) void bakeStatus(); }, 10000);
 
 // (no key reaches the editor or the game while it reloads)
 addEventListener('keydown', (e) => { if (reloading) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true });

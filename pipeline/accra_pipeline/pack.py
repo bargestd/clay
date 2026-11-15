@@ -151,15 +151,18 @@ def line_q_keep(coords, ox: float, oy: float):
     return q, keep
 
 
-def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
+def write_packs(B: list[dict], R: dict, bkeys: set | None = None) -> tuple[list[dict], Counter]:
     """Packs carry, per 500 m chunk: building footprints (v1) and road data (v2): surface polygons, typed polylines
-    (kerbs, drains, markings, rails), bridge decks with an elevation profile, furniture and cable spans."""
+    (kerbs, drains, markings, rails), bridge decks with an elevation profile, furniture and cable spans.
+    `bkeys` (with no buildings in B): the road packs alone, as a whole run writes them, for the chunks that have
+    buildings (tools/editor/bakepacks.py, the editor's bake); no building pack is written."""
     stats = Counter()
     by_chunk = defaultdict(list)
     for b in B:
         ci = int(math.floor((b["cx"] - DETAIL[0]) / CHUNK)); cj = int(math.floor((b["cy"] - DETAIL[1]) / CHUNK))
         by_chunk[(ci, cj)].append(b)
-    keys = set(by_chunk) | set(R)
+    roads_only, bkeys = bkeys is not None, bkeys or set()
+    keys = set(by_chunk) | set(R) | bkeys
     by_pack = defaultdict(list)
     for (ci, cj) in keys:
         by_pack[(ci // CHUNKS_PER_PACK, cj // CHUNKS_PER_PACK)].append((ci, cj))
@@ -276,7 +279,7 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
                     continue
                 cols["cb_q"] += q
                 nc += 1
-            if n or ns or nl or nb or nf or nc:
+            if n or ns or nl or nb or nf or nc or (ci, cj) in bkeys:
                 chunk_ij += [ci - pi * CHUNKS_PER_PACK, cj - pj * CHUNKS_PER_PACK]
                 chunk_n.append(n)
                 for k_, v_ in (("rs_n", ns), ("ln_n", nl), ("br_n", nb), ("fx_n", nf), ("cb_n", nc)):
@@ -336,7 +339,7 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
                 "origin": "chunk centre", "buildings": int(sum(chunk_n))}
         raw = container(meta, bsec)
         rel = f"packs/p_{pi}_{pj}.bin"
-        size = write(OUT / rel, raw)
+        size = 0 if roads_only else write(OUT / rel, raw)
         entry = {"i": pi, "j": pj, "file": rel, "bytes": size, "raw": len(raw), "buildings": int(sum(chunk_n)), "chunks": len(chunk_n)}
         if any(len(sections[k]) for k in ("rs_mat", "ln_kind", "br_w", "fx_type", "cb_q")):
             rraw = container({**meta, "kind": "roads", "buildings": 0}, rsec)

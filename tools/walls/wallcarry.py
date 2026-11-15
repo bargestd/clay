@@ -15,7 +15,8 @@ the wall pack's order, which any new layout changes. Drawn walls and placed gate
     python tools/walls/wallcarry.py apply wall-plan.json [--edits=public/edits/world.json]
 
 DATA is a folder holding packs/ (public/data/v1, or a staging folder's v1). Apply the plan as the new packs go live,
-with no editor tab open on the old file (a tab saves the whole file).
+with no editor tab open on the old file (a tab saves the whole file). The editor's bake carries them the same way as it
+swaps wall packs (tools/editor/bakepacks.py: carry_blocks with bake=True).
 """
 from __future__ import annotations
 
@@ -82,19 +83,35 @@ def share(a: LineString, b: LineString, d: float) -> float:
     return a.intersection(b.buffer(d, cap_style="flat")).length / max(a.length, 1e-6)
 
 
-def cmd_plan(a: Path, b: Path, edits: Path, out: str | None) -> None:
-    blocks = json.loads(edits.read_text())["blocks"]
-    want = {tuple(int(x) for x in k.split(",")) for k, v in blocks.items() if v.get("walls") or v.get("gates", {}).get("edits")}
+def same_block(old: dict, new: dict) -> bool:
+    """whether a block's walls and gates read the same from two builds"""
+    return (len(old["walls"]) == len(new["walls"]) and len(old["gates"]) == len(new["gates"])
+            and all(np.array_equal(p, q) and h == g and m == k for (p, h, m), (q, g, k) in zip(old["walls"], new["walls"]))
+            and all(p == q for p, q in zip(old["gates"], new["gates"])))
+
+
+def carry_blocks(a: Path, b: Path, blocks: dict, say=print, bake: bool = False) -> tuple[dict, list]:
+    """blocks: {"ci,cj": world.json blocks[k]} with wall or gate edits or drawn walls, from the packs of data folder `a`
+    to those of `b`: ({"ci,cj": {"walls": {"edits", "added"}, "gates": edits, "gates_added": [...]}}, the edits left
+    for a look by hand). `bake` (the editor's bake, tools/editor/bakepacks.py, as its wall packs go live): a block whose
+    walls and gates read the same in both is left as it is, and only new walls that run along no old one are hidden
+    along his lines (a city wall he left standing beside his line stays)."""
+    want = {tuple(int(x) for x in k.split(",")) for k in blocks}
     A, B = read_blocks(a, want), read_blocks(b, want)
     plan = {"blocks": {}, "by_hand": []}
     n = {"same": 0, "moved": 0, "drawn": 0, "hidden_gone": 0, "hid_new": 0, "gates": 0, "gates_placed": 0}
     for key in sorted(blocks):
         v = blocks[key]
         ck = tuple(int(x) for x in key.split(","))
-        if ck not in want:
-            continue
         old, new = A.get(ck, {"walls": [], "gates": []}), B.get(ck, {"walls": [], "gates": []})
+        if bake and same_block(old, new):
+            continue
         nl = [LineString(xy) for xy, _h, _m in new["walls"]]
+        if bake:
+            ol = [LineString(xy) for xy, _h, _m in old["walls"]]
+            tree = shapely.STRtree(ol)
+            had = {i for i, ln in enumerate(nl)
+                   if any(min(share(ln, ol[k], 1.0), share(ol[k], ln, 1.0)) > SAME for k in tree.query(ln, predicate="dwithin", distance=1.0))}
         edits_w, added = {}, list(v.get("walls", {}).get("added", []))
         his = [LineString(w["pts"]) for w in added if len(w.get("pts", [])) >= 2 and not w.get("hidden")]
         gone = []                                          # old lines he hid that found no new wall
@@ -134,7 +151,7 @@ def cmd_plan(a: Path, b: Path, edits: Path, out: str | None) -> None:
                 plan["by_hand"].append({"block": key, "kind": "wall", "index": j, "edit": ed, "why": "no new wall along it"})
         # new walls along his lines, or along a wall he took out, are hidden (his line is the wall there)
         for i, ln in enumerate(nl):
-            if str(i) in edits_w:
+            if str(i) in edits_w or (bake and i in had):
                 continue
             if any(share(ln, g, 1.0) > ALONG for g in gone) or any(share(ln, g, NEAR) > ALONG for g in his):
                 edits_w[str(i)] = {"hidden": True}
@@ -171,13 +188,32 @@ def cmd_plan(a: Path, b: Path, edits: Path, out: str | None) -> None:
             n["gates"] += 1
         plan["blocks"][key] = {"walls": {"edits": edits_w, "added": added}, "gates": edits_g,
                                "gates_added": [g for g in gates_added if not any(g is x for x in v.get("gates", {}).get("added", []))]}
-    print(f"wall edits: {n['same']} keep their index, {n['moved']} move to a new one, {n['drawn']} become drawn walls on his line, "
-          f"{n['hidden_gone']} hidden walls are gone; {n['hid_new']} new walls along his lines hidden; {n['gates']} gate edits carried, "
-          f"{n['gates_placed']} moved gates placed where he put them; "
-          f"{len(plan['by_hand'])} for a look by hand")
+    say(f"wall edits: {n['same']} keep their index, {n['moved']} move to a new one, {n['drawn']} become drawn walls on his line, "
+        f"{n['hidden_gone']} hidden walls are gone; {n['hid_new']} new walls along his lines hidden; {n['gates']} gate edits carried, "
+        f"{n['gates_placed']} moved gates placed where he put them; "
+        f"{len(plan['by_hand'])} for a look by hand")
     for h in plan["by_hand"]:
-        print(f"  by hand: block {h['block']} {h['kind']} #{h['index']} ({h['why']}): {json.dumps(h['edit'])[:120]}")
-    Path(out or "wall-plan.json").write_text(json.dumps(plan, indent=1))
+        say(f"  by hand: block {h['block']} {h['kind']} #{h['index']} ({h['why']}): {json.dumps(h['edit'])[:120]}")
+    return plan["blocks"], plan["by_hand"]
+
+
+def block_after(block: dict, nb: dict) -> dict:
+    """a block's walls and gates (world.json blocks[k]) with the carried edits, as cmd_apply sets them: {"walls": ...,
+    "gates": ...}, None where nothing is left"""
+    w = {k: nb["walls"][k] for k in ("edits", "added") if nb["walls"][k]}
+    g = {k: v for k, v in block.get("gates", {}).items() if k != "edits"}
+    if nb["gates"]:
+        g["edits"] = nb["gates"]
+    if nb.get("gates_added"):
+        have = list(g.get("added", []))
+        g["added"] = have + [x for x in nb["gates_added"] if not any(y.get("id") == x["id"] for y in have)]
+    return {"walls": w or None, "gates": g or None}
+
+
+def cmd_plan(a: Path, b: Path, edits: Path, out: str | None) -> None:
+    blocks = {k: v for k, v in json.loads(edits.read_text())["blocks"].items() if v.get("walls") or v.get("gates", {}).get("edits")}
+    plan, by_hand = carry_blocks(a, b, blocks)
+    Path(out or "wall-plan.json").write_text(json.dumps({"blocks": plan, "by_hand": by_hand}, indent=1))
 
 
 def cmd_apply(plan_file: Path, edits: Path) -> None:
