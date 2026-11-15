@@ -2398,6 +2398,205 @@ def parapet_flags(parts: list) -> None:
         f[(f & 16) != 0] &= ~np.uint8(32)
 
 
+# Expansion joints across the bare decks (Kobina, 15 Nov 2026, of the Kwame Nkrumah Interchange: "the circle
+# interchange has expansion gaps you left as holes. fill them to match the design. in fact add this expansion gaps to
+# the other inter changes", with a picture of a steel finger joint). The holes were the gaps between a route's pieces
+# (one an OSM way): re-laid on the designed line, their ends came 0.3 to 1 m apart, and where two pieces fall in two
+# chunks nothing joined them. The pieces now meet, and a finger joint is drawn across the deck (src/gen/deck.ts
+# deckJoints, the decal shader's kind 16) where the pipeline flags a vertex: at the abutments of a designed viaduct or a
+# flyover on walled ramps (where it rises past JOINT_UP: the models' walled fill below, piers above), where its pieces
+# meet, and between about every JOINT_EVERY metres; at both ends of a bridge across an interchange's cutting (its deck
+# at the road's own level). Not on the roads laid over a box culvert (viaducts.BARE): fill over a box has no joint.
+# False: neither, the pieces' ends as they came.
+EXPANSION_JOINTS = True
+JOINT_SNAP = 1.5            # two bare decks' ends this near (m), at about one height and one road going on, meet
+JOINT_UP = 4.6              # circle.py and flowerpot.py LOW_UP: below this over the ground a deck is on walled fill
+JOINT_EVERY = 100.0         # joints between the abutments about this far apart (m)
+JOINT_ROOM = 40.0           # and never two nearer than this along a deck
+JOINT_BIT = 128             # the deck vertex's flag (src/gen/deck.ts makeDeck)
+
+
+def _deck_end_dir(b: dict, which: int) -> tuple[float, float]:
+    """the unit direction out of a deck's start (0) or end (1)"""
+    cs = b["line"].coords
+    p, q = (cs[0], cs[1]) if which == 0 else (cs[-1], cs[-2])
+    dx, dy = p[0] - q[0], p[1] - q[1]
+    n = math.hypot(dx, dy) or 1.0
+    return dx / n, dy / n
+
+
+def close_deck_gaps(parts: list, stats: Counter) -> list[tuple]:
+    """Bare decks whose ends lie within JOINT_SNAP of each other, at about one height, one road going on (their
+    directions there within 35 degrees), meet at the middle of the two; where three ends meet (a ramp running onto a
+    road's deck where its pieces meet), the road's own pieces first. Returns the joins: (a, b) where a's end meets b's
+    start, or (a, wa, b, wb) for two ends or two starts."""
+    bare = [k for k, b in enumerate(parts) if b["kind"] == 2]
+    ends = []
+    for k in bare:
+        cs = parts[k]["line"].coords
+        ends.append((k, 0, cs[0][0], cs[0][1], float(parts[k]["z"][0])))
+        ends.append((k, 1, cs[-1][0], cs[-1][1], float(parts[k]["z"][-1])))
+    route = lambda k: parts[k].get("viaduct") or parts[k]["id"]
+    cands = []
+    for i, a in enumerate(ends):
+        for j in range(i + 1, len(ends)):
+            b = ends[j]
+            if b[0] == a[0]:
+                continue
+            d = math.hypot(a[2] - b[2], a[3] - b[3])
+            if d < JOINT_SNAP and abs(a[4] - b[4]) < 0.5:
+                ta, tb = _deck_end_dir(parts[a[0]], a[1]), _deck_end_dir(parts[b[0]], b[1])
+                if ta[0] * tb[0] + ta[1] * tb[1] < -0.82:              # (out of one, into the other)
+                    cands.append((route(a[0]) != route(b[0]), d, i, j))
+    used, joins = set(), []
+    for other, d, i, j in sorted(cands):
+        if i in used or j in used:
+            continue
+        a, b = ends[i], ends[j]
+        used |= {i, j}
+        mx, my, mz = (a[2] + b[2]) / 2, (a[3] + b[3]) / 2, (a[4] + b[4]) / 2
+        for k, which in ((a[0], a[1]), (b[0], b[1])):
+            p = parts[k]
+            cs = list(p["line"].coords)
+            idx = 0 if which == 0 else len(cs) - 1
+            p["e"] = np.array(p["e"], np.float64)
+            p["e"][idx] += mz - float(p["z"][idx])
+            p["z"] = np.array(p["z"], np.float64)
+            p["z"][idx] = mz
+            cs[idx] = (mx, my)
+            p["line"] = LineString(cs)
+        if d > 0.02:
+            stats["deck_gaps_closed"] += 1
+        if a[1] == 1 and b[1] == 0:
+            joins.append((a[0], b[0]))
+        elif a[1] == 0 and b[1] == 1:
+            joins.append((b[0], a[0]))
+        else:
+            joins.append((a[0], a[1], b[0], b[1]))
+    return joins
+
+
+def deck_joints(parts: list, joins: list, stats: Counter) -> None:
+    """Flag the vertices of the bare decks where an expansion joint crosses (JOINT_BIT), inserting a vertex where a
+    joint falls between two. A deck's pieces that meet end to start are one run (their joins as close_deck_gaps found
+    them), its stations counted on through them."""
+    nxt = {j[0]: j[1] for j in joins if len(j) == 2}
+    prv = {b: a for a, b in nxt.items()}
+    bare = [k for k, b in enumerate(parts) if b["kind"] == 2]
+    laid = []                                      # (x, y) of every joint: two runs ending at one place get one
+    seen = set()
+
+    def runs_over(st, es, total):
+        """stretches where the deck stands JOINT_UP or more over the ground, gaps under 20 m closed, under 25 m left out"""
+        out, cur = [], None
+        for k in range(len(st)):
+            up = es[k] >= JOINT_UP
+            if up and cur is None:
+                cur = st[k] if k == 0 else st[k - 1] + (st[k] - st[k - 1]) * (JOINT_UP - es[k - 1]) / ((es[k] - es[k - 1]) or 1.0)
+            if not up and cur is not None:
+                out.append([cur, st[k - 1] + (st[k] - st[k - 1]) * (es[k - 1] - JOINT_UP) / ((es[k - 1] - es[k]) or 1.0)])
+                cur = None
+        if cur is not None:
+            out.append([cur, total])
+        merged = []
+        for r in out:
+            if merged and r[0] - merged[-1][1] < 20.0:
+                merged[-1][1] = r[1]
+            else:
+                merged.append(r)
+        return [r for r in merged if r[1] - r[0] >= 25.0]
+
+    for head in bare:
+        if head in prv or head in seen:
+            continue
+        chain = [head]
+        while chain[-1] in nxt and nxt[chain[-1]] not in seen and nxt[chain[-1]] not in chain:
+            chain.append(nxt[chain[-1]])
+        seen |= set(chain)
+        if parts[head]["id"] in viaducts.BARE:
+            continue
+        # stations through the run: (piece, vertex, station, height over the ground)
+        st, es, at, bounds, s = [], [], [], [], 0.0
+        for n_, k in enumerate(chain):
+            cs = list(parts[k]["line"].coords)
+            if n_:
+                bounds.append(s)
+            for i, c in enumerate(cs):
+                if i:
+                    s += math.hypot(c[0] - cs[i - 1][0], c[1] - cs[i - 1][1])
+                elif n_:
+                    continue                     # (the join: the last piece's end is this one's start)
+                st.append(s); es.append(float(parts[k]["e"][i])); at.append((k, i))
+        total = s
+        if total < 8.0:
+            continue
+        cand = []                                # (priority, station): abutments, then the pieces' joins
+        # (a viaduct, or a flyover on walled ramps: its abutments where it rises past JOINT_UP; a bridge across an
+        # interchange's cutting, at the road's own level: its ends)
+        spans = runs_over(st, es, total) if parts[head].get("viaduct") or max(es) >= JOINT_UP + 0.5 else []
+        if spans:
+            for r0, r1 in spans:
+                if r0 > 0.5:
+                    cand.append((0, r0))
+                if r1 < total - 0.5:
+                    cand.append((0, r1))
+        else:
+            spans = [(0.0, total)]
+            cand += [(0, 0.0), (0, total)]
+        cand += [(1, b_) for b_ in bounds if any(r0 - 0.5 <= b_ <= r1 + 0.5 for r0, r1 in spans)]
+        keep: list[float] = []
+        for _, sv in sorted(cand):
+            if all(abs(sv - q) >= JOINT_ROOM for q in keep):
+                keep.append(sv)
+        for r0, r1 in spans:
+            anchors = sorted({r0, r1, *[q for q in keep if r0 <= q <= r1]})
+            for a0, a1 in zip(anchors[:-1], anchors[1:]):
+                m = int(round((a1 - a0) / JOINT_EVERY))
+                for t in range(1, m):
+                    sv = a0 + (a1 - a0) * t / m
+                    if all(abs(sv - q) >= JOINT_ROOM for q in keep):
+                        keep.append(sv)
+        # each joint onto its piece: the vertex there flagged, or one put in
+        for sv in sorted(keep, reverse=True):     # (from the far end: insertions leave the stations before them good)
+            j = int(np.searchsorted(st, sv))
+            j = min(max(j, 0), len(st) - 1)
+            if j > 0 and sv - st[j - 1] < st[j] - sv:
+                j -= 1
+            k, i = at[j]
+            p = parts[k]
+            cs = list(p["line"].coords)
+            if abs(st[j] - sv) < 0.05 or len(cs) < 2:
+                x, y = cs[i]
+            else:
+                # (between vertex j and its neighbour toward sv, on that piece)
+                j2 = j + 1 if sv > st[j] else j - 1
+                k2, i2 = at[j2]
+                if k2 != k:
+                    # (across a join: the joint goes on the side it lies on, at the join's vertex if that is nearer)
+                    k, i = (k2, i2) if abs(st[j2] - sv) < abs(st[j] - sv) else (k, i)
+                    p = parts[k]; cs = list(p["line"].coords)
+                    x, y = cs[i]
+                else:
+                    lo, hi = (i, i2) if i2 > i else (i2, i)
+                    s_lo = st[j] if lo == i else st[j2]
+                    s_hi = st[j2] if hi == i2 else st[j]
+                    t = (sv - s_lo) / ((s_hi - s_lo) or 1.0)
+                    x = cs[lo][0] + (cs[hi][0] - cs[lo][0]) * t
+                    y = cs[lo][1] + (cs[hi][1] - cs[lo][1]) * t
+                    cs.insert(hi, (x, y))
+                    p["line"] = LineString(cs)
+                    for key in ("z", "e"):
+                        arr = np.asarray(p[key], np.float64)
+                        p[key] = np.insert(arr, hi, arr[lo] + (arr[hi] - arr[lo]) * t)
+                    p["flags"] = np.insert(np.asarray(p["flags"], np.uint8), hi, np.uint8(p["flags"][lo] & 127))
+                    i = hi
+            if any(math.hypot(x - q[0], y - q[1]) < 3.0 for q in laid):
+                continue
+            p["flags"][i] |= JOINT_BIT
+            laid.append((x, y))
+            stats["deck_joints"] += 1
+
+
 def write_way_index(ways: list) -> None:
     """public/data/v1/ways.json: the minor roads with their surface and where it came from, for the toolbox's surface tool
     (click a road, set its surface): id, class, width (dm), material, source, classifier probability, and the centreline
@@ -3457,6 +3656,8 @@ def run() -> None:
             lift = viaducts.LEVEL.get(viaducts.BARE[b["id"]])
             if lift is not None:
                 b["z"] = np.array([cut["ground_at"](x, y) + lift for x, y in b["line"].coords])
+    # the bare decks' pieces meet (EXPANSION_JOINTS: the joints across them are flagged after the parapets)
+    deck_joins = close_deck_gaps(bridges, stats) if EXPANSION_JOINTS else []
     # parapets go by the height above the ground as graded (a ring over a cutting needs them; the kits want `e` above
     # the natural ground, so it is put back after)
     e_nat = [b["e"] for b in bridges]
@@ -3465,6 +3666,8 @@ def run() -> None:
     parapet_flags(bridges)
     for b, e in zip(bridges, e_nat):
         b["e"] = e
+    if EXPANSION_JOINTS:
+        deck_joints(bridges, deck_joins, stats)
     stats["elevated_parts"] = len(bridges)
     viaducts.write_sites(cut["ground_at"], ways)
     # railway bridges laid by hand (railbridges.py): the track up on its bridge and banks, as bridge records of their own

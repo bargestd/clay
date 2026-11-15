@@ -31,6 +31,8 @@ export interface Deck {
   /** road surface filling the wedges where this deck's end meets other decks' ends at an angle (resolveDecks):
    *  a convex outline, counter-clockwise, and its height */
   fills: { ring: number[]; z: number }[];
+  /** the vertices an expansion joint crosses the deck at (the pipeline's flag bit 7: roads.py deck_joints) */
+  joints: number[];
   bb: [number, number, number, number];
 }
 
@@ -62,17 +64,20 @@ export function makeDeck(inp: DeckInput, env: DeckEnv): Deck | null {
     ox.push(x); oy.push(y); oz.push(abs ? inp.z![i] : inp.e![i]); of.push(inp.fl ? inp.fl[i] : 0);
   }
   if (ox.length < 2) return null;
-  const X: number[] = [], Y: number[] = [], E: number[] = [], F: number[] = [];
+  const X: number[] = [], Y: number[] = [], E: number[] = [], F: number[] = [], J: number[] = [];
   for (let i = 0; i + 1 < ox.length; i++) {
     const l = Math.hypot(ox[i + 1] - ox[i], oy[i + 1] - oy[i]);
     const m = Math.max(1, Math.ceil(l / DECK.step));
+    // (an expansion joint at a given vertex only: bit 7 is not spread to the vertices put in between)
+    if (of[i] & 128) J.push(X.length);
     for (let j = 0; j < m; j++) {
       const t = j / m;
       X.push(ox[i] + (ox[i + 1] - ox[i]) * t); Y.push(oy[i] + (oy[i + 1] - oy[i]) * t);
-      E.push(oz[i] + (oz[i + 1] - oz[i]) * t); F.push(t < 0.5 ? of[i] : of[i + 1]);
+      E.push(oz[i] + (oz[i + 1] - oz[i]) * t); F.push((t < 0.5 ? of[i] : of[i + 1]) & 127);
     }
   }
-  X.push(ox[ox.length - 1]); Y.push(oy[oy.length - 1]); E.push(oz[oz.length - 1]); F.push(of[of.length - 1]);
+  if (of[of.length - 1] & 128) J.push(X.length);
+  X.push(ox[ox.length - 1]); Y.push(oy[oy.length - 1]); E.push(oz[oz.length - 1]); F.push(of[of.length - 1] & 127);
   const n = X.length;
   const d: Deck = {
     k: inp.k, W: inp.W, hw: inp.W / 2, span: inp.span, layer: inp.layer, lanes: inp.lanes, oneway: inp.oneway, bare: !!inp.bare, track: !!inp.track,
@@ -80,7 +85,7 @@ export function makeDeck(inp: DeckInput, env: DeckEnv): Deck | null {
     nx: new Float64Array(n), ny: new Float64Array(n), fl: Uint8Array.from(F), low: new Float32Array(n),
     hide: new Uint8Array(n - 1), barL: new Uint8Array(n - 1).fill(1), barR: new Uint8Array(n - 1).fill(1),
     edgeL: new Uint8Array(n), edgeR: new Uint8Array(n), bb: [Infinity, Infinity, -Infinity, -Infinity],
-    capStart: !inp.track, capEnd: !inp.track, fills: [],
+    capStart: !inp.track, capEnd: !inp.track, fills: [], joints: inp.track ? [] : J,
   };
   for (let i = 0; i < n; i++) {
     d.g[i] = env.ground(X[i], Y[i]);
@@ -361,6 +366,35 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
   if (d.track) return;
   if (!d.bare) deckLights(env, s, d, bw, railed ? RAIL.h : DECK.barH);
   deckMarkings(env, dec, d);
+  deckJoints(env, dec, d);
+}
+
+/** a finger joint's steel across the deck: this far along it each side of the joint's line (m) */
+export const JOINT_HALF = 0.34;
+
+/**
+ * The expansion joints across a deck (Kobina, 15 Nov 2026: "the circle interchange has expansion gaps you left as
+ * holes. fill them to match the design", with a picture of a steel finger joint): at each vertex the pipeline flagged,
+ * a decal from one edge of the road to the other, JOINT_HALF along each side, on the deck's grade there, drawn after
+ * the markings so the paint stops at it. The decal shader draws the plates, their fingers and bolts (DK.joint).
+ */
+export function deckJoints(env: DeckEnv, dec: DecalSink, d: Deck): void {
+  const n = d.x.length;
+  for (const i of d.joints) {
+    if ((i > 0 && d.hide[i - 1]) || (i < n - 1 && d.hide[i])) continue;
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+    const run = Math.hypot(d.x[b] - d.x[a], d.y[b] - d.y[a]) || 1;
+    const tx = (d.x[b] - d.x[a]) / run, ty = (d.y[b] - d.y[a]) / run, grade = (d.z[b] - d.z[a]) / run;
+    let z = d.z[i] - d.low[i];
+    if (lowDeck(d, i)) z = Math.max(z, env.ground(d.x[i], d.y[i]) + ROAD_Y + 0.02);
+    z += DECAL_Y;
+    const ids: number[] = [];
+    for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const al = u * JOINT_HALF, ac = w * d.hw;
+      ids.push(dec.v(d.x[i] + tx * al + d.nx[i] * ac, d.y[i] + ty * al + d.ny[i] * ac, z + grade * al, al, ac, DK.joint, 255, 0, 0));
+    }
+    dec.quadUp(ids[0], ids[1], ids[2], ids[3]);
+  }
 }
 
 /** the low parapet's steel railing on one side between vertices a and b (<= 3 m apart): a post at a, and three rails;

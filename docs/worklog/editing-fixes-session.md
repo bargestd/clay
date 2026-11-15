@@ -559,3 +559,50 @@ The fix (roads.py, OVERLAP_MARKS, GORES; shader):
   each dry-run first from the live packs (no edit by hand), none carried or lost; live = scratch run M byte for byte.
 - Roads stage: the new steps about 4.5 s (overlaps 3.4, gores 0.9, arrows 0.2). Road packs 17,259,013 -> 17,258,049
   bytes. Scratch run E vs D (D without the last two fixes): only the markings of 96 chunks differ (the order holds).
+
+## Expansion joints: the Circle's holes filled, finger joints at every interchange (15 Nov, 04:45 to 06:30)
+
+Kobina, with a picture of a steel finger joint (two bolted plates, their fingers interlocking across the gap, the paint
+stopping at them): "the circle interchange has expansion gaps you left as holes. fill them to match the design. in fact
+add this expansion gaps to the other inter changes".
+
+What the holes were: the Circle's top tier is laid on designed lines (viaducts.py) and cut back into its OSM ways, one
+bare deck a way; re-laid, a way's end and the next one's start came 0.3 to 1.0 m apart (circle:eb 8 joins, 0.29 to
+0.98 m; circle:wb 7, up to 0.67 m), and where the two pieces went to two chunks nothing joined them (resolveDecks sees
+one chunk), so the model's concrete showed through a band across both decks: (402, -4488) / (404, -4501) and
+(604, -4436) / (608, -4448), the two Kobina saw. Flowerpot's pieces met exactly.
+
+The fix (roads.py EXPANSION_JOINTS; deck.ts; the decal shader; src/bridges/build.ts):
+- close_deck_gaps: bare decks whose ends are within 1.5 m, at one height, one road going on, meet at the middle of the
+  two (20 gaps closed); where three ends meet (the Circle's loop running onto Nsawam Road southbound where its pieces
+  meet) the road's own pieces pair first.
+- deck_joints: vertex flag bit 7 where a joint crosses (a vertex put in where it falls between two): a viaduct's or a
+  walled-ramp flyover's abutments where it rises past 4.6 m (circle.py and flowerpot.py LOW_UP: walled fill below,
+  piers above), where its pieces meet, between about every 100 m, never two within 40 m; a bridge across an
+  interchange's cutting (its deck at the road's own level) at both ends; none over the Caprice culvert (fill over a
+  box). 83 joints: Circle 29, Flowerpot 24, Kotoka T3 4, Ako Adjei 6, and the cutting bridges at Alajo, Achimota,
+  Tetteh Quarshie and the motorway at the underpass.
+- deck.ts deckJoints: a 0.68 m quad across the road at each flagged vertex, on the deck's grade, after the markings
+  (the paint stops at it); DK.joint = 16. The shader draws it in metres: two plates, a bolt row on each, fingers 3.8 cm
+  wide every 13 cm interlocking across the gap (dark), a black seal at the asphalt; each edge smoothed by its own
+  screen footprint, and where the fingers are finer across than the pixels, the gap is drawn as its share of the
+  cross-section at that point along (a dark band down the road, no shimmer). The first version read as a pale line
+  from a car (the detail faded to a flat mean too early, the steel too bright): fixed before the ring below.
+- src/bridges/build.ts expansionJoints (the editor's bridges): on a marked road's bridge whose open (not filled)
+  stretch is 30 m or more and stands 4 m or more over the ground, a joint at each end of that stretch where it stands
+  up, and over the pier nearest each 100 m between; one at two bridges' meeting ends. Obetsebi Lamptey: 3 on each
+  flyover (nodes 2, 9, 13; the other's 1, 5, 12). Not on drain bridges or footbridges. That file is the bridge-paths
+  session's, uncommitted: the hunk is in the tree, not in a commit.
+
+Checked (look page :5272, scratch run N in ?data=joints1v, docs/screens/look/joints-all, joints-c3, joints-live,
+views module joints-views.js): 14 places from 5 m above, a driver's eye 14 m before and 3 m beside: Circle (both holes,
+an abutment, the loop's merge), Flowerpot (2), Ako Adjei, Alajo, Achimota, Tetteh Quarshie, the underpass's motorway,
+Kotoka T3, Obetsebi Lamptey (4 of its 6). The joints read as finger joints close up and as a dark-centred steel band from a car.
+Found and not mine (the same on live): a 1.2 m white strip across the Circle's decks at its abutments (circle.py's
+abutment wall topped 5 cm under the route's road, which the drawn deck runs under there: the model's fix, needs a
+republish), and grass over the Nsawam Road deck at Alajo (the known Alajo state; its rework is not live): the joint
+there crosses the grass. The loop's merge onto Nsawam Road showed no joint in run N (put on the loop's sunk end): the
+pairing fixed after, not re-run in the game.
+
+Dry run of the bake's carry, live packs to run N's (9 road packs change, +234 bytes): editcarry 116 edits keep their
+index, 0 unmatched; kerbcheck carry no kerb lost; carry_drains 23 blocks, 0 by hand.

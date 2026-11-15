@@ -1157,6 +1157,34 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
                 }
               }
               a = clamp(0.5 - d / aa, 0.0, 1.0) * fade * wear;
+            } else if (kind == 16) {                 // a steel finger joint across a deck, in metres: p.x along from its line, p.y across
+              // (src/gen/deck.ts deckJoints; Kobina's picture, 15 Nov 2026): two plates 0.34 m each side, a row of bolts
+              // on each, their fingers interlocking across the open gap between them, which is dark; a black seal where
+              // they meet the asphalt. Each edge is smoothed by its own footprint on the screen; where the fingers are
+              // finer across than the pixels, the gap is drawn as its share of the cross-section at that point along
+              // (darkest beyond the fingers' tips), so seen down the road it stays a dark band, not a shimmer
+              float ax = fwidth(p.x) + 0.001;
+              float fineY = 1.0 - smoothstep(0.01, 0.026, fwidth(p.y));
+              const float JP = 0.13, JW = 0.019, JR = 0.13, JT = 0.105;
+              float uA = (fract(p.y / JP) - 0.5) * JP, uB = (fract(p.y / JP + 0.5) - 0.5) * JP;
+              float fA = arrowSeg(vec2(p.x, uA), vec2(-JR - 0.05, 0.0), vec2(JT - JW, 0.0)) - JW;
+              float fB = arrowSeg(vec2(p.x, uB), vec2(JR + 0.05, 0.0), vec2(-JT + JW, 0.0)) - JW;
+              float jsd = min(min(fA, fB), min(p.x + JR, JR - p.x));         // under 0 on the steel
+              float sharp = clamp(0.5 + jsd / (fwidth(jsd) + 1e-4), 0.0, 1.0);
+              float ex = abs(p.x);
+              float share = mix(1.0 - 4.0 * JW / JP, 1.0 - 2.0 * JW / JP, smoothstep(JT - 2.0 * JW, JT, ex)) * clamp(0.5 + (JR - ex) / ax, 0.0, 1.0);
+              float gap = mix(share, sharp, fineY);
+              float by = (fract(p.y / 0.3 + (p.x > 0.0 ? 0.5 : 0.0)) - 0.5) * 0.3;
+              float bd = length(vec2(ex - 0.235, by)) - 0.022;
+              float bolt = clamp(0.5 - bd / (fwidth(bd) + 1e-4), 0.0, 1.0) * fineY;
+              float rim = clamp(0.5 - (abs(bd + 0.008) - 0.006) / (fwidth(bd) + 1e-4), 0.0, 1.0) * fineY;
+              float seal = clamp(0.5 + (ex - 0.31) / ax, 0.0, 1.0);
+              vec3 steel = vec3(0.2, 0.198, 0.19) * (0.84 + 0.3 * n);
+              col = mix(steel, vec3(0.01, 0.0095, 0.009), gap);
+              col = mix(mix(col, steel * 0.6, bolt * 0.8), steel * 1.2, rim * 0.5);
+              col = mix(col, vec3(0.016, 0.015, 0.014), seal);
+              a = clamp(0.5 - (ex - 0.34) / ax, 0.0, 1.0);
+              rough = mix(mix(0.58, 0.95, gap), 0.9, seal);
             } else if (kind == 15) {                 // puddle in a laterite low spot: dark, wet, glossy, muddy rim
               float r = length(q) + (n - 0.5) * 0.45;
               a = (1.0 - smoothstep(0.55, 0.95, r)) * 0.85;
