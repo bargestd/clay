@@ -187,16 +187,22 @@ export function underCanopy(x: number, y: number, stations: StationRow[]): boole
 }
 
 /** Pack indices of the slice's authored buildings (the same matching as buildHeroChunk, without building them), and
- *  those under a fuel station's canopy (`zones`). */
-export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, number], specs: Map<string, HeroSpec>, zones?: StationRow[]): Set<number> {
+ *  those under a fuel station's canopy (`zones`). Buildings the roof kernel draws from a spec (`kernel()`: procedural
+ *  without roofOnly) go into `bare` instead when it is given: their shell is still the generated one, but with the
+ *  spec's storeys and roof, so clutter planned from the pack's height and roof (tanks, stair rooms, wall units) would
+ *  float or sink (N1 frontage, 15 Nov 2026: a stair room hanging 6 m over a one-storey kernel house). */
+export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, number], specs: Map<string, HeroSpec>, zones?: StationRow[],
+  bare?: Set<number>): Set<number> {
   const q = p.quant;
   const out = new Set<number>();
-  const obs: [number, number][] = [];
+  const obs: [number, number, boolean][] = [];
   const authored = (sp: HeroSpec) => !sp.procedural || !!sp.procedural.roofOnly;
   for (const [id, sp] of specs) {
-    if (!id.startsWith('ob@') || !authored(sp)) continue;
+    if (!id.startsWith('ob@')) continue;
+    const a = authored(sp);
+    if (!a && !bare) continue;
     const xy = id.slice(3).split(',').map(Number) as [number, number];
-    if (Math.abs(xy[0] - centre[0]) <= 320 && Math.abs(xy[1] - centre[1]) <= 320) obs.push(xy);
+    if (Math.abs(xy[0] - centre[0]) <= 320 && Math.abs(xy[1] - centre[1]) <= 320) obs.push([xy[0], xy[1], a]);
   }
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
@@ -207,13 +213,18 @@ export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, numb
       const [cx, cy] = centroid(ring);
       if (underCanopy(cx, cy, zones)) { out.add(b); continue; }
     }
-    if (src !== 2) { const sp = specs.get(PREFIX[src] + p.key[b]); if (sp && authored(sp)) out.add(b); continue; }
+    if (src !== 2) {
+      const sp = specs.get(PREFIX[src] + p.key[b]);
+      if (sp) (authored(sp) ? out : bare)?.add(b);
+      continue;
+    }
     if (!obs.length) continue;
     const r0 = p.ringFirst[b], v0 = p.ringVert[r0], nv = p.ringLen[r0];
     const ring: V2[] = [];
     for (let k = 0; k < nv; k++) ring.push([centre[0] + p.verts[(v0 + k) * 2] * q, centre[1] + p.verts[(v0 + k) * 2 + 1] * q]);
     const [cx, cy] = centroid(ring);
-    if (obs.some(([x, y]) => Math.hypot(x - cx, y - cy) < OB_MATCH)) out.add(b);
+    const hit = obs.find(([x, y]) => Math.hypot(x - cx, y - cy) < OB_MATCH);
+    if (hit) (hit[2] ? out : bare)?.add(b);
   }
   return out;
 }

@@ -42,6 +42,8 @@ export const HERO_AREAS: AreaEntry[] = [
   { id: 'winneba-road', bounds: [-14150, -7300, -7000, -4200], load: () => import('./areas/winnebaRoad').then((m) => m.default), route: true },
   { id: 'busia-hwy', bounds: [-6850, -5600, -900, -3050], load: () => import('./areas/busiaHwy').then((m) => m.default), route: true },
   { id: 'nsawam-road', bounds: [-2950, -4550, 700, 3650], load: () => import('./areas/nsawamRoad').then((m) => m.default), route: true },
+  // the N1's frontage, Tetteh Quarshie to Mallam (15 Nov 2026)
+  { id: 'n1-route', bounds: [-7600, -4750, 4520, 1440], load: () => import('./areas/n1Route').then((m) => m.default), route: true },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
   ...LANDMARKS.map((l): AreaEntry => ({
     id: `landmark:${l.id}`, bounds: l.bounds,

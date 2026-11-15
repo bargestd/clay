@@ -80,9 +80,11 @@ function bayLayout(typ: number, glass: boolean, length: number, seed: number, ed
 
 /** `skip`: pack building indices that are authored (src/gen/hero); they get no generated clutter. `shops`: the shop gates
  *  as records for the models (src/render/shopGates.ts, Quality.shopGates), with the editor's choice of each building's
- *  (`edits`, by pack index: BuildingEdit.shopGate, shopOpen). */
+ *  (`edits`, by pack index: BuildingEdit.shopGate, shopOpen). `bare`: buildings the roof kernel draws from an authored
+ *  spec (src/hero/kit.ts `kernel()`): their storeys and roof are the spec's, not the pack's, so they keep only the
+ *  shopfronts' gates, signs and awnings (on the ground floor) and get no roof clutter or wall units. */
 export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
-  shops = false, edits?: Map<number, BuildingEdit>): BuildingDetail | null {
+  shops = false, edits?: Map<number, BuildingEdit>, bare?: Set<number>): BuildingDetail | null {
   const t0 = performance.now();
   if (s.count === 0 || !p.typ) return null;
   const q = p.quant;
@@ -108,9 +110,10 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     }
     const bb = [minX, minY, maxX, maxY];
     const wide = area > 60;
+    const kern = bare?.has(b) ?? false;
 
     // ---- rooftop clutter on flat roofs
-    if (flat && wide && typ !== TYP.kiosk && typ !== TYP.shed && typ !== TYP.hut && typ !== TYP.carport) {
+    if (!kern && flat && wide && typ !== TYP.kiosk && typ !== TYP.shed && typ !== TYP.hut && typ !== TYP.carport) {
       const big = typ === TYP.tower || typ === TYP.midrise || typ === TYP.hotel || typ === TYP.hospital || typ === TYP.retail || typ === TYP.civic;
       const tankP = big ? 0.6 : typ === TYP.block || typ === TYP.mixed || typ === TYP.unfinished ? 0.55 : 0.28;
       if (rand01(seed, 61) < tankP) {
@@ -142,7 +145,7 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
       }
     }
     // rebar stumps at the corners of an unfinished top floor (the roof is the slab for the next storey)
-    if (typ === TYP.unfinished) {
+    if (!kern && typ === TYP.unfinished) {
       const stride = Math.max(1, Math.round(n0 / 6));
       for (let k = 0; k < n0; k += stride) {
         out.push(BPROP.rebar, ring[2 * k], ring[2 * k + 1], deck, rand01(seed, 90 + k) * 6.28, (rand01(seed, 120 + k) * 3) | 0);
@@ -188,6 +191,8 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
               if (rand01(seed, 150 + k) < 0.65) out.push(BPROP.awning, px, py, g + 2.55, heading, shopVariant(B.bw - 0.3, ci));
             }
           }
+        } else if (kern) {
+          // (a kernel-drawn spec: its wall heights and openings are not the pack's)
         } else if (!glass && (typ === TYP.compound || typ === TYP.bungalow || typ === TYP.villa || typ === TYP.block || typ === TYP.unfinished)) {
           // a canopy over the door and split-system outdoor units on the piers between the windows
           if (L > 3.2 && rand01(seed, 160) < 0.5) {
