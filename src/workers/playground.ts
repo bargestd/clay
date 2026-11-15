@@ -127,8 +127,9 @@ export class Playground {
   private readonly pending: { slot: number; steps: number; ix: number; iy: number; iz: number; limp?: boolean }[] = [];
   /** what the player drives, timed: its top speed, 0 to 100 km/h, the last run down to a stop (m/s, m, s) */
   private readonly drive = { slot: -1, speed: 0, top: 0, zeroTo100: NaN, from0: NaN, peak: 0, peakT: 0, run: 0, x: 0, z: 0, stop: null as PgDrive['stop'] };
-  /** the player put at the wheel of a test's car once they can be (just made, they are not on their feet yet) */
-  private enter: { slot: number; tries: number; walk?: boolean } | null = null;
+  /** the player put at the wheel of a test's car once they can be (just made, they are not on their feet yet); `kmh`:
+   *  then the car set going at that speed and held to it until it hits something (a crash driven by the player's car) */
+  private enter: { slot: number; tries: number; walk?: boolean; kmh?: number } | null = null;
 
   private timeDrive(): void {
     const g = this.g, d = this.drive, s = g.possessed(), t = this.ctx.time;
@@ -151,7 +152,9 @@ export class Playground {
     if (this.watching) this.timeDrive();
     if (this.enter) {
       const e = this.enter;
-      if (this.g.enter_vehicle(e.slot, !e.walk) || --e.tries <= 0) this.enter = null;
+      const inside = this.g.enter_vehicle(e.slot, !e.walk);
+      if (inside && e.kmh) this.g.pg_launch(e.slot, e.kmh * KMH, true, true);
+      if (inside || --e.tries <= 0) this.enter = null;
     }
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const p = this.pending[i];
@@ -182,8 +185,9 @@ export class Playground {
     this.g.vehicle_remove(s);
   }
 
-  /** a car of `model` at (x, z) facing `heading` (rad), the player at its wheel: false when it could not be made */
-  private atWheel(model: string, x: number, z: number, heading: number): boolean {
+  /** a car of `model` at (x, z) facing `heading` (rad), the player at its wheel (and it going at `kmh`, held to it until
+   *  it hits something): false when it could not be made */
+  private atWheel(model: string, x: number, z: number, heading: number, kmh = 0): boolean {
     this.dropCar();
     const y = this.ground(x, z, 0);
     const s = this.ctx.spawnVehicle(model, new V3(x, y, z), heading);
@@ -191,7 +195,7 @@ export class Playground {
     // (the player beside its driver's door first, on its left: getting in seats them where they stand)
     const lx = x - Math.cos(heading) * 1.8, lz = z - Math.sin(heading) * 1.8;
     this.g.player_spawn(lx, this.ground(lx, lz, y), lz, heading);
-    this.enter = { slot: s, tries: 240 };
+    this.enter = { slot: s, tries: 240, kmh };
     return true;
   }
 
@@ -237,7 +241,7 @@ export class Playground {
         done(p >= 0, p >= 0 ? 'on foot' : 'no people slot');
         return;
       }
-      done(this.atWheel(str('model', 'sedan'), x, z, h), str('model', 'sedan'));
+      done(this.atWheel(str('model', 'sedan'), x, z, h, num('kmh', 0)), str('model', 'sedan'));
       return;
     }
     if (name === 'drive') {

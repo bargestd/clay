@@ -13,6 +13,11 @@ import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
 import { BESIDE_EXTRA, PLACED_PAINT, besideSide, cityLook, lookOfStyle, openingOf, pierXs, placedLook, unpackLook } from '../render/kit/gateLook';
 import { GUARD, MEDIAN, PIERED, STAGGER, WALL_FINISH, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
+import { DMG_REC, chipOf, courses, crackLines, rubble, seedOf, type Chip, type Course } from './wallDamage';
+import type { FracturePieces } from './buildings';
+import { fracture, jerseyFaceZ, type Broken, type Fractured } from '../destruct/crackFracture';
+import { jerseyFracture, wallFracture, type FractureLook, type Placed } from '../destruct/blows';
+import { crackStrips } from '../destruct/crackStrips';
 
 /** pipeline plots.py MAT; two the editor alone lays (src/data/worldEdits.ts WALL_MATS): a white balustrade, and white
  *  piers with black arched railings on a white base (the Law Courts' fence: docs/hero/courts/notes.md); and the
@@ -80,28 +85,59 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
  *  ground there, half its length, its direction (radians from east, anticlockwise), its top (the barrier's, the rail's
  *  beam's), and then a jersey's mesh top (0 none) or a rail's beams (WallOpts.faces) */
 export const BARRIER_REC = 8;
-/** what the game's crashes did to the barriers this session (src/game/barriers.ts, sent to every generation worker:
- *  protocol GenBarriers): rails bent (x, y, push east, push north, depth, reach: BEND_REC each) and jersey units knocked
- *  out of their line (x, y each: the unit whose middle is within GONE_R is left out) */
-export const BEND_REC = 6, GONE_R = 0.8;
-let bends: Float32Array = new Float32Array(0), gone: Float32Array = new Float32Array(0);
-export function setBarrierDamage(b: Float32Array, g: Float32Array): void { bends = b; gone = g; }
-const goneAt = (x: number, y: number): boolean => {
-  for (let k = 0; k + 1 < gone.length; k += 2) if (Math.abs(gone[k] - x) < GONE_R && Math.abs(gone[k + 1] - y) < GONE_R) return true;
-  return false;
-};
+/** what the game's crashes did this session (src/game/barriers.ts, sent to every generation worker: protocol
+ *  GenBarriers): guard rails bent (x, y, push east, push north, depth, reach: BEND_REC each), and compound walls and
+ *  jersey units damaged (src/gen/wallDamage.ts DMG_REC each: cracked, holed or broken off, broken through) */
+export const BEND_REC = 6;
+let bends: Float32Array = new Float32Array(0), damage: Float32Array = new Float32Array(0);
+/** the records (by serial) whose pieces are to be made, once (the page asks: src/game/barriers.ts want) */
+let want: ReadonlySet<number> = new Set();
+export function setBarrierDamage(b: Float32Array, d: Float32Array, w?: Float32Array): void { bends = b; damage = d; want = new Set(w ?? []); }
+/** whether a crash has damaged any wall or jersey unit this session */
+export const damaged = (): boolean => damage.length > 0;
+
+// ---- crashes drawn by their fracture (src/destruct: Kobina, 15 Nov 2026, "build our cracking method into
+// [three-pinata] for the destruction"; "broken things have rough edges"): each damage record's span of the wall or the
+// jersey unit is what stays of it after the crack pattern's pieces came away, its broken faces rough, its cracks drawn
+// as strips the facade shader shades (src/destruct/crackStrips.ts); the pieces themselves are made once, in the chunk the
+// blow was in, for the page to throw (src/destruct/pieces.ts).
+/** how much of a fracture is made (Quality.fractureBodies, fractureRubble, fractureRough, crackMin) */
+let fLook: FractureLook = { cap: 20, rubbleCap: 24, rough: 0.04, minCrack: 0.00015 };
+export function setFractureLook(l: FractureLook): void { fLook = l; fractures.clear(); }
+/** fractures made in this worker, by record and wall (a chunk made again, streamed back or beside another blow, uses
+ *  them again), the 24 last used */
+const fractures = new Map<string, Fractured>();
+function fractured(key: string, make: () => Fractured): Fractured {
+  let f = fractures.get(key);
+  if (f) { fractures.delete(key); fractures.set(key, f); return f; }
+  f = make();
+  fractures.set(key, f);
+  if (fractures.size > 24) fractures.delete(fractures.keys().next().value!);
+  return f;
+}
+/** at most this many quads of crack strips a record, on each face */
+const CRACK_QUADS = 6000;
+/** a breach's half width at the ground (m) by the blow (kJ): a car's width and more, the harder the wider (the physics
+ *  cuts its collision the same: wasm/accra-phys lib.rs wall_hit) */
+const breachHalf = (kJ: number): number => 1.4 + Math.min(0.8, kJ / 150);
+const NONE: never[] = [], NO_GONE: never[] = [], NO_GAPS: never[] = [], NO_SPANS: never[] = [];
+/** the inside of broken sandcrete or concrete */
+const BROKEN: RGB = [140, 135, 126];
+/** a crack's line */
+const CRACK: RGB = [46, 43, 40];
+
 
 /** `cut` leaves out the pieces of wall (and gates) it is true for: the forecourts of the hand-built landmarks (M5).
  *  `block`: the editor's edits of the block (src/data/worldEdits.ts): its walls hidden, changed or moved (`pts`), walls
  *  drawn there, its gates changed and gates placed there; `round`: the blocks about it, whose placed gates near its
  *  edge cut its walls too. `gateKit`: the gates go out as records for the instanced models (src/render/gates.ts,
- *  Quality.gates) rather than as a leaf and two posts in this mesh. `styles` (Quality.wallStyles): the staggered and
- *  old walls as themselves (some of the city's walls among them), their finishes and spike runs; without, those types
- *  draw as plain render and the city's walls keep the pack's types. `piers` (Quality.wallPiers): most of the city's
- *  render and block walls with piers (panel walls keep their pilasters either way; walls given piers in the editor have
- *  them either way). */
+ *  Quality.gates) rather than as a leaf and two posts in this mesh. `size`: the chunk's (m), for the part of each drawn
+ *  wall it builds. `styles` (Quality.wallStyles): the staggered and old walls as themselves (some of the city's
+ *  walls among them), their finishes and spike runs; without, those types draw as plain render and the city's walls
+ *  keep the pack's types. `piers` (Quality.wallPiers): most of the city's render and block walls with piers (panel
+ *  walls keep their pilasters either way; walls given piers in the editor have them either way). */
 export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
-  cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false,
+  cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false, size = 500,
   styles = true, piers = true): ChunkMesh | null {
   const t0 = performance.now();
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
@@ -113,6 +149,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   /** the barriers as collision records (BARRIER_REC each), and the index ranges their drawn triangles take (the
    *  collision leaves those out: the records stand for them) */
   const brec: number[] = [], barTri: number[] = [];
+  /** each wall's triangles and its material (start, end in `idx`, WALL_MAT): the collision breaks it by its material */
+  const wallTri: number[] = [];
   /** the finish of what is being built now (aWall's fourth byte: src/gen/wallStyles.ts WALL_FINISH), and its wall's
    *  height in 5 cm (aWall's first byte, where a finish is set: the old wall's coping is painted at its top) */
   let fin = 0, finH = 0;
@@ -282,13 +320,275 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     lines++;
   };
 
+  // ------------------------------------------------------------------ crash damage (src/gen/wallDamage.ts)
+  type Dm = { s: number; x: number; y: number; tx: number; ty: number; h: number; level: number; kJ: number; side: number; seed: number; serial: number };
+  /** the damage records of `what` (0 walls, 1 jersey units) on a line: each one's distance along it, the point and the
+   *  direction there, its height over the ground, which side was struck (1: the left of the line) */
+  const damageOn = (px: number[], py: number[], what: number): Dm[] => {
+    const out: Dm[] = [];
+    for (let k = 0; k + DMG_REC - 1 < damage.length; k += DMG_REC) {
+      if (damage[k + 6] !== what) continue;
+      const x = damage[k], y = damage[k + 1];
+      let best = what ? 0.75 : 0.6, hit: Dm | null = null, run = 0;
+      for (let s = 0; s + 1 < px.length; s++) {
+        const ex = px[s + 1] - px[s], ey = py[s + 1] - py[s], el = Math.hypot(ex, ey);
+        if (el < 1e-3) continue;
+        const f = Math.min(1, Math.max(0, ((x - px[s]) * ex + (y - py[s]) * ey) / (el * el)));
+        const qx = px[s] + ex * f, qy = py[s] + ey * f, dd = Math.hypot(x - qx, y - qy);
+        if (dd < best) {
+          best = dd;
+          const tx = ex / el, ty = ey / el;
+          // (pushed towards the left of the line: struck on its right)
+          const side = damage[k + 3] * -ty + damage[k + 4] * tx > 0 ? -1 : 1;
+          hit = { s: run + el * f, x: qx, y: qy, tx, ty, h: Math.max(0.15, damage[k + 2] - terrain.heightAt(qx, qy)), level: damage[k + 5], kJ: damage[k + 7], side, seed: seedOf(x, y), serial: damage[k + 8] };
+        }
+        run += el;
+      }
+      if (hit) out.push(hit);
+    }
+    return out;
+  };
+  /** the point, direction and ground at `s` along a line */
+  const pointAt = (px: number[], py: number[], s: number): [number, number, number, number] => {
+    let run = 0;
+    for (let k = 0; k + 1 < px.length; k++) {
+      const ex = px[k + 1] - px[k], ey = py[k + 1] - py[k], el = Math.hypot(ex, ey);
+      if (run + el >= s || k + 2 === px.length) { const f = el > 1e-6 ? Math.min(1, Math.max(0, (s - run) / el)) : 0; return [px[k] + ex * f, py[k] + ey * f, ex / (el || 1), ey / (el || 1)]; }
+      run += el;
+    }
+    return [px[0], py[0], 1, 0];
+  };
+  /** a crack's lines on one face (`side`: 1 the left) of a wall, `off` out from its line; none over blocks gone */
+  const crackOn = (px: number[], py: number[], d: Dm, off: number, side: number, gone: readonly { d: Dm; cs: Course[] }[]): void => {
+    const size = (d.level >= 2 ? 0.8 : 0.4) + Math.min(1.2, d.kJ / 25);
+    const [cx, cy, tx, ty] = pointAt(px, py, d.s), nx = -ty * side, ny = tx * side;
+    const g0 = terrain.heightAt(cx, cy);
+    const inGap = (u: number, v: number) => gone.some((q) => q.cs.some((k) => d.s + u > q.d.s + k.a && d.s + u < q.d.s + k.b && v > k.v0 && v < k.v1));
+    const f0 = fin;
+    fin = 0;
+    for (const line of crackLines(d.seed + (side > 0 ? 0 : 7), size)) {
+      for (let k = 0; k + 5 < line.length; k += 3) {
+        const u0 = line[k], v0 = line[k + 1] + d.h, w0 = line[k + 2], u1 = line[k + 3], v1 = line[k + 4] + d.h, w1 = line[k + 5];
+        if (v0 < 0.02 || v1 < 0.02 || inGap((u0 + u1) / 2, (v0 + v1) / 2)) continue;
+        const su = u1 - u0, sv = v1 - v0, sl = Math.hypot(su, sv) || 1, pu = -sv / sl, pv = su / sl;
+        const P = (u: number, v: number) => vert(cx + tx * u + nx * off, g0 + v, -(cy + ty * u + ny * off), d.s + u, v, CRACK, CLS.fence, 0, 0);
+        quad(P(u0 + pu * w0, v0 + pv * w0), P(u1 + pu * w1, v1 + pv * w1), P(u1 - pu * w1, v1 - pv * w1), P(u0 - pu * w0, v0 - pv * w0), [nx, 0, -ny]);
+      }
+    }
+    fin = f0;
+  };
+  /** the rubble of a breach: blocks on the ground in the gap and spilled the way the car went */
+  const rubbleAt = (d: Dm, half: number, block: [number, number], c: RGB, cls: number, seed: number, hash: number): void => {
+    const push = (damage.length && 1) * (d.side > 0 ? -1 : 1), nx = -d.ty * push, ny = d.tx * push;
+    const col: RGB = [Math.round(c[0] * 0.5 + BROKEN[0] * 0.5), Math.round(c[1] * 0.5 + BROKEN[1] * 0.5), Math.round(c[2] * 0.5 + BROKEN[2] * 0.5)];
+    const f0 = fin;
+    fin = WALL_FINISH.rough;
+    for (const b of rubble(d.seed, half, d.kJ, block)) {
+      const x = d.x + d.tx * b.u + nx * b.w, y = d.y + d.ty * b.u + ny * b.w, ct = Math.cos(b.turn), st = Math.sin(b.turn);
+      box(x, y, d.tx * ct - d.ty * st, d.ty * ct + d.tx * st, b.l, b.d, terrain.heightAt(x, y), -0.03, b.h * 0.7, b.turn > 1.5 ? BROKEN : col, cls, seed, hash);
+    }
+    fin = f0;
+  };
+  /** a record drawn by its fracture: the record, its fracture as placed, where its span runs along the line (s0 to s1)
+   *  from (ax, ay) along (tx, ty), its struck side (+z of the solid: 1 the line's left) */
+  type Span = { d: Dm; f: Fractured; pl: Placed; seg: number; s0: number; s1: number; ax: number; ay: number; tx: number; ty: number; side: number };
+  /** each record's room either side along its line: what it wants, but where two neighbours' spans would overlap, each
+   *  only to halfway between them (spans never overlap: each draws the solid whole but for its own break, so two over
+   *  each other filled each other's holes; a record with no neighbour that close keeps its span as it was) */
+  const roomsOf = (all: readonly Dm[], make: (d: Dm, room: [number, number]) => Placed): Map<Dm, [number, number]> => {
+    const out = new Map<Dm, [number, number]>();
+    if (all.length < 2) return out;
+    const by = [...all].sort((p, q) => p.s - q.s), want = by.map((d) => { const p = make(d, [Infinity, Infinity]); return [p.at, p.len - p.at]; });
+    for (const d of by) out.set(d, [Infinity, Infinity]);
+    for (let i = 0; i + 1 < by.length; i++) {
+      const a = by[i], b = by[i + 1];
+      if (a.s + want[i][1] <= b.s - want[i + 1][0]) continue;
+      const mid = (b.s - a.s) / 2;
+      out.get(a)![1] = Math.min(out.get(a)![1], mid);
+      out.get(b)![0] = Math.min(out.get(b)![0], mid);
+    }
+    return out;
+  };
+  /** the blow's span on its segment of the line (as much as the segment has either side, and no more than `lim`, from
+   *  roomsOf), fractured (cached), or null where the segment is too short to hold one (the record is drawn the old way) */
+  const spanOf = (px: number[], py: number[], at: number[], d: Dm, lim: [number, number] | undefined, make: (room: [number, number]) => Placed, tag: string): Span | null => {
+    const before = lim?.[0] ?? Infinity, after = lim?.[1] ?? Infinity;
+    for (let s = 0; s + 1 < px.length; s++) {
+      const el = at[s + 1] - at[s];
+      if (d.s < at[s] - 1e-6 || d.s > at[s + 1] + 1e-6 || el < 0.6) continue;
+      const tx = (px[s + 1] - px[s]) / el, ty = (py[s + 1] - py[s]) / el;
+      const pl = make([Math.max(0, Math.min(d.s - at[s], before) - 0.02), Math.max(0, Math.min(at[s + 1] - d.s, after) - 0.02)]);
+      if (pl.len < 0.6) return null;
+      // (its pieces only in the chunk the blow was in, and only while the page wants them)
+      const pieces = want.has(d.serial) && Math.abs(d.x - ox) <= size / 2 && Math.abs(d.y - oy) <= size / 2;
+      pl.spec.pieces = pieces;
+      const f = fractured(`${tag}|${d.serial}|${d.level}|${d.kJ.toFixed(1)}|${pl.len.toFixed(3)}|${pl.at.toFixed(3)}|${pieces ? 1 : 0}`, () => fracture(pl.spec));
+      const s0 = d.s - pl.at;
+      return { d, f, pl, seg: s, s0, s1: s0 + pl.len, ax: px[s] + tx * (s0 - at[s]), ay: py[s] + ty * (s0 - at[s]), tx, ty, side: d.side };
+    }
+    return null;
+  };
+  /** a crack strip's vertex: the wall's own (its colour and finish), but aWall carries the crack's half width (0.02 mm
+   *  steps), which side of the strip it is (0, 255) and the crack flag (the finish + 8: src/render/materials.ts) */
+  const vertCrack = (x: number, y: number, z: number, u: number, v: number, c: RGB, cls: number, seed: number, hash: number, w: number, side: number): number => {
+    pos.push(x, y, z); uv.push(u, v); col.push(c[0], c[1], c[2]); sty.push(cls, TYP.hut, 1, seed);
+    wal.push(Math.min(255, Math.max(1, Math.round(w / 0.00002))), side ? 255 : 0, hash, fin + 8);
+    return nv++;
+  };
+  /** A span's fracture drawn: what stays of it (its own faces in the wall's colour and finish, its broken ones the
+   *  inside's, rough), the cracks on its faces (`faces`: the solid's z of each face at a height, +z the struck side), and
+   *  its pieces (once, where asked). `foot`: how far under the ground its solid's y = 0 is. */
+  const spanMesh = (sp: Span, faces: ((v: number) => number)[], c: RGB, cls: number, seed: number, hash: number, what: number): void => {
+    const { f, pl, ax, ay, tx, ty, side } = sp, L = pl.len, foot = pl.foot;
+    const nx = -ty * side, ny = tx * side;
+    const g0 = terrain.heightAt(ax, ay), g1 = terrain.heightAt(ax + tx * L, ay + ty * L);
+    // (the solid's frame to the world's: x along the line, z to the struck side, y up from its foot; three.js axes)
+    const X = (x: number, z: number) => ax + tx * x + nx * z, Y = (x: number, z: number) => ay + ty * x + ny * z, H = (x: number, y: number) => g0 + (g1 - g0) * (x / L) + y - foot;
+    // (the frame turns the solid inside out on the line's left: then each triangle is wound the other way)
+    const flip = side > 0;
+    // (the inside is the block or the concrete, mid grey whatever the face was painted; the walls' bytes are linear, so
+    // sandcrete's grey is about 70 and fresh concrete's lighter grey about 100: 130 and then 90 read as white in the sun)
+    const inner: RGB = what === 0 ? [100, 97, 90] : [72, 70, 65];
+    const f0 = fin;
+    if (f.rest) {
+      const b = f.rest, P = b.positions, n = P.length / 3, base = nv, brk = new Uint8Array(n);
+      for (let k = b.outer; k < b.indices.length; k++) brk[b.indices[k]] = 1;
+      for (let i = 0; i < n; i++) {
+        const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+        fin = brk[i] ? WALL_FINISH.rough : f0;
+        // (a broken face's u runs across the wall too, so the rough finish's grain is not drawn out along it)
+        vert(X(x, z), H(x, y), -Y(x, z), sp.s0 + x + (brk[i] ? z * 0.7 : 0), y - foot, brk[i] ? inner : c, cls, seed, hash);
+      }
+      const I = b.indices;
+      for (let k = 0; k < I.length; k += 3) idx.push(base + I[k], base + I[k + (flip ? 2 : 1)], base + I[k + (flip ? 1 : 2)]);
+    }
+    fin = f0;
+    // the cracks on what stays
+    if (f.lines.length) {
+      const st = crackStrips(f.lines, CRACK_QUADS);
+      for (const zAt of faces) {
+        const base = nv, n = st.side.length;
+        for (let i = 0; i < n; i++) {
+          const u = st.uv[2 * i], v = st.uv[2 * i + 1], z = zAt(v);
+          vertCrack(X(u, z), H(u, v), -Y(u, z), sp.s0 + u, v - foot, c, cls, seed, hash, st.half[i], st.side[i]);
+        }
+        const sg = zAt(1) > 0 ? 1 : -1, out: [number, number, number] = [nx * sg, 0, -ny * sg];
+        for (let k = 0; k < st.index.length; k += 3) tri(base + st.index[k], base + st.index[k + 1], base + st.index[k + 2], out);
+      }
+    }
+    // its pieces, once
+    if (sp.pl.spec.pieces && (f.bodies.length || f.rubble.length)) {
+      // (laid out as the physics takes them, so the page only fills in each one's slot, velocity and spin:
+      // src/destruct/pieces.ts; its meshes' colours here too, so the page only copies them into its batch)
+      const bod: number[] = [], P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = [], A: number[] = [];
+      // (a vector of the solid's frame in three.js axes)
+      const vx = (x: number, z: number) => tx * x + nx * z, vz = (x: number, z: number) => -(ty * x + ny * z);
+      for (const b of f.bodies) {
+        const [cx, cy, cz] = b.c;
+        bod.push(0, b.mass, X(cx, cz), Y(cx, cz), H(cx, cy), 0, 0, 0, 0, 0, 0, b.mesh.hulls.length);
+        for (const h of b.mesh.hulls) { bod.push(h.length / 3); for (let k = 0; k < h.length; k += 3) bod.push(vx(h[k], h[k + 2]), h[k + 1], vz(h[k], h[k + 2])); }
+        const v0 = P.length / 3, i0 = I.length, M = b.mesh, brk = new Uint8Array(M.positions.length / 3);
+        for (let k = M.outer; k < M.indices.length; k++) brk[M.indices[k]] = 1;
+        for (let k = 0; k < M.positions.length; k += 3) {
+          P.push(vx(M.positions[k], M.positions[k + 2]), M.positions[k + 1], vz(M.positions[k], M.positions[k + 2]));
+          N.push(vx(M.normals[k], M.normals[k + 2]), M.normals[k + 1], vz(M.normals[k], M.normals[k + 2]));
+          C.push(...(brk[k / 3] ? inner : c));
+        }
+        for (let k = 0; k < M.indices.length; k += 3) I.push(M.indices[k], M.indices[k + (flip ? 2 : 1)], M.indices[k + (flip ? 1 : 2)]);
+        A.push(v0, i0, M.indices.length, M.outer);
+      }
+      const rub: number[] = [], R = f.rubble, turn = Math.atan2(ty, tx), density = what === 1 ? 1500 : 2300;
+      for (let k = 0; k + 5 < R.length; k += 6) {
+        rub.push(what, Math.max(0.3, 8 * R[k + 3] * R[k + 4] * R[k + 5] * density), X(R[k], R[k + 2]), Y(R[k], R[k + 2]), H(R[k], R[k + 1]),
+          0, 0, 0, 0, 0, 0, R[k + 3], R[k + 4], R[k + 5], turn);
+      }
+      fractureOut.push({ serial: sp.d.serial, what, bodies: Float32Array.from(bod), pos: Float32Array.from(P), nrm: Float32Array.from(N),
+        col: Uint8Array.from(C), idx: Uint32Array.from(I), at: Uint32Array.from(A), rubble: Float32Array.from(rub) });
+    }
+  };
+  /** the pieces made in this chunk (FracturePieces each) */
+  const fractureOut: FracturePieces[] = [];
+
+  /** a piece of plain wall (from a to b, u0 to u1 along its line, `t` thick) with the blocks of `gone` taken out: row by
+   *  row between the courses' heights, each row's faces over what is left of it, the broken ends of what is left, and
+   *  the broken tops and undersides where a course above or below goes further */
+  const damagedPiece = (ax: number, ay: number, bx: number, by: number, ga: number, gb: number, u0: number, u1: number, nx: number, ny: number, t: number, hgt: number,
+    gone: readonly { d: Dm; cs: Course[] }[], c: RGB, cls: number, seed: number, hash: number, spikes = false): void => {
+    const tx = (bx - ax) / Math.max(1e-6, u1 - u0), ty = (by - ay) / Math.max(1e-6, u1 - u0);
+    const vs = [-0.2, hgt];
+    for (const g of gone) for (const k of g.cs) if (g.d.s + k.b > u0 && g.d.s + k.a < u1) vs.push(Math.max(-0.2, Math.min(hgt, k.v0)), Math.max(-0.2, Math.min(hgt, k.v1)));
+    const rows = [...new Set(vs.map((v) => Math.round(v * 1000) / 1000))].sort((p, q) => p - q);
+    // what is left of the piece in a row: [u0, u1] less the spans gone over the row's middle
+    const left = (vm: number): [number, number][] => {
+      const cut: [number, number][] = [];
+      for (const g of gone) for (const k of g.cs) if (vm > k.v0 && vm < k.v1) cut.push([g.d.s + k.a, g.d.s + k.b]);
+      cut.sort((p, q) => p[0] - q[0]);
+      const out: [number, number][] = [];
+      let at = u0;
+      for (const [a, b] of cut) { if (a > at) out.push([at, Math.min(a, u1)]); at = Math.max(at, b); if (at >= u1) break; }
+      if (at < u1) out.push([at, u1]);
+      return out.filter(([a, b]) => b - a > 0.01);
+    };
+    const P = (u: number, v: number, o: number, col: RGB): number => {
+      const f = (u - u0) / Math.max(1e-6, u1 - u0), x = ax + tx * (u - u0) + nx * o, y = ay + ty * (u - u0) + ny * o, g = ga + (gb - ga) * f;
+      return vert(x, g + v, -y, u, v, col, cls, seed, hash);
+    };
+    const f0 = fin, h = t / 2;
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const v0 = rows[r], v1 = rows[r + 1];
+      if (v1 - v0 < 0.005) continue;
+      const keep = left((v0 + v1) / 2);
+      for (const [p, q] of keep) {
+        fin = f0;
+        quad(P(p, v0, h, c), P(q, v0, h, c), P(q, v1, h, c), P(p, v1, h, c), [nx, 0, -ny]);
+        quad(P(q, v0, -h, c), P(p, v0, -h, c), P(p, v1, -h, c), P(q, v1, -h, c), [-nx, 0, ny]);
+        if (v1 >= hgt - 1e-3) {
+          quad(P(p, v1, h, c), P(q, v1, h, c), P(q, v1, -h, c), P(p, v1, -h, c), [0, 1, 0]);
+          // (its spikes over what is left of its top, none across a gap)
+          if (spikes) {
+            const fp = (p - u0) / Math.max(1e-6, u1 - u0), fq = (q - u0) / Math.max(1e-6, u1 - u0);
+            spk.push(ax + tx * (p - u0), ay + ty * (p - u0), ga + (gb - ga) * fp + hgt, ax + tx * (q - u0), ay + ty * (q - u0), ga + (gb - ga) * fq + hgt, seed);
+          }
+        }
+        // (its broken ends, where blocks went beside it)
+        fin = WALL_FINISH.rough;
+        if (p > u0 + 1e-3) quad(P(p, v0, -h, BROKEN), P(p, v0, h, BROKEN), P(p, v1, h, BROKEN), P(p, v1, -h, BROKEN), [-tx, 0, ty]);
+        if (q < u1 - 1e-3) quad(P(q, v0, h, BROKEN), P(q, v0, -h, BROKEN), P(q, v1, -h, BROKEN), P(q, v1, h, BROKEN), [tx, 0, -ty]);
+      }
+      // (between this row and the next: the broken top of what is left here under a gap, the underside of what is left
+      // there over one)
+      if (r + 2 < rows.length) {
+        const up = left((rows[r + 1] + rows[r + 2]) / 2);
+        const minus = (A: [number, number][], B: [number, number][]) => A.flatMap(([a, b]) => {
+          let parts: [number, number][] = [[a, b]];
+          for (const [c0, c1] of B) parts = parts.flatMap(([x0, x1]) => (c1 <= x0 || c0 >= x1 ? [[x0, x1]] : [[x0, Math.max(x0, c0)], [Math.min(x1, c1), x1]]).filter(([y0, y1]) => y1 - y0 > 0.01) as [number, number][]);
+          return parts;
+        });
+        fin = WALL_FINISH.rough;
+        for (const [p, q] of minus(keep, up)) quad(P(p, v1, h, BROKEN), P(q, v1, h, BROKEN), P(q, v1, -h, BROKEN), P(p, v1, -h, BROKEN), [0, 1, 0]);
+        for (const [p, q] of minus(up, keep)) quad(P(p, v1, -h, BROKEN), P(q, v1, -h, BROKEN), P(q, v1, h, BROKEN), P(p, v1, h, BROKEN), [0, -1, 0]);
+      }
+    }
+    fin = f0;
+  };
+  /** the breaches of the line being built now, where its piers are left out */
+  let gapsNow: { x: number; y: number; r: number }[] = NO_GAPS;
+
   let lines = 0;
   /**
    * A wall along px, py: its material, height (m), colour and surface class, its look's seed, and its options
    * (src/gen/wallStyles.ts WallOpts): piers (where its type takes them) at both ends, at sharp corners and evenly
    * between at its spacing; spikes along its top (runs for src/render/wallSpikes.ts).
    */
-  const wallLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number, o: WallOpts): void => {
+  const wallLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number, o: WallOpts, whole = false): void => {
+    // damaged by a crash (src/gen/wallDamage.ts): a sheet, a hoarding, a railing or the staggered panels broken through
+    // are gone over the gap (cleanly); a plain wall is drawn with its damage below
+    const dm = !whole && damage.length && mat !== MAT.median && mat !== MAT.guardrail ? damageOn(px, py, 0) : NONE;
+    if (dm.length && (mat === MAT.balustrade || mat === MAT.railing || mat === MAT.staggered || mat === MAT.sheet || mat === MAT.hoarding)) {
+      const gaps = dm.filter((d) => d.level >= 3).map((d) => ({ x: d.x, y: d.y, tx: d.tx, ty: d.ty, hw: breachHalf(d.kJ) }));
+      for (const pc of gaps.length ? cutLine(px, py, gaps) : [[px, py]]) wallLine(pc[0], pc[1], mat, hgt, c, cls, seed, hash, o, true);
+      return;
+    }
     if (mat === MAT.balustrade || mat === MAT.railing) { pierLine(px, py, mat, hgt, c, cls, seed, hash); return; }
     if (mat === MAT.median) { medianLine(px, py, hgt, c, cls, seed, hash, o); return; }
     if (mat === MAT.guardrail) { guardLine(px, py, hgt, c, cls, seed, hash, o.faces); return; }
@@ -298,10 +598,38 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     finH = old ? Math.min(255, Math.round(hgt * 20)) : 0;
     const n = px.length;
     const t = mat === MAT.sheet ? 0.08 : mat === MAT.hoarding ? 0.06 : 0.2;
-    let run = 0;
+    // (the blocks a crash took out, course by course, along this line: holes and breaches)
+    const block: [number, number] = mat === MAT.panel ? [0.6, 1.2] : [0.225, 0.45];
+    // (each point's distance along the line, as damageOn measures it)
+    const A: number[] = [0];
+    for (let k = 0; k + 1 < n; k++) { const el = Math.hypot(px[k + 1] - px[k], py[k + 1] - py[k]); A.push(A[k] + (el < 1e-3 ? 0 : el)); }
+    // the records drawn by their fracture (src/destruct), each over its span of the line; the rest the old way
+    const wallAt = (d: Dm, room: [number, number]) => wallFracture({ level: d.level, kJ: d.kJ, h: d.h, seed: d.seed }, hgt, t, mat === MAT.panel ? null : [block[1], block[0]], fLook, room);
+    const rooms = dm.length > 1 ? roomsOf(dm, wallAt) : null;
+    const fx = dm.length ? dm.map((d) => spanOf(px, py, A, d, rooms?.get(d), (room) => wallAt(d, room), `w${mat}|${hgt.toFixed(2)}|${t}`)).filter((f): f is Span => !!f) : NO_SPANS;
+    const oldWay = fx.length ? dm.filter((d) => !fx.some((f) => f.d === d)) : dm;
+    const gone = oldWay.length ? oldWay.filter((d) => d.level >= 2).map((d) => ({ d, cs: courses(d.seed, d.level, d.kJ, d.h, hgt, breachHalf(d.kJ), block) })) : NO_GONE;
+    gapsNow = [...oldWay.filter((d) => d.level >= 3).map((d) => ({ x: d.x, y: d.y, r: breachHalf(d.kJ) + 0.6 })),
+      ...fx.filter((f) => f.f.rest).map((f) => ({ x: f.ax + f.tx * f.pl.len / 2, y: f.ay + f.ty * f.pl.len / 2, r: f.pl.len / 2 + 0.3 }))];
+    /** a piece of the plain wall: its two faces and its top (and its spikes) */
+    const plainPiece = (ax: number, ay: number, bx: number, by: number, ga: number, gb: number, u0: number, u1: number, nx: number, ny: number): void => {
+      const ha = hgt, hb = hgt;
+      const L = (x: number, y: number, sgn: number) => [x + nx * t / 2 * sgn, y + ny * t / 2 * sgn];
+      const [alx, aly] = L(ax, ay, 1), [blx, bly] = L(bx, by, 1), [arx, ary] = L(ax, ay, -1), [brx, bry] = L(bx, by, -1);
+      // left face, right face, top
+      quad(vert(alx, ga - 0.2, -aly, u0, -0.2, c, cls, seed, hash), vert(blx, gb - 0.2, -bly, u1, -0.2, c, cls, seed, hash),
+        vert(blx, gb + hb, -bly, u1, hb, c, cls, seed, hash), vert(alx, ga + ha, -aly, u0, ha, c, cls, seed, hash), [nx, 0, -ny]);
+      quad(vert(brx, gb - 0.2, -bry, u1, -0.2, c, cls, seed, hash), vert(arx, ga - 0.2, -ary, u0, -0.2, c, cls, seed, hash),
+        vert(arx, ga + ha, -ary, u0, ha, c, cls, seed, hash), vert(brx, gb + hb, -bry, u1, hb, c, cls, seed, hash), [-nx, 0, ny]);
+      quad(vert(alx, ga + ha, -aly, u0, ha, c, cls, seed, hash), vert(blx, gb + hb, -bly, u1, hb, c, cls, seed, hash),
+        vert(brx, gb + hb, -bry, u1, hb, c, cls, seed, hash), vert(arx, ga + ha, -ary, u0, ha, c, cls, seed, hash), [0, 1, 0]);
+      // spikes set along its top (picture 8)
+      if (o.spikes) spk.push(ax, ay, ga + hgt, bx, by, gb + hgt, seed);
+    };
     for (let s = 0; s + 1 < n; s++) {
       const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s];
       const len = Math.hypot(dx, dy);
+      const run = A[s];
       if (len < 0.05) continue;
       const tx = dx / len, ty = dy / len, nx = -ty, ny = tx;
       // a piece every 8 m, so the wall follows the ground; one piece where the ground under the segment is a straight line
@@ -324,22 +652,41 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         if (cut?.((ax + bx) / 2, (ay + by) / 2)) continue;
         const ga = terrain.heightAt(ax, ay), gb = terrain.heightAt(bx, by);
         const u0 = run + len * f0, u1 = run + len * f1;
-        const ha = hgt, hb = hgt;
-        const L = (x: number, y: number, sgn: number) => [x + nx * t / 2 * sgn, y + ny * t / 2 * sgn];
-        const [alx, aly] = L(ax, ay, 1), [blx, bly] = L(bx, by, 1), [arx, ary] = L(ax, ay, -1), [brx, bry] = L(bx, by, -1);
-        // left face, right face, top
-        quad(vert(alx, ga - 0.2, -aly, u0, -0.2, c, cls, seed, hash), vert(blx, gb - 0.2, -bly, u1, -0.2, c, cls, seed, hash),
-          vert(blx, gb + hb, -bly, u1, hb, c, cls, seed, hash), vert(alx, ga + ha, -aly, u0, ha, c, cls, seed, hash), [nx, 0, -ny]);
-        quad(vert(brx, gb - 0.2, -bry, u1, -0.2, c, cls, seed, hash), vert(arx, ga - 0.2, -ary, u0, -0.2, c, cls, seed, hash),
-          vert(arx, ga + ha, -ary, u0, ha, c, cls, seed, hash), vert(brx, gb + hb, -bry, u1, hb, c, cls, seed, hash), [-nx, 0, ny]);
-        quad(vert(alx, ga + ha, -aly, u0, ha, c, cls, seed, hash), vert(blx, gb + hb, -bly, u1, hb, c, cls, seed, hash),
-          vert(brx, gb + hb, -bry, u1, hb, c, cls, seed, hash), vert(arx, ga + ha, -ary, u0, ha, c, cls, seed, hash), [0, 1, 0]);
-        // spikes set along its top (picture 8)
-        if (o.spikes) spk.push(ax, ay, ga + hgt, bx, by, gb + hgt, seed);
+        // (a piece a crash took blocks out of: drawn course by course round them)
+        if (gone.length && gone.some((g) => g.cs.some((k) => g.d.s + k.b > u0 && g.d.s + k.a < u1))) {
+          damagedPiece(ax, ay, bx, by, ga, gb, u0, u1, nx, ny, t, hgt, gone, c, cls, seed, hash, o.spikes);
+          continue;
+        }
+        // (a piece a fractured span runs into: the plain wall either side of it; the span is drawn below)
+        const spans = fx.length ? fx.filter((f) => f.f.rest && f.seg === s && f.s0 < u1 && f.s1 > u0).sort((p, q) => p.s0 - q.s0) : NO_SPANS;
+        if (spans.length) {
+          const P = (u: number): [number, number] => [px[s] + tx * (u - run), py[s] + ty * (u - run)];
+          let from = u0;
+          for (const f of [...spans, null]) {
+            const to = f ? f.s0 : u1;
+            if (to > from + 0.005) {
+              const [x0, y0] = from === u0 ? [ax, ay] : P(from), [x1, y1] = to === u1 ? [bx, by] : P(to);
+              plainPiece(x0, y0, x1, y1, terrain.heightAt(x0, y0), terrain.heightAt(x1, y1), from, to, nx, ny);
+            }
+            if (f) from = Math.max(from, f.s1);
+          }
+          continue;
+        }
+        plainPiece(ax, ay, bx, by, ga, gb, u0, u1, nx, ny);
       }
-      run += len;
     }
+    const run = A[n - 1];
     if (o.piers && PIERED.has(mat)) piersAlong(px, py, run, hgt, t, mat === MAT.panel ? 0.18 : 0.08, o, mat === MAT.panel ? lighten(c, 0.08) : lighten(c, 0.03), cls, seed, hash);
+    gapsNow = NO_GAPS;
+    // the fractured spans: what stays, the cracks on both faces, the pieces (once)
+    for (const f of fx) spanMesh(f, [() => t / 2, () => -t / 2], c, cls, seed, hash, mat === MAT.panel ? 2 : 1);
+    // the rest's cracks, on both faces, and the rubble of a breach
+    for (const d of oldWay) {
+      if (mat === MAT.sheet || mat === MAT.hoarding) break;
+      crackOn(px, py, d, t / 2 + 0.004, 1, gone);
+      crackOn(px, py, d, t / 2 + 0.004, -1, gone);
+      if (d.level >= 3) rubbleAt(d, breachHalf(d.kJ), block, c, cls, seed, hash);
+    }
     fin = 0; finH = 0;
     lines++;
   };
@@ -374,13 +721,32 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       if (tB > 0 && u > total - tB) h = Math.min(h, TIP + (MEDIAN.h - TIP) * ((total - u) / tB));
       return h;
     };
-    const section = (h: number, q: number): [number, number] => {
+    // (with a piece broken off its top on one side, `ch`: that side's top corner knocked down and in; a large piece takes
+    // that side's upper face down past its slope break, and the other corner a little)
+    const section = (h: number, q: number, ch: Chip | null = null): [number, number] => {
       const xt = 0.125 - 0.05 * (h - TIP) / (MEDIAN.h - TIP);
+      if (ch) {
+        const sd = ch.side, big = ch.inset < 0.3;
+        if ((q === 4 && sd > 0) || (q === 3 && sd < 0)) return [sd * Math.max(0.02, xt * ch.inset), Math.max(TIP - 0.06, h - ch.drop)];
+        if (big && ((q === 5 && sd > 0) || (q === 2 && sd < 0))) return [sd * 0.105, TIP - 0.05];
+        if (big && ((q === 3 && sd > 0) || (q === 4 && sd < 0))) return [-sd * xt, h - ch.drop * 0.3];
+      }
       switch (q) {
         case 0: return [-F, -0.15]; case 1: return [-F, 0.075]; case 2: return [-0.125, TIP]; case 3: return [-xt, h];
         case 4: return [xt, h]; case 5: return [0.125, TIP]; case 6: return [F, 0.075]; default: return [F, -0.15];
       }
     };
+    // pieces broken off by crashes (src/gen/wallDamage.ts chipOf), and where along the line a station is in one
+    const dmJ = damage.length ? damageOn(px, py, 1) : NONE;
+    // (those drawn by their fracture, src/destruct: each over its span, clear of the tapers; the rest the old way)
+    const jerseyAt = (d: Dm, room: [number, number]) => jerseyFracture({ level: d.level, kJ: d.kJ, h: d.h, seed: d.seed }, fLook, MEDIAN.h, room);
+    const roomsJ = dmJ.length > 1 ? roomsOf(dmJ, jerseyAt) : null;
+    const fxJ = dmJ.length ? dmJ.map((d) => spanOf(px, py, at, d, roomsJ?.get(d), (room) => jerseyAt(d, room), `j${MEDIAN.h}`))
+      .filter((f): f is Span => !!f && f.s0 >= tA - 1e-3 && f.s1 <= total - tB + 1e-3) : NO_SPANS;
+    const oldJ = fxJ.length ? dmJ.filter((d) => !fxJ.some((f) => f.d === d)) : dmJ;
+    const inSpan = (u: number) => fxJ.some((f) => f.f.rest && u > f.s0 && u < f.s1);
+    const chips = oldJ.filter((d) => d.level >= 2).map((d) => chipOf(d.seed, d.level, d.kJ, d.s, d.side));
+    const chipAt = (u: number): Chip | null => chips.find((k) => u >= k.s0 + k.ea - 1e-4 && u <= k.s1 - k.eb + 1e-4) ?? null;
     // each point's offset direction: the segment's normal at the ends, the mitre (bisector, lengthened) at a corner
     const mx: number[] = [], my: number[] = [];
     for (let i = 0; i < n; i++) {
@@ -398,17 +764,23 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     // one piece of the sweep between two stations (x, y, the offset direction, the ground, the top, u along)
     const piece = (ax: number, ay: number, anx: number, any: number, ga: number, ha: number, ua: number,
       bx: number, by: number, bnx: number, bny: number, gb: number, hb: number, ub: number, nx: number, ny: number): void => {
+      const cA = chips.length ? chipAt(ua) : null, cB = chips.length ? chipAt(ub) : null, ck = cA ?? cB;
       for (let q = 0; q < 7; q++) {
-        const [o0, h0] = section(ha, q), [o1, h1] = section(ha, q + 1), [p0, k0] = section(hb, q), [p1, k1] = section(hb, q + 1);
+        const [o0, h0] = section(ha, q, cA), [o1, h1] = section(ha, q + 1, cA), [p0, k0] = section(hb, q, cB), [p1, k1] = section(hb, q + 1, cB);
+        // (the faces a break went through: rough, the concrete's inside)
+        const broke = !!ck && (q === 3 || (ck.side > 0 ? q === 4 || (ck.inset < 0.3 && q === 5) : q === 2 || (ck.inset < 0.3 && q === 1)));
+        const col = broke ? BROKEN : c;
+        fin = broke ? WALL_FINISH.rough : 0;
         const om = (o0 + o1) / 2, hm = (h0 + h1) / 2;
         // (the face's outward normal: out from the section's middle, three.js axes)
         const sx = o1 - o0, sy = h1 - h0, sl = Math.hypot(sx, sy) || 1;
         const on = sy / sl, ou = -sx / sl;
         const sgn = on * om + ou * (hm - 0.4) > 0 ? 1 : -1;
         const out: [number, number, number] = [nx * on * sgn, ou * sgn, -ny * on * sgn];
-        quad(vert(ax + anx * o0, ga + h0, -(ay + any * o0), ua, h0, c, cls, seed, hash), vert(bx + bnx * p0, gb + k0, -(by + bny * p0), ub, k0, c, cls, seed, hash),
-          vert(bx + bnx * p1, gb + k1, -(by + bny * p1), ub, k1, c, cls, seed, hash), vert(ax + anx * o1, ga + h1, -(ay + any * o1), ua, h1, c, cls, seed, hash), out);
+        quad(vert(ax + anx * o0, ga + h0, -(ay + any * o0), ua, h0, col, cls, seed, hash), vert(bx + bnx * p0, gb + k0, -(by + bny * p0), ub, k0, col, cls, seed, hash),
+          vert(bx + bnx * p1, gb + k1, -(by + bny * p1), ub, k1, col, cls, seed, hash), vert(ax + anx * o1, ga + h1, -(ay + any * o1), ua, h1, col, cls, seed, hash), out);
       }
+      fin = 0;
     };
     // a unit's end closed: the section in three bands, facing along the line (sgn -1 at its start, 1 at its end)
     const cap = (x: number, y: number, nx: number, ny: number, g: number, h: number, u: number, tx: number, ty: number, sgn: number): void => {
@@ -420,10 +792,10 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       const len = at[s + 1] - at[s], dx = px[s + 1] - px[s], dy = py[s + 1] - py[s];
       const tx = dx / len, ty = dy / len, nx = -ty, ny = tx;
       const units = Math.max(1, Math.round(len / MEDIAN.unit));
-      // (a unit is left out where a gate or a forecourt cuts the line, and where a crash knocked it out this session)
+      // (a unit is left out where a gate or a forecourt cuts the line)
       const cutAt = (ss: number, k: number, ks: number): boolean => {
-        const f = (k + 0.5) / ks, x = px[ss] + (px[ss + 1] - px[ss]) * f, y = py[ss] + (py[ss + 1] - py[ss]) * f;
-        return !!cut?.(x, y) || (gone.length > 0 && goneAt(x, y));
+        const f = (k + 0.5) / ks;
+        return !!cut?.(px[ss] + (px[ss + 1] - px[ss]) * f, py[ss] + (py[ss + 1] - py[ss]) * f);
       };
       for (let k = 0; k < units; k++) {
         if (cutAt(s, k, units)) continue;
@@ -432,7 +804,12 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         const us = [ua];
         if (tA > ua + 0.02 && tA < ub - 0.02) us.push(tA);
         if (total - tB > ua + 0.02 && total - tB < ub - 0.02) us.push(total - tB);
+        // (and where a broken-off piece begins and ends: its broken faces over the few centimetres either side)
+        for (const k of chips) for (const u of [k.s0, k.s0 + k.ea, k.s1 - k.eb, k.s1]) if (u > ua + 0.005 && u < ub - 0.005) us.push(u);
+        // (and where a fractured span begins and ends: its own mesh between)
+        for (const f of fxJ) if (f.f.rest) for (const u of [f.s0, f.s1]) if (u > ua + 0.005 && u < ub - 0.005) us.push(u);
         us.push(ub);
+        us.sort((p, q) => p - q);
         const st = (u: number): [number, number, number, number, number, number] => {
           const f = (u - at[s]) / len, x = px[s] + dx * f, y = py[s] + dy * f;
           // (the mitre at the segment's own points, the segment's normal between)
@@ -447,7 +824,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         let A = st(us[0]);
         for (let i = 1; i < us.length; i++) {
           const B = st(us[i]);
-          piece(A[0], A[1], A[2], A[3], A[4], A[5], us[i - 1], B[0], B[1], B[2], B[3], B[4], B[5], us[i], nx, ny);
+          if (!fxJ.length || !inSpan((us[i - 1] + us[i]) / 2)) piece(A[0], A[1], A[2], A[3], A[4], A[5], us[i - 1], B[0], B[1], B[2], B[3], B[4], B[5], us[i], nx, ny);
           A = B;
         }
         // its ends closed where the barrier stops: the line's ends, and beside a unit cut away or knocked out (the units
@@ -487,6 +864,25 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
           const x = px[s] + dx * ((u - at[s]) / len), y = py[s] + dy * ((u - at[s]) / len);
           if (cut?.(x, y)) continue;
           box(x, y, tx, ty, 0.05, 0.05, terrain.heightAt(x, y), MEDIAN.h, hgt + 0.03, RUST, cls, seed, hash);
+        }
+      }
+    }
+    // the fractured spans: what stays of each, the cracks on its struck face, its pieces (once)
+    for (const f of fxJ) spanMesh(f, [(v) => jerseyFaceZ(v, MEDIAN.h)], c, cls, seed, hash, 0);
+    // the old way's cracks: on the struck side's upper face (from its slope break to its top), from where it was struck
+    for (const d of oldJ) {
+      const [cx, cy, tx, ty] = pointAt(px, py, d.s), g0 = terrain.heightAt(cx, cy), hTop = top(d.s), sd = d.side;
+      const nx = -ty, ny = tx;
+      for (const line of crackLines(d.seed, 0.25 + Math.min(0.7, d.kJ / 80) + (d.level >= 2 ? 0.2 : 0))) {
+        for (let k = 0; k + 5 < line.length; k += 3) {
+          const v0 = Math.min(hTop - 0.02, Math.max(TIP + 0.02, d.h + line[k + 1])), v1 = Math.min(hTop - 0.02, Math.max(TIP + 0.02, d.h + line[k + 4]));
+          const u0 = line[k], u1 = line[k + 3], w0 = line[k + 2], w1 = line[k + 5];
+          if (Math.abs(v1 - v0) + Math.abs(u1 - u0) < 0.005) continue;
+          // (on the face: out from the line by the section's half width at that height, a few millimetres proud of it)
+          const off = (v: number) => sd * (0.125 - 0.05 * (v - TIP) / (MEDIAN.h - TIP) + 0.004);
+          const su = u1 - u0, sv = v1 - v0, sl = Math.hypot(su, sv) || 1, pu = -sv / sl, pv = su / sl;
+          const P = (u: number, v: number) => vert(cx + tx * u + nx * off(v), g0 + v, -(cy + ty * u + ny * off(v)), d.s + u, v, CRACK, cls, 0, 0);
+          quad(P(u0 + pu * w0, v0 + pv * w0), P(u1 + pu * w1, v1 + pv * w1), P(u1 - pu * w1, v1 - pv * w1), P(u0 - pu * w0, v0 - pv * w0), [nx * sd, 0.1, -ny * sd]);
         }
       }
     }
@@ -662,7 +1058,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       while (s + 2 < n && s0 + Math.hypot(px[s + 1] - px[s], py[s + 1] - py[s]) < pos - 1e-6) { s0 += Math.hypot(px[s + 1] - px[s], py[s + 1] - py[s]); s++; }
       const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s], len = Math.hypot(dx, dy) || 1, f = Math.min(1, Math.max(0, (pos - s0) / len));
       const x = px[s] + dx * f, y = py[s] + dy * f;
-      if (cut?.(x, y)) return;
+      if (cut?.(x, y) || gapsNow.some((q) => Math.hypot(q.x - x, q.y - y) < q.r)) return;
       const g = terrain.heightAt(x, y), top = g + hgt + over;
       prism(x, y, dx / len, dy / len, o.pierW, t + 2 * o.pierD, g, g - 0.2, top, top, pos - o.pierW / 2, c, cls, seed, hash);
     };
@@ -827,7 +1223,11 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     walls.push({ px: [f.x - tx * (hw + 0.1), f.x + tx * (hw + 0.1)], py: [f.y - ty * (hw + 0.1), f.y + ty * (hw + 0.1)], mat: l.mat, hgt: l.hgt, c: l.c, cls: l.cls, seed: l.seed, hash: l.hash,
       o: { ...l.o, piers: false } });
   }
-  for (const l of walls) for (const piece of cutLine(l.px, l.py, cutsBy)) wallLine(piece[0], piece[1], l.mat, l.hgt, l.c, l.cls, l.seed, l.hash, l.o);
+  for (const l of walls) for (const piece of cutLine(l.px, l.py, cutsBy)) {
+    const i0 = idx.length;
+    wallLine(piece[0], piece[1], l.mat, l.hgt, l.c, l.cls, l.seed, l.hash, l.o);
+    if (l.mat !== MAT.median && l.mat !== MAT.guardrail && idx.length > i0) wallTri.push(i0, idx.length, l.mat);
+  }
 
   // the gates themselves: records for the instanced models, or a metal leaf between two posts here
   // (with the models, the piers are built here, in the walls' render: a plinth, the shaft, a band, a cap, its top
@@ -867,6 +1267,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     ...(recs ? { gates: recs } : {}),
     ...(spk.n ? { spikes: spk.a.slice(0, spk.n) } : {}),
     ...(brec.length ? { barriers: new Float32Array(brec), barrierTris: new Uint32Array(barTri) } : {}),
+    ...(wallTri.length ? { wallTris: new Uint32Array(wallTri) } : {}),
+    ...(fractureOut.length ? { fracture: fractureOut } : {}),
   };
 }
 

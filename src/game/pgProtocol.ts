@@ -27,8 +27,9 @@ export type SceneName =
   // crashes: a car into someone, into an okada and its rider, into another car, into a wall; someone shoved, dropped;
   // the street's person right in front of the player knocked down (taken from the street: a head load falls off)
   | 'crashPerson' | 'crashOkada' | 'crashCar' | 'crashWall' | 'shove' | 'drop' | 'knockStreet'
-  // the player on foot at a point; at the wheel of a car (at a point, or where they stand); out of it; walking up to a
-  // car and getting in (`driver`: someone at its wheel, got out of it first)
+  // the player on foot at a point; at the wheel of a car (at a point, or where they stand; at a point with `kmh`, it set
+  // going at that speed until it hits something); out of it; walking up to a car and getting in (`driver`: someone at
+  // its wheel, got out of it first)
   | 'player' | 'drive' | 'leave' | 'board'
   // everything of the game's gone but the player
   | 'clear';

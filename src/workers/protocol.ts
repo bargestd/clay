@@ -39,6 +39,8 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;
   /** the staggered and old compound walls as themselves (Quality.wallStyles; src/gen/wallStyles.ts) */ wallStyles?: boolean;
   /** most of the city's render and block walls with piers (Quality.wallPiers) */ wallPiers?: boolean;
+  /** how much of a crash's fracture is made (src/destruct/blows.ts FractureLook: Quality.fractureBodies, fractureRubble,
+   *  fractureRough, crackMin) */ fracture?: [number, number, number, number];
   /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }
@@ -62,9 +64,10 @@ export interface GenSculpt { type: 'sculpt'; grid: Omit<SculptData, 'tiles'>; ti
 /** the editor's Reload (src/editor/reloadCanvas.ts): the packs held are forgotten and fetched again, past the browser's
  *  cache, so chunks made after it read the data files as they are now (after a bake) */
 export interface GenFlush { type: 'flush' }
-/** the barriers the game's crashes bent or knocked out this session (src/game/barriers.ts; src/gen/walls.ts
- *  setBarrierDamage): sent whole whenever they change, before the wall chunks they touch are made again */
-export interface GenBarriers { type: 'barriers'; bends: Float32Array; gone: Float32Array }
+/** what the game's crashes did to the rails, barriers and walls this session (src/game/barriers.ts; src/gen/walls.ts
+ *  setBarrierDamage): sent whole whenever it changes, before the wall chunks it touches are made again */
+export interface GenBarriers { type: 'barriers'; bends: Float32Array; damage: Float32Array;
+  /** the damage records (by serial) whose pieces the walls job is to make, once (src/destruct/pieces.ts) */ want?: Float32Array }
 export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenBarriers;
 
 export interface GenChunkResult {

@@ -173,6 +173,7 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 |---|---|
 | three 0.186.1 | MIT |
 | earcut 3.2.4 | ISC |
+| three-pinata, commit 26c746f (Dan Greenheck; `src/destruct/vendor/three-pinata`, its slicer and triangulators) | MIT |
 | Basis Universal transcoder (`public/basis/`, copied from three 0.186.1 `examples/jsm/libs/basis`) | Apache-2.0 |
 | accra-gen (our Rust/wasm kernels) using wasm-bindgen 0.2.129 (MIT OR Apache-2.0) and the `earcut` crate 0.4 (MIT OR Apache-2.0) | n/a (project code) |
 

@@ -3,7 +3,7 @@
 // key). A fixed pool: when it is full the oldest goes; a piece of street furniture lies where it fell for a while and
 // is then cleared (the city does not grow it back this session: lib.rs keeps where it stood).
 use crate::layout::{BOX_CAP, BOX_OFF, BOX_REC, S_NBOX};
-use crate::world::{groups, Phys, G_ALL, G_DEBRIS};
+use crate::world::{groups, Phys, G_ALL, G_DEBRIS, G_PROP};
 use rapier3d::prelude::*;
 
 /// a loose body's record: kind (0 a box, 1 a ball, 2 a test's wall, 3 a head load, 10 + the furniture's type), its size (half extent or radius; a
@@ -20,7 +20,11 @@ struct Loose {
     age: f32,
     /// a tree's two bytes of look (statics.rs tag_tree), for drawing it
     more: f32,
+    /// (a crash's piece, its first moments) the groups it meets once clear of the fixed props it broke from; 0 none
+    ghost: u32,
 }
+/// how long a crash's piece passes through the fixed props (walls, a jersey unit's whole shape) it broke from (s)
+const GHOST: f32 = 0.25;
 
 /// furniture, a head load knocked off someone's head (KIND_LOAD) and a helmet (KIND_HELMET) lie this long before they
 /// are cleared (s)
@@ -144,14 +148,18 @@ impl Props {
         (self.seed >> 8) as f32 / 16_777_216.0
     }
 
-    fn keep(&mut self, ph: &mut Phys, l: Loose) {
+    /// `l` kept (the oldest given up past BOX_CAP); where it went
+    fn keep(&mut self, ph: &mut Phys, l: Loose) -> usize {
         if self.bodies.len() < BOX_CAP {
             self.bodies.push(l);
+            self.bodies.len() - 1
         } else {
-            let old = self.bodies[self.next].body;
+            let at = self.next;
+            let old = self.bodies[at].body;
             ph.w.remove_body(old);
-            self.bodies[self.next] = l;
+            self.bodies[at] = l;
             self.next = (self.next + 1) % BOX_CAP;
+            at
         }
     }
 
@@ -167,7 +175,7 @@ impl Props {
             h,
             &mut ph.w.bodies,
         );
-        self.keep(ph, Loose { body: h, kind: kind as u16, size: s, variant: 0.0, base: 0.0, age: 0.0, more: 0.0 });
+        let _ = self.keep(ph, Loose { body: h, kind: kind as u16, size: s, variant: 0.0, base: 0.0, age: 0.0, more: 0.0, ghost: 0 });
     }
 
     /// A wall for a test (kind 2): a fixed box of half extents `half`, its middle at `at`, turned `yaw` about up; drawn
@@ -180,7 +188,7 @@ impl Props {
             h,
             &mut ph.w.bodies,
         );
-        self.keep(ph, Loose { body: h, kind: 2, size: half.x, variant: half.y, base: half.z, age: 0.0, more: 0.0 });
+        let _ = self.keep(ph, Loose { body: h, kind: 2, size: half.x, variant: half.y, base: half.z, age: 0.0, more: 0.0, ghost: 0 });
     }
 
     /// everything loose gone (a test's clean slate), the street furniture too
@@ -205,7 +213,26 @@ impl Props {
             h,
             &mut ph.w.bodies,
         );
-        self.keep(ph, Loose { body: h, kind, size: height, variant, base, age: 0.0, more });
+        let _ = self.keep(ph, Loose { body: h, kind, size: height, variant, base, age: 0.0, more, ghost: 0 });
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn loose_at(&mut self, ph: &mut Phys, shape: SharedShape, at: Vector, rot: Rotation, mass: f32, vel: Vector, spin: Vector, kind: u16, variant: f32, height: f32, more: f32, meets: u32, ghost: u32) {
+        let body = RigidBodyBuilder::dynamic().pose(Pose::from_parts(at, rot)).linvel(vel).angvel(spin).ccd_enabled(true).angular_damping(0.4).build();
+        let h = ph.w.bodies.insert(body);
+        ph.w.colliders.insert_with_parent(
+            ColliderBuilder::new(shape).mass(mass).friction(0.7).restitution(0.15).collision_groups(groups(G_DEBRIS, meets)).build(),
+            h,
+            &mut ph.w.bodies,
+        );
+        let _ = self.keep(ph, Loose { body: h, kind, size: height, variant, base: 0.0, age: 0.0, more, ghost });
+    }
+
+    /// A crash's piece (lib.rs fracture): as `loose`, but for its first GHOST seconds it passes through the fixed props
+    /// (the walls' meshes and a jersey unit's shape are whole until the walls job's are back; a piece starts inside them),
+    /// then meets `meets`
+    #[allow(clippy::too_many_arguments)]
+    pub fn piece(&mut self, ph: &mut Phys, shape: SharedShape, at: Vector, rot: Rotation, mass: f32, vel: Vector, spin: Vector, kind: u16, variant: f32, height: f32, more: f32, meets: u32) {
+        self.loose_at(ph, shape, at, rot, mass, vel, spin, kind, variant, height, more, meets & !G_PROP, meets);
     }
 
     /// the furniture that has lain long enough goes
@@ -228,6 +255,18 @@ impl Props {
                         b.set_angvel(axis * TIP_SPIN, true);
                     }
                 }
+            }
+            // (a crash's piece clear of what it broke from: it meets the fixed props again)
+            if l.ghost != 0 && l.age > GHOST {
+                if let Some(b) = ph.w.bodies.get(l.body) {
+                    let cols: Vec<_> = b.colliders().to_vec();
+                    for c in cols {
+                        if let Some(c) = ph.w.colliders.get_mut(c) {
+                            c.set_collision_groups(groups(G_DEBRIS, l.ghost));
+                        }
+                    }
+                }
+                l.ghost = 0;
             }
             if (l.kind >= 10 || l.kind == KIND_LOAD || l.kind == KIND_HELMET) && l.age > LIFE {
                 ph.w.remove_body(l.body);

@@ -33,6 +33,27 @@ export class BuildingMesher {
     walls(): Uint8Array;
 }
 
+/**
+ * A blow's crack pattern (src/destruct/crackPattern.ts reads it): its cracks, the pieces it frees, where they were,
+ * the holes they left and the outline of what comes away. Flat arrays, each list with its starts (in floats).
+ */
+export class CrackPatternOut {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    boundary(): Float32Array;
+    crack_at(): Uint32Array;
+    crack_half(): Float32Array;
+    crack_pts(): Float32Array;
+    freed_dims(): Float64Array;
+    freed_mask(): Uint8Array;
+    hole_at(): Uint32Array;
+    hole_pts(): Float32Array;
+    piece_at(): Uint32Array;
+    piece_info(): Float32Array;
+    piece_pts(): Float32Array;
+}
+
 export class Extruder {
     free(): void;
     [Symbol.dispose](): void;
@@ -47,12 +68,41 @@ export class Extruder {
     uvs(): Float32Array;
 }
 
+/**
+ * A broken mesh with its broken faces split to `len` and moved by one 3D self-affine noise field (so pieces that met
+ * still fit), the solid's own faces flat and still (src/destruct/crackFracture.ts roughen reads it).
+ */
+export class RoughOut {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    indices(): Uint32Array;
+    normals(): Float32Array;
+    outer(): number;
+    positions(): Float32Array;
+    uvs(): Float32Array;
+}
+
+/**
+ * The cracks and freed pieces a blow makes. `p`: w, h, u, v, ru, rv, peak, core, rc, block length, course height
+ * (0 0: no joints), open, breach, spall, hole rx, ry (0 0: none), chip u0, u1, v, e (e < 0: none), px, seed.
+ */
+export function crack_pattern(p: Float64Array): CrackPatternOut;
+
+/**
+ * Roughen a broken mesh: `outer` the index count of the solid's own faces (first), the rest broken faces; `len` the
+ * longest edge left on a broken face, `amp` how far they move, `big`..`small` the noise's wavelengths.
+ */
+export function roughen(positions: Float32Array, normals: Float32Array, uvs: Float32Array, indices: Uint32Array, outer: number, len: number, amp: number, big: number, small: number, seed: number): RoughOut;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_buildingmesher_free: (a: number, b: number) => void;
+    readonly __wbg_crackpatternout_free: (a: number, b: number) => void;
     readonly __wbg_extruder_free: (a: number, b: number) => void;
+    readonly __wbg_roughout_free: (a: number, b: number) => void;
     readonly buildingmesher_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly buildingmesher_clear: (a: number) => void;
     readonly buildingmesher_colors: (a: number) => [number, number];
@@ -65,12 +115,30 @@ export interface InitOutput {
     readonly buildingmesher_uvs: (a: number) => [number, number];
     readonly buildingmesher_vertex_count: (a: number) => number;
     readonly buildingmesher_walls: (a: number) => [number, number];
+    readonly crack_pattern: (a: number, b: number) => number;
+    readonly crackpatternout_boundary: (a: number) => [number, number];
+    readonly crackpatternout_crack_at: (a: number) => [number, number];
+    readonly crackpatternout_crack_half: (a: number) => [number, number];
+    readonly crackpatternout_crack_pts: (a: number) => [number, number];
+    readonly crackpatternout_freed_dims: (a: number) => [number, number];
+    readonly crackpatternout_freed_mask: (a: number) => [number, number];
+    readonly crackpatternout_hole_at: (a: number) => [number, number];
+    readonly crackpatternout_hole_pts: (a: number) => [number, number];
+    readonly crackpatternout_piece_at: (a: number) => [number, number];
+    readonly crackpatternout_piece_info: (a: number) => [number, number];
+    readonly crackpatternout_piece_pts: (a: number) => [number, number];
     readonly extruder_extrude: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly extruder_index_count: (a: number) => number;
     readonly extruder_indices: (a: number) => [number, number];
     readonly extruder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
     readonly extruder_positions: (a: number) => [number, number];
     readonly extruder_uvs: (a: number) => [number, number];
+    readonly roughen: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
+    readonly roughout_indices: (a: number) => [number, number];
+    readonly roughout_normals: (a: number) => [number, number];
+    readonly roughout_outer: (a: number) => number;
+    readonly roughout_positions: (a: number) => [number, number];
+    readonly roughout_uvs: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

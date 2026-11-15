@@ -6,7 +6,7 @@
 // (src/stream/streaming.ts). So a chunk never costs a frame more than the budget, whatever its size.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
-import type { ChunkMesh } from '../gen/buildings';
+import type { ChunkMesh, FracturePieces } from '../gen/buildings';
 import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
 import type { DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
 import type { Props } from '../render/props';
@@ -363,7 +363,8 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
  *  records for the kit's models when `gates` draws them (src/render/gates.ts, Quality.gates), the old walls' spike runs
  *  to `spikes` (src/render/wallSpikes.ts, Quality.wallSpikes). */
 export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key: number, recs: Float32Array | null): void } | null = null,
-  spikes: { set(key: number, recs: Float32Array | null): void } | null = null): LayerSpec {
+  spikes: { set(key: number, recs: Float32Array | null): void } | null = null,
+  fracture: { take(list: FracturePieces[] | undefined, walls?: ChunkMesh['fractureWalls']): void } | null = null): LayerSpec {
   return {
     kind: 'walls', memKind: 'walls', bias: 0.6,
     radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
@@ -375,7 +376,7 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
       // (a chunk of gates and no wall: nothing of its own to draw)
       const objects = m.indices.length ? [named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`)] : [];
       return { objects, bufs, bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
-    }, (c, r) => { gates?.set(c.key, r.mesh?.gates ?? null); spikes?.set(c.key, r.mesh?.spikes ?? null); }),
+    }, (c, r) => { gates?.set(c.key, r.mesh?.gates ?? null); spikes?.set(c.key, r.mesh?.spikes ?? null); fracture?.take(r.mesh?.fracture, r.mesh?.fractureWalls); }),
     detach(c: { key: number }, _a: Attached) { gates?.set(c.key, null); spikes?.set(c.key, null); },
   };
 }

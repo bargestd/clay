@@ -1,3 +1,4 @@
+import type { ChunkMesh } from './gen/buildings';
 import * as THREE from 'three';
 import './style.css';
 import { getQuality } from './core/quality';
@@ -24,9 +25,11 @@ import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
 import { PROP, Props } from './render/props';
-import { JERSEY, ROADSIGN, TREE } from './game/shared';
+import { DEBRIS, ROADSIGN, TREE } from './game/shared';
 import { barrierDamage } from './game/barriers';
-import { jerseyDebris } from './render/jerseyDebris';
+import { rubbleDebris, rubbleWarm } from './render/rubbleDebris';
+import { warmPrograms } from './render/warm';
+import { FracturePiecesDraw, PIECE_VARIANT } from './destruct/pieces';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
 import { RoadSigns, placedSigns } from './render/signs/signs';
@@ -635,7 +638,8 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0 });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0,
+    fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
@@ -703,6 +707,10 @@ async function main(): Promise<void> {
   // the hedges' leaves (src/render/hedgeLeaves.ts): the trees' atlas once it is in, where the trees have it (their crowns:
   // the atlas; their cards: its normals)
   const hedgeLeaves = q.hedges > 0 && q.vegCrownPx > 0 && vegShell ? createHedgeLeafMaterials(shared, q.vegCardPx > 0, q.vegCardPx > 0 ? q.hedgeCards : 0) : null;
+  // a crash's pieces off walls and jersey units, thrown when the walls chunk with the hole they left comes in, and drawn
+  // where their bodies go (src/destruct/pieces.ts: one batched draw); thrown by the game once it is made, below
+  let throwPieces: (bodies: Float32Array, boxes: Float32Array, walls: ChunkMesh['fractureWalls']) => boolean = () => false;
+  const fracturePieces = new FracturePiecesDraw((b, x, w) => throwPieces(b, x, w));
   const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
     buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene),
     roadLayer(roadMat, decalMat, q, scene, (ci, cj, tile) => {
@@ -712,7 +720,7 @@ async function main(): Promise<void> {
       groundMoved();
     }),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
-    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
     ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
     withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
@@ -747,26 +755,33 @@ async function main(): Promise<void> {
   // flyable; on a page with the editor it is there unstarted (no worker, nothing a frame: GameMode.update returns) until
   // the editor's Play starts it (`play` below). G stops and starts it
   const withEditor = __EDITOR__ && !harness && params.get('ui') !== '0';
+  throwPieces = (b, x, w) => game?.throwPieces(b, x, w) ?? false;
   const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
     life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, blood: q.gameBlood, player: q.playerModel, night: () => sky.night, layer: lighting ? 2 : 0,
     // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
     debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null
-      : t === JERSEY ? jerseyDebris(cap)
+      : t === DEBRIS ? (v >= PIECE_VARIANT ? fracturePieces.object : rubbleDebris(v, cap))
       : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns,
+    // (the walls are drawn, so a crash's real pieces fly off them: src/destruct/pieces.ts)
+    fracture: q.m5,
     // (a tree struck shakes; one knocked down leaves its place: src/render/vegetation.ts)
     shake: (x, z, dx, dz, s) => veg?.shake(x, z, dx, dz, s),
     broke: (t, x, z) => { if (t === TREE) veg?.gone(x, z); },
-    // (a rail bent or a jersey unit shoved off its line: the workers get the damage and the walls about it are made
-    // again, src/game/barriers.ts)
+    // (a rail bent, a jersey unit or a wall cracked, broken off or broken through: the workers get the damage and the
+    // walls about it are made again, src/game/barriers.ts)
     barriers: (x, y, r) => {
-      pool.setBarriers({ type: 'barriers', bends: barrierDamage.bends, gone: barrierDamage.goneUnits });
+      pool.setBarriers({ type: 'barriers', bends: barrierDamage.bends, damage: barrierDamage.damage, want: barrierDamage.want });
       streaming.refresh(['walls'], x - r, y - r, x + r, y + r);
     } }) : null;
+  // a crash's pieces' and rubble's programs (and their shadows') made while the city loads, not on the first crash
+  // (src/render/warm.ts): a batch of one piece and one instance of each rubble kind, of no size, for the first second or
+  // two; nothing once warm
+  let warmFracture = q.m5 && game ? warmPrograms(scene, [fracturePieces.warmObject(lighting ? 2 : 0), ...rubbleWarm(lighting ? 2 : 0)], true) : null;
   /** play (the editor's Play, G): the game started, the player on foot at the road nearest where the camera looks
    *  (src/game/graphs/player.spawn.graph.json), and its camera with the mouse looking round; already running, back to
    *  the player */
@@ -1400,6 +1415,9 @@ async function main(): Promise<void> {
   if (withEditor) {
     ready.then(() => import('./editor/boot')).then((m) => m.boot(editorHost, api)).catch((e: unknown) => console.error('editor', e));
   }
+  // (dev: the workers and streaming for scripted checks before the editor is up, or on a page that has none: a crash's
+  // damage fed in by hand, tools/look)
+  if (import.meta.env.DEV) Object.assign(api as unknown as object, { host: editorHost, fracture: fracturePieces });
 
   // ------------------------------------------------------------------ loop
   const hudWhere = $('hud').querySelector('.where') as HTMLElement, hudStats = $('hud').querySelector('.stats') as HTMLElement;
@@ -1516,6 +1534,7 @@ async function main(): Promise<void> {
     shelters?.update(p.x, -p.z);
     gates?.update(p.x, -p.z);
     wallSpikes?.update(p.x, -p.z);
+    if (warmFracture?.()) warmFracture = null;
     shopGates?.update(p.x, -p.z);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, sdt);

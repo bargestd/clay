@@ -54,6 +54,8 @@ export function warmPrograms(parent: THREE.Object3D, objects: Warm[], shared = f
       parent.remove(o);
       if (!shared) o.geometry.dispose();
       if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      // (a batch's own textures: its matrices, and its colours where it has them)
+      if ((o as THREE.BatchedMesh).isBatchedMesh) (o as THREE.BatchedMesh).dispose();
     }
     objects.length = 0;
     return (done = true);

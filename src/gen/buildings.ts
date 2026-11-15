@@ -8,6 +8,26 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { TerrainSampler } from './terrainSampler';
 import { CONCRETE, CONTAINER, INDUSTRIAL, METAL, TALL, TILE, WALLS, WORSHIP, rgb565ToLinear, type RGB } from './palettes';
 
+/** The pieces one crash broke off a wall or a jersey unit (src/destruct/crackFracture.ts fracture, as the walls job
+ *  places it): what they are and their colours, each body's middle, mass and convex parts, its mesh, and the rubble */
+export interface FracturePieces {
+  /** the damage record's serial (src/game/barriers.ts) */
+  serial: number;
+  /** what they are (wasm/accra-phys DEBRIS variant: 0 concrete, 1 sandcrete, 2 a precast panel's) */
+  what: number;
+  /** the bodies as the physics takes them (wasm/accra-phys lib.rs fracture), the page to fill in each one's variant
+   *  (its slot), velocity and spin: per body 0, its mass (kg), its middle (east, north, up: local metres), 0 x 6, its
+   *  parts' count, then per part its corners' count and corners (three.js axes from the middle) */
+  bodies: Float32Array;
+  /** the bodies' meshes, one after another (three.js axes from each body's middle; positions, normals, colours (the
+   *  walls' linear bytes: the wall's own, the broken inside's), indices from each body's first vertex), and per body:
+   *  its first vertex, its first index, its index count, its own faces' index count (the rest are broken faces) */
+  pos: Float32Array; nrm: Float32Array; col: Uint8Array; idx: Uint32Array; at: Uint32Array;
+  /** rubble boxes as the physics takes them (lib.rs fracture_boxes), 15 floats each, the page to fill in the velocity
+   *  and spin: variant, mass (kg), middle (east, north, up), 0 x 6, half sizes (along, up, across), turn (radians) */
+  rubble: Float32Array;
+}
+
 export interface ChunkMesh {
   ci: number;
   cj: number;
@@ -29,8 +49,15 @@ export interface ChunkMesh {
    *  and the index ranges (start, end pairs) of their drawn triangles, which the collision leaves out */
   barriers?: Float32Array;
   barrierTris?: Uint32Array;
+  /** walls: each wall's triangles and its material (start, end in the index, src/gen/walls.ts WALL_MAT), for the
+   *  collision (a blow breaks a wall by its material: wasm/accra-phys lib.rs wall_hit) */
+  wallTris?: Uint32Array;
   /** M5 walls: the old walls' spike runs (src/gen/walls.ts SPIKE_REC; src/render/wallSpikes.ts, Quality.wallSpikes) */
   spikes?: Float32Array;
+  /** walls: the pieces crashes broke off in this chunk, once (src/gen/walls.ts; src/destruct/pieces.ts), and the chunk's
+   *  walls collision as they are now (the physics' walls of part `key` replaced before the pieces fly) */
+  fracture?: FracturePieces[];
+  fractureWalls?: { key: number; meshes: { kind: number; v: Float32Array; i: Uint32Array; m?: Uint8Array }[] };
   /** the buildings as occluders for the occlusion worker (src/gen/occluders.ts; Quality.occlusion) */
   occ?: Int16Array;
 }

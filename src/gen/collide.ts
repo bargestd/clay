@@ -66,6 +66,8 @@ function groundOf(t: TerrainSampler, centre: [number, number], chunk: number, be
 class Tris {
   v: number[] = [];
   i: number[] = [];
+  /** a walls mesh's material per triangle (src/gen/walls.ts WALL_MAT, 255 a gate): wasm/accra-phys lib.rs wall_hit */
+  m: number[] | null = null;
   add(e: number, n: number, u: number): number { this.v.push(e, n, u); return this.v.length / 3 - 1; }
   tri(a: number, b: number, c: number): void { this.i.push(a, b, c); }
   /** the triangles as pieces: binned by their centres into squares of the chunk, halved until each has few enough */
@@ -99,7 +101,12 @@ class Tris {
           idx[k++] = map[j];
         }
       }
-      out.push({ kind, v: new Float32Array(v), i: idx });
+      if (this.m) {
+        const mats = new Uint8Array(count[b]);
+        let q = 0;
+        for (let t = 0; t < nt; t++) if (bin[t] === b) mats[q++] = this.m[t];
+        out.push({ kind, v: new Float32Array(v), i: idx, m: mats });
+      } else out.push({ kind, v: new Float32Array(v), i: idx });
     }
   }
 }
@@ -174,15 +181,21 @@ function all(m: ChunkMesh | null, centre: [number, number], out: Tris): void {
   const P = m.positions, I = m.indices, [ox, oy] = centre;
   const base = out.v.length / 3;
   for (let k = 0; k < P.length; k += 3) out.add(P[k] - ox, -P[k + 2] - oy, P[k + 1]);
-  // (a walls mesh's median barriers and guard rails go as their own pieces: barrierPrims)
-  const skip = m.barrierTris;
-  let r = 0;
-  for (let k = 0; k < I.length; k++) {
+  // (a walls mesh's median barriers and guard rails go as their own pieces: barrierPrims; every other triangle with its
+  // wall's material, which says how it breaks: src/gen/walls.ts wallTris)
+  const skip = m.barrierTris, mt = m.wallTris;
+  if (mt) out.m ??= [];
+  let r = 0, w = 0;
+  for (let k = 0; k < I.length; k += 3) {
     if (skip) {
       while (r + 1 < skip.length && k >= skip[r + 1]) r += 2;
       if (r + 1 < skip.length && k >= skip[r]) continue;
     }
-    out.i.push(base + I[k]);
+    out.i.push(base + I[k], base + I[k + 1], base + I[k + 2]);
+    if (out.m && mt) {
+      while (w + 2 < mt.length && k >= mt[w + 1]) w += 3;
+      out.m.push(w + 2 < mt.length && k >= mt[w] && k < mt[w + 1] ? mt[w + 2] : 255);
+    }
   }
 }
 
@@ -279,6 +292,15 @@ export function collideBase(key: number, centre: [number, number], chunk: number
   if (wallMesh?.barriers) barrierPrims(wallMesh.barriers, centre, prims);
   return { key, cx: ox, cy: oy, tiles: [{ nx: n, nz: n, cell: CELL, e0: -half, n0: half, h }], meshes, prims: new Float32Array(prims), roads: new Float32Array(0),
     ms: performance.now() - t0 };
+}
+
+/** a walls chunk's collision alone, as collideBase makes it (its triangles but its barriers', with their materials, in
+ *  pieces): sent again after a crash's fracture changed the walls (src/destruct/pieces.ts) */
+export function collideWalls(wallMesh: ChunkMesh, centre: [number, number], chunk: number): CollideChunk['meshes'] {
+  const walls = new Tris(), meshes: CollideChunk['meshes'] = [];
+  all(wallMesh, centre, walls);
+  walls.out(2, chunk / 2, meshes);
+  return meshes;
 }
 
 /** part 1 (`detail` null: the road base's decks and banks) or part 2 (`base` null: the street detail's sidewalks and kerbs,

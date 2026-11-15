@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { SHOP_COLOURS } from '../core/shopColours';
 import type { RoadUniforms } from './roadMaterial';
 import { CITY_PROBE, SURFACE_GLSL, reliefTexture } from './surfaces';
+import { CRACK_GLSL } from '../destruct/crackStrips';
 
 export const BAY = 3.0;      // facade bay width (m)
 export const FLOOR = 3.2;    // storey height (m)
@@ -203,6 +204,10 @@ const FACADE_GLSL = /* glsl */ `
   }
   #endif
   void facade(inout vec3 alb, inout float rough, inout vec3 emis, vec2 uv, float px, float cls, float typ, float nowin, vec4 sty, vec4 wl, float night) {
+    // a crack's strip over a wall (src/destruct/crackStrips.ts, src/gen/walls.ts vertCrack): its finish + 8, the crack's
+    // half width (0.02 mm steps) and which side of the strip (0, 255) in place of the height and edge bytes
+    float crkW = 0.0, crkA = 0.0;
+    if (wl.w > 7.5) { crkW = wl.x * 0.00002; crkA = (wl.y / 255.0 * 2.0 - 1.0) * (2.6 * crkW + 0.002); wl = vec4(0.0, 0.0, wl.z, wl.w - 8.0); }
     float L = wl.x * 0.25, ec = wl.y, hs = wl.z / 255.0, sd = sty.w / 255.0, nfl = max(sty.z, 1.0);
     float u = uv.x, v = uv.y;
     if (wl.w > 3.5 && wl.w < 4.5) {
@@ -421,6 +426,7 @@ const FACADE_GLSL = /* glsl */ `
     if (uFacade.x < 0.5)        // (the glass below lights the rooms, and far off glows as here)
     #endif
     emis += night * lit * mix(vec3(1.0, 0.68, 0.34), vec3(0.78, 0.86, 1.0), step(0.9, bhash(bi, fi + 3.0))) * 1.6;
+    if (crkW > 0.0) alb = crackShade(alb, crkA, crkW, px, uv);
   }
 `;
 
@@ -448,7 +454,10 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#endif')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#endif');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#endif')
+      // (a crack's strip lies on its wall's face: drawn a hair nearer along the view ray, so it covers the face without
+      // moving on screen: src/destruct/crackStrips.ts)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef M5\nif (aWall.w > 7.5) { mvPosition.xyz *= 0.9995; gl_Position = projectionMatrix * mvPosition; }\n#endif');
     if (m5 && (glass > 0 || relief)) {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>\n${SURFACE_GLSL}`)
@@ -494,6 +503,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
         uniform vec2 uFacade;
         uniform float uShopR;
         ${NOISE_GLSL}
+        ${CRACK_GLSL}
         ${FACADE_GLSL}
         #endif`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>

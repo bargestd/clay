@@ -61,12 +61,17 @@ pub struct Game {
     look: (u32, u32),
     /// the step's events for the graphs (EV_REC floats each), and buffers the contacts are copied into
     ev: Vec<f32>,
+    /// the walls' and jersey units' own box debris thrown (false: the page throws the crash's real pieces instead,
+    /// src/destruct/pieces.ts, through `fracture`)
+    wall_debris: bool,
     touch_buf: Vec<world::Touch>,
     hit_buf: Vec<world::Hit>,
     /// furniture hit this step: collider, vehicle, type, variant, heading
     breaks: Vec<(ColliderHandle, usize, u32, u32, f32, Vector)>,
     /// the guard rail spans a bend moves (rail_hit), and by how much: a scratch list, so a blow allocates nothing
     rail_moves: [(ColliderHandle, Vector); 16],
+    /// compound walls struck this step: the walls mesh collider, the vehicle, where, the way into the wall
+    wall_hits: Vec<(ColliderHandle, usize, Vector, Vector)>,
     /// each guard rail span a blow moved (rail_hit): where it stood, and how far back each of its ends (-x, +x) stands now
     rail_bent: Vec<(ColliderHandle, Pose, f32, f32)>,
     /// vehicles dented this step
@@ -171,10 +176,41 @@ pub const EV_BEND: f32 = 15.0;
 /// and 25 degrees (EN 1317 N2 / MASH TL-3 working widths): 1,300 kg at 27.8 m/s, 11.7 across, is 90 kJ
 const RAIL_BEND: (f32, f32) = (6_000.0, 100_000.0);
 const RAIL_MAX: f32 = 0.9;
-/// a blow across a jersey unit (J) that shifts it off its line: a precast unit of 2 t standing on the road, held by its
-/// neighbours' ends, moves for a car of 1.3 t at about 50 km/h straight on, or 120 km/h at 25 degrees
-const JERSEY_SHIFT: f32 = 120_000.0;
-const JERSEY_MASS: f32 = 2_000.0;
+/// a blow across a jersey unit (half the vehicle's mass times its speed across the unit squared, J; Kobina, 15 Nov 2026:
+/// "when you hit a jersey barrier is should not get missing but rather crack most of the time, or have parts broken off,
+/// sometime, depending on impact"): from the first it cracks; past the second a piece of its top may break off, the more
+/// likely the harder (to JERSEY_CHIP_MAX); from the third a large part of its top most often does. The unit stays where
+/// it stands: 2 t of concrete on the road, a car does not take it away. A 1,300 kg car: cracks at 13 km/h straight on
+/// (or 40 at 20 degrees); chips sometimes from about 20 km/h straight on (60 at 20); breaks at 55 straight on.
+const JERSEY_DAMAGE: (f32, f32, f32) = (8_000.0, 20_000.0, 150_000.0);
+const JERSEY_CHIP_MAX: f32 = 0.85;
+/// a part's damage (EV_DAMAGE): where (city x, y of the blow, z), the way it was pushed (x, z, unit), the damage's level
+/// (1 cracked, 2 pieces broken off or a hole knocked in, 3 a large part broken off or the wall broken through) plus ten
+/// times what it was (0 a compound wall, its material in the second byte: + 100 x WALL_MAT; 1 a jersey unit), the blow's
+/// energy (kJ)
+pub const EV_DAMAGE: f32 = 16.0;
+/// the pieces a blow breaks off a wall or a barrier, loose (props.rs KIND: 10 + this type; their variant what they are:
+/// 0 concrete from a jersey unit, 1 sandcrete block, 2 a precast panel's piece, 3 a sheet, 4 a railing's bar)
+pub const DEBRIS: u32 = 44;
+/// a compound wall's strength by its material (src/gen/walls.ts WALL_MAT), J across it at the blow: it cracks, it has a
+/// hole knocked in (the car stopped), it is broken through (the car goes on, slowed by breaking it and by the weight it
+/// shoves, `mass` kg); and the pieces it throws (DEBRIS variant, their half sizes, mass each). A 1,300 kg car: a 150 mm
+/// sandcrete block wall, rendered or not, cracks at 11 km/h, has a hole knocked in from 21 and is broken through from 30;
+/// a precast panel wall cracks at 16, holes at 32, breaks at 43; a sheet or a hoarding goes down at 17; a railing's bars
+/// give at 25. Old walls are weaker (0.7). Each blow +-25 % (blocks are not all bedded alike).
+struct Strength { crack: f32, hole: f32, breach: f32, mass: f32, debris: u32, half: [f32; 3], kg: f32 }
+fn strength(mat: u8) -> Option<Strength> {
+    const MASONRY: Strength = Strength { crack: 6_000.0, hole: 22_000.0, breach: 45_000.0, mass: 300.0, debris: 1, half: [0.225, 0.11, 0.075], kg: 14.0 };
+    match mat {
+        1 | 2 | 7 => Some(MASONRY),
+        8 => Some(Strength { crack: 4_200.0, hole: 15_000.0, breach: 32_000.0, ..MASONRY }),
+        0 => Some(Strength { crack: 12_000.0, hole: 50_000.0, breach: 90_000.0, mass: 400.0, debris: 2, half: [0.5, 0.3, 0.05], kg: 60.0 }),
+        3 | 4 => Some(Strength { crack: 3_000.0, hole: 14_000.0, breach: 14_000.0, mass: 40.0, debris: 3, half: [0.75, 0.45, 0.01], kg: 8.0 }),
+        5 => Some(Strength { crack: 5_000.0, hole: 18_000.0, breach: 35_000.0, mass: 150.0, debris: 0, half: [0.1, 0.35, 0.1], kg: 20.0 }),
+        6 => Some(Strength { crack: 4_000.0, hole: 30_000.0, breach: 30_000.0, mass: 80.0, debris: 4, half: [0.6, 0.02, 0.02], kg: 6.0 }),
+        _ => None,
+    }
+}
 const EV_MAX: usize = 64;
 
 pub(crate) fn push_ev(ev: &mut Vec<f32>, r: [f32; EV_REC]) {
@@ -208,10 +244,12 @@ impl Game {
             player: -1,
             look: (0, 0),
             ev: Vec::with_capacity(EV_MAX * EV_REC),
+            wall_debris: true,
             touch_buf: Vec::with_capacity(64),
             hit_buf: Vec::with_capacity(64),
             breaks: Vec::with_capacity(16),
             rail_moves: [(ColliderHandle::invalid(), Vector::ZERO); 16],
+            wall_hits: Vec::with_capacity(8),
             rail_bent: Vec::new(),
             dent_ev: Vec::with_capacity(8),
             bases: Vec::new(),
@@ -639,6 +677,12 @@ impl Game {
                     Some(c) if c.collision_groups().memberships.bits() & world::G_DEBRIS != 0 => 3.0,
                     _ => 0.0,
                 } };
+                // (a compound wall struck: wall_hit, after the step's hits, once a wall piece a step)
+                if self.ph.w.colliders.get(other).is_some_and(|c| c.user_data & statics::WALLS_TAG != 0) && self.wall_hits.len() < 8
+                    && !self.wall_hits.iter().any(|w| w.0 == other) {
+                    let into = if mine == h.a { h.normal } else { -h.normal };
+                    self.wall_hits.push((other, vs, h.point, into));
+                }
                 if let Some((ty, variant, heading)) = self.ph.w.colliders.get(other).and_then(|c| statics::untag(c.user_data)) {
                     if self.breaks.len() < 16 {
                         self.breaks.push((other, vs, ty, variant, heading, h.point));
@@ -720,6 +764,12 @@ impl Game {
             }
         }
         self.breaks.clear();
+        // walls struck hard enough crack, have holes knocked in, or are broken through
+        for k in 0..self.wall_hits.len() {
+            let (h, vs, at, into) = self.wall_hits[k];
+            self.wall_hit(h, vs, at, into);
+        }
+        self.wall_hits.clear();
         // people back on their feet
         for (k, c) in self.chars.iter().enumerate() {
             if let Some(c) = c {
@@ -727,6 +777,27 @@ impl Game {
                     push_ev(&mut self.ev, [EV_UP, k as f32, c.hit_by as f32, 0.0, 0.0, 0.0, 0.0, 0.0]);
                 }
             }
+        }
+    }
+
+    /// Vehicle `vs` crashed this step (into a car, or the world): of the turn about up the contacts gave it the share
+    /// veh.hitSpin is kept, of its roll and pitch veh.hitTip, of the upward speed veh.hitLift (Kobina, 5 Nov 2026: "when
+    /// I hit another car the impact reaction is too dramatic, like the car just start spinning or summersaulting
+    /// violently": a parked car hit head on at 50 km/h turned the car 60 degrees, a street car at 60 spun it at 6.5
+    /// rad/s and lifted it 0.37 m). The contacts' push along the ground is kept whole: the car still stops or is
+    /// shoved as hard.
+    pub(crate) fn settle(&mut self, vs: usize) {
+        let Some(Some(v)) = self.vehicles.get(vs) else { return };
+        let (w0, u0) = (v.ang_before, v.vel_before);
+        let Some(b) = self.ph.w.bodies.get_mut(v.body) else { return };
+        let up = *b.rotation() * Vector::Y;
+        let dw = b.angvel() - w0;
+        let yaw = up * dw.dot(up);
+        b.set_angvel(w0 + yaw * tune::get(tune::T::HitSpin) + (dw - yaw) * tune::get(tune::T::HitTip), true);
+        let u1 = b.linvel();
+        let lift = (u1.y - u0.y.max(0.0)).max(0.0);
+        if lift > 0.0 {
+            b.set_linvel(u1 - Vector::Y * lift * (1.0 - tune::get(tune::T::HitLift)), true);
         }
     }
 
@@ -822,11 +893,11 @@ impl Game {
         push_ev(&mut self.ev, [EV_BEND, east as f32, hit.y, -north as f32, push.x, push.z, depth, reach]);
     }
 
-    /// A jersey unit `h`, struck by vehicle `vs` at `at`: a blow hard enough across it (JERSEY_SHIFT) shoves it off its
-    /// line, a loose body of its own shape and weight taking its place with its share of the car's push across it, turned
-    /// by where along it the car struck; the car goes on across with the unit (the step had met it as a wall). The page
-    /// leaves it out of the barrier's line and draws it where it goes (EV_BREAK, src/game/barriers.ts).
-    fn jersey_hit(&mut self, h: ColliderHandle, vs: usize, variant: u32, at: Vector) {
+    /// A jersey unit `h`, struck by vehicle `vs` at `at` (physics coordinates): by the blow's energy across it
+    /// (JERSEY_DAMAGE) it cracks where it was struck, or pieces of its top break off there (the harder the blow, the more
+    /// likely), or a large part of its top does; the unit stays where it stands and stops the car as it did. The pieces
+    /// fly off loose (DEBRIS 0); the page draws the crack or the break on the unit (EV_DAMAGE, src/game/barriers.ts).
+    fn jersey_hit(&mut self, h: ColliderHandle, vs: usize, _variant: u32, at: Vector) {
         let Some(v) = self.vehicles.get(vs).and_then(|v| v.as_ref()) else { return };
         let (before, body) = (v.vel_before, v.body);
         let car = self.ph.w.bodies[body].mass();
@@ -835,57 +906,113 @@ impl Game {
         let n = pose.rotation * Vector::Z;
         let n = Vector::new(n.x, 0.0, n.z).normalize_or(Vector::Z);
         let vn = before.x * n.x + before.z * n.z;
-        if 0.5 * car * vn * vn < JERSEY_SHIFT {
+        let e = 0.5 * car * vn * vn;
+        if e < JERSEY_DAMAGE.0 {
             return;
         }
-        let shape = c.shared_shape().clone();
-        let (half, top) = shape.as_convex_polyhedron().map(|p| {
-            let a = p.local_aabb();
-            (a.half_extents().x, a.maxs.y)
-        }).unwrap_or((1.9, 0.81));
-        let mass = JERSEY_MASS * half / 1.9 + if variant & 1 == 1 { 60.0 } else { 0.0 };
-        let dir = n * vn.signum();
-        let share = car * vn.abs() / (car + mass);
-        let along = pose.rotation * Vector::X;
-        let off = ((at.x - pose.translation.x) * along.x + (at.z - pose.translation.z) * along.z) / half.max(0.5);
-        // (struck off its middle, it turns about up: the end struck goes, the other lags)
-        let spin = Vector::Y * (-(along.x * dir.z - along.z * dir.x) * off * share / half.max(0.5) * 0.8);
-        let east = pose.translation.x as f64 + self.ph.ox;
-        let north = self.ph.oy - pose.translation.z as f64;
-        self.statics.take(&mut self.ph, h, east, north);
-        self.props.loose(&mut self.ph, shape, Pose::IDENTITY, pose.translation, pose.rotation, mass, dir * share * 0.9, spin, 10 + JERSEY as u16,
-            variant as f32, half, 0.0, top, world::G_ALL, 0.6);
-        // (the car keeps its speed along the line, and goes on across with the unit it shoved at its share of the push: the
-        // step had met the unit as a wall)
-        if let Some(b) = self.ph.w.bodies.get_mut(body) {
-            let u = b.linvel();
-            let al = Vector::new(along.x, 0.0, along.z).normalize_or(Vector::X);
-            let keep = before.x * al.x + before.z * al.z;
-            b.set_linvel(Vector::new(0.0, u.y, 0.0) + al * keep + dir * share, true);
+        let into = n * vn.signum();
+        // (the same blow at the same place breaks the same way: the dice from where it struck)
+        let r = Self::dice(at, 0x6a65);
+        let chip = ((e - JERSEY_DAMAGE.1) / (JERSEY_DAMAGE.2 - JERSEY_DAMAGE.1)).clamp(0.0, 1.0) * JERSEY_CHIP_MAX;
+        let level = if e >= JERSEY_DAMAGE.2 && r < 0.8 { 3 } else if e >= JERSEY_DAMAGE.1 && r < chip { 2 } else { 1 };
+        // (the top's edge on the struck side, where pieces break from)
+        let top = c.compute_aabb().maxs.y;
+        let edge = Vector::new(at.x, top - 0.12, at.z) - into * 0.12;
+        if level >= 2 && self.wall_debris {
+            let (count, kg) = if level == 3 { (4 + (r * 10.0) as usize % 3, 30.0) } else { (1 + (r * 7.0) as usize % 3, 9.0) };
+            let speed = Vector::new(before.x, 0.0, before.z).length();
+            self.debris(edge, before * 0.25 + into * (0.6 + speed * 0.05) + Vector::Y * 1.2, count, 0, [0.12, 0.08, 0.1], kg, r);
         }
-        let speed = Vector::new(before.x, 0.0, before.z).length();
-        push_ev(&mut self.ev, [EV_BREAK, JERSEY as f32, variant as f32, east as f32, pose.translation.y, -north as f32, speed, vs as f32]);
+        self.damage_ev(at, into, level as f32 + 10.0, e);
     }
 
-    /// Vehicle `vs` crashed this step (into a car, or the world): of the turn about up the contacts gave it the share
-    /// veh.hitSpin is kept, of its roll and pitch veh.hitTip, of the upward speed veh.hitLift (Kobina, 5 Nov 2026: "when
-    /// I hit another car the impact reaction is too dramatic, like the car just start spinning or summersaulting
-    /// violently": a parked car hit head on at 50 km/h turned the car 60 degrees, a street car at 60 spun it at 6.5
-    /// rad/s and lifted it 0.37 m). The contacts' push along the ground is kept whole: the car still stops or is
-    /// shoved as hard.
-    pub(crate) fn settle(&mut self, vs: usize) {
-        let Some(Some(v)) = self.vehicles.get(vs) else { return };
-        let (w0, u0) = (v.ang_before, v.vel_before);
-        let Some(b) = self.ph.w.bodies.get_mut(v.body) else { return };
-        let up = *b.rotation() * Vector::Y;
-        let dw = b.angvel() - w0;
-        let yaw = up * dw.dot(up);
-        b.set_angvel(w0 + yaw * tune::get(tune::T::HitSpin) + (dw - yaw) * tune::get(tune::T::HitTip), true);
-        let u1 = b.linvel();
-        let lift = (u1.y - u0.y.max(0.0)).max(0.0);
-        if lift > 0.0 {
-            b.set_linvel(u1 - Vector::Y * lift * (1.0 - tune::get(tune::T::HitLift)), true);
+    /// A compound wall struck by vehicle `vs` at `at` (its walls mesh collider `h`; `into` the way into the wall): by
+    /// the blow's energy across the wall and the wall's material (strength), it cracks, has a hole knocked in, or is
+    /// broken through: then the collider is made again without the wall there (statics breach), the car goes on through,
+    /// slowed by breaking it and by what it shoves, and the wall's pieces fly ahead of it (DEBRIS). The page draws the
+    /// crack, the hole or the gap with its broken ends and rubble (EV_DAMAGE, src/game/barriers.ts).
+    fn wall_hit(&mut self, h: ColliderHandle, vs: usize, at: Vector, into: Vector) {
+        let Some(v) = self.vehicles.get(vs).and_then(|v| v.as_ref()) else { return };
+        let (before, ang_before, body) = (v.vel_before, v.ang_before, v.body);
+        let car = self.ph.w.bodies[body].mass();
+        let into = Vector::new(into.x, 0.0, into.z).normalize_or(Vector::X);
+        let vn = (before.x * into.x + before.z * into.z).max(0.0);
+        let e = 0.5 * car * vn * vn;
+        let Some(c) = self.ph.w.colliders.get(h) else { return };
+        let local = at - c.position().translation;
+        let mat = self.statics.wall_mat(&self.ph, h, local);
+        let Some(st) = strength(mat) else { return };
+        let r = Self::dice(at, 0x7761);
+        let f = 0.75 + 0.5 * r;
+        if e < st.crack * f {
+            return;
         }
+        let level = if e >= st.breach * f { 3 } else if e >= st.hole * f { 2 } else { 1 };
+        if level == 3 {
+            // through: the wall goes for a car's width and more, the harder the wider, about where the car's middle meets
+            // it (the contact is at a corner of its bumper)
+            let half = 1.4 + 0.4 * ((e / (st.breach * f) - 1.0).min(2.0));
+            let along = Vector::new(into.z, 0.0, -into.x);
+            let mid = self.ph.w.bodies[body].translation();
+            let centre = local + along * (mid - at).dot(along);
+            self.statics.breach(&mut self.ph, h, centre, along, half, 1.2);
+            // (the car: what breaking it took, then its push shared with what it shoves)
+            let flat = Vector::new(before.x, 0.0, before.z);
+            let left = (flat.length_squared() - 2.0 * st.breach * f / car).max(0.0).sqrt() / flat.length().max(1e-3);
+            let keep = car / (car + st.mass);
+            if let Some(b) = self.ph.w.bodies.get_mut(body) {
+                let u = b.linvel();
+                let w = flat * (left * keep);
+                b.set_linvel(Vector::new(w.x, u.y, w.z), true);
+                b.set_angvel(ang_before, true);
+            }
+            let n = 5 + ((e / 15_000.0) as usize).min(7);
+            let ahead = flat * (left * keep * 0.9);
+            let gap = at + along * (mid - at).dot(along);
+            // (a sheet's or a railing's pieces here always: the page's fracture is for blockwork and concrete)
+            if self.wall_debris || st.debris >= 3 {
+                self.debris(gap + into * 0.2, ahead + Vector::Y * 1.0, n, st.debris, st.half, st.kg, r);
+            }
+            self.damage_ev(gap, into, level as f32 + 100.0 * mat as f32, e);
+            return;
+        } else if level == 2 && st.debris != 3 && (self.wall_debris || st.debris >= 3) {
+            // a hole knocked in: a few pieces fall out on the far side
+            let n = 2 + (r * 7.0) as usize % 3;
+            self.debris(at + into * 0.3, into * (1.0 + vn * 0.15) + Vector::Y * 0.5, n, st.debris, st.half, st.kg, r);
+        }
+        self.damage_ev(at, into, level as f32 + 100.0 * mat as f32, e);
+    }
+
+    /// a number from 0 to 1 for a blow at `at` (each half metre its own), salted
+    fn dice(at: Vector, salt: u32) -> f32 {
+        let k = ((at.x * 2.0).floor() as i32 as u32).wrapping_mul(73_856_093) ^ ((at.z * 2.0).floor() as i32 as u32).wrapping_mul(19_349_663) ^ salt;
+        (hash32(k) & 0xffff) as f32 / 65_536.0
+    }
+
+    /// `n` pieces of a wall or a barrier (DEBRIS variant `what`, half sizes `half`, `kg` each) thrown from `at` at about
+    /// `vel`, spread and turning; they lie a while and go (props.rs age), as knocked-down furniture does
+    fn debris(&mut self, at: Vector, vel: Vector, n: usize, what: u32, half: [f32; 3], kg: f32, r: f32) {
+        for k in 0..n {
+            let q = hash32((r * 65_536.0) as u32 ^ (k as u32).wrapping_mul(0x9e37_79b9));
+            let u = |b: u32| ((q >> b) & 255) as f32 / 255.0 - 0.5;
+            let s = 0.7 + 0.6 * (u(24) + 0.5);
+            let h = [half[0] * s, half[1] * s, half[2] * s];
+            let p = at + Vector::new(u(0) * 0.6, u(8) * 0.4 + 0.1, u(16) * 0.6);
+            let vv = vel + Vector::new(u(4) * 2.5, (u(12) + 0.5) * 1.5, u(20) * 2.5);
+            let spin = Vector::new(u(2) * 8.0, u(10) * 8.0, u(18) * 8.0);
+            let rot = Rotation::from_rotation_y(u(6) * 6.28);
+            // (small pieces are not pushed about by cars: under a wheel they made it jump)
+            let meets = if kg < 20.0 { world::G_ALL & !world::G_VEHICLE } else { world::G_ALL };
+            self.props.loose(&mut self.ph, SharedShape::cuboid(h[0], h[1], h[2]), Pose::IDENTITY, p, rot, kg * s * s * s, vv, spin,
+                10 + DEBRIS as u16, what as f32, h[0], 0.0, h[1] * 1000.0 + h[2], meets, 0.4);
+        }
+    }
+
+    /// EV_DAMAGE for a blow at `at` (physics coordinates) pushing `into`, its level and what (see EV_DAMAGE), energy `e` J
+    fn damage_ev(&mut self, at: Vector, into: Vector, level: f32, e: f32) {
+        let east = at.x as f64 + self.ph.ox;
+        let north = self.ph.oy - at.z as f64;
+        push_ev(&mut self.ev, [EV_DAMAGE, east as f32, at.y, -north as f32, into.x, into.z, level, e / 1000.0]);
     }
 
     /// A piece of street furniture `h`, hit by vehicle `vs`, comes loose if the vehicle came fast enough for its kind:
@@ -1483,6 +1610,64 @@ impl Game {
         }
     }
 
+    /// Whether the walls and jersey units throw their own box debris when struck (true at first); false while the page
+    /// throws a crash's real pieces (`fracture`, src/destruct/pieces.ts)
+    pub fn set_wall_debris(&mut self, on: bool) {
+        self.wall_debris = on;
+    }
+
+    /// The pieces a crash broke off a wall or a jersey unit, loose (their shapes made by the walls job, thrown by the page:
+    /// src/destruct/pieces.ts). Each record: its variant (DEBRIS: how the page draws it), mass (kg), middle (city east,
+    /// north, up), velocity and spin (three.js axes), its parts' count, then per part its corners' count and corners
+    /// (three.js axes from its middle): one body of convex hulls. They lie a while and go, as the debris do.
+    pub fn fracture(&mut self, r: &[f32]) {
+        let mut o = 0;
+        while o + 12 <= r.len() {
+            let (variant, kg) = (r[o], r[o + 1]);
+            let at = self.ph.to_phys(r[o + 2] as f64, r[o + 3] as f64, r[o + 4] as f64);
+            let vel = Vector::new(r[o + 5], r[o + 6], r[o + 7]);
+            let spin = Vector::new(r[o + 8], r[o + 9], r[o + 10]);
+            let parts = r[o + 11] as usize;
+            o += 12;
+            let mut shapes = Vec::with_capacity(parts);
+            for _ in 0..parts {
+                if o >= r.len() {
+                    break;
+                }
+                let n = r[o] as usize;
+                o += 1;
+                if o + 3 * n > r.len() {
+                    break;
+                }
+                let pts: Vec<Vector> = (0..n).map(|k| Vector::new(r[o + 3 * k], r[o + 3 * k + 1], r[o + 3 * k + 2])).collect();
+                o += 3 * n;
+                if let Some(sh) = SharedShape::convex_hull(&pts) {
+                    shapes.push((Pose::IDENTITY, sh));
+                }
+            }
+            if shapes.is_empty() {
+                continue;
+            }
+            let shape = if shapes.len() == 1 { shapes.pop().map(|p| p.1).unwrap() } else { SharedShape::compound(shapes) };
+            // (small pieces are not pushed about by cars: under a wheel they made it jump)
+            let meets = if kg < 20.0 { world::G_ALL & !world::G_VEHICLE } else { world::G_ALL };
+            self.props.piece(&mut self.ph, shape, at, Rotation::IDENTITY, kg, vel, spin, 10 + DEBRIS as u16, variant, 0.0, 0.0, meets);
+        }
+    }
+
+    /// A crash's small pieces as boxes (as `debris` throws them): each record its variant (DEBRIS 0 concrete, 1
+    /// sandcrete, 2 precast), mass, middle (city east, north, up), velocity and spin (three.js axes), half sizes, its turn
+    /// about up (radians)
+    pub fn fracture_boxes(&mut self, r: &[f32]) {
+        for c in r.chunks_exact(15) {
+            let at = self.ph.to_phys(c[2] as f64, c[3] as f64, c[4] as f64);
+            let h = [c[11].max(0.01), c[12].max(0.01), c[13].max(0.01)];
+            let meets = if c[1] < 20.0 { world::G_ALL & !world::G_VEHICLE } else { world::G_ALL };
+            self.props.piece(&mut self.ph, SharedShape::cuboid(h[0], h[1], h[2]), at, Rotation::from_rotation_y(c[14]), c[1],
+                Vector::new(c[5], c[6], c[7]), Vector::new(c[8], c[9], c[10]), 10 + DEBRIS as u16, c[0], h[0], h[1] * 1000.0 + h[2], meets);
+        }
+    }
+
     /// Drops a box (0) or a ball (1) at a city point (three.js x, y, z).
     pub fn drop_at(&mut self, kind: u8, x: f64, y: f64, z: f64) {
         let at = self.ph.to_phys(x, -z, y);
@@ -1514,7 +1699,12 @@ impl Game {
         self.surface.ground(key, cx, cy);
     }
     pub fn chunk_mesh(&mut self, kind: u32, v: &[f32], idx: &[u32]) {
-        self.statics.mesh(&mut self.ph, kind, v, idx);
+        self.statics.mesh(&mut self.ph, kind, v, idx, None);
+    }
+    /// a compound walls mesh with each triangle's wall material (src/gen/walls.ts WALL_MAT; 255 a gate): blows into it
+    /// crack, hole or break through the wall by its material (wall_hit)
+    pub fn chunk_walls(&mut self, v: &[f32], idx: &[u32], mats: &[u8]) {
+        self.statics.mesh(&mut self.ph, statics::MESH_PROP, v, idx, Some(mats));
     }
     pub fn chunk_prims(&mut self, r: &[f32]) {
         self.statics.prims(&mut self.ph, r);
@@ -1527,6 +1717,11 @@ impl Game {
     }
     pub fn chunk_end(&mut self) {
         self.statics.end();
+    }
+    /// a chunk part's walls taken out, the rest of it kept (then chunk_begin(key, .., false), chunk_walls, chunk_end put
+    /// them back as they are now: a crash's fracture, src/destruct/pieces.ts)
+    pub fn chunk_walls_clear(&mut self, key: u32) {
+        self.statics.walls_clear(&mut self.ph, key);
     }
     pub fn chunk_remove(&mut self, key: u32) {
         self.statics.remove(&mut self.ph, key);

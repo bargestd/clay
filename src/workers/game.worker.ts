@@ -37,6 +37,8 @@ const MAX_BEHIND = 250;
 const STEP_BUDGET = 6;
 
 let game: Game | null = null;
+/** the page throws a crash's pieces (src/destruct/pieces.ts): the physics' own box debris off for walls and barriers */
+let fractureOn = false;
 let memory: WebAssembly.Memory | null = null;
 let shared: Shared | null = null;
 let detail: [number, number] = [0, 0];
@@ -251,7 +253,7 @@ function ready(): boolean {
 }
 
 /** the step's events from the physics (wasm/accra-phys lib.rs EV_*) to the graphs, read in place */
-const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', '', '', 'barrierBent'];
+const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', '', '', 'barrierBent', 'wallDamaged'];
 let evView: Float32Array | null = null;
 const evCopy = new Float32Array(64 * 8);
 function events(g: Game, gr: Graphs): void {
@@ -271,6 +273,8 @@ function events(g: Game, gr: Graphs): void {
     if (c[o] === 6) post({ type: 'broke', prop: c[o + 1], variant: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
     // (a guard rail bent: the page draws it bent, wasm/accra-phys lib.rs rail_hit)
     if (c[o] === 15) post({ type: 'bend', x: c[o + 1], y: c[o + 2], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], depth: c[o + 6], reach: c[o + 7] });
+    // (a wall or a jersey unit cracked, holed, broken off or broken through: the page draws it, wasm/accra-phys lib.rs wall_hit)
+    if (c[o] === 16) post({ type: 'damage', x: c[o + 1], y: c[o + 2], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], code: c[o + 6], kJ: c[o + 7] });
     // (a tree struck: the page's vegetation shakes it)
     if (c[o] === 8) post({ type: 'shake', x: c[o + 1], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], s: c[o + 6] });
     // (blood from under someone lying still: src/game/blood.ts; wasm/accra-phys injury.rs)
@@ -544,7 +548,8 @@ function insert(g: Game, budget: number): void {
     if (!wanted.has(p.key)) continue;
     const t1 = performance.now();
     g.chunk_begin(p.key, p.cx, p.cy, false);
-    if (p.mesh) g.chunk_mesh(p.mesh.kind, p.mesh.v, p.mesh.i);
+    // (a walls mesh with its triangles' materials: blows break it by them, wasm/accra-phys lib.rs wall_hit)
+    if (p.mesh) { if (p.mesh.m) g.chunk_walls(p.mesh.v, p.mesh.i, p.mesh.m); else g.chunk_mesh(p.mesh.kind, p.mesh.v, p.mesh.i); }
     if (p.prims) g.chunk_prims(p.prims);
     g.chunk_end();
     const ms = performance.now() - t1;
@@ -560,6 +565,7 @@ scope.onmessage = (e: MessageEvent) => {
   if (m.type === 'init') {
     detail = m.detail; chunksX = m.chunksX; chunksY = m.chunksY;
     log = m.log === true;
+    fractureOn = m.fracture === true;
     lag = import.meta.env.DEV ? Math.max(0, Number(m.lag) || 0) : 0;
     shared = m.sab ? makeShared(m.sab) : null;
     const t0 = performance.now();
@@ -576,6 +582,8 @@ scope.onmessage = (e: MessageEvent) => {
       memory = w.memory;
       game = new Game();
       game.set_models(modelTable(vj));
+      // (the page throws a crash's real pieces off walls and jersey units: src/destruct/pieces.ts)
+      game.set_wall_debris(!fractureOn);
       game.set_doors(doorTable(vj));
       game.set_bikes(bikeTable(vj));
       setAnim(game, pj, pb, [{ meta: rj, bin: rb, rage: true }, { meta: mj, bin: mb, rage: false }]);
@@ -653,6 +661,15 @@ scope.onmessage = (e: MessageEvent) => {
     else if (m.op === 'step') pgStep = Math.max(1, Math.min(120, m.n));
     else if (m.op === 'scene') pg.scene(m.name, m.args);
     else if (m.op === 'watch') pg.watching = m.on;
+  } else if (m.type === 'pieces') {
+    // (the chunk's walls as they are now first, where it is held: no piece starts inside the wall it broke from)
+    if (game && m.walls && game.chunk_has(m.walls.key)) {
+      const [cx, cy] = [detail[0] + (((m.walls.key % PART) >> 12) + 0.5) * CHUNK, detail[1] + ((m.walls.key & 4095) + 0.5) * CHUNK];
+      game.chunk_walls_clear(m.walls.key);
+      for (const q of m.walls.meshes) { game.chunk_begin(m.walls.key, cx, cy, false); if (q.m) game.chunk_walls(q.v, q.i, q.m); game.chunk_end(); }
+    }
+    game?.fracture(m.bodies);
+    if (m.boxes.length) game?.fracture_boxes(m.boxes);
   } else if (m.type === 'snapBack') {
     if (spare.length < 4) spare.push(m.buf);
   }

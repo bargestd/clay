@@ -220,6 +220,30 @@ export class Game {
         wasm.game_chunk_roads(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * a compound walls mesh with each triangle's wall material (src/gen/walls.ts WALL_MAT; 255 a gate): blows into it
+     * crack, hole or break through the wall by its material (wall_hit)
+     * @param {Float32Array} v
+     * @param {Uint32Array} idx
+     * @param {Uint8Array} mats
+     */
+    chunk_walls(v, idx, mats) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(mats, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.game_chunk_walls(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * a chunk part's walls taken out, the rest of it kept (then chunk_begin(key, .., false), chunk_walls, chunk_end put
+     * them back as they are now: a crash's fracture, src/destruct/pieces.ts)
+     * @param {number} key
+     */
+    chunk_walls_clear(key) {
+        wasm.game_chunk_walls_clear(this.__wbg_ptr, key);
+    }
+    /**
      * what of each vertex is broken (damage.rs BROKE_*), a byte a vertex, after deform
      * @returns {number}
      */
@@ -303,6 +327,29 @@ export class Game {
     exit_vehicle(now) {
         const ret = wasm.game_exit_vehicle(this.__wbg_ptr, now);
         return ret !== 0;
+    }
+    /**
+     * The pieces a crash broke off a wall or a jersey unit, loose (their shapes made by the walls job, thrown by the page:
+     * src/destruct/pieces.ts). Each record: its variant (DEBRIS: how the page draws it), mass (kg), middle (city east,
+     * north, up), velocity and spin (three.js axes), its parts' count, then per part its corners' count and corners
+     * (three.js axes from its middle): one body of convex hulls. They lie a while and go, as the debris do.
+     * @param {Float32Array} r
+     */
+    fracture(r) {
+        const ptr0 = passArrayF32ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_fracture(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * A crash's small pieces as boxes (as `debris` throws them): each record its variant (DEBRIS 0 concrete, 1
+     * sandcrete, 2 precast), mass, middle (city east, north, up), velocity and spin (three.js axes), half sizes, its turn
+     * about up (radians)
+     * @param {Float32Array} r
+     */
+    fracture_boxes(r) {
+        const ptr0 = passArrayF32ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_fracture_boxes(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * the ground's height under a city point (three.js x, z), NaN where no collision is loaded
@@ -677,6 +724,14 @@ export class Game {
      */
     set_vehicle_lights(slot, on) {
         wasm.game_set_vehicle_lights(this.__wbg_ptr, slot, on);
+    }
+    /**
+     * Whether the walls and jersey units throw their own box debris when struck (true at first); false while the page
+     * throws a crash's real pieces (`fracture`, src/destruct/pieces.ts)
+     * @param {boolean} on
+     */
+    set_wall_debris(on) {
+        wasm.game_set_wall_debris(this.__wbg_ptr, on);
     }
     /**
      * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.

@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import type { LifeKit } from '../npc/life';
 import type { LifeUniforms } from '../npc/materials';
 import { B, H, PANEL_AT, PANEL_CAP, PED_LEVELS, TEX_W } from '../npc/layout';
-import { BOX_OFF, BOX_REC, CHR_CAP, CHR_HEAD, CHR_OFF, CHR_REC, S, V, VEH_OFF, VEH_REC } from './shared';
+import { BOX_OFF, BOX_REC, CHR_CAP, CHR_HEAD, CHR_OFF, CHR_REC, DEBRIS, S, V, VEH_OFF, VEH_REC } from './shared';
 import { hash32 } from '../core/hash';
 import { driverLook } from '../npc/driver';
 import { memory } from '../stream/memory';
@@ -726,7 +726,8 @@ export class GameDraw {
     for (let i = 0; i < n; i++) {
       const o = BOX_OFF + i * BOX_REC, kind = c[o + 7];
       if (kind < 10) continue;
-      const type = kind - 10, variant = c[o + 9], key = type * 256 + variant;
+      // (a crash's pieces, each its own mesh, are one batch of them: src/destruct/pieces.ts)
+      const type = kind - 10, variant = c[o + 9], key = type === DEBRIS && variant >= 64 ? DEBRIS * 256 + 64 : type * 256 + variant;
       let m = this.loose.get(key);
       if (m === undefined) {
         m = this.debris(type, variant, 16);
@@ -735,7 +736,7 @@ export class GameDraw {
         this.loose.set(key, m);
       }
       const k = this.looseN.get(key) ?? 0;
-      if (!m || k >= 16) continue;
+      if (!m || k >= ((m.userData as { cap?: number }).cap ?? 16)) continue;
       this.looseN.set(key, k + 1);
       this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
       this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);

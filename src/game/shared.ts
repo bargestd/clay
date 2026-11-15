@@ -111,7 +111,14 @@ export type GameRequest =
      *  that the game keeps real time */
     lag?: number;
       /** road rage (Quality.gameRage) */
-      rage?: boolean }
+      rage?: boolean;
+      /** the page throws a crash's real pieces off walls and jersey units (src/destruct/pieces.ts): the physics' own box
+       *  debris for them off */
+      fracture?: boolean }
+  /** a crash's pieces, loose (src/destruct/pieces.ts; wasm/accra-phys lib.rs fracture, fracture_boxes) */
+  | { type: 'pieces'; bodies: Float32Array; boxes: Float32Array;
+      /** the chunk part's walls collision as it is now (in pieces, as src/gen/collide.ts makes them), put in first */
+      walls?: { key: number; meshes: { kind: number; v: Float32Array; i: Uint32Array; m?: Uint8Array }[] } }
   | { type: 'input'; axes: Float32Array; held: number; pressed: number; lookX: number; lookY: number; zoom: number }
   | { type: 'chunk'; key: number; data: CollideChunk | null }
   | { type: 'snapBack'; buf: ArrayBuffer }
@@ -152,6 +159,10 @@ export type GameResponse =
   /** a guard rail bent by a blow (three.js axes): where it was struck, the way it was pushed (x, z, unit), how far (m),
    *  over how far along it the bend eases out (m) */
   | { type: 'bend'; x: number; y: number; z: number; dx: number; dz: number; depth: number; reach: number }
+  /** a compound wall or a jersey unit damaged by a blow (three.js axes): where, the way it was pushed (x, z, unit), its
+   *  level and what it was (wasm/accra-phys lib.rs EV_DAMAGE: a jersey unit 11 .. 13, a wall level + 100 x its material),
+   *  the blow's energy (kJ) */
+  | { type: 'damage'; x: number; y: number; z: number; dx: number; dz: number; code: number; kJ: number }
   /** a tree struck by a vehicle (three.js axes): where it stands, the push's way (x, z), how hard (0 .. 1) */
   | { type: 'shake'; x: number; z: number; dx: number; dz: number; s: number }
   /** blood oozing from under someone lying still (three.js axes, y the physics' ground), how much (0 .. 1), killed */
@@ -172,6 +183,8 @@ export const ROADSIGN = 41;
 /** the walls' median barriers (a jersey unit) and guard rails (a span post to post) as breakables: src/gen/collide.ts
  *  barrierPrims, wasm/accra-phys lib.rs jersey_hit and rail_hit (the same numbers there) */
 export const JERSEY = 42, RAIL = 43;
+/** the pieces a blow breaks off a wall or a jersey unit, loose (wasm/accra-phys lib.rs DEBRIS; src/render/rubbleDebris.ts) */
+export const DEBRIS = 44;
 
 /** A chunk's collision (src/gen/collide.ts), metres from the chunk's centre (east, north) with heights absolute */
 export interface CollideChunk {
@@ -182,7 +195,7 @@ export interface CollideChunk {
   /** heightfield tiles: per tile nx, nz, cell, e0, n0 (its north-west corner), then nx * nz heights, north-first rows */
   tiles: { nx: number; nz: number; cell: number; e0: number; n0: number; h: Float32Array }[];
   /** triangle meshes: kind (0 ground: decks and kerbs; 1 buildings; 2 walls), vertices (east, north, height), triangles */
-  meshes: { kind: number; v: Float32Array; i: Uint32Array }[];
+  meshes: { kind: number; v: Float32Array; i: Uint32Array; m?: Uint8Array }[];
   /** boxes, capsules, cylinders and shelters (14 floats each: kind, east, north, height, three sizes, turn, then the
    *  street furniture's type, variant and heading, then a tree's look, scale and height: wasm/accra-phys statics.rs
    *  PRIM_REC) */
@@ -197,6 +210,6 @@ export function collideTransfer(c: CollideChunk | null): ArrayBuffer[] {
   if (!c) return [];
   const out: ArrayBuffer[] = [c.prims.buffer as ArrayBuffer, c.roads.buffer as ArrayBuffer];
   for (const t of c.tiles) out.push(t.h.buffer as ArrayBuffer);
-  for (const m of c.meshes) out.push(m.v.buffer as ArrayBuffer, m.i.buffer as ArrayBuffer);
+  for (const m of c.meshes) { out.push(m.v.buffer as ArrayBuffer, m.i.buffer as ArrayBuffer); if (m.m) out.push(m.m.buffer as ArrayBuffer); }
   return out;
 }

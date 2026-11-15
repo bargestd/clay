@@ -132,6 +132,129 @@ export class BuildingMesher {
 }
 if (Symbol.dispose) BuildingMesher.prototype[Symbol.dispose] = BuildingMesher.prototype.free;
 
+/**
+ * A blow's crack pattern (src/destruct/crackPattern.ts reads it): its cracks, the pieces it frees, where they were,
+ * the holes they left and the outline of what comes away. Flat arrays, each list with its starts (in floats).
+ */
+export class CrackPatternOut {
+    static __wrap(ptr) {
+        const obj = Object.create(CrackPatternOut.prototype);
+        obj.__wbg_ptr = ptr;
+        CrackPatternOutFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        CrackPatternOutFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_crackpatternout_free(ptr, 0);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    boundary() {
+        const ret = wasm.crackpatternout_boundary(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    crack_at() {
+        const ret = wasm.crackpatternout_crack_at(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    crack_half() {
+        const ret = wasm.crackpatternout_crack_half(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    crack_pts() {
+        const ret = wasm.crackpatternout_crack_pts(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    freed_dims() {
+        const ret = wasm.crackpatternout_freed_dims(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    freed_mask() {
+        const ret = wasm.crackpatternout_freed_mask(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    hole_at() {
+        const ret = wasm.crackpatternout_hole_at(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    hole_pts() {
+        const ret = wasm.crackpatternout_hole_pts(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    piece_at() {
+        const ret = wasm.crackpatternout_piece_at(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    piece_info() {
+        const ret = wasm.crackpatternout_piece_info(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    piece_pts() {
+        const ret = wasm.crackpatternout_piece_pts(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) CrackPatternOut.prototype[Symbol.dispose] = CrackPatternOut.prototype.free;
+
 export class Extruder {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -230,6 +353,114 @@ export class Extruder {
     }
 }
 if (Symbol.dispose) Extruder.prototype[Symbol.dispose] = Extruder.prototype.free;
+
+/**
+ * A broken mesh with its broken faces split to `len` and moved by one 3D self-affine noise field (so pieces that met
+ * still fit), the solid's own faces flat and still (src/destruct/crackFracture.ts roughen reads it).
+ */
+export class RoughOut {
+    static __wrap(ptr) {
+        const obj = Object.create(RoughOut.prototype);
+        obj.__wbg_ptr = ptr;
+        RoughOutFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RoughOutFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_roughout_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    indices() {
+        const ret = wasm.roughout_indices(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    normals() {
+        const ret = wasm.roughout_normals(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    outer() {
+        const ret = wasm.roughout_outer(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    positions() {
+        const ret = wasm.roughout_positions(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    uvs() {
+        const ret = wasm.roughout_uvs(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) RoughOut.prototype[Symbol.dispose] = RoughOut.prototype.free;
+
+/**
+ * The cracks and freed pieces a blow makes. `p`: w, h, u, v, ru, rv, peak, core, rc, block length, course height
+ * (0 0: no joints), open, breach, spall, hole rx, ry (0 0: none), chip u0, u1, v, e (e < 0: none), px, seed.
+ * @param {Float64Array} p
+ * @returns {CrackPatternOut}
+ */
+export function crack_pattern(p) {
+    const ptr0 = passArrayF64ToWasm0(p, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.crack_pattern(ptr0, len0);
+    return CrackPatternOut.__wrap(ret);
+}
+
+/**
+ * Roughen a broken mesh: `outer` the index count of the solid's own faces (first), the rest broken faces; `len` the
+ * longest edge left on a broken face, `amp` how far they move, `big`..`small` the noise's wavelengths.
+ * @param {Float32Array} positions
+ * @param {Float32Array} normals
+ * @param {Float32Array} uvs
+ * @param {Uint32Array} indices
+ * @param {number} outer
+ * @param {number} len
+ * @param {number} amp
+ * @param {number} big
+ * @param {number} small
+ * @param {number} seed
+ * @returns {RoughOut}
+ */
+export function roughen(positions, normals, uvs, indices, outer, len, amp, big, small, seed) {
+    const ptr0 = passArrayF32ToWasm0(positions, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(normals, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF32ToWasm0(uvs, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray32ToWasm0(indices, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ret = wasm.roughen(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, outer, len, amp, big, small, seed);
+    return RoughOut.__wrap(ret);
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -255,13 +486,24 @@ function __wbg_get_imports() {
 const BuildingMesherFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_buildingmesher_free(ptr, 1));
+const CrackPatternOutFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_crackpatternout_free(ptr, 1));
 const ExtruderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_extruder_free(ptr, 1));
+const RoughOutFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_roughout_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
 }
 
 function getArrayU32FromWasm0(ptr, len) {

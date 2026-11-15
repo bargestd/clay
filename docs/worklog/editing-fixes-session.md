@@ -837,3 +837,291 @@ Left uncommitted, and why:
   is what the checkout runs; the committed one is built from the committed crate.
 - tools/editor/bakepacks.py's median walls step: the road-bake session's untracked file.
 - Not measured still: the city-wide cost of the piers (docs/worklog/gates-session.md).
+
+## Walls and jersey units crack and break instead of going missing (15 Nov, 09:50 to 10:35)
+
+Kobina: "when you hit a jersey barrier is should not get missing but rather crack most of the time, or have parts broken
+off, sometime, depending on impact. same should happen for regular house walls as, with the right impact result based on
+natural physics".
+
+**Physics** (wasm/accra-phys lib.rs, statics.rs). Jersey units no longer leave their line (the loose-unit shove and
+jerseyDebris.ts are gone): by the blow's energy across the unit (JERSEY_DAMAGE 8 / 20 / 150 kJ) it cracks; pieces of its
+top break off with a chance rising to 0.85 with the energy; a large part of its top breaks off past 150 kJ (0.8). The
+compound walls now carry each triangle's wall material into the physics (walls.ts wallTris -> collide.ts Tris.m ->
+game.worker chunk_walls -> statics mats, WALLS_TAG on the walls mesh colliders); a blow into one is classed by the
+nearest triangle's material and its energy across the wall (strength(): masonry 6 / 22 / 45 kJ for crack / hole / breach,
+old walls 0.7 of that, precast panels 12 / 50 / 90, sheets and hoardings 3 / 14, balustrades 5 / 18 / 35, railings 4 /
+30; each blow +-25 % by its own dice). A breach makes the walls mesh piece again with the wall cut for a car's width and
+more either side of where the car's middle meets it (statics breach: long wall triangles clipped at the gap's two sides,
+not dropped whole), the car going on at the speed breaking it and shoving the wall's weight leave it. Pieces fly off as
+loose bodies (DEBRIS 44: concrete lumps, sandcrete blocks, panel pieces, sheets, bars; src/render/rubbleDebris.ts). EV_DAMAGE
+16 to the page (src/game/barriers.ts damage records, sent to the workers with the bends).
+
+Native test (examples/barrierknock.rs, 1,300 kg): a 2 m sandcrete wall stands at 10 km/h straight on, cracks at 15-20,
+has a hole knocked in at 25, is broken through from 30 (the car into the gap), the car on through it at 23 km/h from 40
+and 50 from 70; a precast panel wall cracks at 20-25, holes at 30, breaks at 40 (through from 50); a sheet hoarding goes
+at 20 (through from 25). Jersey (random by place): cracked or pieces off at 25-50 km/h straight on, cracked at 60 and 100
+km/h at 20 degrees, pieces off at 120 at 25. The slowest step with a breach in it: 0.35 ms native.
+
+**Drawing** (src/gen/wallDamage.ts, walls.ts damageOn / damagedPiece / crackOn / rubbleAt, medianLine chips): cracks
+branch from the blow over both faces of a wall (the struck face of a jersey unit's upper slope); a hole is blocks gone
+course by course (stretcher bond, an uneven oval wider the harder), a breach the same from the ground to the top widening
+irregularly upwards (each course its own step, sometimes in), the broken faces in the rough finish and the inside's grey,
+rubble boxes on the ground; no piers and no spikes over a breach; sheets, hoardings, railings and staggered panels go
+cleanly over a breach. A jersey unit's chip knocks its top on the struck side down and in over 0.3 to 0.8 m (a large
+break over 1 to 2 m down to its slope break, the other corner lowered), the ends of the break sloping 4 to 35 cm.
+
+**Look check** (look server :5272, live data, High): damage fed in by hand through barrierDamage (the path the physics
+events take) on a 145 m rendered wall on Al-Waleed Bin-Talal Highway (crack, hole, breach: from the road, behind, along,
+close, above), a precast panel wall (breach) and three Kwashieman jersey units (crack, chip, large break: face, close,
+behind, along, above) (wdmg, wdmg2-4, pdmg, jdmg, jdmg2). Found and fixed: spikes running across a breach; the jersey
+break's ends cut square (now sloped); a breach's edges a perfect staircase (now irregular); rubble too clean (rough
+finish). Not seen in the game: a real crash. Game mode in the hidden pane stops answering (twice), and with the pane
+shown the game spawned away from the camera. So the physics side is from the native test only, and the loose pieces'
+model has not been seen.
+
+Perf: crash damage. Zero with none (one length check a wall line). Physics: the walls' material a byte a triangle in the
+game worker; a blow's class looks through one piece (at most 1,500 triangles); a breach remakes one piece (0.35 ms native,
+the step it happens in). Drawing: only where damaged: a crack 50 to 200 triangles a face, a hole or breach some dozens of
+quads, 6 to 18 rubble boxes; at most 256 records a session. Frame time not measured.
+
+Uncommitted (the commit session is committing the earlier game side from its own copies): all of this.
+
+## Cracks researched, and our crack method built into three-pinata (15 Nov, 11:00 to 14:30)
+
+Kobina: "the crack lines look basic ... do research and use the best yet fastest algorithm. what are the options and
+which one gives the best realism"; then "let's get ... three-pinata ... and build our cracking method into for the
+destruction"; then "three-pinata uses voronoi ... that doesn't look natural enough for cement based structures ... real
+life has more detail that makes broken things have rough edges".
+
+**Options, prototyped offline with one renderer** (scratchpad `cracks/proto.py`, sheet sent to him):
+- the old random walk (drawn-on lines, no depth);
+- Voronoi crazing, as Chaos/Houdini "radial" fracture (reads as a honeycomb);
+- a Schlangen-style lattice fracture (random lattice, Weibull strengths, render bonded to a bending substrate,
+  event-driven breaking): physically richest, but diffuse and 0.6 to 0.9 s an impact;
+- **the hybrid, chosen**: cracks traced along the bulge's principal strain (Iben & O'Brien style) from Weibull flaws,
+  with crack spacing, length-amplified tip drive and arrest, T-junctions, branching, joint following (stair steps),
+  elliptical openings; plus a crushed core split piece by piece (T-junctions, angular pieces). Closest to his photos.
+- Rendering found to matter as much as the pattern: exact distance to the crack (a vector lookup, not a blurred
+  distance texture: that broke thin cracks into dashes) plus depth, self-shadow, chipped edges and the block showing
+  through. Not built in the game yet.
+
+**Built** (`src/destruct/`, not wired into the game):
+- `vendor/three-pinata/`: his library, byte for byte but three marked seams (vendor README).
+- `crackPattern.ts`: the hybrid in TypeScript, deterministic from the blow's seed; a breach's two edges from foot to
+  top stepping along the joints, the breached panel broken along bed and head joints and through blocks (more near the
+  blow), every joint crack wandering; the pieces are the raster regions the cracks close off; the holes are the freed
+  pieces with the cracks between them, one outline each.
+- `crackFracture.ts`: a piece's outline split into convex parts (earcut, then Hertel-Mehlhorn), each cut out of the
+  solid by three-pinata's slicer, the faces on the parts' shared diagonals dropped; the parts are the colliders' hulls.
+  Then `roughen`: broken faces split to `len` and moved by one 3D self-affine noise field (H 0.8, 1.5 to 25 cm), so two
+  pieces that met still fit; the solid's own faces stay flat and the roughness ramps in over two rings (moving their
+  points folded long thin triangles over: bright lines across the wall).
+- `tools/crack/run.html`: a wall run or a jersey unit broken, timed, shot from every side.
+
+Found and fixed on the way: thin cracks dashed (noise added to the distance; now the lookup is warped instead);
+crazing cuts left their start cell, so pieces never split (hair); the breach came away as one slab, then in courses;
+5 mm sheets of wall left standing along every crack in the hole (holes now merged); the top course left over the gap
+(a distance guard); fans of flipped triangles.
+
+**Measured on the test page (TypeScript, main thread, M3 Pro), a 60 kJ breach of a 2 m wall:** pattern 80 ms (cracks
+8, crushed core 36, regions 36), pieces cut 39 ms, wall left 5 ms, roughness 218 ms; 190 pieces, 719 convex parts,
+207k triangles of pieces and 15k of wall left (at `len` 3 cm). A jersey at level 3: 28 + 10 + 16 ms, 13 pieces,
+11k triangles. Far too many pieces and triangles for the game as it stands.
+
+Still wrong or not done: the jersey's pieces (a hole through its middle; it should lose its top edge and the upper
+corner on the struck side); one course can still come off as a 1.5 m bar; the cracks on what stays are drawn by a
+stand-in strip, not the crack shader. Not in the game: no physics bodies for pieces, no wall remade, no frame cost.
+
+## The fracture in the game: jersey breaks, no long bars, cost cut, pieces as bodies, cracks shaded (15 Nov, 14:40 on)
+
+Kobina: "yes do it and also fix the still wrong parts, and do the not done".
+
+**Fixed in the method** (`src/destruct`):
+- The jersey: its section is not convex (it turns in at the slope break), so it is now its two convex halves
+  (`jerseySolids`, their faces at the slope break dropped as seams) and every cut uses three-pinata's convex
+  triangulator (the constrained one failed on our cuts and ran out of memory). What comes away is bounded on the face
+  by a U from over the top down to the break (`chipEdge`) and in depth by a slanted plane: a chip (level 2) is the top's
+  struck corner, 7 to 17 cm down, 0.3 to 0.8 m long; a large break (level 3) runs from just over the slope break to
+  past the far top corner, 1 to 2 m long. What stays is built in three parts so the break shows only where the pieces
+  were (under the outline below the plane keeping the plane's face; round it below; round it above keeping the
+  outline's walls).
+- No long bars: two causes. Head joints stopped a centimetre short of the wandering bed joint, so pieces leaked into
+  each other (joints now end on the bed joint's drawn line); and bed joints were skipped 45 % of the time per half
+  block, so the offset courses percolated into one cluster across the gap (now 2 to 10 %, never two halves running,
+  and never more than two blocks without a head joint). Largest piece now 0.4 to 0.9 m², most one or two blocks.
+- What comes away is an outline (breach: the two edges; a hole knocked through: a stepped ring along the courses;
+  a jersey: the U), the raster only over it (1 cm cells for walls), crushed-core cells cleared from a list (was a full
+  scan per cut).
+- Watertight after roughening: T-junctions where the parts of what stays meet are split first, near-duplicate
+  corners welded (0.05 mm), edge middles taken from the shared places, and any vertex left on a one-sided edge held
+  still. Checked on red backgrounds on the test page: the slits along the jersey chip's foot are gone.
+- Cost (Node, M3 Pro, a 60 kJ breach, High's numbers): pattern 17 ms, 20 bodies cut 22, what stays 6, roughness 46
+  (bisection on typed hash tables: was Sets and Maps of large keys; 3 noise octaves; pieces 1.5 x coarser than what
+  stays). Was 80 + 39 + 5 + 218 ms with 190 pieces and 207k triangles.
+
+**In the game:**
+- `src/destruct/blows.ts`: a damage record to a fracture spec (one place for the test page and the game).
+- `src/gen/walls.ts`: each record on a plain wall or a jersey line is a span about the blow (as much as its segment
+  has); the plain wall is drawn round it, the span is what stays (own faces in the wall's colour and finish, broken
+  faces grey and rough), its cracks are strips on both faces (one face of a jersey unit). Cached per worker (24).
+  Pieces are made once, in the chunk the blow was in, for records the page still wants (`want` in the barriers
+  message; DMG_REC now 9 with a serial). Records whose segment cannot hold a span are drawn the old way.
+- `src/render/materials.ts`: a crack strip's vertices carry the finish + 8, the crack's half width and which side;
+  the facade shader shades the gap by its exact coverage of the pixel, chips the lips of wide cracks, darkens a thin
+  band beside it, on the wall's own colour and finish (so the strip does not show where the crack does not); the strip
+  is drawn a hair nearer along the view ray (no z-fighting, no shift on screen).
+- `src/destruct/pieces.ts`: when that walls chunk comes in, each body goes to the physics (`fracture`: its convex
+  parts as one compound body; `fracture_boxes` for the rubble) thrown the way the blow went, and is drawn in one
+  BatchedMesh (one draw, one in the shadow pass; DEBRIS variant 64 + slot through drawLoose). The physics' own box
+  debris for walls and jerseys is off while the page throws real pieces (`set_wall_debris`).
+- `Quality`: fractureBodies 6 / 12 / 20 / 28, fractureRubble 8 / 16 / 24 / 32, fractureRough 0 / 6 / 4 / 3 cm,
+  crackMin 0.6 / 0.3 / 0.15 / 0 mm (Low / Medium / High / Ultra). Same cracks and pieces on every preset.
+- Collision: a crash's pieces and the walls job's walls collision arrive together; the physics' walls of that chunk part
+  are replaced by the broken wall's before the pieces are thrown (`chunk_walls_clear`, then the pieces), and a piece
+  passes through fixed props for its first 0.25 s (a jersey unit's collision shape stays whole), so nothing starts
+  inside what it broke from. Without that the pieces sat piled in the gap (walls) or popped back out of the struck
+  face (jersey).
+
+**Look check** (look server :5272, live data, High; damage fed in through barrierDamage as the physics events do,
+shots in docs/screens/look/frac1 to frac7): the Al-Waleed Bin-Talal Highway wall cracked (level 1), holed (2) and
+broken through (3), a precast panel wall broken through, three Kwashieman jersey units cracked, chipped and broken;
+each from the road, close, behind, along and above (35 views), then the game started at each site and a fresh breach
+and two jersey hits shot over the seconds after (pieces in flight and at rest, from the road, behind, inside, above).
+Found and fixed in the game: broken faces near white in the sun (the walls' colour bytes are linear: now 72 / 100);
+level 1 too few cracks (6 to 8 now); the precast wall breaking in block steps (now ragged near-vertical edges); the
+rubble boxes white; pieces stuck in the gap and jersey pieces thrown back towards the car (above). Not checked: a
+crash driven in the game (damage fed in by hand), night, Low and Medium, many crashes at once, the old way's fallback
+on short segments.
+
+Perf: crash fracture (walls and jersey units)
+Scales with: crashes (damage records, at most 256 a session); per crash at most fractureBodies bodies and fractureRubble
+  boxes, lying 45 s (props.rs LIFE)
+Frame (same page, synchronous renders + a 1 px read, M3 Pro, Browser pane, High; uncapped interval not measured):
+  breach pose, the broken wall and its crack strips against the same wall whole: +0.04 ms (3 interleaved rounds)
+  the same pose, 20 pieces shown against hidden (27k triangles, one batched draw and its shadow): +0.14 ms
+Draws: +1 (+1 shadow) for all pieces at once. Triangles: pieces about 27k; a fractured span 10 to 20k plus its strips
+Main thread: 4.4 ms once per crash (the pieces' meshes into the batch); 0 otherwise
+Workers: a breach's walls job about 160 ms once with its pieces (Node: pattern 21, pieces 28, what stays 10, roughness
+  100), about 70 ms in a worker that has not cached it; hit to hole and pieces 233 ms. Physics step 0.16 ms before,
+  1.6 ms (max 1.8) while 20 bodies and 24 boxes fly, 0.4 ms when they rest
+Per preset: Low 6 / 8 / plain cuts / 0.6 mm, Medium 12 / 16 / 6 cm / 0.3 mm, High 20 / 24 / 4 cm / 0.15 mm, Ultra
+  28 / 32 / 3 cm / 0 (bodies / rubble / broken faces' finest edge / thinnest crack)
+Bench flight: not run (Playwright not used; a crash does not happen on the flight)
+Not measured: the uncapped interval, Low / Medium / Ultra, other hardware. Over budget: the 160 ms worker job (the rule
+  is 50: the roughening and the pattern belong in Rust next) and the 4.4 ms main-thread spike once a crash.
+
+Uncommitted: all of this.
+
+## The fracture's hot loops in Rust (15 Nov, 15:30 to 16:30)
+
+Kobina: "port to Rust" (the breach job, 93 to 160 ms of a generation worker, broke the 50 ms rule).
+
+- `wasm/accra-gen/src/fracture.rs`: the crack pattern (strain, Weibull flaws, traced cracks, the breach / hole / chip
+  outlines, joint chunks, the crushed core, the pieces raster, outlines, holes) and the roughening (welding, T-junction
+  mending, longest-edge bisection, the held edges, the ring ramp, the noise field, normals), in the generation workers'
+  kernel module (the M5 buildings'). `src/destruct/kernel.ts` loads it; `crackPattern` and `roughen` call it once it
+  is loaded and keep their TypeScript as the fallback before (and `?ts=1` on the test page). The slicing stays in
+  three-pinata, as asked.
+- Same output: on eight blows (block breaches, a panel breach, a hole, a crack, three jersey hits) the Rust and the
+  TypeScript give the same cracks, pieces, holes, triangles and piece areas.
+- `gen.worker.ts`: a walls or collision job with any damage in the session waits for the kernel, so a blow is never
+  broken by two implementations. The kernel is the same wasm module as the M5 buildings': its loader must run after
+  theirs (two loads made a second instance under the buildings' mesher: "memory access out of bounds" on every
+  buildings chunk; found on the look page, fixed by chaining the load, checked: no errors on a fresh page).
+- Faster T-junction search (only the cells under each edge's box, only corners of other one-sided edges), separable
+  growing of the freed mask for the crack lines. Native profile tool: `cargo run --release --example roughbench`.
+
+Perf: the fracture's kernels in Rust
+Worker (Node, M3 Pro, best of 3; High): block breach with its 20 pieces 93 to 113 -> 45 to 48 ms (pattern 33 -> 7,
+  roughness 59 -> 20; pieces cut 11 to 19 and what stays 5 to 7 unchanged, three-pinata); panel breach 87 -> 48; hole
+  37 -> 21; jersey large break 49 -> 27. Later remakes without pieces 16 to 28 ms. Medium 35 to 40 with pieces.
+Game (look server, High): hit to hole and pieces 233 -> 135 ms; the page 4.4 -> 3.4 ms once a crash; physics step
+  0.5 ms with the pieces at rest. Frame cost unchanged (the meshes are the same).
+Download: the kernel module 149 -> 244 KB (loaded by the generation workers on every preset: the walls are M5's, the
+  collision builds them too).
+Look check: the block breach again in the game with the Rust kernels (pieces thrown into the compound, from the road,
+  above and behind: docs/screens/look/frac10); the jersey hits not shot again (their output is identical to the
+  TypeScript's that was shot).
+
+## The fracture's open items (15 Nov, 18:00 on)
+
+Kobina: "work on the open items" (the main thread's 3.4 ms a crash, rubble as boxes, no driven crash, night / Low /
+Medium not looked at, the jersey not shot with the Rust kernels).
+
+- **The page's time a crash** (`src/destruct/pieces.ts`): the walls job now hands over each piece's physics record
+  laid out as the physics takes it (the page fills in its slot, velocity and spin where it lies, no arrays pushed) and
+  its vertex colours (the walls job paints own and broken faces; the page made them a vertex at a time); the meshes
+  go to the batch as views of the job's buffers, not copies. Measured with the same three injected breaches on the
+  look page: 3.42 / 1.94 / 1.53 ms -> 1.69 / 0.62 / 0.65 ms (20 pieces); with the 44 pieces each now has (below):
+  0.96 to 2.3 ms once warm, 1.1 and 1.2 ms on two driven crashes; the first crash of one page 10.3 ms (once; the
+  first of another page 1.7 ms: a collection or the first calls, not reproduced).
+- **First use of their programs**: the pieces' batch and the rubble had no warm-up (src/render/warm.ts), so the first
+  crash of a session made their programs in flight (11 ms to 0.4 s elsewhere in this project). Now a batch of one
+  piece and one rubble instance of each kind, of no size, are drawn while the city loads (main.ts `warmFracture`);
+  checked: their programs (53, 54) are made at load, none of theirs at the first crash.
+- **Shadows**: the lighting flags casters by name and neither the pieces (`fracture_pieces`) nor the rubble (no name)
+  were on its list, so pieces lay on the ground with no shadow. Now `debris_` names, a small caster: the nearest two
+  cascades only (src/render/lighting `CASTERS`, `SMALL_CASTERS`).
+- **Rubble was drawn 16 of a kind**: drawLoose's default cap; a breach throws 24, so 8 flew undrawn. Now 128
+  (the physics' own cap on loose bodies).
+- **Rubble as boxes**: the 21st to 44th pieces of a breach were boxes over their outlines, some a column of blocks
+  0.9 m long standing on end (the shots before, frac10, had them too). Rough chunk shapes on the boxes (tried first,
+  `rubbleDebris.ts` chunk(): three faceted shapes) only made the long ones crystals. Now they are what broke: each
+  small piece's outline pushed through the wall (crackFracture.ts `prismOf`: earcut front and back, a flat side per
+  outline edge, one convex hull), a body like the large ones (same batch, same physics `fracture`), only not sliced
+  out and not roughened (their outlines are as jagged as the pattern made them). A breach is 20 + 24 bodies; the
+  batch has 160 slots (was 96). The box path stays for the impact debris (accra-phys `debris`), whose concrete,
+  block and panel kinds now draw the chunk shapes.
+- **A driven crash**: the playground's `drive` scene takes `kmh` (src/workers/playground.ts: the player at the wheel,
+  then the car held to that speed until it hits something, pg_launch). Driven crashes at 50 km/h into the Al-Waleed
+  wall on High (124.9, 59.2, 93.6 kJ, and one more for the timing; each a breach), at night, on Medium and Low (with
+  `m5=1`) and on plain Medium; into a Kwashieman jersey unit on Medium (112 kJ, a chip of its top). Hit to pieces 240
+  to 290 ms (705 the first of a page, its walls job cold; 68 ms the jersey's). Physics step 0.8 ms with the 44 pieces
+  flying and the car. Shots: docs/screens/look/frac12 to frac20 (git-ignored).
+- **Two records over one break** (found on Low: the car touched the breach's edges twice more): each record made its
+  own span, drawn whole over the others, so a second breach at the same place threw its pieces again (14 + 14 from one
+  hole) and a later crack's lines hung in the air across the gap. Now a blow inside an earlier break (its reach: a
+  breach's half width, a hole's, a chip's, a crack's) adds nothing, or, of a higher level, takes its place
+  (src/game/barriers.ts `damaged`, -1: nothing to make again, so no remake either); and in the walls job, two records
+  whose spans would overlap each get room only to halfway between them (walls.ts `roomsOf`; a record with no such
+  neighbour keeps its span as before). Checked on Low: the second touch absorbed, one set of pieces, no lines in the
+  gap; two breaches 4.5 m apart both open now (before, each one's span was drawn over the other's hole), with a column
+  about 0.25 m wide left standing between them where neither's outline reached.
+- **The impact debris** (the physics' boxes, thrown where the fracture is off: Low and Medium, and sheets and railings
+  everywhere): drawn as chipped blocks, three shapes a kind (rubbleDebris.ts). A first try with corners a third in made
+  the block-shaped ones (45 x 22 x 15 cm) grey shards standing on end on Medium; now corners about a tenth in.
+
+Look check (every shot looked at in full; sheets in each folder):
+- High, day: three driven breaches and two injected ones, from the road, close, above, behind, low: the pieces lie in
+  the compound, painted faces outside and grey broken sides, the small ones as broken blocks, not columns; the breach
+  edges rough. Wrong in them: small pieces inside the car's body where they lie against it (under 20 kg they pass
+  through cars: their wheel rays would lift a car over them; letting them meet the body but not the wheels needs a
+  collision group in the vehicle physics, not done); the car once ended facing back out after bouncing off the house
+  behind (vehicle physics); a street police van stopped in the road in one shot.
+- Night (High): the pieces dim with the rest, no white or glowing faces; nothing else in view lit. Pieces are gone 45 s
+  after a crash (props.rs LIFE), all at once even in view: the first night set was shot after that and had none.
+- Medium (`m5=1`): breach and pieces as on High but fewer (12 + 16) and coarser (0.06 m), plain walls; jersey chip:
+  a rough notch out of the top edge, cracks round it, two chips on the road (a little bright in full sun).
+- Low (`m5=1`): plain cuts (fractureRough 0), 6 + 8 pieces, a stepped breach; fine for Low. The player's car is not
+  drawn on Low: the driver sits in the air and the car (it is there: it knocked someone down) is invisible. Not the
+  fracture's; told.
+- Medium and Low as they ship (`m5` off): no walls drawn, no fracture; but the walls are in the physics, so the car
+  hits an invisible wall, breaks it (a 124.9 kJ record) and drives into the compound. No errors. Not the fracture's;
+  told.
+
+Perf: the fracture's open items
+Scales with: pieces a crash (Quality.fractureBodies + fractureRubble: low 6 + 8, medium 12 + 16, high 20 + 24, ultra
+  28 + 32), only where the walls are drawn (m5: High, Ultra); bodies kept 45 s, the batch 160 slots.
+Main thread a crash (look page, M3 Pro): 3.42 / 1.94 / 1.53 -> 1.69 / 0.62 / 0.65 ms for the same 20 pieces; 0.96 to
+  2.3 ms for 44 pieces warm, 0.75 to 0.88 ms on Low (14); the first crash of a page 1.7 / 7.98 / 10.3 / 0.75 ms on four
+  pages (not explained: nothing in it was slow when broken down on Low).
+Worker: block breach 46 to 48 ms median (38.6 best) with 44 pieces, 45 (38.7) with 20 (Node, page parked); the 24
+  small pieces 1 to 2 ms of it. With a game page drawing beside it the same job took 55 to 69 ms.
+GPU: the pieces' batch drawn alone 0.16 ms a render (32 k triangles at 2240 x 1400, one draw), now also in the nearest
+  two shadow cascades; nothing with no crash (the batch is hidden until its first piece).
+Programs: made while loading (the batch's and rubble's), none at a crash. Memory: the batch registered, 9.4 MB once
+  its first piece is made (`fracture`).
+Download: unchanged. Frame interval: not measured (the pane is capped and was drawing other sessions' work; the
+  synchronous render timing above instead).
+Not measured: other hardware; the frame of the first crash itself (only the main thread's take).

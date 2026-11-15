@@ -64,6 +64,16 @@ export class Game {
     chunk_remove(key: number): void;
     chunk_roads(r: Float32Array): void;
     /**
+     * a compound walls mesh with each triangle's wall material (src/gen/walls.ts WALL_MAT; 255 a gate): blows into it
+     * crack, hole or break through the wall by its material (wall_hit)
+     */
+    chunk_walls(v: Float32Array, idx: Uint32Array, mats: Uint8Array): void;
+    /**
+     * a chunk part's walls taken out, the rest of it kept (then chunk_begin(key, .., false), chunk_walls, chunk_end put
+     * them back as they are now: a crash's fracture, src/destruct/pieces.ts)
+     */
+    chunk_walls_clear(key: number): void;
+    /**
      * what of each vertex is broken (damage.rs BROKE_*), a byte a vertex, after deform
      */
     def_broken_ptr(): number;
@@ -98,6 +108,19 @@ export class Game {
      * a stop, opening the door, stepping out and shutting it (board.rs), or out at once (`now`)
      */
     exit_vehicle(now: boolean): boolean;
+    /**
+     * The pieces a crash broke off a wall or a jersey unit, loose (their shapes made by the walls job, thrown by the page:
+     * src/destruct/pieces.ts). Each record: its variant (DEBRIS: how the page draws it), mass (kg), middle (city east,
+     * north, up), velocity and spin (three.js axes), its parts' count, then per part its corners' count and corners
+     * (three.js axes from its middle): one body of convex hulls. They lie a while and go, as the debris do.
+     */
+    fracture(r: Float32Array): void;
+    /**
+     * A crash's small pieces as boxes (as `debris` throws them): each record its variant (DEBRIS 0 concrete, 1
+     * sandcrete, 2 precast), mass, middle (city east, north, up), velocity and spin (three.js axes), half sizes, its turn
+     * about up (radians)
+     */
+    fracture_boxes(r: Float32Array): void;
     /**
      * the ground's height under a city point (three.js x, z), NaN where no collision is loaded
      */
@@ -244,6 +267,11 @@ export class Game {
     set_skeletons(s: Uint8Array): void;
     set_vehicle_lights(slot: number, on: boolean): void;
     /**
+     * Whether the walls and jersey units throw their own box debris when struck (true at first); false while the page
+     * throws a crash's real pieces (`fracture`, src/destruct/pieces.ts)
+     */
+    set_wall_debris(on: boolean): void;
+    /**
      * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.
      */
     step(first: boolean): void;
@@ -372,6 +400,8 @@ export interface InitOutput {
     readonly game_chunk_prims: (a: number, b: number, c: number) => void;
     readonly game_chunk_remove: (a: number, b: number) => void;
     readonly game_chunk_roads: (a: number, b: number, c: number) => void;
+    readonly game_chunk_walls: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly game_chunk_walls_clear: (a: number, b: number) => void;
     readonly game_def_broken_ptr: (a: number) => number;
     readonly game_def_nrm_ptr: (a: number) => number;
     readonly game_def_pos_ptr: (a: number) => number;
@@ -382,6 +412,8 @@ export interface InitOutput {
     readonly game_ev_len: (a: number) => number;
     readonly game_ev_ptr: (a: number) => number;
     readonly game_exit_vehicle: (a: number, b: number) => number;
+    readonly game_fracture: (a: number, b: number, c: number) => void;
+    readonly game_fracture_boxes: (a: number, b: number, c: number) => void;
     readonly game_ground: (a: number, b: number, c: number) => number;
     readonly game_has_mesh: (a: number, b: number) => number;
     readonly game_input_ptr: (a: number) => number;
@@ -419,6 +451,7 @@ export interface InitOutput {
     readonly game_set_seat_pose: (a: number, b: number, c: number) => void;
     readonly game_set_skeletons: (a: number, b: number, c: number) => void;
     readonly game_set_vehicle_lights: (a: number, b: number, c: number) => void;
+    readonly game_set_wall_debris: (a: number, b: number) => void;
     readonly game_step: (a: number, b: number) => void;
     readonly game_traffic_arrive: (a: number) => void;
     readonly game_traffic_cmd_clear: (a: number) => void;

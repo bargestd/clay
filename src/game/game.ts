@@ -10,13 +10,14 @@
 // check of the snapshot's slot and, when a new one is there, a 16 kB copy; then the matrices of what it draws (the
 // dev boxes: up to 128). Allocation: none per frame. Per collision chunk (a few a minute while driving) a message on
 // and a job submitted.
+import type { ChunkMesh } from '../gen/buildings';
 import * as THREE from 'three';
 import type { GenPool, Job } from '../workers/pool';
 import type { GenResponse } from '../workers/protocol';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
 import { GameInput } from './input';
-import { BOX_OFF, BOX_REC, C, CHUNK, IN, JERSEY, S, SNAP_LEN, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
+import { BOX_OFF, BOX_REC, C, CHUNK, IN, S, SNAP_LEN, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
 import { DATA_ROOT } from '../data/manifest';
 import { GameDraw, type Debris } from './draw';
 import { DRIVERS } from '../npc/driver';
@@ -83,6 +84,8 @@ export interface GameOptions {
   /** the player as the main character (Quality.playerModel: 2 his full level, 1 his light one, 0 the street's Sketchfab
    *  man): src/npc/hero.ts */
   player?: number;
+  /** a crash's pieces are thrown by the page (src/destruct/pieces.ts, with the walls drawn: Quality.m5) */
+  fracture?: boolean;
 }
 
 /** whose camera the view is: the game's, following the player, or the editor's, flying free while the game runs on */
@@ -181,7 +184,7 @@ export class GameMode {
     w.onmessage = (e: MessageEvent) => this.onMessage(e.data as GameResponse);
     w.onerror = (e) => console.error('game worker', e.message);
     const f = this.o.frame;
-    this.send({ type: 'init', sab: this.shared?.sab ?? null, detail: [f.detail[0], f.detail[1]], chunksX: f.chunksX, chunksY: f.chunksY, dataRoot: DATA_ROOT, rage: this.o.rage !== false,
+    this.send({ type: 'init', sab: this.shared?.sab ?? null, detail: [f.detail[0], f.detail[1]], chunksX: f.chunksX, chunksY: f.chunksY, dataRoot: DATA_ROOT, rage: this.o.rage !== false, fracture: this.o.fracture === true,
       log: new URLSearchParams(location.search).has('gamelog'),
       lag: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('gamelag')) || 0 : 0 });
     if (this.soundMsg) this.send(this.soundMsg);
@@ -195,6 +198,13 @@ export class GameMode {
   }
 
   private send(m: GameRequest, t: Transferable[] = []): void { this.worker?.postMessage(m, t); }
+
+  /** a crash's pieces thrown (src/destruct/pieces.ts): false when the game is not running to throw them */
+  throwPieces(bodies: Float32Array, boxes: Float32Array, walls?: ChunkMesh['fractureWalls']): boolean {
+    if (!this.worker || !this.ready || !this.running) return false;
+    this.send({ type: 'pieces', bodies, boxes, walls }, [bodies.buffer, boxes.buffer, ...(walls?.meshes ?? []).flatMap((q) => [q.v.buffer, q.i.buffer, ...(q.m ? [q.m.buffer] : [])])]);
+    return true;
+  }
   /** the signals' version whose poles the worker has */
   private polesV = -1;
   private signsV = -1;
@@ -266,13 +276,12 @@ export class GameMode {
       // (dev: the game's code and physics as this worker loaded them, to tell at a later start when they change)
       if (import.meta.env.DEV) void this.builtNow().then((b) => { this.built = b; });
     } else if (m.type === 'broke') {
-      // (a jersey unit shoved off its line: the walls leave it out from now on, src/game/barriers.ts; its loose body is
-      // drawn where it goes as other furniture's is)
-      if (m.prop === JERSEY) {
-        barrierDamage.gone(m.x, -m.z);
-        this.o.barriers?.(m.x, -m.z, 6);
-      } else broken.add(m.x, -m.z);
+      broken.add(m.x, -m.z);
       this.o.broke?.(m.prop, m.x, m.z);
+    } else if (m.type === 'damage') {
+      // (a wall or a jersey unit cracked, holed, broken off or broken through: drawn so from now on, src/game/barriers.ts)
+      // (none where it landed inside an earlier break: nothing to make again)
+      if (barrierDamage.damaged(m.x, -m.z, m.y, m.dx, -m.dz, m.code, m.kJ) >= 0) this.o.barriers?.(m.x, -m.z, 8);
     } else if (m.type === 'bend') {
       // (a guard rail bent by a blow: drawn bent from now on, src/game/barriers.ts)
       barrierDamage.bend(m.x, -m.z, m.dx, -m.dz, m.depth, m.reach);

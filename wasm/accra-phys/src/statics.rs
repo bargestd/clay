@@ -13,6 +13,8 @@ struct Chunk {
     cx: f64,
     cy: f64,
     cols: Vec<ColliderHandle>,
+    /// a walls mesh's material per triangle (src/gen/walls.ts WALL_MAT; 255 a gate or what is not a wall), by its collider
+    mats: Vec<(ColliderHandle, Vec<u8>)>,
     /// its carriageways' centre lines (records of ROAD_REC), where spawns are put
     roads: Vec<f32>,
 }
@@ -68,6 +70,10 @@ pub fn untag(t: u128) -> Option<(u32, u32, f32)> {
     }
     Some(((t & 0xff) as u32, ((t >> 8) & 0xff) as u32, ((t >> 16) & 0xffff) as f32 / 65536.0 * std::f32::consts::TAU))
 }
+
+/// a compound walls mesh's colliders (src/gen/collide.ts part 0, kind 2): a blow into one cracks, holes or breaks through
+/// the wall where it struck (lib.rs wall_hit), by the wall's material (`mats`)
+pub const WALLS_TAG: u128 = 1 << 126;
 /// a carriageway segment: east and north at each end (m from the chunk centre), half the width (m), lanes | one-way
 /// << 4 (src/gen/roads.ts carriageways)
 pub const ROAD_REC: usize = 6;
@@ -130,7 +136,7 @@ impl Statics {
         }
         self.cur = Some(match self.chunks.iter().position(|c| c.key == key) {
             Some(i) => self.chunks.swap_remove(i),
-            None => Chunk { key, cx, cy, cols: Vec::with_capacity(64), roads: Vec::new() },
+            None => Chunk { key, cx, cy, cols: Vec::with_capacity(64), mats: Vec::new(), roads: Vec::new() },
         });
     }
 
@@ -207,7 +213,7 @@ impl Statics {
     }
 
     /// A triangle mesh: vertices east, north (m from the chunk centre), height (absolute), then triangles.
-    pub fn mesh(&mut self, ph: &mut Phys, kind: u32, v: &[f32], idx: &[u32]) {
+    pub fn mesh(&mut self, ph: &mut Phys, kind: u32, v: &[f32], idx: &[u32], mats: Option<&[u8]>) {
         let Some(at) = self.place(ph) else { return };
         let nv = v.len() / 3;
         let nt = idx.len() / 3;
@@ -219,9 +225,13 @@ impl Statics {
             verts.push(Vector::new(p[0], p[2], -p[1]));
         }
         let mut tris = Vec::with_capacity(nt);
-        for t in idx.chunks_exact(3) {
+        let mut m = Vec::new();
+        for (k, t) in idx.chunks_exact(3).enumerate() {
             if (t[0] as usize) < nv && (t[1] as usize) < nv && (t[2] as usize) < nv {
                 tris.push([t[0], t[1], t[2]]);
+                if let Some(ms) = mats {
+                    m.push(ms.get(k).copied().unwrap_or(255));
+                }
             }
         }
         // ground meshes are driven over: their inner edges are fixed so a wheel crossing from one triangle to the next
@@ -238,8 +248,16 @@ impl Statics {
             _ => G_PROP,
         };
         let Ok(b) = ColliderBuilder::trimesh_with_flags(verts, tris, flags) else { return };
-        let c = b.translation(at).friction(if kind == MESH_GROUND { 1.0 } else { 0.6 }).collision_groups(groups(member, G_ALL)).build();
+        let walls = kind == MESH_PROP && mats.is_some();
+        let c = b.translation(at).friction(if kind == MESH_GROUND { 1.0 } else { 0.6 }).collision_groups(groups(member, G_ALL))
+            .user_data(if walls { WALLS_TAG } else { 0 }).build();
         self.insert(ph, c);
+        if walls {
+            if let Some(cur) = self.cur.as_mut() {
+                let h = *cur.cols.last().unwrap();
+                cur.mats.push((h, m));
+            }
+        }
     }
 
     /// every collider the chunks held hold (a blow's neighbours are looked for among them: lib.rs rail_hit)
@@ -300,6 +318,108 @@ impl Statics {
                 ph.w.remove_collider(h);
             }
         }
+    }
+
+    /// A chunk part's walls taken out (its colliders tagged WALLS_TAG), the rest of it kept: the walls are put back as
+    /// they are now (a crash's fracture, src/destruct/pieces.ts) by begin(key, .., false), mesh, end
+    pub fn walls_clear(&mut self, ph: &mut Phys, key: u32) {
+        let Some(c) = self.chunks.iter_mut().find(|c| c.key == key) else { return };
+        let mut keep = Vec::with_capacity(c.cols.len());
+        for h in c.cols.drain(..) {
+            if ph.w.colliders.get(h).is_some_and(|x| x.user_data == WALLS_TAG) {
+                ph.w.remove_collider(h);
+            } else {
+                keep.push(h);
+            }
+        }
+        c.cols = keep;
+        c.mats.retain(|(h, _)| ph.w.colliders.get(*h).is_some());
+    }
+
+    /// a walls mesh collider's material at (local to it) `p`: the nearest triangle's within a metre (255 none known)
+    pub fn wall_mat(&self, ph: &Phys, h: ColliderHandle, p: Vector) -> u8 {
+        let Some(m) = self.chunks.iter().find_map(|c| c.mats.iter().find(|x| x.0 == h)) else { return 255 };
+        let Some(t) = ph.w.colliders.get(h).and_then(|c| c.shape().as_trimesh()) else { return 255 };
+        let (v, ix) = (t.vertices(), t.indices());
+        let (mut best, mut at) = (1.0f32, usize::MAX);
+        for (k, tr) in ix.iter().enumerate() {
+            let c = (v[tr[0] as usize] + v[tr[1] as usize] + v[tr[2] as usize]) / 3.0;
+            // (the nearest by the triangle's middle, its size allowed for: a wall's quad is a metre or so)
+            let r = (v[tr[0] as usize] - c).length().max((v[tr[1] as usize] - c).length()).max((v[tr[2] as usize] - c).length());
+            let d = ((c - p).length() - r).max(0.0);
+            if d < best {
+                best = d;
+                at = k;
+            }
+        }
+        m.1.get(at).copied().unwrap_or(255)
+    }
+
+    /// a walls mesh collider made again with the wall taken out for `r` either side of `p` (local to it) along `along`
+    /// (level, unit): a car broke through it there (lib.rs wall_hit). The wall's triangles are long (a piece of wall is a
+    /// quad up to many metres), so each one crossing the gap is cut at its two sides and the parts outside kept; only
+    /// the triangles within `reach` of the wall's plane at `p` are touched (a wall nearby stays whole). The chunk's new
+    /// collision, when it comes, has the breach too (the page's walls are made with it: src/game/barriers.ts).
+    pub fn breach(&mut self, ph: &mut Phys, h: ColliderHandle, p: Vector, along: Vector, r: f32, reach: f32) -> bool {
+        let Some(c) = ph.w.colliders.get(h) else { return false };
+        let Some(t) = c.shape().as_trimesh() else { return false };
+        let (pos, groups_, ud, fr) = (*c.position(), c.collision_groups(), c.user_data, c.friction());
+        let (mut v, ix) = (t.vertices().to_vec(), t.indices().to_vec());
+        let Some(ci) = self.chunks.iter().position(|c| c.cols.contains(&h)) else { return false };
+        let mats = self.chunks[ci].mats.iter().find(|x| x.0 == h).map(|x| x.1.clone()).unwrap_or_default();
+        let across = Vector::new(along.z, 0.0, -along.x);
+        let (mut keep, mut km) = (Vec::with_capacity(ix.len() + 64), Vec::with_capacity(ix.len() + 64));
+        let mut cut = false;
+        for (k, tr) in ix.iter().enumerate() {
+            let m = mats.get(k).copied().unwrap_or(255);
+            let q = [v[tr[0] as usize], v[tr[1] as usize], v[tr[2] as usize]];
+            let d = q.map(|x| (x - p).dot(along));
+            let off = q.map(|x| (x - p).dot(across).abs());
+            if off.iter().all(|o| *o > reach) || d.iter().all(|x| *x <= -r) || d.iter().all(|x| *x >= r) {
+                keep.push(*tr);
+                km.push(m);
+                continue;
+            }
+            cut = true;
+            // the parts beyond each side of the gap: the triangle clipped to d <= -r, and to d >= r (a fan each)
+            for (side, lim) in [(-1.0f32, -r), (1.0, r)] {
+                let mut poly: Vec<Vector> = Vec::with_capacity(4);
+                for i in 0..3 {
+                    let (a, b, da, db) = (q[i], q[(i + 1) % 3], d[i] * side, d[(i + 1) % 3] * side);
+                    let lim = lim * side;
+                    if da >= lim {
+                        poly.push(a);
+                    }
+                    if (da >= lim) != (db >= lim) {
+                        poly.push(a + (b - a) * ((lim - da) / (db - da)));
+                    }
+                }
+                if poly.len() < 3 {
+                    continue;
+                }
+                let base = v.len() as u32;
+                v.extend_from_slice(&poly);
+                for i in 1..poly.len() as u32 - 1 {
+                    keep.push([base, base + i, base + i + 1]);
+                    km.push(m);
+                }
+            }
+        }
+        if !cut {
+            return false;
+        }
+        ph.w.remove_collider(h);
+        let ch = &mut self.chunks[ci];
+        ch.cols.retain(|x| *x != h);
+        ch.mats.retain(|x| x.0 != h);
+        if keep.is_empty() {
+            return true;
+        }
+        let Ok(b) = ColliderBuilder::trimesh_with_flags(v, keep, TriMeshFlags::empty()) else { return true };
+        let n = ph.w.colliders.insert(b.position(pos).friction(fr).collision_groups(groups_).user_data(ud).build());
+        ch.cols.push(n);
+        ch.mats.push((n, km));
+        true
     }
 
     /// a collider out of the world and out of its chunk (knocked loose), where it stood remembered

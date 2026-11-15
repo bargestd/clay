@@ -5,7 +5,9 @@ import { decodePack, decodeWalls, type ChunkSlice, type DecodedPack, type WallDa
 import { buildChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
-import { buildWallMesh, setBarrierDamage } from '../gen/walls';
+import { buildWallMesh, damaged, setBarrierDamage, setFractureLook } from '../gen/walls';
+import { initFractureKernel } from '../destruct/kernel';
+import genWasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
 import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import { buildLandmark, landmarkTransfer } from '../gen/landmark';
@@ -22,7 +24,7 @@ import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { editPlants } from '../gen/worldEditsPlants';
 import { TerrainSampler } from '../gen/terrainSampler';
 import { buildLinesChunk, linesTransfer, setLines } from '../gen/lines';
-import { collideBase, collideRoads } from '../gen/collide';
+import { collideBase, collideRoads, collideWalls } from '../gen/collide';
 import { collideTransfer } from '../game/shared';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
@@ -36,6 +38,9 @@ let dataRoot = '';
 let detail: Bounds = [0, 0, 0, 0];
 let chunkSize = 500;
 let m5: Promise<void> | null = null;       // M5 building kernel (wasm), when the page asked for it
+/** the fracture's kernels (the same wasm module: src/destruct/kernel.ts), loaded at init: a walls job with a crash's
+ *  damage in it waits for them */
+let fractureKernelReady: Promise<void> = Promise.resolve();
 let hero = false;                          // M5 authored buildings (High and Ultra)
 let heroPack = true;                       // ... as face records (Quality.heroPack)
 const cancelled = new Set<number>();
@@ -186,6 +191,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const g4 = !roads && f4 ? getPack(f4) : null;
     // (a region with no plants has no plants' file)
     const [p1, wd, vd, p4] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null, g4?.pack.catch(() => null) ?? null]);
+    // (a crash's fracture breaks a wall by the Rust kernel only: the same blow the same way in every job)
+    if (wd && damaged()) await fractureKernelReady;
     const fetchMsC = (!g1 || g1.cached) && (!g2 || g2.cached) && (!g3 || g3.cached) && (!g4 || g4.cached) ? 0 : performance.now() - t0;
     if (cancelled.delete(m.id)) {
       active.delete(m.id);
@@ -215,7 +222,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
       collide = collideBase(key, centreC, chunkSize, terrain,
         p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: ed?.skip } : null,
-        wd ? buildWallMesh(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false) : null, plants,
+        wd ? buildWallMesh(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false, chunkSize) : null, plants,
         p4 && s4 ? roadBed(p4, s4, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null);
     }
     if (collide) collide.ms = performance.now() - t0 - fetchMsC;
@@ -227,6 +234,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
   if (m.kind === 'walls') {
     const { pack: wp, cached: wc } = getWalls(m.file);
     const wd = await wp;
+    if (damaged()) await fractureKernelReady;
     const fetchMsW = wc ? 0 : performance.now() - t0;
     if (cancelled.delete(m.id)) {
       active.delete(m.id);
@@ -237,12 +245,16 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (with the editor's walls and gates, changed, drawn and placed, and the gates placed in the blocks round it, which
     // may cut its walls: src/data/worldEdits.ts)
     const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit, wallStyles, wallPiers) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit, chunkSize, wallStyles, wallPiers) : null;
+    // (a crash's pieces made here: the chunk's walls collision as they are now goes with them, src/destruct/pieces.ts)
+    if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: collideWalls(wm, centreW, chunkSize) };
     // (the barriers' collision records are the collision's alone: src/gen/collide.ts)
     if (wm) { delete wm.barriers; delete wm.barrierTris; }
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
-    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer, ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : [])] : []) as Transferable[]);
+    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer, ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []),
+      ...(wm.fracture ?? []).flatMap((f) => [f.bodies.buffer, f.pos.buffer, f.nrm.buffer, f.col.buffer, f.idx.buffer, f.at.buffer, f.rubble.buffer]),
+      ...(wm.fractureWalls?.meshes ?? []).flatMap((q) => [q.v.buffer, q.i.buffer, ...(q.m ? [q.m.buffer] : [])])] : []) as Transferable[]);
     return;
   }
   const { pack: pp, cached } = getPack(m.file);
@@ -372,9 +384,13 @@ scope.onmessage = (e: MessageEvent) => {
     gateKit = m.gates === true;
     wallStyles = m.wallStyles !== false;
     wallPiers = m.wallPiers !== false;
+    if (m.fracture) setFractureLook({ cap: m.fracture[0], rubbleCap: m.fracture[1], rough: m.fracture[2], minCrack: m.fracture[3] });
     shopKit = m.shops === true;
     occluders = m.occluders === true;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
+    // (the same wasm module as the M5 kernel: loaded once, after it when it loads, or a second instance would replace
+    // the first under the buildings' mesher: "memory access out of bounds")
+    fractureKernelReady = (m5 ?? Promise.resolve()).then(() => initFractureKernel(genWasmUrl)).catch((e: unknown) => { console.error("fracture kernel", e); });
   } else if (m.type === 'flush') {
     packs.clear(); wallPacks.clear(); vegPacks.clear();
     reloads++;
@@ -388,7 +404,7 @@ scope.onmessage = (e: MessageEvent) => {
     }
   } else if (m.type === 'barriers') {
     // the barriers the game's crashes bent or knocked out (src/game/barriers.ts): every wall chunk made from now on has them
-    setBarrierDamage(m.bends, m.gone);
+    setBarrierDamage(m.bends, m.damage, m.want);
   } else if (m.type === 'edits') {
     setWorldEdits(m.blocks);
     plantsOnly = m.only ? new Set(m.only) : null;
