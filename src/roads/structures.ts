@@ -43,6 +43,8 @@ export class Structures {
   onZones: (zones: RoadZone[], dirty: [number, number, number, number][]) => void = () => {};
   /** called after a structure's meshes are (re)built */
   onBuilt: (p: Placed) => void = () => {};
+  /** the interchange kits are not built (the bridges stand in their place: src/bridges); set before sync() */
+  kitsOff = false;
   /** last build time in the worker (ms), for the perf panel */
   lastBuildMs = 0;
   private readonly worker: Worker;
@@ -83,7 +85,8 @@ export class Structures {
     const add = (kind: 'footbridge' | 'interchange', site: FootbridgeSite | InterchangeSite, e: StructureEdit | undefined, id = site.id) => {
       seen.add(id);
       const x = e?.x ?? site.x, y = e?.y ?? site.y, heading = e?.heading ?? ('heading' in site ? site.heading : 0);
-      const hidden = !!e?.hidden;
+      // (the interchange kits give way to the bridges made from the same decks: src/bridges, Quality.bridgePaths)
+      const hidden = !!e?.hidden || (kind === 'interchange' && this.kitsOff);
       let p = this.placed.get(id);
       if (!p) {
         p = (kind === 'footbridge'

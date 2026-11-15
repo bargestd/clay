@@ -8,6 +8,7 @@
 import type { DrainLine, HedgeLine } from '../data/worldEdits';
 import type { TerrainSampler } from './terrainSampler';
 import type { Pt } from './place/geom';
+import { runsOf } from './clip';
 import { buildDrains, type DrainMesh } from './drains';
 import { buildHedges, type HedgeMesh } from './hedges';
 import type { MaskMesh } from './roads';
@@ -83,10 +84,71 @@ export function overDrain(x: number, y: number, r: number): boolean {
   return false;
 }
 
+/**
+ * The floor of an open drain under (x, y) (null: none there, within its walls and their thickness), worked out as its
+ * section is where it is nearest (src/gen/drains.ts section): `d` under its lower bank, or a storm drain in the
+ * terrain's hollow `d` under its higher bank along it. A bridge's pier standing in one goes down to it (Kobina, 12 Nov
+ * 2026: "hanging bridge pile cap").
+ */
+export function drainFloorAt(x: number, y: number, ground: (x: number, y: number) => number): number | null {
+  const { x0, y0, chunk } = grid;
+  const ci0 = Math.floor((x - x0) / chunk), cj0 = Math.floor((y - y0) / chunk);
+  let best: number | null = null;
+  const seen = new Set<number>();
+  for (let ci = ci0 - 1; ci <= ci0 + 1; ci++) for (let cj = cj0 - 1; cj <= cj0 + 1; cj++) {
+    const c = byChunk.get(ci * 4096 + cj);
+    if (!c) continue;
+    for (const i of c.d) {
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const D = drains[i], l = D.line, p = D.pts;
+      if (l.kind === 'closed') continue;
+      const L = D.at[D.at.length - 1] || 1;
+      for (let k = 0; k + 1 < p.length; k++) {
+        const ax = p[k][0], ay = p[k][1], bx = p[k + 1][0] - ax, by = p[k + 1][1] - ay, l2 = bx * bx + by * by || 1;
+        const u = Math.min(1, Math.max(0, ((x - ax) * bx + (y - ay) * by) / l2));
+        const px = ax + u * bx, py = ay + u * by, dist = Math.hypot(x - px, y - py);
+        const f = (D.at[k] + u * Math.sqrt(l2)) / L, w = l.w1 ? l.w + (l.w1 - l.w) * f : l.w, a = Math.max(0.15, w / 2);
+        if (dist > a + 0.35) continue;
+        const sl = Math.sqrt(l2), nx = -by / sl, ny = bx / sl;
+        const gl = ground(px + nx * a, py + ny * a), gr = ground(px - nx * a, py - ny * a), lo = Math.min(gl, gr), d = Math.max(0.1, l.d);
+        let floor = lo - d;
+        if (l.kind === 'storm') {
+          let hi = Math.max(gl, gr), hollow = false;
+          for (const s of [-16, -8, 0, 8, 16]) {
+            const qx = px + (bx / sl) * s, qy = py + (by / sl) * s;
+            if (ground(qx, qy) < lo - 1.0) hollow = true;
+            if (s !== 0) hi = Math.max(hi, ground(qx + nx * a, qy + ny * a), ground(qx - nx * a, qy - ny * a));
+          }
+          if (hollow) floor = Math.min(hi - d, lo - 0.3);
+        }
+        if (best === null || floor < best) best = floor;
+      }
+    }
+  }
+  return best;
+}
+
+/** a drain in parts (DrainLine.gaps: Kobina, 6 Nov 2026), each part a drain of its own: walled where a gap begins and
+ *  ends, a drain that narrows (w to w1) narrowing along the whole line as it would without the gaps */
+function partsOf(l: DrainLine): DrainLine[] {
+  if (!l.gaps?.length) return [l];
+  const runs = runsOf(l.pts.length, l.gaps).filter(([a, b]) => b > a), at = indexed(l).at, L = at[at.length - 1] || 1;
+  const lerp = (a: number | undefined, b: number | undefined, t: number) => (a === undefined || b === undefined ? b : +(a + (b - a) * t).toFixed(3));
+  return runs.map(([a, b], i) => {
+    const part: DrainLine = { ...l, pts: l.pts.slice(a, b + 1) };
+    delete part.gaps;
+    if (l.w1 !== undefined) { part.w = lerp(l.w, l.w1, at[a] / L)!; part.w1 = lerp(l.w, l.w1, at[b] / L); }
+    if (l.base1 !== undefined && l.base !== undefined) { part.base = lerp(l.base, l.base1, at[a] / L); part.base1 = lerp(l.base, l.base1, at[b] / L); }
+    if (l.ends) part.ends = [i === 0 ? l.ends[0] : 'wall', i === runs.length - 1 ? l.ends[1] : 'wall'];
+    return part;
+  });
+}
+
 /** the lines as they now are (the drains and hedges of the world edits); `x0`, `y0`: the detail domain's south-west */
 export function setLines(d: LinesData, x0: number, y0: number, chunk: number): void {
   grid = { x0, y0, chunk };
-  drains = d.drains.filter((l) => !l.hidden && l.pts.length >= 2).map(indexed);
+  drains = d.drains.filter((l) => !l.hidden && l.pts.length >= 2).flatMap(partsOf).map(indexed);
   cards = !!d.cards;
   hedges = d.hedges.filter((l) => !l.hidden && l.pts.length >= 2).map(indexed);
   byChunk.clear();
@@ -106,6 +168,12 @@ export function buildLinesChunk(ci: number, cj: number, rect: readonly [number, 
   const h = c.h.length ? buildHedges(c.h.map((i) => hedges[i]), rect, terrain, cards) : null;
   if (!d?.mesh && !h) return null;
   return { drains: d?.mesh ?? null, mask: d?.mask ?? null, hedges: h, items: (d?.lines ?? 0) + (h ? c.h.length : 0) + (h?.cards?.count ?? 0), genMs: performance.now() - t0 };
+}
+
+/** the drains of chunk (ci, cj) alone (its collision: src/gen/collide.ts drawnPits); null: none there */
+export function drainsChunk(ci: number, cj: number, rect: readonly [number, number, number, number], terrain: TerrainSampler): ReturnType<typeof buildDrains> | null {
+  const c = byChunk.get(ci * 4096 + cj);
+  return c?.d.length ? buildDrains(c.d.map((i) => drains[i]), rect, terrain) : null;
 }
 
 export function linesTransfer(l: LinesChunk | null | undefined): ArrayBufferLike[] {

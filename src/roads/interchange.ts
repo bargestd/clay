@@ -36,10 +36,11 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array | Uint16Array> {
  *  instead of the default F-shape barrier. */
 const EDGE: Record<string, 'f' | 'rail'> = { 'ic-circle': 'rail', 'ic-obetsebi': 'rail', 'ic-apenkwa': 'rail', 'ic-achimota': 'rail' };
 
-/** Long spans that stay up between their ends, as Street View shows them (the elevation solve keeps a long bridge only
+/** Long spans that stay up between their ends, as Street View shows them (the elevation solve kept a long bridge only
  *  as high as the roads it crosses need, so the Achimota flyover sat 1 to 2.5 m above the ground for most of its 484 m
  *  and its girder became a wall; the real deck is about 6 m up on V piers, cars parked under it): a span deck longer
- *  than `minLen` rises from its ends at `grade` to `h` m above the ground and holds that height. */
+ *  than `minLen` rises from its ends at `grade` to `h` m above the ground and holds that height. Only for kits made
+ *  before 29 Oct 2026 (no `z`): since then the pipeline lifts long spans itself (roads.py HOLD_*), lanes and all. */
 const HOLD: Record<string, { h: number; grade: number; minLen: number }> = { 'ic-achimota': { h: 6.5, grade: 0.05, minLen: 200 } };
 
 function held(path: [number, number][], e: number[], hold: { h: number; grade: number; minLen: number }): number[] {
@@ -56,10 +57,12 @@ function held(path: [number, number][], e: number[], hold: { h: number; grade: n
 
 /**
  * Build a kit in its own axes: u along the heading, v to its left (the root object places it). `ground(u, v)` is the
- * terrain under a kit point, `inRoad(u, v)` whether a point is on a road below (piers keep clear).
+ * terrain under a kit point, `inRoad(u, v)` whether a point is on a road below (piers keep clear). `inPlace`: the kit
+ * stands where it was laid (not moved, turned or stretched): its decks then take the pipeline's absolute heights, as
+ * the city's decks do (straight between their points, where the cars on them are), rather than following the ground.
  */
 export function buildInterchange(site: InterchangeSite, e: StructureEdit | undefined, ground: (u: number, v: number) => number,
-  inRoad: (u: number, v: number) => boolean, natural?: (u: number, v: number) => number): KitMeshes {
+  inRoad: (u: number, v: number) => boolean, natural?: (u: number, v: number) => number, inPlace = false): KitMeshes {
   const [su, sh, sv] = e?.scale ?? [1, 1, 1];
   const levels = (e?.levels ?? 1) * sh;
   const z0 = ground(0, 0);
@@ -71,7 +74,7 @@ export function buildInterchange(site: InterchangeSite, e: StructureEdit | undef
     if (de?.hidden) return;
     const dh = de?.dh ?? 0;
     const span = de?.span ?? kd.span;
-    const e0 = span && HOLD[site.id] ? held(kd.path, kd.e, HOLD[site.id]) : kd.e;
+    const e0 = !kd.z && span && HOLD[site.id] ? held(kd.path, kd.e, HOLD[site.id]) : kd.e;
     // levels scale the height above the ground; a raised or lowered deck keeps its ends where they meet the ground
     const eh = e0.map((h) => {
       if (h < 0.05) return h;        // on or below the land as it was (a slip road down into a cutting): as given
@@ -79,8 +82,10 @@ export function buildInterchange(site: InterchangeSite, e: StructureEdit | undef
       const tie = Math.min(1, Math.max(0, (h - 0.5) / 2.5));
       return Math.max(0.07, base + dh * tie);
     });
+    // in place: the ground the pipeline set the deck on (z - e) and the height over it (as built: z - 0.1, as deckOf)
+    const z = inPlace && kd.z?.length === kd.e.length ? eh.map((h, j) => kd.z![j] - kd.e[j] + h) : null;
     const d = makeDeck({ k: i, W: kd.w, span, layer: kd.mat, lanes: kd.lanes, oneway: kd.oneway,
-      x: kd.path.map((p) => p[0] * su), y: kd.path.map((p) => p[1] * sv), e: eh, fl: kd.fl }, env);
+      x: kd.path.map((p) => p[0] * su), y: kd.path.map((p) => p[1] * sv), ...(z ? { z } : { e: eh }), fl: kd.fl }, env);
     if (d) { decks.push(d); deckIds.push(kd.id); }
   });
   resolveDecks(decks);

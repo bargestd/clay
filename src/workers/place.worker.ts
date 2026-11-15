@@ -15,6 +15,7 @@ import { inside } from '../gen/place/geom';
 import type { WaterAt } from '../render/assetGeo';
 import { coastDistance } from '../render/gpuocean/coastField';
 import { seaAmbientReset } from '../gen/place/seaAmbient';
+import { decksForget } from '../gen/place/deckCeiling';
 
 export interface Classes { data: Uint8Array; w: number; h: number; x0: number; y1: number }
 export interface FrameInfo { detail: [number, number, number, number]; chunk: number; chunksX: number; chunksY: number }
@@ -128,6 +129,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
         terrain = new TerrainSampler(r.terrain);
         if (r.terrain.sculpt) terrain.sculpt = new SculptField(r.terrain.sculpt, r.terrain.sculpt.tiles);
         Object.assign(ctx, { terrain, classes: r.classes, frame: r.frame, dataRoot: r.dataRoot });
+        decksForget();
         return reply(m.id, true);
       }
       case 'classes': ctx.classes = (m as Extract<PlaceRequest, { type: 'classes' }>).classes; inlandLevels.clear(); bodyCells = null; seen = null; seaAmbientReset(); return reply(m.id, true);

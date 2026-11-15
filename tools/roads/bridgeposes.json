@@ -1,0 +1,412 @@
+[
+ {
+  "id": "jericho-ashaiman",
+  "name": "jericho-ashaiman way 320483715",
+  "x": 19842.4,
+  "y": 9462.0,
+  "heading": 342,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "newtown-ashaiman",
+  "name": "newtown-ashaiman way 252531796",
+  "x": 20113.3,
+  "y": 9820.5,
+  "heading": 22,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "dawhenya-a",
+  "name": "dawhenya-a way 638229243",
+  "x": 30977.6,
+  "y": 17246.3,
+  "heading": 136,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "dawhenya-b",
+  "name": "dawhenya-b way 638229245",
+  "x": 30077.1,
+  "y": 16637.9,
+  "heading": 111,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "comm1-a",
+  "name": "comm1-a way 524290152",
+  "x": 25770.9,
+  "y": 4402.2,
+  "heading": 107,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "comm1-b",
+  "name": "comm1-b way 977164576",
+  "x": 25145.8,
+  "y": 5193.0,
+  "heading": 138,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "comm4-a",
+  "name": "comm4-a way 524290140",
+  "x": 24936.5,
+  "y": 5692.2,
+  "heading": 137,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "comm4-c",
+  "name": "comm4-c way 637427104",
+  "x": 24218.1,
+  "y": 5776.8,
+  "heading": 317,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "comm9-harbour",
+  "name": "comm9-harbour way 1416452515",
+  "x": 22837.3,
+  "y": 8128.3,
+  "heading": 48,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "romandown-c12",
+  "name": "romandown-c12 way 510558820",
+  "x": 19735.7,
+  "y": 7269.7,
+  "heading": 136,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "nungua-kantamato",
+  "name": "nungua-kantamato way 522023401",
+  "x": 15888.6,
+  "y": -220.7,
+  "heading": 98,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "police-tne",
+  "name": "police-tne way 322104734",
+  "x": 14267.2,
+  "y": -1937.1,
+  "heading": 128,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "tne-martinsowah",
+  "name": "tne-martinsowah way 637582322",
+  "x": 13285.1,
+  "y": -2539.3,
+  "heading": 121,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "teshie-addoemi",
+  "name": "teshie-addoemi way 1491037799",
+  "x": 12583.8,
+  "y": -3153.9,
+  "heading": 119,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "nzunzu-gonno",
+  "name": "nzunzu-gonno way 253019862",
+  "x": -129.5,
+  "y": -8769.7,
+  "heading": 143,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "mile7-bestpoint",
+  "name": "mile7-bestpoint way 302111172",
+  "x": -2201.0,
+  "y": 2715.0,
+  "heading": 38,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "stjohns-grammar",
+  "name": "stjohns-grammar way 394441877",
+  "x": -2479.2,
+  "y": 3145.9,
+  "heading": 307,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "circle-odaw",
+  "name": "circle-odaw way 1488097448",
+  "x": 554.5,
+  "y": -4490.0,
+  "heading": 14,
+  "agl": 45,
+  "pitch": -30,
+  "back": 95
+ },
+ {
+  "id": "jericho-ashaiman-close",
+  "name": "jericho-ashaiman way 320483715",
+  "x": 19842.4,
+  "y": 9462.0,
+  "heading": 342,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "dawhenya-b-close",
+  "name": "dawhenya-b way 638229245",
+  "x": 30077.1,
+  "y": 16637.9,
+  "heading": 111,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "comm1-b-close",
+  "name": "comm1-b way 977164576",
+  "x": 25145.8,
+  "y": 5193.0,
+  "heading": 138,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "comm9-harbour-close",
+  "name": "comm9-harbour way 1416452515",
+  "x": 22837.3,
+  "y": 8128.3,
+  "heading": 48,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "romandown-c12-close",
+  "name": "romandown-c12 way 510558820",
+  "x": 19735.7,
+  "y": 7269.7,
+  "heading": 136,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "teshie-addoemi-close",
+  "name": "teshie-addoemi way 1491037799",
+  "x": 12583.8,
+  "y": -3153.9,
+  "heading": 119,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "nzunzu-gonno-close",
+  "name": "nzunzu-gonno way 253019862",
+  "x": -129.5,
+  "y": -8769.7,
+  "heading": 143,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "circle-odaw-close",
+  "name": "circle-odaw way 1488097448",
+  "x": 554.5,
+  "y": -4490.0,
+  "heading": 14,
+  "agl": 14,
+  "pitch": -14,
+  "back": 60
+ },
+ {
+  "id": "ako-air",
+  "name": "Ako Adjei from 120 m, south",
+  "x": 3290,
+  "y": -4193,
+  "heading": 0,
+  "agl": 120,
+  "pitch": -40,
+  "back": 220
+ },
+ {
+  "id": "ako-west",
+  "name": "Ako Adjei west arm from 40 m",
+  "x": 3150,
+  "y": -4130,
+  "heading": 90,
+  "agl": 40,
+  "pitch": -25,
+  "back": 150
+ },
+ {
+  "id": "ako-west2",
+  "name": "Ako Adjei west arm looking west",
+  "x": 3220,
+  "y": -4160,
+  "heading": 285,
+  "agl": 30,
+  "pitch": -22,
+  "back": 20
+ },
+ {
+  "id": "ako-north",
+  "name": "Ako Adjei north arm",
+  "x": 3290,
+  "y": -4193,
+  "heading": 200,
+  "agl": 45,
+  "pitch": -25,
+  "back": -250
+ },
+ {
+  "id": "achimota-ic",
+  "name": "Achimota Forest Road interchange from 90 m (south-east of the Mile 7 overpass)",
+  "x": -1080,
+  "y": 1125,
+  "heading": 20,
+  "agl": 90,
+  "pitch": -35,
+  "back": 230
+ },
+ {
+  "id": "achimota-ic-low",
+  "name": "Achimota Forest Road interchange from 25 m, looking along the road",
+  "x": -1080,
+  "y": 1125,
+  "heading": 95,
+  "agl": 25,
+  "pitch": -15,
+  "back": 160
+ },
+ {
+  "id": "nsawam-nw",
+  "name": "Nsawam Road flyover north-west of St John's, from 90 m",
+  "x": -5090,
+  "y": 5335,
+  "heading": 70,
+  "agl": 90,
+  "pitch": -35,
+  "back": 260
+ },
+ {
+  "id": "nsawam-nw-low",
+  "name": "Nsawam Road flyover north-west of St John's, from 25 m",
+  "x": -5090,
+  "y": 5335,
+  "heading": 140,
+  "agl": 25,
+  "pitch": -15,
+  "back": 170
+ },
+ {
+  "id": "tantra-air",
+  "name": "Tantra Hills Roundabout over the N6 from 90 m",
+  "x": -2958,
+  "y": 3876,
+  "heading": 160,
+  "agl": 90,
+  "pitch": -40,
+  "back": 200
+ },
+ {
+  "id": "tantra-n6",
+  "name": "On the N6 in the cutting south-east of Tantra Hills, looking north-west at the slab",
+  "x": -2930,
+  "y": 3833,
+  "heading": 320,
+  "agl": 1.8,
+  "pitch": 3,
+  "back": 0
+ },
+ {
+  "id": "tantra-se",
+  "name": "The cutting's south-east end from 30 m",
+  "x": -2840,
+  "y": 3700,
+  "heading": 320,
+  "agl": 30,
+  "pitch": -25,
+  "back": 60
+ },
+ {
+  "id": "tantra-ring",
+  "name": "The ring from 25 m, looking down into the cutting",
+  "x": -2958,
+  "y": 3876,
+  "heading": 230,
+  "agl": 25,
+  "pitch": -35,
+  "back": 60
+ },
+ {
+  "id": "tantra-k1",
+  "name": "As Kobina's screenshot: the cut north-west of the ring from 110 m, looking north-east",
+  "x": -3060,
+  "y": 3930,
+  "heading": 45,
+  "agl": 110,
+  "pitch": -50,
+  "back": 120
+ },
+ {
+  "id": "tantra-k2",
+  "name": "The cut south-east of the ring from 150 m, along it",
+  "x": -2850,
+  "y": 3720,
+  "heading": 320,
+  "agl": 150,
+  "pitch": -30,
+  "back": 250
+ },
+ {
+  "id": "tantra-k3",
+  "name": "The cut from 300 m up, far",
+  "x": -2958,
+  "y": 3876,
+  "heading": 60,
+  "agl": 300,
+  "pitch": -30,
+  "back": 700
+ }
+]

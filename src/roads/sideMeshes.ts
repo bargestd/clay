@@ -164,10 +164,10 @@ function sideDecals(edge: RoadEdge, frames: readonly PathFrame[], length: number
 }
 
 /** a mesh of Clay's in the city's layout, in one layer and colour (a bus bay's hardstanding) */
-function claySurface(mb: MeshBuilder, m: CitySolid, layer: number, col: [number, number, number], flagged: boolean): void {
+function claySurface(mb: MeshBuilder, m: CitySolid, layer: number, col: [number, number, number], flagged: boolean, flag = 1): void {
   const base = m.nv, P = mb.positions;
   for (let k = 0; k < P.length; k += 3) {
-    if (flagged) m.v(P[k], P[k + 1], P[k + 2], layer, col, 0, 0, 0, 1); else m.v(P[k], P[k + 1], P[k + 2], layer, col);
+    if (flagged) m.v(P[k], P[k + 1], P[k + 2], layer, col, 0, 0, 0, flag); else m.v(P[k], P[k + 1], P[k + 2], layer, col);
   }
   for (let t = 0; t < mb.indices.length; t += 3) m.tri(base + mb.indices[t], base + mb.indices[t + 1], base + mb.indices[t + 2]);
 }
@@ -270,7 +270,7 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
     for (const bay of bays) if (bay.side === side) emitBayFill(into, edgeSt, plan, bay, half, spec, edge.profile.surfaceColor);
     if (city) {
       const look = city.looks(edge.entityId), p = paintOf(look.material, look, city.wear);
-      claySurface(into, city.flat, p.layer, p.col(Math.atan2(frames[0].nx, frames[0].nz)), p.flagged);
+      claySurface(into, city.flat, p.layer, p.col(Math.atan2(frames[0].nx, frames[0].nz)), p.flagged, p.flag);
     }
   }
   // ---- the steps between bands, the road's edge and the last band's outer edge: upright faces towards the lower side

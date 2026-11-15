@@ -113,6 +113,16 @@ export function wearParams(look: RoadLook, lanes: number, oneWay: boolean): Rgb 
   const l = Math.max(1, Math.min(15, Math.round(lanes)));
   return [l | (oneWay ? 16 : 0) | (Math.round(look.traffic * 7) << 5), Math.round(look.wear * 255), look.seed];
 }
+/**
+ * A road's dust for the road-wear shader (roadMaterial.ts WEAR_MAIN), carried in the fourth road coordinate on top of
+ * what it already says (an axis vertex's inset of the real edge, an off-axis vertex's flag 1): 64 times a code, the
+ * amount in eighths (0..16: none to twice the city's) plus 32 where the edge dust is off. The city's roads carry none
+ * (a small number there): their dust is as it always was.
+ */
+export function dustCode(look: Pick<RoadLook, 'dust' | 'dustAmount'>): number {
+  return 64 * (1 + Math.round(Math.min(2, Math.max(0, look.dustAmount)) * 8) + (look.dust ? 0 : 32));
+}
+
 export const paverOf = (p: PaverLook, angle: number): Rgb =>
   paverParams(angle, PAVER_PATTERNS.indexOf(p.pattern), PAVER_SCHEMES.indexOf(p.scheme), p.tone);
 
@@ -121,11 +131,14 @@ export const paverOf = (p: PaverLook, angle: number): Rgb =>
  * the map angle along the road), and whether it takes the wear parameters with the no-axis flag (asphalt away from a
  * road's centre line: junction pads, car parks, bus bays) when road wear is on.
  */
-export interface Paint { layer: number; col: (angle: number) => Rgb; flagged: boolean }
+export interface Paint { layer: number; col: (angle: number) => Rgb; flagged: boolean;
+  /** a flagged vertex's fourth road coordinate: the flag and the road's dust (dustCode; none: the flag alone) */
+  flag?: number }
 export function paintOf(m: RoadMaterial, look: RoadLook, wear: boolean, pavers: PaverLook = look.pavers): Paint {
-  if (m === 'pavers') return { layer: L.pavers, col: (a) => paverOf(pavers, a), flagged: false };
-  if (wear && isAsphalt(m)) { const p = wearParams(look, 2, false); return { layer: MATERIAL_LAYER[m], col: () => p, flagged: true }; }
-  return { layer: MATERIAL_LAYER[m], col: () => WHITE, flagged: false };
+  const flag = 1 + dustCode(look);
+  if (m === 'pavers') return { layer: L.pavers, col: (a) => paverOf(pavers, a), flagged: false, flag };
+  if (wear && isAsphalt(m)) { const p = wearParams(look, 2, false); return { layer: MATERIAL_LAYER[m], col: () => p, flagged: true, flag }; }
+  return { layer: MATERIAL_LAYER[m], col: () => WHITE, flagged: false, flag };
 }
 
 /** a map angle (laying direction along a road) from a station's normal: the tangent's angle, which is all pavers need
@@ -240,7 +253,7 @@ export function emitStrip(m: CitySolid, stations: readonly BandStation[], outwar
       const r: number[] = [];
       for (let k = 0; k <= cols; k++) {
         const o = from + ((to - from) * k) / cols, { x, z } = stationPoint(st, outward, o);
-        r.push(paint.flagged ? m.v(x, y(st, o), z, paint.layer, cc, 0, 0, 0, 1) : m.v(x, y(st, o), z, paint.layer, cc));
+        r.push(paint.flagged ? m.v(x, y(st, o), z, paint.layer, cc, 0, 0, 0, paint.flag ?? 1) : m.v(x, y(st, o), z, paint.layer, cc));
       }
       return r;
     };
@@ -298,13 +311,13 @@ export function convertClaySurfaces(m: CitySolid, g: BufferGeometry, owners: rea
       else {
         const mat = c.band === 'shoulder' && look.shoulder !== 'same' ? look.shoulder : look.material;
         if (mat === 'pavers') v = m.v(x, y, z, L.pavers, paverOf(look.pavers, c.angle));
-        else if (wear && isAsphalt(mat)) v = m.v(x, y, z, MATERIAL_LAYER[mat], wearParams(look, c.lanes, c.oneWay), c.s, c.t, c.hw, c.inset);
+        else if (wear && isAsphalt(mat)) v = m.v(x, y, z, MATERIAL_LAYER[mat], wearParams(look, c.lanes, c.oneWay), c.s, c.t, c.hw, c.inset + dustCode(look));
         else v = m.v(x, y, z, MATERIAL_LAYER[mat], WHITE);
       }
     } else if (isGreen(C[k * 3], C[k * 3 + 1], C[k * 3 + 2])) v = m.v(x, y, z, L.turf, WHITE);
     else {
       const look = looks(owner), p = paintOf(look.material, look, wear);
-      v = p.flagged ? m.v(x, y, z, p.layer, p.col(0), 0, 0, 0, 1) : m.v(x, y, z, p.layer, p.col(0));
+      v = p.flagged ? m.v(x, y, z, p.layer, p.col(0), 0, 0, 0, p.flag ?? 1) : m.v(x, y, z, p.layer, p.col(0));
     }
     map[k] = v;
     return v;

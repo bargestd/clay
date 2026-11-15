@@ -1,6 +1,7 @@
 // Sculpting the ground with Clay's brushes: Raise, Lower, Flatten, Smooth, Noise and Erosion are flight-sim's own
 // kernels, strength modifiers and readout (src/editor/vendor/sculptor/modules/terrain, math: copied unchanged), run on
-// the 3.9 m lattice the game's terrain takes (src/gen/sculpt.ts). Clay's kernels work on one heightfield of the whole
+// the 3.9 m lattice the game's terrain takes (src/gen/sculpt.ts). Raise to Road is Accra's: Raise, each point stopping
+// at the underside of the road deck over it, and nothing where there is none (src/gen/place/deckCeiling.ts). Clay's kernels work on one heightfield of the whole
 // world; Accra's would be 42 million points, so each stamp gives them a small heightfield round the brush (the ground
 // as it is there, sculpting included) and writes back what they changed.
 //
@@ -26,14 +27,14 @@ import { assetsGroundChanged } from './placedAssets';
 import { linesGroundChanged } from './powerLines';
 import { fxGroundChanged } from './fx';
 
-export const SCULPT_TOOLS: SculptTool[] = ['sculpt.raise', 'sculpt.lower', 'sculpt.flatten', 'sculpt.smooth', 'sculpt.noise', 'sculpt.erosion'];
+export const SCULPT_TOOLS: SculptTool[] = ['sculpt.raise', 'sculpt.toRoad', 'sculpt.lower', 'sculpt.flatten', 'sculpt.smooth', 'sculpt.noise', 'sculpt.erosion'];
 const GROUP = 'g:sculpt';
 /** strokes of one brush this close together are one row (Clay's SCULPT_COALESCE_MS) */
 const COALESCE_MS = 2000;
 /** what a stroke makes again in the blocks it touched: everything that stands on the ground */
 const STANDING = ['buildings', 'bdetail', 'hdetail', 'roads', 'detail', 'walls', 'veg'] as string[] as LayerKind[];
 export const NAMES: Record<string, string> = {
-  'sculpt.raise': 'Raise', 'sculpt.lower': 'Lower', 'sculpt.flatten': 'Flatten', 'sculpt.smooth': 'Smooth', 'sculpt.noise': 'Noise', 'sculpt.erosion': 'Erosion',
+  'sculpt.raise': 'Raise', 'sculpt.toRoad': 'Raise to Road', 'sculpt.lower': 'Lower', 'sculpt.flatten': 'Flatten', 'sculpt.smooth': 'Smooth', 'sculpt.noise': 'Noise', 'sculpt.erosion': 'Erosion',
 };
 
 type Tiles = Record<string, Float32Array>;

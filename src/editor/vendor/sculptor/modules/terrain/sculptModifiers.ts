@@ -116,6 +116,8 @@ export const effectiveStrength = (base: number, modifiers: SculptModifiers): num
  */
 export const SCULPT_ALT_INVERSE: Readonly<Record<SculptTool, { readonly tool: SculptTool; readonly sign: 1 | -1 } | null>> = {
   'sculpt.raise': { tool: 'sculpt.lower', sign: 1 },
+  // Accra Flight: raising up to the road above has no opposite (Lower is its own brush)
+  'sculpt.toRoad': null,
   'sculpt.lower': { tool: 'sculpt.raise', sign: 1 },
   'sculpt.smooth': { tool: 'sculpt.smooth', sign: -1 },
   'sculpt.noise': { tool: 'sculpt.noise', sign: -1 },

@@ -192,10 +192,12 @@ def box_tris(x0, y0, z0, x1, y1, z1, bottom: bool = False):
 
 
 def walls(b: A.Builder, site: Site, mat, top_mat, back: float, top_lift: float = 0.07, foot: float = 0.4, step_min: float = 0.05,
-          bare=lambda s: False) -> None:
+          bare=lambda s: False, floor: bool = True) -> None:
     """The two retaining walls: the face from below the floor up to the service level, and the strip on top of it from
     the face back `back` metres (the terrain's own edge lies under that strip, cuts.py EDGE), except where `bare(s)`
-    (under a bridge's slab)."""
+    (under a bridge's slab). With `floor`, the floor between them a few centimetres under the ground's: from a few
+    hundred metres off the terrain's coarser mesh cannot follow a cutting's floor and leaves it out there
+    (src/render/terrain.ts CUT_DROP), and this is what shows under the roads."""
     for sgn, w in site.walls.items():
         face_lo, face_hi, back_hi, stn = [], [], [], []
         for x, y, g, f in w:
@@ -212,6 +214,12 @@ def walls(b: A.Builder, site: Site, mat, top_mat, back: float, top_lift: float =
             out(b, [a0, a1, c1, c0], mat, back_hi[i])          # the face looks into the cutting
             if not bare((stn[i] + stn[i + 1]) / 2):
                 up(b, [c0, c1, back_hi[i + 1], back_hi[i]], top_mat)
+    if floor:
+        wl, wr = site.walls[1], site.walls[-1]
+        for i in range(min(len(wl), len(wr)) - 1):
+            if max(wl[i][2] - wl[i][3], wl[i + 1][2] - wl[i + 1][3]) < step_min:
+                continue
+            up(b, [(x, y, site.z(f) - 0.04) for x, y, g, f in (wl[i], wl[i + 1], wr[i + 1], wr[i])], mat)
 
 
 def railing(b: A.Builder, posts: list, post, pts3, mat, rails=(0.55, 1.07), every: float = 2.0) -> None:

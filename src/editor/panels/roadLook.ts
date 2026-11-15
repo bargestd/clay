@@ -60,7 +60,8 @@ export function roadLookItems(e: EntityBase): Items {
     sub('Details', [
       sealed && toggle('Gully grates', look.grates, (v) => set({ grates: v }, `Gully grates ${v ? 'on' : 'off'}`), { hint: 'In front of the kerbs, every 26 m or so' }),
       sealed && toggle('Manholes', look.manholes, (v) => set({ manholes: v }, `Manholes ${v ? 'on' : 'off'}`)),
-      toggle('Edge dust', look.dust, (v) => set({ dust: v }, `Edge dust ${v ? 'on' : 'off'}`), { hint: 'Where no kerb meets the road' }),
+      slider('Dust', look.dustAmount, [0, 2, 0.125], (v) => set({ dustAmount: v }, null), { history: 'Road dust', hint: 'Laterite dust over the road and against its edges: 0 none, 1 as the city\'s roads, 2 twice (drawn by the road-wear shader on High and Ultra)' }),
+      toggle('Edge dust', look.dust, (v) => set({ dust: v }, `Edge dust ${v ? 'on' : 'off'}`), { hint: 'Dust drifted against the kerbs and edges, and spilled where no kerb meets the road' }),
       !sealed && toggle('Wheel ruts', look.ruts, (v) => set({ ruts: v }, `Wheel ruts ${v ? 'on' : 'off'}`)),
     ]),
     f.median && profile.medianWidth > 0 && select('Median island', look.median, MEDIAN_OPTIONS, (v) => set({ median: v as MedianFill }, 'Median island')),

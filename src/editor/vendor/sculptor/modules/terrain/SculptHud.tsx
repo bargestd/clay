@@ -28,6 +28,7 @@ import './sculptHud.css';
 
 const TOOL_LABELS: Readonly<Record<SculptTool, string>> = {
   'sculpt.raise': 'raise',
+  'sculpt.toRoad': 'raise to road',
   'sculpt.lower': 'lower',
   'sculpt.flatten': 'flatten',
   'sculpt.smooth': 'smooth',

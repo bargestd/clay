@@ -50,7 +50,9 @@ scope.onmessage = (e: MessageEvent) => {
         }
         return false;
       };
-      meshes = buildInterchange(site, m.edit, ground, inRoad, natural);
+      // (where it was laid: its decks at the pipeline's own heights, as the lanes on them)
+      const inPlace = Math.hypot(m.x - site.x, m.y - site.y) < 0.05 && Math.abs(m.heading) < 1e-4 && su === 1 && sv === 1;
+      meshes = buildInterchange(site, m.edit, ground, inRoad, natural, inPlace);
     }
   }
   const res: StructResult = { type: 'built', req: m.req, id: m.id, kind: m.kind, meshes, ms: performance.now() - t0 };

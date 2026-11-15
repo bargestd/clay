@@ -43,8 +43,9 @@ export interface StampResult {
   extents: Record<string, [number, number]>;
 }
 
-/** one stamp: the ground's changed tiles, packed for the GPU too, so the page only swaps and copies */
-export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInfo): StampResult {
+/** one stamp: the ground's changed tiles, packed for the GPU too, so the page only swaps and copies. `ceil`, for Raise
+ *  to Road: the underside of the road over a point (Infinity where there is none: ./deckCeiling.ts) */
+export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInfo, ceil?: (x: number, y: number) => number): StampResult {
   const c = f.chunk / SCULPT_N, x0 = f.detail[0], y0 = f.detail[1];
   const field = (terrain.sculpt ??= new SculptField({ x0, y0, chunk: f.chunk, gx: f.chunksX, gy: f.chunksY }));
   const stroke = sculptStrokes.get(m.stroke) ?? {};
@@ -67,8 +68,18 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
     level = flatLevels.get(m.stroke);
     if (level === undefined) { level = terrain.unsculptedAt(m.x, m.y) + field.at(m.x, m.y); flatLevels.set(m.stroke, level); }
   }
-  if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush); else applySculpt(hf, m.tool, wx, wz, m.brush, m.sign, level, m.only);
+  if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush);
+  else applySculpt(hf, m.tool === 'sculpt.toRoad' ? 'sculpt.raise' : m.tool, wx, wz, m.brush, m.sign, level, m.only);
   if (passes > 0) smoothChange(hf.data, before, N, passes);
+  // Raise to Road: Raise, no point past the underside of the road over it (where the ground is there already it stays),
+  // and the ground with no road over it left as it is
+  if (m.tool === 'sculpt.toRoad') {
+    for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
+      const i = iz * N + ix, h0 = before[i];
+      const cap = ceil ? ceil(x0 + (gi - R + ix) * c, y0 + (gj - R + iz) * c) : Infinity;
+      hf.data[i] = cap === Infinity ? h0 : Math.min(hf.data[i], Math.max(h0, cap));
+    }
+  }
   // Flatten moves a point towards its level and never past it, the smoothing's spread included (it carried a cut's
   // change onto the ground beside it, below the level, and a fill's above it); upward only it never lowers a point,
   // downward only it never raises one

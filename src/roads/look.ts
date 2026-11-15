@@ -67,6 +67,9 @@ export interface RoadLook {
   manholes: boolean;
   dust: boolean;
   ruts: boolean;
+  /** how much laterite dust lies on it, over its surface and against its edges: 0 none, 1 as the city's roads, 2 twice
+   *  (Kobina, 13 Nov 2026: "so much dust but not a way to control the dust amount") */
+  dustAmount: number;
   /** a raised median's island */
   median: MedianFill;
   /** a carriageway of block paving */
@@ -109,6 +112,7 @@ export function lookOf(id: string, data: Readonly<Record<string, unknown>>): Roa
     manholes: r.manholes !== false,
     dust: r.dust !== false,
     ruts: r.ruts !== false,
+    dustAmount: num(r.dustAmount, 1, 0, 2),
     median: pick(MEDIAN_FILLS, r.median, 'grass'),
     pavers: readPavers(r.pavers),
   };
