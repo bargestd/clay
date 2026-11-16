@@ -64,7 +64,7 @@ OUT = ROOT / "public" / "data" / "v1" / "npc"
 PEOPLE_OUT = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--out=")), str(OUT)))
 if not PEOPLE_OUT.is_absolute():
     PEOPLE_OUT = ROOT / PEOPLE_OUT
-SB = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--spiderbench=")), "/Users/kobina/WebstormProjects/spiderbench"))
+SB = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--spiderbench=")), str(ROOT / "tools" / "spiderbench")))
 
 # the simulation's vehicle roles, in its order (wasm/accra-sim/src/lib.rs M_*): name, source file, node
 VEHICLES = [("sedan", "cars", "sedan"), ("hatch", "cars", "hatch"), ("suv", "cars", "suv"), ("pickup", "cars", "pickup"),

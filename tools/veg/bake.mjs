@@ -1,6 +1,7 @@
 // The plant models, taken from spiderbench as it makes them (Kobina, 12 Oct 2026: "plant models should look like what
-// we have in spiderbench"). Nothing of spiderbench is retyped here: its own modules run in a browser, served from its
-// checkout by its own Vite, and the geometry its buildTrees() and RoofPlants put in their pools is read back:
+// we have in spiderbench"). Nothing of spiderbench is retyped here: its own modules run in a browser, served from the
+// copy of its files in tools/spiderbench (its README) by the game's Vite, and the geometry its buildTrees() and
+// RoofPlants put in their pools is read back:
 //   src/world/trees.js      leaf-card canopies (clumps of cards round a lumpy core), solid crowns for the middle distance
 //   src/world/treetrunk.js  swept, leaning trunks with a root flare and limbs that peel off their parent
 //   src/world/roofplants.js shrub mound and grass fountain cards
@@ -20,7 +21,7 @@ import { coconut, royal, palmSections, modelInfoTs } from './palms.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
 const opt = (k, d) => process.argv.slice(2).find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
-const SPIDER = opt('spiderbench', '/Users/kobina/WebstormProjects/spiderbench');
+const SPIDER = opt('spiderbench', join(ROOT, 'tools/spiderbench'));
 const OUT = join(ROOT, 'public/veg');
 const PORT = Number(opt('port', 6191));
 /** position unit: 1/1024 m in an int16 reaches 32 m, the tallest crown at scale 1 is 16 */
@@ -53,7 +54,7 @@ const PAGE = /* html */ `<!doctype html><meta charset="utf-8"><title>veg bake</t
   } catch (e) { window.__bake = { error: String(e && e.stack || e) }; }
 </script>`;
 
-const { createServer } = await import(join(SPIDER, 'node_modules/vite/dist/node/index.js'));
+const { createServer } = await import(join(ROOT, 'node_modules/vite/dist/node/index.js'));
 const server = await createServer({
   root: SPIDER, configFile: false, logLevel: 'error', cacheDir: join(ROOT, 'node_modules/.vite-vegbake'),
   server: { port: PORT, host: '127.0.0.1', strictPort: true, hmr: false, fs: { strict: false } },

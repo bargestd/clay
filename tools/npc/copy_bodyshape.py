@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SB = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--spiderbench=")), "/Users/kobina/WebstormProjects/spiderbench"))
+SB = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--spiderbench=")), str(ROOT / "tools" / "spiderbench")))
 src = (SB / "src/world/npc/crowd.js").read_text()
 a = src.index("    vec3 bodyShape(vec3 p) {")
 b = src.index("    // (peds r2) optional parts (hairstyles, hat, glasses, bag, scarf)")

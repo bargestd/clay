@@ -22,8 +22,10 @@ test-results/
 .DS_Store
 .idea/
 
-# a copy of the spiderbench project kept beside the game for the vegetation work (its own repository; not this one)
+# the few spiderbench files the vegetation and people tools read (tools/spiderbench/README.md): its licence is view-only,
+# so they stay on this machine and out of git
 spiderbench/
+tools/spiderbench/
 
 # the editor's check runs' screenshots (tools/editor/check.mjs, toolscheck.mjs, kitshots.mjs): not kept (Kobina, 15 Oct 2026)
 docs/screens/editor*/

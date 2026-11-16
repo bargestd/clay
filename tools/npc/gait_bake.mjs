@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const SPIDERBENCH = '/Users/kobina/WebstormProjects/spiderbench';
+export const SPIDERBENCH = path.join(ROOT, 'tools/spiderbench');   // the spiderbench files the tools read (its README)
 export const FPS = 30;
 const TAU = Math.PI * 2;
 
