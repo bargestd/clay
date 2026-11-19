@@ -1400,12 +1400,15 @@ async function main(): Promise<void> {
   let heldAt = 0;
   const editorHost: EditorHost = {
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
-    ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
+    ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, dataRoot: DATA_ROOT,
     worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
     streetBits: {
       props, gates, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
     },
+  /** frames to draw while held (EditorHost.holdDraw: the model editor's view of a model in its blocks draws only when
+   *  something in it moved; one compare a held tick, nothing while the game runs) */
+  let heldFrames = 0;
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -1444,7 +1447,8 @@ async function main(): Promise<void> {
     },
     onAreas: userAreas,
     setFrameHook: (fn) => { uiFrame = fn; },
-    hold: (why, on) => { if (on) holds.add(why); else holds.delete(why); },
+    hold: (why, on) => { if (on) holds.add(why); else holds.delete(why); if (!holds.size) heldFrames = 0; },
+    holdDraw: (n) => { if (n > heldFrames) heldFrames = n; },
     cityLayer: (name, shown) => city.set(name, shown),
     cityLayerStats: (name) => city.stats(name),
     gameCamera: { get: () => (game?.running ? game.view : null), set: (v) => game?.setView(v), on: (f) => game?.onView(f) ?? (() => {}) },
@@ -1479,7 +1483,7 @@ async function main(): Promise<void> {
 
   renderer.setAnimationLoop(() => {
     const now = performance.now();
-    if (holds.size) { heldAt ||= now; last = now; return; }
+    if (holds.size) { if (heldFrames <= 0) { heldAt ||= now; last = now; return; } heldFrames--; }
     if (heldAt) { frozenMs += now - heldAt; heldAt = 0; }
     const rawMs = now - last;
     last = now;

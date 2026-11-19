@@ -58,6 +58,7 @@ import { landmarksModule } from './landmarks';
 import { fuelModule } from './fuel';
 import { selectionModule } from '../selection';
 import { loadExtensions } from '../extensions';
+import { modelsModule } from './models';
 
 let done = false;
 
@@ -69,6 +70,8 @@ export function registerAccraModules(): void {
   // extensions first: they add fields to the settings rows made below (src/editor/extensions.ts)
   loadExtensions();
   registerAccra(settingsModule(skyRow()));
+  // (first: while a model is edited where it stands, a press on the view is the model editor's: src/editor/model)
+  registerAccra(modelsModule());
   // (its parts, flight-sim's Sky group: seeded in the reverse of this order, so Layers lists Stars, Sky backdrop, Sun,
   // Moon, Clouds under the Sky)
   for (const r of [weatherRow(), cloudsRow(), moonRow(), sunRow(), skyBackdropRow(), starsRow()]) registerAccra(settingsModule(r));

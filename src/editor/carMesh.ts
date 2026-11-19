@@ -37,7 +37,10 @@
 import partColours from '../npc/partColours.json';
 import * as THREE from 'three';
 
-export const OP = { MOVE: 1, DELETE: 2, SPLIT: 3, FLIP: 4, ADD: 5, VMOVE: 6, VSET: 7, EDGE: 8, UNEDGE: 9, BACK: 10, SHAPE: 11 } as const;
+// (look and turn are the model editor's, src/editor/model: never made for a car, so the packer does not know them.
+//   look     the triangles on vertices of their own carrying the two bytes given (`m`: the bytes, then a colour's four)
+//   turn     the triangles' corners turned round, their normals left (a mirrored move's triangles facing out again))
+export const OP = { MOVE: 1, DELETE: 2, SPLIT: 3, FLIP: 4, ADD: 5, VMOVE: 6, VSET: 7, EDGE: 8, UNEDGE: 9, BACK: 10, SHAPE: 11, LOOK: 12, TURN: 13, VPUT: 14 } as const;
 /** a point on a triangle: its id and its first two corners' weights (the third's the rest) */
 export type Ref = [number, number, number];
 /** an added triangle: its face within its operation, its three points */
@@ -333,6 +336,33 @@ export function applyOps(base: MeshArrays, nSrc: number, ops: readonly GeoOp[]):
       continue;
     }
     if (g.op === OP.DELETE) { for (const t of ids) alive[t] = 0; last = [nv, nv]; continue; }
+    if (g.op === OP.LOOK) {
+      const m = g.m ?? [];
+      for (const t of ids) for (let c = 0; c < 3; c++) {
+        copy(nv, tri[t * 3 + c]);
+        pm[nv * 2] = m[0] ?? 0; pm[nv * 2 + 1] = m[1] ?? 0;
+        if (m.length >= 6) for (let q = 0; q < 4; q++) col[nv * 4 + q] = m[2 + q];
+        tri[t * 3 + c] = nv++;
+      }
+      last = [v0, nv];
+      continue;
+    }
+    // (the model editor's brushes: each corner listed on a vertex of its own, at a place and with a normal: six numbers a corner)
+    if (g.op === OP.VPUT) {
+      const cs = g.corners ?? [], m = g.m ?? [];
+      for (let i = 0, j = 0; i + 1 < cs.length; i += 2, j += 6) {
+        const t = cs[i], c = cs[i + 1];
+        if (t < 0 || t >= nIds || !alive[t] || c < 0 || c > 2) continue;
+        const w = nv++;
+        copy(w, tri[t * 3 + c]);
+        pos[w * 3] = m[j]; pos[w * 3 + 1] = m[j + 1]; pos[w * 3 + 2] = m[j + 2];
+        nrm[w * 3] = m[j + 3]; nrm[w * 3 + 1] = m[j + 4]; nrm[w * 3 + 2] = m[j + 5];
+        tri[t * 3 + c] = w;
+      }
+      last = [v0, nv];
+      continue;
+    }
+    if (g.op === OP.TURN) { for (const t of ids) { const b = tri[t * 3 + 1]; tri[t * 3 + 1] = tri[t * 3 + 2]; tri[t * 3 + 2] = b; } last = [nv, nv]; continue; }
     if (g.op === OP.MOVE || g.op === OP.FLIP) {
       const m = g.m ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
       m4.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], 0, 0, 0, 1);

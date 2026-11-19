@@ -56,10 +56,23 @@ export interface Topo {
 const CELL = 2e-4, TOL = 2e-5, TOL2 = TOL * TOL, NEAR = TOL / CELL;
 const cellKey = (ix: number, iy: number, iz: number) => ((ix + 50000) * 100000 + (iy + 50000)) * 100000 + (iz + 50000);
 
+/** how corners are welded into vertices: the grid's cell and how near counts as one place (m). A car's by default; a
+ *  building hundreds of metres across (src/editor/model) has its places kept to a few hundredths of a millimetre at
+ *  best, so it welds wider, on cells found by a hash (the car's cell numbers run out beyond ten metres) */
+export interface Weld { cell: number; tol: number }
+const hashKey = (ix: number, iy: number, iz: number) => (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) | 0;
+
 class Welder {
   readonly grid = new Map<number, number[]>();
   readonly p: number[] = [];
+  private readonly CELL: number; private readonly TOL2: number; private readonly NEAR: number;
+  private readonly key: (ix: number, iy: number, iz: number) => number;
+  constructor(w?: Weld) {
+    this.CELL = w?.cell ?? CELL; this.TOL2 = w ? w.tol * w.tol : TOL2; this.NEAR = w ? w.tol / w.cell : NEAR;
+    this.key = w ? hashKey : cellKey;
+  }
   find(x: number, y: number, z: number, make: boolean): number {
+    const CELL = this.CELL, TOL2 = this.TOL2, NEAR = this.NEAR, cellKey = this.key;
     const fx = x / CELL, fy = y / CELL, fz = z / CELL, ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz);
     const rx = fx - ix, ry = fy - iy, rz = fz - iz;
     const xs = rx < NEAR ? [0, -1] : rx > 1 - NEAR ? [0, 1] : [0];
@@ -84,8 +97,8 @@ class Welder {
 
 const edgeKey = (a: number, b: number) => (a < b ? a * 4194304 + b : b * 4194304 + a);
 
-export function buildTopo(m: CarMesh): Topo {
-  const W = new Welder(), nt = m.idx.length / 3, vOf = new Int32Array(nt * 3).fill(-1);
+export function buildTopo(m: CarMesh, weld?: Weld): Topo {
+  const W = new Welder(weld), nt = m.idx.length / 3, vOf = new Int32Array(nt * 3).fill(-1);
   for (let k = 0; k < nt; k++) {
     if (m.id[k] < 0) continue;
     for (let c = 0; c < 3; c++) { const v = m.idx[k * 3 + c] * 3; vOf[k * 3 + c] = W.find(m.pos[v], m.pos[v + 1], m.pos[v + 2], true); }

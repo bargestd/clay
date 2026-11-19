@@ -9,6 +9,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { blenderItem } from '../blender';
 import { host } from '../host';
+import { modelItems } from './models';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { placeLandmark, type LandmarkPlacement } from '../../render/landmarks';
 
@@ -72,7 +73,7 @@ function landmarkHit(probe: MenuProbe): MenuHitCandidate | null {
 function landmarkMenu(ctx: MenuContext): MenuSection[] | null {
   if (ctx.hit?.kind !== 'landmark') return null;
   const l = LANDMARKS.find((x) => idOf(x.id) === ctx.hit?.entityId);
-  return l ? [{ id: 'landmark-blender', items: [blenderItem({ landmark: l.id }, l.name.split(':')[0])] }] : null;
+  return l ? [{ id: 'landmark-model', items: modelItems(l.id, l.name.split(':')[0]) }, { id: 'landmark-blender', items: [blenderItem({ landmark: l.id }, l.name.split(':')[0])] }] : null;
 }
 
 export function landmarksModule(): AccraModule {

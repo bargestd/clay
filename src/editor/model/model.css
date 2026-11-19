@@ -1,0 +1,227 @@
+/* The model editor (src/editor/model/ModelEditor.tsx): the car editor's window (src/editor/ui/carsLibrary.css) with what
+   is its own: the objects' list, the materials, and the window laid over the game's view when a model is edited where
+   it stands. */
+
+/* ---- the window's frame (Kobina, 19 Nov 2026): a bar at the top (name and file; Save, undo, redo; the tool's options
+   and the camera's tools; close), the main editor's tab groups either side of the view (a top and a bottom group
+   sharing each column's height), a status bar, and the toolbox floating at the foot of the view */
+.fmod.veh-win.mdl-v2 { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; }
+.mdl-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 46px; padding: 0 8px 0 12px; background: var(--panel);
+  border-bottom: 1px solid var(--border); position: relative; z-index: 6; }
+.mdl-top-l, .mdl-top-m, .mdl-top-r, .mdl-cam { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.mdl-top-m { justify-content: center; gap: 8px; }
+.mdl-title { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-strong); white-space: nowrap; }
+.mdl-title svg { color: var(--accent); }
+.mdl-file { font-weight: 400; font-size: 11.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.mdl-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; flex: none; }
+.mdl-top .hist { display: flex; align-items: center; }
+.mdl-close:hover:not(:disabled) { background: #b3362c; color: #fff; }
+.mdl-win .veh-options.mdl-options { position: static; max-width: none; height: auto; min-height: 0; min-width: 0; flex: 0 1 auto; padding: 0; gap: 10px; border: 0; border-radius: 0; background: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; color: var(--muted); overflow: hidden; white-space: nowrap; }
+.mdl-options .car-btn { white-space: nowrap; }
+.mdl-options .veh-num { width: 64px; }
+
+.mdl-work { display: flex; min-height: 0; min-width: 0; position: relative; }
+.mdl-rail { flex: none; border-right: 1px solid var(--border); }
+.mdl-rail-r { border-right: 0; border-left: 1px solid var(--border); }
+.mdl-col { flex: none; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); overflow: hidden; }
+.mdl-col > .dock-group { min-height: 60px; }
+.mdl-col .dock-group-header { padding-left: 11px; }
+.mdl-colbar { flex: none; height: 5px; cursor: row-resize; background: var(--panel-2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.mdl-wbar { flex: none; width: 5px; cursor: col-resize; background: var(--panel-2); }
+.mdl-colbar:hover, .mdl-wbar:hover { background: var(--accent); }
+.mdl-view { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; touch-action: none; background: radial-gradient(ellipse at 50% 35%, #23262d 0, #14161a 70%); }
+.mdl-view > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mdl-win .veh-toolbar.mdl-toolbox { position: absolute; left: 50%; top: auto; bottom: 16px; transform: translateX(-50%); z-index: 4; max-width: calc(100% - 24px); }
+.mdl-win .mdl-view .view-gizmo { right: 12px; top: 12px; bottom: auto; }
+.mdl-brush { fill: rgba(255, 138, 42, .08); stroke: #ff8a2a; stroke-width: 1.5; }
+.mdl-foot { position: relative; z-index: 6; }
+.mdl-foot .status-msg { max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdl-foot .mdl-where { gap: 2px; margin-left: 0; }
+.mdl-foot .status-stats .mdl-up { color: #ffb86b; font-weight: 500; }
+.mdl-foot .status-stats .mdl-down { color: #8fe3a2; font-weight: 500; }
+.mdl-win .veh-help-scrim { z-index: 30; }
+
+/* ---- in its blocks: the game's own view shows where the window's view is; the window's frame stays round it */
+.mdl-win.mdl-world { background: none; pointer-events: none; }
+.mdl-win.mdl-world > * { pointer-events: auto; }
+.mdl-win.mdl-world > .mdl-work { pointer-events: none; }
+.mdl-win.mdl-world > .mdl-work > * { pointer-events: auto; }
+.mdl-win.mdl-world .mdl-view { background: none; pointer-events: none; }
+.mdl-win.mdl-world .mdl-view > .mdl-toolbox, .mdl-win.mdl-world .mdl-view > .view-gizmo { pointer-events: auto; }
+body.model-world .editor.clay .workspace > .viewport-host { position: fixed; left: var(--mdl-x, 0); top: var(--mdl-y, 0); width: var(--mdl-w, 100vw); height: var(--mdl-h, 100vh); z-index: 59; }
+
+.mdl-win .mdl-status { top: 104px; max-width: 60%; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdl-win .veh-count b { font-weight: 500; }
+.mdl-win .veh-count .mdl-up { color: #ffb86b; }
+.mdl-win .veh-count .mdl-down { color: #8fe3a2; }
+.mdl-win .veh-options label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.mdl-win .veh-options select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.mdl-win .veh-paint { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; }
+.mdl-hist { position: absolute; top: 40px; left: 0; z-index: 8; min-width: 240px; max-height: 320px; overflow: auto; padding: 4px; border-radius: 10px; display: flex; flex-direction: column; }
+.mdl-hist .hist-row { font: inherit; font-size: 12px; text-align: left; padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; white-space: nowrap; }
+.mdl-hist .hist-row:hover { background: rgba(255, 255, 255, .08); color: var(--text-strong); }
+.mdl-win .hist-pair { position: relative; }
+
+/* ---- the objects' list */
+.mdl-objs { display: flex; flex-direction: column; gap: 1px; padding: 4px; }
+.mdl-obj { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border-radius: 7px; font-size: 12px; cursor: default;
+  border: 1px solid transparent; color: var(--text); }
+.mdl-obj:hover { background: rgba(255, 255, 255, .06); }
+.mdl-obj.active { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.mdl-obj.on { background: var(--accent-tint-strong); color: var(--text-strong); border-color: var(--accent); }
+.mdl-obj.off .mdl-obj-name, .mdl-obj.off .mdl-obj-n { opacity: .45; }
+.mdl-obj-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdl-obj-n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mdl-dot { color: var(--accent-text, var(--accent)); font-weight: 600; width: 10px; text-align: center; }
+.mdl-eye { width: 22px; height: 22px; }
+.mdl-name { font: inherit; font-size: 12px; min-width: 0; width: 100%; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--accent); border-radius: 5px; padding: 2px 5px; }
+
+/* ---- materials */
+.mdl-chip { border-radius: 4px; flex: none; }
+.mdl-look { padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.mdl-hand { display: flex; align-items: center; gap: 10px; }
+.mdl-hand .mdl-chip { border-radius: 8px; }
+.mdl-hand div { display: flex; flex-direction: column; min-width: 0; }
+.mdl-hand b { font-size: 13px; font-weight: 600; color: var(--text-strong); }
+.mdl-hand span { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdl-fields { display: flex; flex-direction: column; gap: 6px; }
+.mdl-fields label { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
+.mdl-fields label > span { color: var(--muted); }
+.mdl-fields select, .mdl-fields .veh-num { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; min-width: 0; }
+.mdl-fields input[type=color] { width: 34px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: transparent; cursor: pointer; }
+.mdl-fields code { font-size: 11px; color: var(--muted); }
+.mdl-fields input[type=range] { width: 100%; min-width: 0; accent-color: var(--accent); }
+.mdl-num b { font-weight: 500; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.mdl-fields label.mdl-whole { grid-template-columns: auto minmax(0, 1fr); margin-top: 2px; }
+.mdl-fields label.mdl-whole > span { color: var(--text); }
+.mdl-looks h4 { margin: 2px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.mdl-looks h4 span { font-weight: 400; opacity: .7; }
+.mdl-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+.mdl-swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 3px 5px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text);
+  font: inherit; font-size: 10.5px; cursor: pointer; min-width: 0; }
+.mdl-swatch .mdl-chip { border-radius: 7px; }
+.mdl-swatch span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdl-swatch:hover { background: rgba(255, 255, 255, .07); }
+.mdl-swatch.on { border-color: var(--accent); background: var(--accent-tint-strong); }
+.mdl-isnow { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.mdl-isnow .veh-chip { cursor: pointer; font: inherit; font-size: 11.5px; background: transparent; color: var(--text); border: 1px solid var(--border); }
+
+/* the bars' room between the panels is narrow on a small screen: the picks' names a little closer, and the view gizmo
+   above both rows of bars */
+.mdl-win .veh-options .fmod-tools button { padding: 4px 8px; font-size: 11.5px; }
+/* (the game's own view gizmo, clear of the toolbox: at the top of the view, where the studio's is) */
+body.model-world .editor.clay .viewport-host .view-gizmo { top: 12px; bottom: auto; right: 12px; }
+
+/* ---- the Material tab's own rows under the vehicles' look panel: kind, wear, a glass's rooms, the change made
+   everywhere, the name in the file */
+.mdl-look-extra { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid var(--border); background: var(--panel); }
+.mdl-look-row { display: grid; grid-template-columns: 42% minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
+.mdl-look-row > span { color: var(--muted); }
+.mdl-look-row select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; min-width: 0; width: 100%; }
+.mdl-look-row input[type=checkbox] { justify-self: start; margin: 0; accent-color: var(--accent); }
+.mdl-look-row.mdl-look-all { grid-template-columns: auto minmax(0, 1fr); margin-top: 2px; }
+.mdl-look-row.mdl-look-all > span { color: var(--text); }
+.mdl-look-extra .acc-scrub { margin: 0; }
+.mdl-look-name { display: block; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Remesh: the preview (Kobina's viewer: the original left of the divider, the result right), a window over the
+   view; the tab's own bits */
+.mdl-rm { position: absolute; inset: 12px 12px 70px 12px; z-index: 5; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: #14161b;
+  border: 1px solid var(--border); box-shadow: 0 18px 48px rgba(0, 0, 0, .5); }
+.mdl-win.mdl-world .mdl-view > .mdl-rm { pointer-events: auto; }
+.mdl-rm > header { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 11px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.mdl-rm > header svg { color: var(--accent); }
+.mdl-rm > header b { color: var(--text-strong); font-weight: 600; }
+.mdl-rm > header .veh-ghost { margin-left: auto; }
+.mdl-rm-busy { position: relative; margin-left: 10px; padding-left: 70px; white-space: nowrap; }
+.mdl-rm-busy i { position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; width: 60px; max-width: 60px; border-radius: 2px; background: var(--accent); }
+.mdl-rm-busy i.run { animation: mdl-rm-run 1s ease-in-out infinite alternate; width: 22px; }
+@keyframes mdl-rm-run { from { transform: translateX(0); } to { transform: translateX(38px); } }
+.mdl-rm-err { color: #ff8f7a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mdl-rm-note { color: var(--muted); }
+.mdl-rm-view { position: relative; flex: 1; min-height: 0; }
+.mdl-rm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+.mdl-rm-divider { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; z-index: 2; cursor: ew-resize; touch-action: none; }
+.mdl-rm-divider::before { content: ''; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, .7); box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.mdl-rm-divider i { position: absolute; left: -2px; top: 50%; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .45); }
+.mdl-rm-divider i::before, .mdl-rm-divider i::after { content: ''; position: absolute; top: 9px; border: 5px solid transparent; }
+.mdl-rm-divider i::before { left: 2px; border-right-color: #23262d; }
+.mdl-rm-divider i::after { right: 2px; border-left-color: #23262d; }
+.mdl-rm-tag { position: absolute; bottom: 12px; z-index: 3; padding: 6px 10px; border-radius: 8px; background: rgba(10, 12, 16, .66); color: #fff; font-weight: 500; font-size: 12px;
+  font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+.mdl-rm-tag span { opacity: .7; }
+.mdl-rm-tag.a { left: 12px; }
+.mdl-rm-tag.b { right: 12px; }
+.mdl-rm-wait { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+.mdl-rm-count { display: flex; flex-direction: column; gap: 6px; padding: 2px 0; font-size: 12px; }
+.mdl-rm-count label { display: grid; grid-template-columns: 42% minmax(0, 1fr); align-items: center; gap: 8px; color: var(--muted); }
+.mdl-rm-count .veh-num { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; min-width: 0; width: 100%; }
+.mdl-rm-count input[type=range] { width: 100%; accent-color: var(--accent); }
+.mdl-rm-share { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11.5px; }
+.mdl-rm-share b { font-weight: 500; color: var(--text); }
+.mdl-rm-run { padding: 8px 12px; flex-wrap: wrap; }
+.mdl-rm-run p { flex-basis: 100%; margin: 4px 0 0; font-size: 11.5px; }
+.mdl-rm-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.car-btn.mdl-stale { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.mdl-rm-maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.mdl-rm-map { margin: 0; }
+.mdl-rm-map canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 6px; background: #000; }
+.mdl-rm-map figcaption { font-size: 10.5px; color: var(--muted); margin-top: 3px; text-align: center; }
+/* (the bar's options run on past its room: they scroll sideways) */
+.mdl-win .veh-options.mdl-options { overflow-x: auto; scrollbar-width: none; }
+.mdl-win .veh-options.mdl-options::-webkit-scrollbar { display: none; }
+
+/* (Kobina, 19 Nov 2026: the preview's header with no ground or line of its own, over the picture; Wireframe and Baked
+   normals in its middle; what is shown and the shading at the foot's middle; Apply a success button; Preview a switch) */
+.mdl-rm > header { position: absolute; left: 0; right: 0; top: 0; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); height: 40px; padding: 0 8px 0 12px; background: none; border-bottom: 0; pointer-events: none; }
+.mdl-rm > header > * { pointer-events: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mdl-rm-head-l span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdl-rm-head-m { justify-content: center; gap: 6px; }
+.mdl-rm-head-r { justify-content: flex-end; }
+.mdl-rm > header .veh-ghost { margin-left: 0; }
+.mdl-rm-flag { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border-radius: 8px; border: 1px solid var(--glass-line, rgba(255, 255, 255, .1)); background: rgba(10, 12, 16, .5);
+  color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.mdl-rm > header .mdl-rm-flag svg { color: currentColor; }
+.mdl-rm-flag:hover { color: var(--text-strong); }
+.mdl-rm-flag.on { color: var(--text-strong); background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .22); }
+.mdl-rm-foot { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; display: flex; gap: 8px; align-items: center; }
+.mdl-rm-foot .fmod-tools { background: rgba(10, 12, 16, .6); border-color: var(--glass-line, rgba(255, 255, 255, .1)); }
+.mdl-rm-kind { display: grid; grid-template-columns: 42% minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 2px 0; }
+.mdl-rm-kind .fmod-tools { justify-self: start; }
+.car-btn.mdl-ok { display: inline-flex; align-items: center; gap: 5px; background: #2f9e58; border-color: #2f9e58; color: #fff; }
+.car-btn.mdl-ok:hover:not(:disabled) { background: #37b365; border-color: #37b365; }
+.car-btn.mdl-ok:disabled { opacity: .4; }
+.mdl-win .veh-options .switch-row.mdl-sw { display: inline-flex; width: auto; align-items: center; gap: 7px; padding: 0; margin: 0; cursor: pointer; }
+.mdl-win .veh-options .switch-row.mdl-sw .sw { flex: none; }
+/* (the preview's prompt under its header, clear of the model) */
+.mdl-rm-wait { top: 48px; }
+
+/* (the toolbox waits while the remesh preview is open; the preview's shading as the status bar's balls) */
+.mdl-win .veh-toolbar.mdl-toolbox.mdl-off { opacity: .38; }
+.mdl-win .veh-toolbar.mdl-toolbox.mdl-off > * { pointer-events: none; }
+.mdl-rm-foot .fmod-tools button:disabled { opacity: .4; cursor: default; }
+.mdl-rm-shade { margin-left: 0; padding: 3px 5px; border-radius: 9px; background: rgba(10, 12, 16, .6); border: 1px solid var(--glass-line, rgba(255, 255, 255, .1)); }
+/* (the divider's line stops short of the header's and the foot's controls) */
+.mdl-rm-divider { top: 44px; bottom: 50px; }
+/* (the preview's Compare / Original / Remeshed as tall as the shading's box beside it: 30 px, not 36) */
+.mdl-rm-foot .fmod-tools button { height: 24px; min-height: 0; }
+
+/* (a segmented control whose lit ground slides to the choice) */
+.mdl-seg { position: relative; }
+.mdl-seg .mdl-seg-thumb { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 6px; background: var(--accent); transition: transform .2s cubic-bezier(.3, .7, .2, 1), width .2s cubic-bezier(.3, .7, .2, 1); pointer-events: none; }
+.mdl-seg button { position: relative; z-index: 1; transition: color .15s; }
+.mdl-seg button.on { background: transparent !important; color: #fff; }
+
+/* (the tab's Quads / Triangles as tall as the preview's controls; the count's scrub field flush in its box) */
+.mdl-rm-kind .fmod-tools button { height: 24px; min-height: 0; }
+.mdl-rm-count .acc-scrub { margin: 0; }
+
+/* (a group's own fields, with no section round them; the Remesh tab's kind filling its row, its Remesh button the
+   whole foot of Reduce) */
+.mdl-gbody { padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 2px; }
+.mdl-rm-kind .mdl-seg { display: flex; width: 100%; justify-self: stretch; }
+.mdl-rm-kind .mdl-seg button { flex: 1 1 0; }
+.mdl-gbody .mdl-rm-run { padding: 8px 0 0; display: block; }
+.mdl-gbody .mdl-rm-run .mdl-rm-primary { display: block; width: 100%; height: 34px; font-size: 13px; font-weight: 600; border-radius: 8px; }
+.mdl-gbody .mdl-rm-run .mdl-rm-primary:disabled { opacity: .45; }

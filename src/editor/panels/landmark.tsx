@@ -5,6 +5,7 @@ import { host } from '../host';
 import { button, buttons, group, note, row, section, type Items } from '../ui/panel/items';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { placementOf } from '../modules/landmarks';
+import { openModel } from '../model/ModelEditor';
 
 /** a model's pane: what it is, and where it stands */
 export function landmarksPanel(e: EntityBase): Items {
@@ -14,7 +15,11 @@ export function landmarksPanel(e: EntityBase): Items {
     section('Hand-built model', [
       row('Id', l.id),
       row('Replaces', `${l.replace.length} footprint${l.replace.length === 1 ? '' : 's'} of the data`),
-      note(`Built in Blender: its shape is changed there (blender/landmarks/${l.id.replace(/-/g, '_')}.py).`),
+      buttons(
+        button('Edit in the game', () => openModel(l.id, 'world'), { title: 'Its shape and materials edited in the model editor, where it stands, with only its blocks of the city round it' }),
+        button('Edit alone', () => openModel(l.id, 'window'), { title: 'Its shape and materials edited alone, in a studio' }),
+      ),
+      note(`Made by blender/landmarks/${l.id.replace(/-/g, '_')}.py: what you change by hand here stays yours when the script runs again.`),
     ]),
     section('Placement', [
       row('Moved', p.dx || p.dy ? `${(p.dx ?? 0).toFixed(1)} m east, ${(p.dy ?? 0).toFixed(1)} m north` : 'no'),

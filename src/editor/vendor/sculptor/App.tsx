@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { registry } from '@sculptor/core/moduleRegistry';
 import { bootstrapScene, installHotkeys } from '@sculptor/state/bootstrap';
 import { useEditor } from '@sculptor/state/store';
+import { useModel } from '../../model/doc';
 import Toolbar from '@sculptor/ui/Toolbar';
 import ToolOptions from '@sculptor/ui/ToolOptions';
 import StatusBar from '@sculptor/ui/StatusBar';
@@ -77,6 +78,7 @@ export default function App() {
    * navigated away from. A multi-selection follows its first member, which is
    * also the entity the options bar and the Inspector describe.
    */
+  const modelOpen = useModel((m) => m.open !== null);
   const primaryId = useEditor((s) => s.selectedIds[0] ?? null);
   useEffect(() => {
     if (!ready || primaryId === null) return;
@@ -111,11 +113,14 @@ export default function App() {
   const rightColumn = sideHasColumn(zones, DOCK_SIDES.RIGHT);
 
   if (!ready) return null;
+  // (Accra Flight, Kobina 19 Nov 2026: while a model is open in the model editor, whose window covers the editor, the
+  // main editor's toolbox, options and docks are not kept mounted)
+  const chrome = editing && !modelOpen;
 
   return (
     <div className={`editor clay ${editing ? 'editing' : 'playing'}`}>
-      {editing && <Toolbar />}
-      {editing && <ToolOptions />}
+      {chrome && <Toolbar />}
+      {chrome && <ToolOptions />}
       {/* Every dock dimension rides as a CSS custom property rather than as a
           width on each element: a resize drag then only has to touch this one
           node, which is what keeps it off React's render path entirely. */}
@@ -132,9 +137,9 @@ export default function App() {
       >
         {/* (Accra Flight: one grid, styles.css, so that each side column's group header is a row of its own over
             that side's rail and pane, and stays, empty, while the group is minimised: Kobina, 16 Oct 2026) */}
-        {editing && <DockGroupHeader zone={DOCK_ZONES.LEFT_TOP} />}
-        {editing && <DockRail side={DOCK_SIDES.LEFT} />}
-        {editing && leftColumn && (
+        {chrome && <DockGroupHeader zone={DOCK_ZONES.LEFT_TOP} />}
+        {chrome && <DockRail side={DOCK_SIDES.LEFT} />}
+        {chrome && leftColumn && (
           <>
             <aside className="left-dock">
               <DockGroup zone={DOCK_ZONES.LEFT_TOP} headless />
@@ -166,7 +171,7 @@ export default function App() {
         >
           <GameViewport />
         </main>
-        {editing && rightColumn && (
+        {chrome && rightColumn && (
           <>
             <DockResizer
               side={DOCK_SIDES.RIGHT}
@@ -179,12 +184,12 @@ export default function App() {
             </aside>
           </>
         )}
-        {editing && <DockGroupHeader zone={DOCK_ZONES.RIGHT_TOP} />}
-        {editing && <DockRail side={DOCK_SIDES.RIGHT} />}
+        {chrome && <DockGroupHeader zone={DOCK_ZONES.RIGHT_TOP} />}
+        {chrome && <DockRail side={DOCK_SIDES.RIGHT} />}
         {/* The bottom strip spans the whole width between the two rails, the
             way IntelliJ opens the Terminal — not the width of one dock. With
             one zone showing it takes the lot; with two it splits. */}
-        {editing && bottomZones.length > 0 && (
+        {chrome && bottomZones.length > 0 && (
           <>
             <StripHeightResizer height={bottom.height} onCommit={setBottomHeight} />
             <div className="dock-strip" data-zones={bottomZones.length}>

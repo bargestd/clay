@@ -18,11 +18,15 @@
 // POST /__blender?landmark=<id> or ?url=<model path> opens one of the editor's custom models in Blender on this machine
 // (tools/blender/open.py): a hand-built landmark built by its script with its edits (Ctrl+S in Blender saves new ones
 // and exports the game's model); a library model imported.
+// POST /__model?kind=landmark&id=<id>[&root=<data root, v1>] keeps the hand edits made to a hand-built model in the
+// game's model editor (src/editor/model) and lays them over the model the game loads; GET tells them, or with
+// &pristine=1 gives the model as its Blender script made it (see the endpoint below; tools/models/glbmerge.mjs).
 import { spawn } from 'node:child_process';
-import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Plugin } from 'vite';
+import { handEditsOf, mergeOverlay, objectsOf, printOf } from './models/glbmerge.mjs';
 
 /** the edits a swap carried to the new packs' numbering (keyed by index in them: world.json blocks[k].kerbs, surfaces
  *  and furniture for road packs, walls and gates for wall packs): each carried block's parts before and after, and how
@@ -300,6 +304,95 @@ export function worldEdits(root: string): Plugin {
             res.statusCode = 200; res.end(JSON.stringify({ file, bytes: n }));
           } catch (e) {
             res.statusCode = 500; res.end(String(e));
+          }
+        });
+      });
+      // The model editor's hand edits of a hand-built model (src/editor/model). POST /__model?kind=landmark&id=<id>
+      // [&root=<data root folder, v1>] with the edited objects as a GLB (src/editor/model/glb.ts writeOverlay) and, in
+      // the `x-model-meta` header, URI-encoded JSON { deleted: [names], objects: [names] } (objects: the names of the
+      // GLB's objects, which the editor reads back to know what was edited). The edits are kept beside the
+      // Blender scripts (blender/landmarks/edits/<id>.web.glb and <id>.web.json, which blender/lib/accra.py write_glb
+      // lays over the model each time its script writes it) and laid over the script's own output into the file the
+      // game loads (tools/models/glbmerge.mjs mergeOverlay). The script's own output is the live file until something
+      // is laid over it (the merge marks what it writes, with a print of what it was made from), and is kept then in
+      // models/model-source/<root>/landmarks/<id>.glb. With no objects and no deleted names the edits are removed and
+      // the script's own output put back. GET /__model?kind=landmark&id=<id>: the saved meta ({} when none); with
+      // &pristine=1 the model as the script made it (`x-model-pristine` says which file that was: live, kept, or
+      // stale when the copy kept is not what the live file was made from).
+      server.middlewares.use('/__model', (req, res) => {
+        const q = new URL(req.url ?? '', 'http://x').searchParams, id = q.get('id') ?? '', data = q.get('root') ?? 'v1';
+        const json = (code: number, v: unknown) => {
+          res.setHeader('content-type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.statusCode = code; res.end(JSON.stringify(v));
+        };
+        if (req.method !== 'GET' && req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        if (q.get('kind') !== 'landmark' || !/^[a-z0-9-]+$/.test(id) || !/^[A-Za-z0-9_-]+$/.test(data)) { json(400, { ok: false, error: 'kind=landmark, an id, and a data root' }); return; }
+        const live = `${root}/public/data/${data}/landmarks/${id}.glb`, pristine = `${root}/models/model-source/${data}/landmarks/${id}.glb`;
+        // (the hand edits of the city's own models are kept beside their Blender scripts; those of a scratch copy of
+        // the data, ?data=<folder>, with that copy's kept files, so trying the editor there leaves the city's alone)
+        const kept = data === 'v1' ? `${root}/blender/landmarks/edits` : `${root}/models/model-source/${data}/landmarks`;
+        const web = `${kept}/${id}.web.glb`, meta = `${kept}/${id}.web.json`;
+        const gone = (path: string) => json(404, { ok: false, error: `no such model: ${path.slice(root.length).replace(/^\/+/, '')}` });
+        /** the model as its script made it: the live file while nothing is laid over it, else the copy kept, if it is
+         *  what the live file was made from (`stale` otherwise: the script wrote the model since, where this did not see) */
+        const scripts = async (now: Buffer) => {
+          const mark = handEditsOf(now);
+          if (!mark) return { own: now, stale: null, from: 'live' };
+          const kept = await readFile(pristine).catch(() => null);
+          return kept && (!mark.source || printOf(kept) === mark.source) ? { own: kept, stale: null, from: 'kept' } : { own: null, stale: kept, from: kept ? 'stale' : 'live' };
+        };
+        if (req.method === 'GET') {
+          void (async () => {
+            if (q.get('pristine') !== '1') {
+              let saved: unknown = {};
+              try { saved = JSON.parse(await readFile(meta, 'utf8')); } catch { /* none saved */ }
+              json(200, saved);
+              return;
+            }
+            const now = await readFile(live).catch(() => null);
+            if (!now) { gone(live); return; }
+            const { own, stale, from } = await scripts(now);
+            res.setHeader('content-type', 'model/gltf-binary'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('x-model-pristine', from);
+            res.statusCode = 200; res.end(own ?? stale ?? now);
+          })().catch((e) => json(500, { ok: false, error: String(e) }));
+          return;
+        }
+        const parts: Buffer[] = [];
+        let n = 0;
+        req.on('data', (c: Buffer) => { parts.push(c); n += c.length; if (n > 96e6) req.destroy(); });
+        req.on('end', async () => {
+          try {
+            // (asked for, and checked against the overlay: a save that said nothing would take the edits away)
+            const head = req.headers['x-model-meta'];
+            if (typeof head !== 'string' || !head) { json(400, { ok: false, error: 'no x-model-meta header: { deleted: [names], objects: [names] }' }); return; }
+            const said = JSON.parse(decodeURIComponent(head)) as { deleted?: unknown; objects?: unknown };
+            const names = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
+            const deleted = names(said.deleted), objects = names(said.objects);
+            const now = await readFile(live).catch(() => null);
+            if (!now) { gone(live); return; }
+            // written whole and renamed, so a reader never sees half a file
+            const put = async (path: string, bytes: Buffer | string) => { await mkdir(dirname(path), { recursive: true }); await writeFile(`${path}.tmp`, bytes); await rename(`${path}.tmp`, path); };
+            const edited = !!handEditsOf(now), { own } = await scripts(now);
+            if (!objects.length && !deleted.length) {
+              // no edits left: their files go, and the model is the script's own again
+              await Promise.all([rm(web, { force: true }), rm(meta, { force: true })]);
+              if (!own) { json(409, { ok: false, error: `the edits are removed, but ${id} as its script made it is not kept (models/model-source): run its Blender script to have it back` }); return; }
+              if (edited) await put(live, own);
+              json(200, { ok: true, bytes: own.length, objects: 0, deleted: 0 });
+              return;
+            }
+            // (laid over before anything is written: an overlay that cannot be laid over is not kept. Without the
+            // script's own output, over the live file as it is: right but for an edit taken back since, which stays
+            // until the script runs again)
+            const body = Buffer.concat(parts), held = objectsOf(body);
+            if (held.length !== objects.length || held.some((name) => !objects.includes(name))) { json(400, { ok: false, error: `x-model-meta lists ${objects.length} objects, the overlay holds ${held.length}: ${held.join(', ')}` }); return; }
+            const merged = mergeOverlay(own ?? now, body, deleted);
+            if (!edited) await put(pristine, now);
+            await put(web, body);
+            await put(meta, JSON.stringify({ deleted, objects, savedAt: new Date().toISOString() }, null, 1) + '\n');
+            await put(live, merged);
+            json(200, { ok: true, bytes: merged.length, objects: objects.length, deleted: deleted.length });
+          } catch (e) {
+            json(500, { ok: false, error: e instanceof Error ? e.message : String(e) });
           }
         });
       });

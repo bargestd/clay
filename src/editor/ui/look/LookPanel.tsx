@@ -34,6 +34,15 @@ export interface LookPanelProps {
   /** the thing's own materials, the Material tab's first section (its heading `label`): each a look the host applies its
    *  own way when picked */
   own?: { label: string; items: OwnLook[] } | null;
+  /** more sections of the host's own after `own` (the model editor: the model's other materials) */
+  more?: { key: string; label: string; items: OwnLook[] }[];
+  /** the host's own finishes in place of the Textures tab's patterns (the model editor: a hand-built model's finishes,
+   *  which are its materials' names, not these textures), under the tab name `label` */
+  finishes?: { label: string; items: OwnLook[] } | null;
+  /** only what the host's materials can hold: no clear coat, extra reflections or glow under Advanced settings */
+  simple?: boolean;
+  /** the host's own rows under the tabs' body (the model editor: wear, rooms, a mural's tile) */
+  extra?: ReactNode;
 }
 
 /** one of the thing's own materials: its swatch's look, its name, whether it is the one on, what it is (a tip) */
@@ -71,6 +80,14 @@ export function LookPanel(p: LookPanelProps) {
   if (!m) return <div className="look look-empty"><p>{p.hint ?? 'Select something to give it a look.'}</p></div>;
   // (a glass: its tint, opacity, reflections and smoothness; no texture)
   const glass = isGlass(m);
+  const ownTiles = (items: OwnLook[]) => (
+    <div className="look-grid">{items.map((x) => (
+      <button key={x.key} type="button" className={`look-tile ${x.on ? 'on' : ''}`} aria-pressed={x.on} title={x.hint ?? x.name} onClick={x.pick}>
+        <Swatch spec={x.spec} glass={isGlass(x.spec)} />
+        <span>{x.name}</span>
+      </button>
+    ))}</div>
+  );
   const shown: Tab = glass && tab === 'texture' ? 'material' : tab;
   const set = (patch: Partial<MaterialSpec>, label: string | null) => p.onChange({ ...m, ...patch }, label);
   const slider = (label: string, value: number, range: [number, number, number], put: (x: number) => Partial<MaterialSpec>) => (
@@ -94,7 +111,7 @@ export function LookPanel(p: LookPanelProps) {
       <div className="look-tabs" role="tablist">
         {(['color', 'material', 'texture'] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={shown === t} className={shown === t ? 'on' : ''} disabled={t === 'texture' && glass}
-            title={t === 'texture' && glass ? 'Glass has no texture' : undefined} onClick={() => setTab(t)}>{t === 'color' ? 'Color' : t === 'material' ? 'Material' : 'Textures'}</button>
+            title={t === 'texture' && glass ? 'Glass has no texture' : undefined} onClick={() => setTab(t)}>{t === 'color' ? 'Color' : t === 'material' ? 'Material' : p.finishes?.label ?? 'Textures'}</button>
         ))}
       </div>
       <div className="look-body">
@@ -109,12 +126,16 @@ export function LookPanel(p: LookPanelProps) {
                 </button>
               ))}</div>
             ))}
+            {(p.more ?? []).filter((x) => x.items.length > 0).map((x) => section(x.key, x.label, x.items.length, ownTiles(x.items)))}
             {section('mats', 'Materials', MATERIALS.length, <div className="look-grid">{MATERIALS.map(tile)}</div>)}
             {section('glass', 'Glass', GLASSES.length, <div className="look-grid">{GLASSES.map(tile)}</div>)}
             {advanced(glass ? [
               slider('Opacity (%)', Math.round((1 - m.clear) * 100), [0, 100, 1], (x) => ({ clear: 1 - x / 100 })),
               slider('Reflections', m.reflect, [0, 2, 0.01], (x) => ({ reflect: x })),
               slider('Smoothness', 1 - m.rough, [0, 1, 0.01], (x) => ({ rough: 1 - x })),
+            ] : p.simple ? [
+              slider('Roughness', m.rough, [0, 1, 0.01], (x) => ({ rough: x })),
+              slider('Metalness', m.metal, [0, 1, 0.01], (x) => ({ metal: x })),
             ] : [
               slider('Roughness', m.rough, [0, 1, 0.01], (x) => ({ rough: x })),
               slider('Metalness', m.metal, [0, 1, 0.01], (x) => ({ metal: x })),
@@ -124,7 +145,8 @@ export function LookPanel(p: LookPanelProps) {
             ])}
           </>
         )}
-        {shown === 'texture' && (
+        {shown === 'texture' && p.finishes && ownTiles(p.finishes.items)}
+        {shown === 'texture' && !p.finishes && (
           <>
             <div className="look-grid">
               {PATTERNS.map((name, i) => (
@@ -141,6 +163,7 @@ export function LookPanel(p: LookPanelProps) {
           </>
         )}
       </div>
+      {p.extra}
     </div>
   );
 }

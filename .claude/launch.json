@@ -618,6 +618,22 @@
       ],
       "port": 5281,
       "autoPort": false
+    },
+    {
+      "name": "accra-model",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.model.config.ts",
+        "--port",
+        "5291",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5291,
+      "autoPort": false
     }
   ]
 }

@@ -93,6 +93,29 @@ def write_glb(lid: str, gpu_instances: bool = False, texcoords: bool = False) ->
         print(f"wrote {cout.relative_to(ROOT) if cout.is_relative_to(ROOT) else cout} ({cout.stat().st_size / 1024:.0f} KB)")
     for o in bpy.data.objects:
         o.select_set(o.name in was)
+    # The hand edits made to this model in the game's model editor (src/editor/model; the dev server's /__model keeps
+    # them in blender/landmarks/edits/<lid>.web.glb and .web.json) are laid over what was just written, by the tool
+    # the dev server lays them over with (tools/models/glbmerge.mjs). The script's own output is kept first, in
+    # models/model-source/<data root>/landmarks (for a model written into public/data/<data root>/landmarks, v1 or a
+    # trial's): what the editor shows the edits against, and what the next save is laid over.
+    web = ROOT / "blender/landmarks/edits" / f"{lid}.web.glb"
+    if web.exists():
+        import shutil
+        import subprocess
+        folder = out.parent.resolve()
+        if folder.name == "landmarks" and folder.parent.parent == (ROOT / "public/data").resolve():
+            own = ROOT / "models/model-source" / folder.parent.name / "landmarks" / out.name
+            own.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(out, own.with_name(own.name + ".tmp"))
+            own.with_name(own.name + ".tmp").replace(own)
+        node = shutil.which("node") or next((p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if os.path.exists(p)), "node")
+        try:
+            r = subprocess.run([node, "tools/models/glbmerge.mjs", str(out), f"--overlay={web}", f"--meta={web.with_suffix('.json')}"],
+                               cwd=ROOT, check=False, capture_output=True, text=True)
+            said = ((r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip().splitlines() or [f"node exited {r.returncode}"])[-1]
+            print(f"{lid}: {said}" if r.returncode == 0 else f"{lid}: the hand edits were NOT laid over ({said})")
+        except OSError as e:
+            print(f"{lid}: the hand edits were NOT laid over (node could not be run: {e})")
     return out
 
 

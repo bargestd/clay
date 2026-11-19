@@ -15,7 +15,7 @@
 // checks every model against it).
 import type { TerrainSampler } from './terrainSampler';
 
-const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11, pitch: 12, turf: 13, lawn: 14, wood: 15,
+export const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11, pitch: 12, turf: 13, lawn: 14, wood: 15,
   // (16..47 are the fuel stations' logos: src/render/heroMaterial.ts hLogo; 49..64 the murals' atlas tiles, mu_<tile>)
   lamp: 48,
   // (65: bronze or stone lit by floodlights at night, a monument: src/render/heroMaterial.ts hLit)
@@ -24,17 +24,17 @@ const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, 
   gravel: 66 };
 /** a painted mural's finish: 49 + its tile in the murals' atlas (src/render/heroMaterial.ts hMural) */
 const MURAL0 = 49, MURALS = 16;
-const ROUGH: Record<string, [number, number]> = {
+export const ROUGH: Record<string, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
   precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], pitch: [0.95, 0], turf: [0.97, 0], lawn: [0.95, 0],
   wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8], gravel: [0.97, 0],
   glassy: [0.1, 0.2],                 // glazing drawn opaque (curtains behind it, frosted glass), as the authored streets' glassy
 };
 
-interface Look { glass: boolean; clear: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
+export interface Look { glass: boolean; clear: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
 
 /** op_<finish>_<rrggbb>[_r..][_m..][_w..], gl_<rrggbb>_<refl>[_rooms] or cg_<rrggbb>_<opacity> (blender/lib/accra.py). */
-function parseLook(name: string): Look {
+export function parseLook(name: string): Look {
   const p = name.split('_');
   const hex = (h: string): [number, number, number] => { const v = parseInt(h, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
   if (p[0] === 'gl') {
@@ -113,7 +113,7 @@ const IDENTITY = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 const f32 = Math.fround;
 
 /** three's PropertyBinding.sanitizeNodeName, which every node and mesh name goes through in its loader */
-const sanitize = (name: string): string => name.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '');
+export const sanitize = (name: string): string => name.replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '');
 
 /** Matrix4.compose */
 function compose(te: Float64Array, t: number[] | undefined, r: number[] | undefined, s: number[] | undefined): void {

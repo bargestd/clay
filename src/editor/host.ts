@@ -15,6 +15,7 @@ import type { TerrainSampler } from '../gen/terrainSampler';
 import type { Frame } from '../geo/frame';
 import type { StreetLife } from '../npc/life';
 import type { GpuSea } from '../render/gpuocean';
+import type { HeroMaterials } from '../render/heroMaterial';
 import type { Lighting } from '../render/lighting';
 import type { SharedUniforms } from '../render/materials';
 import type { Sky } from '../render/sky';
@@ -139,6 +140,9 @@ export interface EditorHost {
   readonly places: Place[];
   readonly bookmarks: Bookmark[];
   readonly landmarks: Landmark[];
+  /** the hand-built models' materials (src/render/heroMaterial.ts: solid, mirror glass, clear glass): the model editor
+   *  draws a model in hand with them, so it is seen as the game draws it (src/editor/model/world.ts) */
+  readonly landmarkMats: HeroMaterials;
   readonly dataRoot: string;
   terrainR(): TerrainRenderer | null;
   gpuSea(): GpuSea | null;
@@ -183,6 +187,8 @@ export interface EditorHost {
   /** the game held still while a window covers the whole view (the editor's modals: src/editor/hold.ts): `why` names
    *  who holds it, and it draws and moves nothing until every hold is let go (main.ts) */
   hold(why: string, on: boolean): void;
+  /** while held: draw `frames` more frames (a window that shows the game's own picture asks as its view changes) */
+  holdDraw(frames: number): void;
   /** one of the city's own layers (buildings, roads, street detail, trees, walls, power lines, signals) shown or hidden
    *  as a whole, what is loaded and what streams in later (src/stream/cityLayers.ts); nothing a frame either way */
   cityLayer(name: CityLayer, shown: boolean): void;
