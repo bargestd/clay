@@ -10,9 +10,9 @@
 // water is drawn by the water features' pass, after the pools.
 import * as THREE from 'three';
 import { RiverScene } from './vendor/river/scene';
-import { BUILD_QUALITY } from './vendor/river/build';
+import { BUILD_QUALITY, isSolo } from './vendor/river/build';
 import type { HostGround } from './vendor/river/ground';
-import type { RiverWorld } from './vendor/river/model';
+import type { River, RiverWorld } from './vendor/river/model';
 import type { FountainSpec } from './vendor/fountain/spec';
 import type { FountainSystem } from './vendor/fountain/system';
 import type { Quality as FountainQuality } from './vendor/quality';
@@ -20,8 +20,10 @@ import { worldExtent, type GameRiverSettings } from '../../data/rivers';
 import { EffectPass, type EffectComposer } from 'postprocessing';
 import { PlumePass, Plumes, type PlumeSpec } from './plume';
 import { RiverLifeDraw } from './riverLifeDraw';
-import type { LiveBuild } from './riverWorker';
+import type { LiveBuild, TrashQuality } from './riverWorker';
 import type { LifeQuality } from './riverLife';
+import { drainRivers } from '../../data/drainRivers';
+import type { DrainLine } from '../../data/worldEdits';
 
 // the game's worker for the rivers' builds (riverWorker.ts: the fountain's build and what lives in the rivers)
 RiverScene.makeWorker = () => new Worker(new URL('./riverWorker.ts', import.meta.url), { type: 'module' });
@@ -42,6 +44,12 @@ export interface RiverDeps {
   composer: EffectComposer;
   /** what lives in the rivers: its range, its caps (Quality.riverLife, riverLifeCap, riverFish; range 0 none) */
   life: LifeQuality;
+  /** a dirty river's trash: how much of what its settings ask for (Quality.riverTrash; 0 none) */
+  trash: TrashQuality;
+  /** the storm drains' water drawn as the rivers' (src/data/drainRivers.ts): how far (m; Quality.stormDrains, the
+   *  drains' own range; 0 none: Quality.stormRiver off, the drains keep their own water), and how far their trash is
+   *  made and drawn (m; Quality.stormTrash: a reach at a time, as the camera comes near it) */
+  drains: { far: number; trash: number; steps: number; hz: number };
   shared: { uRefr: THREE.IUniform; uPrev: THREE.IUniform; uPrevVP: THREE.IUniform; uRes: THREE.IUniform; uEnv: THREE.IUniform; uNoise: THREE.IUniform; uShadowMat: THREE.IUniform; uShadow: THREE.IUniform };
   /** the terrain's height at map (x, y) */
   heightAt(x: number, y: number): number;
@@ -66,6 +74,16 @@ export class Rivers {
   /** the rivers' water hidden (their ids: showSurface off) and falls hidden (showFalls off) */
   private noSurface = new Set<string>();
   private noFalls = new Set<string>();
+  /** the rivers as set (their mouths at the sea done), and the storm drains' water (surface-only rivers) */
+  private natural: RiverWorld = { rivers: [], rocks: [] };
+  private drains: River[] = [];
+  /** the drains' water's pieces of mesh (shown within drains.far of the camera), and a build owed (the next frame's) */
+  private drainChunks: THREE.Mesh[] = [];
+  private owed = false;
+  /** where the camera was when the drains' pieces were last shown or hidden (looked over again 5 m on) */
+  private readonly drainAt = new THREE.Vector3(Infinity, 0, 0);
+  /** some drain's water within reach of the camera (drawn in the scene's pass, lit by the sky's cube) */
+  drainsNear = false;
 
   constructor(private readonly d: RiverDeps) {
     const u = d.system.u;
@@ -79,16 +97,30 @@ export class Rivers {
       d.setFalls(specs.filter((_, i) => !this.noFalls.has(falls[i]?.river ?? '')));
     }, d.renderer.getContext() as WebGL2RenderingContext);
     this.life = d.life.range > 0 ? new RiverLifeDraw(d.scene, d.renderer, d.camera, d.life.range) : null;
-    this.scene.extraMessage = () => (this.life ? { life: d.life } : {});
+    this.scene.extraMessage = () => ({ ...(this.life ? { life: d.life } : {}), trash: d.trash });
     this.scene.groundFor = (w) => this.groundOf(w);
     for (const m of this.scene.groundMaterials) ownGroundOnly(m);
     this.scene.onBuilt = (b) => {
       // (each river's water shown or not; what lives in them)
-      for (const o of this.scene.waterGroup.children) o.visible = !this.noSurface.has(String(o.userData.river ?? ''));
+      for (const g of [this.scene.waterGroup, this.scene.soloGroup]) for (const o of g.children) o.visible = !this.noSurface.has(String(o.userData.river ?? ''));
+      // (the drains' water is drawn in the scene's own pass, its program made before it shows)
+      this.drainChunks = this.scene.soloGroup.children as THREE.Mesh[];
+      this.drainAt.set(Infinity, 0, 0); this.drainsNear = false;
+      this.scene.warmSolo(d.renderer, d.camera, d.scene);
       void this.life?.set((b as LiveBuild).life);
+      // (a dirty river's trash: drawn and stepped by the preset's, its programs made before it is first shown and moved)
+      this.scene.trashLod.value = d.trash.lod;
+      this.scene.trashJump = d.trash.jump;
+      this.scene.warmTrash(d.renderer, d.camera, d.scene);
       const g = b.grid;
-      d.setCut(this.any && g.cutH ? { h: g.cutH, x0: g.x0, z0: g.z0, step: g.step, nx: g.nx, nz: g.nz } : null);
+      // (the drains' water carves nothing: no cut with no river of the ground's own)
+      d.setCut(this.natural.rivers.length > 0 && g.cutH ? { h: g.cutH, x0: g.x0, z0: g.z0, step: g.step, nx: g.nx, nz: g.nz } : null);
     };
+    this.scene.soloFar = Math.min(d.drains.far, d.drains.trash);
+    this.scene.soloSteps = d.drains.steps;
+    this.scene.soloHz = d.drains.hz;
+    // (the drains' trash comes a reach at a time as the camera nears it: its programs made when the first comes)
+    this.scene.onTrash = () => this.scene.warmTrash(d.renderer, d.camera, d.scene);
     d.scene.add(this.scene.group);
     this.plumes = new Plumes({ uNoise: d.shared.uNoise, uTime: u.uTime, uSunDir: u.uSunDir, uSunCol: u.uSunCol, uSkyCol: u.uSkyCol, uRes: d.shared.uRes });
     this.plumePass = new PlumePass(this.plumes, d.camera);
@@ -97,9 +129,8 @@ export class Rivers {
     d.composer.addPass(this.plumePass, at < 0 ? undefined : at);
   }
 
-  /** the rivers to show (replaces those before): built in the worker, shown when it is done */
+  /** the rivers to show (replaces those before): built in the worker (with the drains' water), shown when it is done */
   set(world: RiverWorld): void {
-    this.any = world.rivers.length > 0;
     // where a river meets the sea: its mouth held at the sea's level (unless a node there pins its own), and its water
     // run out over the sea as a plume
     const plumes: PlumeSpec[] = [];
@@ -117,8 +148,25 @@ export class Rivers {
       return last.y === undefined ? { ...r, nodes: [...n.slice(0, -1), { ...last, y: 0.02 }] } : r;
     }) };
     this.plumes.set(plumes);
-    this.scene.build(world);
-    if (!this.any) this.d.setCut(null);
+    this.natural = world;
+    this.owed = true;
+  }
+
+  /** the storm drains as they now are: their water built as surface-only rivers (src/data/drainRivers.ts), with the
+   *  rivers, at the next frame (none where Quality.stormRiver is off). Main thread: the drains' sections, once an edit */
+  setDrains(lines: readonly DrainLine[]): void {
+    if (!(this.d.drains.far > 0)) return;
+    this.drains = drainRivers(lines, { heightAt: this.d.heightAt });
+    this.owed = true;
+  }
+
+  /** the rivers and the drains' water built, as one world (once a frame at most: a river and the drains set together
+   *  are one build) */
+  private flush(): void {
+    this.owed = false;
+    this.any = this.natural.rivers.length + this.drains.length > 0;
+    this.scene.build(this.drains.length ? { ...this.natural, rivers: [...this.natural.rivers, ...this.drains] } : this.natural);
+    if (!this.natural.rivers.length) this.d.setCut(null);
   }
 
   /** the terrain changed under the rivers (sculpting): sampled again at the next build */
@@ -127,7 +175,8 @@ export class Rivers {
   /** the game's ground round a world's rivers (ground.ts HostGround), sampled again only when their extent grows past
    *  the one before (by 32 m steps) or the terrain changed */
   private groundOf(w: RiverWorld): HostGround {
-    const ext = worldExtent(w) ?? [0, 0, 1, 1];
+    // (the rivers' own: the drains' water has none)
+    const ext = worldExtent({ ...w, rivers: w.rivers.filter((r) => !isSolo(r.settings)) }) ?? [0, 0, 1, 1];
     const snap = (v: number, up: boolean) => (up ? Math.ceil(v / 32) : Math.floor(v / 32)) * 32;
     const core = { x0: snap(ext[0], false), z0: snap(ext[1], false), x1: snap(ext[2], true), z1: snap(ext[3], true) };
     const bq = BUILD_QUALITY[this.d.preset] ?? BUILD_QUALITY.high;
@@ -147,7 +196,17 @@ export class Rivers {
 
   /** a frame: the caustics' web, the plunge pools; whether any river is in view after it (waterSeen) */
   update(dt: number, time: number, camera: THREE.PerspectiveCamera): boolean {
+    if (this.owed) this.flush();
     if (!this.any) return false;
+    // (the drains' water no further than the drains themselves are drawn)
+    // (looked over when the camera has gone 5 m: a few dozen spheres)
+    const far = this.d.drains.far, p = camera.position;
+    if (this.drainChunks.length && p.distanceToSquared(this.drainAt) > 25) {
+      this.drainAt.copy(p);
+      let on = false;
+      for (const m of this.drainChunks) { const b = m.geometry.boundingSphere!; m.visible = b.center.distanceTo(p) - b.radius < far; on ||= m.visible; }
+      this.drainsNear = on;
+    }
     this.life?.update(time, false);
     this.plumes.update(camera);
     this.scene.simulate(this.d.renderer, dt, time, camera);

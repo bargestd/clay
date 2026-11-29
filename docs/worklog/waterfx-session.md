@@ -316,3 +316,171 @@ set as an angle". The path version had dropped Kind, How many, Lean, Leaning and
 - In the pane: the River button's svg is the new path at stroke 1.5, fill none; with River picked the viewport's
   cursor holds the new path at 2.25/5.4 glyph units (1.25/3 px), hot spot 2 2; no console errors. Editor only, nothing
   in the game's frame. Committed and pushed with this entry (Kobina: "Commit and push").
+
+## 16 Nov 2026: his dirty river (trash afloat), cheaper; the storm drains' water as his river
+
+- Kobina: "check the fountain project, now there is code for dirty river (trash afloat). bring the code in here. let's
+  make the dirty water even more performant. go". Taken from his working tree of the day: `river/trash.ts`,
+  `trashDraw.ts`, `trashSim.ts` copied as they are; his changes since `17bb141` to build, editor, model, scene, water
+  and worker merged in round the seams (vendor/README.md lists every seam).
+- Made cheaper, at the seams (numbers on this M3 Pro, the pane at 1280x800):
+  - The water's build: `rowsOf` looked for every node's row in every row (1,255 nodes x 5,200 rows on the Odaw's
+    drain) to find the few nodes that set a fall: 105 -> about 27 ms warm (40 to 79 in mixed runs, about 100 the first
+    cold run). Now only a node that sets a fall looks.
+  - The far trash: a box a piece, every kind in one draw, under `Quality.riverTrashLod` pixels (4 on High, 3 on
+    Ultra). On the test river (4,393 pieces), the trash drawn alone: from 110 m up 0.42 -> 0.22 ms, from 400 m 0.38 ->
+    0.06, from 1,200 m 0.38 -> 0.05; on the bank the same (0.59, 0.60).
+  - Steps by how near: a far river's trash steps less often (`Quality.riverTrashJump`, pixels a piece may move between
+    steps; never under 30 a second), not at all off screen.
+- The storm drains' water as his river (Kobina, mid-turn: "the storm drain, we have in the game should contain the
+  river. maybe make a copy of the river, surface only, no fall, plunge pool detail, shore etc for the storm drain. the
+  storm drain comes with gutter water shader, i think, replace it with this. and make it milky brown with trash on the
+  surface by default"):
+  - `src/data/drainRivers.ts`: a run of storm drain pieces that go one into the next is one river (no seam), its nodes
+    the drain's own water stations (`drainWaterLine` in src/gen/drains.ts), a little wider than the water each side so
+    its edge runs into the concrete. Surface only (`SoloSettings`): no carve, shore, falls, rocks, plants or fish.
+    "Milky brown": his `milky` tint reads as pale sand in the city's light (four tried, docs/screens/look/drain-tint-*);
+    his `murky` (milky coffee) is the colour. Trash by the drain's litter (`trash` = 4 x litter, at most 3), piled at
+    its end where the water stops (a culvert, a wall).
+  - The trash a reach at a time: all of the Odaw's drain up front was 40 reaches, 190 ms in the worker, 80,686 pieces,
+    28.9 MB. Now a reach of about 200 m is made when the camera comes within `Quality.stormTrash` (High 600 m, Ultra
+    900 m; Low and Medium 0) and let go past 1.25x + 50 m: about 5 ms a reach in the worker (18 the first, cold), 1 MB
+    or less. In the game 7 to 9 reaches held near the camera (11,000 to 17,000 pieces, 11 to 17 MB).
+  - `Quality.stormRiver`: 1 on High and Ultra, 0 on Low and Medium (they keep the drains' own gutter water). When on,
+    the drains' own water is left out of the drain mesh.
+- The water's level settled (the look check found it): the drain's floor follows the terrain and steps 2 to 4 m up and
+  down in a few metres where the terrain holds the real channel's hollow (the "hollow" rule in section(); several such
+  steps on the Odaw between 2.8 and 5.5 km), and at the Kaneshie culvert's mouth rises 4.1 m in its last 2. The water followed
+  it and stood as a sheet across the drain (the old gutter water does the same). Settled (`settle()` in drainRivers.ts):
+  it runs to the lower end; from its outlet (the lowest level within 30 m of that end) up it never sits lower than the
+  drain lays it nor lower than the water below it, and stays 0.3 m under the lower rim; then no steeper than 0.15 either
+  way, let down under the floor where the floor steps (dry concrete at a step's head). The Odaw's steepest stretch of
+  water: 2.19 -> 0.15; its culvert end 2.10 -> 0.08; pits filled up to 3.5 m deeper than the drain lays its water.
+  `drainWaterLine` now also gives each station's lip and section (`drainReach`: the water's reach at another level).
+- Two soft dark lines along the settled water (the look check, site B, over the middle looking down): the ambient
+  occlusion's, not the water's. The post chain's copy of the frame's depth (postprocessing 6.39: `depthRenderTarget`,
+  blitted after a pass that sets `needsDepthBlit`, the scene's pass only) is taken before the fountains' pass draws the
+  water, so N8AO shaded the drain's floor under it, and its creases 3 m down (floor to side panel) showed over the
+  surface. Found by elimination: the bed hidden by absorption, the frame's copy replaced, the water's shadow off, the
+  cables, masks, drains, terrain and trash hidden, all still there; the water shader patched to a flat colour, still
+  there; the AO off (`lighting.debug({ ao: false })`; setting `ao.enabled` alone is undone each frame by the height
+  rule), gone. Fixed in `FountainPass.render` (src/render/fountain/index.ts): `needsDepthBlit` when it draws water, so
+  the passes after it (AO, the sea's composite, the plumes, the grade's haze) see the water's surface. One depth blit a
+  frame, only with water in view. (Uniform tests in the page lie: the shadow matrix, the sun's colour and the surface
+  settings are set again every frame; patch the shader or give the uniform a new object.)
+- The cost (the perf gate), and the drains' water reshaped to cut it. Measured: High, the pane at 1280x800 (2240x1400
+  drawn), synchronous composer renders, median of 7 x 10 frames, a fresh load each side, the poses on the Odaw (bank at
+  site A 1.7 m, 60 m up over A, 2.5 m over the middle at site B, 300 m up over B, 1.2 km off at 250 m). First form
+  (the drains' water in the fountains' pass, as a river's): +2.6, +2.3, +3.7, +1.5, +0.8 ms. Taken apart on one load
+  (tools/waterfx/tmp-drainprof, removed): any drain in view (out to 1.8 km) ran the fountains' pass's three full-frame
+  passes (the frame's half-size copy, the frame kept for the mirror, the depth copy for the AO): 0.5 to 0.85 ms; the
+  water itself 0.9 to 1.5 (the mirror's march most of it); the trash's steps 0.5 (7 to 8 reaches, every frame near, 30
+  a second far); its draws 0.35 to 0.5.
+  - The drains' water is drawn in the scene's own pass (`soloGroup` in river/scene.ts, a seam): his water shader with
+    `OPAQUE` (water.ts, a seam): nothing seen through it (the murky tint takes 95 % of the bed's light in 0.3 m: the
+    bed was not seen anyway), so no copy of the frame under it and no mirror (that walks the copy): the sky's cube only.
+    The fountains' pass and its copies run for the fountains and the river tool's rivers only; the drains' depth is
+    in the scene's, so the AO and haze see it with no copy. Its program made before it shows (`warmSolo`); the sky's
+    cube kept up while a drain is near (`drainsNear`).
+  - The trash's steps: a drain's reaches by their own speed (1 m/s at most, not a fast river's 2.5), at least 15 a
+    second, a step up to 1/15 s whole; no more than `Quality.stormTrashSteps` a frame (High 2, Ultra 3), the nearest
+    due first.
+  - Tried and no gain: the finger-long wavelets (FINE) and glints off, the foam off, the trash's own shapes from 8 px,
+    its range 300 m (still 5 to 6 reaches).
+  - After (fresh loads, on against stormRiver 0): bank A 7.63 -> 8.59 (+0.96), 60 m up 10.13 -> 10.72 (+0.59), over B
+    9.36 -> 10.73 (+1.37), 300 m up 12.16 -> 12.61 (+0.45), 1.2 km 10.16 -> 10.32 (+0.16, noise). Draws +47 / +53 near
+    (trash: a draw a kind a reach), triangles +0.55 M / +0.94 M (trash). Of it, near: the water 0.40 to 0.73, the trash's
+    two steps 0.3 to 0.38, its draws 0.25 to 0.45.
+  - The drains' sides in the water again (the look check: without the screen mirror, grazing views read pale where
+    the true mirror showed the dark wall). Each vertex of the drains' water carries its two sides (`aBankL`, `aBankR`
+    from the drain's own section in drainRivers.ts: how far to the water's edge, the rim's height, how far the side
+    leans, and which way is left); the mirrored ray is met on the side across from it, and that side is lit as the game
+    lights the drain's concrete (`DRAIN_SIDE`, its albedo 0.33, over pi; the sun on its face where the other side's rim
+    does not shade it; the sky's hemisphere); over the rim, the sky's cube. The water's own shadow darkens it only
+    where the drain's sides do not explain it (a building's, a tree's). First lit as his bank is (x 0.5): the sunlit
+    side's reflection came out brighter than the side (a white band along its foot at site A, 200/188/170 against the
+    true mirror's 160/138/104); lit as the game, 166/143/110. Buildings, trees, people and cars are no longer mirrored
+    in the drains (the screen mirror is gone from them); the dark side's reflection is back (site B).
+  - After, paired fresh loads (`stormRiver` 1 against 0, 17:40): bank A 7.58 -> 8.41 ms (+0.83), 60 m up 10.14 ->
+    10.66 (+0.52), over the middle at B 9.46 -> 10.71 (+1.25), 300 m up 12.30 -> 12.51 (+0.21), 1.2 km off 10.74 ->
+    10.39 (none, noise). Draws 244 -> 291 and 312 -> 371 near; triangles +0.55 M and +0.91 M (the trash). Still over
+    the 0.5 ms a feature may take on High near the drain. Kobina, offered the trash on Ultra only or the drains' river
+    on Ultra only: "keep as is" (16 Nov). High keeps the water and its trash.
+- The look check (docs/screens/look, git-ignored): sites A and B, each the ring's air and far views and the drain's
+  own 15 (banks both ways, down over each edge both ways, 12 m up each side, far along each bank, over the middle
+  three ways), and 18 views of the places the settled level changed most; shot again in full after each fix (-f the
+  first form, -h the side mirror lit as his bank, -i lit as the game).
+  - Fixed: the white band (above). The AO's dark lines (above).
+  - Still wrong, not from this work: the drain's floor crests stand out of the water across the drain at 2.89 and
+    5.10 km along the Odaw (s2890, s5095: the floor steps up higher than the settled water is let reach); the water
+    stops short of the drain's head (s22: dry floor, a straight edge); a sliver at site A; the drain's floor pits and
+    steps; the test river's south end step; a teal band beside the railway east of site B in the far views (it stays
+    with the drains' water hidden and the sea's pass is off there: not the drains', cause not found).
+  - The trash's patches drift: how much floats past one spot changes over minutes (by design: his patches ride the
+    flow round the reach).
+- Not measured: Medium and Low (off there); hardware other than this M3 Pro; the bench flight (not run; the fixed
+  poses above are on the drain, where it shows).
+
+## 16 Nov 2026 (later): the drains' river cheaper still
+
+Kobina, after "keep as is": "apart from turning trash on high, what else can we do to improve cost?" Offered four (the
+trash stepped 30 times a second and drawn moved on between; the water's shader trimmed; one draw a kind for all reaches;
+the water's pieces merged); he said "all".
+
+- Taken apart first, on one load, at the two worst poses (bank A, over the middle at B; tools/waterfx/tmp-drainprof,
+  removed): the water's blending off saved 0.32 to 0.75 ms (blended, the drain's floor under it was shaded and then the
+  water over it; not blended, the GPU's hidden-surface removal skips the floor: at bank A the frame was lower than with
+  no water at all). The trash's draws cost nothing a draw (the same draws with one piece each: as cheap as none), only
+  their vertices: own shapes 0.19 to 0.52 ms, far boxes 0.08 to 0.25 (every piece of a reach in view runs all its
+  shape's vertices, culled or not: 0.49 M vertex runs for own shapes, 0.1 M for boxes, at B). The shadow taps, the
+  plunge pools' code, the finger-long wavelets and glints: no difference.
+- Built:
+  - The drains' water not blended and with no `discard` (water.ts, `OPAQUE`: it joins no other river, its alpha is 1;
+    no drain has a fall), and no plunge-pool code for it (scene.ts: `sim` off for a surface-only river).
+  - The drains' trash stepped at most `Quality.stormTrashHz` a second (High 30, Ultra 60; scene.ts `soloHz`) and drawn
+    every frame moved on from its last step by its own speed (along and across) and turn for the time since
+    (trashSim.ts `uSimAge`, `age()`; trashDraw.ts; not a piece in the air over a fall). Checked by reading the state
+    back for three pieces over 14 frames at 60: steps every other frame, the drawn piece moving 8 to 9 mm every frame
+    (without, 0 then 18 mm).
+- Not built, measured as no gain: one draw a kind across reaches, and the water's 37 pieces merged (draws cost nothing
+  here). What would cut the trash's draws is fewer vertex runs: the far stand-in as one point a piece instead of a box
+  of 8 (the far pieces then flat dots), or the GPU culling its own pieces (WebGL2 has no way to do it in one pass).
+  Offered, not built.
+- The cost after, the drains' own share on one load (all against water, trash and steps hidden; the states in turns
+  round by round, median of 7 x 10 frames, High, 2240x1400), before (16 Nov split, the same way) -> after, at 60
+  frames a second: bank A 1.05 -> 0.61 ms, 60 m up 0.46 -> 0.39, over the middle at B 1.52 -> 1.01, 300 m up 0.35 to
+  0.65 -> under 0.35 (noise), 1.2 km off none. At 120: 0.64, 0.37, 0.68, 0.34. Of it near now: the water 0.08 to 0.14
+  (was 0.43 to 0.75), the steps 0.12 to 0.38 at 60 (1.5 to 1.75 a frame; 0.75 to 0.88 at 120), the draws 0.15 to 0.46.
+  Draws and triangles unchanged (+47 to +59, +0.55 to +0.91 M near). Fresh-load pairs against stormRiver 0 were taken
+  too and are not used: the machine's load changed between the loads (the off load came out slower than the on one at
+  two poses).
+- Still over the 0.5 ms a feature may take on High near the drain (bank A 0.61, over B 1.01 at 60; 0.64 and 0.68 at
+  120): what is left is the trash's vertex work and, over B, its steps.
+- The look check, shot again in full on the build with the cuts (-j: sites A and B, 28 views each; the 18 spots): the
+  water, its sides' reflection and the trash as before, view for view against -i (the trash's patches elsewhere: they
+  drift). Still wrong, not from this work, as listed above (the floor crests at s2890 and s5095, the dry floor at the
+  head and at the culvert's mouth, the teal band east of B).
+- Not measured: Medium and Low (off there), other hardware, the bench flight.
+
+## 16 Nov 2026 (last): the far trash as points, tried
+
+Kobina: "Try points, show me". The far stand-in (pieces under riverTrashLod pixels) drawn as one point a piece instead
+of a box of 8 corners (trashDraw.ts `TRASH_DOTS`: the box's outline on the screen taken as a rectangle along its
+longest side, the point that rectangle turned, the rest of the point not drawn; one under a pixel drawn as a pixel by
+its share of it, the same piece always; lit as a lump seen from the camera). `Quality.riverTrashDots` picks boxes or
+points frame by frame (scene.ts `trashDots`); both draws are made per reach.
+
+- The look: the same views with boxes and with points, the trash held still between the two (docs/screens/look/
+  dotcmp-A-box, -A-dot, -B-box, -B-dot; sheets drain-sheets/far-trash-boxes-vs-points.jpg and far-trash-zoom.jpg, the
+  far end x3): the same picture; the whole frames' mean colour within 0.2 of a level (one view 1.3, clouds moved).
+- The cost: boxes against points in turns on one load (median of 9 x 10 frames, High, 2240x1400), two runs: bank A
+  0.10 and -0.01 ms saved, 60 m up 0.01 and 0.05, over B 0.05 and -0.04, 300 m up 0.05 and -0.03. Nothing measurable.
+  The far trash's cost is each piece's own work in the vertex shader (its state fetched, culled), done once a point as
+  once a corner, not its corners. Left off (boxes, as before); offered to take the points out.
+- The trash's whole share now (all trash and its steps hidden, same runs): bank A 0.33 to 0.57 ms, 60 m up 0.24 to
+  0.35, over B 0.73 to 0.84, 300 m up 0.17 to 0.25.
+- Taken out on his word ("Take the points code back out?" "Yes"): `TRASH_DOTS`, `trashDot`, the `river-trash-dots`
+  draw, `TrashShared.dots`, scene.ts `trashDots`, `Quality.riverTrashDots` and its plumbing (main.ts, rivers.ts,
+  riverWorker.ts `TrashQuality`), the README seam. trashDraw.ts's far stand-in is again as it was before the points
+  (one box draw, its material's uniforms inline). Type-check clean; sites A and B shot again (-k: six views each)
+  against the -j boxes.

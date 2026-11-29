@@ -4,7 +4,7 @@
 // sheets, drops and mist). It also knows the carved ground and the water's level everywhere, for the camera (under
 // water?) and the editor (where a click lands). Nothing here runs a frame but the underwater particles' few uniforms.
 import * as THREE from 'three';
-import type { BuildOut, FallOut } from './build';
+import { isSolo, type BuildOut, type FallOut, type SoloSlice } from './build';
 import { TINTS, type RiverSettings, type RiverWorld } from './model';
 import { chunkMesh, fieldTexture, foamTexture, plungeMesh, riverMaterial, setDye, setRocks, useRocks, setSurface, type RiverShared } from './water';
 import { waveTexture } from './waves';
@@ -14,6 +14,14 @@ import { PlungeSims } from './plunge';
 import { FluidBox } from './fluid';
 import { groundMaterial, underwaterLight } from './groundMaterial';
 import { CausticMap } from './caustics';
+import { trashMeshes, type TrashDraw } from './trashDraw';
+import type { TrashOut } from './trash';
+import { TrashSim } from './trashSim';
+/** ACCRA: how fast the fastest drifting trash goes (m/s: how far a step can move it) */
+const TRASH_FAST = 2.5;
+/** ACCRA: the fastest a storm drain's water runs (m/s: 0.45 where it is its usual width and level, src/data/drainRivers.ts;
+ *  its settled slope at most 0.15) */
+const DRAIN_FAST = 1;
 import { chainTriplanar, lumpy, rockMaterial, treeCrown } from '../env/gorge';
 import { rockTexture } from '../env/textures';
 import type { FountainSpec } from '../fountain/spec';
@@ -24,6 +32,49 @@ import type { HostGround } from './ground';
 export class RiverScene {
   readonly group = new THREE.Group();
   readonly waterGroup = new THREE.Group();
+  /** ACCRA: a surface-only river's water (a storm drain's), with the land (in `group`): drawn in the scene's own pass,
+   *  so no copy of the frame is made for it and the passes after the scene's see its depth; hidden until its program
+   *  is made (warmSolo) */
+  readonly soloGroup = new THREE.Group();
+  private soloWarm = false;
+  /** a dirty river's trash afloat (trashDraw.ts), with the land (in `group`): hidden until its program is made */
+  readonly trashGroup = new THREE.Group();
+  private trashWarm = false;
+  private readonly trashOwned: { dispose(): void }[] = [];
+  /** each dirty river's drifting trash, moved a step a frame (trashSim.ts), and its meshes (shown once it has been
+   *  stepped: before, its pieces have nowhere to be) */
+  readonly trashSims: { sim: TrashSim; draw: TrashDraw; owed: number }[] = []; // ACCRA: its drawing (how near its water is), the time it is owed
+  /** each dirty river's trash drawn: what is caught drawn only by the reaches in view (trashDraw.ts) */
+  private readonly trashDraws: { d: TrashDraw; t: RiverScene['trashSims'][number] | null; far: number; dw: number; due: boolean }[] = []; // ACCRA: with its simulation; how far it is drawn (m: soloFar on a surface-only river's); this frame, how near its water in view is and whether a step is due
+  /** the drifting trash moved (false: held where it is; the console's, for timing it) */
+  trashRun = true;
+  /** pieces of trash afloat, all rivers (this build) */
+  trashCount = 0;
+  /** ACCRA: pixels across from which a piece of trash is drawn as its own shape (a box under it, one draw for all; 0
+   *  its own shape however small: Quality.riverTrashLod) */
+  readonly trashLod = { value: 4 };
+  /** ACCRA: how far (pixels) what drifts may move between two of its steps: the further off its water, the fewer
+   *  steps (never under 30 a second; 0 a step a frame: Quality.riverTrashJump) */
+  trashJump = 0.5;
+  /** ACCRA: how far a surface-only river's trash is drawn (m: its host's water is drawn no further) */
+  soloFar = Infinity;
+  /** ACCRA: how many of a surface-only river's reaches of trash may step in one frame, the nearest due first
+   *  (Quality.stormTrashSteps): the rest wait, and step the further when they do (up to 1/15 s) */
+  soloSteps = 2;
+  /** ACCRA: how many steps a second a surface-only river's reach of trash takes at most, however near
+   *  (Quality.stormTrashHz): drawn every frame all the same, moved on by its speed between (trashSim.ts age). 0 every frame */
+  soloHz = 30;
+  /** ACCRA: a surface-only river's reaches of trash (build.ts SoloSlice): each asked of the worker when the camera
+   *  comes within soloFar of it, dropped again past soloFar x 1.25 + 50 m (soloNear); the build they are of; how many
+   *  are asked for and not yet back (two at most); where the camera was when they were last looked over */
+  private soloSlices: { river: string; j: number; c: THREE.Vector3; r: number; asked: boolean; got: { draw: RiverScene['trashDraws'][number]; owned: { dispose(): void }[]; meshes: THREE.Object3D[]; count: number } | null }[] = [];
+  private soloBuild = -1;
+  private soloAsked = 0;
+  private readonly soloAt = new THREE.Vector3(Infinity, 0, 0);
+  /** ACCRA: each surface-only river's field textures, for its reaches of trash */
+  private readonly fieldById = new Map<string, [THREE.DataTexture, THREE.DataTexture]>();
+  /** ACCRA: called when trash is first on hand to draw (its programs made then: warmTrash) */
+  onTrash: (() => void) | null = null;
   private readonly worker: Worker;
   private busy = false;
   private pending: RiverWorld | null = null;
@@ -68,9 +119,13 @@ export class RiverScene {
     groundU: { uTime: THREE.IUniform; uSunDir: THREE.IUniform; uNoise: THREE.IUniform }, private readonly onFalls: (specs: FountainSpec[]) => void, gl: WebGL2RenderingContext) {
     this.group.name = 'river-world';
     this.waterGroup.name = 'rivers';
+    this.trashGroup.name = 'river-trash';
+    this.trashGroup.visible = false;
+    this.group.add(this.trashGroup);
+    this.soloGroup.name = 'rivers-solo'; this.soloGroup.visible = false; this.group.add(this.soloGroup); // ACCRA
     // ACCRA: the game's worker (its build and what lives in its rivers: src/render/fountain/riverWorker.ts)
     this.worker = RiverScene.makeWorker?.() ?? new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<BuildOut>) => this.show(e.data);
+    this.worker.onmessage = (e: MessageEvent<BuildOut | { slice: { build: number; river: string; j: number; trash: TrashOut | null } }>) => ('slice' in e.data ? this.addSlice(e.data.slice) : this.show(e.data)); // ACCRA: or a reach of trash
     this.preset = preset;
     this.rock = rockTexture();
     const small = q.preset === 'low' || q.preset === 'medium';
@@ -108,7 +163,15 @@ export class RiverScene {
     this.owned = [];
     for (const m of this.riverMats) { m.dispose(); (m.userData.patch as THREE.Material | undefined)?.dispose(); }
     for (const t of this.fields) t.dispose();
+    for (const o of this.trashOwned) o.dispose();
+    this.trashOwned.length = 0;
+    this.trashSims.length = 0;
+    this.trashDraws.length = 0;
+    this.trashCount = 0;
     this.riverMats.length = 0; this.fields.length = 0; this.matById.clear();
+    // ACCRA: (a surface-only river's reaches of trash are this build's from here on: those made before went with its
+    // owned things above)
+    this.soloSlices = []; this.soloBuild = b.soloBuild ?? -1; this.soloAt.set(Infinity, 0, 0); this.fieldById.clear();
     // the ground: a mesh a tile, the frustum culls them
     for (const t of b.tiles) {
       const g = new THREE.BufferGeometry();
@@ -140,7 +203,8 @@ export class RiverScene {
       const f = fieldTexture(r), f2 = fieldTexture(r, true);
       this.fields.push(f, f2);
       const q = this.q;
-      const mat = riverMaterial(this.shared, r.settings, f, f2, r.length, { shadows: q.preset === 'high' || q.preset === 'ultra' ? 2 : 1, fine: q.waterFine > 0, glints: q.waterGlints > 0, leaves: q.waterLeaves > 0, mirror: q.waterMirror, envRes: q.envRes, sim: q.waterSim > 0 }, i, this.plunge?.slots(r.id));
+      const solo = isSolo(r.settings); // ACCRA: (drawn in the scene's pass: nothing seen through it, no mirror)
+      const mat = riverMaterial(this.shared, r.settings, f, f2, r.length, { shadows: q.preset === 'high' || q.preset === 'ultra' ? 2 : 1, fine: q.waterFine > 0, glints: q.waterGlints > 0, leaves: q.waterLeaves > 0, mirror: q.waterMirror, envRes: q.envRes, sim: q.waterSim > 0 && !solo /* ACCRA: (no plunge pools in a drain) */, opaque: solo }, i, this.plunge?.slots(r.id));
       setRocks(mat, r.rockFoam);
       // (the water other rivers of another colour bring in, mixing)
       const dye = setDye(mat, r);
@@ -148,12 +212,17 @@ export class RiverScene {
       this.riverMats.push(mat);
       this.matById.set(r.id, mat);
       // (each piece draws the foam of the rocks that can reach it, not all of the river's)
-      for (const c of r.chunks) { const m = chunkMesh(c, mat); m.renderOrder = 1 + i; m.userData.river = r.id; /* ACCRA: whose */ useRocks(m, r.rockFoam); this.add(m, this.waterGroup); }
+      for (const c of r.chunks) { const m = chunkMesh(c, mat); m.renderOrder = 1 + i; m.userData.river = r.id; /* ACCRA: whose, and surface-only */ m.userData.solo = solo; useRocks(m, r.rockFoam); this.add(m, solo ? this.soloGroup : this.waterGroup); }
       // (its simulated squares: their own fine meshes, their settings; none with the old simulation off, when the
       // river's own chunks draw the water there, as flat as the fine mesh would be)
       const pm = mat.userData.patch as THREE.ShaderMaterial | undefined;
       if (pm && this.oldPlunge) for (const p of b.plunges) if (p.river === r.id) { const m = plungeMesh(p, pm); m.renderOrder = 1 + i; m.userData.river = r.id; /* ACCRA: whose */ useRocks(m, r.rockFoam); this.add(m, this.waterGroup); }
       this.plunge?.settings(r.id, r.settings);
+      // a dirty river's trash: a draw a kind, riding its field and its surface's settings (by reference: live)
+      if (r.trash) this.addTrash(r.trash, f, f2, mat, false); // ACCRA: (made as a surface-only river's reaches are)
+      // ACCRA: a surface-only river's in reaches, each asked of the worker as the camera comes near it (soloNear)
+      for (const s of r.trashSlices ?? []) this.soloSlices.push({ river: r.id, j: s.j, c: new THREE.Vector3(s.sphere[0], s.sphere[1], s.sphere[2]), r: s.sphere[3], asked: false, got: null });
+      if (solo) this.fieldById.set(r.id, [f, f2]);
     });
     // rocks the rivers react to, boulders, trees: instanced
     const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, n: number, set: (k: number, m: THREE.Matrix4) => void) => {
@@ -206,6 +275,71 @@ export class RiverScene {
     void this.system;
   }
 
+  /** ACCRA: a dirty river's trash (or a reach of a surface-only river's) made: its simulation, a draw a kind, riding
+   *  its river's field and its surface's settings (by reference: live) */
+  private addTrash(trash: TrashOut, f: THREE.DataTexture, f2: THREE.DataTexture, mat: THREE.ShaderMaterial, solo: boolean): NonNullable<RiverScene['soloSlices'][number]['got']> {
+    const sim = trash.bodies > 0 ? new TrashSim(trash, f, f2, this.shared, mat.uniforms) : null;
+    const tr = trashMeshes(trash, { ...this.shared, uLod: this.trashLod }, sim?.u ?? null, mat.uniforms); // uLod
+    const owned = sim ? [...tr.owned, sim] : tr.owned;
+    this.trashOwned.push(...owned);
+    for (const m of tr.meshes) this.add(m, this.trashGroup);
+    // (what drifts is shown by its drawing's view(), once it has been moved)
+    const ts = sim ? { sim, draw: tr, owed: 0 } : null;
+    const draw = { d: tr, t: ts, far: solo ? -1 : Infinity, dw: Infinity, due: false };
+    this.trashDraws.push(draw);
+    if (ts) this.trashSims.push(ts);
+    this.trashCount += trash.count;
+    return { draw, owned, meshes: tr.meshes, count: trash.count };
+  }
+
+  /** ACCRA: a surface-only river's reaches of trash looked over (when the camera has moved 10 m, or one has come
+   *  back): those come within soloFar asked of the worker (two at a time, the nearest first), those gone past soloFar
+   *  x 1.25 + 50 m dropped. A few dozen spheres a look */
+  private soloNear(p: THREE.Vector3): void {
+    this.soloAt.copy(p);
+    const drop = this.soloFar * 1.25 + 50;
+    let best: RiverScene['soloSlices'][number] | null = null, bd = this.soloFar;
+    for (const s of this.soloSlices) {
+      const d = s.c.distanceTo(p) - s.r;
+      if (s.got && d > drop) this.dropSlice(s);
+      else if (!s.got && !s.asked && d < bd) { bd = d; best = s; }
+    }
+    if (best && this.soloAsked < 2) {
+      best.asked = true;
+      this.soloAsked++;
+      this.worker.postMessage({ slice: { build: this.soloBuild, river: best.river, j: best.j } });
+      // (and the next nearest at the next frame)
+      this.soloAt.set(Infinity, 0, 0);
+    }
+  }
+  /** ACCRA: a reach of trash back from the worker: made, if it is still this build's and wanted */
+  private addSlice(m: { build: number; river: string; j: number; trash: TrashOut | null }): void {
+    this.soloAsked = Math.max(0, this.soloAsked - 1);
+    this.soloAt.set(Infinity, 0, 0);
+    const s = m.build === this.soloBuild ? this.soloSlices.find((o) => o.river === m.river && o.j === m.j) : undefined;
+    const fields = this.fieldById.get(m.river), mat = this.matById.get(m.river);
+    if (!s || s.got || !s.asked) return;
+    if (!m.trash || !fields || !mat) { s.got = { draw: { d: null as unknown as TrashDraw, t: null, far: -1, dw: Infinity, due: false }, owned: [], meshes: [], count: 0 }; return; }
+    s.got = this.addTrash(m.trash, fields[0], fields[1], mat, true);
+    // (the first trash on hand: its programs made before it is shown)
+    this.onTrash?.();
+  }
+  /** ACCRA: a reach of trash gone far: its meshes, simulation and drawing let go */
+  private dropSlice(s: RiverScene['soloSlices'][number]): void {
+    const g = s.got;
+    s.got = null; s.asked = false;
+    if (!g || !g.meshes.length) return;
+    for (const m of g.meshes) m.removeFromParent();
+    const gone = new Set<unknown>([...g.meshes, ...g.owned]);
+    this.owned = this.owned.filter((o) => !gone.has(o));
+    for (const o of g.owned) o.dispose();
+    const keep = <T,>(a: T[], f: (x: T) => boolean) => { let w = 0; for (const x of a) if (f(x)) a[w++] = x; a.length = w; };
+    keep(this.trashOwned, (o) => !gone.has(o));
+    keep(this.trashDraws, (d) => d !== g.draw);
+    keep(this.trashSims, (t) => t !== g.draw.t);
+    this.trashCount -= g.count;
+  }
+
   private add(o: THREE.Object3D, parent: THREE.Group): void {
     o.matrixAutoUpdate = false;
     o.updateMatrix();
@@ -226,6 +360,35 @@ export class RiverScene {
     if (!tile) return;
     const m = new THREE.Mesh(tile.geometry, this.inEarth ? this.ground : this.groundBoth);
     void renderer.compileAsync(m, camera, scene).catch(() => {});
+  }
+
+  /** ACCRA: a surface-only river's water program made before it is first drawn (its group hidden till then); once
+   *  made, later builds show at once */
+  warmSolo(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene): void {
+    if (this.soloWarm || !this.soloGroup.children.length) { this.soloGroup.visible = true; return; }
+    this.soloWarm = true;
+    const shown = this.soloGroup.children.map((o) => [o, o.visible] as const);
+    this.soloGroup.visible = true;
+    for (const [o] of shown) o.visible = true;
+    const made = renderer.compileAsync(this.soloGroup, camera, scene).catch(() => {});
+    for (const [o, v] of shown) o.visible = v;
+    this.soloGroup.visible = false;
+    void made.finally(() => { this.soloGroup.visible = true; });
+  }
+
+  /** the trash's programs made before it is first drawn and moved (its group hidden till then: going dirty does not
+   *  wait on them) */
+  warmTrash(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene): void {
+    if (this.trashWarm || !this.trashGroup.children.length) return;
+    this.trashWarm = true;
+    const sims = this.trashSims.map((t) => t.sim.warm(renderer));
+    // ACCRA: (compiled as if shown: the renderer makes only what it would draw, and the group is hidden till then;
+    // the meshes are gathered at once, so they are hidden again straight after)
+    const shown = [this.trashGroup, ...this.trashGroup.children].map((o) => [o, o.visible] as const);
+    for (const [o] of shown) o.visible = true;
+    const made = renderer.compileAsync(this.trashGroup, camera, scene).catch(() => {});
+    for (const [o, v] of shown) o.visible = v;
+    void Promise.all([made, ...sims]).finally(() => { this.trashGroup.visible = true; });
   }
 
   /** the carved ground's height at (x, z) (the core's grid; outside it, NaN) */
@@ -339,17 +502,19 @@ export class RiverScene {
     // what of the rivers is in view: their water (a chunk's sphere in the frustum), the camera at or under it, the
     // fluid's box (its corners, and what hid it a frame or two ago)
     this.viewFrustum.setFromProjectionMatrix(this.viewMtx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    let water = false;
+    // ACCRA: (and whether any of it is a river's own, with a bed under it: a surface-only river's has none of its own
+    // for the caustics' web to light)
+    let water = false, bed = false;
     for (const o of this.waterGroup.children) {
       const g = (o as THREE.Mesh).geometry;
-      if (!o.visible || !g?.boundingSphere || !this.viewFrustum.intersectsSphere(g.boundingSphere)) continue;
+      if (!o.visible || (water && o.userData.solo) || !g?.boundingSphere || !this.viewFrustum.intersectsSphere(g.boundingSphere)) continue;
       // (and its box, a metre taller: a sphere round a flat reach takes in the sky over it; the vertices move a little)
       let vb = o.userData.viewBox as THREE.Box3 | undefined;
       if (!vb) {
         if (!g.boundingBox) g.computeBoundingBox();
         vb = o.userData.viewBox = g.boundingBox!.clone().expandByVector(this.viewPad);
       }
-      if (this.viewFrustum.intersectsBox(vb)) { water = true; break; }
+      if (this.viewFrustum.intersectsBox(vb)) { water = true; if (!o.userData.solo) { bed = true; break; } }
     }
     const wl = this.waterAt(camera.position.x, camera.position.z);
     this.wet = !Number.isNaN(wl) && camera.position.y < wl + 0.5;
@@ -358,7 +523,41 @@ export class RiverScene {
     // (the web made again at most 60 times a second: on a 120 Hz screen every other frame, its ripples a little
     // further on; only while some water is in view or the camera is in it: else nothing shows it)
     this.causticOwed += dt;
-    if (this.q.caustics > 0 && this.causticOwed >= 1 / 61 && (water || this.wet)) { this.caustics.update(renderer, Math.min(this.causticOwed, 0.1)); this.causticOwed = 0; }
+    if (this.q.caustics > 0 && this.causticOwed >= 1 / 61 && (bed /* ACCRA: bed */ || this.wet)) { this.caustics.update(renderer, Math.min(this.causticOwed, 0.1)); this.causticOwed = 0; }
+    // (a dirty river's drifting trash: stepped while it may be seen, its program made; out of view it waits where it is)
+    // ACCRA: drawn and stepped by how near its water in view is: its own shape only where it is large enough, a box
+    // further (one draw); stepped only while anything drifting can be seen, and the further off, the less often (a
+    // step moving nothing more than trashJump pixels at the speed of a fast river, TRASH_FAST; at least 30 a second,
+    // each taken whole up to 1/30 s, as a long frame's halves are)
+    // ACCRA: a surface-only river's reaches of trash asked for and let go as the camera moves
+    if (this.soloSlices.length && camera.position.distanceToSquared(this.soloAt) > 100) this.soloNear(camera.position);
+    // ACCRA: a surface-only river's (a storm drain's) reaches: by its own speed (DRAIN_FAST), at least 15 a second and
+    // at most soloHz, each taken whole up to 1/15 s; no more than soloSteps of them a frame, the nearest due first
+    if (this.trashGroup.visible) {
+      const pxs = (this.shared.uRes.value as THREE.Vector2).y * camera.projectionMatrix.elements[5], lod = this.trashLod.value;
+      let due = 0;
+      for (const e of this.trashDraws) {
+        const { d, t, far } = e;
+        const dw = e.dw = d.view(this.viewFrustum, camera.position, pxs, lod, !t || t.sim.ready, far < 0 ? this.soloFar : far);
+        e.due = false;
+        if (!t) continue;
+        t.owed += dt;
+        if (!t.sim.ready) { t.sim.step(renderer, t.owed); t.owed = 0; }
+        else if (!this.trashRun || dw > d.driftSeen(pxs)) t.owed = 0;
+        else if (far < 0) { if (t.owed >= Math.max(this.soloHz > 0 ? 1 / (this.soloHz + 1) : 0, this.trashJump > 0 ? Math.min(1 / 15, (2 * this.trashJump * dw) / (DRAIN_FAST * pxs)) : 0)) { e.due = true; due++; } }
+        else if (t.owed >= (this.trashJump > 0 ? Math.min(1 / 30, (2 * this.trashJump * dw) / (TRASH_FAST * pxs)) : 0)) { t.sim.step(renderer, t.owed, this.trashJump > 0 ? 1 / 30 : 1 / 50); t.owed = 0; }
+      }
+      for (let k = Math.min(due, this.soloSteps); k > 0; k--) {
+        let best: RiverScene['trashDraws'][number] | null = null;
+        for (const e of this.trashDraws) if (e.due && (!best || e.dw < best.dw)) best = e;
+        if (!best) break;
+        best.due = false;
+        best.t!.sim.step(renderer, best.t!.owed, this.trashJump > 0 ? Infinity : 1 / 50);
+        best.t!.owed = 0;
+      }
+      // ACCRA: each drawn moved on for the time since the state it shows
+      for (const e of this.trashDraws) if (e.t) e.t.sim.age(e.t.owed);
+    }
     if (this.oldPlunge) this.plunge?.step(renderer, dt, time, camera);
     if (this.fluidOn) this.fluid?.step(renderer, dt, camera);
   }

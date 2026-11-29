@@ -23,6 +23,10 @@ export interface RiverNode {
   fall?: 'auto' | 'on' | 'off';
   /** the flow here against the river's (1 as set) */
   speed?: number;
+  /** ACCRA: a storm drain's sides, which its water mirrors (water.ts OPAQUE): on the left, where the water meets it (m
+   *  from the centre), how high its rim stands over the water and how far out from the water's edge (m); the same on
+   *  the right */
+  walls?: [number, number, number, number, number, number];
   /** the edge a fall leaves from, for the fall nearest this node: how far downstream (+) or upstream (-) of the line
    *  square across the river where the build finds the fall the water goes over, at the left bank, the middle and the
    *  right bank (m; a curve through the three). Absent, it follows the cliff's edge */
@@ -57,6 +61,7 @@ export function reversed(r: River): River {
       delete out.sl; delete out.sr;
       if (n.sr !== undefined) out.sl = n.sr;
       if (n.sl !== undefined) out.sr = n.sl;
+      if (n.walls) out.walls = [n.walls[3], n.walls[4], n.walls[5], n.walls[0], n.walls[1], n.walls[2]]; // ACCRA: and a drain's sides
       // (an end's outline: its left now its right; still out away from the river)
       if (n.cap) out.cap = n.cap.map(([t, o]) => [-t, o] as [number, number]).reverse();
       return out;
@@ -169,6 +174,16 @@ export interface RiverSettings {
   plungeTurbulence: number;
   plungeFoam: number;
   plungeSink: number;
+  /** a dirty river: trash afloat on it (trash.ts), in layers each built on the one before: 1 scattered evenly over all
+   *  of it, 2 patches where there is more, 3 heaps drifting down whole, 4 heaps caught and staying put (on the rocks
+   *  standing in it, along its banks where the water is slack, at its end). How many of them there are (0 a clean
+   *  river; between two whole numbers the next coming in), each one's amount (x), and the pieces' size (x) */
+  trash: number;
+  trashScatter: number;
+  trashPatches: number;
+  trashHeaps: number;
+  trashCaught: number;
+  trashSize: number;
 }
 
 /** what Clay keeps on every entity (its `visible` and `locked`): whether it is in the scene at all (a hidden one is
@@ -213,6 +228,7 @@ export const DEFAULT_SETTINGS: RiverSettings = {
   fallThickness: 0.35, fallSmoothness: 0.25, fallMist: 1, fallLip: 0.8, fallGlass: 1, fallWhite: 1, fallWhiteOpacity: 1, fallClear: 1, fallStreaks: 1, fallThrow: 1, fallThrowFlow: 1,
   rippleSize: 1, ripples: 1, rippleSwell: 1, rippleFlow: 1, rippleFine: 1, riffles: 1, rippleRings: 1, roughWaves: 1, glitter: 1, sparkle: 1, milk: 0.3, refraction: 1, reflection: 1, caustics: 1, leaves: 0.5,
   foamSize: 1, foamLife: 1, foamFroth: 1, plungeHeight: 1, plungeChop: 1, plungeTurbulence: 1, plungeFoam: 1, plungeSink: 1,
+  trash: 0, trashScatter: 1, trashPatches: 1, trashHeaps: 1, trashCaught: 1, trashSize: 1,
 };
 
 /** the surface settings: shader uniforms only, changed live without a rebuild (caustics are the ground's: rebuilt) */

@@ -10,6 +10,7 @@
 import { BEDS, BED_KINDS, DEFAULT_SETTINGS, TINTS, type BedKind, type River, type RiverNode, type RiverSettings, type RiverWorld, type Rock } from './model';
 import { LAND, axis, cliffZ, fbm, groundAt, hash, hostGround, sstep } from './ground';
 import { capOut, capT, spine, widthAt } from './spine';
+import { buildTrash, type TrashOut } from './trash';
 
 const G = 9.81;
 
@@ -26,13 +27,15 @@ export interface BuildQuality {
   trees: number;
   /** cells a side of the fine water mesh laid over a simulated plunge pool (the simulation moves its vertices) */
   patch: number;
+  /** a dirty river's trash: how many pieces of what its settings ask for (x; trash.ts) */
+  trash: number;
 }
 
 export const BUILD_QUALITY: Record<string, BuildQuality> = {
-  low: { step: 1.1, coarse: 6, ds: 0.9, across: 8, fieldPerM: 3, trees: 140, patch: 96 },
-  medium: { step: 0.8, coarse: 5, ds: 0.7, across: 10, fieldPerM: 4, trees: 220, patch: 128 },
-  high: { step: 0.6, coarse: 4, ds: 0.5, across: 14, fieldPerM: 5, trees: 300, patch: 208 },
-  ultra: { step: 0.45, coarse: 4, ds: 0.4, across: 18, fieldPerM: 6, trees: 380, patch: 288 },
+  low: { step: 1.1, coarse: 6, ds: 0.9, across: 8, fieldPerM: 3, trees: 140, patch: 96, trash: 0.5 },
+  medium: { step: 0.8, coarse: 5, ds: 0.7, across: 10, fieldPerM: 4, trees: 220, patch: 128, trash: 0.75 },
+  high: { step: 0.6, coarse: 4, ds: 0.5, across: 14, fieldPerM: 5, trees: 300, patch: 208, trash: 1 },
+  ultra: { step: 0.45, coarse: 4, ds: 0.4, across: 18, fieldPerM: 6, trees: 380, patch: 288, trash: 1 },
 };
 
 /** one row along a river */
@@ -47,6 +50,8 @@ interface Row {
   air: boolean;
   /** ACCRA: the shore's length either side (m; RiverNode.sl, sr, the river's taper where a node sets none) */
   sl: number; sr: number;
+  /** ACCRA: a storm drain's sides (RiverNode.walls), eased from node to node */
+  walls?: number[];
 }
 
 export interface FallOut {
@@ -113,6 +118,8 @@ export interface ChunkOut {
   /** where it runs on into another river's water: how faded out (0 not at all, 1 gone) and how far it lies over that
    *  water (0..1: drawn a little nearer the eye there, over the other's surface as it heaves) */
   join: Float32Array;
+  /** ACCRA: a storm drain's sides, 8 numbers a vertex (surface(); water.ts OPAQUE) */
+  bank?: Float32Array;
 }
 export interface RiverOut {
   id: string; chunks: ChunkOut[]; length: number; settings: RiverSettings;
@@ -130,7 +137,24 @@ export interface RiverOut {
    *  river's clarity), what it scatters back, its foam's colour */
   dye: Uint8Array;
   dyeLook: Float32Array;
+  /** a dirty river's trash afloat (trash.ts): its path and its pieces; null on a clean river */
+  trash: TrashOut | null;
+  /** ACCRA: a surface-only river's trash (SoloSettings): its reaches, each built on its own when asked for (soloSlice)
+   *  and drifting on its own; its `trash` is null */
+  trashSlices?: SoloSlice[];
 }
+/** ACCRA: a reach of a surface-only river's trash: its number along the river, a sphere round its water (x y z r) */
+export interface SoloSlice { j: number; sphere: [number, number, number, number] }
+
+/** ACCRA: a river that is only its water's surface (a storm drain's: src/data/drainRivers.ts). No ground carved or
+ *  drawn for it, no shore, falls or rocks; it meets no other water and no other meets it; its level is its nodes' own
+ *  all along (levelMode 'nodes': rising where they rise, as a drain's floor does). Its rows `rowStep` m apart (the
+ *  build's own spacing where absent), `acrossN` vertices across, `chunkRows` rows a piece of its mesh (40); its trash in
+ *  reaches about `trashSlice` m long, each built when the camera comes near it (soloSlice) and drifting on its own so
+ *  that only those near the camera are made, stepped and drawn, piled up at its end where `trashEnd` says the water
+ *  stops there */
+export interface SoloSettings { solo?: boolean; rowStep?: number; acrossN?: number; chunkRows?: number; trashSlice?: number; trashEnd?: boolean }
+export const isSolo = (st: RiverSettings): boolean => (st as RiverSettings & SoloSettings).solo === true;
 export const FLOW_RANGE = 3, RING_RANGE = 16, ROCK_FOAM = 16;
 /** the slowest a river runs (m/s): all but still (the panel's flow speed goes down to it) */
 export const MIN_SPEED = 0.02;
@@ -175,6 +199,8 @@ export interface BuildOut {
   boulders: Float32Array;
   trees: Float32Array;
   ms: number;
+  /** ACCRA: which build this is (its surface-only rivers' reaches of trash are asked for by it: soloSlice) */
+  soloBuild?: number;
 }
 
 const fieldH = 32;
@@ -253,6 +279,7 @@ function rowsOf(r: River, ds: number): Row[] {
       node: d.u < 0.5 ? d.k : d.k + 1, fallFlag: 'auto', air: false,
       bedA: bedIndex(a.bed ?? r.settings.bed), bedB: bedIndex(b.bed ?? r.settings.bed), bedU: d.u,
       sl: widthAt(shores, sp, 'l', acc, d.k, d.u), sr: widthAt(shores, sp, 'r', acc, d.k, d.u),
+      walls: a.walls && b.walls ? a.walls.map((v, j) => lerp(v, b.walls![j])) : undefined, // ACCRA
     });
     next = acc + ds;
   }
@@ -264,9 +291,12 @@ function rowsOf(r: River, ds: number): Row[] {
   }
   // a node's own settings at the row nearest it
   n.forEach((nd, k) => {
+    // ACCRA: (only a node that sets one looks for its row: every row for every node was most of a long river's build,
+    // 1255 nodes x 5200 rows, 97 ms, on the Odaw's storm drain)
+    if (!nd.fall || nd.fall === 'auto') return;
     let best = -1, bd = Infinity;
     rows.forEach((rw, i) => { const d = Math.hypot(rw.x - nd.x, rw.z - nd.z); if (d < bd) { bd = d; best = i; } });
-    if (best >= 0 && nd.fall && nd.fall !== 'auto') rows[best].fallFlag = nd.fall;
+    if (best >= 0) rows[best].fallFlag = nd.fall; // ACCRA: (its own setting known above)
     void k;
   });
   return rows;
@@ -333,10 +363,11 @@ function levels(r: River, rows: Row[], water: WaterIndex, falls: FallOut[], join
     rw.ground = groundAt(rw.x, rw.z);
     const pin = pinned(i);
     rw.level = pin !== undefined ? pin : rw.ground - below;
-    if (i > 0 && lv.levelMode !== 'even') rw.level = Math.min(rw.level, rows[i - 1].level);
+    if (i > 0 && lv.levelMode !== 'even' && lv.levelMode !== 'nodes') rw.level = Math.min(rw.level, rows[i - 1].level);
   }
   if (lv.levelMode === 'even') evenLevels(rows, rows.map((_, i) => pinned(i) !== undefined));
   else if (lv.levelMode === 'set') setLevels(r, rows, lv);
+  else if (lv.levelMode === 'nodes') setLevels(r, rows, lv, false);
   // speeds and slopes
   for (let i = 0; i < rows.length; i++) {
     const a = rows[Math.max(0, i - 2)], b = rows[Math.min(rows.length - 1, i + 2)];
@@ -391,7 +422,8 @@ function levels(r: River, rows: Row[], water: WaterIndex, falls: FallOut[], join
     if (i >= rows.length - 1) break;
     const nx = rows[i + 1], drop = rw.level - nx.level, slope = drop / Math.max(0.05, nx.s - rw.s);
     const forced = rw.fallFlag === 'on' || nx.fallFlag === 'on';
-    if (rw.fallFlag === 'off' || nx.fallFlag === 'off') continue;
+    // ACCRA: (never in a surface-only river: SoloSettings)
+    if (rw.fallFlag === 'off' || nx.fallFlag === 'off' || isSolo(st)) continue;
     if (!(slope > 1.1 || (forced && drop > 0.02))) continue;
     // the steep part's end, and how far down it goes
     let e = i + 1;
@@ -415,8 +447,9 @@ function levels(r: River, rows: Row[], water: WaterIndex, falls: FallOut[], join
   return out;
 }
 
-/** ACCRA: how a river's water level is set (src/data/rivers.ts RiverExtras) */
-export interface LevelSettings { levelMode?: 'ground' | 'even' | 'set'; levelBelow?: number; levelStart?: number; levelEnd?: number }
+/** ACCRA: how a river's water level is set (src/data/rivers.ts RiverExtras; 'nodes': each node's own, straight
+ *  between them, rising where they rise: a storm drain's, SoloSettings) */
+export interface LevelSettings { levelMode?: 'ground' | 'even' | 'set' | 'nodes'; levelBelow?: number; levelStart?: number; levelEnd?: number }
 /** ACCRA: the river may build its banks up (its level stands over the ground in places) */
 const raises = (st: RiverSettings): boolean => { const m = (st as RiverSettings & LevelSettings).levelMode; return m === 'even' || m === 'set'; };
 
@@ -439,8 +472,8 @@ function evenLevels(rows: Row[], pin: boolean[]): void {
 }
 
 /** ACCRA: the level set at the river's ends (m over the sea) and at any node that pins its own, straight between them
- *  along the river, never rising downstream */
-function setLevels(r: River, rows: Row[], lv: LevelSettings): void {
+ *  along the river, never rising downstream (`down`; else as the nodes have it) */
+function setLevels(r: River, rows: Row[], lv: LevelSettings, down = true): void {
   const n = r.nodes, sp = spine(n), last = n.length - 1;
   const anchors: [number, number][] = [];
   n.forEach((nd, k) => {
@@ -454,7 +487,7 @@ function setLevels(r: River, rows: Row[], lv: LevelSettings): void {
     while (j < anchors.length - 1 && s > anchors[j + 1][0]) j++;
     const [s0, y0] = anchors[j], [s1, y1] = anchors[Math.min(anchors.length - 1, j + 1)];
     let y = s <= s0 || s1 <= s0 ? y0 : s >= s1 ? y1 : y0 + ((y1 - y0) * (s - s0)) / (s1 - s0);
-    if (i > 0) y = Math.min(y, rows[i - 1].level);
+    if (i > 0 && down) y = Math.min(y, rows[i - 1].level);
     rows[i].level = y;
   }
 }
@@ -573,6 +606,9 @@ const dryUnder = (st: RiverSettings): boolean => (st as RiverSettings & { showUn
 export function build(world: RiverWorld, q: BuildQuality, sim = false, simOn = true): BuildOut {
   const t0 = performance.now();
   const C = LAND.core;
+  // ACCRA: (the surface-only rivers kept for their trash are this build's from here on)
+  soloKept.clear();
+  soloBuild++;
   // ---- the ground grid: fine and uniform in the core, coarse beyond
   // ACCRA: in the game the grid is round the rivers (the game's ground: ground.ts setHostGround), its margin the host's
   const hg = hostGround(), mg = hg?.margin ?? 0;
@@ -615,11 +651,14 @@ export function build(world: RiverWorld, q: BuildQuality, sim = false, simOn = t
   const coreI = (x: number) => ax.i0 + (x - C.x0) / q.step, coreJ = (z: number) => az.i0 + (z - C.z0) / q.step;
   // ---- the rivers, in order: each later one meets the water of those before it
   const index = new WaterIndex(), falls: FallOut[] = [], joins: JoinOut[] = [], rivers: RiverOut[] = [], allRows: { r: River; rows: Row[] }[] = [];
+  // ACCRA: (a surface-only river meets no water, none meets it: SoloSettings)
+  const none = new WaterIndex();
   for (const r0 of world.rivers) {
     const r: River = { ...r0, settings: { ...DEFAULT_SETTINGS, ...r0.settings } };
-    const rows = levels(r, rowsOf(r, q.ds), index, falls, joins);
+    const solo = isSolo(r.settings);
+    const rows = levels(r, rowsOf(r, solo ? (r.settings as RiverSettings & SoloSettings).rowStep ?? q.ds : q.ds), solo ? none : index, falls, joins);
     if (rows.length < 2) continue;
-    index.add(rows, q.ds, r.id);
+    if (!solo) index.add(rows, q.ds, r.id);
     allRows.push({ r, rows });
   }
   // ---- where falls land, to be simulated: falls that land near each other in the same water share a square of it
@@ -662,6 +701,8 @@ export function build(world: RiverWorld, q: BuildQuality, sim = false, simOn = t
   // (fillC: the bed under a river's water, the lowest any wants; fillB: a bank, the highest. Under water wins)
   let fillC: Float32Array | null = null, fillB: Float32Array | null = null;
   for (const { r, rows } of allRows) {
+    // ACCRA: (none for a surface-only river: its channel is the host's)
+    if (isSolo(r.settings)) continue;
     // ACCRA: the shore's length is each side's own (Row.sl, sr): the most of them sets how far a segment reaches
     const st = r.settings, k = 2 + 6 * st.profile, taper = Math.max(0.2, st.taper, ...rows.map((rw) => Math.max(rw.sl, rw.sr)));
     const up = raises(st);
@@ -806,7 +847,8 @@ export function build(world: RiverWorld, q: BuildQuality, sim = false, simOn = t
     placedRocks.push(k.x, hAt(k.x, k.z), k.z, k.r, k.h);
     // (the water it stands in: the nearest row of any river whose banks it is within)
     let lvl = -1e4, bd = Infinity, st: RiverSettings | null = null;
-    for (const { r, rows } of allRows) for (const rw of rows) {
+    // ACCRA: (never a surface-only river's: no rocks stand in it)
+    for (const { r, rows } of allRows) if (!isSolo(r.settings)) for (const rw of rows) {
       if (rw.air) continue;
       const px = k.x - rw.x, pz = k.z - rw.z, d = px * px + pz * pz;
       if (d >= bd) continue;
@@ -820,10 +862,18 @@ export function build(world: RiverWorld, q: BuildQuality, sim = false, simOn = t
     if (st && dryUnder(st)) { rockWaterK.push(0, 0, 0, 0); continue; }
     rockWaterK.push(t.absorb[0] * kc, t.absorb[1] * kc, t.absorb[2] * kc, Math.min(1, t.murk + (st?.milk ?? 0.3) * 0.12));
   }
-  allRows.forEach(({ r, rows }, n) => bakeField(rivers[n], r, rows, world.rocks, hAt, falls, simOn ? simFalls : new Set()));
+  allRows.forEach(({ r, rows }, n) => bakeField(rivers[n], r, rows, isSolo(r.settings) ? [] : world.rocks, hAt, falls, simOn ? simFalls : new Set())); // ACCRA: (no rocks in a surface-only river)
   // ---- the water other rivers of another colour bring in, mixing as it goes (after every river is known: a river
   // takes in those laid after it)
   allRows.forEach(({ r, rows }, n) => bakeDye(rivers[n], r, rows, allRows, falls, joins));
+  // ---- a dirty river's trash: the way it drifts down, and its layers of pieces (on the carved ground: what is caught
+  // at a bank may be stranded on it). What a river carries piles up at its end, unless it runs on into another's water
+  allRows.forEach(({ r, rows }, n) => {
+    // ACCRA: a surface-only river's in reaches (soloTrash)
+    if (isSolo(r.settings)) { rivers[n].trashSlices = soloCuts(r, rows, q.trash); return; }
+    const into = joins.some((j) => j.from === r.id) || falls.some((f) => f.river === r.id && f.into !== r.id);
+    rivers[n].trash = buildTrash(r, rows, falls, world.rocks, hAt, q.trash, Math.min(r.settings.taper * 0.6, 1.6) + 0.35, !into);
+  });
   // ---- the ground's tiles: normals, colour (rock by slope, the bed's gravel, wet banks, moss in a fall's spray)
   settleSnap(xs, zs, h, snap);
   const tiles = groundTiles(xs, zs, nx, nz, h, waterY, nearY, flowX, flowZ, caus, wet, falls, base, snap, { w: bedW, amt: bedAmt, s: bedS, k: wK, uv: bedUV }, shore, bedHidden);
@@ -866,8 +916,50 @@ export function build(world: RiverWorld, q: BuildQuality, sim = false, simOn = t
       x0: C.x0, z0: C.z0, step: q.step, nx: ax.i1 - ax.i0 + 1, nz: az.i1 - az.i0 + 1, h: subGrid(h, nx, ax.i0, ax.i1, az.i0, az.i1), water: subGrid(waterY, nx, ax.i0, ax.i1, az.i0, az.i1),
       fx: subGrid(flowX, nx, ax.i0, ax.i1, az.i0, az.i1), fz: subGrid(flowZ, nx, ax.i0, ax.i1, az.i0, az.i1), ...(cutH ? { cutH } : {}),
     },
-    rivers, falls, rocks: Float32Array.from(placedRocks), rockWater: Float32Array.from(rockWater), rockWaterK: Float32Array.from(rockWaterK), boulders: Float32Array.from(boulders), trees: Float32Array.from(trees), ms: performance.now() - t0,
+    rivers, falls, rocks: Float32Array.from(placedRocks), rockWater: Float32Array.from(rockWater), rockWaterK: Float32Array.from(rockWaterK), boulders: Float32Array.from(boulders), trees: Float32Array.from(trees), ms: performance.now() - t0, soloBuild, // ACCRA
   };
+}
+
+/** ACCRA: a surface-only river's trash, in reaches about `trashSlice` m long (SoloSettings), each its own: built only
+ *  when the camera comes near it (soloSlice: 5 ms or so a reach of a drain, where all of the Odaw's 33 at once took
+ *  190 ms), and drawn and stepped only while near enough to be seen. Each reach runs a row on into the next and from a
+ *  row before it: what drifts goes under over the last 2.5 m of one as the next's comes up over its first (trash.ts
+ *  Path.fade), so where two meet the water carries as much as anywhere. Their field is the whole river's (`fieldLen`).
+ *  Nothing is stranded (no ground of its own: what is caught floats); what drifts piles up at its end only where the
+ *  water stops there. The build keeps its rows for them until the next build (soloKept) */
+const soloKept = new Map<string, { r: River; rows: Row[]; amount: number; cuts: number[] }>();
+let soloBuild = 0;
+function soloCuts(r: River, rows: Row[], amount: number): SoloSlice[] {
+  const so = r.settings as RiverSettings & SoloSettings, last = rows.length - 1, len = rows[last].s;
+  if (!((r.settings.trash ?? 0) > 0) || amount <= 0 || rows.length < 2) return [];
+  const k = Math.max(1, Math.round(len / Math.max(20, so.trashSlice ?? 200))), cuts = [0], out: SoloSlice[] = [];
+  let a = 0;
+  for (let j = 0; j < k; j++) {
+    let b = a;
+    while (b < last && rows[b].s < (len * (j + 1)) / k) b++;
+    if (j === k - 1) b = last;
+    cuts.push(b);
+    // (a sphere round its water: as wide as the river and 2 m more, 1.5 m over and under it, as the trash's own)
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = Math.max(0, a - 1); i <= Math.min(last, b + 1); i++) {
+      const rw = rows[i], w = Math.max(rw.wl, rw.wr) + 2;
+      x0 = Math.min(x0, rw.x - w); x1 = Math.max(x1, rw.x + w); z0 = Math.min(z0, rw.z - w); z1 = Math.max(z1, rw.z + w);
+      y0 = Math.min(y0, rw.level - 1.5); y1 = Math.max(y1, rw.level + 1.5);
+    }
+    out.push({ j, sphere: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2] });
+    a = b;
+  }
+  soloKept.set(r.id, { r, rows, amount, cuts });
+  return out;
+}
+/** ACCRA: reach `j` of surface-only river `river`'s trash, of build `build` (null: none there, or that build is gone) */
+export function soloSlice(build: number, river: string, j: number): TrashOut | null {
+  const kept = build === soloBuild ? soloKept.get(river) : undefined;
+  if (!kept || j < 0 || j >= kept.cuts.length - 1) return null;
+  const { r, rows, amount, cuts } = kept, last = rows.length - 1, k = cuts.length - 1;
+  const so = r.settings as RiverSettings & SoloSettings, margin = Math.min(r.settings.taper * 0.6, 1.6) + 0.35;
+  const r0 = Math.max(0, cuts[j] - 1), r1 = Math.min(last, cuts[j + 1] + 1);
+  return buildTrash({ ...r, id: `${r.id}#${j}` }, rows.slice(r0, r1 + 1), [], [], () => -1e4, amount, margin, j === k - 1 && so.trashEnd === true, rows[last].s);
 }
 
 function subGrid(a: Float32Array, nx: number, i0: number, i1: number, j0: number, j1: number): Float32Array {
@@ -886,7 +978,9 @@ function sampleGrid(h: Float32Array, xs: Float32Array, zs: Float32Array, nx: num
 /** a river's water: rows of vertices across it, a little past its banks (under the ground: the shore is where the two
  *  meet), split into chunks of ~40 rows; its reaches broken where it is in the air */
 function surface(r: River, rows: Row[], q: BuildQuality, hAt: (x: number, z: number) => number, lips: FallOut[], index: WaterIndex, join: JoinOut | null): RiverOut {
-  const A = q.across, margin = Math.min(r.settings.taper * 0.6, 1.6) + 0.35;
+  // ACCRA: (a surface-only river's own vertices across and rows a piece: SoloSettings)
+  const so = r.settings as RiverSettings & SoloSettings, A = so.acrossN ?? q.across, per = so.chunkRows ?? 40;
+  const margin = Math.min(r.settings.taper * 0.6, 1.6) + 0.35;
   // (another river's water under a point, at about this level or below: there this water runs on into it)
   const over = (x: number, z: number, level: number) => { const o = index.other(x, z, r.id, margin); return o !== null && o.level < level + 0.05; };
   const fadeAt = (x: number, z: number, y: number, s: number) => joinFade(index, r.id, margin, join, x, z, y, s);
@@ -937,6 +1031,9 @@ function surface(r: River, rows: Row[], q: BuildQuality, hAt: (x: number, z: num
     const list = [...pre, ...rows.slice(a, b + 1), ...post], idxOf = (k: number) => Math.max(-1, Math.min(rows.length, a + k - pre.length));
     const n = list.length, pos = new Float32Array(n * (A + 1) * 3), flow = new Float32Array(n * (A + 1) * 4), riv = new Float32Array(n * (A + 1) * 4), jn = new Float32Array(n * (A + 1) * 2);
     const brink = new Float32Array(n * (A + 1));
+    // ACCRA: a storm drain's sides, a vertex each (water.ts OPAQUE): how far across to the left side's foot, its rim's
+    // height over the water, how far out it leans a metre up, the left's x; the same for the right, the left's z
+    const bank = rows[0].walls ? new Float32Array(n * (A + 1) * 8) : null;
     let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     const pt = { x: 0, z: 0 };
     for (let k = 0; k < n; k++) {
@@ -986,6 +1083,7 @@ function surface(r: River, rows: Row[], q: BuildQuality, hAt: (x: number, z: num
         // s along, the field's v across, metres across from the centre (left +), the time the water took to get here
         riv.set([s, (across + rw.wr + margin) / (rw.wl + rw.wr + 2 * margin), across, tk], o * 4);
         brink[o] = k01;
+        if (bank && rw.walls) { const W = rw.walls; bank.set([W[0] - across, W[1], W[2] / Math.max(W[1], 0.05), rw.lx, W[3] + across, W[4], W[5] / Math.max(W[4], 0.05), rw.lz], o * 8); } // ACCRA
         // (running on into the other river's water: faded out over the run past the first row in it, where it lies
         // over that water; drawn nearer the eye wherever it does, near the meeting)
         // (the last metres before it too: the other's surface heaves where a fall lands in it, a hand or more, and stood up
@@ -1011,13 +1109,13 @@ function surface(r: River, rows: Row[], q: BuildQuality, hAt: (x: number, z: num
     }
     const index = tri.slice(0, t);
     const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2, cz = (lo[2] + hi[2]) / 2;
-    chunks.push({ pos, flow, riv, lip: brink, join: jn, index, sphere: [cx, cy, cz, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.5] });
+    chunks.push({ pos, flow, riv, lip: brink, join: jn, index, sphere: [cx, cy, cz, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.5], ...(bank ? { bank } : {}) });
   };
   const lipRow = new Set(lips.map((f) => f.row));
   for (let i = 0; i < rows.length; i++) {
     const air = rows[i].air;
     if (air) { flush(start, i - 1); start = i + 1; continue; }
-    if (i - start >= 40) { flush(start, i); start = i; }
+    if (i - start >= per) { flush(start, i); start = i; } // ACCRA: per (40)
     // (a lip ends its reach: what follows it is the pool at the cliff's foot. Off a cliff so steep that no row was in
     // the air, the two were one strip of water hanging down the face)
     if (lipRow.has(i)) { flush(start, i); start = i + 1; }
@@ -1027,7 +1125,7 @@ function surface(r: River, rows: Row[], q: BuildQuality, hAt: (x: number, z: num
   const fieldW = Math.min(4096, Math.max(8, Math.ceil(length * q.fieldPerM)));
   return {
     id: r.id, chunks, field: new Uint8Array(fieldW * fieldH * 4), field2: new Uint8Array(fieldW * fieldH * 4), fieldW, fieldH, length, settings: r.settings, rockFoam: new Float32Array(0),
-    dye: new Uint8Array(fieldW * fieldH * 4), dyeLook: new Float32Array(DYES * 9),
+    dye: new Uint8Array(fieldW * fieldH * 4), dyeLook: new Float32Array(DYES * 9), trash: null,
   };
 }
 

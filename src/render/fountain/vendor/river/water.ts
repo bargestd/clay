@@ -31,8 +31,9 @@ const SIM_ON = /* glsl */ `
 
 // rough water: the surface itself heaves in lumps a few metres across that ride the flow and rise and fall, where the
 // water is turbulent (rapids, a rock's wake, a fall's foot) or fast; none on a calm reach. The vertices are moved by
-// it, and the fragments light the same lumps (their slope from the screen's derivatives, with the field's waves)
-const ROUGH = /* glsl */ `
+// it, and the fragments light the same lumps (their slope from the screen's derivatives, with the field's waves); the
+// trash afloat rides them too (trashDraw.ts)
+export const ROUGH = /* glsl */ `
   // (the larger the setting, the longer the lumps as well as the higher: big water runs in long heaps, not spikes. A
   // river's own scale, from its setting alone, so the vertices and the fragments find the same lumps)
   float roughN(sampler2D n, vec2 x, vec4 rip2) {
@@ -69,6 +70,11 @@ const VERT = /* glsl */ `
   #endif
   varying vec3 vWorld; varying float vViewZ; varying vec4 vFlow; varying vec4 vRiv; varying vec2 vBase; varying float vLip;
   varying float vJoin;
+  #ifdef OPAQUE
+    // ACCRA: a storm drain's sides (build.ts surface(): the left's, the right's)
+    attribute vec4 aBankL; attribute vec4 aBankR;
+    varying vec4 vBankL; varying vec4 vBankR;
+  #endif
   ${SHORE_GLSL}
   ${SIM_ON}
   void main() {
@@ -107,6 +113,9 @@ const VERT = /* glsl */ `
       }
     #endif
     vWorld = w.xyz; vFlow = aFlow; vRiv = aRiv; vLip = aLip;
+    #ifdef OPAQUE
+      vBankL = aBankL; vBankR = aBankR; // ACCRA
+    #endif
     vec4 mv = viewMatrix * w;
     vViewZ = -mv.z;
     // (over the water of the river it joins, drawn a little nearer the eye, along the line of sight, so it stays
@@ -132,6 +141,9 @@ const FRAG = /* glsl */ `
   uniform vec4 uRipple2;
   ${ROUGH}
   varying vec2 vBase;
+  #ifdef OPAQUE
+    varying vec4 vBankL; varying vec4 vBankR; // ACCRA
+  #endif
   ${SIM_ON}
   #ifdef SIM
     uniform sampler2D uSimFA;
@@ -332,7 +344,10 @@ const FRAG = /* glsl */ `
   void main() {
     // the river's own flow, and its way (the frame the field is laid in)
     // (out over a fall's drop: no water here, it has gone over the lip; build.ts, surface)
-    if (vFlow.w > 0.0) discard;
+    // ACCRA: (a storm drain's has no falls: no discard, which would keep the GPU from skipping what the water hides)
+    #ifndef OPAQUE
+      if (vFlow.w > 0.0) discard;
+    #endif
     #ifdef PATCH
       // (a square's water ends where the river's own does, at the far edge of its margin, on a line: its cells, drawn
       // wherever the river reached one or the next, ended in steps, a saw-tooth where it lay over another's water)
@@ -425,7 +440,13 @@ const FRAG = /* glsl */ `
     // straight down, from what the view crosses in the frame's copy), so the edge runs up the bank and back.
     // margin: the hand's breadth of water next to the edge, where bubbles gather; shoal: the shallows
     vec2 suv = gl_FragCoord.xy / uRes;
-    vec4 bg0 = texture(uRefr, suv);
+    #ifdef OPAQUE
+      // ACCRA: a storm drain's: drawn in the scene's own pass, with no copy of the frame under it. Water so thick with
+      // silt that nothing shows through it (the bed, its edge's shallows): as if deep everywhere
+      vec4 bg0 = vec4(0.0, 0.0, 0.0, 1e4);
+    #else
+      vec4 bg0 = texture(uRefr, suv);
+    #endif
     float deep = max(bg0.a - vViewZ, 0.0) * dist / max(vViewZ, 1e-3) * abs(V.y), lap = lapDepth(vWorld.xz, uTime) * uPlunge.z;   // ACCRA: x the shore's lapping (setSurface; 1 as it was)
     float there = smoothstep(lap - 0.004, lap + 0.008, deep), margin = there * (1.0 - smoothstep(lap + 0.015, lap + 0.09, deep));
     float shoal = gl_FrontFacing ? 1.0 - smoothstep(0.04, 0.4, deep) : 0.0;
@@ -526,7 +547,18 @@ const FRAG = /* glsl */ `
     // (at the brink, what is under it is the rock lip a hand down; bent much, the view through it found the pool far
     // below the edge and the tongue's last metre went dark)
     off *= 1.0 - 0.75 * brink;
+    #ifdef OPAQUE
+      vec4 bg = bg0; // ACCRA: (nothing seen through it)
+    #else
     vec4 bg = texture(uRefr, suv + off);
+    // (what the bent view finds much nearer the surface than the bed under this pixel, a piece of trash afloat, is bent
+    // only as far as its own depth bends it: bent as far as the bed's, every piece was seen again a hand's breadth
+    // off, a second copy of it beside it. A second look only there)
+    if (!below) {
+      float d0 = max(bg0.a - vViewZ, 0.0), d1 = max(bg.a - vViewZ, 0.0);
+      if (d1 < 0.6 * d0) { off *= d1 / max(d0, 1e-3); bg = texture(uRefr, suv + off); }
+    }
+    #endif
     if (bg.a < vViewZ && !below) bg = bg0;
     float path = max(bg.a - vViewZ, 0.0) * dist / max(vViewZ, 1e-3);
     path = mix(path, min(path, 0.7), brink);
@@ -557,6 +589,30 @@ const FRAG = /* glsl */ `
           float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           vec4 m = mirrored(vWorld, R, jit);
           refl = mix(refl, m.rgb, m.a * want);
+        }
+      #endif
+      #ifdef OPAQUE
+        // ACCRA: the drain's own sides in it, with no copy of the frame to walk: the mirrored ray met across the drain
+        // where it leans out to its rim (a plane from the water's edge to the rim, each side), lit as the game lights
+        // its concrete (the albedo over pi; the sun on its face, where the other side's rim does not shade it; the
+        // sky's hemisphere); over the rim, the sky's. Softened by the unseen ripples as the probe's blur is. The
+        // water's own shadow darkens it only where the drain's sides do not explain it (a building's, a tree's)
+        {
+          vec2 lv = vec2(vBankL.w, vBankR.w);
+          float ra = dot(R.xz, lv), sd = ra >= 0.0 ? 1.0 : -1.0;
+          vec3 bk = ra >= 0.0 ? vBankL.xyz : vBankR.xyz, bo = ra >= 0.0 ? vBankR.xyz : vBankL.xyz;
+          float den = abs(ra) - bk.z * R.y;
+          if (bk.y > 0.05 && den > 1e-4) {
+            float t = max(bk.x, 0.0) / den, hh = R.y * t, soft = 0.06 + 0.6 * sig * t;
+            float onSide = 1.0 - smoothstep(bk.y - soft, bk.y + soft, hh);
+            vec3 n = normalize(vec3(-lv.x * sd, bk.z, -lv.y * sd));
+            float sl = dot(uSunDir.xz, lv), sa = max(-sl * sd, 1e-3);
+            float rimLit = smoothstep(-soft, soft, (bk.x + bk.z * hh + bo.x + bo.z * bo.y) * uSunDir.y / sa - (bo.y - hh));
+            vec3 bs = sl >= 0.0 ? vBankL.xyz : vBankR.xyz;
+            float waterLit = step(bs.y * abs(sl), (bs.x + bs.z * bs.y) * uSunDir.y);
+            vec3 lit = uSunCol * (max(dot(n, uSunDir), 0.0) * rimLit * mix(1.0, sh, waterLit) * sunUp) + uSkyCol * (1.4 + n.y);
+            refl = mix(refl, lit * (DRAIN_SIDE / 3.14159), onSide);
+          }
         }
       #endif
       // the sun's glitter: the share of the surface's facets that face half way between the sun and the eye. The
@@ -770,7 +826,7 @@ export interface RiverShared {
 /** a river's material: shared uniforms by reference, its own settings, its field; `order` puts a later river behind an
  *  earlier one where they meet (a polygon offset), so two waters never fight over the same pixels */
 /** the shader's variants, by the preset: `mirror` the mirrored ray's steps (0 none), `envRes` the probe's face */
-export interface RiverVariants { shadows: number; fine: boolean; glints: boolean; leaves: boolean; mirror: number; envRes: number; sim: boolean }
+export interface RiverVariants { shadows: number; fine: boolean; glints: boolean; leaves: boolean; mirror: number; envRes: number; sim: boolean; /** ACCRA: drawn in the scene's pass, nothing seen through it (a storm drain's; no mirror then: it reads the frame's copy) */ opaque?: boolean }
 
 export function riverMaterial(shared: RiverShared, s: RiverSettings, field: THREE.DataTexture, field2: THREE.DataTexture, length: number, v: RiverVariants, order: number, slots: PlungeSlot[] = []): THREE.ShaderMaterial {
   const defines: Record<string, string> = {};
@@ -779,7 +835,8 @@ export function riverMaterial(shared: RiverShared, s: RiverSettings, field: THRE
   if (v.glints) defines.GLINTS = '';
   if (v.leaves) defines.LEAVES = '';
   // (the steps lengthen by a ratio that takes them from a hand's breadth to 120 m)
-  if (v.mirror > 0) { defines.MIRROR = String(v.mirror); defines.MIRROR_G = Math.pow(120 / 0.22, 1 / (v.mirror - 1)).toFixed(4); }
+  if (v.mirror > 0 && !v.opaque) { defines.MIRROR = String(v.mirror); defines.MIRROR_G = Math.pow(120 / 0.22, 1 / (v.mirror - 1)).toFixed(4); }
+  if (v.opaque) { defines.OPAQUE = ''; defines.DRAIN_SIDE = 'vec3(0.33, 0.315, 0.29)'; } // ACCRA: (the drain's concrete)
   defines.ENVRES = v.envRes.toFixed(1);
   if (v.sim) defines.SIM = '';
   // (the simulated squares of this river's water: two at most; a slot with none is nowhere)
@@ -803,11 +860,15 @@ export function riverMaterial(shared: RiverShared, s: RiverSettings, field: THRE
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, defines,
     // (blended by its alpha, which is 1 but where it runs on into another river's water and fades out; drawn with the
     // opaque things still, in its order)
-    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    // ACCRA: a storm drain's not blended (it joins none: its alpha is 1), so the GPU skips the drain's floor under it
+    // (blended, the floor was shaded and then the water over it: 0.3 to 0.75 ms near the drains)
+    blending: v.opaque ? THREE.NoBlending : THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   });
   setSurface(m, s);
   m.name = 'river-water';
-  if (order > 0) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2 * order; }
+  // ACCRA: (not a storm drain's: it joins no other water, and the offset, about a pixel's size in metres, put it behind
+  // the drain's floor wherever it lies less than that over the floor: 3 cm of water went under it from 37 m)
+  if (order > 0 && !v.opaque) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2 * order; }
   // its simulated squares' fine meshes: the same water, its vertices moved by the simulation (the same uniforms,
   // by reference: a setting changed is changed for both)
   if (v.sim && slots.length) {
@@ -854,8 +915,9 @@ export function useRocks(mesh: THREE.Mesh, rocks: Float32Array): void {
   // (pieces drawn one after another with the same rocks: set once. Kept on the uniform, which a river's simulated
   // squares share with its chunks: a material switch uploads all of them anyway)
   mesh.onBeforeRender = (_r, _s, _c, _g, mat) => {
-    const m = mat as THREE.ShaderMaterial, u = m.uniforms.uRocks as THREE.IUniform & { now?: Float32Array };
-    if (u.now === list) return;
+    // (the editor's picker draws the scene with its own material, which has no uRocks: nothing to set then)
+    const m = mat as THREE.ShaderMaterial, u = m.uniforms?.uRocks as (THREE.IUniform & { now?: Float32Array }) | undefined;
+    if (!u || u.now === list) return;
     u.now = list;
     setRocks(m, list);
     m.uniformsNeedUpdate = true;
@@ -935,6 +997,8 @@ export function chunkMesh(c: ChunkOut, mat: THREE.ShaderMaterial): THREE.Mesh {
   g.setAttribute('aRiv', new THREE.BufferAttribute(c.riv, 4));
   g.setAttribute('aLip', new THREE.BufferAttribute(c.lip, 1));
   g.setAttribute('aJoin', new THREE.BufferAttribute(c.join, 2));
+  // ACCRA: a storm drain's sides (OPAQUE)
+  if (c.bank) { const ib = new THREE.InterleavedBuffer(c.bank, 8); g.setAttribute('aBankL', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aBankR', new THREE.InterleavedBufferAttribute(ib, 4, 4)); }
   g.setIndex(new THREE.BufferAttribute(c.index, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.sphere[0], c.sphere[1], c.sphere[2]), c.sphere[3]);
   const m = new THREE.Mesh(g, mat);

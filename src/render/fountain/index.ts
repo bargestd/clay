@@ -101,7 +101,13 @@ class FountainPass extends Pass {
 
   override render(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
     const h = this.host, s = h.system, cam = h.camera, rivers = h.riversSeen;
+    // (the frame's depth as the passes after this one read it is the composer's copy, taken after the scene's pass: the
+    // water drawn here is not in it unless copied again. The ambient occlusion then shaded the bed under the water, and
+    // a storm drain's creases 3 m down showed over its surface as two soft dark lines. Copied again when water is drawn:
+    // one depth blit, only with water in view. The drains' water is now drawn in the scene's own pass, in that copy)
+    this.needsDepthBlit = false;
     if (!s.anyVisible && !rivers) return;
+    this.needsDepthBlit = true;
     // 1. the frame so far, half size, its view depth in alpha
     this.copy.uniforms.uColor.value = inputBuffer.texture;
     this.copy.uniforms.uNear.value = cam.near;
@@ -182,6 +188,12 @@ export class Fountains {
   private riverHost: Rivers | null = null;
   /** what lives in the rivers: its range and caps (the game's Quality.riverLife, riverLifeCap, riverFish) */
   private life: RiverDeps['life'] = { range: 0, cap: 0, fishCap: 0 };
+  /** a dirty river's trash: how much, how it is drawn and stepped (the game's Quality.riverTrash, riverTrashLod,
+   *  riverTrashJump) */
+  private trash: RiverDeps['trash'] = { amount: 0, lod: 4, jump: 0.5 };
+  /** the storm drains' water as rivers': how far it is drawn (the game's Quality.stormDrains; 0: the drains keep their
+   *  own water, Quality.stormRiver off) */
+  private drains: RiverDeps['drains'] = { far: 0, trash: 0, steps: 0, hz: 0 };
   /** the scene's depth (the lighting chain's): the river tool's handles hide behind what is in front of them */
   depthTexture: THREE.Texture | null = null;
   /** called each frame before it is drawn (the river tool in the editor: its handles) */
@@ -229,11 +241,13 @@ export class Fountains {
 
   /** the fountains, or null where the preset has none or the frame has no lighting chain to draw them in */
   static create(o: { renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; scene: THREE.Scene; sky: THREE.Scene; composer: EffectComposer | null; preset: string; on: number;
-    life: RiverDeps['life'] }): Fountains | null {
+    life: RiverDeps['life']; trash: RiverDeps['trash']; drains: RiverDeps['drains'] }): Fountains | null {
     if (!o.on || !o.composer) return null;
     const name = (['low', 'medium', 'high', 'ultra'].includes(o.preset) ? o.preset : 'high') as PresetName;
     const f = new Fountains(o.renderer, o.camera, o.scene, o.sky, o.composer, name);
     f.life = o.life;
+    f.trash = o.trash;
+    f.drains = o.drains;
     return f;
   }
 
@@ -265,7 +279,7 @@ export class Fountains {
     return (this.riverHost ??= new Rivers({
       q: this.q, preset: this.q.preset, system: this.system, renderer: this.renderer, scene: this.scene, camera: this.camera, composer: this.composer,
       shared: { uRefr: this.refrATex, uPrev: this.prevTex, uPrevVP: this.prevVP, uRes: this.res, uEnv: this.envCube, uNoise: { value: this.noise }, uShadowMat: { value: this.noSun.shadow.matrix }, uShadow: { value: this.noSun.shadow.map!.depthTexture } },
-      heightAt, setCut, setFalls: (f) => { this.falls = f; this.apply(); }, life: this.life,
+      heightAt, setCut, setFalls: (f) => { this.falls = f; this.apply(); }, life: this.life, trash: this.trash, drains: this.drains,
     }));
   }
 
@@ -312,8 +326,10 @@ export class Fountains {
     this.system.update(this.camera, this.clock);
     for (const f of this.onFrame) f(dt);
     this.riversSeen = this.riverHost?.update(dt, this.clock, this.camera) ?? false;
+    // (the storm drains' water is drawn in the scene's own pass, not here (riversSeen leaves it out), but mirrors the
+    // sky's cube too)
+    if (this.system.anyVisible || this.riversSeen || this.riverHost?.drainsNear) this.probe(light);
     if (!this.system.anyVisible && !this.riversSeen) return;
-    this.probe(light);
     this.system.simulate(this.renderer, dt);
   }
 

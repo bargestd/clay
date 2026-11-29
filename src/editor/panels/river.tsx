@@ -16,6 +16,8 @@ import { BED_LABELS, TINT_LABELS } from '../../render/fountain/vendor/river/mode
 import { MIN_SPEED } from '../../render/fountain/vendor/river/build';
 
 const MIN_SPEED_LABEL = `${MIN_SPEED} m/s`;
+/** a dirty river's layers when it was made clean (this session), to come back to when it is made dirty again */
+const trashWas = new Map<string, number>();
 
 type Key = keyof GameRiverSettings;
 const opts = (m: Record<string, string>) => Object.entries(m).map(([label, value]) => ({ value, label }));
@@ -158,6 +160,23 @@ export function riverPanel(e: EntityBase): Items {
       ]),
       host().q.riverLife > 0 ? null : note('This quality draws no plants or fish in rivers (they are on High and Ultra); rocks are drawn.', { tone: 'warn' }),
     ], { open: false }),
+    // (the fountain project's "dirty river (trash afloat)" folder, Kobina's, 16 Nov 2026: trash in four layers, each
+    // built on the one before; the river is built again)
+    section('Dirty river', [
+      toggle('Dirty river', s.trash > 0, (v) => {
+        if (!v && s.trash > 0) trashWas.set(id, s.trash);
+        setSetting(id, 'trash', v ? (trashWas.get(id) ?? 4) : 0, v ? 'Dirty river' : 'Clean river');
+      }, { hint: 'trash afloat on it: bottles, bags, wrappers, cups, cans, foam, planks, sticks, paper, flip-flops, balls, tyres' }),
+      s.trash > 0 ? num('trash', 'Layers', [0, 4, 0.01], { hint: '1 scattered, 2 patches, 3 heaps drifting, 4 heaps caught: each on the one before; between two whole numbers the next comes in' }) : null,
+      s.trash > 0 ? sub('How much of each', [
+        num('trashScatter', '1 Scattered evenly', [0, 4, 0.01], { suffix: '×', hint: 'over the whole river, each piece drifting on its own' }),
+        num('trashPatches', '2 Patches', [0, 4, 0.01], { suffix: '×', hint: 'places where there is more, drifting together' }),
+        num('trashHeaps', '3 Heaps drifting', [0, 4, 0.01], { suffix: '×', hint: 'rafts of trash piled up, drifting down whole' }),
+        num('trashCaught', '4 Heaps caught', [0, 4, 0.01], { suffix: '×', hint: 'staying put: against the rocks standing in it, along slack banks, at its end' }),
+      ]) : null,
+      s.trash > 0 ? num('trashSize', 'Size', [0.3, 3, 0.01], { suffix: '×', hint: 'of the pieces' }) : null,
+      host().q.riverTrash > 0 ? null : note('This quality draws no trash on rivers (it is on High and Ultra).', { tone: 'warn' }),
+    ], { open: s.trash > 0, hint: 'trash afloat on it' }),
     section('Shore', [
       sub('Banks', [
         num('taper', 'Shore length', [0.2, 40, 0.05], { suffix: 'm', hint: 'from the water\'s edge to the ground as it was, where a node sets none of its own (the sand handles)' }),

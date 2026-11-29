@@ -1000,6 +1000,19 @@ export class RiverEditor implements LayerHost {
     f.add(s, 'rapids', 0, 6, 0.01).name('rapids on slopes').onChange(live).onFinishChange(before);
     f.add(s, 'taper', 0.2, 15, 0.1).name('bank taper (m)').onChange(live).onFinishChange(before);
     f.add(s, 'profile', 0, 1, 0.01).name('bed: V to flat').onChange(live).onFinishChange(before);
+    // a dirty river: trash afloat, in layers each built on the one before (trash.ts; rebuilt: where each piece is put
+    // and the way it drifts are the build's). Off keeps the layers it had, to come back to
+    const tf = f.addFolder('dirty river (trash afloat)');
+    let was = s.trash > 0 ? s.trash : 4;
+    const dirty = { get on() { return s.trash > 0; }, set on(v: boolean) { if (!v && s.trash > 0) was = s.trash; s.trash = v ? was : 0; } };
+    tf.add(dirty, 'on').name('dirty river').onChange((v: boolean) => { before(); live(); if (v) tf.open(); tf.controllersRecursive().forEach((c) => c.updateDisplay()); });
+    tf.add(s, 'trash', 0, 4, 0.01).name('layers: 1 to 4, each on the last').onChange(() => { live(); tf.controllers[0].updateDisplay(); }).onFinishChange(before);
+    tf.add(s, 'trashScatter', 0, 4, 0.01).name('1 scattered evenly (x)').onChange(live).onFinishChange(before);
+    tf.add(s, 'trashPatches', 0, 4, 0.01).name('2 patches, more here (x)').onChange(live).onFinishChange(before);
+    tf.add(s, 'trashHeaps', 0, 4, 0.01).name('3 heaps drifting (x)').onChange(live).onFinishChange(before);
+    tf.add(s, 'trashCaught', 0, 4, 0.01).name('4 heaps caught, staying (x)').onChange(live).onFinishChange(before);
+    tf.add(s, 'trashSize', 0.3, 3, 0.01).name('size (x)').onChange(live).onFinishChange(before);
+    if (!(s.trash > 0)) tf.close();
     // its bed: what it is made of (a node may have its own), how its stones look; the ground's: rebuilt
     const bf = f.addFolder('bed');
     bf.add(s, 'bed', BED_LABELS).name('made of').onChange(() => { before(); live(); });

@@ -15,6 +15,9 @@ import type { TerrainSampler } from './terrainSampler';
 import type { MaskMesh } from './roads';
 import { boundsOf, f32, groundSplit, runsIn, u8, type Indexed, type Station } from './lines';
 
+/** the ground a section stands on: the terrain's height at (x, y) */
+type Ground = Pick<TerrainSampler, 'heightAt'>;
+
 /** the surfaces the drain shader tells apart (src/render/lines.ts) */
 export const DS = { concrete: 0, stone: 1, water: 2, slab: 3, coping: 4 } as const;
 
@@ -55,7 +58,7 @@ function innerEdges(inner: [number, number][], s: number, k: number, out: Edge[]
 }
 
 /** `f`: how far along the line the station is (0 .. 1): a drain laid in pieces tapers from `w`, `base` to `w1`, `base1` */
-function section(l: DrainLine, st: Station, terrain: TerrainSampler, f: number): Section {
+function section(l: DrainLine, st: Station, terrain: Ground, f: number): Section {
   const g = (o: number) => terrain.heightAt(st.x + st.nx * st.m * o, st.y + st.ny * st.m * o);
   const w = l.w1 ? l.w + (l.w1 - l.w) * f : l.w;
   const a = Math.max(0.15, w / 2), d = Math.max(0.1, l.d), h = Math.max(0, l.h);
@@ -127,6 +130,33 @@ function section(l: DrainLine, st: Station, terrain: TerrainSampler, f: number):
     edges.push({ o0: oL, z0: lv, o1: oR, z1: lv, no: 0, nz: 1, s: DS.water, v0: oL, v1: oR, k: Math.round(Math.max(Math.abs(oL), Math.abs(oR)) * 10) });
   }
   return { edges, inner, floor, top, open: [a - 0.04, gl + 0.04, -(a - 0.04), gr + 0.04] };
+}
+
+/** a drain's water as a line of stations (src/data/drainRivers.ts: a storm drain's water drawn as the rivers' is): at
+ *  its corners and every 8 m between (every 2 m where the ground bends), as its sections are laid; at each, where its
+ *  water stands (m), how far that reaches to the line's left and right at that level (m from the centre line), how far
+ *  along the line it is (m), the lower of its two rims (m) and the inside of its section (o m to the left, z m up: the
+ *  water's reach at another level). Its water exactly as section() lays it; none where it holds none */
+export interface DrainWaterStation { x: number; y: number; at: number; level: number; wl: number; wr: number; lip: number; inner: [number, number][] }
+export function drainWaterLine(l: Indexed<DrainLine>, terrain: Ground): DrainWaterStation[] {
+  const out: DrainWaterStation[] = [], len = l.at[l.at.length - 1] || 1;
+  const split = groundSplit(terrain as TerrainSampler, 8, 2, 0.03);
+  for (const run of runsIn(l, [-1e9, -1e9, 1e9, 1e9], split)) for (const st of run) {
+    const sec = section(l.line, st, terrain, Math.min(1, Math.max(0, st.u / len))), e = sec.edges.find((e) => e.s === DS.water);
+    if (e) out.push({ x: st.x, y: st.y, at: st.u, level: e.z0, wl: e.o0, wr: -e.o1, lip: Math.min(sec.inner[0][1], sec.inner[sec.inner.length - 1][1]), inner: sec.inner });
+  }
+  return out;
+}
+/** how far the inside of a section reaches to the line's left and right at `level` (m from the centre line; null: the
+ *  section holds nothing there) */
+export function drainReach(inner: readonly [number, number][], level: number): [number, number] | null {
+  let oL: number | null = null, oR: number | null = null;
+  for (let i = 0; i + 1 < inner.length; i++) {
+    const [o0, z0] = inner[i], [o1, z1] = inner[i + 1];
+    if (z0 >= level && z1 <= level && oL === null) oL = o0 + (o1 - o0) * ((z0 - level) / ((z0 - z1) || 1));
+    if (z0 <= level && z1 >= level) oR = o0 + (o1 - o0) * ((level - z0) / ((z1 - z0) || 1));
+  }
+  return oL === null || oR === null ? null : [oL, -oR];
 }
 
 /** the drains' pieces inside `rect`: their surfaces, and the openings the terrain is cut over */
