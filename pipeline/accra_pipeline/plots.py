@@ -59,6 +59,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import substring, unary_union
 
 from . import clearance, median_survey
+from . import memo  # (the local rebuild's cache, off unless ACCRA_MEMO is set: tools/rebuild/rebuild.py)
 from .common import parse_length
 from .fetch import CACHE
 from .frame import DETAIL, in_detail
@@ -889,7 +890,8 @@ def run() -> None:
     got = {}
     stats = Counter()
     with get_context("fork").Pool(workers, maxtasksperchild=8) as pool:      # (a worker's memory goes back every few tiles)
-        for t, r in pool.imap_unordered(tile_job, sorted(tiles, key=lambda t: -len(tiles[t]))):
+        jobs = sorted(tiles, key=lambda t: -len(tiles[t]))
+        for t, r in (memo.plots_tiles(pool, jobs) if memo.ON else pool.imap_unordered(tile_job, jobs)):
             got[t] = r
             stats.update(r["stats"])
     # joined in tile order, not the order the workers finish in: world.json keys wall and gate edits by their place in the
@@ -942,8 +944,8 @@ def run() -> None:
         mapped += [{**rec, "xy": np.asarray(pc.coords)} for pc in parts if pc.length >= 1.0]
     if mapped:
         mu = unary_union([LineString(w["xy"]).buffer(1.5) for w in mapped])
-        kept = []
-        for w in out["walls"]:
+        kept = memo.mapped_kept(out["walls"], mu, pieces) if memo.ON else []
+        for w in out["walls"] if not memo.ON else ():
             ls = LineString(w["xy"])
             for pc in pieces(ls.difference(mu)):
                 if pc.length >= 1.0:

@@ -1,4 +1,5 @@
-// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis]: build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
+// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis] (name the crate you changed: with none, all eight are built
+// and optimised; WASM_JOBS=n for other than 6 jobs): build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
 //   wasm/accra-gen -> src/wasm/pkg      geometry kernels, loaded by the generation workers
 //   wasm/accra-sim -> src/wasm/sim      street life (vehicles, people, dogs, birds), loaded by the simulation worker
 //   wasm/accra-veg -> src/wasm/veg      vegetation: which plants are drawn at which level of detail, on the main thread
@@ -24,7 +25,8 @@ const want = process.argv.slice(2).filter((a) => a in CRATES);
 for (const key of want.length ? want : Object.keys(CRATES)) {
   const [dir, pkg, name, raw] = CRATES[key];
   const crate = join(ROOT, dir), out = join(ROOT, pkg);
-  run('cargo build --release --lib --target wasm32-unknown-unknown', {
+  // (niced, six jobs: the machine stays usable while it builds; the output is the same. 16 Nov 2026)
+  run(`nice -n 10 cargo build --release --lib --target wasm32-unknown-unknown -j ${process.env.WASM_JOBS || 6}`, {
     cwd: crate, env: { ...process.env, RUSTFLAGS: '-C target-feature=+simd128' },
   });
   const wasm = join(crate, `target/wasm32-unknown-unknown/release/${name}.wasm`);
@@ -33,6 +35,6 @@ for (const key of want.length ? want : Object.keys(CRATES)) {
     copyFileSync(wasm, join(out, `${name}.wasm`));
   } else run(`wasm-bindgen --target web --out-dir ${out} ${wasm}`);
   const bg = join(out, raw ? `${name}.wasm` : `${name}_bg.wasm`);
-  run(`wasm-opt -O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals ${bg} -o ${bg}`);
+  run(`nice -n 10 wasm-opt -O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals ${bg} -o ${bg}`);
   console.log(`${bg.split("/").pop()}: ${(statSync(bg).size / 1024).toFixed(0)} KB`);
 }
