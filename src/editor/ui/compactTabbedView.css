@@ -1,0 +1,133 @@
+/* CompactTabbedView (CompactTabbedView.tsx): a 20 px row of tab heads over one pane, the row a carousel with
+   chevrons and a kebab list when the heads do not fit. Colours are Clay's tokens (sculptor/styles.css), each with the
+   editor's own value as the fallback so the view also reads right where the editor's stylesheet is not loaded. */
+
+.ctv {
+  --ctv-h: 20px;
+  /* the row as a dock's group header, the pane as the dark well a dock's list sits in (the Entities list: the dock's
+     `--bg`; Kobina, 20 Nov 2026), and the tab showing in the well's colour, so the two read as one */
+  --ctv-head-bg: var(--panel-2, #333333);
+  --ctv-pane-bg: var(--bg, #1c1c1c);
+  --ctv-tab-max: 180px;
+
+  display: flex; flex-direction: column;
+  /* fills the container, and never more: the pane takes what the row leaves and scrolls inside it */
+  width: 100%; height: 100%; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0;
+  box-sizing: border-box; overflow: hidden;
+  background: var(--ctv-pane-bg);
+  color: var(--text, #d7d7d5);
+}
+
+/* --- the row ------------------------------------------------------------------------------------------------- */
+
+.ctv-head {
+  flex: none; display: flex; align-items: stretch;
+  height: var(--ctv-h); min-width: 0;
+  background: var(--ctv-head-bg);
+  /* the row's foot line, inside its 20 px so the heads are the row's full height */
+  box-shadow: inset 0 -1px 0 var(--border, #3c3c3c);
+}
+
+.ctv-strip-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+
+/* scrolls sideways and shows no scrollbar, in every engine */
+.ctv-strip {
+  flex: 1 1 auto; min-width: 0;
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
+}
+.ctv-strip::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* as wide as its heads, whatever the strip's width: what the view measures to know whether they fit */
+.ctv-track { position: relative; display: flex; width: max-content; height: var(--ctv-h); }
+
+.ctv-tab {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  height: var(--ctv-h); max-width: var(--ctv-tab-max); margin: 0; padding: 0 9px;
+  box-sizing: border-box;
+  background: none; border: none; border-radius: 0;
+  color: var(--muted, #8f8f8d); cursor: pointer;
+  font: inherit; font-size: 11px; line-height: var(--ctv-h); white-space: nowrap;
+}
+.ctv-tab + .ctv-tab { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.04); }
+.ctv-tab:hover:not(:disabled):not([aria-selected='true']) { color: var(--text, #d7d7d5); background: var(--raised, #3f3f3f); }
+.ctv-tab[aria-selected='true'] {
+  color: var(--text-strong, #f2f2f0); background: var(--ctv-pane-bg);
+  /* the accent line, drawn over the row's foot line */
+  box-shadow: inset 0 -2px 0 var(--accent, #f06808);
+}
+.ctv-tab:disabled { opacity: 0.4; cursor: default; }
+.ctv-tab:focus-visible { outline: 1px solid var(--accent, #f06808); outline-offset: -1px; }
+
+.ctv-tab-icon { flex: none; display: inline-flex; align-items: center; }
+.ctv-tab-icon svg { width: 12px; height: 12px; }
+.ctv-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- the carousel's chevrons: over the strip's ends, shown only while there is more that way ----------------- */
+
+/* solid behind the glyph (the outer 15 px) so no letter shows through it, fading over the 7 px before it */
+.ctv-chevron {
+  position: absolute; top: 0; bottom: 1px; z-index: 1;
+  width: 22px; margin: 0; padding: 0;
+  display: inline-flex; align-items: center;
+  border: none; color: var(--text, #d7d7d5); cursor: pointer;
+}
+.ctv-chevron-left {
+  left: 0; justify-content: flex-start; padding-left: 2px;
+  background: linear-gradient(to right, var(--ctv-head-bg) 15px, transparent);
+}
+.ctv-chevron-right {
+  right: 0; justify-content: flex-end; padding-right: 2px;
+  background: linear-gradient(to left, var(--ctv-head-bg) 15px, transparent);
+}
+.ctv-chevron:hover { color: var(--accent-text, #ff9147); }
+
+/* --- the kebab ------------------------------------------------------------------------------------------------ */
+
+.ctv-kebab {
+  flex: none; width: 18px; height: var(--ctv-h); margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ctv-head-bg); border: none;
+  box-shadow: inset 1px 0 0 var(--border, #3c3c3c), inset 0 -1px 0 var(--border, #3c3c3c);
+  color: var(--muted, #8f8f8d); cursor: pointer;
+}
+.ctv-kebab:hover, .ctv-kebab[data-open] { color: var(--text-strong, #f2f2f0); background: var(--raised, #3f3f3f); }
+.ctv-kebab:focus-visible { outline: 1px solid var(--accent, #f06808); outline-offset: -1px; }
+
+/* --- the pane ------------------------------------------------------------------------------------------------- */
+
+.ctv-pane {
+  flex: 1 1 0; min-width: 0; min-height: 0;
+  overflow: auto; box-sizing: border-box;
+  background: var(--ctv-pane-bg);
+}
+.ctv-pane[hidden] { display: none; }
+
+/* --- the list (in the body) ------------------------------------------------------------------------------------ */
+
+.ctv-menu {
+  position: fixed; z-index: 400;
+  display: flex; flex-direction: column;
+  min-width: 140px; max-width: 280px; padding: 3px; box-sizing: border-box;
+  overflow-y: auto; outline: none;
+  background: var(--panel, #262626); border: 1px solid var(--border, #3c3c3c); border-radius: 6px;
+  box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.45));
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+.ctv-menu-up { box-shadow: var(--shadow-pop-up, 0 -8px 28px rgba(0, 0, 0, 0.5)); }
+/* measured for a frame before it has a place: hidden but still focusable (opacity, not visibility) */
+.ctv-menu-unplaced { opacity: 0; pointer-events: none; left: 0; top: 0; }
+
+.ctv-menu-item {
+  flex: none; display: flex; align-items: center; gap: 6px;
+  width: 100%; height: 22px; margin: 0; padding: 0 8px 0 4px; box-sizing: border-box;
+  background: none; border: none; border-radius: 4px;
+  color: var(--text, #d7d7d5); cursor: pointer;
+  font: inherit; font-size: 11.5px; text-align: left; white-space: nowrap;
+}
+.ctv-menu-item:hover, .ctv-menu-item:focus-visible { background: var(--raised, #3f3f3f); color: var(--text-strong, #f2f2f0); outline: none; }
+.ctv-menu-item-on { color: var(--text-strong, #f2f2f0); }
+.ctv-menu-item[aria-disabled='true'] { color: var(--muted, #8f8f8d); opacity: 0.6; cursor: default; }
+.ctv-menu-mark { flex: none; width: 12px; display: inline-flex; color: var(--accent-text, #ff9147); }
+.ctv-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
