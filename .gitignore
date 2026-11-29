@@ -53,3 +53,14 @@ docs/screens/interchanges/
 
 # the look check's ring shots (tools/vite.look.config.ts, .claude/skills/look-check): not kept (no screenshots in git)
 docs/screens/look/
+
+# left out of the 29 Nov 2026 commit sweep, ignored on Kobina's word: more check shots (no screenshots in git), the raw
+# Mixamo downloads, merge backups, the Alajo trial copies of world.json (the published one is world.json itself) and
+# the hero fitter's cache
+docs/screens/citylife/drive/
+docs/screens/citylife/lowpoly/
+docs/screens/walls-pass/
+/human-movement/
+/pipeline/accra_pipeline/*.orig
+/public/edits/alj*.json
+tools/npc/hero/.fit-cache.npy
