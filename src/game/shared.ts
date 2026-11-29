@@ -27,6 +27,8 @@ export const BTN = {
   spawnCar: 1024, spawnBike: 2048, spawnFoot: 4096,
   /** the player's own road rage (src/game/graphs/road.rage.graph.json) */
   rage: 8192,
+  /** on foot, a walk while held (Ctrl or ⌘: a direction alone is a jog, with Shift a run) */
+  walk: 16384,
 } as const;
 
 /** snapshot: floats */
@@ -45,6 +47,10 @@ export const S = {
   /** the player's person slot (a person record's slot, at its 8th float), -1 for none: drawn as the main character
    *  (src/npc/hero.ts) where the preset has him */
   player: 32,
+  /** the player's energy, deep tiredness, the sweat on their skin and their top's wetness (0 .. 1: wasm/accra-phys
+   *  stamina.rs), and their pace: the fastest they have the energy for (2 a run, 1 a jog, 0 a walk) + 4 x the pace
+   *  asked of them now */
+  energy: 33, tired: 34, sweat: 35, wet: 36, pace: 37,
 } as const;
 /** a vehicle's record: place, turn (x, y, z, w), model (vehicles.json), flags (1 brake lights, 2 reverse, 4 the
  *  player's, 8 lamps on, 16 an okada someone rides: its model's own rider shows), steering (rad), the front and rear wheels' turn (rad), the four wheels' centres' height in the model, speed
@@ -114,7 +120,10 @@ export type GameRequest =
       rage?: boolean;
       /** the page throws a crash's real pieces off walls and jersey units (src/destruct/pieces.ts): the physics' own box
        *  debris for them off */
-      fracture?: boolean }
+      fracture?: boolean;
+      /** the player tires and sweats (wasm/accra-phys stamina.rs: its switches stam.on and sweat.on left on; without
+       *  it both are turned off at the start, and the player is always fresh and dry) */
+      tiring?: boolean }
   /** a crash's pieces, loose (src/destruct/pieces.ts; wasm/accra-phys lib.rs fracture, fracture_boxes) */
   | { type: 'pieces'; bodies: Float32Array; boxes: Float32Array;
       /** the chunk part's walls collision as it is now (in pieces, as src/gen/collide.ts makes them), put in first */
@@ -126,8 +135,9 @@ export type GameRequest =
   /** a vehicle model's own vertices, normals, triangles and wheel vertices, for its damage (wasm/accra-phys damage.rs) */
   | { type: 'mesh'; model: number; pos: Float32Array; nrm: Float32Array; idx: Uint32Array; wheel: Uint8Array }
   /** the people variant the player is drawn as (its index in street life's loaded list) and its skeleton; and every
-   *  variant's skeleton, for the people the game takes from the street */
-  | { type: 'look'; variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array }
+   *  variant's skeleton, for the people the game takes from the street. `own`: that skeleton's rest joints (eighteen,
+   *  x y z) where it is not one of the pack's: the main character's, which the physics then poses the player on */
+  | { type: 'look'; variant: number; skel: number; own?: Float32Array; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array }
   /** its end of the channel to the street-life worker (src/game/link.ts), and the shared block when isolated */
   | { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
   /** the traffic signals' poles, 5 floats each (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts) */

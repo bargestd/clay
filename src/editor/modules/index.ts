@@ -19,6 +19,7 @@ import { carEditsModule } from './carEdits';
 import { hairModule } from './hair';
 import { clothingModule } from './clothing';
 import { heroClothesModule } from './heroClothes';
+import { characterRigModule } from './characterRig';
 import { ambienceRow } from '../panels/ambience';
 import { sculptModule } from './sculpt';
 import { paintModule } from './paint';
@@ -57,8 +58,8 @@ import { assetsModule } from './assets';
 import { landmarksModule } from './landmarks';
 import { fuelModule } from './fuel';
 import { selectionModule } from '../selection';
-import { loadExtensions } from '../extensions';
 import { modelsModule } from './models';
+import { loadExtensions } from '../extensions';
 
 let done = false;
 
@@ -69,9 +70,9 @@ export function registerAccraModules(): void {
   setPanes(PANES);
   // extensions first: they add fields to the settings rows made below (src/editor/extensions.ts)
   loadExtensions();
-  registerAccra(settingsModule(skyRow()));
   // (first: while a model is edited where it stands, a press on the view is the model editor's: src/editor/model)
   registerAccra(modelsModule());
+  registerAccra(settingsModule(skyRow()));
   // (its parts, flight-sim's Sky group: seeded in the reverse of this order, so Layers lists Stars, Sky backdrop, Sun,
   // Moon, Clouds under the Sky)
   for (const r of [weatherRow(), cloudsRow(), moonRow(), sunRow(), skyBackdropRow(), starsRow()]) registerAccra(settingsModule(r));
@@ -92,6 +93,8 @@ export function registerAccraModules(): void {
   registerAccra(hairModule());
   registerAccra(clothingModule());
   registerAccra(heroClothesModule());
+  // (the People window's Rig and Pose modes' work: the poses, the main character's painted weights)
+  registerAccra(characterRigModule());
   // (the traffic's cars as the vehicles' viewer changed them: src/editor/ui/VehiclesLibrary.tsx)
   registerAccra(carEditsModule());
   registerAccra(drawnRoadsModule());

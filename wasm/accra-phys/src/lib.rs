@@ -16,6 +16,7 @@ pub mod props;
 pub mod rage;
 pub mod ride;
 pub mod ragdoll;
+pub mod stamina;
 pub mod statics;
 pub mod surface;
 pub mod traffic;
@@ -99,6 +100,10 @@ pub struct Game {
     /// the pose at the wheel (rage.rs set_seat_pose), and road rage's watch (rage.rs)
     seat: Option<anim::Local>,
     rage: rage::Rage,
+    /// the player's energy, tiredness and sweat (stamina.rs), and the pace asked of them this step (0 a walk, 1 a jog,
+    /// 2 a run: what the keys ask, no faster than the energy allows)
+    stamina: stamina::Stamina,
+    pace: u8,
     /// the variants an okada's rider is drawn as when thrown (set_riders), and the drivers' (a man, a woman: set_drivers;
     /// 255 none), whom a jacked car's driver is (board.rs)
     riders: Vec<u8>,
@@ -282,6 +287,8 @@ impl Game {
             part: (0, 0.0, 0.0),
             seat: None,
             rage: rage::Rage::default(),
+            stamina: stamina::Stamina::default(),
+            pace: 1,
             riders: Vec::new(),
             drivers: [255; 2],
             loads: Vec::new(),
@@ -382,6 +389,14 @@ impl Game {
             car_out: marked(get(10), 10),
             ladder: get(11),
         };
+    }
+
+    /// A skeleton's rest joints given outright (18 x 3, the rig's order; anim.rs set_heads): the main character's own,
+    /// as the next skeleton after the pack's. After set_anim, before set_player_look names it
+    pub fn set_skeleton(&mut self, s: u32, heads: &[f32]) {
+        if let Some(a) = self.anim.as_mut() {
+            a.set_heads(s as usize, heads);
+        }
     }
 
     /// the people variant the player is drawn as, and its skeleton (people.json)
@@ -559,7 +574,11 @@ impl Game {
             let fwd = Vector::new(view.x, 0.0, view.z).normalize_or(Vector::X);
             let right = fwd.cross(Vector::Y);
             let held = i_held;
-            let pace = if held & B_SPRINT != 0 { tune::get(tune::T::Sprint) } else { tune::get(tune::T::Walk) };
+            // the pace: a jog with a direction held, a walk with Ctrl or Cmd held too, a run with Shift (Kobina, 18 Nov
+            // 2026), and no faster than the energy left allows (stamina.rs: tired, a run is a jog and a jog a walk)
+            let asks = if held & B_WALK != 0 { 0 } else if held & B_SPRINT != 0 { 2 } else { 1 };
+            self.pace = asks.min(self.stamina.level);
+            let pace = tune::get([tune::T::Walk, tune::T::Jog, tune::T::Sprint][self.pace as usize]);
             // (Space jumps, Ctrl goes down on all fours or back up: the player's own, on foot)
             if on_foot {
                 if let Some(Some(c)) = self.chars.get_mut(self.player as usize) {
@@ -574,10 +593,23 @@ impl Game {
             let mv = Vector::new(move_x, 0.0, move_y);
             let want = (fwd * mv.z + right * mv.x).clamp_length_max(1.0) * pace;
             let want = board_want.unwrap_or(want);
+            // (the player's breathing, into their chest: character.rs breathe)
+            let breath = (self.stamina.pant * tune::get(tune::T::StamPant), self.stamina.breath, self.stamina.tired);
             for (k, c) in self.chars.iter_mut().enumerate() {
                 let Some(c) = c else { continue };
+                c.breath = if k as i32 == self.player { breath } else { (0.0, 0.0, 0.0) };
                 c.step(&mut self.ph, a, &self.gaits, if k as i32 == self.player && on_foot { want } else if k as i32 == self.player { Vector::ZERO } else { c.stroll });
             }
+        }
+        // the player's energy and sweat, by what their body did this step: on their feet by how fast they went along the
+        // ground and how steeply up; at the wheel, down or getting up, at rest
+        if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0) {
+            let doing = if c.state == State::Animated && self.possessed < 0 {
+                stamina::Doing::Feet { speed: Vector::new(c.vel.x, 0.0, c.vel.z).length(), grade: c.climb().tan() }
+            } else {
+                stamina::Doing::Rest
+            };
+            self.stamina.step(doing);
         }
         self.traffic_place();
         // the origin under the focus once it has gone a kilometre from it: here, after every cast this step makes
@@ -1529,6 +1561,17 @@ impl Game {
     pub fn player_char(&self) -> i32 {
         self.player
     }
+    /// the player's energy, deep tiredness, sweat and their top's wetness (0 .. 1), the fastest pace they have the
+    /// energy for (2 a run, 1 a jog, 0 a walk), the pace asked of them now, and the metres jogged and run since they
+    /// were last set: in scratch 0 .. 7 (stamina.rs)
+    pub fn stamina(&mut self) {
+        let s = &self.stamina;
+        self.scratch = [s.energy as f64, s.tired as f64, s.sweat as f64, s.wet as f64, s.level as f64, self.pace as f64, s.jogged as f64, s.ran as f64];
+    }
+    /// the same set (a test's): each 0 .. 1, a negative one left as it is
+    pub fn stamina_set(&mut self, energy: f32, tired: f32, sweat: f32, wet: f32) {
+        self.stamina.set(energy, tired, sweat, wet);
+    }
     pub fn char_valid(&self, slot: i32) -> bool {
         slot >= 0 && self.chars.get(slot as usize).is_some_and(|c| c.is_some())
     }
@@ -1578,6 +1621,11 @@ impl Game {
         o[S_COLLIDERS] = self.ph.w.colliders.len() as f32;
         o[S_TURNED] = self.statics.turned as f32;
         o[S_PLAYER] = self.player as f32;
+        o[S_ENERGY] = self.stamina.energy;
+        o[S_TIRED] = self.stamina.tired;
+        o[S_SWEAT] = self.stamina.sweat;
+        o[S_WET] = self.stamina.wet;
+        o[S_PACE] = (self.stamina.level + 4 * self.pace) as f32;
         o[S_FOCUS_X] = self.focus[0] as f32;
         o[S_FOCUS_Z] = self.focus[1] as f32;
         o[S_FOCUS_VX] = self.focus[2] as f32;

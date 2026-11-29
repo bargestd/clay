@@ -125,3 +125,6 @@ would not show Kobina, or until what is left is listed for him.
   after your own game-code edits, in a fresh tab: workers keep old modules). The tool's calls time out at 45 s:
   start a long shoot as `window.job = L.shoot(...).then(f => window.jobDone = f.length)` and poll.
 - A view's landmark rebuilt at the same URL comes from the browser cache: new build, new view folder.
+- `run.html` drops a frame tick that comes before the last frame is half a period old (18 Nov 2026). Before that,
+  on a loaded machine the ticks piled up without end and the page answered nothing (every script from the pane timed
+  out): if a look page "hangs", check the machine's load and for leftover pages before suspecting your change.

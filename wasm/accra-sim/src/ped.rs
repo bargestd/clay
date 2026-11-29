@@ -219,7 +219,7 @@ pub const MEN_SHARE: f32 = 0.5;
 struct Wear { top: u32, bot: u32, out: u32, bot_is: u8, pat: u32, worn: u32, garm: u32, len: u32, fin: u32, leather: bool, open: u32 }
 
 // optional parts (tools/npc/people/rig.py O_*)
-const O_CAP: u32 = 4;
+pub(crate) const O_CAP: u32 = 4;
 const O_JEWEL: u32 = 8;
 const O_OPEN: u32 = 16;
 const O_CLOSED: u32 = 32;

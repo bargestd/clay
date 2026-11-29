@@ -17,6 +17,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0f; }
 .pg-tabs button { padding: 3px 11px; font-size: 12px; }
 .pg-panel .kv { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; line-height: 1.45; }
 .pg-panel .kv b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+/* (a level as a bar: the tiring page's energy, tiredness, sweat) */
+.pg-meter { display: inline-flex; align-items: center; gap: 8px; }
+.pg-meter b { min-width: 36px; }
+.pg-bar { position: relative; display: inline-block; width: 110px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.pg-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+.pg-bar.energy i { background: #6fcf7a; }
+.pg-bar.tired i { background: #d98a4a; }
+.pg-bar.sweat i, .pg-bar.wet i { background: #6aa9e9; }
+.pg-bar u { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .85); }
 .pg-foot { margin: 8px 2px 0; color: var(--muted); font-size: 11px; }
 .pg-paste { position: absolute; left: 12px; right: 12px; top: 56px; width: auto; z-index: 5; }
 .pg-paste textarea { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, Menlo, monospace; color: var(--text-strong); background: rgba(0, 0, 0, .3);

@@ -719,6 +719,17 @@ export class Game {
         wasm.game_set_seat_pose(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * A skeleton's rest joints given outright (18 x 3, the rig's order; anim.rs set_heads): the main character's own,
+     * as the next skeleton after the pack's. After set_anim, before set_player_look names it
+     * @param {number} s
+     * @param {Float32Array} heads
+     */
+    set_skeleton(s, heads) {
+        const ptr0 = passArrayF32ToWasm0(heads, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_skeleton(this.__wbg_ptr, s, ptr0, len0);
+    }
+    /**
      * each street people variant's skeleton (people.json), for the people the game takes
      * @param {Uint8Array} s
      */
@@ -741,6 +752,24 @@ export class Game {
      */
     set_wall_debris(on) {
         wasm.game_set_wall_debris(this.__wbg_ptr, on);
+    }
+    /**
+     * the player's energy, deep tiredness, sweat and their top's wetness (0 .. 1), the fastest pace they have the
+     * energy for (2 a run, 1 a jog, 0 a walk), the pace asked of them now, and the metres jogged and run since they
+     * were last set: in scratch 0 .. 7 (stamina.rs)
+     */
+    stamina() {
+        wasm.game_stamina(this.__wbg_ptr);
+    }
+    /**
+     * the same set (a test's): each 0 .. 1, a negative one left as it is
+     * @param {number} energy
+     * @param {number} tired
+     * @param {number} sweat
+     * @param {number} wet
+     */
+    stamina_set(energy, tired, sweat, wet) {
+        wasm.game_stamina_set(this.__wbg_ptr, energy, tired, sweat, wet);
     }
     /**
      * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.

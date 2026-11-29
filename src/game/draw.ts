@@ -21,7 +21,7 @@ import { hash32 } from '../core/hash';
 import { driverLook } from '../npc/driver';
 import { memory } from '../stream/memory';
 import { SHARD_GLASS, SHARD_HEAD, SHARD_SIGNAL, SHARD_TAIL, type Shards } from './shards';
-import type { HeroModel } from '../npc/hero';
+import { HERO_POOLS_MAX, heroPoolUniforms, heroSweatUniform, heroWindUniform, heroWorldWind, type HeroModel } from '../npc/hero';
 
 const NB = 18;
 /** texels of a person's live row: the rig's three a bone, then one a bone for each other skeleton */
@@ -116,6 +116,13 @@ const pack = (r: number, g: number, b: number) => Math.round(Math.sqrt(r) * 255)
 /** the paint of the game's vehicles by slot: the player's first */
 const PAINT = [pack(0.5, 0.03, 0.02), pack(0.02, 0.08, 0.3), pack(0.8, 0.8, 0.78), pack(0.03, 0.03, 0.03), pack(0.25, 0.3, 0.2)];
 
+/** the night light pass, as far as the main character's own lights need it (src/render/lighting/nightLights.ts; the
+ *  lighting puts the pass in the scene's userData): on at night, its lights' version, the ones that light a point most */
+interface PoolSource {
+  enabled: boolean; version: number;
+  strongest(x: number, y: number, z: number, n: number, P: Float32Array, D: Float32Array, C: Float32Array): number;
+}
+
 export class GameDraw {
   private readonly u: LifeUniforms;
   private readonly rec = new Float32Array(TEX_W * 2 * 4);
@@ -134,6 +141,17 @@ export class GameDraw {
    *  their variant's (its one aStart moved to whichever record that is) */
   private hero: { model: HeroModel; mesh: THREE.Mesh; start: THREE.InstancedBufferAttribute } | null = null;
   private readonly heroLook = new Float32Array([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  /** where he stands (his feet, the scene's axes), where he stood when the shop lights on him were last picked, and
+   *  the lights' version then (pickPools) */
+  private readonly heroAt = new THREE.Vector3();
+  /** for the wind on his clothes: where he was a frame ago and when (the game's clock, s; 0: not yet), his speed over the ground eased
+   *  (m/s, the world's axes), and his turn undone */
+  private readonly heroWas = new THREE.Vector3();
+  private heroWasT = 0;
+  private readonly heroVel = new THREE.Vector3();
+  private readonly heroTurn = new THREE.Quaternion();
+  private readonly poolAt = new THREE.Vector3(1e9, 0, 0);
+  private poolVersion = -1;
   private vehMat: THREE.Material | null = null;
   private glassMat: THREE.Material | null = null;
   private readonly pedMat = new Map<string, THREE.Material>();
@@ -141,6 +159,7 @@ export class GameDraw {
   private readonly m4 = new THREE.Matrix4();
   private readonly v0 = new THREE.Vector3();
   private readonly v1 = new THREE.Vector3();
+  private readonly v2 = new THREE.Vector3();
   private readonly q0 = new THREE.Quaternion();
   private readonly q1 = new THREE.Quaternion();
   private readonly one = new THREE.Vector3(1, 1, 1);
@@ -175,15 +194,55 @@ export class GameDraw {
     this.loadBox = loadBoxes(kit);
   }
 
-  /** the main character, once his model has come (his material made now, his program with it) */
-  setHero(model: HeroModel): void {
-    if (this.hero || !this.kit.hero) return;
+  /** the main character, once his model has come (his material made now, his program with it); whether he is drawn */
+  setHero(model: HeroModel): boolean {
+    if (this.hero) return true;
+    if (!this.kit.hero) return false;
     const geom = alias(model.geom, PED_AT);
     // (drawn as much of as his clothes leave uncovered: src/npc/hero.ts)
     model.use(geom);
-    const mesh = this.mesh('hero', geom, this.kit.hero(this.u, this.liveTex, model));
+    // (drawn after the rest of what is solid: what hides him has then laid its depth, so the stencil bit his material
+    // writes for the night light pass is on the pixels he shows in and no others)
+    const mesh = this.mesh('hero', geom, this.kit.hero(this.u, this.liveTex, model), 30);
     mesh.visible = false;
     this.hero = { model, mesh, start: geom.getAttribute('aStart') as THREE.InstancedBufferAttribute };
+    return true;
+  }
+
+  /** The wind on the main character's clothes (Quality.heroCloth; src/npc/hero.ts heroWindUniform): the weather's
+   *  over the ground less his own speed (from where he was a frame ago, eased over a fifth of a second; a jump of
+   *  more than 40 m/s is a cut, not a run), turned into his mesh's axes. On the game's clock (`now`, s): in slow motion
+   *  the cloth moves slowly too, and while the game is held it holds, the wind he felt kept. A dozen operations a
+   *  frame, nothing made. */
+  private heroWind(now: number): void {
+    const dt = now - this.heroWasT, a = this.heroAt, v = this.heroVel;
+    if (this.heroWasT > 0 && dt > 0.001 && dt < 0.25) {
+      const vx = (a.x - this.heroWas.x) / dt, vy = (a.y - this.heroWas.y) / dt, vz = (a.z - this.heroWas.z) / dt;
+      if (vx * vx + vy * vy + vz * vz < 1600) {
+        const k = Math.min(1, dt * 5);
+        v.set(v.x + (vx - v.x) * k, v.y + (vy - v.y) * k, v.z + (vz - v.z) * k);
+      }
+    } else if (dt >= 0.25 || dt < 0) v.set(0, 0, 0);
+    // (held: the same moment again, nothing to take a speed from)
+    if (dt > 0.001 || dt < 0 || this.heroWasT <= 0) { this.heroWas.copy(a); this.heroWasT = now; }
+    const u = heroWindUniform.value, w = this.v2.set(heroWorldWind.x - v.x, -v.y, heroWorldWind.y - v.z).applyQuaternion(this.heroTurn);
+    u.set(w.x, w.y, w.z, now % 600);
+  }
+
+  /** The shop and lobby lights on the main character (Quality.heroPools; src/npc/hero.ts heroPoolUniforms): the ones
+   *  that light his chest most, picked again when he has moved half a metre or the lights known have changed, at night
+   *  only. A walk over the lights known (the streamed authored buildings' lobbies: hundreds), so not a frame's work:
+   *  at a run, ten times a second. */
+  private pickPools(): void {
+    const src = this.scene.userData.nightLights as PoolSource | undefined, h = this.hero;
+    // (his material marks the stencil only where it adds these lights up itself: materials.ts heroMaterial)
+    if (!src || !src.enabled || !h || !(h.mesh.material as THREE.Material).stencilWrite) return;
+    const a = this.heroAt;
+    if (src.version === this.poolVersion && a.distanceToSquared(this.poolAt) < 0.25) return;
+    this.poolAt.copy(a);
+    this.poolVersion = src.version;
+    const u = heroPoolUniforms;
+    src.strongest(a.x, a.y + 1.1, a.z, HERO_POOLS_MAX, u.uPoolP.value, u.uPoolD.value, u.uPoolC.value);
   }
 
   private mesh(name: string, geom: THREE.InstancedBufferGeometry, mat: THREE.Material, order = 0): THREE.Mesh {
@@ -455,6 +514,7 @@ export class GameDraw {
         this.q0.setFromAxisAngle(this.yAxis, p[po + 3]).slerp(this.q1, g);
       } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
       this.m4.compose(this.v0, this.q0, this.one);
+      if (hero) { this.heroAt.copy(this.v0); this.heroTurn.copy(this.q0).invert(); }
       for (const m of hero ? [hero.mesh] : [pm!.body, pm!.cut]) if (m) { m.matrix.copy(this.m4); m.matrixWorldNeedsUpdate = true; m.visible = true; }
       // the live row: the rig's matrices, then this skeleton's translations in its own columns
       const row = i * w * 4, src = o + CHR_HEAD, ps = po + CHR_HEAD;
@@ -486,6 +546,11 @@ export class GameDraw {
     }
     for (const [k, pm] of this.ped) if (!this.seen.has(k)) { pm.body.visible = false; if (pm.cut) pm.cut.visible = false; }
     if (this.hero) this.hero.mesh.visible = heroSeen;
+    // (how much he sweats and how wet his top is, for his material: two numbers, as the newest snapshot has them)
+    heroSweatUniform.value.set(c[S.sweat], c[S.wet]);
+    if (heroSeen) this.pickPools();
+    if (heroSeen && this.hero!.model.loose) this.heroWind(p[S.time] + (c[S.time] - p[S.time]) * f);
+    else this.heroWasT = 0;
     if (this.drawLoads(p, c, f)) dirty = true;
     this.drawHelmets(p, c, f);
     if (dirty) { this.recTex.needsUpdate = true; this.liveTex.needsUpdate = true; }

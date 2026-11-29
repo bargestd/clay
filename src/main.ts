@@ -1,3 +1,4 @@
+import { heroWorldWind } from './npc/hero';
 import type { ChunkMesh } from './gen/buildings';
 import * as THREE from 'three';
 import './style.css';
@@ -64,9 +65,10 @@ import { waypoint } from './ui/waypoint';
 import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { loadFaces } from './npc/faces';
-import { loadHair } from './npc/hair';
+import { loadHairLibrary } from './hair/library';
 import { loadClothing } from './npc/clothing';
 import { setRingEdits } from './npc/heroRings';
+import { setHeroWeights } from './npc/heroRig';
 import { loadCarEdits } from './npc/carEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
@@ -493,6 +495,7 @@ async function main(): Promise<void> {
     if (!terrainR || !sd) return sculptAtlas;
     if (!sculptAtlas) {
       const a = new SculptAtlas(sd);
+      a.chords = (ci, cj) => terrainSampler?.sculpt?.chords(ci, cj) ?? null;
       for (const k in sd.tiles) a.set(k, sd.tiles[k]);
       a.onGrow = () => terrainR?.setSculpt(a, terrainSampler?.sculpt?.up ?? 0, terrainSampler?.sculpt?.down ?? 0);
       sculptAtlas = a;
@@ -516,7 +519,7 @@ async function main(): Promise<void> {
   Promise.all([terrainData, terrainMaps, macroP]).then(([data, maps, macro]) => {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
-      { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
+      { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, fine: q.terrainFine, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
         grassCanopy: q.grassCanopy, water: q.ocean === 2 });
     terrainR.setBed(bedAtlas);
     // (the sea's extent, if it is in already: below, onSeaExtent)
@@ -772,7 +775,7 @@ async function main(): Promise<void> {
   throwPieces = (b, x, w) => game?.throwPieces(b, x, w) ?? false;
   const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
-    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, blood: q.gameBlood, player: q.playerModel, night: () => sky.night, layer: lighting ? 2 : 0,
+    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, blood: q.gameBlood, player: q.playerModel, sweat: q.heroSweat, cloth: q.heroCloth, tiring: true, night: () => sky.night, layer: lighting ? 2 : 0,
     // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
     // (a utility pole of the power lines' looks, the city's or a line's: its own model, src/render/powerLines.ts)
     debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null
@@ -1041,7 +1044,7 @@ async function main(): Promise<void> {
         gpuMemMB: memory.total() / 1048576, memory: memory.byKind(), flyableMs: api.flyableMs, timings, preset: q.preset, gpu: gpuName,
         props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, gpuMs: gpuTimer.last,
         cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3), stream: +streamCpuMs.toFixed(3) },
-        terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
+        terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, fine: terrainR.fineNodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
         laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null,
         structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null, veg: veg?.stats() ?? null,
         grass: grass?.stats() ?? null, occlusion: occlusion.on ? { ...occlusion.stats(), mainHidden: mainCull.count } : null, viewCull: viewCull.on ? { version: viewCull.version, props: props.drawn } : null };
@@ -1179,11 +1182,13 @@ async function main(): Promise<void> {
       const ls = worldEdits.data.settings.life;
       // (the faces as the editor's face library left them: src/npc/faces.ts)
       loadFaces(worldEdits.data.settings.faces);
-      loadHair(worldEdits.data.settings.hair);
+      loadHairLibrary(worldEdits.data.settings.hair);
       loadClothing(worldEdits.data.settings.clothing);
       loadCarEdits(worldEdits.data.settings.cars);
       // (the main character's clothes as the People window sized them: src/npc/heroRings.ts)
       setRingEdits(worldEdits.data.settings.hero);
+      // (his skin weights where the People window's Rig mode painted them: src/npc/heroRig.ts)
+      setHeroWeights(worldEdits.data.settings.rig);
       const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
         birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
       const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, bed: roadBed, bridges: q.bridgePaths ? worldEdits.data.bridges : undefined, layer: lighting ? 2 : 0, game: !!game,
@@ -1316,7 +1321,8 @@ async function main(): Promise<void> {
   let fountainsMaking: Promise<import('./render/fountain').Fountains | null> | null = null;
   const fountainsOf = (): Promise<import('./render/fountain').Fountains | null> => (fountainsMaking ??= import('./render/fountain').then((m) =>
     (fountains = m.Fountains.create({ renderer, camera, scene, sky: sky.envScene, composer: lighting?.post.composer ?? null, preset: q.preset, on: q.fountains,
-      life: { range: q.riverLife, cap: q.riverLifeCap, fishCap: q.riverFish } }))));
+      life: { range: q.riverLife, cap: q.riverLifeCap, fishCap: q.riverFish }, trash: { amount: q.riverTrash, lod: q.riverTrashLod, jump: q.riverTrashJump },
+      drains: { far: q.stormRiver > 0 ? q.stormDrains : 0, trash: q.stormRiver > 0 ? q.stormTrash : 0, steps: q.stormTrashSteps, hz: q.stormTrashHz } }))));
   const featureLight = { sunDir: new THREE.Vector3(0, 1, 0), sunCol: new THREE.Color(), skyCol: new THREE.Color(), groundCol: new THREE.Color(), night: 0, wind: new THREE.Vector2() };
   api.fountains = fountainsOf;
   // the rivers of the fountain project's river tool (src/render/fountain/rivers.ts; Quality.fountains too): its scene
@@ -1330,6 +1336,8 @@ async function main(): Promise<void> {
       const [r, d] = await Promise.all([riversOf(), import('./data/rivers')]);
       r?.set(d.riverWorld(worldEdits.data.rivers));
     }
+    // (the storm drains' water: the rivers' own, surface only, where Quality.stormRiver has it; src/data/drainRivers.ts)
+    if (q.fountains > 0 && q.stormRiver > 0 && worldEdits.data.drains?.some((l) => l.kind === 'storm' && !l.hidden)) (await riversOf())?.setDrains(worldEdits.data.drains);
   }).catch((e: unknown) => console.error('rivers', e));
   worldLoaded.then(async () => {
     if (q.fountains > 0 && worldEdits.data.waterFeatures?.length) {
@@ -1398,6 +1406,9 @@ async function main(): Promise<void> {
    *  is the freeze's (frozenMs), so nothing in the scene jumps when it lets go */
   const holds = new Set<string>();
   let heldAt = 0;
+  /** frames to draw while held (EditorHost.holdDraw: the model editor's view of a model in its blocks draws only when
+   *  something in it moved; one compare a held tick, nothing while the game runs) */
+  let heldFrames = 0;
   const editorHost: EditorHost = {
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, dataRoot: DATA_ROOT,
@@ -1406,9 +1417,6 @@ async function main(): Promise<void> {
       props, gates, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
     },
-  /** frames to draw while held (EditorHost.holdDraw: the model editor's view of a model in its blocks draws only when
-   *  something in it moved; one compare a held tick, nothing while the game runs) */
-  let heldFrames = 0;
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -1595,6 +1603,8 @@ async function main(): Promise<void> {
     // the flags: the wind and the clock a frame (a south-westerly sea breeze until a weather is set); their levels
     // chosen again when the camera has moved 4 m
     if (flags) flags.update(camera.position, weather?.state.windFrom ?? 215, weather?.state.wind ?? 4.5, sNow / 1000);
+    // (the main character's clothes: the same wind, over the ground, for src/game/draw.ts to take his speed from)
+    if (q.heroCloth > 0) { const hw = weather?.state.wind ?? 4.5, hf = (((weather?.state.windFrom ?? 215) + 180) * Math.PI) / 180; heroWorldWind.set(Math.sin(hf) * hw, -Math.cos(hf) * hw); }
     // ambient sound: five times a second, who is heard and from which side (the audio thread does the rest)
     if (ambience && now - soundAt > 200) {
       soundAt = now;

@@ -18,10 +18,11 @@ import { memory } from '../stream/memory';
 import { N_CLIP, VTAB, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
 import { FlowLayer, flowCap } from './flow';
 import { Horn } from './horn';
-import { hairWeightsTo } from './hair';
+import { hairWeightsTo } from '../hair/library';
+import { hairMaterial, loadStreetHair, type StreetHair } from '../hair/street';
 import { clothingTo } from './clothing';
 import { carDriversTo, carWeightsTo } from './carEdits';
-import { B, DRV_CAP, H, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
+import { B, DRV_CAP, H, HAIR_GROUPS, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
 import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type LifeUniforms } from './materials';
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
@@ -72,8 +73,7 @@ export interface LifeKit {
 
 /** `start`: the group's first texel, as a one-value attribute every instance reads. `span`: how many of the snapshot's
  *  groups it draws, from `batch` on (a cast shadow draws a variant's three levels with one shape) */
-/** `mul`: instances a record (the hair's layers: one a layer) */
-interface Group { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; start: THREE.InstancedBufferAttribute; batch: number; texels: number; off: boolean; span: number; mul: number }
+interface Group { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; start: THREE.InstancedBufferAttribute; batch: number; texels: number; off: boolean; span: number }
 
 /** the same vertex buffers under another instance count and start (a model's shadow is drawn over a different run) */
 function alias(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
@@ -193,22 +193,57 @@ export class StreetLife {
     this.parkCap = Math.round(q.traffic * 0.6);
     // (the drivers' records: copies of the near vehicles' within their range, Quality.lifeDriver)
     this.driverR = q.lifeDriver > 0 && q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2 && q.people > 0 ? q.lifeDriver : 0;
-    this.rows = snapshotRows(q.traffic + this.parkCap, q.people, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0);
+    // (the hairstyles' lists: the people within Quality.hairCards by the style they wear, src/hair/street.ts)
+    this.rows = snapshotRows(q.traffic + this.parkCap, q.people, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0, q.hairCards > 0 && q.people > 0);
     this.group.name = 'life';
     this.group.matrixAutoUpdate = false;
   }
 
   /** Fetch the models and the lane graph, build the meshes, start the simulation. Call once the city is flyable. */
+  /** the street's hairstyles as loaded (src/hair/street.ts), and where from: the editor bakes them again (reloadHair) */
+  private hair: StreetHair | null = null;
+  private hairRoot = '';
+
+  /** The street's hair baked again by the editor (src/editor/ui/hairTab.tsx, tools/hair/bake.ts): its pack fetched anew
+   *  and each style's cards and scalp map swapped in under the draws there are (the atlas and the material stay). Dev
+   *  only; false when there is no hair to swap. */
+  async reloadHair(): Promise<boolean> {
+    const old = this.hair;
+    if (!old) return false;
+    const fresh = await loadStreetHair(this.hairRoot, `?v=${Date.now()}`);
+    if (!fresh) return false;
+    fresh.atlas.dispose();
+    old.scalp.dispose();
+    for (const g of this.groups) {
+      const m = /^life_hairs_(\d+)$/.exec(g.mesh.name);
+      const geom = m ? fresh.geoms[Number(m[1])] : null;
+      if (!m || !geom) continue;
+      const was = g.geom;
+      geom.setAttribute('aStart', g.start);
+      geom.instanceCount = was.instanceCount;
+      was.deleteAttribute('aStart');
+      g.mesh.geometry = geom;
+      g.geom = geom;
+      was.dispose();
+    }
+    this.hair = { ...fresh, atlas: old.atlas };
+    return true;
+  }
+
   async start(): Promise<void> {
     const { q, shared, renderer } = this.o;
     const t0 = performance.now();
     const root = `${this.o.dataRoot}npc/`;
     // (the people built here, Quality.peopleBuilt, then Kobina's Sketchfab ones, Quality.peopleOwn: a draw each per level in view)
     const variants = q.peopleBuilt, own = q.peopleOwn;
-    let veh: VehicleModels | null = null, ppl: PeopleModels | null = null;
+    let veh: VehicleModels | null = null, ppl: PeopleModels | null = null, hair: StreetHair | null = null;
+    // (the street's hairstyles, his hair project's cards: Quality.hairCards; without the pack the people go without them)
+    const hairing = q.hairCards > 0 && q.people > 0 && variants + own > 0 ? loadStreetHair(root) : Promise.resolve(null);
     try {
       // (the windows a draw of their own where the near level is drawn and has its finish: Quality.lifeGlass, lifeGloss)
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly)) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0, q.lifeFingers) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly)) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.lifeFingers) : null]);
+      hair = await hairing;
+      this.hair = hair; this.hairRoot = root;
     } catch (e) {
       this.note = `no street life: its models are missing (${e instanceof Error ? e.message : String(e)})`;
       return;
@@ -232,7 +267,7 @@ export class StreetLife {
       mesh.visible = false;
       mesh.layers.set(this.o.layer);
       this.group.add(mesh);
-      const g = { mesh, geom, start, batch, texels, off: this.hidden.some((h) => name.startsWith(h)), span: 1, mul: 1 };
+      const g = { mesh, geom, start, batch, texels, off: this.hidden.some((h) => name.startsWith(h)), span: 1 };
       this.groups.push(g);
       return g;
     };
@@ -318,28 +353,26 @@ export class StreetLife {
     if (ppl) {
       // a material per level (the levels skin with four, two and one bone), shared by the variants
       const mats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
-      pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, 0, undefined, cut);
-      heroKit = (u, anim, tex) => heroMaterial(u, shared, anim, tex, ppl.look.frames);
+      pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, cut);
+      // (his own sum of the shop lights only where the pass that draws them is: the lighting chain's)
+      const pools = this.o.scene.userData.nightLights ? q.heroPools : 0;
+      heroKit = (u, anim, tex) => heroMaterial(u, shared, anim, tex, ppl.look.frames, undefined, 0, q.heroSweat, pools, tex.loose ? q.heroCloth : 0);
       // (the close level, the fourth, skins as the near one does)
       ppl.lods.forEach((levels, v) => levels.forEach((geom, level) => {
         if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
       }));
       // the Sketchfab people's hairstyles, beards, brows and lashes: a draw a variant a level, of the same people, which
       // cuts away what of them is not hair (assets.ts cutGeometry)
-      const cutMats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look, 0, undefined, true));
+      const cutMats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look, true));
       ppl.cuts.forEach((levels, v) => levels.forEach((geom, level) => {
         if (geom) add(`pedcut${level}_${v}`, geom, cutMats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
       }));
-      // the Sketchfab people's hair's layers (src/npc/hairShell.ts; Quality.hairShells): a draw a variant at the close
-      // level, an instance a layer of a person (all of them within 1.5 m, fewer further out)
-      const layers = Math.max(0, Math.round(q.hairShells));
-      if (layers > 0) {
-        const hairClose = peopleMaterial(this.u, shared, ppl.anim, 0, false, ppl.look, layers, [1.5, 0.25]);
-        ppl.shells.forEach((levels, v) => levels.forEach((geom, level) => {
-          if (!geom) return;
-          const g = add(`hair${level}_${v}`, geom, hairClose, B.ped + v * PED_LEVELS + level, TEXELS.ped);
-          g.mul = layers;
-        }));
+      // the hairstyles' cards (src/hair/street.ts): a draw a style, over the people who wear it within Quality.hairCards
+      if (hair) {
+        const hm = hairMaterial(this.u, shared, ppl.anim, ppl.look, hair, q.hairCards);
+        hair.geoms.forEach((geom, k) => { if (geom && k < HAIR_GROUPS) add(`hairs_${k}`, geom, hm, B.hair + k, 1); });
+        bytes += hair.bytes;
+        this.counts.downloadMB += hair.download / 1048576;
       }
       // the dog's two levels; on presets with no near level both groups draw the lower one
       const dogMat = dogMaterial(this.u, shared, ppl.dogParts, ppl.dogPivots);
@@ -375,7 +408,7 @@ export class StreetLife {
             const geo = driverGeometry(ppl.lods[v][level]!, ppl.cuts[v]?.[level] ?? null);
             const batch = level ? (sex ? B.drvF1 : B.drvM1) : sex ? B.drvF : B.drvM;
             add(`driver${level}${sex}`, geo.body, driverMaterial(peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look), dd, sex, veh.cabin), batch, 3);
-            if (geo.cut) add(`drivercut${level}${sex}`, geo.cut, driverMaterial(peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look, 0, undefined, true), dd, sex, veh.cabin), batch, 3);
+            if (geo.cut) add(`drivercut${level}${sex}`, geo.cut, driverMaterial(peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look, true), dd, sex, veh.cabin), batch, 3);
             bytes += geo.bytes;
           });
         }
@@ -384,7 +417,7 @@ export class StreetLife {
         drvKit = (u, sex, cut) => {
           const geo = driverGeometry(ppl.lods[who[sex]][0]!, ppl.cuts[who[sex]]?.[0] ?? null);
           const g = cut ? geo.cut : geo.body;
-          return g ? { geom: g, mat: driverMaterial(peopleMaterial(u, shared, ppl.anim, 0, false, ppl.look, 0, undefined, cut), dd, sex, veh.cabin) } : null;
+          return g ? { geom: g, mat: driverMaterial(peopleMaterial(u, shared, ppl.anim, 0, false, ppl.look, cut), dd, sex, veh.cabin) } : null;
         };
         // (each car's driver as the editor's vehicles' viewer posed it: src/npc/carEdits.ts)
         carDriversTo((id, a) => { const m = veh.names.indexOf(id); if (m >= 0) poseDriver(dd, m, a); });
@@ -457,7 +490,7 @@ export class StreetLife {
     worker.onerror = (e) => { this.note = `no street life: ${e.message}`; };
     const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, ppl?.lods.length ?? variants, this.dogCap,
       q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0, q.lifeClose, this.driverR,
-      veh?.outer.some((g) => g) ? q.lifeCarOuter : 0]);
+      veh?.outer.some((g) => g) ? q.lifeCarOuter : 0, this.groups.some((g) => g.mesh.name.startsWith('life_hairs_')) ? q.hairCards : 0]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}) };
@@ -504,9 +537,9 @@ export class StreetLife {
       let count = f[H.batch + g.batch * 2 + 1];
       for (let k = 1; k < g.span; k++) count += f[H.batch + (g.batch + k) * 2 + 1];
       if (count > 0 && g.start.array[0] !== start) { g.start.array[0] = start; g.start.needsUpdate = true; }
-      g.geom.instanceCount = count * g.mul;
+      g.geom.instanceCount = count;
       g.mesh.visible = count > 0 && !g.off;
-      if (g.span === 1 && g.mul === 1) drawn += count;
+      if (g.span === 1) drawn += count;
     }
     for (const r of this.repeats) for (const c of r.c) { c.visible = r.g.mesh.visible; c.material = r.g.mesh.material; }
     this.run(this.vehShadow, f, H.vehRun);

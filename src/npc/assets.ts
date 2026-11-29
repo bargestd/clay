@@ -4,9 +4,8 @@
 // textures, and only then: the vehicles' atlas (lamp lenses, grilles, number plates) and the people's faces.
 import * as THREE from 'three';
 import { MAX_VARIANT, MODELS, MODEL_STRIDE, N_MODEL, N_ROLE } from './layout';
-import { HK, type HairMeta } from './hairLook';
+import { HK, type FaceHairMeta } from './faceHair';
 import type { ClothMeta } from './clothLook';
-import { setPieceCentres } from './hair';
 import { FINGER_W, N_SHAPE, fingerTexture, gripRows, type FingerMeta } from './fingers';
 import { cabinData, type CabinData, type CabinJson } from './vehicleLook';
 import type { DriverJson } from './driver';
@@ -79,8 +78,6 @@ export interface FaceSheet { file: string; forms?: string; cols: number; rows: n
 interface PeopleJson {
   vertex: number; childUnit?: number; nb: number; bones: { name: string; head: number[] }[]; frames: number; anim: number;
   faces?: FaceSheet;
-  /** cropped hair as the shader paints it: ten numbers a style (tools/npc/people/hair.py CROPS), men's eight then women's */
-  crops?: number[][];
   variants: { name: string; female: boolean; walk: number; lods: LodRec[]; load: string | null; closed?: string;
     dress?: boolean; skirt?: boolean; suit?: boolean; formal?: boolean; sport?: boolean; print?: boolean;
     /** Kobina's Sketchfab people (tools/npc/people/lowpoly.py): a body of its own (no child of it, no build), the
@@ -98,8 +95,6 @@ interface PeopleJson {
   skeletons?: number;
   /** the finger bones (the Sketchfab people's near and close levels; src/npc/fingers.ts) */
   fingers?: FingerMeta;
-  /** metres to one step of a Sketchfab person's hairstyle vertex's place from the head's centre (in aChild) */
-  hairUnit?: number;
   /** and of a Sketchfab dress's skirt's drop from the waist */
   skirtUnit?: number;
   /** the file the close levels are in */
@@ -107,8 +102,8 @@ interface PeopleJson {
   /** the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks: six vec4s each), which the face
    *  library's shapes are laid out from (src/npc/headMorph.ts) */
   heads?: { m: number[]; f: number[] };
-  /** their hairstyles' (tools/npc/people/lowhair.py): the men's hairline, the poles the women's patterns are laid out from */
-  hair?: HairMeta;
+  /** their faces' hair's (tools/npc/people/facehair.py): each sex's brow */
+  hair?: FaceHairMeta;
   dog: { lods: LodRec[]; parts: Record<string, number>; pivots: Record<string, number[]> };
   clips: { name: string; row: number; len: number; stride: number }[];
 }
@@ -258,25 +253,23 @@ export function splitNear(g: THREE.InstancedBufferGeometry, pane: boolean, okada
 }
 /** what the people's shaders need beyond the models: the sheet of faces (the texture on the presets that draw it, and
  *  within how many metres: the paint fades out just short of that) and at which level it is drawn (0 the near one; 1 on
- *  the preset whose nearest level is the middle one), the cropped hairstyles, and whether prints are drawn */
+ *  the preset whose nearest level is the middle one), and whether prints are drawn */
 export interface PeopleLook {
   /** frames of clips a skeleton has (a record's clip row is the frame plus this times its skeleton) */
   frames: number;
   /** the clips' texture's width a band of ANIM_BAND frames (0: one band, as a live texture of the game's is) */
   animW?: number;
-  /** metres to a step of a Sketchfab hairstyle's place from the head's centre (0: none in the pack) */
-  hairUnit: number;
   /** and of a Sketchfab skirt's drop from the waist */
   skirtUnit: number;
-  sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean;
+  sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; prints: boolean;
   /** metres to one step of a vertex's aChild (where it moves to on a child) */
   childUnit: number;
   /** the Sketchfab heads' landmarks (null: no shapes, Quality.faceShapes 0, or a pack without them) */
   heads: { m: number[]; f: number[] } | null;
   /** and their fine grooves drawn per pixel (Quality.faceShapes 2) */
   grooves: boolean;
-  /** what the shader needs of their hairstyles (people.json `hair`: src/npc/hairLook.ts) */
-  hair: HairMeta | null;
+  /** what the shader needs of their faces' hair (people.json `hair`: src/npc/faceHair.ts) */
+  hair: FaceHairMeta | null;
   /** a tunic's and a skirt's lengths (null: drawn as made) and the cloth looks' places (src/npc/clothLook.ts) */
   lengths: { tunic: number[]; skirt: number[] } | null; cloth: Partial<ClothMeta> | null;
   /** the hand shapes' texture and the clips whose hands grip ([first row, hands]); null: a pack without finger bones
@@ -288,11 +281,8 @@ export interface PeopleLook {
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
   lods: (THREE.BufferGeometry | null)[][];
-  /** [variant][level]: the hair's layers' triangles (src/npc/hairShell.ts) at the close level, the only one that has
-   *  them: the near level's hair's triangles over the near level's vertices; null where there are none or none are drawn */
-  shells: (THREE.InstancedBufferGeometry | null)[][];
-  /** [variant][level]: the Sketchfab people's hair and face hair, drawn apart and cut away where it is not hair
-   *  (cutGeometry); null for the people built here */
+  /** [variant][level]: the Sketchfab people's face hair (brows, lashes, beards), drawn apart and cut away where it is
+   *  not hair (cutGeometry); null for the people built here */
   cuts: (THREE.InstancedBufferGeometry | null)[][];
   dog: THREE.BufferGeometry[];
   dogParts: Record<string, number>; dogPivots: Record<string, number[]>;
@@ -519,7 +509,7 @@ function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE
     ra[i * 4] = u8[o + 15];
     for (let k = 0; k < 4; k++) { si[i * 4 + k] = u8[o + 16 + k]; sw[i * 4 + k] = u8[o + 20 + k]; }
     ra[i * 4 + 1] = u8[o + 24]; ra[i * 4 + 2] = u8[o + 25];
-    // (the spare byte: how much of a Sketchfab hairstyle the hair library resizes)
+    // (the spare byte: a Sketchfab person's ramp, and what a face hair draws on it: pack_models.py person_vertices)
     if (stride >= 32) ra[i * 4 + 3] = u8[o + 31];
     hair[i] = dv.getUint16(o + 26, true);
     if (child) for (let k = 0; k < 3; k++) child[i * 3 + k] = (u8[o + 28 + k] << 24) >> 24;
@@ -538,39 +528,18 @@ function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE
   return { geom: g, bytes: pos.byteLength + nrm.byteLength + si.byteLength * 2 + ra.byteLength + hair.byteLength + (child?.byteLength ?? 0) + (L.nt ?? 0) * 6 };
 }
 
-/** a person's hair's triangles alone (a Sketchfab hairstyle's or beard's: region HAIR, and a style's bit or a beard's
- *  kind), over the person's own vertices: the hair's layers draw them (src/npc/hairShell.ts) */
-function shellGeometry(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry | null {
-  const ra = g.attributes.aRA.array as Uint8Array, hair = g.attributes.aHair.array as Uint16Array, idx = g.index!.array as Uint16Array;
-  // (a style's surface, locs and a ponytail, his beards: not braids, cornrows or laid hair, whose look is all drawn on
-  // them: src/npc/hairLook.ts)
-  const own = (i: number) => {
-    const kind = (hair[i] >> 8) & 127;
-    return ra[i * 4] === HAIR_REGION && hair[i] >= 0x8000 && (((hair[i] & 255) > 0 && (kind < HK.braid || kind > HK.boxes)) || (kind >= 6 && kind <= 8));
-  };
-  const out: number[] = [];
-  for (let t = 0; t < idx.length; t += 3) if (own(idx[t]) && own(idx[t + 1]) && own(idx[t + 2])) out.push(idx[t], idx[t + 1], idx[t + 2]);
-  if (!out.length) return null;
-  const s = new THREE.InstancedBufferGeometry();
-  for (const k in g.attributes) s.setAttribute(k, g.attributes[k]);
-  s.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
-  s.boundingSphere = g.boundingSphere;
-  s.instanceCount = 0;
-  return s;
-}
 /** the people's hair region (tools/npc/people/rig.py HAIR) */
 const HAIR_REGION = 4;
 
-/** A Sketchfab variant's level in two: the body and all that is drawn whole (its index, in place), and its hairstyles'
- *  surfaces, beards, brows and lashes (another geometry over the same vertices), whose draw cuts away what of them is
- *  not hair (materials.ts `cut`): no skin at a hairstyle's edge. The body's draw cuts nothing, so its pixels are still
+/** A Sketchfab variant's level in two: the body and all that is drawn whole (its index, in place), and its beards,
+ *  brows and lashes (another geometry over the same vertices), whose draw cuts away what of them is not hair
+ *  (materials.ts `cut`): no skin round a brow or at a beard's edge. The body's draw cuts nothing, so its pixels are still
  *  rejected by depth before they are shaded. */
 function cutGeometry(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry | null {
   const ra = g.attributes.aRA.array as Uint8Array, hair = g.attributes.aHair.array as Uint16Array, idx = g.index!.array as Uint16Array;
   const cut = (i: number) => {
     const kind = (hair[i] >> 8) & 127;
-    return ra[i * 4] === HAIR_REGION && hair[i] >= 0x8000
-      && (((hair[i] & 255) > 0 && (kind === 0 || (kind >= HK.sleek && kind <= HK.boxes))) || kind === HK.brows || kind === HK.lashes || (kind >= 6 && kind <= 8));
+    return ra[i * 4] === HAIR_REGION && hair[i] >= 0x8000 && (kind === HK.brows || kind === HK.lashes || (kind >= 6 && kind <= 8));
   };
   const keep: number[] = [], out: number[] = [];
   for (let t = 0; t < idx.length; t += 3) (cut(idx[t]) && cut(idx[t + 1]) && cut(idx[t + 2]) ? out : keep).push(idx[t], idx[t + 1], idx[t + 2]);
@@ -592,8 +561,7 @@ export const VTAB = 6;
  *  within a few metres) */
 /** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
 /** `close`: the Sketchfab people's close level is drawn (Quality.lifeClose): its file is fetched */
-/** `shells`: the hair's layers are drawn (Quality.hairShells): the Sketchfab variants' near and close hair alone */
-export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, shells = false, fingersOn = true): Promise<PeopleModels> {
+export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, fingersOn = true): Promise<PeopleModels> {
   const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
   const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
@@ -602,7 +570,6 @@ export async function loadPeople(root: string, variants: number, own: number, de
     ? await Promise.all([image(root + meta.faces.file, 2), meta.faces.forms ? image(root + meta.faces.forms, 2, false) : null]) : [null, null];
   let bytes = (faces?.bytes ?? 0) + (forms?.bytes ?? 0);
   const lods: (THREE.BufferGeometry | null)[][] = [];
-  const shellGeoms: (THREE.InstancedBufferGeometry | null)[][] = [];
   const cutGeoms: (THREE.InstancedBufferGeometry | null)[][] = [];
   const shown = [...meta.variants.filter((V) => !V.own).slice(0, variants), ...meta.variants.filter((V) => V.own).slice(0, own)].slice(0, MAX_VARIANT);
   const vtab = new Float32Array(MAX_VARIANT * VTAB);
@@ -612,11 +579,6 @@ export async function loadPeople(root: string, variants: number, own: number, de
     const closeGeom = buf00 && V.lods[3] ? mk(buf00, V.lods[3]) : null;
     const nearGeom = buf0 ? mk(buf0, V.lods[0]) : null;
     lods.push([nearGeom, mk(buf, V.lods[1]), mk(buf, V.lods[2]), closeGeom]);
-    // (the close level's hair's layers: the near level's hair's triangles, a quarter as many as the close level's, over
-    // the near level's vertices; the close level's smoothed hair lies just inside them)
-    const hairOf = (g: THREE.BufferGeometry | null) => { const r = shells && V.own && g ? shellGeometry(g) : null; if (r) bytes += r.index!.array.byteLength; return r; };
-    shellGeoms.push([null, null, null, closeGeom ? hairOf(nearGeom) : null]);
-    // (after the layers, which are made of the near level's hair's triangles before they leave its index)
     cutGeoms.push(lods[v].map((g) => { const r = V.own && g ? cutGeometry(g) : null; if (r) bytes += r.index!.array.byteLength; return r; }));
     // what it wears, as the simulation's bits (wasm/accra-sim ped.rs VK_*), and its closed shoe
     // (and from bit 10 the garments it has for some to wear: ped.rs G_*)
@@ -641,16 +603,15 @@ export async function loadPeople(root: string, variants: number, own: number, de
   bytes += texels.byteLength;
   const clips = new Float32Array(N_CLIP * 3);
   meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
-  setPieceCentres(meta.hair);
   // the hand shapes (src/npc/fingers.ts): made once here, for every skeleton
   // (off, Quality.lifeFingers: no texture; a finger bone is drawn with its hand)
   const fingers = meta.fingers && fingersOn ? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(meta.fingers, meta.clips) } : null;
   if (fingers) bytes += FINGER_W * (meta.skeletons ?? 1) * N_SHAPE * 16;
   const restOf = (female: boolean) => { const V = meta.variants.find((x) => x.own && x.female === female && x.skel !== undefined); return V ? meta.fingers?.rest[V.skel!] ?? null : null; };
-  return { fingerRest: fingersOn ? { m: restOf(false), f: restOf(true) } : { m: null, f: null }, lods, shells: shellGeoms, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
+  return { fingerRest: fingersOn ? { m: restOf(false), f: restOf(true) } : { m: null, f: null }, lods, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
-    look: { frames: meta.frames, animW: bands > 1 ? w : 0, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
+    look: { frames: meta.frames, animW: bands > 1 ? w : 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, prints: art,
       childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null,
       lengths: meta.lengths ?? null, cloth: meta.cloth ?? null, fingers, fingerBones: !!meta.fingers },
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };

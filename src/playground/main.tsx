@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { getQuality } from '../core/quality';
 import { DATA_ROOT } from '../data/manifest';
 import { GameMode } from '../game/game';
+import { CHR_CAP, CHR_OFF, CHR_REC, S } from '../game/shared';
 import { StreetLife } from '../npc/life';
 import type { SharedUniforms } from '../render/materials';
 import type { TerrainData } from '../gen/terrainSampler';
@@ -75,6 +76,9 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
     orbit.update();
   },
   life: () => life, night: () => false, layer: 0, debris: () => null, signals: () => null, ground: (x, y) => arenaHeight(x, y, parts),
+  // (the pages about the main character draw the player as him, sweat and all, at the preset's level, at least his
+  // light one; the others keep the street's man)
+  player: subject.hero ? Math.max(1, q.playerModel) : 0, sweat: subject.hero ? q.heroSweat : 0, cloth: subject.hero ? q.heroCloth : 0, tiring: subject.hero === true,
   traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16 });
 
 const view: PgView = {
@@ -90,6 +94,32 @@ const view: PgView = {
   },
   following: () => game.view === 'game',
   where: (x, z) => arenaWhere(x, z, parts),
+  facing() {
+    const c = game.snapshot;
+    if (!c) return null;
+    for (let i = 0; i < Math.min(CHR_CAP, c[S.nChr]); i++) {
+      const o = CHR_OFF + i * CHR_REC;
+      // (three.js: he faces (sin, cos) of his turn along x and z; north is -z)
+      if (c[o + 8] === c[S.player]) return (((180 - (c[o + 3] * 180) / Math.PI) % 360) + 360) % 360;
+    }
+    return null;
+  },
+  onPlayer(round, dist, height) {
+    // (the player's record in the newest snapshot: their feet and the way they face, three.js axes)
+    const c = game.snapshot;
+    if (!c) return;
+    for (let i = 0; i < Math.min(CHR_CAP, c[S.nChr]); i++) {
+      const o = CHR_OFF + i * CHR_REC;
+      if (c[o + 8] !== c[S.player]) continue;
+      const x = c[o] + c[S.ox], y = c[o + 1], z = c[o + 2] - c[S.oy], a = c[o + 3] + (round * Math.PI) / 180;
+      const dx = Math.sin(a), dz = Math.cos(a);
+      this.follow(false);
+      camera.position.set(x + dx * dist, y + height + dist * 0.12, z + dz * dist);
+      orbit.target.set(x, y + height, z);
+      orbit.update();
+      return;
+    }
+  },
 };
 
 function resize(): void {
@@ -124,12 +154,13 @@ life.start().then(() => {
   };
   begin();
   // (for the checks: tools/pgcheck.mjs)
-  (window as unknown as { __pg: unknown }).__pg = { game, view, camera, subject };
+  // (`frame`: one frame drawn now, for a check that shoots a page the browser is not drawing: a hidden pane)
+  (window as unknown as { __pg: unknown }).__pg = { game, view, camera, subject, renderer, scene, orbit, life, frame };
 }).catch((e: unknown) => say(`The models did not load: ${e instanceof Error ? e.message : String(e)}`));
 
 // ---- the frame
 let last = performance.now();
-renderer.setAnimationLoop(() => {
+function frame(): void {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (game.view !== 'game') orbit.update();
@@ -142,4 +173,5 @@ renderer.setAnimationLoop(() => {
   sun.target.position.set(at.x, 0, at.z);
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 120);
   renderer.render(scene, camera);
-});
+}
+renderer.setAnimationLoop(frame);

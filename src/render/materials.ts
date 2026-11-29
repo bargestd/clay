@@ -210,6 +210,15 @@ const FACADE_GLSL = /* glsl */ `
     if (wl.w > 7.5) { crkW = wl.x * 0.00002; crkA = (wl.y / 255.0 * 2.0 - 1.0) * (2.6 * crkW + 0.002); wl = vec4(0.0, 0.0, wl.z, wl.w - 8.0); }
     float L = wl.x * 0.25, ec = wl.y, hs = wl.z / 255.0, sd = sty.w / 255.0, nfl = max(sty.z, 1.0);
     float u = uv.x, v = uv.y;
+    if (wl.w > 4.5 && wl.w < 5.5) {
+      // painted steel (a metal barrier: src/gen/wallStyles.ts BARRIER): its paint weathered, rust bleeding through in
+      // patches and streaks down from the rails; no dado, dust or render
+      float pn = vnoise(uv * vec2(1.7, 3.1) + hs * 23.0), st = vnoise(vec2(uv.x * 9.0 + hs * 5.0, uv.y * 0.8));
+      float rust = smoothstep(0.55, 0.8, pn * 0.75 + st * 0.35);
+      alb = mix(alb, alb * vec3(0.78, 0.6, 0.42), rust) * (0.9 + 0.16 * vnoise(uv * vec2(5.0, 11.0) + sd * 7.0));
+      rough = 0.62 + 0.25 * rust;
+      return;
+    }
     if (wl.w > 3.5 && wl.w < 4.5) {
       // galvanised steel (a steel guard rail: src/gen/wallStyles.ts GUARD): the zinc's spangle and duller patches where
       // it has weathered; no dado, dust or render (its metalness is set after this)

@@ -1649,7 +1649,7 @@ export class VehicleStage {
         if (v < 0 || !ppl.lods[v][0]) return;
         const geo = driverGeometry(ppl.lods[v][0]!, ppl.cuts[v]?.[0] ?? null, true);
         const parts: [THREE.InstancedBufferGeometry, THREE.Material][] = [[geo.body, mk(driverMaterial(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look), data, k, p.cabin))]];
-        if (geo.cut) parts.push([geo.cut, mk(driverMaterial(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look, 0, undefined, true), data, k, p.cabin))]);
+        if (geo.cut) parts.push([geo.cut, mk(driverMaterial(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look, true), data, k, p.cabin))]);
         for (const [g, mat] of parts) {
           started(g);
           const mesh = new THREE.Mesh(g, mat);

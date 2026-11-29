@@ -266,6 +266,11 @@ export class Game {
      */
     set_seat_pose(m: Float32Array): void;
     /**
+     * A skeleton's rest joints given outright (18 x 3, the rig's order; anim.rs set_heads): the main character's own,
+     * as the next skeleton after the pack's. After set_anim, before set_player_look names it
+     */
+    set_skeleton(s: number, heads: Float32Array): void;
+    /**
      * each street people variant's skeleton (people.json), for the people the game takes
      */
     set_skeletons(s: Uint8Array): void;
@@ -275,6 +280,16 @@ export class Game {
      * throws a crash's real pieces (`fracture`, src/destruct/pieces.ts)
      */
     set_wall_debris(on: boolean): void;
+    /**
+     * the player's energy, deep tiredness, sweat and their top's wetness (0 .. 1), the fastest pace they have the
+     * energy for (2 a run, 1 a jog, 0 a walk), the pace asked of them now, and the metres jogged and run since they
+     * were last set: in scratch 0 .. 7 (stamina.rs)
+     */
+    stamina(): void;
+    /**
+     * the same set (a test's): each 0 .. 1, a negative one left as it is
+     */
+    stamina_set(energy: number, tired: number, sweat: number, wet: number): void;
     /**
      * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.
      */
@@ -454,9 +469,12 @@ export interface InitOutput {
     readonly game_set_rage: (a: number, b: number, c: number) => void;
     readonly game_set_riders: (a: number, b: number, c: number) => void;
     readonly game_set_seat_pose: (a: number, b: number, c: number) => void;
+    readonly game_set_skeleton: (a: number, b: number, c: number, d: number) => void;
     readonly game_set_skeletons: (a: number, b: number, c: number) => void;
     readonly game_set_vehicle_lights: (a: number, b: number, c: number) => void;
     readonly game_set_wall_debris: (a: number, b: number) => void;
+    readonly game_stamina: (a: number) => void;
+    readonly game_stamina_set: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_step: (a: number, b: number) => void;
     readonly game_traffic_arrive: (a: number) => void;
     readonly game_traffic_cmd_clear: (a: number) => void;

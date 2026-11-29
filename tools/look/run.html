@@ -12,10 +12,17 @@
 (() => {
   const queue = [], cancelled = new Set();
   const period = Number(new URLSearchParams(location.search).get('tick') ?? 16);
-  let id = 0;
+  let id = 0, done = -1e9;
+  // (the worker ticks whether or not the last frame is finished: on a loaded machine a frame takes longer than the
+  // period, and one frame a tick then piles the ticks up without end, the page too busy to answer anything, a script
+  // from the pane or its own timers. So a tick that comes sooner than half a period after the last frame ended is
+  // one of the backlog and draws nothing: the queue empties and everything else gets its turn. 18 Nov 2026.)
   const tick = () => {
-    const now = performance.now(), list = queue.splice(0);
+    const now = performance.now();
+    if (now - done < period * 0.5) return;
+    const list = queue.splice(0);
     for (const [i, cb] of list) if (!cancelled.delete(i)) cb(now);
+    done = performance.now();
   };
   const w = new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${period});`], { type: 'text/javascript' })));
   w.onmessage = tick;

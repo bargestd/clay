@@ -16,6 +16,8 @@ import { button, buttons, custom, group, note, row, section, select, slider, sub
 import { MODES, type PgPerson, type PgStatus, type SceneArgs, type SceneName, type TuneDef } from '../game/pgProtocol';
 import type { GamePlayground } from '../game/playground';
 import type { Subject } from './subjects';
+import { heroClothTune, heroWindUniform, heroWorldWind } from '../npc/hero';
+import { heroShirts, setRingEdits } from '../npc/heroRings';
 import '../editor/ui/carsLibrary.css';
 import './playground.css';
 
@@ -27,6 +29,11 @@ export interface PgView {
   following(): boolean;
   /** where on the test ground a point is (three.js x, z): "the 15 cm kerb", "the road" */
   where(x: number, z: number): string;
+  /** the page's own camera on the player: from `round` degrees round them (0 in front of them, 90 on their left, 180
+   *  behind), `dist` metres off, looking at `height` metres up them */
+  onPlayer(round: number, dist: number, height: number): void;
+  /** the way the player faces (degrees clockwise from north); null: no player */
+  facing(): number | null;
 }
 
 // ---- the scenes' settings, kept in this browser
@@ -38,6 +45,9 @@ const DEFAULTS: Settings = {
   okKmh: 40, bikeKmh: 20, rider: true,
   ccKmh: 50, otherModel: 'sedan', otherKmh: 0, angle: 90,
   wallKmh: 50, impulse: 120, up: 0, height: 3, limp: true, follow: true, view: 'side', myCar: 'sedan',
+  // (the cloth page: the wind over the ground, m/s and the compass side it comes from; how the cloth moves, as shares
+  // of the game's own; what he wears)
+  windV: 4.5, windFrom: 215, clothOut: 1, clothRipple: 1, clothTrail: 1, clothFast: 1, shirt: '', teeOn: true, hatOn: true, shoesOn: true,
 };
 const keepKey = (id: string) => `accra.playground.${id}.v2`;
 const tuneKey = (id: string) => `accra.playground.${id}.tunes`;
@@ -89,6 +99,18 @@ export function PlaygroundPanel({ pg, view, subject }: { pg: GamePlayground; vie
   const [st, setSt] = useState<Settings>(() => load(subject.id));
   const put = (k: string, v: number | string | boolean) => setSt((o) => { const n = { ...o, [k]: v }; keep(subject.id, n); return n; });
   const [paste, setPaste] = useState<string | null>(null);
+  // (the cloth page's wind, its cloth numbers and what he wears, as set here: into what his material reads)
+  const cloth = subject.id === 'cloth';
+  useEffect(() => {
+    if (!cloth) return;
+    const f = (Number(st.windFrom) * Math.PI) / 180, v = Number(st.windV);
+    heroWorldWind.set(-Math.sin(f) * v, Math.cos(f) * v);
+    heroClothTune.value.set(Number(st.clothOut), Number(st.clothRipple), Number(st.clothTrail), Number(st.clothFast));
+  }, [cloth, st.windV, st.windFrom, st.clothOut, st.clothRipple, st.clothTrail, st.clothFast]);
+  useEffect(() => {
+    if (!cloth) return;
+    setRingEdits({ shirt: String(st.shirt), off: [!st.teeOn && 'tee', !st.hatOn && 'hat', !st.shoesOn && 'shoes'].filter(Boolean).join(',') });
+  }, [cloth, st.shirt, st.teeOn, st.hatOn, st.shoesOn]);
 
   // (the status ten times a second, and the tunables once)
   useEffect(() => {
@@ -196,8 +218,105 @@ function tests(subject: Subject, pg: GamePlayground, view: PgView, st: Settings,
           button('Open grass', () => at('player', -200, 40, 0)),
         ),
       ], { open: true }),
-      note('Kerbs west to east: 10, 15, 20, 25, 30 cm. Ramps west to east: 15, 25, 35, 45, 55 degrees, 3 m up. W A S D walk, Shift sprints, Space jumps, Ctrl crawls.', { inline: true }),
+      note('Kerbs west to east: 10, 15, 20, 25, 30 cm. Ramps west to east: 15, 25, 35, 45, 55 degrees, 3 m up. W A S D jog, with Ctrl (or ⌘) walk, with Shift run; Space jumps, Z crawls.', { inline: true }),
     ];
+    case 'stamina': {
+      const set = (note: string, a: SceneArgs) => run('stamina', { note, ...a });
+      const info = pg.info, rate = info ? info.defs.findIndex((d) => d.key === 'stam.rate') : -1;
+      const sm = pg.status?.stamina;
+      return [
+        section('Start at', [
+          buttons(
+            button('The straight', () => at('player', -150, 2.5, 90), { title: '1 km of road east' }),
+            button('The ramps', () => at('player', 23, 4, 180), { title: 'Facing the 15 degree ramp: uphill costs more' }),
+          ),
+        ], { open: true }),
+        section('His energy', [
+          buttons(
+            button('Fresh', () => set('fresh', { energy: 1, tired: 0 }), { title: 'All his energy, no tiredness' }),
+            button('Winded', () => set('winded', { energy: 0.2, tired: 0.1 }), { title: 'Too little left to run: Shift is a jog' }),
+            button('Worn out', () => set('worn out', { energy: 0, tired: 0.5 }), { title: 'None left and as tired as he gets: a walk only, and a walk gives back half' }),
+          ),
+          rate >= 0 && info && slider('All of it faster (x)', info.values[rate], [info.defs[rate].min, info.defs[rate].max, info.defs[rate].step], (v) => pg.set(rate, v),
+            { hint: 'The tiring, the getting back, the sweat and the drying this many times faster. At 10 a fresh run lasts 30 m and a jog 150 m.' }),
+        ], { open: true }),
+        section('His sweat', [
+          buttons(
+            button('Dry', () => set('dry', { sweat: 0, wet: 0 })),
+            button('Sweaty', () => set('sweaty', { sweat: 0.55, wet: 0.3 }), { title: 'His face and arms shine; the first patches on his top' }),
+            button('Drenched', () => set('drenched', { sweat: 1, wet: 1 }), { title: 'As sweaty as he gets, his top soaked through' }),
+          ),
+          slider('On his skin', sm?.sweat ?? 0, [0, 1, 0.01], (v) => set('sweat set', { sweat: v }), { hint: 'It dries by itself while he walks or stands: hold the time (above) to keep a level while looking.' }),
+          slider('His top\'s wetness', sm?.wet ?? 0, [0, 1, 0.01], (v) => set('top set', { wet: v }), { hint: 'It follows the sweat on his skin: over the level the top wets from, it soaks; under it, it dries.' }),
+        ], { open: true }),
+        section('Look at him', [
+          buttons(
+            button('Front', () => view.onPlayer(0, 2.6, 1.25)),
+            button('Back', () => view.onPlayer(180, 2.6, 1.25)),
+            button('Left', () => view.onPlayer(90, 2.6, 1.25)),
+            button('Right', () => view.onPlayer(-90, 2.6, 1.25)),
+          ),
+          buttons(
+            button('Face', () => view.onPlayer(20, 0.9, 1.62)),
+            button('Chest', () => view.onPlayer(0, 1.2, 1.3)),
+            button('His back, close', () => view.onPlayer(180, 1.2, 1.3)),
+          ),
+        ], { open: true }),
+        note('W A S D jog; with Ctrl (or ⌘) held he walks, with Shift he runs. Tired, a run falls to a jog and a jog to a walk; walking gives some of it back, standing still the rest. The views are the page\'s own camera (drag to turn): Follow the player gives the keys back.', { inline: true }),
+      ];
+    }
+    case 'cloth': {
+      // (from a side of him as he stands now: 0 his front, 90 his left, 180 his back, -90 his right)
+      const side = (round: number) => () => { const h = view.facing(); if (h != null) put('windFrom', ((Math.round(h - round) % 360) + 360) % 360); };
+      const shirts = heroShirts().map((x) => ({ value: x.id, label: x.title ?? x.id }));
+      return [
+        section('The wind over the ground', [
+          slider('Strength (m/s)', n('windV'), [0, 25, 0.5], (v) => put('windV', v), { hint: 'A light breeze is 2 to 4 m/s, Accra\'s sea breeze 4 to 6, a squall before rain 10 to 18. He feels this less his own speed.' }),
+          buttons(
+            button('Still', () => put('windV', 0)),
+            button('Breeze', () => put('windV', 4.5), { title: 'The sea breeze: 4.5 m/s' }),
+            button('Strong', () => put('windV', 10)),
+            button('Squall', () => put('windV', 18)),
+          ),
+          slider('From (degrees, 0 north)', n('windFrom'), [0, 359, 1], (v) => put('windFrom', v), { hint: 'The compass side it blows from: 215 is the south-west, where Accra\'s sea breeze comes from.' }),
+          buttons(
+            button('His front', side(0), { title: 'Blowing into his face as he stands now' }),
+            button('His back', side(180)),
+            button('His left', side(90)),
+            button('His right', side(-90)),
+          ),
+        ], { open: true }),
+        section('How the cloth moves (x the game\'s)', [
+          slider('Out', n('clothOut'), [0, 3, 0.05], (v) => put('clothOut', v), { hint: 'How far the cloth billows and ripples out from him.' }),
+          slider('Ripple depth', n('clothRipple'), [0, 3, 0.05], (v) => put('clothRipple', v), { hint: 'How deep the ripples are against the billow.' }),
+          slider('Trail', n('clothTrail'), [0, 3, 0.05], (v) => put('clothTrail', v), { hint: 'How far the loose cloth is carried down the wind.' }),
+          slider('Ripple speed', n('clothFast'), [0, 3, 0.05], (v) => put('clothFast', v), { hint: 'How fast the ripples run over the cloth.' }),
+          buttons(button('Back to the game\'s', () => { put('clothOut', 1); put('clothRipple', 1); put('clothTrail', 1); put('clothFast', 1); })),
+          note('These four are tried here only: tell me the values you like and they become the game\'s.', { inline: true }),
+        ], { open: true }),
+        section('What he wears', [
+          shirts.length > 0 && select('Shirt', s('shirt') || shirts[0].value, shirts, (v) => put('shirt', v)),
+          toggle('Shirt on', b('teeOn'), (v) => put('teeOn', v)),
+          toggle('Hat on', b('hatOn'), (v) => put('hatOn', v)),
+          toggle('Shoes on', b('shoesOn'), (v) => put('shoesOn', v)),
+        ], { open: true }),
+        section('Look at him', [
+          buttons(
+            button('Front', () => view.onPlayer(0, 2.6, 1.1)),
+            button('Back', () => view.onPlayer(180, 2.6, 1.1)),
+            button('Left', () => view.onPlayer(90, 2.6, 1.1)),
+            button('Right', () => view.onPlayer(-90, 2.6, 1.1)),
+          ),
+          buttons(
+            button('Hem, front', () => view.onPlayer(0, 1.1, 0.95)),
+            button('Hem, back', () => view.onPlayer(180, 1.1, 0.95)),
+            button('Sleeve', () => view.onPlayer(80, 0.9, 1.3)),
+            button('Legs', () => view.onPlayer(60, 1.6, 0.5)),
+          ),
+        ], { open: true }),
+        note('W A S D jog; with Ctrl (or ⌘) held he walks, with Shift he runs. Speed (above) slows the cloth with everything else, and Held freezes it with the wind he felt, to look at from every side. The views are the page\'s own camera (drag to turn): Follow the player gives the keys back.', { inline: true }),
+      ];
+    }
     case 'ragdoll': return [
       section('Shoved', [
         slider('Push (N s)', n('impulse'), [0, 600, 5], (v) => put('impulse', v), { hint: 'At the chest; 77 kg: 100 N s is 1.3 m/s.' }),
@@ -317,6 +436,40 @@ function readout(subject: Subject, pg: GamePlayground, view: PgView): Items {
       out.push(person(me), row('Where', view.where(me.x, me.z)), row('Hips over the ground', `${me.hips.toFixed(2)} m`));
       break;
     }
+    case 'stamina': {
+      const me = s.people.find((p) => p.player), m = s.stamina;
+      if (!me || !m) { out.push(note('No player: start at one of the places.', { inline: true })); break; }
+      const pct = (v: number) => `${Math.round(v * 100)} %`;
+      const PACES = ['walking', 'jogging', 'running'], CAN = ['a walk only', 'a jog, not a run', 'a run'];
+      out.push(
+        row('Pace', `${me.speed < 0.2 ? 'standing' : PACES[m.pace] ?? m.pace} · ${me.speed.toFixed(1)} m/s`),
+        row('Has it in him for', CAN[m.can] ?? String(m.can)),
+        row('Energy', meter(m.energy, pct(m.energy), 'energy', 1 - m.tired)),
+        row('A walk gives back up to', pct(1 - m.tired)),
+        row('Deep tiredness', meter(m.tired, pct(m.tired), 'tired')),
+        row('Sweat on his skin', meter(m.sweat, pct(m.sweat), 'sweat')),
+        row('His top\'s wetness', meter(m.wet, pct(m.wet), 'wet')),
+        row('Since set', `jogged ${m.jogged.toFixed(0)} m, ran ${m.ran.toFixed(0)} m`),
+        row('Where', view.where(me.x, me.z)),
+      );
+      break;
+    }
+    case 'cloth': {
+      const me = s.people.find((p) => p.player);
+      if (!me) { out.push(note('No player yet.', { inline: true })); break; }
+      // (the wind he feels, in his own frame: z ahead of him, x to his left; it comes from the other way)
+      const w = heroWindUniform.value, felt = Math.hypot(w.x, w.z), a = (Math.atan2(-w.x, -w.z) * 180) / Math.PI;
+      const from = felt < 0.2 ? 'none' : Math.abs(a) < 30 ? 'his front' : Math.abs(a) > 150 ? 'his back' : a > 0 ? (a < 60 ? 'his front left' : a > 120 ? 'his back left' : 'his left') : (a > -60 ? 'his front right' : a < -120 ? 'his back right' : 'his right');
+      const over = Math.hypot(heroWorldWind.x, heroWorldWind.y);
+      out.push(
+        row('His speed', `${me.speed.toFixed(1)} m/s`),
+        row('Wind over the ground', `${over.toFixed(1)} m/s`),
+        row('Wind he feels', `${felt.toFixed(1)} m/s${felt < 0.2 ? '' : `, from ${from}`}`),
+        row('Hem moves about', `${(Math.min(felt, 14) * (0.12 + 0.32 * heroClothTune.value.y) * heroClothTune.value.x * 10).toFixed(0)} mm out, ${(Math.min(felt, 14) * 2.4 * heroClothTune.value.z).toFixed(0)} mm down the wind at the most`),
+        row('Where', view.where(me.x, me.z)),
+      );
+      break;
+    }
     case 'ragdoll':
     case 'rage':
       out.push(sub('People', s.people.filter((p) => subject.id === 'rage' || !p.player).map(person)));
@@ -329,6 +482,19 @@ function readout(subject: Subject, pg: GamePlayground, view: PgView): Items {
   }
   if (subject.events.length) out.push(sub('What happened', log.length ? log.slice(-10).reverse().map((e, k) => row(`${e.t.toFixed(2)} s`, line(e.name, e.a), { key: `e${k}` })) : [note('Nothing yet.', { inline: true })]));
   return out;
+}
+
+/** a level 0 .. 1 as a bar with its number beside it; `mark`: a tick on it (the most the energy can come back to) */
+function meter(v: number, text: string, tone: string, mark?: number) {
+  return (
+    <span className="pg-meter">
+      <span className={`pg-bar ${tone}`}>
+        <i style={{ width: `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%` }} />
+        {mark !== undefined && mark < 0.995 && <u style={{ left: `${Math.round(mark * 100)}%` }} />}
+      </span>
+      <b>{text}</b>
+    </span>
+  );
 }
 
 /** an event as a line (src/workers/game.worker.ts EV_NAMES, wasm/accra-phys lib.rs EV_*) */

@@ -158,7 +158,7 @@ function doorTable(vj: VehiclesJson): Float32Array {
 
 /** what the worker reads of people.json */
 interface PeopleMeta { frames: number; nb: number; skeletons?: number; anim: number; bones: { head: number[] }[]; clips: { name: string; row: number; len: number; stride: number }[] }
-let look: { variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array } | null = null;
+let look: { variant: number; skel: number; own?: Float32Array; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array } | null = null;
 
 /** what the worker reads of rage.json (tools/npc/rage_bake.mjs) and moves.json (tools/npc/moves_bake.mjs): a pack of
  *  the game's own clips, the rig's columns only */
@@ -614,11 +614,15 @@ scope.onmessage = (e: MessageEvent) => {
       ctx.setModels(vj.models.map((x) => x.name), Int32Array.from(vj.models, roleOf));
       ctx.setClips(clipIndex);
       // (the physics' numbers by key for the graphs' physics nodes: vehicle.handling sets the car's)
-      ctx.setTunables(new Map((JSON.parse(tune_info()) as { key: string }[]).map((d, i) => [d.key, i])), set_tune, get_tune);
+      const tunes = new Map((JSON.parse(tune_info()) as { key: string }[]).map((d, i) => [d.key, i]));
+      ctx.setTunables(tunes, set_tune, get_tune);
+      // (the player's tiring and sweat only where the page asks for them: the game without them plays as it did)
+      if (m.tiring !== true) for (const key of ['stam.on', 'sweat.on']) { const k = tunes.get(key); if (k !== undefined) set_tune(k, 0); }
       graphs = new Graphs(ctx, GRAPHS);
       pg = new Playground(game, ctx, (r) => post(r), clipIndex, () => look?.skels);
       pg.press = (bits) => { pgPressed |= bits; };
       post({ type: 'graphs', ids: graphs.ids });
+      if (look?.own) game.set_skeleton(look.skel, look.own);
       if (look) game.set_player_look(look.variant, look.skel);
       if (look?.skels) game.set_skeletons(look.skels);
       if (look?.riders) game.set_riders(look.riders);
@@ -648,6 +652,8 @@ scope.onmessage = (e: MessageEvent) => {
     wanted = new Set();
   } else if (m.type === 'look') {
     look = m;
+    // (a skeleton of his own, the main character's: its joints first, then the player is put on it)
+    if (m.own) game?.set_skeleton(m.skel, m.own);
     game?.set_player_look(m.variant, m.skel);
     if (m.skels) game?.set_skeletons(m.skels);
     if (m.riders) game?.set_riders(m.riders);

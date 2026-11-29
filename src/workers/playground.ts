@@ -23,6 +23,7 @@
 //   drive       a car of a model at a point (or where the player stands), the player at its wheel; the one they
 //               drove before taken away
 //   leave       the player out of what they drive
+//   stamina     the player's energy, deep tiredness, sweat and their top's wetness set (the tiring page's buttons)
 //   clear       everything of the game's gone but the player
 // A test's car is launched at its speed and held to it and its way by an autopilot until its first hard contact,
 // then brakes (or, asked, rolls on).
@@ -36,7 +37,7 @@
 import { get_tune, tune_info, type Game } from '../wasm/phys/accra_phys.js';
 import { V3, type Ctx } from '../game/graph/runtime';
 import { GESTURES } from '../game/graph/nodes';
-import type { PgDrive, PgEvent, PgPerson, PgResponse, PgStatus, PgVehicle, SceneArgs, SceneName, TuneDef } from '../game/pgProtocol';
+import type { PgDrive, PgEvent, PgPerson, PgResponse, PgStamina, PgStatus, PgVehicle, SceneArgs, SceneName, TuneDef } from '../game/pgProtocol';
 
 const CHR_CAP = 8, VEH_CAP = 16;
 /** the log of what happened, kept to its last this many */
@@ -86,7 +87,13 @@ export class Playground {
     }
     const d = this.drive;
     const drive: PgDrive | undefined = mine >= 0 && d.slot === mine ? { slot: mine, speed: d.speed, top: d.top, zeroTo100: d.zeroTo100, stop: d.stop } : undefined;
-    const s: PgStatus = { time: this.ctx.time, scale: this.scale, paused: this.paused, people, vehicles, log: this.log.slice(), drive };
+    // (the player's energy and sweat: one call, read last so the scratch is its own)
+    let stamina: PgStamina | undefined;
+    if (me >= 0) {
+      g.stamina();
+      stamina = { energy: g.scratch(0), tired: g.scratch(1), sweat: g.scratch(2), wet: g.scratch(3), can: g.scratch(4), pace: g.scratch(5), jogged: g.scratch(6), ran: g.scratch(7) };
+    }
+    const s: PgStatus = { time: this.ctx.time, scale: this.scale, paused: this.paused, people, vehicles, log: this.log.slice(), drive, stamina };
     this.post({ type: 'pgStatus', s });
   }
 
@@ -229,6 +236,11 @@ export class Playground {
     const done = (ok: boolean, note: string) => this.post({ type: 'pgScene', name, ok, note, at: [this.a.x, this.a.y, this.a.z], way: [this.b.x, this.b.z] });
     const g = this.g, c = this.ctx;
     if (name === 'clear') { g.pg_clear(true); done(true, 'cleared'); return; }
+    if (name === 'stamina') {
+      g.stamina_set(num('energy', -1), num('tired', -1), num('sweat', -1), num('wet', -1));
+      done(true, str('note', 'set'));
+      return;
+    }
     if (name === 'leave') { done(g.exit_vehicle(false), 'out: braking, the door, a step out'); return; }
     if (name === 'player' || (name === 'drive' && typeof args.x === 'number')) {
       // (at a point the page names: x, z three.js, heading degrees clockwise from north)

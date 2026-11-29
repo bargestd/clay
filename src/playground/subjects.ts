@@ -4,7 +4,7 @@
 // numbers it tunes (wasm/accra-phys tune.rs, by key, grouped as the subject thinks of them) and the events its log
 // keeps. The hub (/playground.html) lists them; each page is /playground/<id>.html, all on the dev server only.
 
-export type SubjectId = 'drive' | 'foot' | 'ragdoll' | 'crash' | 'rage';
+export type SubjectId = 'drive' | 'foot' | 'stamina' | 'cloth' | 'ragdoll' | 'crash' | 'rage';
 
 export interface Subject {
   id: SubjectId;
@@ -25,6 +25,9 @@ export interface Subject {
   tunes: { title: string; keys: string[] }[];
   /** the events the log keeps (src/workers/game.worker.ts EV_NAMES) */
   events: string[];
+  /** the player drawn as the main character (src/npc/hero.ts, at the preset's level) and not the street's man, and
+   *  tiring and sweating as he goes (wasm/accra-phys stamina.rs): the pages about him */
+  hero?: boolean;
 }
 
 export const SUBJECTS: Subject[] = [
@@ -52,17 +55,50 @@ export const SUBJECTS: Subject[] = [
     id: 'foot',
     title: 'On foot',
     blurb: 'You on foot at the kerb course and the ramps: paces, stepping up kerbs, how steep a slope can be climbed, jumps and landings.',
-    tests: ['Kerbs of 10 to 30 cm', 'Ramps of 15 to 55 degrees', 'Walk, sprint, crawl, jump'],
+    tests: ['Kerbs of 10 to 30 cm', 'Ramps of 15 to 55 degrees', 'Walk, jog, run, crawl, jump'],
     arena: { kerbs: true, ramps: true },
     start: { x: -54, z: -2, heading: 0, follow: true },
     look: { x: -54, z: -6, heading: 0 },
     tunes: [
-      { title: 'Paces', keys: ['foot.walk', 'foot.sprint', 'foot.crawlV', 'foot.scrambleV'] },
+      { title: 'Paces', keys: ['foot.walk', 'foot.jog', 'foot.sprint', 'foot.crawlV', 'foot.scrambleV'] },
       { title: 'Kerbs and steps', keys: ['foot.stepOn', 'foot.step', 'foot.ik', 'foot.stepRise'] },
       { title: 'Slopes', keys: ['foot.climbMax', 'foot.slopeSlow', 'foot.scrambleOn', 'foot.scramble'] },
       { title: 'Jumps and landings', keys: ['foot.jumpV', 'foot.fallPose', 'foot.hardLand', 'world.gravity'] },
     ],
     events: [],
+  },
+  {
+    id: 'stamina',
+    title: 'Tiring and sweat',
+    blurb: 'The main character on the long straight: jogging and running spend his energy, tired he slows to a jog and then a walk, walking gives some of it back, and his sweat wets his top.',
+    tests: ['Walk (Ctrl or ⌘), jog, run (Shift)', 'How far a run and a jog last, what a walk gives back', 'Sweat on his skin, his top wet in patches'],
+    arena: { kerbs: false, ramps: true },
+    start: { x: -150, z: 2.5, heading: 90, follow: true },
+    look: { x: -140, z: 2.5, heading: 90 },
+    tunes: [
+      { title: 'Paces', keys: ['foot.walk', 'foot.jog', 'foot.sprint'] },
+      { title: 'Tiring', keys: ['stam.on', 'stam.runFor', 'stam.jogFor', 'stam.runNeeds', 'stam.back', 'stam.slope'] },
+      { title: 'Getting it back', keys: ['stam.walkBack', 'stam.standBack', 'stam.tire', 'stam.tiredMax', 'stam.restFor'] },
+      { title: 'Out of breath', keys: ['stam.pant'] },
+      { title: 'Sweat', keys: ['sweat.on', 'sweat.for', 'sweat.dry', 'sweat.wetFrom', 'sweat.soak', 'sweat.clothDry'] },
+      { title: 'For a test', keys: ['stam.rate'] },
+    ],
+    events: [],
+    hero: true,
+  },
+  {
+    id: 'cloth',
+    title: 'Clothes in the wind',
+    blurb: 'The main character\'s shirt, sleeves and trouser legs in the wind he feels: the wind over the ground less his own speed, so a run presses his front and flaps his back.',
+    tests: ['A wind of any strength from any side', 'Standing, walking, jogging, running', 'How far the cloth billows, ripples and trails'],
+    arena: { kerbs: false, ramps: false },
+    start: { x: -150, z: 2.5, heading: 90, follow: true },
+    look: { x: -140, z: 2.5, heading: 90 },
+    tunes: [
+      { title: 'Paces', keys: ['foot.walk', 'foot.jog', 'foot.sprint'] },
+    ],
+    events: [],
+    hero: true,
   },
   {
     id: 'ragdoll',

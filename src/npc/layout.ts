@@ -30,6 +30,8 @@ export const H = {
   batch: 16,
   /** horns: east, north, height, voice (after the groups' starts and counts: 2 x B.count floats from `batch`) */
   event: 452,
+  /** the hairstyles' groups' starts and counts (out.rs H_HAIR), after the horns: B.hair's groups read them */
+  hair: 488,
 } as const;
 
 /** vehicle roles, in the simulation's order (wasm/accra-sim lib.rs M_*): the first model slots are their own built
@@ -60,7 +62,13 @@ export const B = {
   drvM1: 3 * N_MODEL + 7 + PED_LEVELS * MAX_VARIANT,
   drvF1: 3 * N_MODEL + 8 + PED_LEVELS * MAX_VARIANT,
   count: 3 * N_MODEL + 9 + PED_LEVELS * MAX_VARIANT,
+  /** the hairstyles drawn as cards (src/hair/street.ts; out.rs H_HAIR): a group a style, a man's eight then a woman's,
+   *  each a list of the people within Quality.hairCards who wear it, four record starts to a texel. Past `count`: their
+   *  starts and counts are after the horns, where `batch` + 2 x this index lands */
+  hair: (488 - 16) / 2,
 } as const;
+/** the hairstyles' groups (out.rs HAIR_SLOTS) */
+export const HAIR_GROUPS = 16;
 
 /** drivers drawn at most (wasm/accra-sim/src/out.rs DRV_CAP) */
 export const DRV_CAP = 48;
@@ -69,9 +77,11 @@ export const DRV_CAP = 48;
 export const TEXELS = { veh: 3, ped: 6, leash: 4, bird: 3 } as const;
 
 /** rows a snapshot needs for these caps (header row included) */
-export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0): number {
-  // (`vehicles`: the moving ones and the parked)
-  const texels = vehicles * TEXELS.veh + (people + 2 * dogs) * TEXELS.ped + dogs * TEXELS.leash + (birds + 16) * TEXELS.bird + drivers * TEXELS.veh;
+export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0, hair = false): number {
+  // (`vehicles`: the moving ones and the parked; `hair`: the hairstyles' lists, four people a texel and a texel a style
+  // to spare)
+  const texels = vehicles * TEXELS.veh + (people + 2 * dogs) * TEXELS.ped + dogs * TEXELS.leash + (birds + 16) * TEXELS.bird + drivers * TEXELS.veh
+    + (hair ? Math.ceil(people / 4) + HAIR_GROUPS : 0);
   return 1 + Math.ceil(texels / TEX_W);
 }
 

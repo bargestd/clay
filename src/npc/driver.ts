@@ -2,8 +2,8 @@
 // appearance yet very cheap driver in car").
 //
 // Who: Kobina's two Sketchfab people as the street has them (tools/npc/people/lowpoly.py; lp_m_tee and lp_f_casual),
-// with the faces, head shapes, hairstyles, hair colours and skin tones of the people's libraries (src/npc/faces.ts,
-// hair.ts, headMorph.ts, hairLook.ts): the same programs the street's people are drawn with (materials.ts
+// with the faces, head shapes, hair colours and skin tones of the people's libraries (src/npc/faces.ts, headMorph.ts,
+// faceHair.ts, src/hair/scalp.ts): the same programs the street's people are drawn with (materials.ts
 // peopleMaterial), given a person's record made in the vertex shader from the vehicle's own (its colour is near unique to
 // it, so it keeps the same driver), and a seated pose for its skeleton in place of a clip (tools/npc/cabin.py: reclined,
 // hands at ten and two on the wheel the cabin has there). A private car's driver is a woman one time in three; a taxi's,

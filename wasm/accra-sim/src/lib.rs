@@ -105,6 +105,9 @@ pub struct Cfg {
     /// beyond this many metres the converted cars are drawn at their outer level, to the near level's end
     /// (Quality.lifeCarOuter; 0 = none): out.rs B_VEH_OUT
     pub veh_outer: f32,
+    /// within this many metres a person's hairstyle is drawn as its cards (Quality.hairCards; 0 = never): out.rs lists
+    /// the people within it by the style they wear (H_HAIR)
+    pub hair_r: f32,
 }
 
 #[wasm_bindgen]
@@ -167,6 +170,8 @@ pub struct Sim {
     pub(crate) de_n: Vec<u16>,
     pub(crate) n_res_de: Vec<u32>,
     pub(crate) n_res_until: Vec<f32>,
+    /// the lane of the road beyond that the vehicle holding the node is bound for (at a merge only that lane stands)
+    pub(crate) n_res_lane: Vec<u8>,
     pub(crate) n_prio_eta: Vec<f32>,
     pub(crate) n_prio_step: Vec<u32>,
     /// whether the soonest said there came from a light's green (a car let into a junction by its light: one already
@@ -194,6 +199,9 @@ pub struct Sim {
     pub(crate) scratch: Vec<u16>,
     /// the drivers drawn this snapshot: where their vehicle's record is (texel x 4) and their sex in the low bit (out.rs)
     pub(crate) drv: Vec<u32>,
+    /// the people whose hairstyle is drawn as cards this snapshot: their record's first texel << 4 | their style
+    /// (out.rs, cleared each snapshot)
+    pub(crate) hair: Vec<u32>,
     pub(crate) honks: u32,
     /// the far tier: dots on the major roads beyond the simulated radius (flow.rs)
     pub(crate) flow: flow::Flow,
@@ -262,7 +270,7 @@ impl Sim {
             veh_cap: c(0) as usize, veh_radius: c(1), ped_cap: c(2) as usize, ped_radius: c(3), bird_cap: c(4) as usize,
             detail: c(5) as usize, tex_w: (c(6) as usize).max(64), tex_rows: (c(7) as usize).max(2),
             n_variant: (c(8) as usize).clamp(1, MAX_VARIANT), dog_cap: c(9) as usize, veh_agl: c(10), ped_agl: c(11),
-            park_cap: c(12) as usize, ped_close: c(15), driver_r: c(16), veh_outer: c(17),
+            park_cap: c(12) as usize, ped_close: c(15), driver_r: c(16), veh_outer: c(17), hair_r: c(18),
         };
         // a model's length, width and wheel radius, its role and weight (a role's own model alone where none is given)
         let mut model_len = [4.6; N_MODEL];
@@ -313,14 +321,14 @@ impl Sim {
             out_w: core::array::from_fn(|o| ped::OUTFITS[o].w), men_share: ped::MEN_SHARE,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
-            n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn], n_prio_sig: vec![false; nn],
+            n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_res_lane: vec![0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn], n_prio_sig: vec![false; nn],
             p: ped::Peds::new(cfg.ped_cap + cfg.dog_cap),
             e_cross: vec![NONE; ne], cross_edges: Vec::with_capacity(64), eside_n: vec![0; ne * 2],
             spot_live: vec![0; spots / 32 + 1],
             b: birds::Birds::new(cfg.bird_cap),
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
-            drv: Vec::with_capacity(crate::out::DRV_CAP),
+            drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1),
             honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), g,
         }
     }

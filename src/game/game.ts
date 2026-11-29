@@ -85,8 +85,15 @@ export interface GameOptions {
   /** blood pools at most at once (Quality.gameBlood: src/game/blood.ts), 0 none */
   blood?: number;
   /** the player as the main character (Quality.playerModel: 2 his full level, 1 his light one, 0 the street's Sketchfab
-   *  man): src/npc/hero.ts */
+   *  man): src/npc/hero.ts; and his sweat drawn (Quality.heroSweat > 0) */
   player?: number;
+  sweat?: number;
+  /** his clothes move with the wind (Quality.heroCloth > 0) */
+  cloth?: number;
+  /** the player tires and sweats (wasm/accra-phys stamina.rs). Off unless asked: the game asks (Kobina, 18 Nov 2026,
+   *  once he had tried it on its own page: "Yes, switch on"), and its playground page (src/playground/subjects.ts
+   *  `hero`); the other playground pages do not, so a test of paces or kerbs is not cut short by a tired player */
+  tiring?: boolean;
   /** a crash's pieces are thrown by the page (src/destruct/pieces.ts, with the walls drawn: Quality.m5) */
   fracture?: boolean;
 }
@@ -175,7 +182,7 @@ export class GameMode {
       }).catch(() => { /* not told */ });
     }
     fetch(DATA_ROOT + 'npc/people.json').then((r) => r.json()).then((pj) => (this.people = pj)).catch((e: unknown) => console.warn('people.json', e));
-    void loadHero(DATA_ROOT + 'npc/', this.o.player ?? 0).then((h) => (this.hero = h));
+    void loadHero(DATA_ROOT + 'npc/', this.o.player ?? 0, (this.o.sweat ?? 0) > 0, (this.o.cloth ?? 0) > 0).then((h) => (this.hero = h));
     fetch(DATA_ROOT + 'npc/vehicles.json').then((r) => r.json()).then((vj: { models: { len?: number; wid?: number; hgt?: number; wheels?: ({ axles: number[]; r: number; track: number } | null)[] }[] }) => {
       this.models = vj.models.map((m) => ({ len: m.len ?? 4.4, wid: m.wid ?? 1.9, hgt: m.hgt ?? 1.45, axleF: m.wheels?.[0]?.axles[0] ?? 1.3,
         axleR: m.wheels?.[0]?.axles[1] ?? -1.3, r: m.wheels?.[0]?.r ?? 0.31, track: m.wheels?.[0]?.track ?? 0.75 }));
@@ -187,7 +194,7 @@ export class GameMode {
     w.onmessage = (e: MessageEvent) => this.onMessage(e.data as GameResponse);
     w.onerror = (e) => console.error('game worker', e.message);
     const f = this.o.frame;
-    this.send({ type: 'init', sab: this.shared?.sab ?? null, detail: [f.detail[0], f.detail[1]], chunksX: f.chunksX, chunksY: f.chunksY, dataRoot: DATA_ROOT, rage: this.o.rage !== false, fracture: this.o.fracture === true,
+    this.send({ type: 'init', sab: this.shared?.sab ?? null, detail: [f.detail[0], f.detail[1]], chunksX: f.chunksX, chunksY: f.chunksY, dataRoot: DATA_ROOT, rage: this.o.rage !== false, fracture: this.o.fracture === true, tiring: this.o.tiring === true,
       log: new URLSearchParams(location.search).has('gamelog'),
       lag: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('gamelag')) || 0 : 0 });
     if (this.soundMsg) this.send(this.soundMsg);
@@ -440,7 +447,14 @@ export class GameMode {
     this.drawBoxes(p, c, f);
     if (!this.draw) this.makeDraw();
     // (the main character, once both he and the drawing have come)
-    if (this.draw && this.hero) { this.draw.setHero(this.hero); this.hero = null; }
+    if (this.draw && this.hero) {
+      const h = this.hero;
+      this.hero = null;
+      // (his own joints: the physics poses the player on them, as the next skeleton after the pack's, and his record
+      // names that one; a pack without them is drawn on the street man's, as before)
+      if (h.heads && this.look && this.people) h.skeleton = this.people.skeletons ?? 1;
+      if (this.draw.setHero(h) && h.heads && this.look) this.send({ ...this.look, skel: h.skeleton, own: h.heads });
+    }
     if (this.draw) this.draw.update(p, c, f, this.o.night());
     else this.drawVehicles(p, c, f);
     // the tyres' marks, smoke and screech (src/game/tyres.ts), made with the first drawing
@@ -513,6 +527,8 @@ export class GameMode {
   private draw: GameDraw | null = null;
   /** the main character's model, from when it has come until the drawing takes it */
   private hero: HeroModel | null = null;
+  /** the player's look as the physics was told it (makeDraw), told again with the main character's own skeleton */
+  private look: Extract<GameRequest, { type: 'look' }> | null = null;
   private tyres: Tyres | null = null;
   private shards: Shards | null = null;
   private blood: Blood | null = null;
@@ -525,7 +541,8 @@ export class GameMode {
   private makeDraw(): void {
     const kit = this.o.life()?.kit;
     if (!kit?.ppl || !this.people) return;
-    this.draw = new GameDraw(kit, this.o.scene, this.o.layer, this.people.skeletons ?? 1, this.o.debris);
+    // (a skeleton more than the pack's: the main character's own, whose joints the live rows carry in its columns)
+    this.draw = new GameDraw(kit, this.o.scene, this.o.layer, (this.people.skeletons ?? 1) + 1, this.o.debris);
     const names = kit.ppl.names;
     const name = ['lp_m_tee', 'm_tee', 'm_shirt', 'm_shorts', 'm_office'].find((n) => names.includes(n)) ?? names[0];
     const skel = this.people.variants.find((v) => v.name === name)?.skel ?? 0;
@@ -537,7 +554,8 @@ export class GameMode {
     // (and the drivers' man and woman, whom a jacked car's driver and a thrown okada rider are: src/npc/driver.ts)
     const drivers = Uint8Array.from([DRIVERS.m, DRIVERS.f], (n) => (names.includes(n) ? names.indexOf(n) : 255));
     // (and each variant's head load, for one knocked off: draw.ts loadBoxes)
-    this.send({ type: 'look', variant: names.indexOf(name), skel, skels, riders, drivers, loads: this.draw.loadBox });
+    this.look = { type: 'look', variant: names.indexOf(name), skel, skels, riders, drivers, loads: this.draw.loadBox };
+    this.send(this.look);
     if (this.vBody) { this.vBody.visible = false; this.vWheel!.visible = false; }
   }
 
