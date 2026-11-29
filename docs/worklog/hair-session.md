@@ -8,7 +8,10 @@ hairs we had and the tooling around it. and replacing the tooling with the new o
 
 **His project, as it is.** `src/hair/vendor/` is his `src/` copied with `cp` (README there); `tools/hair/vendor/` is the
 rest of his project the tools use (his `index.html`, `public/textures`, `public/thumbs`, `scripts/bake-head.ts`).
-Nothing of his is edited.
+Nothing of his is edited, but one line (29 Nov 2026, Kobina's yes): `hair/worker.ts`'s `/// <reference lib="webworker" />`
+is an `// ACCRA` comment instead, as it made every global key and mouse event in the project a plain `Event` (74 type
+errors, `npm run build` stopped at its type check). The file uses nothing from that lib. A fresh `cp` of his `src/`
+brings it back: take it out again.
 
 **The street people's heads** (`tools/hair/heads.py`, `tools/hair/heads/{m,f}.glb`, `heads.json`, and his
 `bake-head.ts` output in `tools/hair/heads/{m,f}/`): the Sketchfab man's and woman's bald heads, fitted by his own bake

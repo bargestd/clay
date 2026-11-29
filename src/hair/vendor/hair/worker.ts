@@ -1,4 +1,4 @@
-/// <reference lib="webworker" />
+// ACCRA: his `/// <reference lib="webworker" />` removed here (29 Nov 2026): in Accra's one program it made every global key and mouse event a plain Event (74 type errors); this file needs nothing from that lib
 import { setHeadField } from '../head/headSdf';
 import { setScalpConfig, type ScalpConfig } from '../head/scalp';
 import { SdfGrid } from '../head/sdfGrid';
