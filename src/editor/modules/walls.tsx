@@ -200,7 +200,10 @@ addOutlineOwner({
 // ------------------------------------------------------------------ drawn walls
 function drawnRec(e: EntityBase): WallLine {
   const q = wallPts(e), gaps = wallGaps(e, q.length);
-  const r: WallLine = { id: e.id.startsWith('dwall:') ? e.id.slice(6) : e.id, pts: q, ...(gaps.length ? { gaps } : {}), h: Number(e.data.h), mat: Number(e.data.mat) };
+  // (its own foot heights, WallLine zs, kept while it has as many points: walls on a model's bank, as Alajo's. Without
+  // them the editor's first sync after boot wrote the wall again on the terrain, inside the bank: the rails "vanished")
+  const zs = Array.isArray(e.data.zs) && e.data.zs.length === q.length ? (e.data.zs as number[]).map(Number) : undefined;
+  const r: WallLine = { id: e.id.startsWith('dwall:') ? e.id.slice(6) : e.id, pts: q, ...(zs ? { zs } : {}), ...(gaps.length ? { gaps } : {}), h: Number(e.data.h), mat: Number(e.data.mat) };
   if (e.data.colour) r.colour = String(e.data.colour);
   Object.assign(r, optsEdit(e.data, drawnWallOpts(r.mat)));
   if (Array.isArray(e.data.look)) r.look = e.data.look as [number, number, number];
@@ -220,7 +223,7 @@ function drawnEntity(r: WallLine): EntityBase {
     // could move by one)
     data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), h: r.h, mat: r.mat, colour: r.colour ?? '', ...(r.look ? { look: r.look } : {}),
       ...wallOpts(drawnWallOpts(r.mat), r),
-      ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}) },
+      ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}), ...(r.zs?.length === r.pts.length ? { zs: [...r.zs] } : {}) },
   });
 }
 

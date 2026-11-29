@@ -55,6 +55,8 @@ EVERY = 1.3                     # the girders' centres across the deck
 PIER_T, COL_W, OPEN_W, CHAMFER = 0.8, 1.5, 4.6, 0.85
 ROCK_UV = 1.0                   # crushed rock (the gravel finish): texture coordinates in metres along the bank
 ROCK_UP = 1.8                   # ... and up it, per metre of height (its slope's length at 1:1.5)
+R_ROCK = 130.0                  # the embankment's crushed rock this far from the crossing (a patchy edge 30 m wide); grass
+                                # beyond, north-west along Nshonma Tata Lane (Street View Aug 2024 from the lane: bushy grass)
 FILL_LIFT = 0.3                 # the embankment's face at least this far over the site's terrain (the game's ground by a road can stand higher)
 CAP_DROP = 0.12                 # the east approach's cap under the decks' design: the game draws a deck 0.1 m under it (src/gen/roadKinds.ts DECK_DROP)
 CAP_UV = 5.0                    # ... its gravel fine (chippings of about 2 cm): at the bank's scale it read as cobbles beside the road
@@ -224,13 +226,26 @@ def build(low: bool) -> None:
         S["slopes"]["v"] = [mv(p) for p in S["slopes"]["v"]]
         if S.get("fill"):
             S["fill"]["v"] = [mv(p) for p in S["fill"]["v"]]
+            if S["fill"].get("walls"):
+                S["fill"]["walls"] = [[w[0] + sx, w[1] + sy, w[2], w[3] + sx, w[4] + sy, *w[5:]] for w in S["fill"]["walls"]]
         S["bridge"]["rails"] = {k: [[mv(p) for p in line] for line in v] for k, v in S["bridge"]["rails"].items()}
         S["terrain"]["x0"] += sx
         S["terrain"]["y0"] += sy
+        if S.get("parapet"):
+            S["parapet"]["line"] = [mv(p) for p in S["parapet"]["line"]]
+        for P_ in S.get("parapets", []):
+            P_["line"] = [mv(p) for p in P_["line"]]
+        if S["terrain"].get("extra"):
+            S["terrain"]["extra"]["x0"] += sx
+            S["terrain"]["extra"]["y0"] += sy
+        for M_ in S.get("medians", []):
+            M_["top"] = [mv(p) for p in M_["top"]]
+        # (the walls' file is read against the anchor the model is placed at)
+        S["anchor"] = [gx, gy]
         S["anchor"] = [gx, gy]
     rng = random.Random(7)
     ROCK = A.op("gravel", "#7b7974", rough=0.97, wear=0.2)              # crushed rock on the banks and the embankment
-    TURF = A.op("turf", "#6c7148", rough=0.97, wear=0.0)
+    TURF = A.op("turf", "#706a4a", rough=0.97, wear=0.0)                # (dry khaki-olive as Street View sv36 has the bank; #6c7148 read lime in the sun)
     DIRT = A.op("gravel", "#857d70", rough=0.97, wear=0.3)               # beside the roads: a gravel shoulder (a flat render read as plaster)
     CAPG = A.op("gravel", "#57534e", rough=0.97, wear=0.4)               # the east approach's fill top: dark, where it shows between decks
     WALL = A.op("concrete", "#8f8370", rough=0.93, wear=0.85)            # the abutments: cast, weathered brownish grey
@@ -244,8 +259,16 @@ def build(low: bool) -> None:
     FOOT = A.op("render", "#9e978a", rough=0.95, wear=0.7)               # the embankment's footway, the drain's sides
     DRAIN = A.op("concrete", "#4c4a45", rough=0.95, wear=0.5)
     STEEL = A.op("metal", "#aeb2b3", rough=0.5, metal=0.7, wear=0.4)     # galvanised tube railings, the guardrail
+    PARA = A.op("concrete", "#77726a", rough=0.95, wear=0.95)            # the north-east corner's curved wall: dark, weathered grey
+    LANEG = A.op("turf", "#5f6a3c", rough=0.97, wear=0.0)               # the N6's bank over Nshonma Tata Lane: green (Street View Aug 2024, bushy)
     PMATS = PO.materials(A)
     posts = []
+    # (Kobina, 17 Nov 2026, of the embankment's guardrail and the railings behind it and on the bank's crest: "replace
+    # with guard rail walls" and "a metal barrier ... make a new wall type for it and use it to replace what you did in
+    # the model": they are the game's walls now (WALL_MAT guardrail and barrier, laid in world.json). Their lines go out
+    # to <out>/alajo-walls.json; ALAJO_RAILS_IN_MODEL=1 draws them in the model as before)
+    in_model = os.environ.get("ALAJO_RAILS_IN_MODEL") == "1"
+    wall_lines = {"anchor": S["anchor"], "datum": S.get("datum", 0.0), "guard": [], "barrier": [], "walk": []}
     post = None if low else A.template_mesh("alj_post", C.box_tris(-0.03, -0.03, 0.0, 0.03, 0.03, 1.0), STEEL)
     gpost = None if low else A.template_mesh("alj_gpost", C.box_tris(-0.07, -0.05, -0.3, 0.07, 0.05, 0.75), STEEL)
 
@@ -253,8 +276,18 @@ def build(low: bool) -> None:
     T = S["terrain"]
     tn, tst, tx0, ty0, TZ = T["n"], T["step"], T["x0"], T["y0"], T["z"]
 
+    TE = T.get("extra")                                   # (the site's second grid, round the embankment north-west)
+
     def tz(x, y):
-        """the terrain as the game draws it (bilinear on the site's 2 m grid)"""
+        """the terrain as the game draws it (bilinear on the site's 2 m grid, or on its `extra` one out of that)"""
+        if TE is not None and not (tx0 <= x <= tx0 + tst * (tn - 1) and ty0 <= y <= ty0 + tst * (tn - 1)):
+            ex_, ey_ = (x - TE["x0"]) / TE["step"], (y - TE["y0"]) / TE["step"]
+            nx_, ny_ = TE["nx"], TE["ny"]
+            if 0.0 <= ex_ <= nx_ - 1 and 0.0 <= ey_ <= ny_ - 1:
+                i, j = max(0, min(nx_ - 2, int(math.floor(ex_)))), max(0, min(ny_ - 2, int(math.floor(ey_))))
+                a, c = ex_ - i, ey_ - j
+                Z = TE["z"]
+                return lerp(lerp(Z[j * nx_ + i], Z[j * nx_ + i + 1], a), lerp(Z[(j + 1) * nx_ + i], Z[(j + 1) * nx_ + i + 1], a), c)
         fx, fy = (x - tx0) / tst, (y - ty0) / tst
         i, j = max(0, min(tn - 2, int(math.floor(fx)))), max(0, min(tn - 2, int(math.floor(fy))))
         a, c = max(0.0, min(1.0, fx - i)), max(0.0, min(1.0, fy - j))
@@ -394,6 +427,43 @@ def build(low: bool) -> None:
         ed, zr = over_near(x_, y_)
         if ed < 4.0:
             V[j] = (x_, y_, min(z_, zr - 0.25 + max(0.0, ed) * 0.6))
+    # (18 Nov, Kobina's shot behind the poster wall: "the ground here should be level ... not bumpy". The site laid the
+    # ground on top of the bank behind the north-east corner's tall wall at the road's old level, ~1 m over the lane as
+    # it runs down there: a hump of turf and a rock pile between the wall and the bank's edge. Behind a tall wall, out
+    # to 12 m, the ground comes down to the walk's level at the nearest point of its line, level across; the bank's face
+    # beyond it falls from there. Rock left lying flat on it is drawn as the ground)
+    behind_ = []
+    for P_ in S.get("parapets", []):
+        ti_ = P_.get("tall", 0)
+        if ti_ >= len(P_["line"]) - 1:
+            continue
+        behind_ += [(P_["line"][i], P_["line"][i + 1], P_["out"][i]) for i in range(ti_, len(P_["line"]) - 1)]
+
+    def behind_wall(x, y):
+        best = None
+        for a_, b_, o_ in behind_:
+            ex_, ey_ = b_[0] - a_[0], b_[1] - a_[1]
+            t_ = max(0.0, min(1.0, ((x - a_[0]) * ex_ + (y - a_[1]) * ey_) / (ex_ * ex_ + ey_ * ey_ or 1e-9)))
+            px_, py_ = a_[0] + ex_ * t_, a_[1] + ey_ * t_
+            d_ = (x - px_) * o_[0] + (y - py_) * o_[1]
+            if 0.0 < d_ < 12.0 and math.hypot(x - px_, y - py_) < d_ + 0.5:
+                z_ = a_[2] + (b_[2] - a_[2]) * t_ + 0.1
+                if best is None or d_ < best[0]:
+                    best = (d_, z_)
+        return best
+    flat_ = set()
+    for j in {j for t in rock_t + grass_t for j in t}:
+        x_, y_, z_ = V[j]
+        bw_ = behind_wall(x_, y_)
+        if bw_ and z_ > bw_[1]:
+            V[j] = (x_, y_, bw_[1])
+            flat_.add(j)
+    if flat_:
+        lay_ = [t for t in rock_t if all(j in flat_ for j in t)]
+        if lay_:
+            rock_t = [t for t in rock_t if not all(j in flat_ for j in t)]
+            grass_t = grass_t + lay_
+        print(f"alajo: {len(flat_)} ground points behind the tall walls brought to the walk's level, {len(lay_)} rock faces laid as ground", flush=True)
     # (the bank is the track's east one: west of it, towards the street, the land is low and flat; the site's few faces
     # there are the low land laid a little over the track's level)
     def east_of_rail(x, y):
@@ -415,6 +485,20 @@ def build(low: bool) -> None:
         s_, d_ = SD(m[0], m[1])
         return dW < d_ < dE and sS(d_) < s_ < sN(d_)
     grass_t = [t for t in grass_t if not in_opening(mid3(t))]
+    # (17 Nov, the look ring at the south-east walk: a few of the site's ground-on-top triangles run from the street's
+    # level up to the crest, 4 to 7 m in one face; drawn as turf they stood as an olive sheet out of the rock. Ground
+    # that steep is the bank's face: drawn as rock, the same faces, so no edge is opened for a rim)
+    def steep_(t):
+        p, q, r = (V[j] for j in t)
+        zs_ = (p[2], q[2], r[2])
+        ux, uy, uz, vx, vy, vz = q[0] - p[0], q[1] - p[1], q[2] - p[2], r[0] - p[0], r[1] - p[1], r[2] - p[2]
+        nx_, ny_, nz_ = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+        return max(zs_) - min(zs_) > 2.0 and abs(nz_) < 0.85 * math.sqrt(nx_ * nx_ + ny_ * ny_ + nz_ * nz_)
+    steep_g = [t for t in grass_t if steep_(t)]
+    if steep_g:
+        grass_t = [t for t in grass_t if not steep_(t)]
+        rock_t = rock_t + steep_g
+        print(f"alajo: {len(steep_g)} steep ground faces drawn as the bank's rock", flush=True)
 
     def wind_up(t, VV=V):
         p, q, r = (VV[j] for j in t)
@@ -511,9 +595,21 @@ def build(low: bool) -> None:
         mids = {}
         parts = {key: refine(FV, [wind_up(t, FV) for t in ftris(key)], 4.0 if low else 2.0, mids) for key in ("slope", "shoulder")}
         used = {j for ts in parts.values() for t in ts for j in t}
+        # (by Nshonma Tata Lane the face's toe runs on into the ground (the site's fill "dive"): not lifted, the ground
+        # takes it as it lies)
+        dive = set(F.get("dive", ()))
+        grown_ = True
+        while grown_ and dive:                               # (and the points the refining put between two such)
+            grown_ = False
+            for (ea_, eb_), vm_ in mids.items():
+                if vm_ not in dive and ea_ in dive and eb_ in dive:
+                    dive.add(vm_)
+                    grown_ = True
         # (0.3 m over the terrain, not 4 cm: the game levels the ground under the frontage road's surfaces, and by its
         # toe that raised the ground 0.2 m over the site's terrain: a wedge of dirt up through the rock face (sv32))
         for j in used:
+            if j in dive:
+                continue
             x_, y_, z_ = FV[j]
             FV[j] = (x_, y_, max(z_, tz(x_, y_) + FILL_LIFT))
         # (and where the terrain's cells fold between those corners, a ridge of it came up through the face: each
@@ -522,6 +618,8 @@ def build(low: bool) -> None:
             lift = {}
             for ts in parts.values():
                 for t in ts:
+                    if any(j in dive for j in t):
+                        continue
                     a_, b_, c_ = (FV[j] for j in t)
                     ex_ = 0.0
                     for w0, w1, w2 in ((1 / 3, 1 / 3, 1 / 3), (0.5, 0.5, 0.0), (0.0, 0.5, 0.5), (0.5, 0.0, 0.5)):
@@ -537,25 +635,97 @@ def build(low: bool) -> None:
             for j, dz_ in lift.items():
                 FV[j] = (FV[j][0], FV[j][1], FV[j][2] + dz_)
         fmid = lambda t: ((FV[t[0]][0] + FV[t[1]][0] + FV[t[2]][0]) / 3, (FV[t[0]][1] + FV[t[1]][1] + FV[t[2]][1]) / 3)
-        clear = lambda x, y: rail_l.near(x, y)[0] < RAIL_HW + 0.5 or any(ln.near(x, y)[0] < hw + 0.5 for ln, hw in street_l)
+        # (a street clears the face only where it runs under it: Obibini Street climbs onto the fill as the N6's ramp,
+        # and every thin face along its edges, its middle within 0.5 m of the street's, was dropped: saw teeth along both
+        # sides of the ramp and in the gore, Kobina 17 Nov 2026)
+        st_z = [[p[2] for p in r["pts"]] for r in street]
+
+        def under_street(x, y, z):
+            for k_, (ln, hw) in enumerate(street_l):
+                d_, s_ = ln.near(x, y)
+                if d_ >= hw + 0.5:
+                    continue
+                acc_, zz_ = ln.acc, st_z[k_]
+                i_ = max(0, min(len(acc_) - 2, next((q for q in range(len(acc_) - 1) if acc_[q + 1] >= s_), len(acc_) - 2)))
+                f_ = (s_ - acc_[i_]) / max(acc_[i_ + 1] - acc_[i_], 1e-6)
+                if zz_[i_] + (zz_[i_ + 1] - zz_[i_]) * f_ < z - 1.0:
+                    return True
+            return False
+        clear = lambda x, y, z: rail_l.near(x, y)[0] < RAIL_HW + 0.5 or under_street(x, y, z)
         # (the embankment is the N6's west approach: the site lays fill wherever the road stands over the lowered land,
         # which takes in the deck's east corners too, where the bank and the abutment are; none east of the west one)
-        parts = {key: [t for t in ts if not clear(*fmid(t)) and SD(*fmid(t))[1] < dW - 0.3] for key, ts in parts.items()}
+        fz3 = lambda t: (FV[t[0]][2] + FV[t[1]][2] + FV[t[2]][2]) / 3
+        parts = {key: [t for t in ts if not clear(*fmid(t), fz3(t)) and SD(*fmid(t))[1] < dW - 0.3] for key, ts in parts.items()}
         kind = {t: key for key, ts in parts.items() for t in ts}
         fuv = lambda p: ((p[0] * n6[0] + p[1] * n6[1]) * ROCK_UV, -max(0.0, over_near(p[0], p[1])[1] - p[2]) * ROCK_UP)   # (up the face, as the bank's: the stones are lit from above)
         fb = M.UVBuilder("alj-embankment")
-        for key, mat in (("slope", ROCK), ("shoulder", FOOT)):
+
+        def slope_mat(P):
+            """crushed rock near the bridge, grass beyond, the edge between them ragged (R_ROCK)"""
+            cx_, cy_ = sum(q[0] for q in P) / 3.0, sum(q[1] for q in P) / 3.0
+            jit = (math.sin(cx_ * 12.9898 + cy_ * 78.233) * 43758.5453) % 1.0
+            return ROCK if math.hypot(cx_, cy_) < R_ROCK + 30.0 * jit else LANEG
+        for key in ("slope", "shoulder"):
             for t in parts[key]:
                 pts = [FV[j] for j in t]
                 # (along the N6's own direction: the road's pieces each count from their own start, and a face
                 # across two of them took its coordinates from both, the stones smeared to nothing)
-                fb.face(pts, [fuv(p) for p in pts], mat)
+                fb.face(pts, [fuv(p) for p in pts], slope_mat(pts) if key == "slope" else FOOT)
         # (not along the west abutment's line: the wing walls stand there, their tops on the fill)
         on_wing = lambda P: all(dW - 1.2 < SD(p[0], p[1])[1] < dW + 0.6 for p in P[:2])
-        for P, t in seal(FV, parts["slope"] + parts["shoulder"], tz, on_road):
-            if not on_wing(P):
-                fb.face(P, [fuv(p) for p in P], ROCK if kind[t] == "slope" else FOOT)
+        # the retaining walls where the embankment stops short of Nshonma Tata Lane (the site's fill "walls": 1 m pieces,
+        # x0, y0, foot, x1, y1, top0, top1 and the normal out to the lane): ribbed precast panels as Street View has them
+        # there, 0.35 m thick, their tops a little over the face's edge; no rim along them
+        FW = F.get("walls", [])
+
+        def on_wall(x, y):
+            for w in FW:
+                ax_, ay_, bx_, by_ = w[0], w[1], w[3], w[4]
+                ex_, ey_ = bx_ - ax_, by_ - ay_
+                L2_ = ex_ * ex_ + ey_ * ey_ or 1e-9
+                f_ = max(0.0, min(1.0, ((x - ax_) * ex_ + (y - ay_) * ey_) / L2_))
+                if math.hypot(x - ax_ - ex_ * f_, y - ay_ - ey_ * f_) < 0.6:
+                    return True
+            return False
+        for P, t in seal(FV, parts["slope"] + parts["shoulder"], tz, lambda x, y: on_road(x, y) or on_wall(x, y), skirt=True):
+            if not on_wing(P) and not (on_wall(*P[0][:2]) and on_wall(*P[1][:2])):
+                # (the rim from the face's toe down onto the ground: the ground's own dirt, the grass ending on it)
+                fb.face(P, [fuv(p) for p in P], (slope_mat([FV[j] for j in t]) if (P[0][2] + P[1][2]) / 2 - (P[2][2] + P[3][2]) / 2 < 0.25
+                                                  else DIRT) if kind[t] == "slope" else FOOT)
         fb.done()
+        if FW:
+            wb = A.Builder("alj-retaining")
+            for w in FW:
+                ax_, ay_, foot_, bx_, by_, t0_, t1_, nx_, ny_ = w
+                bk = (-nx_ * 0.35, -ny_ * 0.35)
+                f0, f1 = foot_ - 1.2, foot_ - 1.2              # (the ground beside it is the mesh's: it can lie lower at the foot)
+                q0, q1 = (ax_, ay_, f0), (bx_, by_, f1)
+                q2, q3 = (bx_, by_, t1_ + 0.12), (ax_, ay_, t0_ + 0.12)
+                # (the face out to the lane, wound to face it; the coping)
+                face_ = [q0, q1, q2, q3]
+                ux_, uy_ = bx_ - ax_, by_ - ay_
+                if ux_ * ny_ - uy_ * nx_ > 0:                   # (b->a to the lane's side: flip so the face looks out)
+                    face_ = face_[::-1]
+                wb.face(face_, RIB)
+                top_ = [(ax_, ay_, t0_ + 0.12), (bx_, by_, t1_ + 0.12), (bx_ + bk[0], by_ + bk[1], t1_ + 0.12), (ax_ + bk[0], ay_ + bk[1], t0_ + 0.12)]
+                c_ = (top_[1][0] - top_[0][0]) * (top_[2][1] - top_[0][1]) - (top_[1][1] - top_[0][1]) * (top_[2][0] - top_[0][0])
+                wb.face(top_ if c_ > 0 else top_[::-1], WALL)
+                # (the panels' ribs: 0.12 m wide, 0.07 proud of the face, every 0.5 m, foot to top)
+                L_ = math.hypot(ux_, uy_)
+                if L_ > 0.05:
+                    tx_, ty_ = ux_ / L_, uy_ / L_
+                    for k_ in range(int(L_ / 0.5)):
+                        f_ = (k_ + 0.5) * 0.5 / L_
+                        cx_, cy_ = ax_ + ux_ * f_, ay_ + uy_ * f_
+                        zt_ = t0_ + (t1_ - t0_) * f_ + 0.05
+                        q = [(cx_ - tx_ * 0.06 + nx_ * o_, cy_ - ty_ * 0.06 + ny_ * o_) for o_ in (0.0, 0.07)] + \
+                            [(cx_ + tx_ * 0.06 + nx_ * o_, cy_ + ty_ * 0.06 + ny_ * o_) for o_ in (0.07, 0.0)]
+                        for (pa_, pb_) in ((q[0], q[1]), (q[1], q[2]), (q[2], q[3])):
+                            fq = [(pa_[0], pa_[1], f0), (pb_[0], pb_[1], f0), (pb_[0], pb_[1], zt_), (pa_[0], pa_[1], zt_)]
+                            ex_, ey_ = pb_[0] - pa_[0], pb_[1] - pa_[1]
+                            mx_, my_ = (pa_[0] + pb_[0]) / 2 - cx_, (pa_[1] + pb_[1]) / 2 - cy_
+                            wb.face(fq if ey_ * mx_ - ex_ * my_ > 0 else fq[::-1], RIB)
+            wb.done()
 
     # ------------------------------------------------------------------------------------------ the deck
     d0, d1 = dW - 4.0, dE + 3.0                            # the slab from behind one abutment to behind the other (the parapets' run)
@@ -654,11 +824,33 @@ def build(low: bool) -> None:
                     posts.append((post, (lerp(top_a[0], top_c[0], t_), lerp(top_a[1], top_c[1], t_), lerp(top_a[2], top_c[2], t_)),
                                   hd, (1.0, 1.0, 0.62)))
     pr.done()
+    if os.environ.get("ALAJO_DEBUG"):
+        for q, nm in ((pS, "south-west"), (pN, "north-east")):
+            for d_ in (dW - 4.0, dE + 3.0):
+                x_, y_, z_ = PF(s_at(q, d_), d_, 0.0)
+                print(f"deck parapet {nm} at d {d_:.1f}: ({x_ + S['anchor'][0]:.1f}, {y_ + S['anchor'][1]:.1f}) z {z_at(q, d_):.2f}", flush=True)
 
     # the east approach: where the roads above run on past the slab over the terrain as drawn (the pipeline lays them
     # as decks there, to where they come down onto the ground), walled on their outer edges from under the ground to
     # 0.6 m over the road, posters on the walls' outer faces (Street View from Bobby Morton Lane: a low wall with
     # posters at the bridge's east end); a side another road above runs close to is left open (a junction's arm)
+    def face_z(x, y):
+        """the banks' faces' height at a point in plan (the highest face over it), None off them"""
+        best = None
+        for t3 in rock_t + grass_t:
+            p_, q_, r_ = (V[j] for j in t3)
+            if x < min(p_[0], q_[0], r_[0]) or x > max(p_[0], q_[0], r_[0]) or y < min(p_[1], q_[1], r_[1]) or y > max(p_[1], q_[1], r_[1]):
+                continue
+            den = (q_[1] - r_[1]) * (p_[0] - r_[0]) + (r_[0] - q_[0]) * (p_[1] - r_[1])
+            if abs(den) < 1e-9:
+                continue
+            l1 = ((q_[1] - r_[1]) * (x - r_[0]) + (r_[0] - q_[0]) * (y - r_[1])) / den
+            l2 = ((r_[1] - p_[1]) * (x - r_[0]) + (p_[0] - r_[0]) * (y - r_[1])) / den
+            if min(l1, l2, 1 - l1 - l2) >= -1e-6:
+                z = l1 * p_[2] + l2 * q_[2] + (1 - l1 - l2) * r_[2]
+                best = z if best is None else max(best, z)
+        return best
+
     apb = A.Builder("alj-approach")
     apst = None if low else A.Builder("alj-approach-posters")
     if S.get("approach"):
@@ -678,6 +870,22 @@ def build(low: bool) -> None:
             # (the cap: the pipeline's triangles, each point at the road's level 8 cm under its surface; dark gravel on the
             # ground's own coordinates (concrete read as a pale slab by the roads, a light gravel as patches between decks))
             cv_, ct_ = fill["cap_v"], fill["cap_t"]
+            # (17 Nov, the look ring: the outline the pipeline cuts at a walk's outer edge lies 0.2 to 0.4 m past the
+            # walk's face, and the cap showed there as a dark ledge along it, under the barrier, from the bank below;
+            # a cap point out past a walk's face is brought back onto it)
+            wsegs_ = [(P_["line"][i], P_["line"][i + 1], P_["out"][i]) for P_ in S.get("parapets", []) for i in range(len(P_["line"]) - 1)]
+
+            def onto_walk(q):
+                for a_, b_, o_ in wsegs_:
+                    ex_, ey_ = b_[0] - a_[0], b_[1] - a_[1]
+                    t_ = ((q[0] - a_[0]) * ex_ + (q[1] - a_[1]) * ey_) / (ex_ * ex_ + ey_ * ey_ or 1e-9)
+                    if not -0.05 <= t_ <= 1.05:
+                        continue
+                    d_ = (q[0] - a_[0] - ex_ * t_) * o_[0] + (q[1] - a_[1] - ey_ * t_) * o_[1]
+                    if -0.03 < d_ < 1.5:
+                        return (q[0] - o_[0] * (d_ + 0.03), q[1] - o_[1] * (d_ + 0.03), q[2])
+                return q
+            cv_ = [onto_walk(q) for q in cv_]
             for k_ in range(0, len(ct_), 3):
                 a_, b_, c_ = ((cv_[i][0], cv_[i][1], cv_[i][2] - CAP_DROP) for i in ct_[k_:k_ + 3])
                 if ((b_[0] - a_[0]) * (c_[1] - a_[1]) - (b_[1] - a_[1]) * (c_[0] - a_[0])) < 0:
@@ -698,8 +906,22 @@ def build(low: bool) -> None:
                         for t_ in (0.0, 0.25, 0.5, 0.75, 1.0) for o_ in (0.0, 0.3)]
                 if any(ln_.near(qx_, qy_)[0] < r_["hw"] - 0.05 for qx_, qy_ in foot for ln_, r_ in over):
                     continue
+                if any(Line([q_[:2] for q_ in P_["line"]]).near((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)[0] < 3.0
+                       for P_ in S.get("parapets", [])):
+                    continue                                 # (along a walk's outer edge, or the strip the walk left when it
+                                                             # came in onto the bridge's line (17 Nov): the walk's face stands there)
                 g = min(a[3], c[3]) - 0.4
+                # (along the bank's crest the ground under the outline is down at the rock's foot: from it the wall stood
+                # out of the bank as a fin 6 m tall (Kobina's views from the north mouth, 15 Nov 2026). Over the bank it
+                # stands on the bank's face, its foot 0.6 m into it: a parapet on the crest)
+                bz_ = [z_ for z_ in (face_z(a[0], a[1]), face_z(c[0], c[1]), face_z((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)) if z_ is not None]
+                if bz_:
+                    g = max(g, min(bz_) - 0.6)
                 ztop = max(a[2], c[2]) + 0.6
+                if os.environ.get("ALAJO_DEBUG"):
+                    ax_, ay_ = S["anchor"]
+                    print(f"approach wall ({a[0] + ax_:.1f}, {a[1] + ay_:.1f}) - ({c[0] + ax_:.1f}, {c[1] + ay_:.1f}) g {g + 0:.2f} top {ztop:.2f} "
+                          f"tz {a[3]:.2f}/{c[3]:.2f} bank {bz_}", flush=True)
                 apb.obox(fr, -0.02, L2 + 0.02, *(sorted((0.0, n_out * 0.3))), g, ztop, WALL)
                 if apst is not None and ztop - g > 1.6 and rng.random() < 0.3:
                     w_ = rng.choice((0.42, 0.6))
@@ -750,6 +972,174 @@ def build(low: bool) -> None:
     apb.done()
     if apst is not None:
         apst.done()
+    # ------------------------------------------------------------------------------------------ the medians at the deck ends
+    # (Kobina 18 Nov 2026, the bridge's north-west end: "a hole that makes you see the ground". The two carriageways'
+    # decks end 7 m apart along the N6, and between them for that length neither a road nor the model covered the 2 m
+    # median: the ground showed 6.5 m down. The site's `medians`: a block a gap, its top four corners (local, z the top,
+    # a little under the roads on either side) and its foot; the top paved as the bridge's median, its sides cast)
+    for k_m, M_ in enumerate(S.get("medians", [])):
+        mb = A.Builder(f"alj-median{k_m or ''}")
+        tq, ft = [tuple(p) for p in M_["top"]], M_["foot"]
+        mb.face(tq if ((tq[1][0] - tq[0][0]) * (tq[2][1] - tq[0][1]) - (tq[1][1] - tq[0][1]) * (tq[2][0] - tq[0][0])) > 0 else tq[::-1], FOOT)
+        cx_, cy_ = sum(p[0] for p in tq) / 4, sum(p[1] for p in tq) / 4
+        for i in range(4):
+            p, q = tq[i], tq[(i + 1) % 4]
+            sd = [(p[0], p[1], ft), (q[0], q[1], ft), q, p]
+            nx_, ny_ = q[1] - p[1], -(q[0] - p[0])
+            if nx_ * ((p[0] + q[0]) / 2 - cx_) + ny_ * ((p[1] + q[1]) / 2 - cy_) < 0:
+                sd = sd[::-1]
+            # (outward: the face's winding as the top's, seen from outside)
+            ux, uy, uz = sd[1][0] - sd[0][0], sd[1][1] - sd[0][1], sd[1][2] - sd[0][2]
+            vx, vy, vz = sd[2][0] - sd[0][0], sd[2][1] - sd[0][1], sd[2][2] - sd[0][2]
+            fnx, fny = uy * vz - uz * vy, uz * vx - ux * vz
+            mx_, my_ = (p[0] + q[0]) / 2 - cx_, (p[1] + q[1]) / 2 - cy_
+            mb.face(sd if fnx * mx_ + fny * my_ >= 0 else sd[::-1], WALL)
+        mb.done()
+
+    # ------------------------------------------------------------------------------------------ the north-east corner's wall
+    # (the site's `parapet`: where Bobby Morton Lane turns west onto the bridge, round the inside of the turn from the
+    # deck's corner: a low wall at the road's edge, a raised paved strip and a curved cast wall 1.45 m over it, posters on
+    # its road face, torn layers and fresh rows of one campaign; the bank to the track behind it. Street View from Bobby
+    # Morton Lane (Aug 2024) and Kobina's two of 15 Nov 2026, from the turn and from the bridge's walk)
+    for k_pp, PP in enumerate(S.get("parapets") or ([S["parapet"]] if S.get("parapet") else [])):
+        pl = [tuple(q) for q in PP["line"]]
+        po_, pg_ = PP["out"], PP["ground"]
+        # (Kobina 17 Nov 2026, Street View of the turn: the walk is low, at a sidewalk's height, the low wall stands well
+        # over it, and the walk runs on from the bridge's own at its level and width; was a strip 0.5 m up, the wall 5 cm
+        # over it)
+        gap_, LOW_T, STRIP, TT = PP["back"] - PP["low"], 0.3, 0.13, 0.3
+        LOW_H, TALL = STRIP + 0.6, 1.45                     # (the low wall's top over the road; the tall wall over the walk)
+        TALL_I = PP.get("tall", 0)                         # (the tall wall from this point of the line)
+        pb = A.Builder(f"alj-parapet{k_pp or ''}")
+
+        def qf(b_, pts, want, mat):
+            (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = pts[0], pts[1], pts[2]
+            ux, uy, uz, vx, vy, vz = x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0
+            nx_, ny_, nz_ = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            b_.face(pts if nx_ * want[0] + ny_ * want[1] + nz_ * want[2] >= 0 else pts[::-1], mat)
+        at = lambda i, d, z: (pl[i][0] + po_[i][0] * d, pl[i][1] + po_[i][1] * d, z)
+        n_ = len(pl)
+        # (each point: how far in the walk reaches, and whether the low wall stands there: on the run on from the bridge
+        # (`pre`) the walk reaches the N6's kerb, no wall, as the bridge's own; round the turn the wall at the road's edge
+        # wherever there is room for it and the walk)
+        EDGE = PP.get("edge") or [PP["back"]] * n_
+        PRE = PP.get("pre", 0)
+        WALL_ = [i >= PRE and EDGE[i] >= gap_ + LOW_T - 0.05 for i in range(n_)]
+        # (18 Nov, Kobina's shots of the poster wall: a dark strip of ground showed between the road's edge and the low
+        # wall's face, which stood 0.5 m in from it: the low wall now stands at the road's edge, the walk as wide as that
+        # leaves)
+        G_ = [max(gap_, EDGE[i] - LOW_T - 0.02) if WALL_[i] else max(0.3, min(gap_ if i >= PRE else 4.0, EDGE[i] - 0.02)) for i in range(n_)]
+        walk_only = TALL_I >= n_ - 1
+        # (the walk's top over the road: beside the deck the bridge's own walk's (the game draws a deck 0.1 under its
+        # record and its walk 0.13 over that: 0.03), rising over 3 m to a sidewalk's 0.13 round the turn; a walk alone
+        # eases down to the road's level at its far end)
+        # (17 Nov, the shots at the deck's end: the bridge's walk there is the deck's own top, ~0.135 under the record (measured)
+        # (DECK_DROP), so the walk starts at that level and comes up to 0.03 over its first two points (~1.8 m))
+        BASE = [(-0.135 + 0.165 * min(1.0, k / 2.0) if PRE > 0 else 0.03) if k < PRE
+                else min(STRIP, 0.03 + (STRIP - 0.03) * (k - PRE + 1) / 3.0) for k in range(n_)]
+        SH = [BASE[k] * (min(1.0, (n_ - 1 - k) / 3.0) if walk_only else 1.0) for k in range(n_)]
+        for i in range(n_ - 1):
+            j = i + 1
+            ra, rb = pl[i][2], pl[j][2]                       # (the road's level beside it)
+            # (a walk alone eases down to the road's level at its far end: its strip and low wall by SH)
+            ra_s, rb_s = ra + SH[i] - STRIP, rb + SH[j] - STRIP
+            ga, gb = min(pg_[i], ra - 0.4) - 0.3, min(pg_[j], rb - 0.4) - 0.3
+            ina = (-po_[i][0], -po_[i][1], 0.0)               # (towards the road)
+            gi, gj = G_[i], G_[j]
+            if WALL_[i] and WALL_[j]:
+                # the low wall at the road's edge: its face, its top, its back down to the walk
+                qf(pb, [at(i, -gi - LOW_T, ra - 0.3), at(j, -gj - LOW_T, rb - 0.3), at(j, -gj - LOW_T, rb_s + LOW_H), at(i, -gi - LOW_T, ra_s + LOW_H)], ina, PARA)
+                qf(pb, [at(i, -gi - LOW_T, ra_s + LOW_H), at(j, -gj - LOW_T, rb_s + LOW_H), at(j, -gj, rb_s + LOW_H), at(i, -gi, ra_s + LOW_H)], (0, 0, 1), PARA)
+                qf(pb, [at(i, -gi, ra_s + LOW_H), at(j, -gj, rb_s + LOW_H), at(j, -gj, rb_s + STRIP), at(i, -gi, ra_s + STRIP)], ina, PARA)
+            else:
+                # (no wall: the walk's kerb, down to the road)
+                qf(pb, [at(i, -gi, ra - 0.3), at(j, -gj, rb - 0.3), at(j, -gj, rb_s + STRIP), at(i, -gi, ra_s + STRIP)], ina, FOOT)
+            # the walk
+            qf(pb, [at(i, -gi, ra_s + STRIP), at(j, -gj, rb_s + STRIP), at(j, 0.0, rb_s + STRIP), at(i, 0.0, ra_s + STRIP)], (0, 0, 1), FOOT)
+            if i < TALL_I:
+                # (before the tall wall: the walk's outer edge down to the ground behind; a metal barrier on it, the game's)
+                qf(pb, [at(i, 0.0, ga), at(j, 0.0, gb), at(j, 0.0, rb_s + STRIP), at(i, 0.0, ra_s + STRIP)], (po_[i][0], po_[i][1], 0.0), PARA)
+                wall_lines["walk"].append([list(at(i, -0.12, ra_s + STRIP)), list(at(j, -0.12, rb_s + STRIP)), [po_[i][0], po_[i][1]]])
+                continue
+            # the tall wall: its road face, top, back down to the ground behind
+            qf(pb, [at(i, 0.0, ra + SH[i]), at(j, 0.0, rb + SH[j]), at(j, 0.0, rb + SH[j] + TALL), at(i, 0.0, ra + SH[i] + TALL)], ina, PARA)
+            qf(pb, [at(i, 0.0, ra + SH[i] + TALL), at(j, 0.0, rb + SH[j] + TALL), at(j, TT, rb + SH[j] + TALL), at(i, TT, ra + SH[i] + TALL)], (0, 0, 1), PARA)
+            qf(pb, [at(i, TT, ga), at(j, TT, gb), at(j, TT, rb + SH[j] + TALL), at(i, TT, ra + SH[i] + TALL)], (po_[i][0], po_[i][1], 0.0), PARA)
+        # (the low wall's ends where it starts or stops along the line, square across it)
+        for i in range(n_):
+            st_ = WALL_[i] and (i == 0 or not WALL_[i - 1])
+            en_ = WALL_[i] and (i == n_ - 1 or not WALL_[i + 1])
+            if not (st_ or en_) or (st_ and en_):
+                continue
+            k_ = min(n_ - 1, i + 1) if st_ else max(0, i - 1)
+            tx_, ty_ = pl[i][0] - pl[k_][0], pl[i][1] - pl[k_][1]
+            r_ = pl[i][2]
+            rs_ = r_ + SH[i] - STRIP
+            qf(pb, [at(i, -G_[i] - LOW_T, r_ - 0.3), at(i, -G_[i], r_ - 0.3), at(i, -G_[i], rs_ + LOW_H), at(i, -G_[i] - LOW_T, rs_ + LOW_H)], (tx_, ty_, 0), PARA)
+        for i, sgn in ((0, -1.0), (n_ - 1, 1.0)):              # (its two ends)
+            r_, g_ = pl[i][2], min(pg_[i], pl[i][2] - 0.4) - 0.3
+            k_ = 1 if i == 0 else n_ - 2
+            tx_, ty_ = pl[i][0] - pl[k_][0], pl[i][1] - pl[k_][1]
+            rs_ = r_ + SH[i] - STRIP                          # (a walk alone's far end: down at the road's level)
+            if i == 0 and PRE > 0:
+                # (runs on from the bridge's own walk: only a paving lip over the deck's end, the walk's colour, so no
+                # grey slab and no gap under the walk's edge show where the two meet)
+                qf(pb, [at(i, -G_[i], rs_ + STRIP - 0.15), at(i, 0.0, rs_ + STRIP - 0.15), at(i, 0.0, rs_ + STRIP), at(i, -G_[i], rs_ + STRIP)], (tx_, ty_, 0), FOOT)
+                continue
+            qf(pb, [at(i, -G_[i], r_ - 0.3), at(i, 0.0, r_ - 0.3), at(i, 0.0, rs_ + STRIP), at(i, -G_[i], rs_ + STRIP)], (tx_, ty_, 0), PARA)
+            if (i == 0 and TALL_I > 0) or TALL_I >= n_ - 1:
+                continue                                     # (a walk's end: no tall wall there)
+            qf(pb, [at(i, 0.0, g_), at(i, TT, g_), at(i, TT, r_ + SH[i] + TALL), at(i, 0.0, r_ + SH[i] + TALL)], (tx_, ty_, 0), PARA)
+        if 0 < TALL_I < n_ - 1:                              # (the tall wall's west end, over the walk, square as Street View has it)
+            i, r_ = TALL_I, pl[TALL_I][2]
+            tx_, ty_ = pl[i - 1][0] - pl[i][0], pl[i - 1][1] - pl[i][1]
+            qf(pb, [at(i, 0.0, r_ + SH[i]), at(i, TT, r_ + SH[i]), at(i, TT, r_ + SH[i] + TALL), at(i, 0.0, r_ + SH[i] + TALL)], (tx_, ty_, 0), PARA)
+        pb.done()
+        if not low and TALL_I < n_ - 1:
+            # posters on the tall wall's road face: s metres along it, z over the strip, k off the face
+            acc = [0.0]
+            for i in range(1, n_):
+                acc.append(acc[-1] + math.hypot(pl[i][0] - pl[i - 1][0], pl[i][1] - pl[i - 1][1]))
+
+            def PW(s_, z_, k_):
+                i = max(0, min(n_ - 2, next((q for q in range(n_ - 1) if acc[q + 1] >= s_), n_ - 2)))
+                f_ = (s_ - acc[i]) / max(acc[i + 1] - acc[i], 1e-6)
+                x_ = pl[i][0] + (pl[i + 1][0] - pl[i][0]) * f_ - (po_[i][0]) * k_
+                y_ = pl[i][1] + (pl[i + 1][1] - pl[i][1]) * f_ - (po_[i][1]) * k_
+                zr_ = pl[i][2] + (pl[i + 1][2] - pl[i][2]) * f_ + STRIP
+                return (x_, y_, zr_ + z_), (x_ + po_[i][0] * 5.0, y_ + po_[i][1] * 5.0, zr_ + z_)
+            ppst = A.Builder(f"alj-parapet-posters{k_pp or ''}")
+            rp = random.Random(43)
+            lay_ = [0]
+
+            def paste_p(s0, z0, w, h, r_, kind):
+                lay_[0] += 1
+                k_ = 0.008 + 0.0015 * (lay_[0] % 12)
+                (c0, ins), (c1, _), (c2, _), (c3, _) = PW(s0, z0, k_), PW(s0 + w, z0, k_), PW(s0 + w, z0 + h, k_), PW(s0, z0 + h, k_)
+                PO.poster(ppst, r_, [c0, c1, c2, c3], ins, PMATS, kind)
+            L_p, S_p = acc[-1], acc[TALL_I]                  # (on the tall wall only)
+            for _ in range(int((L_p - S_p) * 1.2)):            # (the torn remains of old ones, all along)
+                w = rp.choice((0.42, 0.6, 0.8))
+                paste_p(rp.uniform(S_p + 0.3, L_p - 0.3 - w), rp.uniform(0.15, 0.75), w, w * rp.uniform(1.25, 1.45), rp, "torn")
+            placed_p = []
+            for _ in range(5):                                 # (fresh rows of one campaign each)
+                w, ncol, nrow = rp.choice((0.42, 0.6)), rp.choice((2, 3, 3, 4)), rp.choice((1, 2, 2))
+                h, cw_ = w * 1.35, ncol * (w + 0.02)
+                for _try in range(12):
+                    s0 = rp.uniform(S_p + 0.5, L_p - 0.5 - cw_)
+                    box = (s0 - 0.15, s0 + cw_ + 0.15)
+                    if all(box[1] < q[0] or q[1] < box[0] for q in placed_p):
+                        break
+                else:
+                    continue
+                placed_p.append(box)
+                seed, kind = rp.randrange(1 << 30), rp.choice(("flyer", "flyer", "print"))
+                z0 = 0.15 if nrow == 2 else rp.uniform(0.25, 0.6)
+                for rr in range(nrow):
+                    for cc in range(ncol):
+                        paste_p(s0 + cc * (w + 0.02), z0 + rr * (h + 0.02), w, h, random.Random(seed), kind)
+            ppst.done()
+
     # the embankment: a W-beam guardrail at the carriageways' outer edges and a steel railing on the crest, where it
     # stands up (the road's edge more than a metre over the ground two metres out)
     if not low and F:
@@ -768,18 +1158,24 @@ def build(low: bool) -> None:
                     if other is not None and other[0].near(mxp + nx * (r["hw"] + 3.0), myp + ny * (r["hw"] + 3.0))[0] < \
                             other[0].near(mxp, myp)[0]:
                         continue                              # (this side faces the other carriageway: the median)
-                    ex, ey = mxp + nx * (r["hw"] + 3.0), myp + ny * (r["hw"] + 3.0)
+                    # (the fill 1.5 m out: where the retaining walls stand close to the edge, beside Nshonma Tata Lane, 3 m out
+                    # was past them and the rails stopped for 65 m)
+                    ex, ey = mxp + nx * (r["hw"] + 1.5), myp + ny * (r["hw"] + 1.5)
                     if not in_fill(ex, ey) or SD(mxp, myp)[1] > dW - 3.0:
                         continue
                     o1 = r["hw"] + 0.35
                     wa = (a[0] + nx * o1, a[1] + ny * o1, a[2] - 0.1)
                     wc = (c[0] + nx * o1, c[1] + ny * o1, c[2] - 0.1)
-                    fr, L2 = A.frame_of(wa[:2], wc[:2])
-                    gr.obox(fr, 0.0, L2, -0.03, 0.03, (wa[2] + wc[2]) / 2 + 0.45, (wa[2] + wc[2]) / 2 + 0.76, STEEL)
-                    posts.append((gpost, wa, math.atan2(dy, dx), (1.0, 1.0, 1.0)))
                     o2 = r["hw"] + FILL_M - 0.15
                     ra = (a[0] + nx * o2, a[1] + ny * o2, a[2] - 0.12)
                     rc = (c[0] + nx * o2, c[1] + ny * o2, c[2] - 0.12)
+                    wall_lines["guard"].append([list(wa), list(wc), [nx, ny]])
+                    wall_lines["barrier"].append([list(ra), list(rc), [nx, ny]])
+                    if not in_model:
+                        continue
+                    fr, L2 = A.frame_of(wa[:2], wc[:2])
+                    gr.obox(fr, 0.0, L2, -0.03, 0.03, (wa[2] + wc[2]) / 2 + 0.45, (wa[2] + wc[2]) / 2 + 0.76, STEEL)
+                    posts.append((gpost, wa, math.atan2(dy, dx), (1.0, 1.0, 1.0)))
                     for h in (0.55, 1.05):
                         tube(gr, (ra[0], ra[1], ra[2] + h), (rc[0], rc[1], rc[2] + h), 0.022, STEEL)
                     posts.append((post, ra, math.atan2(dy, dx), (1.0, 1.0, 1.08)))
@@ -813,7 +1209,12 @@ def build(low: bool) -> None:
             if (o[0] - pa[0]) * nx + (o[1] - pa[1]) * ny > 0:      # (outwards: over the face, towards the track)
                 nx, ny = -nx, -ny
             q = lambda p, k, dz: (p[0] - nx * k, p[1] - ny * k, p[2] + dz)
-            if math.hypot(mx_ - ne[0], my_ - ne[1]) < 13.0:
+            # (with the east approach walled in (`approach`), its walls are the low poster wall of Street View sv43; the
+            # crest's own wall came out as five pieces 2-3 m long with gaps up to 5.6 m: fins standing on the rock, 15 Nov
+            # 2026. The crest takes the railing there as everywhere else)
+            if math.hypot(mx_ - ne[0], my_ - ne[1]) < 13.0 and not S.get("approach"):
+                if os.environ.get("ALAJO_DEBUG"):
+                    print(f"crest wall piece ({pa[0] + S['anchor'][0]:.1f}, {pa[1] + S['anchor'][1]:.1f}) - ({pc[0] + S['anchor'][0]:.1f}, {pc[1] + S['anchor'][1]:.1f})", flush=True)
                 if low:
                     C.out(cw, [q(pa, 0.0, -1.6), q(pc, 0.0, -1.6), q(pc, 0.0, 0.9), q(pa, 0.0, 0.9)], WALL, q(pa, 1.0, 0.0))
                     C.up(cw, [q(pa, 0.0, 0.9), q(pc, 0.0, 0.9), q(pc, 0.3, 0.9), q(pa, 0.3, 0.9)], WALL)
@@ -832,6 +1233,9 @@ def build(low: bool) -> None:
                               q(pa, 1.0, 0.0), PMATS)
             elif not low:
                 ra, rc = q(pa, 0.25, 0.0), q(pc, 0.25, 0.0)
+                wall_lines["barrier"].append([list(ra), list(rc), [nx, ny]])
+                if not in_model:
+                    continue
                 for h in (0.55, 1.05):
                     tube(cw, (ra[0], ra[1], ra[2] + h), (rc[0], rc[1], rc[2] + h), 0.022, STEEL)
                 posts.append((post, ra, math.atan2(ey, ex), (1.0, 1.0, 1.08)))
@@ -869,15 +1273,44 @@ def build(low: bool) -> None:
             C.out(ab, [P(s_ - 0.025, foot + 0.4, 0.006), P(s_ + 0.025, foot + 0.4, 0.006), P(s_ + 0.025, zs, 0.006), P(s_ - 0.025, zs, 0.006)],
                   JOINT, (*XY(s_, d_face + back), zs / 2))
             s_ += 2.4
-        # posters: thick along the street's wall at a walker's height, fewer by the track
+        # posters: thick along the street's wall at a walker's height, fewer by the track. As Street View has them (sv02):
+        # the old ones torn pale in layers, the fresh ones pasted as campaigns, two to six copies of one poster side by
+        # side in a row or two; each a layer of its own off the wall (overlapping on one plane they flickered)
         n_p = int((sb - sa) * (0.7 if back < 0 else 0.5))
-        for _ in range(n_p):
-            w = rng.choice((0.42, 0.42, 0.6, 0.6, 0.8, 1.8)) if back < 0 else rng.choice((0.42, 0.6, 1.8))
-            h = w * rng.uniform(1.25, 1.45) if w < 1.0 else rng.uniform(0.8, 1.1)
+        lay = [0]
+
+        def paste(s0, z0, w, h, r_, kind):
+            lay[0] += 1
+            k_ = 0.008 + 0.0015 * (lay[0] % 12)
+            PO.poster(pst, r_, [P(s0, z0, k_), P(s0 + w, z0, k_), P(s0 + w, z0 + h, k_), P(s0, z0 + h, k_)],
+                      (*XY(s0 + w / 2, d_face + back), z0 + h / 2), PMATS, kind)
+        for _ in range(n_p // 2):
+            w = rng.choice((0.42, 0.6, 0.8))
             s0 = rng.uniform(sa + 0.3, sb - 0.3 - w)
-            z0 = tz(*XY(s0, d_face - back * 0.5)) + rng.uniform(0.7, 2.6 if back < 0 else 2.0)
-            PO.poster(pst, rng, [P(s0, z0, 0.01), P(s0 + w, z0, 0.01), P(s0 + w, z0 + h, 0.01), P(s0, z0 + h, 0.01)],
-                      (*XY(s0 + w / 2, d_face + back), z0 + h / 2), PMATS)
+            paste(s0, tz(*XY(s0, d_face - back * 0.5)) + rng.uniform(0.5, 2.2 if back < 0 else 1.8), w, w * rng.uniform(1.25, 1.45), rng, "torn")
+        placed = []
+        for _ in range(max(1, n_p // 5)):
+            w = rng.choice((0.42, 0.42, 0.6)) if back < 0 else rng.choice((0.42, 0.6))
+            h = w * 1.35
+            ncol, nrow = rng.choice((2, 2, 3, 3, 4)), rng.choice((1, 1, 2))
+            cw_ = ncol * (w + 0.02)
+            for _try in range(12):
+                s0 = rng.uniform(sa + 0.3, sb - 0.3 - cw_)
+                z0 = tz(*XY(s0, d_face - back * 0.5)) + rng.uniform(1.0, 2.2 if back < 0 else 1.6)
+                box = (s0 - 0.1, z0 - 0.1, s0 + cw_ + 0.1, z0 + nrow * (h + 0.02) + 0.1)
+                if all(box[2] < q[0] or q[2] < box[0] or box[3] < q[1] or q[3] < box[1] for q in placed):
+                    break
+            else:
+                continue
+            placed.append(box)
+            seed = rng.randrange(1 << 30)
+            kind = rng.choice(("flyer", "flyer", "print"))
+            for rr in range(nrow):
+                for cc in range(ncol):
+                    paste(s0 + cc * (w + 0.02), z0 + rr * (h + 0.02), w, h, random.Random(seed), kind)
+        if back < 0 and rng.random() < 0.5:                 # (and a banner or two)
+            s0 = rng.uniform(sa + 0.3, sb - 2.1)
+            paste(s0, tz(*XY(s0, d_face - back * 0.5)) + rng.uniform(2.0, 2.6), 1.8, rng.uniform(0.8, 1.1), rng, None)
 
     # the wing walls: on along the west abutment's line beyond the deck, retaining the embankment's flanks, their tops on
     # its surface; the north one of ribbed precast panels
@@ -988,14 +1421,29 @@ def build(low: bool) -> None:
                 g0 = tz(*XY((a_ + b_) / 2, dP + side * 1.5))
                 C.out(pw, [PF(a_, t_, floor + 0.3), PF(b_, t_, floor + 0.3), PF(b_, t_, g0 + 1.1), PF(a_, t_, g0 + 1.1)], GRIME,
                       PF((a_ + b_) / 2, dP, g0))
-                for _ in range(dens):
+                # (torn layers, each its own small step off the face, then now and then a campaign of two or three
+                # alike on top, side by side: a column face 7 posters thick at random had them stacked like tiles)
+                for i_ in range(dens):
                     w = rng.choice((0.42, 0.5, 0.6))
                     h = w * rng.uniform(1.25, 1.45)
                     x0 = rng.uniform(a_ + 0.05, b_ - 0.05 - w)
-                    z0 = g0 + rng.uniform(0.8, 2.4)
-                    t2 = dP + side * (PIER_T / 2 + 0.01)
+                    z0 = g0 + rng.uniform(0.6, 2.2)
+                    t2 = dP + side * (PIER_T / 2 + 0.008 + 0.0015 * i_)
                     PO.poster(pst, rng, [PF(x0, t2, z0), PF(x0 + w, t2, z0), PF(x0 + w, t2, z0 + h), PF(x0, t2, z0 + h)],
-                              PF(x0 + w / 2, dP, z0 + h / 2), PMATS)
+                              PF(x0 + w / 2, dP, z0 + h / 2), PMATS, "torn")
+                if side < 0 and rng.random() < 0.65:
+                    w = rng.choice((0.38, 0.42))
+                    h = w * 1.35
+                    n_ = min(3, int((b_ - a_ - 0.1) // (w + 0.02)))
+                    if n_ >= 1:
+                        x0 = a_ + 0.05 + rng.uniform(0.0, max(0.0, (b_ - a_ - 0.1) - n_ * (w + 0.02)))
+                        z0 = g0 + rng.uniform(1.2, 1.9)
+                        t2 = dP + side * (PIER_T / 2 + 0.008 + 0.0015 * (dens + 1))
+                        seed, kind = rng.randrange(1 << 30), rng.choice(("flyer", "print"))
+                        for c_ in range(n_):
+                            xa = x0 + c_ * (w + 0.02)
+                            PO.poster(pst, random.Random(seed), [PF(xa, t2, z0), PF(xa + w, t2, z0), PF(xa + w, t2, z0 + h), PF(xa, t2, z0 + h)],
+                                      PF(xa + w / 2, dP, z0 + h / 2), PMATS, kind)
     pw.done()
     pst.done()
 
@@ -1012,10 +1460,20 @@ def build(low: bool) -> None:
             dr.obox(FR, a_, b_, dW + 0.6, dW + 0.75, g - 0.4, g + 0.06, FOOT)              # its kerb on the street's side
         dr.done()
 
+    # (ALAJO_DATUM: the ground at the anchor the game places the model at, when the site's own datum differs: the
+    # model's levels are over the site's datum, so every object moves by the difference; the walls' file keeps the
+    # site's datum, which is what its levels are over)
+    if os.environ.get("ALAJO_DATUM"):
+        dz_ = float(S.get("datum", 0.0)) - float(os.environ["ALAJO_DATUM"])
+        for ob in bpy.data.objects:
+            if ob.parent is None:
+                ob.location.z += dz_
     if low:
         A.export("cut-alajo-low")
     else:
         A.instances("alj_posts", posts)
+        if os.environ.get("ACCRA_LANDMARK_OUT"):
+            json.dump(wall_lines, open(os.path.join(os.environ["ACCRA_LANDMARK_OUT"], "alajo-walls.json"), "w"))
         A.export("cut-alajo", gpu_instances=True, texcoords=True)
 
 

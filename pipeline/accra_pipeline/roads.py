@@ -24,6 +24,7 @@ from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import substring
 
 from . import bridgepaths, clearance, cuts, drape, drawn, earthworks, grounds, median_survey, railbridges, stormdrains, viaducts
+from . import memo  # (the local rebuild's cache, off unless ACCRA_MEMO is set: tools/rebuild/rebuild.py)
 from .common import hash32, parse_length
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL, REGION, in_detail, in_region, region_geom
@@ -3103,6 +3104,8 @@ def deck_joints(parts: list, joins: list, stats: Counter) -> None:
                     i = hi
             if any(math.hypot(x - q[0], y - q[1]) < 3.0 for q in laid):
                 continue
+            if p["id"] in getattr(earthworks, "NO_JOINTS", ()):      # (a road on a site's modelled embankment)
+                continue
             p["flags"][i] |= JOINT_BIT
             laid.append((x, y))
             stats["deck_joints"] += 1
@@ -3890,8 +3893,11 @@ def run() -> None:
                 room = min(room, o["line"].distance(mid) - old / 2 - (o["width"] - o.get("grown", 0.0)) / 2)
             out = want if room > 90 else min(want, room - 1.0 - g / 2)
             give = 0.0
+            # (a width set in the editor is kept: Kobina, 18 Nov 2026, the Alajo bridge's south-bound deck had lost
+            # 1.8 m here to the road beside it, narrower than the deck before and after it; the edit's width is his)
+            held = bool((w.get("edit") or {}).get("width"))
             if out < need:
-                give = min(need - out, max(0.0, w["width"] - w.get("sh", 0.0) - w["lanes"] * LANE_MIN))
+                give = 0.0 if held else min(need - out, max(0.0, w["width"] - w.get("sh", 0.0) - w["lanes"] * LANE_MIN))
                 out += give / 2
                 need -= give / 2
                 tight += 1
@@ -4442,7 +4448,7 @@ def run() -> None:
     batches = [cells[i:i + 16] for i in range(0, len(cells), 16)]
     workers = max(2, (os.cpu_count() or 4) - 2)
     with get_context("fork").Pool(workers) as pool:
-        results = pool.map(_tiles, batches, chunksize=1)
+        results = memo.roads_tiles(pool, batches) if memo.ON else pool.map(_tiles, batches, chunksize=1)
     _T = {}
     tiles = {}
     for part in results:

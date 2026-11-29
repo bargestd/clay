@@ -216,6 +216,9 @@ pub struct Graph {
     pub nrad: Vec<f32>,
     /// per directed edge, about the node it ends at: bit 0 = roads meet there (3 or more), bit 1 = it gives way
     pub de_ctl: Vec<u8>,
+    /// per node: a merge (two one-way roads coming in side by side, one going on, no light): the road that gives way
+    /// there holds only the lane of the road beyond it is bound for (veh.rs)
+    pub nmerge: Vec<bool>,
     /// per node: the signalised junction whose box it is inside (traffic.py junction_section: the outline of its
     /// approaches' stop lines), NONE outside one (and everywhere in a lane graph made before 15 Nov 2026)
     pub nbox: Vec<u32>,
@@ -549,6 +552,7 @@ impl Graph {
         }
         self.nrad = vec![3.0; nn];
         self.de_ctl = vec![0; ne * 2];
+        self.nmerge = vec![false; nn];
         for n in 0..nn {
             let (a, b) = (self.noff[n] as usize, self.noff[n + 1] as usize);
             // insertion sort by angle (a node has a handful of roads)
@@ -619,6 +623,40 @@ impl Graph {
                     let e = (de >> 1) as usize;
                     if self.esig[e][(de & 1) as usize] == NO_SIG && self.ekind[e] != 1 {
                         self.de_ctl[de as usize] = 1 | 2;
+                    }
+                }
+            } else if b - a == 3 {
+                // A merge: two one-way roads coming in side by side (within 35 degrees of each other) and one going on,
+                // with no light (a slip road onto its main road). The slip road still gives way, but when one of its
+                // vehicles takes the node only the main road's vehicles bound for the same lane of the road beyond
+                // stand for it (veh.rs): holding the whole node, all the main road's lanes stood for each one, and the
+                // N6 north of the Alajo bridge moved at 0.5 m/s, its slip road at 0.2 (15 Nov 2026, Kobina: "fix the
+                // broken lanes from overpass to abeka junction"). (Neither giving way there instead, more were driven
+                // into another in trafficcheck's city runs: 82 -> 88, 38 -> 50, 64 -> 76 over three seeds)
+                let (mut ins, mut n_in, mut n_out) = ([0usize; 2], 0usize, 0usize);
+                for k in a..b {
+                    let o = self.nadj[k];
+                    let (lo, li) = (self.lanes(o), self.lanes(o ^ 1));
+                    if lo > 0 && li == 0 {
+                        n_out += 1;
+                    } else if li > 0 && lo == 0 {
+                        if n_in < 2 {
+                            ins[n_in] = k;
+                        }
+                        n_in += 1;
+                    }
+                }
+                let lit = |k: usize| {
+                    let de = self.nadj[k] ^ 1;
+                    self.esig[(de >> 1) as usize][(de & 1) as usize] != NO_SIG
+                };
+                if n_in == 2 && n_out == 1 && !lit(ins[0]) && !lit(ins[1]) {
+                    let mut d = (self.nang[ins[0]] - self.nang[ins[1]]).abs();
+                    if d > core::f32::consts::PI {
+                        d = core::f32::consts::TAU - d;
+                    }
+                    if d < 0.61 {
+                        self.nmerge[n] = true;
                     }
                 }
             }

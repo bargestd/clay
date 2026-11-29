@@ -64,6 +64,13 @@ function landmarkHit(probe: MenuProbe): MenuHitCandidate | null {
     && o.visible && !o.name.endsWith('_warm'));
   const hit = ray.intersectObjects(objs, false)[0];
   if (!hit) return null;
+  // (Kobina 18 Nov 2026, "I can't select the road segments" on the Alajo bridge: a road the model carries lies on the
+  // model's deck, and a click on it went through the road's surface to the deck under it, so the landmark (picked before
+  // a road) won. A road's surface in front of the landmark along the click leaves the click to the road)
+  const roads: THREE.Object3D[] = [];
+  host().scene.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh && o.name.startsWith('roads_')) roads.push(o); });
+  const r = roads.length ? ray.intersectObjects(roads, false)[0] : undefined;
+  if (r && r.distance < hit.distance - 0.02) return null;
   const lid = hit.object.name.replace(/^landmark(glass|clear)?_/, '').replace(/_inst$/, '');
   if (!LANDMARKS.some((l) => l.id === lid)) return null;
   return { entityId: idOf(lid), kind: 'landmark', subject: null, specificity: MENU_HIT.BODY, distance: hit.distance };

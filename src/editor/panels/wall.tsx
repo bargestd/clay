@@ -28,7 +28,7 @@ export function wallsPanel(e: EntityBase): Items {
       select('Type', String(d.mat), MAT_OPTIONS, (v) => {
         useEditor.getState().pushHistory('Wall type');
         setData(e.id, 'mat', Number(v));
-        if (Number(v) === WALL_MAT.guardrail) setData(e.id, 'h', WALL_MAT_HEIGHT[WALL_MAT.guardrail]);
+        if (Number(v) === WALL_MAT.guardrail || Number(v) === WALL_MAT.barrier) setData(e.id, 'h', WALL_MAT_HEIGHT[Number(v)]);
         for (const [k, x] of Object.entries(optsForType(e, Number(v)))) setData(e.id, k, x);
       }),
       color('Colour', String(d.colour || '#d8cfc0'), (v) => setDataStep(e.id, 'colour', v, 'Wall colour')),
@@ -62,7 +62,7 @@ export function wallsPanel(e: EntityBase): Items {
       Number(d.mat) === WALL_MAT.guardrail && select('Beams', String(d.faces ?? 0), FACE_OPTIONS, (v) => setDataStep(e.id, 'faces', Number(v), 'Guard rail beams'),
         { hint: 'A median\'s rail has a beam on each face of its posts; a road\'s edge one, on the side the traffic passes (left or right of its line, looking from its first point)' }),
       Number(d.mat) !== WALL_MAT.balustrade && Number(d.mat) !== WALL_MAT.railing && Number(d.mat) !== WALL_MAT.median && Number(d.mat) !== WALL_MAT.guardrail
-        && toggle('Spikes on top', !!d.spikes, (v) => setDataStep(e.id, 'spikes', v, 'Wall spikes'), { hint: 'Iron spikes and broken glass set along its top (drawn near the camera)' }),
+        && Number(d.mat) !== WALL_MAT.barrier && toggle('Spikes on top', !!d.spikes, (v) => setDataStep(e.id, 'spikes', v, 'Wall spikes'), { hint: 'Iron spikes and broken glass set along its top (drawn near the camera)' }),
       note(isDrawn(e) ? "Built like the city's walls (High and Ultra show walls)."
         : 'The eye or Delete hides it (undo brings it back). Walls show on High and Ultra, near the ground.'),
     ].filter(Boolean) as Items)),

@@ -13,7 +13,7 @@ import { clipLine } from './clip';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
 import { BESIDE_EXTRA, PLACED_PAINT, besideSide, cityLook, lookOfStyle, openingOf, pierXs, placedLook, unpackLook } from '../render/kit/gateLook';
-import { GUARD, MEDIAN, PIERED, STAGGER, WALL_FINISH, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
+import { BARRIER, GUARD, MEDIAN, PIERED, STAGGER, WALL_FINISH, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
 import { DMG_REC, chipOf, courses, crackLines, rubble, seedOf, type Chip, type Course } from './wallDamage';
 import type { FracturePieces } from './buildings';
 import { fracture, jerseyFaceZ, type Broken, type Fractured } from '../destruct/crackFracture';
@@ -72,6 +72,7 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
     case MAT.balustrade: case MAT.railing: return { c: WHITE, cls: CLS.fence };
     case MAT.median: return { c: [150, 147, 140], cls: CLS.fence };      // (grimy precast concrete)
     case MAT.guardrail: return { c: [118, 123, 127], cls: CLS.fence };   // (galvanised steel, weathered dull grey)
+    case MAT.barrier: return { c: [46, 24, 14], cls: CLS.fence };        // (steel painted brown, weathered: Street View's dark rust brown, as linear bytes)
     // (picture 7's sand render, lighter than the house's; picture 8's faded cream)
     // (the walls' vertex colours are read as linear: the photos' sand (205, 180, 140) and pale yellow (222, 212, 165)
     // are these bytes)
@@ -170,6 +171,20 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
     return nv++;
+  };
+  /** the ground a wall stands on: the terrain, or along a wall laid with its own heights (WallLine zs: on an
+   *  embankment or a structure a landmark's model draws) those, by the nearest point of its line */
+  let lineZ: ((x: number, y: number) => number) | null = null;
+  const gh = (x: number, y: number): number => (lineZ ? lineZ(x, y) : terrain.heightAt(x, y));
+  const zAlong = (xs: number[], ys: number[], zs: number[]) => (x: number, y: number): number => {
+    let bd = Infinity, bz = zs[0];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const ex = xs[i + 1] - xs[i], ey = ys[i + 1] - ys[i], l2 = ex * ex + ey * ey;
+      const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((x - xs[i]) * ex + (y - ys[i]) * ey) / l2)) : 0;
+      const d = (xs[i] + ex * t - x) ** 2 + (ys[i] + ey * t - y) ** 2;
+      if (d < bd) { bd = d; bz = zs[i] + (zs[i + 1] - zs[i]) * t; }
+    }
+    return bz;
   };
   /** quad a-b-c-d, wound so its normal faces `out` (three.js axes) */
   const quad = (a: number, b: number, c: number, d: number, out: [number, number, number]): void => {
@@ -271,7 +286,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     const bayLen = bal ? BAL.bay : RAIL.bay, pw = bal ? BAL.pier : RAIL.pier;
     const pier = (x: number, y: number, tx: number, ty: number) => {
       if (cut?.(x, y)) return;
-      const g = terrain.heightAt(x, y);
+      const g = gh(x, y);
       if (bal) { box(x, y, tx, ty, pw, pw, g, -0.2, H, c, cls, seed, hash); return; }
       box(x, y, tx, ty, pw, pw, g, -0.2, RAIL.cap * H, c, cls, seed, hash);
       box(x, y, tx, ty, pw + 0.1, pw + 0.1, g, RAIL.cap * H, RAIL.cap * H + 0.07, c, cls, seed, hash);
@@ -288,7 +303,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         if (cut?.((x0 + x1) / 2, (y0 + y1) / 2)) continue;
         // the infill between the piers' faces
         const ax = x0 + tx * pw / 2, ay = y0 + ty * pw / 2, bx = x1 - tx * pw / 2, by = y1 - ty * pw / 2;
-        const ga = terrain.heightAt(ax, ay), gb = terrain.heightAt(bx, by), span = Math.hypot(bx - ax, by - ay);
+        const ga = gh(ax, ay), gb = gh(bx, by), span = Math.hypot(bx - ax, by - ay);
         if (span < 0.05) continue;
         if (bal) {
           const p0 = BAL.plinth * H, r0 = BAL.rail * H;
@@ -326,6 +341,61 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     lines++;
   };
 
+  /**
+   * A metal barrier along px, py (src/gen/wallStyles.ts BARRIER): posts at both ends and evenly between, about
+   * BARRIER.post apart; between them a top rail, a second rail under it and a bottom rail, following the line's points
+   * and the ground; close upright bars from the bottom rail to the second. Painted steel (its finish).
+   */
+  const barrierLine = (px: number[], py: number[], hgt: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    const H = Math.min(2, Math.max(0.6, hgt)), B = BARRIER, n = px.length;
+    const f0 = fin;
+    fin = WALL_FINISH.paint;
+    const r1 = H - B.rail, r2 = H - B.second - B.rail / 2, rb = B.bottom - B.rail / 2;
+    // (each point's distance along the line)
+    const at: number[] = [0];
+    for (let s = 0; s + 1 < n; s++) at.push(at[s] + Math.hypot(px[s + 1] - px[s], py[s + 1] - py[s]));
+    const L = at[n - 1];
+    if (L < 0.1) { fin = f0; return; }
+    const pointAt = (d: number): [number, number, number, number] => {
+      let s = 0;
+      while (s + 2 < n && at[s + 1] < d) s++;
+      const len = at[s + 1] - at[s] || 1, f = Math.max(0, Math.min(1, (d - at[s]) / len));
+      return [px[s] + (px[s + 1] - px[s]) * f, py[s] + (py[s + 1] - py[s]) * f, (px[s + 1] - px[s]) / len, (py[s + 1] - py[s]) / len];
+    };
+    // the rails, segment by segment (a gate or a forecourt that cuts the line leaves its segments out)
+    for (let s = 0; s + 1 < n; s++) {
+      const ax = px[s], ay = py[s], bx = px[s + 1], by = py[s + 1];
+      if (at[s + 1] - at[s] < 0.02 || cut?.((ax + bx) / 2, (ay + by) / 2)) continue;
+      const ga = gh(ax, ay), gb = gh(bx, by);
+      bar(ax, ay, bx, by, ga, gb, r1, H, r1, H, B.rail, c, cls, seed, hash);
+      bar(ax, ay, bx, by, ga, gb, r2, r2 + B.rail, r2, r2 + B.rail, B.rail, c, cls, seed, hash);
+      bar(ax, ay, bx, by, ga, gb, rb, rb + B.rail, rb, rb + B.rail, B.rail, c, cls, seed, hash);
+    }
+    // the posts, and the upright bars between them
+    const np = Math.max(1, Math.round(L / B.post)), step = L / np;
+    for (let i = 0; i <= np; i++) {
+      const [x, y, tx, ty] = pointAt(i * step);
+      if (!cut?.(x, y)) box(x, y, tx, ty, B.postW, B.postW, gh(x, y), -0.15, H + 0.01, c, cls, seed, hash);
+    }
+    const k = Math.max(1, Math.round(L / B.every));
+    for (let i = 0; i < k; i++) {
+      const d = (i + 0.5) * (L / k), off = d % step;
+      if (off < B.postW || step - off < B.postW) continue;          // (a post stands there)
+      const [x, y, tx, ty] = pointAt(d);
+      if (cut?.(x, y)) continue;
+      // (an upright: its two broad faces only, 4 triangles; its 16 mm sides and top do not show, and a box of 10 a bar
+      // made the barrier 77 triangles a metre: 118k over Alajo's, +0.4 ms from the air)
+      const g = gh(x, y), nx = -ty * B.bar / 2, ny = tx * B.bar / 2, hx = tx * B.bar / 2, hy = ty * B.bar / 2;
+      for (const sd of [1, -1]) {
+        const ox = nx * sd, oy = ny * sd;
+        quad(vert(x - hx + ox, g + rb + B.rail, -(y - hy + oy), 0, rb + B.rail, c, cls, seed, hash), vert(x + hx + ox, g + rb + B.rail, -(y + hy + oy), 0, rb + B.rail, c, cls, seed, hash),
+          vert(x + hx + ox, g + r2, -(y + hy + oy), 0, r2, c, cls, seed, hash), vert(x - hx + ox, g + r2, -(y - hy + oy), 0, r2, c, cls, seed, hash), [-ty * sd, 0, -tx * sd]);
+      }
+    }
+    fin = f0;
+    lines++;
+  };
+
   // ------------------------------------------------------------------ crash damage (src/gen/wallDamage.ts)
   type Dm = { s: number; x: number; y: number; tx: number; ty: number; h: number; level: number; kJ: number; side: number; seed: number; serial: number };
   /** the damage records of `what` (0 walls, 1 jersey units) on a line: each one's distance along it, the point and the
@@ -346,7 +416,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
           const tx = ex / el, ty = ey / el;
           // (pushed towards the left of the line: struck on its right)
           const side = damage[k + 3] * -ty + damage[k + 4] * tx > 0 ? -1 : 1;
-          hit = { s: run + el * f, x: qx, y: qy, tx, ty, h: Math.max(0.15, damage[k + 2] - terrain.heightAt(qx, qy)), level: damage[k + 5], kJ: damage[k + 7], side, seed: seedOf(x, y), serial: damage[k + 8] };
+          hit = { s: run + el * f, x: qx, y: qy, tx, ty, h: Math.max(0.15, damage[k + 2] - gh(qx, qy)), level: damage[k + 5], kJ: damage[k + 7], side, seed: seedOf(x, y), serial: damage[k + 8] };
         }
         run += el;
       }
@@ -368,7 +438,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   const crackOn = (px: number[], py: number[], d: Dm, off: number, side: number, gone: readonly { d: Dm; cs: Course[] }[]): void => {
     const size = (d.level >= 2 ? 0.8 : 0.4) + Math.min(1.2, d.kJ / 25);
     const [cx, cy, tx, ty] = pointAt(px, py, d.s), nx = -ty * side, ny = tx * side;
-    const g0 = terrain.heightAt(cx, cy);
+    const g0 = gh(cx, cy);
     const inGap = (u: number, v: number) => gone.some((q) => q.cs.some((k) => d.s + u > q.d.s + k.a && d.s + u < q.d.s + k.b && v > k.v0 && v < k.v1));
     const f0 = fin;
     fin = 0;
@@ -391,7 +461,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     fin = WALL_FINISH.rough;
     for (const b of rubble(d.seed, half, d.kJ, block)) {
       const x = d.x + d.tx * b.u + nx * b.w, y = d.y + d.ty * b.u + ny * b.w, ct = Math.cos(b.turn), st = Math.sin(b.turn);
-      box(x, y, d.tx * ct - d.ty * st, d.ty * ct + d.tx * st, b.l, b.d, terrain.heightAt(x, y), -0.03, b.h * 0.7, b.turn > 1.5 ? BROKEN : col, cls, seed, hash);
+      box(x, y, d.tx * ct - d.ty * st, d.ty * ct + d.tx * st, b.l, b.d, gh(x, y), -0.03, b.h * 0.7, b.turn > 1.5 ? BROKEN : col, cls, seed, hash);
     }
     fin = f0;
   };
@@ -449,7 +519,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   const spanMesh = (sp: Span, faces: ((v: number) => number)[], c: RGB, cls: number, seed: number, hash: number, what: number): void => {
     const { f, pl, ax, ay, tx, ty, side } = sp, L = pl.len, foot = pl.foot;
     const nx = -ty * side, ny = tx * side;
-    const g0 = terrain.heightAt(ax, ay), g1 = terrain.heightAt(ax + tx * L, ay + ty * L);
+    const g0 = gh(ax, ay), g1 = gh(ax + tx * L, ay + ty * L);
     // (the solid's frame to the world's: x along the line, z to the struck side, y up from its foot; three.js axes)
     const X = (x: number, z: number) => ax + tx * x + nx * z, Y = (x: number, z: number) => ay + ty * x + ny * z, H = (x: number, y: number) => g0 + (g1 - g0) * (x / L) + y - foot;
     // (the frame turns the solid inside out on the line's left: then each triangle is wound the other way)
@@ -592,12 +662,13 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     // damaged by a crash (src/gen/wallDamage.ts): a sheet, a hoarding, a railing or the staggered panels broken through
     // are gone over the gap (cleanly); a plain wall is drawn with its damage below
     const dm = !whole && damage.length && mat !== MAT.median && mat !== MAT.guardrail ? damageOn(px, py, 0) : NONE;
-    if (dm.length && (mat === MAT.balustrade || mat === MAT.railing || mat === MAT.staggered || mat === MAT.sheet || mat === MAT.hoarding)) {
+    if (dm.length && (mat === MAT.balustrade || mat === MAT.railing || mat === MAT.barrier || mat === MAT.staggered || mat === MAT.sheet || mat === MAT.hoarding)) {
       const gaps = dm.filter((d) => d.level >= 3).map((d) => ({ x: d.x, y: d.y, tx: d.tx, ty: d.ty, hw: breachHalf(d.kJ) }));
       for (const pc of gaps.length ? cutLine(px, py, gaps) : [[px, py]]) wallLine(pc[0], pc[1], mat, hgt, c, cls, seed, hash, o, true);
       return;
     }
     if (mat === MAT.balustrade || mat === MAT.railing) { pierLine(px, py, mat, hgt, c, cls, seed, hash); return; }
+    if (mat === MAT.barrier) { barrierLine(px, py, hgt, c, cls, seed, hash); return; }
     if (mat === MAT.median) { medianLine(px, py, hgt, c, cls, seed, hash, o); return; }
     if (mat === MAT.guardrail) { guardLine(px, py, hgt, c, cls, seed, hash, o.faces); return; }
     if (mat === MAT.staggered) { staggered(px, py, hgt, c, cls, seed, hash, o); return; }
@@ -644,11 +715,11 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       // (most of Accra), which draws the same wall with a fraction of the triangles
       let pieces = Math.max(1, Math.ceil(len / 8));
       if (pieces > 1) {
-        const g0 = terrain.heightAt(px[s], py[s]), g1 = terrain.heightAt(px[s + 1], py[s + 1]);
+        const g0 = gh(px[s], py[s]), g1 = gh(px[s + 1], py[s + 1]);
         let straight = true;
         for (let pc = 1; pc < pieces && straight; pc++) {
           const f = pc / pieces;
-          straight = Math.abs(terrain.heightAt(px[s] + dx * f, py[s] + dy * f) - (g0 + (g1 - g0) * f)) < 0.05;
+          straight = Math.abs(gh(px[s] + dx * f, py[s] + dy * f) - (g0 + (g1 - g0) * f)) < 0.05;
         }
         if (straight) pieces = 1;
       }
@@ -658,7 +729,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         if (pc === 0 && s > 0) { ax -= tx * t / 2; ay -= ty * t / 2; }
         if (pc === pieces - 1 && s + 2 < n) { bx += tx * t / 2; by += ty * t / 2; }
         if (cut?.((ax + bx) / 2, (ay + by) / 2)) continue;
-        const ga = terrain.heightAt(ax, ay), gb = terrain.heightAt(bx, by);
+        const ga = gh(ax, ay), gb = gh(bx, by);
         const u0 = run + len * f0, u1 = run + len * f1;
         // (a piece a crash took blocks out of: drawn course by course round them)
         if (gone.length && gone.some((g) => g.cs.some((k) => g.d.s + k.b > u0 && g.d.s + k.a < u1))) {
@@ -674,7 +745,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
             const to = f ? f.s0 : u1;
             if (to > from + 0.005) {
               const [x0, y0] = from === u0 ? [ax, ay] : P(from), [x1, y1] = to === u1 ? [bx, by] : P(to);
-              plainPiece(x0, y0, x1, y1, terrain.heightAt(x0, y0), terrain.heightAt(x1, y1), from, to, nx, ny);
+              plainPiece(x0, y0, x1, y1, gh(x0, y0), gh(x1, y1), from, to, nx, ny);
             }
             if (f) from = Math.max(from, f.s1);
           }
@@ -822,12 +893,12 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
           const f = (u - at[s]) / len, x = px[s] + dx * f, y = py[s] + dy * f;
           // (the mitre at the segment's own points, the segment's normal between)
           const [ox, oy] = f < 1e-6 ? [mx[s], my[s]] : f > 1 - 1e-6 ? [mx[s + 1], my[s + 1]] : [nx, ny];
-          return [x, y, ox, oy, terrain.heightAt(x, y), top(u)];
+          return [x, y, ox, oy, gh(x, y), top(u)];
         };
         // (the unit as the game's collision: its middle, the ground there, its top as the mean of its ends')
         {
           const um = (ua + ub) / 2, f = (um - at[s]) / len, x = px[s] + dx * f, y = py[s] + dy * f;
-          brec.push(0, x, y, terrain.heightAt(x, y), (ub - ua) / 2, Math.atan2(ty, tx), (top(ua) + top(ub)) / 2, hgt > MEDIAN.h + 0.2 ? hgt : 0);
+          brec.push(0, x, y, gh(x, y), (ub - ua) / 2, Math.atan2(ty, tx), (top(ua) + top(ub)) / 2, hgt > MEDIAN.h + 0.2 ? hgt : 0);
         }
         let A = st(us[0]);
         for (let i = 1; i < us.length; i++) {
@@ -871,7 +942,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
           }
           const x = px[s] + dx * ((u - at[s]) / len), y = py[s] + dy * ((u - at[s]) / len);
           if (cut?.(x, y)) continue;
-          box(x, y, tx, ty, 0.05, 0.05, terrain.heightAt(x, y), MEDIAN.h, hgt + 0.03, RUST, cls, seed, hash);
+          box(x, y, tx, ty, 0.05, 0.05, gh(x, y), MEDIAN.h, hgt + 0.03, RUST, cls, seed, hash);
         }
       }
     }
@@ -879,7 +950,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     for (const f of fxJ) spanMesh(f, [(v) => jerseyFaceZ(v, MEDIAN.h)], c, cls, seed, hash, 0);
     // the old way's cracks: on the struck side's upper face (from its slope break to its top), from where it was struck
     for (const d of oldJ) {
-      const [cx, cy, tx, ty] = pointAt(px, py, d.s), g0 = terrain.heightAt(cx, cy), hTop = top(d.s), sd = d.side;
+      const [cx, cy, tx, ty] = pointAt(px, py, d.s), g0 = gh(cx, cy), hTop = top(d.s), sd = d.side;
       const nx = -ty, ny = tx;
       for (const line of crackLines(d.seed, 0.25 + Math.min(0.7, d.kJ / 80) + (d.level >= 2 ? 0.2 : 0))) {
         for (let k = 0; k + 5 < line.length; k += 3) {
@@ -954,7 +1025,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         while (j + 2 < r.length && r[j + 1].d < d) j++;
         const A = r[j], B = r[j + 1], f = Math.min(1, Math.max(0, (d - A.d) / Math.max(1e-6, B.d - A.d)));
         const x = A.x + (B.x - A.x) * f, y = A.y + (B.y - A.y) * f, tx = B.x - A.x, ty = B.y - A.y, tl = Math.hypot(tx, ty) || 1;
-        const g = terrain.heightAt(x, y);
+        const g = gh(x, y);
         postAt.push(x, y, g, d);
         box(x, y, tx / tl, ty / tl, GUARD.postT, GUARD.postW, g, -0.25, top - 0.03, post, cls, seed, hash);
         for (const sd of sides) {
@@ -976,7 +1047,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         const ea = k === 0 ? 0.25 + GUARD.flare : 0, eb = k + 2 === P ? 0.25 + GUARD.flare : 0;
         const sx = ax - ux * ea, sy = ay - uy * ea, fx = bx + ux * eb, fy = by + uy * eb;
         const mx = (sx + fx) / 2 - uy * depthC * across, my = (sy + fy) / 2 + ux * depthC * across;
-        brec.push(1, mx, my, terrain.heightAt(mx, my), Math.hypot(fx - sx, fy - sy) / 2, Math.atan2(uy, ux), top, faces);
+        brec.push(1, mx, my, gh(mx, my), Math.hypot(fx - sx, fy - sy) / 2, Math.atan2(uy, ux), top, faces);
       }
       // the beams: each face's section swept from station to station, and the turned-back ends
       for (const sd of sides) {
@@ -984,7 +1055,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         const line: (St & { back: number })[] = [ends(r[0], -1), ...r.map((st) => ({ ...st, back })), ends(r[r.length - 1], 1)];
         let prevF: number[] | null = null, prevB: number[] | null = null;
         for (const st of line) {
-          const g = terrain.heightAt(st.x, st.y), front: number[] = [], rear: number[] = [];
+          const g = gh(st.x, st.y), front: number[] = [], rear: number[] = [];
           for (const [o, z] of W) {
             const off = sd * (st.back + o) * st.m, offB = sd * (st.back + o - 0.004) * st.m;
             front.push(vert(st.x + st.nx * off, g + bot + z, -(st.y + st.ny * off), st.d, bot + z, c, cls, seed, hash));
@@ -1067,7 +1138,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s], len = Math.hypot(dx, dy) || 1, f = Math.min(1, Math.max(0, (pos - s0) / len));
       const x = px[s] + dx * f, y = py[s] + dy * f;
       if (cut?.(x, y) || gapsNow.some((q) => Math.hypot(q.x - x, q.y - y) < q.r)) return;
-      const g = terrain.heightAt(x, y), top = g + hgt + over;
+      const g = gh(x, y), top = g + hgt + over;
       prism(x, y, dx / len, dy / len, o.pierW, t + 2 * o.pierD, g, g - 0.2, top, top, pos - o.pierW / 2, c, cls, seed, hash);
     };
     for (let i = 0; i + 1 < at.length; i++) {
@@ -1094,7 +1165,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         const f = (p + 0.5) / np, mx = px[s] + dx * f, my = py[s] + dy * f;
         if (cut?.(mx, my)) continue;
         const off = (k & 1 ? 1 : -1) * o.stagger, cx = mx + nx * off, cy = my + ny * off;
-        const ga = terrain.heightAt(mx - tx * pl / 2, my - ty * pl / 2), gb = terrain.heightAt(mx + tx * pl / 2, my + ty * pl / 2), gm = terrain.heightAt(cx, cy);
+        const ga = gh(mx - tx * pl / 2, my - ty * pl / 2), gb = gh(mx + tx * pl / 2, my + ty * pl / 2), gm = gh(cx, cy);
         // (each panel a little longer than its share, so the steps close up: the ends show only where it stands out)
         const top = Math.max(ga, gb, gm) + hgt - 0.5 * Math.abs(ga - gb), hl = (pl + t * 0.5) / 2;
         prism(cx, cy, tx, ty, pl + t * 0.5, t, gm, Math.min(ga, gb) - 0.2, top, top, run + len * f - pl / 2, c, cls, seed, hash);
@@ -1109,7 +1180,9 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   const plainOf = (m: number) => (!styles && (m === MAT.staggered || m === MAT.old) ? MAT.render : m);
   const hexRGB = (h: string): RGB => { const v = parseInt(h.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
   /** every wall to build: its line, look and seeds (the city's as the editor left them, then those drawn there) */
-  const walls: { px: number[]; py: number[]; mat: number; hgt: number; c: RGB; cls: number; seed: number; hash: number; o: WallOpts }[] = [];
+  const walls: { px: number[]; py: number[]; mat: number; hgt: number; c: RGB; cls: number; seed: number; hash: number; o: WallOpts;
+    /** its own foot heights (WallLine zs), along its whole line */
+    zl?: (x: number, y: number) => number }[] = [];
   for (let k = ch ? ch.wl.first : 0; ch && k < ch.wl.first + ch.wl.count; k++) {
     const n = w.len[k], v0 = w.vert[k];
     if (n < 2) continue;
@@ -1137,9 +1210,10 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     let hs = 0;
     for (let i = 0; i < a.id.length; i++) hs = (hs * 31 + a.id.charCodeAt(i)) >>> 0;
     const seed = hs & 255;
+    const zl = a.zs && a.zs.length === a.pts.length ? zAlong(a.pts.map((q) => q[0]), a.pts.map((q) => q[1]), a.zs) : undefined;
     for (const p of clipLine(a.pts, bounds, a.gaps))
       walls.push({ px: p.pts.map((q) => q[0]), py: p.pts.map((q) => q[1]), mat: plainOf(a.mat), hgt: a.h, c: a.colour ? hexRGB(a.colour) : look.c, cls: look.cls, seed, hash: (seed * 31) & 255,
-        o: wallOpts(drawnWallOpts(plainOf(a.mat)), a) });
+        o: wallOpts(drawnWallOpts(plainOf(a.mat)), a), zl });
   }
 
   /** the wall segment nearest (x, y) within `r` m: its direction (radians from east) and the point on it */
@@ -1236,7 +1310,9 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   }
   for (const l of walls) for (const piece of cutLine(l.px, l.py, cutsBy)) {
     const i0 = idx.length;
+    lineZ = l.zl ?? null;
     wallLine(piece[0], piece[1], l.mat, l.hgt, l.c, l.cls, l.seed, l.hash, l.o);
+    lineZ = null;
     if (l.mat !== MAT.median && l.mat !== MAT.guardrail && idx.length > i0) wallTri.push(i0, idx.length, l.mat);
   }
 

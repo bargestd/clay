@@ -1445,7 +1445,9 @@ impl Sim {
                             self.n_prio_step[n] = self.step_no;
                             self.n_prio_sig[n] = false;
                         }
-                        if live && !mine && holder != NONE && self.g.de_ctl[holder as usize] & 2 != 0 && dstop > 1.0 {
+                        // (at a merge only for one bound for the same lane of the road beyond: graph.rs nmerge)
+                        if live && !mine && holder != NONE && self.g.de_ctl[holder as usize] & 2 != 0 && dstop > 1.0
+                            && (!self.g.nmerge[n] || self.n_res_lane[n] == self.v.next_lane[i]) {
                             hold(dstop, vel, 0.8, C_GIVE_WAY, NONE, &mut acc, &mut cause, &mut by);
                         }
                         // and does not drive into a junction it cannot leave: a queue stops short of the side road's
@@ -1473,6 +1475,7 @@ impl Sim {
                             if dstop < 7.0 + vel * 1.2 {
                                 self.n_res_de[n] = de;
                                 self.n_res_until[n] = now + through / vel.max(2.5) + 0.4;
+                                self.n_res_lane[n] = self.v.next_lane[i];
                             }
                         } else {
                             hold(dstop.max(0.0), vel, 0.8, C_GIVE_WAY, NONE, &mut acc, &mut cause, &mut by);

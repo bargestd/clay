@@ -2149,8 +2149,8 @@ export const LANDMARKS: LandmarkEntry[] = [
     "name": "Alajo Bridge",
     "file": "landmarks/cut-alajo.glb",
     "anchor": [
-      181.763,
-      -2294.761
+      181.843,
+      -2294.432
     ],
     "bounds": [
       -158,

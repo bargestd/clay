@@ -8,9 +8,9 @@
 // (the same in the walls job and in the editor's worker, so the editor shows the type drawn). No three.js: workers.
 import { osmSeed } from '../core/hash';
 
-/** wall types (src/data/worldEdits.ts WALL_MATS): pipeline plots.py's, the editor's two, these two, the median barrier
- *  and the steel guard rail */
-export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6, staggered: 7, old: 8, median: 9, guardrail: 10 } as const;
+/** wall types (src/data/worldEdits.ts WALL_MATS): pipeline plots.py's, the editor's two, these two, the median barrier,
+ *  the steel guard rail and the metal barrier */
+export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6, staggered: 7, old: 8, median: 9, guardrail: 10, barrier: 11 } as const;
 /** the median barrier (Kobina, 8 Nov 2026, Nsawam Road north of the Kwame Nkrumah Interchange: "draw the concrete
  *  median (as a new wall type) and the square wire mesh on top of it"): a precast New Jersey barrier 0.81 m high and
  *  0.6 m at its foot, in 3.8 m units, and above it, where the wall stands higher than the barrier, a welded square
@@ -26,8 +26,15 @@ export const TAPER_RANGE = [0, 8] as const, TAPER_DEFAULT = 3.8;
  *  `flare` past its last post. `w`: the beam's section, (out from its back, up from its bottom) */
 export const GUARD = { depth: 0.31, ridge: 0.083, block: 0.15, postW: 0.15, postT: 0.1, post: 2.0, unit: 4.0, flare: 0.4,
   w: [[0, 0], [0.014, 0.022], [0.083, 0.072], [0.083, 0.108], [0.03, 0.142], [0.03, 0.168], [0.083, 0.202], [0.083, 0.238], [0.014, 0.288], [0, 0.31]] } as const;
+/** the metal barrier (Kobina, 17 Nov 2026, of the railing along the N6's embankment at Alajo and on its banks, Street
+ *  View Aug 2024: "behind the guard rail ... is a metal barrier. make a new wall type for it", drawn as a frame of a top
+ *  rail, a second rail under it, a bottom rail and close upright bars, a post between panels): painted steel, the paint
+ *  weathered brown to rust. Its posts `postW` square about `post` apart; its rails `rail` square, the second `second`
+ *  under the top, the bottom one's middle `bottom` over the ground; uprights `bar` square about `every` apart between
+ *  the bottom rail and the second (m) */
+export const BARRIER = { post: 2.4, postW: 0.05, rail: 0.04, second: 0.16, bottom: 0.12, bar: 0.016, every: 0.13 } as const;
 /** aWall's fourth byte: the facade shader's finish (0 none) */
-export const WALL_FINISH = { rough: 1, old: 2, mesh: 3, galv: 4 } as const;
+export const WALL_FINISH = { rough: 1, old: 2, mesh: 3, galv: 4, paint: 5 } as const;
 /** the staggered wall's panels: length (m) */
 export const STAGGER = { panel: 1.9 } as const;
 /** the old wall's painted coping's depth (m) */

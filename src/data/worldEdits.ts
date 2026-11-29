@@ -253,10 +253,10 @@ export interface VegAreaRec { id: string; name: string; ring: [number, number][]
 /** wall materials (pipeline plots.py MAT), and two the editor alone lays (src/gen/walls.ts: Kobina, 16 Oct 2026): a white
  *  balustrade (its height the rail's top, 1 m as a rule), and white piers with black arched railings on a white base,
  *  the Law Courts' fence (its height the piers', 2.2 m as a rule) */
-export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings', 'Staggered rough render', 'Old render with spikes', 'Median barrier with mesh', 'Steel guard rail'] as const;
+export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings', 'Staggered rough render', 'Old render with spikes', 'Median barrier with mesh', 'Steel guard rail', 'Metal barrier'] as const;
 /** the height a wall type is laid at when it is chosen (m), where its own differs from a wall's 2.2 m (a steel guard
  *  rail's: its beam's top) */
-export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1, 9: 2.06, 10: 0.75 };
+export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1, 9: 2.06, 10: 0.75, 11: 1.1 };
 
 /** drains drawn in the editor (src/gen/drains.ts; Kobina, 16 Oct 2026: "open and closed drains; open drains can be V or
  *  U or storm drains"): an open U channel, an open V channel (concrete, or flat stones pitched in mortar), a storm drain
@@ -338,6 +338,10 @@ export interface WallEdit extends WallOptEdit { hidden?: boolean; h?: number; ma
 /** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
  *  and colour; it is kept in the block of its first point */
 export interface WallLine extends WallOptEdit { id: string; pts: [number, number][]; gaps?: LineGaps; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string;
+  /** its foot's height at each of its points (m, the city's datum), where it stands on something the ground is not: an
+   *  embankment or a structure a landmark's model draws (Alajo's guard rails and barriers, 17 Nov 2026); absent, or not
+   *  one a point, it stands on the ground */
+  zs?: number[];
   /** coloured as the city's wall it was made of (merged or broken apart): its building type, colour scheme and palette
    *  (the wall pack's typ, cs, pal); none: as a drawn wall */
   look?: [number, number, number] }
@@ -571,7 +575,10 @@ export class WorldEdits {
   async load(): Promise<void> {
     let file: Stored | null = null;
     try {
-      const r = await fetch(`${import.meta.env.BASE_URL}edits/world.json`, { cache: 'no-store' });
+      // (on the dev server, ?worldEdits=<name> reads edits/<name>.json instead: a look check of edits before they are
+      // written into the shared file)
+      const alt = import.meta.env.DEV ? new URLSearchParams(location.search).get('worldEdits') : null;
+      const r = await fetch(`${import.meta.env.BASE_URL}edits/${alt && /^[\w-]+$/.test(alt) ? alt : 'world'}.json`, { cache: 'no-store' });
       if (r.ok) file = (await r.json()) as Stored;
     } catch { /* no file yet */ }
     let local: Stored | null = null;

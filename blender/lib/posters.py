@@ -22,10 +22,12 @@ def materials(A):
     return tuple([A.op("render", c, rough=0.75, wear=0.15) for c in g] for g in POSTERS)
 
 
-def poster(b, rng, pts4, inside, mats):
+def poster(b, rng, pts4, inside, mats, kind=None):
     """a poster, flyer or banner: four corners (lower left, lower right, upper right, upper left) on a wall face, set
     off it. As the walls have them: mostly pale flyers (a coloured head band, a picture, lines of print), some printed
-    all over in a strong colour, banners white with a band and a picture. `mats`: (pale, strong, mid, ink)."""
+    all over in a strong colour, banners white with a band and a picture. `mats`: (pale, strong, mid, ink). `kind`:
+    "flyer", "print", "torn" or "banner" chosen by the caller (a torn remnant under fresh ones, a campaign's copies alike);
+    None draws it from `rng` as before."""
     pale, strong, mid, ink = mats
     p0, p1, p2, p3 = pts4
     L = lambda a, c, k: tuple(a[i] + (c[i] - a[i]) * k for i in range(3))
@@ -40,7 +42,8 @@ def poster(b, rng, pts4, inside, mats):
         C.out(b, [lift(L(a, d, v0), k), lift(L(c, e, v0), k), lift(L(c, e, v1), k), lift(L(a, d, v1), k)], m, inside)
 
     wide = math.dist(p0, p1) > 1.5
-    kind = "banner" if wide else rng.choices(("flyer", "print", "torn"), (0.55, 0.38, 0.07))[0]
+    if kind is None:
+        kind = "banner" if wide else rng.choices(("flyer", "print", "torn"), (0.55, 0.38, 0.07))[0]
     if kind == "torn":                               # the pale remains of one torn off
         rect(0, 0, 1, rng.uniform(0.3, 0.7), rng.choice(pale), 0)
         return
