@@ -33,3 +33,51 @@
 .hero-options { gap: 8px; }
 .hero-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-strong); white-space: nowrap; }
 .hero-options .fmod-tools button { min-width: 28px; }
+
+/* the modes (src/editor/ui/peopleModes.tsx). Rig and Pose: the bones as a tree, the picked one marked, how many
+   vertices each moves at the right; the weights' colour scale; the kept poses; Animations: the clip's transport */
+.rig-tree { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; }
+.rig-tree button { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 12.5px;
+  color: var(--text); background: transparent; cursor: pointer; text-align: left; }
+.rig-tree button svg { flex: none; opacity: .7; }
+.rig-tree button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rig-tree button small { font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+.rig-tree button:hover, .rig-tree button.over { background: var(--sunken); color: var(--text-strong); }
+.rig-tree button.on { border-color: var(--accent); background: var(--accent-tint-strong); color: var(--text-strong); }
+.rig-scale { display: grid; grid-template-columns: 18px 1fr 1fr 1fr; gap: 3px 6px; align-items: center; padding: 2px 0 8px; font-size: 11px; color: var(--muted); }
+.rig-scale i { display: block; height: 9px; border-radius: 3px; }
+.rig-scale-none { background: #666b78; grid-column: 1; }
+.rig-scale-bar { grid-column: 2 / 5; background: linear-gradient(90deg, #1229d9, #00b8e6 25%, #1ac733 50%, #fae01a 75%, #ed1f14); }
+.rig-scale span:nth-of-type(1) { grid-column: 1 / 3; }
+.rig-scale span:nth-of-type(2) { text-align: center; }
+.rig-scale span:nth-of-type(3) { text-align: right; }
+.pose-saved { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 6px; }
+.pose-none { margin: 0 0 2px; font-size: 12px; color: var(--muted); }
+.pose-row { display: flex; align-items: stretch; gap: 3px; }
+.pose-row button, .pose-add button { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: 12.5px; color: var(--text); background: var(--sunken);
+  border: 1px solid var(--border); border-radius: 7px; cursor: pointer; }
+.pose-row button:hover, .pose-add button:hover:not(:disabled) { border-color: var(--accent); color: var(--text-strong); }
+.pose-name { flex: 1; min-width: 0; gap: 6px; justify-content: flex-start !important; padding: 5px 8px; }
+.pose-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-act { flex: none; width: 28px; padding: 0; }
+.pose-row input, .pose-add input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border);
+  border-radius: 7px; padding: 5px 8px; }
+.pose-row input:focus, .pose-add input:focus { outline: none; border-color: var(--accent); }
+.pose-add { display: flex; gap: 4px; margin-top: 2px; }
+.pose-add button { padding: 0 12px; }
+.pose-add button:disabled { opacity: .45; cursor: default; }
+.ppl-transport { gap: 2px !important; }
+.ppl-transport input[type=range] { width: 150px !important; margin: 0 6px; }
+.ppl-frame { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-strong); white-space: nowrap; min-width: 46px; }
+.hero-options label { font-size: 12px; white-space: nowrap; }
+.rig-range { display: grid; grid-template-columns: 62px 1fr 52px; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; color: var(--text); }
+.rig-range input { width: 100%; accent-color: var(--accent); }
+.rig-range span { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-strong); }
+/* (a narrow window: the four modes and the keep bar wrap within the room between the panels instead of sliding under
+   the list; the mode's options take a row of their own over the tools, the display switches beside the tools) */
+.ppl-win .veh-topbar { left: var(--veh-fl); flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+@container (max-width: 720px) {
+  .ppl-win .veh-bars > .veh-bar-l { grid-column: 1 / -1; grid-row: 1; justify-content: center; padding-right: 0; }
+  .ppl-win .veh-bars > .veh-toolbar { grid-column: 2; grid-row: 2; }
+  .ppl-win .veh-bars > .veh-bar-r { grid-column: 3; grid-row: 2; }
+}

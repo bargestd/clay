@@ -7,6 +7,8 @@ for src/npc/hero.ts:
 
     cd pipeline && uv run python ../tools/npc/hero/build.py     -> public/data/v1/npc/hero.json, hero0/1.bin, hero-<shirt>(-1k).webp
     cd pipeline && uv run python ../tools/npc/hero/build.py --obj=DIR  (an OBJ of the rest pose, to look at)
+    cd pipeline && uv run python ../tools/npc/hero/build.py --out=DIR  (the pack into DIR, not the game's folder)
+    cd pipeline && uv run python ../tools/npc/hero/build.py --pictures [--out=DIR]  (the shirts' atlases only)
 
 hero0.bin, hero1.bin: a level's attributes one after another (positions f32 x 3, normals i8 x 4, materials u8, UVs
 u16 x 2 in the atlas, bones u8 x 4, weights u8 x 4, a garment's vertex's rings u8 x 4 and their shares u8 x 4: rings.py,
@@ -30,7 +32,7 @@ from io import BytesIO
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.sparse import coo_matrix
 from scipy.spatial import cKDTree
 
@@ -39,7 +41,9 @@ import body as body_mod  # noqa: E402
 import dress as dress_mod  # noqa: E402
 import rig  # noqa: E402
 import rings as rings_mod  # noqa: E402
+import skin as skin_mod  # noqa: E402
 import stand as stand_mod  # noqa: E402
+import uncover as uncover_mod  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "public" / "data" / "v1" / "npc"
@@ -62,22 +66,42 @@ LOOK = {"body": ("own", SKIN), **{k: ("tee", CLOTH) for k in dress_mod.SHIRT_MES
         "brows": ("brows", CARD), "lashes_upper": ("lashes", CARD), "lashes_lower": ("lashes", CARD), "teeth": ("teeth", TEETH),
         "eyes": ("eyes", EYE)}
 HEAD = 4
+#: a shirt's folds darken its colour to this share of it at the most. Its occlusion picture was made with his arms
+#: down: black under them and down the sides the sleeves hang over, and multiplied in whole it painted that cloth
+#: black, which showed as black flaps behind his arms as soon as they moved off his sides (Kobina, 18 Nov 2026: tears
+#: between "upper arm and sleeve")
+FOLD_FLOOR = 0.65
+#: and its picture is black outside the shirt's panels: the panels' own values are spread this many of its pixels past
+#: their outlines, where a reduced mesh's triangles reach
+FOLD_SPREAD = 32
+
+
+#: his own skeleton's rest joints (model() works them out; the pack carries them: hero.json `heads`, which the game's
+#: physics poses him on)
+HEADS: np.ndarray | None = None
 
 
 def model() -> dict:
-    """every mesh of him in skeleton 2's rest pose: pos, nrm, uv, tri, si, sw"""
+    """every mesh of him in his own skeleton's rest pose: pos, nrm, uv, tri, si, sw"""
     st = stand_mod.stand()
     pos = st["pos"]
     used = np.unique(st["tri"])
-    H, tp = rig.skeleton(), rig.template()
+    # (the street's Sketchfab man, on his own joints, fitted onto him: where his trunk's and shoulders' joints are)
+    H, tp, RIG = rig.skeleton(), rig.template(), rig.skeleton(0)
     x = rig.fit(pos[used], H, tp)
     _, R, P = rig.pose(x, H, tp)
     s, T = x[0], x[1:4]
-    W = rig.weights(pos, st["tri"], x, H, tp)
-    # (in the game's metres: the fit's scale and place taken out)
-    J = (np.array(P) - T) / s
-    b = {"pos": (pos - T) / s, "nrm": st["nrm"], "uv": st["uv"], "tri": st["tri"]}
-    print(f"  his joints from skeleton {rig.SKEL}'s: {np.abs(J - H).max(1).round(3)} m")
+    # (in the game's metres: the fit's scale and place taken out, his middle on x = 0)
+    x0 = -T[0] / s
+    b = {"pos": (pos - T) / s - [x0, 0, 0], "nrm": st["nrm"], "uv": st["uv"], "tri": st["tri"]}
+    # his own rig (skin.py): his limbs' joints where his own body has them, his weights bound on his own mesh, and
+    # his own skeleton for the game to pose him on (his joints, his limbs hanging as the rig's do at rest)
+    J = skin_mod.joints(b["pos"], st["tri"], (np.array(P) - T) / s - [x0, 0, 0], 0.0, RIG, dress_mod.SHOE_UNDER + SOLE)
+    W = skin_mod.weights(b["pos"], st["tri"], J, 0.0, st["nrm"])
+    global HEADS
+    Hh = skin_mod.heads(J, RIG)
+    print(f"  his bones against the rig's (cm): " + ", ".join(
+        f"{skin_mod.NAMES[c]} {np.linalg.norm(J[c] - J[p]) * 100:.1f}/{np.linalg.norm(RIG[c] - RIG[p]) * 100:.1f}" for p, c in ((5, 6), (6, 7), (11, 12), (12, 13))))
     d = dress_mod.dress(b, J, W)
     meshes = {"body": dict(d["body"], W=W)}
     for name, m in d.items():
@@ -86,15 +110,17 @@ def model() -> dict:
     for name, m in st["parts"].items():
         w = np.zeros((len(m["pos"]), 18))
         w[:, HEAD] = 1
-        meshes[name] = {"pos": (m["pos"] - T) / s, "nrm": m["nrm"], "uv": m["uv"], "tri": m["tri"], "W": w}
-    # each vertex onto skeleton 2's rest pose by its bones (onto), then his legs drawn up so his shoes' soles stand on its
-    # ground
+        meshes[name] = {"pos": (m["pos"] - T) / s - [x0, 0, 0], "nrm": m["nrm"], "uv": m["uv"], "tri": m["tri"], "W": w}
+    # each vertex onto his skeleton's rest pose by its bones (onto: his arms and legs turned to hang as the rig's rest
+    # has them, nothing made longer or shorter), then all of him and his skeleton moved so his shoes' soles stand on
+    # the ground and his hips' joint is over the middle, as the rig's is
     for m in meshes.values():
-        m["pos"], m["up"] = onto(m["pos"], m["W"], J, H)
-    rise = SOLE - meshes["shoes"]["pos"][:, 1].min()
-    print(f"  his legs and arms turned onto skeleton 2's, his legs drawn up {rise * 100:.1f} cm to stand on its ground")
-    for name, m in meshes.items():
-        m["pos"][:, 1] += rise * m.pop("up")
+        m["pos"], _ = onto(m["pos"], m["W"], J, Hh)
+    move = np.array([-Hh[0][0], SOLE - meshes["shoes"]["pos"][:, 1].min(), -Hh[0][2]])
+    for m in meshes.values():
+        m["pos"] = m["pos"] + move
+    HEADS = Hh + move
+    print(f"  his legs and arms turned to hang as the rig's rest has them; he stands {move[1] * 100:+.1f} cm to put his soles on the ground, his hips' joint {HEADS[0][1] * 100:.1f} cm up ({HEADS[0][1] / RIG[0][1]:.3f} of the rig's)")
     # (each shirt once more off him as he finally stands: turned with his arms, its shoulders and sleeves go a little
     # otherwise than his skin under them)
     bd = meshes["body"]
@@ -102,9 +128,32 @@ def model() -> dict:
     for key in dress_mod.SHIRT_MESHES:
         tee = meshes[key]
         tee["pos"] = dress_mod.push(tee["pos"], tee["tri"], [(bd["pos"], bn, bd["tri"], dress_mod.GAP, None)], rounds=8, spread=6, poke=bd["W"][:, 5:11].sum(1) <= 0.5)
+    # (and each shirt as he finally stands: the cloth under each arm, wadded when his arms come down out of the pose it
+    # was fitted in, laid flat; its small holes closed and its knots of slivers tied (each moves as one); and the
+    # pants' top taken in under it once more, where the shirt's last moves left it standing through)
+    pits = np.array([HEADS[5] + [-0.01, -0.13, -0.015], HEADS[8] + [0.01, -0.13, -0.015]])
+    for key in dress_mod.SHIRT_MESHES:
+        tee = meshes[key]
+        print(f"  {key}:")
+        tee["pos"] = dress_mod.unfold(tee["pos"], tee["tri"], pits, 0.14)
+        tee["tri"] = dress_mod.patched(tee["pos"], tee["tri"])
+        dress_mod.over_pants(tee, meshes["pants"])
+        tee["pos"], tee["W"] = dress_mod.tied(tee["pos"], tee["tri"], tee["W"])
+        dress_mod.even_hem(tee)
+        tee["nrm"] = dress_mod.normals(tee["pos"], tee["tri"])
+        dress_mod.tuck(meshes["pants"], tee, key)
     for name, m in meshes.items():
         m["si"], m["sw"] = rig.top4(m["W"])
         m["nrm"] = dress_mod.normals(m["pos"], m["tri"]) if name != "body" else smooth_normals(m["pos"], m["tri"])
+        if name in dress_mod.SHIRT_MESHES:
+            # (a shirt's directions eased over its cloth where it hangs loose: the wind moves each vertex along its own
+            # (src/npc/materials.ts heroMaterial), and a hem's, taken from its few uneven triangles, pointed every way: the
+            # wind made teeth of the hem)
+            k = dress_mod.loose("tee", m["pos"], m["si"], m["sw"], HEADS)[:, None]
+            e = dress_mod.ease(m["nrm"], m["pos"], m["tri"], 6)
+            e /= np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9)
+            n = m["nrm"] * (1 - k) + e * k
+            m["nrm"] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     return meshes
 
 
@@ -188,6 +237,19 @@ def compact(m: dict) -> dict:
     return out
 
 
+def panels_mask(key: str, size: tuple[int, int]) -> np.ndarray:
+    """where garment `key`'s triangles lie in its pictures: its mesh as made (dress.source), its UVs (v up), drawn into
+    a mask of `size` (rows from the top)"""
+    g = dress_mod.source(key)
+    w, h = size
+    m = Image.new("1", size, 0)
+    d = ImageDraw.Draw(m)
+    pts = np.c_[g["uv"][:, 0] * w, (1 - g["uv"][:, 1]) * h]
+    for t in g["tri"]:
+        d.polygon([tuple(pts[t[0]]), tuple(pts[t[1]]), tuple(pts[t[2]])], fill=1, outline=1)
+    return np.asarray(m, bool)
+
+
 def pictures(shirt: str = dress_mod.SHIRT_MESHES[0]) -> Image.Image:
     """the atlas with shirt `shirt` in the tee's slot (each shirt has its own atlas: only the one he wears is drawn):
     each picture shrunk into its slot (its edge pixels spread 4 past it, so the mip levels do not bleed)"""
@@ -214,9 +276,12 @@ def pictures(shirt: str = dress_mod.SHIRT_MESHES[0]) -> Image.Image:
                 im = Image.new("RGBA", im.size, (14, 10, 9, 255))
                 im.putalpha(a)
         if name == "tee" and folds:
-            # (the shirt's folds and seams: its occlusion picture over its colour)
-            ao = Image.open(dress_mod.CLOTHES / folds).convert("RGB").getchannel("R").resize(im.size)
-            rgb = Image.fromarray((np.asarray(im.convert("RGB"), np.float32) * (np.asarray(ao, np.float32)[:, :, None] / 255)).astype(np.uint8))
+            # (the shirt's folds and seams: its occlusion picture over its colour, its panels' values spread past their
+            # outlines (it is black between them) and none darker than FOLD_FLOOR)
+            ao = np.asarray(Image.open(dress_mod.CLOTHES / folds).convert("RGB").getchannel("R").resize(im.size), np.float32) / 255
+            ao = spread(ao, panels_mask(shirt, im.size), FOLD_SPREAD)
+            ao = FOLD_FLOOR + (1 - FOLD_FLOOR) * ao
+            rgb = Image.fromarray((np.asarray(im.convert("RGB"), np.float32) * ao[:, :, None]).astype(np.uint8))
             im = rgb.convert("RGBA")
         atlas.paste(im.resize((w, h), Image.LANCZOS), (x, y))
     # (edge padding: transparent pixels take their nearest opaque neighbour's colour, alpha left as it is)
@@ -336,6 +401,9 @@ def level(meshes: dict, shirts: dict) -> tuple[dict, int, int, int, int, list[di
         cols["pos"].append(m["pos"].astype("<f4"))
         nn = np.zeros((n, 4), np.int8)
         nn[:, :3] = np.round(np.clip(m["nrm"], -1, 1) * 127)
+        # (how loose the cloth hangs, for the wind: the normal's spare byte, 0 .. 127)
+        garment = "tee" if name in dress_mod.SHIRT_MESHES else name
+        nn[:, 3] = np.round(dress_mod.loose(garment, m["pos"], m["si"], m["sw"], HEADS) * 127)
         cols["nrm"].append(nn)
         cols["mat"].append(np.full(n, mat, np.uint8))
         cols["uv"].append(np.round(atlas_uv(m["uv"], slot) * 65535).astype("<u2"))
@@ -397,10 +465,8 @@ def pack(meshes: dict) -> None:
     # (an atlas for each shirt, its picture in the tee's slot: the game fetches the one he wears; a shirt's rings' ids end
     # in its id, so each keeps its own edits)
     worn = []
+    atlases()
     for key, sid, title, _, _ in dress_mod.SHIRTS:
-        im = pictures(key)
-        im.save(OUT / f"hero-{sid}.webp", quality=90, method=6)
-        im.resize((ATLAS[0] // 2, ATLAS[1] // 2), Image.LANCZOS).save(OUT / f"hero-{sid}-1k.webp", quality=90, method=6)
         rs = [dict(r, id=f"{r['id']}@{sid}", shirt=sid) for r in shirts[key] if r["garment"] == "tee"]
         worn.append({"id": sid, "part": key, "title": title, "atlas": [f"hero-{sid}-1k.webp", f"hero-{sid}.webp"], "rings": rs})
     for f in ("hero.webp", "hero-1k.webp"):
@@ -412,11 +478,27 @@ def pack(meshes: dict) -> None:
     skin.save(OUT / "hero-skin.webp", quality=90, method=6)
     skin.resize((1024, 1024), Image.LANCZOS).save(OUT / "hero-skin-1k.webp", quality=90, method=6)
     nrm.resize((1024, 1024), Image.LANCZOS).save(OUT / "hero-skin-n.webp", quality=92, method=6)
-    (OUT / "hero.json").write_text(json.dumps({"version": 4, "skeleton": rig.SKEL, "levels": meta, "atlas": worn[0]["atlas"], "shirts": worn,
+    # (`heads`: his own skeleton's rest joints, which the game's physics poses him on, as the next skeleton after the
+    # people pack's (src/game/game.ts); `skeleton`: the pack's nearest his, the street man's, for a reader without
+    # that)
+    (OUT / "hero.json").write_text(json.dumps({"version": 6, "skeleton": rig.SKEL, "heads": [round(float(v), 5) for v in HEADS.reshape(-1)],
+                                               "levels": meta, "atlas": worn[0]["atlas"], "shirts": worn,
                                                "skin": ["hero-skin-1k.webp", "hero-skin.webp"], "skinNormal": "hero-skin-n.webp",
                                                "materials": ["skin", "cloth", "shoe", "eye", "card", "teeth"], "rings": rings}, indent=1))
+    # (what the clothes really hide, and every triangle wound as its normals face: uncover.py)
+    uncover_mod.patch(OUT, OUT)
     sizes = {f: (OUT / f).stat().st_size for f in ("hero0.bin", "hero1.bin", *worn[0]["atlas"], "hero-skin.webp", "hero-skin-1k.webp", "hero-skin-n.webp")}
     print("  wrote " + ", ".join(f"{f} {v / 1e6:.2f} MB" for f, v in sizes.items()))
+
+
+def atlases() -> None:
+    """each shirt's atlas (pictures) into the pack's folder, whole and at half size"""
+    OUT.mkdir(parents=True, exist_ok=True)
+    for key, sid, *_ in dress_mod.SHIRTS:
+        im = pictures(key)
+        im.save(OUT / f"hero-{sid}.webp", quality=90, method=6)
+        im.resize((ATLAS[0] // 2, ATLAS[1] // 2), Image.LANCZOS).save(OUT / f"hero-{sid}-1k.webp", quality=90, method=6)
+        print(f"  wrote hero-{sid}.webp and hero-{sid}-1k.webp")
 
 
 def obj(meshes: dict, out: Path) -> None:
@@ -445,9 +527,21 @@ def obj(meshes: dict, out: Path) -> None:
 
 def main() -> None:
     args = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+    global OUT
+    if "out" in args:
+        # (a pack to look at before it goes live: the game's page reads it with its data root set there)
+        OUT = Path(args["out"]).resolve()
+    if "--pictures" in sys.argv:
+        atlases()
+        return
     meshes = model()
     for name, m in meshes.items():
         print(f"  {name}: {len(np.unique(m['tri']))} vertices, {len(m['tri'])} triangles")
+    if "dump" in args:
+        # (his meshes as built, with their weights and his joints, for tools/npc/hero/hemcheck.py)
+        import pickle
+        Path(args["dump"]).write_bytes(pickle.dumps({"meshes": meshes, "heads": HEADS}))
+        return
     if "obj" in args:
         obj(meshes, Path(args["obj"]))
         return

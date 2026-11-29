@@ -1,7 +1,10 @@
 // The main character (Kobina, 31 Oct 2026: "use the african among them as our main character", dressed in "proper
 // clothing ... not NPC clothing"): his model as tools/npc/hero/build.py packs it, at the level Quality.playerModel asks
 // for, and his atlas. The game draws him in the player's record (src/game/draw.ts) with the life kit's hero material
-// (src/npc/materials.ts heroMaterial), skinned on skeleton 2 (the street's Sketchfab man's, whose clips he plays).
+// (src/npc/materials.ts heroMaterial), skinned on his own skeleton: his pack's `heads` (tools/npc/hero/skin.py: his
+// joints set in his own limbs), which the game gives the physics as the skeleton after the people pack's and the
+// physics poses the player on (src/game/game.ts, wasm/accra-phys anim.rs set_heads). A pack without them (before 19 Nov
+// 2026) is skinned on skeleton 2, the street's Sketchfab man's.
 //
 // What his clothes cover (his skin, the pants' top under the tee) is in the model but not drawn (Kobina, 31 Oct 2026: "keep
 // the skin so it shows beneath the clothing when it appears. with appropriate culling"): each of its vertices knows the
@@ -18,14 +21,105 @@
 // the pants and shoes and one for each shirt over it, and shows where none covers it). Each has its own atlas (its
 // picture in the tee's place): the worn one's is fetched when he changes shirts and put in the same texture.
 //
+// His sweat (Kobina, 18 Nov 2026: "running and jogging for a while should cause sweat ... more sweat should wet the top
+// clothes"; wasm/accra-phys stamina.rs has how much, heroSweatUniform carries it here): each vertex of his skin and of
+// his tops is given, once when the model loads, how soon it shows (sweatOrder: a byte, 0 never). His face shines
+// first, then his neck, his arms and last his legs; a top wets from the spine between the shoulder blades, the collar,
+// the armpits and the breastbone outwards, then the small of the back and the belly, until at the most the whole of
+// it is dark. The material compares that order with the level (materials.ts heroMaterial, Quality.heroSweat).
+//
 // Cost: one fetch of his level (2.86 MB with his three shirts, or 0.99 at level 1; 2.15 and 0.68 with one), his atlas
 // (0.15 MB, or 0.06) and his skin (0.63 + 0.17 MB, or 0.28 and no surface map) with the game, once; the buffers are
 // views on what was fetched, made once. Only the worn shirt is drawn: one draw, about 13,500 triangles at level 1. A
 // change of his clothes: the hidden vertices' records tested (28,047 at level 0) and their triangles chosen, the index
-// sent again; a change of shirt, its atlas fetched and sent up once. Nothing per frame.
+// sent again; a change of shirt, its atlas fetched and sent up once. His sweat's order: one pass over his vertices at
+// load (51,377 at his full level: under a millisecond), a byte each. Nothing per frame.
 import * as THREE from 'three';
 import { memory } from '../stream/memory';
 import { heroOff, heroRingPlanes, heroRingUniform, heroShirt, onRings, setHeroRings, type HeroRing, type HeroShirt } from './heroRings';
+import { attachHeroWeights } from './heroRig';
+
+/** how much he sweats, for his material: x on his skin, y his top's wetness (0 .. 1). The game sets it each frame from
+ *  its snapshot (src/game/draw.ts); anything else that draws him (the People window) shows the same. */
+export const heroSweatUniform = { value: new THREE.Vector2(0, 0) };
+
+/** The wind on his clothes (Quality.heroCloth), for his material: xyz the wind he feels in his own frame (m/s: the
+ *  weather's less his own speed, turned into his mesh's axes), w the clock (s). The game sets it each frame
+ *  (src/game/draw.ts) from `heroWorldWind`, the weather's wind over the ground in the world's axes (x, z; m/s), which
+ *  the page sets (src/main.ts; a light sea breeze until it does). */
+export const heroWindUniform = { value: new THREE.Vector4(0, 0, 0, 0) };
+export const heroWorldWind = new THREE.Vector2(1.15, -1.64);
+/** How his clothes move in it, as shares of the game's own (1 each): x how far the cloth billows and ripples out, y
+ *  how deep the ripples are against the billow, z how far it trails down the wind, w how fast the ripples run. The
+ *  cloth playground's sliders (src/playground/Panel.tsx); the game leaves them at 1. */
+export const heroClothTune = { value: new THREE.Vector4(1, 1, 1, 1) };
+
+/** The most shop and lobby lights his material adds up at night (Quality.heroPools asks for some of them). */
+export const HERO_POOLS_MAX = 8;
+/** The stencil bit his material writes where it lights itself by them, so the night light pass leaves those pixels
+ *  alone (src/render/lighting/nightLights.ts SELF_LIT: keep in step). */
+export const HERO_STENCIL = 0x40;
+/** Those lights (Kobina, 18 Nov 2026, of him at night beside a shop: grey and stippled; the pass that draws those lights
+ *  adds the same grey to every surface and shades by flat triangles, which made him a clay figure): the ones that
+ *  light him most, each its place and range (uPoolP), the way it shines and its cone's cosine (uPoolD) and its colour
+ *  (uPoolC), four floats each; a range of 0 ends the list. The game picks them again when he has moved half a metre or
+ *  the lights have changed (src/game/draw.ts); anything else that draws him has none. */
+export const heroPoolUniforms = {
+  uPoolP: { value: new Float32Array(HERO_POOLS_MAX * 4) },
+  uPoolD: { value: new Float32Array(HERO_POOLS_MAX * 4) },
+  uPoolC: { value: new Float32Array(HERO_POOLS_MAX * 4) },
+};
+
+/** Where his tops start to wet, in his rest pose (x his left, y up, z forward; m): centre, radii, and the wetness at
+ *  which the place shows. From each the wet spreads at WET_GROW of the wetness a radius, past its core. Measured on his tees: the
+ *  back at z -0.15 and the front at +0.16 at chest height (1.30), the collar at 1.45 to 1.51, the armpits at
+ *  x +-0.175, the hem at 0.83. */
+const WET_FROM: readonly (readonly number[])[] = [
+  [0, 1.28, -0.15, 0.05, 0.19, 0.08, 0.04],    // down the spine
+  [0.075, 1.37, -0.15, 0.06, 0.07, 0.08, 0.06], // over each shoulder blade
+  [-0.075, 1.37, -0.15, 0.06, 0.07, 0.08, 0.06],
+  [0, 1.47, -0.02, 0.13, 0.045, 0.11, 0.08],   // the collar
+  [0.175, 1.27, 0, 0.05, 0.075, 0.08, 0.10],   // the armpits
+  [-0.175, 1.27, 0, 0.05, 0.075, 0.08, 0.10],
+  [0, 1.30, 0.16, 0.055, 0.11, 0.08, 0.14],    // the breastbone
+  [0, 1.0, -0.14, 0.09, 0.08, 0.07, 0.30],     // the small of the back
+  [0, 1.08, 0.17, 0.08, 0.08, 0.08, 0.46],     // the belly
+];
+const WET_GROW = 0.17;
+/** within this many radii of a place the wet comes all at once (in the blotches the material's noise makes of it): a
+ *  patch that began as a point read as a speck on the cloth */
+const WET_CORE = 0.7;
+
+/** how soon each of his vertices shows sweat (1 .. 255: the level, of 255, at which it does; 0 never): his skin by
+ *  where on him it is, his tops by how far from where they wet first */
+function sweatOrder(L: HeroLevel, buf: ArrayBuffer): Uint8Array {
+  const pos = new Float32Array(buf, L.pos, L.nv * 3), mat = new Uint8Array(buf, L.mat, L.nv);
+  const out = new Uint8Array(L.nv);
+  for (const p of L.parts ?? []) {
+    const skin = p.garment === 'body', top = p.garment === 'tee';
+    if (!skin && !top) continue;
+    for (let v = p.v0; v < p.v0 + p.nv; v++) {
+      const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+      let o = 1;
+      if (skin) {
+        if (mat[v] !== 0) continue;
+        // (the forehead and temples, the rest of the head, the neck; the arms from the shoulder to the hand; the body
+        // under his clothes; the legs)
+        if (y > 1.5) o = z > 0 && y > 1.6 ? 0.06 : 0.12;
+        else if (y > 1.38) o = 0.16;
+        else if (Math.abs(x) > 0.19) o = 0.28 + Math.min(1, Math.max(0, (1.35 - y) / 0.6)) * 0.3;
+        else o = y > 0.9 ? 0.2 : 0.6;
+      } else {
+        for (const s of WET_FROM) {
+          const dx = (x - s[0]) / s[3], dy = (y - s[1]) / s[4], dz = (z - s[2]) / s[5];
+          o = Math.min(o, s[6] + WET_GROW * Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - WET_CORE));
+        }
+      }
+      out[v] = Math.max(1, Math.min(255, Math.round(o * 255)));
+    }
+  }
+  return out;
+}
 
 interface HeroLevel {
   nv: number; nt: number; index: 'u16' | 'u32'; file: string; pos: number; nrm: number; mat: number; uv: number; si: number; sw: number; ri?: number; rw?: number; idx: number;
@@ -33,9 +127,11 @@ interface HeroLevel {
    *  each and how far outside each it lies at rest, mm), its triangles (nct) */
   nc?: number; nct?: number; cv?: number; cg?: number; ct?: number; ce?: number; cs?: number; cidx?: number;
   /** each mesh's vertices, drawn triangles and hidden ones (in `idx` and `cidx`, by triangles) */
-  parts?: { name: string; garment?: string; v0: number; nv: number; t0: number; nt: number; c0: number; nct: number }[];
+  parts?: HeroPart[];
 }
-interface HeroJson { version: number; skeleton: number; levels: HeroLevel[]; atlas: string[]; skin?: string[]; skinNormal?: string; rings?: HeroRing[]; shirts?: HeroShirt[] }
+/** one of his meshes in a level: its vertices, its drawn triangles and its hidden ones */
+export interface HeroPart { name: string; garment?: string; v0: number; nv: number; t0: number; nt: number; c0: number; nct: number }
+interface HeroJson { version: number; skeleton: number; heads?: number[]; levels: HeroLevel[]; atlas: string[]; skin?: string[]; skinNormal?: string; rings?: HeroRing[]; shirts?: HeroShirt[] }
 
 export interface HeroModel {
   /** his rest pose on skeleton `skeleton`: position, normal (and its spare byte), aMat, aUv, aSI, aSW, aRI, aRW, the
@@ -46,12 +142,22 @@ export interface HeroModel {
   map: THREE.Texture;
   skin: THREE.Texture | null;
   skinN: THREE.Texture | null;
+  /** the skeleton his record names: the street man's (the pack's) where his pack has no joints of his own; else the
+   *  one the game gives his own joints (the next after the pack's: src/game/game.ts) */
   skeleton: number;
+  /** his own skeleton's rest joints (eighteen, x y z; tools/npc/hero/skin.py: set in his own limbs), which he is
+   *  posed on; none in a pack from before 19 Nov 2026, built on the street man's */
+  heads: Float32Array | null;
   /** a geometry drawing his index (a view of `geom`): told how much of it to draw as his clothes change; returns the way
    *  to stop telling it */
   use(g: THREE.BufferGeometry): () => void;
   /** no longer told of his clothes (the editor's window, shut) */
   dispose(): void;
+  /** which level this is (0 his full one, 1 his light one), and its meshes' places in it (the editor's Rig mode) */
+  level: number;
+  parts: readonly HeroPart[];
+  /** his clothes' looseness is in the geometry (aLoose): his material may move them with the wind */
+  loose: boolean;
 }
 
 /** a cloth normal is taken across its garment unless less than this of it is left (tools/npc/hero/rings.py ACROSS_MIN) */
@@ -107,13 +213,18 @@ function cull(L: HeroLevel, buf: ArrayBuffer, g: THREE.BufferGeometry): { use(g:
     // (a garment he has off, and every shirt but the one he wears)
     parts.forEach((p, i) => { const g = p.garment ?? p.name; gone[i] = offNow.has(g) || (g === 'tee' && !!worn && p.name !== worn) ? 1 : 0; });
     const key = gone.join('');
-    // the always drawn, the garments he has off left out (made again only when that changes)
+    // the always drawn, the garments he has off left out (made again only when that changes); his body after
+    // everything else, so that the skin his clothes lie over is behind their depth when it comes and is not shaded
+    // (18 Nov 2026: the band of skin kept inside every opening, tools/npc/hero/uncover.py, was shaded and then covered:
+    // 0.17 ms with him filling the frame)
     if (key !== goneKey) {
       n = 0;
-      for (let i = 0; i < parts.length; i++) {
-        if (gone[i]) continue;
-        all.set(idx.subarray(parts[i].t0 * 3, (parts[i].t0 + parts[i].nt) * 3), n);
-        n += parts[i].nt * 3;
+      for (const last of [false, true]) {
+        for (let i = 0; i < parts.length; i++) {
+          if (gone[i] || ((parts[i].garment ?? parts[i].name) === 'body') !== last) continue;
+          all.set(idx.subarray(parts[i].t0 * 3, (parts[i].t0 + parts[i].nt) * 3), n);
+          n += parts[i].nt * 3;
+        }
       }
       always = n;
     }
@@ -173,7 +284,7 @@ function cull(L: HeroLevel, buf: ArrayBuffer, g: THREE.BufferGeometry): { use(g:
   };
   recull();
   // (for scripted checks: what is hidden, and what shows)
-  g.userData.hidden = { cv, cg, ct, ce, shows };
+  g.userData.hidden = { cv, cg, ct, ce, shows, idx, cidx };
   const off = onRings(recull);
   return { use(x) { views.add(x); x.setDrawRange(0, n); return () => { views.delete(x); }; }, dispose: off };
 }
@@ -192,8 +303,10 @@ async function picture(url: string, srgb: boolean): Promise<THREE.Texture> {
 }
 
 /** His model at Quality.playerModel `level` (2 full, 1 light; 0: none, the street's Sketchfab man), from `root` (the
- *  npc data folder). Null where the preset has none or the files are not there. */
-export async function loadHero(root: string, level: number): Promise<HeroModel | null> {
+ *  npc data folder); `sweat`: with each vertex's place in his sweat's order (Quality.heroSweat > 0); `cloth`: with how
+ *  loose each vertex of his clothes hangs (Quality.heroCloth > 0; a pack from version 6). Null where the preset has
+ *  none or the files are not there. */
+export async function loadHero(root: string, level: number, sweat = false, cloth = false): Promise<HeroModel | null> {
   if (level <= 0) return null;
   try {
     const meta = await (await fetch(root + 'hero.json')).json() as HeroJson;
@@ -210,11 +323,25 @@ export async function loadHero(root: string, level: number): Promise<HeroModel |
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, L.nrm, L.nv * 4), 4, true));
     g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(buf, L.mat, L.nv), 1));
     g.setAttribute('aUv', new THREE.BufferAttribute(new Uint16Array(buf, L.uv, L.nv * 2), 2, true));
-    g.setAttribute('aSI', new THREE.BufferAttribute(new Uint8Array(buf, L.si, L.nv * 4), 4));
-    g.setAttribute('aSW', new THREE.BufferAttribute(new Uint8Array(buf, L.sw, L.nv * 4), 4, true));
+    const aSI = new THREE.BufferAttribute(new Uint8Array(buf, L.si, L.nv * 4), 4), aSW = new THREE.BufferAttribute(new Uint8Array(buf, L.sw, L.nv * 4), 4, true);
+    g.setAttribute('aSI', aSI);
+    g.setAttribute('aSW', aSW);
+    // (his weights where the People window's Rig mode painted them: src/npc/heroRig.ts; once, before they go up)
+    const offWeights = attachHeroWeights(full ? 0 : 1, L.nv, g.getAttribute('position').array as Float32Array, aSI.array as Uint8Array, aSW.array as Uint8Array,
+      () => { aSI.needsUpdate = true; aSW.needsUpdate = true; });
     // (a garment's vertex's rings and their shares: none on a pack before them)
     g.setAttribute('aRI', new THREE.BufferAttribute(L.ri !== undefined ? new Uint8Array(buf, L.ri, L.nv * 4) : new Uint8Array(L.nv * 4), 4));
     g.setAttribute('aRW', new THREE.BufferAttribute(L.rw !== undefined ? new Uint8Array(buf, L.rw, L.nv * 4) : new Uint8Array(L.nv * 4), 4, true));
+    // (his sweat's order: without it the material reads 0 for every vertex, never wet)
+    if (sweat) g.setAttribute('aSweat', new THREE.BufferAttribute(sweatOrder(L, buf), 1, true));
+    // (how loose his clothes hang, for the wind: each normal's fourth byte, 0 .. 127; a byte a vertex of its own, as
+    // three hands a normal's first three to the program and no more)
+    const loose = cloth && meta.version >= 6;
+    if (loose) {
+      const nb = new Int8Array(buf, L.nrm, L.nv * 4), lo = new Uint8Array(L.nv);
+      for (let i = 0; i < L.nv; i++) lo[i] = Math.max(0, nb[i * 4 + 3]) * 2;
+      g.setAttribute('aLoose', new THREE.BufferAttribute(lo, 1, true));
+    }
     // (the rings before what they cover is tested)
     setHeroRings(meta.rings ?? [], meta.shirts ?? []);
     const kept = cull(L, buf, g);
@@ -240,8 +367,8 @@ export async function loadHero(root: string, level: number): Promise<HeroModel |
     // (the pictures' rows from the top, as build.py lays its UVs; mipmapped, as he is seen from a few metres to across
     // a street)
     const px = (t: THREE.Texture | null) => (t ? (t.image as ImageBitmap).width * (t.image as ImageBitmap).height * 4 * 4 / 3 : 0);
-    memory.add('game', buf.byteLength + (L.nt + (L.nct ?? 0)) * 3 * (L.index === 'u16' ? 2 : 4) + Math.round(px(map) + px(skin) + px(skinN)));
-    return { geom: g, map, skin, skinN, skeleton: meta.skeleton, use: kept.use, dispose: () => { kept.dispose(); offShirt(); } };
+    memory.add('game', buf.byteLength + (L.nt + (L.nct ?? 0)) * 3 * (L.index === 'u16' ? 2 : 4) + (sweat ? L.nv : 0) + Math.round(px(map) + px(skin) + px(skinN)));
+    return { geom: g, map, skin, skinN, skeleton: meta.skeleton, heads: meta.heads?.length === 54 ? Float32Array.from(meta.heads) : null, use: kept.use, dispose: () => { kept.dispose(); offShirt(); offWeights(); }, level: full ? 0 : 1, parts: L.parts ?? [], loose };
   } catch {
     return null;
   }

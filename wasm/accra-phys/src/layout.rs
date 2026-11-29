@@ -37,6 +37,7 @@ pub const B_SHOVE: u32 = 512;
 pub const B_SPAWN_CAR: u32 = 1024; // (dev) a car where the camera looks, and the player at its wheel
 pub const B_SPAWN_BIKE: u32 = 2048; // (dev) an okada
 pub const B_SPAWN_FOOT: u32 = 4096; // (dev) the player on foot where the camera looks
+pub const B_WALK: u32 = 16384; // on foot, a walk (Ctrl or Cmd held; 8192 is the page's own: the player's road rage)
 
 /// snapshot: floats
 pub const SNAP_LEN: usize = 4736;
@@ -66,6 +67,11 @@ pub const S_APPLY_MAX: usize = 29;
 pub const S_TRAFFIC: usize = 30; // written by the worker: the street's colliders in use (traffic.rs traffic_counts)
 pub const S_TURNED: usize = 31; // ground triangles turned to face up since the start (statics.rs orient_up)
 pub const S_PLAYER: usize = 32; // the player's person slot (a person record's slot, at its 8th float), -1 for none
+pub const S_ENERGY: usize = 33; // the player's energy, deep tiredness, sweat on the skin and the top's wetness (0 .. 1: stamina.rs)
+pub const S_TIRED: usize = 34;
+pub const S_SWEAT: usize = 35;
+pub const S_WET: usize = 36;
+pub const S_PACE: usize = 37; // the fastest pace they have the energy for (2 a run, 1 a jog, 0 a walk) + 4 x the pace asked now
 
 pub const VEH_OFF: usize = 64;
 pub const VEH_REC: usize = 32;

@@ -302,6 +302,10 @@ def pants(g: dict, pos: np.ndarray, J: np.ndarray) -> np.ndarray:
     return b * hip + (1 - b) * legs
 
 
+#: how far under his bare soles his shoes' soles are
+SHOE_UNDER = 0.004
+
+
 def shoes(g: dict, pos: np.ndarray, J: np.ndarray) -> np.ndarray:
     """a shoe on each foot: along his foot (heel to toe, as his feet turn out), 3 cm longer than it, its sole under his"""
     p = g["pos"].copy()
@@ -322,7 +326,7 @@ def shoes(g: dict, pos: np.ndarray, J: np.ndarray) -> np.ndarray:
         lx = (q[:, 0] - sc[0]) * k * 1.05
         across = np.array([ax[1], -ax[0]])
         xz = c + np.outer(lz, ax) + np.outer(lx, across)
-        out[on] = np.c_[xz[:, 0], sole - 0.004 + (q[:, 1] - q[:, 1].min()) * k, xz[:, 1]]
+        out[on] = np.c_[xz[:, 0], sole - SHOE_UNDER + (q[:, 1] - q[:, 1].min()) * k, xz[:, 1]]
         print(f"    a shoe {np.degrees(np.arctan2(ax[0], ax[1])) * side:.0f} degrees out, {k:.2f} times its size")
     return out
 
@@ -696,7 +700,7 @@ def shirt(key: str, b: dict, J: np.ndarray, W: np.ndarray, arm: np.ndarray) -> t
     # (to 12 cm: a shirt hangs further off his back and sides than the pants do off his legs; the game tests each
     # covered vertex against the cloth over it anyway)
     covered = under(lp, ln, p, g["tri"], reach=0.12)
-    gw = weights(p, g["tri"], lp, W)
+    gw = weights(p, g["tri"], lp, W, float(J[0][1]))
     p = lift(p, gw, J, up, back=True)
     # (brought down with his arms it goes with them a little otherwise than his skin under it, by its shoulders and
     # sleeves: eased out of him again)
@@ -818,12 +822,12 @@ def build_align(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.eye(3) + K + K @ K / (1 + c)
 
 
-def weights(p: np.ndarray, tri: np.ndarray, lp: np.ndarray, W: np.ndarray) -> np.ndarray:
+def weights(p: np.ndarray, tri: np.ndarray, lp: np.ndarray, W: np.ndarray, low: float | None = None) -> np.ndarray:
     """a shirt's weights, his arms raised into it (`lp`): a sleeve's (panels) his arm's on that side, the rest his
     trunk's, each his 4 nearest such vertices', eased twice over the cloth (welded: across the armholes' seams). Taken
     from his nearest skin whatever it was, the back of a sleeve by the armpit took his back's, the arms came down
     through them, and eased more, the sleeves took half their weight from his trunk and followed his arms only half way
-    when they were turned onto skeleton 2's"""
+    when they were turned onto skeleton 2's. `low`: the height of his hips' joint"""
     left, right = panels(p, tri)
     out = np.zeros((len(p), W.shape[1]))
     for cloth, skin in ((left, W[:, 5:8].sum(1) > 0.5), (right, W[:, [8, 9, 10, 17]].sum(1) > 0.5), (~left & ~right, W[:, 5:11].sum(1) < 0.5)):
@@ -831,7 +835,16 @@ def weights(p: np.ndarray, tri: np.ndarray, lp: np.ndarray, W: np.ndarray) -> np
             k = np.flatnonzero(skin)
             out[cloth] = W[k[cKDTree(lp[k]).query(p[cloth], k=4)[1]]].mean(1)
     print(f"    its sleeves' panels: {left.sum()} and {right.sum()} vertices")
-    return ease(out, p, tri, 2)
+    w = ease(out, p, tri, 2)
+    if low is None:
+        return w
+    # (what hangs below his waist, over his hips and the tops of his thighs: eased thirty rounds more, so its hem goes with
+    # his legs as one curve; taken vertex by vertex from the skin under it, a corner of the hem went with a thigh and
+    # the cloth beside it with his hips, and stood out as a torn flap when he ran)
+    k = (smooth((low + 0.10 - p[:, 1]) / 0.10) * (~left & ~right))[:, None]
+    # (all the way with a thigh where the skin under it goes: held back to six tenths, the thigh came through the hem
+    # as he ran)
+    return w * (1 - k) + ease(w, p, tri, 30) * k
 
 
 def tuck(pa: dict, te: dict, key: str) -> None:
@@ -848,6 +861,10 @@ def tuck(pa: dict, te: dict, key: str) -> None:
     hem = np.minimum(hem, np.minimum(np.roll(hem, 1), np.roll(hem, -1)))
     up = pa["pos"][:, 1] > hem[way(pa["pos"])] - 0.03
     pt, nn = closest(pa["pos"][up], te["pos"], te["tri"], te["nrm"])
+    # (the shirt's way out there is away from his middle: where one of its triangles is folded over its normal faces in,
+    # the pants under it read as standing out of it, and were pushed out through it: a black tooth at his hip)
+    rad = pt[:, [0, 2]] - c
+    nn = np.where((nn[:, 0] * rad[:, 0] + nn[:, 2] * rad[:, 1] < 0)[:, None], -nn, nn)
     sd = np.einsum("ij,ij->i", pa["pos"][up] - pt, nn)
     out_ = sd > -GAP_OVER
     q = pa["pos"].copy()
@@ -860,6 +877,137 @@ def tuck(pa: dict, te: dict, key: str) -> None:
     pa["cond"] = pa["cond"] | hid
     pa["by"][key] = np.isin(np.arange(len(q)), pa["tri"][hid])
     print(f"    {out_.sum()} of the pants' vertices under it taken in, {hid.sum()} of their triangles under it hidden")
+
+
+def loose(name: str, pos: np.ndarray, si: np.ndarray, sw: np.ndarray, H: np.ndarray) -> np.ndarray:
+    """how loose each vertex of a garment hangs, 0 .. 1, for the wind on it (src/npc/materials.ts heroMaterial): a
+    shirt's trunk from nothing at his armpits to all at its hem, its sleeves from nothing at the shoulder to four tenths
+    a forearm's length down (a long sleeve no more than that), his trouser legs from nothing at his hips to a quarter
+    from mid thigh down; his shoes and hat none. `si`, `sw`: its vertices' bones and their shares; `H`: his joints"""
+    n = len(pos)
+    if name not in ("tee", "pants"):
+        return np.zeros(n)
+    y = pos[:, 1]
+    if name == "pants":
+        return 0.25 * smooth((H[0][1] - 0.08 - y) / 0.22)
+    arm = (sw * (np.isin(si, (5, 6, 7, 8, 9, 10, 17)))).sum(1)
+    pit = min(H[5][1], H[8][1]) - 0.10
+    trunk = smooth((pit - y) / max(pit - y.min(), 0.05))
+    off = np.minimum(np.linalg.norm(pos - H[5], axis=1), np.linalg.norm(pos - H[8], axis=1))
+    sleeve = 0.4 * smooth((off - 0.05) / 0.22)
+    a = smooth((arm - 0.2) / 0.5)
+    return trunk * (1 - a) + sleeve * a
+
+
+#: how far a shirt is kept off the pants under it (m): at 8 mm the pants' folds still came through it as he ran
+GAP_HEM = 0.015
+
+
+def over_pants(te: dict, pa: dict, log=print) -> None:
+    """a shirt made to go with the pants under it. Below the pants' top each of its vertices takes the pants' weights
+    at the nearest point of them (eased three rounds; twelve where it hangs 3 cm or more off them, so the cloth in front
+    of his crotch goes with neither thigh alone) and is kept GAP_HEM outside them. With its weights from his skin and
+    eased over its own uneven triangles, the shirt and the pants a few millimetres under it moved a little differently
+    by his hips as he ran, and the pants came through the shirt in teeth all along its hem (Kobina, 19 Nov 2026:
+    the "ragged hem")"""
+    p, W = te["pos"].copy(), te["W"]
+    pn = normals(pa["pos"], pa["tri"])
+    pt, _, hit = closest(p, pa["pos"], pa["tri"], pn, which=True)
+    T = pa["tri"][hit]
+    A, B, C = pa["pos"][T[:, 0]], pa["pos"][T[:, 1]], pa["pos"][T[:, 2]]
+    v0, v1, v2 = B - A, C - A, pt - A
+    d00, d01, d11 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v1 * v1).sum(1)
+    d20, d21 = (v2 * v0).sum(1), (v2 * v1).sum(1)
+    den = np.maximum(d00 * d11 - d01 * d01, 1e-18)
+    b1, b2 = ((d11 * d20 - d01 * d21) / den).clip(0, 1), ((d00 * d21 - d01 * d20) / den).clip(0, 1)
+    b0 = (1 - b1 - b2).clip(0, 1)
+    wp = pa["W"][T[:, 0]] * b0[:, None] + pa["W"][T[:, 1]] * b1[:, None] + pa["W"][T[:, 2]] * b2[:, None]
+    wp /= np.maximum(wp.sum(1, keepdims=True), 1e-9)
+    dist = np.linalg.norm(p - pt, axis=1)
+    sleeve = W[:, 5:11].sum(1) + W[:, 17] > 0.3
+    k = (smooth((pa["pos"][:, 1].max() - 0.02 - p[:, 1]) / 0.06) * ~sleeve)[:, None]
+    w = W * (1 - k) + wp * k
+    far = smooth((dist - 0.012) / 0.02)[:, None]
+    te["W"] = w * (1 - k) + (ease(w, p, te["tri"], 3) * (1 - far) + ease(w, p, te["tri"], 12) * far) * k
+    low = k[:, 0] > 0
+    c = pa["pos"][:, [0, 2]].mean(0)
+    moved = np.zeros(len(p))
+    for _ in range(4):
+        pt, nn = closest(p[low], pa["pos"], pa["tri"], pn)
+        # (the pants' way out is away from his middle)
+        rad = pt[:, [0, 2]] - c
+        nn = np.where((nn[:, 0] * rad[:, 0] + nn[:, 2] * rad[:, 1] < 0)[:, None], -nn, nn)
+        need = (GAP_HEM - np.einsum("ij,ij->i", p[low] - pt, nn)).clip(0, None) * k[low, 0]
+        p[low] += need[:, None] * nn
+        moved[low] += need
+    te["pos"] = p
+    log(f"    {int(low.sum())} of its vertices over the pants go with them ({np.abs(te['W'] - W)[k[:, 0] > 0.99].sum(1).mean() / 2:.2f} of their weight changed), "
+        f"{int((moved > 1e-4).sum())} let out to stand {GAP_HEM * 1000:.0f} mm off them ({moved.max() * 1000:.1f} mm at the most)")
+
+
+def hem(pos: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    """the lowest open edge's loop, in order (vertex ids, welded places)"""
+    pid, n = welded(pos, tri)
+    t = pid[tri]
+    e = np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]
+    key = np.sort(e, 1)
+    u, cnt = np.unique(key, axis=0, return_counts=True)
+    open_e = u[cnt == 1]
+    first = np.zeros(n, int)
+    first[pid[::-1]] = np.arange(len(pos))[::-1]
+    nb: dict[int, list[int]] = {}
+    for a, b in open_e:
+        nb.setdefault(int(a), []).append(int(b))
+        nb.setdefault(int(b), []).append(int(a))
+    seen: set[int] = set()
+    best: list[int] = []
+    for s in nb:
+        if s in seen:
+            continue
+        loop, stack = [], [s]
+        while stack:
+            v = stack.pop()
+            if v in seen:
+                continue
+            seen.add(v)
+            loop.append(v)
+            stack += [x for x in nb[v] if x not in seen]
+        if not best or pos[first[loop]][:, 1].mean() < pos[first[best]][:, 1].mean():
+            best = loop
+    # (in order round the loop)
+    order, prev, cur = [best[0]], None, best[0]
+    while True:
+        nx = [x for x in nb[cur] if x != prev and x not in order[1:]]
+        nx = [x for x in nx if x != order[0] or len(order) > 2]
+        if not nx or nx[0] == order[0]:
+            break
+        prev, cur = cur, nx[0]
+        order.append(cur)
+    return first[np.array(order)]
+
+
+def even_hem(te: dict, rounds: int = 12, log=print) -> None:
+    """a shirt's hem made an even line: each point of its edge eased towards the middle of its two neighbours along the
+    edge, `rounds` times (the places it shares across a seam moved as one). The meshes' hems are cut from uneven
+    triangles and stood up to 3 cm off their own line in notches, which read as a torn edge"""
+    p = te["pos"].copy()
+    pid, _ = welded(p, te["tri"])
+    h = hem(p, te["tri"])
+    q = p[h]
+    for _ in range(rounds):
+        q = 0.5 * q + 0.25 * (np.roll(q, 1, 0) + np.roll(q, -1, 0))
+    place = {int(pid[v]): k for k, v in enumerate(h)}
+    on = np.array([place.get(int(x), -1) for x in pid])
+    moved = np.linalg.norm(q - p[h], axis=1)
+    p[on >= 0] = q[on[on >= 0]]
+    te["pos"] = p
+    # (and its weights along it, half as many times: two points side by side on the edge go the same way)
+    w = te["W"][h]
+    for _ in range(rounds // 2):
+        w = 0.5 * w + 0.25 * (np.roll(w, 1, 0) + np.roll(w, -1, 0))
+    te["W"] = te["W"].copy()
+    te["W"][on >= 0] = w[on[on >= 0]]
+    log(f"    its hem's {len(h)} points evened ({moved.mean() * 1000:.1f} mm each, {moved.max() * 1000:.1f} mm at the most)")
 
 
 def clear(p: np.ndarray, body: np.ndarray, bn: np.ndarray, tri: np.ndarray) -> np.ndarray:
@@ -882,6 +1030,140 @@ def clear(p: np.ndarray, body: np.ndarray, bn: np.ndarray, tri: np.ndarray) -> n
             grow *= 1.02
     print(f"    lifted {lift * 100:.1f} cm and let out {(grow - 1) * 100:.0f}% to clear his head")
     return q
+
+
+def folded(p: np.ndarray, tri: np.ndarray, t: np.ndarray, A, k: int, floor: float) -> np.ndarray:
+    """which triangles of a cloth are folded over: facing more than `floor` (a cosine) away from the cloth round them
+    (the area-weighted normals, spread six rings over the welded mesh)"""
+    fn = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
+    vn = np.zeros((k, 3))
+    np.add.at(vn, t.ravel(), np.repeat(fn, 3, axis=0))
+    for _ in range(6):
+        vn = vn + A @ vn
+    vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12
+    way = vn[t].sum(1)
+    way /= np.linalg.norm(way, axis=1, keepdims=True) + 1e-12
+    return np.einsum("ij,ij->i", fn / (np.linalg.norm(fn, axis=1, keepdims=True) + 1e-12), way) < floor
+
+
+def unfold(p: np.ndarray, tri: np.ndarray, at: np.ndarray, reach: float, floor: float = 0.25, rings: int = 2, rounds: int = 30, log=print) -> np.ndarray:
+    """a cloth with its wads laid flat round the places `at` (within `reach` of one: under each of his arms, where a
+    shirt is wadded when his arms come down out of the pose it was fitted in): where its triangles are folded over
+    there (folded), those vertices and `rings` rings round them go to the middle of their neighbours, again and again,
+    until none is folded or no fewer are: the wad becomes the smooth cloth that spans its edge. Vertices on an open
+    edge (a sleeve's hem) stay, and so does the cloth everywhere else: a collar's band and a hem's turn-up are folded
+    over as they should be, and done to the whole shirt this frayed its collar and the edge between its panels.
+    (Kobina, 19 Nov 2026: his clothes were broken: the wads showed as shards at the back of each armhole)"""
+    n = len(p)
+    pr = cKDTree(p).query_pairs(3e-4, output_type="ndarray")
+    k, pid = connected_components(coo_matrix((np.ones(len(pr)), (pr[:, 0], pr[:, 1])), shape=(n, n)), directed=False)
+    t = pid[tri]
+    live = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
+    al = np.sort(np.r_[t[live][:, [0, 1]], t[live][:, [1, 2]], t[live][:, [2, 0]]], 1)
+    e, c = np.unique(al, axis=0, return_counts=True)
+    A = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(k, k)).tocsr()
+    deg = np.maximum(np.asarray(A.sum(1)).ravel(), 1)
+    edge = np.zeros(k, bool)
+    edge[np.unique(e[c == 1])] = True
+    q = np.zeros((k, 3))
+    cnt = np.zeros(k)
+    np.add.at(q, pid, p)
+    np.add.at(cnt, pid, 1)
+    q /= np.maximum(cnt, 1)[:, None]
+    q0 = q.copy()
+    near = (np.linalg.norm(q[:, None] - np.asarray(at)[None], axis=2) < reach).any(1)
+    there = near[t].all(1) & live
+    first, best, kept, stuck = None, None, q.copy(), 0
+    for it in range(rounds):
+        bad = folded(q[pid], tri, t, A, k, floor) & there
+        m = int(bad.sum())
+        if first is None:
+            first = m
+        if best is None or m < best:
+            best, kept, stuck = m, q.copy(), 0
+        else:
+            stuck += 1
+        if m == 0 or stuck >= 4:
+            break
+        sel = np.zeros(k)
+        sel[np.unique(t[bad])] = 1
+        for _ in range(rings):
+            sel = np.minimum(1, sel + A @ sel)
+        sel = (sel > 0) & near & ~edge
+        for _ in range(4):
+            q[sel] = 0.5 * q[sel] + 0.5 * ((A @ q) / deg[:, None])[sel]
+    moved = np.linalg.norm(kept - q0, axis=1)
+    log(f"    {first} folded triangles under his arms laid flat ({best} left), {int((moved > 0.005).sum())} vertices moved 5 mm or more, {moved.max() * 100:.1f} cm at the most")
+    # (each vertex by what its place moved: a seam's two sides, a hair apart, stay so)
+    return p + (kept - q0)[pid]
+
+
+def tied(p: np.ndarray, tri: np.ndarray, W: np.ndarray, near: float = 0.003, across: float = 0.02, log=print) -> tuple[np.ndarray, np.ndarray]:
+    """a cloth with its knots tied: places joined by edges shorter than `near`, no more than `across` from end to end
+    (where the garment was reduced a dozen vertices can be left within a centimetre: a knot of slivers at each side of
+    a shirt's hem), are brought to the knot's middle and take its mean weights, so the knot is a point and moves as
+    one. Left as they were, each with its own weights from the skin under it (one a thigh's, the next his hips'), the
+    slivers showed as black chips in the cloth and were drawn out into long dark teeth as he ran. (A run of short
+    edges longer than `across`, a hem's stitching, is no knot.) The positions and the weights"""
+    pid, k = welded(p, tri)
+    t = pid[tri]
+    e = np.unique(np.sort(np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]], 1), axis=0)
+    q = np.zeros((k, 3))
+    q[pid] = p
+    e = e[np.linalg.norm(q[e[:, 0]] - q[e[:, 1]], axis=1) < near]
+    n, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(k, k)), directed=False)
+    # (a knot: two places or more, its box's diagonal no more than `across`)
+    lo, hi = np.full((n, 3), np.inf), np.full((n, 3), -np.inf)
+    np.minimum.at(lo, lab, q)
+    np.maximum.at(hi, lab, q)
+    places = np.bincount(lab, minlength=n)
+    knot = (places > 1) & (np.linalg.norm(hi - lo, axis=1) <= across)
+    mid = np.zeros((n, 3))
+    np.add.at(mid, lab, q)
+    mid /= np.maximum(places, 1)[:, None]
+    vl = lab[pid]
+    size = np.bincount(vl, minlength=n)
+    w = np.zeros((n, W.shape[1]))
+    np.add.at(w, vl, W)
+    w /= np.maximum(size, 1)[:, None]
+    sel = knot[vl]
+    pos, out = p.copy(), W.copy()
+    pos[sel] = mid[vl[sel]]
+    out[sel] = w[vl[sel]]
+    log(f"    {int(knot.sum())} knots of {int(places[knot].sum())} places tied ({int((np.abs(out - W).sum(1) > 0.1).sum())} vertices' weights a tenth or more off their knot's)")
+    return pos, out
+
+
+def patched(p: np.ndarray, tri: np.ndarray, most: int = 6, log=print) -> np.ndarray:
+    """a cloth's triangles with its small holes closed: an open edge that runs round `most` edges or fewer (a triangle
+    or two lost when the garment was reduced: a dark slit in a shoulder) is closed with triangles over its own
+    vertices, wound as the cloth beside them"""
+    pid, k = welded(p, tri)
+    t = pid[tri]
+    # (each directed edge once: an open edge has no twin; the hole's rim runs against the triangles' own winding)
+    d = np.r_[t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]
+    own = np.r_[tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]
+    have = set(map(tuple, d.tolist()))
+    nxt, rep = {}, {}
+    for (a, b), (va, vb) in zip(d.tolist(), own.tolist()):
+        if (b, a) not in have:
+            nxt[b] = a
+            rep[a], rep[b] = va, vb
+    add, seen = [], set()
+    for a0 in list(nxt):
+        if a0 in seen:
+            continue
+        loop, a = [a0], nxt[a0]
+        while a != a0 and a in nxt and len(loop) <= most:
+            loop.append(a)
+            a = nxt[a]
+        seen.update(loop)
+        if a == a0 and 3 <= len(loop) <= most:
+            add += [[rep[loop[0]], rep[loop[i]], rep[loop[i + 1]]] for i in range(1, len(loop) - 1)]
+    if add:
+        log(f"    {len(add)} triangles closed its small holes")
+        return np.r_[tri, np.array(add, tri.dtype)]
+    return tri
 
 
 def ease(W: np.ndarray, pos: np.ndarray, tri: np.ndarray, rounds: int) -> np.ndarray:

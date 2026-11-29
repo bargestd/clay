@@ -26,20 +26,20 @@ SKEL = 2
 
 
 def skeleton(s: int = SKEL) -> np.ndarray:
-    """skeleton `s`'s joints in the rest pose (as wasm/accra-phys anim.rs works them out from the clips' first frame)"""
+    """skeleton `s`'s joints in its rest pose: the rig's (0) from people.json; the Sketchfab woman's (1) and man's (2) the
+    pack's own (vehicles.json driver.rest, written by tools/npc/cabin.py from the same joints the clips were turned
+    onto: with them every bone keeps its length through every clip to 0.08 cm).
+
+    Until 19 Nov 2026 this worked a skeleton's joints out of the clips' first frame, as wasm/accra-phys anim.rs does
+    ("their joint is where the rig's is"): that gives the rig's joints again, to a centimetre or two, not the
+    skeleton's (the man's elbow 6 cm under where his mesh has it, his bones up to 8.85 cm longer and shorter through
+    the clips). Fitted onto the main character with those, the template bent about joints that were not its own, and
+    his elbows were put in his forearms and his wrists in his hands"""
     p = json.loads((NPC / "people.json").read_text())
-    b = (NPC / "people.bin").read_bytes()
-    nb, sk, off = p["nb"], p["skeletons"], p["anim"]
-    w = nb * 3 + nb * (sk - 1)
-    row = np.frombuffer(b, np.float16, w * 4, off).astype(np.float64).reshape(w, 4)
-    rig = np.array([bb["head"] for bb in p["bones"]], np.float64)
     if s == 0:
-        return rig
-    h = []
-    for k in range(nb):
-        r = row[k * 3:k * 3 + 3]
-        h.append(rig[k] + np.linalg.pinv(r[:, :3]) @ (r[:, 3] - row[nb * 3 + (s - 1) * nb + k, :3]))
-    return np.array(h)
+        return np.array([bb["head"] for bb in p["bones"]], np.float64)
+    rest = json.loads((NPC / "vehicles.json").read_text())["driver"]["rest"]
+    return np.array(rest["f" if s == 1 else "m"][:54], np.float64).reshape(18, 3)
 
 
 def template() -> dict:
@@ -53,8 +53,10 @@ def template() -> dict:
     V = np.frombuffer((NPC / "people0.bin").read_bytes(), dt, L["nv"], L["v"])
     keep = np.isin(V["reg"], [0, 1, 2, 3, 14, 16]) & ((V["hair"] & 255) == 0)
     sw = V["sw"][keep].astype(np.float64)
-    return {"p": V["p"][keep].astype(np.float64), "n": V["n"][keep].astype(np.float64) / 127, "si": V["si"][keep].astype(np.int64),
-            "sw": sw / sw.sum(1, keepdims=True)}
+    # (his finger bones, 18 on since 12 Nov 2026, a side's fifteen after the other's: each with its hand)
+    si = V["si"][keep].astype(np.int64)
+    si = np.where(si >= 33, 10, np.where(si >= 18, 7, si))
+    return {"p": V["p"][keep].astype(np.float64), "n": V["n"][keep].astype(np.float64) / 127, "si": si, "sw": sw / sw.sum(1, keepdims=True)}
 
 
 def pose(x: np.ndarray, H: np.ndarray, tp: dict, idx=None):
@@ -80,9 +82,9 @@ def pose(x: np.ndarray, H: np.ndarray, tp: dict, idx=None):
 
 
 def fit(hv: np.ndarray, H: np.ndarray, tp: dict, rounds: int = 12) -> np.ndarray:
-    """the template posed onto his points (cached by his points' count and sum)"""
+    """the template posed onto his points (cached by his points' count and sum, and the joints')"""
     CACHE.mkdir(parents=True, exist_ok=True)
-    key = CACHE / f"fit-{len(hv)}-{abs(hv.sum()):.4f}.npy"
+    key = CACHE / f"fit-{len(hv)}-{abs(hv.sum()):.4f}-{abs(H.sum()):.4f}.npy"
     if key.exists():
         return np.load(key)
     rng = np.random.default_rng(1)

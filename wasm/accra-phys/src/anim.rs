@@ -179,6 +179,24 @@ impl Anim {
         Anim { heads: all, frames, rot, hips, clips, moves: Vec::new() }
     }
 
+    /// Skeleton `s`'s rest joints given outright (18 x 3, the rig's order), not worked out from the clips: the next
+    /// after the pack's for one the clips do not carry (the main character's own: tools/npc/hero/skin.py sets his
+    /// joints in his own limbs), or one of the pack's in place of what `new` made of it. The rig's (0) stay
+    pub fn set_heads(&mut self, s: usize, heads: &[f32]) {
+        if s == 0 || s > self.heads.len() || heads.len() < NB * 3 {
+            return;
+        }
+        let mut h = [Vector::ZERO; NB];
+        for b in 0..NB {
+            h[b] = Vector::new(heads[b * 3], heads[b * 3 + 1], heads[b * 3 + 2]);
+        }
+        if s == self.heads.len() {
+            self.heads.push(h);
+        } else {
+            self.heads[s] = h;
+        }
+    }
+
     /// a pose given as the rig's 18 skinning matrices (3 x 4 by rows, as a clip's frame is) as local turns and the
     /// hips' joint
     pub fn local_of(&self, m: &[f32]) -> Local {

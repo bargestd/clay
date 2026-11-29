@@ -10,6 +10,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadPeople, VTAB, type PeopleModels } from '../npc/assets';
+import { FINGER_W, N_SHAPE, SHAPE } from '../npc/fingers';
+import { N_BONE, fingerSkins, type FingerTurns } from '../npc/pose';
+import { clipMatrices, ownMatrices } from './rig/skeleton';
+import { SkeletonView } from './rig/skeletonView';
 import { heroMaterial, peopleMaterial, type LifeUniforms } from '../npc/materials';
 import { loadHero, type HeroModel } from '../npc/hero';
 import { onRings } from '../npc/heroRings';
@@ -89,6 +93,29 @@ function floorTexture(): THREE.CanvasTexture {
 
 const HOLD = 0.7;                            // seconds a start, stop or turn holds its last frame before it plays again
 
+/** GLSL the Rig mode adds to a body's program (the window's own copy of it: the game's is not touched): how much of
+ *  the picked bone each vertex has (a hand's with its fingers'), and the body drawn in those shares' colours, from grey
+ *  for none through blue, green and yellow to red for all of it */
+const RIG_VERT = /* glsl */ `
+        {
+          vec4 lRb = floor(aSI + 0.5);
+          vec4 lRm = vec4(equal(lRb, vec4(uRigBone)));
+          if (abs(uRigBone - 7.0) < 0.5) lRm += vec4(greaterThan(lRb, vec4(17.5))) * vec4(lessThan(lRb, vec4(32.5)));
+          if (abs(uRigBone - 10.0) < 0.5) lRm += vec4(greaterThan(lRb, vec4(32.5)));
+          vRigW = dot(aSW, lRm);
+        }`;
+const RIG_FRAG = /* glsl */ `
+        if (uRigView > 0.5) {
+          float lRw = clamp(vRigW, 0.0, 1.0);
+          vec3 lRc = lRw < 0.004 ? vec3(0.4, 0.42, 0.47)
+            : lRw < 0.25 ? mix(vec3(0.07, 0.16, 0.85), vec3(0.0, 0.72, 0.9), lRw / 0.25)
+            : lRw < 0.5 ? mix(vec3(0.0, 0.72, 0.9), vec3(0.1, 0.78, 0.2), (lRw - 0.25) / 0.25)
+            : lRw < 0.75 ? mix(vec3(0.1, 0.78, 0.2), vec3(0.98, 0.88, 0.1), (lRw - 0.5) / 0.25)
+            : mix(vec3(0.98, 0.88, 0.1), vec3(0.93, 0.12, 0.08), (lRw - 0.75) / 0.25);
+          float lRl = 0.45 + 0.55 * max(dot(normalize(normal), normalize(vec3(0.35, 0.55, 0.75))), 0.0);
+          gl_FragColor = vec4(lRc * lRl, 1.0);
+        }`;
+
 export class PeopleStage {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -106,6 +133,33 @@ export class PeopleStage {
   };
   /** what the game's programs bind that is the game renderer's: this stage's own instead */
   private readonly own: Record<string, { value: unknown }> = { uLifeWarm: { value: 0 }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() } };
+  // ---- the Rig, Pose and Animations modes (src/editor/ui/HumansLibrary.tsx)
+  /** what the body does: plays its clip, or holds the pose last given (setPose) */
+  bodyMode: 'clip' | 'pose' = 'clip';
+  /** the clips' texture the programs read: the pack's, or while a pose is held a row of this stage's own, laid out as a
+   *  frame of the clips is */
+  private readonly animU: { value: THREE.Texture | null } = { value: null };
+  private poseTex: THREE.DataTexture | null = null;
+  private readonly poseM = new Float32Array(N_BONE * 12);
+  /** the picked bone whose shares the body's colours show (rigView 1), for every body's program here */
+  readonly rigBone = { value: -1 };
+  readonly rigView = { value: 0 };
+  /** the body's bones' matrices as drawn now (3 x 4 by rows each, before the body's turn `yawNow`): the skeleton's,
+   *  and the weight brush's */
+  readonly bonesNow = new Float32Array(N_BONE * 12);
+  yawNow = 0;
+  private readonly tmpA = new Float32Array(N_BONE * 12);
+  private readonly tmpB = new Float32Array(N_BONE * 12);
+  private readonly tmpC = new Float32Array(N_BONE * 12);
+  /** the clip's row, frames, pace and start as the record has them */
+  private cur = { row: 0, len: 1, rate: 1, t0: 0 };
+  readonly skeleton: SkeletonView;
+  /** each skeleton's rest joints (eighteen, x y z): the rig's, the Sketchfab man's and woman's */
+  private rests: { rig: number[]; m: number[] | null; f: number[] | null } = { rig: [], m: null, f: null };
+  /** the weight brush's reach, a circle on the body where the pointer is */
+  private readonly brush: THREE.LineLoop;
+  /** a hand shape of the pack's, kept while a pose's fingers stand in its place */
+  private fingerKept: { row: number; data: Float32Array } | null = null;
   private ppl: PeopleModels | null = null;
   private loading: Promise<void> | null = null;
   /** the clips by name, in the pack's order */
@@ -181,11 +235,32 @@ export class PeopleStage {
     this.floorMap.repeat.set(32, 32);
     this.scene.add(this.floor);
     this.rings = new HeroRingsView(this.scene, this.camera, canvas);
+    this.skeleton = new SkeletonView(this.scene, this.camera, canvas);
+    Object.assign(this.own, { uAnim: this.animU, uRigBone: this.rigBone, uRigView: this.rigView });
+    const circle = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 64 }, (_, i) => new THREE.Vector3(Math.cos((i / 64) * Math.PI * 2), Math.sin((i / 64) * Math.PI * 2), 0)));
+    this.brush = new THREE.LineLoop(circle, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 }));
+    this.brush.renderOrder = 40;
+    this.brush.visible = false;
+    this.scene.add(this.brush);
     this.unRings = onRings(() => this.rings.refresh());
   }
 
   /** the camera the picture is drawn with (the window's gizmo and picks) */
   get view(): THREE.PerspectiveCamera { return this.camera; }
+
+  /** the main character's model while he is shown (the Rig mode's brush paints its weights) and how much of its index
+   *  is drawn now (what his clothes leave) */
+  get hero(): HeroModel | null { return this.heroOn ? this.heroModel : null; }
+  heroDrawn(): { index: ArrayLike<number>; count: number } | null {
+    const g = this.heroMesh?.geometry as THREE.BufferGeometry | undefined;
+    return this.heroOn && g?.index ? { index: g.index.array, count: Math.min(g.drawRange.count, g.index.count) } : null;
+  }
+  /** the body shown: its vertices' bones and shares (four each) */
+  weights(): { nv: number; si: Uint8Array; sw: Uint8Array } | null {
+    const g = this.heroOn ? this.heroModel?.geom : (this.meshes.get(this.body)?.[0]?.geometry as THREE.BufferGeometry | undefined);
+    const si = g?.getAttribute('aSI'), sw = g?.getAttribute('aSW');
+    return si && sw ? { nv: si.count, si: si.array as Uint8Array, sw: sw.array as Uint8Array } : null;
+  }
 
   /** the pan for a drag of (`dx`, `dy`) pixels: across the picture as it is seen, the place under the pointer staying
    *  under it at the distance looked at */
@@ -216,13 +291,147 @@ export class PeopleStage {
   }
 
   /** the stage's own uniforms on a program of the game's */
-  private mk(m: THREE.Material): THREE.Material {
-    const f = m.onBeforeCompile;
-    m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); Object.assign(sh.uniforms, this.own); };
+  private mk(m: THREE.Material, rig = true): THREE.Material {
+    const f = m.onBeforeCompile, key = m.customProgramCacheKey;
+    m.onBeforeCompile = (sh, r) => {
+      f.call(m, sh, r);
+      Object.assign(sh.uniforms, this.own);
+      if (!rig) return;
+      // (the Rig mode's colours, on this window's copy of the program)
+      sh.vertexShader = `uniform float uRigBone; varying float vRigW;\n${sh.vertexShader}`.replace('#include <project_vertex>', `${RIG_VERT}\n#include <project_vertex>`);
+      sh.fragmentShader = `uniform float uRigView; varying float vRigW;\n${sh.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${RIG_FRAG}`);
+    };
+    m.customProgramCacheKey = () => `${key.call(m)}-stage${rig ? '-rig' : ''}`;
     return m;
   }
 
-  /** the main character shown (his model and atlas fetched the first time), on the street man's skeleton */
+  /** the weight brush's circle at `at` on the body, lying on the surface there (its `normal`), `radius` m across its
+   *  half (null: hidden); `taking`: red, as it takes away */
+  showBrush(at: readonly number[] | null, normal: readonly number[] = [0, 0, 1], radius = 0.05, taking = false): void {
+    this.brush.visible = !!at;
+    if (!at) return;
+    this.brush.position.set(at[0], at[1], at[2]);
+    this.brush.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(normal[0], normal[1], normal[2]).normalize());
+    this.brush.scale.setScalar(radius);
+    (this.brush.material as THREE.LineBasicMaterial).color.setHex(taking ? 0xff5a4a : 0xffffff);
+  }
+
+  /** the ray from the eye through a point of the picture (-1 .. 1 both ways) */
+  rayAt(ndc: THREE.Vector2): THREE.Ray {
+    const r = new THREE.Raycaster();
+    r.setFromCamera(ndc, this.camera);
+    return r.ray;
+  }
+
+  /** the skeleton a body plays on (0 the rig's, else one of the Sketchfab people's) and its rest joints */
+  skelOf(body = this.body): number { return this.ppl && body >= 0 ? Math.round(this.ppl.variants[body * VTAB + 5] / this.ppl.look.frames) : 0; }
+  restOf(body = this.body): ArrayLike<number> {
+    // (the main character's own: tools/npc/hero/skin.py)
+    const own = this.heroOwn();
+    if (own && body === this.body) return own;
+    if (this.skelOf(body) === 0) return this.rests.rig;
+    return (this.bodies[body]?.female ? this.rests.f : this.rests.m) ?? this.rests.rig;
+  }
+  /** the main character's own rest joints while he is the body shown (none: a street body, or a pack of him from
+   *  before he had them). The clips do not carry them: his frames are worked out here as the game's physics works
+   *  them out (ownMatrices) and drawn through the pose's row */
+  private heroOwn(): Float32Array | null { return this.heroOn ? this.heroModel?.heads ?? null : null; }
+  /** a frame of the body's clips as its bones' matrices: the pack's own for a street body's skeleton */
+  private frameM(row: number, out: Float32Array): Float32Array {
+    const ppl = this.ppl!, own = this.heroOwn();
+    if (!own) return clipMatrices(ppl.anim, ppl.look.animW ?? 0, this.skelOf(), row, out);
+    return ownMatrices(clipMatrices(ppl.anim, ppl.look.animW ?? 0, 0, row, this.tmpC), this.rests.rig, own, out);
+  }
+  /** which texture the programs read their bones from: the pose's row (a pose held, or the main character on his
+   *  own joints, whose every frame is put there), else the pack's clips */
+  private syncAnim(): void { if (this.ppl) this.animU.value = this.bodyMode === 'pose' || this.heroOwn() ? this.poseTex : this.ppl.anim; }
+  /** the body shown has finger bones (the Sketchfab people's near levels: the main character has none) */
+  hasFingers(): boolean { return !this.heroOn && this.skelOf() > 0 && !!this.ppl?.look.fingers && !!this.fingerRest(); }
+  private fingerRest(): number[] | null { return this.ppl ? (this.bodies[this.body]?.female ? this.ppl.fingerRest.f : this.ppl.fingerRest.m) : null; }
+
+  /** the pose held (bodyMode 'pose'): the bones' matrices (3 x 4 by rows, the body's space: src/editor/rig/skeleton.ts
+   *  poseMatrices), and for hands with finger bones their fingers' turns */
+  setPose(m: Float32Array, fingers: FingerTurns | null = null): void {
+    const ppl = this.ppl, tex = this.poseTex;
+    if (!ppl || !tex) return;
+    this.poseM.set(m.subarray(0, N_BONE * 12));
+    const d = tex.image.data as Float32Array, sk = this.skelOf();
+    d.set(this.poseM);
+    // (another skeleton's joints' places are in its own texels, after the rig's: src/npc/materials.ts boneRow)
+    if (sk > 0) for (let b = 0; b < N_BONE; b++) d.set([m[b * 12 + 3], m[b * 12 + 7], m[b * 12 + 11], 0], (N_BONE * 3 + (sk - 1) * N_BONE + b) * 4);
+    tex.needsUpdate = true;
+    this.poseFingers(fingers);
+  }
+
+  /** a pose's fingers in the place of the body's skeleton's relaxed hand (the shape a clip that grips nothing shows:
+   *  src/npc/fingers.ts), the pack's put back when there are none */
+  private poseFingers(t: FingerTurns | null): void {
+    const tex = this.ppl?.look.fingers?.tex as THREE.DataTexture | undefined;
+    if (!tex) return;
+    const d = tex.image.data as Float32Array, rest = this.fingerRest();
+    const row = t && rest && this.hasFingers() ? this.skelOf() * N_SHAPE + SHAPE.relaxed : -1;
+    if (this.fingerKept && this.fingerKept.row !== row) { d.set(this.fingerKept.data, this.fingerKept.row * FINGER_W * 4); this.fingerKept = null; tex.needsUpdate = true; }
+    if (row < 0 || !t || !rest) return;
+    this.fingerKept ??= { row, data: d.slice(row * FINGER_W * 4, (row + 1) * FINGER_W * 4) };
+    d.set(fingerSkins(rest, t), row * FINGER_W * 4);
+    tex.needsUpdate = true;
+  }
+
+  /** the body plays its clip, or holds the pose */
+  setBodyMode(mode: 'clip' | 'pose'): void {
+    if (!this.ppl || mode === this.bodyMode) return;
+    this.bodyMode = mode;
+    this.syncAnim();
+    // (nothing blended across the change: the pose left is a row of the other texture)
+    this.leftAt = -10;
+    if (mode === 'clip') this.poseFingers(null);
+  }
+
+  /** how far through its clip the body is (frames), and the clip's length */
+  frameNow(): { f: number; len: number } {
+    const c = this.clip;
+    if (!c) return { f: 0, len: 1 };
+    if (!c.kind || c.kind === 'loop') { const f = ((this.t - this.t0) * this.rate * 30) % c.len; return { f: f < 0 ? f + c.len : f, len: c.len }; }
+    const { u, hold } = this.once(c);
+    return { f: hold ? c.len - 1 : Math.min(c.len - 1, u * c.len), len: c.len };
+  }
+
+  /** the clip put at frame `f` (it goes on from there if it is playing) */
+  seek(f: number): void {
+    const c = this.clip;
+    if (!c) return;
+    // (a hair into the frame, so the frame read back is this one)
+    this.t0 = this.t - (Math.max(0, Math.min(c.len - 1, Math.floor(f))) + 0.01) / 30 / Math.max(this.rate, 0.05);
+    this.leftAt = -10;
+  }
+
+  /** the clip's frame showing now as bones' matrices (whatever the body holds): a pose can be made from it */
+  clipBones(): Float32Array | null {
+    const ppl = this.ppl, c = this.clip;
+    if (!ppl || !c) return null;
+    return this.frameM(c.row + Math.min(c.len - 1, Math.floor(this.frameNow().f)), new Float32Array(N_BONE * 12));
+  }
+
+  /** the bones' matrices as the programs have them this frame: the pose's, or the clip's two nearest frames blended,
+   *  and the pose being left blended out (src/npc/materials.ts poseBone) */
+  private bones(): void {
+    const ppl = this.ppl, c = this.clip;
+    if (this.bodyMode === 'pose' || !ppl || !c) { this.bonesNow.set(this.poseM); return; }
+    const C = this.cur;
+    let fr = ((this.t - C.t0) * C.rate * 30) % C.len;
+    if (fr < 0) fr += C.len;
+    const f0 = Math.min(Math.floor(fr), C.len - 1), f1 = f0 + 1 >= C.len ? 0 : f0 + 1, ft = fr - f0;
+    const A = this.frameM(C.row + f0, this.tmpA), Bm = this.frameM(C.row + f1, this.tmpB);
+    for (let i = 0; i < A.length; i++) this.bonesNow[i] = A[i] * (1 - ft) + Bm[i] * ft;
+    const w = Math.max(0, Math.min(1, (this.t - this.leftAt) * 4));
+    if (w < 1) {
+      const Lm = this.frameM(Math.floor(this.leftRow), this.tmpA);
+      for (let i = 0; i < Lm.length; i++) this.bonesNow[i] = Lm[i] * (1 - w) + this.bonesNow[i] * w;
+    }
+  }
+
+  /** the main character shown (his model and atlas fetched the first time), in the street man's record: on his own
+   *  joints where his pack has them (heroOwn), else on the street man's skeleton */
   showHero(): Promise<void> {
     // (the people first: his clips are theirs)
     return this.ready().then(() => this.heroNow());
@@ -233,7 +442,10 @@ export class PeopleStage {
     if (!ppl) return Promise.resolve();
     const man = ppl.names.indexOf('lp_m_tee');
     if (man < 0) return Promise.reject(new Error('the street\'s Sketchfab man (lp_m_tee), whose skeleton he plays on, is not in the pack'));
-    this.heroLoad ??= loadHero(this.root, 2).then((h) => {
+    // (in development, a pack of him built into another folder to be looked at before it goes live:
+    // tools/npc/hero/build.py --out, `window.__heroRoot = '/models/hero-stage/new/'` before the window opens)
+    const from = (import.meta.env.DEV && (window as unknown as { __heroRoot?: string }).__heroRoot) || this.root;
+    this.heroLoad ??= loadHero(from, 2).then((h) => {
       if (!h) throw new Error('his model (npc/hero.json) could not be read');
       const geom = this.one(h.geom);
       // (drawn as much of as his clothes leave uncovered: src/npc/hero.ts)
@@ -247,7 +459,10 @@ export class PeopleStage {
     });
     return this.heroLoad.then(() => {
       this.heroOn = true;
+      this.poseFingers(null);
       this.body = man;
+      this.syncAnim();
+      this.skeleton.setRest(this.restOf());
       for (const ms of this.meshes.values()) for (const m of ms) m.visible = false;
       this.heroMesh!.visible = true;
     });
@@ -256,12 +471,25 @@ export class PeopleStage {
   /** the people, their clips and the clips' sources, fetched once */
   ready(): Promise<void> {
     return (this.loading ??= (async () => {
-      const [ppl, meta, mix] = await Promise.all([
+      const [ppl, meta, mix, veh] = await Promise.all([
         loadPeople(this.root, 8, 4, 2, true, true, 2, false),
-        fetch(`${this.root}people.json`).then((r) => r.json() as Promise<{ clips: ClipInfo[] }>),
+        fetch(`${this.root}people.json`).then((r) => r.json() as Promise<{ clips: ClipInfo[]; bones: { head: number[] }[] }>),
         fetch(`${this.root}src/mixamo.json`).then((r) => (r.ok ? r.json() as Promise<{ clips: { name: string; src: string; cycles?: number }[] }> : { clips: [] })).catch(() => ({ clips: [] })),
+        // (the Sketchfab skeletons' rest joints are kept with the drivers' poses: tools/npc/cabin.py)
+        fetch(`${this.root}vehicles.json`).then((r) => r.json() as Promise<{ driver?: { rest?: Record<string, number[]> } }>).catch(() => ({} as { driver?: { rest?: Record<string, number[]> } })),
       ]);
       this.ppl = ppl;
+      this.rests = { rig: meta.bones.flatMap((b) => b.head), m: veh.driver?.rest?.m?.slice(0, N_BONE * 3) ?? null, f: veh.driver?.rest?.f?.slice(0, N_BONE * 3) ?? null };
+      // (a pose's row: as wide as a frame of the clips, the rig's bones then each other skeleton's joints)
+      const w = ppl.look.animW || (ppl.anim.image as { width: number }).width;
+      const pt = new THREE.DataTexture(new Float32Array(w * 4), w, 1, THREE.RGBAFormat, THREE.FloatType);
+      pt.minFilter = pt.magFilter = THREE.NearestFilter;
+      pt.generateMipmaps = false;
+      for (let b = 0; b < N_BONE; b++) { this.poseM[b * 12] = this.poseM[b * 12 + 5] = this.poseM[b * 12 + 10] = 1; }
+      (pt.image.data as Float32Array).set(this.poseM);
+      pt.needsUpdate = true;
+      this.poseTex = pt;
+      this.animU.value = ppl.anim;
       const from = new Map(mix.clips.map((c) => [c.name, c]));
       this.clips = meta.clips.map((c) => ({ ...c, src: from.get(c.name)?.src, cycles: from.get(c.name)?.cycles }));
       this.bodies = ppl.names.map((name, index) => ({ index, name, female: ppl.variants[index * VTAB] > 0.5, own: ppl.lods[index].length > 3 || name.startsWith('lp_') }));
@@ -276,7 +504,11 @@ export class PeopleStage {
     if (this.heroMesh) this.heroMesh.visible = false;
     this.rings.visible = false;
     for (const [k, ms] of this.meshes) for (const m of ms) m.visible = k === index;
+    // (a pose's fingers stood in the last body's skeleton's hands: the pack's back)
+    this.poseFingers(null);
     this.body = index;
+    this.syncAnim();
+    this.skeleton.setRest(this.restOf());
     if (this.meshes.has(index)) return;
     // its nearest level: the close one where it has it, else the near one; with the near level's program (four bones)
     const levels = ppl.lods[index];
@@ -284,7 +516,7 @@ export class PeopleStage {
     if (!geom) return;
     const ms: THREE.Mesh[] = [new THREE.Mesh(this.one(geom), this.mk(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look)))];
     const cut = ppl.cuts[index]?.[levels[3] ? 3 : 0];
-    if (cut) ms.push(new THREE.Mesh(this.one(cut), this.mk(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look, 0, undefined, true))));
+    if (cut) ms.push(new THREE.Mesh(this.one(cut), this.mk(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look, true), false)));
     for (const m of ms) { m.frustumCulled = false; this.scene.add(m); }
     this.meshes.set(index, ms);
   }
@@ -322,7 +554,7 @@ export class PeopleStage {
   /** metres a second the clip carries the body now (the ground goes by at that) */
   speedNow(): number {
     const c = this.clip;
-    if (!c || c.stride <= 0) return 0;
+    if (!c || c.stride <= 0 || this.bodyMode === 'pose') return 0;
     const v0 = c.stride * 30 / c.len * this.rate * this.strideK();
     if (!c.kind || c.kind === 'loop') return v0;
     const { u, hold } = this.once(c);
@@ -351,13 +583,22 @@ export class PeopleStage {
       // a turn turns them over it, as the simulation's facing comes round
       if (c.kind === 'turn' && c.turn) { const s = u * u * (3 - 2 * u); yaw = (c.turn * Math.PI / 180) * s; }
     }
+    // (a pose held: the one row of the stage's own texture, this skeleton's)
+    const posed = this.bodyMode === 'pose';
+    if (posed) { yaw = 0; row = base; frames = 1; rate = 1; t0 = 0; }
+    this.cur = { row: row - base, len: frames, rate, t0 };
+    // (the main character on his own joints: the frame showing is worked out here (bones) and put in that row, so
+    // his record holds the row as a pose's does)
+    const held = posed || !!this.heroOwn();
+    if (held && !posed) { row = base; frames = 1; rate = 1; t0 = 0; }
+    this.yawNow = yaw;
     r[0] = 0; r[1] = 0; r[2] = 0; r[3] = yaw;
     r[4] = 0; r[5] = 0; r[6] = 0; r[7] = yaw;
     r[8] = row; r[9] = frames; r[10] = rate; r[11] = t0;
     const pat = L.pattern ?? 0;
     const look = (L.face & 7) + (female ? 8 : 0) | ((L.style & 7) + (female ? 8 : 0)) << 5 | (L.sandals ? O_OPEN : O_CLOSED) << 9 | (pat & 7) << 17 | (L.worn ?? (pat ? 1 : 0)) << 20 | (L.hair & 3) << 22;
     // (the seed the shader takes from the look, the bottom's colour and the height: a scale a hair off 1 moves it)
-    r[12] = this.leftRow + base; r[13] = look; r[14] = 1 + (L.seed ?? 0) * 0.073; r[15] = this.leftAt;
+    r[12] = held ? base : this.leftRow + base; r[13] = look; r[14] = 1 + (L.seed ?? 0) * 0.073; r[15] = held ? -10 : this.leftAt;
     r[16] = packHex(L.top); r[17] = packHex(L.bottom); r[18] = packHex(L.outer ?? '#6b5e52'); r[19] = packHex('#5a3f2a');
     r[20] = skinAt(L.skin);
     r[21] = (L.sandals ? 1 : 0) | 3 << 2 | 3 << 5 | (female ? 1 : 0) << 9 | ((L.garments ?? 0) & 63) << 10 | ((L.length ?? 0) & 3) << 16 | ((pat >> 3) & 3) << 18 | ((L.finish ?? 0) & 3) << 20;
@@ -376,6 +617,16 @@ export class PeopleStage {
     }
     this.u.uLifeTime.value = this.t;
     this.write();
+    this.bones();
+    // (the main character's frame, on his own joints, into the row his record holds)
+    if (this.bodyMode !== 'pose' && this.heroOwn() && this.poseTex) {
+      const d = this.poseTex.image.data as Float32Array, m = this.bonesNow, sk = this.skelOf();
+      d.set(m);
+      if (sk > 0) for (let b = 0; b < N_BONE; b++) { const o = (N_BONE * 3 + (sk - 1) * N_BONE + b) * 4; d[o] = m[b * 12 + 3]; d[o + 1] = m[b * 12 + 7]; d[o + 2] = m[b * 12 + 11]; d[o + 3] = 0; }
+      this.poseTex.needsUpdate = true;
+    }
+    // (the bones thinner as the eye comes close, so they keep about the width they have with the whole body in view)
+    this.skeleton.update(this.bonesNow, this.yawNow, Math.max(0.3, Math.min(1, 1.4 / this.zoom)));
     // the floor goes by under them (they face +z; it moves back: the plane's v runs along -z)
     this.floorMap.offset.set(0, this.moving ? 1 - ((this.walked * 2) % 1) : 0);
     // the camera about them, the person framed in the room between the panels
@@ -417,6 +668,10 @@ export class PeopleStage {
     cancelAnimationFrame(this.raf);
     this.unRings();
     this.rings.dispose();
+    this.skeleton.dispose();
+    this.poseTex?.dispose();
+    this.brush.geometry.dispose();
+    (this.brush.material as THREE.Material).dispose();
     this.heroModel?.dispose();
     if (this.heroMesh) { (this.heroMesh.geometry as THREE.BufferGeometry).dispose(); (this.heroMesh.material as THREE.Material).dispose(); }
     for (const ms of this.meshes.values()) for (const m of ms) { (m.geometry as THREE.BufferGeometry).dispose(); (m.material as THREE.Material).dispose(); }
