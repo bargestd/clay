@@ -23,6 +23,14 @@ export const LIGHT_STRIDE = 12;
  *  radius (m). */
 export const LAMP_STRIDE = 16;
 
+/** The stencil bit of what lights itself by these lights (the main character: src/npc/hero.ts HERO_STENCIL, keep in
+ *  step). The static lights leave such pixels alone: they know no surface's colour and take its direction from the
+ *  depth, flat across each triangle, so they made a body beside a shop a grey, faceted figure; its own material
+ *  does the same sum with its colours and its smooth surface (`strongest` gives it the lights). The bits in use in
+ *  the scene buffer's stencil: 1 the open drains' masks (they write the whole byte), 0x80 the flattened shadows, 0x40
+ *  this. */
+const SELF_LIT = 0x40;
+
 // The head lamps' program. One instance a vehicle, both its lamps as one: the volume is the wedge their cones fill (a
 // box whose far end is as wide and high as the spread), and the pair is lit as one cone with a mouth as wide as the
 // lamps are apart (twice as bright), which is what two cones a metre apart are a few metres out; so each pixel the
@@ -232,11 +240,21 @@ const FRAG = /* glsl */ `
     float d = length(Lv);
     float R = vPosR.w;
     if (d > R) discard;
+    // The surface's direction from the change of its place across the pixel, taken in view space and then turned to
+    // the world: there a metre from the eye is exact to under a micron. Taken from the world's place it was not: a
+    // float holds a place kilometres from the origin to half a millimetre, which is a pixel's size on anything
+    // within a few metres, so the direction flipped from pixel to pixel and a body near the camera drew stippled
+    // (18 Nov 2026, the main character under a shop's light).
     // (a flat patch of depth gives no normal: a NaN here would be the whole frame's once bloom spreads it)
-    vec3 Nc = cross(dFdx(wp), dFdy(wp));
+    vec3 Nc = cross(dFdx(vp.xyz), dFdy(vp.xyz));
     float Nl2 = dot(Nc, Nc);
-    vec3 N = Nl2 > 1e-24 ? Nc * inversesqrt(Nl2) : vec3(0.0, 1.0, 0.0);
-    if (dot(N, cameraPosition - wp) < 0.0) N = -N;
+    vec3 N = vec3(0.0, cameraPosition.y < wp.y ? -1.0 : 1.0, 0.0);
+    if (Nl2 > 1e-24) {
+      Nc *= inversesqrt(Nl2);
+      // (towards the eye, which is view space's origin)
+      if (dot(Nc, vp.xyz) > 0.0) Nc = -Nc;
+      N = mat3(uViewInv) * Nc;
+    }
     vec3 L = Lv / max(d, 1e-3);
     // windowed inverse square (smooth to zero at the range)
     float w = clamp(1.0 - pow(d / R, 4.0), 0.0, 1.0);
@@ -297,6 +315,8 @@ export class NightLightsPass extends Pass {
       side: THREE.BackSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending,
       blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      // (not where a thing lights itself: a test only, nothing written)
+      stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: SELF_LIT, stencilFuncMask: SELF_LIT, stencilWriteMask: 0,
     });
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
@@ -318,6 +338,51 @@ export class NightLightsPass extends Pass {
     if (lights && lights.length) this.sources.set(owner, lights);
     else if (!this.sources.delete(owner)) return;
     this.dirty = true;
+    this.version++;
+  }
+
+  /** goes up whenever the lights known change (for who keeps a choice of them: `strongest`) */
+  version = 0;
+  private readonly score = new Float32Array(16);
+
+  /** The `n` (at most 16) static lights that light the point (x, y, z) most, by what each sends there (its fall-off
+   *  and cone as the pass draws them, times its brightness), strongest first: each one's place and range into `P`, the
+   *  way it shines and its cone's cosine into `D`, its colour into `C` (four floats a light); the rest of `P` zeroed
+   *  (range 0: none). Returns how many. For a thing that lights itself (SELF_LIT). It walks every light known (the
+   *  streamed authored buildings' lobbies: hundreds), so it is for when the point has moved or `version` has changed,
+   *  not for every frame; nothing is allocated. */
+  strongest(x: number, y: number, z: number, n: number, P: Float32Array, D: Float32Array, C: Float32Array): number {
+    const s = this.score;
+    n = Math.min(n, s.length);
+    let k = 0;
+    for (const a of this.sources.values()) {
+      for (let i = 0; i < a.length; i += LIGHT_STRIDE) {
+        const dx = a[i] - x, dy = a[i + 1] - y, dz = a[i + 2] - z, R = a[i + 3], d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= R * R) continue;
+        const q = d2 / (R * R), w = 1 - q * q;
+        let e = (w * w) / (d2 + 1) * (a[i + 8] + a[i + 9] + a[i + 10]);
+        const fx = a[i + 4], fy = a[i + 5], fz = a[i + 6];
+        if (fx * fx + fy * fy + fz * fz > 0) {
+          const c = -(dx * fx + dy * fy + dz * fz) / (Math.sqrt(d2) || 1e-3);
+          e *= Math.min(1, Math.max(0, (c - a[i + 7] + 0.15) / 0.3));
+        }
+        if (!(e > 0) || (k === n && e <= s[n - 1])) continue;
+        // (kept in order: the few below it move down one, the weakest falls off the end)
+        let j = k < n ? k : n - 1;
+        for (; j > 0 && s[j - 1] < e; j--) {
+          s[j] = s[j - 1];
+          P.copyWithin(j * 4, j * 4 - 4, j * 4); D.copyWithin(j * 4, j * 4 - 4, j * 4); C.copyWithin(j * 4, j * 4 - 4, j * 4);
+        }
+        s[j] = e;
+        const o = j * 4;
+        P[o] = a[i]; P[o + 1] = a[i + 1]; P[o + 2] = a[i + 2]; P[o + 3] = R;
+        D[o] = fx; D[o + 1] = fy; D[o + 2] = fz; D[o + 3] = a[i + 7];
+        C[o] = a[i + 8]; C[o + 1] = a[i + 9]; C[o + 2] = a[i + 10]; C[o + 3] = 0;
+        if (k < n) k++;
+      }
+    }
+    P.fill(0, k * 4, n * 4);
+    return k;
   }
 
   /**

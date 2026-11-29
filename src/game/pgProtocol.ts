@@ -31,6 +31,8 @@ export type SceneName =
   // going at that speed until it hits something); out of it; walking up to a car and getting in (`driver`: someone at
   // its wheel, got out of it first)
   | 'player' | 'drive' | 'leave' | 'board'
+  // the player's energy, deep tiredness, sweat and their top's wetness set (each 0 .. 1; one left out stays)
+  | 'stamina'
   // everything of the game's gone but the player
   | 'clear';
 export type SceneArgs = Record<string, number | string | boolean>;
@@ -55,7 +57,11 @@ export interface PgEvent { t: number; name: string; a: number[] }
 /** what the player drives, timed (m/s, s, m): its speed, top speed, 0 to 100 km/h (NaN not yet), the last run down
  *  to a stop: from its fastest, how far and how long */
 export interface PgDrive { slot: number; speed: number; top: number; zeroTo100: number; stop: { from: number; dist: number; secs: number } | null }
-export interface PgStatus { time: number; scale: number; paused: boolean; people: PgPerson[]; vehicles: PgVehicle[]; log: PgEvent[]; drive?: PgDrive }
+/** the player's energy, deep tiredness, the sweat on their skin and their top's wetness (0 .. 1: wasm/accra-phys
+ *  stamina.rs), the fastest pace they have the energy for and the pace asked of them now (0 a walk, 1 a jog, 2 a run),
+ *  and the metres jogged and run since they were last set */
+export interface PgStamina { energy: number; tired: number; sweat: number; wet: number; can: number; pace: number; jogged: number; ran: number }
+export interface PgStatus { time: number; scale: number; paused: boolean; people: PgPerson[]; vehicles: PgVehicle[]; log: PgEvent[]; drive?: PgDrive; stamina?: PgStamina }
 
 export type PgResponse =
   | { type: 'pgInfo'; defs: TuneDef[]; values: number[]; gestures: string[] }

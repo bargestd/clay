@@ -1,9 +1,11 @@
 // The player's input as the game's actions: keyboard, mouse (pointer lock for looking) and gamepad, written into the
 // game's input block once a frame (src/game/shared.ts). Keys as GTA V has them on a PC where the game's own keys allow:
-//   W A S D / arrows   move; on the road throttle, brake (and reverse), steer
+//   W A S D / arrows   move (on foot a jog); on the road throttle, brake (and reverse), steer
 //   Space              jump (from all fours, stand up); on the road the handbrake
-//   Shift              sprint
-//   Ctrl               down on all fours to crawl, or back up
+//   Shift              run
+//   Ctrl or ⌘          walk while held (Kobina, 18 Nov 2026: "moving should be jogging now, walking when ctrl/cmd is
+//                      held and running when shift is held")
+//   Z                  down on all fours to crawl, or back up (it was Ctrl's)
 //   F                  get in or out of a vehicle
 //   E                  horn          H   headlights        C   camera        R   reset (vehicle upright)
 //   Q                  road rage: at whoever is in front (a shove when they are close enough); at the wheel, the horn
@@ -13,14 +15,27 @@
 //   3                  (dev) you on foot where the camera looks (then F gets into the nearest vehicle)
 // N, P, L, V and T stay the page's (night, perf, labels, drivers, editor).
 //
+// ⌘ held is second best in a browser, and Ctrl is the key to walk with on a Mac:
+//   - macOS does not tell a page that another key was let go while ⌘ is down. So every direction key counts as let
+//     go when ⌘ is, and while ⌘ stays down a direction once pressed stays pressed.
+//   - ⌘W closes the tab and a page cannot stop it. While ⌘ is down with a direction, the page asks before it is left
+//     (the browser's own "Leave site?"), so walking forward does not lose the game. ⌘A, ⌘S and ⌘D are stopped here.
+//   - (Ctrl with the arrow keys is macOS's Mission Control; with W A S D it is free. On Windows and Linux Ctrl+W closes
+//     the tab as ⌘W does here, and is asked about the same way.)
+//
 // Cost: event handlers set numbers; per frame a dozen stores and, with a gamepad connected, one getGamepads() read.
 import { BTN, IN, IN_LEN } from './shared';
 
 const KEYS: Record<string, number> = {
   Space: BTN.jump, KeyF: BTN.use, KeyE: BTN.horn, KeyH: BTN.lights, KeyC: BTN.camera, KeyR: BTN.reset, KeyQ: BTN.rage,
-  ShiftLeft: BTN.sprint, ShiftRight: BTN.sprint, ControlLeft: BTN.crouch, KeyB: BTN.drop, KeyX: BTN.shove,
+  ShiftLeft: BTN.sprint, ShiftRight: BTN.sprint, KeyZ: BTN.crouch, KeyB: BTN.drop, KeyX: BTN.shove,
+  ControlLeft: BTN.walk, ControlRight: BTN.walk, MetaLeft: BTN.walk, MetaRight: BTN.walk,
   Digit1: BTN.spawnCar, Digit2: BTN.spawnBike, Digit3: BTN.spawnFoot,
 };
+
+/** the direction keys: what ⌘ or Ctrl held with them must not do in the browser, and what ⌘ let go lets go of */
+const MOVES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+const isMeta = (code: string) => code === 'MetaLeft' || code === 'MetaRight';
 
 /** gamepad buttons (standard mapping: A, B, X, Y, LB, RB) as actions */
 const PAD = [BTN.jump, BTN.use, BTN.rage, BTN.camera, 0, BTN.horn] as const;
@@ -43,18 +58,29 @@ export class GameInput {
       if (!this.enabled) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT' || t.isContentEditable)) return;
+      // (a direction with ⌘ or Ctrl held is the walk, not the browser's Save, Select all or Bookmark; a repeat too)
+      const combo = (e.metaKey || e.ctrlKey) && MOVES.has(e.code);
+      if (combo) { e.preventDefault(); this.guard = true; }
       if (e.repeat) return;
       this.keys.add(e.code);
       const b = KEYS[e.code];
       if (b) { this.held |= b; this.pressed |= b; }
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     });
+    // (walking with ⌘ or Ctrl and a direction: W with it closes the tab, which no page can stop, so the browser asks)
+    addEventListener('beforeunload', (e) => {
+      if (this.enabled && this.guard && this.held & BTN.walk) { e.preventDefault(); e.returnValue = ''; }
+    });
     // (a release is heard first, before the page's own handlers can stop it on the way: a key the game missed letting
     // go of would drive on by itself)
     addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
       const b = KEYS[e.code];
-      if (b) this.held &= ~b;
+      // (a button two keys hold, Ctrl and ⌘ or the two Shifts, stays held while the other is down)
+      if (b && !this.other(e.code, b)) this.held &= ~b;
+      // (macOS never said which keys were let go while ⌘ was down: the directions are let go with it)
+      if (isMeta(e.code)) for (const k of MOVES) this.keys.delete(k);
+      if (b === BTN.walk && !(this.held & BTN.walk)) this.guard = false;
     }, true);
     addEventListener('blur', () => { this.keys.clear(); this.held = 0; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.held = 0; } });
@@ -104,6 +130,14 @@ export class GameInput {
     a[IN.throttle] = thr; a[IN.brake] = brk; a[IN.steer] = steer; a[IN.handbrake] = hand;
   }
   private padHeld = 0;
+  /** a direction was pressed with ⌘ or Ctrl down since they went down: leaving the page is asked about */
+  private guard = false;
+
+  /** another key of button `b` than `code` is still down */
+  private other(code: string, b: number): boolean {
+    for (const k of this.keys) if (k !== code && KEYS[k] === b) return true;
+    return false;
+  }
 
   get buttons(): number { return this.held | this.padHeld; }
 

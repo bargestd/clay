@@ -118,6 +118,11 @@ const VMAX_K: f32 = 0.35;
 /// for how long after a jump the ground does not hold it (s)
 const JUMP_LIFT: f32 = 0.12;
 /// a get-up clip takes over from the pose it lies in over this (s), and gives way to standing over the last of it
+/// Out of breath (breathe): how far the chest pitches with a breath, and how far the back sinks forward winded and
+/// deeply tired (rad, at the most of each)
+const BREATH_HEAVE: f32 = 0.045;
+const BREATH_SINK: f32 = 0.10;
+const TIRED_SINK: f32 = 0.07;
 const RISE_IN: f32 = 0.35;
 const RISE_OUT: f32 = 0.3;
 
@@ -182,6 +187,9 @@ pub struct Character {
     fours_phase: f32,
     /// how steeply the ground climbs the way it goes (rad, + up)
     climb: f32,
+    /// its breathing, set each step by whoever knows it (the player's: lib.rs, stamina.rs): how hard (0 none .. 1 out
+    /// of breath, and past it), where in a breath (0 .. 1), and how deeply tired (0 .. 1: the shoulders sink)
+    pub breath: (f32, f32, f32),
     /// just stepped up: held at the step's height until it is over its top (s left), not snapped back down its face
     perch: f32,
     /// over or in a trench narrower than the capsule (an open drain: src/gen/collide.ts cuts the ground over it): the
@@ -270,6 +278,7 @@ impl Character {
             fours: 0.0,
             fours_phase: 0.0,
             climb: 0.0,
+            breath: (0.0, 0.0, 0.0),
             perch: 0.0,
             slim: false,
             foot_g: [at.y; 2],
@@ -283,6 +292,35 @@ impl Character {
             dead: false,
             bleed: 0.0,
             bled: false,
+        }
+    }
+
+    /// how steeply the ground climbs the way it goes (rad, + up; 0 standing or in the air)
+    pub fn climb(&self) -> f32 {
+        self.climb
+    }
+
+    /// Out of breath: the chest heaves with each breath (back and up breathing in, the head held level against it) and,
+    /// tired or winded, the back and the head sink forward, less of it the faster the legs go (a run's own lean is the
+    /// clip's). Onto the pose the clips made, before its bones are placed.
+    fn breathe(&mut self) {
+        let (hard, phase, tired) = self.breath;
+        if hard <= 0.001 && tired <= 0.001 {
+            return;
+        }
+        // (in sharp, out slower: a breath's shape)
+        let s = (phase * std::f32::consts::TAU).sin();
+        let wave = if s > 0.0 { s } else { s * 0.7 };
+        let still = 1.0 - (self.pace / 3.0).min(1.0) * 0.6;
+        let heave = BREATH_HEAVE * hard * wave;
+        let sink = (BREATH_SINK * hard + TIRED_SINK * tired) * still * (1.0 - self.fours);
+        self.local.rot[SPINE] = (self.local.rot[SPINE] * Rotation::from_rotation_x(sink * 0.6 - heave * 0.4)).normalize();
+        self.local.rot[CHEST] = (self.local.rot[CHEST] * Rotation::from_rotation_x(sink * 0.4 - heave)).normalize();
+        self.local.rot[NECK] = (self.local.rot[NECK] * Rotation::from_rotation_x(heave * 0.7 + sink * 0.25)).normalize();
+        self.local.rot[HEAD] = (self.local.rot[HEAD] * Rotation::from_rotation_x(heave * 0.5 + sink * 0.35)).normalize();
+        // (the arms hang from the chest: let them fall back to hanging as it leans, and lift a little with the breath)
+        for arm in [UARM_L, UARM_R] {
+            self.local.rot[arm] = (Rotation::from_rotation_x(-sink * 0.8 + heave * 0.3) * self.local.rot[arm]).normalize();
         }
     }
 
@@ -409,6 +447,9 @@ impl Character {
                     let mut l = self.from;
                     blend(&mut l, &self.local, w * w * (3.0 - 2.0 * w));
                     self.local = l;
+                }
+                if self.state == State::Animated {
+                    self.breathe();
                 }
                 anim.fk(&self.local, self.skel, &mut self.pose);
                 self.yaw = self.heading;
