@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Real-Time Hair Viewer</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%229%22 r=%226%22 fill=%22%23e0b36a%22/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/viewer/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <header class="topbar">
+      <div class="brand">
+        <strong>Real-Time Hair</strong>
+        <span>card-based hair for three.js</span>
+        <small class="credit">Head: <a href="https://sketchfab.com/3d-models/male-head-0247a25a04ba46b99629130277fe39b7" target="_blank" rel="noopener">Male Head</a> by Alexander Antipov, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small>
+      </div>
+      <div id="parts" class="parts" role="group" aria-label="Show" title="Tick the kinds of hair to show, in any combination. Double-click a name to show that one alone (it opens its settings and points the camera at it)">
+        <button data-part="all" class="on" title="Show everything">All</button>
+        <label><input type="checkbox" data-part="hair" checked /> Hair</label>
+        <label><input type="checkbox" data-part="sideburns" checked /> Sideburns</label>
+        <label><input type="checkbox" data-part="beard" checked /> Beard</label>
+        <label><input type="checkbox" data-part="moustache" checked /> Moustache</label>
+        <label title="The eyebrows and the eyelashes"><input type="checkbox" data-part="brows" checked /> Brows</label>
+      </div>
+      <div class="cams" role="group" aria-label="Camera">
+        <button data-cam="front">Front</button>
+        <button data-cam="threeL">¾ R</button>
+        <button data-cam="three" class="on">¾ L</button>
+        <button data-cam="side">Side</button>
+        <button data-cam="back">Back</button>
+        <button data-cam="close">Close-up</button>
+      </div>
+      <div class="parts" role="group" aria-label="View">
+        <button id="cardsView" title="Cards view: the hair's geometry as it is built. Every card a plain polygon with its quads outlined, strands as ribbons, the head as a mesh">Cards</button>
+      </div>
+    </header>
+    <aside class="panel left" aria-label="Library of styles">
+      <nav id="libTabs" class="tabs" role="tablist"></nav>
+      <div id="styles" class="library"></div>
+    </aside>
+    <aside class="panel right" aria-label="Settings and editing tools">
+      <nav class="tabs seven" role="tablist">
+        <button role="tab" data-tab="look" class="on">Look</button>
+        <button role="tab" data-tab="head">Head</button>
+        <button role="tab" data-tab="hair">Hair</button>
+        <button role="tab" data-tab="sideburns">Sideburns</button>
+        <button role="tab" data-tab="beard">Beard</button>
+        <button role="tab" data-tab="moustache">Moustache</button>
+        <button role="tab" data-tab="brows">Brows</button>
+      </nav>
+      <div class="tab" data-tab="look">
+        <section>
+          <h2>Colour</h2>
+          <div id="colors" class="swatches"></div>
+          <div id="colorSliders"></div>
+          <label class="row" title="Dye over the hair's own colour">Dye
+            <select id="dyeMode"><option value="none">None</option><option value="tips">Tips</option><option value="top">Top of the head</option><option value="all">All of it</option></select>
+          </label>
+          <div id="dyeBox" hidden>
+            <div id="dyeColors" class="swatches"></div>
+            <label class="row">Dye colour <input id="dyeColor" type="color" value="#d9b36a" /></label>
+            <label class="row" title="How far the dye reaches: from the tips towards the roots, or from the crown down the head">Reach <input id="dyeReach" type="range" min="0.05" max="1" step="0.01" value="0.45" /></label>
+          </div>
+          <label class="row check" title="A dark tone painted on the skin under the hair. Off: bare skin shows between the strands"><input id="scalpShadeOn" type="checkbox" checked /> Scalp shade</label>
+          <label class="row" title="How dark the skin under the hair is painted">Shade amount <input id="scalpShade" type="range" min="0" max="1" step="0.01" value="0.3" /></label>
+        </section>
+        <section>
+          <h2>Skin</h2>
+          <div id="skins" class="swatches" role="group" aria-label="Skin tone"></div>
+          <label class="row" title="Any skin tone">Custom <input id="skinColor" type="color" value="#7c5745" /></label>
+        </section>
+        <section>
+          <h2>Lighting</h2>
+          <label class="row">Key light <input id="keyAz" type="range" min="-180" max="180" value="35" /></label>
+          <label class="row">Height <input id="keyEl" type="range" min="-10" max="80" value="38" /></label>
+          <label class="row">Rim <input id="rim" type="range" min="0" max="8" step="0.1" value="2.6" /></label>
+          <label class="row check"><input id="wind" type="checkbox" /> Wind</label>
+          <label class="row sub" title="How fast the wind blows: a faster wind sways the hair quicker and further">Wind speed <span class="ctl"><input id="windSpeed" type="range" min="0.2" max="3" step="0.05" value="1" /><output id="windSpeedOut">×1.00</output></span></label>
+          <label class="row">Look
+            <select id="look"><option value="reference">Reference (clay, soft)</option><option value="studio">Studio (rim lit)</option><option value="grey">Neutral grey</option></select>
+          </label>
+        </section>
+        <section>
+          <h2>Pose &amp; gravity</h2>
+          <label class="row" title="Tip the head forward (chin down) or back. Hair that hangs follows gravity; hair that holds its shape goes with the head">Nod <span class="ctl"><input id="poseNod" type="range" min="-180" max="180" step="1" value="0" /><output id="poseNodOut">0°</output></span></label>
+          <label class="row" title="Tip the head towards a shoulder">Tilt <span class="ctl"><input id="poseTilt" type="range" min="-90" max="90" step="1" value="0" /><output id="poseTiltOut">0°</output></span></label>
+          <label class="row" title="Turn the head on the shoulders, to look left or right. The shoulders stay where they are: hair that rests on them stays there, and loose hair swings round after the head">Turn <span class="ctl"><input id="poseTurn" type="range" min="-80" max="80" step="1" value="0" /><output id="poseTurnOut">0°</output></span></label>
+          <div id="poses" class="poses" role="group" aria-label="Pose">
+            <button data-pose="0,0" class="on">Upright</button>
+            <button data-pose="50,0" title="Chin down">Look down</button>
+            <button data-pose="-45,0" title="Chin up">Look up</button>
+            <button data-pose="0,40" title="Head towards a shoulder">Tilt</button>
+            <button data-pose="0,0,65" title="Head turned on the shoulders, looking over one">Over the shoulder</button>
+            <button data-pose="-90,0" title="Lying on the back">Lie back</button>
+            <button data-pose="180,0" title="Hanging head down">Upside down</button>
+          </div>
+          <label class="row check" title="Hair hangs towards the ground when the head turns, as far as its length and its hold let it. Off: it keeps the shape it was styled in, whichever way up the head is"><input id="gravity" type="checkbox" checked /> Hair answers to gravity</label>
+          <label class="row check" title="Rock the head gently and look from side to side, to see the hair swing and settle"><input id="sway" type="checkbox" /> Move the head</label>
+        </section>
+        <section>
+          <h2>Render</h2>
+          <label class="row" title="Level of detail: how much of the hair is drawn. Auto follows the size of the head on screen">LOD
+            <select id="lod"><option value="auto">Auto (screen size)</option><option value="0">LOD 0</option><option value="1">LOD 1</option><option value="2">LOD 2</option><option value="3">LOD 3</option></select>
+          </label>
+          <label class="row" title="What short hair, beards, brows and an afro's coat are drawn as. Strands: every hair a strand of its own, and layers of coils (the finest). Cards: hair cards that stand in for them, as a game engine draws hair (they are what Download glTF writes). Auto: strands near, cards from LOD 2 on">Fine hair as
+            <select id="hairAs"><option value="auto">Auto (cards far away)</option><option value="strands">Strands</option><option value="cards">Cards</option></select>
+          </label>
+          <table class="lods" aria-label="What each level of detail draws">
+            <thead><tr><th></th><th>Cards</th><th>Strands</th><th title="Layers of the coat of a mass of hair (an afro, a puff)">Coat</th><th title="Triangles of hair (the head's own 63k are not counted)">Triangles</th></tr></thead>
+            <tbody id="lodRows"></tbody>
+          </table>
+          <label class="row" title="Auto: the screen's full resolution, lowered while the view is moving if frames come too slowly (a still view is always drawn at full resolution)">Resolution
+            <select id="resolution"><option value="auto">Auto</option><option value="full">Full</option><option value="half">Half</option></select>
+          </label>
+          <label class="row">View
+            <select id="debug">
+              <option value="0">Beauty</option><option value="1">Alpha</option><option value="2">Root → tip</option>
+              <option value="3">Strand ID</option><option value="4">Flow</option><option value="5">Occlusion</option>
+              <option value="6">Tangent</option><option value="7">Shadow</option><option value="8">Cards (wireframe)</option>
+            </select>
+          </label>
+          <label class="row check" title="The hair's geometry as it is built: every card a plain polygon with its quads outlined, strands as ribbons, the head as a mesh"><input id="wire" type="checkbox" /> Cards view</label>
+          <label class="row check"><input id="hairOnly" type="checkbox" /> Hide head</label>
+          <button id="export" class="wide">Download glTF (all LODs)</button>
+        </section>
+      </div>
+      <div class="tab" data-tab="head" hidden>
+        <p class="hint">The head's own features: the hairline and the ears. Every hairstyle follows them.</p>
+        <details class="group" open>
+          <summary>Hairline</summary>
+          <label class="row">Preset <select id="hlPreset"></select></label>
+          <button id="hlEdit" class="toggle wide-btn" aria-pressed="false">Edit points on the head</button>
+          <p class="hint">Drag a point anywhere over the head. <kbd>Shift</kbd>-click the head to add one, <kbd>Alt</kbd>-click a point to remove it, double-click it for a sharp corner. The three blue points shape the sideburn: its front edge at the temple, the front corner of its foot, and the foot's end at the ear.</p>
+          <label class="row check"><input id="hlSym" type="checkbox" checked /> Symmetric (both sides move together)</label>
+          <div id="hlSliders"></div>
+          <button id="hlReset" class="ghost">Reset hairline</button>
+        </details>
+        <details class="group">
+          <summary>Ears</summary>
+          <button id="earEdit" class="toggle wide-btn" aria-pressed="false">Place ears on the head</button>
+          <p class="hint">Click or drag on either ear to centre the zone kept clear of hair (blue).</p>
+          <div id="earSliders"></div>
+          <button id="earReset" class="ghost">Reset ears</button>
+        </details>
+        <section>
+          <label class="row check"><input id="headShowHair" class="show-hair" type="checkbox" /> Show hair while editing</label>
+          <p class="hint">Amber: where hair grows. Blue: ear zones. Bright line: the outline.</p>
+        </section>
+      </div>
+      <div class="tab" data-tab="sideburns" id="sideburnsPane" hidden></div>
+      <div class="tab" data-tab="beard" id="beardPane" hidden></div>
+      <div class="tab" data-tab="moustache" id="moustachePane" hidden></div>
+      <div class="tab" data-tab="brows" id="browsPane" hidden></div>
+      <div class="tab" data-tab="hair" hidden>
+        <p class="hint">The hair on the head: settings of <strong id="styleName"></strong>. They are kept per hairstyle.</p>
+        <details class="group" open>
+          <summary>Fade</summary>
+          <label class="row">Type <select id="fadePreset"></select></label>
+          <div id="fadeSliders"></div>
+        </details>
+        <details class="group" open>
+          <summary>Texture</summary>
+          <label class="row" title="The kind of strand: straight through to tightly coiled, Afro-textured hair">Strand type <select id="strandType"></select></label>
+          <div id="textureSliders"></div>
+          <p class="hint"><em>Relaxed</em> straightens the hair as a relaxer or a silk press does: curls open, hang longer and lie flatter.</p>
+        </details>
+        <details class="group">
+          <summary>Length &amp; volume</summary>
+          <div id="shapeSliders"></div>
+        </details>
+        <details class="group" id="braidGroup" open>
+          <summary>Cornrows &amp; braids</summary>
+          <p class="hint">Braids woven on the scalp. The hair between them is drawn in to the nearest braid, with a clean part half way.</p>
+          <div id="braidSliders"></div>
+        </details>
+        <details class="group" id="secGroup">
+          <summary>Sections &amp; roots</summary>
+          <p class="hint">Braids, twists and locs grow one from each parted section. Smaller sections give more of them; <em>Fullness</em> under Length &amp; volume scales the count too.</p>
+          <label class="row">Parting <select id="secPattern"></select></label>
+          <div id="secSliders"></div>
+        </details>
+        <details class="group">
+          <summary>Start point</summary>
+          <p class="hint">Where the hair starts from on top of the head: the crown it radiates from, the middle of the parting.</p>
+          <div id="originSliders"></div>
+        </details>
+        <details class="group">
+          <summary>Part</summary>
+          <div id="partButtons" class="btns" role="group" aria-label="Part"></div>
+          <div id="partSliders"></div>
+        </details>
+        <details class="group">
+          <summary>Razor lines</summary>
+          <p class="hint">Pick <strong>Razor</strong> in the toolbox and draw on the head to shave a line into the hair. <kbd>Shift</kbd> keeps it straight. Undo removes the last one.</p>
+          <div id="razorSliders"></div>
+          <p id="razorInfo" class="hint"></p>
+        </details>
+        <button id="styleReset" class="ghost">Reset this style's settings</button>
+      </div>
+    </aside>
+    <div id="editsbox" class="editsbox" role="group" aria-label="Edits">
+      <div class="btns">
+        <button id="undo" title="Undo the last change: a brush stroke, a slider, a point moved, a style picked (Ctrl/⌘ Z)">Undo</button>
+        <button id="redo" title="Redo (Shift Ctrl/⌘ Z)">Redo</button>
+        <button id="groomReset" title="Remove every brush and razor edit of this style">Reset</button>
+      </div>
+      <p id="groomInfo" class="hint"></p>
+      <div class="btns">
+        <button id="groomExport" title="Save the hairline, face, style settings and every edit as one file">Export</button>
+        <button id="groomImport">Import…</button>
+      </div>
+      <input id="groomFile" type="file" accept=".json,application/json" hidden />
+    </div>
+    <div id="toolbox" class="toolbox" aria-label="Grooming tools">
+      <div id="toolOptions" class="tool-options">
+        <p id="toolHint" class="hint"></p>
+        <div id="brushSliders" class="opts"></div>
+        <label id="mirrorRow" class="row check"><input id="mirror" type="checkbox" checked /> Mirror left ↔ right</label>
+        <div id="cardPanel" class="opts" hidden>
+          <p id="cardInfo" class="hint"></p>
+          <div id="cardSliders" class="opts"></div>
+          <button id="cardDelete" class="ghost">Delete card</button>
+        </div>
+      </div>
+      <div id="tools" class="tools" role="toolbar"></div>
+    </div>
+    <div id="stats" class="stats" aria-live="polite"></div>
+    <div id="busy" class="busy" hidden>Generating…</div>
+    <script type="module" src="/src/viewer/main.ts"></script>
+  </body>
+</html>

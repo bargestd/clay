@@ -30,10 +30,11 @@ Writes:
   destination board and roof band for the bus. Nothing else of the original is in it.
 - people.json + people.bin (the middle and far levels of 8 people, the dog, the clips) and people0.bin (the near
   level, fetched on the presets that draw it). The people are made here, by tools/npc/people (their own bodies, heads,
-  hair, clothes and footwear, on spiderbench's rig so that its clips play on them). A vertex is 32 bytes: position
-  (3 x f32), normal (3 x i8) and region (u8), four bones (u8) and weights (u8), occlusion, optional-part bits, and the
-  hairstyles it belongs to (u16, a bit each; 0 = everyone's), and 4 more: where it moves to on a child (3 x i8, half
-  millimetres) and a spare. The clips are half floats: per frame per bone three RGBA
+  clothes and footwear, on spiderbench's rig so that its clips play on them; their heads are bald, the game draws its
+  card hair on them, src/hair). A vertex is 32 bytes: position (3 x f32), normal (3 x i8) and region (u8), four bones
+  (u8) and weights (u8), occlusion, optional-part bits, `hair` (u16: a part's kind in the high byte, a face part, a
+  garment, a skirt; its low byte, which was the old hairstyles' mask, is 0 since 19 Nov 2026), and 4 more: where it
+  moves to on a child (3 x i8, half millimetres) and a spare. The clips are half floats: per frame per bone three RGBA
   texels (a 3 x 4 matrix by rows), and after the rig's bones one texel a bone for each other skeleton (Kobina's
   Sketchfab people, tools/npc/people/lowpoly.py: where its joints are, the clips retargeted); the walks, the jog and the run are baked from spiderbench's Spider-Man gait
   (tools/npc/gait_bake.mjs, run it first), the others are spiderbench's (the standing ones with their feet held on the
@@ -73,7 +74,7 @@ VEHICLES = [("sedan", "cars", "sedan"), ("hatch", "cars", "hatch"), ("suv", "car
 FALLBACK = {"trotro": ("sb", "van")}
 # the ones that work for a living carry yellow plates; a private car's are white (a taxi's turn yellow in the shader)
 COMMERCIAL = {"trotro", "truck", "bus"}
-# people: built here (tools/npc/people: bodies, heads, faces, hair, clothes, footwear), on spiderbench's rig. What each
+# people: built here (tools/npc/people: bodies, heads, faces, clothes, footwear), on spiderbench's rig. What each
 # carries on the head when optional-part bit 64 is set (the office worker carries nothing)
 LOADS = {"m_tee": "sack", "f_dress": "basin", "m_shorts": "tray", "f_casual": "tray", "f_kaba": "basin", "m_shirt": "bundle", "f_skirt": "bundle",
          "lp_m_tee": "sack", "lp_f_casual": "tray", "lp_f_dress": "basin"}
@@ -746,7 +747,9 @@ VERTEX = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("reg", "u1"), ("si", "u1", 
                    ("child", "i1", 3), ("pad", "u1")])
 #: a child's move is stored in these (m): half a millimetre, up to 6 cm
 CHILD_UNIT = 0.0005
-#: a Sketchfab person's hairstyle's place from the head's centre (m): 2.5 mm, up to 32 cm
+#: people.json `hairUnit`: was the step of a Sketchfab person's hairstyle vertex's place from the head's centre (m); none
+#: is packed since 19 Nov 2026, but the game still draws the brows, the lashes and the beards' layers only where it is
+#: above 0 (src/npc/materials.ts), so it stays
 HAIR_UNIT = 0.0025
 #: and a skirt's drop from the waist, or a tunic's from its top: 8.5 mm, up to 1.08 m (a skirt is made to the ankle)
 SKIRT_UNIT = 0.0085
@@ -1059,8 +1062,8 @@ def with_fingers(w: np.ndarray, fw: np.ndarray | None) -> np.ndarray:
 
 def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     """a built person (tools/npc/people/build.py) in the game's vertex. The Sketchfab people's (lowpoly.py) use `child`
-    for a face part's offset from its centre and, in HAIR_UNIT steps, a hairstyle's from the head's centre, and the
-    spare byte for how much of a hairstyle the hair library resizes (`ramp`)"""
+    for a face part's offset from its centre (a skirt's or a tunic's drop from its top), and the spare byte for `ramp`
+    (where a beard comes down to the skin)"""
     from people import rig
     v = np.zeros(len(m["p"]), VERTEX)
     v["p"], v["n"], v["reg"] = m["p"], np.round(np.clip(m["n"], -1, 1) * 127), m["reg"]
@@ -1069,29 +1072,22 @@ def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     v["opt"], v["hair"] = m["opt"], m["hair"]
     # (a skirt's or a tunic's rings: their drop from its top, which the shader draws up to a person's length)
     hangs = np.isin(m["hair"] >> 8, (11, TUNIC_KIND))[:, None]
-    unit = (np.where(((m["hair"] & 255) > 0)[:, None], HAIR_UNIT, np.where(hangs, SKIRT_UNIT, CHILD_UNIT))
-            if "ramp" in m else CHILD_UNIT)
+    unit = np.where(hangs, SKIRT_UNIT, CHILD_UNIT) if "ramp" in m else CHILD_UNIT
     v["child"] = np.clip(np.round(m["child"] / unit), -127, 127)
     if "ramp" in m:
         v["pad"] = np.round(np.clip(m["ramp"], 0, 1) * 255)
     if "uv" in m:
-        # The Sketchfab people's hair and face hair carry what the shader draws on them in the two spare bytes, `opt`
-        # and `pad` (they have no optional parts; a piece's ramp is 1): a braid's (or a sheet of them) round it or across
-        # in `opt`, along it in `pad` in steps of lowhair.S_UNIT; a piece's id in `pad`; a brow's along it in `opt`
-        # (-0.25 .. 1.25) and across it in `pad` (quarters of a millimetre about 128); a lash strip's along and out; a
-        # hairstyle's surface's or a beard's height over the head in `opt` (quarters of a millimetre)
-        from people import lowhair as H
-        kind, style = m["hair"] >> 8, (m["hair"] & 255) > 0
+        # The Sketchfab people's face hair carries what the shader draws on it in the two spare bytes, `opt` and `pad`
+        # (they have no optional parts): a brow's along it in `opt` (-0.25 .. 1.25) and across it in `pad` (quarters of
+        # a millimetre about 128); a lash strip's along and out; a beard's height over the head in `opt` (quarters of a
+        # millimetre, below)
+        from people import facehair as H
+        kind = m["hair"] >> 8
         u, w = m["uv"][:, 0], m["uv"][:, 1]
-        k = np.isin(kind, (H.K_BRAID, H.K_SHEET)) & style
-        v["opt"][k] = np.round(np.clip(u[k], 0, 1) * 255)
-        v["pad"][k] = np.clip(np.round(w[k] / H.S_UNIT), 0, 255)
-        k = np.isin(kind, H.PIECES) & style
-        v["pad"][k] = np.clip(np.round(u[k]), 0, 255)
-        k = (kind == H.K_BROWS) & ~style
+        k = kind == H.K_BROWS
         v["opt"][k] = np.round(np.clip((u[k] + 0.25) / 1.5, 0, 1) * 255)
         v["pad"][k] = np.clip(np.round(128 + w[k] * 4000), 0, 255)
-        k = (kind == H.K_LASHES) & ~style
+        k = kind == H.K_LASHES
         v["opt"][k], v["pad"][k] = np.round(np.clip(u[k], 0, 1) * 255), np.round(np.clip(w[k], 0, 1) * 255)
     if "lift" in m:
         k = m["lift"] > 0
@@ -1115,14 +1111,14 @@ def crown(v: np.ndarray) -> tuple[float, float, float]:
 
 
 def with_load(v: np.ndarray, idx: np.ndarray, shape: str, level: int, seat: tuple[float, float, float]) -> tuple[np.ndarray, np.ndarray, int]:
-    # (a Sketchfab person's hair's and face hair's `opt` is not an optional part: person_vertices; theirs are the body's)
-    data = ((v["hair"] & 255) > 0) | (((v["hair"] >> 8) & 127) > 0)
+    # (a Sketchfab person's face hair's and beards' `opt` is not an optional part: person_vertices; theirs are the body's)
+    data = ((v["hair"] >> 8) & 127) > 0
     assert not (v["opt"][~data] & LOAD_BIT).any(), "optional-part bit 64 is taken in this model"
     vs, ts, base = [v], [idx.astype(np.int64)], len(v)
     for segs, n, kw in head_load(shape, level):
         p, nrm, reg, ao, tri = lathe(segs, n, **kw)
         a = np.zeros(len(p), VERTEX)
-        # a little above the bare crown: on the hair, and what hair stands higher is inside the load
+        # a little above the bare crown: on the hair (the game's cards), and what hair stands higher is inside the load
         a["p"] = p + np.array([seat[0], seat[1] + 0.02, seat[2]], np.float32)
         a["n"], a["reg"], a["ao"], a["opt"] = np.round(nrm * 127), reg, ao, LOAD_BIT
         a["si"][:, 0], a["sw"][:, 0] = HEAD_BONE, 255
@@ -1151,7 +1147,7 @@ def pack_faces(faces) -> dict:
 
 def pack_people() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from people import build, faces, hair, rig
+    from people import build, faces, rig
     meta = json.loads((SB / "public/assets/city/npc/people.json").read_text())
     src = (SB / "public/assets/city/npc/people.bin").read_bytes()
     far, near, close = bytearray(), bytearray(), bytearray()
@@ -1195,7 +1191,7 @@ def pack_people() -> None:
                          # what the simulation dresses by: the top is a dress, the bottom a skirt, both of one cloth,
                          # office wear, sports wear
                          "dress": kind == "dress", "skirt": kind in ("skirt", "kaba"), "suit": kind == "kaba", "formal": kind == "office", "sport": kind == "shorts", "print": kind == "shirt", "closed": spec["closed"],
-                         "styles": [n for n, _, _ in build.styles(spec["female"])]})
+                         "styles": build.styles(spec["female"])})
         print(f"  {name:9s} triangles {[l['nt'] for l in lods]}, vertices {[l['nv'] for l in lods]}", file=sys.stderr)
     # Kobina's two Sketchfab people (tools/npc/people/lowpoly.py), on skeletons of their own: the clips are retargeted
     # to each (below), and they walk at their own stride
@@ -1231,7 +1227,7 @@ def pack_people() -> None:
         variants.append({"name": name, "female": bool(spec["female"]), "walk": walk_id[spec["walk"]], "load": shape, "lods": lods,
                          # (none is a print shirt: what they wear is the outfits' (wasm/accra-sim ped.rs), their garments below)
                          "dress": kind == "dress", "skirt": False, "suit": False, "formal": False, "sport": False, "print": False, "closed": spec["closed"],
-                         "styles": [n for n, _, _ in build.styles(spec["female"])],
+                         "styles": build.styles(spec["female"]),
                          # its own body (no child of it, no build put on it), its skeleton's clips, how far its stride
                          # carries it against the rig's, and whether it is worn at the beach only
                          "own": True, "skel": skel, "stride": round(lowpoly.stride_k(h), 4), "beach": bool(spec.get("beach")),
@@ -1288,22 +1284,20 @@ def pack_people() -> None:
     anim_off = len(far)
     far.extend(a16.tobytes())
     info = pack_faces(faces)
-    # cropped hair, as the shader paints it: a row of numbers per style, men's eight then women's
-    crops = [list(hair.CROPS[c]) for female in (False, True) for _, c, _ in build.styles(female)]
     (PEOPLE_OUT / "people.bin").write_bytes(far)
     (PEOPLE_OUT / "people0.bin").write_bytes(near)
     (PEOPLE_OUT / "people00.bin").write_bytes(close)
     (PEOPLE_OUT / "people.json").write_text(json.dumps({
         "v": 7, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
-        "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT,
+        "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "loadBit": LOAD_BIT,
         # the finger bones (bones nb on, the Sketchfab people's near and close levels): their parents and each skeleton's
         # finger joints in the rest pose (null for the rig's, which has none), and which hands each clip holds something
         # in (a bit a hand: 1 the left, 2 the right): src/npc/fingers.ts
         "fingers": {"parents": finger_parents(), "rest": [None] + [[round(float(x), 5) for x in f.reshape(-1)] for f in finger_rests],
                     "grips": {c: GRIP_CLIPS[c] for c in GRIP_CLIPS}},
         # the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks), and the bit of `hair` that marks theirs;
-        # what the shader needs of their hairstyles (lowhair.hairstyles: the men's hairline, the women's patterns' poles)
+        # what the shader needs of their brows (facehair.brow_info: {"m": {"brow": ...}, "f": {"brow": ...}})
         "heads": lowpoly.heads(), "ownBit": OWN_BIT, "hair": lowpoly.HAIR_INFO,
         # a tunic's and a skirt's lengths, as shares of the longest (the simulation picks one a person: ped.rs)
         "lengths": lowpoly.LENGTHS, "cloth": lowpoly.cloth_info()}, separators=(",", ":")))

@@ -48,20 +48,7 @@ def albedo(g: dict, look: dict | None = None, faces=None) -> tuple[np.ndarray, n
         g["n"][m] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         rough[m] = np.where(on, 0.62 * f[:, 3] * info["gloss"], 0.62)
     hc = np.array(L["hair"])
-    if "crop" in L:
-        # cropped hair, painted on the head: the same rule as the shader's
-        from .hair import CROPS, crop_cover
-        from .faces import noise
-        cr = CROPS[L["crop"]]
-        m = reg == rig.FACE
-        rest = g["rest"][m]
-        th = np.arctan2(rest[:, 0], rest[:, 2])
-        cov = crop_cover(th, rest[:, 1], cr, rest[:, 0], rest[:, 2])
-        grain = hair_grain(rest, th, int(cr[7]))
-        if cr[7] == 3:                                            # between the rows the scalp shows
-            cov = cov * (0.25 + 0.75 * np.clip(np.abs(np.sin(th * 7.0 + 0.4)) * 3.0, 0.0, 1.0))
-        col[m] = col[m] * (1 - cov[:, None]) + hc * grain[:, None] * cov[:, None]
-        rough[m] = rough[m] * (1 - cov) + 0.72 * cov
+    # (the old cropped hair painted on the head went with the old hairstyles on 19 Nov 2026: the game's hair is cards)
     m = reg == rig.HAIR
     if m.any():
         rest = g["rest"][m]

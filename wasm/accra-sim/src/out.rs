@@ -49,7 +49,14 @@ pub const B_DRV_F1: usize = B_BIRD + 4;
 pub const N_BATCH: usize = B_DRV_F1 + 1;
 /// drivers at most (src/npc/layout.ts DRV_CAP)
 pub const DRV_CAP: usize = 48;
-const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= 1024);
+/// The hairstyles drawn as cards (src/hair/street.ts): a group a style, a man's eight then a woman's, each a list of
+/// the people within Cfg::hair_r who wear it, by their record's first texel (four to a texel), after the drivers. Their
+/// starts and counts after the horns: a group's start texel and count at H_HAIR + 2 x style (src/npc/layout.ts B.hair)
+pub const H_HAIR: usize = 488;
+pub const HAIR_SLOTS: usize = 16;
+const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= H_HAIR && H_HAIR + 2 * HAIR_SLOTS <= 1024 && (H_HAIR - H_BATCH) % 2 == 0);
+/// (a person's hairstyle drawn as cards, in their group's word: above the dog they walk, bits 8 and 9)
+const HAIR_BIT: u16 = 0x1000;
 
 const VEH_TEXELS: usize = 3;
 const PED_TEXELS: usize = 6;
@@ -196,6 +203,8 @@ impl Sim {
         // (the lowest preset has no near level, and draws the middle one only for whoever is within a few metres)
         let (pnear, pmid) = match detail { 0 => (0.0f32, 12.0f32), 1 => (0.0, 30.0), 2 => (13.0, 46.0), _ => (20.0, 70.0) };
         let pclose = self.cfg.ped_close;
+        let hair_r2 = self.cfg.hair_r * self.cfg.hair_r;
+        self.hair.clear();
         let nv = self.cfg.n_variant;
         let mut dogs = 0usize;
         let dog_cap = self.cfg.dog_cap;
@@ -220,6 +229,12 @@ impl Sim {
                         let k = B_PED + v * PED_LEVELS + l;
                         count[k] += 1;
                         b = k as u16;
+                        // their hairstyle as its cards within the hair's range, but under a cap or a head load (whose
+                        // scalp alone shows as hair: src/hair/street.ts) and at the far level
+                        let look = self.p.look[i] as u32;
+                        if l != 2 && d2 < hair_r2 && (look >> 9) & (crate::ped::O_CAP | crate::ped::O_LOAD) == 0 {
+                            b |= HAIR_BIT;
+                        }
                         // the dog it walks, drawn out to 110 m, and the leash to 60
                         if self.p.flags[i] & PF_DOG != 0 && self.p.kind[i] != K_STAND && d2 < 110.0 * 110.0 && dogs < dog_cap {
                             dogs += 1;
@@ -253,9 +268,12 @@ impl Sim {
             let raw = self.scratch[i];
             if raw != SKIP {
                 let stray = p.kind[i] == K_STRAY;
-                let (b, dog) = if stray { (raw as usize, 0) } else { ((raw & 0xFF) as usize, raw >> 8) };
+                let (b, dog) = if stray { (raw as usize, 0) } else { ((raw & 0xFF) as usize, (raw >> 8) & 3) };
                 let k = cur[b] * 4;
                 cur[b] += PED_TEXELS;
+                if !stray && raw & HAIR_BIT != 0 && k + PED_TEXELS * 4 <= len {
+                    self.hair.push(((k / 4) as u32) << 4 | (p.look[i] as u32 >> 5) & 15);
+                }
                 if k + PED_TEXELS * 4 <= len {
                     let o = &mut self.out[k..k + PED_TEXELS * 4];
                     o[0] = p.ox[i] - ox;
@@ -454,6 +472,27 @@ impl Sim {
             count[b] = n;
         }
         self.drv.clear();
+        // ---- the hairstyles' lists: a style's people, four record starts to a texel, each style from a texel of its own
+        let mut hcount = [0usize; HAIR_SLOTS];
+        let mut hstart = [0usize; HAIR_SLOTS];
+        for &e in &self.hair {
+            hcount[(e & 15) as usize] += 1;
+        }
+        for s in 0..HAIR_SLOTS {
+            hstart[s] = at;
+            at += hcount[s].div_ceil(4);
+        }
+        if at * 4 > len {
+            // (no room: none drawn as cards this snapshot rather than some styles' lists cut short)
+            hcount = [0; HAIR_SLOTS];
+        } else {
+            let mut hn = [0usize; HAIR_SLOTS];
+            for &e in &self.hair {
+                let s = (e & 15) as usize;
+                self.out[hstart[s] * 4 + hn[s]] = (e >> 4) as f32;
+                hn[s] += 1;
+            }
+        }
         // ---- header
         let o = &mut self.out;
         o[0] = 1.0;
@@ -471,6 +510,10 @@ impl Sim {
         for b in 0..N_BATCH {
             o[H_BATCH + b * 2] = start[b] as f32;
             o[H_BATCH + b * 2 + 1] = count[b] as f32;
+        }
+        for s in 0..HAIR_SLOTS {
+            o[H_HAIR + s * 2] = hstart[s] as f32;
+            o[H_HAIR + s * 2 + 1] = hcount[s] as f32;
         }
         for e in 0..self.n_events {
             o[H_EVENT + e * 4..H_EVENT + e * 4 + 4].copy_from_slice(&self.events[e]);

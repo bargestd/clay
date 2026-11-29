@@ -54,7 +54,7 @@ export function headGlsl(heads: { m: number[]; f: number[] }): string {
     // (nose top width, bottom width, bridge, hump), (tip lift, tip protrusion, chin height, chin width),
     // (chin protrusion mm, pointed (+) or square (-), cleft, double), (fleshy, crooked, philtrum height mm, philtrum
     // width mm), (philtrum depth mm, cupid's bow mm, corners' lift mm, corners' depth mm), (forehead height, slope,
-    // brow ridge mm, fullness mm), (the beard's length mm and density: the hair's layers, src/npc/hairShell.ts; the
+    // brow ridge mm, fullness mm), (the beard's length mm and density, kept for the face library, drawn by nothing since 19 Nov 2026; the
     // temples' width; the lips' protrusion mm), (the temples' fullness mm, three spare), then the
     // face parts': (eye width, eye height, eyes raised m, brow thickness), (brows raised, brow arch, lip width, fullness)
     vec3 headMorph(vec3 p, vec4 L[${LM}], vec4 Q[${HEAD_Q}]) {

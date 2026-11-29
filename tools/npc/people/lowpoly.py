@@ -10,9 +10,10 @@ onto them) and into the rig's rest pose, arms down by the sides (it was modelled
 its proportions stay its own, so its skeleton is its own too: pack_models.py retargets the clips to it (the same
 rotations on its own bone lengths) and the simulation plays its walks at its own stride. What they wear is coloured per
 person as everyone's is (the regions of rig.py); the woman's crop top and hot pants are worn at the beach only, and in
-town more is laid over her body: a top and trousers, a dress. Hairstyles of their own, a bit each in the vertex as the
-others' are (the low byte of `hair`); one face kit a sex (eyes, brows, lips, lashes, liner, his beards: their kind in
-the high byte of `hair`), which the shader shapes per person from the face library's numbers (src/npc/faces.ts).
+town more is laid over her body: a top and trousers, a dress. Their heads are bald: the street's hair is Kobina's card
+hair, drawn by the game (src/hair; the old hairstyles made here went on 19 Nov 2026). One face kit a sex (eyes, brows,
+lips, lashes, liner, his beards: their kind in the high byte of `hair`; the brows and lashes in facehair.py), which the
+shader shapes per person from the face library's numbers (src/npc/faces.ts).
 
 Model space as the rig's: X the person's left, Y up, Z forward, feet on y = 0, metres.
 """
@@ -824,7 +825,7 @@ def outfit(m: Model, kind: str) -> list[dict]:
     raise ValueError(kind)
 
 
-# ---- the bald head, which every hairstyle is laid over (lowhair.py)
+# ---- the bald head (the game's card hair is grown on it: tools/hair/heads.py)
 def _edge_dist(q: dict) -> np.ndarray:
     """how far (m, along the mesh) each vertex is from the part's open edge (its hairline); vertices in the same place
     are one (the model's halves meet in a seam that is not an edge)"""
@@ -849,7 +850,7 @@ def _edge_dist(q: dict) -> np.ndarray:
 def scalp(m: Model) -> dict:
     """the bald head (Kobina, 18 Oct 2026: "remove the default hairs that come with the models, making them bald by
     default"): the model's cap of hair, which is the top of its head, drawn in by 12 mm as skin (under the closest
-    crop's 11), its edge staying against the face; every hairstyle is a layer over it"""
+    crop's 11), its edge staying against the face; the game's card hair is grown on it (tools/hair/heads.py)"""
     return head_skin(m)[0]
 
 
@@ -945,7 +946,7 @@ def head_skin(m: Model) -> tuple[dict, dict | None]:
         # (the face's moved vertices take their normals from their new shape, welded, when the head is joined: their ramp
         # marks them till then)
         skin["ramp"] = np.where(moved[:off[1]], SCALP_MARK, skin["ramp"])
-        # (the cap of hair, which every hairstyle is made from, moves as its scalp did: their edges stay on the face)
+        # (the model's cap of hair moves as its scalp did, their edges staying on the face: landmarks reads its top)
         m.parts["cap"]["p"] = m.parts["cap"]["p"] + (P[off[1]:off[2]] - scalp_q["p"])
         out = []
         for k, q in enumerate(pieces[1:], 1):
@@ -990,7 +991,7 @@ def faces(m: Model) -> list[dict]:
     eye_c = {left: eyes["p"][(eyes["p"][:, 0] >= 0) == left].mean(0) for left in (True, False)}
     lips = _kind(P["lips"], K_LIPS, centres=False)
     lips["off"] = P["lips"]["p"] - P["lips"]["p"].mean(0)
-    # (the brows and the lashes are made on each level's skin: lowhair.face_hair; the model's own, solid shapes, are not
+    # (the brows and the lashes are made on each level's skin: facehair.face_hair; the model's own, solid shapes, are not
     # worn)
     out = [_kind(eyes, K_EYE, eye_c), _kind(pupils, K_EYE, eye_c), lips, _kind(P["makeup"], K_MAKEUP, eye_c)]
     if not m.female:
@@ -1044,7 +1045,7 @@ def loop(q: dict) -> dict:
     newT = np.concatenate([np.stack([t0, m01, m20], 1), np.stack([t1, m12, m01], 1), np.stack([t2, m20, m12], 1), np.stack([m01, m12, m20], 1)])
     out = part(newP, vnormals(newP, newT), newW, newT, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0]), fw=np.concatenate([FW, 0.5 * (FW[a] + FW[b])]))
     out["ramp"] = newR
-    # (a piece's id, which is the same over all of it: lowhair.PIECES)
+    # (what a part carries in `uv` x, which is the same over all of it)
     out["uv"][:, 0] = q["uv"][0, 0]
     return out
 
@@ -1089,16 +1090,6 @@ def _smooth_values(mesh: dict, k: np.ndarray, v: np.ndarray, rounds: int) -> np.
         val = np.where(deg > 0, val + 0.6 * (acc / np.maximum(deg, 1) - val), val)
     out = v.copy()
     out[k] = val[w[k]]
-    return out
-
-
-def _by_hair(q: dict) -> list[dict]:
-    """a part in pieces of one hair value and region each (a style's surface, its bun, its ponytail and the band round
-    it: their kinds or regions differ)"""
-    out = []
-    th = q["hair"][q["tri"]][:, 0] * 64 + q["reg"][q["tri"]][:, 0]
-    for h in np.unique(th):
-        out.append(sub(q, th == h))
     return out
 
 
@@ -1165,10 +1156,10 @@ def _pieces(q: dict) -> list[dict]:
     return out
 
 
-#: the share of triangles each level keeps: the body and clothes, the hair, his beard. The middle level has no eyes,
-#: brows or lips (a face there is a few pixels); the far one no beard
-KEEP = {1: {"body": 0.24, "hair": 0.45, "beard": 0.35}, 2: {"body": 0.06, "hair": 0.12, "beard": 0.1}}
-#: how much further out a hairstyle's surface or a beard stands at the middle and far levels (m)
+#: the share of triangles each level keeps: the body and clothes, his beard. The middle level has no eyes, brows or lips
+#: (a face there is a few pixels); the far one no beard
+KEEP = {1: {"body": 0.24, "beard": 0.35}, 2: {"body": 0.06, "beard": 0.1}}
+#: how much further out a beard stands at the middle and far levels (m)
 INFLATE = {1: 0.003, 2: 0.006}
 #: and the fewest triangles a piece is taken down to (below a third of it, a piece is left out: nails, the far level's soles)
 FLOOR = {1: 24, 2: 12}
@@ -1185,56 +1176,48 @@ VARIANTS = [
 
 
 def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
-    """a variant at its levels (near, middle, far, close), each one mesh (p, n, w, tri, reg, opt, hair, off, ramp, shade)"""
-    from . import ao
+    """a variant at its levels (near, middle, far, close), each one mesh (p, n, w, tri, reg, opt, hair, off, ramp, shade).
+    The head is bald: the game grows its card hair on it (src/hair)"""
+    from . import ao, facehair
     head_skin(m)
     body = join(outfit(m, kind) + [scalp(m)] + ([] if m.female else [shaven(m)]))
-    from . import lowhair
-    made, HAIR_INFO["f" if m.female else "m"] = lowhair.hairstyles(m)
-    styles = [q for _, q, _ in made]
-    # (what a style has at each level of its own, as it is: locs and braids made for each, not smoothed or decimated)
-    own = lambda lv: [x[lv] for _, _, x in made if lv in x]
+    HAIR_INFO["f" if m.female else "m"] = {"brow": facehair.brow_info(m)}
     fs = faces(m)
     # (the middle and far levels keep only his beards and the skin under none of them: the eyes, brows and lips are a
     # few pixels there, and the face mask has a hole where the beard is)
     beards = [q for q in fs if (q["hair"][0] >> 8) in K_ALWAYS]
-    style_pieces = [x for q in styles for x in _by_hair(q)]
+    beard = lambda kd: (kd >= K_BEARD) & (kd <= K_SHORT)
     levels = []
     skin_of = lambda parts: join([sub(q, ((q["reg"] == SKIN) & (q["hair"] == 0))[q["tri"]].all(1)) for q in parts])
     for lv in range(4):
         if lv == 0:
-            parts = [body] + styles + own(0) + fs + lowhair.face_hair(m, skin_of([body]))
+            parts = [body] + fs + facehair.face_hair(m, skin_of([body]))
         elif lv == 3:
-            # close: the body, the hair and his beards smoothed; the eyes, brows and lips as they are (they are thin
-            # layers over the face, and smoothing would shrink them)
+            # close: the body and his beards smoothed; the eyes, brows and lips as they are (they are thin layers over
+            # the face, and smoothing would shrink them)
             body3 = [loop(q) for q in _pieces(body)]
-            parts = body3 + [loop(q) for q in style_pieces] + own(3)
-            parts += [loop(q) for q in beards] + [q for q in fs if (q["hair"][0] >> 8) not in K_ALWAYS] + lowhair.face_hair(m, skin_of(body3))
+            parts = body3 + [loop(q) for q in beards] + [q for q in fs if (q["hair"][0] >> 8) not in K_ALWAYS] + facehair.face_hair(m, skin_of(body3))
         else:
             keep, floor = KEEP[lv], FLOOR[lv]
             share = lambda q, r: min(1.0, max(r, floor / max(len(q["tri"]), 1)))
             pieces = [q for q in _pieces(body) if len(q["tri"]) >= floor / 3 and not (lv == 2 and q["reg"][0] in (PALM, SOLE))]
             job = [(q, share(q, keep["body"]), False) for q in pieces]
-            job += [(q, share(q, keep["hair"]), False) for q in style_pieces]
             job += [(b, share(b, keep["beard"]), False) for b in beards if len(b["tri"])]
             parts = decimate(job)
             # (what decimation leaves of a very small piece is dropped)
             parts = [q for q in parts if len(q["tri"])]
-            # (a style's surface and a beard lie a few millimetres over the scalp and the face: taken down to fewer
-            # triangles each its own way, the skin came through them; further out, they stand a little further off it,
-            # as much as they are moved from their edge)
+            # (a beard lies a few millimetres over the face: taken down to fewer triangles each its own way, the skin
+            # came through it; further out, it stands a little further off it, as much as it is moved from its edge)
             for q in parts:
-                kd = q["hair"] >> 8
-                if q["reg"][0] == HAIR and (((q["hair"][0] & 255) > 0 and kd[0] in (0, 14, 15, 16)) or K_BEARD <= kd[0] <= K_SHORT):
+                if q["reg"][0] == HAIR and beard(q["hair"][0] >> 8):
                     q["p"] = q["p"] + q["n"] * (INFLATE[lv] * np.clip(q["ramp"] / 0.7, 0.0, 1.0))[:, None]
                     # (and is hair to its edge: the shader colours it by its ramp, and taken down to a few triangles
-                    # nearly all its vertices were on its edge, where it is the skin's colour: a far head was bald)
+                    # nearly all its vertices were on its edge, where it is the skin's colour)
                     q["ramp"] = np.maximum(q["ramp"], 0.75)
-            parts += own(lv)
         mesh = join(parts)
         # The head as one surface: the face, the scalp and (his) the beard drawn in as skin, their normals welded where
-        # they meet, so the bald head has no seam at the hairline, the temples or the cheeks; and each hairstyle's and
-        # beard's layer has the face's normals along its edge, where it comes down to the skin
+        # they meet, so the bald head has no seam at the hairline, the temples or the cheeks; and each beard's layer has
+        # the face's normals along its edge, where it comes down to the skin
         kind = mesh["hair"] >> 8
         skin = (mesh["reg"] == SKIN) & (mesh["hair"] == 0)
         drawn = skin & (mesh["ramp"] > 1.5)
@@ -1256,13 +1239,9 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
                 out[i] = (nl[near] * wgt[:, None]).sum(0)
             mesh["n"][low] = out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
         headskin = skin
-        hair = ((mesh["hair"] & 255) > 0) | ((kind >= K_BEARD) & (kind <= K_SHORT))
-        for h in np.unique(mesh["hair"][hair]):
+        for h in np.unique(mesh["hair"][beard(kind)]):
             _seam_normals(mesh, headskin, mesh["hair"] == h, both=False)
-        # (a hairstyle's vertices: where they are from the head's centre, which the hair library scales; a skirt's, how
-        # far below the waist, which the clothing library's length scales)
-        hk = (mesh["hair"] & 255) > 0
-        mesh["off"][hk] = mesh["p"][hk] - m.head_c
+        # (a skirt's vertices: how far below the waist, which the clothing library's length scales)
         sk = (mesh["hair"] >> 8) == K_SKIRT
         if sk.any():
             mesh["off"][sk] = 0.0
@@ -1273,12 +1252,10 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             mesh["off"][tk] = 0.0
             mesh["off"][tk, 1] = mesh["p"][tk, 1] - m.tunic_top
         if occlude:
-            # a hairstyle or a face comes and goes: shaded by the body and by itself only
-            # (a style's parts, its surface and its locs or braids, shade each other)
-            group = np.where(mesh["hair"] & 255, np.log2(np.maximum(mesh["hair"] & 255, 1)).astype(np.int64) + 1, 0)
-            group = np.where(((mesh["hair"] & 255) == 0) & (mesh["hair"] >> 8 > 0), (mesh["hair"] >> 8) + 8, group)
+            # a face part or a garment comes and goes: shaded by the body and by itself only
+            group = np.where(kind > 0, kind.astype(np.int64) + 8, 0)
             # (his beard drawn in as skin is shaded with the body, as the face it meets is)
-            group = np.where((mesh["hair"] >> 8) == K_SHAVEN, 0, group)
+            group = np.where(kind == K_SHAVEN, 0, group)
             mesh["shade"] = ao.occlusion(mesh, group)
             # (the head's skin's shading smoothed over it, its halves as one: the bake is blotchy at the close level's
             # spacing and not quite the same either side of the face's middle, which showed as a line down the chin)
@@ -1287,11 +1264,9 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
         else:
             mesh["shade"] = np.ones(len(mesh["p"]))
         head = (mesh["reg"] == SKIN) & (mesh["hair"] == 0) & (mesh["p"][:, 1] > m.h[B["neck"], 1] - 0.05)
-        # A hairstyle's or a beard's surface comes down onto the skin at its edge, where its colour is the skin's
-        # (materials.ts): there it takes the skin's normals and shading too, so where it meets the skin it cannot be told
-        # from it (it showed as pale facets at the temples)
-        kind = mesh["hair"] >> 8
-        hairy = (mesh["reg"] == HAIR) & ((((mesh["hair"] & 255) > 0) & np.isin(kind, (0, 14, 15, 16))) | ((kind >= K_BEARD) & (kind <= K_SHORT)))
+        # A beard's surface comes down onto the skin at its edge, where its colour is the skin's (materials.ts): there it
+        # takes the skin's normals and shading too, so where it meets the skin it cannot be told from it
+        hairy = (mesh["reg"] == HAIR) & beard(kind)
         if hairy.any():
             from scipy.spatial import cKDTree
             hi, si = np.nonzero(hairy)[0], np.nonzero(head)[0]
@@ -1301,21 +1276,20 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             nb = mesh["n"][si[j]] * (1 - cover) + mesh["n"][hi] * cover
             mesh["n"][hi] = nb / np.maximum(np.linalg.norm(nb, axis=1, keepdims=True), 1e-9)
             mesh["shade"][hi] = mesh["shade"][si[j]] * (1 - cover[:, 0]) + mesh["shade"][hi] * cover[:, 0]
-        # how far each hairstyle's surface and beard stands off the bald head under it (m): the shader lays the head's
-        # shape (the face library's: src/npc/headMorph.ts) at that place under it, so it goes as the head does
+        # how far each beard stands off the bald head under it (m): the shader lays the head's shape (the face library's:
+        # src/npc/headMorph.ts) at that place under it, so it goes as the head does
         mesh["lift"] = np.zeros(len(mesh["p"]))
-        surf = (mesh["reg"] == HAIR) & ((((mesh["hair"] & 255) > 0) & np.isin(kind, (0, 14, 15, 16))) | ((kind >= K_BEARD) & (kind <= K_SHORT)))
-        if surf.any():
+        if hairy.any():
             from scipy.spatial import cKDTree
             k = head[mesh["tri"]].all(1)
             pts = ao._sow_tris(mesh["p"], mesh["tri"][k], 0.0015)
-            mesh["lift"][surf] = cKDTree(pts).query(mesh["p"][surf])[0]
+            mesh["lift"][hairy] = cKDTree(pts).query(mesh["p"][hairy])[0]
         levels.append(mesh)
     return levels
 
 
-#: what the shader needs to know of each sex's hairstyles (lowhair.hairstyles: the men's hairline, the poles the women's
-#: patterns are laid out from), filled as the variants are made: people.json `hair`
+#: what the shader needs to know of each sex's brows (facehair.brow_info: src/npc/hairLook.ts BrowMeta), filled as the
+#: variants are made: people.json `hair` ({"m": {"brow": ...}, "f": {"brow": ...}})
 HAIR_INFO: dict[str, dict] = {}
 
 
@@ -1341,8 +1315,9 @@ def variants(levels=(0, 1, 2, 3), occlude: bool = True):
 
 
 def crown(m: dict, female: bool) -> tuple[float, float, float]:
-    """where a head load sits: the top of the short style (the model's own hair), in the rest pose"""
-    k = (m["hair"] & 255) == (1 << (2 if female else 4))
+    """where a head load sits: the top of the bald head, in the rest pose (pack_models.py with_load puts it 2 cm over
+    that, as it does the built people's; till 19 Nov 2026 it was the top of the old short hairstyle)"""
+    k = (m["reg"] == SKIN) & (m["hair"] == 0)
     p = m["p"][k] if k.any() else m["p"]
     top = float(p[:, 1].max())
     cap = p[p[:, 1] > top - 0.03]

@@ -1,15 +1,16 @@
 """The people of the street, built: eight of them (four men, four women), each at three levels of detail, on
 spiderbench's rig. tools/npc/pack_models.py calls variants() and writes what the game loads.
 
-A person in the game is one of these, with a face, a skin, one of its hairstyles, one of its two pairs of footwear, its
-own colours and prints, and a build and height of its own (the simulation's choice, wasm/accra-sim ped.rs)."""
+A person in the game is one of these, with a face, a skin, one of its two pairs of footwear, its own colours and prints,
+and a build and height of its own (the simulation's choice, wasm/accra-sim ped.rs). Its hair is the game's card hair
+(src/hair): the hairstyles made here went on 19 Nov 2026; the cap stayed (a hat, optional part O_CAP)."""
 from __future__ import annotations
 
 import numpy as np
 
-from . import ao, body, clothes, extremities, hair, head, rig, tube
+from . import ao, body, clothes, extremities, head, rig, tube
 from .rig import ACC, DARK, GOLD, O_BAG, O_BAND, O_CAP, O_GLASSES, O_JEWEL, TOP
-from .tube import Tube
+from .tube import Field, Tube, envelope
 
 # in the simulation's order: the first two are Low's, four Medium's, six High's, all eight Ultra's.
 # `closed`: the closed shoe (the other pair is always a sandal); `walk`: its usual walk clip
@@ -23,34 +24,32 @@ VARIANTS = [
     {"name": "f_skirt", "female": True, "outfit": "skirt", "closed": "flat", "walk": "walkF"},
     {"name": "m_office", "female": False, "outfit": "office", "closed": "leather", "walk": "walkBrisk"},
 ]
-# hairstyles: a bit each in a vertex's hair mask. (name, the cropped hair painted under it, what stands off the head)
-STYLES_M = [("shaved", "shaved", []), ("low", "low", []), ("fade", "fade", []), ("waves", "waves", []), ("short", "fade", ["short"]), ("hightop", "fade", ["hightop"]),
-            ("locs", "low", ["locs"]), ("afro", "low", ["afro"])]
-STYLES_F = [("puff", "sleek", ["puff", "band"]), ("bun", "sleek", ["bun"]), ("short", "sleek", ["short"]), ("braids", "sleek", ["braids"]), ("rows", "rows", ["bun"]),
-            ("wrap", "none", ["wrap"]), ("afro", "sleek", ["afro"]), ("laid", "sleek", ["bun"])]
+# the simulation's eight hairstyles a sex, by name (people.json variants' `styles`: the editor's People library lists
+# them). Nothing of them is made here: the game draws them as its card hair (src/hair)
+STYLES_M = ["shaved", "low", "fade", "waves", "short", "hightop", "locs", "afro"]
+STYLES_F = ["puff", "bun", "short", "braids", "rows", "wrap", "afro", "laid"]
 
 
-def styles(female: bool):
+def styles(female: bool) -> list[str]:
     return STYLES_F if female else STYLES_M
 
 
-def _hair_tubes(female: bool) -> list[Tube]:
-    masks: dict[str, int] = {}
-    for k, (_, _, parts) in enumerate(styles(female)):
-        for p in parts:
-            masks[p] = masks.get(p, 0) | (1 << k)
-    out = []
-    for p, m in masks.items():
-        if p == "band":
-            out.append(hair.band(female, m))
-        elif p == "puff":
-            out += hair.puff(female, m)
-        elif p == "wrap":
-            out.append(hair.rimmed("wrap", female, m, TOP))
-        else:
-            out.append(hair.volume(p, female, m))
-    out.append(hair.rimmed("cap", female, 0, ACC, O_CAP))
-    return out
+def _cap(female: bool) -> Tube:
+    """A peaked cap (optional part O_CAP): its edge a line of its own round the head, its rings lying in the plane of
+    that edge (higher on the brow than at the nape), so the edge is one clean ring with the cloth's thickness turned in
+    under it, not the ragged line of two coarse surfaces crossing"""
+    front, back, thick, top = 1.694, 1.664, 0.016, 0.11
+    slope = (front - back) / 0.19
+    y0 = front - slope * 0.092
+    d = np.array([0.0, 1.0, -slope]) / np.hypot(1.0, slope)
+    e2 = np.array([0.0, slope, 1.0]) / np.hypot(1.0, slope)
+    skull = lambda P: head.head_sdf(P, female, "skull")
+    visor = (0.0, y0 + slope * 0.118 + 0.006, 0.118)
+    f = lambda P: head.smin(skull(P) - thick, head.ell(P, visor, (0.066, 0.006, 0.062), 2.6), 0.004)
+    t = Tube("cap", -0.004, top, frame=(d, np.array([1.0, 0.0, 0.0]), e2), origin=(0.0, y0, 0.0), step=0.003, region=ACC, sides=(20, 8, 5),
+             rings=(8, 4, 3), ends=("rim", "pole"), rim=thick + 0.002, weights=body.w_head, hair=0, opt=O_CAP, nt=192)
+    t.R = envelope([Field(f)], t, rho_max=0.2, step=0.004)
+    return t.trim()
 
 
 def _jewels(b: dict, female: bool) -> list[tuple[Tube, bool]]:
@@ -156,7 +155,7 @@ class Person:
         self.parts += [(t, True) for t in extremities.feet(b, f, v["closed"])]
         self.parts += self.garments
         self.parts.append((head.head_tube(f), False))
-        self.parts += [(t, False) for t in _hair_tubes(f)]
+        self.parts.append((_cap(f), False))
         self.parts += _jewels(b, f)
         self.parts += self._far(b, g)
         if f not in CHILD:
@@ -206,8 +205,8 @@ class Person:
         m = tube.join(ms)
         m["child"] = self.child.delta(m)
         if occlude:
-            # hair and what is worn on the head and feet come and go: each is shaded by the body and by itself only, or
-            # everyone would carry the shadow of every hairstyle
+            # what is worn on the head and feet comes and goes: each is shaded by the body and by itself only, or
+            # everyone would carry the shadow of every cap and shoe
             key = m["hair"].astype(np.int64) * 256 + m["opt"]
             _, group = np.unique(key, return_inverse=True)
             group = group.reshape(-1) if key.min() == 0 else group.reshape(-1) + 1

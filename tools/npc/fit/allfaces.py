@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from PIL import Image
-from people import tube, preview, look, head, faces, hair, build, rig
+from people import tube, preview, look, head, faces, build, rig
 ROOT = Path(__file__).resolve().parents[3]
 HERE = ROOT / 'docs/screens/citylife/ref-fit'
 CACHE = ROOT / 'pipeline/cache/npc'
@@ -19,10 +19,9 @@ for cell in range(20):
     if key not in heads:
         heads[key] = head.head_tube(female, child).mesh(0)
     m = heads[key]
-    crop = ('sleek' if female else ['fade', 'low', 'waves', 'shaved'][cell % 4]) if not child else ('sleek' if female else 'low')
     for yaw in (0, 35):
         g = preview.raster(m, preview.view(yaw, 0), (0, 1.615, 0), 0.30, (500, 600))
-        a, r = look.albedo(g, {'skin': SK[cell % 5], 'face': cell, 'crop': crop}, sheet)
+        a, r = look.albedo(g, {'skin': SK[cell % 5], 'face': cell}, sheet)
         img = preview.to_srgb(preview.light(g, a, r, bg=(0.35, 0.55, 0.85), sun=(-0.3, 0.55, 0.78)))
         tiles.append(Image.fromarray(np.round(img * 255).astype(np.uint8)).resize((250, 300), Image.LANCZOS))
 for name, a, b in (('men', 0, 16), ('women', 16, 32), ('children', 32, 40)):

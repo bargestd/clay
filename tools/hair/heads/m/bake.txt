@@ -1,0 +1,5 @@
+fit: scale 0.84261, offset (-0.0002, -1.3707, -0.0131), 1645 scalp vertices within 5.0 mm RMS of the reference cranium
+head_sdf.bin: 79×98×89 at 3 mm, 1346 KiB
+head.bin: 10166 vertices, 20320 triangles, 218 KiB
+scalp.bin: 1248 vertices, 2402 triangles, 26 KiB
+baked in 2.5 s

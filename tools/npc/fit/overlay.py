@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
-from people import tube, preview, look, head, faces, hair, build, rig, body
+from people import tube, preview, look, head, faces, build, rig, body
 
 ROOT = Path(__file__).resolve().parents[3]
 REF = ROOT / 'docs/screens/citylife/ref'               # Kobina's reference pictures (13 Oct 2026)
@@ -64,14 +64,8 @@ def person(V, level=0, fine=False):
     if fine:
         import copy
         h = copy.copy(h); h.theta = None; h.sides = (240, 0, 0); h.rings = (200, 0, 0); h.keys = ((), (), ()); h.gap = 0.0
+    # (bald: the old hairstyles' volumes went on 19 Nov 2026, and the game's card hair is not drawn here)
     parts = [h.mesh(0 if fine else level)]
-    st = next(s for s in build.styles(female) if s[0] == V['style'])
-    for p in st[2]:
-        ts = [hair.band(female, 1)] if p == 'band' else [hair.rimmed('wrap', female, 1, rig.TOP)] if p == 'wrap' else hair.puff(female, 1) if p == 'puff' else [hair.volume(p, female, 1)]
-        for t in ts:
-            m = t.mesh(level)
-            if m is not None:
-                parts.append(m)
     b = body_mesh(V['variant'])
     # the body's own optional parts: sandals off, the closed shoe on, jewels on, no cap, bag or glasses
     want = rig.O_CLOSED | (rig.O_JEWEL if female else 0)
@@ -80,7 +74,7 @@ def person(V, level=0, fine=False):
     m = tube.join(parts + [b])
     skin = np.isin(m['reg'], (rig.SKIN, rig.FACE))
     m['shade'] = np.where(skin, m['shade'] * (1.0 - 0.9 * head.chin_shadow(m['p'], female)), m['shade'])
-    return m, st[1]
+    return m
 
 
 BIG = {}
@@ -93,10 +87,10 @@ def render(V, ss=2, level=0, fine=False, cells=None):
     k = V['k'] * ss
     ax, ay = V['at'][0] * ss, V['at'][1] * ss
     c = np.asarray(V['anchor'], float) - cam[0] * ((ax - W * ss / 2) / k) - cam[1] * ((H * ss / 2 - ay) / k)
-    m, crop = person(V, level, fine)
+    m = person(V, level, fine)
     g = preview.raster(m, cam, c, H * ss / k, (W * ss, H * ss))
     sheet = faces.sheet(CACHE, only=[V['cell']])
-    L = dict(V['look']); L.update(skin=V['skin'], face=V['cell'], crop=crop)
+    L = dict(V['look']); L.update(skin=V['skin'], face=V['cell'])
     a, r = look.albedo(g, L, sheet)
     img = preview.to_srgb(preview.light(g, a, r, bg=(0.35, 0.55, 0.85), sun=np.asarray(V['sun']) @ cam))      # (the sun is given in the camera's frame)
     BIG['mine'] = Image.fromarray(np.round(img * 255).astype(np.uint8))

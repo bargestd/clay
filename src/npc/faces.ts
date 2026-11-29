@@ -233,7 +233,7 @@ loadFaces(undefined);
  *  the eyes' and lips' sizes are the head's fields (headMorph.ts, in the shader), and only the brows are shaped here */
 export function shapeFace(kind: number, p: readonly number[], off: readonly number[], q: FaceParams, out: number[], fields = false): void {
   out[0] = p[0]; out[1] = p[1]; out[2] = p[2];
-  // (the brows are drawn per pixel from the face's numbers, on a patch that does not move: src/npc/hairLook.ts hairBrow)
+  // (the brows are drawn per pixel from the face's numbers, on a patch that does not move: src/npc/faceHair.ts hairBrow)
   if (kind === K.brow) {
     return;
   } else if (fields) {
@@ -249,7 +249,7 @@ export function shapeFace(kind: number, p: readonly number[], off: readonly numb
 
 /** whether a face part of this kind is worn by this face */
 export function wornBy(kind: number, q: FaceParams): boolean {
-  // (lashes are everyone's, as they grow; the flag makes them long: hairLook.ts hairLash)
+  // (lashes are everyone's, as they grow; the flag makes them long: faceHair.ts hairLash)
   if (kind === K.lashes) return true;
   if (kind === K.liner) return q.liner;
   if (kind === K.beard) return Math.round(q.beard) === 1;
