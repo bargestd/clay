@@ -55,6 +55,9 @@ export function writeLines(): void {
   for (const [k, v] of sent) if (!now.has(k)) areas.push(v.box);
   sent = now;
   if (areas.length) regenLines(linesFor(d, host().q), areas);
+  // (the storm drains' water, the rivers' where Quality.stormRiver has it: built again with them; src/data/drainRivers.ts)
+  const q = host().q;
+  if (areas.length && q.fountains > 0 && q.stormRiver > 0) void host().rivers().then((rv) => rv?.setDrains(drains));
 }
 
 // ------------------------------------------------------------------ a line row's points

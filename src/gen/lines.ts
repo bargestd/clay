@@ -35,7 +35,7 @@ export function seedOf(id: string): number {
   return h >>> 0;
 }
 
-function indexed<T extends { id: string; pts: [number, number][] }>(l: T): Indexed<T> {
+export function indexed<T extends { id: string; pts: [number, number][] }>(l: T): Indexed<T> {
   const at = new Float64Array(l.pts.length);
   for (let i = 1; i < l.pts.length; i++) at[i] = at[i - 1] + Math.hypot(l.pts[i][0] - l.pts[i - 1][0], l.pts[i][1] - l.pts[i - 1][1]);
   return { line: l, pts: l.pts, at, seed: seedOf(l.id) };
@@ -131,7 +131,7 @@ export function drainFloorAt(x: number, y: number, ground: (x: number, y: number
 
 /** a drain in parts (DrainLine.gaps: Kobina, 6 Nov 2026), each part a drain of its own: walled where a gap begins and
  *  ends, a drain that narrows (w to w1) narrowing along the whole line as it would without the gaps */
-function partsOf(l: DrainLine): DrainLine[] {
+export function partsOf(l: DrainLine): DrainLine[] {
   if (!l.gaps?.length) return [l];
   const runs = runsOf(l.pts.length, l.gaps).filter(([a, b]) => b > a), at = indexed(l).at, L = at[at.length - 1] || 1;
   const lerp = (a: number | undefined, b: number | undefined, t: number) => (a === undefined || b === undefined ? b : +(a + (b - a) * t).toFixed(3));

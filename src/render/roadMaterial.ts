@@ -120,13 +120,19 @@ const RIPRAP_GLSL = /* glsl */ `
   }`;
 
 const NOISE = /* glsl */ `
+  // rhash and rnoise are for coarse cells only: p * 456.21 runs out of float32 digits a few km from the origin, and
+  // past about 18,000 cells the hash stops changing along that axis (fine cells then come out as long straight stripes)
   float rhash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float rnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(rhash(i), rhash(i + vec2(1,0)), u.x), mix(rhash(i + vec2(0,1)), rhash(i + vec2(1,1)), u.x), u.y); }
+  // fine cells: p from the floating origin, the cells repeating every n (128 m of them, so that the origin's 512 m
+  // steps do not show and the hash keeps all its digits anywhere in the city)
+  float rnoiseT(vec2 p, float n){ vec2 i = floor(p), f = p - i; vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(rhash(mod(i, n)), rhash(mod(i + vec2(1,0), n)), u.x), mix(rhash(mod(i + vec2(0,1), n)), rhash(mod(i + vec2(1,1), n)), u.x), u.y); }
   // half the gap between the nearest two cell centres: distance to a crack in a cellular (alligator) pattern
-  float cellEdge(vec2 p){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  float cellEdge(vec2 p, float n){ vec2 i = floor(p), f = p - i; float d1 = 8.0, d2 = 8.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 g = vec2(float(x), float(y)); vec2 o = vec2(rhash(i + g), rhash(i + g + 17.31));
+      vec2 g = vec2(float(x), float(y)), c = mod(i + g, n); vec2 o = vec2(rhash(c), rhash(c + 17.31));
       float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
     return (d2 - d1) * 0.5; }`;
 
@@ -858,29 +864,15 @@ ${WEAR_MAIN}
           // cracking on worn and dusty asphalt, in patches; faded out before it can alias
           if (top && (li == 1 || li == 2) && dist < 60.0 && uTex > 0.5) {
             // ~0.45 m cells in patches a few metres across, hairline and low-contrast like real fatigue cracking
-            vec2 cp = wxz * 2.2;
+            vec2 cp = vRel.xz * 2.25;
             float wpx = fwidth(cp.x) + fwidth(cp.y);
             float zone = smoothstep(0.62, 0.8, rnoise(wxz * 0.11 + 3.1)) * (li == 1 ? 1.0 : 0.55);
             if (zone > 0.0 && wpx < 0.3) {
-              float e = cellEdge(cp + (rnoise(wxz * 1.9) - 0.5) * 0.45);
+              float e = cellEdge(cp + (rnoiseT(vRel.xz * 2.0, 256.0) - 0.5) * 0.45, 288.0);
               float crack = (1.0 - smoothstep(0.018, 0.018 + wpx * 1.2, e)) * zone
                 * (1.0 - smoothstep(25.0, 60.0, dist)) * (1.0 - smoothstep(0.12, 0.3, wpx));
               alb *= 1.0 - 0.42 * crack;
               rough = mix(rough, 1.0, crack * 0.5);
-            }
-          }
-          #endif
-          // aggregate glints: a few stone faces tilted at random and nearly polished catch the sun as you move
-          #if ROAD_WEAR == 0
-          if (top && asphalt && dist < 30.0 && uTex > 0.5) {
-            vec2 sc = wxz * 40.0;
-            float fw = fwidth(sc.x) + fwidth(sc.y);
-            vec2 ci = floor(sc);
-            float chip = step(0.962, rhash(ci + 3.7)) * (1.0 - smoothstep(0.6, 1.2, fw)) * (1.0 - smoothstep(15.0, 30.0, dist));
-            if (chip > 0.0) {
-              vec2 rd = vec2(rhash(ci + 9.1), rhash(ci + 4.2)) * 2.0 - 1.0;
-              tn = normalize(mix(tn, vec3(rd * 0.4, 1.0), chip));
-              rough = mix(rough, 0.1, chip);
             }
           }
           #endif

@@ -147,6 +147,8 @@ function stamp(st: Stroke, x: number, y: number): void {
 function strokeTool(tool: SculptTool) {
   return {
     begin(p: { x: number; z: number }) {
+      // (the ground's finest level stays on as far as it can go while sculpting: src/render/terrain.ts holdFine)
+      host().terrainR()?.holdFine();
       stroke = { id: `s${++strokes}`, tool, tiles: {}, keys: new Set(), last: null, at: 0 };
       this.move(p);
     },

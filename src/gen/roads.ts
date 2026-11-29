@@ -187,11 +187,12 @@ class Decals {
  * u = k, v = k and u + v = k (every patch cell is split along tr-bl); coarser levels' lines are a subset of finer ones'.
  */
 class Grid {
-  readonly x0: number; readonly y1: number; readonly inv: number;
+  readonly x0: number; readonly y1: number; readonly inv: number; readonly step: number;
   constructor(t: TerrainSampler, level: number) {
     const g = t.t.detail;
     this.x0 = g.bounds[0]; this.y1 = g.bounds[3];
-    this.inv = 1 / (MESH_STEP * 2 ** level);
+    this.step = MESH_STEP * 2 ** level;
+    this.inv = 1 / this.step;
   }
   f(fam: number, x: number, y: number): number {
     const u = (x - this.x0) * this.inv, v = (this.y1 - y) * this.inv;
@@ -264,6 +265,9 @@ function crossings(g: Grid, x0: number, y0: number, x1: number, y1: number, out:
 
 // ------------------------------------------------------------------------------------------------ helpers
 interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampler; g: Grid[]; bounds: [number, number, number, number]; seed: number;
+  /** a chunk with sculpting: the grid of the terrain's level over sculpted ground (half the finest's spacing), level -1
+   *  here; everywhere else null, and nothing is split finer than the finest level */
+  fine: Grid | null;
   /** the ground as the terrain draws it, laid flat under this chunk's roads (`bed`), which everything here is laid on (H) */
   m: MeshGround;
   bed: Float32Array | null;
@@ -280,6 +284,7 @@ function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk:
   edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Ctx {
   const [ox, oy] = centre;
   const c: Ctx = { rd: p.roads!, ox, oy, q: p.quant, t, m: null as unknown as MeshGround, bed: null, g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
+    fine: t.sculpt?.tile(s.ci, s.cj) ? new Grid(t, -1) : null,
     bounds: [ox - chunk / 2, oy - chunk / 2, ox + chunk / 2, oy + chunk / 2],
     seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false, cut: null, drop: null, useCut: false, useDrop: false, pits: null };
   c.bed = bedOf(c, p, s, edits, round);
@@ -566,15 +571,16 @@ function onBorder(c: Ctx, x0: number, y0: number, x1: number, y1: number): boole
     || (Math.abs(y0 - by0) < e && Math.abs(y1 - by0) < e) || (Math.abs(y0 - by1) < e && Math.abs(y1 - by1) < e);
 }
 
-/** the ground as drawn (flat on the terrain mesh's 7.8 m triangles), or as it was beside a cutting: what every surface,
- *  line and kerb here is laid on, so that each lies on the triangles drawn under it and on the game's heightfield */
-const H = (c: Ctx, x: number, y: number) => c.m.at(x, y, c.high);
+/** the ground as drawn (flat on the terrain mesh's 7.8 m triangles, or on its level's half-size ones over sculpted
+ *  ground, a few mm clear of them), or as it was beside a cutting: what every surface, line and kerb here is laid on, so
+ *  that each lies on the triangles drawn under it and on the game's heightfield */
+const H = (c: Ctx, x: number, y: number) => (c.fine ? c.m.roadAt(x, y, c.high) : c.m.at(x, y, c.high));
 
 /** the straight run from (ax, ay) at za to (bx, by) at zb stays within `under` below and `over` above the ground as
  *  drawn: that ground is flat between the mesh's lines (the finest grid's, in its three families), so the run's
  *  farthest from it is where it crosses one */
 function chordFits(c: Ctx, ax: number, ay: number, za: number, bx: number, by: number, zb: number, under: number, over: number): boolean {
-  const g = c.g[0];
+  const g = c.fine ?? c.g[0];
   for (let fam = 0; fam < 3; fam++) {
     const fa = g.f(fam, ax, ay), fb = g.f(fam, bx, by);
     if (Math.abs(fb - fa) < 1e-9) continue;
@@ -601,7 +607,7 @@ function flatPiece(c: Ctx, p: number[], under: number, over: number): boolean {
   }
   for (let b = 2; b + 1 < n; b++) if (!chordFits(c, p[0], p[1], hz[0], p[2 * b], p[2 * b + 1], hz[b], under, over)) return false;
   // the mesh's corners inside
-  const g = c.g[0];
+  const g = c.fine ?? c.g[0];
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
   for (let i = 0; i < n; i++) {
     const u = g.f(0, p[2 * i], p[2 * i + 1]), v = g.f(1, p[2 * i], p[2 * i + 1]);
@@ -610,7 +616,7 @@ function flatPiece(c: Ctx, p: number[], under: number, over: number): boolean {
   const ax = p[0], ay = p[1];
   for (let i = Math.ceil(u0); i <= u1; i++) {
     for (let j = Math.ceil(v0); j <= v1; j++) {
-      const x = g.x0 + i * MESH_STEP, y = g.y1 - j * MESH_STEP;
+      const x = g.x0 + i * g.step, y = g.y1 - j * g.step;
       for (let b = 1; b + 1 < n; b++) {
         const bx = p[2 * b], by = p[2 * b + 1], dx = p[2 * b + 2], dy = p[2 * b + 3];
         const det = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay);
@@ -630,8 +636,9 @@ function flatPiece(c: Ctx, p: number[], under: number, over: number): boolean {
  *  SURF_UNDER under it and SURF_OVER over it); levels from `force` up are split whatever the ground does (pieces no
  *  larger than the level below) */
 function drapePieces(c: Ctx, poly: number[], level: number, out: number[][], force = LEVELS): void {
-  if (level < 0 || (level < force && flatPiece(c, poly, SURF_UNDER, SURF_OVER))) { out.push(poly); return; }
-  for (const p of gridPieces(c.g[level], poly)) drapePieces(c, p, level - 1, out, force);
+  const g = level >= 0 ? c.g[level] : level === -1 ? c.fine : null;
+  if (!g || (level < force && flatPiece(c, poly, SURF_UNDER, SURF_OVER))) { out.push(poly); return; }
+  for (const p of gridPieces(g, poly)) drapePieces(c, p, level - 1, out, force);
 }
 
 /** the chord of p0-p1 between parameters f0 and f1 lies on the ground as drawn (within LINE_UNDER and LINE_OVER) */
@@ -642,9 +649,10 @@ function flatChord(c: Ctx, x0: number, y0: number, x1: number, y1: number, f0: n
 
 /** extra points (parameters in (f0, f1), in order) so the line stays on the terrain: grid crossings, coarsest first */
 function splitLine(c: Ctx, x0: number, y0: number, x1: number, y1: number, f0: number, f1: number, level: number, out: number[]): void {
-  if (level < 0 || flatChord(c, x0, y0, x1, y1, f0, f1)) return;
+  const g = level >= 0 ? c.g[level] : level === -1 ? c.fine : null;
+  if (!g || flatChord(c, x0, y0, x1, y1, f0, f1)) return;
   const ax = x0 + (x1 - x0) * f0, ay = y0 + (y1 - y0) * f0, bx = x0 + (x1 - x0) * f1, by = y0 + (y1 - y0) * f1;
-  const ts = crossings(c.g[level], ax, ay, bx, by, []).map((t) => f0 + (f1 - f0) * t);
+  const ts = crossings(g, ax, ay, bx, by, []).map((t) => f0 + (f1 - f0) * t);
   let fa = f0;
   for (const fb of [...ts, f1]) {
     splitLine(c, x0, y0, x1, y1, fa, fb, level - 1, out);

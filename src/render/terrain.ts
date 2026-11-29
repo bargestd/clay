@@ -16,7 +16,7 @@ import { COAST_BANDS, COAST_NONE, coastAtlas, NODE, nodeLevelOffset, type CoastA
 import { GRADE_CELL, GRADE_MAX, type GradeField } from '../gen/terrainSampler';
 import { SCULPT_N, SCULPT_P } from '../gen/sculpt';
 import { PAINT_CLASSES } from '../gen/groundPaint';
-import { BED_N, COAST, COAST_ACTIVE, EDGE_FADE, FLAT_TOL, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
+import { BED_N, COAST, COAST_ACTIVE, CUT_TILE, EDGE_FADE, FLAT_TOL, GRADE_REACH, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import { BED_PER_ROW, type BedAtlas } from './bedAtlas';
 import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
@@ -60,7 +60,17 @@ const MAX_NODES = 6000;
  *  cutting is a few pixels across), and the tiles a trench is kept as (m) */
 const MAX_CUT_NODES = 512;
 const CUT_LEVEL = 3;
-const CUT_TILE = 125;
+/** the level under the finest, drawn over sculpted ground only (fineNode): half the spacing, so each triangle of the
+ *  finest level is four, on the sculpting's own lattice; patches of half the side. MAX_FINE is more than fit inside its
+ *  longest reach, all round the camera (1,050 m on Ultra's ranges: about 700) */
+const FINE_STEP = MESH_STEP / 2, FINE_SIZE = NODE.size0 / 2, MAX_FINE = 1024;
+/** how far sculpted ground goes back in depth (m) where that level gives way to the coarser mesh (the vertex shader) */
+const FINE_BACK = 0.5;
+/** how far all ground goes back in depth (m) for the camera. Roads and paving lie on it exactly, and the ground as the GPU
+ *  draws it stands up to about 12 mm over them in places (a hundred road spots over the city, 18 Nov 2026): seen square on,
+ *  where a polygon offset is next to nothing, it came through them in patches. Taken from the ground, so what lies on the
+ *  roads (markings 12 mm up, kerbs) keeps its order with them */
+const GROUND_BACK = 0.012;
 export type TerrainMode = 'cdlod' | 'clipmap';
 
 /** ground texture layers = ground classes 0..8 (pipeline ground.py CLASSES; 9 is water, untextured) */
@@ -76,6 +86,8 @@ export interface TerrainOptions {
   /** CDLOD: LOD range in grid spacings (>= 128 keeps neighbours within one LOD); clipmap: ring half-size in blocks (even) */
   ratio: number;
   rings: number;
+  /** the level under the finest, over sculpted ground (Quality.terrainFine): its reach in its own grid spacings, 0 none */
+  fine?: number;
   /** ground splat distance (m) */
   splatFar: number;
   /** 'blend' (four cells, height-blended) or 'nearest' (dominant class) */
@@ -155,6 +167,8 @@ export class TerrainRenderer {
     uGrX: { value: new THREE.Vector4() },
     /** the editor's sculpting (setSculpt): its texture, the block grid and the tiles a row, the blocks east and north */
     uSculpt: { value: null as THREE.Texture | null }, uScQ: { value: new THREE.Vector4() }, uScG: { value: new THREE.Vector2() },
+    /** the level under the finest (setFine): where its sculpted detail starts to go, and 1 / how far it goes */
+    uFineM: { value: new THREE.Vector2(1e9, 0) },
     /** the ground laid flat under the roads (setBed: src/render/bedAtlas.ts): its texture; the detail domain's west and
      *  north edges, chunks east and north (none yet: an empty table) */
     uBed: { value: emptyBed() as THREE.Texture }, uBedQ: { value: new THREE.Vector4(0, 0, 0, 0) }, uBedT: { value: 0 },
@@ -169,6 +183,14 @@ export class TerrainRenderer {
   /** how far the sculpting raises and lowers the ground at most (m): the nodes' culling boxes grow by it */
   private sculptUp = 0;
   private sculptDown = 0;
+  /** the level under the finest, over sculpted ground (fineNode): its patches (none when the preset has no such level),
+   *  how many this frame, which ground is sculpted, how far it reaches (m, 0 not drawn) and in its own spacings */
+  private instF: THREE.InstancedBufferAttribute | null = null;
+  private nf = 0;
+  private fineAtlas: { live(x0: number, y0: number, x1: number, y1: number): boolean } | null = null;
+  private fineRange = 0;
+  private fineSpacings = 0;
+  private readonly fineBox = new THREE.Box3();
   /** the grading's patches compiled into the shaders (GRADE_N): what anything sampling the terrain's heights compiles with */
   readonly gradeN: number;
   private waterCamera: THREE.Camera | null = null;
@@ -301,6 +323,9 @@ export class TerrainRenderer {
     this.instCQ = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CUT_NODES * 4), 4);
     const g = patch(this.inst, P * P * 6), gq = patch(this.instQ, (P / 2) * (P / 2) * 6);
     const gc = patch(this.instC, P * P * 6), gcq = patch(this.instCQ, (P / 2) * (P / 2) * 6);
+    const fine = (o.fine ?? 0) > 0 && o.mode === 'cdlod' ? 1 : 0;
+    if (fine) this.instF = new THREE.InstancedBufferAttribute(new Float32Array(MAX_FINE * 4), 4);
+    const gf = this.instF ? patch(this.instF, P * P * 6) : null;
 
     // the M0 sky's blue ambient comes twice (hemisphere light and environment map); less of the latter on the ground
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
@@ -309,7 +334,7 @@ export class TerrainRenderer {
     const grass = Math.max(0, Math.min(2, Math.round(o.grass ?? 0)));
     const canopy = grass > 0 ? Math.max(0, Math.min(2, Math.round(o.grassCanopy ?? 0))) : 0;
     const water = o.water ? 1 : 0;
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, PAINT: 0, CUT_DROP: 0, RIVER_CUT: 0 };
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, CUT_DROP: 0, RIVER_CUT: 0 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
@@ -335,7 +360,7 @@ export class TerrainRenderer {
           #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-p${this.material?.defines?.PAINT ?? 0}`;
+    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-sf${fine}-p${this.material?.defines?.PAINT ?? 0}`;
     this.material = m;
     // the nodes over a cutting: the same material, but where a coarse mesh (one row of vertices inside a 20 m cutting
     // from 15.6 m spacing on) slants up from the floor to the land, those pixels are dropped and the cutting's model and
@@ -344,17 +369,19 @@ export class TerrainRenderer {
     const mc = this.cutMaterial = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     mc.defines = { ...m.defines, CUT_DROP: gradeN > 0 ? 1 : 0, RIVER_CUT: 0 };
     mc.onBeforeCompile = m.onBeforeCompile;
-    mc.customProgramCacheKey = () => `terrain-m3-cut-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-p${mc.defines?.PAINT ?? 0}`;
-    this.meshes = [g, gq, gc, gcq].map((geo, n) => {
-      const mesh = new THREE.Mesh(geo, n < 2 ? m : mc);
+    mc.customProgramCacheKey = () => `terrain-m3-cut-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-sf${fine}-p${mc.defines?.PAINT ?? 0}`;
+    this.meshes = (gf ? [g, gq, gc, gcq, gf] : [g, gq, gc, gcq]).map((geo, n) => {
+      const mesh = new THREE.Mesh(geo, n === 2 || n === 3 ? mc : m);
       // (the water frame is one camera's view: the reflection probes' captures keep the terrain's own water)
       mesh.onBeforeRender = (_r, _s, camera) => { u.uWaterOn.value = this.waterCamera !== null && camera === this.waterCamera ? 1 : 0; };
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
-      mesh.name = ['terrain', 'terrain-quarters', 'terrain-cut', 'terrain-cut-quarters'][n];
+      mesh.name = ['terrain', 'terrain-quarters', 'terrain-cut', 'terrain-cut-quarters', 'terrain-fine'][n];
+      mesh.visible = n < 4;
       this.object.add(mesh);
       return mesh;
     });
+    this.setFine(o.fine ?? 0);
     // the cut nodes' program is used while the city loads, not on the frame the first cutting comes in range
     // (src/render/warm.ts): one node of no size (spacing 0, every vertex on one point), drawn for the first seconds
     if (this.cutRects.length) {
@@ -368,13 +395,29 @@ export class TerrainRenderer {
 
     // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
     this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN, GRASS: 0, SCULPT: 0 };
+    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN, GRASS: 0, SCULPT: 0, SCULPT_FINE: fine };
     this.pickMaterial.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, { uOrigin: origin, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
     };
-    this.pickMaterial.customProgramCacheKey = () => `terrain-m3-pick-g${gradeN}-s${this.pickMaterial?.defines?.SCULPT ?? 0}`;
+    this.pickMaterial.customProgramCacheKey = () => `terrain-m3-pick-g${gradeN}-s${this.pickMaterial?.defines?.SCULPT ?? 0}-sf${fine}`;
   }
+
+  /** how far the level under the finest reaches over sculpted ground, in its own grid spacings (0: not drawn; changes
+   *  nothing else, no recompiling). It stops short of where the finest level starts sliding onto the next (0.75 of its
+   *  range): the two never meet. The sculpted detail goes over its last quarter, done 2 m before the end, so its edge
+   *  is on the finest level's triangles exactly */
+  setFine(spacings: number): void {
+    if (!this.instF) return;
+    this.fineSpacings = spacings;
+    const end = Math.min(spacings * FINE_STEP, 0.7 * this.range[0]);
+    this.fineRange = spacings > 0 ? end : 0;
+    if (spacings > 0) this.u.uFineM.value.set(0.75 * end, 1 / Math.max(1, 0.25 * end - 2));
+  }
+
+  /** the editor's sculpting: the level as far as it can go (0.7 of the finest level's range), so the brush's work shows
+   *  from as far as the ground is drawn fine at all */
+  holdFine(): void { if (this.fineSpacings > 0) this.setFine(1e9); }
 
   /** the ground laid flat under the roads (src/render/bedAtlas.ts): the vertex shader adds its tiles at the corners */
   setBed(atlas: BedAtlas): void {
@@ -387,9 +430,10 @@ export class TerrainRenderer {
 
   /** the editor's sculpting (src/render/sculptAtlas.ts), or none: compiled in or out of the shaders (SCULPT), so the
    *  first stroke of a session without sculpting compiles the terrain once; `up`/`down`: its extremes (m) */
-  setSculpt(atlas: { texture: THREE.Texture; q: THREE.Vector4; g: THREE.Vector2 } | null, up = 0, down = 0): void {
+  setSculpt(atlas: { texture: THREE.Texture; q: THREE.Vector4; g: THREE.Vector2; live(x0: number, y0: number, x1: number, y1: number): boolean } | null, up = 0, down = 0): void {
     const u = this.u, on = atlas ? 1 : 0;
     u.uSculpt.value = atlas?.texture ?? null;
+    this.fineAtlas = atlas;
     if (atlas) { u.uScQ.value.copy(atlas.q); u.uScG.value.copy(atlas.g); }
     this.sculptUp = up;
     this.sculptDown = down;
@@ -573,10 +617,13 @@ export class TerrainRenderer {
       + this.coastBytes + this.gradeBytes;
   }
 
-  get triangles(): number { return (this.n + this.nc) * P * P * 2 + (this.nq + this.ncq) * (P / 2) * (P / 2) * 2; }
+  get triangles(): number { return (this.n + this.nc + this.nf) * P * P * 2 + (this.nq + this.ncq) * (P / 2) * (P / 2) * 2; }
 
   /** nodes drawn last frame: full patches, quarter patches */
-  get nodes(): [number, number] { return [this.n + this.nc, this.nq + this.ncq]; }
+  get nodes(): [number, number] { return [this.n + this.nc + this.nf, this.nq + this.ncq]; }
+
+  /** patches of the level under the finest drawn last frame */
+  get fineNodes(): number { return this.nf; }
 
   /** pick the nodes for this frame */
   update(camera: THREE.Camera, agl: number): void {
@@ -585,7 +632,7 @@ export class TerrainRenderer {
     if (this.warmed?.()) this.warmed = null;
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
-    this.n = this.nq = this.nc = this.ncq = 0;
+    this.n = this.nq = this.nc = this.ncq = this.nf = 0;
     this.drawn.fill(0);
     const c = camera.position;
     if (this.mode === 'cdlod') this.visit(NODE.levels - 1, 0, 0, c);
@@ -602,6 +649,7 @@ export class TerrainRenderer {
     upload(this.meshes[1], this.instQ, this.nq);
     upload(this.meshes[2], this.instC, this.nc);
     upload(this.meshes[3], this.instCQ, this.ncq);
+    if (this.instF) upload(this.meshes[4], this.instF, this.nf);
   }
 
   private nodeBox(l: number, i: number, j: number, c: THREE.Vector3): THREE.Box3 {
@@ -683,6 +731,55 @@ export class TerrainRenderer {
     this.drawn[l] += 0.25;
   }
 
+  /** whether the quarter of a finest-level node with north-west corner (x, y1) is drawn by the level under it: in reach
+   *  (`b`: its box), sculpted there or within a triangle of it, and not over a cutting or a river's carved ground, which
+   *  keep the mesh they have */
+  private fineQuarter(x: number, y1: number, b: THREE.Box3, c: THREE.Vector3): boolean {
+    const s = FINE_SIZE, m = MESH_STEP + FINE_STEP;
+    return b.distanceToPoint(c) <= this.fineRange && this.fineAtlas!.live(x - m, y1 - s - m, x + s + m, y1 + m) && !this.overCut(x, y1 - s, x + s, y1);
+  }
+
+  /**
+   * The finest node (i, j), its box in this.box: true when any quarter of it is drawn by the level under the finest
+   * (each triangle into four, over sculpted ground only); its other quarters are then drawn as they are. Nothing near
+   * sculpted ground, or none in reach: false at once, and the node is drawn whole as ever. A few byte reads a node.
+   */
+  private fineNode(i: number, j: number, c: THREE.Vector3): boolean {
+    if (this.fineRange <= 0 || !this.fineAtlas || this.box.distanceToPoint(c) > this.fineRange) return false;
+    const f = this.fineBox.copy(this.box), s = FINE_SIZE;
+    let want = 0;
+    for (let q = 0; q < 4; q++) {
+      const x = NODE.x0 + (2 * i + (q & 1)) * s, y1 = NODE.y1 - (2 * j + (q >> 1)) * s;
+      f.min.x = x; f.max.x = x + s; f.min.z = -y1; f.max.z = -y1 + s;
+      if (this.fineQuarter(x, y1, f, c)) want |= 1 << q;
+    }
+    if (!want) return false;
+    for (let q = 0; q < 4; q++) {
+      const ci = 2 * i + (q & 1), cj = 2 * j + (q >> 1);
+      if (!(want & (1 << q))) { this.addQuarter(0, ci, cj); continue; }
+      const x = NODE.x0 + ci * s, y1 = NODE.y1 - cj * s;
+      f.min.x = x; f.max.x = x + s; f.min.z = -y1; f.max.z = -y1 + s;
+      if (this.frustum.intersectsBox(f)) this.addFine(x, y1);
+    }
+    return true;
+  }
+
+  /** a patch of the level under the finest, its corner at (x, y1). The fourth number is -(1 + the sides, 1 north, 2 east,
+   *  4 south, 8 west, that meet a cutting's coarser mesh: their vertices keep to that mesh's, so no crack opens there) */
+  private addFine(x: number, y1: number): void {
+    if (this.nf >= MAX_FINE) return;
+    const s = FINE_SIZE;
+    let sides = 0;
+    if (this.cutRects.length > 0 || this.riverBB !== null) {
+      if (this.overCut(x, y1, x + s, y1 + s)) sides |= 1;
+      if (this.overCut(x + s, y1 - s, x + 2 * s, y1)) sides |= 2;
+      if (this.overCut(x, y1 - 2 * s, x + s, y1 - s)) sides |= 4;
+      if (this.overCut(x - s, y1 - s, x, y1)) sides |= 8;
+    }
+    const a = this.instF!.array as Float32Array, k = this.nf++ * 4;
+    a[k] = x; a[k + 1] = y1; a[k + 2] = FINE_STEP; a[k + 3] = -(1 + sides);
+  }
+
   /**
    * CDLOD: a node is drawn at its LOD unless part of it lies within the next finer LOD's range; then each quarter
    * that does is refined and each that does not is drawn at this LOD
@@ -690,7 +787,8 @@ export class TerrainRenderer {
   private visit(l: number, i: number, j: number, c: THREE.Vector3): void {
     const b = this.nodeBox(l, i, j, c);
     if (this.underSea() || !this.frustum.intersectsBox(b)) return;
-    if (l === 0 || b.distanceToPoint(c) > this.range[l - 1]) { this.add(l, i, j); return; }
+    if (l === 0) { if (!this.fineNode(i, j, c)) this.add(l, i, j); return; }
+    if (b.distanceToPoint(c) > this.range[l - 1]) { this.add(l, i, j); return; }
     for (let q = 0; q < 4; q++) {
       const ci = 2 * i + (q & 1), cj = 2 * j + (q >> 1);
       const cb = this.nodeBox(l - 1, ci, cj, c);
@@ -825,9 +923,6 @@ function slopeTexture(levels: SlopeLevel[]): THREE.DataTexture {
   tex.needsUpdate = true;
   return tex;
 }
-
-/** how far the vertex shader moves a vertex onto a cutting's edge at most (gradeSnap: the two finest levels, morphing) */
-const GRADE_REACH = 1.4143 * 2 * MESH_STEP * 2;
 
 // ------------------------------------------------------------------------------------------------ shaders
 const f1 = (v: number) => v.toFixed(4);
@@ -1093,12 +1188,85 @@ function patchVertex(vs: string): string {
       ${HEIGHT_GLSL}
       ${BED_GLSL}
       ${GRADE_GLSL}
-      ${SCULPT_GLSL}`)
+      ${SCULPT_GLSL}
+      #if SCULPT > 0 && SCULPT_FINE > 0
+      uniform vec2 uFineM;        // the level under the finest: where its sculpted detail starts to go, 1 / how far
+      // a corner of the finest level, as that level has it before the sculpting: the heightmaps, the coast, the grading,
+      // the ground laid flat under the roads; b the bare height
+      float fineCorner(vec2 p, out float b) {
+        b = terrainBase(p);
+        #if GRADE_N > 0
+        return (coastH(b, p) + gradeOf(gradeF(p)) + bedAt(p)) * uExag;
+        #else
+        return (coastH(b, p) + bedAt(p)) * uExag;
+        #endif
+      }
+      #endif`)
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
     .replace('#include <begin_vertex>', /* glsl */ `
       vec2 gi = position.xz;
       float sp = aNode.z;
       vec2 p0 = vec2(aNode.x + gi.x * sp, aNode.y - gi.y * sp);
+      vec3 dc;
+      vec2 gm, pl, pc, snap = vec2(0.0);
+      float bl, h;
+      #if SCULPT > 0 && SCULPT_FINE > 0
+      bool sculptedHere = false;
+      if (aNode.w < -0.5) {
+        // The level under the finest, over sculpted ground (fineNode): each triangle of the finest level into four by
+        // its edges' midpoints. Unsculpted ground stays on the finest level's triangles exactly (a new corner is the mean
+        // of the two corners of the edge it halves, never the heightmaps' own curve, which stands up to 7 cm off them);
+        // the atlas's metres at a new corner carry that curve where there is sculpting (src/gen/sculpt.ts drawnSculpt),
+        // so sculpted ground stands where the sculptor set it. Past 3/4 of the reach it goes over to what the finest
+        // level draws, and at the end this is that level's surface.
+        vec2 odd = fract(gi * 0.5) * 2.0;
+        bool half2 = odd.x + odd.y > 1.5;       // the middle of a cell: it halves the cell's diagonal, tr-bl
+        vec2 ga = half2 ? gi + vec2(1.0, -1.0) : gi - odd;
+        vec2 pa = vec2(aNode.x + ga.x * sp, aNode.y - ga.y * sp);
+        float ba;
+        float ha = fineCorner(pa, ba);
+        vec3 sa = sculptAt(pa), sl = sa;
+        float hs = ha;
+        bl = ba;
+        gm = gi;
+        pl = p0;
+        if (odd.x + odd.y > 0.5) {
+          vec2 gb = half2 ? gi + vec2(-1.0, 1.0) : gi + odd;
+          vec2 pb = vec2(aNode.x + gb.x * sp, aNode.y - gb.y * sp);
+          float bb;
+          float hb = fineCorner(pb, bb);
+          vec3 sb = sculptAt(pb), sm = sculptAt(p0);
+          hs = 0.5 * (ha + hb);
+          bl = 0.5 * (ba + bb);
+          dc = vec3(p0.x, hs, -p0.y) - cameraPosition;
+          float mk = clamp((length(dc) - uFineM.x) * uFineM.y, 0.0, 1.0);
+          // on the patch's edge: towards a neighbour that may be the finest level. Where that is, or where nothing is
+          // sculpted, the vertex goes onto its first corner, along the edge, so the two meshes have the same vertices
+          // there and no crack can open (inside a patch vertices stay put: moved, triangles would fold)
+          bool edge = gi.x < 0.5 || gi.y < 0.5 || gi.x > ${P - 0.5} || gi.y > ${P - 0.5};
+          if (edge) {
+            int sides = int(0.5 - aNode.w) - 1;
+            if ((gi.y < 0.5 && (sides & 1) != 0) || (gi.x > ${P - 0.5} && (sides & 2) != 0)
+                || (gi.y > ${P - 0.5} && (sides & 4) != 0) || (gi.x < 0.5 && (sides & 8) != 0)) mk = 1.0;
+          }
+          sl = mix(sm, 0.5 * (sa + sb), mk);
+          if (edge && (mk >= 1.0 || max(abs(sm.x), max(abs(sa.x), abs(sb.x))) < 0.002)) {
+            gm = ga;
+            pl = pa;
+            hs = ha;
+            bl = ba;
+            sl = sa;
+          }
+        }
+        dc = vec3(pl.x, hs, -pl.y) - cameraPosition;
+        pc = pl;
+        h = hs + sl.x * uExag;
+        vBase = bl;
+        vScl = sl.yz * uExag;
+        sculptedHere = abs(sl.x) > 0.002;
+      } else
+      #endif
+      {
       float b0 = terrainBase(p0);
       #if GRADE_N > 0
       vec3 g0 = gradeF(p0);
@@ -1106,21 +1274,20 @@ function patchVertex(vs: string): string {
       #else
       float h0 = coastH(b0, p0) * uExag;
       #endif
-      vec3 dc = vec3(p0.x, h0, -p0.y) - cameraPosition;
+      dc = vec3(p0.x, h0, -p0.y) - cameraPosition;
       float dm = uCheb > 0.5 ? max(abs(dc.x), abs(dc.z)) : length(dc);
       vec2 mp = uMorph[int(aNode.w + 0.5)];
       float mk = clamp((dm - mp.x) * mp.y, 0.0, 1.0);
       // odd vertices slide west / north onto the next LOD's grid
       vec2 odd = fract(gi * 0.5) * 2.0;
-      vec2 gm = gi - odd * mk;
-      vec2 pl = vec2(aNode.x + gm.x * sp, aNode.y - gm.y * sp);
+      gm = gi - odd * mk;
+      pl = vec2(aNode.x + gm.x * sp, aNode.y - gm.y * sp);
       bool moved = mk > 0.0 && odd.x + odd.y > 0.0;
-      vec2 pc = pl;                        // (where it stands on the grid, before a cutting's wall takes it: the bed's)
-      float bl = moved ? terrainBase(pl) : b0;
-      vec2 snap = vec2(0.0);
+      pc = pl;                             // (where it stands on the grid, before a cutting's wall takes it: the bed's)
+      bl = moved ? terrainBase(pl) : b0;
       #if GRADE_N > 0
       vec3 gl = moved ? gradeF(pl) : g0;
-      float h = moved ? (coastH(bl, pl) + gradeOf(gl)) * uExag : h0;
+      h = moved ? (coastH(bl, pl) + gradeOf(gl)) * uExag : h0;
       // the walls of a cutting: vertices within an edge's length of its edge stand on it (the two finest levels)
       if (sp < 20.0 && abs(gl.z) < 1.4143 * sp * (1.0 + mk)) {
         vec2 q = pl;
@@ -1133,7 +1300,7 @@ function patchVertex(vs: string): string {
         }
       }
       #else
-      float h = moved ? coastH(bl, pl) * uExag : h0;
+      h = moved ? coastH(bl, pl) * uExag : h0;
       #endif
       // the ground laid flat under the roads (TerrainSampler.heightAt's bed): at the vertex's own mesh corner, on every
       // level (a block laid flat at 2^L cells is exactly level L's two triangles there, so each level draws the blocks
@@ -1146,7 +1313,11 @@ function patchVertex(vs: string): string {
       vec3 sc = sculptAt(pl);
       h += sc.x * uExag;
       vScl = sc.yz * uExag;
+      #if SCULPT_FINE > 0
+      sculptedHere = abs(sc.x) > 0.002;
       #endif
+      #endif
+      }
       // the built-up carpet rises where the buildings have streamed out (they dither out by 0.99 of the radius)
       {
         float cfade = clamp((length(vec2(pl.x - cameraPosition.x, -pl.y - cameraPosition.z)) - uFadeR) / (0.25 * uFadeR), 0.0, 1.0);
@@ -1163,6 +1334,16 @@ function patchVertex(vs: string): string {
     // under the sea (setSeaCull): the margin grows with the grid spacing by more than the bed can rise over a triangle
     // (it shelves at 1:29 at most), so a vertex put away takes no triangle that reaches the waterline with it
     .replace('#include <project_vertex>', `#include <project_vertex>
+      if (projectionMatrix[3][3] < 0.5) gl_Position.z -= projectionMatrix[3][2] * ${f1(GROUND_BACK)} / (gl_Position.w + ${f1(GROUND_BACK)});
+      #if SCULPT > 0 && SCULPT_FINE > 0
+      // Roads over sculpted ground lie on the shape the level under the finest draws. Where that level goes over to the
+      // coarser mesh with distance, the mesh can stand over the road between its corners (by 20 cm on the sculpts of Nov
+      // 2026) and broke it into dashes from the air: sculpted ground goes back this far in depth there, and nowhere else.
+      if (sculptedHere && projectionMatrix[3][3] < 0.5) {
+        float back = ${f1(FINE_BACK)} * clamp((length(dc) - uFineM.x) * uFineM.y, 0.0, 1.0);
+        gl_Position.z -= projectionMatrix[3][2] * back / (gl_Position.w + back);
+      }
+      #endif
       if (h < uSeaCull - 0.09 * sp
           && textureLod(uSeaMask, vec2(pl.x - uRRect.x, uRRect.y - pl.y) * uRRect.z / vec2(textureSize(uSeaMask, 0)), 0.0).r > 0.99)
         gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);

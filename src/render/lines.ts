@@ -153,9 +153,11 @@ export function createDrainMaterial(shared: SharedUniforms): THREE.MeshStandardM
           }
           if (s != 2) {
             // down in the channel: darker the deeper and the narrower (vLitter: how shut in it is), damp near the floor,
-            // green with algae at the bottom
-            alb *= mix(1.0, mix(0.62, 0.16, vLitter), sqrt(vDepth));
-            float damp = smoothstep(0.7, 1.0, vDepth);
+            // green with algae at the bottom (clamped: under MSAA a pixel on the wall's top edge is shaded just above
+            // it, where vDepth is a little below 0, and the root of that drew as black dashes along the coping)
+            float dep = clamp(vDepth, 0.0, 1.0);
+            alb *= mix(1.0, mix(0.62, 0.16, vLitter), sqrt(dep));
+            float damp = smoothstep(0.7, 1.0, dep);
             alb = mix(alb, alb * vec3(0.42, 0.52, 0.32), damp * 0.85);
             rough = mix(rough, 0.55, damp);
           }
@@ -375,5 +377,7 @@ const LANDMARK_HEDGES = LANDMARKS.flatMap((l) => l.hedges ?? []);
 /** the drains and hedges the workers build on this page: the world edits', those this quality draws */
 export function linesFor(d: { drains?: LinesData['drains']; hedges?: LinesData['hedges'] }, q: Quality): LinesData {
   const hedges = q.hedges > 0 ? [...(d.hedges ?? []), ...(q.m5 && q.hero ? LANDMARK_HEDGES : [])] : [];
-  return { drains: q.drains > 0 ? d.drains ?? [] : [], hedges, cards: q.hedges > 0 && q.hedgeCards > 0 && q.vegCardPx > 0 };
+  // (a storm drain's water is the rivers' where Quality.stormRiver has it (src/data/drainRivers.ts): not its own too)
+  const drains = q.drains > 0 ? d.drains ?? [] : [], river = q.stormRiver > 0 && q.fountains > 0;
+  return { drains: river ? drains.map((l) => (l.kind === 'storm' && (l.water ?? 0) > 0 ? { ...l, water: 0 } : l)) : drains, hedges, cards: q.hedges > 0 && q.hedgeCards > 0 && q.vegCardPx > 0 };
 }

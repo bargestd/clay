@@ -28,7 +28,8 @@ const own: [string, number][] = [['', 0], ['', 0], ['', 0], ['', 0]];
 export interface SculptStamp {
   stroke: string; tool: SculptTool; brush: BrushSettings; sign: 1 | -1; x: number; y: number;
   /** how smooth, 0..1: the stamp's change blurred round(4 x smooth) times (a [1 2 1] kernel each way, 0.7 of a lattice
-   *  cell each pass), keeping its whole amount, so its edge has no step and a small brush's point no spike */
+   *  cell each pass), keeping its whole amount, so its edge has no step and a small brush's point no spike; at most one
+   *  pass per lattice cell of the brush's radius, so a small brush stays small (from 16 m up all of them) */
   smooth?: number;
   /** Flatten only upward (Shift) or downward (Alt): src/editor/vendor/sculptor/modules/terrain/sculptModifiers.ts */
   only?: 'up' | 'down' | null;
@@ -50,7 +51,7 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
   const field = (terrain.sculpt ??= new SculptField({ x0, y0, chunk: f.chunk, gx: f.chunksX, gy: f.chunksY }));
   const stroke = sculptStrokes.get(m.stroke) ?? {};
   sculptStrokes.set(m.stroke, stroke);
-  const passes = Math.round(Math.min(1, Math.max(0, m.smooth ?? 0)) * 4);
+  const passes = Math.min(Math.round(Math.min(1, Math.max(0, m.smooth ?? 0)) * 4), Math.floor(m.brush.radius / c));
   // (room round the brush for the blur to spread into, so it keeps the whole change)
   const R = Math.ceil(featherReach(m.brush.radius, m.brush.falloff, c) / c) + 2 + passes, N = 2 * R + 1;
   const gi = Math.round((m.x - x0) / c), gj = Math.round((m.y - y0) / c);
@@ -126,7 +127,8 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
     for (let k = 0; k < t.length; k++) { const v = t[k]; if (v > up) up = v; else if (-v > down) down = -v; }
     field.set(key, t, [up, down]);
     out.tiles[key] = t.slice();
-    out.packed[key] = packSculptRect(t, c, fresh.has(key) ? undefined : rects[key]);
+    const [ci, cj] = key.split(',').map(Number);
+    out.packed[key] = packSculptRect(t, c, fresh.has(key) ? undefined : rects[key], field.chords(ci, cj));
     out.extents[key] = [up, down];
   }
   return out;

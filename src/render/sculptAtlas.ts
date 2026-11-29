@@ -6,7 +6,7 @@
 // time the editor sculpts; a stroke rewrites only the rows it changed. With no sculpting there is no texture at all.
 import * as THREE from 'three';
 import { SCULPT_N, SCULPT_P, type SculptData } from '../gen/sculpt';
-import { packSculptRect, type SculptRect } from '../gen/sculptPack';
+import { packSculptRect, SCULPT_PAGES, type SculptRect } from '../gen/sculptPack';
 import { memory } from '../stream/memory';
 
 /** tiles a row of the texture (the first is the block table) */
@@ -23,13 +23,32 @@ export class SculptAtlas {
   private rows = 0;
   private bytes = 0;
   private readonly cellM: number;
+  /** which pages of 62.5 m are sculpted: SCULPT_PAGES bytes a block (sculptPack.ts sculptPages), dense by block */
+  private readonly pages: Uint8Array;
+  /** a block's chords (SculptField.chords): set before the first tile */
+  chords: ((ci: number, cj: number) => Float32Array | null) | null = null;
 
   constructor(readonly grid: Omit<SculptData, 'tiles'>) {
     if (grid.gx > SCULPT_P || grid.gy > SCULPT_P) throw new Error('sculpt atlas: the block grid does not fit its table');
     this.q = new THREE.Vector4(grid.x0, grid.y0, grid.chunk, PER_ROW);
     this.g = new THREE.Vector2(grid.gx, grid.gy);
     this.cellM = grid.chunk / SCULPT_N;
+    this.pages = new Uint8Array(grid.gx * grid.gy * SCULPT_PAGES);
     this.texture = this.make(2);
+  }
+
+  /** whether any of the map's rectangle [x0, x1] x [y0, y1] is on sculpted ground, to the nearest page. A few byte reads
+   *  (the terrain asks per node it draws near the camera): no search, nothing allocated */
+  live(x0: number, y0: number, x1: number, y1: number): boolean {
+    const g = this.grid, s = g.chunk / SCULPT_PAGES, P = this.pages;
+    const a = Math.max(0, Math.floor((x0 - g.x0) / s)), c = Math.min(g.gx * SCULPT_PAGES - 1, Math.floor((x1 - g.x0) / s));
+    const b = Math.max(0, Math.floor((y0 - g.y0) / s)), d = Math.min(g.gy * SCULPT_PAGES - 1, Math.floor((y1 - g.y0) / s));
+    for (let j = b; j <= d; j++) {
+      for (let i = a; i <= c; i++) {
+        if (P[((j >> 3) * g.gx + (i >> 3)) * SCULPT_PAGES + (j & 7)] & (1 << (i & 7))) return true;
+      }
+    }
+    return false;
   }
 
   private make(rows: number): THREE.DataTexture {
@@ -64,6 +83,7 @@ export class SculptAtlas {
       if (slot === undefined) return;
       this.slots.delete(key);
       this.free.push(slot);
+      this.pages.fill(0, (cj * this.grid.gx + ci) * SCULPT_PAGES, (cj * this.grid.gx + ci + 1) * SCULPT_PAGES);
       data[(cj * w + ci) * 4] = 0;
       this.texture.addUpdateRange((cj * w + ci) * 4, 4);
       this.texture.needsUpdate = true;
@@ -79,7 +99,7 @@ export class SculptAtlas {
       this.slots.set(key, slot);
       rect = undefined;
     }
-    this.write(ci, cj, slot, packSculptRect(t, this.cellM, rect));
+    this.write(ci, cj, slot, packSculptRect(t, this.cellM, rect, this.chords?.(ci, cj)));
   }
 
   /**
@@ -96,6 +116,7 @@ export class SculptAtlas {
 
   private write(ci: number, cj: number, slot: number, p: SculptRect): void {
     const tex = this.texture, tw = tex.image.width, td = tex.image.data as Uint16Array;
+    this.pages.set(p.pages, (cj * this.grid.gx + ci) * SCULPT_PAGES);
     td[(cj * tw + ci) * 4] = THREE.DataUtils.toHalfFloat(slot);
     const ox = (slot % PER_ROW) * SCULPT_P, oy = Math.floor(slot / PER_ROW) * SCULPT_P;
     const [a0, b0, a1, b1] = p.rect, w = (a1 - a0 + 1) * 4;

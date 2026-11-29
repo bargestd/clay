@@ -7,7 +7,7 @@
 // (The one place they differ: along the wall of a cutting the drawn mesh has its vertices moved onto the wall's line,
 // so it is a vertical face there, where this is a step.)
 import type { Bounds } from '../geo/frame';
-import { SculptField, type SculptData } from './sculpt';
+import { SCULPT_N, SCULPT_P, SculptField, type SculptData } from './sculpt';
 
 export interface HeightGrid {
   data: Uint16Array;      // north-first rows
@@ -150,17 +150,53 @@ export const EDGE_FADE = 600;
  */
 export const MESH_STEP = 7.8125;
 
+/** a cutting's trench, as the terrain's nodes meet it: the tiles it is held in, and how far a vertex can move onto its
+ *  edge (gradeSnap in src/render/terrain.ts: the two finest levels, morphing) */
+export const CUT_TILE = 125, GRADE_REACH = 1.4143 * 2 * MESH_STEP * 2;
+/** the side of the squares the terrain's level over sculpted ground is drawn in (src/render/terrain.ts FINE_SIZE) */
+const FINE_SQUARE = MESH_STEP * 10;
+/** how far a road stands over sculpted ground (m). The road is split until it lies within SURF_UNDER of that ground
+ *  (src/gen/roads.ts, 2 mm), and the ground is drawn from half floats (up to 1 mm off, under 4 m of sculpting), so
+ *  without this the ground came through the road in whole triangles. It goes in over the first 2.5 cm of sculpting:
+ *  no step where the sculpting ends */
+const ROAD_CLEAR = 0.004, ROAD_CLEAR_RATE = 0.16;
+
 export class TerrainSampler {
   private readonly dz: Float32Array;
   private readonly rz: Float32Array;
 
+  private field: SculptField | null = null;
+
   /** the editor's sculpting (null: none) */
-  sculpt: SculptField | null;
+  get sculpt(): SculptField | null { return this.field; }
+  set sculpt(f: SculptField | null) {
+    this.field = f;
+    if (f) f.curveOf = (ci, cj, out) => this.curveOver(f, ci, cj, out);
+  }
 
   constructor(readonly t: TerrainData) {
     this.dz = toMetres(t.detail.data, t.hOffset, t.hStep);
     this.rz = toMetres(t.ring.data, t.hOffset, t.hStep);
     this.sculpt = t.sculpt ? new SculptField(t.sculpt, t.sculpt.tiles) : null;
+  }
+
+  /** a sculpted block's chords (src/gen/sculpt.ts drawnSculpt): at each lattice point the heightmaps' curve over the mesh
+   *  triangle's edge it halves (as the terrain's vertex shader halves them: a cell's middle, its tr-bl diagonal); 0 on
+   *  the mesh's own corners. Once a block and worker, about 17,000 heights. */
+  private curveOver(f: SculptField, ci: number, cj: number, out: Float32Array): void {
+    const P = SCULPT_P, c = f.d.chunk / SCULPT_N, x0 = f.d.x0 + ci * f.d.chunk, y0 = f.d.y0 + cj * f.d.chunk;
+    for (let j = 0, o = 0; j < P; j++) for (let i = 0; i < P; i++, o++) out[o] = this.bareAt(x0 + i * c, y0 + j * c);
+    for (let j = 1, row = P; j < P; j += 2, row += 2 * P) {
+      // (rows between the mesh's: the odd points first, they read the even rows either side, still bare heights)
+      for (let i = 0; i < P; i++) {
+        const o = row + i, k = i & 1;
+        out[o] -= 0.5 * (out[o - P - k] + out[o + P + k]);
+      }
+    }
+    for (let j = 0, row = 0; j < P; j += 2, row += 2 * P) {
+      for (let i = 1; i < P; i += 2) out[row + i] -= 0.5 * (out[row + i - 1] + out[row + i + 1]);
+    }
+    for (let j = 0, row = 0; j < P; j += 2, row += 2 * P) for (let i = 0; i < P; i += 2) out[row + i] = 0;
   }
 
   /** the heightmaps' rows [j0, j1) changed in place (the editor's sea bed: src/render/water/seaBed.ts): read again */
@@ -169,6 +205,7 @@ export class TerrainSampler {
     for (const [z, g, [j0, j1]] of [[this.dz, this.t.detail, detail], [this.rz, this.t.ring, ring]] as const) {
       for (let k = j0 * g.w, e = j1 * g.w; k < e; k++) z[k] = off + g.data[k] * step;
     }
+    this.field?.forgetChords();
     this.mesh = null;
   }
 
@@ -176,6 +213,14 @@ export class TerrainSampler {
    *  roads are made (the generation workers) each job lays its own MeshGround on its chunk's tile instead. */
   bed: RoadBed | null = null;
   private mesh: MeshGround | null = null;
+  private noFine: Set<number> | null = null;
+
+  /** the terrain's level over sculpted ground is not drawn at (x, y): its square reaches a cutting's trench, which keeps
+   *  the mesh it has (src/render/terrain.ts fineQuarter, overCut). The squares are listed the first time; O(1) after. */
+  fineOff(x: number, y: number): boolean {
+    const s = this.noFine ??= noFineSquares(this.t.grade);
+    return s.size > 0 && s.has(fineKey(Math.floor(x / FINE_SQUARE), Math.floor(y / FINE_SQUARE)));
+  }
 
   /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model, then the ground laid
    *  flat under the roads, then the grading, then the sculpting). Where exactly the drawn triangles matter: drawnAt. */
@@ -448,8 +493,23 @@ export class MeshGround {
     return g ? h + gradeAt(g, x, y, high) : h;
   }
 
-  /** the ground drawn at (x, y) before its grading, sculpted or not: flat between the corners */
+  /** the ground drawn at (x, y) before its grading, sculpted or not: flat between the corners, the sculpting flat on
+   *  its own lattice's triangles (half the size: the terrain's level over sculpted ground, whatever the preset draws
+   *  from here, so play does not depend on it). Beside a cutting, where that level is not drawn: the mesh, sculpted. */
   flatAt(x: number, y: number, sculpted: boolean): number {
+    const sc = sculpted ? this.t.sculpt : null;
+    if (!sc) return this.meshAt(x, y, false);
+    return this.t.fineOff(x, y) ? this.meshAt(x, y, true) : this.meshAt(x, y, false) + sc.drawnAt(x, y);
+  }
+
+  /** what a road lies on where the ground is sculpted: that ground, and ROAD_CLEAR over it */
+  roadAt(x: number, y: number, high = false): number {
+    const s = this.t.sculpt?.drawnAt(x, y) ?? 0;
+    return this.at(x, y, high) + Math.min(ROAD_CLEAR, Math.abs(s) * ROAD_CLEAR_RATE);
+  }
+
+  /** flat between the mesh's corners, sculpted there or not */
+  private meshAt(x: number, y: number, sculpted: boolean): number {
     const fx = (x - this.x0) / MESH_STEP, fy = (this.y1 - y) / MESH_STEP;
     const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
     if (tx + ty <= 1) {
@@ -459,6 +519,29 @@ export class MeshGround {
     const br = this.corner(i + 1, j + 1, sculpted);
     return br + (this.corner(i, j + 1, sculpted) - br) * (1 - tx) + (this.corner(i + 1, j, sculpted) - br) * (1 - ty);
   }
+}
+
+const fineKey = (i: number, j: number) => (i + 65536) * 131072 + j + 65536;
+
+/** the squares of FINE_SQUARE that touch a cutting's tiles, grown by GRADE_REACH (as src/render/terrain.ts cutRects) */
+function noFineSquares(g: GradeField | undefined): Set<number> {
+  const out = new Set<number>();
+  if (!g) return out;
+  const seen = new Set<number>(), s = FINE_SQUARE;
+  for (const p of g.patches.slice(0, GRADE_MAX)) {
+    const x0 = g.x0 + p.i0 * g.res, y1 = g.y1 - p.j0 * g.res;
+    for (let jj = 0; jj < p.h; jj++) {
+      for (let ii = 0; ii < p.w; ii++) {
+        if (p.sd[jj * p.w + ii] >= 0) continue;
+        const tx = Math.floor((x0 + ii * g.res) / CUT_TILE), ty = Math.floor((y1 - jj * g.res) / CUT_TILE), k = fineKey(tx, ty);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const a = tx * CUT_TILE - GRADE_REACH, b = ty * CUT_TILE - GRADE_REACH, c = (tx + 1) * CUT_TILE + GRADE_REACH, d = (ty + 1) * CUT_TILE + GRADE_REACH;
+        for (let j = Math.ceil(b / s) - 1; j <= Math.floor(d / s); j++) for (let i = Math.ceil(a / s) - 1; i <= Math.floor(c / s); i++) out.add(fineKey(i, j));
+      }
+    }
+  }
+  return out;
 }
 
 function toMetres(u: Uint16Array, off: number, step: number): Float32Array {

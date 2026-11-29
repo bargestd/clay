@@ -28,6 +28,7 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { ChunkMesh } from './buildings';
 import type { Pits, SolidMesh } from './roads';
 import { MESH_STEP, MeshGround, RoadBed, type GradeField, type TerrainSampler } from './terrainSampler';
+import { drawnSculpt, SCULPT_N, SCULPT_P } from './sculpt';
 import type { LandmarkMesh } from './landmark';
 import { CHUNK, JERSEY, RAIL, TREE, type CollideChunk } from '../game/shared';
 import { BARRIER_REC } from './walls';
@@ -584,6 +585,55 @@ export function collideWalls(wallMesh: ChunkMesh, centre: [number, number], chun
   return meshes;
 }
 
+/** how far the sculpting between a heightfield cell's corners may stand off the cell's two triangles (m) before the cell
+ *  is replaced */
+const SCULPT_OFF = 0.02;
+
+/**
+ * The heightfield has the terrain's finest spacing; sculpted ground is drawn at half that (src/render/terrain.ts
+ * fineNode). A chunk with sculpting: each cell whose lattice points between its corners stand off its triangles is taken
+ * out of the heightfield (`cells`, as for a drain) and laid in `ground` as the eight triangles drawn there. The other
+ * cells stay in the heightfield. A point on an edge within SCULPT_OFF of it is laid on the edge, so a laid cell meets a
+ * cell left in the heightfield, and another laid cell, without a gap.
+ */
+function sculptedCells(t: TerrainSampler, centre: [number, number], per: number, drawn: MeshGround, cells: Map<number, number>, ground: Tris): void {
+  const sc = t.sculpt, d = t.t.detail.bounds;
+  const ci = Math.floor((centre[0] - d[0]) / CHUNK), cj = Math.floor((centre[1] - d[1]) / CHUNK);
+  const tile = sc?.tile(ci, cj);
+  if (!sc || !tile) return;
+  const half = CHUNK / 2, h = CELL / 2, P = SCULPT_P, chords = sc.chords(ci, cj);
+  // (a cell's middle points as the terrain draws them; its corners have no chord)
+  const off = (a: number, b: number, m: number) => Math.abs((chords ? drawnSculpt(tile[m], chords[m]) : tile[m]) - (tile[a] + tile[b]) * 0.5) > SCULPT_OFF;
+  const id = [0, 0, 0, 0, 0, 0, 0, 0, 0], z = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < per; i++) {
+    for (let j = 0; j < per; j++) {
+      const c = i * per + j;
+      if (cells.has(c)) continue;              // (a drain's or a cutting's)
+      // the cell's nine lattice points, south-west first: rows run north, two lattice cells to a heightfield cell
+      const o = (SCULPT_N - 2 * i - 2) * P + 2 * j;
+      const sw = o, se = o + 2, nw = o + 2 * P, ne = nw + 2;
+      const so = off(sw, se, o + 1), we = off(sw, nw, o + P), ea = off(se, ne, o + P + 2), no = off(nw, ne, nw + 1);
+      if (!(so || we || ea || no || off(sw, ne, o + P + 1))) continue;
+      cells.set(c, 3);
+      const e0 = -half + j * CELL, n0 = half - (i + 1) * CELL;
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) z[r * 3 + q] = drawn.at(centre[0] + e0 + q * h, centre[1] + n0 + r * h);
+      if (!so) z[1] = (z[0] + z[2]) * 0.5;
+      if (!we) z[3] = (z[0] + z[6]) * 0.5;
+      if (!ea) z[5] = (z[2] + z[8]) * 0.5;
+      if (!no) z[7] = (z[6] + z[8]) * 0.5;
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) id[r * 3 + q] = ground.add(e0 + q * h, n0 + r * h, z[r * 3 + q]);
+      // (each small cell split south-west to north-east, as drawn; anticlockwise from above)
+      for (let r = 0; r < 2; r++) {
+        for (let q = 0; q < 2; q++) {
+          const a = id[r * 3 + q], b = id[r * 3 + q + 1], e = id[(r + 1) * 3 + q + 1], f = id[(r + 1) * 3 + q];
+          ground.tri(a, b, e);
+          ground.tri(a, e, f);
+        }
+      }
+    }
+  }
+}
+
 /** part 1 (`detail` null: the road base's decks and banks) or part 2 (`base` null: the street detail's sidewalks and kerbs,
  *  and the furniture; and the open drains, `pits`, cut into the ground): what stands clear of the ground in the road
  *  generators' meshes */
@@ -611,6 +661,7 @@ export function collideRoads(key: number, centre: [number, number], t: TerrainSa
       const c = Math.floor(k / 4);
       cells.set(c, (cells.get(c) ?? 0) | (k & 3));
     }
+    sculptedCells(t, centre, per, drawn, cells, ground);
     if (cells.size) {
       cut = new Uint32Array(cells.size);
       let k = 0;
