@@ -70,7 +70,11 @@ export interface GenFlush { type: 'flush' }
  *  setBarrierDamage): sent whole whenever it changes, before the wall chunks it touches are made again */
 export interface GenBarriers { type: 'barriers'; bends: Float32Array; damage: Float32Array;
   /** the damage records (by serial) whose pieces the walls job is to make, once (src/destruct/pieces.ts) */ want?: Float32Array }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers;
+/** the editor's live road preview (src/editor/roadLive.ts): the chunks whose road data comes from a preview's road pack
+ *  ("ci,cj" -> its URL on the dev server, /__roadlive/pack/...), sent whole whenever it changes, before those chunks are
+ *  made again; every other chunk reads the live packs */
+export interface GenRoadLive { type: 'roadLive'; chunks: Record<string, string> }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers | GenRoadLive;
 /** the bridges (src/bridges, world.json `bridges`): the road chunks build them in place of the old decks; all of them at
  *  load, then the ones the editor changes (src/bridges/types.ts BridgeUpdate) */
 export interface GenBridges extends BridgeUpdate { type: 'bridges' }

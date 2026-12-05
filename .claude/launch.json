@@ -653,6 +653,7 @@
     },
     {"name": "accra-hair", "runtimeExecutable": "bash", "runtimeArgs": ["-c", "SHOT_DIR=/private/tmp/claude-501/-Users-kobina-WebstormProjects-accra-above-1-files/f0b63b7f-1f42-4e05-bec9-c3a81f5fe321/scratchpad/shots exec npx vite --config tools/vite.look.config.ts --port 5297 --host 127.0.0.1 --strictPort"], "port": 5297},
     {"name": "hair-poc", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "cd /Users/kobina/WebstormProjects/web-3D-hair-PoC && exec npx vite --port 5298 --strictPort --host 127.0.0.1"], "port": 5298},
-    {"name": "accra-hair-editor", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--config", "tools/vite.hair.config.ts", "--port", "5296", "--host", "127.0.0.1", "--strictPort"], "port": 5296}
+    {"name": "accra-hair-editor", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--config", "tools/vite.hair.config.ts", "--port", "5296", "--host", "127.0.0.1", "--strictPort"], "port": 5296},
+    {"name": "accra-roadlive", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--config", "tools/vite.roadlive.config.ts", "--port", "5252", "--host", "127.0.0.1", "--strictPort"], "port": 5252, "autoPort": false}
   ]
 }

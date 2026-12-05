@@ -1,6 +1,6 @@
 // Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
 // a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
-import type { GenBridges, GenChunk, GenDrawnRoadsResult, GenBarriers, GenEdits, GenInit, GenModelResult, GenResponse, GenSculpt, GenZones, LayerKind, GenFlush } from './protocol';
+import type { GenBridges, GenChunk, GenDrawnRoadsResult, GenBarriers, GenEdits, GenInit, GenModelResult, GenResponse, GenSculpt, GenZones, LayerKind, GenFlush, GenRoadLive } from './protocol';
 import type { LandmarkMesh } from '../gen/landmark';
 import type { EntityBase } from '@sculptor/core/types';
 
@@ -65,6 +65,11 @@ export class GenPool {
 
   /** the bridges to every worker (before the road chunks they cross are generated, and again after an edit) */
   setBridges(msg: GenBridges): void {
+    for (const s of this.slots) s.worker.postMessage(msg);
+  }
+
+  /** the editor's live road preview to every worker (before the chunks it changes are generated again) */
+  setRoadLive(msg: GenRoadLive): void {
     for (const s of this.slots) s.worker.postMessage(msg);
   }
 

@@ -62,6 +62,11 @@ let occluders = false;                     // each building chunk's occluders (Q
  *  browser's cache */
 let reloads = 0;
 const url = (file: string) => dataRoot + file + (reloads ? `?reload=${reloads}` : '');
+/** the editor's live road preview (src/editor/roadLive.ts): chunks (ci * 4096 + cj) whose road data a preview's road
+ *  pack holds, by its URL on the dev server; every other chunk reads the live road pack */
+const liveRoads = new Map<number, string>();
+const roadPack = (file: string, ci: number, cj: number): string =>
+  (liveRoads.size && file.startsWith('packs/r_') && liveRoads.get(ci * 4096 + cj)) || file;
 
 function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } {
   const hit = packs.get(file);
@@ -70,7 +75,7 @@ function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } 
     packs.set(file, hit);                      // LRU touch
     return { pack: hit, cached: true };
   }
-  const p = fetchContainer(url(file)).then(({ container, bytes }) => decodePack(container, bytes));
+  const p = fetchContainer(file.startsWith('/') ? file : url(file)).then(({ container, bytes }) => decodePack(container, bytes));
   p.catch(() => packs.delete(file));
   packs.set(file, p);
   while (packs.size > MAX_PACKS) packs.delete(packs.keys().next().value as string);
@@ -209,8 +214,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (and the ground's part its roads' pack, '|<roads>' last: the ground laid flat under them, src/gen/roads.ts roadBed)
     const [part, f1, f2, f3, f4] = m.file.split('|');
     const roads = part !== 'b';
-    const g1 = f1 ? getPack(f1) : null, g2 = !roads && f2 ? getWalls(f2) : null, g3 = !roads && f3 ? getVeg(f3) : null;
-    const g4 = !roads && f4 ? getPack(f4) : null;
+    const g1 = f1 ? getPack(roadPack(f1, m.ci, m.cj)) : null, g2 = !roads && f2 ? getWalls(f2) : null, g3 = !roads && f3 ? getVeg(f3) : null;
+    const g4 = !roads && f4 ? getPack(roadPack(f4, m.ci, m.cj)) : null;
     // (a region with no plants has no plants' file)
     const [p1, wd, vd, p4] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null, g4?.pack.catch(() => null) ?? null]);
     // (a crash's fracture breaks a wall by the Rust kernel only: the same blow the same way in every job)
@@ -288,7 +293,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       ...(wm.fractureWalls?.meshes ?? []).flatMap((q) => [q.v.buffer, q.i.buffer, ...(q.m ? [q.m.buffer] : [])])] : []) as Transferable[]);
     return;
   }
-  const { pack: pp, cached } = getPack(m.file);
+  const { pack: pp, cached } = getPack(roadPack(m.file, m.ci, m.cj));
   const pack = await pp;
   const fetchMs = cached ? 0 : performance.now() - t0;
   if (cancelled.delete(m.id)) {
@@ -435,6 +440,12 @@ scope.onmessage = (e: MessageEvent) => {
   } else if (m.type === 'flush') {
     packs.clear(); wallPacks.clear(); vegPacks.clear();
     reloads++;
+  } else if (m.type === 'roadLive') {
+    liveRoads.clear();
+    for (const k in m.chunks) {
+      const [ci, cj] = k.split(',').map(Number);
+      liveRoads.set(ci * 4096 + cj, m.chunks[k]);
+    }
   } else if (m.type === 'zones') {
     setRoadZones(m.zones);
   } else if (m.type === 'bridges') {

@@ -15,6 +15,7 @@ import { host } from './host';
 import { roadIndex } from './roadEdit';
 import { bakeStatus, currentBake, onSwap, reloadBaked, type BakeSwap } from './bake';
 import { forgetRoadBits, forgetWalls } from './blockData';
+import { dropRoadLive } from './roadLive';
 import { takeCarried } from './carry';
 import { regenNow } from './regen';
 import type { LayerKind } from '../workers/protocol';
@@ -69,6 +70,8 @@ export async function reloadPacks(s: BakeSwap): Promise<void> {
   let lost: string[] = [];
   if (s.packs.length) {
     const kinds: LayerKind[] = s.kind === 'roads' ? ['roads', 'detail'] : ['walls'];
+    // (the live preview's chunks back on the live packs first: src/editor/roadLive.ts)
+    if (s.kind === 'roads') dropRoadLive();
     h.pool.flush();
     if (s.kind === 'roads') forgetRoadBits(); else await forgetWalls();
     if (s.edits) lost = takeCarried(s.edits.blocks);

@@ -39,6 +39,7 @@ import { RoadGhosts } from '../roadGhost';
 import { place } from '../../render/placeWorker';
 import type { GhostArrays } from '../../gen/place/ghost';
 import { bakeStatus, bakedVersion, currentBake, isBaked, isNodeBaked, loadBaked, onBake, startBake } from '../bake';
+import { onRoadLive, roadLiveCurrent, startRoadLive } from '../roadLive';
 import {
   GROUP_EDITS, addNode, backOnItsNode, breakAway, cannotBreak, clickNode, editEntity, editOf, groupEntity, isEdit, isJunction, isNodeRow, isPicked,
   isSignalRow, isStemEnd, joinTarget, moveNode, nodeEdits, nodeEntity, nodeOf, nodeSelection, nowNodes, onNodeSel, pendingCount, pidOf, roadIndex, scopeFor,
@@ -81,9 +82,11 @@ export function refreshGhosts(): void {
     // (what the live packs do not hold yet: ways-baked.json says what they do, and the bake holds it back until its
     // road packs are live; they pulse while the roads stage runs)
     const baking = currentBake()?.phase === 'roads';
-    const items = h.cityEdits.data.roads.filter((r) => !isBaked(r))
+    // (none while the live preview shows the edits as they are: the real roads are there, src/editor/roadLive.ts)
+    const live = roadLiveCurrent();
+    const items = live ? [] : h.cityEdits.data.roads.filter((r) => !isBaked(r))
       .map((edit) => ({ edit, baking, selected: s.selectedIds.includes(`redit:${edit.id}`) }));
-    const nodes = nodeEdits().filter((n) => !isNodeBaked(n));
+    const nodes = live ? [] : nodeEdits().filter((n) => !isNodeBaked(n));
     const mine = ++asked;
     void place<GhostArrays>({ type: 'ghost', items, nodes }).then((a) => { if (mine === asked) ghosts?.set(a, useEditor.getState().editing); })
       .catch((e: unknown) => console.warn('road ghosts', e));
@@ -499,6 +502,9 @@ useEditor.subscribe((s) => {
   drawRoad();
 });
 onNodeSel(() => drawRoad());
+// (the live preview of the edits in, or out of date: the ghosts go, or come back)
+onRoadLive(() => refreshGhosts());
+startRoadLive();
 // (the roads stage starting or ending, the baked list read again: the ghosts pulse, or go)
 let lastPhase = '', lastVersion = 0;
 onBake(() => {

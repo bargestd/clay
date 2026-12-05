@@ -3,6 +3,7 @@ import { cityEdits } from './tools/vite.edits.ts';
 import { worldEdits } from './tools/vite.world.ts';
 import { gameGraphs } from './tools/vite.graphs.ts';
 import { hairTool } from './tools/vite.hair.ts';
+import { roadLive } from './tools/vite.roadlive.ts';
 
 const root = new URL('.', import.meta.url).pathname;
 
@@ -24,7 +25,9 @@ export default defineConfig({
   // (dev server only)
   // (and the game's graphs, saved and compiled from the editor's Graphs window: tools/vite.graphs.ts)
   // (and the street's hair: his hair editor on the street's heads, and the bake: tools/vite.hair.ts)
-  plugins: [cityEdits(root), worldEdits(root), gameGraphs(root), hairTool(root), editorFlag()],
+  // (and the live road preview: a road edit laid out by the bake's own roads stage before Save, tools/vite.roadlive.ts;
+  // its Python server starts with the first edit, one a machine)
+  plugins: [cityEdits(root), worldEdits(root), gameGraphs(root), hairTool(root), roadLive(root), editorFlag()],
   resolve: {
     preserveSymlinks: true,
     // the world editor's vendored UI (src/editor/vendor/sculptor, copied from flight-sim's src/sculptor) imports itself
