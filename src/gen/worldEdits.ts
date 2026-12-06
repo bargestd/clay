@@ -4,7 +4,7 @@
 // added: src/gen/worldEditsPlants.ts, beside the vegetation.) The page sends the edits whenever they change (protocol GenEdits), then has the chunks generated again.
 // Buildings are named as the authored specs name them: w123 / r123 / p123, or ob@x,y by the area centroid.
 import type { ChunkSlice, DecodedPack } from '../data/pack';
-import type { BlockEdits, BuildingEdit, CityDrainLine, KerbLine, SurfArea, WallLine } from '../data/worldEdits';
+import type { BlockEdits, BuildingEdit, CityDrainLine, KerbLine, MarkingLine, SurfArea, WallLine } from '../data/worldEdits';
 import { boxMeets, type Rect } from './clip';
 import type { HeroSpec, ProceduralOverride } from '../hero/types';
 import { centroid, type V2 } from './hero/outline';
@@ -21,9 +21,9 @@ export function setWorldEdits(b: Record<string, BlockEdits>): void { blocks = b;
 let frame: { x0: number; y0: number; size: number } | null = null;
 export function setEditsFrame(x0: number, y0: number, size: number): void { frame = { x0, y0, size }; crossing = null; views.clear(); }
 
-/** the kerbs, walls, surfaces and road drains drawn or made in the editor, by the blocks they reach into (a record is
- *  kept in one block, and built by each block it crosses, its own part: src/gen/clip.ts) */
-interface Drawn { kerbs: KerbLine[]; walls: WallLine[]; surfaces: SurfArea[]; drains: CityDrainLine[] }
+/** the kerbs, walls, surfaces, road drains and road markings drawn or made in the editor, by the blocks they reach into
+ *  (a record is kept in one block, and built by each block it crosses, its own part: src/gen/clip.ts) */
+interface Drawn { kerbs: KerbLine[]; walls: WallLine[]; surfaces: SurfArea[]; drains: CityDrainLine[]; markings: MarkingLine[] }
 let crossing: Map<string, Drawn> | null = null;
 const views = new Map<string, BlockEdits | undefined>();
 
@@ -31,7 +31,7 @@ function crossingIndex(): Map<string, Drawn> {
   if (crossing) return crossing;
   const out = new Map<string, Drawn>(), f = frame;
   const put = (pts: readonly (readonly [number, number])[], add: (d: Drawn) => void, home: string): void => {
-    if (!f || !pts.length) { const d = out.get(home) ?? { kerbs: [], walls: [], surfaces: [], drains: [] }; out.set(home, d); add(d); return; }
+    if (!f || !pts.length) { const d = out.get(home) ?? { kerbs: [], walls: [], surfaces: [], drains: [], markings: [] }; out.set(home, d); add(d); return; }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     const i0 = Math.floor((x0 - f.x0) / f.size), i1 = Math.floor((x1 - f.x0) / f.size), j0 = Math.floor((y0 - f.y0) / f.size), j1 = Math.floor((y1 - f.y0) / f.size);
@@ -39,7 +39,7 @@ function crossingIndex(): Map<string, Drawn> {
       const r: Rect = [f.x0 + i * f.size, f.y0 + j * f.size, f.x0 + (i + 1) * f.size, f.y0 + (j + 1) * f.size];
       // (a long line's box reaches blocks it never enters: those are left out)
       if ((i !== i0 || j !== j0 || i0 !== i1 || j0 !== j1) && !crossesRect(pts, r)) continue;
-      const k = `${i},${j}`, d = out.get(k) ?? { kerbs: [], walls: [], surfaces: [], drains: [] };
+      const k = `${i},${j}`, d = out.get(k) ?? { kerbs: [], walls: [], surfaces: [], drains: [], markings: [] };
       out.set(k, d);
       add(d);
     }
@@ -49,6 +49,8 @@ function crossingIndex(): Map<string, Drawn> {
     for (const a of b.walls?.added ?? []) put(a.pts, (d) => d.walls.push(a), home);
     for (const a of b.surfaces?.added ?? []) put(a.rings[0] ?? [], (d) => d.surfaces.push(a), home);
     for (const a of b.drains?.added ?? []) put(a.pts, (d) => d.drains.push(a), home);
+    // (a hatched area's outline closes: its box is its points' all the same)
+    for (const a of b.markings?.added ?? []) put(a.pts, (d) => d.markings.push(a), home);
   }
   crossing = out;
   return out;
@@ -73,24 +75,26 @@ function crossesRect(pts: readonly (readonly [number, number])[], r: Rect): bool
   return false;
 }
 
-/** the edits of one block ("ci,cj") as the page last sent them, with the kerbs, walls, surfaces and road drains drawn
- *  in the editor that cross it, from whichever block keeps them (each builder builds its part of them) */
+/** the edits of one block ("ci,cj") as the page last sent them, with the kerbs, walls, surfaces, road drains and road
+ *  markings drawn in the editor that cross it, from whichever block keeps them (each builder builds its part of them) */
 export function blockEditsOf(ci: number, cj: number): BlockEdits | undefined {
   const key = `${ci},${cj}`;
   if (views.has(key)) return views.get(key);
   const own = blocks[key], d = crossingIndex().get(key);
   const same = (a: readonly unknown[] | undefined, b: readonly unknown[]) => (a?.length ?? 0) === b.length && (!a || a.every((x, i) => x === b[i]));
   let v: BlockEdits | undefined = own;
-  if (d && !(same(own?.kerbs?.added, d.kerbs) && same(own?.walls?.added, d.walls) && same(own?.surfaces?.added, d.surfaces) && same(own?.drains?.added, d.drains))) {
+  if (d && !(same(own?.kerbs?.added, d.kerbs) && same(own?.walls?.added, d.walls) && same(own?.surfaces?.added, d.surfaces) && same(own?.drains?.added, d.drains)
+    && same(own?.markings?.added, d.markings))) {
     v = { ...own };
     if (d.kerbs.length || own?.kerbs) v.kerbs = { ...own?.kerbs, added: d.kerbs };
     if (d.walls.length || own?.walls) v.walls = { ...own?.walls, added: d.walls };
     if (d.surfaces.length || own?.surfaces) v.surfaces = { ...own?.surfaces, added: d.surfaces };
     if (d.drains.length || own?.drains) v.drains = { ...own?.drains, added: d.drains };
-  } else if (!d && own && (own.kerbs?.added?.length || own.walls?.added?.length || own.surfaces?.added?.length || own.drains?.added?.length) && frame) {
+    if (d.markings.length || own?.markings) v.markings = { ...own?.markings, added: d.markings };
+  } else if (!d && own && (own.kerbs?.added?.length || own.walls?.added?.length || own.surfaces?.added?.length || own.drains?.added?.length || own.markings?.added?.length) && frame) {
     // (its own drawn ones all lie in other blocks: none of them here)
     v = { ...own, kerbs: own.kerbs && { ...own.kerbs, added: [] }, walls: own.walls && { ...own.walls, added: [] },
-      surfaces: own.surfaces && { ...own.surfaces, added: [] }, drains: own.drains && { ...own.drains, added: [] } };
+      surfaces: own.surfaces && { ...own.surfaces, added: [] }, drains: own.drains && { ...own.drains, added: [] }, markings: own.markings && { ...own.markings, added: [] } };
   }
   views.set(key, v);
   return v;

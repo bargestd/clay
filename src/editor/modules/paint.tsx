@@ -11,7 +11,7 @@ import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addStrokeTool } from '../extensions';
 import { useTools } from '../tools';
-import { ERASE, PAINT_CLASSES, cellsPerBlock, packPaint, unpackPaint, DRY } from '../../gen/groundPaint';
+import { ERASE, PAINT_CLASSES, cellsPerBlock, packPaint, unpackPaint, DRY, LOOK, LOOK_CLASSES, LOOK_ERASE, isLook } from '../../gen/groundPaint';
 import { place } from '../../render/placeWorker';
 import type { PaintLayer } from '../../gen/place/strokes';
 import type { GroundPaint } from '../../render/groundPaint';
@@ -21,7 +21,8 @@ const COALESCE_MS = 2000;
 type Tiles = Record<string, Uint8Array>;
 export const tilesOf = (e: EntityBase): Tiles => (e.data.tiles as Tiles | undefined) ?? {};
 const isLayer = (e: EntityBase) => e.kind === 'paint';
-const nameOf = (cls: number) => (cls === ERASE ? 'Erase' : cls & DRY ? `${PAINT_CLASSES[cls & 15]?.name ?? 'Land'} (dry ground)` : PAINT_CLASSES[cls]?.name ?? `Class ${cls}`);
+const nameOf = (cls: number) => (cls === ERASE ? 'Erase' : isLook(cls) ? (cls >= LOOK_ERASE ? `Less ${LOOK_CLASSES[cls - LOOK_ERASE].name.toLowerCase()}` : LOOK_CLASSES[cls - LOOK].name)
+  : cls & DRY ? `${PAINT_CLASSES[cls & 15]?.name ?? 'Land'} (dry ground)` : PAINT_CLASSES[cls]?.name ?? `Class ${cls}`);
 
 /** the game's painted ground, once made (the first stroke, or a world that has paint) */
 let ground: GroundPaint | null = null;
@@ -112,7 +113,10 @@ function stamp(st: Stroke, x: number, y: number): void {
 const strokeTool = {
   begin(p: { x: number; z: number }, erase: boolean) {
     if (!ground) { void prepare(true); return; }
-    stroke = { id: `p${++strokes}`, cls: erase ? ERASE : useTools.getState().paintClass, tiles: {}, keys: new Set(), last: null, at: 0 };
+    // (Shift with a look picked takes that look back, not the ground's class)
+    const pc = useTools.getState().paintClass;
+    const cls = !erase ? pc : isLook(pc) ? LOOK_ERASE + (pc >= LOOK_ERASE ? pc - LOOK_ERASE : pc - LOOK) : ERASE;
+    stroke = { id: `p${++strokes}`, cls, tiles: {}, keys: new Set(), last: null, at: 0 };
     this.move(p);
   },
   move(p: { x: number; z: number }) {

@@ -8,6 +8,14 @@
 //     (src/render/grassWear.ts, which takes the worn segments from here);
 //   - smoke from a tyre sliding on a road, dust from one on soft ground: a pool of soft puffs (Quality.tyreSmoke), one
 //     instanced draw, each placed, grown, carried on and faded in the vertex shader from where and when it began;
+//   - (Kobina, 3 Dec 2026: "when you drive on dirt ground, some places show tire marks, but no place shows deformations,
+//     dust, mud (very watery of almost dry)") what the soft ground is made of comes from the page (Soil: the ground's
+//     class, the look painted on it, the rain): a track on it is drawn pressed in (its floor down, a lip of earth pushed
+//     up each side, lit by the sun from its slopes; the tread printed in its floor when dry), darker and smoother the
+//     wetter the ground, with water standing in it when soaked; a tyre rolling on dry, dusty ground past a walking
+//     pace leaves a trail of dust that hangs and swells behind it; on wet ground it throws clots of mud instead, which
+//     fly, fall and spread. Both from the same pool of puffs, at a rate scaled to the pool so a small one is not
+//     overrun;
 //   - the screech of the player's own tyres: a WebAudio voice (a band of noise and a squealing tone) as loud as its
 //     hardest-sliding tyre on a road, silent with the game's sound off (src/sound/master.ts).
 //
@@ -30,6 +38,16 @@ const PUFF = 8;
 /** a tyre leaves a mark past this skid; and a puff of smoke past that one */
 const MARK_SKID = 0.18;
 const SMOKE_SKID = 0.3;
+/** a dust trail behind a tyre rolling on dry, dusty soft ground past this speed (m/s), and how many puffs a second at
+ *  most, a rear tyre (a pool of 96 or more: a smaller one gets its share) */
+const TRAIL_SPEED = 3;
+const TRAIL_RATE = 7;
+/** mud thrown from a tyre on ground wetter than this (0 .. 1), and how many clots a second at most, a tyre */
+const MUD_WET = 0.35;
+const MUD_RATE = 9;
+
+/** the soft ground under a tyre at local (east, north): out[0] how dusty it is, out[1] how wet (each 0 .. 1) */
+export type Soil = (east: number, north: number, out: Float32Array) => void;
 
 const MARK_VERT = /* glsl */ `
 attribute vec2 corner;
@@ -40,14 +58,19 @@ uniform float uTime;
 varying float vA;
 varying vec2 vUv;
 varying float vKind;
+varying vec2 vN;
+varying float vW;
 void main() {
   vec3 a = aA.xyz, b = aB.xyz, d = b - a;
-  vec2 n = normalize(vec2(-d.z, d.x) + vec2(1e-6, 0.0)) * aA.w * 0.5;
+  vec2 n0 = normalize(vec2(-d.z, d.x) + vec2(1e-6, 0.0)), n = n0 * aA.w * 0.5;
+  vN = n0;
+  vW = aA.w * 0.5;
   // (a little over the drawn surface, which the page gives: tyres.ts update)
   vec3 p = mix(a, b, corner.x) + vec3(n.x, 0.0, n.y) * corner.y + vec3(0.0, 0.03, 0.0);
   float age = uTime - aC.y;
-  // rubber fades over two minutes, a worn track over four
-  vA = aC.x * clamp(1.0 - age / mix(120.0, 240.0, aB.w), 0.0, 1.0);
+  // rubber fades over two minutes, a worn track over four, a track in mud over six (aB.w: 0 rubber, 1 .. 2 a track,
+  // the wetter the higher)
+  vA = aC.x * clamp(1.0 - age / (aB.w < 0.5 ? 120.0 : 240.0 + 120.0 * clamp(aB.w - 1.0, 0.0, 1.0)), 0.0, 1.0);
   vUv = vec2(corner.x * length(d) + aC.y * 7.0, corner.y);
   vKind = aB.w;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -55,17 +78,45 @@ void main() {
   gl_Position = projectionMatrix * mv;
   if (vA <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
+// (blended as twice the product with what is under it: 0.5 leaves the ground as it is, under it darkens, over it
+// lightens, so a lip catching the sun can be brighter than the ground round it)
 const MARK_FRAG = /* glsl */ `
+uniform vec3 uSun;
 varying float vA;
 varying vec2 vUv;
 varying float vKind;
+varying vec2 vN;
+varying float vW;
+// a track's section across the strip (|y| 0 .. 1; the tyre's own width the middle three quarters): the floor pressed
+// down (-1), the walls, a lip of the earth pushed out of it (up to 0.35), back to the ground at the strip's edge
+float sect(float ay) { return mix(-1.0, 0.35, smoothstep(0.55, 0.8, ay)) * (1.0 - smoothstep(0.8, 1.0, ay)); }
 void main() {
-  float edge = 1.0 - smoothstep(0.55, 1.0, abs(vUv.y));
+  float ay = abs(vUv.y);
   // (the tread's grain, along the strip)
   float g = fract(sin(dot(floor(vec2(vUv.x * 5.0, vUv.y * 2.5)), vec2(12.9898, 78.233))) * 43758.5453);
-  float a = vA * edge * (0.72 + 0.28 * g);
-  vec3 tint = vKind > 0.5 ? vec3(0.56, 0.48, 0.34) : vec3(0.16, 0.16, 0.17);
-  gl_FragColor = vec4(mix(vec3(1.0), tint, a), 1.0);
+  if (vKind < 0.5) {
+    float a = vA * (1.0 - smoothstep(0.55, 1.0, ay)) * (0.72 + 0.28 * g);
+    gl_FragColor = vec4(mix(vec3(0.5), vec3(0.08, 0.08, 0.085), a), 1.0);
+    return;
+  }
+  float wet = clamp(vKind - 1.0, 0.0, 1.0);
+  // pressed in 3 to 7 cm, deeper the wetter: the section's slope across (metres down a metre) tilts the ground's
+  // normal, and the sun lights the walls and the lip by it
+  float depth = (0.03 + 0.04 * wet) * min(1.0, vA * 1.4);
+  float s = (sect(ay + 0.03) - sect(ay - 0.03)) / 0.06 * sign(vUv.y) * depth / max(vW, 0.05);
+  vec3 nrm = normalize(vec3(-s * vN.x, 1.0, -s * vN.y));
+  float lit = clamp(clamp(dot(nrm, uSun), 0.0, 1.0) / max(uSun.y, 0.3), 0.6, 1.45);
+  float h = sect(ay);
+  // the tread printed in the floor (chevrons), smoothed away in mud
+  float tread = step(0.5, fract(vUv.x * 12.0 + ay * 1.6)) * (1.0 - smoothstep(0.5, 0.62, ay)) * (1.0 - wet);
+  float occ = 1.0 - 0.14 * clamp(-h, 0.0, 1.0) - 0.07 * tread;
+  vec3 floorC = mix(vec3(0.76, 0.68, 0.57), vec3(0.4, 0.32, 0.24), wet);
+  // (water standing in a soaked track: darker, greyer)
+  floorC = mix(floorC, vec3(0.28, 0.28, 0.29), smoothstep(0.75, 1.0, wet) * clamp(-h, 0.0, 1.0));
+  vec3 lipC = mix(vec3(1.05, 1.02, 0.98), vec3(0.6, 0.5, 0.4), wet);
+  vec3 c = mix(floorC, lipC, smoothstep(-0.2, 0.3, h)) * occ * mix(1.0, lit, 0.85);
+  float a = vA * (1.0 - smoothstep(0.92, 1.0, ay)) * (0.85 + 0.15 * g);
+  gl_FragColor = vec4(mix(vec3(0.5), c * 0.5, a), 1.0);
 }`;
 
 const PUFF_VERT = /* glsl */ `
@@ -75,37 +126,72 @@ attribute vec4 aV;
 uniform float uTime;
 varying vec2 vUv;
 varying float vA;
-varying float vDust;
+varying float vKind;
+varying float vSeed;
 void main() {
-  float dust = step(0.5, aV.w);
-  float life = mix(2.4, 1.7, dust);
+  // aV.w: the kind (0 smoke, 1 dust from a slide, 2 a dust trail, 3 mud thrown) and a random half in its fraction
+  float kind = floor(aV.w + 1e-3), rnd = fract(aV.w) * 2.0;
+  float dust = step(0.5, kind), trail = step(1.5, kind) * step(kind, 2.5), mud = step(2.5, kind);
+  float life = mud > 0.5 ? 0.9 : trail > 0.5 ? 3.4 : mix(2.4, 1.7, dust);
   float age = uTime - aP.w, t = age / life;
   vUv = corner;
-  vDust = dust;
+  vKind = kind;
+  vSeed = rnd;
   if (t < 0.0 || t > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = 0.0; return; }
-  // carried on by the tyre's way and slowed by the air, rising, growing
-  float size = mix(0.5, mix(3.4, 2.4, dust), sqrt(t)) * (0.85 + 0.3 * fract(aV.w * 7.13));
-  // (its middle as high as half of it, so the ground never cuts its foot off square)
-  vec3 p = aP.xyz + aV.xyz * (1.0 - exp(-age * 1.6)) / 1.6 + vec3(0.0, 0.45 * age + size * 0.42, 0.0);
+  float size;
+  vec3 p;
+  if (mud > 0.5) {
+    // clots flung off the tread: thrown, falling, spreading apart, stopped by the ground
+    size = mix(0.22, 0.9, sqrt(t)) * (0.8 + 0.4 * rnd);
+    p = aP.xyz + aV.xyz * age + vec3(0.0, -4.9 * age * age, 0.0);
+    p.y = max(p.y, aP.y - 0.1);
+  } else if (trail > 0.5) {
+    // dust rolled up behind a tyre: it hangs where it was raised, drifting, rising slowly, swelling
+    size = mix(1.2, 5.5, sqrt(t)) * (0.8 + 0.4 * rnd);
+    p = aP.xyz + aV.xyz * (1.0 - exp(-age * 0.9)) / 0.9 + vec3(0.0, 0.22 * age + size * 0.36, 0.0);
+  } else {
+    // carried on by the tyre's way and slowed by the air, rising, growing
+    size = mix(0.5, mix(3.4, 2.4, dust), sqrt(t)) * (0.85 + 0.3 * fract(aV.w * 7.13));
+    // (its middle as high as half of it, so the ground never cuts its foot off square)
+    p = aP.xyz + aV.xyz * (1.0 - exp(-age * 1.6)) / 1.6 + vec3(0.0, 0.45 * age + size * 0.42, 0.0);
+  }
   vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   vec4 mv = viewMatrix * vec4((modelMatrix * vec4(p, 1.0)).xyz + (right * corner.x + up * corner.y) * size * 0.5, 1.0);
-  // (thin close to the camera: a puff through the lens is a screen of pixels for nothing)
-  vA = pow(1.0 - t, 1.5) * mix(0.42, 0.5, dust) * smoothstep(1.0, 4.0, -mv.z);
+  // (thin close to the camera: a puff through the lens is a screen of pixels for nothing; a trail's large ones from
+  // a little further out, the chase camera being in its own car's dust)
+  float near = mud > 0.5 ? smoothstep(0.4, 1.5, -mv.z) : trail > 0.5 ? smoothstep(1.2, 5.0, -mv.z) : smoothstep(1.0, 4.0, -mv.z);
+  vA = (mud > 0.5 ? 1.0 - smoothstep(0.75, 1.0, t) : trail > 0.5 ? pow(1.0 - t, 1.3) * 0.46 * smoothstep(0.0, 0.08, t) : pow(1.0 - t, 1.5) * mix(0.42, 0.5, dust)) * near;
   gl_Position = projectionMatrix * mv;
 }`;
 const PUFF_FRAG = /* glsl */ `
 uniform float uLight;
 varying vec2 vUv;
 varying float vA;
-varying float vDust;
+varying float vKind;
+varying float vSeed;
 void main() {
+  if (vKind > 2.5) {
+    // mud: a few dark clots in the quad, flying apart as it grows
+    float m = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      vec2 c = vec2(fract(sin(fi * 12.9898 + vSeed * 78.233) * 43758.5453), fract(sin(fi * 39.346 + vSeed * 11.135) * 43758.5453)) * 1.3 - 0.65;
+      float r = 0.12 + 0.1 * fract(fi * 0.618 + vSeed);
+      m = max(m, 1.0 - smoothstep(r * 0.55, r, length(vUv - c)));
+    }
+    m *= vA;
+    if (m < 0.02) discard;
+    gl_FragColor = vec4(vec3(0.2, 0.15, 0.1) * uLight * m, m);
+    return;
+  }
   // a soft round puff, its edge broken a little by its angle round the middle
   float ang = atan(vUv.y, vUv.x);
   float d = length(vUv) * (1.0 + 0.12 * sin(ang * 3.0 + vA * 9.0) + 0.08 * sin(ang * 5.0 - vA * 5.0));
   float a = vA * pow(1.0 - smoothstep(0.0, 1.0, d), 1.6);
   if (a < 0.004) discard;
-  vec3 col = mix(vec3(0.84, 0.84, 0.86), vec3(0.58, 0.50, 0.39), vDust) * uLight;
+  // (smoke grey; a slide's dust brown, a trail's the paler red-brown of dry laterite in the air)
+  vec3 col = mix(vec3(0.84, 0.84, 0.86), vKind > 1.5 ? vec3(0.8, 0.66, 0.52) : vec3(0.58, 0.50, 0.39), step(0.5, vKind)) * uLight;
   gl_FragColor = vec4(col * a, a);
 }`;
 
@@ -135,6 +221,12 @@ export class Tyres {
   private readonly lastOn = new Uint8Array(16 * 4);
   private readonly lastKind = new Uint8Array(16 * 4);
   private readonly owed = new Float32Array(16 * 4);
+  /** per vehicle slot and wheel: the trail's dust and the mud owed */
+  private readonly owedT = new Float32Array(16 * 4);
+  private readonly owedM = new Float32Array(16 * 4);
+  /** the soil under a tyre (Soil's out), and the sun's way for the tracks */
+  private readonly sv = new Float32Array(2);
+  private readonly uSun = { value: new THREE.Vector3(0.3, 0.9, 0.3).normalize() };
   private lastT = -1;
   /** frames left drawn empty, for the programs' compile */
   private warm = 3;
@@ -158,7 +250,8 @@ export class Tyres {
 
   private readonly wear: WearSink | null;
   constructor(scene: THREE.Scene, layer: number, private readonly segCap: number, private readonly puffCap: number,
-    private readonly wearSink: GrassWear | null, private readonly ground: (east: number, north: number) => number) {
+    private readonly wearSink: GrassWear | null, private readonly ground: (east: number, north: number) => number,
+    private readonly soil: Soil | null = null, private readonly sun: (() => THREE.Vector3) | null = null) {
     this.wear = wearSink;
     if (segCap > 0) {
       const g = quad();
@@ -167,8 +260,9 @@ export class Tyres {
       g.setAttribute('aB', new THREE.InterleavedBufferAttribute(this.segBuf, 4, 4));
       g.setAttribute('aC', new THREE.InterleavedBufferAttribute(this.segBuf, 2, 8));
       // (both faces: a strip's winding seen from above depends on which way it was laid)
-      const m = new THREE.ShaderMaterial({ vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, uniforms: { uTime: this.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      const m = new THREE.ShaderMaterial({ vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, uniforms: { uTime: this.uTime, uSun: this.uSun }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       this.marks = this.make('game_tyremarks', g, m, layer, scene, 2);
       memory.add('game', segCap * SEG * 4);
     }
@@ -229,11 +323,12 @@ export class Tyres {
     if (kind > 0.5) this.wear?.add(ax + this.ox, az + this.oz, bx + this.ox, bz + this.oz, width, strength);
   }
 
-  private puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, dust: boolean, t: number): void {
+  /** a puff (kind: 0 smoke, 1 a slide's dust, 2 a trail's dust, 3 mud) */
+  private puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, kind: number, t: number): void {
     const buf = this.puffBuf!, a = buf.array as Float32Array, k = this.puffAt, o = k * PUFF;
     const h = (this.seed = (this.seed * 1664525 + 1013904223) >>> 0) / 4294967296;
     a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = t;
-    a[o + 4] = vx + (h - 0.5) * 1.2; a[o + 5] = vy + 0.2; a[o + 6] = vz + (((h * 7.31) % 1) - 0.5) * 1.2; a[o + 7] = (dust ? 1 : 0) + h * 0.5;
+    a[o + 4] = vx + (h - 0.5) * 1.2; a[o + 5] = vy + 0.2 + (kind === 3 ? ((h * 3.17) % 1) * 1.6 : 0); a[o + 6] = vz + (((h * 7.31) % 1) - 0.5) * 1.2; a[o + 7] = kind + h * 0.5;
     buf.addUpdateRange(o, PUFF);
     buf.needsUpdate = true;
     this.puffAt = (k + 1) % this.puffCap;
@@ -246,6 +341,7 @@ export class Tyres {
     const now = (performance.now() - this.t0) / 1000;
     this.uTime.value = now;
     this.uLight.value = 1 - 0.85 * night;
+    if (this.sun) this.uSun.value.copy(this.sun());
     let loud = 0;
     const fresh = c[S.time] !== this.lastT;
     const dt = fresh && this.lastT >= 0 ? Math.min(0.1, c[S.time] - this.lastT) : 0;
@@ -274,6 +370,10 @@ export class Tyres {
           const gr = this.ground(px + this.v.x, -(pz + this.v.z));
           const y = soft ? gr : Math.max(py + this.v.y, gr + 0.05);
           const kind = soft ? 1 : 0;
+          // what the soft ground is: dusty, wet (a track in it 1 .. 2 by how wet, past a damp start)
+          let dusty = 0, wet = 0;
+          if (soft && onGround && this.soil) { this.soil(px + this.v.x, -(pz + this.v.z), this.sv); dusty = this.sv[0]; wet = this.sv[1]; }
+          const mk = soft && wet > 0.25 ? 1 + Math.min(1, wet) : kind;
           const marking = onGround && (skid > MARK_SKID || (soft && speed > 1.0));
           if (player && onGround && !soft) loud = Math.max(loud, skid);
           if (this.marks && marking) {
@@ -282,8 +382,8 @@ export class Tyres {
               const d = Math.hypot(x - this.last[l], z - this.last[l + 2]);
               if (d > 3) { this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z; }
               else if (d > Math.max(0.3, speed * 0.03)) {
-                const strength = soft ? Math.min(0.9, 0.45 + 0.45 * skid + 0.015 * speed) : 0.35 + 0.65 * skid;
-                this.segment(this.last[l], this.last[l + 1], this.last[l + 2], x, y, z, soft ? width * 1.35 : width, kind, strength, now);
+                const strength = soft ? Math.min(0.95, 0.45 + 0.45 * skid + 0.015 * speed + 0.2 * wet) : 0.35 + 0.65 * skid;
+                this.segment(this.last[l], this.last[l + 1], this.last[l + 2], x, y, z, soft ? width * 1.35 : width, mk, strength, now);
                 this.last[l] = x; this.last[l + 1] = y; this.last[l + 2] = z;
               }
             } else {
@@ -298,8 +398,27 @@ export class Tyres {
             // (carried on a little the way the car goes)
             this.f.set(1, 0, 0).applyQuaternion(this.q);
             const vx = this.f.x * c[o + V.speed] * 0.25, vz = this.f.z * c[o + V.speed] * 0.25;
-            while (this.owed[k] >= 1) { this.owed[k] -= 1; this.puff(x, y + 0.15, z, vx, 0, vz, soft, now); }
+            while (this.owed[k] >= 1) { this.owed[k] -= 1; this.puff(x, y + 0.15, z, vx, 0, vz, soft ? 1 : 0, now); }
           } else this.owed[k] = 0;
+          // rolling on soft ground: a trail of dust behind a rear tyre where it is dry and dusty, clots of mud from
+          // every tyre where it is wet
+          if (this.puffs && soft && onGround && dt > 0) {
+            const share = Math.min(1, this.puffCap / 96), vs = c[o + V.speed];
+            this.f.set(1, 0, 0).applyQuaternion(this.q);
+            if (wet < MUD_WET) {
+              this.owedM[k] = 0;
+              if ((moto ? w === 1 : w >= 2) && dusty > 0.15 && speed > TRAIL_SPEED) {
+                this.owedT[k] += dt * TRAIL_RATE * share * dusty * (1 - wet / MUD_WET) * Math.min(1, (speed - TRAIL_SPEED) / 8);
+                while (this.owedT[k] >= 1) { this.owedT[k] -= 1; this.puff(x, y + 0.1, z, this.f.x * vs * 0.08, 0, this.f.z * vs * 0.08, 2, now); }
+              } else this.owedT[k] = 0;
+            } else {
+              this.owedT[k] = 0;
+              if (speed > 2.5) {
+                this.owedM[k] += dt * MUD_RATE * share * Math.min(1, wet) * Math.min(1, speed / 12);
+                while (this.owedM[k] >= 1) { this.owedM[k] -= 1; this.puff(x - this.f.x * 0.3, y + 0.25, z - this.f.z * 0.3, this.f.x * vs * 0.35, 1.8, this.f.z * vs * 0.35, 3, now); }
+              } else this.owedM[k] = 0;
+            }
+          } else { this.owedT[k] = 0; this.owedM[k] = 0; }
         }
       }
       if (this.marks) {
@@ -309,7 +428,7 @@ export class Tyres {
     }
     if (this.puffs) {
       (this.puffs.geometry as THREE.InstancedBufferGeometry).instanceCount = this.puffCap;
-      this.puffs.visible = now - this.lastPuffT() < 2.5;
+      this.puffs.visible = now - this.lastPuffT() < 3.5;
     }
     this.screech.level(loud);
     this.wearSink?.frame(camX, camZ, this.relay);

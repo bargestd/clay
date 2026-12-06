@@ -18,7 +18,7 @@ import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { setBridges } from '../bridges/build';
-import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadMedians, setRoadWear, setRoadZones, withoutZones, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadMedians, setRoadWear, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunk, decodeVeg, vegTransfer, type VegPack } from '../gen/vegetation';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
@@ -122,6 +122,7 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   if (d?.solid) out.push(d.solid.positions.buffer, d.solid.layers.buffer, d.solid.colors.buffer, d.solid.indices.buffer, d.solid.bounds.buffer);
   if (d?.mask) out.push(d.mask.positions.buffer, d.mask.indices.buffer, d.mask.bounds.buffer);
   if (d) out.push(d.props.buffer, d.cables.buffer);
+  if (d?.decals) out.push(d.decals.positions.buffer, d.decals.uvs.buffer, d.decals.params.buffer, d.decals.indices.buffer, d.decals.bounds.buffer);
   return out;
 }
 
@@ -424,6 +425,7 @@ scope.onmessage = (e: MessageEvent) => {
     setHeroRoutes(m.heroRoutes !== false);
     setFuel(m.fuel === true);
     setRoadWear(!!m.wear);
+    setRoadWeathered(!!m.weathered);
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;
     gateKit = m.gates === true;
@@ -448,6 +450,8 @@ scope.onmessage = (e: MessageEvent) => {
     }
   } else if (m.type === 'zones') {
     setRoadZones(m.zones);
+  } else if (m.type === 'ramps') {
+    setRampLooks(m.ramps);
   } else if (m.type === 'bridges') {
     setBridges(m);
   } else if (m.type === 'sculpt') {

@@ -6,6 +6,18 @@ export type PresetName = 'low' | 'medium' | 'high' | 'ultra';
 export interface Quality {
   preset: PresetName;
   pixelRatioCap: number;
+  /** the render scale that holds the screen's rate (src/core/frameHold.ts; Kobina, 4 Dec 2026): 0 off (the drawing
+   *  buffer stays at `pixelRatioCap`, as before), 1 on where the frames are the browser's own (not the bench or
+   *  screenshot harness, not a page that drives its frames from a timer), 2 on wherever asked (testing). It moves the
+   *  drawing buffer's pixel ratio between `pixelRatioCap` and `scaleFloor` in steps of a tenth to keep the GPU's time
+   *  for a frame at 80% of the screen's tick; where even the floor cannot make a tick on a 120 Hz screen it holds 60
+   *  on every second tick. The Debug panel switches it live. Cost on: two compares a frame, a fence and about one
+   *  poll a millisecond for one frame in eight, a reallocation of the render targets at each change of scale (few:
+   *  down at once, up after ten seconds with room). Off: nothing runs. Measured: docs/worklog/grounds-session.md. */
+  frameHold: number;
+  /** the lowest pixel ratio the render scale may go to: Low 0.75 (a phone's dense screen), Medium 0.85, High and Ultra
+   *  1 (never softer than a plain non-Retina screen). A screen whose own ratio is lower sets the floor there. */
+  scaleFloor: number;
   /** building streaming radius (m): grows with height above ground, clamped to [minLoadRadius, maxLoadRadius] */
   minLoadRadius: number;
   maxLoadRadius: number;
@@ -260,6 +272,45 @@ export interface Quality {
    *  normal map's blue). Measured: see the poles worklog, 25 Oct 2026 */
   dirtRelief: number;
   dirtReliefFar: number;
+  /** the ground's own look (GROUND_DETAIL in src/render/terrain.ts and roadMaterial.ts; Kobina, 3 Dec 2026: "dirt
+   *  grounds just look glossy, flat, almost one color ... beach sand ... concrete grounds show no texture or wear", and
+   *  of the first try "the concrete is the worst ... lacks depth and weathering ... like the world is new"):
+   *  - earth and laterite mottled red, brown and ash at three scales with low bumps and damp hollows, their sheen taken
+   *    down, class edges broken into patches by the scans' height, the scan's own grain at five times the scale at your
+   *    feet; beach sand wet to dry from the waterline with a wrack line, trampled dips and wind ripples;
+   *  - concrete grounds: two pours mixed, damp and mould, laterite dust washed over, stains, wandering cracks, leaves
+   *    (no joints laid out on the map: a concrete road has its sawn joints in its own coordinates, a yard has none);
+   *  - a verge of earth lying over every free road edge, in the terrain's colour (strips the road generator adds to
+   *    the near road detail, so only within `lod0Radius`: the worker flag `verge`); paint with a thickness: its near
+   *    edge raised, worn off the aggregate (the decal shader);
+   *  - concrete that stands in the weather (groundGlsl.ts concWeather): rain runs, mould and washed streaks on decks'
+   *    sides and soffits, piers, parapets and retaining walls, and on the landmark models' concrete (heroMaterial.ts
+   *    CONC_WEATHER); the ground's splash on bridge piers' feet (two rings of vertices a shaft, src/bridges/build.ts).
+   *  1: the colours, the bumps, the edges, the weather; 2: also the fine relief, ripples, wrack, cracks and leaves
+   *  (close up). 0: none: no code in any shader, no verge strips, no extra rings.
+   *  Costs (4 Dec 2026, 1080p on the Ultra page, a frame): a screen of ground close up 1.1 ms at level 2 and 0.9 at
+   *  level 1 (the same day's cuts made every level's ground 0.4 cheaper, so against the ground before this field it is
+   *  +0.7 and +0.5); roads and paint 0.3 to 0.7; under a flyover 0.6; from the air 0.7. Over the ceiling for one
+   *  effect on Medium and High in the worst case: Kobina's call. Medium gains the 256 KB wear-noise texture; no pass;
+   *  the verge strips ride in the near detail's decal draws and the pier rings in the bridges' own: +2 MB of geometry
+   *  on Ultra at the densest pose (laid along every road within `roadRadius`, as first built, they were +22 MB and
+   *  650,000 triangles: moved the same day). docs/worklog/grounds-session.md */
+  groundDetail: number;
+  /** how far detail reaches before it fades (src/render/fade.ts, Kobina 5 Dec 2026): every kind's near and far distance
+   *  in that file's table times this (the ground's grain at your feet, its scans' close look, the grass blades, the
+   *  road scans' grain and close look), the line moved about by a mask fixed to the world so it never reads as a ring.
+   *  The splat's own reach stays `splatFar`. Low 0.75, Medium 0.9, High 1 (the distances as they were), Ultra 1.2.
+   *  Uniforms only: changing it compiles nothing. Costs nothing measurable between 0.75 and 1.2 (5 Dec 2026, High page,
+   *  1080p, uncapped, 5 interleaved rounds of 240 frames, against 1: the car park from 12 m 8.35 ms, +0.05 at 0.75 and
+   *  -0.05 at 1.2; a 30 m oblique 8.04, +0.01 and 0.00; the street 10.75, -0.12 and +0.07; the bench pose 10.12, -0.07
+   *  and 0.00: all inside the rounds' spread). Not measured on Low and Medium's own pages. */
+  fade: number;
+  /** every tiled scan read through the anti-tiling sampler (src/render/antiTile.ts: hex tiling, CLAUDE.md "No texture
+   *  is ever seen repeating"): 1 on every preset, as the rule holds on every preset; 0 reads them plainly, for
+   *  measuring only. Costs about 0.3 ms a frame at 1080p on High (5 Dec 2026, in-page A/B, 6 rounds of 240 frames
+   *  uncapped, paired: on the street 10.4 against 10.1 ms, 150 m up 11.9 against 11.8, the pairs' median +0.3 at
+   *  both); not measured on Low and Medium, which read fewer scans. */
+  antiTile: number;
   /** flags as one asset (src/render/flags: Kobina, 22 Oct 2026): a sized pole and a fabric waving in the vertex shader
    *  with the wind, six levels (64 x 40 down to one quad) whose waves fade out with distance before the coarser grid
    *  takes over; the landmarks' (Jubilee House, the Supreme Court, the UG gate), the canoes' and those placed in the
@@ -969,14 +1020,14 @@ export interface Quality {
 
 const PRESETS: Record<PresetName, Quality> = {
   low: {
-    preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
+    preset: 'low', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.75, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 48, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, aoSamples: 16, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, fractureBodies: 6, fractureRubble: 8, fractureRough: 0, crackMin: 0.0006, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, powerNear: 0, trains: 1500, trainNear: 150, drains: 250, stormDrains: 700, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
+    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, fractureBodies: 6, fractureRubble: 8, fractureRough: 0, crackMin: 0.0006, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 0, fade: 0.75, antiTile: 1, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, powerNear: 0, trains: 1500, trainNear: 150, drains: 250, stormDrains: 700, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: false,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, playerModel: 1, heroSweat: 1, heroPools: 0, heroCloth: 1, faceShapes: 1, hairCards: 8, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
@@ -987,14 +1038,14 @@ const PRESETS: Record<PresetName, Quality> = {
     shadowCull: false,
   },
   medium: {
-    preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
+    preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 96, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, aoSamples: 16, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, powerNear: 0, trains: 2500, trainNear: 250, drains: 400, stormDrains: 1100, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
+    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 1, fade: 0.9, antiTile: 1, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, powerNear: 0, trains: 2500, trainNear: 250, drains: 400, stormDrains: 1100, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, playerModel: 1, heroSweat: 2, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
@@ -1005,14 +1056,14 @@ const PRESETS: Record<PresetName, Quality> = {
     shadowCull: false,
   },
   high: {
-    preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
+    preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, aoSamples: 16, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
-    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, plainWalls: 0, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, flags: 1, flagTex: 512, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300, riverTrash: 1, riverTrashLod: 4, riverTrashJump: 0.5, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, powerNear: 110, trains: 4000, trainNear: 450, drains: 700, stormDrains: 1800, stormRiver: 1, stormTrash: 600, stormTrashSteps: 2, stormTrashHz: 30, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
+    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, plainWalls: 0, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, groundDetail: 2, fade: 1, antiTile: 1, flags: 1, flagTex: 512, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300, riverTrash: 1, riverTrashLod: 4, riverTrashJump: 0.5, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, powerNear: 110, trains: 4000, trainNear: 450, drains: 700, stormDrains: 1800, stormRiver: 1, stormTrash: 600, stormTrashSteps: 2, stormTrashHz: 30, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1200, grassBladeR: 350, grassCover: 4, grassPlants: 30, grassPress: 64, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 25, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
@@ -1023,14 +1074,14 @@ const PRESETS: Record<PresetName, Quality> = {
     shadowCull: true,
   },
   ultra: {
-    preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
+    preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainFine: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, aoSamples: 64, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
-    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, plainWalls: 0, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, flags: 1.4, flagTex: 768, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600, riverTrash: 1, riverTrashLod: 3, riverTrashJump: 0.25, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, powerNear: 160, trains: 6000, trainNear: 700, drains: 1000, stormDrains: 2600, stormRiver: 1, stormTrash: 900, stormTrashSteps: 3, stormTrashHz: 60, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
+    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, plainWalls: 0, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, groundDetail: 2, fade: 1.2, antiTile: 1, flags: 1.4, flagTex: 768, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600, riverTrash: 1, riverTrashLod: 3, riverTrashJump: 0.25, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, powerNear: 160, trains: 6000, trainNear: 700, drains: 1000, stormDrains: 2600, stormRiver: 1, stormTrash: 900, stormTrashSteps: 3, stormTrashHz: 60, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1600, grassBladeR: 800, grassCover: 6, grassPlants: 40, grassPress: 128, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 35, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,

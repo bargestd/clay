@@ -358,7 +358,9 @@ export function bridgeLayer(roadMat: THREE.Material, decalMat: THREE.Material, q
 }
 
 /** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts) */
-export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, cableMat: THREE.LineBasicMaterial, props: Props, q: Quality, scene: THREE.Scene): LayerSpec {
+/** `decalMat`: the roads' decal material, for the paint on the speed humps (its program is the roads layer's) */
+export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, cableMat: THREE.LineBasicMaterial, props: Props, q: Quality, scene: THREE.Scene,
+  decalMat: THREE.Material | null = null): LayerSpec {
   const warm = [warmSolid(solidMat, 'detail_warm', ORDER.detail, false),
     named(new THREE.Mesh(maskGeometry({ positions: new Float32Array(9), indices: WARM_INDEX, bounds: WARM_BOUNDS }, []), maskMat), 'drainmask_warm', ORDER.mask),
     named(new THREE.LineSegments(cableGeometry(new Float32Array(6), []), cableMat), 'cables_warm', ORDER.detail)];
@@ -371,7 +373,7 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
     radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
     bytes: (r) => {
       const d = r.detail;
-      return d ? solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength : 0;
+      return d ? solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength + decalBytes(d.decals ?? null) : 0;
     },
     gen: (r) => (r.detail ? { ms: r.detail.genMs, items: r.detail.props.length / 6 } : null),
     ...staged((c, r) => {
@@ -383,13 +385,17 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
         tris += d.solid.indices.length / 3;
       }
       if (d.mask) objects.push(named(new THREE.Mesh(maskGeometry(d.mask, bufs), maskMat), `drainmask_${c.ci}_${c.cj}`, ORDER.mask));
+      if (d.decals && decalMat) {
+        objects.push(named(new THREE.Mesh(decalGeometry(d.decals, bufs), decalMat), `decals_dt_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += d.decals.indices.length / 3;
+      }
       if (d.cables.length) {
         const g = cableGeometry(d.cables, bufs);
         cableWatch?.(c.key, g.getAttribute('position') as THREE.BufferAttribute);
         objects.push(named(new THREE.LineSegments(g, cableMat), `cables_${c.ci}_${c.cj}`, ORDER.detail));
       }
       if (!objects.length && !d.props.length) return null;
-      return { objects, bufs, bytes: solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength, tris, items: d.props.length / 6 };
+      return { objects, bufs, bytes: solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength + decalBytes(d.decals ?? null), tris, items: d.props.length / 6 };
     }, (c, r) => props.set(c.key, r.detail!.props)),
     detach(c: { key: number }, _a: Attached) { props.set(c.key, null); cableWatch?.(c.key, null); },
   };

@@ -39,6 +39,8 @@ import { N_SHRUB, SHRUB_BANANA, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette
 import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
 import { shrubMaterial, shrubPaletteTexture } from './shrubs';
+import type { CanopyAtlas } from './canopyAtlas';
+import { FADE } from './fade';
 
 interface PartInfo { verts: number; tris: number; cards?: number; coreTris?: number }
 interface ModelInfo {
@@ -999,6 +1001,8 @@ export interface VegOptions {
   season: number;
   /** the layer the impostors are drawn on (the lighting's reflection probes leave one layer out) */
   layer: number;
+  /** where the trees stand, for what lies under them (the roads' fallen leaves): the worker fills it, or null */
+  canopy?: CanopyAtlas | null;
 }
 
 /**
@@ -1258,6 +1262,7 @@ export class Vegetation implements VegHost {
     if (m.type === 'lists') this.onLists(m);
     else if (m.type === 'far') this.onFar(m);
     else if (m.type === 'freed') this.freeBlock(m.block);
+    else if (m.type === 'canopy') this.o.canopy?.set(m.ox, m.oz, m.tile);
     else {
       if (m.type === 'failed') { console.error('vegetation worker:', m.what); this.failed = true; } else this.texGot.set(m.type === 'ready' ? 'ready' : m.name, m);
       const w = this.wake;
@@ -1298,7 +1303,7 @@ export class Vegetation implements VegHost {
       const worker = this.worker = new Worker(new URL('../workers/veg.worker.ts', import.meta.url), { type: 'module', name: 'veg' });
       worker.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
       worker.onerror = (e) => { console.error('vegetation worker', e.message); this.failed = true; this.wake?.(); };
-      worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, arch, shrubH: this.common.uShrubH.value as Float32Array, farVerts: this.farV, farPlants: this.farPlants } satisfies VegRequest);
+      worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, arch, shrubH: this.common.uShrubH.value as Float32Array, farVerts: this.farV, farPlants: this.farPlants, canopy: o.canopy ? Math.ceil(FADE.leaves.far * q.fade + 300) : 0 } satisfies VegRequest);
       if (crowns) worker.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0, shrub: shrubs, shrubPx: q.shrubTexPx } satisfies VegRequest);
       const [models, shrubModels] = await Promise.all([crowns ? fetchContainer(base + 'models.bin') : null, shrubs ? fetchContainer(base + 'shrubs.bin') : null]);
       const info = models ? (models.container.meta.species as ModelInfo[]) : [];

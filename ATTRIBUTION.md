@@ -32,14 +32,15 @@ displacement maps for the relief close up):
 
 | Layer | Source | Licence |
 |---|---|---|
-| asphalt, asphalt_worn, asphalt_light | ambientCG Road012A, Road013A, Asphalt031 | CC0 1.0 |
-| concrete, concrete_old, concrete_clean | ambientCG Concrete048, Concrete044D, Concrete034 | CC0 1.0 |
+| asphalt, asphalt_worn, asphalt_light (3 Dec 2026) | Poly Haven tarred_gravel (Dimitrios Savva), asphalt_02 (Rob Tuytel), asphalt_04 (Jenelle van Heerden, Sergej Majboroda) | CC0 1.0 |
+| concrete, concrete_old, concrete_clean (3 Dec 2026; concrete_old 5 Dec) | Poly Haven brushed_concrete (Dario Barresi, Dimitrios Savva); ambientCG Concrete044D, Concrete034 | CC0 1.0 |
 | pavers | ambientCG PavingStones128 | CC0 1.0 |
-| laterite, gravel, laterite_rough | Poly Haven red_dirt_mud_01 (Rob Tuytel), gravel_road (Amal Kumar), brown_mud_dry (Rob Tuytel) | CC0 1.0 |
+| laterite, gravel, laterite_rough (3 Dec 2026) | Poly Haven red_laterite_soil_stones (Amal Kumar), gravel_road (Amal Kumar), brown_mud_dry (Rob Tuytel) | CC0 1.0 |
 | ballast (railways, 30 Oct 2026) | Poly Haven gravel_stones (Amal Kumar) | CC0 1.0 |
-| ground: laterite, earth, mud | Poly Haven red_mud_stones, dry_ground_rocks, brown_mud_dry (Rob Tuytel) | CC0 1.0 |
-| ground: grass, leaves, sparse | ambientCG Grass004, ScatteredLeaves009, Ground013 | CC0 1.0 |
-| ground: sand, rock, concrete | ambientCG Ground080, Rock062, Concrete047A | CC0 1.0 |
+| ground: laterite, earth, mud (3 Dec 2026) | Poly Haven red_laterite_soil_stones, rocky_trail_02 (Amal Kumar), brown_mud_rocks_01 (Rob Tuytel) | CC0 1.0 |
+| ground: grass, leaves, sparse (3 Dec 2026) | ambientCG Grass004; Poly Haven dry_decay_leaves (Amal Kumar), brown_mud_leaves_01 (Rob Tuytel) | CC0 1.0 |
+| ground: sand, rock, concrete (3 Dec 2026) | Poly Haven dense_sand (Dimitrios Savva); ambientCG Rock062; Poly Haven dirty_concrete (Rob Tuytel) | CC0 1.0 |
+| ground: sand_wet, shingle, concrete_stained (3 Dec 2026) | Poly Haven damp_beach_sand (Dimitrios Savva), coast_sand_03, concrete_floor_damaged_01 (Rob Tuytel) | CC0 1.0 |
 
 CC0 needs no credit; ambientCG and Poly Haven are credited anyway.
 

@@ -43,8 +43,14 @@ export interface BridgeEnv {
   floor?(x: number, y: number): number | null;
   /** road wear is on (the kerbstones' units and paint, the asphalt's wear, drawn by the road shader in road coordinates) */
   wear?: boolean;
+  /** the ground's detail is on (Quality.groundDetail): a pier's foot carries the ground's splash, two rings of vertices more */
+  weathered?: boolean;
 }
 
+/** the ground thrown up a pier's foot by the rain: laterite's dust on the concrete (Quality.groundDetail) */
+const SPLASH: Rgb = [128, 84, 58];
+/** and the damp and grime at its head, under the cap or the deck, fading down it */
+const UNDERCAP: Rgb = [172, 168, 156];
 const CONCRETE: Rgb = [214, 212, 206], CONCRETE_DK: Rgb = [196, 194, 188], PANEL: Rgb = [206, 202, 194], STEEL: Rgb = [128, 132, 136];
 const GALV: Rgb = [176, 180, 184], WHITE: Rgb = [255, 255, 255], STONE: Rgb = [236, 230, 222], SLABS: Rgb = [204, 202, 196];
 /** a kerb's paint (src/roads/cityMesh.ts PAINT_RGB: black is bare concrete in the shader), and its colours with no road
@@ -1044,13 +1050,14 @@ function pier(s: Sink, env: BridgeEnv, r: Run, i: number, p: PierSpec): void {
   };
   /** an octagonal prism from (x0, y0) at h0 to (x1, y1) at h1, half sizes a (along) b (across) at each end; its top
    *  and its underside closed when asked */
-  const prism = (x0: number, y0: number, a0: number, b0: number, h0: number, x1: number, y1: number, a1: number, b1: number, h1: number, top = false, under = false) => {
-    const ringAt = (X: number, Y: number, A: number, B: number, h: number) => {
+  const prism = (x0: number, y0: number, a0: number, b0: number, h0: number, x1: number, y1: number, a1: number, b1: number, h1: number, top = false, under = false,
+    c0: Rgb = CONCRETE, c1: Rgb = CONCRETE) => {
+    const ringAt = (X: number, Y: number, A: number, B: number, h: number, col: Rgb) => {
       const ch = Math.min(A, B) * 0.35;
       const pts = [[A, B - ch], [A - ch, B], [-A + ch, B], [-A, B - ch], [-A, -B + ch], [-A + ch, -B], [A - ch, -B], [A, -B + ch]];
-      return pts.map(([u, v]) => s.v(X + tx * u + nx * v, Y + ty * u + ny * v, h, CB, CONCRETE));
+      return pts.map(([u, v]) => s.v(X + tx * u + nx * v, Y + ty * u + ny * v, h, CB, col));
     };
-    const r0 = ringAt(x0, y0, a0, b0, h0), r1 = ringAt(x1, y1, a1, b1, h1);
+    const r0 = ringAt(x0, y0, a0, b0, h0, c0), r1 = ringAt(x1, y1, a1, b1, h1, c1);
     for (let k = 0; k < 8; k++) { const k2 = (k + 1) % 8; s.quad(r0[k], r0[k2], r1[k2], r1[k]); }
     if (top) for (let k = 1; k < 7; k++) s.tri(r1[0], r1[k], r1[k + 1]);
     if (under) for (let k = 1; k < 7; k++) s.tri(r0[0], r0[k + 1], r0[k]);
@@ -1059,9 +1066,20 @@ function pier(s: Sink, env: BridgeEnv, r: Run, i: number, p: PierSpec): void {
   const pad = Math.max(hw, ht) + 0.8;
   const foot = (x: number, y: number, A: number, B: number, g: number) => { if (p.footing) prism(x, y, A, B, g - 0.5, x, y, A, B, g + 0.08, true); };
   /** a column at `o` across from the pier's middle, up to h1, on its footing at the lowest ground under them */
+  /** a shaft from under the ground at g up to h1; with the ground's detail on, the ground's splash on its foot: the
+   *  ground's colour to a hand above the ground at its own middle (g is the lowest ground under its footing, which on a
+   *  slope is under the ground at the shaft), fading out a metre above that (two rings of vertices more) */
+  const shaft = (x: number, y: number, A: number, B: number, g: number, h1: number, top = false) => {
+    const gc = Math.max(g, env.ground(x, y));
+    if (env.weathered && h1 - gc > 2) {
+      prism(x, y, A, B, g - 0.6, x, y, A, B, gc + 0.3, false, false, SPLASH, SPLASH);
+      prism(x, y, A, B, gc + 0.3, x, y, A, B, gc + 1.4, false, false, SPLASH);
+      prism(x, y, A, B, gc + 1.4, x, y, A, B, h1, top, false, CONCRETE, UNDERCAP);
+    } else prism(x, y, A, B, g - 0.6, x, y, A, B, h1, top);
+  };
   const col = (o: number, h1: number) => {
     const x = cx + nx * o, y = cy + ny * o, g = lowest(x, y, p.footing ? pad : hw, p.footing ? pad : ht);
-    prism(x, y, hw, ht, g - 0.6, x, y, hw, ht, h1);
+    shaft(x, y, hw, ht, g, h1);
     foot(x, y, pad, pad, g);
   };
   // the cap: its style, its depth (height) and its size along; bearing plinths on it under the girder
@@ -1114,7 +1132,7 @@ function pier(s: Sink, env: BridgeEnv, r: Run, i: number, p: PierSpec): void {
     }
     case 'wall': {
       const g = lowest(cx, cy, p.footing ? hw + 0.8 : hw, p.footing ? reach + 0.8 : reach);
-      prism(cx, cy, hw, reach, g - 0.6, cx, cy, hw, reach, colTop, style === 'none');
+      shaft(cx, cy, hw, reach, g, colTop, style === 'none');
       if (style !== 'none') cap(reach + 0.15);
       foot(cx, cy, hw + 0.8, reach + 0.8, g);
       break;

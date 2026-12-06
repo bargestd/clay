@@ -7,8 +7,9 @@
 // 9 Nov 2026, "when I edit the shape path, the grass there doesn't change"): their cells' classes, so the ground's grass
 // colour, its texture and the blades go where a patch's outline is, and not where it was.
 import * as THREE from 'three';
-import { CLASS_FROM, CELL, DRY, WATER_CLASS, cellsPerBlock } from '../gen/groundPaint';
+import { CLASS_FROM, CELL, DRY, LOOK_KEY, WATER_CLASS, cellsPerBlock } from '../gen/groundPaint';
 import { memory } from '../stream/memory';
+import { GroundLook } from './groundLook';
 
 export class GroundPaint {
   readonly texture: THREE.DataTexture;
@@ -68,8 +69,19 @@ export class GroundPaint {
     if (rows.size) this.texture.needsUpdate = true;
   }
 
-  /** a block's composed paint (src/gen/groundPaint.ts composePaint), or none: its cells as the pipeline made them */
+  /** the painted look (src/render/groundLook.ts), made at its first block; `onLook` hands its texture to the shaders */
+  look: GroundLook | null = null;
+  onLook: ((tex: THREE.DataTexture | null, rect: THREE.Vector4) => void) | null = null;
+
+  /** a block's composed paint (src/gen/groundPaint.ts composePaint), or none: its cells as the pipeline made them; a
+   *  block's look (composeLook) under LOOK_KEY and its key */
   set(key: string, tile: Uint8Array | null): void {
+    if (key.startsWith(LOOK_KEY)) {
+      if (!tile && !this.look) return;
+      this.look ??= new GroundLook(this.bx0, this.by0, this.n * CELL, (t, r) => this.onLook?.(t, r));
+      this.look.set(key.slice(LOOK_KEY.length), tile);
+      return;
+    }
     this.tiles.set(key, tile);
     const [ci, cj] = key.split(',').map(Number), n = this.n;
     // the block's cells in the grid (rows run south from the grid's north edge)
@@ -106,6 +118,12 @@ export class GroundPaint {
     return out;
   }
 
+  /** the class byte of the cell at local (x, y) as painted (0 outside): the game's tyres ask it (src/main.ts soilAt) */
+  classAt(x: number, y: number): number {
+    const i = Math.floor((x - this.x0) / CELL), j = Math.floor((this.y1 - y) / CELL);
+    return i < 0 || j < 0 || i >= this.w || j >= this.h ? 0 : this.rg[(j * this.w + i) * 2];
+  }
+
   /** the cell at local (x, y): its two bytes (scripted checks) */
   at(x: number, y: number): [number, number] {
     const i = Math.floor((x - this.x0) / CELL), j = Math.floor((this.y1 - y) / CELL), o = j * this.w + i;
@@ -113,6 +131,7 @@ export class GroundPaint {
   }
 
   dispose(): void {
+    this.look?.dispose();
     this.texture.dispose();
     memory.remove('ground', this.w * this.h);
   }

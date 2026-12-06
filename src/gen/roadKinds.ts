@@ -36,3 +36,9 @@ export const DECK_DROP = 0.1;
  *  a walker stand (src/traffic/signalPoles.ts, wasm/accra-sim ped.rs walk_off) */
 export const SIDEWALK_UP = 0.13;
 export type Rgb = [number, number, number];
+
+/** a speed ramp as Ghana lays them (src/gen/roads.ts speedTable): its paved top along the road, each concrete ramp up to
+ *  it, how high it stands (m); its look set in the editor changes these (tableShape) */
+export const TABLE = { top: 3.0, ramp: 1.5, high: 0.09 } as const;
+/** an asphalt hump's (speedHump): its length along the road and its height (m) */
+export const HUMP = { len: 1.7, high: 0.095 } as const;

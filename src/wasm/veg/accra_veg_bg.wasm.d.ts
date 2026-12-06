@@ -3,6 +3,8 @@
 export const memory: WebAssembly.Memory;
 export const __wbg_selector_free: (a: number, b: number) => void;
 export const selector_add_chunk: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+export const selector_canopy: (a: number, b: number, c: number, d: number) => number;
+export const selector_canopy_ptr: (a: number) => number;
 export const selector_chunk_count: (a: number) => number;
 export const selector_far_b_ptr: (a: number) => number;
 export const selector_far_block: (a: number) => number;

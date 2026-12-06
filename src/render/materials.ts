@@ -40,14 +40,43 @@ export interface SharedUniforms {
  */
 export function wetPatch(sh: { uniforms: Record<string, unknown>; fragmentShader: string }, shared: SharedUniforms): void {
   sh.uniforms.uWet = shared.uWet;
+  // (a ground's shader may set the three globals per pixel, before its lighting: how much of the rain's gloss its surface
+  // takes (earth soaks it up and goes dark, it is not a mirror unless water stands on it: groundLook), how much darker
+  // it goes, and how much of the dielectric's specular it keeps (dry earth and dust have next to none at a grazing
+  // view: Kobina, 3 Dec 2026, "the dirt grounds just look glossy"). At 1, as every other material has them)
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uWet;')
+    .replace('#include <common>', '#include <common>\nuniform float uWet;\nfloat accraWetGloss = 1.0, accraWetDark = 1.0, accraSpec = 1.0;')
     .replace('#include <lights_physical_fragment>', `if (uWet > 0.0) {
         float wUp = clamp(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 0.0, 1.0), w = uWet * mix(0.35, 1.0, wUp);
-        diffuseColor.rgb *= 1.0 - 0.34 * w;
-        roughnessFactor = mix(roughnessFactor, 0.09, 0.85 * w * wUp);
+        diffuseColor.rgb *= 1.0 - 0.34 * w * accraWetDark;
+        roughnessFactor = mix(roughnessFactor, 0.09, 0.85 * w * wUp * accraWetGloss);
       }
-      #include <lights_physical_fragment>`);
+      #include <lights_physical_fragment>
+      material.specularColor *= accraSpec; material.specularColorBlended *= accraSpec; material.specularF90 *= accraSpec;`);
+}
+
+/**
+ * The split-sum lookup three.js reads for its standard material's specular (the dfgLUT texture) replaced by its analytic
+ * fit (Karis, "Physically Based Shading on Mobile", 2014, as three itself had it before r17x): the same light to within
+ * a few percent on rough surfaces, and one texture unit freed. For the terrain, whose fragment shader had 16 of 16 units
+ * in use on High and Ultra (terrain.ts), so that it can read the ground look (src/render/groundLook.ts). Call after any
+ * patch that expands lights_physical_pars_fragment itself (grassCanopyLight).
+ */
+export function analyticDfg(fs: string): string {
+  const fn = /* glsl */ `
+    vec2 accraDfg(float r, float nv) {
+      const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+      vec4 q = r * c0 + c1;
+      float a004 = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y;
+      return vec2(-1.04, 1.04) * a004 + q.zw;
+    }`;
+  let s = fs.includes('#include <lights_physical_pars_fragment>') ? fs.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment) : fs;
+  s = s.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin)
+    .replace('texture2D( dfgLUT, vec2( material.roughness, dotNVms ) ).rg', 'accraDfg( material.roughness, dotNVms )')
+    .replace('texture2D( dfgLUT, vec2( roughness, dotNV ) ).rg', 'accraDfg( roughness, dotNV )')
+    .replace('uniform sampler2D dfgLUT;', `uniform sampler2D dfgLUT;${fn}`);
+  if (s.includes('texture2D( dfgLUT')) console.warn('analyticDfg: three\'s DFG lookup changed; the terrain may run out of texture units');
+  return s;
 }
 
 /** Replaces three's fog on ground-level surfaces: haze grows with distance, never quite hides distant terrain. */

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, grassCanopyLight } from './grassGlsl';
+import { CONC_WEATHER_GLSL } from './groundGlsl';
 import { kitTex } from './kit/material';
 import { FACADE, HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
 import { SURFACE_GLSL, reliefTexture } from './surfaces';
@@ -158,7 +159,8 @@ const INSTANCED_WORLD = `
 
 /** `faces`: the chunk meshes' materials are for packed faces (the landmark models' twins never are). */
 /** `relief`: Quality.facadeRelief, the surfaces' relief close up (m; 0 none), as on the procedural buildings */
-export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false, relief = 0, canopy = 0): HeroMaterials {
+/** `weather`: Quality.groundDetail, concrete's rain runs and mould (groundGlsl.ts concWeather); 0 the plain streaks */
+export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false, relief = 0, canopy = 0, weather = 0): HeroMaterials {
   const rt = relief > 0 ? reliefTexture() : null;
   const uNoise = { value: noiseTexture() };
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -174,7 +176,8 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   // (not on the hand-built landmarks, the double-sided ones: their uv is the model's, not metres on the facade)
   const rl = double ? null : rt;
   if (rl) (opaque.defines as Record<string, string>).HERO_RELIEF = '';
-  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '');
+  if (weather > 0) (opaque.defines as Record<string, string>).CONC_WEATHER = '';
+  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '') + (weather > 0 ? '-cw' : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos,
       uMurals, uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
@@ -210,6 +213,12 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         uniform sampler2DArray uKitA; uniform sampler2DArray uKitN;
         ${HAZE_PARS}
         ${COMMON}
+        #ifdef CONC_WEATHER
+        #define CWN(p) texture2D(uNoise, (p) * 0.03125).a
+        #define CWB(p) texture2D(uNoise, (p) * 0.03125).ag
+        #define CWH(c) hh12(c)
+        ${CONC_WEATHER_GLSL}
+        #endif
         ${GRASS_GLSL}
         #if GRASS_CANOPY > 0
         ${GRASS_CANOPY_GLSL}
@@ -400,12 +409,31 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         hBase *= vPbr.z;
         // weathering: rain streaks below edges (vertical surfaces) and dust near the ground
         float hWear = vPbr.w;
+        // (concrete, precast and facing panels in the weather: rain runs, mould and washed streaks, groundGlsl.ts; any
+        // wear at all gives them, a material made with none (_w0) stays new)
+        #ifdef CONC_WEATHER
+        bool hConc = (hFin > 0.5 && hFin < 1.5) || (hFin > 6.5 && hFin < 7.5) || (hFin > 10.5 && hFin < 11.5);
+        bool hUnder = vWN.y < -0.7;
+        float hCwPx = max(length(dFdx(vHazeW)), length(dFdy(vHazeW)));
+        if (hConc && (hHoriz < 0.5 || hUnder)) {
+          float cwK = min(1.0, hWear * 4.0);
+          // the world's own coordinates, as the roads' structures take them: a face's own (hFu) start afresh on every face
+          // of a model, which cut the stains into blocks (Alajo's parapet, 4 Dec 2026)
+          vec4 cw = concWeather(hUnder ? vHazeW.xz : vec2(abs(vWN.x) > abs(vWN.z) ? vHazeW.z : vHazeW.x, vHazeW.y), hCwPx, hUnder);
+          hBase *= mix(vec3(1.0), vec3(0.45, 0.44, 0.4), cw.x * 0.9 * cwK) * mix(vec3(1.0), vec3(0.4, 0.44, 0.38), cw.y * 0.8 * cwK)
+            * (1.0 + 0.14 * cw.z * cwK) * (1.0 + (0.32 * cw.w - 0.16) * cwK);
+        }
+        #else
+        bool hConc = false;
+        #endif
         if (hHoriz < 0.5) {
-          float streak = smoothstep(0.55, 0.85, fbm3(vec2(hFu.x * 2.3, hFu.y * 0.08))) * (0.6 + 0.4 * fract(hFu.y / 3.6));
-          hBase *= 1.0 - 0.22 * hWear * streak;
+          if (!hConc) {
+            float streak = smoothstep(0.55, 0.85, fbm3(vec2(hFu.x * 2.3, hFu.y * 0.08))) * (0.6 + 0.4 * fract(hFu.y / 3.6));
+            hBase *= 1.0 - 0.22 * hWear * streak;
+          }
           float dust = 1.0 - smoothstep(0.0, 1.4, hFu.y + 0.3 * vn(hFu * 1.7));
           hBase = mix(hBase, hBase * vec3(0.78, 0.6, 0.48), dust * 0.5 * (1.0 - hLogo) * (1.0 - hMural));
-        } else {
+        } else if (!hConc || vWN.y > 0.0) {
           hBase *= 1.0 - 0.18 * hWear * smoothstep(0.5, 0.8, fbm3(vHazeW.xz * 0.25));
         }
         diffuseColor.rgb = hBase;`)

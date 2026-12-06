@@ -11,8 +11,10 @@
 import earcut from 'earcut';
 import { hash32, rand01 } from '../core/hash';
 import type { ChunkSlice, DecodedPack, RoadData } from '../data/pack';
-import type { BlockEdits, CityDrainLine, FurnEdit, KerbEdit, PaveLook, SurfArea, SurfEdit } from '../data/worldEdits';
+import type { BlockEdits, CityDrainLine, FurnEdit, KerbEdit, MarkingEdit, MarkingLine, MarkStyle, PaveLook, SurfArea, SurfEdit } from '../data/worldEdits';
+import { cityFade, decalOf, fadeOfWear, gapUnits, markWidth, MDK, sizeByte, styleOfLine } from './markings';
 import { clipLine, clipRings, runsOf, type LinePiece } from './clip';
+import { roadPockets } from './pockets';
 import { BED_N, levelChunk, MESH_STEP, MeshGround, RoadBed, type TerrainSampler } from './terrainSampler';
 import { DropField } from './drops';
 import { drainFloorAt, overDrain } from './lines';
@@ -20,14 +22,18 @@ import { buildBridges, bridgesNear, bridgesOn, type BridgeEnv } from '../bridges
 import { cityWiresAt } from '../data/powerLines';
 import type { RoadZone } from '../roads/types';
 import { buildDeck, deckJoints, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
-import { DECAL_Y, DECK_DROP, DK, L, ROAD_Y, SIDEWALK_UP, type Rgb } from './roadKinds';
+import { DECAL_Y, DECK_DROP, DK, HUMP, L, ROAD_Y, SIDEWALK_UP, TABLE, type Rgb } from './roadKinds';
 
 export { DK, L };
 
 /** pack.py LINE_KIND */
 const LK = { kerb: 0, kerbPainted: 1, drainOpen: 10, drainSlab: 11, ditch: 12, drainCrossing: 13, centreDash: 20, centreSolid: 21, laneDash: 22, edge: 23, stop: 24, zebra: 25, rut: 26, arrow: 27, rail: 30, guardrail: 31, barrier: 32, axis: 40 } as const;
-/** furniture types (roads.py F) */
-export const FT = { streetlightDouble: 1, streetlightSolar: 2, busStopPole: 10, speedBump: 17 } as const;
+/** furniture types (roads.py F): `speedBump` is a speed ramp as Ghana lays them (a paved table: speedTable), `speedHump`
+ *  the asphalt hump the editor may choose instead (speedHump); `rampSign` the warning sign this makes for each (no pack
+ *  holds one: roads.py F stops at 33) */
+export const FT = { streetlightDouble: 1, streetlightSolar: 2, busStopPole: 10, speedBump: 17, rampSign: 32, speedHump: 33 } as const;
+/** a speed ramp of either style: its variant byte is its road's width (dm), its height the road's */
+const isRamp = (type: number): boolean => type === FT.speedBump || type === FT.speedHump;
 /** the utility poles' types (roads.py F) */
 const PROP_UTILITY = 3, PROP_UTILITY_LAMP = 4;
 /** a quantised point (the pack's 16-bit pair) as one number */
@@ -60,6 +66,9 @@ const WHITE: Rgb = [255, 255, 255];
  *  scattered patch / pothole decals give way to the shader's own. Set by the page (gen.worker.ts 'init'). */
 let WEAR = false;
 export function setRoadWear(on: boolean): void { WEAR = on; }
+/** Quality.groundDetail: concrete that stands in the weather (decks, piers, walls) weathers (BridgeEnv.weathered) */
+let WEATHERED = false;
+export function setRoadWeathered(on: boolean): void { WEATHERED = on; }
 /** median islands between dual carriageways (Quality.medians): pack surfaces of kind 4 */
 let MEDIANS = true;
 export function setRoadMedians(on: boolean): void { MEDIANS = on; }
@@ -81,7 +90,8 @@ export interface RoadBase { surface: SolidMesh | null; up: SolidMesh | null; dec
    *  corners, BED_N x BED_N), for the terrain's vertex shader and everything that stands on the ground; null: none */
   bed: Float32Array | null }
 /** props: per instance type, x, y, z (ground), heading (rad, clockwise from north), variant */
-export interface RoadDetail { solid: SolidMesh | null; mask: MaskMesh | null; props: Float32Array; cables: Float32Array; genMs: number }
+export interface RoadDetail { solid: SolidMesh | null; mask: MaskMesh | null; props: Float32Array; cables: Float32Array; genMs: number;
+  /** the paint on the speed humps (the detail's only decals) */ decals?: DecalMesh | null }
 
 // ------------------------------------------------------------------------------------------------ growable buffers
 class F32 {
@@ -168,6 +178,12 @@ class Decals {
     this.p.push3(x, h, -y); this.uv.push2(u, w); this.prm.push4(kind, fade, seed, size);
     this.b.add(x, h, -y);
     return this.nv++;
+  }
+  /** triangle wound to face up whatever order its corners came in */
+  triUp(a: number, b: number, c: number): void {
+    const pa = this.p.a, ax = pa[a * 3], az = pa[a * 3 + 2];
+    const cross = (pa[b * 3 + 2] - az) * (pa[c * 3] - ax) - (pa[b * 3] - ax) * (pa[c * 3 + 2] - az);
+    if (cross >= 0) this.i.push3(a, b, c); else this.i.push3(a, c, b);
   }
   /** quad wound to face up whatever order its corners came in */
   quadUp(a: number, b: number, c: number, d: number): void {
@@ -271,6 +287,8 @@ interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampl
   /** the ground as the terrain draws it, laid flat under this chunk's roads (`bed`), which everything here is laid on (H) */
   m: MeshGround;
   bed: Float32Array | null;
+  /** what the chunk's reshaped kerbs lay beside them (kerbFills), made once with the bed and kept with it */
+  fills: KerbFill[];
   /** drape on the ground as it was beside a cutting (a ring's surface over the cutting it bridges: pack kind 3) */
   high: boolean;
   /** the surfaces drawn in the editor that cut the city's away under them, and the dropped kerbs (null: none near) */
@@ -283,7 +301,7 @@ interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampl
 function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number,
   edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Ctx {
   const [ox, oy] = centre;
-  const c: Ctx = { rd: p.roads!, ox, oy, q: p.quant, t, m: null as unknown as MeshGround, bed: null, g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
+  const c: Ctx = { rd: p.roads!, ox, oy, q: p.quant, t, m: null as unknown as MeshGround, bed: null, fills: [], g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
     fine: t.sculpt?.tile(s.ci, s.cj) ? new Grid(t, -1) : null,
     bounds: [ox - chunk / 2, oy - chunk / 2, ox + chunk / 2, oy + chunk / 2],
     seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false, cut: null, drop: null, useCut: false, useDrop: false, pits: null };
@@ -304,7 +322,7 @@ function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk:
  *  on its two triangles (terrainSampler.ts levelChunk). The same for the road base, the street detail and the
  *  collision of a chunk, made once a worker: kept by pack (weakly: a pack the workers' cache lets go takes its tiles with
  *  it) and chunk, for as long as the chunk's edits are the same objects. */
-type BedEntry = { e: BlockEdits | undefined; r: readonly (BlockEdits | undefined)[] | undefined; tile: Float32Array | null };
+type BedEntry = { e: BlockEdits | undefined; r: readonly (BlockEdits | undefined)[] | undefined; tile: Float32Array | null; fills: KerbFill[] };
 const beds = new WeakMap<DecodedPack, Map<number, BedEntry>>();
 function bedOf(c: Ctx, p: DecodedPack, s: ChunkSlice, edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Float32Array | null {
   const same = (a?: readonly (BlockEdits | undefined)[], b?: readonly (BlockEdits | undefined)[]) =>
@@ -312,7 +330,7 @@ function bedOf(c: Ctx, p: DecodedPack, s: ChunkSlice, edits?: BlockEdits, round?
   let byChunk = beds.get(p);
   if (!byChunk) beds.set(p, (byChunk = new Map()));
   const key = s.ci * 4096 + s.cj, hit = byChunk.get(key);
-  if (hit && hit.e === edits && same(hit.r, round)) return hit.tile;
+  if (hit && hit.e === edits && same(hit.r, round)) { c.fills = hit.fills; return hit.tile; }
   const W = BED_N + 1, mask = new Uint8Array(W * W);
   const [x0, , , y1] = c.bounds;
   let any = false;
@@ -323,9 +341,14 @@ function bedOf(c: Ctx, p: DecodedPack, s: ChunkSlice, edits?: BlockEdits, round?
     if (sf) mark(sf.rings);
   }
   for (const b of [edits, ...(round ?? [])]) for (const a of b?.surfaces?.added ?? []) if (!a.hidden && a.rings[0]?.length >= 3) mark(ringsFrom(a.rings));
+  // (the road laid out to a kerb moved back, and a pavement carried forward to one moved in: their ground flat as well,
+  // or near the camera the terrain's finer levels stood through the new asphalt as bare earth: Kobina, 3 Dec 2026,
+  // "places where I reshaped the curbs and they revealed dirt below instead of the tarred road continuing")
+  const fills = c.fills = kerbFills(c, s, edits);
+  for (const f of fills) mark(f.rings);
   const d = c.t.t.detail.bounds;
   const tile = any ? levelChunk(c.t, Math.round((x0 - d[0]) / MESH_STEP), Math.round((d[3] - y1) / MESH_STEP), mask) : null;
-  byChunk.set(key, { e: edits, r: round, tile });
+  byChunk.set(key, { e: edits, r: round, tile, fills });
   return tile;
 }
 
@@ -385,10 +408,10 @@ function markRing(mask: Uint8Array, r: Float64Array, x0: number, y1: number): vo
 }
 
 /** the editor's surfaces and dropped kerbs that reach this chunk, from its block and the eight about it (`round`) */
-function editsNear(c: Ctx, round: readonly (BlockEdits | undefined)[] | undefined): void {
-  if (!round) return;
-  const areas: SurfArea[] = [], drops = [];
-  for (const b of round) {
+function editsNear(c: Ctx, round: readonly (BlockEdits | undefined)[] | undefined, extra: SurfArea[] = []): void {
+  if (!round && !extra.length) return;
+  const areas: SurfArea[] = [...extra], drops = [];
+  for (const b of round ?? []) {
     for (const a of b?.surfaces?.added ?? []) if (!a.hidden && !a.keep && a.rings[0]?.length >= 3) areas.push(a);
     for (const d of b?.drops ?? []) if (!d.hidden) drops.push(d);
   }
@@ -556,6 +579,164 @@ function kerbLineOf(c: Ctx, k: number, ed: KerbEdit | undefined): Float64Array |
   if (ed?.hidden) return null;
   return ed?.pts && ed.pts.length >= 2 ? Float64Array.from(ed.pts.flat()) : lineOf(c, k);
 }
+
+/**
+ * What a reshaped kerb does to the ground beside it (Kobina, 3 Dec 2026: "places where I reshaped the curbs ... revealed
+ * dirt below instead of the tarred road continuing"). A city kerb is the edge of its carriageway (the road on its left).
+ * Kerbs are dragged, extended, reversed and redrawn in the editor, so old and new lines are not paired. Bare ground a
+ * reshaped kerb left in the road (the strip between a kerb moved back and its carriageway, an island's tip pulled back)
+ * is found on a fine grid (src/gen/pockets.ts) and laid as the carriageway beside it (its layer and wear). Where a kerb
+ * now stands on the carriageway with a raised pavement behind it, that pavement is carried forward to the kerb's back
+ * (rays from every half metre of the kerb, up to an edge an edited kerb used to stand on).
+ */
+interface KerbFill { rings: Float64Array[]; out: boolean; layer: number; raised: boolean }
+const FILL_REACH = 12, FILL_OLD = 0.8;
+function kerbFills(c: Ctx, s: ChunkSlice, edits: BlockEdits | undefined): KerbFill[] {
+  const kEd = edits?.kerbs?.edits;
+  if (!kEd) return [];
+  const rd = c.rd, sEd = edits?.surfaces?.edits;
+  const isKerb = (k: number) => rd.lnKind[k] === LK.kerb || rd.lnKind[k] === LK.kerbPainted;
+  // where edited kerbs stood (moved or taken out), and the boxes round them
+  const olds: Float64Array[] = [], boxes: [number, number, number, number][] = [];
+  for (const key in kEd) {
+    const ed = kEd[key], j = Number(key), k = s.line.first + j;
+    if (!ed || !(ed.pts || ed.hidden) || j < 0 || j >= s.line.count || !isKerb(k)) continue;
+    const old = lineOf(c, k);
+    olds.push(old);
+    const b = ringsBox(ed.pts && ed.pts.length >= 2 ? [old, Float64Array.from(ed.pts.flat())] : [old]);
+    boxes.push([b[0] - 8, b[1] - 8, b[2] + 8, b[3] + 8]);
+  }
+  if (!olds.length) return [];
+  type Surf = { k: number; kind: number; rings: Float64Array[]; layer: number; bb: [number, number, number, number] };
+  const surfs: Surf[] = [];
+  for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
+    const sf = surfOf(c, k, sEd?.[k - s.surf.first]);
+    if (sf) surfs.push({ k, kind: rd.rsKind[k], rings: sf.rings, layer: sf.layer, bb: ringsBox(sf.rings) });
+  }
+  for (const a of edits?.surfaces?.added ?? []) {
+    if (a.hidden || !a.rings.length) continue;
+    const rings = ringsFrom(a.rings);
+    if (rings.length) surfs.push({ k: -1, kind: a.raised ? 1 : a.mat <= L.concreteOld || a.mat === L.concreteClean ? 0 : 2, rings, layer: a.mat, bb: ringsBox(rings) });
+  }
+  const isRoad = (o: Surf) => o.kind === 0 || o.kind === 3;
+  // every kerb as it stands
+  const kerbs: Float64Array[] = [];
+  for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
+    if (!isKerb(k)) continue;
+    const pts = kerbLineOf(c, k, kEd[k - s.line.first]);
+    if (pts) kerbs.push(pts);
+  }
+  for (const a of edits?.kerbs?.added ?? []) if (!a.hidden && a.pts.length >= 2) kerbs.push(Float64Array.from(a.pts.flat()));
+  const fills: KerbFill[] = [];
+  // ---- the bare ground left in the road: the boxes merged where they overlap, each looked at on its own
+  const merged: [number, number, number, number][] = [];
+  for (const b of boxes) {
+    let cur = b;
+    for (let again = true; again;) {
+      again = false;
+      for (let q = merged.length - 1; q >= 0; q--) {
+        const m = merged[q];
+        if (m[0] > cur[2] || m[2] < cur[0] || m[1] > cur[3] || m[3] < cur[1]) continue;
+        cur = [Math.min(m[0], cur[0]), Math.min(m[1], cur[1]), Math.max(m[2], cur[2]), Math.max(m[3], cur[3])];
+        merged.splice(q, 1);
+        again = true;
+      }
+    }
+    merged.push(cur);
+  }
+  const overlaps = (bb: [number, number, number, number], b: [number, number, number, number]) => bb[0] <= b[2] && bb[2] >= b[0] && bb[1] <= b[3] && bb[3] >= b[1];
+  for (const b of merged) {
+    const box: [number, number, number, number] = [Math.max(b[0], c.bounds[0]), Math.max(b[1], c.bounds[1]), Math.min(b[2], c.bounds[2]), Math.min(b[3], c.bounds[3])];
+    const ps = surfs.filter((o) => overlaps(o.bb, box)).map((o) => ({ rings: o.rings, road: isRoad(o), layer: o.layer }));
+    const ks = kerbs.filter((p) => overlaps(ringsBox([p]), box));
+    for (const p of roadPockets(box, c.bounds, ps, ks, olds, KERB_W)) fills.push({ rings: p.rings, out: true, layer: p.layer, raised: false });
+  }
+  // ---- a kerb now standing on the carriageway with a pavement behind: the pavement carried forward to its back
+  const roadAt = (x: number, y: number, list: Surf[]) => { for (const o of list) if (isRoad(o) && x >= o.bb[0] && x <= o.bb[2] && y >= o.bb[1] && y <= o.bb[3] && pointInRings(x, y, o.rings)) return o; return null; };
+  const walkAt = (x: number, y: number, list: Surf[]) => { for (const o of list) if (o.kind === 1 && x >= o.bb[0] && x <= o.bb[2] && y >= o.bb[1] && y <= o.bb[3] && pointInRings(x, y, o.rings)) return o; return null; };
+  const nearOld = (x: number, y: number) => {
+    for (const o of olds) for (let i = 2; i < o.length; i += 2) {
+      const ax = o[i - 2], ay = o[i - 1], dx = o[i] - ax, dy = o[i + 1] - ay, l2 = dx * dx + dy * dy;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+      if ((ax + dx * t - x) ** 2 + (ay + dy * t - y) ** 2 < FILL_OLD * FILL_OLD) return true;
+    }
+    return false;
+  };
+  const ts: number[] = [];
+  for (const key in kEd) {
+    const ed = kEd[key], j = Number(key), k = s.line.first + j;
+    if (!ed?.pts || ed.pts.length < 2 || ed.hidden || j < 0 || j >= s.line.count || !isKerb(k)) continue;
+    const now = Float64Array.from(ed.pts.flat()), ln = polyLength(now);
+    if (ln < 0.1) continue;
+    const nb = ringsBox([now]), list = surfs.filter((o) => overlaps(o.bb, [nb[0] - FILL_REACH, nb[1] - FILL_REACH, nb[2] + FILL_REACH, nb[3] + FILL_REACH]));
+    const roads = list.filter(isRoad);
+    if (!roads.length || !list.some((o) => o.kind === 1)) continue;
+    const n = Math.max(2, Math.ceil(ln / 0.5) + 1);
+    const P: number[] = [], D: number[] = [], Wk: (Surf | null)[] = [];
+    for (let i = 0; i < n; i++) {
+      const d = Math.min(ln - 1e-6, (i / (n - 1)) * ln);
+      const p = at(now, d) ?? [now[now.length - 2], now[now.length - 1], 0, 0];
+      const a = at(now, Math.max(0, d - 0.5)) ?? p, b = at(now, Math.min(ln - 1e-6, d + 0.5)) ?? p;
+      let nx = a[2] + b[2], ny = a[3] + b[3];
+      const nl = Math.hypot(nx, ny);
+      if (nl < 1e-6) { nx = p[2]; ny = p[3]; } else { nx /= nl; ny /= nl; }
+      P.push(p[0], p[1], nx, ny);
+      let dd = 0, wk: Surf | null = null;
+      const bx = p[0] - nx * (KERB_W + 0.06), by = p[1] - ny * (KERB_W + 0.06);
+      if (roadAt(bx, by, roads)) {
+        // where the carriageway ends behind the kerb (past each crossing of an edge, outside them all)
+        rayCrossings(bx, by, -nx, -ny, roads, ts);
+        for (const t of ts) {
+          const ex = bx - nx * (t + 0.03), ey = by - ny * (t + 0.03);
+          if (roadAt(ex, ey, roads)) continue;
+          wk = walkAt(ex - nx * 0.3, ey - ny * 0.3, list);
+          if (wk && nearOld(bx - nx * t, by - ny * t)) dd = t + KERB_W + 0.06;
+          break;
+        }
+      }
+      D.push(dd); Wk.push(wk);
+    }
+    let i = 0;
+    while (i < n) {
+      if (!D[i]) { i++; continue; }
+      const start = i;
+      while (i + 1 < n && D[i + 1] && Math.abs(D[i + 1] - D[i]) < 1.0) i++;
+      const end = i;
+      i++;
+      if (end === start) continue;
+      const front: number[] = [], back: number[] = [];
+      for (let q = start; q <= end; q++) {
+        const x = P[4 * q], y = P[4 * q + 1], nx = P[4 * q + 2], ny = P[4 * q + 3];
+        back.push(x - nx * KERB_W, y - ny * KERB_W);
+        front.push(x - nx * (D[q] + 0.05), y - ny * (D[q] + 0.05));
+      }
+      const ring: number[] = [...back];
+      for (let q = front.length - 2; q >= 0; q -= 2) ring.push(front[q], front[q + 1]);
+      const clipped = ringsFrom(clipRings([Array.from({ length: ring.length / 2 }, (_, q) => [ring[2 * q], ring[2 * q + 1]] as [number, number])], c.bounds));
+      if (!clipped.length) continue;
+      const wk = Wk[(start + end) >> 1] ?? Wk[start];
+      fills.push({ rings: clipped, out: false, layer: wk && wk.k >= 0 ? (sEd?.[wk.k - s.surf.first]?.mat ?? L.pavers) : wk?.layer ?? L.pavers, raised: true });
+    }
+  }
+  return fills;
+}
+/** where the ray (x, y) + t (nx, ny), t in (0, FILL_REACH], crosses the surfaces' edges: t, in order */
+function rayCrossings(x: number, y: number, nx: number, ny: number, list: { rings: Float64Array[] }[], out: number[]): number[] {
+  out.length = 0;
+  for (const o of list) for (const r of o.rings) {
+    const m = r.length / 2;
+    for (let i = 0, j = m - 1; i < m; j = i++) {
+      const ax = r[2 * j], ay = r[2 * j + 1], ex = r[2 * i] - ax, ey = r[2 * i + 1] - ay;
+      const den = nx * ey - ny * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((ax - x) * ey - (ay - y) * ex) / den, u = ((ax - x) * ny - (ay - y) * nx) / den;
+      if (t > 0 && t <= FILL_REACH && u >= 0 && u <= 1) out.push(t);
+    }
+  }
+  return out.sort((a, b) => a - b);
+}
+/** the kerb fills as the cutter's areas: what they take out of the city's surfaces */
+const fillAreas = (f: KerbFill[]): SurfArea[] => f.map((x, i) => ({ id: `kerbfill${i}`, mat: x.layer, rings: x.rings.map((r) => Array.from({ length: r.length / 2 }, (_, q) => [r[2 * q], r[2 * q + 1]] as [number, number])) }));
 
 function signedArea(r: Float64Array): number {
   const n = r.length / 2;
@@ -965,7 +1146,7 @@ function furnEdited(c: Ctx, p: Float32Array, i: number, ed: FurnEdit, onSidewalk
   const type = p[i];
   if (ed.x !== undefined && ed.y !== undefined) {
     p[i + 1] = ed.x; p[i + 2] = ed.y;
-    p[i + 3] = H(c, ed.x, ed.y) + (onSidewalk ? SIDEWALK_Y : type === FT.speedBump ? ROAD_Y : 0);
+    p[i + 3] = H(c, ed.x, ed.y) + (onSidewalk ? SIDEWALK_Y : isRamp(type) ? ROAD_Y : 0);
   }
   if (ed.hd !== undefined) p[i + 4] = (ed.hd * Math.PI) / 180;
   if (type <= FT.streetlightSolar && (ed.style || ed.heads || ed.colour || ed.solar !== undefined)) {
@@ -1046,7 +1227,11 @@ class AxisIndex {
     const n = p.length / 2;
     for (let i = 0; i < p.length; i += 2) { cx += p[i]; cy += p[i + 1]; }
     cx /= n; cy /= n;
-    const ax = this.pick(cx, cy, skip);
+    // (a part cut off past a road's edge that no other road claims is still that road's asphalt, its shoulder up to the
+    // kerb: left plain, it was a strip with none of its road's wear, dust or leaves between two that had them, every
+    // heap of leaves against the kerb cut along it in a straight line, 5 Dec 2026)
+    let ax = this.pick(cx, cy, skip);
+    if (!ax && skip) { axisAt(skip, cx, cy, false, this.tmp); if (this.tmp[2] - skip.hw <= AxisIndex.OVER) ax = skip; }
     if (!ax || depth >= 4) { out.push({ p, ax }); return; }
     const tmp = this.tmp;
     axisAt(ax, cx, cy, false, tmp);
@@ -1336,11 +1521,12 @@ function zonedOut(c: Ctx, k: number): boolean {
 // ------------------------------------------------------------------------------------------------ bridges
 /** the chunk's carriageway polygons (kinds 0 and 3, as the editor left them): whether a point is on one, other than
  *  polygon `self` (-1: any) */
-function carriagewaysOf(c: Ctx, s: ChunkSlice, sEd?: Record<string, SurfEdit>):
+function carriagewaysOf(c: Ctx, s: ChunkSlice, sEd?: Record<string, SurfEdit>, sides = false):
   { at: (x: number, y: number, self: number) => boolean; list: { k: number; rings: Float64Array[]; bb: [number, number, number, number] }[] } {
   const rd = c.rd, carriage: { k: number; rings: Float64Array[]; bb: [number, number, number, number] }[] = [];
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
-    if (rd.rsKind[k] !== 0 && rd.rsKind[k] !== 3) continue;
+    // (sides: what stands beside a carriageway in place of open ground, the sidewalks, shoulders and medians)
+    if (sides ? rd.rsKind[k] !== 1 && rd.rsKind[k] !== 2 && rd.rsKind[k] !== 4 : rd.rsKind[k] !== 0 && rd.rsKind[k] !== 3) continue;
     const sf = surfOf(c, k, sEd?.[k - s.surf.first]);
     if (!sf) continue;
     const rings = sf.rings;
@@ -1363,7 +1549,7 @@ function carriagewaysOf(c: Ctx, s: ChunkSlice, sEd?: Record<string, SurfEdit>):
  *  and whether road wear is on (the kerbstones and the asphalt's wear in road coordinates) */
 function bridgeEnv(c: Ctx, t: TerrainSampler, inRoad: (x: number, y: number) => boolean): BridgeEnv {
   const ground = (x: number, y: number) => H(c, x, y);
-  return { ground, decide: (x, y) => t.bareAt(x, y), inRoad, overDrain, floor: (x, y) => drainFloorAt(x, y, ground), wear: WEAR };
+  return { ground, decide: (x, y) => t.bareAt(x, y), inRoad, overDrain, floor: (x, y) => drainFloorAt(x, y, ground), wear: WEAR, weathered: WEATHERED };
 }
 
 /** the bridges the editor is changing (src/bridges: built apart from the road chunks, so an edit rebuilds them alone, a
@@ -1380,7 +1566,7 @@ export function buildBridgeChunk(p: DecodedPack | null, s: ChunkSlice | null, ce
   const H0 = (x: number, y: number) => t.heightAt(x, y);
   const roadAt = c && s ? carriagewaysOf(c, s, edits?.surfaces?.edits).at : null;
   const env: BridgeEnv = c ? bridgeEnv(c, t, (x, y) => roadAt!(x, y, -1))
-    : { ground: H0, decide: (x, y) => t.bareAt(x, y), overDrain, floor: (x, y) => drainFloorAt(x, y, H0), wear: WEAR };
+    : { ground: H0, decide: (x, y) => t.bareAt(x, y), overDrain, floor: (x, y) => drainFloorAt(x, y, H0), wear: WEAR, weathered: WEATHERED };
   buildBridges(box, env, solid, () => (up ??= new Solid()), dec, 'apart');
   const surface = solid.out(), decals = dec.out();
   if (!surface && !decals) return null;
@@ -1398,15 +1584,22 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   // (a bridge drawn in the editor may cross a chunk the pipeline left empty of roads)
   const box: [number, number, number, number] = [centre[0] - chunk / 2, centre[1] - chunk / 2, centre[0] + chunk / 2, centre[1] + chunk / 2];
   const which = COLLIDE ? 'all' : 'roads';
-  if (!rd || (!s.surf.count && !s.line.count && !s.bridge.count && !added.length && !bridgesNear(box, which))) return null;
+  // (the markings drawn in the editor that cross this chunk, wherever they are kept: their part here, laid with the
+  // city's below; one may cross a chunk with no roads)
+  const marks = edits?.markings?.added?.filter((a) => !a.hidden && a.pts.length >= 2) ?? [];
+  if (!rd || (!s.surf.count && !s.line.count && !s.bridge.count && !added.length && !marks.length && !bridgesNear(box, which))) return null;
   const c = makeCtx(p, s, centre, chunk, t, 0, edits, round);
-  editsNear(c, round);
+  // (the ground beside the kerbs the editor reshaped: road out to a kerb moved back, cut where one was moved forward)
+  const fills = c.fills;
+  editsNear(c, round, fillAreas(fills));
   const solid = new Solid();
   const dec = new Decals();
   const kerbs = edits?.kerbs, sEd = edits?.surfaces?.edits;
 
   // carriageway polygons of this chunk, for "is the other side of this edge more road?"
   const { at: otherRoadAt, list: carriage } = carriagewaysOf(c, s, sEd);
+  // (an earth road's spill lies out over open ground only: not over a sidewalk, a shoulder or a median beside the road)
+  const sideAt = carriagewaysOf(c, s, sEd, true).at;
 
   // ---- surfaces (carriageways, aprons, squares) and laterite shoulders
   const axes = WEAR ? axesOf(c, s) : [];
@@ -1425,9 +1618,18 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
           let nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
           if (!leftIsInside) { nx = -nx; ny = -ny; }
           if (otherRoadAt((x0 + x1) / 2 - nx * 0.4, (y0 + y1) / 2 - ny * 0.4, o.k)) continue;       // a seam between two road surfaces
+          // (an edge a reshaped kerb has left: the road now runs on past it, or was cut back from it)
+          const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+          if (fills.some((f) => pointInRings(mx - nx * 0.1, my - ny * 0.1, f.rings) || pointInRings(mx + nx * 0.1, my + ny * 0.1, f.rings))) continue;
           edgeIndex.add(x0, y0, x1, y1);
         }
       });
+    }
+    // (and the reshaped kerbs' new lines are the road's edge)
+    if (fills.length) for (const key in kerbs?.edits ?? {}) {
+      const q = kerbs!.edits![key]?.pts;
+      if (!q || kerbs!.edits![key].hidden) continue;
+      for (let i = 1; i < q.length; i++) edgeIndex.add(q[i - 1][0], q[i - 1][1], q[i][0], q[i][1]);
     }
   }
   // (the city's surfaces give way to the surfaces drawn over them in the editor, and take the editor's changes)
@@ -1456,7 +1658,9 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     c.high = false;
     if (kind !== 0 || layer === L.concreteClean) continue;
     const loose = layer === L.laterite || layer === L.gravel || layer === L.lateriteRough;
-    if (!worn) edgeDust(c, dec, rings, k, otherRoadAt, loose);      // the wear shader lays its own dust along the edges
+    // (the wear shader lays its own dust along a worn road's edges. The size byte: the road's own earth, 1 laterite,
+    // 2 gravel, 3 rough laterite; 0 a paved road's sand)
+    if (!worn) edgeDust(c, dec, rings, k, otherRoadAt, !loose ? 0 : layer === L.laterite ? 1 : layer === L.gravel ? 2 : 3, loose ? sideAt : null);
     if (layer === L.laterite) scatterBlobs(c, rings, dec, 1 / 420, k, false, true);
     if (loose || worn) continue;
     // patches, potholes and oil stains, scattered by area: worn and dusty asphalt mostly
@@ -1466,6 +1670,13 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     }
   }
   c.useCut = false;
+  // ---- the road laid out to the kerbs moved back from it, in the carriageway's own layer and wear
+  for (const f of fills) {
+    if (!f.out) continue;
+    const worn = WEAR && f.layer <= L.asphaltLight;
+    if (f.layer === L.pavers) drapePavers(c, f.rings, solid, ROAD_Y, false);
+    else drapePolygon(c, f.rings, solid, f.layer, ROAD_Y, WHITE, undefined, worn ? axisIndex : undefined, edgeIndex);
+  }
   // ---- the flat surfaces drawn in the editor (kept in this block): at the roads' level where they cut the city's
   // away, a little over it where they are kept over it
   for (const a of added) {
@@ -1476,9 +1687,15 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     else drapeSurface(c, rings, solid, a.mat, a.sk === 2 ? SHOULDER_Y : a.keep ? ROAD_Y + 0.008 : ROAD_Y, false, a.pave);
   }
 
-  // ---- markings and ruts
+  // ---- markings and ruts (a marking as the editor left it: taken out, moved, reshaped or repainted: cityMarking)
+  const mEd = edits?.markings?.edits;
+  // (the lines along the road stop at a speed ramp: laid at the road's level, they showed through the table; a stop
+  // line or a zebra on one is painted on it, as it is kept)
+  const rampBoxes = s.line.count ? rampBoxesNear(p, s, centre, chunk, c.q, edits?.furniture, []) : [];
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
     const kind = rd.lnKind[k];
+    const ed = mEd?.[k - s.line.first];
+    if (ed && kind !== LK.rut && (kind === LK.arrow || (kind >= LK.centreDash && kind <= LK.zebra))) { cityMarking(c, dec, s, k, ed); continue; }
     if (kind === LK.arrow) { arrowDecal(c, dec, lineOf(c, k), rd.lnW[k] / 10, k); continue; }
     if (kind < LK.centreDash || kind > LK.rut) continue;
     const pts = lineOf(c, k);
@@ -1487,8 +1704,12 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
       : kind === LK.edge ? DK.edge : kind === LK.stop ? DK.stop : kind === LK.zebra ? DK.zebra : DK.rut;
     // paint wear varies per line, from freshly repainted to almost gone
     const fade = Math.round(255 * (0.3 + 0.7 * rand01(hash32((k + c.seed) >>> 0), 7)));
-    ribbonDecal(c, dec, pts, w / 2, dk, dk === DK.rut ? 255 : fade);
+    const parts = dk !== DK.stop && dk !== DK.zebra ? offRamps(pts, rampBoxes) : null;
+    if (!parts) { ribbonDecal(c, dec, pts, w / 2, dk, dk === DK.rut ? 255 : fade); continue; }
+    const sd = paintSeed(pts[0], pts[1]);
+    for (const q of parts) ribbonDecal(c, dec, q.pts, w / 2, dk, dk === DK.rut ? 255 : fade, 0, sd, q.along0);
   }
+  for (const a of marks) drawnMarking(c, dec, a);
 
   // ---- gully grates along kerbs (as the editor left them, and along the kerbs drawn there), manhole covers on centre lines
   const kerbCount = s.line.count + (kerbs?.added?.length ?? 0);
@@ -1561,8 +1782,15 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   return { surface: solid.out(), up: up?.out() ?? null, decals: dec.out(), bed: c.bed, genMs: performance.now() - t0 };
 }
 
-/** laterite dust blown onto the edges of paved roads (dusty edges everywhere in the reference pass) */
-function edgeDust(c: Ctx, dec: Decals, rings: Float64Array[], k: number, otherRoadAt: (x: number, y: number, self: number) => boolean, outward: boolean): void {
+/** laterite dust blown onto the edges of paved roads (dusty edges everywhere in the reference pass), and an earth
+ *  road's loose earth spilt out over the ground beside it, starting inside the road.
+ *  (3 to 5 Dec 2026, with Quality.groundDetail, a paved road's free edges also carried a verge of the ground's earth over
+ *  them, both ways. Kobina, 5 Dec: "the new dirt in road corners is crap. pls take me back to what was there before
+ *  because it no longer looks like sand and the dirt there can't be customised by hand": taken out, the paved roads'
+ *  sand as it was) */
+function edgeDust(c: Ctx, dec: Decals, rings: Float64Array[], k: number, otherRoadAt: (x: number, y: number, self: number) => boolean, earth: number,
+  sideAt: ((x: number, y: number, self: number) => boolean) | null = null): void {
+  const outward = earth > 0;
   const ts: number[] = [];
   rings.forEach((r, ri) => {
     const leftIsInside = (ri === 0) === (signedArea(r) > 0);
@@ -1580,13 +1808,26 @@ function edgeDust(c: Ctx, dec: Decals, rings: Float64Array[], k: number, otherRo
       const h0 = hash32((Math.imul(Math.round(mx * 4), 73856093) ^ Math.imul(Math.round(my * 4), 19349663)) >>> 0);
       const w = outward ? 0.9 + 1.2 * rand01(h0, 3) : 0.7 + 0.9 * rand01(h0, 3);
       const fade = 120 + Math.round(135 * rand01(h0, 5));
-      let pa = -1, pb = -1;
+      let pa = -1, pb = -1, pc = -1;
+      // (a spill starts half a metre inside the road (v -0.4 there) and runs out over the ground, so the road's straight
+      // edge is under it: Kobina, 3 Dec 2026, "how the dirt grounds blend. it's sharp and not how real world dirt blends")
+      const IN = 0.45;
+      // (a spill lies out over open ground only: what is beside the road 0.4 m off its edge)
+      if (outward && sideAt && sideAt(mx + nx * 0.4, my + ny * 0.4, -1)) continue;
       const step = (f: number) => {
-        const x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, xi = x + nx * w, yi = y + ny * w;
-        const a = dec.v(x, y, H(c, x, y) + ROAD_Y + DECAL_Y * 0.5, len * f, 0, DK.dust, fade, h0 & 255, outward ? 1 : 0);
-        const b = dec.v(xi, yi, H(c, xi, yi) + (outward ? DECAL_Y : ROAD_Y + DECAL_Y * 0.5), len * f, 1, DK.dust, fade, h0 & 255, outward ? 1 : 0);
+        const x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f;
+        const a = dec.v(x, y, H(c, x, y) + ROAD_Y + DECAL_Y * 0.5, len * f, 0, DK.dust, fade, h0 & 255, earth);
+        const xi = x + nx * w, yi = y + ny * w;
+        const b = dec.v(xi, yi, H(c, xi, yi) + (outward ? DECAL_Y : ROAD_Y + DECAL_Y * 0.5), len * f, 1, DK.dust, fade, h0 & 255, earth);
         if (pa >= 0) dec.quadUp(pa, a, b, pb);
-        pa = a; pb = b;
+        pb = b;
+        if (outward) {
+          const xo = x - nx * IN, yo = y - ny * IN;
+          const ci = dec.v(xo, yo, H(c, xo, yo) + ROAD_Y + DECAL_Y * 0.5, len * f, -0.4, DK.dust, fade, h0 & 255, earth);
+          if (pc >= 0) dec.quadUp(pc, ci, a, pa);
+          pc = ci;
+        }
+        pa = a;
       };
       step(0);
       for (const f of lineSteps(c, x0, y0, x1, y1, ts)) step(f);
@@ -1598,12 +1839,15 @@ function edgeDust(c: Ctx, dec: Decals, rings: Float64Array[], k: number, otherRo
 /** lane arrow, tail to tip along the line: type 1 straight, 2 left, 3 right, 4 straight and left, 5 straight and right,
  *  6 left and right (drawn by the decal shader, src/render/roadMaterial.ts); v = +1 is the left of travel */
 function arrowDecal(c: Ctx, dec: Decals, pts: Float64Array, type: number, k: number): void {
+  // (the shader draws in metres on this quad: roadMaterial.ts)
+  arrowQuad(c, dec, pts, type, type === 1 ? 0.45 : 1.1, Math.round(255 * (0.4 + 0.6 * rand01(hash32((k + c.seed) >>> 0), 5))));
+}
+/** an arrow's quad from the line's first point to its last, `hw` m either side */
+function arrowQuad(c: Ctx, dec: Decals, pts: Float64Array, type: number, hw: number, fade: number): void {
   const x0 = pts[0], y0 = pts[1], x1 = pts[pts.length - 2], y1 = pts[pts.length - 1];
   const len = Math.hypot(x1 - x0, y1 - y0);
   if (len < 1) return;
   const tx = (x1 - x0) / len, ty = (y1 - y0) / len, nx = -ty, ny = tx;
-  const hw = type === 1 ? 0.45 : 1.1;              // (the shader draws in metres on this quad: roadMaterial.ts)
-  const fade = Math.round(255 * (0.4 + 0.6 * rand01(hash32((k + c.seed) >>> 0), 5)));
   const ids = [[0, -1], [1, -1], [1, 1], [0, 1]].map(([u, v]) => {
     const X = x0 + tx * len * u + nx * hw * v, Y = y0 + ty * len * u + ny * hw * v;
     return dec.v(X, Y, H(c, X, Y) + ROAD_Y + DECAL_Y, u, v, DK.arrow, fade, 0, Math.round(type));
@@ -1611,16 +1855,104 @@ function arrowDecal(c: Ctx, dec: Decals, pts: Float64Array, type: number, k: num
   dec.quadUp(ids[0], ids[1], ids[2], ids[3]);
 }
 
-function ribbonDecal(c: Ctx, dec: Decals, pts: Float64Array, hw: number, kind: number, fade: number): void {
+/** the paint's seed byte at a line's first point (the shader's dash phase and wear pattern) */
+const paintSeed = (x: number, y: number): number => hash32((Math.imul(Math.round(x * 7), 73856093) ^ Math.imul(Math.round(y * 7), 19349663)) >>> 0) & 255;
+
+/** a ribbon of paint along `pts`, `hw` m either side (w -1 on its left, +1 on its right), u metres along from `along0`
+ *  (a line built in parts, one a chunk, keeps its dashes' rhythm); `size` and `seed` the decal's bytes (seed -1: from
+ *  its first point) */
+function ribbonDecal(c: Ctx, dec: Decals, pts: Float64Array, hw: number, kind: number, fade: number, size = 0, seed = -1, along0 = 0): void {
   let pl = -1, pr = -1;
-  const seed = hash32((Math.imul(Math.round(pts[0] * 7), 73856093) ^ Math.imul(Math.round(pts[1] * 7), 19349663)) >>> 0) & 255;
+  const sd = seed >= 0 ? seed : paintSeed(pts[0], pts[1]);
   walk(c, pts, (x, y, nx, ny, along, h) => {
     const z = h + ROAD_Y + DECAL_Y;
-    const l = dec.v(x + nx * hw, y + ny * hw, z, along, -1, kind, fade, seed, 0);
-    const r = dec.v(x - nx * hw, y - ny * hw, z, along, 1, kind, fade, seed, 0);
+    const l = dec.v(x + nx * hw, y + ny * hw, z, along, -1, kind, fade, sd, size);
+    const r = dec.v(x - nx * hw, y - ny * hw, z, along, 1, kind, fade, sd, size);
     if (pl >= 0) dec.quadUp(pl, pr, r, l);
     pl = l; pr = r;
-  });
+  }, along0);
+}
+
+// ---- road markings as the editor left them (src/gen/markings.ts; Kobina, 3 Dec 2026: "I also can't quite edit road
+// markings"): a city line taken out, moved, reshaped or repainted (world.json blocks[k].markings.edits, by its index
+// among the block's road lines), and the markings drawn in the editor (`added`), each chunk laying its part of them
+/** a marking's paint: its style, colour, width (m), fade byte, custom dashes' lengths, an arrow's type, its seed byte */
+interface MarkLook { style: MarkStyle; colour: number; width: number; fade: number; dash?: number; gap?: number; arrow: number; seed: number }
+const lookOf = (style: MarkStyle, m: { colour?: number; width?: number; dash?: number; gap?: number }, own: MarkStyle | null, cityW: number, arrow: number,
+  fade: number, seed: number): MarkLook => ({ style, colour: m.colour ?? 0, width: markWidth(style, m.width, own, cityW, arrow), fade, dash: m.dash, gap: m.gap, arrow, seed });
+
+/** a line of paint along `pts` in its look (an arrow from its first point to its last) */
+function markingDecal(c: Ctx, dec: Decals, pts: Float64Array, m: MarkLook, along0: number): void {
+  if (m.style === 'arrow') { arrowQuad(c, dec, pts, sizeByte('arrow', 0, 0, undefined, m.arrow), m.width / 2, m.fade); return; }
+  // (custom dashes: the gap in the seed byte, the shader then takes the paint's wear pattern from where it is)
+  ribbonDecal(c, dec, pts, m.width / 2, decalOf(m.style), m.fade, sizeByte(m.style, m.colour, m.width, m.dash, m.arrow),
+    m.style === 'customDash' ? gapUnits(m.gap) : m.seed, along0);
+}
+
+/** a city marking line `k` as the editor left it */
+function cityMarking(c: Ctx, dec: Decals, s: ChunkSlice, k: number, ed: MarkingEdit): void {
+  if (ed.hidden) return;
+  const kind = c.rd.lnKind[k], isArrow = kind === LK.arrow, own = styleOfLine(kind);
+  const pts = ed.pts && ed.pts.length >= 2 ? Float64Array.from(ed.pts.flat()) : lineOf(c, k);
+  const style = ed.style ?? own ?? 'solid';
+  const fade = ed.wear !== undefined ? fadeOfWear(ed.wear) : cityFade(k, s.ci, s.cj, isArrow);
+  const look = lookOf(style, ed, own, isArrow ? 0 : c.rd.lnW[k] / 10, ed.arrow ?? (isArrow ? c.rd.lnW[k] / 10 : 1), fade, -1);
+  if (style === 'hatch') {
+    const ring: [number, number][] = [];
+    for (let i = 0; i < pts.length; i += 2) ring.push([pts[i], pts[i + 1]]);
+    if (ring.length >= 3) hatchArea(c, dec, ring, look);
+    return;
+  }
+  markingDecal(c, dec, pts, look, 0);
+}
+
+/** a marking drawn in the editor: its part in this chunk (an arrow whole, in the chunk of its middle) */
+function drawnMarking(c: Ctx, dec: Decals, a: MarkingLine): void {
+  const look = lookOf(a.style, a, null, 0, a.arrow ?? 1, fadeOfWear(a.wear ?? 0), paintSeed(a.pts[0][0], a.pts[0][1]));
+  if (a.style === 'hatch') { if (a.pts.length >= 3) hatchArea(c, dec, a.pts, look); return; }
+  if (a.style === 'arrow') {
+    const p0 = a.pts[0], p1 = a.pts[a.pts.length - 1], mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2, [x0, y0, x1, y1] = c.bounds;
+    if (mx >= x0 && mx < x1 && my >= y0 && my < y1) markingDecal(c, dec, Float64Array.of(p0[0], p0[1], p1[0], p1[1]), look, 0);
+    return;
+  }
+  const closed = a.closed === true && a.pts.length >= 3;
+  for (const p of clipLine(closed ? [...a.pts, a.pts[0]] : a.pts, c.bounds, closed ? null : a.gaps)) markingDecal(c, dec, Float64Array.from(p.pts.flat()), look, p.along0);
+}
+
+/** a hatched area (decal kind 20): its part in this chunk draped on the ground, u along the whole area's main axis and w
+ *  across it, metres about its middle (so each chunk's part carries on the stripes of the next), and an edge line round
+ *  it (kind 4, 0.15 m) */
+function hatchArea(c: Ctx, dec: Decals, ring: readonly [number, number][], m: MarkLook): void {
+  const whole = Float64Array.from(ring.flat());
+  const ang = principalAngle(whole), ux = Math.cos(ang), uy = Math.sin(ang), [mx, my] = ringCentre(whole);
+  const size = sizeByte('hatch', m.colour, m.width, undefined, 1);
+  const rings = ringsFrom(clipRings([ring], c.bounds));
+  if (rings.length) {
+    const flat: number[] = [], holes: number[] = [];
+    rings.forEach((r, i) => { if (i) holes.push(flat.length / 2); for (let k = 0; k < r.length; k++) flat.push(r[k]); });
+    const raw = earcut(flat, holes.length ? holes : undefined), tris: number[] = [];
+    for (let t = 0; t < raw.length; t += 3) {
+      const a = raw[t], b = raw[t + 1], d = raw[t + 2];
+      const ccw = (flat[2 * b] - flat[2 * a]) * (flat[2 * d + 1] - flat[2 * a + 1]) - (flat[2 * b + 1] - flat[2 * a + 1]) * (flat[2 * d] - flat[2 * a]) >= 0;
+      if (ccw) tris.push(a, b, d); else tris.push(a, d, b);
+    }
+    // (in pieces small enough to lie on the ground as drawn, as a surface is)
+    const pieces: number[][] = [];
+    for (const poly of convexMerge(flat, tris)) {
+      const p: number[] = [];
+      for (const i of poly) p.push(flat[2 * i], flat[2 * i + 1]);
+      drapePieces(c, p, LEVELS - 1, pieces);
+    }
+    for (const p of pieces) {
+      const ids: number[] = [];
+      for (let i = 0; i < p.length; i += 2) {
+        const x = p[i], y = p[i + 1], dx = x - mx, dy = y - my;
+        ids.push(dec.v(x, y, H(c, x, y) + ROAD_Y + DECAL_Y, dx * ux + dy * uy, -dx * uy + dy * ux, MDK.hatch, m.fade, m.seed, size));
+      }
+      for (let i = 1; i + 1 < ids.length; i++) dec.triUp(ids[0], ids[i], ids[i + 1]);
+    }
+  }
+  for (const p of clipLine([...ring, ring[0]], c.bounds)) ribbonDecal(c, dec, Float64Array.from(p.pts.flat()), 0.075, MDK.edge, m.fade, m.colour & 3, m.seed, p.along0);
 }
 
 function scatterBlobs(c: Ctx, rings: Float64Array[], dec: Decals, density: number, polyIndex: number, fresh: boolean, puddles = false): void {
@@ -1866,9 +2198,11 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   if (!rd) return null;
   const c = makeCtx(p, s, centre, chunk, t, 0x5bd1, edits, round);
   c.pits = pits ?? null;
-  editsNear(c, round);
+  const fills = c.fills;
+  editsNear(c, round, fillAreas(fills));
   const solid = new Solid();
   const mask = new Solid();
+  const humps = new Decals();
   const ts: number[] = [], keep: number[] = [];
   const sEd = edits?.surfaces?.edits;
 
@@ -1945,6 +2279,14 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     drapeSurface(c, sf.rings, solid, ed?.mat ?? L.pavers, SIDEWALK_Y, true, ed?.pave);
     c.useCut = c.useDrop = false;
     faces(sf.rings, SIDEWALK_Y, true);
+  }
+  // ---- a raised pavement carried forward to a kerb moved into the road (kerbFills)
+  for (const f of fills) {
+    if (f.out || !f.raised) continue;
+    c.useDrop = true;
+    drapeSurface(c, f.rings, solid, f.layer, SIDEWALK_Y, true);
+    c.useDrop = false;
+    faces(f.rings, SIDEWALK_Y, false);
   }
   // ---- the raised surfaces drawn in the editor (kept in this block): pavements a kerb's height up, faced all round
   for (const a of edits?.surfaces?.added ?? []) {
@@ -2081,8 +2423,26 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   }
 
   // ---- props
-  let props = new Float32Array(s.furn.count * 6);
+  /** the carriageway under a point: its layer (a speed hump is made of its road's stuff) */
+  let ways: { rings: Float64Array[]; layer: number }[] | null = null;
+  const layerAt = (x: number, y: number): number => {
+    if (!ways) {
+      ways = [];
+      for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
+        if (rd.rsKind[k] !== 0 && rd.rsKind[k] !== 3) continue;
+        const sf = surfOf(c, k, edits?.surfaces?.edits?.[k - s.surf.first]);
+        if (sf) ways.push(sf);
+      }
+    }
+    for (const w of ways) if (pointInRings(x, y, w.rings)) return w.layer;
+    return L.asphalt;
+  };
+  // (room for each speed ramp's two warning signs, after the furniture)
+  let ramps = 0;
+  for (let j = 0; j < s.furn.count; j++) if (isRamp(rd.fxType[s.furn.first + j])) ramps++;
+  let props = new Float32Array((s.furn.count + ramps * 2) * 6);
   let n = 0;
+  const rampAt: number[] = [];
   let lamps: LampAxes | null = null;
   /** the utility poles by their place, quantised as the cables' ends are: their record in props (its foot, its heading) */
   const poleAt = new Map<number, number>();
@@ -2094,19 +2454,37 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     const ed = fe?.[j];
     if (ed?.hidden || (clear && isTrade(type) && clear(x, y))) continue;
     const i = n++;
-    // speed bumps keep their road width (dm) in the whole variant byte; for the rest bit 7 = on a raised sidewalk
-    const onSidewalk = type !== FT.speedBump && (v & 128) !== 0;
+    // speed ramps keep their road width (dm) in the whole variant byte; for the rest bit 7 = on a raised sidewalk
+    const onSidewalk = !isRamp(type) && (v & 128) !== 0;
     props[i * 6] = type;
     props[i * 6 + 1] = x; props[i * 6 + 2] = y;
-    props[i * 6 + 3] = H(c, x, y) + (onSidewalk ? SIDEWALK_Y - (c.drop ? c.drop.pave(x, y) * (SIDEWALK_Y - ROAD_Y - 0.01) : 0) : type === FT.speedBump ? ROAD_Y : 0.0);
+    props[i * 6 + 3] = H(c, x, y) + (onSidewalk ? SIDEWALK_Y - (c.drop ? c.drop.pave(x, y) * (SIDEWALK_Y - ROAD_Y - 0.01) : 0) : isRamp(type) ? ROAD_Y : 0.0);
     props[i * 6 + 4] = (rd.fxHead[k] / 256) * Math.PI * 2;
-    props[i * 6 + 5] = type === FT.speedBump ? v : v & 127;
+    props[i * 6 + 5] = isRamp(type) ? v : v & 127;
     if (type === PROP_UTILITY || type === PROP_UTILITY_LAMP) poleAt.set(qKey(rd.fxQ[2 * k], rd.fxQ[2 * k + 1]), i * 6);
     if (type <= FT.streetlightSolar) lampLook(lamps ??= lampAxes(c, s), props, i * 6);
     else if (type === FT.busStopPole) busStopLook(lamps ??= lampAxes(c, s), props, i * 6);
     if (ed) furnEdited(c, props, i * 6, ed, onSidewalk);
+    if (type === FT.speedBump) speedTable(c, solid, props[i * 6 + 1], props[i * 6 + 2], props[i * 6 + 4], Math.max(3, v / 10), k);
+    else if (type === FT.speedHump) speedHump(c, solid, humps, props[i * 6 + 1], props[i * 6 + 2], props[i * 6 + 4], Math.max(3, v / 10), k, layerAt(props[i * 6 + 1], props[i * 6 + 2]));
+    if (isRamp(type)) rampAt.push(i * 6);
   }
-  if (n < s.furn.count) props = props.slice(0, n * 6);
+  // every speed ramp comes with its signs (Kobina, 5 Dec 2026): one on each approach
+  // (where the ramps round this chunk's are, in its pack: the neighbouring chunks' too, so a row of them across a chunk's
+  // edge is signed once; one pass over the furniture of the chunk and its neighbours in the pack, for a chunk with a ramp)
+  const rampXY: number[] = [];
+  if (rampAt.length) for (const o of p.chunks) {
+    // (each chunk's furniture is kept about its own centre)
+    if (Math.abs(o.ci - s.ci) > 1 || Math.abs(o.cj - s.cj) > 1) continue;
+    const ox = centre[0] + (o.ci - s.ci) * chunk, oy = centre[1] + (o.cj - s.cj) * chunk;
+    for (let k = o.furn.first; k < o.furn.first + o.furn.count; k++) {
+      if (!isRamp(rd.fxType[k])) continue;
+      const x = ox + rd.fxQ[2 * k] * c.q, y = oy + rd.fxQ[2 * k + 1] * c.q;
+      for (const at of rampAt) if (Math.abs(props[at + 1] - x) < 60 && Math.abs(props[at + 2] - y) < 60) { rampXY.push(x, y); break; }
+    }
+  }
+  for (const at of rampAt) n = rampSigns(c, props, at, n, rampXY);
+  if (n * 6 < props.length) props = props.slice(0, n * 6);
 
   // ---- overhead cables between utility poles, with catenary sag, as line segments: since 7 Nov 2026 from each pole's
   // insulators as the city's pole there has them (src/data/powerLines.ts cityWiresAt: the mains one above another down
@@ -2147,7 +2525,328 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
 
   const m = mask.out();
   return { solid: solid.out(), mask: m && { positions: m.positions, indices: m.indices, bounds: m.bounds }, props, cables: cab.out(),
-    genMs: performance.now() - t0 };
+    decals: humps.out(), genMs: performance.now() - t0 };
+}
+
+
+/** a speed ramp's own look, set in the editor (Kobina, 5 Dec 2026: "I should be able to set ramp height and width and
+ *  slop steepness"), each 0 where it is the style's: its height (m), its top's width along the road (m; a hump's
+ *  length), its slopes' steepness (rise over run: a paved ramp's), its width across the road (m; 0: kerb to kerb) */
+export interface RampLook { high: number; top: number; slope: number; across: number }
+/** the looks of the ramps the editor set (setRampLooks), by 16 m cell: x, y and the look's four, each */
+const rampLooks = new Map<number, number[]>();
+const RAMP_CELL = 16, RAMP_NEAR = 4;
+const rampCell = (i: number, j: number): number => (i + 32768) * 65536 + (j + 32768);
+const ZERO_LOOK: RampLook = { high: 0, top: 0, slope: 0, across: 0 };
+
+/** the ramps' looks (src/workers/protocol.ts GenRamps: x, y, high, top, slope, across each), for the chunks made from
+ *  now on (a ramp's chunk is made again when its look changes: src/main.ts) */
+export function setRampLooks(f: Float32Array): void {
+  rampLooks.clear();
+  for (let k = 0; k + 5 < f.length; k += 6) {
+    const key = rampCell(Math.floor(f[k] / RAMP_CELL), Math.floor(f[k + 1] / RAMP_CELL));
+    let l = rampLooks.get(key);
+    if (!l) rampLooks.set(key, (l = []));
+    for (let i = 0; i < 6; i++) l.push(f[k + i]);
+  }
+}
+
+/** the look of the ramp placed at (x, y): the editor's, within RAMP_NEAR m (the stage snaps a ramp onto its road), else
+ *  ZERO_LOOK (its style's own) */
+function rampLookAt(x: number, y: number): RampLook {
+  if (!rampLooks.size) return ZERO_LOOK;
+  let best: number[] | null = null, at = 0, bd = RAMP_NEAR * RAMP_NEAR;
+  const i0 = Math.floor((x - RAMP_NEAR) / RAMP_CELL), i1 = Math.floor((x + RAMP_NEAR) / RAMP_CELL);
+  const j0 = Math.floor((y - RAMP_NEAR) / RAMP_CELL), j1 = Math.floor((y + RAMP_NEAR) / RAMP_CELL);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const l = rampLooks.get(rampCell(i, j));
+    if (l) for (let k = 0; k < l.length; k += 6) { const d = (l[k] - x) ** 2 + (l[k + 1] - y) ** 2; if (d < bd) { bd = d; best = l; at = k; } }
+  }
+  return best ? { high: best[at + 2], top: best[at + 3], slope: best[at + 4], across: best[at + 5] } : ZERO_LOOK;
+}
+
+/** a paved ramp's measures from its look (its style's where 0, held to what a road can carry): its height, its top's
+ *  half width, each ramp's length along the road (its height over its steepness), half its width across */
+export function tableShape(look: RampLook, roadHalf: number): { high: number; half: number; ramp: number; across: number } {
+  const high = look.high > 0 ? Math.min(0.3, Math.max(0.02, look.high)) : TABLE.high;
+  const top = look.top > 0 ? Math.min(20, Math.max(0.5, look.top)) : TABLE.top;
+  const slope = look.slope > 0 ? Math.min(0.5, Math.max(0.02, look.slope)) : TABLE.high / TABLE.ramp;
+  const across = look.across > 0 ? Math.min(roadHalf, Math.max(1, look.across / 2)) : roadHalf;
+  return { high, half: top / 2, ramp: high / slope, across };
+}
+/** a speed ramp's warning signs: how far before it (m, along its road), past its road's edge, and how near the ramp
+ *  before it may be for its own to be left out (rampSignSpots) */
+const RAMP_SIGN = { before: 15, out: 0.7, series: 45 } as const;
+
+/**
+ * A speed ramp as Ghana lays them (Kobina, 5 Dec 2026, from Street View on Nii Asere Ayite Road by Cocoa Clinic: "the
+ * speed ramp looks different from Ghana speed ramps"): a table across the road from kerb to kerb, its top grey concrete
+ * pavers in a herringbone (the road shader's block paving, src/render/roadMaterial.ts), a weathered concrete ramp up to
+ * it from each side, 9 cm high, its ends closed at the kerbs. In the street detail's mesh with the road's own materials:
+ * no draw, material or texture of its own. `head` as the props turn by it: the table lies along the model's x, across
+ * the road, `width` m of it.
+ */
+function speedTable(c: Ctx, solid: Solid, x: number, y: number, head: number, width: number, seed: number): void {
+  const t = tableShape(rampLookAt(x, y), Math.max(1, width / 2 - 0.05));
+  layTable({
+    v: (px, py, h, layer, col) => solid.v(px, py, h, layer, col),
+    up: (a, b, cc, d) => solid.quad(a, b, cc, d),
+    end: (a, b, cc, d, side) => { if (side > 0) solid.quad(a, b, cc, d); else solid.quad(a, d, cc, b); },
+  }, (px, py) => H(c, px, py) + ROAD_Y, x, y, -Math.sin(head), -Math.cos(head), -t.across, t.across, t, (seed + c.seed) >>> 0);
+}
+
+/** where a speed table's vertices go: a road chunk's street detail (Solid) or the drawn roads' (src/roads/cityMesh.ts
+ *  CitySolid), as map metres (x east, y north) and a height */
+export interface TableSink {
+  v(x: number, y: number, h: number, layer: number, col: Rgb): number;
+  /** a quad given along first then across (prev[k], prev[k + 1], row[k + 1], row[k]): it looks up */
+  up(a: number, b: number, c: number, d: number): void;
+  /** an end's quad (bottom, top, next top, next bottom along), its face out across the road to `side` */
+  end(a: number, b: number, c: number, d: number, side: number): void;
+}
+
+/**
+ * The speed table's surfaces (speedTable; the drawn roads' too, src/workers/drawnRoads.ts): across its road from `u0`
+ * to `u1` (m, to its right as it runs along (tx, ty)) at (x, y), standing on `ground` (the road's top under it).
+ */
+export function layTable(sink: TableSink, ground: (x: number, y: number) => number, x: number, y: number, tx: number, ty: number,
+  u0: number, u1: number, shape: { high: number; half: number; ramp: number }, seed: number): void {
+  const ax = -ty, ay = tx;                                   // across the road, as east and north
+  const T = shape.half, R = shape.ramp, HIGH = shape.high, SINK = 0.012;
+  const us: number[] = [];
+  const nU = Math.max(2, Math.ceil((u1 - u0) / 2));
+  for (let k = 0; k <= nU; k++) us.push(u0 + ((u1 - u0) * k) / nU);
+  /** its height over the road z along it: the top flat, each ramp straight down to a little under the road */
+  const high = (z: number) => { const a = Math.abs(z); return a <= T ? HIGH : HIGH - ((HIGH + SINK) * (a - T)) / R; };
+  const h = hash32(seed >>> 0);
+  // (the pavers laid along the road, grey, a tone of their own, about as light as the concrete beside them; the ramps
+  // the kerbs' clean concrete, grey, a little warm with laterite dust: the old concrete's scan read brown as earth
+  // beside the reference, and the road's concrete lays patches of that old pour into itself, so half the ramps came
+  // out tan: the Street View pictures, laid beside the look check's shots, 5 Dec 2026)
+  const pave = paverParams(Math.atan2(ty, tx), PAVE.herringbone, 0, 0.85 + 0.15 * rand01(h, 3));
+  const dust = 0.82 + 0.18 * rand01(h, 5);
+  const conc: Rgb = [Math.round(156 * dust), Math.round(148 * dust), Math.round(135 * dust)];
+  /** a stretch of it along z (zs, from its start), across the road */
+  const strip = (zs: readonly number[], layer: number, col: Rgb) => {
+    let prev: number[] | null = null;
+    for (const u of us) {
+      const row: number[] = [];
+      for (const z of zs) { const px = x + ax * u + tx * z, py = y + ay * u + ty * z; row.push(sink.v(px, py, ground(px, py) + high(z), layer, col)); }
+      if (prev) for (let k = 0; k + 1 < zs.length; k++) sink.up(prev[k], prev[k + 1], row[k + 1], row[k]);
+      prev = row;
+    }
+  };
+  const top = [-T, -T / 3, T / 3, T];
+  strip([-T - R, -T], L.concreteClean, conc);
+  strip(top, L.pavers, pave);
+  strip([T, T + R], L.concreteClean, conc);
+  // its two ends, at the kerbs: concrete faces down to the road, looking out across it
+  const zs = [-T - R, ...top, T + R];
+  for (const [u, side] of [[u0, -1], [u1, 1]] as const) {
+    let pb = -1, pt = -1;
+    for (const z of zs) {
+      const px = x + ax * u + tx * z, py = y + ay * u + ty * z, g = ground(px, py);
+      const b = sink.v(px, py, g - SINK, L.concreteClean, conc), t = sink.v(px, py, g + high(z), L.concreteClean, conc);
+      if (pb >= 0) sink.end(pb, pt, t, b, side);
+      pb = b; pt = t;
+    }
+  }
+}
+
+/** a speed ramp's two warning signs (rampSigns: Ghana drives on the right), into `out` as x, y, head each: at (x, y) on
+ *  a road running along (tx, ty), `hw` m from its middle to its edge. A sign is left out where another of `ramps` (x, y
+ *  each) is within RAMP_SIGN.series m before it on the same road: a row of ramps is signed once, before the first */
+export function rampSignSpots(x: number, y: number, tx: number, ty: number, hw: number, out: number[], ramps?: ArrayLike<number>): void {
+  for (const d of [-1, 1]) {
+    let covered = false;
+    if (ramps) for (let k = 0; k + 1 < ramps.length && !covered; k += 2) {
+      const ex = ramps[k] - x, ey = ramps[k + 1] - y, ahead = (ex * tx + ey * ty) * d, off = Math.abs(ex * ty - ey * tx);
+      covered = ahead > 1 && ahead <= RAMP_SIGN.series && off < hw + 2;
+    }
+    if (covered) continue;
+    // (the traffic comes from d along, going the other way; its right is the way turned clockwise)
+    const ux = -d * tx, uy = -d * ty, rx = uy, ry = -ux;
+    out.push(x + d * tx * RAMP_SIGN.before + rx * (hw + RAMP_SIGN.out), y + d * ty * RAMP_SIGN.before + ry * (hw + RAMP_SIGN.out),
+      // (its face looks at the traffic: back the way it comes from)
+      Math.atan2(d * tx, d * ty));
+  }
+}
+
+/** a speed ramp's box for the paint that stops at it (offRamps), into `out`: its middle, the road's way (tx, ty), how far
+ *  it reaches along the road either side and across it, a hand's width more each way */
+export function rampBox(out: number[], x: number, y: number, tx: number, ty: number, along: number, across: number): void {
+  out.push(x, y, tx, ty, along + 0.1, across + 0.3);
+}
+
+/** the ramp (pack furniture `type`, `width` m of road, turned by `head`) at (x, y) as a box (rampBox): a paved table's
+ *  or a hump's reach, with the look the editor gave it */
+function rampBoxOf(out: number[], type: number, x: number, y: number, head: number, width: number): void {
+  const look = rampLookAt(x, y), roadHalf = Math.max(1, width / 2 - 0.05);
+  if (type === FT.speedBump) { const t = tableShape(look, roadHalf); rampBox(out, x, y, -Math.sin(head), -Math.cos(head), t.half + t.ramp, t.across); return; }
+  const len = look.top > 0 ? Math.min(6, Math.max(0.6, look.top)) : HUMP.len;
+  rampBox(out, x, y, -Math.sin(head), -Math.cos(head), len / 2, look.across > 0 ? Math.min(roadHalf, look.across / 2) : roadHalf);
+}
+
+/** the speed ramps of the chunk and its neighbours in the pack (each chunk's furniture kept about its own centre), as
+ *  boxes (rampBox); the chunk's own as the editor left them (`fe`: hidden, moved, turned), its neighbours' as laid */
+function rampBoxesNear(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, q: number, fe: BlockEdits['furniture'] | undefined, out: number[]): number[] {
+  const rd = p.roads!;
+  for (const o of p.chunks) {
+    if (Math.abs(o.ci - s.ci) > 1 || Math.abs(o.cj - s.cj) > 1) continue;
+    const ox = centre[0] + (o.ci - s.ci) * chunk, oy = centre[1] + (o.cj - s.cj) * chunk, own = o.ci === s.ci && o.cj === s.cj;
+    for (let k = o.furn.first; k < o.furn.first + o.furn.count; k++) {
+      const type = rd.fxType[k];
+      if (!isRamp(type)) continue;
+      const ed = own ? fe?.[k - o.furn.first] : undefined;
+      if (ed?.hidden) continue;
+      const moved = ed?.x !== undefined && ed?.y !== undefined;
+      rampBoxOf(out, type, moved ? ed!.x! : ox + rd.fxQ[2 * k] * q, moved ? ed!.y! : oy + rd.fxQ[2 * k + 1] * q,
+        ed?.hd !== undefined ? (ed.hd * Math.PI) / 180 : (rd.fxHead[k] / 256) * Math.PI * 2, Math.max(3, rd.fxVar[k] / 10));
+    }
+  }
+  return out;
+}
+
+/** is (x, y) on one of the ramps' boxes (rampBox)? */
+export function onRamp(x: number, y: number, boxes: ArrayLike<number>): boolean {
+  for (let k = 0; k + 5 < boxes.length; k += 6) {
+    const dx = x - boxes[k], dy = y - boxes[k + 1];
+    if (Math.abs(dx * boxes[k + 2] + dy * boxes[k + 3]) <= boxes[k + 4] && Math.abs(dy * boxes[k + 2] - dx * boxes[k + 3]) <= boxes[k + 5]) return true;
+  }
+  return false;
+}
+
+/**
+ * The parts of a painted line (x, y pairs) that are off the speed ramps (boxes: rampBox), each with how far along the
+ * line it starts, so its dashes keep their rhythm; null where no ramp comes near it (the whole line). The paint stops
+ * at a ramp (the look check, 5 Dec 2026: the road's lines, laid at the road's level, showed through the table's 9 cm).
+ */
+export function offRamps(pts: ArrayLike<number>, boxes: ArrayLike<number>): { pts: Float64Array; along0: number }[] | null {
+  if (boxes.length < 6 || pts.length < 4) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i + 1 < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); }
+  let near = false;
+  for (let k = 0; k + 5 < boxes.length && !near; k += 6) {
+    const r = boxes[k + 4] + boxes[k + 5];
+    near = boxes[k] + r >= x0 && boxes[k] - r <= x1 && boxes[k + 1] + r >= y0 && boxes[k + 1] - r <= y1;
+  }
+  if (!near) return null;
+  const out: { pts: Float64Array; along0: number }[] = [], cuts: number[] = [];
+  let cur: number[] = [], start = 0, along = 0;
+  const end = () => { if (cur.length >= 4) out.push({ pts: Float64Array.from(cur), along0: start }); cur = []; };
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const ax = pts[i], ay = pts[i + 1], bx = pts[i + 2], by = pts[i + 3], len = Math.hypot(bx - ax, by - ay);
+    // (each box's stretch of the segment, as t from a to b: the segment clipped to the box's four sides)
+    cuts.length = 0;
+    for (let k = 0; k + 5 < boxes.length; k += 6) {
+      const X = boxes[k], Y = boxes[k + 1], tx = boxes[k + 2], ty = boxes[k + 3];
+      const u0 = (ax - X) * tx + (ay - Y) * ty, w0 = (ay - Y) * tx - (ax - X) * ty;
+      const du = (bx - ax) * tx + (by - ay) * ty, dw = (by - ay) * tx - (bx - ax) * ty;
+      let t0 = 0, t1 = 1;
+      for (let side = 0; side < 2; side++) {
+        const v = side ? w0 : u0, d = side ? dw : du, h = boxes[k + 4 + side];
+        if (Math.abs(d) < 1e-12) { if (Math.abs(v) > h) t1 = -1; continue; }
+        const a = (-h - v) / d, b = (h - v) / d;
+        t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+      }
+      if (t0 < t1) cuts.push(t0, t1);
+    }
+    if (cuts.length > 2) {
+      // (two ramps on one segment, in order)
+      const iv: [number, number][] = [];
+      for (let m = 0; m < cuts.length; m += 2) iv.push([cuts[m], cuts[m + 1]]);
+      iv.sort((p, q) => p[0] - q[0]);
+      cuts.length = 0;
+      for (const [a, b] of iv) cuts.push(a, b);
+    }
+    let t = 0;
+    for (let m = 0; m < cuts.length; m += 2) {
+      const s0 = cuts[m], s1 = cuts[m + 1];
+      if (s0 > t) {
+        if (!cur.length) { cur.push(ax + (bx - ax) * t, ay + (by - ay) * t); start = along + len * t; }
+        cur.push(ax + (bx - ax) * s0, ay + (by - ay) * s0);
+      }
+      end();
+      t = Math.max(t, s1);
+    }
+    if (t < 1) {
+      if (!cur.length) { cur.push(ax + (bx - ax) * t, ay + (by - ay) * t); start = along + len * t; }
+      cur.push(bx, by);
+    }
+    along += len;
+  }
+  end();
+  return out;
+}
+
+/**
+ * A speed ramp's warning signs (Kobina, 5 Dec 2026: "all speed ramps should come with signage"): a red-bordered
+ * triangle with the ramp drawn in it over a SPEED RAMP plate (src/render/signs/faces.ts 'ramp'), one for each way the
+ * traffic comes, RAMP_SIGN.before m before the ramp on the traffic's right (Ghana drives on the right), just past its
+ * road's edge, its face to the traffic. Appended to the props after the furniture at `n`; what `n` is then.
+ */
+function rampSigns(c: Ctx, p: Float32Array, at: number, n: number, ramps: readonly number[]): number {
+  const head = p[at + 4], spots: number[] = [];
+  rampSignSpots(p[at + 1], p[at + 2], -Math.sin(head), -Math.cos(head), Math.max(1.5, p[at + 5] / 20), spots, ramps);
+  for (let k = 0; k < spots.length; k += 3) {
+    const o = n++ * 6;
+    p[o] = FT.rampSign; p[o + 1] = spots[k]; p[o + 2] = spots[k + 1]; p[o + 3] = H(c, spots[k], spots[k + 1]);
+    p[o + 4] = spots[k + 2]; p[o + 5] = p[at] === FT.speedHump ? 1 : 0;
+  }
+  return n;
+}
+
+/**
+ * A speed hump across a road (Kobina, 3 Dec 2026, of the flat beige prop: "Is this a speed ramp?"): asphalt laid over
+ * the road in a round-backed hump 1.7 m long and 9.5 cm high, in the road's own material (the asphalt scan and its
+ * wear), stopping short of the gutters with its ends run down to the road; on each of its slopes a row of painted
+ * triangles pointing up it, worn as the road's paint is. `head` as the props turn by it: the hump lies along the
+ * model's x, across the road, `width` m of it.
+ */
+function speedHump(c: Ctx, solid: Solid, dec: Decals, x: number, y: number, head: number, width: number, seed: number, layer: number): void {
+  const ax = Math.cos(head), ay = -Math.sin(head);          // across the road, as east and north
+  const tx = -Math.sin(head), ty = -Math.cos(head);         // along it
+  // (its look set in the editor, where it was: its height, its length as its top's width, its width across)
+  const look = rampLookAt(x, y);
+  const LEN = look.top > 0 ? Math.min(6, Math.max(0.6, look.top)) : HUMP.len, HIGH = look.high > 0 ? Math.min(0.2, Math.max(0.02, look.high)) : HUMP.high;
+  const SINK = 0.012, NZ = 10, TAPER = 0.4;
+  const hw = Math.max(1, look.across > 0 ? Math.min(width / 2 - 0.25, look.across / 2) : width / 2 - 0.25);
+  const us: number[] = [-hw, -hw + TAPER];
+  const inner = 2 * (hw - TAPER), nIn = Math.max(1, Math.ceil(inner / 2));
+  for (let k = 1; k <= nIn; k++) us.push(-hw + TAPER + (inner * k) / nIn);
+  us.push(hw);
+  /** its height over the road at z along it (its ends and its feet a little under the road, so they meet it in a line) */
+  const high = (z: number) => { const cz = Math.cos((Math.PI * z) / LEN); return HIGH * cz * cz - SINK; };
+  let prev: number[] | null = null;
+  for (let iu = 0; iu < us.length; iu++) {
+    const u = us[iu], end = iu === 0 || iu === us.length - 1, row: number[] = [];
+    for (let k = 0; k <= NZ; k++) {
+      const z = (k / NZ - 0.5) * LEN, px = x + ax * u + tx * z, py = y + ay * u + ty * z;
+      row.push(solid.v(px, py, H(c, px, py) + ROAD_Y + (end ? -SINK : high(z)), layer));
+    }
+    // (across then along turns clockwise on the map: along first for a face that looks up)
+    if (prev) for (let k = 0; k < NZ; k++) solid.quad(prev[k], prev[k + 1], row[k + 1], row[k]);
+    prev = row;
+  }
+  // the paint: give-way triangles (the markings' kind 21: metres along the ribbon, their bases at across +1, their
+  // tips at -1), a row up each slope from near its foot to near the crest, yellow
+  // (a whole number of them across the hump, about 0.8 m apart: along the ribbon one unit a triangle, each centred on
+  // a whole number)
+  const fade = 150 + Math.round(105 * rand01(hash32((seed + c.seed) >>> 0), 7));
+  const NP = 3, z0 = LEN / 2 - 0.16, z1 = 0.14;
+  const span = 2 * (hw - TAPER), nTri = Math.max(2, Math.round(span / 0.8));
+  for (const sgn of [-1, 1]) {
+    let pr: number[] | null = null;
+    for (let iu = 1; iu < us.length - 1; iu++) {
+      const u = us[iu], row: number[] = [];
+      for (let k = 0; k <= NP; k++) {
+        const f = k / NP, z = sgn * (z0 + (z1 - z0) * f), px = x + ax * u + tx * z, py = y + ay * u + ty * z;
+        row.push(dec.v(px, py, H(c, px, py) + ROAD_Y + high(z) + DECAL_Y, 0.5 + ((u + hw - TAPER) / span) * nTri, 1 - 2 * f, MDK.giveWay, fade, seed & 255, 1));
+      }
+      if (pr) for (let k = 0; k < NP; k++) dec.quadUp(pr[k], pr[k + 1], row[k + 1], row[k]);
+      pr = row;
+    }
+  }
 }
 
 /** a cable span's end's wires (five floats each: east, north, height where it rests, sag a metre, its place across the

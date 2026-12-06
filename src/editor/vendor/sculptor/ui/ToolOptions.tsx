@@ -43,7 +43,7 @@ import type { RoadClassId } from '@sculptor/modules/roads/RoadsModule';
 import { addRoadHere } from '../../../modules/drawnRoads';
 import { CATEGORIES } from '../../../modules/placedBuildings';
 import { assetStore } from '@sculptor/modules/assets/assetRegistry';
-import { PAINT_CLASSES } from '../../../../gen/groundPaint';
+import { LOOK, LOOK_CLASSES, PAINT_CLASSES } from '../../../../gen/groundPaint';
 import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, groundUnder, type BridgeStructureId } from '../../../modules/bridges';
 import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
@@ -425,10 +425,19 @@ export default function ToolOptions() {
             </button>
           ))}
         </div>
+        {/* Accra Flight: the ground's look, painted over any ground and road (src/gen/groundPaint.ts LOOK_CLASSES) */}
+        <div className="to-layers">
+          {LOOK_CLASSES.map((l, i) => (
+            <button key={l.name} title={l.hint} className={`to-layer ${t.paintClass === LOOK + i ? 'to-layer-on' : ''}`} style={{ borderColor: l.colour }} onClick={() => t.set({ paintClass: LOOK + i })}>
+              <span className="to-swatch" style={{ background: l.colour }} />
+              {l.name}
+            </button>
+          ))}
+        </div>
         {/* Accra Flight: down to half a metre; below a 10 m cell it paints the one cell under the pointer */}
         <MiniSlider label="Radius" value={brush.radius} min={0.5} max={SCULPT_RADIUS_MAX} step={0.5} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
         <MiniSlider label="Strength" value={Math.min(1, brush.strength)} min={0.01} max={1} step={0.01} onChange={(v) => setBrush({ strength: v })} />
-        <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · strokes of one class join one entity in Entities</Hint>
+        <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · Wet, Leaves, Dust and Bumps paint the ground's look over any ground and road, more with each stroke (Wet: damp, then mud, then water in the hollows), and Shift takes back the one picked · strokes of one class join one entity in Entities</Hint>
       </>
     );
   } else if (tool === 'place.bridge') {

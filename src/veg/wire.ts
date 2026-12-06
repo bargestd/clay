@@ -19,7 +19,10 @@ export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark:
 export type VegRequest =
   /** `caps`: records a model's list may hold on each rung (cards, mid, far, shadow), then a shrub kind's (near, far);
    *  `shrubH`: a shrub kind's height at scale 1; `farVerts`, `farPlants`: vertices an impostor, impostors a block */
-  | { type: 'init'; caps: Uint32Array; heights: Float32Array; arch: Uint8Array; shrubH: Float32Array; farVerts: number; farPlants: number }
+  | { type: 'init'; caps: Uint32Array; heights: Float32Array; arch: Uint8Array; shrubH: Float32Array; farVerts: number; farPlants: number;
+      /** send the canopy tile ('canopy': src/render/canopyAtlas.ts) of each chunk whose centre is within this many metres
+       *  of the camera (each way), and take it back past it; 0: none */
+      canopy?: number }
   /** a chunk's plants as the generator's worker made them (src/gen/vegetation.ts), handed on untouched */
   | { type: 'add'; key: number; ox: number; oz: number; inst: Float32Array; prm: Uint8Array; cells: Uint16Array }
   | { type: 'remove'; key: number }
@@ -35,6 +38,8 @@ export type VegAnswer =
    *  `emptied`: a block that now holds nothing (-1: none) */
   | { type: 'far'; key: number; block: number; start: number; n: number; ox: number; oz: number; vf: Float32Array; vb: Uint8Array; emptied: number }
   | { type: 'freed'; block: number }
+  /** the canopy tile of the chunk centred on (ox, oz) (wasm/accra-veg `canopy`, CAN_N x CAN_N bytes), or null: gone */
+  | { type: 'canopy'; ox: number; oz: number; tile: Uint8Array | null }
   /** a texture's pixels (RGBA bytes, bottom row first, alpha not multiplied in): `layers` square layers of an array
    *  texture, top to bottom of the file, or 0 for a flat square texture */
   | { type: 'layers'; name: string; data: Uint8Array; size: number; layers: number; /** a flat one's height, where it is not square */ h?: number }

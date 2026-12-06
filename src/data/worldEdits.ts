@@ -166,7 +166,25 @@ export interface BlockEdits {
   surfaces?: { edits?: Record<string, SurfEdit>; added?: SurfArea[] };
   /** dropped kerbs placed in the editor (src/gen/drops.ts), kept in the block they stand in */
   drops?: DropKerb[];
+  /** road markings (src/gen/roads.ts, src/gen/markings.ts): the city's changed, by their index among the block's road
+   *  lines in the road pack, and markings drawn in the editor (kept in the block of their first point) */
+  markings?: { edits?: Record<string, MarkingEdit>; added?: MarkingLine[] };
 }
+
+/** how a road marking is painted (src/gen/markings.ts MARK_STYLES): a solid line, centre dashes (3 m in 9 m), lane
+ *  dashes (3 m in 12 m), dashes of its own lengths, a double solid line, dashed beside solid (the dashes on the line's
+ *  left) and solid beside dashed, an edge line, a stop line, a zebra crossing, give-way triangles, a hatched area (a
+ *  closed outline) or an arrow */
+export type MarkStyle = 'solid' | 'dash' | 'laneDash' | 'customDash' | 'double' | 'dashSolid' | 'solidDash' | 'edge' | 'stop' | 'zebra' | 'giveWay' | 'hatch' | 'arrow';
+/** a road marking of the city changed in the editor: taken out, its line (`pts`, local metres), its style, colour (0
+ *  white, 1 yellow), width (m: the whole marking's, a double line's two lines and the gap between; a hatched area's
+ *  stripes'), wear (0 fresh .. 1 worn), its dash and gap (m, custom dashes) and an arrow's type (1..6: ARROW_TYPES); none
+ *  of them: as the city has it */
+export interface MarkingEdit { hidden?: boolean; pts?: [number, number][]; style?: MarkStyle; colour?: 0 | 1; width?: number; wear?: number; dash?: number; gap?: number; arrow?: number }
+/** a road marking drawn in the editor (local metres; `closed`: round back to its first point, a hatched area's outline),
+ *  in the look a city marking's edit gives (none: the style's own width, fresh white paint) */
+export interface MarkingLine { id: string; pts: [number, number][]; gaps?: LineGaps; style: MarkStyle; colour?: 0 | 1; width?: number; wear?: number; dash?: number; gap?: number;
+  arrow?: number; closed?: boolean; hidden?: boolean; name?: string }
 
 /** a paved surface's design (the road shader's block paving: src/render/roadMaterial.ts): pattern (PAVE_PATTERNS),
  *  colour scheme (PAVE_SCHEMES), tone 0..1, and the laying direction (degrees from east, anticlockwise; none: along

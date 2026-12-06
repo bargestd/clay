@@ -9,6 +9,7 @@ import { paintMap } from '../gen/mapPainter';
 import type { Bounds } from '../geo/frame';
 import { decodePack, decodeWalls, type DecodedPack, type WallData } from '../data/pack';
 import { centroid, type V2 } from '../gen/hero/outline';
+import { isMarkLine } from '../gen/markings';
 
 export type EditorRequest =
   | { type: 'buildings'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] }
@@ -30,7 +31,8 @@ export interface BlockWalls {
   pts: Float32Array; at: Uint32Array;
 }
 
-/** a block's kerbs and street furniture (the road pack's, in the block's order: their index is the editor's key) */
+/** a block's kerbs, drains, street furniture, surfaces and road markings (the road pack's, in the block's order: their index
+ *  is the editor's key) */
 export interface BlockRoadBits {
   /** kerbs: the index among the block's road lines, painted (the pack's kerb_painted), the line (local metres x, y
    *  pairs, the carriageway on its left): kerb k's from at[k] to at[k + 1] */
@@ -49,6 +51,11 @@ export interface BlockRoadBits {
    *  (x0, y0, x1, y1), rings (surface k's from sRing[k] to sRing[k + 1], the outer first), each ring's points (local
    *  metres x, y pairs: ring r's from rAt[r] to rAt[r + 1]) */
   sn: number; sKind: Uint8Array; sMat: Uint8Array; sBox: Float32Array; sRing: Uint32Array; rAt: Uint32Array; sPts: Float32Array;
+  /** road markings (the pack's centre dashes and solids, lane dashes, edge and stop lines, zebras and arrows: src/gen/markings.ts), as
+   *  kerbs: the index among the block's road lines, the pack's line kind (MARK_LK), its width byte (an arrow's type times ten, the
+   *  others' width in decimetres), the line: marking k's from mAt[k] to mAt[k + 1]; and the block's first line in its pack (the
+   *  city's wear of a line is seeded by its index there: markings.ts cityFade) */
+  mn: number; mIdx: Uint32Array; mKind: Uint8Array; mW: Uint8Array; mPts: Float32Array; mAt: Uint32Array; lineFirst: number;
 }
 
 /** a block's buildings, as columns (one entry per building; outlines flattened, `ringAt` indexes them) */
@@ -165,6 +172,7 @@ async function roadBits(m: Extract<EditorRequest, { type: 'roadbits' }>): Promis
   const q = p.quant, [ox, oy] = m.centre;
   const kIdx: number[] = [], kPaint: number[] = [], kAt: number[] = [], pts: number[] = [];
   const dIdx: number[] = [], dKind: number[] = [], dW: number[] = [], dAt: number[] = [], dp: number[] = [];
+  const mIdx: number[] = [], mKind: number[] = [], mW: number[] = [], mAt: number[] = [], mp: number[] = [];
   for (let j = 0; j < s.line.count; j++) {
     const k = s.line.first + j, kind = rd.lnKind[k], v0 = rd.lnVert[k];
     if (kind === KERB || kind === KERB_PAINTED) {
@@ -174,10 +182,14 @@ async function roadBits(m: Extract<EditorRequest, { type: 'roadbits' }>): Promis
       // (its width as roads.ts builds it: at least 0.4 m)
       dIdx.push(j); dKind.push(kind - DRAIN_OPEN); dW.push(Math.max(0.4, rd.lnW[k] / 10)); dAt.push(dp.length);
       for (let i = 0; i < rd.lnLen[k]; i++) dp.push(ox + rd.lnVerts[(v0 + i) * 2] * q, oy + rd.lnVerts[(v0 + i) * 2 + 1] * q);
+    } else if (isMarkLine(kind)) {
+      mIdx.push(j); mKind.push(kind); mW.push(rd.lnW[k]); mAt.push(mp.length);
+      for (let i = 0; i < rd.lnLen[k]; i++) mp.push(ox + rd.lnVerts[(v0 + i) * 2] * q, oy + rd.lnVerts[(v0 + i) * 2 + 1] * q);
     }
   }
   kAt.push(pts.length);
   dAt.push(dp.length);
+  mAt.push(mp.length);
   const fn = s.furn.count;
   const out: BlockRoadBits = {
     kn: kIdx.length, kIdx: new Uint32Array(kIdx), kPaint: new Uint8Array(kPaint), kPts: new Float32Array(pts), kAt: new Uint32Array(kAt),
@@ -185,6 +197,7 @@ async function roadBits(m: Extract<EditorRequest, { type: 'roadbits' }>): Promis
     fn, fType: new Uint8Array(fn), fX: new Float32Array(fn), fY: new Float32Array(fn), fHead: new Float32Array(fn), fVar: new Uint8Array(fn),
     cn: s.cable.count, cQ: new Float32Array(s.cable.count * 4),
     sn: 0, sKind: new Uint8Array(0), sMat: new Uint8Array(0), sBox: new Float32Array(0), sRing: new Uint32Array(1), rAt: new Uint32Array(1), sPts: new Float32Array(0),
+    mn: mIdx.length, mIdx: new Uint32Array(mIdx), mKind: new Uint8Array(mKind), mW: new Uint8Array(mW), mPts: new Float32Array(mp), mAt: new Uint32Array(mAt), lineFirst: s.line.first,
   };
   for (let j = 0; j < fn; j++) {
     const k = s.furn.first + j;
@@ -233,7 +246,8 @@ self.onmessage = (e: MessageEvent<EditorRequest>) => {
   } else if (m.type === 'roadbits') {
     roadBits(m).then((data) => post({ type: 'roadbits', id: m.id, data, ms: performance.now() - t0 },
       data ? [data.kIdx.buffer, data.kPaint.buffer, data.kPts.buffer, data.kAt.buffer, data.dIdx.buffer, data.dKind.buffer, data.dW.buffer, data.dPts.buffer, data.dAt.buffer, data.fType.buffer, data.fX.buffer, data.fY.buffer, data.fHead.buffer, data.fVar.buffer,
-        data.cQ.buffer, data.sKind.buffer, data.sMat.buffer, data.sBox.buffer, data.sRing.buffer, data.rAt.buffer, data.sPts.buffer] : []))
+        data.cQ.buffer, data.sKind.buffer, data.sMat.buffer, data.sBox.buffer, data.sRing.buffer, data.rAt.buffer, data.sPts.buffer,
+        data.mIdx.buffer, data.mKind.buffer, data.mW.buffer, data.mPts.buffer, data.mAt.buffer] : []))
       .catch((err: unknown) => post({ type: 'error', id: m.id, message: String(err) }));
   } else if (m.type === 'map') {
     // (both files are in the browser's cache by now: the game read them after it became flyable)

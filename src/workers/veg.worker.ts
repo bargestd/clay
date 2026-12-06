@@ -19,11 +19,43 @@ let farVerts = 4;
 const queue: VegRequest[] = [];
 const NONE = 0xffffffff;
 const post = (m: VegAnswer, t: Transferable[] = []) => scope.postMessage(m, t);
+// the canopy tiles (src/render/canopyAtlas.ts): kept for the chunks near the camera (within `canopyR` each way, let go
+// 150 m past it), from the loaded chunks' centres by key. A tile takes the trees of its neighbours too, so theirs are
+// sent again when a chunk comes or goes
+let canopyR = 0, camX = 1e9, camZ = 1e9;
+const centres = new Map<number, [number, number]>();
+const sent = new Set<number>();
+const CHUNK = 500, CAN_N = 128;
+function canopyTile(ox: number, oz: number): void {
+  if (!sel || !memory) return;
+  sel.canopy(ox, oz, CHUNK / 2);
+  const tile = new Uint8Array(CAN_N * CAN_N);
+  tile.set(new Uint8Array(memory.buffer, sel.canopy_ptr(), CAN_N * CAN_N));
+  post({ type: 'canopy', ox, oz, tile }, [tile.buffer]);
+}
+function canopyAround(ox: number, oz: number): void {
+  for (const [k, [x, z]] of centres) if (sent.has(k) && Math.abs(x - ox) < CHUNK * 1.5 && Math.abs(z - oz) < CHUNK * 1.5 && (x !== ox || z !== oz)) canopyTile(x, z);
+}
+const near = (x: number, z: number, r: number) => Math.max(Math.abs(x - camX), Math.abs(z - camZ)) < r;
+function canopyNear(): void {
+  for (const [k, [x, z]] of centres) {
+    if (!sent.has(k) && near(x, z, canopyR)) { sent.add(k); canopyTile(x, z); }
+    else if (sent.has(k) && !near(x, z, canopyR + 150)) { sent.delete(k); post({ type: 'canopy', ox: x, oz: z, tile: null }); }
+  }
+}
 
 function handle(m: VegRequest): void {
   if (!sel || !memory) return;
   if (m.type === 'add') {
     sel.add_chunk(m.key, m.ox, m.oz, m.inst, m.prm, m.cells);
+    if (canopyR > 0) {
+      centres.set(m.key, [m.ox, m.oz]);
+      if (sent.has(m.key) || near(m.ox, m.oz, canopyR)) {
+        sent.add(m.key);
+        canopyTile(m.ox, m.oz);
+        canopyAround(m.ox, m.oz);
+      }
+    }
     const block = sel.far_block(), emptied = sel.far_emptied();
     if (block === NONE) {
       if (emptied !== NONE) post({ type: 'freed', block: emptied });
@@ -37,10 +69,17 @@ function handle(m: VegRequest): void {
     post({ type: 'far', key: m.key, block, start: sel.far_start(), n, ox: sel.far_ox(), oz: sel.far_oz(), vf, vb, emptied: emptied === NONE ? -1 : emptied }, [vf.buffer, vb.buffer]);
   } else if (m.type === 'remove') {
     sel.remove_chunk(m.key);
+    const c = centres.get(m.key);
+    centres.delete(m.key);
+    if (c && sent.delete(m.key)) {
+      post({ type: 'canopy', ox: c[0], oz: c[1], tile: null });
+      canopyAround(c[0], c[1]);
+    }
     const emptied = sel.far_emptied();
     if (emptied !== NONE) post({ type: 'freed', block: emptied });
   } else if (m.type === 'select') {
     const { f, b } = m, p = f.subarray(0, VEG_HEAD_IN);
+    if (canopyR > 0) { camX = p[0]; camZ = p[2]; canopyNear(); }
     let ms = 0;
     let bench: number[] | null = null;
     if (m.runs) {
@@ -194,6 +233,7 @@ scope.onmessage = (e: MessageEvent) => {
       sel.set_species(m.heights, m.arch);
       sel.set_shrubs(m.shrubH);
       farVerts = m.farVerts;
+      canopyR = m.canopy ?? 0;
       // (a chunk within 4 km of its block's origin: a float there is good to half a millimetre)
       sel.set_far(m.farVerts, m.farPlants, 4000);
       // the impostors' indices: two triangles to every four vertices

@@ -64,6 +64,8 @@ const H_BLOCKS: usize = 109;
 /// blocks of impostors at most (a chunk that finds no room has none)
 const MAX_BLOCKS: usize = 96;
 const NONE: u32 = u32::MAX;
+/// texels a side of a chunk's canopy tile (`canopy`: about 3.9 m each over a 500 m chunk)
+pub const CAN_N: usize = 128;
 
 /// A vertex buffer of impostors on the page: runs of it are lent to chunks. `free` is what is not lent, in order.
 struct Block {
@@ -174,6 +176,8 @@ pub struct Selector {
     /// the runs in view after the last pass: block, first index byte, indices
     ranges: Vec<f32>,
     range_keys: Vec<u64>,
+    /// the last canopy tile made (`canopy`)
+    can: Vec<u8>,
 }
 
 #[inline]
@@ -275,6 +279,7 @@ impl Selector {
             far_emptied: NONE,
             ranges: Vec::with_capacity(768),
             range_keys: Vec::with_capacity(256),
+            can: Vec::new(),
         }
     }
 
@@ -884,6 +889,63 @@ impl Selector {
     }
     pub fn chunk_count(&self) -> u32 {
         self.chunks.len() as u32
+    }
+
+    /// How much tree stands over each part of the square of side `2 half` centred on (`ox`, `oz`) (a chunk's), as
+    /// CAN_N x CAN_N bytes (row j at z = oz - half + (j + 0.5) cell, x the same way): 255 under a crown, falling off
+    /// to 0 a little past its edge, where its leaves still fall. From the trees of every loaded chunk that reach the
+    /// square, so a crown over a chunk's edge is in both chunks' tiles; shrubs and plants under 3 m left out. The
+    /// roads' fallen leaves lie only where this is (src/render/canopyAtlas.ts, roadMaterial.ts ROAD_LEAVES). Returns
+    /// the trees laid; the tile is at `canopy_ptr` until the next call.
+    pub fn canopy(&mut self, ox: f32, oz: f32, half: f32) -> u32 {
+        self.can.clear();
+        self.can.resize(CAN_N * CAN_N, 0);
+        let cell = 2.0 * half / CAN_N as f32;
+        let (x0, z0) = (ox - half, oz - half);
+        let (x1, z1) = (ox + half, oz + half);
+        let mut laid = 0u32;
+        for c in &self.chunks {
+            if c.n == 0 || c.bbox[3] < x0 || c.bbox[0] > x1 || c.bbox[5] < z0 || c.bbox[2] > z1 {
+                continue;
+            }
+            for i in 0..c.n {
+                if ((c.prm[i] >> 8) & 7) == SHRUB || c.size[i] < 3.0 {
+                    continue;
+                }
+                // a crown is about as wide as the plant is tall; its leaves fall to a metre or so past it
+                let r = c.size[i] * 0.55 + 1.0;
+                let (px, pz) = (c.ox + c.x[i], c.oz + c.z[i]);
+                if px + r < x0 || px - r > x1 || pz + r < z0 || pz - r > z1 {
+                    continue;
+                }
+                laid += 1;
+                let i0 = (((px - r - x0) / cell).floor().max(0.0)) as usize;
+                let i1 = ((((px + r - x0) / cell).ceil()) as usize).min(CAN_N);
+                let j0 = (((pz - r - z0) / cell).floor().max(0.0)) as usize;
+                let j1 = ((((pz + r - z0) / cell).ceil()) as usize).min(CAN_N);
+                let inner = r * 0.55;
+                for j in j0..j1 {
+                    let dz = z0 + (j as f32 + 0.5) * cell - pz;
+                    for k in i0..i1 {
+                        let dx = x0 + (k as f32 + 0.5) * cell - px;
+                        let d = (dx * dx + dz * dz).sqrt();
+                        if d >= r {
+                            continue;
+                        }
+                        let t = ((r - d) / (r - inner)).min(1.0);
+                        let v = (t * t * (3.0 - 2.0 * t) * 255.0 + 0.5) as u8;
+                        let at = j * CAN_N + k;
+                        if v > self.can[at] {
+                            self.can[at] = v;
+                        }
+                    }
+                }
+            }
+        }
+        laid
+    }
+    pub fn canopy_ptr(&self) -> *const u8 {
+        self.can.as_ptr()
     }
 }
 

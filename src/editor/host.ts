@@ -16,6 +16,7 @@ import type { Frame } from '../geo/frame';
 import type { StreetLife } from '../npc/life';
 import type { GpuSea } from '../render/gpuocean';
 import type { HeroMaterials } from '../render/heroMaterial';
+import type { RoadUniforms } from '../render/roadMaterial';
 import type { Lighting } from '../render/lighting';
 import type { SharedUniforms } from '../render/materials';
 import type { Sky } from '../render/sky';
@@ -39,6 +40,7 @@ import type { Streaming } from '../stream/streaming';
 import type { CityLayer, CityLayerStats } from '../stream/cityLayers';
 import type { Labels } from '../ui/labels';
 import type { PerfOverlay } from '../ui/perf';
+import type { FrameHold } from '../core/frameHold';
 import type { GenPool } from '../workers/pool';
 import type { PlacedPoles } from '../traffic/placedPoles';
 import type { Flags } from '../render/flags/flags';
@@ -133,6 +135,8 @@ export interface EditorHost {
   readonly patches: SurfacePatches;
   readonly labels: Labels;
   readonly perf: PerfOverlay;
+  /** the render scale that holds the screen's rate (src/core/frameHold.ts): its switch and what it is doing */
+  readonly frameHold: FrameHold;
   readonly sky: Sky;
   /** uniforms every city material shares: the haze distance, the night, the grass's season */
   readonly shared: SharedUniforms;
@@ -143,6 +147,8 @@ export interface EditorHost {
   /** the hand-built models' materials (src/render/heroMaterial.ts: solid, mirror glass, clear glass): the model editor
    *  draws a model in hand with them, so it is seen as the game draws it (src/editor/model/world.ts) */
   readonly landmarkMats: HeroMaterials;
+  /** the roads' shared uniforms (src/render/roadMaterial.ts): the Road cracks row sets its cracks' (roadCracks.ts) */
+  readonly roadUniforms: RoadUniforms;
   readonly dataRoot: string;
   terrainR(): TerrainRenderer | null;
   gpuSea(): GpuSea | null;

@@ -31,7 +31,7 @@ import { CMD, CMD_REC, LINK_BYTES } from './link';
 import { Shards } from './shards';
 import { Blood } from './blood';
 import { GamePlayground } from './playground';
-import { Tyres } from './tyres';
+import { Tyres, type Soil } from './tyres';
 import { GrassWear } from '../render/grassWear';
 import type { SoundMsg } from '../sound/bus';
 import { loadHero, type HeroModel } from '../npc/hero';
@@ -80,6 +80,10 @@ export interface GameOptions {
   /** the tyres' marks and smoke (Quality.tyreMarks, tyreSmoke: caps), and whether the grass blades show the wear
    *  (src/game/tyres.ts, src/render/grassWear.ts) */
   tyres?: { marks: number; smoke: number; grass: boolean };
+  /** what the ground under a tyre on soft ground is (src/game/tyres.ts Soil: how dusty, how wet), and the way to the
+   *  sun (a unit vector, three.js axes), for the tracks' shading */
+  soil?: Soil;
+  sun?: () => THREE.Vector3;
   /** broken lamps' and windows' shards at most at once (Quality.gameShards), 0 none */
   shards?: number;
   /** blood pools at most at once (Quality.gameBlood: src/game/blood.ts), 0 none */
@@ -460,7 +464,7 @@ export class GameMode {
     // the tyres' marks, smoke and screech (src/game/tyres.ts), made with the first drawing
     const ty = this.o.tyres;
     if (this.draw && ty && !this.tyres && (ty.marks > 0 || ty.smoke > 0)) {
-      this.tyres = new Tyres(this.o.scene, this.o.layer, ty.marks, ty.smoke, ty.grass && ty.marks > 0 ? new GrassWear() : null, this.o.ground);
+      this.tyres = new Tyres(this.o.scene, this.o.layer, ty.marks, ty.smoke, ty.grass && ty.marks > 0 ? new GrassWear() : null, this.o.ground, this.o.soil ?? null, this.o.sun ?? null);
     }
     this.tyres?.update(c, this.models, this.o.night() ? 1 : 0, cam.position.x, cam.position.z);
     // broken lamps' and windows' shards (src/game/shards.ts), made with the first drawing

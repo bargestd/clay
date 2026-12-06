@@ -22,7 +22,10 @@ import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
 import { seaMaskTexture } from './water/seaExtent';
 import { warmPrograms } from './warm';
-import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
+import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, analyticDfg, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
+import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
+import { FADE_GLSL, fadeUniform, setFadeSplat } from './fade';
+import { GROUND_PARS } from './groundGlsl';
 
 /** the rivers' carved ground (setRiverCut), shared with what grows on the terrain and must not grow in a river (the
  *  grass blades: src/render/grass.ts): heights on a grid (1e4 where the ground is the terrain's own), the grid's world x
@@ -75,9 +78,19 @@ export type TerrainMode = 'cdlod' | 'clipmap';
 
 /** ground texture layers = ground classes 0..8 (pipeline ground.py CLASSES; 9 is water, untextured) */
 export const GROUND_LAYERS = ['laterite', 'earth', 'grass', 'leaves', 'sparse', 'sand', 'mud', 'rock', 'concrete'];
-/** metres per texture repeat */
-const GTILE = [4.0, 3.6, 2.6, 3.0, 3.4, 3.6, 3.2, 5.0, 3.4];
-const ROT = { c: 0.8, s: 0.6, scale: 0.71 };       // anti-tiling second sample, as on the roads
+/** metres per texture repeat: the scans at about their own size (Poly Haven's are 1.3 to 3 m; stretched to twice that,
+ *  as they were until 3 Dec 2026, their stones doubled in size and their grain blurred close up). After the classes'
+ *  nine, the layers no class has: wet sand, the strand's shingle, a second, stained concrete (GL_WET..) */
+const GTILE = [2.0, 2.0, 2.6, 2.0, 1.6, 1.8, 1.6, 5.0, 3.0, 2.0, 3.0, 3.0];
+const GL_WET = 9, GL_SHINGLE = 10, GL_CONC2 = 11;
+/** each scan's own colour times this, close up: the laterite scan is of damp red soil and the stained concrete of a dark
+ *  floor; Accra's dry-season laterite and its yards are lighter. (A uniform: as a constant array in the shader, looked up
+ *  by the layer, it cost 0.2 ms a screen of ground at 1080p, 4 Dec 2026) */
+const GGAIN = [1.9, 1.0, 1.0, 1.2, 1.2, 1.0, 1.2, 1.0, 1.25, 1.0, 1.0, 2.4];
+// (the ground scans' anti-tiling: src/render/antiTile.ts, hex tiling on one grid of cells GCELL metres apart for all the
+// layers a pixel reads. Until 5 Dec 2026 a second sample of the tile turned and 2.1 times larger: from the air its dark
+// blotches stood in a grid. Kobina: "the worst one is texture tiling and repetition")
+const GCELL = 1.3;
 /** mean building height in the ring (pipeline terrain.py RING_BUILT_H): the carpet's full height */
 const CARPET_H = 4.5;
 
@@ -97,6 +110,9 @@ export interface TerrainOptions {
   /** the grass lit as blades, not a surface (Quality.grassCanopy; grassGlsl.ts GRASS_CANOPY_GLSL): 0 none (no shader
    *  code), 1 without its sheen, the sun by the direction it is seen from, denser seen from low down, 2 also tufts */
   grassCanopy?: number;
+  /** the ground's own look between its scans (Quality.groundDetail): 0 none (no shader code), 1 colours, bumps and
+   *  soft class edges, 2 also the fine relief, beach ripples and wrack */
+  groundDetail?: number;
   /** gpuocean's inland water may be laid on this terrain (Quality.ocean 2; see setWater). Without it the water
    *  frame's sampler is not in the shader: one of the fragment stage's 16 texture units back */
   water?: boolean;
@@ -141,15 +157,20 @@ export class TerrainRenderer {
     /** Quality.bedRelief: the bed's ripples and mounds (0: none) */
     uBedRelief: { value: 0 },
     uCls: { value: null as THREE.Texture | null }, uClsOn: { value: 0 },
+    /** the look painted in the editor (src/render/groundLook.ts: wet, leaves, dust, bumps a 10 m cell, filtered), its
+     *  south-west corner and one over its size (local m), and whether there is any (GROUND_DETAIL > 0 reads it) */
+    uLook: { value: null as THREE.Texture | null }, uLookR: { value: new THREE.Vector4(0, 0, 1, 1) }, uLookOn: { value: 0 },
     uGAlb: { value: null as THREE.Texture | null }, uGNrm: { value: null as THREE.Texture | null }, uGOrm: { value: null as THREE.Texture | null },
-    uGTex: { value: 0 }, uSplatFar: { value: 500 },
+    uGTex: { value: 0 },
+    /** how far each kind of detail reaches (src/render/fade.ts: one array, shared with the roads) */
+    uFade: fadeUniform,
     /** splatting A/B: 0 = the four nearest cells height-blended, 1 = the dominant class only (one texture set) */
     uSplat1: { value: 0 },
     /** grass: time (s), dryness of the season (0 the rains .. 1 harmattan), -, - */
     uGrass: { value: new THREE.Vector4(0, 0.4, 0, 0) },
     /** beyond this distance (m) only the dominant ground class is textured */
     uSplatNear: { value: 150 },
-    uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGOff2: { value: GTILE.map(() => new THREE.Vector2()) }, uGTile: { value: GTILE.slice() },
+    uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGTile: { value: GTILE.slice() }, uGGain: { value: GGAIN.slice() },
     /** built-up coverage on the ring grid, and the carpet height (m) at full coverage */
     uCover: { value: null as THREE.Texture | null }, uCarpetH: { value: CARPET_H },
     /** ground below this height (m) is not drawn: the sea covers it (setSeaCull); only inside the sea's extent (its mask
@@ -283,7 +304,7 @@ export class TerrainRenderer {
     u.uDB.value.set(d[0], d[1], d[2], d[3]);
     u.uRB.value.set(r[0], r[1], r[2], r[3]);
     u.uHQ.value.set(t.hOffset, t.hStep);
-    u.uSplatFar.value = o.splatFar;
+    setFadeSplat(o.splatFar);
     u.uSplat1.value = o.splat === 'nearest' ? 1 : 0;
     // integer samplers need an integer texture bound even while unused (three's placeholder is a float texture)
     this.setClasses(new Uint8Array(1), 1, 1);
@@ -334,13 +355,17 @@ export class TerrainRenderer {
     const grass = Math.max(0, Math.min(2, Math.round(o.grass ?? 0)));
     const canopy = grass > 0 ? Math.max(0, Math.min(2, Math.round(o.grassCanopy ?? 0))) : 0;
     const water = o.water ? 1 : 0;
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, CUT_DROP: 0, RIVER_CUT: 0 };
+    const gd = Math.max(0, Math.min(2, Math.round(o.groundDetail ?? 0)));
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
       sh.vertexShader = patchVertex(sh.vertexShader);
       // (the grass's light: read from the defines, which the program's key carries)
       if (Number(sh.defines?.GRASS_CANOPY ?? 0) > 0) sh.fragmentShader = grassCanopyLight(sh.fragmentShader);
+      // (with the ground's detail it reads the painted look: a texture unit more than the 16 the High and Ultra terrain
+      // had, so three's split-sum lookup goes for its analytic fit, materials.ts analyticDfg)
+      if (Number(sh.defines?.GROUND_DETAIL ?? 0) > 0) sh.fragmentShader = analyticDfg(sh.fragmentShader);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
         .replace('#include <map_fragment>', FRAG_MAP)
@@ -360,7 +385,7 @@ export class TerrainRenderer {
           #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-sf${fine}-p${this.material?.defines?.PAINT ?? 0}`;
+    m.customProgramCacheKey = () => `terrain-m3-gd${gd}-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-sf${fine}-p${this.material?.defines?.PAINT ?? 0}`;
     this.material = m;
     // the nodes over a cutting: the same material, but where a coarse mesh (one row of vertices inside a 20 m cutting
     // from 15.6 m spacing on) slants up from the floor to the land, those pixels are dropped and the cutting's model and
@@ -369,7 +394,7 @@ export class TerrainRenderer {
     const mc = this.cutMaterial = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     mc.defines = { ...m.defines, CUT_DROP: gradeN > 0 ? 1 : 0, RIVER_CUT: 0 };
     mc.onBeforeCompile = m.onBeforeCompile;
-    mc.customProgramCacheKey = () => `terrain-m3-cut-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-sf${fine}-p${mc.defines?.PAINT ?? 0}`;
+    mc.customProgramCacheKey = () => `terrain-m3-cut-gd${gd}-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-sf${fine}-p${mc.defines?.PAINT ?? 0}`;
     this.meshes = (gf ? [g, gq, gc, gcq, gf] : [g, gq, gc, gcq]).map((geo, n) => {
       const mesh = new THREE.Mesh(geo, n === 2 || n === 3 ? mc : m);
       // (the water frame is one camera's view: the reflection probes' captures keep the terrain's own water)
@@ -459,6 +484,13 @@ export class TerrainRenderer {
       m.defines.PAINT = on ? 1 : 0;
       m.needsUpdate = true;
     }
+  }
+
+  /** the look painted in the editor (src/render/groundLook.ts), or none */
+  setLook(tex: THREE.Texture | null, rect: THREE.Vector4): void {
+    this.u.uLook.value = tex;
+    this.u.uLookR.value.copy(rect);
+    this.u.uLookOn.value = tex ? 1 : 0;
   }
 
   setMode(mode: TerrainMode): void {
@@ -828,7 +860,6 @@ export class TerrainRenderer {
     for (let k = 0; k < GTILE.length; k++) {
       const t = GTILE[k], ux = o.x / t, uy = -o.z / t;
       this.u.uGOff.value[k].set(fract(ux), fract(o.z / t), fract(uy));
-      this.u.uGOff2.value[k].set(fract((ROT.c * ux - ROT.s * uy) * ROT.scale), fract((ROT.s * ux + ROT.c * uy) * ROT.scale));
     }
   }
 }
@@ -1334,16 +1365,23 @@ function patchVertex(vs: string): string {
     // under the sea (setSeaCull): the margin grows with the grid spacing by more than the bed can rise over a triangle
     // (it shelves at 1:29 at most), so a vertex put away takes no triangle that reaches the waterline with it
     .replace('#include <project_vertex>', `#include <project_vertex>
-      if (projectionMatrix[3][3] < 0.5) gl_Position.z -= projectionMatrix[3][2] * ${f1(GROUND_BACK)} / (gl_Position.w + ${f1(GROUND_BACK)});
-      #if SCULPT > 0 && SCULPT_FINE > 0
-      // Roads over sculpted ground lie on the shape the level under the finest draws. Where that level goes over to the
-      // coarser mesh with distance, the mesh can stand over the road between its corners (by 20 cm on the sculpts of Nov
-      // 2026) and broke it into dashes from the air: sculpted ground goes back this far in depth there, and nowhere else.
-      if (sculptedHere && projectionMatrix[3][3] < 0.5) {
-        float back = ${f1(FINE_BACK)} * clamp((length(dc) - uFineM.x) * uFineM.y, 0.0, 1.0);
-        gl_Position.z -= projectionMatrix[3][2] * back / (gl_Position.w + back);
+      if (projectionMatrix[3][3] < 0.5) {
+        float back = ${f1(GROUND_BACK)};
+        #if SCULPT > 0 && SCULPT_FINE > 0
+        // Roads over sculpted ground lie on the shape the level under the finest draws. Where that level goes over to the
+        // coarser mesh with distance, the mesh can stand over the road between its corners (by 20 cm on the sculpts of
+        // Nov 2026) and broke it into dashes from the air: sculpted ground goes back this far in depth there, and nowhere
+        // else.
+        if (sculptedHere) back += ${f1(FINE_BACK)} * clamp((length(dc) - uFineM.x) * uFineM.y, 0.0, 1.0);
+        #endif
+        // The vertex moved out along its own ray from the eye: the same pixel, \`back\` further (times the cosine off the
+        // view's axis), and a triangle reaching behind the eye still lies behind the one it was everywhere in front. The
+        // depth was pushed in clip space before (z less P[3][2] * back / (w + back)), exact at a vertex but not across a
+        // triangle: a corner just behind the eye (w a little under 0) took a large push the other way, and the big
+        // triangles round a low camera came forward over the roads and the kerbs beside it as bare earth (Kobina, 3 Dec
+        // 2026: "places where I reshaped the curbs and they revealed dirt below instead of the tarred road continuing")
+        gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 + back / max(length(mvPosition.xyz), 1e-3)), 1.0);
       }
-      #endif
       if (h < uSeaCull - 0.09 * sp
           && textureLod(uSeaMask, vec2(pl.x - uRRect.x, uRRect.y - pl.y) * uRRect.z / vec2(textureSize(uSeaMask, 0)), 0.0).r > 0.99)
         gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
@@ -1356,6 +1394,28 @@ function patchVertex(vs: string): string {
 // the program does not link. Before adding one, take one out or put two in one texture. (The vertex shader's five
 // are counted apart: heights x2, cover, coast, grade.)
 const FRAG_PARS = /* glsl */ `
+  #if GROUND_DETAIL > 0
+  #define GROUND_SOFT 0.26
+  // (one soil into another, G_CELL: the pick's width, and how far the half-metre wobble and the stones move its line.
+  // Medium has no 1 m noise in the dirt and no grade, and at High's narrow pick its laterite in a yard of earth was a
+  // hard dark-red stain with a spattered edge, drops of it round the patch; wider and moved less, the edge is soft and
+  // still not the smear of before 5 Dec. Kobina, 6 Dec 2026: "Yes, soften it")
+  #if GROUND_DETAIL > 1
+  #define SOIL_SOFT 0.05
+  #define SOIL_WOB 0.9
+  #define SOIL_STONE 0.37
+  #else
+  #define SOIL_SOFT 0.2
+  #define SOIL_WOB 0.45
+  #define SOIL_STONE 0.2
+  #endif
+  uniform sampler2D uLook;
+  uniform vec4 uLookR;
+  uniform float uLookOn;
+  ${GROUND_PARS}
+  #else
+  #define GROUND_SOFT 0.16
+  #endif
   uniform sampler2D uSlD;
   uniform sampler2D uSlR;
   uniform vec4 uDB;
@@ -1391,7 +1451,7 @@ const FRAG_PARS = /* glsl */ `
   uniform mediump sampler2DArray uGNrm;
   uniform mediump sampler2DArray uGOrm;
   uniform float uGTex;
-  uniform float uSplatFar;
+  ${FADE_GLSL}
   uniform float uSplat1;
   uniform float uSplatNear;
   #if GRASS > 0
@@ -1401,9 +1461,8 @@ const FRAG_PARS = /* glsl */ `
   #if GRASS_CANOPY > 0
   ${GRASS_CANOPY_GLSL}
   #endif
-  uniform vec3 uGOff[9];
-  uniform vec2 uGOff2[9];
-  uniform float uGTile[9];
+  uniform vec3 uGOff[${GTILE.length}];
+  uniform float uGTile[${GTILE.length}];
   uniform vec3 uOrigin;
   uniform float uNight;
   #if RIVER_CUT > 0
@@ -1430,19 +1489,119 @@ const FRAG_PARS = /* glsl */ `
     float a = ghash(i), b = ghash(i + vec2(1,0)), c = ghash(i + vec2(0,1)), d = ghash(i + vec2(1,1)), k = a - b - c + d;
     return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx)); }
   float glum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  uniform float uGGain[${GTILE.length}];
   // one ground layer: albedo relative to the layer's mean (so the Sentinel colour keeps the hue), tangent normal, ORM
-  vec3 gLayer(int li, vec2 rel, float bl, bool near, out vec3 tn, out vec3 orm) {
-    vec2 uv = rel / uGTile[li] + uGOff[li].xz;
-    vec2 uv2 = mat2(${ROT.c}, ${ROT.s}, ${-ROT.s}, ${ROT.c}) * ((uv - uGOff[li].xz) * ${ROT.scale}) + uGOff2[li];
+  // (its blue the scan's height), and the scan's own colour (ab) with its mean (mean): close up the ground is the scan's
+  // colour, not the 10 m photograph's (GROUND_DETAIL)
+  // (the ground's metres' derivatives on the screen, set once a pixel before any layer is read: a layer is read in
+  // branches, where a derivative is not to be taken)
+  vec2 gDx, gDy;
+  ${ANTI_TILE_GLSL}
+  vec3 gLayer(int li, vec2 rel, AtHex hx, bool near, out vec3 tn, out vec3 orm, out vec3 ab, out vec3 mean) {
+    float tile = uGTile[li];
+    vec2 uv = rel / tile + uGOff[li].xz, dx = gDx / tile, dy = gDy / tile;
+    // (never the tile plainly: the hex grid's cells round the pixel each read it shifted and turned their own way,
+    // src/render/antiTile.ts; uv + the whole tiles of the floating origin is the world's coordinate. The wet sand's
+    // streaks run down the beach: shifted only)
+    AtS at = atAt(hx, uv, floor(vec2(uOrigin.x, -uOrigin.z) / tile - uGOff[li].xz + 0.5), li != ${GL_WET});
     float L = float(li);
-    vec3 a = mix(texture(uGAlb, vec3(uv, L)).rgb, texture(uGAlb, vec3(uv2, L)).rgb, bl);
-    // the normal map's anti-tiling sample only matters up close
-    tn = (near ? mix(texture(uGNrm, vec3(uv, L)).xyz, texture(uGNrm, vec3(uv2, L)).xyz, bl) : texture(uGNrm, vec3(uv, L)).xyz) * 2.0 - 1.0;
-    orm = texture(uGOrm, vec3(uv, L)).rgb;
-    vec3 mean = textureLod(uGAlb, vec3(0.5, 0.5, L), 12.0).rgb;
+    mean = textureLod(uGAlb, vec3(0.5, 0.5, L), 12.0).rgb;
+    vec3 a; AT_ALBM(a, at, uGAlb, L, dx, dy, mean);
+    // (the normal and the ORM from every cell that shows where the normal matters, up close; else the strongest's)
+    vec4 n4, o4;
+    if (near) { AT_NRM3(n4, at, uGNrm, L, dx, dy); AT_TEX3(o4, at, uGOrm, L, dx, dy); }
+    else { AT_NRM1(n4, at, uGNrm, L, dx, dy); AT_TEX1(o4, at, uGOrm, L, dx, dy); }
+    tn = vec3(n4.xy, n4.z * 2.0 - 1.0);
+    orm = o4.rgb;
+    // (bare earth and the sparse ground warmer: Accra's ground is the laterite of its roads, greyed, not a tan of its own)
+    vec3 hue = li == 1 || li == 4 ? vec3(1.12, 0.96, 0.82) : vec3(1.0);
+    ab = a * uGGain[li] * hue;
     vec3 rc = a / max(mean, vec3(0.02));
-    return clamp(mix(vec3(glum(a) / max(glum(mean), 0.02)), rc, 0.35), 0.3, 2.2);
+    vec3 rel0 = clamp(mix(vec3(glum(a) / max(glum(mean), 0.02)), rc, 0.35), 0.3, 2.2);
+    mean *= uGGain[li] * hue;
+    return rel0;
+  }
+  // a cell's ground: its class's layer and, with GROUND_DETAIL, a second where two kinds of one ground meet (the scan
+  // with the higher stones and clods comes through the other). gx: how much of the stained concrete, of the wet sand and
+  // of the shingle there is here, and the border noise
+  vec3 gCell(int ci, vec2 rel, AtHex hx, bool near, vec4 gx, out vec3 tn, out vec3 orm, out vec3 ab, out vec3 mean) {
+    int la = ci;
+    #if GROUND_DETAIL > 0
+    float xm = 0.0, x0 = 0.0; int xl = 0; bool two = false;
+    if (ci == 8) { xm = gx.x; xl = ${GL_CONC2}; }
+    else if (ci == 5 && gx.y > 0.0) { xm = gx.y; xl = ${GL_WET}; }
+    else if (ci == 5 && gx.z > 0.0) { xm = gx.z; xl = ${GL_SHINGLE}; }
+    // (the scans' own heights and light and dark move the edge between the two by GX_SCAN at most, so further from it
+    // than that only the one that shows is read. Both were read wherever there was any of the second: 0.4 ms a screen
+    // of slab at 1080p, 4 Dec 2026)
+    const float GX_SCAN = 0.4;
+    if (xm > 0.01) {
+      x0 = xm * 1.3 - 0.65 + (ci == 8 ? (gx.w - 0.5) * 0.3 : 0.0);
+      if (x0 > GX_SCAN + 0.07) la = xl; else two = x0 > -GX_SCAN - 0.07;
+    }
+    #endif
+    vec3 m = gLayer(la, rel, hx, near, tn, orm, ab, mean);
+    #if GROUND_DETAIL > 0
+    if (two) {
+      vec3 xn, xo, xa, xe;
+      vec3 xr = gLayer(xl, rel, hx, near, xn, xo, xa, xe);
+      // (a ragged edge a hand or two wide: over 30 cm of even fade the two concretes met along a soft ruled line. The
+      // two scans' own light and dark move it too, or the stained slab ended along a smooth curve like a sticker:
+      // 4 Dec 2026)
+      float xk = smoothstep(-0.07, 0.07, x0 + clamp((xo.b - orm.b) * 0.5 + (ci == 8 ? (glum(xr) - glum(m)) * 0.45 : 0.0), -GX_SCAN, GX_SCAN));
+      m = mix(m, xr, xk); tn = mix(tn, xn, xk); orm = mix(orm, xo, xk); ab = mix(ab, xa, xk); mean = mix(mean, xe, xk);
+    }
+    #endif
+    return m;
   }`;
+
+/** one of the four class cells round a pixel, written out with its number: looped over, with the cells' layers in arrays
+ *  indexed by the loop's counter, the GPU kept them in memory and a screen of ground cost 0.9 ms more at 1080p (0.3 with
+ *  no ground detail), one cell with any weight or four (4 Dec 2026). Its height: by the scans' heights the stones of one
+ *  ground stand through the other where they meet (its AO stood in for the height until 3 Dec 2026). With GROUND_DETAIL
+ *  the edge between two grounds is broken into patches a couple of metres across (dirt runs into the grass in tongues and
+ *  islands, not along a line: one pair of noises for all the classes, each class weighing the two its own way, so any
+ *  two classes' offsets differ; a noise of its own a class cost up to four noises a pixel), and by the scan's own grain,
+ *  its pale stones standing through (with the patches alone two grounds met along round-cornered cut-outs). One soil into
+ *  another (earth, bare, sparse and mud) is a pick, one or the other at each point (gSoft), along a line that wanders a
+ *  metre or so either way: the same two noises at under two thirds of the strength (at full strength the bare ground
+ *  between a town's plots was a camouflage of red and tan cut-outs from above) and a third, half a metre across (gjf:
+ *  with the two alone the line ran in round lobes, like spilt paint), with the stones of each through it. Mixed over metres, as until 5 Dec 2026, a strip of laterite cells in a yard of earth was a red airbrushed smear
+ *  (Kobina: "the dirt merging and fading into other dirt is well made in places but some are shit") */
+const G_CELL = (k: number) => /* glsl */ `
+      m4[${k}] = vec3(1.0); n4[${k}] = vec3(0.0, 0.0, 1.0); o4[${k}] = vec3(1.0, 1.0, 0.5); a4[${k}] = vec3(0.2); e4[${k}] = vec3(0.2); hb[${k}] = -1.0;
+      if (w[${k}] > 0.0) {
+        if (c[${k}] < 9) m4[${k}] = gCell(c[${k}], gRelW, hx, dist < 120.0, gx, n4[${k}], o4[${k}], a4[${k}], e4[${k}]);
+        hb[${k}] = w[${k}] + (c[${k}] < 9 ? o4[${k}].b : 0.55) * 0.55;
+        #if GROUND_DETAIL > 0
+        bool soil = c[${k}] == 0 || c[${k}] == 1 || c[${k}] == 4 || c[${k}] == 6;
+        if (soil) soilW += w[${k}];
+        // (a soil's stones move its edge a third as far (a fifth on Medium: SOIL_STONE), about its own mean: two soils' heights are two unrelated
+        // textures, and at full strength, where one soil's cells were a thin strip in the other, the two were picked
+        // stone by stone right across it, which from 60 m is a pink mix)
+        if (soil) hb[${k}] -= (o4[${k}].b - 0.5) * SOIL_STONE;
+        float fc = soil ? 0.0 : float(c[${k}]);
+        hb[${k}] += dot(gj.zw - 0.5, vec2(fract(fc * 0.618034), fract(fc * 0.381966 + 0.29)) - 0.5) * 1.1 + (glum(m4[${k}]) - 1.0) * 0.35;
+        // (the finer noise is the earth scan's height stretched 7.3 times and blurred three steps: a smooth field with
+        // blobs of half a metre, one fetch from a texture this shader holds already (all 16 of its textures are in use,
+        // the roads' noise texture cannot be added). Its repeat, 15 m, only moves a line the other noises and
+        // the stones move as well. A hashed noise cost 0.17 ms a frame at a 30 m slant over a yard wherever it was
+        // read (in each cell, once before them and held across their reads, or in a pass after them); this, under 0.1.
+        // A fold of the two noises held already cost nothing but drew rings round their peaks, red loops like
+        // handwriting on the earth. 5 Dec 2026)
+        float fs = soil ? float(c[${k}]) : 0.0, gjf = clamp(0.5 + (textureGrad(uGOrm, vec3(wxz / (uGTile[1] * 7.3) + vec2(0.31, 0.57), 1.0),
+          gDx * (8.0 / (uGTile[1] * 7.3)), gDy * (8.0 / (uGTile[1] * 7.3))).b - 0.5) * 2.5, 0.0, 1.0);
+        hb[${k}] += dot((vec3(gj.zw, gjf) - 0.5) * vec3(0.7, 0.7, SOIL_WOB), vec3(fract(fs * 0.618034), fract(fs * 0.381966 + 0.29), fract(fs * 0.618034)) - 0.5);
+        #endif
+        if (hb[${k}] > hmax) { hmax = hb[${k}]; cb = c[${k}]; }
+      }`;
+/** and its share of the blend (grass keeps the photograph's light and its own greens: grassGlsl.ts) */
+const G_MIX = (k: number) => /* glsl */ `
+      {
+        float b = max(hb[${k}] - (hmax - gSoft), 0.0);
+        tot += b; sm += m4[${k}] * b; sn += n4[${k}] * b; so += o4[${k}] * b;
+        if (c[${k}] != 2 && c[${k}] < 9) { totA += b; sa += a4[${k}] * b; se += e4[${k}] * b; }
+      }`;
 
 const FRAG_MAP = /* glsl */ `
   #if RIVER_CUT > 0
@@ -1481,7 +1640,7 @@ const FRAG_MAP = /* glsl */ `
   }
   // ---- near the sea the coast model reshapes the ground (waterline, bluff faces): its slope by central differences of
   // the model, the heightmap carried along by its own slope
-  float cSteep = 0.0, cBeach = 0.0;
+  float cSteep = 0.0, cBeach = 0.0, cDw = 1e4;
   if (uCoastR.w > 0.5) {
     vec2 csz = vec2(textureSize(uCoast, 0));
     vec2 ca = coastAtlas(vec2(vLoc.x - uCoastR.x, uCoastR.y - vLoc.y) * uCoastR.z);
@@ -1489,6 +1648,7 @@ const FRAG_MAP = /* glsl */ `
     vec4 c0 = ca.x < 0.0 ? vec4(${COAST_NONE.toFixed(1)}, ${COAST_NONE.toFixed(1)}, 0.0, 0.0) : texture(uCoast, cuv);
     // the open coast's beach and shallows, where the coast model has shaped the ground
     cBeach = (1.0 - smoothstep(${f1(COAST.beachOut)}, ${f1(COAST.beachOut + 13)}, abs(c0.x))) * coastFade(vLoc);
+    cDw = c0.x;
     if (abs(c0.x) < ${COAST_ACTIVE.dw.toFixed(1)} || abs(c0.y) < ${COAST_ACTIVE.s.toFixed(1)}) {
       float fade = coastFade(vLoc);
       vec2 de = vec2(${CD.toFixed(1)} * uCoastR.z / csz.x, 0.0), ds = vec2(0.0, ${CD.toFixed(1)} * uCoastR.z / csz.y);
@@ -1547,17 +1707,24 @@ const FRAG_MAP = /* glsl */ `
   // ---- ground classes: the four nearest 10 m cells (jittered borders) at any distance for water; close up their
   // textures, height-blended
   vec3 gMod = vec3(1.0);
+  // (GROUND_DETAIL: the scans' own colour close up, its mean, and how much of the ground here takes it)
+  vec3 gAbsC = vec3(0.0), gAbsM = vec3(0.2); float gAbsK = 0.0;
   vec3 gTn = vec3(0.0, 0.0, 1.0);
   float tRough = 0.94, gAo = 1.0, gWet = 0.0, gGrass = 0.0;
+  // (how much of the ground here is earth, mud, sand and concrete: GROUND_DETAIL)
+  float gDirt = 0.0, gMud = 0.0, gSand = 0.0, gConc = 0.0;
   // (where gpuocean's inland water frame is laid: see WATER_TEX below)
   float gLay = 0.0;
   #if PAINT > 0
   float gPaint = 0.0;
   vec3 pCol = vec3(0.0);
   #endif
+  // (the four noises that wander the class borders: GROUND_DETAIL's edges and its painted look take theirs from them)
+  vec4 gj = vec4(0.5);
   if (uClsOn > 0.5 && eD > 0.0) {
     vec2 gp = vec2(vLoc.x - uDB.x, uDB.w - vLoc.y) * 0.1 - 0.5;
-    gp += (vec2(gnoise(wxz * 0.11), gnoise(wxz * 0.11 + 5.7)) - 0.5) * 1.3 + (vec2(gnoise(wxz * 0.7 + 1.3), gnoise(wxz * 0.7 + 9.1)) - 0.5) * 0.4;
+    gj = vec4(gnoise(wxz * 0.11), gnoise(wxz * 0.11 + 5.7), gnoise(wxz * 0.7 + 1.3), gnoise(wxz * 0.7 + 9.1));
+    gp += (gj.xy - 0.5) * 1.3 + (gj.zw - 0.5) * 0.4;
     ivec2 i0 = ivec2(floor(gp));
     vec2 f = gp - floor(gp);
     ivec2 mx = textureSize(uCls, 0) - 1;
@@ -1581,9 +1748,16 @@ const FRAG_MAP = /* glsl */ `
     if (gPaint > 0.0) pCol = (GPAL[min(int(t0.g >> 4u), 8)] * pw.x + GPAL[min(int(t1.g >> 4u), 8)] * pw.y
       + GPAL[min(int(t2.g >> 4u), 8)] * pw.z + GPAL[min(int(t3.g >> 4u), 8)] * pw.w) / gPaint;
     #endif
-    for (int k = 1; k < 4; k++) for (int q = 0; q < k; q++) if (w[k] > 0.0 && w[q] > 0.0 && c[k] == c[q]) { w[q] += w[k]; w[k] = 0.0; }
+    // (cells of one class are one: the later one's weight goes to the first. Written out, as every use of the cells is:
+    // one index by a variable and the GPU keeps the four cells in memory, G_CELL)
+    if (w[1] > 0.0 && w[0] > 0.0 && c[1] == c[0]) { w[0] += w[1]; w[1] = 0.0; }
+    if (w[2] > 0.0 && w[0] > 0.0 && c[2] == c[0]) { w[0] += w[2]; w[2] = 0.0; }
+    if (w[2] > 0.0 && w[1] > 0.0 && c[2] == c[1]) { w[1] += w[2]; w[2] = 0.0; }
+    if (w[3] > 0.0 && w[0] > 0.0 && c[3] == c[0]) { w[0] += w[3]; w[3] = 0.0; }
+    if (w[3] > 0.0 && w[1] > 0.0 && c[3] == c[1]) { w[1] += w[3]; w[3] = 0.0; }
+    if (w[3] > 0.0 && w[2] > 0.0 && c[3] == c[2]) { w[2] += w[3]; w[3] = 0.0; }
     float wet = 0.0;
-    for (int k = 0; k < 4; k++) wet += c[k] == 9 ? w[k] : 0.0;
+    wet = (c[0] == 9 ? w[0] : 0.0) + (c[1] == 9 ? w[1] : 0.0) + (c[2] == 9 ? w[2] : 0.0) + (c[3] == 9 ? w[3] : 0.0);
     // (cells the 10 m land cover calls water on the open beach are surf: the beach there is the coast model's, and
     // the water the sea's)
     gWet = smoothstep(0.35, 0.65, wet) * (1.0 - cBeach);
@@ -1606,55 +1780,143 @@ const FRAG_MAP = /* glsl */ `
       gWet = smoothstep(0.6, 0.85, wet0) * (1.0 - cBeach);
     }
     #endif
+    gDirt += c[0] == 0 || c[0] == 1 || c[0] == 6 ? w[0] : (c[0] == 4 ? 0.6 * w[0] : 0.0);
+    gMud += c[0] == 6 ? w[0] : 0.0; gSand += c[0] == 5 ? w[0] : 0.0; gConc += c[0] == 8 ? w[0] : 0.0;
+    gDirt += c[1] == 0 || c[1] == 1 || c[1] == 6 ? w[1] : (c[1] == 4 ? 0.6 * w[1] : 0.0);
+    gMud += c[1] == 6 ? w[1] : 0.0; gSand += c[1] == 5 ? w[1] : 0.0; gConc += c[1] == 8 ? w[1] : 0.0;
+    gDirt += c[2] == 0 || c[2] == 1 || c[2] == 6 ? w[2] : (c[2] == 4 ? 0.6 * w[2] : 0.0);
+    gMud += c[2] == 6 ? w[2] : 0.0; gSand += c[2] == 5 ? w[2] : 0.0; gConc += c[2] == 8 ? w[2] : 0.0;
+    gDirt += c[3] == 0 || c[3] == 1 || c[3] == 6 ? w[3] : (c[3] == 4 ? 0.6 * w[3] : 0.0);
+    gMud += c[3] == 6 ? w[3] : 0.0; gSand += c[3] == 5 ? w[3] : 0.0; gConc += c[3] == 8 ? w[3] : 0.0;
     // the four-cell blend up close; beyond uSplatNear only the dominant class (one texture set instead of up to four),
     // switched over a band dithered on a 0.5 m world grid so there is no ring
     if (uSplat1 > 0.5 || dist > uSplatNear * (0.8 + 0.4 * ghash(floor(wxz * 2.0)))) {
       int best = 0;
-      for (int k = 1; k < 4; k++) if (w[k] > w[best]) best = k;
-      for (int k = 0; k < 4; k++) w[k] = k == best ? 1.0 : 0.0;
+      float wb = w[0];
+      if (w[1] > wb) { wb = w[1]; best = 1; }
+      if (w[2] > wb) { wb = w[2]; best = 2; }
+      if (w[3] > wb) { wb = w[3]; best = 3; }
+      w[0] = best == 0 ? 1.0 : 0.0; w[1] = best == 1 ? 1.0 : 0.0; w[2] = best == 2 ? 1.0 : 0.0; w[3] = best == 3 ? 1.0 : 0.0;
     }
     // (how much of this ground is grass: the grass class, and under half of the sparse one)
-    for (int k = 0; k < 4; k++) gGrass += c[k] == 2 ? w[k] : (c[k] == 4 ? 0.4 * w[k] : 0.0);
-    float splat = uGTex * (1.0 - smoothstep(uSplatFar * 0.6, uSplatFar, dist));
+    gGrass += c[0] == 2 ? w[0] : (c[0] == 4 ? 0.4 * w[0] : 0.0);
+    gGrass += c[1] == 2 ? w[1] : (c[1] == 4 ? 0.4 * w[1] : 0.0);
+    gGrass += c[2] == 2 ? w[2] : (c[2] == 4 ? 0.4 * w[2] : 0.0);
+    gGrass += c[3] == 2 ? w[3] : (c[3] == 4 ? 0.4 * w[3] : 0.0);
+    // (how far each detail reaches: src/render/fade.ts, its line moved about by the border noises, fixed to the world)
+    float fm = gj.x * 0.65 + gj.z * 0.35;
+    float splat = uGTex * fadeK(uFade[FADE_SPLAT], dist, fm);
     if (splat > 0.0) {
-      float bl = smoothstep(0.3, 0.7, gnoise(wxz * 0.045 + 17.0));
+      // the anti-tiling's cells round the pixel, fixed to the world, one grid for every layer read here (gLayer,
+      // src/render/antiTile.ts), and the ground's derivatives
+      AtHex hx = atHex(wxz * ${(1 / GCELL).toFixed(5)});
       vec2 gRel = vec2(vRel.x, -vRel.z);
-      vec3 m4[4]; vec3 n4[4]; vec3 o4[4]; float hb[4];
+      gDx = dFdx(gRel); gDy = dFdy(gRel);
+      #if GROUND_DETAIL > 0
+      // (the scans laid a little off true, by the border noises: a scan's rows of brush marks and its one clump of litter
+      // stood in a grid across a yard, from 3 m and from the air, 4 Dec 2026. No fetch more; a mark is drawn out by a
+      // tenth, at most a third)
+      vec2 gRelW = gRel + (gj.xy - 0.5) * 2.2 + (gj.zw - 0.5) * 0.3;
+      #else
+      vec2 gRelW = gRel;
+      #endif
+      vec3 m4[4]; vec3 n4[4]; vec3 o4[4]; vec3 a4[4]; vec3 e4[4]; float hb[4];
       float hmax = -1.0;
-      for (int k = 0; k < 4; k++) {
-        m4[k] = vec3(1.0); n4[k] = vec3(0.0, 0.0, 1.0); o4[k] = vec3(1.0, 1.0, 0.0); hb[k] = -1.0;
-        if (w[k] <= 0.0) continue;
-        if (c[k] < 9) m4[k] = gLayer(c[k], gRel, bl, dist < 120.0, n4[k], o4[k]);
-        hb[k] = w[k] + (c[k] < 9 ? o4[k].r : 0.55) * 0.5;
-        hmax = max(hmax, hb[k]);
-      }
-      float tot = 0.0;
-      vec3 sm = vec3(0.0), sn = vec3(0.0), so = vec3(0.0);
-      for (int k = 0; k < 4; k++) {
-        float b = max(hb[k] - (hmax - 0.16), 0.0);
-        tot += b; sm += m4[k] * b; sn += n4[k] * b; so += o4[k] * b;
-      }
+      int cb = c[0];                    // (the class on top: the grain at your feet is its)
+      vec4 gx = vec4(0.0);
+      #if GROUND_DETAIL > 0
+      float soilW = 0.0;
+      // the beach's sand by where it lies: wet and packed where the swash reaches (to a metre or so above the sea), the
+      // strand's shingle and shell along the last high tide's line (about 1.5 m up, in stretches), dry sand above
+      float bWet = cBeach * (1.0 - smoothstep(0.35, 1.05, wpos.y + (gj.z - 0.5) * 0.3 + (gj.x - 0.5) * 0.25));
+      float bShin = cBeach * (1.0 - smoothstep(0.2, 0.75, abs(wpos.y - 1.55 - (gj.x - 0.5) * 0.5))) * smoothstep(0.38, 0.6, gj.y);
+      // concrete of two kinds over a yard, in areas some 10 m across with ragged edges: cleaner slab and stained, patched
+      // slab (Kobina, 3 Dec 2026: "no variation just one style like the world is new")
+      float cVar = smoothstep(0.44, 0.6, gj.y * 0.7 + gj.w * 0.3);
+      gx = vec4(cVar, bWet, bShin, gj.z);
+      #endif
+      // (the four cells, each written out: G_CELL)${[0, 1, 2, 3].map(G_CELL).join('')}
+      float tot = 0.0, totA = 0.0;
+      vec3 sm = vec3(0.0), sn = vec3(0.0), so = vec3(0.0), sa = vec3(0.0), se = vec3(0.0);
+      #if GROUND_DETAIL > 0
+      // (two grounds meet at a hand's width; soils alone are one or the other at every point, a pick, not a mix: shared
+      // out over the hand's width, a strip of laterite cells in a yard of earth was laterite and earth mixed for metres
+      // either side of it, a pink smear from 60 m. G_CELL. Medium's pick is wider: SOIL_SOFT)
+      float gSoft = mix(GROUND_SOFT, SOIL_SOFT, smoothstep(0.75, 1.0, soilW));
+      #else
+      float gSoft = GROUND_SOFT;
+      #endif${[0, 1, 2, 3].map(G_MIX).join('')}
       sm /= tot; sn /= tot; so /= tot;
+      float absW = totA / tot;
+      sa /= max(totA, 1e-4); se /= max(totA, 1e-4);
       // steep ground (the coast's bluff faces) is rock
       if (rk > 0.0) {
-        vec3 rn, ro;
-        vec3 rm = gLayer(7, gRel, bl, dist < 120.0, rn, ro);
+        vec3 rn, ro, ra, re;
+        vec3 rm = gLayer(7, gRelW, hx, dist < 120.0, rn, ro, ra, re);
         sm = mix(sm, rm, rk); sn = mix(sn, rn, rk); so = mix(so, ro, rk);
+        absW *= 1.0 - rk;                 // (its colour is the bluff's, set above)
       }
+      #if GROUND_DETAIL > 0
+      // the grain at your feet: the ground's main scan again at five times the scale (0.4 mm a texel), its light and
+      // dark and its normal over the first one's (Kobina, 3 Dec 2026: "I see no beach sand up close")
+      float mdK = fadeK(uFade[FADE_GRAIN], dist, fm) * splat;
+      if (mdK > 0.0 && cb < 9 && cb != 2) {
+        // (concrete takes the sand's grain, at under half: its own scan this small is a lattice of its litter, seen in
+        // a yard on 3 Dec 2026)
+        int dl = cb == 8 ? 5 : cb;
+        float dS = cb == 8 ? 0.45 : 1.0;
+        float dT = uGTile[dl] * 0.2, dLf = float(dl);
+        vec2 duv = (gRel / uGTile[dl] + uGOff[dl].xz) * 5.0 + vec2(0.37, 0.61), ddx = gDx / dT, ddy = gDy / dT;
+        // (anti-tiled as the scans are, on its own grid of cells: src/render/antiTile.ts; its world coordinate is five
+        // times the layer's, so its origin's whole tiles are five times the layer's)
+        AtS dat = atAt(atHex(wxz / (dT * ${AT_CELL.toFixed(2)})), duv, 5.0 * floor(vec2(uOrigin.x, -uOrigin.z) / uGTile[dl] - uGOff[dl].xz + 0.5), true);
+        vec3 dA; AT_ALB(dA, dat, uGAlb, dLf, ddx, ddy);
+        // (against the scan's own mean, both as the texture holds them: the layer's mean with its gain in it (e4)
+        // darkened laterite by a quarter at your feet and flattened the grain it was there to give)
+        float dr = glum(dA) / max(glum(textureLod(uGAlb, vec3(0.5, 0.5, dLf), 12.0).rgb), 0.02);
+        float dm = mix(1.0, clamp(dr, 0.55, 1.6), mdK * 0.6 * dS);
+        sa *= dm; sm *= dm;
+        vec4 dn4; AT_NRM3(dn4, dat, uGNrm, dLf, ddx, ddy);
+        vec2 dn = dn4.xy;
+        sn = vec3(sn.xy + dn * mdK * 0.8 * dS, sn.z);
+      }
+      gAbsK = absW * splat * fadeK(uFade[FADE_SCAN_COLOUR], dist, fm);
+      gAbsC = sa; gAbsM = se;
+      #endif
       // detail fades with distance before it can alias; up close a little stronger
-      float near = 1.0 - smoothstep(25.0, 140.0, dist);
+      float near = fadeK(uFade[FADE_SCAN_NEAR], dist, fm);
       float s = splat * mix(0.75, 1.0, near);
       gMod = mix(vec3(1.0), sm, s);
+      #if GROUND_DETAIL > 0
+      // (close up the scans' normals at more than their own strength, their AO nearly whole and their roughness over
+      // most of its range: under a high sun and a bright sky the ground read as a flat picture)
+      gTn = normalize(vec3(sn.xy * s * mix(0.55, 1.45, near), max(sn.z, 0.2)));
+      gAo = mix(1.0, so.r, mix(0.55, 0.9, near) * s);
+      tRough = mix(tRough, clamp(so.g * 1.05, mix(0.8, 0.6, near), 1.0), s);
+      #else
       gTn = normalize(vec3(sn.xy * s * mix(0.55, 1.0, near), max(sn.z, 0.2)));
       gAo = mix(1.0, so.r, 0.55 * s);
       // ground is rough at any scale that shows here: the scans' roughness only varies it (no sheen towards the sun)
       tRough = mix(tRough, clamp(so.g * 1.05, 0.8, 1.0), s);
+      #endif
     }
   }
   #if PAINT > 0
   // ---- painted ground (Paint Ground in the editor): the painted class's colour over the photograph, as strongly as it
   // was painted, keeping a little of the photograph's light and shade; its textures and grass are its class's (above)
   if (gPaint > 0.0) mac = mix(mac, pCol * mix(1.0, glum(mac) / max(glum(pCol), 0.02), 0.35), gPaint);
+  #endif
+  #if GROUND_DETAIL > 0
+  // ---- close up the ground is its scans' own colour (Kobina, 3 Dec 2026: "almost one color", "I want PBR textures that
+  // look real"): the 10 m photograph gave every patch one colour and the scans only shaded it. The scan keeps a third of
+  // the photograph's hue and light there, so a red yard and a grey one differ still and the change to the photograph's
+  // colour, between 45 and 140 m, has less to cross. (mac * gMod is the ground's colour below: gMod divided out here)
+  if (gAbsK > 0.0) {
+    float ml = max(glum(mac), 0.02), el = max(glum(gAbsM), 0.02);
+    vec3 hue = clamp((mac / ml) / max(gAbsM / el, vec3(0.05)), 0.75, 1.35);
+    vec3 ac = gAbsC * mix(vec3(1.0), hue, 0.3) * mix(1.0, clamp(ml / el, 0.7, 1.4), 0.3);
+    mac = mix(mac, ac / max(gMod, vec3(0.05)), gAbsK);
+  }
   #endif
   // open water inside the detail domain (lagoons, the reservoir, rivers) until M7 brings real water: a dark teal body
   // keeping a little of the photographed murk, glossy, so the sky's reflection carries it like on the sea
@@ -1689,7 +1951,7 @@ const FRAG_MAP = /* glsl */ `
     vec2 wdir = vec2(${GRASS_WIND[0]}, ${GRASS_WIND[1]});
     float gust = grassGust(wxz, uGrass.x);
     gc *= 1.0 + (0.24 * gust - 0.1) * uGrass.w;        // (uGrass.w: the wind, the Grass settings')
-    float gNear = 1.0 - smoothstep(18.0, 75.0, dist);
+    float gNear = fadeK(uFade[FADE_BLADES], dist, gj.x * 0.65 + gj.z * 0.35);
     if (gNear > 0.0) {
       // blades: a fine grain, drawn out along the wind and leaning with the gust
       vec2 bp = vec2(dot(wxz, vec2(-wdir.y, wdir.x)) * 11.0, dot(wxz, wdir) * 2.6 + gust * 1.5);
@@ -1704,6 +1966,222 @@ const FRAG_MAP = /* glsl */ `
     #if GRASS_CANOPY > 0
     grsCanopy = cover * (1.0 - 0.5 * uWet);      // (rain lays the blades flat and wets them: some of the sheen back)
     #endif
+  }
+  #endif
+  // (after the grass, beside the painted look that shares its noises: made before the grass, they stayed alive in
+  // registers through it, and Medium's bare ground paid 0.1 ms a screen for it, 3 Dec 2026)
+  #if GROUND_DETAIL > 0
+  // ---- the ground's own look between its scans (Quality.groundDetail; Kobina, 3 Dec 2026: "dirt grounds just look
+  // glossy, flat, almost one color, no bumpy terrain ... beach sand ... concrete grounds show no texture or wear").
+  // The 10 m photograph gives each patch one colour and the scans repeat; real ground varies at every scale. Noise the
+  // shader has already (gnoised: value and gradient from the same four hashes), each scale faded out by a pixel's size on
+  // the ground before it can shimmer.
+  gSand = max(gSand, cBeach);
+  float gdK = fadeK(uFade[FADE_GROUND_NOISE], dist, gj.x) * (1.0 - gWet);
+  bool gdOn = gdK > 0.0 && gDirt + gSand + gConc > 0.02;
+  // the painted look (below), read here so the detail's noises are made once for both
+  vec2 luv0 = (vLoc - uLookR.xy) * uLookR.zw;
+  vec4 lk = uLookOn > 0.5 && luv0.x > 0.0 && luv0.y > 0.0 && luv0.x < 1.0 && luv0.y < 1.0 ? texture(uLook, luv0) : vec4(0.0);
+  bool lkOn = lk.r + lk.g + lk.b + lk.a > 0.002;
+  // a pixel's size on the ground at 1080p, stretched as the view grazes it
+  float gdPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.08);
+  // (each scale on its own rotated axes, its gradient turned back to the map's: on the noise's square lattice, a scale
+  // read as a grid of blobs from the air, 3 Dec 2026)
+  vec3 gn1 = vec3(0.5, 0.0, 0.0), gn2 = gn1, gn3 = gn1;
+  float f2 = 1.0 - smoothstep(0.6, 2.0, gdPx), f3 = 0.0;
+  if (gdOn || lkOn) {
+    const mat2 GR1 = mat2(0.643, 0.766, -0.766, 0.643), GR2 = mat2(0.866, 0.5, -0.5, 0.866);
+    gn1 = gnoised(GR1 * wxz * 0.045 + 3.1); gn1.yz = gn1.yz * GR1;    // patches ~22 m across
+    gn2 = gnoised(GR2 * wxz * 0.21 + 7.7); gn2.yz = gn2.yz * GR2;     // ~5 m
+    #if GROUND_DETAIL > 1
+    const mat2 GR3 = mat2(0.469, -0.883, 0.883, 0.469);
+    gn3 = gnoised(GR3 * wxz * 0.9 + 1.9); gn3.yz = gn3.yz * GR3;      // ~1.1 m
+    f3 = 1.0 - smoothstep(0.12, 0.45, gdPx);
+    #endif
+  }
+  if (gdOn) {
+    // -- earth, laterite and mud: patches of red laterite, ash-brown earth and sun-bleached dust; low mounds a few metres
+    // across and clods under a metre in the normal; damp, darker hollows. Dry earth has next to no sheen at a grazing
+    // view (the "glossy" ground was the dielectric's Fresnel off a surface rough at every scale); the hollows and mud keep
+    // some, and in the rain only they turn to standing water, the rest goes dark (wetPatch)
+    float dK = gDirt * gdK;
+    if (dK > 0.0) {
+      // (each of these is a pick with a ragged edge, not a soft blend of noise: soft, they read as airbrushed blotches
+      // of dark and red, Kobina 5 Dec 2026, "the dirt merging and fading into other dirt ... some are shit". The scans'
+      // stones move each line (gHt: dust settles between them, water lies round them, the grey crust breaks at them)
+      // and the 1 m noise does from further off; each edge is widened by how much its noise changes across a pixel, so
+      // it never shimmers)
+      // (the stones from the scans' occlusion, which is carried to here for the light anyway, high on a stone, low in
+      // the gaps: carrying the scans' height past the grass as well cost 0.17 ms a frame at a 30 m slant over a yard,
+      // 5 Dec 2026. Taken about the soils' mean occlusion (mud's is higher) and over the share it was mixed in by
+      // (gAo above, its fades made again from what is held), so the pattern is the same at every distance, and 0.5
+      // where no scan is read)
+      float fmA = gj.x * 0.65 + gj.z * 0.35, nrA = fadeK(uFade[FADE_SCAN_NEAR], dist, fmA);
+      float aoK = mix(0.55, 0.9, nrA) * mix(0.75, 1.0, nrA) * uGTex * fadeK(uFade[FADE_SPLAT], dist, fmA) * (1.0 - mix(0.365, 0.11, gMud));
+      float gHt = 0.5 + clamp((gAo - 1.0 + aoK) / max(aoK, 0.01), -1.3, 1.3) * 0.38 * smoothstep(0.01, 0.05, aoK);
+      float hgt = gn2.x * 0.55 + gn3.x * 0.45;
+      float aw = 0.025 + (length(gn2.yz) * 0.116 + length(gn3.yz) * 0.405) * gdPx;
+      float rg3 = (gn3.x - 0.5) * f3;
+      // grey dust crust or the red earth under it, in areas some 20 m across
+      float red = smoothstep(0.5 - aw - 0.04, 0.5 + aw + 0.04, gn1.x + (gHt - 0.5) * 0.12 + rg3 * 0.1);
+      vec3 tint = mix(vec3(0.93, 0.97, 1.05), vec3(1.12, 0.95, 0.82), red);
+      // pale dust drifts in the low places
+      float dust = smoothstep(0.68 - aw, 0.68 + aw, gn2.x + (0.5 - gHt) * 0.3 + rg3 * 0.25) * f2;
+      tint = mix(tint, vec3(1.12, 1.08, 1.0), dust * 0.55);
+      tint = mix(tint, vec3(1.0), 0.4 * gAbsK);
+      // damp hollows: darker, a little deeper red, the stones standing dry out of them
+      float hollow = (1.0 - smoothstep(0.22 - aw, 0.22 + aw, hgt + (gHt - 0.5) * 0.2)) * f2;
+      tint *= mix(vec3(1.0), vec3(1.03, 0.97, 0.94), hollow);
+      float lum = 1.0 + (gn2.x - 0.5) * 0.1 * f2 + (gn3.x - 0.5) * 0.12 * f3 - hollow * 0.14;
+      mac = mix(mac, mac * tint * lum * mix(1.0, 0.8, gMud), dK);
+      vec2 grad = gn2.yz * (0.21 * 0.55) * f2 + gn3.yz * (0.9 * 0.07) * f3;
+      gTn = normalize(gTn - vec3(grad * dK, 0.0));
+      gAo *= 1.0 - 0.12 * hollow * dK;
+      float damp = max(hollow, gMud);
+      tRough = mix(tRough, mix(0.97, 0.82, damp), dK);
+      accraSpec = mix(accraSpec, mix(0.4, 0.8, damp), dK);
+      accraWetGloss = mix(accraWetGloss, mix(0.3, 1.0, damp), dK);
+    }
+    // -- sand: on the open beach (cDw: metres inland of the waterline) dark and glossy where the swash wets it, then the
+    // wrack the last high tide left, then dry and pale; trampled dips; close up, wind ripples across the sea breeze
+    float sK = gSand * gdK;
+    if (sK > 0.0) {
+      // (by height above the sea, whose mean level is 0: the swash wets the sand up to a metre or so, the last of it
+      // drying paler in patches)
+      float wetS = cBeach * (1.0 - smoothstep(0.3, 1.0, wpos.y + (gn2.x - 0.5) * 0.35 + (gn3.x - 0.5) * 0.12 * f3));
+      vec3 sd = mac * vec3(1.06, 1.03, 0.98) * (1.0 + (gn2.x - 0.5) * 0.16 * f2 + (gn3.x - 0.5) * 0.12 * f3);
+      sd = mix(sd, mac * mix(vec3(0.47, 0.46, 0.44), vec3(0.8, 0.79, 0.77), gAbsK), wetS);
+      vec2 sg = (gn2.yz * (0.21 * 0.25) * f2 + gn3.yz * (0.9 * 0.05) * f3) * (1.0 - 0.75 * wetS);   // (the swash smooths it)
+      #if GROUND_DETAIL > 1
+      // the wrack: a broken strand of dried weed, twigs and litter along the line the last high tide reached (about
+      // 1.5 m above the sea, wandering with it), a metre or so wide where it lies, gone for metres between; under it the
+      // sand greyed by finer stuff, which is all that is left of it from afar. Its width in metres from the beach's
+      // slope, so a steep beach and a flat one both get a strand, not a field.
+      float wm = abs(wpos.y - 1.5 - (gn1.x - 0.5) * 0.45) / max(length(sl), 0.015);
+      float band = cBeach * (1.0 - smoothstep(0.35, 1.4, wm + (gn2.x - 0.5) * 0.8)) * smoothstep(0.38, 0.55, gnoise(wxz * 0.31 + 5.3));
+      if (band > 0.0) {
+        sd *= 1.0 - 0.12 * band;
+        float fc = 1.0 - smoothstep(0.03, 0.12, gdPx);
+        if (fc > 0.0) {
+          // the weed itself: tangles 10 to 40 cm across, darker where it is thick, a dry brown at its edges
+          float tn1 = gnoise(wxz * 3.7 + 1.3), tn2 = gnoise(wxz * 11.0 + 4.1);
+          float deb = smoothstep(0.62, 0.74, tn1 * 0.62 + tn2 * 0.38 + band * 0.18);
+          vec3 weed = mix(vec3(0.16, 0.12, 0.07), vec3(0.05, 0.045, 0.03), smoothstep(0.74, 0.86, tn1 * 0.62 + tn2 * 0.38 + band * 0.18));
+          sd = mix(sd, weed, deb * band * fc);
+          sg += (vec2(tn2, tn1) - 0.5) * 0.25 * deb * band * fc;
+        }
+      }
+      float fr = (1.0 - smoothstep(0.02, 0.06, gdPx)) * (1.0 - wetS);
+      if (fr > 0.0) { vec2 rd = vec2(0.6, 0.8); sg += rd * (cos((dot(wxz, rd) + gn3.x * 0.6) * 52.0) * 0.06 * fr); }
+      #endif
+      mac = mix(mac, sd, sK);
+      gTn = normalize(gTn - vec3(sg * sK, 0.0));
+      tRough = mix(tRough, mix(0.96, 0.52, wetS), sK);
+      accraSpec = mix(accraSpec, mix(0.5, 0.9, wetS), sK);
+      accraWetGloss = mix(accraWetGloss, 0.5, sK);
+    }
+    // -- concrete yards: weathered. Dark with mould and damp where water stands and runs, in ragged areas tens of metres
+    // across; laterite dust washed over it from the bare earth beside, in drifts; stains of oil and run-off a few metres
+    // across. No bays or sawn joints: the class has no yard's edges to lay them by, and a grid on north over a yard
+    // that faces any way was "expansion gaps just anywhere" (Kobina, 3 Dec 2026). Its cracks and patches are its scans'
+    // (two of them, above)
+    float cK = gConc * gdK;
+    if (cK > 0.0) {
+      // (broad soft edges: a narrow step on these noises drew the damp and the wash as blobs with outlines)
+      float damp = smoothstep(0.42, 0.82, gn1.x * 0.6 + gn2.x * 0.4);
+      float wash = smoothstep(0.4, 0.86, gj.x * 0.6 + (1.0 - gn2.x) * 0.4) * (1.0 - damp);
+      float stain = smoothstep(0.6, 0.86, gn2.x) * 0.2 * f2 + smoothstep(0.64, 0.9, gn3.x) * 0.14 * f3;
+      vec3 cc = mac * (1.0 - stain) * (1.0 + (gn2.x - 0.5) * 0.14 * f2);
+      cc = mix(cc, cc * vec3(0.58, 0.61, 0.57), damp * 0.75);
+      cc = mix(cc, mix(cc, vec3(0.27, 0.17, 0.105), 0.5), wash * 0.55);
+      mac = mix(mac, cc, cK);
+      tRough = mix(tRough, mix(0.86, 0.68, damp), cK);
+      accraSpec = mix(accraSpec, mix(0.7, 0.9, damp), cK);
+    }
+  }
+  #endif
+  #if GROUND_DETAIL > 0
+  // ---- the look painted in the editor (src/render/groundLook.ts; Kobina, 3 Dec 2026: "make it possible to edit dirt
+  // places"): wet, leaves, dust and bumps a 10 m cell, smoothed across the cells, their edges wandering as the classes'
+  // do; the detail drawn here: the water stands in the hollows first, the leaves lie one by one
+  // (one read: the filtered cells fall off over a cell round a painted one, and a noise on that fall breaks the straight
+  // edges up, as the roads' (roadMaterial.ts LOOK_MAIN); a second read where a noise moved the pixel cost a dependent
+  // fetch for the same)
+  // (the look was read above, with the detail's noises; its own noises, three more a pixel and one for its edge, cost
+  // 0.3 ms a screen of painted ground at 1080p, 3 Dec 2026: it takes the detail's and the class borders')
+  if (lkOn) {
+    lk = clamp(lk * (0.35 + 1.3 * gj.y) * 1.25 - 0.1, 0.0, 1.0) * fadeK(uFade[FADE_PAINTED], dist, gj.x) * (1.0 - gWet);
+    if (lk.r + lk.g + lk.b + lk.a > 0.004) {
+      float lpx = gdPx;
+      vec3 ln = gn2, ln3 = gn3;
+      float lb = gn1.x, lf2 = f2, lf3 = f3;
+      // (the fine scale breaks the outline: where it is not made (Medium) or has faded, the class borders' 1.4 m noise
+      // does it; with the broad and middle scales alone the puddles were round discs, Medium's look check, 3 Dec 2026)
+      float hf = mix(mix(0.5, gj.z, 1.0 - smoothstep(0.3, 0.8, lpx)), ln3.x, lf3);
+      float hol = smoothstep(0.56, 0.3, lb * 0.4 + ln.x * 0.42 + hf * 0.18);
+      // bumps: mounds a few metres across and clods in the normal, the dips darker
+      if (lk.a > 0.0) {
+        gTn = normalize(gTn - vec3((ln.yz * (0.21 * 0.9) * lf2 + ln3.yz * (0.9 * 0.12) * lf3) * lk.a, 0.0));
+        mac *= 1.0 - 0.12 * lk.a * hol * lf2;
+        gAo *= 1.0 - 0.1 * lk.a * hol * lf2;
+      }
+      // dust: pale and matte, the detail under it softened
+      if (lk.b > 0.0) {
+        float dd = lk.b * (0.75 + 0.25 * mix(0.5, ln3.x, lf3));
+        mac = mix(mac, vec3(0.36, 0.29, 0.21) * (0.9 + 0.2 * ln.x), dd * 0.8);
+        tRough = mix(tRough, 0.98, dd);
+        accraSpec = mix(accraSpec, 0.35, dd);
+        gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), dd * 0.5));
+      }
+      // leaves: one by one close up, their colour from afar
+      if (lk.g > 0.0) {
+        #if GROUND_DETAIL > 1
+        float lfK = 1.0 - smoothstep(0.012, 0.035, lpx);
+        mac = mix(mac, vec3(0.2, 0.12, 0.055), lk.g * 0.45 * (1.0 - lfK));
+        if (lfK > 0.0) {
+          vec3 lc = mac; vec2 lg = vec2(0.0);
+          float la = leafLitter(wxz, min(0.95, lk.g * 1.1), lpx, lc, lg) * lfK;
+          mac = mix(mac, lc, la);
+          gTn = normalize(gTn - vec3(lg * la, 0.0));
+          tRough = mix(tRough, 0.8, la);
+        }
+        #else
+        mac = mix(mac, vec3(0.2, 0.12, 0.055), lk.g * 0.45);
+        #endif
+      }
+      // wet: damp and dark first, then mud on earth, then water standing in the hollows, joining up as it gets wetter
+      if (lk.r > 0.0) {
+        // (wetter in the low ground, drier on the rises: a painted patch is not one wetness, and its edge breaks up)
+        float w = clamp(lk.r * (0.7 + 0.6 * (1.0 - lb)), 0.0, 1.0), damp = smoothstep(0.0, 0.5, w);
+        mac *= mix(1.0, 0.55, damp);
+        float mudK = smoothstep(0.3, 0.7, w) * gDirt;
+        mac = mix(mac, vec3(0.085, 0.06, 0.04), mudK * 0.6);
+        gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), 0.35 * mudK));       // (mud slumps over the clods)
+        // (damp earth soaks the water up: darker, a little glossier, not a mirror; the sun's highlight over it at 0.35 was
+        // a white glare across the ground, 3 Dec 2026)
+        tRough = mix(tRough, mix(0.78, 0.58, mudK), smoothstep(0.1, 0.5, w));
+        accraSpec = mix(accraSpec, mix(0.55, 0.75, mudK), smoothstep(0.1, 0.5, w));
+        accraWetGloss = mix(accraWetGloss, 1.2, damp);
+        // (only in the hollows: a third of the ground at the wettest), a soaked dark rim round each; the water muddy, as
+        // reflective as water is (F0 0.02, half a dielectric's), its surface stirred a little so it is not a mirror
+        float px = w * 0.55 + hol - 1.08;
+        float pool = smoothstep(0.0, 0.05, px), rim = smoothstep(-0.14, 0.0, px) * (1.0 - pool);
+        mac *= 1.0 - 0.35 * rim;
+        mac = mix(mac, vec3(0.05, 0.038, 0.026), pool);
+        if (pool > 0.0) {
+          tRough = mix(tRough, 0.05, pool);
+          // (the ripples only in the water: two noises' gradients, a few centimetres and a few millimetres across)
+          #if GROUND_DETAIL > 1
+          vec2 rip = gnoised(wxz * 5.0 + 3.3).yz * 0.02 + gnoised(wxz * 17.0 + 1.7).yz * 0.01;
+          #else
+          vec2 rip = vec2(0.0);                        // (Medium: still water)
+          #endif
+          gTn = normalize(mix(gTn, vec3(rip, 1.0), pool));
+          accraSpec = mix(accraSpec, 0.5, pool);
+          gAo = mix(gAo, 1.0, pool);
+        }
+      }
+    }
   }
   #endif
   bool wBed = uWaterOn > 0.5 || uWaterOwn > 0.5;

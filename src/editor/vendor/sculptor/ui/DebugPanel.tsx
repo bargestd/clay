@@ -3,8 +3,9 @@
 // switch and the kinds it shows (Kobina, 14 Oct 2026: "a single label toggle should be in the debug dropup and also
 // label kind options list with it"), the overlays, the terrain's debug controls (the old `?debug` panel) and the
 // city's layers, each switched on the live page; the world's switches (the trees) and the copyright link (a modal) are
-// here too (Kobina, 15 Oct 2026: moved off the status bar).
-import { useState } from 'react';
+// here too (Kobina, 15 Oct 2026: moved off the status bar). The render scale that holds the screen's rate has its switch
+// here, with what it is doing beside it (Kobina, 4 Dec 2026: "make it togglable and toggle available in debug panel").
+import { useEffect, useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { Section, Toggle, Slider, Select } from './controls';
 import { host } from '../../../host';
@@ -38,6 +39,13 @@ export default function DebugPanel() {
   const [wire, setWire] = useState(false);
   const [layers, setLayers] = useState<Record<string, boolean>>(() => Object.fromEntries(LAYERS.map((l) => [l.prefix, true])));
   const [life, setLife] = useState(true);
+  const [hold, setHold] = useState(h.frameHold.enabled);
+  // (what the render scale is doing, read twice a second while the panel is open)
+  const [holdNote, setHoldNote] = useState(() => h.frameHold.status().note);
+  useEffect(() => {
+    const id = setInterval(() => { setHold(h.frameHold.enabled); setHoldNote(h.frameHold.status().note); }, 500);
+    return () => clearInterval(id);
+  }, [h]);
 
   const setLabels = (on: boolean, k = kinds) => {
     h.setLabels(on, k);
@@ -68,6 +76,10 @@ export default function DebugPanel() {
             />
           ))}
         </div>
+      </Section>
+      <Section title="Frame rate">
+        <Toggle label="Hold the screen's rate (render scale)" value={hold} onChange={(v) => { h.frameHold.setEnabled(v); setHold(v); setHoldNote(h.frameHold.status().note); }} />
+        <div className="kv"><span>Now</span><b>{holdNote}</b></div>
       </Section>
       <Section title="Overlays">
         <Toggle label="Performance overlay (P)" value={perf} onChange={(v) => { if (v !== h.perf.visible) h.perf.toggle(); setPerf(v); }} />

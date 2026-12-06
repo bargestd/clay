@@ -75,4 +75,6 @@ export function grainTexture(): THREE.DataTexture {
 }
 
 /** GPU bytes of the two textures */
+/** the smooth noise alone (Quality.groundDetail with road wear off) */
+export const NOISE_TEX_BYTES = (NOISE_CELLS * NOISE_SUB) ** 2 * 4;
 export const WEAR_TEX_BYTES = (NOISE_CELLS * NOISE_SUB) ** 2 * 4 + (GRAIN_STONES * GRAIN_SUB) ** 2 * 4;

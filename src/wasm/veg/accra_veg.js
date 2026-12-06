@@ -31,6 +31,29 @@ export class Selector {
         wasm.selector_add_chunk(this.__wbg_ptr, key, ox, oz, ptr0, len0, ptr1, len1, ptr2, len2);
     }
     /**
+     * How much tree stands over each part of the square of side `2 half` centred on (`ox`, `oz`) (a chunk's), as
+     * CAN_N x CAN_N bytes (row j at z = oz - half + (j + 0.5) cell, x the same way): 255 under a crown, falling off
+     * to 0 a little past its edge, where its leaves still fall. From the trees of every loaded chunk that reach the
+     * square, so a crown over a chunk's edge is in both chunks' tiles; shrubs and plants under 3 m left out. The
+     * roads' fallen leaves lie only where this is (src/render/canopyAtlas.ts, roadMaterial.ts ROAD_LEAVES). Returns
+     * the trees laid; the tile is at `canopy_ptr` until the next call.
+     * @param {number} ox
+     * @param {number} oz
+     * @param {number} half
+     * @returns {number}
+     */
+    canopy(ox, oz, half) {
+        const ret = wasm.selector_canopy(this.__wbg_ptr, ox, oz, half);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    canopy_ptr() {
+        const ret = wasm.selector_canopy_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * @returns {number}
      */
     chunk_count() {

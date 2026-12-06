@@ -9,6 +9,16 @@ export class Selector {
      * its four parameter bytes, `cells` the 16 cell counts in order.
      */
     add_chunk(key: number, ox: number, oz: number, inst: Float32Array, prm: Uint8Array, cells: Uint16Array): void;
+    /**
+     * How much tree stands over each part of the square of side `2 half` centred on (`ox`, `oz`) (a chunk's), as
+     * CAN_N x CAN_N bytes (row j at z = oz - half + (j + 0.5) cell, x the same way): 255 under a crown, falling off
+     * to 0 a little past its edge, where its leaves still fall. From the trees of every loaded chunk that reach the
+     * square, so a crown over a chunk's edge is in both chunks' tiles; shrubs and plants under 3 m left out. The
+     * roads' fallen leaves lie only where this is (src/render/canopyAtlas.ts, roadMaterial.ts ROAD_LEAVES). Returns
+     * the trees laid; the tile is at `canopy_ptr` until the next call.
+     */
+    canopy(ox: number, oz: number, half: number): number;
+    canopy_ptr(): number;
     chunk_count(): number;
     far_b_ptr(): number;
     /**
@@ -99,6 +109,8 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_selector_free: (a: number, b: number) => void;
     readonly selector_add_chunk: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly selector_canopy: (a: number, b: number, c: number, d: number) => number;
+    readonly selector_canopy_ptr: (a: number) => number;
     readonly selector_chunk_count: (a: number) => number;
     readonly selector_far_b_ptr: (a: number) => number;
     readonly selector_far_block: (a: number) => number;

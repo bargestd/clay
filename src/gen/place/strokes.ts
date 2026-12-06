@@ -9,7 +9,7 @@ import type { BrushSettings } from '../../editor/vendor/sculptor/core/types';
 import { SCULPT_N, SCULPT_P, SculptField, latticeOwners } from '../sculpt';
 import { packSculptRect, type SculptRect } from '../sculptPack';
 import { DataUtils } from 'three';
-import { CELL, cellsPerBlock, composePaint } from '../groundPaint';
+import { CELL, LOOK_KEY, cellsPerBlock, composeLook, composePaint } from '../groundPaint';
 import type { TerrainSampler } from '../terrainSampler';
 import type { FrameInfo } from '../../workers/place.worker';
 import { rasterRing } from '../seaOutline';
@@ -239,6 +239,8 @@ export function paintCompose(keys: string[], layers: PaintLayer[], f: FrameInfo,
     const list = layers.map((l) => ({ cls: l.cls, tile: l.tiles[k] }));
     if (extra) list.push({ cls: extra.cls, tile: extra.tiles[k] });
     out[k] = composePaint(list, N);
+    // (the block's look too, or none: a look layer taken out leaves nothing of it)
+    out[LOOK_KEY + k] = composeLook(list, N);
   }
   return out;
 }

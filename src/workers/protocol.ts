@@ -35,6 +35,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** the route streets' authored buildings (Quality.heroRoutes; default on) */ heroRoutes?: boolean;
   /** the fuel stations' kit (Quality.fuel; default off) */ fuel?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;
+  /** the ground's detail (Quality.groundDetail): standing concrete weathers (BridgeEnv.weathered) */ weathered?: boolean;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
   /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;
@@ -48,6 +49,10 @@ export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; f
 export interface GenCancel { type: 'cancel'; id: number }
 /** placed structures' zones: the road base leaves the pipeline's decks under them out (src/gen/roads.ts setRoadZones) */
 export interface GenZones { type: 'zones'; zones: RoadZone[] }
+/** the speed ramps' looks set in the editor (src/roads/types.ts RoadEdit bumps: x, y, high, top, slope, across each, 0
+ *  where unset): the street detail reads them (src/gen/roads.ts setRampLooks); sent before the chunks they are in are
+ *  made again */
+export interface GenRamps { type: 'ramps'; ramps: Float32Array }
 /** the editor's block edits (src/data/worldEdits.ts): hidden, changed and moved buildings, plants taken out and added
  *  (src/gen/worldEdits.ts); sent whenever they change, before the chunks they touch are generated again */
 export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
@@ -74,7 +79,7 @@ export interface GenBarriers { type: 'barriers'; bends: Float32Array; damage: Fl
  *  ("ci,cj" -> its URL on the dev server, /__roadlive/pack/...), sent whole whenever it changes, before those chunks are
  *  made again; every other chunk reads the live packs */
 export interface GenRoadLive { type: 'roadLive'; chunks: Record<string, string> }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers | GenRoadLive;
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenRamps | GenEdits | GenDrawnRoads | GenSculpt | GenFlush | GenModel | GenBridges | GenBarriers | GenRoadLive;
 /** the bridges (src/bridges, world.json `bridges`): the road chunks build them in place of the old decks; all of them at
  *  load, then the ones the editor changes (src/bridges/types.ts BridgeUpdate) */
 export interface GenBridges extends BridgeUpdate { type: 'bridges' }

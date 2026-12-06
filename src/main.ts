@@ -21,11 +21,15 @@ import { occlusion } from './render/occlusion';
 import { mainCull } from './render/mainCull';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
-import { WEAR_TEX_BYTES } from './render/wearNoise';
+import { NOISE_TEX_BYTES, WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
 import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
-import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
+import { applyRoadCracks } from './render/roadCracks';
+import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadCanopy, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
+import { CanopyAtlas } from './render/canopyAtlas';
+import { setFade, setFadeSplat } from './render/fade';
+import { setAntiTile } from './render/antiTile';
 import { PROP, Props } from './render/props';
 import { DEBRIS, ROADSIGN, TREE } from './game/shared';
 import { barrierDamage } from './game/barriers';
@@ -63,6 +67,7 @@ import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { Minimap } from './ui/minimap';
 import { waypoint } from './ui/waypoint';
 import { measureView, viewRect } from './ui/viewport';
+import { FrameHold, nativeFrames } from './core/frameHold';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { loadFaces } from './npc/faces';
 import { loadHairLibrary } from './hair/library';
@@ -118,6 +123,8 @@ interface AccraApi {
   /** M0 A/B: TypeScript vs Rust/wasm extrusion on the same packs (runs in a worker) */
   genbench(files?: string[], runs?: number): Promise<Record<string, unknown>>;
   setNight(on: boolean): void;
+  /** the render scale that holds the screen's rate: its switch, a pinned scale for look checks, what it is doing */
+  frameHold: FrameHold;
   /** lighting upgrade (High and Ultra; ?light=0|1): shadows, AO, post chain and grade, for look-dev from the harness */
   lighting: Lighting | null;
   /** the sea on High and Ultra, once loaded, for look-dev from the harness: gpuocean on WebGPU (its renderer and the
@@ -258,15 +265,23 @@ async function main(): Promise<void> {
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
   }
   const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr });
-  const roadUniforms = createRoadUniforms(q.roadWear);
+  // how far each kind of detail reaches (src/render/fade.ts), before any material that reads it compiles
+  setFade(q.fade, q.splatFar);
+  setAntiTile(q.antiTile);
+  const roadUniforms = createRoadUniforms(q.roadWear, q.groundDetail);
+  // where the game's trees stand (the vegetation's worker fills it as its chunks come): the roads' fallen leaves lie
+  // only under them (Quality.groundDetail 2: src/render/canopyAtlas.ts)
+  const canopy = q.groundDetail > 1 && q.veg ? new CanopyAtlas(frame.detail, frame.chunk) : null;
+  if (canopy) setRoadCanopy(roadUniforms, canopy);
   roadUniforms.uReliefFar.value = q.dirtReliefFar;
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
-  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
+  else if (q.groundDetail > 0) memory.add('groundDetail', NOISE_TEX_BYTES);   // (the painted look's noise)
+  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
   // (the roads lie on the ground as drawn, flush: src/gen/roadKinds.ts ROAD_Y; this keeps them over the terrain at any
   // range, and within 2 mm under it from a metre or two away, a pixel's depth across: what stands on them loses no more)
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
-  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
-  const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
+  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
+  const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail);
   const drainMaskMat = createDrainMaskMaterial();
   // overhead cables: 1 px lines, so they fade out with distance instead of turning into black scribbles from the air
   const cableMat = new THREE.LineBasicMaterial({ color: 0x15161a, transparent: true, depthWrite: false });
@@ -278,6 +293,14 @@ async function main(): Promise<void> {
   };
   const sky = new Sky(renderer, scene, shared);
   const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
+  // the render scale that holds the screen's rate (src/core/frameHold.ts; Quality.frameHold, the Debug panel's switch):
+  // not in the harness (the bench and the shots hold quality fixed), nor where the page's frames are a timer's (the
+  // look-check page), unless asked for there (frameHold 2). A change of scale is the window's resize: the drawing
+  // buffer, then every target of the post chain and the sky (the sea and the fountains read the buffer's size a frame)
+  const hold = new FrameHold({
+    gl, cap: () => Math.min(devicePixelRatio || 1, q.pixelRatioCap), floor: q.scaleFloor,
+    apply: (r) => { if (Math.abs(renderer.getPixelRatio() - r) < 1e-4) return; renderer.setPixelRatio(r); lighting?.setSize(); },
+  }, q.frameHold > 1 || (q.frameHold === 1 && !harness && nativeFrames()));
   // the sea: a plane that follows the camera (tessellated so the optional Earth curvature can bend it with the terrain).
   // On High and Ultra gpuocean takes over once the terrain is there (src/render/gpuocean; the GLSL ocean in
   // src/render/water where the browser has no WebGPU)
@@ -304,6 +327,8 @@ async function main(): Promise<void> {
   let seaCull = true;
   /** the ground classes, kept for gpuocean's inland water (whichever of the two arrives last asks for it) */
   let groundClasses: { classes: Uint8Array; w: number; h: number } | null = null;
+  /** the painted ground once made (paintGround below), for O(1) questions from the frame (soilAt) */
+  let groundPaintNow: GroundPaint | null = null;
   /** the classes to the place worker, once the terrain is in (set below) */
   let classesToPlace: (() => void) | null = null;
   /** the ground classes are in: the editor's painted ground goes onto them (set once the world edits are) */
@@ -520,7 +545,7 @@ async function main(): Promise<void> {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
       { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, fine: q.terrainFine, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
-        grassCanopy: q.grassCanopy, water: q.ocean === 2 });
+        grassCanopy: q.grassCanopy, groundDetail: q.groundDetail, water: q.ocean === 2 });
     terrainR.setBed(bedAtlas);
     // (the sea's extent, if it is in already: below, onSeaExtent)
     const sx = seaExtentNow();
@@ -628,6 +653,12 @@ async function main(): Promise<void> {
     return (groundPaint ??= import('./render/groundPaint').then((m) => {
       const d = tdata.detail.bounds;
       const gp = new m.GroundPaint(gc.classes, gc.w, gc.h, d[0], d[3], frame.detail[0], frame.detail[1], frame.chunk);
+      groundPaintNow = gp;
+      // (the look painted over the ground and the roads: src/render/groundLook.ts, read by both shaders)
+      gp.onLook = (t, r) => {
+        tr.setLook(t, r);
+        roadUniforms.uLook.value = t; roadUniforms.uLookR.value.copy(r); roadUniforms.uLookOn.value = t ? 1 : 0;
+      };
       for (const [k, t] of composeSaved(worldEdits.data.paint?.layers, cellsPerBlock(frame.chunk))) gp.set(k, t);
       tr.setPaint(true, gp.texture);
       // (gpuocean's inland water is made from the painted classes: the editor's water bodies are in them)
@@ -644,13 +675,13 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
-  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
+  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
   structMat.stencilWrite = false;                     // drains never cut a bridge
-  const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
+  const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail);
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
   // the bridges (src/bridges, world.json `bridges`): built by the road chunks in place of the pipeline's decks, and of
@@ -702,7 +733,7 @@ async function main(): Promise<void> {
   };
   void worldLoaded.then(() => placedPoles.set(worldEdits.data.poles ?? []));
   // M5 authored buildings and hand-built landmarks (High and Ultra)
-  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy) : undefined;
+  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy, q.groundDetail) : undefined;
   // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
   if (heroMats && q.fuel) loadFuelLogos(heroMats, renderer);
   if (heroMats && q.murals) loadMurals(heroMats, renderer);
@@ -710,7 +741,7 @@ async function main(): Promise<void> {
   const heroFaceMeshes = new Set<THREE.Mesh>();
   // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
   // building data misses altogether). A streamed layer like the others, within the building radius
-  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR, false, q.facadeRelief, q.grassCanopy);
+  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR, false, q.facadeRelief, q.grassCanopy, q.groundDetail);
   const vegShell = vegIndex ? vegLayer(q, vegIndex, frame.chunk, frame.detail, Object.entries(worldEdits.data.blocks)
     .filter(([, b]) => b.plants?.added?.length || b.plants?.areas?.length).map(([k]) => { const [ci, cj] = k.split(',').map(Number); return ci * 4096 + cj; })) : null;
   // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the
@@ -731,7 +762,7 @@ async function main(): Promise<void> {
       lifeBed?.(ci, cj, tile);
       groundMoved();
     }),
-    detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
+    detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene, decalMat),
     // the bridges the editor is changing, on their own (nothing until one is changed: src/bridges/editing.ts)
     ...(q.bridgePaths ? [bridgeLayer(roadMat, decalMat, q, () => bridgesApart.size > 0)] : []),
     ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
@@ -764,6 +795,28 @@ async function main(): Promise<void> {
     renderer.setRenderTarget(target);
   }
 
+  // what the soft ground under a game tyre is (src/game/tyres.ts Soil): how dusty by its class (the painted one where
+  // the ground is painted), how wet by its class, the look painted on it (src/render/groundLook.ts) and the rain. O(1).
+  // (Soft ground of the concrete class, off every paved road as the physics has it, is a compound's or a yard's beaten
+  // earth, or an earth road over one: the 10 m classes do not see the earth roads, so it counts as dusty)
+  const SOIL_DUST = [1, 0.85, 0.12, 0.35, 0.7, 0.5, 0, 0.35, 0.7, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+  const SOIL_WET = [0, 0, 0, 0, 0, 0, 0.8, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+  const soilLook = [0, 0, 0, 0], sunWay = new THREE.Vector3();
+  const soilAt = (x: number, y: number, out: Float32Array): void => {
+    const gc = groundClasses, d = tdata.detail.bounds;
+    let cls = 1;
+    if (gc) {
+      const i = Math.floor((x - d[0]) / 10), j = Math.floor((d[3] - y) / 10);
+      if (i >= 0 && j >= 0 && i < gc.w && j < gc.h) cls = (groundPaintNow ? groundPaintNow.classAt(x, y) : gc.classes[j * gc.w + i]) & 15;
+    }
+    let dust = SOIL_DUST[cls], wet = Math.max(SOIL_WET[cls], shared.uWet.value);
+    if (groundPaintNow?.look?.at(x, y, soilLook)) {
+      wet = Math.max(wet, soilLook[0]);
+      dust = Math.min(1, dust + soilLook[2] * 0.6) * (1 - 0.4 * soilLook[1]);
+    }
+    out[0] = dust; out[1] = wet;
+  };
+
   // ------------------------------------------------------------------ camera, UI
   const cam = new FreeCamera(camera, terrain, frame.ring);
   const picker = new Picker(renderer, scene, pickHide, pickOwn, heroMats?.faces ? { meshes: heroFaceMeshes, material: heroFaceDepth(true) } : null);
@@ -786,6 +839,9 @@ async function main(): Promise<void> {
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
     signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns,
+    // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
+    soil: (x, y, out) => soilAt(x, y, out),
+    sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
     // (the power lines' poles stand in its collision: struck, they lean over or come down, src/render/powerLines.ts)
     powerPoles: () => powerLines,
     // (the walls are drawn, so a crash's real pieces fly off them: src/destruct/pieces.ts)
@@ -1070,6 +1126,7 @@ async function main(): Promise<void> {
       });
     },
     setNight,
+    frameHold: hold,
     look(x, y, agl, heading, pitch) {
       // (over the sea above its surface, not its bed: the camera may dive since 15 Oct 2026, and the water tools'
       // poses were set above the water; a negative height goes under it)
@@ -1103,7 +1160,7 @@ async function main(): Promise<void> {
       if (o.gtex !== undefined) terrainR.u.uGTex.value = o.gtex;
       if (o.cls !== undefined) terrainR.u.uClsOn.value = o.cls;
       if (o.splatNear !== undefined) terrainR.u.uSplatNear.value = o.splatNear;
-      if (o.splatFar !== undefined) terrainR.u.uSplatFar.value = o.splatFar;
+      if (o.splatFar !== undefined) setFadeSplat(o.splatFar);
       if (o.bedRelief !== undefined) terrainR.u.uBedRelief.value = o.bedRelief;
       if (o.water) terrainR.u.uWater.value.set(...o.water);
       if (o.carpet !== undefined) terrainR.u.uCarpetH.value = o.carpet;
@@ -1148,6 +1205,8 @@ async function main(): Promise<void> {
   }).catch(() => { /* data built before the signals: no lights */ });
   let worldIn = false;
   void worldLoaded.then(() => { worldIn = true; });
+  // (where the roads have cracked and how, as the Ground row's Road cracks left them: uniforms, once)
+  void worldLoaded.then(() => applyRoadCracks(roadUniforms, worldEdits.data.settings.ground));
   reground = () => {
     signalPoles?.reground();
     signalHeads?.reground();
@@ -1209,7 +1268,7 @@ async function main(): Promise<void> {
       const season = params.get('season');
       const v = new m.Vegetation({ renderer, scene, camera, q, shared, sun: () => lighting?.sun ?? sky.sun, hemi: sky.hemi,
         top: dome.uTop as { value: THREE.Color }, horizon: dome.uHorizon as { value: THREE.Color }, env: () => scene.environmentIntensity,
-        sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, season: season === 'wet' ? 0 : season === 'dry' ? 1 : 0.4, layer: lighting ? 2 : 0 });
+        sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, season: season === 'wet' ? 0 : season === 'dry' ? 1 : 0.4, layer: lighting ? 2 : 0, canopy });
       await v.load();
       if (!v.ready) return;
       vegShell.setHost(v);
@@ -1268,8 +1327,11 @@ async function main(): Promise<void> {
     camera.updateProjectionMatrix();
     renderer.setSize(viewRect.w, viewRect.h, false);
     lighting?.setSize();
+    hold.resized();
   };
   addEventListener('resize', resize);
+  // (back from a hidden tab or another screen: the tick is measured again; the long interval is not a sample)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) hold.shown(); });
 
   // roads drawn in the editor (src/roads/drawn.ts; Quality.drawnRoads): flight-sim's road system meshes them in a
   // generation worker once the city is flyable; with none in world.json nothing is loaded, built or drawn. In the city's
@@ -1411,7 +1473,7 @@ async function main(): Promise<void> {
   let heldFrames = 0;
   const editorHost: EditorHost = {
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
-    ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, dataRoot: DATA_ROOT,
+    ways: wayIndex, patches: surfacePatches, labels, perf, frameHold: hold, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, roadUniforms, dataRoot: DATA_ROOT,
     worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
     streetBits: {
       props, gates, signals: () => signals, heads: () => headEdits,
@@ -1489,7 +1551,11 @@ async function main(): Promise<void> {
   /** ms spent frozen (the status bar's freeze frame, src/core/freeze.ts): the scene's clock is the real one less these */
   let frozenMs = 0;
 
-  renderer.setAnimationLoop(() => {
+  renderer.setAnimationLoop((time: number) => {
+    // the render scale's pacing (src/core/frameHold.ts): nothing drawn while it measures the screen's tick (twelve
+    // callbacks at the start and after the window moved), nor on the callback between two frames at half a fast
+    // screen's rate; two compares a frame otherwise, one when it is off
+    if (hold.skip(time)) return;
     const now = performance.now();
     if (holds.size) { if (heldFrames <= 0) { heldAt ||= now; last = now; return; } heldFrames--; }
     if (heldAt) { frozenMs += now - heldAt; heldAt = 0; }
@@ -1808,11 +1874,16 @@ async function main(): Promise<void> {
         roads: `${r.ready} chunks ${(r.tris / 1e6).toFixed(2)} M tris r ${(r.radius / 1000).toFixed(1)} km ${r.genMsAvg.toFixed(0)} ms/chunk`,
         detail: `${d.ready} chunks ${(d.tris / 1e3).toFixed(0)} k tris, ${props.count} props (${props.drawCalls} draws) ${d.genMsAvg.toFixed(0)} ms/chunk`,
         near: camera.near.toFixed(2) + ' m',
+        hold: hold.status().note,
         terrain: terrainR ? `${terrainR.modeName} ${terrainR.nodes.join(' + ')} nodes ${(terrainR.triangles / 1e3).toFixed(0)} k tris` : '…',
         ...(life ? { life: ((l) => `${l.vehicles} vehicles ${l.people} people ${l.birds} birds, ${l.drawn} drawn in ${l.draws} draws, step ${l.stepMs} ms`)(life.stats()) } : {}),
       });
     }
-    frameCpuMs += (performance.now() - now - frameCpuMs) * 0.05;
+    const cpuMs = performance.now() - now;
+    frameCpuMs += (cpuMs - frameCpuMs) * 0.05;
+    // the render scale: this frame's time on the main thread, and one frame in eight a fence to time the GPU by (not a
+    // frame still loading or just flyable, a streaming pass, a covered or frozen view)
+    hold.end(cpuMs, !loaded || lastStreamPass || covered || still || now - (api.flyableMs ?? now) < 2000);
   });
 }
 
@@ -1823,7 +1894,8 @@ function debugPanel(api: AccraApi): void {
   d.className = 'panel';
   d.innerHTML = `<label>relief × <input id="dExag" type="range" min="1" max="6" step="0.5" value="1"> <span id="dExagV">1</span></label>
     <label><input id="dCurve" type="checkbox"> Earth curvature</label>
-    <label>terrain LOD <select id="dMode"><option value="cdlod">CDLOD</option><option value="clipmap">clipmap</option></select></label>`;
+    <label>terrain LOD <select id="dMode"><option value="cdlod">CDLOD</option><option value="clipmap">clipmap</option></select></label>
+    <label><input id="dHold" type="checkbox"> Hold the frame rate (render scale)</label>`;
   document.body.appendChild(d);
   const exag = d.querySelector('#dExag') as HTMLInputElement, curveBox = d.querySelector('#dCurve') as HTMLInputElement;
   const mode = d.querySelector('#dMode') as HTMLSelectElement;
@@ -1831,7 +1903,10 @@ function debugPanel(api: AccraApi): void {
   exag.addEventListener('input', () => { api.setTerrain({ exag: +exag.value }); (d.querySelector('#dExagV') as HTMLElement).textContent = exag.value; });
   curveBox.addEventListener('change', () => api.setTerrain({ curve: curveBox.checked }));
   mode.addEventListener('change', () => api.setTerrain({ mode: mode.value as TerrainMode }));
-  for (const el of [exag, curveBox, mode]) el.addEventListener('keydown', (e) => e.stopPropagation());
+  const holdBox = d.querySelector('#dHold') as HTMLInputElement;
+  holdBox.checked = api.frameHold.enabled;
+  holdBox.addEventListener('change', () => api.frameHold.setEnabled(holdBox.checked));
+  for (const el of [exag, curveBox, mode, holdBox]) el.addEventListener('keydown', (e) => e.stopPropagation());
 }
 
 main().catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));

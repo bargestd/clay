@@ -73,6 +73,22 @@ drawing):
 5. **Report with evidence.** "Done" comes with the sheet of views and the list of what was checked; whatever is still
    wrong, or was not checked, is said plainly. Never "looks good" or "matches" without the shot that shows it.
 
+## No texture is ever seen repeating
+
+Kobina, 5 Dec 2026, on the ground and road textures: "the worst one is texture tiling and repetition. i hate it and
+hence forth we need a rule to make sure it never happens". In every session, for every surface with a tiled texture
+(ground, roads, decals, walls, roofs, buildings, anything added later):
+
+1. **A tiled texture is never sampled plainly.** It goes through the anti-tiling sampler (`src/render/antiTile.ts`):
+   samples at offsets picked by a noise fixed to the world, blended by their contrast, so no grid of the tile forms at
+   any distance, on every preset. A scan's own big marks (a crack, a stain, a clump of litter) are taken out of it in
+   the pipeline or drawn by the shader where they belong; never left to repeat with the tile.
+2. **Detail fades into the distance by the one generic fade** (`src/render/fade.ts`, `Quality.fade`): each kind of
+   detail holds to its near distance and is gone by its far one, the line moved about by a mask fixed to the world so
+   the fade never reads as a ring. Beyond it a form that does not repeat carries the look.
+3. **Looked for, every time.** A look check of a textured surface includes straight down from 25, 60 and 150 m and an
+   oblique from 30 m. A repeat seen in any of them means it is not done.
+
 ## Editor input
 
 Kobina, 6 Nov 2026, after finding Shift was the key to pick more than one thing: "it must be cmd/ctrl ... this should
