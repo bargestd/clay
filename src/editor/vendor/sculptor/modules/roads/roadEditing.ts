@@ -28,7 +28,7 @@ import type { PlanarPoint } from '../../../roads/three/roadPath';
 import type { RoadSurfaceId } from '../../../roads/surfaces';
 import type { MarkingStyle } from '../../../roads/three/markingStyles';
 import { normalizeSpans, readMarkingSpans } from '../../../roads/three/markingSpans';
-import { NEW_ROAD_FURNITURE } from '../../../roads/three/furnitureConfig';
+import { NEW_ROAD_FURNITURE, readSpeedRamps } from '../../../roads/three/furnitureConfig';
 import { readBusStops } from '../../../roads/busStops';
 import type { BusStopSpec } from '../../../roads/busStops';
 import { DEFAULT_SIGNAL_SCHEME } from '../../../roads/three/trafficSignals';
@@ -318,6 +318,37 @@ export const removeBusStop = (roadId: string, index: number): void => {
   patchRoadFurniture(roadId, 'Remove bus stop', {
     busStops: stops.filter((_, position) => position !== index),
   });
+};
+
+/**
+ * Put a speed ramp on a control point (Ghana's paved table, kerb to kerb, its warning signs with it: src/workers/
+ * drawnRoads.ts). Authored by node index, as a bus stop is; one a node.
+ */
+export const addSpeedRamp = (roadId: string, node: number): void => {
+  const road = useEditor.getState().entities[roadId];
+  if (!road) return;
+  const nodeCount = (road.data.points as number[][] | undefined)?.length ?? 0;
+  if (node < 0 || node >= nodeCount) return;
+  const kept = readSpeedRamps(readFurnitureRecord(road.data)).filter((r) => r.node !== node);
+  patchRoadFurniture(roadId, 'Add speed ramp', { speedRamps: [...kept, { node }].sort((a, b) => a.node - b.node) });
+};
+
+/** a speed ramp's look changed (its height, top width, steepness, width across: unset is Ghana's usual); `label` null
+ *  while a slider moves (one undo for the drag) */
+export const patchSpeedRamp = (roadId: string, node: number, patch: { high?: number; top?: number; slope?: number; across?: number }, label: string | null): void => {
+  const road = useEditor.getState().entities[roadId];
+  if (!road) return;
+  const ramps = readSpeedRamps(readFurnitureRecord(road.data));
+  if (!ramps.some((r) => r.node === node)) return;
+  patchRoadFurniture(roadId, label, { speedRamps: ramps.map((r) => (r.node === node ? { ...r, ...patch } : r)) });
+};
+
+export const removeSpeedRamp = (roadId: string, node: number): void => {
+  const road = useEditor.getState().entities[roadId];
+  if (!road) return;
+  const ramps = readSpeedRamps(readFurnitureRecord(road.data));
+  if (!ramps.some((r) => r.node === node)) return;
+  patchRoadFurniture(roadId, 'Remove speed ramp', { speedRamps: ramps.filter((r) => r.node !== node) });
 };
 
 /* --------------------------- traffic control scheme ------------------------ */

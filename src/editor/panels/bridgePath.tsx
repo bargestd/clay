@@ -107,7 +107,7 @@ function toGround(e: EntityBase, which: readonly number[]): void {
 
 /** the bridge turned to run the other way: its nodes in the opposite order, left and right changing places (its rails,
  *  its road's sides, its walls' sides, its bus stops' sides) */
-function turnRound(e: EntityBase): void {
+export function turnRound(e: EntityBase): void {
   const r = recOf(e), N = r.nodes, n = N.length;
   const nodes = N.map((_, i) => {
     const src = N[n - 1 - i], run = N[n - 2 - i];

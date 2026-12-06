@@ -15,7 +15,8 @@ import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { regenBlock } from '../regen';
-import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
+import { bboxOf, inside, type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { place } from '../../render/placeWorker';
 import type { VegArea, VegAreaRec } from '../../data/worldEdits';
 
@@ -42,12 +43,17 @@ function addArea(ring: Pt[]): void {
     data: { area: true, ring, mix: [...p.mix], density: p.density, k: [...p.k], seed: Math.floor(Math.random() * 1e6), clear: false } });
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Plant area');
 }
-addDrawTool({ id: 'place.vegetation', closed: true, noun: 'planted area', done: addArea });
-addOutlineOwner({
-  pts: (e) => (isArea(e) ? ringOf(e) : null),
+/** a new one round `ring` laid as `look` is (Merge: the first picked), under its group */
+const likeOf = (look: EntityBase, ring: Pt[]): EntityBase => entity({ id: nextId('veg'), name: look.name, kind: look.kind, parentId: look.parentId,
+  position: [ring[0][0], host().terrain.heightAt(...ring[0]), -ring[0][1]], data: { ...look.data, ring } });
+// one path kind (src/editor/pathKind.ts): its outline in world metres (data.ring), drawn with its tool, merged into one
+export const areaPath = definePath({
+  kind: 'vegetation', noun: ['planted area', 'planted areas'], is: isArea, closed: true, pts: ringOf,
   set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }),
-  closed: () => true,
   label: () => 'Reshape planted area',
+  make: (q, _g, look) => likeOf(look!, q),
+  draw: { tool: 'place.vegetation', noun: 'planted area', done: addArea },
+  off: { move: 'its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)', copy: 'Duplicate would lay a second on top of it (Draw another, or Merge)' },
 });
 
 // ------------------------------------------------------------------ into the blocks
@@ -96,10 +102,6 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
   }
   return null;
 }
-const editingArea = (): EntityBase | null => {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && e && isArea(e) && s.selectedIds.length === 1 ? e : null;
-};
 
 // ------------------------------------------------------------------ the module
 export function vegAreasModule(): AccraModule {
@@ -132,19 +134,8 @@ export function vegAreasModule(): AccraModule {
       const d = host().worldEdits.data;
       if (list.length) d.vegAreas = list; else delete d.vegAreas;
     },
-    duplicable: () => false,
     canReparent: (e, parent) => !isArea(e) || parent?.id === GROUP,
-    gizmo: () => null,
-    // (its outline and nodes are drawn: no box round it as well)
-    ownOutline: (e) => isArea(e),
-    pressAt(probe) {
-      const e = editingArea();
-      return e ? handlePress(probe, ringOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape planted area') : null;
-    },
-    doubleClickAt(probe) {
-      const e = editingArea();
-      return e ? handleDouble(probe, ringOf(e), true, (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape planted area') : false;
-    },
+    ...areaPath.hooks,
     bounds(e, out) {
       if (!isArea(e)) return false;
       const t = host().terrain, b = bboxOf(ringOf(e), 5);

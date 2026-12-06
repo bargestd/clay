@@ -12,7 +12,7 @@ import { CHR_OFF, CHR_REC, IN, ROADSIGN, S, V, VEH_OFF, VEH_REC, TREE } from './
 /** street furniture's types (src/render/props.ts PROP, kept here so the worker does not load three.js for them) */
 const PROP = {
   streetlight: 0, streetlightDouble: 1, streetlightSolar: 2, utilityPole: 3, utilityPoleLamp: 4, trafficLight: 5, busShelter: 11,
-  billboardLarge: 12, billboardMedium: 13, kioskContainer: 14, kioskSmall: 15, umbrellaStall: 16, speedBump: 17, palm: 18,
+  billboardLarge: 12, billboardMedium: 13, kioskContainer: 14, kioskSmall: 15, umbrellaStall: 16, speedBump: 17, palm: 18, speedHump: 33,
 } as const;
 
 /** what the sounds need of the game (wasm/accra-phys Game): where a person or a vehicle is, into the scratch */
@@ -258,7 +258,7 @@ export class GameSound {
       } else if ((ty === PROP.utilityPole && (c[o + 2] & 1)) || ty === PROP.kioskSmall || ty === PROP.umbrellaStall) {
         // (a timber pole: its variant's low bit; a concrete one lands heavy, below)
         this.shot(SH.wood, s, x, y, z);
-      } else if (ty === PROP.speedBump) {
+      } else if (ty === PROP.speedBump || ty === PROP.speedHump) {
         return;
       } else {
         const heavy = ty === PROP.trafficLight || ty === PROP.busShelter || ty === PROP.utilityPole || ty === PROP.utilityPoleLamp || ty === PROP.billboardLarge || ty === PROP.billboardMedium || ty === PROP.kioskContainer

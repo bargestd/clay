@@ -31,8 +31,8 @@ import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, lockedNow, seededRows, shown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { keepShown } from '../shown';
-import { addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
-import { addMergeKind } from '../merge';
+import { type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { inside } from '../../gen/place/geom';
 import { patchAt, patchFill, patchIndex, patchRing, patchRuns, turfRingAt } from '../grassPatches';
 import { PATCH_KINDS, grassOf, growsWeights, isDefaultGrass, patchCells, ringArea, type GrassPatchRec, type GrassRec, type GrassRoadRec } from '../../grass/settings';
@@ -240,10 +240,12 @@ function surfaceFor(e: EntityBase): ((x: number, y: number) => number | null) | 
   }
   return surfaces.get(e.id) ?? null;
 }
-addOutlineOwner({
-  pts: (e) => (isGrassPatch(e) && !lockedNow(e) ? ringOf(e) : null),
+// One path kind (src/editor/pathKind.ts): a grass area's outline, drawn on what it lies on; merged into one of its own,
+// the outline round them all (the areas they were are deleted: nothing kept of them), with the settings and fullness of
+// the first picked; moved, turned and scaled on the ground with the gizmo
+export const grassPath = definePath({
+  kind: 'grass', noun: ['grass area', 'grass areas'], is: isGrassPatch, closed: true, pts: ringOf,
   set: (e, q) => setRing(e.id)(q),
-  closed: () => true,
   label: () => 'Reshape grass patch',
   heightAt(e) {
     const f = surfaceFor(e);
@@ -252,24 +254,21 @@ addOutlineOwner({
     // (above the ground only where its grass is: a few centimetres over it, as every path's line is over the ground)
     return (x, y) => Math.max(f(x, y) ?? -Infinity, g.heightAt(x, y)) + 0.05;
   },
-});
-// merged (src/editor/merge.ts): grass areas into one of their own, the outline round them all (the areas they were are
-// deleted: nothing kept of them), with the settings and fullness of the first picked
-addMergeKind('grass', {
-  noun: ['grass area', 'grass areas'], shape: 'area', bridge: 5, city: () => false,
-  geom: (e) => [ringOf(e)],
-  refuse(sources) {
-    const not = sources.find((e) => !isGrassPatch(e));
-    if (not) return `${not.name} is the whole city's grass, not an area: pick grass areas to merge.`;
-    const road = new Set(sources.map((e) => Number(e.data.kind) >= 4));
-    return road.size > 1 ? 'A median\'s or a bank\'s grass lies on the road: merge it only with grass like it.' : undefined;
+  merge: {
+    bridge: 5,
+    refuse(sources) {
+      const road = new Set(sources.map((e) => Number(e.data.kind) >= 4));
+      return road.size > 1 ? 'A median\'s or a bank\'s grass lies on the road: merge it only with grass like it.' : undefined;
+    },
+    make(home, rings) {
+      const ring = (rings as Pt[][])[0], kind = Number(home.data.kind);
+      const named = home.name !== home.data.named;
+      return patchRow({ id: nextId('grass'), name: named ? home.name : patchName(kind, ringArea(ring)), kind, ring, orig: [], rec: structuredClone(recOf(home)),
+        fullness: Number(home.data.fullness) }, true);
+    },
   },
-  make(home, rings) {
-    const ring = (rings as Pt[][])[0], kind = Number(home.data.kind);
-    const named = home.name !== home.data.named;
-    return patchRow({ id: nextId('grass'), name: named ? home.name : patchName(kind, ringArea(ring)), kind, ring, orig: [], rec: structuredClone(recOf(home)),
-      fullness: Number(home.data.fullness) }, true);
-  },
+  gizmo: { translate: true, rotate: true, scale: true, planar: true },
+  off: { draw: 'a grass area is the city\'s grass picked (a click on it): a Draw Grass tool is a follow-up' },
 });
 /** a grass area Duplicate made: its grass is its own where it is now; nothing is cleared where it came from */
 function ownCopy(e: EntityBase): void {
@@ -280,10 +279,6 @@ function ownCopy(e: EntityBase): void {
   });
 }
 
-const editingPatch = (): EntityBase | null => {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && e && isGrassPatch(e) && s.selectedIds.length === 1 && !lockedNow(e) ? e : null;
-};
 
 const box = new THREE.Box3();
 export function grassModule(): AccraModule {
@@ -328,19 +323,9 @@ export function grassModule(): AccraModule {
         fullness: Number(e.data.fullness), ...(e.visible ? {} : { hidden: true }) }));
       if (list.length) w.grassPatches = list; else delete w.grassPatches;
     },
-    duplicable: (e) => isGrassPatch(e),
     canReparent: (e, parent) => !isGrass(e) || parent?.id === GRASS_GROUP,
-    // (a patch is moved, turned and scaled on the ground; All grass and Road grass are not places)
-    gizmo: (e) => (isGrassPatch(e) && !lockedNow(e) ? { translate: true, rotate: true, scale: true, planar: true } : null),
-    pressAt(probe) {
-      const e = editingPatch();
-      return e ? handlePress(probe, ringOf(e), setRing(e.id), 'Reshape grass patch') : null;
-    },
-    doubleClickAt(probe) {
-      const e = editingPatch();
-      return e ? handleDouble(probe, ringOf(e), true, setRing(e.id), 'Reshape grass patch') : false;
-    },
-    // (a patch's path and nodes are drawn; All grass and Road grass have no box round them)
+    // (a patch is moved, turned and scaled on the ground; All grass and Road grass are not places, and have no box round them)
+    ...grassPath.hooks,
     ownOutline: (e) => isGrass(e),
     bounds(e: EntityBase, out: THREE.Box3) {
       if (!isGrassPatch(e)) return false;

@@ -24,9 +24,10 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { accraMergePlanners, type MergePlan } from '@sculptor/state/mergeEntities';
+import type { MergePlan } from '@sculptor/state/mergeEntities';
 import { entity, shown, teardown, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
+import type { Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { centred, rowLocal, rowPts } from '../lines';
 import { host } from '../host';
 import { pickPoint } from '../pick';
@@ -426,9 +427,10 @@ function endZ(x: number, y: number): number {
   return best === best ? best : g;
 }
 
-addDrawTool({
-  id: 'bridge.draw', closed: false, noun: 'bridge',
-  done(q) {
+/** Draw Bridge's line made a bridge: nodes in between so none is further from the next than a span, its middle clearing
+ *  the ground, its ends on fill between retaining walls where they are low */
+function drawBridge(q: Pt[]): void {
+  {
     if (q.length < 2) return;
     // nodes in between, so none is further from the next than a span
     const pts: Pt[] = [];
@@ -463,25 +465,8 @@ addDrawTool({
     const d: BridgeDef = { id: nextId('bridge'), nodes, road, ...(walls.length ? { walls } : {}) };
     useEditor.getState().addEntities([bridgeEntity(d)], [`brp:${d.id}`], 'Draw bridge');
     useEditor.getState().setStatus(`Bridge laid: ${nodes.length} nodes over ${Math.round(L)} m · drag a node to move it, Ctrl/⌘-drag to raise or lower it · double-click the line to add a node · pick 2 or more nodes for a retaining wall · its road, piers, walls and rails in Properties`);
-  },
-});
-
-function selectedBridge(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isBridgePath(e) ? e : null;
+  }
 }
-
-// the selected bridge's line and nodes on its deck
-addOutlineOwner({
-  pts: (e) => (isBridgePath(e) ? rowPts(e) : null),
-  set(e, q) { setBridgePts(e.id)(q); },
-  closed: () => false,
-  label: () => 'Reshape bridge',
-  heightAt(e) {
-    const t = stationsOfRow(e);
-    return t ? (x, y) => zNear(t, x, y) + 0.3 : null;
-  },
-});
 
 /** Ctrl/⌘ and a drag on a node: the nodes moving go up or down by the pointer's rise (draw.ts verticalDrag) */
 function raise(e: EntityBase) {
@@ -626,7 +611,32 @@ function planMerge(sources: readonly EntityBase[]): MergePlan {
     summary: `Merge ${bs.length} bridges into one${joinedM > 0 ? ` (${joinedM.toFixed(1)} m joined)` : ''}`,
   };
 }
-accraMergePlanners.set('bridgepath', (sources) => planMerge(sources));
+
+// a bridge is a path (src/editor/pathKind.ts): its nodes on its deck, dragged along their level (Ctrl/⌘ and a drag raises
+// or lowers them: Kobina, 12 Nov 2026), added and taken out, each keeping its own height and settings; bridges merged end
+// to end their own way (planMerge: their nodes' heights, walls and rails carried); drawn with Draw Bridge; turned round
+// (its left its right, rails and walls with it)
+export const bridgePath = definePath({
+  kind: 'bridgepath', noun: ['bridge', 'bridges'],
+  is: isBridgePath,
+  pts: rowPts,
+  set: (e, q) => setBridgePts(e.id)(q),
+  closed: false,
+  merge: { plan: (sources) => planMerge(sources) },
+  flip: { label: () => 'Turn round', run: (e) => { void import('../panels/bridgePath').then((m) => m.turnRound(e)); } },
+  draw: { tool: 'bridge.draw', done: drawBridge },
+  heightAt(e) {
+    const t = stationsOfRow(e);
+    return t ? (x, y) => zNear(t, x, y) + 0.3 : null;
+  },
+  raise: (e) => raise(e),
+  // (a click on its deck: within its half width of its line)
+  bodyReach: (e) => { const { eL, eR } = extentsOf(recOf(e)); return Math.max(eL, eR) + 0.5; },
+  duplicable: () => true,
+  off: {
+    parts: 'a deck is one run of road: two bridges are two rows, and Merge joins them',
+  },
+});
 
 export function bridgePathsModule(): AccraModule {
   return {
@@ -664,16 +674,7 @@ export function bridgePathsModule(): AccraModule {
       recKey.delete(pidOf(e));
       changed(pidOf(e), null);
     },
-    gizmo: (e) => (isBridgePath(e) ? { translate: true, rotate: true, planar: true } : null),
-    pressAt(probe) {
-      const e = selectedBridge();
-      return e ? handlePress(probe, rowPts(e), setBridgePts(e.id), 'Reshape bridge', raise(e)) : null;
-    },
-    doubleClickAt(probe) {
-      const e = selectedBridge();
-      return e ? handleDouble(probe, rowPts(e), false, setBridgePts(e.id), 'Reshape bridge') : false;
-    },
-    ownOutline: (e) => isBridgePath(e),
+    ...bridgePath.hooks,
     bounds(e, out) {
       if (!isBridgePath(e)) return false;
       const t = stationsOfRow(e);
@@ -696,7 +697,6 @@ export function bridgePathsModule(): AccraModule {
       void startBake();
       return '; the roads the drawn bridges carry are being lifted onto them (the roads stage, a few minutes): cars use them when it is done';
     },
-    duplicable: (e) => isBridgePath(e),
     contextMenu: { hitTest: bridgeHit, provider: () => null },
   };
 }

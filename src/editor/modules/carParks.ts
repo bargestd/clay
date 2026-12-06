@@ -13,7 +13,8 @@ import { roadPrimitiveOf } from '@sculptor/modules/roads/roadEntity';
 import { entityXZMatrix } from '@sculptor/modules/shared/planarTransform';
 import { DEFAULT_CAR_PARK } from '../vendor/roads/carPark';
 import type { PressDrag } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
+import { type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { useTools } from '../tools';
 
 export const isCarPark = (e: EntityBase): boolean => e.kind === 'road' && roadPrimitiveOf(e) === 'carpark';
@@ -73,54 +74,44 @@ const setCorners = (id: string) => (q: Pt[]): void => {
   s.updateEntity(id, { data: { ...e.data, polygon: toLocal(worldOf(e), q) } });
 };
 
-// Draw Car Park is drawn as every outline is; the bays' angle from its options
-addDrawTool({
-  id: 'carpark.draw', closed: true, noun: 'car park',
-  done(q) {
-    const s = useEditor.getState(), c = hull(q);
-    if (c.length < 3) { s.setStatus('A car park needs three corners that are not in a line.'); return; }
-    // (its middle, and the heading of its longest side: Clay's aisles run along its local x)
-    let cx = 0, cy = 0, a = 0, longest = 0;
-    c.forEach(([x, y], i) => {
-      const [x2, y2] = c[(i + 1) % c.length], len = Math.hypot(x2 - x, y2 - y);
-      if (len > longest) { longest = len; a = Math.atan2(y2 - y, x2 - x); }
-      cx += x; cy += y;
-    });
-    cx /= c.length; cy /= c.length;
-    const e: EntityBase = {
-      id: nextId('road'), name: 'Car Park', kind: 'road', parentId: null, visible: true, locked: false,
-      position: [+cx.toFixed(2), 0, +(-cy).toFixed(2)], rotation: [0, +a.toFixed(5), 0], scale: [1, 1, 1],
-      data: { primitive: 'carpark', polygon: [], ...DEFAULT_CAR_PARK, bayAngle: useTools.getState().parkAngle },
-    };
-    e.data.polygon = toLocal(entityXZMatrix(e), c);
-    s.addEntity(e, true, 'Draw car park');
-    if (c.length < q.length) s.setStatus(`Car park: ${q.length - c.length} corner${q.length - c.length === 1 ? '' : 's'} that bent its outline in left out (its bays are laid out in a convex outline)`);
-  },
-});
 
 const editable = (e: EntityBase): boolean => {
   const s = useEditor.getState();
   return isCarPark(e) && e.visible && !effectiveLocked(e, indexEntities(Object.values(s.entities)));
 };
-// the selected car park's outline and corners are the editor's outline (src/editor/draw.ts)
-addOutlineOwner({
-  pts: (e) => (editable(e) ? carParkCorners(e) : null),
+// One path kind (src/editor/pathKind.ts): the selected car park's outline and corners; Draw Car Park draws as every
+// outline is, the bays' angle from its options. It is one of Clay's roads: Clay's roads module moves, turns and copies it
+export const carParkPath = definePath({
+  kind: 'carpark', noun: ['car park', 'car parks'], is: editable, closed: true, pts: carParkCorners,
   set: (e, q) => setCorners(e.id)(q),
-  closed: () => true,
   label: () => 'Reshape car park',
+  draw: {
+    tool: 'carpark.draw', noun: 'car park',
+    done(q) {
+      const s = useEditor.getState(), c = hull(q);
+      if (c.length < 3) { s.setStatus('A car park needs three corners that are not in a line.'); return; }
+      // (its middle, and the heading of its longest side: Clay's aisles run along its local x)
+      let cx = 0, cy = 0, a = 0, longest = 0;
+      c.forEach(([x, y], i) => {
+        const [x2, y2] = c[(i + 1) % c.length], len = Math.hypot(x2 - x, y2 - y);
+        if (len > longest) { longest = len; a = Math.atan2(y2 - y, x2 - x); }
+        cx += x; cy += y;
+      });
+      cx /= c.length; cy /= c.length;
+      const e: EntityBase = {
+        id: nextId('road'), name: 'Car Park', kind: 'road', parentId: null, visible: true, locked: false,
+        position: [+cx.toFixed(2), 0, +(-cy).toFixed(2)], rotation: [0, +a.toFixed(5), 0], scale: [1, 1, 1],
+        data: { primitive: 'carpark', polygon: [], ...DEFAULT_CAR_PARK, bayAngle: useTools.getState().parkAngle },
+      };
+      e.data.polygon = toLocal(entityXZMatrix(e), c);
+      s.addEntity(e, true, 'Draw car park');
+      if (c.length < q.length) s.setStatus(`Car park: ${q.length - c.length} corner${q.length - c.length === 1 ? '' : 's'} that bent its outline in left out (its bays are laid out in a convex outline)`);
+    },
+  },
+  off: { merge: 'a car park\'s bays are laid out in a convex outline only: two merged would be their hull, bays across what lay between (draw it again round both)' },
 });
 
-function selectedCarPark(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.activeTool !== 'carpark.draw' && s.selectedIds.length === 1 && e && editable(e) ? e : null;
-}
 /** a press on the selected car park's corner drags it (src/editor/modules/drawnRoads.tsx asks first) */
-export function carParkPress(probe: MenuProbe): PressDrag | null {
-  const e = selectedCarPark();
-  return e ? handlePress(probe, carParkCorners(e), setCorners(e.id), 'Reshape car park') : null;
-}
+export const carParkPress = (probe: MenuProbe): PressDrag | null => carParkPath.hooks.pressAt(probe);
 /** a double-click on its corner takes it out, on its side adds one there */
-export function carParkDouble(probe: MenuProbe): boolean {
-  const e = selectedCarPark();
-  return e ? handleDouble(probe, carParkCorners(e), true, setCorners(e.id), 'Reshape car park') : false;
-}
+export const carParkDouble = (probe: MenuProbe): boolean => carParkPath.hooks.doubleClickAt(probe);

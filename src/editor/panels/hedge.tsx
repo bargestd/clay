@@ -1,11 +1,9 @@
 // A hedge's Properties (its module: src/editor/modules/hedges.tsx).
 import type { EntityBase } from '@sculptor/core/types';
-import { useEditor } from '@sculptor/state/store';
-import { lengthOf } from '../draw';
 import { setData, setDataStep } from '../ui/props';
-import { button, group, note, row, section, select, slider, type Items } from '../ui/panel/items';
+import { group, section, select, slider, type Items } from '../ui/panel/items';
 import { HEDGE_PLANTS, HEDGE_SHAPES } from '../../data/worldEdits';
-import { hedgeRec, isHedge } from '../modules/hedges';
+import { hedgePath, hedgeRec, isHedge } from '../modules/hedges';
 
 const PLANT_OPTIONS = HEDGE_PLANTS.map((p, i) => ({ value: String(i), label: p.label }));
 const SHAPE_OPTIONS = HEDGE_SHAPES.map((s, i) => ({ value: String(i), label: s }));
@@ -24,11 +22,7 @@ function hedgePanel(e: EntityBase): Items {
       slider('Width (m)', r.w, [0.3, 3, 0.05], (v) => setData(e.id, 'w', v), { history: 'Hedge width' }),
       slider('Clipped (loose .. neat)', r.trim, [0, 1, 0.05], (v) => setData(e.id, 'trim', v), { history: 'Hedge clipping' }),
     ]),
-    section('Path', [
-      row('Line', `${lengthOf(r.pts).toFixed(1)} m · ${r.pts.length} nodes`),
-      button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])),
-      note('Drag a node to reshape it (Ctrl or ⌘ picks more, or boxes them; Delete takes them out), double-click the line to add a node, a node to take it out; Move (M) and Turn (R) the whole hedge. It stands on the ground section by section.', { tone: 'tip' }),
-    ]),
+    ...hedgePath.panel(e),
   ], { tone: 'selection', key: 'hedge' })];
 }
 

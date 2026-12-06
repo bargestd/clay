@@ -142,7 +142,9 @@ SLIP_NODE = 8_500_000_000_000_000      # the bent slip roads' new vertices: SLIP
 F = {"streetlight": 0, "streetlight_double": 1, "streetlight_solar": 2, "utility_pole": 3, "utility_pole_lamp": 4,
      "traffic_light": 5, "stop_sign": 6, "giveway_sign": 7, "speed_sign": 8, "name_sign": 9, "bus_stop_pole": 10,
      "bus_shelter": 11, "billboard_large": 12, "billboard_medium": 13, "kiosk_container": 14, "kiosk_small": 15,
-     "umbrella_stall": 16, "speed_bump": 17, "palm": 18, "bollard": 19}
+     "umbrella_stall": 16, "speed_bump": 17, "palm": 18, "bollard": 19,
+     # (a speed bump, 17, is Ghana's speed ramp: a paved table, src/gen/roads.ts speedTable; an asphalt hump is its own)
+     "speed_hump": 33}
 
 LANE_W = {0: 3.6, 1: 3.5, 2: 3.4, 3: 3.3, 5: 3.4, 6: 3.4, 7: 3.3, 8: 3.3}
 DEFAULT_W = {0: 7.5, 1: 7.2, 2: 7.0, 3: 6.8, 4: 7.0, 5: 4.5, 6: 4.5, 7: 4.2, 8: 4.0, 9: 4.0, 10: 5.4, 11: 5.0,
@@ -5063,7 +5065,9 @@ def run() -> None:
                     continue
                 p, tx, ty = tangent_at(w, pt)
                 if kind == "bump":
-                    furn2.append((F["speed_bump"], p.x, p.y, math.atan2(tx, ty), int(min(255, w["width"] * 10))))
+                    # (its style: Ghana's speed ramp, a paved table, unless the edit says an asphalt hump)
+                    ft = F["speed_hump"] if r.get("style") == "hump" else F["speed_bump"]
+                    furn2.append((ft, p.x, p.y, math.atan2(tx, ty), int(min(255, w["width"] * 10))))
                     stats["edit_bumps"] += 1
                 else:
                     bus_stop(w, p, tx, ty, x, y, 1 if r.get("side") == "l" else -1, bool(r.get("shelter")))

@@ -145,12 +145,18 @@ export function partsOf(l: DrainLine): DrainLine[] {
   });
 }
 
+/** a hedge in parts (HedgeLine.gaps), each part a hedge of its own, its ends rounded off as a hedge's ends are */
+function hedgeParts(l: HedgeLine): HedgeLine[] {
+  if (!l.gaps?.length) return [l];
+  return runsOf(l.pts.length, l.gaps).filter(([a, b]) => b > a).map(([a, b]) => { const part: HedgeLine = { ...l, pts: l.pts.slice(a, b + 1) }; delete part.gaps; return part; });
+}
+
 /** the lines as they now are (the drains and hedges of the world edits); `x0`, `y0`: the detail domain's south-west */
 export function setLines(d: LinesData, x0: number, y0: number, chunk: number): void {
   grid = { x0, y0, chunk };
   drains = d.drains.filter((l) => !l.hidden && l.pts.length >= 2).flatMap(partsOf).map(indexed);
   cards = !!d.cards;
-  hedges = d.hedges.filter((l) => !l.hidden && l.pts.length >= 2).map(indexed);
+  hedges = d.hedges.filter((l) => !l.hidden && l.pts.length >= 2).flatMap(hedgeParts).map(indexed);
   byChunk.clear();
   const at = (key: number) => { let c = byChunk.get(key); if (!c) byChunk.set(key, (c = { d: [], h: [] })); return c; };
   // (a line is built by the chunks its centre line crosses, each the piece inside it)

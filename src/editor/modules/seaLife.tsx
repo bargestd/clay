@@ -14,7 +14,8 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
-import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
+import { bboxOf, inside, type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import type { SeaLifeAmbientRec, SeaLifeRec } from '../../data/worldEdits';
 import { FISH, PLANTS } from '../../render/seaLife/species';
 import type { SeaLife } from '../../render/seaLife';
@@ -48,12 +49,17 @@ export function addArea(ring: Pt[]): void {
     data: { sealife: true, ring, density: 150, mix: [...DEFAULT_MIX], shoals: [...DEFAULT_SHOALS], shoalSize: 120, seed: Math.floor(Math.random() * 1e6) } });
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Sea life');
 }
-addDrawTool({ id: 'place.sealife', closed: true, noun: 'sea life area', done: addArea });
-addOutlineOwner({
-  pts: (e) => (isSeaLife(e) ? ringOf(e) : null),
+/** a new one round `ring` laid as `look` is (Merge: the first picked), under its group */
+const likeOf = (look: EntityBase, ring: Pt[]): EntityBase => entity({ id: nextId('sealife'), name: look.name, kind: look.kind, parentId: look.parentId,
+  position: [ring[0][0], host().terrain.heightAt(...ring[0]), -ring[0][1]], data: { ...look.data, ring } });
+// one path kind (src/editor/pathKind.ts): its outline in world metres (data.ring), drawn with its tool, merged into one
+export const seaLifePath = definePath({
+  kind: 'sealife', noun: ['sea life area', 'sea life areas'], is: isSeaLife, closed: true, pts: ringOf,
   set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }),
-  closed: () => true,
   label: () => 'Reshape sea life',
+  make: (q, _g, look) => likeOf(look!, q),
+  draw: { tool: 'place.sealife', noun: 'sea life area', done: addArea },
+  off: { move: 'its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)', copy: 'Duplicate would lay a second on top of it (Draw another, or Merge)' },
 });
 
 /** an area's record from its row */
@@ -106,11 +112,6 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
   }
   return null;
 }
-const editingIt = (): EntityBase | null => {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && e && isSeaLife(e) && s.selectedIds.length === 1 ? e : null;
-};
-const reshape = (e: EntityBase) => (q: Pt[]) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } });
 
 // ------------------------------------------------------------------ the module
 export function seaLifeModule(): AccraModule {
@@ -137,18 +138,8 @@ export function seaLifeModule(): AccraModule {
       if (list.length) w.sealife = list; else delete w.sealife;
       if (amb.off || amb.density !== 1 || amb.chases !== 1) w.sealifeAmbient = amb; else delete w.sealifeAmbient;
     },
-    duplicable: () => false,
     canReparent: (e, parent) => !isSeaLife(e) || parent?.id === GROUP,
-    gizmo: () => null,
-    ownOutline: (e) => isSeaLife(e),
-    pressAt(probe) {
-      const e = editingIt();
-      return e ? handlePress(probe, ringOf(e), reshape(e), 'Reshape sea life') : null;
-    },
-    doubleClickAt(probe) {
-      const e = editingIt();
-      return e ? handleDouble(probe, ringOf(e), true, reshape(e), 'Reshape sea life') : false;
-    },
+    ...seaLifePath.hooks,
     bounds(e, out) {
       if (!isSeaLife(e)) return false;
       const b = bboxOf(ringOf(e), 5);

@@ -30,6 +30,12 @@ const Kerb = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }:
     <path d="M2 17h7l1.5-6H19v9" /><path d="M2 21h20" /><path d="M14 11v9" />
   </svg>
 );
+/** a road marking (a road's two edges, its dashed centre line), in lucide's manner */
+const Marking = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M5 3 3 21" /><path d="M19 3l2 18" /><path d="M12 3v3" /><path d="M12 10v4" /><path d="M12 18v3" />
+  </svg>
+);
 /** a fountain: a jet rising from a bowl and falling either side into a basin, in lucide's manner */
 const Fountain = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -108,6 +114,8 @@ export function registerAccraIcons(): void {
   registerIcon('place.sign', Signpost);
   registerIcon('kerb', Kerb);
   registerIcon('kerb.draw', Kerb);
+  registerIcon('marking', Marking);
+  registerIcon('marking.draw', Marking);
   registerIcon('furniture', StreetLight);
   registerIcon('gate', Gate);
   registerIcon('place.gate', Gate);

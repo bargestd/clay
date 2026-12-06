@@ -20,6 +20,7 @@ const PATH_TOOLS: Record<string, string> = {
   'bridge.draw': 'bridge.draw',
   'wall.draw': 'wall.draw',
   'kerb.draw': 'kerb.draw',
+  'marking.draw': 'marking.draw',
   'surface.draw': 'surface.draw',
   'pavement.draw': 'pavement.draw',
   'place.powerline': 'place.powerline',

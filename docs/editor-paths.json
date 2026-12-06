@@ -1,0 +1,342 @@
+[
+ {
+  "kind": "drain",
+  "noun": "drain",
+  "shape": "line",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": true,
+   "parts": true,
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": "it is the same either way round",
+   "back": true,
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "carpark",
+  "noun": "car park",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": "a car park's bays are laid out in a convex outline only: two merged would be their hull, bays across what lay between (draw it again round both)",
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": "an outline has no way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "powerline",
+  "noun": "power line",
+  "shape": "line",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": "a pole stands on each node: a rounded corner would be a run of poles a few centimetres apart",
+   "parts": true,
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": "it is the same either way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "kerb",
+  "noun": "kerb",
+  "shape": "line",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": true,
+   "parts": true,
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": true,
+   "back": true,
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "surface",
+  "noun": "surface",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": "an outline has no way round",
+   "back": true,
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "area",
+  "noun": "named area",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": "its outline is kept in world metres: Move and Turn would leave it behind (a follow-up)",
+   "flip": "an outline has no way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": "a name belongs to one place: a copy would name a second",
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "aquatic",
+  "noun": "fishing beach",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": "its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)",
+   "flip": "an outline has no way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": "Duplicate would lay a second on top of it (Draw another, or Merge)",
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "sealife",
+  "noun": "sea life area",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": "its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)",
+   "flip": "an outline has no way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": "Duplicate would lay a second on top of it (Draw another, or Merge)",
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "grass",
+  "noun": "grass area",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": true,
+   "draw": "a grass area is the city's grass picked (a click on it): a Draw Grass tool is a follow-up",
+   "snap": "no Draw tool",
+   "move": true,
+   "flip": "an outline has no way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "bridgepath",
+  "noun": "bridge",
+  "shape": "line",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": true,
+   "parts": "a deck is one run of road: two bridges are two rows, and Merge joins them",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": true,
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": true,
+   "raise": true
+  }
+ },
+ {
+  "kind": "hedge",
+  "noun": "hedge",
+  "shape": "line",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": true,
+   "parts": true,
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": "it is the same either way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "waterfeature",
+  "noun": "water wall or jet",
+  "shape": "line",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": "a wall's corner is a joint of its panels, a jet's node where an arc lands: neither is rounded",
+   "parts": "kept as one run (its data has no gaps)",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": true,
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "settlement",
+  "noun": "settlement",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": "its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)",
+   "flip": "an outline has no way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": "Duplicate would lay a second on top of it (Draw another, or Merge)",
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "vegetation",
+  "noun": "planted area",
+  "shape": "outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": "an outline: a double-click on its line adds a node",
+   "round": true,
+   "parts": "an outline is one closed ring: parts are a line's",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": "its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)",
+   "flip": "an outline has no way round",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": "Duplicate would lay a second on top of it (Draw another, or Merge)",
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "wall",
+  "noun": "wall",
+  "shape": "line",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": true,
+   "parts": true,
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": true,
+   "back": true,
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "marking",
+  "noun": "marking",
+  "shape": "line or outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": true,
+   "parts": true,
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": true,
+   "flip": true,
+   "back": true,
+   "stats": true,
+   "copy": true,
+   "raise": "it lies on the ground"
+  }
+ },
+ {
+  "kind": "water",
+  "noun": "water body",
+  "shape": "line or outline",
+  "features": {
+   "nodes": true,
+   "bodyAdd": true,
+   "round": true,
+   "parts": "kept as one run (its data has no gaps)",
+   "merge": true,
+   "draw": true,
+   "snap": true,
+   "move": "its outline is kept in world metres (data.pts): Move and Turn would leave it behind (a follow-up)",
+   "flip": "a river runs downhill from its first node: turned round it would run uphill",
+   "back": "nothing to go back to: every one is the editor's own",
+   "stats": true,
+   "copy": "Duplicate would lay a second on top of it (Draw another, or Merge)",
+   "raise": "it lies on the ground"
+  }
+ }
+]

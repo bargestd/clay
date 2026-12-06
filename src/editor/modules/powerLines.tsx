@@ -30,9 +30,9 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
+import type { Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { fromParts, gapsIn, partsOf, type Path } from '../paths';
-import { addMergeKind } from '../merge';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
@@ -162,18 +162,6 @@ export function createPowerLine(pos: readonly number[]): EntityBase {
   return lineEntity(newLine(nextId('pwr'), x, y, q));
 }
 
-// Power Line is drawn as every line is (src/editor/draw.ts: click along the ground, Enter or a double-click ends it,
-// Esc drops it, Backspace takes a point back): a pole on each point clicked, and nodes put in between so none is further
-// from the next than a timber line's spacing (40 m)
-addDrawTool({
-  id: 'place.powerline', closed: false, noun: 'power line',
-  done(q) {
-    const f = filledIn({ q: [...q], gaps: [] }, POLE_SPECS.wood.interval);
-    useEditor.getState().addEntity(lineEntity(newLine(nextId('pwr'), q[0][0], q[0][1], f.path.q)), true, 'Draw power line');
-    if (f.added) useEditor.getState().setStatus(`Power line drawn: ${f.path.q.length} poles, ${f.added} of them put in so none is more than ${POLE_SPECS.wood.interval} m from the next · each pole is a node: drag one, double-click the line to add one, a node to take it out`);
-  },
-});
-
 /** which nodes of `q` carry a lamp, given the lamps a line had on `old`: those within 0.3 m of a lamp's node (a node
  *  broken apart keeps its lamp on both ends; a node added has none) */
 function lampsOn(q: readonly Pt[], old: readonly Pt[], lamps: readonly number[]): number[] {
@@ -208,39 +196,46 @@ function lineLike(e: EntityBase, q: Pt[], gaps: number[] = [], also: readonly En
   return lineEntity(r);
 }
 
-// the selected line's path and nodes are the editor's outline (src/editor/draw.ts): a pole on each node, one line that
-// may be in parts (Break apart, Join, Break away, Delete this stretch from the node menu; J and Ctrl/⌘ K)
-addOutlineOwner({
-  pts: (e) => (isLine(e) && !lockedNow(e) ? linePts(e) : null),
-  gaps: (e) => (isLine(e) ? lineGaps(e) : []),
+// a power line is a path (src/editor/pathKind.ts): a pole on each node, dragged, added and taken out (drawn along the
+// poles' tops, where the wires are: on the ground they were a hairline at the poles' feet), one line in parts (no wires
+// across a gap), merged end to end into one in the look of the first picked (their lamps on the poles they were on; a
+// line of one pole, as most of the city's poles are picked where no cable joins them, goes in as a point: ⌘-click poles
+// one after another along a street and Merge strings them into one line, wired pole to pole; a run of the city's merged
+// in is deleted, its poles taken out of the city and drawn on the merged line), drawn with Power Line (a pole on each
+// point clicked, and nodes put in between so none is further from the next than a timber line's spacing, 40 m)
+export const powerLinePath = definePath({
+  kind: 'powerline', noun: ['power line', 'power lines'],
+  is: isLine,
+  pts: linePts,
   set: (e, q, gaps) => setPts(e.id)(q, gaps),
-  own: (e, q, gaps) => lineLike(e, q, gaps),
-  closed: () => false,
-  label: () => 'Reshape power line',
-  // (drawn along the poles' tops, where the wires are: on the ground they were a hairline at the poles' feet)
-  lift: (e) => Number(e.data.height ?? 9),
-});
-
-// merged (src/editor/merge.ts): end to end, either way round, into one new line in the look of the first picked (their
-// parts kept, their lamps on the poles they were on); a run of the city's merged in is deleted, its poles taken out of
-// the city and drawn on the merged line
-addMergeKind('powerline', {
-  // (a line of one pole, as most of the city's poles are picked where no cable joins them, goes in as a point: ⌘-click
-  // poles one after another along a street and Merge strings them into one line, wired pole to pole)
-  noun: ['power line', 'power lines'], shape: 'line', points: true,
-  geom: (e) => linePts(e),
+  closed: false,
   gaps: (e) => lineGaps(e),
-  make: (home, q, gaps) => {
-    const s = useEditor.getState();
-    return lineLike(home, q as Pt[], gaps, s.selectedIds.map((id) => s.entities[id]).filter((x): x is EntityBase => !!x && x.id !== home.id));
+  make(q, gaps, look) {
+    if (look) return lineLike(look, q, gaps);
+    return lineEntity(newLine(nextId('pwr'), q[0][0], q[0][1], filledIn({ q: [...q], gaps }, POLE_SPECS.wood.interval).path.q));
   },
   city: (e) => isCity(e),
+  merge: {
+    points: true,
+    make: (home, q, gaps) => {
+      const s = useEditor.getState();
+      return lineLike(home, q as Pt[], gaps, s.selectedIds.map((id) => s.entities[id]).filter((x): x is EntityBase => !!x && x.id !== home.id));
+    },
+  },
+  draw: {
+    tool: 'place.powerline',
+    done(q) {
+      const f = filledIn({ q: [...q], gaps: [] }, POLE_SPECS.wood.interval);
+      useEditor.getState().addEntity(lineEntity(newLine(nextId('pwr'), q[0][0], q[0][1], f.path.q)), true, 'Draw power line');
+      if (f.added) useEditor.getState().setStatus(`Power line drawn: ${f.path.q.length} poles, ${f.added} of them put in so none is more than ${POLE_SPECS.wood.interval} m from the next · each pole is a node: drag one, double-click the line to add one, a node to take it out`);
+    },
+  },
+  lift: (e) => Number(e.data.height ?? 9),
+  // (a click on a pole or a wire: within a metre and a half of its line on the map)
+  bodyReach: () => 1.5,
+  duplicable: () => true,
+  off: { round: 'a pole stands on each node: a rounded corner would be a run of poles a few centimetres apart' },
 });
-/** the line selected alone, if it may be reshaped */
-function selectedLine(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isLine(e) && !lockedNow(e) ? e : null;
-}
 
 /**
  * How sure a click on a pole or a wire is (a pole is a pixel or two wide from afar, a wire one): right on it, as sure
@@ -508,11 +503,7 @@ export function powerLinesModule(): AccraModule {
       lines.delete(pidOf(e));
       flush();
     },
-    gizmo: (e) => (isLine(e) ? { translate: true, rotate: true, planar: true } : null),
-    // a selected line's nodes: dragged, added and taken out as every outline's are
-    pressAt(probe) { const e = selectedLine(); return e ? handlePress(probe, linePts(e), setPts(e.id), 'Reshape power line') : null; },
-    doubleClickAt(probe) { const e = selectedLine(); return e ? handleDouble(probe, linePts(e), false, setPts(e.id), 'Reshape power line') : false; },
-    ownOutline: (e) => isLine(e),
+    ...powerLinePath.hooks,
     bounds(e, out) {
       if (!isLine(e)) return false;
       const r = recOf(e);
@@ -529,7 +520,6 @@ export function powerLinesModule(): AccraModule {
       if (list.length) d.powerLines = list; else delete d.powerLines;
     },
     createEntity: (pos) => createPowerLine(pos),
-    duplicable: (e) => isLine(e),
     // a run of the city's poles as a row: the whole run, its blocks read first where it reaches into one not read yet
     // (then picked as the click asked, if nothing else was picked meanwhile; a few rounds at most, a block each way)
     materialise(hit) {

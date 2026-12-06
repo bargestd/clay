@@ -19,8 +19,9 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
-import { addDrawTool, addNodeOnRun, addOutlineOwner, handleAt, handleDouble, handlePress, pathLength, type Pt } from '../draw';
-import { distToRuns, filletCorner, filletPath, gapsIn, isEnd, nearestRun, reversed } from '../paths';
+import type { Pt } from '../draw';
+import { distToRuns, filletCorner, filletPath, gapsIn, isEnd } from '../paths';
+import { definePath } from '../pathKind';
 import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
@@ -31,7 +32,7 @@ import { addBlockGroup, blockGroupList } from '../extensions';
 import { hash32, rand01 } from '../../core/hash';
 import { KERB_PAINTS, type KerbEdit, type KerbLine } from '../../data/worldEdits';
 import { fillCorner, roundPavementsNear } from './surfaces';
-import { absorbedInto, addMergeKind } from '../merge';
+import { absorbedInto } from '../merge';
 import type { LayerKind } from '../../workers/protocol';
 import { keepShown } from '../shown';
 
@@ -164,12 +165,6 @@ function localOf(e: EntityBase, q: readonly Pt[]): Pt[] {
   return q.map(([x, y]) => { const dx = x - w.x, dy = y + w.z; return [+(dx * c + dy * s).toFixed(3), +(-dx * s + dy * c).toFixed(3)]; });
 }
 
-/** the kerb selected alone, if it may be reshaped */
-function selectedKerb(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isKerb(e) && !lockedNow(e) ? e : null;
-}
-
 /** a kerb's line set from its handles, with where it is broken when `gaps` is given (a drawn kerb's only: the city's
  *  are one run, src/editor/draw.ts makes one in parts a drawn kerb). The history step is the caller's */
 const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
@@ -230,35 +225,6 @@ export function roundKerbsNear(corner: Pt, r: number): { corner: Pt; arc: Pt[]; 
   return out;
 }
 
-// the selected kerb's line and corners are the editor's outline (src/editor/draw.ts), as a wall's: one kerb that may be
-// in parts (broken apart, joined, a part broken away, a stretch deleted); a rounded corner takes the pavement behind it
-// round with it
-addOutlineOwner({
-  pts: (e) => (isKerb(e) && !lockedNow(e) ? kerbPts(e) : null),
-  gaps: (e) => kerbGaps(e),
-  // (its road on its left: Join never turns a part of it round)
-  directed: () => true,
-  set: (e, q, gaps) => setPts(e.id)(q, gaps),
-  own: (e, q, gaps) => kerbLike(e, q, gaps),
-  city: (e) => !isDrawnKerb(e),
-  closed: () => false,
-  label: () => 'Reshape kerb',
-  rounded(_e, corner, r, turn, arc) {
-    const n = roundPavementsNear(corner, r, turn);
-    // (round a right turn, the pavement inside it, the road comes in to the new kerb: the sliver laid as the road is)
-    const filled = turn < 0 && fillCorner(corner, arc);
-    if (n || filled) useEditor.getState().setStatus(`Corner rounded${n ? `, and ${n === 1 ? 'the pavement' : `${n} pavements`} behind it` : ''}${filled ? '; the road laid up to it' : ''}`);
-  },
-});
-
-/** a kerb turned round: the carriageway on its other side (its line run backwards) */
-export function flipKerb(e: EntityBase): void {
-  const s = useEditor.getState();
-  s.pushHistory('Turn kerb round');
-  const r = reversed({ q: kerbPts(e), gaps: kerbGaps(e) });
-  setPts(e.id)(r.q, r.gaps);
-}
-
 /** a city kerb's line back as the data has it */
 export function kerbBack(e: EntityBase): void {
   const s = useEditor.getState(), cur = s.entities[e.id];
@@ -272,11 +238,6 @@ export function kerbBack(e: EntityBase): void {
 
 /** whether a city kerb's line differs from the data's */
 export const kerbMoved = (e: EntityBase): boolean => !isDrawnKerb(e) && !!editsOf(String(e.data.block))?.[Number(e.data.j)]?.pts;
-
-export function kerbLength(e: EntityBase): number { return pathLength(kerbPts(e), false, kerbGaps(e)); }
-export function kerbPoints(e: EntityBase): number { return kerbPts(e).length; }
-/** how many parts a kerb is in (src/editor/paths.ts) */
-export function kerbParts(e: EntityBase): number { return kerbGaps(e).length + 1; }
 
 // ------------------------------------------------------------------ drawn kerbs
 function drawnRec(e: EntityBase): KerbLine {
@@ -330,15 +291,6 @@ carriedKind('kerbs', {
   drawn: { row: 'dkerb', kept: keptIn, keep: (key, r) => { const through = blocksOf((r as KerbLine).pts); keptIn.set(r.id, { key, blocks: through }); return [key, ...through]; }, entity: (r) => drawnEntity(r as KerbLine) },
 });
 
-// merged (src/editor/merge.ts): end to end, each keeping its road on its left, into one drawn kerb painted as the first
-// picked (their parts kept)
-addMergeKind('kerb', {
-  noun: ['kerb', 'kerbs'], shape: 'line', directed: true, city: (e) => !isDrawnKerb(e),
-  geom: (e) => kerbPts(e),
-  gaps: (e) => kerbGaps(e),
-  make: (home, q, gaps) => kerbLike(home, q as Pt[], gaps),
-});
-
 // ------------------------------------------------------------------ the draw tool, and the blocks near the camera
 /** the blocks round a point: its own and the eight about it */
 function blocksRound(x: number, y: number, r: number): string[] {
@@ -359,11 +311,31 @@ function snap(x: number, y: number): [number, number] {
   return [+best[0].toFixed(2), +best[1].toFixed(2)];
 }
 
-// Draw Kerb is drawn as every line is (src/editor/draw.ts), its points snapping to kerbs' corners; the carriageway is
-// on the left of the way it is drawn (Properties turns it round)
-addDrawTool({
-  id: 'kerb.draw', closed: false, noun: 'kerb', snap,
-  done(q) { useEditor.getState().addEntity(drawnEntity({ id: nextId('kerb'), pts: q }), true, 'Draw kerb'); },
+// a kerb is a path (src/editor/pathKind.ts): its nodes dragged, added and taken out, one kerb in parts (broken apart,
+// joined, a part broken away, a stretch deleted; a city kerb given a gap becomes a drawn kerb in its place), merged end to
+// end (each keeping its road on its left: one running the other way is refused, to be turned round first), drawn with
+// Draw Kerb (a point snapping to a kerb's corner within 1.5 m; the carriageway on the left of the way it is drawn), turned
+// round, put back where the city has it; a rounded corner takes the pavement behind it round with it
+export const kerbPath = definePath({
+  kind: 'kerb', noun: ['kerb', 'kerbs'],
+  is: isKerb,
+  pts: kerbPts,
+  set: (e, q, gaps) => setPts(e.id)(q, gaps),
+  closed: false,
+  gaps: (e) => kerbGaps(e),
+  directed: true,
+  make: (q, gaps, look) => (look ? kerbLike(look, q, gaps) : drawnEntity({ id: nextId('kerb'), pts: q, ...(gaps.length ? { gaps } : {}) })),
+  city: (e) => !isDrawnKerb(e),
+  back: { moved: kerbMoved, run: kerbBack },
+  flip: { label: () => 'Turn round (carriageway on the other side)' },
+  draw: { tool: 'kerb.draw', snap },
+  rounded(_e, corner, r, turn, arc) {
+    const n = roundPavementsNear(corner, r, turn);
+    // (round a right turn, the pavement inside it, the road comes in to the new kerb: the sliver laid as the road is)
+    const filled = turn < 0 && fillCorner(corner, arc);
+    if (n || filled) useEditor.getState().setStatus(`Corner rounded${n ? `, and ${n === 1 ? 'the pavement' : `${n} pavements`} behind it` : ''}${filled ? '; the road laid up to it' : ''}`);
+  },
+  origin: (e) => (isDrawnKerb(e) ? '' : ' · laid by the roads stage'),
 });
 
 // the kerbs of the blocks round the camera are read in the editor's worker while the editor is open (twice a second
@@ -438,11 +410,7 @@ export function kerbsModule(): AccraModule {
       if (isDrawnKerb(e)) writeDrawn(null, e.id.slice(6));
       else writeCity({ ...e, visible: false, data: absorbedInto(e.id) ? { ...e.data, gone: true } : e.data });
     },
-    gizmo: (e) => (isKerb(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
-    pressAt(probe) {
-      const e = useEditor.getState().activeTool === 'kerb.draw' ? null : selectedKerb();
-      return e ? handlePress(probe, kerbPts(e), setPts(e.id), 'Reshape kerb') : null;
-    },
+    ...kerbPath.hooks,
     bounds(e, out) {
       if (!isKerb(e)) return false;
       const q = kerbPts(e), h = host();
@@ -461,18 +429,6 @@ export function kerbsModule(): AccraModule {
       const e = cityKerb(sub.key, sub.j);
       if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
     },
-    doubleClickAt(probe) {
-      const e = selectedKerb();
-      if (!e) return false;
-      const q = kerbPts(e);
-      // on the kerb itself (not a corner): a corner where the pointer lands on it (on one of its parts, not a gap)
-      const p = handleAt(probe.ray, q) < 0 ? pickPoint(probe.pointer.x, probe.pointer.y) : null;
-      const on = p ? nearestRun(q, kerbGaps(e, q.length), p.x, -p.z, 0.8) : null;
-      if (on && addNodeOnRun(on.k, on.at[0], on.at[1], 'Reshape kerb')) return true;
-      return handleDouble(probe, q, false, setPts(e.id), 'Reshape kerb');
-    },
-    ownOutline: (e) => isKerb(e),
-    duplicable: (e) => isDrawnKerb(e),
     canReparent: (e, parent) => !isDrawnKerb(e) ? parent?.id === `block:${e.data.block}:kerbs` : true,
     // (not while the City's Street detail is hidden from the view)
     contextMenu: { hitTest: (p) => (cityShown('detail') ? kerbHit(p) : null), provider: () => null },

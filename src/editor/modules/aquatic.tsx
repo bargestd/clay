@@ -14,7 +14,8 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
-import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
+import { bboxOf, inside, type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { setZoneAssets } from './placedAssets';
 import { setZoneFx } from './fx';
 import { setZoneSounds } from './sound';
@@ -35,12 +36,17 @@ function addZone(ring: Pt[]): void {
     data: { zone: true, ring, beached: 12, afloat: 6, smokers: 4, umbrellas: 3, seed: Math.floor(Math.random() * 1e6) } });
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Fishing beach');
 }
-addDrawTool({ id: 'place.aquatic', closed: true, noun: 'fishing beach', done: addZone });
-addOutlineOwner({
-  pts: (e) => (isZone(e) ? ringOf(e) : null),
+/** a new one round `ring` laid as `look` is (Merge: the first picked), under its group */
+const likeOf = (look: EntityBase, ring: Pt[]): EntityBase => entity({ id: nextId('aquatic'), name: look.name, kind: look.kind, parentId: look.parentId,
+  position: [ring[0][0], host().terrain.heightAt(...ring[0]), -ring[0][1]], data: { ...look.data, ring } });
+// one path kind (src/editor/pathKind.ts): its outline in world metres (data.ring), drawn with its tool, merged into one
+export const beachPath = definePath({
+  kind: 'aquatic', noun: ['fishing beach', 'fishing beaches'], is: isZone, closed: true, pts: ringOf,
   set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }),
-  closed: () => true,
   label: () => 'Reshape fishing beach',
+  make: (q, _g, look) => likeOf(look!, q),
+  draw: { tool: 'place.aquatic', noun: 'fishing beach', done: addZone },
+  off: { move: 'its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)', copy: 'Duplicate would lay a second on top of it (Draw another, or Merge)' },
 });
 
 /** what is on each beach now, and (a hook) a beach's pane drawn again when it changes */
@@ -101,10 +107,6 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
   }
   return null;
 }
-const editingIt = (): EntityBase | null => {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && e && isZone(e) && s.selectedIds.length === 1 ? e : null;
-};
 
 // ------------------------------------------------------------------ the module
 export function aquaticModule(): AccraModule {
@@ -132,19 +134,8 @@ export function aquaticModule(): AccraModule {
       const w = host().worldEdits.data;
       if (list.length) w.aquatic = list; else delete w.aquatic;
     },
-    duplicable: () => false,
     canReparent: (e, parent) => !isZone(e) || parent?.id === GROUP,
-    gizmo: () => null,
-    // (its outline and nodes are drawn: no box round it as well)
-    ownOutline: (e) => isZone(e),
-    pressAt(probe) {
-      const e = editingIt();
-      return e ? handlePress(probe, ringOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape fishing beach') : null;
-    },
-    doubleClickAt(probe) {
-      const e = editingIt();
-      return e ? handleDouble(probe, ringOf(e), true, (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape fishing beach') : false;
-    },
+    ...beachPath.hooks,
     bounds(e, out) {
       if (!isZone(e)) return false;
       const b = bboxOf(ringOf(e), 5);

@@ -21,7 +21,8 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, filletCorner, handleDouble, handlePress, inside, type Pt } from '../draw';
+import { filletCorner, inside, type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { host } from '../host';
 import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
@@ -30,7 +31,7 @@ import { carriedKind } from '../carry';
 import { blockRoadBits, loadedRoadBits } from '../blockData';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { roundKerbsNear } from './kerbs';
-import { absorbedInto, addMergeKind } from '../merge';
+import { absorbedInto } from '../merge';
 import { L } from '../../gen/roadKinds';
 import { SURFACE_MATS, type PaveLook, type SurfArea, type SurfEdit } from '../../data/worldEdits';
 import type { LayerKind } from '../../workers/protocol';
@@ -200,15 +201,8 @@ export function surfBack(e: EntityBase): void {
 /** whether a city surface's outline differs from the data's */
 export const surfMoved = (e: EntityBase): boolean => !isDrawnSurf(e) && !!editsOf(String(e.data.block))?.[Number(e.data.j)]?.rings;
 export function surfArea(e: EntityBase): number { const r = ringsNow(e); return r.length ? Math.abs(areaOf(r[0])) - r.slice(1).reduce((a, h) => a + Math.abs(areaOf(h)), 0) : 0; }
-export function surfPoints(e: EntityBase): number { return ringsNow(e)[0]?.length ?? 0; }
 
 // ------------------------------------------------------------------ the outline
-/** the surface selected alone, if it may be reshaped */
-function selectedSurf(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isSurf(e) && !lockedNow(e) ? e : null;
-}
-
 /** a surface's outer ring set from its handles (its holes stay; the history step is the caller's) */
 const setOuter = (id: string) => (q: Pt[]): void => {
   const cur = useEditor.getState().entities[id];
@@ -252,25 +246,6 @@ export function roundPavementsNear(corner: Pt, kerbR: number, kerbTurn: number):
   }
   return found.length;
 }
-
-// the selected surface's outer ring and corners are the editor's outline (src/editor/draw.ts); a rounded corner takes the
-// kerb by it round with it
-addOutlineOwner({
-  pts: (e) => (isSurf(e) && !lockedNow(e) ? ringsNow(e)[0] ?? null : null),
-  set: (e, q) => setOuter(e.id)(q),
-  closed: () => true,
-  label: () => 'Reshape surface',
-  rounded(e, corner, r, turn) {
-    if (!raisedNow(e)) return;
-    // (convex where the outline turns the way its inside lies: its kerb runs round the outside, and the road comes in to
-    // the kerb's new line)
-    const ring = ringsNow(e)[0] ?? [], convex = (turn > 0) === (areaOf(ring) > 0);
-    const kerbs = roundKerbsNear(corner, convex ? r + KERB_W : Math.max(0.2, r - KERB_W));
-    let filled = 0;
-    for (const k of kerbs) if (k.turn < 0 && fillCorner(k.corner, k.arc)) filled++;
-    if (kerbs.length) useEditor.getState().setStatus(`Corner rounded, and ${kerbs.length === 1 ? 'the kerb' : `${kerbs.length} kerbs`} by it${filled ? '; the road laid up to it' : ''}`);
-  },
-});
 
 /**
  * The sliver a kerb's corner rounded leaves between its old corner and its arc, on the road's side (where the corner
@@ -335,26 +310,6 @@ function looksLaid(e: EntityBase): number {
 }
 const SORT_NAMES = ['surfaces', 'pavements', 'shoulders', '', 'medians'];
 
-// merged (src/editor/merge.ts): those that meet, overlap or stand a few metres apart (a footway's two pieces either side
-// of a crossing), of one sort (pavements, medians, shoulders, or the flat rest: lawns, carriageways, dirt and paved
-// grounds), into one new drawn surface laid as the first picked looks
-addMergeKind('surface', {
-  noun: ['surface', 'surfaces'], shape: 'area', city: (e) => !isDrawnSurf(e), bridge: 5,
-  geom: (e) => ringsNow(e),
-  refuse(sources) {
-    const sorts = new Set(sources.map(sortOf));
-    return sorts.size > 1 ? `Merge needs one sort of surface at a time (selected: ${[...sorts].map((k) => SORT_NAMES[k]).join(', ')}).` : undefined;
-  },
-  make(home, rings) {
-    const k = sortOf(home), pave = (home.data.pave as PaveLook | null) ?? undefined;
-    return drawnEntity({
-      id: nextId('surf'), rings: rings as Pt[][], mat: looksLaid(home), ...(k === 1 ? { raised: true } : {}), ...(k === 4 || k === 2 ? { sk: k } : {}),
-      ...(pave ? { pave } : {}), ...(isDrawnSurf(home) && home.data.keep ? { keep: true } : !isDrawnSurf(home) && k !== 1 ? { keep: true } : {}),
-      ...(isDrawnSurf(home) && home.name !== (k === 1 ? 'Pavement' : 'Surface') ? { name: home.name } : {}),
-    });
-  },
-});
-
 /** where each drawn surface is kept (its id -> block) and the blocks it reaches */
 const keptIn = new Map<string, { key: string; blocks: Set<string> }>();
 
@@ -407,21 +362,55 @@ function snap(x: number, y: number): Pt {
   return [+best[0].toFixed(2), +best[1].toFixed(2)];
 }
 
-// Draw Surface: a flat surface, asphalt to start with (Properties sets what it is made of); Draw Pavement: a raised one,
-// block paving. Drawn as every area is (src/editor/draw.ts), their corners snapping to the surfaces' and kerbs' near
-addDrawTool({
-  id: 'surface.draw', closed: true, noun: 'surface', snap,
-  done(q) {
-    if (areaOf(q) < 0) q.reverse();
-    useEditor.getState().addEntity(drawnEntity({ id: nextId('surf'), rings: [q], mat: 0 }), true, 'Draw surface');
+// One path kind (src/editor/pathKind.ts): a surface's outer ring is its outline (its holes stay as they are); a rounded
+// corner of a pavement takes the kerb by it round with it. Merged (src/editor/merge.ts): those that meet, overlap or
+// stand a few metres apart (a footway's two pieces either side of a crossing), of one sort (pavements, medians,
+// shoulders, or the flat rest: lawns, carriageways, dirt and paved grounds), into one new drawn surface laid as the
+// first picked looks, holes and all. Draw Surface: a flat surface, asphalt to start with (Properties sets what it is
+// made of); Draw Pavement: a raised one, block paving; their corners snap to the surfaces' and kerbs' near
+const drawSurf = (q: Pt[], raised: boolean): EntityBase => {
+  if (areaOf(q) < 0) q = [...q].reverse();
+  return drawnEntity({ id: nextId('surf'), rings: [q], ...(raised ? { mat: 5, raised: true, pave: { ...DEFAULT_PAVE } } : { mat: 0 }) });
+};
+export const surfPath = definePath({
+  kind: 'surface', noun: ['surface', 'surfaces'], is: isSurf, closed: true,
+  pts: (e) => ringsNow(e)[0] ?? [],
+  set: (e, q) => setOuter(e.id)(q),
+  make: (q, _g, look) => drawSurf(q, look ? raisedNow(look) : false),
+  city: (e) => !isDrawnSurf(e),
+  back: { moved: surfMoved, run: surfBack },
+  draw: [
+    { tool: 'surface.draw', noun: 'surface', snap, done: (q) => useEditor.getState().addEntity(drawSurf(q, false), true, 'Draw surface') },
+    { tool: 'pavement.draw', noun: 'pavement', snap, done: (q) => useEditor.getState().addEntity(drawSurf(q, true), true, 'Draw pavement') },
+  ],
+  merge: {
+    bridge: 5,
+    geom: (e) => ringsNow(e),
+    refuse(sources) {
+      const sorts = new Set(sources.map(sortOf));
+      return sorts.size > 1 ? `Merge needs one sort of surface at a time (selected: ${[...sorts].map((k) => SORT_NAMES[k]).join(', ')}).` : undefined;
+    },
+    make(home, rings) {
+      const k = sortOf(home), pave = (home.data.pave as PaveLook | null) ?? undefined;
+      return drawnEntity({
+        id: nextId('surf'), rings: rings as Pt[][], mat: looksLaid(home), ...(k === 1 ? { raised: true } : {}), ...(k === 4 || k === 2 ? { sk: k } : {}),
+        ...(pave ? { pave } : {}), ...(isDrawnSurf(home) && home.data.keep ? { keep: true } : !isDrawnSurf(home) && k !== 1 ? { keep: true } : {}),
+        ...(isDrawnSurf(home) && home.name !== (k === 1 ? 'Pavement' : 'Surface') ? { name: home.name } : {}),
+      });
+    },
   },
-});
-addDrawTool({
-  id: 'pavement.draw', closed: true, noun: 'pavement', snap,
-  done(q) {
-    if (areaOf(q) < 0) q.reverse();
-    useEditor.getState().addEntity(drawnEntity({ id: nextId('surf'), rings: [q], mat: 5, raised: true, pave: { ...DEFAULT_PAVE } }), true, 'Draw pavement');
+  rounded(e, corner, r, turn) {
+    if (!raisedNow(e)) return;
+    // (convex where the outline turns the way its inside lies: its kerb runs round the outside, and the road comes in to
+    // the kerb's new line)
+    const ring = ringsNow(e)[0] ?? [], convex = (turn > 0) === (areaOf(ring) > 0);
+    const kerbs = roundKerbsNear(corner, convex ? r + KERB_W : Math.max(0.2, r - KERB_W));
+    let filled = 0;
+    for (const k of kerbs) if (k.turn < 0 && fillCorner(k.corner, k.arc)) filled++;
+    if (kerbs.length) useEditor.getState().setStatus(`Corner rounded, and ${kerbs.length === 1 ? 'the kerb' : `${kerbs.length} kerbs`} by it${filled ? '; the road laid up to it' : ''}`);
   },
+  duplicable: isDrawnSurf,
+  origin: (e) => (isDrawnSurf(e) ? '' : ' · laid by the roads stage'),
 });
 
 // the surfaces of the blocks round the camera are read in the editor's worker while the editor is open (with the kerbs
@@ -518,11 +507,7 @@ export function surfacesModule(): AccraModule {
       if (isDrawnSurf(e)) writeDrawn(null, e.id.slice(6));
       else writeCity({ ...e, visible: false, data: absorbedInto(e.id) ? { ...e.data, gone: true } : e.data });
     },
-    gizmo: (e) => (isSurf(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
-    pressAt(probe) {
-      const t = useEditor.getState().activeTool, e = t === 'surface.draw' || t === 'pavement.draw' ? null : selectedSurf();
-      return e ? handlePress(probe, ringsNow(e)[0] ?? [], setOuter(e.id), 'Reshape surface') : null;
-    },
+    ...surfPath.hooks,
     bounds(e, out) {
       if (!isSurf(e)) return false;
       const q = ringsNow(e)[0], h = host();
@@ -541,12 +526,6 @@ export function surfacesModule(): AccraModule {
       const e = cityEntity(sub.key, sub.j);
       if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
     },
-    doubleClickAt(probe) {
-      const e = selectedSurf();
-      return e ? handleDouble(probe, ringsNow(e)[0] ?? [], true, setOuter(e.id), 'Reshape surface') : false;
-    },
-    ownOutline: (e) => isSurf(e),
-    duplicable: (e) => isDrawnSurf(e),
     canReparent: (e, parent) => (!isDrawnSurf(e) ? parent?.id === `block:${e.data.block}:surfaces` : true),
     contextMenu: { hitTest: (p) => surfHit(p), provider: () => null },
   };

@@ -54,6 +54,8 @@ const ROAD_GROUP: GroupTool[] = [
   { id: 'drain.draw', label: 'Drain', icon: 'drain.draw', hint: 'click along the ground, Enter or a double-click ends it; an open U or V drain, a storm drain or a covered one' },
   // Accra Flight: kerbs drawn as walls are (src/editor/modules/kerbs.tsx; Kobina, 24 Oct 2026)
   { id: 'kerb.draw', label: 'Kerb', icon: 'kerb.draw', hint: 'click along the road\'s edge (a point snaps to a kerb\'s corner), Enter or a double-click ends it · the carriageway is on the left of the way you draw (Properties turns it round)' },
+  // Accra Flight: road markings drawn on the road (src/editor/modules/markings.tsx; Kobina, 3 Dec 2026)
+  { id: 'marking.draw', label: 'Marking', icon: 'marking.draw', hint: 'its style and colour in the bar at the top · click along the road, Enter or a double-click ends it (a point snaps to a marking\'s node) · a hatched area: click round it, Enter or a double-click closes it · its width, wear and dashes in Properties' },
   // Accra Flight: pavements, surfaces and dropped kerbs (src/editor/modules/surfaces.tsx, drops.tsx; Kobina, 25 Oct 2026)
   { id: 'pavement.draw', label: 'Pavement', icon: 'pavement.draw', hint: 'click its corners on the ground (a corner snaps to a pavement\'s or a kerb\'s within 1 m), Enter or a double-click closes it · a raised pavement of block paving; its paving in Properties' },
   { id: 'surface.draw', label: 'Surface', icon: 'surface.draw', hint: 'click its corners, Enter or a double-click closes it · a flat surface (asphalt to start with: laterite, gravel, concrete, paving, grass in Properties) that takes the city\'s away under it' },

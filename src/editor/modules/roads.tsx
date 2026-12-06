@@ -29,7 +29,8 @@ import type { Placed } from '../../roads/structures';
 import type { AreaEdit, FootbridgeStyle, KitDeckEdit, StructureEdit, SurfaceKind } from '../../roads/types';
 import { WAY_CLASS, wayLine, type Way } from '../../roads/ways';
 import { roadIndexUsable } from './cityRoads';
-import { addDrawTool, addOutlineOwner, drawToolFor, handleDouble, handlePress, type Pt } from '../draw';
+import { type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { keepShown } from '../shown';
 
 const ORANGE = 0xf06808;
@@ -193,15 +194,7 @@ class AreaLines {
 let areaLines: AreaLines | null = null;
 
 // Name an area is drawn as every outline in the editor is (src/editor/draw.ts: click its corners, Enter or a double-click
-// closes it, Esc drops it, Backspace takes a corner back); then named in Properties
-addDrawTool({
-  id: 'area.draw', closed: true, noun: 'area',
-  done(q) {
-    const s = useEditor.getState();
-    s.addEntity(areaEntity({ id: `area-${Date.now().toString(36)}`, name: 'Unnamed area', kind: 'place', ring: q }), true, 'Name an area');
-    s.setTool('select');
-  },
-});
+// closes it, Esc drops it, Backspace takes a corner back); then named in Properties (its Draw tool: areaPath, below)
 
 /** an area's outline set from its nodes (the history step is the caller's); its row stands at its middle */
 const setRing = (id: string) => (q: Pt[]): void => {
@@ -211,18 +204,27 @@ const setRing = (id: string) => (q: Pt[]): void => {
   for (const [px, py] of q) { x += px / q.length; y += py / q.length; }
   useEditor.getState().updateEntity(id, { position: [x, host().terrain.heightAt(x, y), -y], data: { ...e.data, ring: q } });
 };
-// the selected area's outline and its corners are the editor's outline (src/editor/draw.ts), reshaped by its nodes
-addOutlineOwner({
-  pts: (e) => (e.kind === 'area' ? (e.data.ring as Pt[]) : null),
+// One path kind (src/editor/pathKind.ts): a named area's outline, reshaped by its nodes; areas merge into one, named as
+// the first picked
+export const areaPath = definePath({
+  kind: 'area', noun: ['named area', 'named areas'], is: (e) => e.kind === 'area', closed: true,
+  pts: (e) => (e.data.ring as Pt[] | undefined) ?? [],
   set: (e, q) => setRing(e.id)(q),
-  closed: () => true,
   label: () => 'Reshape area',
+  make: (q, _g, look) => areaEntity({ id: nextId('area'), name: look?.name ?? 'Unnamed area', kind: (look?.data.areaKind ?? 'place') as AreaEdit['kind'], ring: q }),
+  draw: {
+    tool: 'area.draw', noun: 'area',
+    done(q) {
+      const s = useEditor.getState();
+      s.addEntity(areaEntity({ id: nextId('area'), name: 'Unnamed area', kind: 'place', ring: q }), true, 'Name an area');
+      s.setTool('select');
+    },
+  },
+  off: {
+    move: 'its outline is kept in world metres: Move and Turn would leave it behind (a follow-up)',
+    copy: 'a name belongs to one place: a copy would name a second',
+  },
 });
-/** the area selected alone, while no line is being drawn */
-function selectedArea(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e?.kind === 'area' && !drawToolFor(s.activeTool) ? e : null;
-}
 
 function areasChanged(): void {
   const h = host();
@@ -379,10 +381,9 @@ export function roadsModule(): AccraModule {
     title: 'Road structures',
     kind: 'structure',
     kinds: ['area', 'street'],
-    // a selected area's nodes: dragged, added and taken out as every outline's are
-    pressAt(probe) { const e = selectedArea(); return e ? handlePress(probe, e.data.ring as Pt[], setRing(e.id), 'Reshape area') : null; },
-    doubleClickAt(probe) { const e = selectedArea(); return e ? handleDouble(probe, e.data.ring as Pt[], true, setRing(e.id), 'Reshape area') : false; },
-    ownOutline: (e) => e.kind === 'area',
+    // a selected area's nodes: dragged, added and taken out as every outline's are (the gizmo and Duplicate below are a
+    // structure's)
+    ...areaPath.hooks,
     seed() {
       const h = host();
       const out: EntityBase[] = [

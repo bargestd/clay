@@ -7,6 +7,7 @@
 // the stretch between the nodes picked on it (src/editor/roadEdit.ts Scope); what is left "As built" stays as the roads
 // stage lays it out. Every change waits for the bake (shown as a ghost until then).
 import { useState } from 'react';
+import { rampLookItems } from './speedRamp';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { DRAIN_KIND, LANE_W, ROAD_CLASS, lineLength, type RoadSide } from '../roadIndex';
@@ -35,6 +36,8 @@ const PALM_OPTIONS = [{ value: '', label: 'As built (none)' }, { value: 'none', 
 const TRADE_OPTIONS = [{ value: '', label: 'As built' }, { value: 'off', label: 'None' }];
 const EDIT_SIDES = [{ value: 'l', label: 'Left' }, { value: 'r', label: 'Right' }, { value: 'both', label: 'Both sides' }];
 const STOP_SIDES = [{ value: 'l', label: 'Left' }, { value: 'r', label: 'Right' }];
+/** a speed ramp's styles: Ghana's (a paved table, concrete ramps) or an asphalt hump; both come with their signs */
+const BUMP_STYLES = [{ value: '', label: 'Speed ramp (paved)' }, { value: 'hump', label: 'Asphalt hump' }];
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -68,6 +71,7 @@ function cityRoadPanel(e: EntityBase): Items {
   const [sideSel, setSideSel] = useState<'l' | 'r' | 'both'>('both');
   const [stopSide, setStopSide] = useState<'l' | 'r'>('l');
   const [shelter, setShelter] = useState(false);
+  const [bumpStyle, setBumpStyle] = useState<'' | 'hump'>('');
   const way = Number(e.data.way), rows = roadIndex.byId.get(way) ?? [];
   if (!rows.length) return [note(`This road is not in the editor's road index${roadIndex.loaded ? '' : ' yet (it is loading)'}.`, { inline: true })];
   const sc: Scope = scopeFor(e), ed = scopeEdit(sc), r = (ed?.data.r ?? {}) as Partial<EditBody>;
@@ -175,23 +179,29 @@ function cityRoadPanel(e: EntityBase): Items {
       ]),
 
       // (the whole road's, whichever stretch is picked)
-      section('Bus stops and bumps', [
+      section('Bus stops and speed ramps', [
         sub('At the node picked', [
           select('Stop side', stopSide, STOP_SIDES, (v) => setStopSide(v as 'l' | 'r')),
           toggle('Shelter', shelter, setShelter),
           button(one ? '⏹ Bus stop at the node picked' : '⏹ Pick a node first',
             () => { if (one) patchScope(wholeOf(way), (b) => ({ ...b, stops: [...(b.stops ?? []), { x: +one.x.toFixed(2), y: +one.y.toFixed(2), side: stopSide, shelter }] }), 'Bus stop'); },
             { title: 'A bus stop beside the road at the node picked' }),
-          button(one ? '▬ Speed bump at the node picked' : '▬ Pick a node first',
-            () => { if (one) patchScope(wholeOf(way), (b) => ({ ...b, bumps: [...(b.bumps ?? []), { x: +one.x.toFixed(2), y: +one.y.toFixed(2) }] }), 'Speed bump'); },
-            { title: 'A speed bump across the road at the node picked' }),
+          select('Ramp style', bumpStyle, BUMP_STYLES, (v) => setBumpStyle(v as '' | 'hump')),
+          button(one ? '▬ Speed ramp at the node picked' : '▬ Pick a node first',
+            () => { if (one) patchScope(wholeOf(way), (b) => ({ ...b, bumps: [...(b.bumps ?? []), { x: +one.x.toFixed(2), y: +one.y.toFixed(2), ...(bumpStyle ? { style: bumpStyle } : {}) }] }), 'Speed ramp'); },
+            { title: 'A speed ramp across the road at the node picked, kerb to kerb, with a warning sign each way' }),
         ]),
-        stops.length + bumps.length > 0 && sub('On this road', [
+        stops.length > 0 && sub('On this road', [
           ...stops.map((st, i) => button(`✕ Bus stop ${i + 1} · ${st.side === 'l' ? 'left' : 'right'}${st.shelter ? ' · shelter' : ''}`,
             () => patchScope(wholeOf(way), (b) => ({ ...b, stops: (b.stops ?? []).filter((_, k) => k !== i) }), 'Remove bus stop'), { title: 'Remove this stop', key: `s${i}` })),
-          ...bumps.map((_, i) => button(`✕ Speed bump ${i + 1}`,
-            () => patchScope(wholeOf(way), (b) => ({ ...b, bumps: (b.bumps ?? []).filter((_x, k) => k !== i) }), 'Remove speed bump'), { title: 'Remove this bump', key: `b${i}` })),
         ]),
+        // (each ramp's own look: its height, top width, steepness, width across; read by the road worker, no bake)
+        ...bumps.map((bp, i) => sub(`Speed ramp ${i + 1} · ${bp.style === 'hump' ? 'asphalt hump' : 'paved'}`, [
+          ...rampLookItems(bp, bp.style === 'hump', (patch, label) => patchScope(wholeOf(way),
+            (b) => ({ ...b, bumps: (b.bumps ?? []).map((x, k) => (k === i ? { ...x, ...patch } : x)) }), label), `bump${i}`),
+          button('✕ Remove this ramp', () => patchScope(wholeOf(way), (b) => ({ ...b, bumps: (b.bumps ?? []).filter((_x, k) => k !== i) }), 'Remove speed ramp'),
+            { title: 'Remove this ramp and its signs', key: `b${i}` }),
+        ], { key: `ramp${i}` })),
       ]),
     ], { tone: 'selection', key: 'road' }),
 

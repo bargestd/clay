@@ -4,7 +4,8 @@
 //   destinations), drawn into a layer only while a sign that shows it is near the camera, the least recently used
 //   layer given up for a new one (a fixed number of layers: Quality.signText sets their height).
 // Ghana's signs are the British pattern: a red octagon with STOP, a white triangle point down with a red border, a red
-// ring with black numerals, white lettering on green for names and directions.
+// ring with black numerals, white lettering on green for names and directions; a warning a red-bordered triangle point
+// up (a speed ramp's over its SPEED RAMP plate).
 import * as THREE from 'three';
 import { memory } from '../../stream/memory';
 
@@ -43,6 +44,21 @@ const DESIGNS: { id: string; draw: (c: Ctx, s: number) => void }[] = [
   { id: 'noentry', draw: (c, s) => {
     c.beginPath(); c.arc(s / 2, s / 2, s * 0.5, 0, Math.PI * 2); c.fillStyle = RED; c.fill();
     c.fillStyle = WHITE; c.fillRect(s * 0.18, s * 0.42, s * 0.64, s * 0.16);
+  } },
+  { id: 'ramp', draw: (c, s) => {
+    // a speed ramp's warning (src/gen/roads.ts rampSigns), as signs.ts WARN lays it on the square: a triangle point up,
+    // 0.72 of the square wide from 0.02 down, red-bordered, the ramp in black on a line; under it a white plate, black
+    // edged, SPEED RAMP
+    const tri = (w: number, dy: number) => { const h = w * 0.866, ax = s / 2, ay = s * 0.02 + dy; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + w / 2, ay + h); c.lineTo(ax - w / 2, ay + h); c.closePath(); };
+    tri(s * 0.72, 0); c.fillStyle = RED; c.fill();
+    tri(s * 0.5, s * 0.125); c.fillStyle = WHITE; c.fill();
+    c.fillStyle = BLACK;
+    c.fillRect(s * 0.32, s * 0.525, s * 0.36, s * 0.025);
+    c.beginPath(); c.moveTo(s * 0.38, s * 0.527); c.lineTo(s * 0.44, s * 0.455); c.lineTo(s * 0.56, s * 0.455); c.lineTo(s * 0.62, s * 0.527); c.closePath(); c.fill();
+    c.fillStyle = BLACK; c.fillRect(s * 0.12, s * 0.7, s * 0.76, s * 0.26);
+    c.fillStyle = WHITE; c.fillRect(s * 0.135, s * 0.715, s * 0.73, s * 0.23);
+    c.fillStyle = BLACK; c.font = `bold ${s * 0.12}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('SPEED RAMP', s / 2, s * 0.833, s * 0.68);
   } },
   { id: 'busstop', draw: (c, s) => {
     c.fillStyle = WHITE; c.fillRect(0, 0, s, s);

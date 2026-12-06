@@ -25,7 +25,13 @@ export const PROP = {
   billboardMedium: 13, kioskContainer: 14, kioskSmall: 15, umbrellaStall: 16, speedBump: 17, palm: 18, bollard: 19,
   // M5 building detail (src/gen/buildingDetail.ts BPROP, keep in sync)
   tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30, shopGate: 31,
+  // a speed ramp's warning sign (made with the ramp by the road worker, src/gen/roads.ts rampSigns; no pack holds one)
+  // and the asphalt hump the editor may choose instead of the paved ramp (speedBump 17)
+  rampSign: 32, speedHump: 33,
 } as const;
+/** a ramp's sign as the collision and the physics know it (src/gen/collide.ts): a speed sign with this variant, which no
+ *  speed limit has (wasm/accra-phys lib.rs knocks types 6 to 10 down; a type of its own there would stop a car dead) */
+export const RAMP_SIGN_VAR = 254;
 
 export const C = {
   galv: 0x9c9e9b, galvDark: 0x6e7174, concrete: 0xaaa69e, timber: 0x6b5643, black: 0x16171a, darkGrey: 0x3b3d40,
@@ -161,13 +167,18 @@ function trafficLight(mast: boolean): Model {
   return m;
 }
 
-function postSign(kind: 'stop' | 'giveway' | 'speed' | 'bus'): Model {
+function postSign(kind: 'stop' | 'giveway' | 'speed' | 'bus' | 'ramp'): Model {
   const m = new Model();
   m.tube(V(0, 0, 0), V(0, 2.5, 0), 0.03, 0.03, 5, C.galv, true);
   const y = 2.15, z = -0.05;
   if (kind === 'stop') { m.plate(0, y, z, 0.4, 8, Math.PI / 8, C.white); m.plate(0, y, z - 0.004, 0.36, 8, Math.PI / 8, C.red); }
   else if (kind === 'giveway') { m.plate(0, y, z, 0.48, 3, -Math.PI / 2, C.red); m.plate(0, y - 0.03, z - 0.004, 0.33, 3, -Math.PI / 2, C.white); }
   else if (kind === 'speed') { m.plate(0, y, z, 0.32, 14, 0, C.red); m.plate(0, y, z - 0.004, 0.26, 14, 0, C.white); }
+  // (a speed ramp's: a warning triangle, point up, over its white SPEED RAMP plate)
+  else if (kind === 'ramp') {
+    m.plate(0, y + 0.12, z, 0.43, 3, Math.PI / 2, C.red); m.plate(0, y + 0.09, z - 0.004, 0.3, 3, Math.PI / 2, C.white);
+    m.box(0, y - 0.32, z, 0.6, 0.22, 0.02, C.white, { faces: { nz: [C.white, 0, 0] } }); m.box(0, y - 0.32, z - 0.012, 0.42, 0.05, 0.004, C.black);
+  }
   else { m.box(0, 2.3, z, 0.46, 0.46, 0.02, C.blue, { faces: { nz: [C.white, 0, 0] } }); m.box(0, 2.3, z - 0.012, 0.36, 0.36, 0.005, C.blue); }
   return m;
 }
@@ -449,6 +460,8 @@ export class Props {
   lights: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.roadSigns): the signs (stop, give way, speed, name, bus stop pole) likewise (src/render/signs) */
   signs: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** the speed ramps' warning signs shown (Quality.rampSigns): by the road signs where they are on, else as plain models */
+  rampSigns = true;
   /** High and Ultra (Quality.busShelters): the bus shelters likewise (src/render/shelters.ts) */
   shelters: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.shopGates): the shop gates of the building detail (src/render/shopGates.ts) */
@@ -497,6 +510,7 @@ export class Props {
       [PROP.trafficLight, 0, trafficLight(false)], [PROP.trafficLight, 1, trafficLight(true)],
       [PROP.stopSign, 0, postSign('stop')], [PROP.giveWaySign, 0, postSign('giveway')], [PROP.speedSign, 0, postSign('speed')],
       [PROP.nameSign, 0, nameSign()], [PROP.busStopPole, 0, postSign('bus')], [PROP.busShelter, 0, busShelter()],
+      [PROP.rampSign, 0, postSign('ramp')], [PROP.rampSign, 1, postSign('ramp')],
       [PROP.billboardLarge, 0, billboard(true)], [PROP.billboardMedium, 0, billboard(false)],
       [PROP.kioskContainer, 0, kioskContainer()], [PROP.kioskSmall, 0, kioskSmall()], [PROP.umbrellaStall, 0, umbrellaStall()],
       [PROP.speedBump, 0, speedBump()], [PROP.palm, 0, palm()], [PROP.bollard, 0, bollard()],
@@ -514,7 +528,8 @@ export class Props {
 
   /** a mesh of one model, for the game's loose furniture (src/game/draw.ts): its geometry and material shared */
   debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh | null {
-    const m = this.meshes.get(modelKey(type, variant));
+    // (a ramp's sign knocked down comes back from the physics as a speed sign of its own variant: src/gen/collide.ts)
+    const m = this.meshes.get(type === PROP.speedSign && variant === RAMP_SIGN_VAR ? modelKey(PROP.rampSign, 0) : modelKey(type, variant));
     if (!m) return null;
     const d = new THREE.InstancedMesh(m.geometry, this.material, cap);
     d.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -608,8 +623,11 @@ export class Props {
     const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters;
     // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
     const poles = !!this.poleLines;
-    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate
-      || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp));
+    // (a speed ramp and a hump are laid in the roads' own materials, with the street detail: src/gen/roads.ts speedTable,
+    // speedHump; a ramp's sign by the road signs, or nowhere with Quality.rampSigns off)
+    const ramps = this.rampSigns;
+    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate
+      || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps));
     let total = 0;
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {

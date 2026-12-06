@@ -33,6 +33,8 @@ export class DrawnRoads {
   bridgeOwners: { tri: Uint32Array; ids: string[] } | null = null;
   /** told of each finished build (the editor's Roads panel shows its counts) */
   onBuilt: ((r: DrawnRoadsResult, ms: number) => void) | null = null;
+  /** told where the speed ramps' warning signs stand after each build (x, y, ground, head each; empty: none) */
+  onRampSigns: ((signs: Float32Array) => void) | null = null;
   private mats: Promise<Mats> | null = null;
   private pending: EntityBase[] | null = null;
   private busy = false;
@@ -65,7 +67,7 @@ export class DrawnRoads {
     const roads = this.pending;
     this.pending = null;
     try {
-      if (!roads.some((e) => e.kind === 'road' || e.kind === 'bridge')) this.clear();
+      if (!roads.some((e) => e.kind === 'road' || e.kind === 'bridge')) { this.clear(); this.onRampSigns?.(new Float32Array(0)); }
       else {
         const r = await this.pool.drawnRoads(roads, this.city ? { city: true, wear: this.city.wear } : undefined);
         if (r.result) await this.show(r.result, r.ms);
@@ -168,6 +170,7 @@ export class DrawnRoads {
     // (added to the scene again with its new meshes: what watches the scene's children sees them, as the grass blades'
     // field does, src/render/grass.ts)
     this.scene.add(this.group);
+    this.onRampSigns?.(r.rampSigns);
     this.surfaces = surfaces;
     this.owners = { tri: r.owners, ids: r.ownerIds };
     this.bridges = bridges;

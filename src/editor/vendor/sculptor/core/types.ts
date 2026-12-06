@@ -126,7 +126,9 @@ export type EntityKind =
    *  (src/editor/modules/surfaces.tsx) */
   | 'surface'
   /** Accra Flight: a dropped kerb (src/editor/modules/drops.tsx) */
-  | 'drop';
+  | 'drop'
+  /** Accra Flight: a road marking, the city's or drawn (src/editor/modules/markings.tsx) */
+  | 'marking';
 
 export interface EntityBase {
   id: string;
@@ -225,6 +227,8 @@ export type ToolId =
   | 'pavement.draw'
   /** Accra Flight: put a dropped kerb on a kerb (src/editor/modules/drops.tsx) */
   | 'place.drop'
+  /** Accra Flight: draw a road marking along the road, or a hatched area's outline (src/editor/modules/markings.tsx) */
+  | 'marking.draw'
   /** Accra Flight: click out the corners of a car park (Clay's, its bays laid out inside: src/editor/modules/carParks.ts) */
   | 'carpark.draw'
   /** Accra Flight: a settlement's outline (src/editor/modules/settlements.tsx) */

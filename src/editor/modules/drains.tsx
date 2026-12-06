@@ -23,7 +23,8 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
+import type { Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { distToRuns, gapsIn } from '../paths';
 import { host } from '../host';
 import { pickPoint } from '../pick';
@@ -35,7 +36,7 @@ import { addBlockGroup, blockGroupList } from '../extensions';
 import { cityShown } from './cityLayers';
 import { centred, distToLine, drawnDrains, linesChanged, roadDrains, rowLocal, rowPts, writeLines } from '../lines';
 import { CITY_DRAIN_KINDS, DRAIN_DEFAULTS, DRAIN_KINDS, DRAIN_LABELS, type CityDrainEdit, type CityDrainLine, type DrainKind, type DrainLine, type DrainSpec } from '../../data/worldEdits';
-import { absorbedInto, addMergeKind } from '../merge';
+import { absorbedInto } from '../merge';
 import type { LayerKind } from '../../workers/protocol';
 import { keepShown } from '../shown';
 
@@ -259,24 +260,6 @@ function drainLike(e: EntityBase, q: Pt[], gaps: number[] = []): EntityBase {
   return drainEntity({ id: nextId('drain'), pts: q, ...g, ...specOf(e.data), ...(e.name !== nameOf(specOf(e.data).kind) ? { name: e.name } : {}) });
 }
 
-// merged (src/editor/merge.ts): end to end, either way round, into one new drain as the first picked is (a road drain
-// built as the city's, or a drawn one of its kind; their parts kept)
-addMergeKind('drain', {
-  noun: ['drain', 'drains'], shape: 'line', city: (e) => isCityDrain(e) && !isMadeDrain(e),
-  geom: (e) => rowPts(e),
-  gaps: (e) => drainGaps(e),
-  make: (home, q, gaps) => drainLike(home, q as Pt[], gaps),
-});
-
-// Draw Drain is drawn as every line is; the kind, width and depth from its options
-addDrawTool({
-  id: 'drain.draw', closed: false, noun: 'drain',
-  done(q) {
-    const t = useTools.getState(), spec = { ...DRAIN_DEFAULTS[t.drainKind], w: t.drainW, d: t.drainD };
-    useEditor.getState().addEntity(drainEntity({ id: nextId('drain'), pts: q, ...spec }), true, 'Draw drain');
-  },
-});
-
 /** a drain's line set from its nodes, with where it is broken when `gaps` is given (a drawn or made one's only: the
  *  city's are one run). The history step is the caller's */
 const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
@@ -286,20 +269,29 @@ const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
   if (gaps && !(isCityDrain(cur) && !isMadeDrain(cur))) { if (gaps.length) data.gaps = gaps; else delete data.gaps; }
   useEditor.getState().updateEntity(id, { data });
 };
-// the selected drain's path and nodes are the editor's outline (src/editor/draw.ts): one drain that may be in parts
-addOutlineOwner({
-  pts: (e) => (isDrain(e) && !lockedNow(e) ? rowPts(e) : null),
-  gaps: (e) => drainGaps(e),
+// a drain is a path (src/editor/pathKind.ts): its nodes dragged, added and taken out, one drain in parts (a city drain
+// given a gap becomes a road drain made of the city's, built as the city's are), merged end to end either way round into
+// one as the first picked is, drawn with Draw Drain (its kind, width and depth from the tool's options), a city one put
+// back where the city has it
+export const drainPath = definePath({
+  kind: 'drain', noun: ['drain', 'drains'],
+  is: isDrain,
+  pts: rowPts,
   set: (e, q, gaps) => setPts(e.id)(q, gaps),
-  own: (e, q, gaps) => drainLike(e, q, gaps),
+  closed: false,
+  gaps: (e) => drainGaps(e),
+  make(q, gaps, look) {
+    if (look) return drainLike(look, q, gaps);
+    const t = useTools.getState(), spec = { ...DRAIN_DEFAULTS[t.drainKind], w: t.drainW, d: t.drainD };
+    return drainEntity({ id: nextId('drain'), pts: q, ...(gaps.length ? { gaps } : {}), ...spec });
+  },
   city: (e) => isCityDrain(e) && !isMadeDrain(e),
-  closed: () => false,
-  label: () => 'Reshape drain',
+  back: { moved: (e) => cityDrainMoved(e), run: (e) => cityDrainBack(e) },
+  draw: { tool: 'drain.draw' },
+  // (a drain is sunk in the ground: a click inside it lands within its width of its line)
+  bodyReach: (e) => Math.max(0.8, (isCityDrain(e) ? cityDrainNow(e).w : Number(e.data.w)) / 2 + 0.3),
+  origin: (e) => (isMadeDrain(e) ? ' · made in the editor of the city\'s' : isCityDrain(e) ? ' · laid by the roads stage' : ''),
 });
-function selectedDrain(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isDrain(e) && !lockedNow(e) ? e : null;
-}
 
 /** the drain a click landed on: within its width (and a little) of its line; a city drain's (with the street detail
  *  shown) within its width and its lip. Inside an opening it wins over the kerb beside it */
@@ -407,13 +399,7 @@ export function drainsModule(): AccraModule {
       linesChanged();
     },
     save() { writeLines(); },
-    gizmo: (e) => (isDrain(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
-    pressAt(probe) {
-      const e = useEditor.getState().activeTool === 'drain.draw' ? null : selectedDrain();
-      return e ? handlePress(probe, rowPts(e), setPts(e.id), 'Reshape drain') : null;
-    },
-    doubleClickAt(probe) { const e = selectedDrain(); return e ? handleDouble(probe, rowPts(e), false, setPts(e.id), 'Reshape drain') : false; },
-    ownOutline: (e) => isDrain(e),
+    ...drainPath.hooks,
     bounds(e, out) {
       if (!isDrain(e)) return false;
       // (a city drain's depth as roads.ts builds it: 0.6 m, a ditch 0.35)
@@ -431,7 +417,6 @@ export function drainsModule(): AccraModule {
       const e = cityDrain(sub.key, sub.j);
       if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
     },
-    duplicable: (e) => isDrain(e) && (!isCityDrain(e) || isMadeDrain(e)),
     canReparent: (e, parent) => (isCityDrain(e) && !isMadeDrain(e) ? parent?.id === `block:${e.data.block}:drains` : true),
     contextMenu: { hitTest: drainHit, provider: () => null },
   };

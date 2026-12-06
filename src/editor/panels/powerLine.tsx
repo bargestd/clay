@@ -4,13 +4,9 @@
 // src/data/powerLines.ts's (Kobina, 6 Nov 2026: "let's make the power lines customisable").
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { pathLength } from '../draw';
-
-/** a line's length over its runs (its gaps left out) */
-const runLength = (q: readonly Pt[], gaps: readonly number[]): number => (q.length > 1 ? pathLength(q, false, gaps) : 0);
 import { setData, setDataStep } from '../ui/props';
 import { button, group, note, row, section, select, slider, type Items } from '../ui/panel/items';
-import { filledIn, recOf } from '../modules/powerLines';
+import { filledIn, powerLinePath, recOf } from '../modules/powerLines';
 import { gapsIn } from '../paths';
 import type { Pt } from '../draw';
 import { ARRANGE_LABELS, ARRANGES, layoutOf, POLE_KINDS, POLE_SPECS, type PoleKind, type WireArrange } from '../../data/powerLines';
@@ -106,13 +102,12 @@ export function powerLinesPanel(e: EntityBase): Items {
       lamps.length > 0 && select('Reaching over', d.lampSide === -1 ? 'right' : 'left', [{ value: 'left', label: 'The left of the line as drawn' }, { value: 'right', label: 'Its right' }],
         (v) => setDataStep(e.id, 'lampSide', v === 'right' ? -1 : 1, 'Street lamps')),
     ]),
-    section('Path', [
-      row('Length', `${runLength(r.pts ?? [], r.gaps ?? []).toFixed(0)} m · ${r.poles} pole${r.poles === 1 ? '' : 's'}${r.gaps?.length ? ` · ${r.gaps.length + 1} parts` : ''}`),
+    section('Poles', [
       slider('Spacing (m)', Number(d.interval), [spec.iRange[0], spec.iRange[1], 1], (v) => setData(e.id, 'interval', v),
         { history: 'Spacing', hint: 'How far apart Fill in poles puts them at most: about 40 m on a street, 50 to 80 m for 11 and 33 kV, 300 to 400 m between towers' }),
       button('Fill in poles', () => fillIn(e)),
-      button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])),
-      note('A pole stands on each node: drag one to move it, double-click the line to add one, a node to take it out. Pick nodes (Ctrl/⌘-click) to Break apart (no wires across) or Break away (⌘K), Join (J) or delete a stretch from the node menu; two lines picked merge end to end. Move (M) and Turn (R) the whole line.', { tone: 'tip' }),
+      note(`${r.poles} pole${r.poles === 1 ? '' : 's'}, one on each node; a gap has no wires across it.`),
     ]),
+    ...powerLinePath.panel(e),
   ], { tone: 'selection', key: 'powerline' })];
 }

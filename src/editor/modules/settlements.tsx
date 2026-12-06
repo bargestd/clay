@@ -17,7 +17,8 @@ import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { regenBlock } from '../regen';
-import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
+import { bboxOf, inside, type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { STYLES } from '../../gen/place/settlement';
 import { place } from '../../render/placeWorker';
 import type { BuildingPlace, SettlementRec, WallLine } from '../../data/worldEdits';
@@ -35,12 +36,17 @@ function addSettlement(ring: Pt[]): void {
     data: { settlement: true, ring, style: 'compound', plot: [...st.plot], lane: st.lane, built: st.built, floors: [...st.floors], walls: st.walls, seed: Math.floor(Math.random() * 1e6), angle: null } });
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Lay out settlement');
 }
-addDrawTool({ id: 'place.settlement', closed: true, noun: 'settlement', done: addSettlement });
-addOutlineOwner({
-  pts: (e) => (isSettlement(e) ? ringOf(e) : null),
+/** a new one round `ring` laid as `look` is (Merge: the first picked), under its group */
+const likeOf = (look: EntityBase, ring: Pt[]): EntityBase => entity({ id: nextId('settlement'), name: look.name, kind: look.kind, parentId: look.parentId,
+  position: [ring[0][0], host().terrain.heightAt(...ring[0]), -ring[0][1]], data: { ...look.data, ring } });
+// one path kind (src/editor/pathKind.ts): its outline in world metres (data.ring), drawn with its tool, merged into one
+export const settlementPath = definePath({
+  kind: 'settlement', noun: ['settlement', 'settlements'], is: isSettlement, closed: true, pts: ringOf,
   set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }),
-  closed: () => true,
   label: () => 'Reshape settlement',
+  make: (q, _g, look) => likeOf(look!, q),
+  draw: { tool: 'place.settlement', noun: 'settlement', done: addSettlement },
+  off: { move: 'its outline is kept in world metres (data.ring): Move and Turn would leave it behind (a follow-up)', copy: 'Duplicate would lay a second on top of it (Draw another, or Merge)' },
 });
 
 // ------------------------------------------------------------------ the layout
@@ -103,10 +109,6 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
   }
   return null;
 }
-const editingIt = (): EntityBase | null => {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && e && isSettlement(e) && s.selectedIds.length === 1 ? e : null;
-};
 
 // ------------------------------------------------------------------ the module
 export function settlementsModule(): AccraModule {
@@ -135,19 +137,8 @@ export function settlementsModule(): AccraModule {
       const w = host().worldEdits.data;
       if (list.length) w.settlements = list; else delete w.settlements;
     },
-    duplicable: () => false,
     canReparent: (e, parent) => !isSettlement(e) || parent?.id === GROUP,
-    gizmo: () => null,
-    // (its outline and nodes are drawn: no box round it as well)
-    ownOutline: (e) => isSettlement(e),
-    pressAt(probe) {
-      const e = editingIt();
-      return e ? handlePress(probe, ringOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape settlement') : null;
-    },
-    doubleClickAt(probe) {
-      const e = editingIt();
-      return e ? handleDouble(probe, ringOf(e), true, (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape settlement') : false;
-    },
+    ...settlementPath.hooks,
     bounds(e, out) {
       if (!isSettlement(e)) return false;
       const t = host().terrain, b = bboxOf(ringOf(e), 5);

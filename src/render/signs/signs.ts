@@ -5,6 +5,7 @@
 //   1 give way   a 900 mm triangle, point down  5 board2  a 4 m direction board, two rows, on two posts
 //   2 round      a 600 mm disc: a speed limit, no entry   6 board3  the same, three rows
 //   3 bus stop   a 500 mm plate                7 overhead  a 5 m three-row board hung over the road from a cantilever
+//   8 warning    a 900 mm triangle, point up, over a plate (a speed ramp's: SPEED RAMP)
 // Faces: the fixed designs (faces.ts) by a layer on the instance; a name's or a board row's lettering from the text
 // layers, given only to signs near the camera (far ones show their green, which is all a row is at that distance).
 // Instances: the city's (the road chunks' furniture: stop, give way, speed, name, bus stop pole; src/render/props.ts
@@ -20,7 +21,7 @@ import * as THREE from 'three';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../materials';
 import { memory } from '../../stream/memory';
 import { warmPrograms } from '../warm';
-import { PROP } from '../props';
+import { PROP, RAMP_SIGN_VAR } from '../props';
 import { OVER } from '../kit/poles';
 import { TextLayers, designTexture, designOf, speedDesign, type Arrow } from './faces';
 import type { SignPlace } from '../../data/worldEdits';
@@ -28,8 +29,11 @@ import { broken } from '../../game/broken';
 import { ROADSIGN } from '../../game/shared';
 import { viewCull } from '../viewCull';
 
-export const SIGN = { stop: 0, giveway: 1, round: 2, busstop: 3, name: 4, board2: 5, board3: 6, overhead: 7 } as const;
-const SHAPES = 8;
+export const SIGN = { stop: 0, giveway: 1, round: 2, busstop: 3, name: 4, board2: 5, board3: 6, overhead: 7, warning: 8 } as const;
+const SHAPES = 9;
+/** a warning sign (SIGN.warning: a speed ramp's) on its square design: the triangle's side and where its apex is (m),
+ *  and the square's side in metres (the design draws the triangle 0.72 of it wide, its plate below) */
+const WARN = { side: 0.9, apex: 2.95, square: 1.25 } as const;
 
 /** a sign as the renderer takes it (local metres; heading radians clockwise from north: the way its face looks) */
 export interface SignRec {
@@ -118,6 +122,18 @@ function shapeGeometry(shape: number, near: boolean): THREE.BufferGeometry {
       break;
     }
     case SIGN.round: single(ngon(near ? 28 : 12, 0.3, 0, 2.15), 2.15, 0.6, DESIGN, 2.45); break;
+    case SIGN.warning: {
+      // a triangle point up over its plate, both printed from one design (faces.ts 'ramp'), on one post
+      const { side, apex, square: q } = WARN, base = apex - side * 0.866;
+      const uv = (x: number, y: number): [number, number] => [0.5 + x / q, 0.02 + (apex - y) / q];
+      const tri: [number, number][] = [[-side / 2, base], [side / 2, base], [0, apex]];
+      const top = apex - (0.7 - 0.02) * q, bottom = apex - (0.96 - 0.02) * q, board = rect(0.76 * q, top - bottom, (top + bottom) / 2);
+      post(p, 0, apex - 0.15, 0.038, sides, 0.06);
+      plate(p, tri, 0, rim); face(p, tri, zf, DESIGN, uv);
+      plate(p, board, 0, rim); face(p, board, zf, DESIGN, uv);
+      if (near) { clamp(p, 0, base + 0.15, 0.04); clamp(p, 0, (top + bottom) / 2, 0.04); }
+      break;
+    }
     case SIGN.busstop: single(rect(0.5, 0.5, 2.45), 2.45, 0.5, DESIGN, 2.7); break;
     case SIGN.name: single(rect(1.2, 0.15, 2.45), 2.45, 1.2, ROW, 2.53, (x, y) => [0.5 + x / 1.2, 0.5 - (y - 2.45) / 0.15]); break;
     case SIGN.board2: case SIGN.board3: case SIGN.overhead: {
@@ -203,6 +219,8 @@ export class RoadSigns {
   readonly text: TextLayers;
   /** signs drawn now, near and far */
   shown = [0, 0];
+  /** the speed ramps' warning signs among the chunks' furniture shown (Quality.rampSigns) */
+  rampSigns = true;
   private readonly chunks = new Map<number, Float32Array>();
   /** the signs this game adds and those placed in the editor, by their source */
   private readonly extra = new Map<string, Float32Array>();
@@ -250,7 +268,8 @@ export class RoadSigns {
    *  design + 1 packed in the variant: solid) as the game's debris (src/game/draw.ts): the near plate with its face,
    *  without lettering */
   debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh | null {
-    const [shape, design] = type === PROP.stopSign ? [SIGN.stop, designOf('stop')] : type === PROP.giveWaySign ? [SIGN.giveway, designOf('giveway')]
+    const ramp = type === PROP.rampSign || (type === PROP.speedSign && variant === RAMP_SIGN_VAR);
+    const [shape, design] = ramp ? [SIGN.warning, designOf('ramp')] : type === PROP.stopSign ? [SIGN.stop, designOf('stop')] : type === PROP.giveWaySign ? [SIGN.giveway, designOf('giveway')]
       : type === PROP.speedSign ? [SIGN.round, speedDesign(variant || 50)] : type === PROP.busStopPole ? [SIGN.busstop, designOf('busstop')]
       : type === PROP.nameSign ? [SIGN.name, -1] : type === ROADSIGN ? [variant & 7, (variant >> 3) - 1] : [-1, -1];
     if (shape < 0) return null;
@@ -305,6 +324,7 @@ export class RoadSigns {
       else if (t === PROP.giveWaySign) list.push({ x, y, z, head, shape: SIGN.giveway, design: designOf('giveway') });
       else if (t === PROP.speedSign) list.push({ x, y, z, head, shape: SIGN.round, design: speedDesign(v || 50) });
       else if (t === PROP.busStopPole) list.push({ x, y, z, head, shape: SIGN.busstop, design: designOf('busstop') });
+      else if (t === PROP.rampSign) { if (this.rampSigns) list.push({ x, y, z, head, shape: SIGN.warning, design: designOf('ramp') }); }
       else if (t === PROP.nameSign) {
         // the street ahead of the traffic it faces: the junction behind the plate
         const name = this.nameAt(x - Math.sin(head) * 9, y - Math.cos(head) * 9);

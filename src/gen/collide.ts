@@ -33,7 +33,7 @@ import type { LandmarkMesh } from './landmark';
 import { CHUNK, JERSEY, RAIL, TREE, type CollideChunk } from '../game/shared';
 import { BARRIER_REC } from './walls';
 import { GUARD } from './wallStyles';
-import { PROP } from '../render/props';
+import { PROP, RAMP_SIGN_VAR } from '../render/props';
 import { CITY_LOOKS, CITY_POLE_H, cityLookNo } from '../data/powerLines';
 import type { VegChunk } from './vegetation';
 import { VEG_ARCH, VEG_HT, VEG_STEM } from '../veg/species';
@@ -249,6 +249,8 @@ function furniture(props: Float32Array, centre: [number, number], out: number[])
       }
       case PROP.trafficLight: cap(0.14, 5); break;
       case PROP.stopSign: case PROP.giveWaySign: case PROP.speedSign: case PROP.nameSign: case PROP.busStopPole: cap(0.05, 2.6); break;
+      // (a speed ramp's sign: knocked down as a speed sign is, its own variant telling what to draw: src/render/props.ts)
+      case PROP.rampSign: out.push(1, x, y, g + 1.3, 0.05, 1.25, 0, 0, PROP.speedSign, RAMP_SIGN_VAR, hd, 0, 0, 0); break;
       // (a large one on its steel mast as drawn, src/render/props.ts billboard: it stops a car; a medium one on its two
       // legs 4 m apart under its board, as one shape that comes down whole: props.rs billboard. It was one pole at its
       // middle, which is not drawn, and a car between the legs stopped dead against it)

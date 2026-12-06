@@ -4,9 +4,9 @@
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { setData, setDataStep } from '../ui/props';
-import { button, group, note, row, section, select, slider, sub, toggle, type Items } from '../ui/panel/items';
+import { button, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
 import { PAVE_PATTERNS, PAVE_SCHEMES, SURFACE_MATS, type PaveLook } from '../../data/worldEdits';
-import { DEFAULT_PAVE, cityKind, isDrawnSurf, matName, matNow, raisedNow, surfArea, surfBack, surfMoved, surfPoints, surfaceName } from '../modules/surfaces';
+import { DEFAULT_PAVE, cityKind, isDrawnSurf, matName, matNow, raisedNow, surfArea, surfPath, surfaceName } from '../modules/surfaces';
 
 const MATS = SURFACE_MATS.map(([v, l]) => ({ value: String(v), label: l }));
 const PATTERNS = PAVE_PATTERNS.map((p, i) => ({ value: String(i), label: p }));
@@ -48,12 +48,7 @@ export function surfacesPanel(e: EntityBase): Items {
       toggle('Over the city\'s surfaces (keep them)', !!d.keep, (v) => setDataStep(e.id, 'keep', v, 'Surface over the city'),
         { hint: 'Off: it cuts the city\'s road surfaces, pavements and dirt away under it (with Made of: Grass, or nothing laid where you want bare ground). On: it lies a centimetre over them.' }),
     ]),
-    section('Outline', [
-      row('Area', `${surfArea(e).toFixed(1)} m² · ${surfPoints(e)} corners${drawn ? '' : ' · laid by the roads stage'}`),
-      surfMoved(e) && button('Back to where it was', () => surfBack(e)),
-      sub('Editing', [
-        note('Drag a corner (Ctrl or ⌘ picks more, or draws a box round them: they move together, Delete takes them out); a double-click on the outline adds a corner, on a corner takes it out. The context menu on a corner rounds it (a pavement\'s kerb by it goes round with it). Move (M) and Turn (R) move all of it.', { tone: 'tip' }),
-      ]),
-    ]),
+    section('Area', [row('Area', `${surfArea(e).toFixed(1)} m²`)]),
+    ...surfPath.panel(e),
   ].filter(Boolean) as Items, { tone: 'selection', key: 'surface' })];
 }

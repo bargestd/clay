@@ -29,11 +29,24 @@ import { DEFAULT_PLANTING, readPlantingConfig } from './planting';
 import type { BusStopConfig, BusStopSpec } from '../busStops';
 import { DEFAULT_BUS_STOP_CONFIG, readBusStopConfig, readBusStops } from '../busStops';
 
+/** A speed ramp on a control point (Kobina, 5 Dec 2026): Ghana's paved table across the road, kerb to kerb, a warning
+ *  sign each way (src/workers/drawnRoads.ts speedRamps, src/gen/roads.ts layTable). Authored, like a bus stop, by node. */
+export interface SpeedRampSpec {
+  readonly node: number;
+  /** its own look (Kobina, 5 Dec 2026), each unset where it is Ghana's usual: its height (m), its top's width along the
+   *  road (m), its slopes' steepness (rise over run), its width across the road (m; unset: kerb to kerb) */
+  readonly high?: number;
+  readonly top?: number;
+  readonly slope?: number;
+  readonly across?: number;
+}
+
 export interface RoadFurnitureConfig extends PavedAreaConfig {
   readonly paving: PavingSpec;
   readonly planting: PlantingConfig;
   readonly busStops: readonly BusStopSpec[];
   readonly busStop: BusStopConfig;
+  readonly speedRamps: readonly SpeedRampSpec[];
 }
 
 export const DEFAULT_ROAD_FURNITURE: RoadFurnitureConfig = {
@@ -45,6 +58,7 @@ export const DEFAULT_ROAD_FURNITURE: RoadFurnitureConfig = {
   planting: DEFAULT_PLANTING,
   busStops: [],
   busStop: DEFAULT_BUS_STOP_CONFIG,
+  speedRamps: [],
 };
 
 /** What a newly authored road gets: kerbs and footways, nothing planted. */
@@ -82,6 +96,21 @@ const readPaving = (raw: Readonly<Record<string, unknown>>): PavingSpec => {
   };
 };
 
+/** The speed ramps a furniture record holds (whole node indices, each once, in order) */
+export const readSpeedRamps = (raw: Readonly<Record<string, unknown>>): SpeedRampSpec[] => {
+  if (!Array.isArray(raw.speedRamps)) return [];
+  const byNode = new Map<number, SpeedRampSpec>();
+  const pos = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+  for (const r of raw.speedRamps as unknown[]) {
+    const o = record(r), node = o.node;
+    if (typeof node !== 'number' || !Number.isInteger(node) || node < 0) continue;
+    const spec: { node: number; high?: number; top?: number; slope?: number; across?: number } = { node };
+    for (const k of ['high', 'top', 'slope', 'across'] as const) { const v = pos(o[k]); if (v !== undefined) spec[k] = v; }
+    byNode.set(node, spec);
+  }
+  return [...byNode.values()].sort((a, b) => a.node - b.node);
+};
+
 /**
  * Fold an entity payload into a furniture config.
  *
@@ -101,6 +130,7 @@ export const readRoadFurniture = (
     planting: readPlantingConfig(record(raw.planting)),
     busStops: readBusStops(raw),
     busStop: readBusStopConfig(raw),
+    speedRamps: readSpeedRamps(raw),
   };
 };
 
@@ -110,7 +140,8 @@ export const isBareRoad = (config: RoadFurnitureConfig): boolean =>
   && (config.sidewalks === 'none' || config.sidewalkWidth <= 0)
   && !config.median
   && config.planting.species === 'none'
-  && config.busStops.length === 0;
+  && config.busStops.length === 0
+  && config.speedRamps.length === 0;
 
 /**
  * Which flanks of a road have a paved area a pedestrian could stand on.

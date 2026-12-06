@@ -16,19 +16,20 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
-import { addDrawTool, addNodeOnRun, addOutlineOwner, handleAt, handleDouble, handlePress, type Pt } from '../draw';
-import { distToRuns, gapsIn, nearestRun } from '../paths';
+import type { Pt } from '../draw';
+import { distToRuns, gapsIn } from '../paths';
+import { definePath } from '../pathKind';
 import { host } from '../host';
-import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
+import { cityShown } from './cityLayers';
 import { regenBlock } from '../regen';
 import { carriedKind } from '../carry';
 import { blockWalls, loadedWalls } from '../blockData';
-import { absorbedInto, addMergeKind } from '../merge';
+import { absorbedInto } from '../merge';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { useTools } from '../tools';
 import { WALL_MATS, type WallEdit, type WallLine } from '../../data/worldEdits';
-import { cityWallOpts, drawnWallOpts, wallOpts, type WallOptEdit, type WallOpts } from '../../gen/wallStyles';
+import { WALL_MAT, cityWallOpts, drawnWallOpts, wallOpts, type WallOptEdit, type WallOpts } from '../../gen/wallStyles';
 import { keepShown } from '../shown';
 
 const DRAWN = 'g:walls';
@@ -167,12 +168,6 @@ function localOf(e: EntityBase, q: readonly Pt[]): Pt[] {
   return q.map(([x, y]) => { const dx = x - w.x, dy = y + w.z; return [+(dx * c + dy * s).toFixed(3), +(-dx * s + dy * c).toFixed(3)]; });
 }
 
-/** the wall selected alone, if it may be reshaped */
-function selectedWall(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isWall(e) && !lockedNow(e) ? e : null;
-}
-
 /** a wall's line set from its handles, with where it is broken when `gaps` is given (a drawn wall's only: the city's
  *  are one run). The history step is the caller's */
 const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
@@ -184,19 +179,6 @@ const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
 };
 /** where a wall is broken (a drawn one's; the city's are one run) */
 const wallGaps = (e: EntityBase, n = wallPts(e).length): number[] => (isDrawn(e) ? gapsIn(e.data, n) : []);
-// the selected wall's line and corners are the editor's outline (src/editor/draw.ts): its path in yellow, a blue node
-// on each corner (green when picked), picked with Ctrl or Cmd or a box, the picked ones dragged together or deleted;
-// one wall that may be in parts
-addOutlineOwner({
-  pts: (e) => (isWall(e) && !lockedNow(e) ? wallPts(e) : null),
-  gaps: (e) => wallGaps(e),
-  set: (e, q, gaps) => setPts(e.id)(q, gaps),
-  own: (e, q, gaps) => wallLike(e, q, gaps),
-  city: (e) => !isDrawn(e),
-  closed: () => false,
-  label: () => 'Reshape wall',
-});
-
 // ------------------------------------------------------------------ drawn walls
 function drawnRec(e: EntityBase): WallLine {
   const q = wallPts(e), gaps = wallGaps(e, q.length);
@@ -239,14 +221,6 @@ function wallLike(e: EntityBase, q: Pt[], gaps: number[] = []): EntityBase {
     ...(look ? { look } : {}), ...(isDrawn(e) && e.name !== 'Wall' ? { name: e.name } : {}) });
 }
 
-// merged (src/editor/merge.ts): end to end, either way round, into one new drawn wall in the look of the first picked
-// (their parts kept)
-addMergeKind('wall', {
-  noun: ['wall', 'walls'], shape: 'line', city: (e) => !isDrawn(e),
-  geom: (e) => wallPts(e),
-  gaps: (e) => wallGaps(e),
-  make: (home, q, gaps) => wallLike(home, q as Pt[], gaps),
-});
 
 /** where each drawn wall is kept (its id -> block) and the blocks it passes through */
 const keptIn = new Map<string, { key: string; blocks: Set<string> }>();
@@ -296,14 +270,42 @@ function snap(x: number, y: number): [number, number] {
   return [+best[0].toFixed(2), +best[1].toFixed(2)];
 }
 
-// Draw Wall is drawn as every line is (src/editor/draw.ts: the cyan line with its nodes, Enter or a double-click ends
-// it, Esc drops it, Backspace takes a point back), its points snapping to walls' corners
-addDrawTool({
-  id: 'wall.draw', closed: false, noun: 'wall', snap,
-  done(q) {
+/** whether a city wall's line differs from the data's */
+export const wallMoved = (e: EntityBase): boolean => !isDrawn(e) && !!host().worldEdits.data.blocks[String(e.data.block)]?.walls?.edits?.[Number(e.data.i)]?.pts;
+
+/** a city wall's line back as the data has it (its row on the line's middle, not turned) */
+export function wallBack(e: EntityBase): void {
+  const s = useEditor.getState(), cur = s.entities[e.id];
+  if (!cur || isDrawn(cur)) return;
+  const q = dataPts(String(cur.data.block), Number(cur.data.i));
+  let cx = 0, cy = 0;
+  for (const [x, y] of q) { cx += x / q.length; cy += y / q.length; }
+  s.pushHistory('Wall line');
+  s.updateEntity(e.id, { position: [cx, host().terrain.heightAt(cx, cy), -cy], rotation: [0, 0, 0], data: { ...cur.data, local: q.map(([x, y]) => [x - cx, y - cy]) } });
+}
+
+// a wall is a path (src/editor/pathKind.ts): its corners dragged, added and taken out, one wall in parts (a city wall given
+// a gap becomes a drawn wall in its place, in its look), merged end to end, drawn with Draw Wall (a point snapping to
+// walls' corners within 1.5 m), put back where the city has it
+export const wallPath = definePath({
+  kind: 'wall', noun: ['wall', 'walls'],
+  is: isWall,
+  pts: wallPts,
+  set: (e, q, gaps) => setPts(e.id)(q, gaps),
+  closed: false,
+  gaps: (e) => wallGaps(e),
+  make(q, gaps, look) {
+    if (look) return wallLike(look, q, gaps);
     const t = useTools.getState();
-    useEditor.getState().addEntity(drawnEntity({ id: nextId('wall'), pts: q, h: t.wallHeight, mat: t.wallMat }), true, 'Draw wall');
+    return drawnEntity({ id: nextId('wall'), pts: q, ...(gaps.length ? { gaps } : {}), h: t.wallHeight, mat: t.wallMat });
   },
+  city: (e) => !isDrawn(e),
+  back: { moved: wallMoved, run: wallBack },
+  // (a guard rail with its beams on one side of its line runs one way: turned round, they face the other side)
+  flip: { label: () => 'Turn round (its beams on the other side)', when: (e) => Number(e.data.mat) === WALL_MAT.guardrail && Number(e.data.faces ?? 0) > 0 },
+  draw: { tool: 'wall.draw', snap },
+  bodyReach: () => 0.8,
+  origin: (e) => (isDrawn(e) ? '' : e.data.src === 1 ? ' · mapped in OpenStreetMap' : e.data.src === 2 ? ' · a median barrier laid along its road' : ' · laid out by the plots stage'),
 });
 
 // ------------------------------------------------------------------ picking and the outline
@@ -383,12 +385,7 @@ export function wallsModule(): AccraModule {
       if (isDrawn(e)) writeDrawn(null, e.id.slice(6));
       else writeCity({ ...e, visible: false, data: absorbedInto(e.id) ? { ...e.data, gone: true } : e.data });
     },
-    gizmo: (e) => (isWall(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
-    // a press on a corner's handle drags it (the selected wall's; not while a wall is being drawn)
-    pressAt(probe) {
-      const e = useEditor.getState().activeTool === 'wall.draw' ? null : selectedWall();
-      return e ? handlePress(probe, wallPts(e), setPts(e.id), 'Reshape wall') : null;
-    },
+    ...wallPath.hooks,
     bounds(e, out) {
       if (!isWall(e)) return false;
       const q = lineOf(e), h = host();
@@ -407,19 +404,6 @@ export function wallsModule(): AccraModule {
       const e = cityWall(sub.key, sub.i);
       if (e) { useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } })); keepShown([e]); }
     },
-    doubleClickAt(probe) {
-      const e = selectedWall();
-      if (!e) return false;
-      const q = wallPts(e);
-      // on the wall itself (not a corner): a corner where the pointer lands on it, on the line under the hit (on one of
-      // its parts, not a gap)
-      const p = handleAt(probe.ray, q) < 0 ? pickPoint(probe.pointer.x, probe.pointer.y) : null;
-      const on = p ? nearestRun(q, wallGaps(e, q.length), p.x, -p.z, 0.8) : null;
-      if (on && addNodeOnRun(on.k, on.at[0], on.at[1], 'Reshape wall')) return true;
-      return handleDouble(probe, q, false, setPts(e.id), 'Reshape wall');
-    },
-    ownOutline: (e) => isWall(e),
-    duplicable: (e) => isDrawn(e),
     canReparent: (e, parent) => !isDrawn(e) ? parent?.id === `block:${e.data.block}:walls` : true,
     // (not while the City's Walls are hidden from the view)
     contextMenu: { hitTest: (p) => (cityShown('walls') ? wallHit(p) : null), provider: () => null },

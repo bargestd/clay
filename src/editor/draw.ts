@@ -245,6 +245,8 @@ export interface OutlineOwner {
    *  outline turned there, +1 left, -1 right, as it runs): what goes round with it (a kerb's pavement, a pavement's
    *  kerb). In the same history step */
   rounded?(e: EntityBase, corner: Pt, r: number, turn: number, arc: Pt[]): void;
+  /** false: its corners are not rounded from the node menu (a path kind that opted out: src/editor/pathKind.ts) */
+  round?: boolean;
 }
 const owners: OutlineOwner[] = [];
 export const addOutlineOwner = (f: ((e: EntityBase) => readonly Pt[] | null) | OutlineOwner): void => { owners.push(typeof f === 'function' ? { pts: f } : f); };
@@ -875,7 +877,7 @@ registerMenuProvider({
         : { id: 'node-pick', kind: MENU_ITEM.ACTION, label: 'Add node to the selection', shortcut: '⌘ click', run: () => { picked.add(i); redraw(); } });
       // (a corner rounded: an arc in its place, and with a kerb or a pavement, what goes round with it)
       const corners = many ? [...picked] : [i];
-      items.push({ id: 'node-round', kind: MENU_ITEM.SUBMENU, label: many ? `Round ${picked.size} selected corners` : 'Round this corner', icon: 'round-corner',
+      if (c.owner.round !== false) items.push({ id: 'node-round', kind: MENU_ITEM.SUBMENU, label: many ? `Round ${picked.size} selected corners` : 'Round this corner', icon: 'round-corner',
         items: ROUND_RADII.map((r) => ({ id: `node-round-${r}`, kind: MENU_ITEM.ACTION, label: `${r} m radius`, run: () => roundCorners(c, corners, r) })) });
       if (parts) {
         // Break apart: this node (or the selected ones) made two, the line parted between them; still one row

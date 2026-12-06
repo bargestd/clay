@@ -344,6 +344,8 @@ export const HEDGE_SHAPES = ['Box', 'Rounded', 'Tapered'] as const;
 export interface HedgeLine {
   id: string; pts: [number, number][]; h: number; w: number; plant: number; shape: number; trim: number; flowers: number;
   name?: string; hidden?: boolean; lift?: number;
+  /** where it is broken (src/editor/paths.ts: one hedge in parts, each part built as a hedge of its own) */
+  gaps?: LineGaps;
 }
 export const HEDGE_DEFAULT: Omit<HedgeLine, 'id' | 'pts'> = { h: 1.2, w: 0.8, plant: 0, shape: 1, trim: 0.75, flowers: 0.5 };
 

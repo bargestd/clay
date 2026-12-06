@@ -49,7 +49,7 @@ const NAMES: Record<number, string> = {
   [PROP.trafficLight]: 'Traffic light', [PROP.stopSign]: 'Stop sign', [PROP.giveWaySign]: 'Give way sign', [PROP.speedSign]: 'Speed limit sign',
   [PROP.nameSign]: 'Street name sign', [PROP.busStopPole]: 'Bus stop sign', [PROP.busShelter]: 'Bus shelter', [PROP.billboardLarge]: 'Billboard',
   [PROP.billboardMedium]: 'Billboard', [PROP.kioskContainer]: 'Container kiosk', [PROP.kioskSmall]: 'Kiosk', [PROP.umbrellaStall]: 'Umbrella stall',
-  [PROP.speedBump]: 'Speed bump', [PROP.palm]: 'Palm', [PROP.bollard]: 'Bollard',
+  [PROP.speedBump]: 'Speed ramp', [PROP.speedHump]: 'Speed hump', [PROP.palm]: 'Palm', [PROP.bollard]: 'Bollard',
 };
 /** the ones the editor leaves alone: utility poles (their cables run between them) */
 const editable = (type: number) => type in NAMES;
@@ -72,7 +72,9 @@ function boxesOf(type: number, variant: number): Box[] {
     case PROP.kioskContainer: return [[0, 1.3, 0, 6.1, 2.6, 2.5]];
     case PROP.kioskSmall: return [[0, 1.15, 0, 2.5, 2.4, 2.1]];
     case PROP.umbrellaStall: return [[0.1, 1.3, 0.25, 2.5, 2.6, 2.5]];
-    case PROP.speedBump: return [[0, 0.08, 0, Math.max(3, variant / 10), 0.18, 0.7]];
+    // (a speed ramp: Ghana's paved table, its top and two ramps 6 m along the road, src/gen/roads.ts speedTable)
+    case PROP.speedBump: return [[0, 0.05, 0, Math.max(3, variant / 10), 0.12, 6]];
+    case PROP.speedHump: return [[0, 0.08, 0, Math.max(3, variant / 10), 0.18, 0.7]];
     case PROP.palm: return [pole(8, 0.9), [0, 8, 0, 4, 2, 4]];
     case PROP.bollard: return [pole(1, 0.4)];
     default: return [pole(2)];

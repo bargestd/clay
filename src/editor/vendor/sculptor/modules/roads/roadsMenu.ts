@@ -60,6 +60,7 @@ import { MIN_PATH_NODES } from '../shared/pathNodes';
 import { rayToPlaneXZ } from '../shared/planarTransform';
 import { compositeWorldMatrix, indexEntities } from './compositeGroup';
 import { readBusStops } from '../../../roads/busStops';
+import { readSpeedRamps } from '../../../roads/three/furnitureConfig';
 import { MARKING_STYLES, MARKING_STYLE_LABELS } from '../../../roads/three/markingStyles';
 import { readDefaultMarkingStyle, readMarkingSpans } from '../../../roads/three/markingSpans';
 import { getNodeSelection, selectionRange, setNodeSelection } from './nodeSelection';
@@ -67,6 +68,7 @@ import { resolveRoadProfile } from '../../../roads/roadClasses';
 import {
   addBusStop,
   addRoadPoint,
+  addSpeedRamp,
   assignMarkingSpan,
   breakRoadAtActive,
   clearMarkingSpans,
@@ -75,6 +77,7 @@ import {
   deleteRoadPoint,
   insertRoadPointAt,
   removeBusStop,
+  removeSpeedRamp,
   removeMarkingSpan,
   removeRoadPoint,
   setActiveRoadHandle,
@@ -396,6 +399,15 @@ const busStopSubmenu = (roadId: string, entity: EntityBase, index: number): Menu
   });
 };
 
+/** a speed ramp on this point (Ghana's paved table, its signs with it): put one here, or take it away */
+const speedRampItem = (roadId: string, entity: EntityBase, index: number): MenuItem => {
+  const here = readSpeedRamps(typeof entity.data.furniture === 'object' && entity.data.furniture !== null
+    ? (entity.data.furniture as Record<string, unknown>) : {}).some((r) => r.node === index);
+  return here
+    ? menuAction({ id: 'road.speedRamp.remove', label: 'Remove the speed ramp here', destructive: true, run: () => removeSpeedRamp(roadId, index) })
+    : menuAction({ id: 'road.speedRamp.add', label: 'Speed ramp at this point', run: () => addSpeedRamp(roadId, index) });
+};
+
 const furnitureSection = (roadId: string, entity: EntityBase): MenuSection => {
   const hasFurniture = typeof entity.data.furniture === 'object' && entity.data.furniture !== null;
   return menuSection('road.furniture', [
@@ -529,7 +541,7 @@ const nodeSections = (subject: RoadNodeSubject, entity: EntityBase): readonly Me
       }),
       ...pathShapeRows(roadId, count),
     ]),
-    menuSection('road.node', [busStopSubmenu(roadId, entity, index)], 'This point'),
+    menuSection('road.node', [busStopSubmenu(roadId, entity, index), speedRampItem(roadId, entity, index)], 'This point'),
     furnitureSection(roadId, entity),
     menuSection('road.view', [
       framePointRow(points, index),

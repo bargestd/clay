@@ -10,12 +10,14 @@ import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { entity, lockedNow, shown, teardown, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
+import { entity, shown, teardown, type AccraModule } from '../accra';
+import type { Pt } from '../draw';
+import { distToRuns, gapsIn } from '../paths';
+import { definePath } from '../pathKind';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
-import { centred, distToLine, hedgeLines, linesChanged, rowLocal, rowPts, writeLines } from '../lines';
+import { centred, hedgeLines, linesChanged, rowLocal, rowPts, writeLines } from '../lines';
 import { HEDGE_DEFAULT, type HedgeLine } from '../../data/worldEdits';
 
 const GROUP = 'g:hedges';
@@ -29,43 +31,59 @@ export function hedgeRec(e: EntityBase): HedgeLine {
     plant: Number(d.plant ?? HEDGE_DEFAULT.plant), shape: Number(d.shape ?? HEDGE_DEFAULT.shape),
     trim: +Number(d.trim ?? HEDGE_DEFAULT.trim).toFixed(2), flowers: +Number(d.flowers ?? HEDGE_DEFAULT.flowers).toFixed(2),
   };
+  const gaps = hedgeGaps(e, r.pts.length);
+  if (gaps.length) r.gaps = gaps;
   if (e.name !== 'Hedge') r.name = e.name;
   if (!shown(e)) r.hidden = true;
   return r;
 }
+/** where a hedge is broken (src/editor/paths.ts: one hedge in parts) */
+const hedgeGaps = (e: EntityBase, n = rowPts(e).length): number[] => gapsIn(e.data, n);
 
 function hedgeEntity(r: HedgeLine): EntityBase {
   const { cx, cy, local } = centred(r.pts);
   return entity({
     id: `hedge:${r.id}`, name: r.name ?? 'Hedge', kind: 'hedge', parentId: GROUP,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
-    data: { local, h: r.h, w: r.w, plant: r.plant, shape: r.shape, trim: r.trim, flowers: r.flowers },
+    data: { local, h: r.h, w: r.w, plant: r.plant, shape: r.shape, trim: r.trim, flowers: r.flowers, ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}) },
   });
 }
 
-// Draw Hedge is drawn as every line is; its plant, shape, height and width from its options
-addDrawTool({
-  id: 'hedge.draw', closed: false, noun: 'hedge',
-  done(q) {
-    const t = useTools.getState();
-    useEditor.getState().addEntity(hedgeEntity({ id: nextId('hedge'), pts: q, ...HEDGE_DEFAULT, h: t.hedgeH, w: t.hedgeW, plant: t.hedgePlant, shape: t.hedgeShape }), true, 'Draw hedge');
-  },
-});
-
-const setPts = (id: string) => (q: Pt[]): void => {
+/** a hedge's line set from its nodes, with where it is broken when `gaps` is given. The history step is the caller's */
+const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
   const cur = useEditor.getState().entities[id];
-  if (cur) useEditor.getState().updateEntity(id, { data: { ...cur.data, local: rowLocal(cur, q) } });
+  if (!cur) return;
+  const data: Record<string, unknown> = { ...cur.data, local: rowLocal(cur, q) };
+  if (gaps) { if (gaps.length) data.gaps = gaps; else delete data.gaps; }
+  useEditor.getState().updateEntity(id, { data });
 };
-addOutlineOwner({
-  pts: (e) => (isHedge(e) && !lockedNow(e) ? rowPts(e) : null),
-  set: (e, q) => setPts(e.id)(q),
-  closed: () => false,
-  label: () => 'Reshape hedge',
-});
-function selectedHedge(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isHedge(e) && !lockedNow(e) ? e : null;
+
+/** a new hedge along `q` (broken at `gaps`) as hedge `e` is: its plant, shape, size, clipping, flowers, name */
+function hedgeLike(e: EntityBase, q: Pt[], gaps: number[]): EntityBase {
+  const r = hedgeRec(e);
+  return hedgeEntity({ ...r, id: nextId('hedge'), pts: q, ...(gaps.length ? { gaps } : {}), hidden: undefined });
 }
+
+// a hedge is a path (src/editor/pathKind.ts): its nodes dragged, added and taken out, one hedge in parts (broken apart,
+// joined, a part broken away, a stretch deleted: Kobina, 5 Dec 2026, every path has what the others have), merged end to
+// end into one as the first picked is, drawn with Draw Hedge (its plant, shape, height and width from its options)
+export const hedgePath = definePath({
+  kind: 'hedge', noun: ['hedge', 'hedges'],
+  is: isHedge,
+  pts: rowPts,
+  set: (e, q, gaps) => setPts(e.id)(q, gaps),
+  closed: false,
+  gaps: (e) => hedgeGaps(e),
+  make(q, gaps, look) {
+    if (look) return hedgeLike(look, q, gaps);
+    const t = useTools.getState();
+    return hedgeEntity({ id: nextId('hedge'), pts: q, ...(gaps.length ? { gaps } : {}), ...HEDGE_DEFAULT, h: t.hedgeH, w: t.hedgeW, plant: t.hedgePlant, shape: t.hedgeShape });
+  },
+  draw: { tool: 'hedge.draw' },
+  bodyReach: (e) => Number(e.data.w) / 2 + 0.3,
+  // (any hedge may be copied: they are all the editor's own)
+  duplicable: () => true,
+});
 
 /** the hedge a click landed on: within its width of its line, up to its height */
 const P = new THREE.Vector3();
@@ -76,7 +94,7 @@ function hedgeHit(probe: MenuProbe): MenuHitCandidate | null {
   let best: { id: string; d: number } | null = null;
   for (const e of Object.values(useEditor.getState().entities)) {
     if (!isHedge(e) || !shown(e)) continue;
-    const d = distToLine(x, y, rowPts(e));
+    const q = rowPts(e), d = distToRuns(x, y, q.flat(), hedgeGaps(e, q.length));
     if (d < Number(e.data.w) / 2 + 0.25 && p.y < g + Number(e.data.h) + 0.4 && (!best || d < best.d)) best = { id: e.id, d };
   }
   return best ? { entityId: best.id, kind: 'hedge', subject: null, specificity: MENU_HIT.BODY + 1, distance: probe.ray.origin.distanceTo(P.copy(p)) } : null;
@@ -107,13 +125,7 @@ export function hedgesModule(): AccraModule {
       linesChanged();
     },
     save() { writeLines(); },
-    gizmo: (e) => (isHedge(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
-    pressAt(probe) {
-      const e = useEditor.getState().activeTool === 'hedge.draw' ? null : selectedHedge();
-      return e ? handlePress(probe, rowPts(e), setPts(e.id), 'Reshape hedge') : null;
-    },
-    doubleClickAt(probe) { const e = selectedHedge(); return e ? handleDouble(probe, rowPts(e), false, setPts(e.id), 'Reshape hedge') : false; },
-    ownOutline: (e) => isHedge(e),
+    ...hedgePath.hooks,
     bounds(e, out) {
       if (!isHedge(e)) return false;
       const q = rowPts(e), h = host(), ht = Number(e.data.h);
@@ -123,7 +135,6 @@ export function hedgesModule(): AccraModule {
       out.copy(box).expandByScalar(Number(e.data.w) / 2 + 0.2);
       return true;
     },
-    duplicable: (e) => isHedge(e),
     contextMenu: { hitTest: hedgeHit, provider: () => null },
   };
 }

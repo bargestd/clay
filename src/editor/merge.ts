@@ -30,10 +30,14 @@ export const WELD = 0.15;
 export interface MergeKind {
   /** what one is called, and more than one ('kerb', 'kerbs') */
   noun: readonly [string, string];
-  /** a line (joined end to end) or an outline (its rings: the outer first, then its holes) */
-  shape: 'line' | 'area';
-  /** a line whose direction matters (a kerb: its road on its left) */
-  directed?: boolean;
+  /** a line (joined end to end) or an outline (its rings: the outer first, then its holes); or by what is merged (a
+   *  marking: a line, or a hatched area's outline) */
+  shape: 'line' | 'area' | ((sources: readonly EntityBase[]) => 'line' | 'area');
+  /** a line whose direction matters (a kerb: its road on its left); or by what is merged (a marking: a dashed and solid
+   *  line, an arrow) */
+  directed?: boolean | ((sources: readonly EntityBase[]) => boolean);
+  /** what running the other way means, said when a merge is refused for it ("its road on its other side") */
+  turned?: string;
   /** an outline: the widest gap (m) between two of them that a merge joins across (none: they must meet or overlap) */
   bridge?: number;
   /** a line of one node is a point, joined to the others as both its ends (a power line's lone pole: Kobina, 7 Nov
@@ -63,8 +67,10 @@ function planOf(k: MergeKind, sources: readonly EntityBase[]): MergePlan {
   if (why) return { ok: false, reason: why };
   let geom: Pt[] | Pt[][], gaps: number[] = [];
   let detail = '';
-  if (k.shape === 'line') {
-    const c = chainLines(sources.map((e) => k.geom(e) as Pt[]), !!k.directed, sources.map((e) => e.name), one, sources.map((e) => k.gaps?.(e) ?? []), k.points ? 1 : 2);
+  const shape = typeof k.shape === 'function' ? k.shape(sources) : k.shape;
+  if (shape === 'line') {
+    const dir = typeof k.directed === 'function' ? k.directed(sources) : !!k.directed;
+    const c = chainLines(sources.map((e) => k.geom(e) as Pt[]), dir, sources.map((e) => e.name), one, sources.map((e) => k.gaps?.(e) ?? []), k.points ? 1 : 2, k.turned);
     if ('error' in c) return { ok: false, reason: c.error };
     geom = c.pts;
     gaps = c.gaps;
@@ -104,7 +110,8 @@ const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
  * start to start (they run opposite ways) is refused, naming it. A line in parts (`gaps`, one list a line) keeps them:
  * where the merged line is broken (`gaps`). With `least` 1 a line of one node is a point, both its ends.
  */
-export function chainLines(lines: readonly Pt[][], directed: boolean, names: readonly string[], noun: string, gapsOf: readonly (readonly number[])[] = [], least = 2):
+export function chainLines(lines: readonly Pt[][], directed: boolean, names: readonly string[], noun: string, gapsOf: readonly (readonly number[])[] = [], least = 2,
+  turned = 'its road on its other side'):
   { pts: Pt[]; gaps: number[]; bridged: number; bridgedM: number } | { error: string } {
   if (lines.some((q) => q.length < least)) return { error: least > 1 ? `A ${noun} with fewer than two nodes cannot be merged.` : `A ${noun} with no nodes cannot be merged.` };
   const L = lines, n = L.length;
@@ -114,7 +121,7 @@ export function chainLines(lines: readonly Pt[][], directed: boolean, names: rea
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const a = L[i], b = L[j], ae = a[a.length - 1], be = b[b.length - 1];
       const follow = Math.min(dist(ae, b[0]), dist(be, a[0])), facing = Math.min(dist(ae, be), dist(a[0], b[0]));
-      if (facing < 0.5 && facing < follow) return { error: `“${names[j]}” runs the other way from “${names[i]}” (its road on its other side): turn one round first (Properties), or leave it out.` };
+      if (facing < 0.5 && facing < follow) return { error: `“${names[j]}” runs the other way from “${names[i]}” (${turned}): turn one round first (Properties), or leave it out.` };
     }
   }
   type Node = { p: Pt; on: boolean };

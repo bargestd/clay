@@ -13,7 +13,9 @@ import { BAY_ANGLES, carParkSpecFromData, type BayAngle } from '../vendor/roads/
 import {
   addBusStop, addCarPark, addRoundabout, addSignalScheme, addSplineRoad, assignMarkingSpan, clearMarkingSpans, clearRoadFurniture,
   patchRoadFurniture, patchSignalScheme, removeBusStop, removeMarkingSpan, setDefaultMarkingStyle, snapCarParkToNearestRoad,
+  addSpeedRamp, patchSpeedRamp, removeSpeedRamp,
 } from '../vendor/sculptor/modules/roads/roadEditing';
+import { rampLookItems } from './speedRamp';
 import { roadPrimitiveOf, roundaboutRadius, type RoadPrimitive } from '../vendor/sculptor/modules/roads/roadEntity';
 import { readRoadFurniture } from '../vendor/roads/three/furnitureConfig';
 import { PAVING_BONDS } from '../vendor/roads/three/paving';
@@ -153,6 +155,15 @@ function furnitureItems(e: EntityBase, st: RoadPanelState): Items {
         toggle('Shelter', furniture.busStop.shelter, (v) => patchRoadFurniture(e.id, 'Bus shelter', { busStop: { shelter: v } })),
       ] : []),
     ] },
+    { type: 'sub', title: 'Speed ramps', items: [
+      button(node !== null ? `▬ Speed ramp at node ${node}` : '▬ Select a node first', () => { if (node !== null) addSpeedRamp(e.id, node); },
+        { title: 'Ghana\'s speed ramp across the road at the selected control point: a paved table kerb to kerb, concrete ramps up to it, a warning sign each way' }),
+    ] },
+    // (each ramp's own look: its height, top width, steepness, width across)
+    ...furniture.speedRamps.map((r) => ({ type: 'sub' as const, title: `Speed ramp · node ${r.node}`, key: `ramp:${r.node}`, items: [
+      ...rampLookItems(r, false, (patch, label) => patchSpeedRamp(e.id, r.node, patch, label), `ramp${r.node}`),
+      button('✕ Remove this ramp', () => removeSpeedRamp(e.id, r.node), { title: 'Remove this ramp and its signs', key: `ramp:${r.node}:x` }),
+    ] })),
     divider(),
     button('✕ Remove all furniture', () => clearRoadFurniture(e.id)),
   ];

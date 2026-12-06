@@ -204,6 +204,8 @@ interface AccraApi {
 }
 declare global { interface Window { __accra: AccraApi } }
 
+/** the props' key for the drawn roads' ramp signs: past every chunk's (src/stream/layers.ts BUILDING_PROPS_KEY is 50 M) */
+const DRAWN_RAMPS_KEY = 60_000_000;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const setProgress = (p: number, msg?: string) => {
   $('bar').style.width = Math.round(p * 100) + '%';
@@ -703,6 +705,8 @@ async function main(): Promise<void> {
   let labelsRef: Labels | null = null;
   const roadSigns = q.roadSigns > 0 ? new RoadSigns(scene, shared, q.roadSigns, q.signText, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null) : null;
   props.signs = roadSigns;
+  props.rampSigns = q.rampSigns;
+  if (roadSigns) roadSigns.rampSigns = q.rampSigns;
   if (roadSigns) void worldLoaded.then(() => roadSigns.setGroup('placed', placedSigns(worldEdits.data.signs ?? [], (x, y) => terrain.heightAt(x, y))));
   // the bus shelters as models on High and Ultra (Quality.busShelters: src/render/shelters.ts), handed the shelters among
   // each chunk's furniture
@@ -783,6 +787,37 @@ async function main(): Promise<void> {
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);
   };
   editsLoaded.then(() => { structures.sync(); pool.setZones({ type: 'zones', zones: structures.zones() }); });
+  // the speed ramps' looks set in the editor (their height, top, steepness, width across: src/gen/roads.ts setRampLooks)
+  // to the road workers, and the street detail round a ramp whose look changed made again (the stage places a ramp; its
+  // look is read at run time, so a slider needs no bake)
+  {
+    let sent: Float32Array = new Float32Array(0);
+    const rampLooks = (): Float32Array => {
+      const out: number[] = [];
+      for (const r of cityEdits.data.roads) for (const b of r.bumps ?? []) {
+        if (!(b.high || b.top || b.slope || b.across)) continue;
+        out.push(b.x, b.y, b.high ?? 0, b.top ?? 0, b.slope ?? 0, b.across ?? 0);
+      }
+      return Float32Array.from(out);
+    };
+    const sendRamps = (): void => {
+      const next = rampLooks();
+      if (next.length === sent.length && next.every((v, i) => v === sent[i])) return;
+      // (the ramps that changed, came or went: their chunks' detail made again, 30 m round each, and their roads: the
+      // painted lines stop at a ramp, src/gen/roads.ts offRamps)
+      const key = (a: Float32Array, k: number) => a.subarray(k, k + 6).join(',');
+      const was = new Set<string>(), now = new Set<string>();
+      for (let k = 0; k < sent.length; k += 6) was.add(key(sent, k));
+      for (let k = 0; k < next.length; k += 6) now.add(key(next, k));
+      pool.setRamps({ type: 'ramps', ramps: next.slice() });
+      for (const [a, other] of [[sent, now], [next, was]] as const) {
+        for (let k = 0; k < a.length; k += 6) if (!other.has(key(a, k))) streaming.invalidate(['detail', 'roads'], a[k] - 30, a[k + 1] - 30, a[k] + 30, a[k + 1] + 30);
+      }
+      sent = next;
+    };
+    editsLoaded.then(sendRamps).catch(() => {});
+    cityEdits.onChange(sendRamps);
+  }
   // compile every program in the scene now (in parallel where KHR_parallel_shader_compile exists), for the buffer the
   // scene is drawn into: with the post chain that is another program than the screen's. The road, street-detail and
   // structure programs are among them, because those layers have each put a triangle of every kind of mesh they make
@@ -1338,6 +1373,13 @@ async function main(): Promise<void> {
   // materials (Quality.drawnLook) they are drawn with the road chunks' own: no program of their own
   const drawnRoads = new DrawnRoads(scene, renderer, camera, pool, q.drawnRoads,
     q.drawnLook ? { flat: roadMat, raised: detailSolidMat, decal: decalMat, wear: q.roadWear > 0 } : null);
+  // (their speed ramps' warning signs among the props as a chunk of their own: the road signs draw them on High and
+  // Ultra, the props elsewhere, as the city's ramps' signs; Quality.rampSigns)
+  drawnRoads.onRampSigns = (f) => {
+    const a = new Float32Array((f.length / 4) * 6);
+    for (let i = 0, o = 0; i < f.length; i += 4, o += 6) { a[o] = PROP.rampSign; a[o + 1] = f[i]; a[o + 2] = f[i + 1]; a[o + 3] = f[i + 2]; a[o + 4] = f[i + 3]; }
+    props.set(DRAWN_RAMPS_KEY, a.length ? a : null);
+  };
   ready.then(() => worldLoaded).then(() => {
     if (worldEdits.data.roads?.length) drawnRoads.set(roadEntities(worldEdits.data.roads));
   }).catch((e: unknown) => console.error('drawn roads', e));

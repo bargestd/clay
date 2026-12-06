@@ -19,7 +19,8 @@ import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type OutlineOwner, type Pt } from '../draw';
+import { type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { centred, distToLine, rowLocal, rowPts } from '../lines';
 import {
   FEATURE_DEFAULTS, arcAt, bearingDir, bearingOf, footprint, isJetKind, isPathKind, isPoolKind, jetPlaces, kindLabel, laminarArcs, laminarPts, poolOf, reachOf, rotOfBearing,
@@ -100,20 +101,6 @@ export function createFeature(pos: readonly number[]): EntityBase | null {
 }
 
 const nounOf = (kind: string) => (kind === 'laminar' ? 'laminar jet' : 'water wall');
-// a wall (along its foot) or a laminar jet (where it springs, then where each arc lands): drawn with the Water Feature
-// tool while one of them is its kind
-addDrawTool({
-  id: 'place.waterfeature', closed: false,
-  get noun() { return nounOf(useTools.getState().featureKind); },
-  on: () => isPathKind(useTools.getState().featureKind),
-  done: (q) => {
-    const s = useEditor.getState(), t = useTools.getState();
-    const e = t.featureKind === 'laminar'
-      ? featureEntity({ id: nextId('wf'), kind: 'laminar', x: q[0][0], y: q[0][1], pts: q, ...structuredClone(FEATURE_DEFAULTS.laminar) })
-      : featureEntity({ id: nextId('wf'), kind: 'wall', x: q[0][0], y: q[0][1], pts: q, ...FEATURE_DEFAULTS.wall, style: t.featureWall });
-    s.addEntities([e], [e.id], `Draw ${nounOf(t.featureKind)}`);
-  },
-});
 /** a path's nodes moved, put in or taken out (a laminar jet's nodes keep their own settings by where they were; a node
  *  put in has none) */
 const setPts = (id: string) => (q: Pt[]): void => {
@@ -140,17 +127,6 @@ function standHeight(): (x: number, y: number) => number {
 // a wall's foot and a laminar jet's nodes are the editor's paths: their nodes dragged, added, taken out. (A laminar
 // jet's are drawn on what they stand on through the owner's heightAt, the bridges' node heights in draw.ts: a draw.ts
 // without them takes the owner as it is and draws them on the ground)
-addOutlineOwner({
-  pts: (e: EntityBase) => (isPathFeature(e) ? rowPts(e) : null),
-  set: (e: EntityBase, q: Pt[]) => setPts(e.id)(q),
-  closed: () => false,
-  label: (e: EntityBase) => `Reshape ${nounOf(String(e.data.kind))}`,
-  heightAt: (e: EntityBase) => (e.data.kind === 'laminar' ? standHeight() : null),
-} as OutlineOwner);
-function selectedPath(): EntityBase | null {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && s.selectedIds.length === 1 && e && isPathFeature(e) ? e : null;
-}
 
 /** a wall turned round (its trough on the other side), a laminar jet the other way (it springs from its last node):
  *  its path the other way; a laminar jet's arcs keep their own heights (an arc's is its springing node's) */
@@ -166,6 +142,32 @@ export function flipPath(e: EntityBase): void {
   const cur = useEditor.getState().entities[e.id];
   if (cur) s.updateEntity(e.id, { data: { ...cur.data, local: rowLocal(cur, q) } });
 }
+
+// One path kind (src/editor/pathKind.ts): a wall's foot or a laminar jet's nodes, drawn with the Water Feature tool
+// while one of them is its kind (a wall along its foot; a jet where it springs, then where each arc lands). A jet's
+// nodes are drawn on what they stand on. Water walls merge end to end; a jet's arcs keep settings by node, so jets do not
+export const featurePath = definePath({
+  kind: 'waterfeature', noun: ['water wall or jet', 'water walls and jets'], is: isPathFeature, closed: false, pts: rowPts,
+  set: (e, q) => setPts(e.id)(q),
+  label: (e) => `Reshape ${nounOf(String(e.data.kind))}`,
+  heightAt: (e) => (e.data.kind === 'laminar' ? standHeight() : null),
+  directed: true, turned: 'its trough on the other side, or its jet springing from its other end',
+  flip: { label: (e) => (e.data.kind === 'laminar' ? 'Turn round (it springs from its last node)' : 'Flip (its trough on the other side)'), run: flipPath },
+  make: (q, _g, look) => featureEntity({ ...recOf(look!), id: nextId('wf'), x: q[0][0], y: q[0][1], pts: q }),
+  merge: { refuse: (sources) => (sources.some((e) => e.data.kind === 'laminar') ? 'A laminar jet\'s arcs have settings by node: Merge takes water walls only.' : undefined) },
+  draw: {
+    tool: 'place.waterfeature', noun: () => nounOf(useTools.getState().featureKind),
+    on: () => isPathKind(useTools.getState().featureKind),
+    done: (q) => {
+      const s = useEditor.getState(), t = useTools.getState();
+      const e = t.featureKind === 'laminar'
+        ? featureEntity({ id: nextId('wf'), kind: 'laminar', x: q[0][0], y: q[0][1], pts: q, ...structuredClone(FEATURE_DEFAULTS.laminar) })
+        : featureEntity({ id: nextId('wf'), kind: 'wall', x: q[0][0], y: q[0][1], pts: q, ...FEATURE_DEFAULTS.wall, style: t.featureWall });
+      s.addEntities([e], [e.id], `Draw ${nounOf(t.featureKind)}`);
+    },
+  },
+  off: { round: 'a wall\'s corner is a joint of its panels, a jet\'s node where an arc lands: neither is rounded' },
+});
 
 // ------------------------------------------------------------------ where a jet points (Kobina, 13 Nov 2026: "the
 // direction should be where they point, and should be set as an angle"): a compass bearing (0 north, 90 east)
@@ -321,13 +323,9 @@ export function waterFeaturesModule(): AccraModule {
       recs.delete(pidOf(e));
       flush();
     },
+    ...featurePath.hooks,
+    // (every feature is moved and turned, copied; a wall and a jet are paths as well)
     gizmo: (e) => (isFeature(e) ? { translate: true, rotate: true, planar: true } : null),
-    pressAt(probe) {
-      const e = useEditor.getState().activeTool === 'place.waterfeature' ? null : selectedPath();
-      return e ? handlePress(probe, rowPts(e), setPts(e.id), `Reshape ${nounOf(String(e.data.kind))}`) : null;
-    },
-    doubleClickAt(probe) { const e = selectedPath(); return e ? handleDouble(probe, rowPts(e), false, setPts(e.id), `Reshape ${nounOf(String(e.data.kind))}`) : false; },
-    ownOutline: (e) => isPathFeature(e),
     bounds(e, out) {
       if (!isFeature(e)) return false;
       const f = footprint(recOf(e)), g = host().terrain.heightAt(f.cx, f.cy);

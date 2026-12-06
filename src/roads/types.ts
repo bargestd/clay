@@ -140,7 +140,11 @@ export interface RoadEdit {
   boards?: boolean;
   /** bus stops (a pole, or a shelter) and speed bumps added, where they are (local metres; snapped to the road) */
   stops?: { x: number; y: number; side: 'l' | 'r'; shelter: boolean }[];
-  bumps?: { x: number; y: number }[];
+  /** a speed bump's style: Ghana's speed ramp (a paved table over the road, the default) or an asphalt hump; and its own
+   *  look (Kobina, 5 Dec 2026), each unset where it is the style's: its height (m), its top's width along the road (m; a
+   *  hump's length), its slopes' steepness (rise over run: a paved ramp's), its width across the road (m; unset: kerb to
+   *  kerb). The stage places it; the road worker reads its look at run time (src/gen/roads.ts setRampLooks) */
+  bumps?: { x: number; y: number; style?: 'hump'; high?: number; top?: number; slope?: number; across?: number }[];
   note?: string;
 }
 

@@ -26,7 +26,8 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
-import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, lineDist, type Pt } from '../draw';
+import { bboxOf, inside, lineDist, type Pt } from '../draw';
+import { definePath } from '../pathKind';
 import { WATER_CLASS } from '../../gen/groundPaint';
 import { SHORE_UP, type MaskBody, type WaterJob } from '../../gen/place/water';
 import { place } from '../../render/placeWorker';
@@ -101,14 +102,28 @@ function addBody(shape: 'lake' | 'river', pts: Pt[]): void {
   s.addEntities([e], [id], shape === 'lake' ? 'Draw lake' : 'Draw river');
 }
 
-addDrawTool({ id: 'place.water', closed: true, noun: 'lake', done: (q) => addBody('lake', q) });
 // (the River tool draws the fountain project's rivers now: src/editor/modules/rivers.tsx; the rivers drawn here before
 // stay water bodies, edited as they were)
-addOutlineOwner({
-  pts: (e) => (isBody(e) || isSea(e) ? ptsOf(e) : null),
-  set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }),
-  closed: (e) => !isRiver(e),
+// One path kind (src/editor/pathKind.ts): a water body's outline (a lake, a pond, the city's water) or line (a river
+// drawn here before), and the sea's extent. Drawn lakes merge into one, level with the first picked
+const setPts = (e: EntityBase, q: Pt[]) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } });
+export const waterPath = definePath({
+  kind: 'water', noun: ['water body', 'water bodies'], is: (e) => isBody(e) || isSea(e), closed: (e) => !isRiver(e),
+  pts: ptsOf, set: setPts,
   label: (e) => (isSea(e) ? 'Reshape sea' : 'Reshape water'),
+  make: (q, _g, look) => entity({ id: nextId('water'), name: look!.name, kind: 'water', parentId: GROUP, position: [q[0][0], host().terrain.heightAt(...q[0]), -q[0][1]],
+    data: { ...look!.data, pts: q } }),
+  merge: {
+    refuse: (sources) => (sources.some((e) => isSea(e) || isCity(e) || isMulti(e) || isRiver(e))
+      ? 'Merge takes lakes and ponds drawn in the editor (the sea, the city\'s water and rivers keep their own outlines).' : undefined),
+  },
+  draw: { tool: 'place.water', noun: 'lake', done: (q) => addBody('lake', q) },
+  bodyReach: (e) => Number(e.data.width ?? 16) / 2,
+  off: {
+    move: 'its outline is kept in world metres (data.pts): Move and Turn would leave it behind (a follow-up)',
+    copy: 'Duplicate would lay a second on top of it (Draw another, or Merge)',
+    flip: 'a river runs downhill from its first node: turned round it would run uphill',
+  },
 });
 
 // ------------------------------------------------------------------ the sea's extent
@@ -409,10 +424,6 @@ function showPieces(): void {
   pieces.visible = true;
 }
 
-const editing = (): EntityBase | null => {
-  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && e && (isBody(e) || isSea(e)) && s.selectedIds.length === 1 ? e : null;
-};
 
 // ------------------------------------------------------------------ the module
 export function waterBodiesModule(): AccraModule {
@@ -489,19 +500,8 @@ export function waterBodiesModule(): AccraModule {
       const sea = useEditor.getState().entities[SEA];
       if (sea?.data.edited && ptsOf(sea).length >= 3) d.sea = { ring: ptsOf(sea).map((p) => [p[0], p[1]] as [number, number]) }; else delete d.sea;
     },
-    duplicable: () => false,
     canReparent: (e, parent) => (isCity(e) ? parent?.id === CITY : isSea(e) ? parent?.id === SEA_ROW : !isBody(e) || parent?.id === GROUP),
-    gizmo: () => null,
-    // (its outline and nodes are drawn: no box round it as well)
-    ownOutline: (e) => isBody(e) || isSea(e),
-    pressAt(probe) {
-      const e = editing();
-      return e ? handlePress(probe, ptsOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }), isSea(e) ? 'Reshape sea' : 'Reshape water') : null;
-    },
-    doubleClickAt(probe) {
-      const e = editing();
-      return e ? handleDouble(probe, ptsOf(e), !isRiver(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }), isSea(e) ? 'Reshape sea' : 'Reshape water') : false;
-    },
+    ...waterPath.hooks,
     bounds(e, out) {
       if (!isBody(e) && !isSea(e)) return false;
       const { rings, lines } = isBody(e) ? piecesOf(e) : { rings: [ptsOf(e)], lines: [] }, t = host().terrain;
