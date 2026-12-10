@@ -458,6 +458,8 @@ export class Props {
   /** High and Ultra (Quality.streetPoles): the street lights are the kit's models (src/render/streetLights.ts), handed
    *  each chunk's furniture, and not drawn here */
   lights: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** the street lamps as lights (Quality.lights > 0: src/render/lights/lamps.ts), on every preset that has them */
+  lamps: { set(chunkKey: number, props: Float32Array | null): void } | null = null;
   /** High and Ultra (Quality.roadSigns): the signs (stop, give way, speed, name, bus stop pole) likewise (src/render/signs) */
   signs: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** the speed ramps' warning signs shown (Quality.rampSigns): by the road signs where they are on, else as plain models */
@@ -573,6 +575,7 @@ export class Props {
   /** Props of a chunk (from RoadDetail.props), or null to drop them. */
   set(chunkKey: number, props: Float32Array | null): void {
     this.lights?.set(chunkKey, props);
+    this.lamps?.set(chunkKey, props);
     this.signs?.set(chunkKey, props);
     this.shelters?.set(chunkKey, props);
     this.shopGates?.set(chunkKey, props);

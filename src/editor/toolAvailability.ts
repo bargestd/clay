@@ -18,6 +18,7 @@ export function toolBlocked(tool: ToolId | string): string {
     case 'place.fx': return q.fx > 0 ? '' : 'effects are off at this quality';
     case 'place.flag': return q.flags > 0 ? '' : 'flags are drawn on High and Ultra quality';
     case 'place.sign': return q.roadSigns > 0 ? '' : 'road signs and boards are drawn on High and Ultra quality';
+    case 'place.light': return q.lights > 0 ? '' : 'lights are drawn on Medium and above (Low has no local lights)';
     case 'place.sound': return q.sounds > 0 ? '' : 'sound emitters are off at this quality';
     case 'place.powerline': return q.powerLines > 0 ? '' : 'power lines are off at this quality';
     case 'drain.draw': return q.drains > 0 ? '' : 'drains are off at this quality';

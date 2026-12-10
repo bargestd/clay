@@ -191,6 +191,8 @@ export type ToolId =
   | 'shape.ground'
   | 'place.sound'
   | 'place.text'
+  /** Accra Flight: a light of any kind where you click (src/editor/modules/lights.tsx) */
+  | 'place.light'
   | 'place.fx'
   /** Accra Flight: a street light, a traffic light where you click (src/editor/modules/poles.tsx) */
   | 'place.streetlight'

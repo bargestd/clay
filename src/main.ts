@@ -1,6 +1,9 @@
 import { heroWorldWind } from './npc/hero';
 import type { ChunkMesh } from './gen/buildings';
 import * as THREE from 'three';
+import { LocalLights } from './render/lights';
+import { LampFeed } from './render/lights/lamps';
+import { PLACED_OWNER, placedRecords } from './render/lights/placed';
 import './style.css';
 import { getQuality } from './core/quality';
 import { Frame } from './geo/frame';
@@ -123,6 +126,10 @@ interface AccraApi {
   /** M0 A/B: TypeScript vs Rust/wasm extrusion on the same packs (runs in a worker) */
   genbench(files?: string[], runs?: number): Promise<Record<string, unknown>>;
   setNight(on: boolean): void;
+  /** the local lights (src/render/lights), for measuring and look-dev: on, cap, radius, units */
+  lightsDebug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean }): void;
+  /** checking: the local lights' block as the shaders get it (on every preset with lights; null without) */
+  lightsBlock(): Uint32Array | null;
   /** the render scale that holds the screen's rate: its switch, a pinned scale for look checks, what it is doing */
   frameHold: FrameHold;
   /** lighting upgrade (High and Ultra; ?light=0|1): shadows, AO, post chain and grade, for look-dev from the harness */
@@ -166,7 +173,8 @@ interface AccraApi {
   setFov?(deg?: number): void;
   weather?(): Weather;
   /** street lights and signal poles (src/render/streetLights.ts, src/traffic/signalPoles.ts, placedPoles.ts), for scripted checks */
-  poles?: { lights: StreetLights | null; signals: () => SignalPoles | null; placed: PlacedPoles };
+  /** (props: the street furniture, for tools that look for a kind of it: src/render/props.ts) */
+  poles?: { lights: StreetLights | null; signals: () => SignalPoles | null; placed: PlacedPoles; props: Props };
   /** street life (src/npc): vehicles, people, dogs and birds, once the city is flyable */
   life?: StreetLife;
   /** the engines and one-shots (src/sound/mixer.ts) */
@@ -250,9 +258,17 @@ async function main(): Promise<void> {
   // src/render/lighting/index.ts). Each stage's own limit is checked when a shader links: a seventeenth sampler in
   // the terrain's fragment shader fails there, loudly.
   renderer.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
+  // the local lights (src/render/lights: street lamps, signals, vehicles' lamps, placed lights as real lights in every
+  // lit material): its chunks and its block go in before any program is compiled. Quality.lights 0: nothing installed
+  const localLights = LocalLights.install(renderer, q);
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const scene = new THREE.Scene();
+  // (street life finds them here, as it finds the night pass: src/npc/headlights.ts)
+  if (localLights) {
+    scene.userData.localLights = localLights;
+    localLights.attach(scene);
+  }
   /** the editor's gizmo and outlines, drawn over the finished frame (EditorHost.overlay); empty unless editing */
   const overlay = new THREE.Scene();
   overlay.visible = false;
@@ -295,6 +311,7 @@ async function main(): Promise<void> {
   };
   const sky = new Sky(renderer, scene, shared);
   const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
+  if (lighting) lighting.local = localLights;
   // the render scale that holds the screen's rate (src/core/frameHold.ts; Quality.frameHold, the Debug panel's switch):
   // not in the harness (the bench and the shots hold quality fixed), nor where the page's frames are a timer's (the
   // look-check page), unless asked for there (frameHold 2). A change of scale is the window's resize: the drawing
@@ -700,6 +717,8 @@ async function main(): Promise<void> {
   // `poles`: src/traffic/placedPoles.ts), whose traffic lights join the signal sites
   const streetLights = q.streetPoles > 0 ? new StreetLights(scene, shared, q.streetPoles) : null;
   props.lights = streetLights;
+  // (each lamp head a light: src/render/lights/lamps.ts)
+  if (localLights) props.lamps = new LampFeed(localLights, streetLights !== null);
   // the road signs as models on High and Ultra (Quality.roadSigns: src/render/signs): the chunks' signs, the junctions'
   // direction boards and speed limits, the editor's; a name plate's street from the labels, once they are in
   let labelsRef: Labels | null = null;
@@ -960,6 +979,8 @@ async function main(): Promise<void> {
   };
   // text placed in the editor (Clay's Text): labels of their own in the same pool, no draw
   labels.setTexts(worldEdits.data.texts ?? []);
+  // the lights placed in the editor (the editor feeds its changes the same way: src/editor/modules/lights.tsx)
+  localLights?.set(PLACED_OWNER, placedRecords(worldEdits.data.lights ?? []));
   // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
   // old all / here / off mode: anything but 'off' reads as on)
   const setLabels = (on: boolean, kinds = labels.kinds) => {
@@ -1161,6 +1182,8 @@ async function main(): Promise<void> {
       });
     },
     setNight,
+    lightsDebug: (o) => localLights?.debug(o),
+    lightsBlock: () => localLights?.block ?? null,
     frameHold: hold,
     look(x, y, agl, heading, pitch) {
       // (over the sea above its surface, not its bed: the camera may dive since 15 Oct 2026, and the water tools'
@@ -1226,7 +1249,7 @@ async function main(): Promise<void> {
     if (q.signalRadius > 0) {
       // (its program is used from now, not when the first junction comes into range: src/render/warm.ts). High and
       // Ultra: the kit's poles and heads (src/traffic/signalPoles.ts); Low and Medium: the low-poly heads
-      if (streetLights) signalPoles = new SignalPoles(scene, signals, (x, y) => terrain.drawnAt(x, y), q.signalRadius, q.streetPoles, streetLights.material);
+      if (streetLights) signalPoles = new SignalPoles(scene, signals, (x, y) => terrain.drawnAt(x, y), q.signalRadius, q.streetPoles, streetLights.material, localLights);
       else signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
       city.arrived('signals');
     }
@@ -1249,7 +1272,7 @@ async function main(): Promise<void> {
     roadSigns?.restand((x, y) => terrain.heightAt(x, y));
     if (worldIn && worldEdits.data.flags?.length) flags?.setGroup('placed', placedFlags(worldEdits.data.flags, (x, y) => terrain.heightAt(x, y)));
   };
-  api.poles = { lights: streetLights, signals: () => signalPoles, placed: placedPoles };
+  api.poles = { lights: streetLights, signals: () => signalPoles, placed: placedPoles, props };
   api.flags = flags;
   api.signs = roadSigns;
   api.shelters = shelters;
@@ -1865,7 +1888,12 @@ async function main(): Promise<void> {
     // (not while the full-screen map covers the view: the last frame stays under it, src/ui/bigMap.ts)
     const covered = minimap?.covering === true;
     // (without the lighting the main view is this one render: the occlusion's hidden objects are left out of it)
-    if (!covered) { if (lighting) lighting.render(sdt); else { mainCull.begin(); renderer.render(scene, camera); mainCull.end(); } }
+    // the local lights chosen for this view and sent (one wasm call, one upload: src/render/lights)
+    if (localLights) localLights.frame(camera, sky.night, signals?.time ?? 0, signals?.amber ?? 3);
+    if (!covered) {
+      if (lighting) lighting.render(sdt);
+      else { localLights?.bind(true); mainCull.begin(); renderer.render(scene, camera); mainCull.end(); localLights?.bind(false); }
+    }
     // the editor's gizmo, outlines and handles over the finished frame (in the scene the sea's composite painted over
     // them): nothing while the editor is shut (it shows the overlay while editing)
     if (!covered && overlay.visible && overlay.children.length) {

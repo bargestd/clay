@@ -27,7 +27,7 @@ import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial,
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { simSignals } from '../traffic/simSignals';
-import { Headlights, type HeadlightSink } from './headlights';
+import { Headlights, type HeadlightSink, type LampLights } from './headlights';
 import type { SoundMsg } from '../sound/bus';
 import type { BridgeDef } from '../bridges/types';
 
@@ -455,7 +455,7 @@ export class StreetLife {
     // (the headlights': the head lamps' light and beams at night, in the lighting's night light pass where there is one,
     // its program used once now: src/npc/headlights.ts, Quality.lifeHeadlights)
     if (veh) {
-      this.headlights = Headlights.create(veh, q, this.o.scene.userData.nightLights as HeadlightSink | undefined);
+      this.headlights = Headlights.create(veh, q, this.o.scene.userData.nightLights as HeadlightSink | undefined, this.o.scene.userData.localLights as LampLights | undefined);
       await this.headlights?.warm(renderer, this.o.sceneTarget());
     }
 

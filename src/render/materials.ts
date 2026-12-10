@@ -100,6 +100,7 @@ export const STREETLIGHT_GLSL = /* glsl */ `
   uniform vec4 uGroundRect;
   uniform vec4 uNightWin;
   uniform float uNightSize;
+  uniform vec2 uLLFade;
   vec3 streetLight(vec3 wp) {
     vec2 g = vec2((wp.x - uGroundRect.x) * uGroundRect.z, (uGroundRect.y + wp.z) * uGroundRect.w);
     vec2 n = wp.xz / uNightSize;
@@ -110,6 +111,10 @@ export const STREETLIGHT_GLSL = /* glsl */ `
     vec3 l = vec3(0.0);
     if (k < 1.0) l = textureGrad(uNightTex, vec3(g, 1.0), gx, gy).rgb * (1.0 - k);
     if (k > 0.0) l += textureGrad(uNightTex, vec3(n, 0.0), nx, ny).rgb * k;
+    // (within the local lights' radius the lamps light it themselves: the wash keeps a residue there, the sky's glow
+    // and what the lamps' light does after its first bounce, and comes back to full as the lamps fade out of the
+    // system's reach: src/render/lights)
+    if (uLLFade.x > 0.0) l *= mix(uLLFade.y, 1.0, smoothstep(0.8 * uLLFade.x, uLLFade.x, length(wp.xz - cameraPosition.xz)));
     return (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) ? vec3(0.0) : l;
   }
   // surfaces reflect the street lighting by their albedo, plus a faint haze so black asphalt is not a void
@@ -119,8 +124,12 @@ export const STREETLIGHT_GLSL = /* glsl */ `
     return mix(vec3(l), light, 0.7) * l * (albedo * 1.9 + 0.006);
   }`;
 
+/** the painted wash under the local lights (src/render/lights sets it a frame): their radius (m; 0 none, by day or with
+ *  the system off) and what is left of the wash within it */
+export const llFade = { value: new THREE.Vector2(0, 1) };
+
 export function streetLightUniforms(shared: SharedUniforms): Record<string, { value: unknown }> {
-  return { uNightTex: shared.uNightTex, uGroundRect: shared.uGroundRect, uNightWin: shared.uNightWin, uNightSize: shared.uNightSize };
+  return { uNightTex: shared.uNightTex, uGroundRect: shared.uGroundRect, uNightWin: shared.uNightWin, uNightSize: shared.uNightSize, uLLFade: llFade };
 }
 
 const NOISE_GLSL = /* glsl */ `

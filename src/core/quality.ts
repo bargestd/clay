@@ -929,7 +929,10 @@ export interface Quality {
    *  on, and on with beams in interleaved rounds, night, uncapped; the machine shared, A/A noise 0.3 to 2 ms): High
    *  (1920 x 1080, full size, 8 and 2) +0.0 ms from 30 m up, +0.2 to +0.5 at street level in traffic (worst: the
    *  Independence Avenue kerb with eight lamps, +0.45); Ultra (2560 x 1440, half size, 14 and 4) +0.05 to +1.0 at
-   *  street level, +0.4 from the air. One draw (two at half size) */
+   *  street level, +0.4 from the air. One draw (two at half size).
+   *  Since 10 Dec 2026, with the local lights (`lights` > 0: src/render/lights), a vehicle's two head lamps and its tail
+   *  lamps are real lights in every material (three a vehicle of the local lights' cap) and the pass draws only the
+   *  beams in the air; so Medium, which has no pass, has its lamps light the street too (cost: measured with `lights`) */
   lifeHeadlights: number;
   /** vehicles whose lamps light the street at most (the nearest within `lifeHeadlights`) */
   lifeHeadlightMax: number;
@@ -1023,6 +1026,32 @@ export interface Quality {
    *  against each cascade's box stays. Only where there are shadows (High, Ultra); false = every caster in a cascade
    *  drawn into it, as before */
   shadowCull: boolean;
+  /** Local lights (the light system, Kobina 9 Dec 2026: "these lights should work like real light"; src/render/lights,
+   *  wasm/accra-lights): the street lamps (the utility poles' too), the signals' lit lenses, the vehicles' head, tail and
+   *  brake lamps and the editor's placed lights light every lit material through its own BRDF (colour, normal,
+   *  roughness, clearcoat), as real point and spot lights (the shops' and lobbies' spill is still the night pass's). At most this many at once: chosen each frame on the main thread (wasm,
+   *  one call) from those within `lightsRadius` m by how much of the view each can light, sorted into 16 x 9 screen tiles
+   *  and 64 depth bins, uploaded as one 10.8 kB uniform block; a pixel walks only the lights that reach it. Cost scales
+   *  with the lights touching each pixel at night, not with the city; by day only the placed lights that shine by day.
+   *  Cost (10 Dec 2026, M3 Pro, 1920x1080, uncapped, lights on against off, paired in rounds): Medium at night +1.7 ms at
+   *  a signalled junction, +1.4 on the Ring Road, +0.6 under a lamp, about nothing by day; most of it the light loop
+   *  per pixel, the vehicles' lamps the larger share (lightsMergeAt 0 takes about 0.45 ms off the junction). High: not
+   *  yet measured cleanly (the machine's load moved the reference pose 8 to 12 ms a run); the morning's run, before the
+   *  per-pixel cap and the shorter lamps, gave +0.9 to +1.7. docs/worklog/lights-session.md. 0 = off: no shader
+   *  change, no wasm, nothing a frame */
+  lights: number;
+  /** how far from the camera (m) a local light is used at most (its light fades out over the last fifth; beyond it the
+   *  painted night light and the lamps' own glow carry the street) */
+  lightsRadius: number;
+  /** at most this many local lights light one pixel: of those that reach it, the ones nearest the camera (the lights
+   *  are sorted by depth; where a queue of cars' head lamps and the street lamps overlap on the road). Bounds the light
+   *  loop's cost per pixel, the part of the lights' cost that grows with the screen */
+  lightsPerPixel: number;
+  /** beyond this (m) from the camera a vehicle's two head lamps are one local light between them carrying both lamps'
+   *  light (src/npc/headlights.ts): on the road they cannot be told apart from there, and each light is a pass of the
+   *  beam's sums over every pixel it reaches. 0 = always one: where the beams in the air do not show the two lamps
+   *  apart (Medium), the vehicles' lamps' cost about halves. Costs nothing itself */
+  lightsMergeAt: number;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -1043,6 +1072,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10,
     occlusion: 400,
     shadowCull: false,
+    lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
@@ -1055,12 +1085,13 @@ const PRESETS: Record<PresetName, Quality> = {
     roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 1, fade: 0.9, antiTile: 1, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, powerNear: 0, trains: 2500, trainNear: 250, drains: 400, stormDrains: 1100, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, playerModel: 1, heroSweat: 2, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
-    lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
+    lifeHeadlights: 50, lifeHeadlightMax: 4, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
     viewCull: 10,
     occlusion: 500,
     shadowCull: false,
+    lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
@@ -1079,6 +1110,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10,
     occlusion: 600,
     shadowCull: true,
+    lights: 96, lightsRadius: 140, lightsPerPixel: 8, lightsMergeAt: 25,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
@@ -1097,6 +1129,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10,
     occlusion: 800,
     shadowCull: true,
+    lights: 128, lightsRadius: 200, lightsPerPixel: 12, lightsMergeAt: 25,
   },
 };
 

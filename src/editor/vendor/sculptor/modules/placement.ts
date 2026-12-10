@@ -23,6 +23,7 @@ export const PLACE_TOOLS = new Set<ToolId>([
   'place.bridge',
   'place.tunnel',
   'place.text',
+  'place.light',
   'place.fx',
   'place.sound',
   'place.streetlight',
@@ -43,6 +44,7 @@ const TOOL_KIND: Partial<Record<ToolId, string>> = {
   'place.bridge': 'bridge',
   'place.tunnel': 'tunnel',
   'place.text': 'text',
+  'place.light': 'light',
   'place.fx': 'fx',
   'place.sound': 'sound',
   // (Accra Flight: one module makes both; it reads the tool)

@@ -1,4 +1,4 @@
-// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis] (name the crate you changed: with none, all eight are built
+// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis|lights] (name the crate you changed: with none, all nine are built
 // and optimised; WASM_JOBS=n for other than 6 jobs): build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
 //   wasm/accra-gen -> src/wasm/pkg      geometry kernels, loaded by the generation workers
 //   wasm/accra-sim -> src/wasm/sim      street life (vehicles, people, dogs, birds), loaded by the simulation worker
@@ -9,6 +9,8 @@
 //   wasm/accra-map -> src/wasm/map      the minimap: the ground and the overview's lines, painted a tile at a time in its worker
 //   wasm/accra-grass -> src/wasm/grass  the grass: which tiles of blades to draw a frame, where the plants stand (grass worker)
 //   wasm/accra-vis -> src/wasm/vis      occlusion: the nearest buildings rasterised small, the city's objects tested (vis worker)
+//   wasm/accra-lights -> src/wasm/lights the local lights: which light the frame, in screen tiles and depth bins, a call a
+//                                       frame on the main thread (src/render/lights)
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, statSync } from 'node:fs';
@@ -18,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wasm/accra-sim', 'src/wasm/sim', 'accra_sim'],
   veg: ['wasm/accra-veg', 'src/wasm/veg', 'accra_veg'], phys: ['wasm/accra-phys', 'src/wasm/phys', 'accra_phys'],
   audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'], map: ['wasm/accra-map', 'src/wasm/map', 'accra_map'], grass: ['wasm/accra-grass', 'src/wasm/grass', 'accra_grass'],
-  vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'] };
+  vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'], lights: ['wasm/accra-lights', 'src/wasm/lights', 'accra_lights'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);
 

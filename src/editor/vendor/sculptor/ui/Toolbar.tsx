@@ -113,6 +113,8 @@ const PLACE: { id: ToolId; label: string; icon?: string }[] = [
   { id: 'place.fx', label: 'Effect: smoke, fire, dust, a fountain\'s spray or steam; click the ground' },
   // Accra Flight: a flag on its pole (Kobina, 22 Oct 2026; src/editor/modules/flags.tsx)
   { id: 'place.flag', label: 'Flag: a flagpole and its flag, flying with the wind; click the ground · its design, pole and size in Properties' },
+  // Accra Flight: a light of any kind (Kobina, 10 Dec 2026; src/editor/modules/lights.tsx)
+  { id: 'place.light', label: 'Light: a bulb, a lamp, a flood, a fire, neon; click the ground (it goes 3 m up) · its kind, colour, strength, reach, beam and height in Properties' },
 ];
 
 const MEDIA_GROUP: GroupTool[] = [

@@ -5,16 +5,38 @@ import type { SharedUniforms } from './materials';
 
 const DAY = { top: 0x5f8fc4, horizon: 0xd9dfdf, fog: 0xc9d3d6, hemiSky: 0xdce8f4, hemiGround: 0x8d6d52, hemi: 0.95, sun: 2.5, exposure: 1.0 };
 const NIGHT = { top: 0x050914, horizon: 0x1b2333, fog: 0x121a28, hemiSky: 0x2a3550, hemiGround: 0x120e0c, hemi: 0.22, sun: 0.0, exposure: 1.15 };
+/** the sun's own colour, high in a clear sky */
+const SUN_COLOUR = 0xfff0d8;
+/** the sun the day look was tuned under (Airport City, 8 Oct 2026), about 38° up */
+const TUNED_SUN = new THREE.Vector3(-0.45, 0.62, 0.64).normalize();
+
+// The sun's light through the air at its height (Kobina, 10 Dec 2026: it should go down as the sun goes lower, not
+// only once it is night). Air mass by Kasten and Young (1989); optical depths at sea level for red, green and blue:
+// Rayleigh scattering (0.05, 0.10, 0.21) and a light coastal haze (0.12 at 550 nm, Angstrom exponent 1.3). Taken
+// relative to the tuned sun and held at most its brightness, so a higher sun keeps the tuned look and a lower one dims
+// and reddens: 0.92 of it at 30°, 0.76 at 20°, 0.43 at 10°, 0.17 at 5°, 0.03 at 2°.
+const TAU = [0.147, 0.217, 0.37];
+function airMass(elDeg: number): number {
+  const h = Math.max(elDeg, 0);
+  return 1 / (Math.sin(THREE.MathUtils.degToRad(h)) + 0.50572 * Math.pow(h + 6.07995, -1.6364));
+}
+const elOf = (d: THREE.Vector3) => THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y / d.length(), -1, 1)));
+const TUNED_M = airMass(elOf(TUNED_SUN));
 
 export class Sky {
   readonly mesh: THREE.Mesh;
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
-  readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.5);
+  readonly sun = new THREE.DirectionalLight(SUN_COLOUR, 2.5);
+  /** the sky's share of its daytime fill at the sun's height now (1 at night, where the night palette is the fill):
+   *  the hemisphere light and, where no volumetric sky colours it, the dome the environment is made from. The lighting
+   *  chain multiplies its own hemisphere fill by it. */
+  fill = 1;
+  private readonly tint = new THREE.Color();
   readonly fog = new THREE.Fog(DAY.fog, 900, 2400);
   night = false;
   private readonly uni = {
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() },
-    uSunDir: { value: new THREE.Vector3(-0.45, 0.62, 0.64).normalize() }, uNight: { value: 0 },
+    uSunDir: { value: TUNED_SUN.clone() }, uNight: { value: 0 },
   };
   private readonly pmrem: THREE.PMREMGenerator;
   /** the sky alone, as the environment sees it (the water features' probe draws it too: src/render/fountain) */
@@ -54,11 +76,27 @@ export class Sky {
     const P = night ? NIGHT : DAY;
     this.night = night;
     this.shared.uNight.value = night ? 1 : 0;
-    this.uni.uTop.value.set(P.top); this.uni.uHorizon.value.set(P.horizon); this.uni.uNight.value = this.shared.uNight.value;
-    this.hemi.color.set(P.hemiSky); this.hemi.groundColor.set(P.hemiGround); this.hemi.intensity = P.hemi;
-    this.sun.intensity = P.sun;
+    // by day the sun's light through the air at its height (TAU), and the sky's fill: a quarter of the day's at the
+    // switch to night (4° below the horizon), all of it from 25° up
+    let k = 1;
+    this.tint.setRGB(1, 1, 1);
+    this.fill = 1;
+    if (!night) {
+      const el = elOf(this.uni.uSunDir.value), dm = airMass(el) - TUNED_M;
+      this.tint.setRGB(Math.exp(-dm * TAU[0]), Math.exp(-dm * TAU[1]), Math.exp(-dm * TAU[2]));
+      const lum = this.tint.r * 0.2126 + this.tint.g * 0.7152 + this.tint.b * 0.0722;
+      this.tint.multiplyScalar(1 / lum);
+      // (and gone as the disc sets: half a degree of it, lifted half a degree by refraction)
+      k = Math.min(1, lum) * THREE.MathUtils.smoothstep(el, -0.8, 0.6);
+      this.fill = 0.25 + 0.75 * THREE.MathUtils.smoothstep(el, -4, 25);
+    }
+    this.uni.uTop.value.set(P.top).multiplyScalar(this.fill); this.uni.uHorizon.value.set(P.horizon).multiplyScalar(this.fill);
+    this.uni.uNight.value = this.shared.uNight.value;
+    this.hemi.color.set(P.hemiSky); this.hemi.groundColor.set(P.hemiGround); this.hemi.intensity = P.hemi * this.fill;
+    this.sun.color.set(SUN_COLOUR).multiply(this.tint);
+    this.sun.intensity = P.sun * k;
     this.renderer.toneMappingExposure = P.exposure;
-    this.fog.color.set(P.fog);
+    this.fog.color.set(P.fog).multiplyScalar(this.fill);
     if (this.override) {
       const { dome, haze } = this.override;
       if (dome) { this.uni.uTop.value.copy(dome.top); this.uni.uHorizon.value.copy(dome.horizon); }

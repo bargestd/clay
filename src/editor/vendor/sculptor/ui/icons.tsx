@@ -69,6 +69,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Plus,
+  Lightbulb,
   type LucideIcon,
 } from 'lucide-react';
 import { PlanetEarth } from './PlanetEarthIcon';
@@ -198,6 +199,8 @@ const registry: Record<string, Renderer> = {
   'spline.river': Squiggle,
   'place.sound': Volume2,
   'place.text': Type,
+  // Accra Flight: a placed light (src/editor/modules/lights.tsx)
+  'place.light': Lightbulb,
   'place.fx': Sparkles,
   // Entity kinds. Every member of `EntityKind` (core/types.ts) needs a key here:
   // the Layers tree falls back to the group folder without one, and a dock tab

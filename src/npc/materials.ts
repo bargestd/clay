@@ -434,7 +434,13 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           else if (P < 5.5) rough = 0.95;
           else if (P < 6.5) rough = 0.62;
           else if (P < 7.5) { c = lensOf(c, vec3(0.9, 0.91, 0.93)); rough = 0.2; glow = flash ? (night ? 24.0 : 14.0) : night ? 7.0 : 0.0; }
-          else if (P < 8.5) { c = lensOf(c, vec3(0.6, 0.04, 0.03)); rough = 0.3; glow = brake ? 6.0 : night ? 1.4 : 0.0; }
+          else if (P < 8.5) {
+            // a tail lamp; lit, the light through its red lens whatever the model's lens is by day (a deep red that
+            // passes next to no green), and at night no brighter than the tone mapper keeps red: past that the whole
+            // lens went orange-pink and read as paint (10 Dec 2026). The hot core and the glare are the coronas'.
+            c = lensOf(c, vec3(0.6, 0.04, 0.03)); rough = 0.3; glow = brake ? (night ? 1.3 : 6.0) : night ? 0.5 : 0.0;
+            if (glow > 0.0) c = vec3(0.6, 0.012, 0.008);
+          }
           else if (P < 9.5) { c = vec3(0.012, 0.016, 0.02); rough = 0.05; }   // a door mirror's glass: dark glass here, a mirror with the finish (vehicleLook.ts)
           else if (P > 12.5 && P < 13.5) {
             // a fog lamp: lit at night on about a third of the vehicles, white ahead and red behind by its lens

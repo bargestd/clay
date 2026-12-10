@@ -83,6 +83,7 @@ const LAMP_FRAG = /* glsl */ `
   flat varying vec4 vC;
   flat varying vec4 vS;
   varying vec3 vV;
+  uniform float uSurf;
   const float BEAM = 20.0;       // how far along its length the beam is seen (m): the in-scatter beyond is faint
   // the pair's cone at v (from the nearer lamp, in the lamps' frame: ahead, up, out to the side), shaped as a low beam
   // is: across, a hot middle inside a soft edge; up and down, brightest along the aim with a sharp cut-off above it and
@@ -124,7 +125,9 @@ const LAMP_FRAG = /* glsl */ `
     // ---- the light on the surface: a windowed inverse square from the nearer lamp
     vec3 q = pv - vP.xyz;
     float qx = dot(q, F), qz = dot(q, vR);
-    if (z < 1.0 && qx > 0.0 && qx < R) {
+    // (not with the local lights, which light the surfaces by their own colour and normal: src/render/lights; the beam
+    // in the air stays this pass's)
+    if (uSurf > 0.5 && z < 1.0 && qx > 0.0 && qx < R) {
       float sz = qz < 0.0 ? -1.0 : 1.0;
       vec3 v = vec3(qx, dot(q, vU), max(qz * sz - a, 0.0));
       vec3 Nl = vec3(dot(N, F), dot(N, vU), dot(N, vR) * sz);
@@ -163,11 +166,16 @@ const LAMP_FRAG = /* glsl */ `
         for (int j = 0; j < SEG; j++) {
           vec3 v = o + dl * (tc + h * tan(A0 + dA * (float(j) + 0.5)));
           float d2 = dot(v, v), w = max(1.0 - d2 / (L * L), 0.0);
-          // Henyey-Greenstein (g 0.6) with a quarter isotropic: the light scattered towards the eye along the ray
+          // Henyey-Greenstein (g 0.6) with a quarter isotropic: the light scattered towards the eye along the ray.
+          // Looking back into the lamp along its beam it fades out: seen from there the glare is round the lamp (the
+          // local lights' coronas, src/render/lights/coronas.ts), and the cone's own square section drew a box of
+          // haze over the vehicle's front (10 Dec 2026). From in front, the faded part reaches 70 degrees off the
+          // beam: closer to it two fans of haze ran from the lamps down to the camera's feet, a white wedge over the
+          // road the lamps now light themselves; from the side, where beams in the air are seen, it is whole
           float cs = dot(v, -dl) * inversesqrt(max(d2, 1e-4)), b = 1.36 - 1.2 * cs;
-          float hg = 0.64 / (b * sqrt(b));
+          float hg = 0.64 / (b * sqrt(b)), back = 1.0 - 0.97 * smoothstep(0.35, 0.9, cs);
           v.z = max(abs(v.z) - a, 0.0);
-          S += cone(v) * w * w * (0.25 + 0.75 * hg);
+          S += cone(v) * w * w * (0.25 + 0.75 * hg) * back;
         }
         e += vC.rgb * (vC.a * pair * 0.0796 * dA / h) * max(S, 0.0);
       }
@@ -288,6 +296,9 @@ export class NightLightsPass extends Pass {
   dynamicFull = false;
   /** lights drawn (updated when the pass runs, i.e. at night): those known that the view keeps */
   count = 0;
+  /** the dynamic block lights the surfaces (1) or draws only the beams in the air (0: the local lights light them,
+   *  src/render/lights; src/npc/headlights.ts sets it) */
+  readonly surf = { value: 1 };
   /** entries of the dynamic block drawn this frame */
   dynamicCount = 0;
   /** the camera's near and far, for the dynamic block's programs (they rebuild view space from the depth) */
@@ -405,7 +416,7 @@ export class NightLightsPass extends Pass {
     geometry.setAttribute('aS', new THREE.InterleavedBufferAttribute(buffer, 4, 12));
     geometry.instanceCount = 0;
     const u = this.material.uniforms;
-    const uniforms = { tDepth: u.tDepth, uRes: u.uRes, uAlbedo: u.uAlbedo, uNF: this.nearFar };
+    const uniforms = { tDepth: u.tDepth, uRes: u.uRes, uAlbedo: u.uAlbedo, uNF: this.nearFar, uSurf: this.surf };
     const additive = {
       depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending,
       blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,

@@ -17,6 +17,7 @@ import type { PaintLayerRec } from '../gen/groundPaint';
 import type { PowerLinePlace } from '../render/powerLines';
 import type { TunnelPlace } from '../render/tunnels';
 import type { TextLabel } from '../ui/labels';
+import type { PlacedLight } from '../render/lights/placed';
 import type { WaterFeatureRec } from './waterFeatures';
 import type { RiverRec } from './rivers';
 import type { FuelEdit } from '../fuel/types';
@@ -513,6 +514,8 @@ export interface WorldEditsData {
   paint?: { layers: PaintLayerRec[] };
   /** text placed in the editor (src/ui/labels.ts setTexts) */
   texts?: TextLabel[];
+  /** lights placed in the editor (src/render/lights/placed.ts; the editor's Light tool) */
+  lights?: PlacedLight[];
   /** tunnels placed in the editor (src/render/tunnels.ts) */
   tunnels?: TunnelPlace[];
   /** power lines placed in the editor (src/render/powerLines.ts) */

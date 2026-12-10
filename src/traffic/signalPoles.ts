@@ -21,6 +21,12 @@ import type { Signals } from './signals';
 import { ROAD_Y, SIDEWALK_UP } from '../gen/roadKinds';
 import { broken } from '../game/broken';
 import { viewCull } from '../render/viewCull';
+import { F_NIGHT, F_SIGNAL, REC, SIGNAL_RGB, writeLight } from '../render/lights/records';
+
+/** a signal lens's light (the local lights, src/render/lights: a 300 mm LED lens, a few hundred candela on its axis,
+ *  seen on the pole, the road and the cars at the line): candela, range (m), its cone (full to INNER degrees off its
+ *  axis, gone by OUTER), the lenses' heights in the head (red, amber, green) and how far in front of the housing */
+const LENS_CD = 300, LENS_RANGE = 10, LENS_INNER = 18, LENS_OUTER = 65, LENS_Y = [0.31, 0, -0.31], LENS_Z = -0.16;
 
 const CELL = 256;
 /** the camera moves this far (m) before the poles in range are gathered again */
@@ -99,7 +105,8 @@ export class SignalPoles {
   /** `radius`: Quality.signalRadius; `near`: Quality.streetPoles (heads in full within it); `material`: the street
    *  program's (StreetLights.material) */
   constructor(scene: THREE.Scene, private readonly signals: Signals, private readonly ground: (x: number, y: number) => number,
-    private readonly radius: number, private readonly near: number, material: THREE.Material) {
+    private readonly radius: number, private readonly near: number, material: THREE.Material,
+    private readonly lights: { set(owner: string, recs: Float32Array | null): void } | null = null) {
     const make = (geom: THREE.BufferGeometry, cap: number, name: string) => {
       const g = shareGeometry(geom);
       const inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
@@ -190,6 +197,33 @@ export class SignalPoles {
     for (let c = 0; c < this.gw * this.gh; c++) this.cellStart[c + 1] += this.cellStart[c];
     const fill = this.cellStart.slice(0, this.gw * this.gh);
     for (let i = 0; i < n; i++) this.cellItems[fill[cellOf(i)]++] = i;
+    if (this.lights) this.lights.set('signals', this.lensLights(h));
+  }
+
+  /** every head's three lenses as lights, each lit while its head shows it (the signals' clock, in the wasm) */
+  private lensLights(nh: number): Float32Array | null {
+    if (!nh) return null;
+    const out = new Float32Array(nh * 3 * REC), m = new THREE.Matrix4(), v = new THREE.Vector3(), d = new THREE.Vector3();
+    const rgb = [SIGNAL_RGB.red, SIGNAL_RGB.amber, SIGNAL_RGB.green];
+    const dir: [number, number, number] = [0, 0, 0];
+    let o = 0;
+    for (let h = 0; h < nh; h++) {
+      m.fromArray(this.head, h * HS);
+      // (a hung head's middle is under the arm, a bracket's out in front of the post: src/render/kit/poles.ts signalHead)
+      const hung = this.head[h * HS + 16] === 0, cy = hung ? -0.82 : 0, cz = hung ? 0 : -0.3;
+      // facing its approach (-Z), a little down to the drivers
+      d.set(0, -0.08, -1).transformDirection(m);
+      dir[0] = d.x; dir[1] = d.y; dir[2] = d.z;
+      for (let k = 0; k < 3; k++) {
+        v.set(0, cy + LENS_Y[k], cz + LENS_Z).applyMatrix4(m);
+        writeLight(out, o, { x: v.x, y: v.y, z: v.z, range: LENS_RANGE, dir, inner: LENS_INNER, outer: LENS_OUTER,
+          rgb: rgb[k], cd: LENS_CD, radius: 0.1, flags: F_NIGHT | F_SIGNAL });
+        out[o + 16] = this.head[h * HS + 17]; out[o + 17] = this.head[h * HS + 18]; out[o + 18] = this.head[h * HS + 19];
+        out[o + 19] = k + 1;
+        o += REC;
+      }
+    }
+    return out;
   }
 
   /** the ground under the poles changed (a road chunk's ground laid flat under its roads): stood again at the next update */

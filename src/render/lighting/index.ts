@@ -67,6 +67,8 @@ export class Lighting {
   readonly post: Post;
   readonly probe: ReflectionProbe | null;
   readonly nightLights: NightLightsPass;
+  /** the local lights (src/render/lights), bound round the main view's passes; set by main.ts */
+  local: { bind(on: boolean): void } | null = null;
   readonly ssr: SSRPass | null;
   readonly vsky: VolumetricSky | null;
   /** the volumetric sky is being drawn (it is baked and has not failed): the main camera skips the M0 dome */
@@ -140,7 +142,7 @@ export class Lighting {
     scene.remove(sky.sun);
     this.sun.position.copy(sky.sun.position).normalize();
     scene.add(this.sun);
-    this.hemiBase = sky.hemi.intensity;
+    this.hemiBase = sky.hemi.intensity / sky.fill;
 
     camera.layers.enable(NO_PROBE_LAYER);
     sky.mesh.layers.enable(SKY_LAYER);
@@ -212,7 +214,8 @@ export class Lighting {
     const L = this.night ? this.look.night : this.look.day;
     this.sun.color.copy(sky.sun.color);
     this.sun.intensity = sky.sun.intensity * L.sun;
-    sky.hemi.intensity = this.hemiBase * L.hemi;
+    // (the sun's light and colour above follow its height in the sky: src/render/sky.ts; so does the fill)
+    sky.hemi.intensity = this.hemiBase * L.hemi * sky.fill;
     if (this.shadow) {
       // nothing is nearer than the roofs below (towers reach ~110 m); the shadows reach farther the higher the camera
       this.shadow.nearHint = Math.max(0, agl - 130) * 0.9;
@@ -259,7 +262,10 @@ export class Lighting {
     else if (mainCull.shadowSkip.size) { mainCull.shadowSkip.clear(); this.shadowVersion = -1; }
     // the occlusion's hidden objects out of the main view (the probe below sees them again)
     mainCull.begin();
+    // (the local lights are the main view's: bound for its passes, not for the probe's below: src/render/lights)
+    this.local?.bind(true);
     this.post.render(dt);
+    this.local?.bind(false);
     mainCull.end();
     if (this.vsky) camera.layers.disable(this.vsky.layer);
     this.probe?.step(this.o.camera, this.ground);
