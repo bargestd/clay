@@ -128,7 +128,7 @@ interface AccraApi {
   genbench(files?: string[], runs?: number): Promise<Record<string, unknown>>;
   setNight(on: boolean): void;
   /** the local lights (src/render/lights), for measuring and look-dev: on, cap, radius, units */
-  lightsDebug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean }): void;
+  lightsDebug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number }): void;
   /** checking: the local lights' block as the shaders get it (on every preset with lights; null without) */
   lightsBlock(): Uint32Array | null;
   /** the render scale that holds the screen's rate: its switch, a pinned scale for look checks, what it is doing */

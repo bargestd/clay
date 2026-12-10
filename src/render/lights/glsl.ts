@@ -8,9 +8,9 @@
 // up in view space, how many lights), 64 depth bins (the first and last light whose depth range reaches each), 16 x 9
 // screen tiles (a bit a light), and up to 128 lights in view space. A pixel finds its tile and bin, ANDs the two and
 // walks the set bits: the lights that can reach it and no others, nearest first (the lights are sorted by depth), and
-// stops after LL_MAX of them have lit it (Quality.lightsPerPixel: where the head lamps of a queue of cars and three
-// street lamps all reach the same patch of road, the nearest carry it and the cost stays bounded). With none (by day,
-// or the system off) the loop is a uniform branch and nothing else.
+// stops after llHead[2].x of them have lit it (Quality.lightsPerPixel, sent each frame: where the head lamps of a queue
+// of cars and three street lamps all reach the same patch of road, the nearest carry it and the cost stays bounded).
+// With none (by day, or the system off) the loop is a uniform branch and nothing else.
 //
 // Per light (4 vec4): position, range; the way it shines, its cone's scale; colour times intensity, its cone's offset;
 // the source's radius squared, a head lamp's 1 / tan(vertical spread) (0: a plain point or spot light), its flags, spare.
@@ -63,46 +63,50 @@ if ( llHead[1].w > 0.5 ) {
         float lld2 = dot( llv, llv );
         if ( lld2 >= llA.w * llA.w ) continue;
         vec4 llB = llL[lli * 4 + 1], llC = llL[lli * 4 + 2], llD = llL[lli * 4 + 3];
-        vec3 lll = llv * inversesqrt( max( lld2, 1e-8 ) );
-        float llf = lld2 / ( llA.w * llA.w );
-        llf = saturate( 1.0 - llf * llf );
         float llc = 0.0;
         if ( llD.y > 0.0 ) {
-          // a head lamp: the beam's shape round the way it points (B), aim below level (C.w)
+          // a head lamp: the beam's shape round the way it points (B), aim below level (C.w). Most of the pixels in its
+          // reach are outside the beam (beside it, behind the lamp, or above its sharp top): each of those leaves as soon
+          // as that is known, before the rest of the shape and the material's light (10 Dec 2026: above the top the
+          // shape is exp(-40 e^2), under 5e-5 of the peak past e = 0.5, and every such pixel ran the whole BRDF)
           float llal = -dot( llv, llB.xyz );
-          if ( llal > 0.02 ) {
-            float llia = 1.0 / llal;
-            float llu = -dot( llv, llUp ) * llia;
-            // (across, the beam widens as it goes steeply down: the foreground a lamp lights spreads to about 50 degrees
-            // either side; with the beam's own width there a dark wedge lay between a car's two lamps by its bumper)
-            float lls = sqrt( max( lld2 * llia * llia - 1.0 - llu * llu, 0.0 ) ) * llB.w / ( 1.0 + 2.0 * smoothstep( 0.15, 0.7, -llu ) );
-            float lle = ( llu + llC.w ) * llD.y;
-            float llwh = ( 1.0 - smoothstep( 0.55, 1.0, lls ) ) * ( 0.45 + 0.55 * exp( -4.0 * lls * lls ) );
-            // (below the aim the foreground a low beam lights, as a halogen low beam's table has it: about a third of its
-            // peak 6 degrees down, a twelfth from 10 down; then a spill of about 500 cd at 20 degrees down falling as the
-            // cube of the angle's tangent, so the road under it stays about as bright as a street lamp's pool all the
-            // way in, to where the housing and the bumper cut it, faded from 30 to 55 degrees below level: the half
-            // metre in front of the bumper. A quarter there with the fade over 12 to 17 degrees lit the road 2 to 5 m
-            // ahead of a car white with a hard edge, 237 of 255 on screen; nothing past 20 degrees down left the road
-            // between a van's bumper and someone 4 m in front of it dark where the beams in the air do not show
-            // (Medium); a flat 3 % there made two white cones by the bumper, 10 Dec 2026)
-            float lldn = max( -llu, 1e-3 ), llq = min( 1.0, 0.36 / lldn );
-            float llwv = lle > 0.0 ? exp( -40.0 * lle * lle )
-              : ( mix( 0.08, 0.025 * llq * llq * llq, smoothstep( 0.8, 1.7, -lle ) ) + 0.92 * exp( -10.0 * lle * lle ) ) * ( 1.0 - smoothstep( 0.55, 1.5, lldn ) );
-            llc = llwh * llwv;
-          }
+          if ( llal <= 0.02 ) continue;
+          float llia = 1.0 / llal;
+          float llu = -dot( llv, llUp ) * llia;
+          float lle = ( llu + llC.w ) * llD.y;
+          if ( lle > 0.5 ) continue;
+          // (across, the beam widens as it goes steeply down: the foreground a lamp lights spreads to about 50 degrees
+          // either side; with the beam's own width there a dark wedge lay between a car's two lamps by its bumper)
+          float lls = sqrt( max( lld2 * llia * llia - 1.0 - llu * llu, 0.0 ) ) * llB.w / ( 1.0 + 2.0 * smoothstep( 0.15, 0.7, -llu ) );
+          if ( lls >= 1.0 ) continue;
+          float llwh = ( 1.0 - smoothstep( 0.55, 1.0, lls ) ) * ( 0.45 + 0.55 * exp( -4.0 * lls * lls ) );
+          // (below the aim the foreground a low beam lights, as a halogen low beam's table has it: about a third of its
+          // peak 6 degrees down, a twelfth from 10 down; then a spill of about 500 cd at 20 degrees down falling as the
+          // cube of the angle's tangent, so the road under it stays about as bright as a street lamp's pool all the
+          // way in, to where the housing and the bumper cut it, faded from 30 to 55 degrees below level: the half
+          // metre in front of the bumper. A quarter there with the fade over 12 to 17 degrees lit the road 2 to 5 m
+          // ahead of a car white with a hard edge, 237 of 255 on screen; nothing past 20 degrees down left the road
+          // between a van's bumper and someone 4 m in front of it dark where the beams in the air do not show
+          // (Medium); a flat 3 % there made two white cones by the bumper, 10 Dec 2026)
+          float lldn = max( -llu, 1e-3 ), llq = min( 1.0, 0.36 / lldn );
+          float llwv = lle > 0.0 ? exp( -40.0 * lle * lle )
+            : ( mix( 0.08, 0.025 * llq * llq * llq, smoothstep( 0.8, 1.7, -lle ) ) + 0.92 * exp( -10.0 * lle * lle ) ) * ( 1.0 - smoothstep( 0.55, 1.5, lldn ) );
+          llc = llwh * llwv;
         } else {
-          llc = saturate( dot( -lll, llB.xyz ) * llB.w + llC.w );
+          llc = saturate( dot( -llv, llB.xyz ) * inversesqrt( max( lld2, 1e-8 ) ) * llB.w + llC.w );
           llc *= llc;
         }
         if ( llc <= 0.0 ) continue;
+        vec3 lll = llv * inversesqrt( max( lld2, 1e-8 ) );
+        float llf = lld2 / ( llA.w * llA.w );
+        llf = saturate( 1.0 - llf * llf );
         IncidentLight llI;
         llI.direction = lll;
         llI.color = llC.rgb * ( llf * llf * llc / ( lld2 + llD.x ) );
         llI.visible = true;
         RE_Direct( llI, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
         // (enough: out of both loops)
-        if ( ++ lln >= LL_MAX ) { llw = llw1; break; }
+        if ( float( ++ lln ) >= llHead[2].x ) { llw = llw1; break; }
       }
     }
   }

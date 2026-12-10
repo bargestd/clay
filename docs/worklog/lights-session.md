@@ -235,3 +235,74 @@ to 12 ms within a run, ending at 12.6 ms (this morning's value). Not a code regr
 
 Still to do for the cost: High and Ultra when the machine is quiet; Medium's junction is still about +1.3 ms after
 the merge (more cuts: a cheaper sum for the vehicles' lamps on Medium, or a shorter beam there).
+
+## Medium's cost cut (10 Dec 2026, 11:40 to 14:30; Kobina: "Yes, cut it")
+
+Measured on a quiet machine first (load about 2.4, no other test browser; one page, lights on against off at one pass,
+7 rounds, M3 Pro, 1920x1080, uncapped), before any cut beyond the early exits below:
+
+| Medium, night | off | on | lights cost |
+|---|---|---|---|
+| jn-a (signalled junction) | 5.06 ms | 6.17 | +1.12 (every round 1.08 to 1.15) |
+| ring-back (Ring Road) | 5.18 | 6.33 | +1.15 (0.94 to 1.25) |
+| lamp-b (under a lamp) | 5.03 | 5.24 | +0.21 |
+
+So last night's "6.8 to 8.6 ms at the junction" was the loaded machine: quiet, the junction is 6.2 ms with the lights,
+under the 8.3 of a 120 Hz screen. The lights' own main-thread work (wasm frame and the head lamps' records) is 0.01 ms.
+
+Where the cost goes (measuring switches in the loop, each a uniform branch sent in the block's spare head words,
+taken out again afterwards; paired rounds, the Ring Road's reference held within 0.01 ms):
+- reading a pixel's depth bin and tile, and walking the bits, and reading every light record and testing its reach:
+  under 0.1 ms together. Pixels a light cannot reach cost next to nothing.
+- the material's BRDF (`RE_Direct`, the standard materials, the ground and roads among them): about 0.1 ms.
+- the rest, about 1.1 ms: what each in-reach pixel does between reading the light and its BRDF (the beam or the cone,
+  the falloff, the colour), at every pixel within a light's reach.
+- a flat head-lamp profile in place of the beam's shape (no exp, no smoothstep) saved 0.15 to 0.26 ms with the loop
+  drawn five times over: 0.03 to 0.05 at one pass. A cheaper beam is not worth its look.
+- the kinds do not add up: head lamps alone left out saved 0.8 (x5) at the Ring Road, the cones alone 2.4, both 7.4.
+  Unexplained; the machine was loaded (4 to 6) for that run.
+
+Tried and taken out: binning each beam and cone by the box its light can fill (8 corners projected; the head lamp's
+under the plane at the top of its beam, a cone's under its apex) in place of their spheres. No change at any pose
+(-0.02 to -0.04): from the street the camera stands inside most lights' boxes, and the pixels it would have turned away
+cost nothing anyway.
+
+Kept:
+- the head lamp's early exits (behind the lamp, above the top of its beam where it is under 5e-5 of its peak, beside
+  it where the profile is exactly 0): the same picture.
+- `Quality.lightsPerPixel` sent in the block's head (word 8) each frame instead of compiled in: changes with no shader.
+  3 and 2 were shot at Medium: 3 drew a hard straight edge beside a stopped car where a fifth light's reach began, 2
+  cut whole beams and a car's own pool off. 4 stays.
+- `Quality.lightsBeamReach` (new): head lamps' reach as a share of their look's length. Tried at Medium 0.75 (22.5 m):
+  0.5 lost the road ahead of the car in the chase view. Shots at the same frozen moment, 0.75 against 1
+  (`docs/screens/lights/final-medium`): the cars close up the same (mean difference 0.00 to 0.03 of 255), the pool in
+  front of a car and its light on a car beside it unchanged; the Ring Road's truck pool and the oncoming lane's light
+  end nearer the camera (mean 2.3), the junction's far road a shade darker (2.0). Seen in both and not from this: dark
+  straight-edged patches on the junction's asphalt, a small glow over the roof in the chase view.
+  Its saving, paired: 0.1 to 0.5 ms at the Ring Road, about 0.1 at the junction (runs at loads 2 to 5, spread wide).
+
+Final, 15:19 (load about 3; the junction's reference moved 0.45 ms, over the rule, the Ring Road's and the lamp's
+rounds steady; the stone surfaces compile again since the other session's fix, so every frame is about 1 ms dearer than
+this morning's and only the differences compare):
+
+| Medium, 7 rounds | lights on (0.75) against off | full reach against 0.75 |
+|---|---|---|
+| jn-a | +0.89 (0.57 to 1.31) | -0.09 (full reach the cheaper) |
+| ring-back | +1.38 (1.19 to 1.53) | -0.17 |
+| lamp-b | +1.06 (0.84 to 1.14) | +0.06 |
+| jn-a by day | -0.02 | +0.01 |
+
+So the shorter beam bought nothing that can be told from the noise (four runs: about 0.1 ms or nothing) and was put
+back: Medium's `lightsBeamReach` is 1, as on every preset, the field kept as a knob. Under the lamp the lights cost
++1.06 now against +0.21 this morning, steady round to round: more lights were kept there (8 against 6) and the stone
+surfaces draw again; not explained further.
+
+What is left for Medium's lights at night: the cost is the pixels within the lights' reach. The street lamps' 26 m
+is the larger share at the Ring Road (their cones left out saved about three times what the head lamps did, x5);
+shortening it shrinks the pools, a look change for Kobina to weigh. Fewer lights a pixel draws hard edges (above).
+
+Trap: `lightsDebug` keeps what it was last given. A variant that does not name a setting inherits the one before it,
+in `lightsprof` rounds and in shot scripts alike: name every setting in every variant.
+
+Kobina, 10 Dec, asked whether to try shorter street-lamp pools on Medium: "Leave as is". Medium's lights stay as
+measured above (lightsBeamReach 1, lightsPerPixel 4, the lamps' 26 m); the street lamps' reach is not to be cut.

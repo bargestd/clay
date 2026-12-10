@@ -1045,13 +1045,23 @@ export interface Quality {
   lightsRadius: number;
   /** at most this many local lights light one pixel: of those that reach it, the ones nearest the camera (the lights
    *  are sorted by depth; where a queue of cars' head lamps and the street lamps overlap on the road). Bounds the light
-   *  loop's cost per pixel, the part of the lights' cost that grows with the screen */
+   *  loop's cost per pixel, the part of the lights' cost that grows with the screen. Sent in the lights' block each
+   *  frame (no shader compiled to change it). Where more lights than this reach a pixel, the one past the cap is left
+   *  out whole, and the edge where a nearer light's reach begins shows as a hard line: on Medium 3 drew one beside a
+   *  stopped car and 2 cut whole beams off (10 Dec 2026, docs/worklog/lights-session.md): lower it only with that
+   *  seen */
   lightsPerPixel: number;
   /** beyond this (m) from the camera a vehicle's two head lamps are one local light between them carrying both lamps'
    *  light (src/npc/headlights.ts): on the road they cannot be told apart from there, and each light is a pass of the
    *  beam's sums over every pixel it reaches. 0 = always one: where the beams in the air do not show the two lamps
    *  apart (Medium), the vehicles' lamps' cost about halves. Costs nothing itself */
   lightsMergeAt: number;
+  /** how far the vehicles' head lamps light, as a share of each look's length (src/npc/headlights.ts; 1 = as the car
+   *  editor set it, 30 m by default). A knob, 1 on every preset: on Medium at night 0.75 (22.5 m, the beams ending a
+   *  little nearer, the cars close up unchanged) saved 0.1 ms or nothing, within the noise of four paired runs, and 0.5
+   *  lost the road ahead of the car in the chase view (10 Dec 2026, docs/worklog/lights-session.md). The lights' cost is
+   *  the pixels within their reach, whatever lights them: a flat beam profile saved nothing measurable either */
+  lightsBeamReach: number;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -1072,7 +1082,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10,
     occlusion: 400,
     shadowCull: false,
-    lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0,
+    lights: 0, lightsRadius: 0, lightsPerPixel: 0, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
@@ -1091,7 +1101,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10,
     occlusion: 500,
     shadowCull: false,
-    lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0,
+    lights: 32, lightsRadius: 70, lightsPerPixel: 4, lightsMergeAt: 0, lightsBeamReach: 1,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
@@ -1110,7 +1120,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10,
     occlusion: 600,
     shadowCull: true,
-    lights: 96, lightsRadius: 140, lightsPerPixel: 8, lightsMergeAt: 25,
+    lights: 96, lightsRadius: 140, lightsPerPixel: 8, lightsMergeAt: 25, lightsBeamReach: 1,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
@@ -1129,7 +1139,7 @@ const PRESETS: Record<PresetName, Quality> = {
     viewCull: 10,
     occlusion: 800,
     shadowCull: true,
-    lights: 128, lightsRadius: 200, lightsPerPixel: 12, lightsMergeAt: 25,
+    lights: 128, lightsRadius: 200, lightsPerPixel: 12, lightsMergeAt: 25, lightsBeamReach: 1,
   },
 };
 

@@ -30,6 +30,9 @@ const DYN_CAP = 256;
 type Wasm = typeof import('../../wasm/lights/accra_lights.js');
 type LightsCore = InstanceType<Wasm['Lights']>;
 
+/** a float's bits, without allocating (the per-pixel cap into the block) */
+const ONE_F = new Float32Array(1), ONE_U = new Uint32Array(ONE_F.buffer);
+
 export class LocalLights {
   private readonly gl: WebGL2RenderingContext;
   private readonly lit: WebGLBuffer;
@@ -59,6 +62,12 @@ export class LocalLights {
   on = true;
   /** a head lamp's light stops at the vehicle ahead (wasm stop_beams; off only to measure it) */
   stopBeams = true;
+  /** how far the vehicles' head lamps reach, as a share of their look's length (Quality.lightsBeamReach; read by
+   *  src/npc/headlights.ts each frame) */
+  beamReach: number;
+  /** at most this many lights light one pixel (Quality.lightsPerPixel), sent in the block's head each frame (word 8,
+   *  spare until 10 Dec 2026), so it changes with no shader compiled */
+  perPixel: number;
   cap: number;
   radius: number;
   /** candela to the scene's light units (tuned by eye against the night grade: a sodium lamp's pool on the road) */
@@ -82,6 +91,8 @@ export class LocalLights {
   private constructor(private readonly renderer: THREE.WebGLRenderer, q: Quality) {
     this.cap = Math.min(128, q.lights);
     this.radius = q.lightsRadius;
+    this.beamReach = q.lightsBeamReach;
+    this.perPixel = Math.max(1, q.lightsPerPixel | 0);
     const gl = (this.gl = renderer.getContext() as WebGL2RenderingContext);
     const mk = () => {
       const b = gl.createBuffer()!;
@@ -101,7 +112,7 @@ export class LocalLights {
     const rep = Math.max(1, Math.min(16, Number(new URLSearchParams(location.search).get('llrep')) || 1));
     const P = SC.lights_pars_begin + LL_PARS;
     // (every one: the names are in the loop's comments too)
-    const E = LL_LOOP.replaceAll('LL_MAX', String(Math.max(1, q.lightsPerPixel | 0))).replaceAll('LL_REP', String(rep)) + SC.lights_fragment_end;
+    const E = LL_LOOP.replaceAll('LL_REP', String(rep)) + SC.lights_fragment_end;
     let keepP = '', keepE = '';
     const enter = () => {
       if (this.depth++ === 0) { keepP = SC.lights_pars_begin; keepE = SC.lights_fragment_end; SC.lights_pars_begin = P; SC.lights_fragment_end = E; }
@@ -196,6 +207,9 @@ export class LocalLights {
     this.looked = core.looked;
     this.coronas?.frame(this.on ? this.kept : 0, night, this.size.x, this.size.y);
     this.nDyn = 0;
+    // (the per-pixel cap into the head's spare word 8, as the float the shader reads: llHead[2].x)
+    ONE_F[0] = this.perPixel;
+    this.outV[8] = ONE_U[0];
     const gl = this.gl;
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.lit);
     // (whole: on this driver a part of a buffer in use costs a new buffer and a copy of the rest)
@@ -216,8 +230,10 @@ export class LocalLights {
 
   /** measuring and look-dev: on/off, the cap, the radius, the units, the wash left within the radius, the kinds of
    *  light left out (`skip`: owners' prefixes, 'dyn' the moving lights; [] gives them all back) */
-  debug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean }): void {
+  debug(o: { on?: boolean; cap?: number; radius?: number; units?: number; wash?: number; corona?: number[]; skip?: string[]; stop?: boolean; reach?: number; perPixel?: number }): void {
     if (o.stop !== undefined) this.stopBeams = o.stop;
+    if (o.perPixel !== undefined) this.perPixel = Math.max(1, o.perPixel | 0);
+    if (o.reach !== undefined) this.beamReach = o.reach;
     if (o.skip && this.core) {
       const back = [...this.skipped];
       this.skipped.clear();

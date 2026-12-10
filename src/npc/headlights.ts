@@ -20,7 +20,11 @@ import { B, H, MODEL_STRIDE, MODELS, N_MODEL } from './layout';
 import { F_HEADLAMP, F_TAIL, REC, TAIL_RGB } from '../render/lights/records';
 
 /** the local lights (src/render/lights), as main.ts puts them in the scene's userData: room for moving lights a frame */
-export interface LampLights { dyn(n: number): { a: Float32Array; o: number } | null }
+export interface LampLights {
+  dyn(n: number): { a: Float32Array; o: number } | null;
+  /** the head lamps' reach as a share of their look's length (Quality.lightsBeamReach) */
+  readonly beamReach: number;
+}
 
 /** How a model's head lamps light, per model slot (setHeadlightLook; the car editor's to set) */
 export interface HeadlightLook {
@@ -392,7 +396,7 @@ export class Headlights {
       let o = slot.o;
       for (let h = 0; h < heads; h++) {
         const e = heads === 2 ? (h === 0 ? -sep : sep) : 0;
-        a[o] = hx + sn * e; a[o + 1] = hy; a[o + 2] = hz + c * e; a[o + 3] = LOOK[M + 3];
+        a[o] = hx + sn * e; a[o + 1] = hy; a[o + 2] = hz + c * e; a[o + 3] = LOOK[M + 3] * L3.beamReach;
         a[o + 4] = fx; a[o + 5] = fy; a[o + 6] = fz; a[o + 7] = LOOK[M + 2];
         a[o + 8] = LCD[m * 3] * w * both; a[o + 9] = LCD[m * 3 + 1] * w * both; a[o + 10] = LCD[m * 3 + 2] * w * both; a[o + 11] = 1 / LOOK[M];
         a[o + 12] = LAMPS[L + 4]; a[o + 13] = 1 / LOOK[M + 1]; a[o + 14] = F_HEADLAMP; a[o + 15] = 0;
