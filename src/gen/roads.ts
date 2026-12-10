@@ -1955,6 +1955,49 @@ function hatchArea(c: Ctx, dec: Decals, ring: readonly [number, number][], m: Ma
   for (const p of clipLine([...ring, ring[0]], c.bounds)) ribbonDecal(c, dec, Float64Array.from(p.pts.flat()), 0.075, MDK.edge, m.fade, m.colour & 3, m.seed, p.along0);
 }
 
+/** how far a repair patch's quad reaches past its outline (m): room for its ragged edge (to 0.1 m), its seam and its
+ *  band of tar (the decal shader's kind 9 takes the outline as the uv's 0..1, so this lives here alone) */
+const PATCH_M = 0.18;
+
+/** where a repair patch may lie round (x, y), from nearestEdge: [the direction (radians) of the rings' nearest edge (on
+ *  a carriageway the road's own direction there: its sides run along it), the metres to that edge, the metres to the
+ *  rings' edge along that direction ahead, and behind]. Once a patch as the chunk is built, no allocation */
+const EDGE = new Float64Array(4);
+
+/** fills EDGE for (x, y) inside these rings: the rings' points twice each, a few dozen patches a chunk */
+function nearestEdge(rings: Float64Array[], x: number, y: number): void {
+  let best = Infinity, ang = 0;
+  for (const r of rings) {
+    const n = r.length >> 1;
+    for (let i = 0; i < n; i++) {
+      const j = i + 1 < n ? i + 1 : 0;
+      const ax = r[2 * i], ay = r[2 * i + 1], ex = r[2 * j] - ax, ey = r[2 * j + 1] - ay;
+      const l2 = ex * ex + ey * ey;
+      if (l2 < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2));
+      const dx = ax + ex * t - x, dy = ay + ey * t - y, d = dx * dx + dy * dy;
+      if (d < best) { best = d; ang = Math.atan2(ey, ex); }
+    }
+  }
+  // then how far the rings reach along that direction, both ways (the first edge each way a ray from (x, y) crosses)
+  const cs = Math.cos(ang), sn = Math.sin(ang);
+  let fwd = Infinity, back = Infinity;
+  for (const r of rings) {
+    const n = r.length >> 1;
+    for (let i = 0; i < n; i++) {
+      const j = i + 1 < n ? i + 1 : 0;
+      const ax = r[2 * i] - x, ay = r[2 * i + 1] - y, ex = r[2 * j] - r[2 * i], ey = r[2 * j + 1] - r[2 * i + 1];
+      const den = ex * sn - ey * cs;                     // the ray (cs, sn) against the edge a + e s
+      if (Math.abs(den) < 1e-9) continue;
+      const s = (ax * sn - ay * cs) / -den;
+      if (s < 0 || s > 1) continue;
+      const tr = (ax + ex * s) * cs + (ay + ey * s) * sn;
+      if (tr >= 0) fwd = Math.min(fwd, tr); else back = Math.min(back, -tr);
+    }
+  }
+  EDGE[0] = ang; EDGE[1] = Math.sqrt(best); EDGE[2] = fwd; EDGE[3] = back;
+}
+
 function scatterBlobs(c: Ctx, rings: Float64Array[], dec: Decals, density: number, polyIndex: number, fresh: boolean, puddles = false): void {
   const flat: number[] = [], holes: number[] = [];
   rings.forEach((r, i) => { if (i) holes.push(flat.length / 2); for (let k = 0; k < r.length; k++) flat.push(r[k]); });
@@ -1975,11 +2018,26 @@ function scatterBlobs(c: Ctx, rings: Float64Array[], dec: Decals, density: numbe
       // fresh highway asphalt only gets the odd patch and stain (runways are fresh asphalt too)
       const kind = puddles ? DK.puddle : fresh ? (r < 0.7 ? DK.patch : DK.oil) : r < 0.45 ? DK.patch : r < 0.8 ? DK.pothole : DK.oil;
       const size = kind === DK.puddle ? 0.5 + 1.4 * rnd() : kind === DK.patch ? 0.6 + 1.3 * rnd() : kind === DK.pothole ? 0.25 + 0.45 * rnd() : 0.4 + 0.8 * rnd();
-      const ang = rnd() * Math.PI, ca = Math.cos(ang) * size, sa = Math.sin(ang) * size;
+      const turn = rnd() * Math.PI;
       const sx = kind === DK.patch ? 0.6 + 0.8 * rnd() : 1;
       const s8 = Math.floor(rnd() * 255), fade = 160 + Math.floor(rnd() * 95);
-      const ids = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]].map(([px, py, u0, v0]) => {
-        const X = x + px * ca * sx - py * sa, Y = y + px * sa * sx + py * ca;
+      // A repair patch is cut square to the road and sized as the road wear's patches are on High and Ultra
+      // (roadMaterial.ts patchAt: 0.45 to 3.5 m half along it, most of them short, 0.35 m half across to about a lane).
+      // Turned at random and up to 7 m long it was a dark diamond across the lanes (Ring Road, Medium, 10 Dec 2026).
+      // Its quad reaches PATCH_M past its outline (the uv's 0..1) for the shader's ragged edge, seam and tar, and the
+      // whole of it stays on the road: cut narrower or shorter where the road's edge is nearer than that, and left out
+      // where that leaves less than a hand's width (it reached over the edge line to the kerb: Low, 10 Dec 2026).
+      // Stains and holes are round: their turn and size as they were
+      const patch = kind === DK.patch;
+      if (patch) nearestEdge(rings, x, y);
+      const ang = patch ? EDGE[0] : turn, cs = Math.cos(ang), sn = Math.sin(ang);
+      const hu = patch ? Math.min(0.45 + 3.05 * ((sx - 0.6) / 0.8) ** 2, Math.min(EDGE[2], EDGE[3]) - PATCH_M) : size;
+      const hv = patch ? Math.min(0.35 + 1.25 * (size - 0.6) / 1.3, EDGE[1] - PATCH_M) : size;
+      if (patch && (hu < 0.3 || hv < 0.2)) continue;
+      const mu = patch ? PATCH_M / (2 * hu) : 0, mv = patch ? PATCH_M / (2 * hv) : 0;
+      const eu = hu + (patch ? PATCH_M : 0), ev = hv + (patch ? PATCH_M : 0);
+      const ids = [[-1, -1, -mu, -mv], [1, -1, 1 + mu, -mv], [1, 1, 1 + mu, 1 + mv], [-1, 1, -mu, 1 + mv]].map(([px, py, u0, v0]) => {
+        const X = x + px * cs * eu - py * sn * ev, Y = y + px * sn * eu + py * cs * ev;
         return dec.v(X, Y, H(c, X, Y) + ROAD_Y + DECAL_Y * 0.8, u0, v0, kind, fade, s8, Math.min(255, Math.round(size * 40)));
       });
       dec.quadUp(ids[0], ids[1], ids[2], ids[3]);

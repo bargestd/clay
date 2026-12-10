@@ -1792,6 +1792,10 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
         ${STREETLIGHT_GLSL}
         // signed coverage of [a, b] along x, anti-aliased by the pixel footprint w
         float band(float x, float a, float b, float w){ return clamp(min(x - a, b - x) / max(w, 1e-4) + 0.5, 0.0, 1.0); }
+        // coverage of a line w metres wide at d metres from its middle, seen at px metres a pixel (the wear's lineCov, on
+        // every preset: a repair patch's seam and tar)
+        float cutLine(float d, float w, float px){
+          return px < w ? clamp((0.5 * w - abs(d)) / max(px, 1e-5) + 0.5, 0.0, 1.0) : max(0.0, 1.0 - abs(d) / px) * (w / px); }
         // the lane arrows' shapes: distance to a segment, signed distance to a triangle (negative inside; I. Quilez)
         float arrowSeg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
         float arrowTri(vec2 p, vec2 p0, vec2 p1, vec2 p2){
@@ -2020,11 +2024,39 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
             vec2 p = vec2(along, across);
             vec2 q = (p - 0.5) * 2.0;
             float n = rnoise(wxz * 1.7 + seed);
-            if (kind == 9) {                         // patch: fresher or greyer asphalt, ragged edges
-              float e = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
-              a = smoothstep(0.0, 0.08, e + (n - 0.5) * 0.14) * fade * 0.45;
-              col = mod(seed, 2.0) < 1.0 ? vec3(0.022, 0.022, 0.021) : vec3(0.07, 0.068, 0.064);
-              rough = 0.9;
+            if (kind == 9) {
+              // A repair patch where the road has no wear of its own (Low, Medium), drawn as the wear draws its patches
+              // on High and Ultra (patchAt, the same tones): cut square to the road (src/gen/roads.ts scatterBlobs turns
+              // it along the carriageway's edge), its outline the uv's 0..1 with the quad reaching past it, a hand-laid
+              // one ragged; inside, the road darker (fresh) or a little off its grey (old) through the alpha, its own
+              // scan showing through; round it a thin dark seam, on some a band of tar. (It was a soft near-black square
+              // turned anyhow, a dark diamond across the Ring Road's lanes: 10 Dec 2026.) Its metres from the screen's
+              // derivatives (the uv runs linearly over a flat rectangle); about 40 ALU a pixel of a patch, no texture
+              vec3 dPx = dFdx(vRel), dPy = dFdy(vRel);
+              vec2 dUx = dFdx(p), dUy = dFdy(p);
+              float det = dUx.x * dUy.y - dUx.y * dUy.x;
+              det = abs(det) > 1e-14 ? abs(det) : 1e-14;
+              float Lu = length(dPx * dUy.y - dPy * dUx.y) / det, Lv = length(dPy * dUx.x - dPx * dUy.x) / det;
+              float px = max(fwidth(p.x) * Lu, fwidth(p.y) * Lv);                   // metres a pixel
+              float look = seed / 255.0, rag = fract(look * 7.31);                   // 0 fresh .. 1 old; hand-laid
+              float pd = -min(min(p.x, 1.0 - p.x) * Lu, min(p.y, 1.0 - p.y) * Lv);   // metres to the outline, - inside
+              float tarW = 0.07;
+              if (abs(pd) < 0.35 + px) {
+                pd += (rnoise(wxz * 2.3 + seed) - 0.5) * (rag > 0.6 ? 0.2 : 0.012);
+                tarW *= 0.6 + 0.8 * rnoise(wxz * 2.3 + seed + 7.0);
+              }
+              float pin = clamp(0.5 - pd / max(px, 1e-4), 0.0, 1.0);
+              float pTone = look < 0.4 ? 0.56 + 0.3 * look : mix(0.8, 1.2, (look - 0.4) / 0.6);
+              float seam = cutLine(pd, 0.014, px) * 0.75;
+              float tar = fract(look * 3.17) < 0.3 ? cutLine(pd, tarW, px) : 0.0;
+              // over the road as one colour at one alpha: the road kept by keep, the rest the colour (a lighter old
+              // patch's grey, about 0.3 against the asphalt's 0.12; the tar's black)
+              float lift = pTone > 1.0 ? (pTone - 1.0) * 0.67 * pin : 0.0;
+              float edge = (1.0 - 0.72 * seam) * (1.0 - tar);
+              float keep = mix(1.0, min(pTone, 1.0), pin) * (1.0 - lift) * edge;
+              a = 1.0 - keep;
+              col = (vec3(0.3, 0.295, 0.285) * lift * edge + vec3(0.012) * tar) / max(a, 1e-3);
+              rough = mix(0.85, 0.32, min(tar * 2.0, 1.0));
             } else if (kind == 12) {                 // gully grate: iron frame with slots, along the kerb
               float fr = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
               float slots = step(0.5, fract(p.x * 7.0)) * step(0.16, fr);
