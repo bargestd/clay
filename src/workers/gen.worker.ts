@@ -18,13 +18,14 @@ import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { setBridges } from '../bridges/build';
-import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setRoadMedians, setRoadWear, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setDrainCover, setRoadMedians, setRoadWear, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunk, decodeVeg, vegTransfer, type VegPack } from '../gen/vegetation';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { editPlants } from '../gen/worldEditsPlants';
 import { TerrainSampler } from '../gen/terrainSampler';
-import { buildLinesChunk, drainsChunk, linesTransfer, setLines } from '../gen/lines';
+import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
+import { cutDrains } from '../gen/drainConc';
 import { DS } from '../gen/drains';
 import { collideBase, collideRoads, collideWalls, drawnPits } from '../gen/collide';
 import { collideTransfer } from '../game/shared';
@@ -56,6 +57,7 @@ let gateKit = false;                       // gates as records for the instanced
 let wallStyles = true;                     // the staggered and old walls as themselves (Quality.wallStyles)
 let wallPiers = true;                      // the city's walls with piers (Quality.wallPiers)
 let plainWalls = false;                    // the walls jobs' plain form (Quality.plainWalls, where M5 is off)
+let wireMesh = true;                       // the wire mesh panels (Quality.wireMesh)
 let shopKit = false;                       // the shops' gates as records for the models (Quality.shopGates)
 let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
@@ -123,7 +125,10 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   if (d?.solid) out.push(d.solid.positions.buffer, d.solid.layers.buffer, d.solid.colors.buffer, d.solid.indices.buffer, d.solid.bounds.buffer);
   if (d?.mask) out.push(d.mask.positions.buffer, d.mask.indices.buffer, d.mask.bounds.buffer);
   if (d) out.push(d.props.buffer, d.cables.buffer);
+  if (d?.cableCells) out.push(d.cableCells.buffer);
   if (d?.decals) out.push(d.decals.positions.buffer, d.decals.uvs.buffer, d.decals.params.buffer, d.decals.indices.buffer, d.decals.bounds.buffer);
+  if (d?.conc) out.push(d.conc.positions.buffer, d.conc.colors.buffer, d.conc.lookA.buffer, d.conc.lookB.buffer, d.conc.lookC.buffer, d.conc.heights.buffer, d.conc.along.buffer, d.conc.indices.buffer, d.conc.bounds.buffer);
+  if (d?.cover) out.push(d.cover.positions.buffer, d.cover.uvs.buffer, d.cover.params.buffer, d.cover.indices.buffer, d.cover.bounds.buffer);
   return out;
 }
 
@@ -283,14 +288,14 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (with the editor's walls and gates, changed, drawn and placed, and the gates placed in the blocks round it, which
     // may cut its walls: src/data/worldEdits.ts)
     const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh) : null;
     // (a crash's pieces made here: the chunk's walls collision as they are now goes with them, src/destruct/pieces.ts)
     if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: collideWalls(wm, centreW, chunkSize) };
     // (the barriers' collision records are the collision's alone: src/gen/collide.ts)
-    if (wm) { delete wm.barriers; delete wm.barrierTris; }
+    if (wm) { delete wm.barriers; delete wm.barrierTris; delete wm.fenceCol; }
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
-    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, ...(wm.styles ? [wm.styles.buffer] : []), ...(wm.walls ? [wm.walls.buffer] : []), ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []),
+    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, ...(wm.styles ? [wm.styles.buffer] : []), ...(wm.walls ? [wm.walls.buffer] : []), ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []), ...(wm.wire ? [wm.wire.buffer, wm.wireIdx!.buffer] : []),
       ...(wm.fracture ?? []).flatMap((f) => [f.bodies.buffer, f.pos.buffer, f.nrm.buffer, f.col.buffer, f.idx.buffer, f.at.buffer, f.rubble.buffer]),
       ...(wm.fractureWalls?.meshes ?? []).flatMap((q) => [q.v.buffer, q.i.buffer, ...(q.m ? [q.m.buffer] : [])])] : []) as Transferable[]);
     return;
@@ -428,12 +433,16 @@ scope.onmessage = (e: MessageEvent) => {
     setRoadWear(!!m.wear);
     setRoadWeathered(!!m.weathered);
     setRoadConcrete(!!m.concrete);
+    setDrainCover(m.drainCover === true);
+    // (the editor's drains in the concrete library's look too, a covered one's top traced)
+    setDrainCut(m.concrete ? cutDrains : null);
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;
     gateKit = m.gates === true;
     wallStyles = m.wallStyles !== false;
     wallPiers = m.wallPiers !== false;
     plainWalls = m.plainWalls === true;
+    wireMesh = m.wireMesh !== false;
     if (m.fracture) setFractureLook({ cap: m.fracture[0], rubbleCap: m.fracture[1], rough: m.fracture[2], minCrack: m.fracture[3] });
     shopKit = m.shops === true;
     occluders = m.occluders === true;

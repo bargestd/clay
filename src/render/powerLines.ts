@@ -41,6 +41,7 @@ import { CITY_LOOKS, CITY_POLE_H, cityLook, layoutOf, POLE_SPECS, poleKey, type 
 import { hasNear, poleLampNear, powerPoleNear } from './kit/powerPoles';
 import { shareGeometry } from './streetLights';
 import { warmPrograms } from './warm';
+import { watchCableRibbons } from '../stream/layers';
 import { broken } from '../game/broken';
 import { viewCull } from './viewCull';
 
@@ -141,8 +142,18 @@ function segDist(px: number, py: number, pz: number, ax: number, ay: number, az:
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-/** the cables' ribbons' program (one, shared by every block's ribbon) */
-function ribbonMaterial(far: number): { mat: THREE.MeshStandardMaterial; uPx: { value: number } } {
+/** the city's wires' radius in their ribbons (m): between the low conductor's and the arm's (src/data/powerLines.ts
+ *  WIRE_R), as the street detail's spans do not say which they are */
+const CITY_WIRE_R = 0.0063;
+
+/** the cables' ribbons' program (one, shared by every block's ribbon). `seg`: the city's spans' variant (Kobina, 10 Dec
+ *  2026: "when we upgraded all the poles in the city the lines cables remained the old ones"), a quad per segment of
+ *  the street detail's cable lines, instanced over the very array the lines draw (src/stream/layers.ts
+ *  watchCableRibbons): each instance's two ends (aA, aB), each corner's end and side (aCorner); the wire's radius
+ *  CITY_WIRE_R, and how far along it the strands lie its level place along the span (continuous from one segment to the
+ *  next, as a span runs straight on the map). The game's changes to the lines (a pole knocked or leant:
+ *  src/game/cables.ts) are the ribbons' too */
+function ribbonMaterial(far: number, seg = false): { mat: THREE.MeshStandardMaterial; uPx: { value: number } } {
   const uPx = { value: 0.001 }, uFar = { value: far }, uLineCol = { value: new THREE.Color(0x15161a) };
   // (weathered aluminium: a dull pale grey, half metallic)
   const mat = new THREE.MeshStandardMaterial({ color: 0x9fa2a4, metalness: 0.55, roughness: 0.46, side: THREE.DoubleSide });
@@ -150,15 +161,21 @@ function ribbonMaterial(far: number): { mat: THREE.MeshStandardMaterial; uPx: { 
     Object.assign(sh.uniforms, { uPx, uFar, uLineCol });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        attribute vec4 aWire;
-        attribute float aAlong;
+        ${seg ? `attribute vec3 aA;
+        attribute vec3 aB;
+        attribute vec2 aCorner;` : `attribute vec4 aWire;
+        attribute float aAlong;`}
         uniform float uPx;
         uniform float uFar;
         varying vec3 vRS; varying vec3 vRP; varying vec3 vRT;
         varying float vS; varying float vAlong; varying float vRR; varying float vD;`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
+        ${seg ? `vec3 rPos = mix(aA, aB, aCorner.x), rAB = aB - aA;
+        vec4 aWire = vec4(rAB, aCorner.y * ${CITY_WIRE_R.toFixed(4)});
+        float rHL = length(rAB.xz);
+        float aAlong = rHL > 1e-4 ? dot(rPos.xz, rAB.xz / rHL) : rPos.y;` : 'vec3 rPos = position;'}
         // the strip across the wire, turned to the camera; vS runs -1 to 1 across it
-        vec3 rC = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;
+        vec3 rC = cameraPosition - (modelMatrix * vec4(rPos, 1.0)).xyz;
         float rD = max(length(rC), 1e-3);
         vec3 rT = normalize(aWire.xyz);
         vec3 rS = cross(rT, rC);
@@ -170,7 +187,7 @@ function ribbonMaterial(far: number): { mat: THREE.MeshStandardMaterial; uPx: { 
       .replace('#include <begin_vertex>', /* glsl */ `
         // as wide as the conductor, half a pixel either side at least, its face the wire's front (moved towards the
         // camera by the radius: the line under it hidden); past uFar nothing (both sides on the line)
-        vec3 transformed = rD < uFar ? position + rS * rSide * max(rR, 0.5 * uPx * rD) + rP * rR : position;`);
+        vec3 transformed = rD < uFar ? rPos + rS * rSide * max(rR, 0.5 * uPx * rD) + rP * rR : rPos;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         uniform float uFar;
@@ -201,9 +218,31 @@ function ribbonMaterial(far: number): { mat: THREE.MeshStandardMaterial; uPx: { 
         outgoingLight = mix(outgoingLight, uLineCol, smoothstep(uFar * 0.5, uFar, vD));
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'cables-near';
+  mat.customProgramCacheKey = () => (seg ? 'cables-near-city' : 'cables-near');
   return { mat, uPx };
 }
+
+/** a quad's corners for the city's ribbons (end along the segment, side), two triangles */
+let cornerGeo: { corner: THREE.BufferAttribute; pos: THREE.BufferAttribute; index: THREE.BufferAttribute } | null = null;
+function cityRibbonGeometry(lines: Float32Array | null): THREE.InstancedBufferGeometry {
+  cornerGeo ??= {
+    corner: new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, 1, -1, 1, 1]), 2),
+    pos: new THREE.BufferAttribute(new Float32Array(12), 3),
+    index: new THREE.BufferAttribute(new Uint16Array([0, 2, 3, 0, 3, 1]), 1),
+  };
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', cornerGeo.pos);
+  g.setAttribute('aCorner', cornerGeo.corner);
+  g.setIndex(cornerGeo.index);
+  const ib = new THREE.InstancedInterleavedBuffer(lines ?? new Float32Array(6), 6);
+  g.setAttribute('aA', new THREE.InterleavedBufferAttribute(ib, 3, 0));
+  g.setAttribute('aB', new THREE.InterleavedBufferAttribute(ib, 3, 3));
+  g.instanceCount = lines ? lines.length / 6 : 1;
+  return g;
+}
+
+/** a street detail chunk's cables as ribbons: the mesh, the lines' attribute it reads, the version of it sent */
+interface CityRibbon { mesh: THREE.Mesh; lines: THREE.BufferAttribute; ib: THREE.InstancedInterleavedBuffer; version: number }
 
 export class PowerLines {
   readonly group = new THREE.Group();
@@ -227,6 +266,10 @@ export class PowerLines {
   private wanted: ReadonlyMap<string, number> = new Map();
   private nearX = NaN; private nearZ = NaN;
   private ribbon: { mat: THREE.MeshStandardMaterial; uPx: { value: number } } | null = null;
+  /** the city's cables close up (ribbonMaterial's `seg`): their program, and each street detail chunk's ribbons, shown
+   *  where the chunk's cables come within ribbonFar of the camera */
+  private cityRibbon: { mat: THREE.MeshStandardMaterial; uPx: { value: number } } | null = null;
+  private readonly cityRibbons = new Map<number, CityRibbon[]>();
   /** how far the cables' ribbons reach (m): a conductor is a pixel wide some 20 m off; past this the line is drawn */
   readonly ribbonFar: number;
   private warm: (() => boolean) | null = null;
@@ -275,7 +318,12 @@ export class PowerLines {
       g.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
       const w = new THREE.Mesh(g, this.ribbon.mat);
       w.name = 'cables_near';
-      this.warm = warmPrograms(scene, [w]);
+      // (and the city's spans', with their own layout: a quad of no size)
+      this.cityRibbon = ribbonMaterial(this.ribbonFar, true);
+      const wc = new THREE.Mesh(cityRibbonGeometry(null), this.cityRibbon.mat);
+      wc.name = 'cables_near_city';
+      this.warm = warmPrograms(scene, [w, wc]);
+      watchCableRibbons((key, lines, cells) => this.cityCables(key, lines, cells));
     }
     // (what the game knocks down or leans over: src/game/broken.ts)
     broken.onChange(() => this.knocked());
@@ -507,7 +555,55 @@ export class PowerLines {
   setCityShown(on: boolean): void {
     this.cityOn = on;
     for (const m of this.cityMeshes.values()) m.visible = on && m.count > 0;
+    for (const l of this.cityRibbons.values()) for (const r of l) r.mesh.visible = false;
     this.nearX = NaN;
+  }
+
+  /** a street detail chunk's cables as they come (their line segments' attribute, and their cells: src/gen/roads.ts
+   *  RoadDetail.cableCells) and go (null): close up, their ribbons, a mesh a cell (125 m square) over its part of the
+   *  same array (its GPU copy their own: 24 bytes a segment), made here and shown by update where the cell's cables
+   *  come within ribbonFar of the camera (so a frame draws the few cells round the camera, never a whole chunk) */
+  private cityCables(key: number, lines: THREE.BufferAttribute | null, cells: Float32Array | null): void {
+    const old = this.cityRibbons.get(key);
+    if (old) {
+      for (const r of old) {
+        this.group.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        memory.remove('powerlines', r.ib.array.length * 4);
+      }
+      this.cityRibbons.delete(key);
+    }
+    if (!lines || !this.cityRibbon) return;
+    const arr = lines.array as Float32Array, all = cells ?? new Float32Array([0, arr.length / 6, -Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity]);
+    const list: CityRibbon[] = [];
+    for (let t = 0; t < all.length; t += 8) {
+      const first = all[t], n = all[t + 1];
+      if (!n) continue;
+      const g = cityRibbonGeometry(arr.subarray(first * 6, (first + n) * 6));
+      const box = cells ? new THREE.Box3(new THREE.Vector3(all[t + 2], all[t + 3], all[t + 4]), new THREE.Vector3(all[t + 5], all[t + 6], all[t + 7]))
+        : new THREE.Box3().setFromBufferAttribute(lines);
+      // (the ribbons stand within a few centimetres of the lines)
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      sphere.radius += 1;
+      g.boundingSphere = sphere;
+      const mesh = new THREE.Mesh(g, this.cityRibbon.mat);
+      mesh.name = `cables_near_city_${key}`;
+      mesh.matrixAutoUpdate = false;
+      mesh.visible = false;
+      const ib = (g.getAttribute('aA') as THREE.InterleavedBufferAttribute).data as THREE.InstancedInterleavedBuffer;
+      const r: CityRibbon = { mesh, lines, ib, version: lines.version };
+      const uPx = this.cityRibbon.uPx, buf = this.buf;
+      mesh.onBeforeRender = (renderer, _s, cam) => {
+        const c = cam as THREE.PerspectiveCamera;
+        if (c.isPerspectiveCamera) uPx.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, renderer.getDrawingBufferSize(buf).y);
+        // (the game moved the wires: src/game/cables.ts)
+        if (r.lines.version !== r.version) { r.version = r.lines.version; r.ib.needsUpdate = true; }
+      };
+      this.group.add(mesh);
+      memory.add('powerlines', n * 24);
+      list.push(r);
+    }
+    this.cityRibbons.set(key, list);
   }
 
   /** the city's poles' instances made again (a chunk came or went, the game knocked one): a pass over those held,
@@ -704,6 +800,9 @@ export class PowerLines {
   update(cam: THREE.Vector3): void {
     if (this.warm?.()) this.warm = null;
     if (this.cityDirty) this.rebuildCity();
+    // the city's cables close up: a chunk's ribbons where its cables come within their reach (a few chunks at most
+    // held, a sphere's distance each)
+    for (const l of this.cityRibbons.values()) for (const r of l) r.mesh.visible = this.cityOn && r.mesh.geometry.boundingSphere!.distanceToPoint(cam) < this.ribbonFar;
     if (!this.batches.length && !this.cityCount) return;
     // (NaN, after new batches: as far as can be)
     if (this.batches.length && !(Math.abs(cam.x - this.lastX) < 25 && Math.abs(cam.z - this.lastZ) < 25)) {

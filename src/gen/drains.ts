@@ -22,6 +22,13 @@ type Ground = Pick<TerrainSampler, 'heightAt'>;
 export const DS = { concrete: 0, stone: 1, water: 2, slab: 3, coping: 4 } as const;
 
 export interface DrainMesh { positions: Float32Array; uvs: Float32Array; surf: Uint8Array; indices: Uint16Array | Uint32Array; bounds: Float32Array }
+/** a chunk's drains as built, before they are cut into meshes (src/gen/drainConc.ts): each vertex's line (its index in
+ *  the list), metres along the line and metres to its left, and the triangles */
+export interface DrainBuilt { positions: Float32Array; uvs: Float32Array; surf: Uint8Array; line: Float32Array; along: Float32Array; across: Float32Array;
+  /** the floor of the section under each vertex (m): the concrete's weather is measured from it, as a road drain's */
+  floor: Float32Array;
+  /** the centre of each vertex's section (local m: where along the line it is, on its way at a corner) */
+  cx: Float32Array; cy: Float32Array; indices: number[] }
 
 /** one edge of a cross-section: from (o0, z0) to (o1, z1) (o metres to the line's left, z metres up), the way it faces
  *  (no, nz), its surface, its texture coordinate across (v0, v1) and the shader's extra number (`k`: a concrete
@@ -129,7 +136,11 @@ function section(l: DrainLine, st: Station, terrain: Ground, f: number): Section
     // (its half-width in decimetres for the shader: rubbish gathers along the walls)
     edges.push({ o0: oL, z0: lv, o1: oR, z1: lv, no: 0, nz: 1, s: DS.water, v0: oL, v1: oR, k: Math.round(Math.max(Math.abs(oL), Math.abs(oR)) * 10) });
   }
-  return { edges, inner, floor, top, open: [a - 0.04, gl + 0.04, -(a - 0.04), gr + 0.04] };
+  // the opening's mask wall to wall, halfway between the ground and the walls' tops (Kobina, 10 Dec 2026: the ground
+  // seen through a drain's top at a slant). A mask over the ground is seen shifted from it at a slant, and it was 4 cm
+  // up: the ground hung over the near side of the channel and was cut away past the far wall. Under the tops, the far
+  // wall hides what is cut behind it and the near coping hides the ground left over the near side
+  return { edges, inner, floor, top, open: [a, (gl + rimL) / 2, -a, (gr + rimR) / 2] };
 }
 
 /** a drain's water as a line of stations (src/data/drainRivers.ts: a storm drain's water drawn as the rivers' is): at
@@ -160,9 +171,11 @@ export function drainReach(inner: readonly [number, number][], level: number): [
 }
 
 /** the drains' pieces inside `rect`: their surfaces, and the openings the terrain is cut over */
-export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, number, number, number], terrain: TerrainSampler):
-  { mesh: DrainMesh | null; mask: MaskMesh | null; lines: number } {
+export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, number, number, number], terrain: TerrainSampler,
+  cut?: ((b: DrainBuilt) => DrainMesh | null) | null): { mesh: DrainMesh | null; mask: MaskMesh | null; lines: number } {
   const pos = f32(), uv = f32(), surf = u8(), idx: number[] = [];
+  // (each vertex's line, along it, to its left: for `cut` only)
+  const vl = f32(), va = f32(), vo = f32(), vf = f32(), vx = f32(), vy = f32();
   const mpos = f32(), midx: number[] = [];
   let nv = 0, nm = 0, lines = 0;
   const split = groundSplit(terrain, 8, 2, 0.03);
@@ -175,8 +188,8 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
     if (nx * out[0] + ny * out[1] + nz * out[2] >= 0) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
   };
 
-  for (const il of list) {
-    const l = il.line, runs = runsIn(il, rect, split), len = il.at[il.at.length - 1] || 1;
+  for (let li = 0; li < list.length; li++) {
+    const il = list[li], l = il.line, runs = runsIn(il, rect, split), len = il.at[il.at.length - 1] || 1;
     if (!runs.length) continue;
     lines++;
     const litter = Math.round(Math.min(1, Math.max(0, l.litter ?? 0)) * 255), u0 = (il.seed % 997) * 0.731;
@@ -192,6 +205,7 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
         for (const e of sec.edges) {
           for (const [o, z, v] of [[e.o0, e.z0, e.v0], [e.o1, e.z1, e.v1]] as const) {
             pos.push(...at(o, z)); uv.push(u, v); surf.push(e.s, depth(z), e.s === DS.water ? litter : occl, Math.min(255, e.k));
+            if (cut) { vl.push(li); va.push(st.u); vo.push(o); vf.push(sec.floor); vx.push(st.x); vy.push(st.y); }
             cur.push(nv++);
           }
         }
@@ -217,7 +231,7 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
           const out = sec.open ? [tx * inward, 0, -ty * inward] : [-tx * inward, 0, ty * inward];
           const fan = (ring: readonly (readonly [number, number])[], face: readonly number[]): void => {
             const base = nv;
-            for (const [o, z] of ring) { pos.push(...at(o, z)); uv.push(u, z); surf.push(DS.concrete, depth(z), 0, 0); nv++; }
+            for (const [o, z] of ring) { pos.push(...at(o, z)); uv.push(u, z); surf.push(DS.concrete, depth(z), 0, 0); if (cut) { vl.push(li); va.push(st.u); vo.push(o); vf.push(sec.floor); vx.push(st.x); vy.push(st.y); } nv++; }
             for (let k = 1; k + 1 < ring.length; k++) {
               const a = base, b = base + k, c = base + k + 1, p = pos.a;
               const e1 = [p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]], e2 = [p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]];
@@ -233,7 +247,7 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
             const k = nv, sh = 0.02 * (st.end < 0 ? 1 : -1), dx = st.ny * sh, dy = -st.nx * sh;
             for (const [o, z] of [[half, sec.floor + 0.02], [-half, sec.floor + 0.02], [-half, zt], [half, zt]] as const) {
               const p = at(o, z);
-              pos.push(p[0] + dx, p[1], p[2] - dy); uv.push(u, z); surf.push(DS.concrete, 255, 255, 0); nv++;
+              pos.push(p[0] + dx, p[1], p[2] - dy); uv.push(u, z); surf.push(DS.concrete, 255, 255, 0); if (cut) { vl.push(li); va.push(st.u); vo.push(o); vf.push(sec.floor); vx.push(st.x); vy.push(st.y); } nv++;
             }
             quad(k, k + 1, k + 2, k + 3, out);
           }
@@ -248,7 +262,8 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
       }
     }
   }
-  const mesh: DrainMesh | null = nv ? (() => {
+  const mesh: DrainMesh | null = nv && cut ? cut({ positions: pos.out(), uvs: uv.out(), surf: surf.out(), line: vl.out(), along: va.out(), across: vo.out(), floor: vf.out(), cx: vx.out(), cy: vy.out(), indices: idx })
+    : nv ? (() => {
     const positions = pos.out();
     return { positions, uvs: uv.out(), surf: surf.out(), indices: nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx), bounds: boundsOf(positions) };
   })() : null;

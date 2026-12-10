@@ -35,6 +35,9 @@ export const DECK_DROP = 0.1;
 /** a raised sidewalk's top over the road (m): under its kerb's top (KERB_H 0.15 in roads.ts), where a pole, a stop,
  *  a walker stand (src/traffic/signalPoles.ts, wasm/accra-sim ped.rs walk_off) */
 export const SIDEWALK_UP = 0.13;
+/** a gully grate along a kerb, its length and width (m): the generator lays it (roads.ts), the decal shader draws its
+ *  bars to it (roadMaterial.ts gullyGrate; taken from the screen's derivatives, its slots' edges speckled) */
+export const GRATE_L = 0.96, GRATE_W = 0.48;
 export type Rgb = [number, number, number];
 
 /** a speed ramp as Ghana lays them (src/gen/roads.ts speedTable): its paved top along the road, each concrete ramp up to

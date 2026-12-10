@@ -94,7 +94,7 @@ const PLANT_GROUP: GroupTool[] = [
   { id: 'paint.plant', label: 'Paint Plants', icon: 'paint.plant', hint: 'drag on the ground, Shift-drag takes them out' },
 ];
 const BUILD_GROUP: GroupTool[] = [
-  { id: 'wall.draw', label: 'Wall', icon: 'wall.draw', hint: 'click along the ground (a point snaps to a wall\'s corner), Enter or a double-click ends it' },
+  { id: 'wall.draw', label: 'Wall/Fence', icon: 'wall.draw', hint: 'a wall or a fence (its type in the options): click along the ground (a point snaps to a wall\'s corner), Enter or a double-click ends it' },
   // Accra Flight: gates as walls are (src/editor/modules/gates.tsx; Kobina, 24 Oct 2026)
   { id: 'place.gate', label: 'Gate', icon: 'place.gate', hint: 'click on a wall: the gate stands in it, facing out of the compound, and cuts its opening · its style, width, height and colour in Properties' },
   { id: 'place.building', label: 'Place Building', icon: 'place.building', hint: 'the Buildings panel\'s kinds, Clay\'s and Accra\'s; click the ground' },

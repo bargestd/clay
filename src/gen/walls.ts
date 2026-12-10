@@ -13,7 +13,7 @@ import { clipLine } from './clip';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
 import { BESIDE_EXTRA, PLACED_PAINT, besideSide, cityLook, lookOfStyle, openingOf, pierXs, placedLook, unpackLook } from '../render/kit/gateLook';
-import { BARRIER, GUARD, MEDIAN, PIERED, STAGGER, WALL_FINISH, WALL_MAT, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
+import { BARRIER, CHAIN, GUARD, MEDIAN, PIERED, PLINTH_RANGE, STAGGER, WALL_FINISH, WALL_MAT, WELDED, WIRE, WIRE_ROWS, cityWallMat, cityWallOpts, drawnWallOpts, wallOpts, type WallOpts } from './wallStyles';
 import { DMG_REC, chipOf, courses, crackLines, rubble, seedOf, type Chip, type Course } from './wallDamage';
 import type { FracturePieces } from './buildings';
 import { fracture, jerseyFaceZ, type Broken, type Fractured } from '../destruct/crackFracture';
@@ -57,11 +57,19 @@ class U8 {
   }
 }
 
+/** a wall colour (its bytes linear, as the walls' vertex colours are read) as the wire panels take one (sRGB bytes:
+ *  src/render/wireMesh.ts), so a fence's mesh is its posts' colour */
+function srgbOf(c: RGB): RGB {
+  return [Math.round(255 * (c[0] / 255) ** (1 / 2.2)), Math.round(255 * (c[1] / 255) ** (1 / 2.2)), Math.round(255 * (c[2] / 255) ** (1 / 2.2))];
+}
+
 function lighten(c: RGB, k: number): RGB {
   return [Math.round(c[0] + (255 - c[0]) * k), Math.round(c[1] + (255 - c[1]) * k), Math.round(c[2] + (255 - c[2]) * k)];
 }
 
 function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: number): { c: RGB; cls: number } {
+  // (a fence's coat is its type's, whatever wall it was made of)
+  if (mat === MAT.chain || mat === MAT.welded) src = 0;
   if (src === 1) return mat === MAT.sheet ? { c: [96, 98, 100], cls: CLS.metal } : { c: [170, 163, 150], cls: CLS.fence };
   const spec = specOf(typ);
   switch (mat) {
@@ -73,6 +81,8 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
     case MAT.median: return { c: [150, 147, 140], cls: CLS.fence };      // (grimy precast concrete)
     case MAT.guardrail: return { c: [118, 123, 127], cls: CLS.fence };   // (galvanised steel, weathered dull grey)
     case MAT.barrier: return { c: [46, 24, 14], cls: CLS.fence };        // (steel painted brown, weathered: Street View's dark rust brown, as linear bytes)
+    case MAT.chain: return { c: [4, 4, 4], cls: CLS.fence };             // (black coated steel: his picture's (30, 30, 30))
+    case MAT.welded: return { c: [4, 29, 12], cls: CLS.fence };          // (powder-coated moss green: his picture's (35, 95, 62))
     // (picture 7's sand render, lighter than the house's; picture 8's faded cream)
     // (the walls' vertex colours are read as linear: the photos' sand (205, 180, 140) and pale yellow (222, 212, 165)
     // are these bytes)
@@ -91,6 +101,9 @@ export const BARRIER_REC = 8;
  *  GenBarriers): guard rails bent (x, y, push east, push north, depth, reach: BEND_REC each), and compound walls and
  *  jersey units damaged (src/gen/wallDamage.ts DMG_REC each: cracked, holed or broken off, broken through) */
 export const BEND_REC = 6;
+/** a mesh fence's panel as the game's collision (src/gen/collide.ts: two triangles of the wall's material, on every
+ *  preset, the wires drawn or not): its foot's ends (east, north, local metres, height), its height (m), its type */
+export const FENCE_REC = 8;
 let bends: Float32Array = new Float32Array(0), damage: Float32Array = new Float32Array(0);
 /** the records (by serial) whose pieces are to be made, once (the page asks: src/game/barriers.ts want) */
 let want: ReadonlySet<number> = new Set();
@@ -143,7 +156,7 @@ const CRACK: RGB = [46, 43, 40];
  *  damage the old way (no fracture spans, no pieces: the physics throws its own there). */
 export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
   cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false, size = 500,
-  styles = true, piers = true, plain = false): ChunkMesh | null {
+  styles = true, piers = true, plain = false, wires = true): ChunkMesh | null {
   const t0 = performance.now();
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
   const edits = block?.walls;
@@ -154,6 +167,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   /** the barriers as collision records (BARRIER_REC each), and the index ranges their drawn triangles take (the
    *  collision leaves those out: the records stand for them) */
   const brec: number[] = [], barTri: number[] = [];
+  /** the mesh fences' panels as collision (FENCE_REC each) */
+  const fcol: number[] = [];
   /** each wall's triangles and its material (start, end in `idx`, WALL_MAT): the collision breaks it by its material */
   const wallTri: number[] = [];
   /** the finish of what is being built now (aWall's fourth byte: src/gen/wallStyles.ts WALL_FINISH), and its wall's
@@ -161,6 +176,9 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   let fin = 0, finH = 0;
   const idx: number[] = [];
   let nv = 0;
+  /** the wire mesh panels (`wires`: Quality.wireMesh; none in the plain form) */
+  const wv = new F32(), widx: number[] = [];
+  let wn = 0;
   let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
   const vert = (x: number, y: number, z: number, u: number, v: number, c: RGB, cls: number, seed: number, hash: number): number => {
@@ -193,6 +211,16 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     const e2x = p[c * 3] - p[a * 3], e2y = p[c * 3 + 1] - p[a * 3 + 1], e2z = p[c * 3 + 2] - p[a * 3 + 2];
     const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
     if (nx * out[0] + ny * out[1] + nz * out[2] >= 0) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
+  };
+  /** a wire mesh panel (src/render/wireMesh.ts) from (ax, ay) to (bx, by), its foot at za and zb, `h` high, `u0` and
+   *  `u1` its distance along its wall at each end; `kind` WIRE, its height in its uv rounded to the kind's rows (a wire
+   *  along its top) */
+  const wirePanel = (ax: number, ay: number, za: number, bx: number, by: number, zb: number, h: number, u0: number, u1: number, kind: number, c: RGB): void => {
+    if (!wires || plain) return;
+    const r = WIRE_ROWS[kind], top = r > 0 ? Math.max(1, Math.round(h / r)) * r : h, rgb = c[0] * 65536 + c[1] * 256 + c[2];
+    wv.push(ax, za, -ay, u0, 0, kind, rgb, bx, zb, -by, u1, 0, kind, rgb, bx, zb + h, -by, u1, top, kind, rgb, ax, za + h, -ay, u0, top, kind, rgb);
+    widx.push(wn, wn + 1, wn + 2, wn, wn + 2, wn + 3);
+    wn += 4;
   };
   /** an upright box (x, y in local metres of the chunk's world frame), tangent direction (tx, ty), size along / across, base to top height */
   const box = (cx: number, cy: number, tx: number, ty: number, la: number, wa: number, g: number, h0: number, h1: number, c: RGB, cls: number, seed: number, hash: number): void => {
@@ -390,6 +418,201 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         const ox = nx * sd, oy = ny * sd;
         quad(vert(x - hx + ox, g + rb + B.rail, -(y - hy + oy), 0, rb + B.rail, c, cls, seed, hash), vert(x + hx + ox, g + rb + B.rail, -(y + hy + oy), 0, rb + B.rail, c, cls, seed, hash),
           vert(x + hx + ox, g + r2, -(y + hy + oy), 0, r2, c, cls, seed, hash), vert(x - hx + ox, g + r2, -(y - hy + oy), 0, r2, c, cls, seed, hash), [-ty * sd, 0, -tx * sd]);
+      }
+    }
+    fin = f0;
+    lines++;
+  };
+
+  // ------------------------------------------------------------------ mesh fences (Kobina, 10 Dec 2026)
+  /** a round bar, six sides, from (ax, ay, za) to (bx, by, zb) (local metres, heights absolute), `r` in radius (a
+   *  fence's rail): its sides share their vertices round it, so it shades round; its ends meet posts */
+  const tube = (ax: number, ay: number, za: number, bx: number, by: number, zb: number, r: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    const dx = bx - ax, dy = by - ay, dz = zb - za, len = Math.hypot(dx, dy, dz), hl = Math.hypot(dx, dy);
+    if (len < 0.01 || hl < 1e-6) return;
+    // (across it level to its left, and up out of it: t x that)
+    const n1x = -dy / hl, n1y = dx / hl, tx = dx / len, ty = dy / len, tz = dz / len;
+    const n2x = -tz * n1y, n2y = tz * n1x, n2z = tx * n1y - ty * n1x;
+    const S = 6, A = nv;
+    for (const [x0, y0, z0, u] of [[ax, ay, za, 0], [bx, by, zb, len]]) for (let k = 0; k < S; k++) {
+      const t = (k / S) * Math.PI * 2, cs = Math.cos(t), sn = Math.sin(t);
+      vert(x0 + (cs * n1x + sn * n2x) * r, z0 + sn * n2z * r, -(y0 + (cs * n1y + sn * n2y) * r), u, t * r, c, cls, seed, hash);
+    }
+    for (let k = 0; k < S; k++) {
+      const k1 = (k + 1) % S, t = ((k + 0.5) / S) * Math.PI * 2, cs = Math.cos(t), sn = Math.sin(t);
+      quad(A + k, A + S + k, A + S + k1, A + k1, [cs * n1x + sn * n2x, sn * n2z, -(cs * n1y + sn * n2y)]);
+    }
+  };
+  /** a wire panel as wirePanel lays one, its uv's height from v0 at its foot to v1 at its top as given (a welded panel's
+   *  uprights standing past its top and bottom wires) */
+  const wireRaw = (ax: number, ay: number, za: number, bx: number, by: number, zb: number, h: number, u0: number, u1: number, v0: number, v1: number, kind: number, c: RGB): void => {
+    if (!wires || plain) return;
+    const rgb = c[0] * 65536 + c[1] * 256 + c[2];
+    wv.push(ax, za, -ay, u0, v0, kind, rgb, bx, zb, -by, u1, v0, kind, rgb, bx, zb + h, -by, u1, v1, kind, rgb, ax, za + h, -ay, u0, v1, kind, rgb);
+    widx.push(wn, wn + 1, wn + 2, wn, wn + 2, wn + 3);
+    wn += 4;
+  };
+  /** a station of a run that follows the ground: x, y, its offset to the left (the unit normal over the cosine of half
+   *  the turn at a corner, so a side keeps its width round it), the ground there, metres along */
+  type St = [number, number, number, number, number, number];
+  /** a line's stations: each point, mitred at a corner, and every `every` m between */
+  const stationsOf = (px: number[], py: number[], every: number): St[] => {
+    const xs: number[] = [], ys: number[] = [];
+    for (let k = 0; k < px.length; k++) if (!xs.length || Math.hypot(px[k] - xs[xs.length - 1], py[k] - ys[ys.length - 1]) > 0.01) { xs.push(px[k]); ys.push(py[k]); }
+    const n = xs.length, out: St[] = [];
+    if (n < 2) return out;
+    let u = 0;
+    for (let k = 0; k < n; k++) {
+      const ia = Math.max(0, k - 1), ib = Math.min(n - 1, k + 1);
+      const l1 = k > 0 ? Math.hypot(xs[k] - xs[k - 1], ys[k] - ys[k - 1]) : 0, l2 = k + 1 < n ? Math.hypot(xs[k + 1] - xs[k], ys[k + 1] - ys[k]) : 0;
+      const t1x = k > 0 ? (xs[k] - xs[ia]) / l1 : (xs[ib] - xs[k]) / l2, t1y = k > 0 ? (ys[k] - ys[ia]) / l1 : (ys[ib] - ys[k]) / l2;
+      const t2x = k + 1 < n ? (xs[ib] - xs[k]) / l2 : t1x, t2y = k + 1 < n ? (ys[ib] - ys[k]) / l2 : t1y;
+      let mx = -(t1y + t2y), my = t1x + t2x;
+      const ml = Math.hypot(mx, my) || 1;
+      mx /= ml; my /= ml;
+      const cosH = Math.max(0.35, mx * -t1y + my * t1x);
+      out.push([xs[k], ys[k], mx / cosH, my / cosH, gh(xs[k], ys[k]), u]);
+      if (k + 1 < n) {
+        const m = Math.max(1, Math.ceil(l2 / every));
+        for (let i = 1; i < m; i++) {
+          const f = i / m, x = xs[k] + (xs[k + 1] - xs[k]) * f, y = ys[k] + (ys[k + 1] - ys[k]) * f;
+          out.push([x, y, -t2y, t2x, gh(x, y), u + l2 * f]);
+        }
+        u += l2;
+      }
+    }
+    return out;
+  };
+  /** a straight-sided run along stations, `w` either side of its line, from h0 to h1 over the ground at each: its two
+   *  faces (u along, v up), its top where `topFace`, its ends closed */
+  const strip = (st: St[], w: number, h0: number, h1: number, c: RGB, cls: number, seed: number, hash: number, topFace: boolean): void => {
+    if (st.length < 2) return;
+    for (const sd of [1, -1]) {
+      let pa = -1, pb = -1;
+      for (const [x, y, mx, my, g, u] of st) {
+        const X = x + mx * w * sd, Y = y + my * w * sd, a = vert(X, g + h0, -Y, u, h0, c, cls, seed, hash), b = vert(X, g + h1, -Y, u, h1, c, cls, seed, hash);
+        if (pa >= 0) quad(pa, a, b, pb, [mx * sd, 0, -my * sd]);
+        pa = a; pb = b;
+      }
+    }
+    if (topFace) {
+      let pl = -1, pr = -1;
+      for (const [x, y, mx, my, g, u] of st) {
+        const l = vert(x + mx * w, g + h1, -(y + my * w), u, w, c, cls, seed, hash), r = vert(x - mx * w, g + h1, -(y - my * w), u, -w, c, cls, seed, hash);
+        if (pl >= 0) quad(pl, l, r, pr, [0, 1, 0]);
+        pl = l; pr = r;
+      }
+    }
+    const end = (s: St, tx: number, ty: number) => {
+      const [x, y, mx, my, g] = s, v = (sd: number, h: number) => vert(x + mx * w * sd, g + h, -(y + my * w * sd), sd * w, h, c, cls, seed, hash);
+      quad(v(1, h0), v(-1, h0), v(-1, h1), v(1, h1), [tx, 0, -ty]);
+    };
+    const a = st[0], b = st[1], y = st[st.length - 2], z = st[st.length - 1];
+    end(a, a[0] - b[0], a[1] - b[1]);
+    end(z, z[0] - y[0], z[1] - y[1]);
+  };
+  /** a line's runs between the stretches `cut` takes out (a forecourt's mouth): each a list of points, its segments
+   *  split evenly into pieces at most `every` m long (a fence's bays), so the cut takes bays, not whole segments */
+  const uncut = (px0: number[], py0: number[], every: number): [number[], number[]][] => {
+    const px: number[] = [px0[0]], py: number[] = [py0[0]];
+    for (let s = 0; s + 1 < px0.length; s++) {
+      const m = Math.max(1, Math.ceil(Math.hypot(px0[s + 1] - px0[s], py0[s + 1] - py0[s]) / every - 0.05));
+      for (let i = 1; i <= m; i++) { px.push(px0[s] + (px0[s + 1] - px0[s]) * (i / m)); py.push(py0[s] + (py0[s + 1] - py0[s]) * (i / m)); }
+    }
+    if (!cut) return [[px, py]];
+    const out: [number[], number[]][] = [];
+    let rx = [px[0]], ry = [py[0]];
+    for (let s = 0; s + 1 < px.length; s++) {
+      if (cut((px[s] + px[s + 1]) / 2, (py[s] + py[s + 1]) / 2)) { if (rx.length > 1) out.push([rx, ry]); rx = [px[s + 1]]; ry = [py[s + 1]]; continue; }
+      rx.push(px[s + 1]); ry.push(py[s + 1]);
+    }
+    if (rx.length > 1) out.push([rx, ry]);
+    return out;
+  };
+  /** where a fence's posts stand: each point of its line (an end or a corner the heavier, `end`), and evenly between at
+   *  about `every` m; with the line's direction there and its distance along */
+  const postsOf = (px: number[], py: number[], every: number): { x: number; y: number; tx: number; ty: number; end: boolean }[] => {
+    const out: { x: number; y: number; tx: number; ty: number; end: boolean }[] = [], n = px.length;
+    for (let s = 0; s + 1 < n; s++) {
+      const len = Math.hypot(px[s + 1] - px[s], py[s + 1] - py[s]);
+      if (len < 0.02) continue;
+      const tx = (px[s + 1] - px[s]) / len, ty = (py[s + 1] - py[s]) / len, k = Math.max(1, Math.round(len / every));
+      for (let i = out.length ? 1 : 0; i <= k; i++) {
+        // (a corner's post where the next segment turns off this one by more than 10 degrees)
+        const last = i === k, nxt = last && s + 2 < n ? Math.hypot(px[s + 2] - px[s + 1], py[s + 2] - py[s + 1]) : 0;
+        const turn = last && nxt > 0.02 ? (tx * (px[s + 2] - px[s + 1]) + ty * (py[s + 2] - py[s + 1])) / nxt < 0.985 : false;
+        out.push({ x: px[s] + (px[s + 1] - px[s]) * (i / k), y: py[s] + (py[s + 1] - py[s]) * (i / k), tx, ty, end: (s === 0 && i === 0) || (last && s + 2 >= n) || turn });
+      }
+    }
+    return out;
+  };
+
+  /** the chain-link fence (src/gen/wallStyles.ts CHAIN; Kobina's picture of one round a court): round black posts at its
+   *  ends and corners (heavier) and every 3 m or so between, each capped; a top rail and a mid rail post to post; the
+   *  chain-link from just over the ground to the top rail, a panel a bay, so it follows the ground post to post. Its
+   *  panels as collision whatever is drawn */
+  const chainLine = (px0: number[], py0: number[], hgt: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    const H = Math.min(4, Math.max(0.9, hgt)), C = CHAIN, f0 = fin, wireRGB = srgbOf(c);
+    fin = WALL_FINISH.paint;
+    const top = H - C.rail, mid = H * C.mid;
+    for (const [px, py] of uncut(px0, py0, C.post)) {
+      const posts = postsOf(px, py, C.post);
+      let u = 0;
+      for (let i = 0; i + 1 < posts.length; i++) {
+        const a = posts[i], b = posts[i + 1], ga = gh(a.x, a.y), gb = gh(b.x, b.y), len = Math.hypot(b.x - a.x, b.y - a.y);
+        tube(a.x, a.y, ga + top, b.x, b.y, gb + top, C.rail, c, cls, seed, hash);
+        tube(a.x, a.y, ga + mid, b.x, b.y, gb + mid, C.rail, c, cls, seed, hash);
+        wirePanel(a.x, a.y, ga + C.foot, b.x, b.y, gb + C.foot, top - C.foot, u, u + len, WIRE.chain, wireRGB);
+        fcol.push(a.x, a.y, ga, b.x, b.y, gb, H, MAT.chain);
+        u += len;
+      }
+      for (const p of posts) {
+        const r = p.end ? C.endR : C.postR, t = H + 0.17;
+        lathe(p.x, p.y, gh(p.x, p.y), -0.15, [[0, r], [t, r], [t + 0.004, r * 1.25], [t + 0.03, r * 1.15], [t + 0.045, 0.003]], c, cls, seed, hash);
+      }
+    }
+    fin = f0;
+    lines++;
+  };
+
+  /** the welded mesh fence (src/gen/wallStyles.ts WELDED; Kobina's second picture): twin-wire panels a bay each on the
+   *  posts' left face (looking from its first point), square posts at its ends, corners and about every 2.5 m, black
+   *  clamps holding the panels; on a low brick wall under a precast coping where `plinth` (m) says, its posts on base
+   *  plates there. Its height (`hgt`, over the ground) is the panels' top, their wires in whole 200 mm rows */
+  const weldedLine = (px0: number[], py0: number[], hgt: number, c: RGB, cls: number, seed: number, hash: number, plinth: number): void => {
+    const W = WELDED, f0 = fin, BLACK: RGB = [3, 3, 3], BRICK: RGB = [84, 20, 11], COPING: RGB = [116, 113, 102];
+    const p = plinth > 0.05 ? Math.min(PLINTH_RANGE[1], Math.max(PLINTH_RANGE[0], plinth)) : 0, wireRGB = srgbOf(c);
+    const base = p > 0 ? p + W.copingT : 0, foot = base + W.foot;
+    const rows = Math.max(2, Math.round((Math.min(4, Math.max(0.6, hgt)) - foot - 2 * W.tips) / 0.2)), ph = rows * 0.2 + 2 * W.tips;
+    for (const [px, py] of uncut(px0, py0, W.panel)) {
+      // (the low wall, one brick thick, and its coping over it, both following the ground)
+      if (p > 0) {
+        const st = stationsOf(px, py, 2);
+        fin = WALL_FINISH.brick;
+        strip(st, W.brick / 2, -0.12, p, BRICK, cls, seed, hash, false);
+        // (the roofs' class would shade its top as a roof: a wall's, with the precast finish)
+        fin = WALL_FINISH.precast;
+        strip(st, W.coping / 2, p, base, COPING, cls, seed, hash, true);
+      }
+      fin = WALL_FINISH.paint;
+      const posts = postsOf(px, py, W.panel), off = W.post / 2 + 0.004;
+      let u = 0;
+      for (let i = 0; i + 1 < posts.length; i++) {
+        const a = posts[i], b = posts[i + 1], ga = gh(a.x, a.y), gb = gh(b.x, b.y), len = Math.hypot(b.x - a.x, b.y - a.y);
+        const nx = -a.ty * off, ny = a.tx * off;
+        wireRaw(a.x + nx, a.y + ny, ga + foot, b.x + nx, b.y + ny, gb + foot, ph, u, u + len, -W.tips, rows * 0.2 + W.tips, WIRE.panel, wireRGB);
+        fcol.push(a.x, a.y, ga + base, b.x, b.y, gb + base, W.foot + ph, MAT.welded);
+        u += len;
+      }
+      const clamps = Math.max(2, Math.round(ph / W.clampEvery));
+      for (const q of posts) {
+        const g = gh(q.x, q.y), cx = -q.ty * (W.post / 2 + W.clamp[1] / 2), cy = q.tx * (W.post / 2 + W.clamp[1] / 2);
+        box(q.x, q.y, q.tx, q.ty, W.post, W.post, g, p > 0 ? base - 0.01 : -0.3, foot + ph + 0.02, c, cls, seed, hash);
+        if (p > 0) box(q.x, q.y, q.tx, q.ty, W.plate, W.plate, g, base, base + 0.008, c, cls, seed, hash);
+        for (let j = 0; j < clamps; j++) {
+          const hc = foot + W.tips + (rows * 0.2) * (j + 0.5) / clamps;
+          box(q.x + cx, q.y + cy, q.tx, q.ty, W.clamp[0], W.clamp[1], g, hc - W.clamp[2] / 2, hc + W.clamp[2] / 2, BLACK, cls, seed, hash);
+        }
       }
     }
     fin = f0;
@@ -662,13 +885,15 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     // damaged by a crash (src/gen/wallDamage.ts): a sheet, a hoarding, a railing or the staggered panels broken through
     // are gone over the gap (cleanly); a plain wall is drawn with its damage below
     const dm = !whole && damage.length && mat !== MAT.median && mat !== MAT.guardrail ? damageOn(px, py, 0) : NONE;
-    if (dm.length && (mat === MAT.balustrade || mat === MAT.railing || mat === MAT.barrier || mat === MAT.staggered || mat === MAT.sheet || mat === MAT.hoarding)) {
+    if (dm.length && (mat === MAT.balustrade || mat === MAT.railing || mat === MAT.barrier || mat === MAT.chain || mat === MAT.welded || mat === MAT.staggered || mat === MAT.sheet || mat === MAT.hoarding)) {
       const gaps = dm.filter((d) => d.level >= 3).map((d) => ({ x: d.x, y: d.y, tx: d.tx, ty: d.ty, hw: breachHalf(d.kJ) }));
       for (const pc of gaps.length ? cutLine(px, py, gaps) : [[px, py]]) wallLine(pc[0], pc[1], mat, hgt, c, cls, seed, hash, o, true);
       return;
     }
     if (mat === MAT.balustrade || mat === MAT.railing) { pierLine(px, py, mat, hgt, c, cls, seed, hash); return; }
     if (mat === MAT.barrier) { barrierLine(px, py, hgt, c, cls, seed, hash); return; }
+    if (mat === MAT.chain) { chainLine(px, py, hgt, c, cls, seed, hash); return; }
+    if (mat === MAT.welded) { weldedLine(px, py, hgt, c, cls, seed, hash, o.plinth); return; }
     if (mat === MAT.median) { medianLine(px, py, hgt, c, cls, seed, hash, o); return; }
     if (mat === MAT.guardrail) { guardLine(px, py, hgt, c, cls, seed, hash, o.faces); return; }
     if (mat === MAT.staggered) { staggered(px, py, hgt, c, cls, seed, hash, o); return; }
@@ -774,10 +999,10 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
    * precast units end to end, closed where the barrier stops (its ends, a gate's or a forecourt's cut, a unit a crash
    * knocked out), mitred round the line's corners, on the ground; its ends tapered where the options say (`taperA` at its first point, `taperB` at its last: the top sloping
    * down over that many metres to where the section's lower slope begins, Kobina's picture of 15 Nov 2026); where the
-   * wall stands higher than the barrier, a square wire mesh up to its height over the barrier's full-height length (two
-   * faces, the mesh finish: the shader keeps the wires and drops the openings) on rusted posts.
+   * wall stands higher than the barrier, a square wire mesh up to its height over the barrier's full-height length (a
+   * wire panel a unit: src/render/wireMesh.ts) on rusted posts.
    */
-  const RUST: RGB = [96, 62, 40];
+  const RUST: RGB = [96, 62, 40], RUST_LIN: RGB = [30, 12, 5];
   const medTop = new Float64Array(2);            // (a station's section: the top's half width and height, reused)
   const medianLine = (px0: number[], py0: number[], hgt: number, c: RGB, cls: number, seed: number, hash: number, o: WallOpts): void => {
     // the line without its doubled points, and each point's distance along it
@@ -913,18 +1138,13 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         const nextGone = k + 1 < units ? cutAt(s, k + 1, units) : s + 2 >= n || cutAt(s + 1, 0, unitsOf(s + 1));
         if (prevGone) { const S = st(ua); cap(S[0], S[1], S[2], S[3], S[4], S[5], ua, tx, ty, -1); }
         if (nextGone) { const S = st(ub); cap(S[0], S[1], S[2], S[3], S[4], S[5], ub, tx, ty, 1); }
-        // the mesh over the barrier's full height: one panel a unit, both faces, the mesh finish (aWall's fourth byte)
+        // the mesh over the barrier's full height: one wire panel a unit, on the line (src/render/wireMesh.ts: drawn
+        // from both sides, as thick as its wires cover it from where it is seen)
         if (hgt > MEDIAN.h + 0.2) {
           const m0 = Math.max(ua, tA), m1 = Math.min(ub, total - tB);
           if (m1 - m0 > 0.05) {
-            fin = WALL_FINISH.mesh;
-            const P = st(m0), Q = st(m1), z0 = MEDIAN.h, z1 = hgt;
-            for (const side of [1, -1]) {
-              const ox = nx * 0.006 * side, oy = ny * 0.006 * side;
-              quad(vert(P[0] + ox, P[4] + z0, -(P[1] + oy), m0, z0, RUST, cls, seed, hash), vert(Q[0] + ox, Q[4] + z0, -(Q[1] + oy), m1, z0, RUST, cls, seed, hash),
-                vert(Q[0] + ox, Q[4] + z1, -(Q[1] + oy), m1, z1, RUST, cls, seed, hash), vert(P[0] + ox, P[4] + z1, -(P[1] + oy), m0, z1, RUST, cls, seed, hash), [nx * side, 0, -ny * side]);
-            }
-            fin = 0;
+            const P = st(m0), Q = st(m1);
+            wirePanel(P[0], P[1], P[4] + MEDIAN.h, Q[0], Q[1], Q[4] + MEDIAN.h, hgt - MEDIAN.h, m0, m1, WIRE.square, RUST);
           }
         }
       }
@@ -942,7 +1162,11 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
           }
           const x = px[s] + dx * ((u - at[s]) / len), y = py[s] + dy * ((u - at[s]) / len);
           if (cut?.(x, y)) continue;
-          box(x, y, tx, ty, 0.05, 0.05, gh(x, y), MEDIAN.h, hgt + 0.03, RUST, cls, seed, hash);
+          // (rusted as the wires are: the walls' program takes a vertex colour as linear, the wires' as sRGB; the
+          // painted-steel finish, its rust in patches, and no dado or dust)
+          fin = WALL_FINISH.paint;
+          box(x, y, tx, ty, 0.05, 0.05, gh(x, y), MEDIAN.h, hgt + 0.03, RUST_LIN, cls, seed, hash);
+          fin = 0;
         }
       }
     }
@@ -1355,7 +1579,9 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     genMs: performance.now() - t0,
     ...(recs ? { gates: recs } : {}),
     ...(spk.n && !plain ? { spikes: spk.a.slice(0, spk.n) } : {}),
+    ...(wn ? { wire: wv.a.slice(0, wv.n), wireIdx: wn < 65536 ? new Uint16Array(widx) : new Uint32Array(widx) } : {}),
     ...(brec.length ? { barriers: new Float32Array(brec), barrierTris: new Uint32Array(barTri) } : {}),
+    ...(fcol.length ? { fenceCol: new Float32Array(fcol) } : {}),
     ...(wallTri.length ? { wallTris: new Uint32Array(wallTri) } : {}),
     ...(fractureOut.length ? { fracture: fractureOut } : {}),
   };

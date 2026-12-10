@@ -113,7 +113,7 @@ function cityKerb(key: string, j: number): EntityBase | null {
   return entity({
     id: cityId(key, j), name: `Kerb ${j}`, kind: 'kerb', parentId: parentFor(`block:${key}:kerbs`),
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !ed.hidden,
-    data: { block: key, j, paint: ed.paint ?? -1, local: q.map(([x, y]) => [x - cx, y - cy]) },
+    data: { block: key, j, paint: ed.paint ?? -1, local: q.map(([x, y]) => [x - cx, y - cy]), ...(ed.inlets?.length ? { inlets: [...ed.inlets] } : {}) },
   });
 }
 
@@ -125,6 +125,7 @@ function writeCity(e: EntityBase): void {
   // (deleted by a merge into another: its edit is that alone, nothing kept that will not be used)
   if (!d.gone) {
     if (Number(d.paint) >= 0) want.paint = Number(d.paint);
+    if (inletsOf(e).length) want.inlets = inletsOf(e);
     // (its line, when it was moved, turned, reshaped or cut)
     const now = kerbPts(e), base = kerbDataPts(key, j);
     if (base.length && (now.length !== base.length || now.some(([x, y], k) => Math.abs(x - base[k][0]) > 0.02 || Math.abs(y - base[k][1]) > 0.02))) want.pts = now;
@@ -153,7 +154,7 @@ async function expandKerbs(key: string): Promise<void> {
 
 // ------------------------------------------------------------------ a kerb's line
 /** a kerb's line now (drawn or the city's): its points about its middle, turned and moved with its row */
-function kerbPts(e: EntityBase): Pt[] {
+export function kerbPts(e: EntityBase): Pt[] {
   if (!Array.isArray(e.data.local)) return isDrawnKerb(e) ? [] : kerbDataPts(String(e.data.block), Number(e.data.j));
   const w = worldOf(e), c = Math.cos(w.rotationY), s = Math.sin(w.rotationY);
   return (e.data.local as Pt[]).map(([u, v]) => [+(w.x + u * c - v * s).toFixed(2), +(-w.z + u * s + v * c).toFixed(2)]);
@@ -172,8 +173,31 @@ const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
   if (!cur) return;
   const data: Record<string, unknown> = { ...cur.data, local: localOf(cur, q) };
   if (gaps && isDrawnKerb(cur)) { if (gaps.length) data.gaps = gaps; else delete data.gaps; }
+  // (its inlets stay at their nodes: numbered again where nodes were put in or taken out, gone with theirs)
+  const was = kerbPts(cur), ins = inletsOf(cur);
+  if (ins.length && q.length !== was.length) {
+    const now = ins.map((k) => q.findIndex(([x, y]) => Math.hypot(was[k][0] - x, was[k][1] - y) < 0.02)).filter((k) => k >= 0);
+    if (now.length) data.inlets = now; else delete data.inlets;
+  }
   useEditor.getState().updateEntity(id, { data });
 };
+/** the nodes a kerb has drain inlets at (Kobina, 10 Dec 2026: kerbs "have drain holes for water to flow down into away
+ *  from the roads at selected points"; src/gen/roads.ts INLET), within its line */
+export function inletsOf(e: EntityBase): number[] {
+  const n = kerbPts(e).length, v = e.data.inlets;
+  return Array.isArray(v) ? [...new Set((v as number[]).filter((k) => k >= 0 && k < n))].sort((a, b) => a - b) : [];
+}
+/** drain inlets put at the nodes `which` (`on`) or taken from them, as one step */
+export function setInlets(e: EntityBase, which: readonly number[], on: boolean): void {
+  const s = useEditor.getState(), cur = s.entities[e.id];
+  if (!cur) return;
+  const have = new Set(inletsOf(cur));
+  for (const k of which) { if (on) have.add(k); else have.delete(k); }
+  s.pushHistory(on ? 'Kerb inlets' : 'Kerb inlets out');
+  const data: Record<string, unknown> = { ...cur.data };
+  if (have.size) data.inlets = [...have].sort((a, b) => a - b); else delete data.inlets;
+  s.updateEntity(e.id, { data });
+}
 /** where a kerb is broken (a drawn one's; the city's are one run) */
 const kerbGaps = (e: EntityBase, n = kerbPts(e).length): number[] => (isDrawnKerb(e) ? gapsIn(e.data, n) : []);
 
@@ -182,8 +206,12 @@ export const paintNow = (e: EntityBase): number =>
   Number(e.data.paint) >= 0 ? Number(e.data.paint) : isDrawnKerb(e) ? 0 : cityPaint(String(e.data.block), Number(e.data.j));
 
 /** a new drawn kerb along `q` (broken at `gaps`) painted as kerb `e` is, with a drawn one's name */
-const kerbLike = (e: EntityBase, q: Pt[], gaps: number[] = []): EntityBase =>
-  drawnEntity({ id: nextId('kerb'), pts: q, ...(gaps.length ? { gaps } : {}), paint: paintNow(e), ...(isDrawnKerb(e) && e.name !== 'Kerb' ? { name: e.name } : {}) });
+const kerbLike = (e: EntityBase, q: Pt[], gaps: number[] = []): EntityBase => {
+  // (its inlets where their nodes are in the new line)
+  const was = kerbPts(e), inlets = inletsOf(e).map((k) => q.findIndex(([x, y]) => Math.hypot(was[k][0] - x, was[k][1] - y) < 0.02)).filter((k) => k >= 0);
+  return drawnEntity({ id: nextId('kerb'), pts: q, ...(gaps.length ? { gaps } : {}), paint: paintNow(e), ...(inlets.length ? { inlets } : {}),
+    ...(isDrawnKerb(e) && e.name !== 'Kerb' ? { name: e.name } : {}) });
+};
 
 /**
  * The kerb corners near a point rounded to go with a pavement rounded there (src/editor/modules/surfaces.tsx): a corner
@@ -244,6 +272,7 @@ function drawnRec(e: EntityBase): KerbLine {
   const q = kerbPts(e), gaps = kerbGaps(e, q.length);
   const r: KerbLine = { id: e.id.startsWith('dkerb:') ? e.id.slice(6) : e.id, pts: q, ...(gaps.length ? { gaps } : {}) };
   if (Number(e.data.paint) > 0) r.paint = Number(e.data.paint);
+  if (inletsOf(e).length) r.inlets = inletsOf(e);
   if (!shown(e)) r.hidden = true;
   if (e.name !== 'Kerb') r.name = e.name;
   return r;
@@ -256,7 +285,7 @@ function drawnEntity(r: KerbLine): EntityBase {
   return entity({
     id: `dkerb:${r.id}`, name: r.name ?? 'Kerb', kind: 'kerb', parentId: DRAWN,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
-    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), paint: r.paint ?? 0, ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}) },
+    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), paint: r.paint ?? 0, ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}), ...(r.inlets?.length ? { inlets: [...r.inlets] } : {}) },
   });
 }
 

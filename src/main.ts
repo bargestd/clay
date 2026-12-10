@@ -18,6 +18,7 @@ import { apart as bridgesApart } from './bridges/editing';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
 import { FACADE, HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
+import { createWireMeshMaterial } from './render/wireMesh';
 import { NightWindow } from './render/nightWindow';
 import { viewCull } from './render/viewCull';
 import { occlusion } from './render/occlusion';
@@ -32,6 +33,7 @@ import { Signals, type SignalData } from './traffic/signals';
 import { applyRoadCracks } from './render/roadCracks';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadCanopy, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
 import { createConcreteMaterial } from './surface/material';
+import { createDrainCoverMaterial } from './render/drainCover';
 import { concMeta, concTextures } from './surface/library';
 import { CanopyAtlas } from './render/canopyAtlas';
 import { setFade, setFadeSplat } from './render/fade';
@@ -302,11 +304,13 @@ async function main(): Promise<void> {
   // range, and within 2 mm under it from a metre or two away, a pixel's depth across: what stands on them loses no more)
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
   const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
-  const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail);
+  const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth);
   // the bridges' concrete with their own looks (Quality.concrete: src/surface; it reads the roads' noise, there on the
   // presets that have it)
   const concMat = q.concrete > 0 && q.bridgePaths && roadUniforms.uWearNoise.value ? createConcreteMaterial(roadUniforms, shared) : null;
   if (concMat) void concMeta();
+  // (covered drains' tops traced on the concrete library's precast: Quality.drainCover)
+  const coverMat = concMat && q.drainCover > 0 ? createDrainCoverMaterial(roadUniforms, shared) : null;
   const drainMaskMat = createDrainMaskMaterial();
   // overhead cables: 1 px lines, so they fade out with distance instead of turning into black scribbles from the air
   const cableMat = new THREE.LineBasicMaterial({ color: 0x15161a, transparent: true, depthWrite: false });
@@ -701,13 +705,13 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0, wireMesh: q.m5 && q.wireMesh > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
   structMat.stencilWrite = false;                     // drains never cut a bridge
-  const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail);
+  const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth);
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
   // the bridges (src/bridges, world.json `bridges`): built by the road chunks in place of the pipeline's decks, and of
@@ -794,10 +798,11 @@ async function main(): Promise<void> {
       lifeBed?.(ci, cj, tile);
       groundMoved();
     }, concMat),
-    detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene, decalMat),
+    detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene, decalMat, concMat, coverMat),
     // the bridges the editor is changing, on their own (nothing until one is changed: src/bridges/editing.ts)
     ...(q.bridgePaths ? [bridgeLayer(roadMat, decalMat, q, () => bridgesApart.size > 0, concMat)] : []),
-    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    // M5: compound walls and gates (and their wire mesh: src/render/wireMesh.ts, Quality.wireMesh), LOD0 building detail
+    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces, q.lod0Radius, q.wireMesh > 0 ? { ...createWireMeshMaterial(q.wireMesh, shared.uHaze), scene } : null), buildingDetailLayer(props, q)] : []),
     // without M5 (Low, Medium) the walls as plain boxes near the camera, in the buildings' M0 program: the physics has
     // them on every preset, so a car never stops at a wall nobody can see (Quality.plainWalls)
     ...(!q.m5 && q.plainWalls > 0 ? [wallLayer(buildingMat, q, null, null, null, q.plainWalls)] : []),
@@ -806,7 +811,7 @@ async function main(): Promise<void> {
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
     // the drains and hedges drawn in the editor (Quality.drains, Quality.hedges)
-    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves }, scene, worldEdits.data.drains ?? [])] : []),
+    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves, conc: concMat, cover: coverMat }, scene, worldEdits.data.drains ?? [])] : []),
   ], q);
   // first the buildings around the start: flyable sooner
   streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines');

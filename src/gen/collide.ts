@@ -31,7 +31,7 @@ import { MESH_STEP, MeshGround, RoadBed, type GradeField, type TerrainSampler } 
 import { drawnSculpt, SCULPT_N, SCULPT_P } from './sculpt';
 import type { LandmarkMesh } from './landmark';
 import { CHUNK, JERSEY, RAIL, TREE, type CollideChunk } from '../game/shared';
-import { BARRIER_REC } from './walls';
+import { BARRIER_REC, FENCE_REC } from './walls';
 import { GUARD } from './wallStyles';
 import { PROP, RAMP_SIGN_VAR } from '../render/props';
 import { CITY_LOOKS, CITY_POLE_H, cityLookNo } from '../data/powerLines';
@@ -204,6 +204,14 @@ function all(m: ChunkMesh | null, centre: [number, number], out: Tris): void {
       while (w + 2 < mt.length && k >= mt[w + 1]) w += 3;
       out.m.push(w + 2 < mt.length && k >= mt[w] && k < mt[w + 1] ? mt[w + 2] : 255);
     }
+  }
+  // (the mesh fences' panels: two triangles each, of their fence's type; their wires are drawn on some presets only)
+  const f = m.fenceCol;
+  for (let k = 0; f && k + FENCE_REC - 1 < f.length; k += FENCE_REC) {
+    const ax = f[k] - ox, ay = f[k + 1] - oy, bx = f[k + 3] - ox, by = f[k + 4] - oy, h = f[k + 6];
+    const a = out.add(ax, ay, f[k + 2]), b = out.add(bx, by, f[k + 5]), c = out.add(bx, by, f[k + 5] + h), d = out.add(ax, ay, f[k + 2] + h);
+    out.tri(a, b, c); out.tri(a, c, d);
+    out.m?.push(f[k + 7], f[k + 7]);
   }
 }
 

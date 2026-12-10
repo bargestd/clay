@@ -37,12 +37,14 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;
   /** the ground's detail (Quality.groundDetail): standing concrete weathers (BridgeEnv.weathered) */ weathered?: boolean;
   /** Quality.concrete: the bridges' concrete in a mesh of its own with each bridge's look (src/surface) */ concrete?: boolean;
+  /** Quality.drainCover (with the concrete): covered drains' tops in a mesh of their own for their shader */ drainCover?: boolean;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
   /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;
   /** the staggered and old compound walls as themselves (Quality.wallStyles; src/gen/wallStyles.ts) */ wallStyles?: boolean;
   /** most of the city's render and block walls with piers (Quality.wallPiers) */ wallPiers?: boolean;
   /** the walls jobs' plain form, for the buildings' M0 program (Quality.plainWalls where M5 is off) */ plainWalls?: boolean;
+  /** the walls' wire mesh panels (Quality.wireMesh > 0) */ wireMesh?: boolean;
   /** how much of a crash's fracture is made (src/destruct/blows.ts FractureLook: Quality.fractureBodies, fractureRubble,
    *  fractureRough, crackMin) */ fracture?: [number, number, number, number];
   /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }

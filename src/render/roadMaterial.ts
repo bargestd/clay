@@ -15,6 +15,7 @@ import { crackUniforms } from './roadCracks';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform } from './fade';
 import { CANOPY_GLSL, type CanopyAtlas } from './canopyAtlas';
+import { GRATE_L, GRATE_W } from '../gen/roadKinds';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
 export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean', 'laterite_rough', 'ballast'];
@@ -1655,7 +1656,7 @@ ${KERB_MAIN}
 }
 
 /** Procedural decals: kinds from src/gen/roads.ts DK. */
-export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, ground = 0): THREE.MeshStandardMaterial {
+export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, ground = 0, gully = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     transparent: true, depthWrite: false, flatShading: true, roughness: 0.75, metalness: 0,
     // (DECAL_Y over the road, and drawn a pixel's depth nearer than the road, whose own offset is -1, -4: src/main.ts)
@@ -1865,7 +1866,78 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
             }
           }
           return d;
-        }`)
+        }
+        #if GULLY_DEPTH > 0
+        // A gully grate seen in depth (Kobina, 10 Dec 2026: the grates "are flat and look like shiny patches when not
+        // viewing from straight above"): an iron frame, bars across with slots between and a rib along the middle,
+        // 45 mm deep, over a pit 0.45 m deep. Each pixel follows the view's ray into its slot: it meets the side of a
+        // bar (lit from its side, darker down it) or goes on into the pit (its walls and its silt, dark, more so the
+        // deeper). So the slots close up towards a grazing view, as a real grate's do, and nothing in a slot reflects the
+        // sky. Where a slot is under about a pixel the grate is its average from that angle (no shimmer). p: the
+        // decal's 0..1 along and across, the grate GRATE_L by GRATE_W (roadKinds.ts); its frame on the ground from the
+        // derivatives. spec: how much of the specular it keeps. Cost: about 60 ALU a pixel of a grate, no texture.
+        void gullyGrate(vec2 p, float seed, vec2 wxz, inout vec3 col, inout float rough, out float spec) {
+          vec3 dPx = dFdx(vRel), dPy = dFdy(vRel);
+          vec2 dUx = dFdx(p), dUy = dFdy(p);
+          float det = dUx.x * dUy.y - dUx.y * dUy.x;
+          vec3 Tu = (dPx * dUy.y - dPy * dUx.y) / (abs(det) > 1e-14 ? det : 1e-14);
+          vec3 Tv = (dPy * dUx.x - dPx * dUy.x) / (abs(det) > 1e-14 ? det : 1e-14);
+          // (its size is the generator's: from the derivatives it wavered a little from pixel to pixel, and the slots'
+          // edges with it, speckled)
+          const float Lu = ${GRATE_L.toFixed(3)}, Lv = ${GRATE_W.toFixed(3)};
+          vec3 eu = normalize(Tu), ev = normalize(Tv), en = normalize(cross(eu, ev));
+          if (en.y < 0.0) en = -en;
+          // the ray from the camera into the ground, in the grate's frame (along, across, up)
+          vec3 R = normalize(vRel + uOrigin - cameraPosition);
+          vec3 r = vec3(dot(R, eu), dot(R, ev), min(dot(R, en), -0.02));
+          float x = p.x * Lu, y = p.y * Lv;
+          const float FR = 0.035, BW = 0.022, RW = 0.026, HB = 0.045, DP = 0.45;
+          float nb = max(1.0, floor((Lu - 2.0 * FR) / 0.055)), P = (Lu - 2.0 * FR) / nb;
+          float n1 = rnoise(wxz * 23.0 + seed), n2 = rnoise(wxz * 5.0 + seed * 1.7);
+          // the iron: dark, rust in its hollows, its top polished a little by tyres
+          vec3 iron = mix(vec3(0.048, 0.045, 0.042), vec3(0.075, 0.05, 0.034), smoothstep(0.55, 0.85, n2)) * (0.85 + 0.3 * n1);
+          vec3 wall = vec3(0.09, 0.088, 0.083), silt = mix(vec3(0.03, 0.026, 0.02), vec3(0.055, 0.045, 0.03), n2);
+          float xi = x - FR, k = floor(xi / P), f = xi - k * P;
+          bool inside = x > FR && x < Lu - FR && y > FR && y < Lv - FR;
+          bool rib = abs(y - 0.5 * Lv) < 0.5 * RW;
+          bool slot = inside && !rib && f > 0.5 * BW && f < P - 0.5 * BW;
+          vec3 c = iron; float ro = 0.62, sp = 0.75;
+          vec2 g = vec2(0.0);
+          if (slot) {
+            float s0 = FR + k * P + 0.5 * BW, s1 = FR + (k + 1.0) * P - 0.5 * BW;
+            float y0 = y < 0.5 * Lv ? FR : 0.5 * (Lv + RW), y1 = y < 0.5 * Lv ? 0.5 * (Lv - RW) : Lv - FR;
+            float tx = abs(r.x) > 1e-4 ? (r.x > 0.0 ? s1 - x : x - s0) / abs(r.x) : 1e4;
+            float ty = abs(r.y) > 1e-4 ? (r.y > 0.0 ? y1 - y : y - y0) / abs(r.y) : 1e4;
+            float t = min(tx, ty), d = -r.z * t;
+            if (d < HB) {
+              // a bar's side (or the rib's, or the frame's), facing the camera, darker down it
+              vec3 side = tx < ty ? -sign(r.x) * eu : -sign(r.y) * ev;
+              c = iron * mix(0.75, 0.3, d / HB); ro = 0.75; sp = 0.3;
+              g = -vec2(side.x, side.z) * 3.0;
+            } else {
+              // under the grate: the pit's walls, then its silt, in the dark
+              float wx = abs(r.x) > 1e-4 ? (r.x > 0.0 ? Lu - FR - x : x - FR) / abs(r.x) : 1e4;
+              float wy = abs(r.y) > 1e-4 ? (r.y > 0.0 ? Lv - FR - y : y - FR) / abs(r.y) : 1e4;
+              float tf = DP / -r.z, tw = min(wx, wy), dd = -r.z * min(tw, tf);
+              c = (tw < tf ? wall : silt) * mix(0.45, 0.08, smoothstep(HB, DP, dd));
+              ro = 1.0; sp = 0.0;
+            }
+          }
+          // far off: the grate as its average from this angle (the bars' tops and the sides that show, the rest the pit)
+          float mpp = max(length(vec2(dFdx(x), dFdy(x))), length(vec2(dFdx(y), dFdy(y))));
+          float far = smoothstep(0.3 * P, 0.9 * P, mpp);
+          if (far > 0.0 && inside) {
+            float fx = clamp((BW + HB * abs(r.x / r.z)) / P, 0.0, 1.0), fy = clamp((RW + HB * abs(r.y / r.z)) / (Lv - 2.0 * FR), 0.0, 1.0);
+            float fi = 1.0 - (1.0 - fx) * (1.0 - fy), ft = clamp(BW / P, 0.0, 1.0);
+            vec3 avg = iron * (ft + (fi - ft) * 0.5) + silt * 0.15 * (1.0 - fi);
+            c = mix(c, avg, far); ro = mix(ro, 0.75, far); sp = mix(sp, 0.75 * fi, far); g *= 1.0 - far;
+          }
+          col = c; rough = ro; spec = sp;
+          #if GROUND_DETAIL > 0
+          paintG = g;
+          #endif
+        }
+        #endif`)
       .replace('#include <map_fragment>', /* glsl */ `
         float dRough = 0.62;
         {
@@ -2058,6 +2130,12 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
               col = (vec3(0.3, 0.295, 0.285) * lift * edge + vec3(0.012) * tar) / max(a, 1e-3);
               rough = mix(0.85, 0.32, min(tar * 2.0, 1.0));
             } else if (kind == 12) {                 // gully grate: iron frame with slots, along the kerb
+              #if GULLY_DEPTH > 0
+              a = 1.0;
+              float gSpec;
+              gullyGrate(p, seed, wxz, col, rough, gSpec);
+              accraSpec = gSpec;
+              #else
               float fr = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
               float slots = step(0.5, fract(p.x * 7.0)) * step(0.16, fr);
               a = 0.95; col = mix(vec3(0.05, 0.048, 0.045), vec3(0.006), slots); rough = 0.55;
@@ -2190,7 +2268,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));      // by day the night texture is not read`);
   };
-  m.customProgramCacheKey = () => `road-decal-${wear}-gd${gd}`;
+  m.customProgramCacheKey = () => `road-decal-${wear}-gd${gd}-g${gully > 0 ? 1 : 0}`;
   return m;
 }
 

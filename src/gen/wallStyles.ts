@@ -9,8 +9,23 @@
 import { osmSeed } from '../core/hash';
 
 /** wall types (src/data/worldEdits.ts WALL_MATS): pipeline plots.py's, the editor's two, these two, the median barrier,
- *  the steel guard rail and the metal barrier */
-export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6, staggered: 7, old: 8, median: 9, guardrail: 10, barrier: 11 } as const;
+ *  the steel guard rail, the metal barrier and the two mesh fences */
+export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6, staggered: 7, old: 8, median: 9, guardrail: 10, barrier: 11, chain: 12, welded: 13 } as const;
+/** the mesh fences (Kobina, 10 Dec 2026, two pictures: "let's make there wire mesh fences and add to our wall tool (now
+ *  to be called wall/fence) as types") */
+export const FENCES = new Set<number>([WALL_MAT.chain, WALL_MAT.welded]);
+/** the chain-link fence (his first picture, round a court): black coated chain-link (WIRE.chain) from `foot` over the
+ *  ground to the top rail, on round black posts `postR` in radius about `post` apart, `endR` at its ends and corners,
+ *  each capped; a top rail `rail` in radius along the top and another at `mid` of its height (m) */
+export const CHAIN = { post: 3.0, postR: 0.024, endR: 0.032, rail: 0.017, mid: 0.47, foot: 0.04 } as const;
+/** the welded mesh fence (his second picture): twin-wire welded panels (WIRE.panel) about `panel` long, their uprights
+ *  `tips` past the top and bottom pairs, `foot` over the ground, powder-coated moss green, on square posts `post` across
+ *  with black clamps (`clamp`: along, proud, high) on the panels' face, one every `clampEvery` up a post; on a low brick
+ *  wall where its options say (WallOpts.plinth, m), one brick (`brick`) thick, under a precast coping `coping` wide and
+ *  `copingT` thick, the posts on base plates `plate` square on it (m) */
+export const WELDED = { panel: 2.5, tips: 0.03, foot: 0.05, post: 0.06, clamp: [0.075, 0.022, 0.05], clampEvery: 0.45, brick: 0.215, coping: 0.33, copingT: 0.06, plate: 0.13 } as const;
+/** the low brick wall's height the editor offers and gives a welded mesh fence first (m) */
+export const PLINTH_RANGE = [0.25, 1.2] as const, PLINTH_DEFAULT = 0.6;
 /** the median barrier (Kobina, 8 Nov 2026, Nsawam Road north of the Kwame Nkrumah Interchange: "draw the concrete
  *  median (as a new wall type) and the square wire mesh on top of it"): a precast New Jersey barrier 0.81 m high and
  *  0.6 m at its foot, in 3.8 m units, and above it, where the wall stands higher than the barrier, a welded square
@@ -33,8 +48,18 @@ export const GUARD = { depth: 0.31, ridge: 0.083, block: 0.15, postW: 0.15, post
  *  under the top, the bottom one's middle `bottom` over the ground; uprights `bar` square about `every` apart between
  *  the bottom rail and the second (m) */
 export const BARRIER = { post: 2.4, postW: 0.05, rail: 0.04, second: 0.16, bottom: 0.12, bar: 0.016, every: 0.13 } as const;
-/** aWall's fourth byte: the facade shader's finish (0 none) */
-export const WALL_FINISH = { rough: 1, old: 2, mesh: 3, galv: 4, paint: 5 } as const;
+/** aWall's fourth byte: the facade shader's finish (0 none; 3, the old median mesh's, is free: the mesh is a wire
+ *  panel now) */
+export const WALL_FINISH = { rough: 1, old: 2, mesh: 3, galv: 4, paint: 5, brick: 6, precast: 7 } as const;
+/** wire mesh panels (src/render/wireMesh.ts, Quality.wireMesh): the welded square mesh on a jersey barrier (Kobina, 10
+ *  Dec 2026: it "don't show well unless in special camera angles"), the chain-link and the twin-wire welded panel of
+ *  the mesh fences. Each kind's wires (spacing and diameter in m) are the shader's: `rows` here is the spacing its
+ *  panels' height is rounded to, so a panel's top lands on a wire */
+export const WIRE = { square: 0, chain: 1, panel: 2 } as const;
+export const WIRE_ROWS = [MEDIAN.mesh, 0, 0.2] as const;
+/** a wire mesh vertex: x, y, z (three.js axes), along the wall (m), up the panel (m), kind (WIRE), colour (r * 65536 + g *
+ *  256 + b) */
+export const WIRE_STRIDE = 7;
 /** the staggered wall's panels: length (m) */
 export const STAGGER = { panel: 1.9 } as const;
 /** the old wall's painted coping's depth (m) */
@@ -53,7 +78,9 @@ export interface WallOpts { piers: boolean; pierW: number; pierD: number; pierEv
   faces: number;
   /** a median barrier's ends tapered: its top sloping down over this many metres from its first point (taperA) and to
    *  its last (taperB) to where the section's lower slope begins; 0 a square end */
-  taperA: number; taperB: number }
+  taperA: number; taperB: number;
+  /** a welded mesh fence on a low brick wall this high (m; 0 on the ground) */
+  plinth: number }
 /** the edits' optional fields of the same (src/data/worldEdits.ts WallEdit, WallLine) */
 export type WallOptEdit = Partial<WallOpts>;
 /** the types piers stand in (the balustrade and the railing have their own; sheet, hoarding and the staggered panels none) */
@@ -65,8 +92,9 @@ export const PIER_RANGE = { w: [0.2, 0.8], d: [0.02, 0.25], every: [1.5, 8] } as
 /** a wall laid in the editor: its type's own (panel walls their pilasters every 4 m, the old wall piers and spikes,
  *  other render and block walls piers every 3 m) */
 export function drawnWallOpts(mat: number): WallOpts {
-  if (mat === WALL_MAT.panel) return { piers: true, pierW: 0.36, pierD: 0.08, pierEvery: 4, spikes: false, stagger: 0.07, faces: 0, taperA: 0, taperB: 0 };
-  return { piers: mat === WALL_MAT.render || mat === WALL_MAT.block || mat === WALL_MAT.old, pierW: 0.34, pierD: 0.06, pierEvery: 3, spikes: mat === WALL_MAT.old, stagger: 0.07, faces: 0, taperA: 0, taperB: 0 };
+  if (mat === WALL_MAT.panel) return { piers: true, pierW: 0.36, pierD: 0.08, pierEvery: 4, spikes: false, stagger: 0.07, faces: 0, taperA: 0, taperB: 0, plinth: 0 };
+  return { piers: mat === WALL_MAT.render || mat === WALL_MAT.block || mat === WALL_MAT.old, pierW: 0.34, pierD: 0.06, pierEvery: 3, spikes: mat === WALL_MAT.old, stagger: 0.07, faces: 0, taperA: 0, taperB: 0,
+    plinth: mat === WALL_MAT.welded ? PLINTH_DEFAULT : 0 };
 }
 
 /** typology.ts TYP and CTX codes this reads (the wall pack's typ and the low nibble of cs) */
@@ -110,5 +138,5 @@ export function wallOpts(base: WallOpts, ed?: WallOptEdit): WallOpts {
   if (!ed) return base;
   return { piers: ed.piers ?? base.piers, pierW: ed.pierW ?? base.pierW, pierD: ed.pierD ?? base.pierD, pierEvery: ed.pierEvery ?? base.pierEvery,
     spikes: ed.spikes ?? base.spikes, stagger: ed.stagger ?? base.stagger, faces: ed.faces ?? base.faces,
-    taperA: ed.taperA ?? base.taperA, taperB: ed.taperB ?? base.taperB };
+    taperA: ed.taperA ?? base.taperA, taperB: ed.taperB ?? base.taperB, plinth: ed.plinth ?? base.plinth };
 }

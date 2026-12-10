@@ -11,10 +11,19 @@ import type { Pt } from './place/geom';
 import { runsOf } from './clip';
 import { buildDrains, type DrainMesh } from './drains';
 import { buildHedges, type HedgeMesh } from './hedges';
-import type { MaskMesh } from './roads';
+import type { ConcMesh, CoverMesh, MaskMesh } from './roads';
+import type { DrainCutter } from './drainConc';
 
 /** what a 'lines' job sends back: the chunk's drains (their surfaces and the opening that cuts the terrain) and hedges */
-export interface LinesChunk { drains: DrainMesh | null; mask: MaskMesh | null; hedges: HedgeMesh | null; items: number; genMs: number }
+export interface LinesChunk { drains: DrainMesh | null; mask: MaskMesh | null; hedges: HedgeMesh | null; items: number; genMs: number;
+  /** the drains' concrete in the library's look, and covered drains' tops for their traced shader (High and Ultra:
+   *  src/gen/drainConc.ts) */
+  conc?: ConcMesh | null; cover?: CoverMesh | null }
+
+/** what cuts a chunk's drains into the concrete library's and the traced covers' meshes (the generation worker sets it
+ *  where Quality.concrete is on: src/gen/drainConc.ts cutDrains); none: all in the drains' own */
+let drainCut: ((list: readonly Indexed<DrainLine>[]) => DrainCutter) | null = null;
+export function setDrainCut(f: typeof drainCut): void { drainCut = f; }
 
 /** the lines as the editor sends them to the workers; `cards`: the hedges get leaf cards (Quality.hedgeCards) */
 export interface LinesData { drains: DrainLine[]; hedges: HedgeLine[]; cards?: boolean }
@@ -170,10 +179,12 @@ export function buildLinesChunk(ci: number, cj: number, rect: readonly [number, 
   if (!c) return null;
   const t0 = performance.now();
   // (the page sends only what its quality draws: Quality.drains, Quality.hedges)
-  const d = c.d.length ? buildDrains(c.d.map((i) => drains[i]), rect, terrain) : null;
+  const list = c.d.map((i) => drains[i]), cutter = list.length && drainCut ? drainCut(list) : null;
+  const d = list.length ? buildDrains(list, rect, terrain, cutter ? (b) => cutter.cut(b) : null) : null;
   const h = c.h.length ? buildHedges(c.h.map((i) => hedges[i]), rect, terrain, cards) : null;
-  if (!d?.mesh && !h) return null;
-  return { drains: d?.mesh ?? null, mask: d?.mask ?? null, hedges: h, items: (d?.lines ?? 0) + (h ? c.h.length : 0) + (h?.cards?.count ?? 0), genMs: performance.now() - t0 };
+  const conc = cutter?.conc() ?? null, cover = cutter?.cover() ?? null;
+  if (!d?.mesh && !h && !conc && !cover) return null;
+  return { drains: d?.mesh ?? null, mask: d?.mask ?? null, hedges: h, conc, cover, items: (d?.lines ?? 0) + (h ? c.h.length : 0) + (h?.cards?.count ?? 0), genMs: performance.now() - t0 };
 }
 
 /** the drains of chunk (ci, cj) alone (its collision: src/gen/collide.ts drawnPits); null: none there */
@@ -187,6 +198,9 @@ export function linesTransfer(l: LinesChunk | null | undefined): ArrayBufferLike
   const out: ArrayBufferLike[] = [];
   if (l.drains) out.push(l.drains.positions.buffer, l.drains.uvs.buffer, l.drains.surf.buffer, l.drains.indices.buffer, l.drains.bounds.buffer);
   if (l.mask) out.push(l.mask.positions.buffer, l.mask.indices.buffer, l.mask.bounds.buffer);
+  const k = l.conc, v = l.cover;
+  if (k) out.push(k.positions.buffer, k.colors.buffer, k.lookA.buffer, k.lookB.buffer, k.lookC.buffer, k.heights.buffer, k.along.buffer, k.indices.buffer, k.bounds.buffer);
+  if (v) out.push(v.positions.buffer, v.uvs.buffer, v.params.buffer, v.indices.buffer, v.bounds.buffer);
   if (l.hedges) out.push(l.hedges.positions.buffer, l.hedges.normals.buffer, l.hedges.uvs.buffer, l.hedges.attrs.buffer, l.hedges.indices.buffer, l.hedges.bounds.buffer);
   const c = l.hedges?.cards;
   if (c) out.push(c.centre.buffer, c.facing.buffer, c.prm.buffer, c.vary.buffer, c.bounds.buffer);

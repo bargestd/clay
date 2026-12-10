@@ -65,7 +65,40 @@ function specOf(d: Record<string, unknown>): DrainSpec {
   if (Number(d.w1) > 0) r.w1 = +Number(d.w1).toFixed(2);
   if (r.taper && Number(d.base1) > 0) r.base1 = +Math.min(Number(d.base1), (r.w1 ?? r.w) - 0.4).toFixed(2);
   if (Array.isArray(d.ends)) r.ends = d.ends as DrainLine['ends'];
+  if (kind === 'closed' && Array.isArray(d.cover) && (d.cover as number[]).some((v) => v > 0)) r.cover = [...(d.cover as number[])];
   return r;
+}
+
+// ------------------------------------------------------------------ a covered drain's top a stretch at a time
+/** a covered drain's cover a stretch at a time (Kobina, 10 Dec 2026: "some parts are fully covered and some with slabs.
+ *  just like we did for the bridges"): one a stretch between nodes, 0 the drain's own (a road drain's mix of slabs and
+ *  cast, a drawn one's slabs), 1 slabs, 2 cast over and brushed (src/gen/roads.ts COVER + 1) */
+export function coverOf(e: EntityBase): number[] {
+  const n = Math.max(0, rowPts(e).length - 1), c = (e.data.cover as number[] | undefined) ?? [];
+  return Array.from({ length: n }, (_, i) => c[i] ?? 0);
+}
+/** the cover of the stretches along `q` (world metres), from drain `e`'s: a stretch starting at one of its nodes keeps
+ *  that stretch's, one starting at a node put in keeps the stretch it was put in */
+function coverAlong(e: EntityBase, q: readonly Pt[]): number[] {
+  const was = rowPts(e), c = coverOf(e), out: number[] = [];
+  let at = 0;
+  for (let i = 0; i + 1 < q.length; i++) {
+    const k = was.findIndex(([x, y]) => Math.hypot(x - q[i][0], y - q[i][1]) < 0.02);
+    if (k >= 0) at = Math.min(k, c.length - 1);
+    out.push(c[at] ?? 0);
+  }
+  return out;
+}
+/** the stretches `which` (by the node each starts at) given cover `v`, as one step */
+export function setCover(e: EntityBase, which: readonly number[], v: number): void {
+  const s = useEditor.getState(), cur = s.entities[e.id];
+  if (!cur) return;
+  const c = coverOf(cur);
+  for (const i of which) if (i >= 0 && i < c.length) c[i] = v;
+  s.pushHistory('Drain cover');
+  const data: Record<string, unknown> = { ...cur.data };
+  if (c.some((x) => x > 0)) data.cover = c; else delete data.cover;
+  s.updateEntity(e.id, { data });
 }
 
 /** where a drain is broken (a drawn or made one's; the city's are one run) */
@@ -85,7 +118,8 @@ function drainEntity(r: DrainLine): EntityBase {
     id: `drain:${r.id}`, name: r.name ?? nameOf(r.kind), kind: 'drain', parentId: GROUP,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
     data: { local, kind: r.kind, w: r.w, d: r.d, h: r.h, taper: !!r.taper, base: r.base ?? Math.max(0.6, r.w / 2), stone: !!r.stone, water: r.water ?? 0, litter: r.litter ?? 0,
-      ...(r.w1 ? { w1: r.w1 } : {}), ...(r.base1 ? { base1: r.base1 } : {}), ...(r.ends ? { ends: r.ends } : {}), ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}) },
+      ...(r.w1 ? { w1: r.w1 } : {}), ...(r.base1 ? { base1: r.base1 } : {}), ...(r.ends ? { ends: r.ends } : {}), ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}),
+      ...(r.cover ? { cover: [...r.cover] } : {}) },
   });
 }
 
@@ -141,7 +175,7 @@ function cityDrain(key: string, j: number): EntityBase | null {
   return entity({
     id: cityId(key, j), name: `${CITY_NAMES[ed.kind ?? own.kind] ?? 'Drain'} ${j}`, kind: 'drain', parentId: useEditor.getState().entities[parent] ? parent : null,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !ed.hidden,
-    data: { city: true, block: key, j, local, as: ed.kind ?? -1, w: ed.w ?? 0 },
+    data: { city: true, block: key, j, local, as: ed.kind ?? -1, w: ed.w ?? 0, ...(ed.cover ? { cover: [...ed.cover] } : {}) },
   });
 }
 
@@ -154,6 +188,7 @@ function writeCity(e: EntityBase): void {
   if (!d.gone) {
     if (Number(d.as) >= 0) want.kind = Number(d.as);
     if (Number(d.w) > 0) want.w = +Number(d.w).toFixed(2);
+    if (Array.isArray(d.cover) && (d.cover as number[]).some((v) => v > 0)) want.cover = [...(d.cover as number[])];
     // (its line, when it was moved, turned or reshaped)
     const now = rowPts(e), base = cityDrainData(key, j).pts;
     if (base.length && (now.length !== base.length || now.some(([x, y], k) => Math.abs(x - base[k][0]) > 0.02 || Math.abs(y - base[k][1]) > 0.02))) want.pts = now;
@@ -198,6 +233,7 @@ function madeRec(e: EntityBase): CityDrainLine {
   const r: CityDrainLine = { id: madeId(e), pts: q, ...(gaps.length ? { gaps } : {}), kind: Math.max(0, Number(e.data.as)), w: +(Number(e.data.w) > 0 ? Number(e.data.w) : 0.6).toFixed(2) };
   if (!shown(e)) r.hidden = true;
   if (e.name !== CITY_NAMES[r.kind]) r.name = e.name;
+  if (Array.isArray(e.data.cover) && (e.data.cover as number[]).some((v) => v > 0)) r.cover = [...(e.data.cover as number[])];
   return r;
 }
 function madeEntity(r: CityDrainLine): EntityBase {
@@ -205,7 +241,7 @@ function madeEntity(r: CityDrainLine): EntityBase {
   return entity({
     id: `rdrain:${r.id}`, name: r.name ?? CITY_NAMES[r.kind] ?? 'Drain', kind: 'drain', parentId: GROUP,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
-    data: { city: true, made: true, local, as: r.kind, w: r.w, ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}) },
+    data: { city: true, made: true, local, as: r.kind, w: r.w, ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}), ...(r.cover ? { cover: [...r.cover] } : {}) },
   });
 }
 /** where each made road drain is kept (its id -> block) and the blocks it passes through (each builds its part) */
@@ -252,12 +288,12 @@ carriedKind('drains', {
 /** a new drain along `q` (broken at `gaps`) as drain `e` is: a road drain made of the city's like it, or a drawn drain
  *  of its kind */
 function drainLike(e: EntityBase, q: Pt[], gaps: number[] = []): EntityBase {
-  const g = gaps.length ? { gaps } : {};
+  const cov = coverAlong(e, q), g = { ...(gaps.length ? { gaps } : {}), ...(cov.some((v) => v > 0) ? { cover: cov } : {}) };
   if (isCityDrain(e)) {
     const { kind, w } = cityDrainNow(e);
     return madeEntity({ id: nextId('rdrain'), pts: q, ...g, kind, w, ...(isMadeDrain(e) && e.name !== CITY_NAMES[kind] ? { name: e.name } : {}) });
   }
-  return drainEntity({ id: nextId('drain'), pts: q, ...g, ...specOf(e.data), ...(e.name !== nameOf(specOf(e.data).kind) ? { name: e.name } : {}) });
+  return drainEntity({ id: nextId('drain'), pts: q, ...specOf(e.data), ...g, ...(e.name !== nameOf(specOf(e.data).kind) ? { name: e.name } : {}) });
 }
 
 /** a drain's line set from its nodes, with where it is broken when `gaps` is given (a drawn or made one's only: the
@@ -267,6 +303,8 @@ const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
   if (!cur) return;
   const data: Record<string, unknown> = { ...cur.data, local: rowLocal(cur, q) };
   if (gaps && !(isCityDrain(cur) && !isMadeDrain(cur))) { if (gaps.length) data.gaps = gaps; else delete data.gaps; }
+  // (its cover a stretch at a time: each node's stretch with it, nodes put in or taken out)
+  if (Array.isArray(cur.data.cover) && q.length !== rowPts(cur).length) data.cover = coverAlong(cur, q);
   useEditor.getState().updateEntity(id, { data });
 };
 // a drain is a path (src/editor/pathKind.ts): its nodes dragged, added and taken out, one drain in parts (a city drain

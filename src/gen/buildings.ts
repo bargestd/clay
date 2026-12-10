@@ -49,9 +49,15 @@ export interface ChunkMesh {
    *  and the index ranges (start, end pairs) of their drawn triangles, which the collision leaves out */
   barriers?: Float32Array;
   barrierTris?: Uint32Array;
+  /** walls: the mesh fences' panels as collision records (src/gen/walls.ts FENCE_REC), the collision's alone */
+  fenceCol?: Float32Array;
   /** walls: each wall's triangles and its material (start, end in the index, src/gen/walls.ts WALL_MAT), for the
    *  collision (a blow breaks a wall by its material: wasm/accra-phys lib.rs wall_hit) */
   wallTris?: Uint32Array;
+  /** walls: the wire mesh panels (src/gen/wallStyles.ts WIRE_STRIDE floats a vertex; src/render/wireMesh.ts), drawn
+   *  blended with the chunk's bounds, and their triangles */
+  wire?: Float32Array;
+  wireIdx?: Uint16Array | Uint32Array;
   /** M5 walls: the old walls' spike runs (src/gen/walls.ts SPIKE_REC; src/render/wallSpikes.ts, Quality.wallSpikes) */
   spikes?: Float32Array;
   /** walls: the pieces crashes broke off in this chunk, once (src/gen/walls.ts; src/destruct/pieces.ts), and the chunk's

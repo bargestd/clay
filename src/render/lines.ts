@@ -25,6 +25,7 @@ import type { GenChunkResult } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, wetPatch, type SharedUniforms } from './materials';
 import { warmPrograms } from './warm';
 import { cardBytes, cardGeometry, type HedgeLeafMaterials } from './hedgeLeaves';
+import { concBytes, concGeometry, coverBytes, coverGeometry } from '../stream/layers';
 
 /** render order: the drains with the opaque detail, their openings with the city's (after it, before the terrain) */
 const ORDER = { detail: 0, mask: 5 } as const;
@@ -258,6 +259,7 @@ const bytesOf = (l: LinesChunk | null | undefined): number => {
   let n = 0;
   if (l.drains) n += l.drains.positions.byteLength + l.drains.uvs.byteLength + l.drains.surf.byteLength + l.drains.indices.byteLength;
   if (l.mask) n += l.mask.positions.byteLength + l.mask.indices.byteLength;
+  n += concBytes(l.conc) + coverBytes(l.cover);
   if (l.hedges) n += l.hedges.positions.byteLength + l.hedges.normals.byteLength + l.hedges.uvs.byteLength + l.hedges.attrs.byteLength + l.hedges.indices.byteLength + cardBytes(l.hedges.cards);
   return n;
 };
@@ -270,7 +272,10 @@ function named<T extends THREE.Object3D>(o: T, name: string, order: number): T {
 
 /** `hedge`: the hedges' noise shader; `leaves`: their leaf materials (src/render/hedgeLeaves.ts: the trees' atlas, once
  *  it is in), null where the trees' cards are off */
-export interface LineMaterials { drain: THREE.Material; hedge: THREE.Material; mask: THREE.Material; leaves: HedgeLeafMaterials | null }
+export interface LineMaterials { drain: THREE.Material; hedge: THREE.Material; mask: THREE.Material; leaves: HedgeLeafMaterials | null;
+  /** the concrete library's program and the covered drains' traced top (High and Ultra: src/gen/drainConc.ts; warmed
+   *  by the roads' layers, whose they are) */
+  conc?: THREE.Material | null; cover?: THREE.Material | null }
 
 /**
  * The streamed layer of the drains and hedges: a site for every chunk of the grid (`ci` the site's index, `cj` the
@@ -321,6 +326,9 @@ export function linesLayer(q: Quality, frame: Frame, mats: LineMaterials, scene:
     const k = c.cj, ci = k >> 12, cj = k & 4095;
     if (l?.drains) objects.push(named(new THREE.Mesh(drainGeometry(l.drains, bufs), mats.drain), `drains_${ci}_${cj}`, ORDER.detail));
     if (l?.mask) objects.push(named(new THREE.Mesh(maskGeometry(l.mask, bufs), mats.mask), `drainmask_l_${ci}_${cj}`, ORDER.mask));
+    // (their concrete in the library's look, a covered one's top traced: shown and hidden with the drains)
+    if (l?.conc && mats.conc) objects.push(named(new THREE.Mesh(concGeometry(l.conc, bufs), mats.conc), `drainsconc_${ci}_${cj}`, ORDER.detail));
+    if (l?.cover && mats.cover) objects.push(named(new THREE.Mesh(coverGeometry(l.cover, bufs), mats.cover), `drainscover_${ci}_${cj}`, ORDER.detail));
     if (l?.hedges) objects.push(named(new THREE.Mesh(hedgeGeometry(l.hedges, bufs), leafy && leaves ? leaves.core : mats.hedge), `hedges_${ci}_${cj}`, ORDER.detail));
     if (l?.hedges?.cards && leaves) objects.push(named(new THREE.Mesh(cardGeometry(l.hedges.cards, bufs), leaves.cards), `hedgecards_${ci}_${cj}`, ORDER.detail));
     return { objects, bufs };

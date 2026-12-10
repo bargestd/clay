@@ -224,20 +224,30 @@ export const DROP_DEFAULTS = { len: 1.8, slope: 1.2, depth: 1.6, tactile: 1, tw:
 /** a kerb of the city changed in the editor: taken out, or its line (`pts`, the carriageway on its left) and paint
  *  (0 bare concrete, 1 black and yellow, 2 black and white; none: as the city has it). One merged into another
  *  (src/editor/merge.ts) is deleted: `hidden` alone, as the city's walls, drains and surfaces merged are */
-export interface KerbEdit { hidden?: boolean; pts?: [number, number][]; paint?: number }
+export interface KerbEdit { hidden?: boolean; pts?: [number, number][]; paint?: number;
+  /** drain inlets through the kerb at these nodes of its line (Kobina, 10 Dec 2026: kerbs "have drain holes for water
+   *  to flow down into away from the roads at selected points"; src/gen/roads.ts INLET) */
+  inlets?: number[] }
 /** where a line of the editor's own is broken into parts (src/gen/clip.ts Gaps): a node listed has no run on to the
  *  next (Kobina, 6 Nov 2026: one kerb, wall or drain in several parts); none: it runs through every node */
 type LineGaps = number[];
 /** a kerb drawn in the editor (local metres; the carriageway on the left of the line, the kerb's back on its right) */
-export interface KerbLine { id: string; pts: [number, number][]; gaps?: LineGaps; paint?: number; hidden?: boolean; name?: string }
+export interface KerbLine { id: string; pts: [number, number][]; gaps?: LineGaps; paint?: number; hidden?: boolean; name?: string;
+  /** drain inlets at these nodes, as KerbEdit's */
+  inlets?: number[] }
 export const KERB_PAINTS = ['Bare concrete', 'Black and yellow', 'Black and white'] as const;
 
 /** a road drain of the city changed in the editor: taken out, its line (`pts`), what it is (CITY_DRAIN_KINDS by index;
  *  none: as the city has it) and its width inside (m) */
-export interface CityDrainEdit { hidden?: boolean; pts?: [number, number][]; kind?: number; w?: number }
+export interface CityDrainEdit { hidden?: boolean; pts?: [number, number][]; kind?: number; w?: number;
+  /** a covered drain's cover a stretch at a time (between point i and i + 1 of its line): 0 as the drain's own mix, 1
+   *  slabs over its walls, 2 cast over and brushed, 3 slabs between its walls (src/gen/roads.ts COVER + 1) */
+  cover?: number[] }
 /** a road drain the editor made of the city's (merged or broken apart), built as the city's are: its line (local
  *  metres), what it is (CITY_DRAIN_KINDS by index) and its width inside (m); kept in the block of its first point */
-export interface CityDrainLine { id: string; pts: [number, number][]; gaps?: LineGaps; kind: number; w: number; hidden?: boolean; name?: string }
+export interface CityDrainLine { id: string; pts: [number, number][]; gaps?: LineGaps; kind: number; w: number; hidden?: boolean; name?: string;
+  /** a covered drain's cover a stretch at a time, as CityDrainEdit's */
+  cover?: number[] }
 export const CITY_DRAIN_KINDS = ['Open (concrete U)', 'Covered (slabs)', 'Earth ditch'] as const;
 
 /** a piece of the city's street furniture, or one of its traffic lights or junction boards, changed in the editor:
@@ -273,10 +283,13 @@ export interface VegAreaRec { id: string; name: string; ring: [number, number][]
 /** wall materials (pipeline plots.py MAT), and two the editor alone lays (src/gen/walls.ts: Kobina, 16 Oct 2026): a white
  *  balustrade (its height the rail's top, 1 m as a rule), and white piers with black arched railings on a white base,
  *  the Law Courts' fence (its height the piers', 2.2 m as a rule) */
-export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings', 'Staggered rough render', 'Old render with spikes', 'Median barrier with mesh', 'Steel guard rail', 'Metal barrier'] as const;
+export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings', 'Staggered rough render', 'Old render with spikes', 'Jersey barrier', 'Steel guard rail', 'Metal barrier', 'Chain-link fence', 'Welded mesh fence'] as const;
 /** the height a wall type is laid at when it is chosen (m), where its own differs from a wall's 2.2 m (a steel guard
  *  rail's: its beam's top) */
-export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1, 9: 2.06, 10: 0.75, 11: 1.1 };
+export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1, 9: 2.06, 10: 0.75, 11: 1.1, 12: 1.8, 13: 2 };
+/** a drawn wall's name while it has none of its own: its type's where the type is a thing of its own (Kobina, 10 Dec
+ *  2026: "name jersey barriers 'jersey barriers'"), else "Wall" */
+export const wallNameOf = (mat: number): string => (mat === 9 ? 'Jersey barrier' : mat === 12 || mat === 13 ? 'Fence' : 'Wall');
 
 /** drains drawn in the editor (src/gen/drains.ts; Kobina, 16 Oct 2026: "open and closed drains; open drains can be V or
  *  U or storm drains"): an open U channel, an open V channel (concrete, or flat stones pitched in mortar), a storm drain
@@ -309,6 +322,10 @@ export interface DrainSpec {
   w1?: number;
   base1?: number;
   ends?: [DrainEnd, DrainEnd];
+  /** a covered drain's top a stretch at a time (between point i and i + 1 of its line): 0 slabs between its walls (a
+   *  drawn one's own), 1 slabs over its walls, 2 cast over and brushed, 3 slabs between its walls (src/gen/roads.ts
+   *  COVER + 1), as a road drain's (CityDrainEdit) */
+  cover?: number[];
 }
 export type DrainEnd = 'wall' | 'open' | 'culvert';
 

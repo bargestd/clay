@@ -8,10 +8,11 @@ import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import type { ChunkMesh, FracturePieces } from '../gen/buildings';
 import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
-import type { ConcMesh, DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
+import type { ConcMesh, CoverMesh, DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
 import type { Props } from '../render/props';
 import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
 import { warmPrograms, type Warm } from '../render/warm';
+import { wireGeometry } from '../render/wireMesh';
 import type { GenChunkResult } from '../workers/protocol';
 import type { Attached, Cell, LayerSpec } from './streaming';
 import { occlusion } from '../render/occlusion';
@@ -47,10 +48,16 @@ function solidGeometry(m: SolidMesh, bufs: THREE.BufferAttribute[]): THREE.Buffe
 
 /** concrete with a look of its own (src/surface/material.ts): the part's tint, the look's twelve bytes, centimetres over
  *  the ground and under the face's top, metres along the face (and across a top or soffit) */
-function concGeometry(m: ConcMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+export function concGeometry(m: ConcMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   return new Geo(bufs).set('position', m.positions, 3).set('color', m.colors, 3, true)
     .set('aSurfA', m.lookA, 4).set('aSurfB', m.lookB, 4).set('aSurfC', m.lookC, 4).set('aSurfH', m.heights, 2).set('aSurfU', m.along, 2).finish(m.indices, m.bounds);
 }
+
+/** a covered drain's top (src/render/drainCover.ts): where on it, and its params */
+export function coverGeometry(m: CoverMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+  return new Geo(bufs).set('position', m.positions, 3).set('aCv', m.uvs, 2).set('aCp', m.params, 4).finish(m.indices, m.bounds);
+}
+export const coverBytes = (m: CoverMesh | null | undefined) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
 
 function decalGeometry(m: DecalMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   return new Geo(bufs).set('position', m.positions, 3).set('aUv', m.uvs, 2).set('aPrm', m.params, 4).finish(m.indices, m.bounds);
@@ -72,6 +79,16 @@ function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.Buffe
  *  of a pole the game knocked down come down, and null when it goes. None while the game is off. */
 let cableWatch: ((key: number, cables: THREE.BufferAttribute | null) => void) | null = null;
 export function watchCables(f: typeof cableWatch): void { cableWatch = f; }
+/** The power lines' say over the same cables (src/render/powerLines.ts cityCables: their ribbons close up, on High and
+ *  Ultra): each attached chunk's cables and their cells (src/gen/roads.ts RoadDetail.cableCells) as it is shown, null
+ *  as it goes; those held now handed over when it starts watching */
+type RibbonWatch = (key: number, cables: THREE.BufferAttribute | null, cells: Float32Array | null) => void;
+let ribbonWatch: RibbonWatch | null = null;
+const cablesHeld = new Map<number, [THREE.BufferAttribute, Float32Array | null]>();
+export function watchCableRibbons(f: RibbonWatch | null): void {
+  ribbonWatch = f;
+  if (f) for (const [k, [a, cells]] of cablesHeld) f(k, a, cells);
+}
 
 /** overhead cables: line segments */
 function cableGeometry(cables: Float32Array, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
@@ -103,7 +120,7 @@ function warmConc(mat: THREE.Material): Warm {
 }
 
 const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + (m.road?.byteLength ?? 0) + m.indices.byteLength : 0);
-const concBytes = (m: ConcMesh | null | undefined) => (m ? m.positions.byteLength + m.colors.byteLength + m.lookA.byteLength * 3 + m.heights.byteLength + m.along.byteLength + m.indices.byteLength : 0);
+export const concBytes = (m: ConcMesh | null | undefined) => (m ? m.positions.byteLength + m.colors.byteLength + m.lookA.byteLength * 3 + m.heights.byteLength + m.along.byteLength + m.indices.byteLength : 0);
 const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
 const maskBytes = (m: MaskMesh | null) => (m ? m.positions.byteLength + m.indices.byteLength : 0);
 const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + m.indices.byteLength : 0);
@@ -385,11 +402,18 @@ export function bridgeLayer(roadMat: THREE.Material, decalMat: THREE.Material, q
 /** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts) */
 /** `decalMat`: the roads' decal material, for the paint on the speed humps (its program is the roads layer's) */
 export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, cableMat: THREE.LineBasicMaterial, props: Props, q: Quality, scene: THREE.Scene,
-  decalMat: THREE.Material | null = null): LayerSpec {
+  decalMat: THREE.Material | null = null,
+  /** the road drains' concrete with its look (Quality.concrete), covered drains' tops (Quality.drainCover) */
+  concMat: THREE.Material | null = null, coverMat: THREE.Material | null = null): LayerSpec {
   const warm = [warmSolid(solidMat, 'detail_warm', ORDER.detail, false),
     named(new THREE.Mesh(maskGeometry({ positions: new Float32Array(9), indices: WARM_INDEX, bounds: WARM_BOUNDS }, []), maskMat), 'drainmask_warm', ORDER.mask),
     named(new THREE.LineSegments(cableGeometry(new Float32Array(6), []), cableMat), 'cables_warm', ORDER.detail)];
   if (q.roadWear > 0) warm.push(warmSolid(solidMat, 'detail_warm', ORDER.detail, true));
+  if (concMat) warm.push(warmConc(concMat));
+  if (coverMat) {
+    const cm: CoverMesh = { positions: new Float32Array(9), uvs: new Float32Array(6), params: new Uint8Array(12), indices: WARM_INDEX, bounds: WARM_BOUNDS };
+    warm.push(named(new THREE.Mesh(coverGeometry(cm, []), coverMat), 'detail_warm', ORDER.detail));
+  }
   const warmed = warmPrograms(scene, warm);
   return {
     update: warmed,
@@ -398,7 +422,7 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
     radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
     bytes: (r) => {
       const d = r.detail;
-      return d ? solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength + decalBytes(d.decals ?? null) : 0;
+      return d ? solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength + decalBytes(d.decals ?? null) + concBytes(d.conc) + coverBytes(d.cover) : 0;
     },
     gen: (r) => (r.detail ? { ms: r.detail.genMs, items: r.detail.props.length / 6 } : null),
     ...staged((c, r) => {
@@ -410,6 +434,14 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
         tris += d.solid.indices.length / 3;
       }
       if (d.mask) objects.push(named(new THREE.Mesh(maskGeometry(d.mask, bufs), maskMat), `drainmask_${c.ci}_${c.cj}`, ORDER.mask));
+      if (d.conc && concMat) {
+        objects.push(named(new THREE.Mesh(concGeometry(d.conc, bufs), concMat), `detail_conc_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += d.conc.indices.length / 3;
+      }
+      if (d.cover && coverMat) {
+        objects.push(named(new THREE.Mesh(coverGeometry(d.cover, bufs), coverMat), `detail_cover_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += d.cover.indices.length / 3;
+      }
       if (d.decals && decalMat) {
         objects.push(named(new THREE.Mesh(decalGeometry(d.decals, bufs), decalMat), `decals_dt_${c.ci}_${c.cj}`, ORDER.detail));
         tris += d.decals.indices.length / 3;
@@ -420,9 +452,20 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
         objects.push(named(new THREE.LineSegments(g, cableMat), `cables_${c.ci}_${c.cj}`, ORDER.detail));
       }
       if (!objects.length && !d.props.length) return null;
-      return { objects, bufs, bytes: solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength + decalBytes(d.decals ?? null), tris, items: d.props.length / 6 };
-    }, (c, r) => props.set(c.key, r.detail!.props)),
-    detach(c: { key: number }, _a: Attached) { props.set(c.key, null); cableWatch?.(c.key, null); },
+      return { objects, bufs, bytes: solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength + decalBytes(d.decals ?? null) + concBytes(d.conc) + coverBytes(d.cover), tris, items: d.props.length / 6 };
+    }, (c, r, b) => {
+      props.set(c.key, r.detail!.props);
+      const lines = b.objects.find((o): o is THREE.LineSegments => (o as THREE.LineSegments).isLineSegments);
+      if (lines) {
+        const a = lines.geometry.getAttribute('position') as THREE.BufferAttribute, cells = r.detail!.cableCells ?? null;
+        cablesHeld.set(c.key, [a, cells]);
+        ribbonWatch?.(c.key, a, cells);
+      }
+    }),
+    detach(c: { key: number }, _a: Attached) {
+      props.set(c.key, null); cableWatch?.(c.key, null);
+      if (cablesHeld.delete(c.key)) ribbonWatch?.(c.key, null, null);
+    },
   };
 }
 
@@ -433,18 +476,30 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
   spikes: { set(key: number, recs: Float32Array | null): void } | null = null,
   fracture: { take(list: FracturePieces[] | undefined, walls?: ChunkMesh['fractureWalls']): void } | null = null,
   /** how far (m) they are drawn: the M5 walls the near buildings' radius, the plain ones Quality.plainWalls */
-  range = q.lod0Radius): LayerSpec {
+  range = q.lod0Radius,
+  /** the wire mesh panels' materials (src/render/wireMesh.ts, Quality.wireMesh), and where their program is used while
+   *  the city loads */
+  wire: { mat: THREE.Material; depth: THREE.Material; scene: THREE.Scene } | null = null): LayerSpec {
+  const wireMesh = (verts: Float32Array, idx: Uint16Array | Uint32Array, sphere: THREE.Sphere | null, bufs: THREE.BufferAttribute[] | null, name: string) => {
+    const o = named(new THREE.Mesh(wireGeometry(verts, idx, sphere, bufs), wire!.mat), name);
+    o.customDepthMaterial = wire!.depth;
+    return o;
+  };
+  const warmed = wire ? warmPrograms(wire.scene, [wireMesh(new Float32Array(21), new Uint16Array([0, 1, 2]), null, null, 'wire_warm')]) : undefined;
   return {
+    update: warmed,
     kind: 'walls', memKind: 'walls', bias: 0.6,
     radius: (agl) => Math.max(0, range - agl * 2),
-    bytes: (r) => meshBytes(r.mesh),
+    bytes: (r) => meshBytes(r.mesh) + (r.mesh?.wire ? r.mesh.wire.byteLength + r.mesh.wireIdx!.byteLength : 0),
     gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
     ...staged((c, r) => {
       const m = r.mesh!;
       const bufs: THREE.BufferAttribute[] = [];
       // (a chunk of gates and no wall: nothing of its own to draw)
-      const objects = m.indices.length ? [named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`)] : [];
-      return { objects, bufs, bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
+      const objects: THREE.Object3D[] = m.indices.length ? [named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`)] : [];
+      // (its wire panels, blended, within the walls' bounds)
+      if (wire && m.wire && m.wireIdx) objects.push(wireMesh(m.wire, m.wireIdx, box(m.bounds).getBoundingSphere(new THREE.Sphere()), bufs, `wire_${c.ci}_${c.cj}`));
+      return { objects, bufs, bytes: meshBytes(m) + (m.wire ? m.wire.byteLength + m.wireIdx!.byteLength : 0), tris: (m.indices.length + (m.wireIdx?.length ?? 0)) / 3, items: m.buildings };
     }, (c, r) => { gates?.set(c.key, r.mesh?.gates ?? null); spikes?.set(c.key, r.mesh?.spikes ?? null); fracture?.take(r.mesh?.fracture, r.mesh?.fractureWalls); }),
     detach(c: { key: number }, _a: Attached) { gates?.set(c.key, null); spikes?.set(c.key, null); },
   };

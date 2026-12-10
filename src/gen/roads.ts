@@ -19,11 +19,12 @@ import { BED_N, levelChunk, MESH_STEP, MeshGround, RoadBed, type TerrainSampler 
 import { DropField } from './drops';
 import { drainFloorAt, overDrain } from './lines';
 import { buildBridges, bridgesNear, bridgesOn, type BridgeEnv, type ConcSink } from '../bridges/build';
-import { LOOK_BYTES } from '../surface/look';
+import { LOOK_BYTES, packConcrete } from '../surface/look';
+import { drainLook } from './drainLook';
 import { cityWiresAt } from '../data/powerLines';
 import type { RoadZone } from '../roads/types';
 import { buildDeck, deckJoints, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
-import { DECAL_Y, DECK_DROP, DK, HUMP, L, ROAD_Y, SIDEWALK_UP, TABLE, type Rgb } from './roadKinds';
+import { DECAL_Y, DECK_DROP, DK, GRATE_L, GRATE_W, HUMP, L, ROAD_Y, SIDEWALK_UP, TABLE, type Rgb } from './roadKinds';
 
 export { DK, L };
 
@@ -51,6 +52,27 @@ const FLUSH = 0.012;
 /** a median island's top: soil or paving a few centimetres under its kerbs' tops */
 const MEDIAN_Y = ROAD_Y + 0.06;
 /** a half-battered kerbstone's section: metres back from the road face, metres above the road surface */
+/** a kerb inlet's opening (m): its width along the kerb and its height over the road (the kerb's top 5 cm over it, a
+ *  lintel) */
+const INLET = { w: 0.75, h: 0.1 } as const;
+/** how far back from the road the kerb's face is at height `z` over it (KERB_PROFILE's face) */
+function kerbFaceAt(z: number): number {
+  for (let j = 1; j < KERB_PROFILE.length; j++) {
+    const [o0, z0] = KERB_PROFILE[j - 1], [o1, z1] = KERB_PROFILE[j];
+    if (z <= z1) return z1 > z0 ? o0 + (o1 - o0) * Math.max(0, (z - z0) / (z1 - z0)) : o0;
+  }
+  return KERB_PROFILE[KERB_PROFILE.length - 2][0];
+}
+/** a kerb's inlets (KerbEdit, KerbLine `inlets`: its nodes) as metres along its line `pts` */
+function inletsAlong(pts: Float64Array, nodes: readonly number[] | undefined): number[] | null {
+  if (!nodes?.length) return null;
+  const out: number[] = [];
+  for (let i = 0, acc = 0; i < pts.length / 2; i++) {
+    if (i > 0) acc += Math.hypot(pts[2 * i] - pts[2 * i - 2], pts[2 * i + 1] - pts[2 * i - 1]);
+    if (nodes.includes(i)) out.push(acc);
+  }
+  return out;
+}
 const KERB_PROFILE: [number, number][] = [[0, -0.02], [0.004, 0.072], [0.02, 0.122], [0.036, 0.143], [0.058, KERB_H], [KERB_W, KERB_H], [KERB_W, -0.1]];
 /** draping tolerances (m) against the ground as drawn (MeshGround): how far a surface may dip under it (the road's
  *  depth offset hides that much from a metre or two away) and stand over it (at its edge, an edge a few millimetres
@@ -74,6 +96,13 @@ export function setRoadWeathered(on: boolean): void { WEATHERED = on; }
  *  drawn by src/surface/material.ts); the shader lays the ground's splash, so no splash rings are built */
 let CONCRETE = false;
 export function setRoadConcrete(on: boolean): void { CONCRETE = on; }
+/** Quality.drainCover with the concrete library: covered drains' tops in a mesh of their own, their joints, slots and
+ *  brushing traced by their shader (CoverMesh); else painted on the road shader's concrete */
+let COVER_TRACED = false;
+export function setDrainCover(on: boolean): void { COVER_TRACED = on; }
+/** whether this worker lays concrete with the library's look, and covered drains' tops for their traced shader (the
+ *  editor's drains too: src/gen/drainConc.ts) */
+export const roadConcreteOn = (): boolean => CONCRETE, coverTracedOn = (): boolean => CONCRETE && COVER_TRACED;
 /** median islands between dual carriageways (Quality.medians): pack surfaces of kind 4 */
 let MEDIANS = true;
 export function setRoadMedians(on: boolean): void { MEDIANS = on; }
@@ -90,6 +119,10 @@ export interface ConcMesh { positions: Float32Array; colors: Uint8Array; lookA: 
   /** metres on a face, two a vertex (ConcSolid: an upright face's along it, and 0; a top's or soffit's the world's
    *  turned to its strip's direction) */ along: Float32Array; indices: Uint32Array; bounds: Float32Array }
 export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bounds: Float32Array }
+/** a covered drain's top (Quality.drainCover; src/render/drainCover.ts): positions, where on it (slabs along the drain from
+ *  its start, metres across from its centre line, its left +) and its params (u8 x 4: its section, COVER; its slabs'
+ *  length, cm; the drain's number; the channel's half-width, cm) */
+export interface CoverMesh { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array; bounds: Float32Array }
 /** the open drains as collision (src/gen/collide.ts cuts the ground over them): `open` their openings as convex
  *  polygons (a corner count, then that many east, north pairs, absolute), `tris` what is inside them (walls, floor,
  *  ends: east, north, height for each corner, absolute) */
@@ -103,7 +136,13 @@ export interface RoadBase { surface: SolidMesh | null; up: SolidMesh | null; dec
   bed: Float32Array | null }
 /** props: per instance type, x, y, z (ground), heading (rad, clockwise from north), variant */
 export interface RoadDetail { solid: SolidMesh | null; mask: MaskMesh | null; props: Float32Array; cables: Float32Array; genMs: number;
-  /** the paint on the speed humps (the detail's only decals) */ decals?: DecalMesh | null }
+  /** the cables by CABLE_CELL m square of the chunk (in that order in `cables`, a wire's eight segments together), for
+   *  their ribbons close up (src/render/powerLines.ts cityCables): per cell holding any, its first segment, how many,
+   *  and its box (min x y z, max x y z, three.js axes); null: none */
+  cableCells?: Float32Array | null;
+  /** the paint on the speed humps (the detail's only decals) */ decals?: DecalMesh | null;
+  /** the road drains' concrete with its look (Quality.concrete; absent: in `solid`) */ conc?: ConcMesh | null;
+  /** covered drains' tops for their own shader (Quality.drainCover; absent: in `solid`, painted) */ cover?: CoverMesh | null }
 
 // ------------------------------------------------------------------------------------------------ growable buffers
 class F32 {
@@ -198,7 +237,7 @@ class Solid {
  *  metres along its directions, wrapped to CONC_WRAP (the values small enough to stay exact as floats). */
 const CONC_TURN = Math.cos(30 * Math.PI / 180);
 const CONC_WRAP = 1024;
-class ConcSolid implements ConcSink {
+export class ConcSolid implements ConcSink {
   p = new F32(); c = new U8(); la = new U8(); lb = new U8(); lc = new U8(); hg = new F32(); b = new Bounds3();
   /** the faces as given: four corners each (the fourth -1: a triangle) */
   f: number[] = [];
@@ -485,7 +524,11 @@ interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampl
   /** whether the polygon being draped is the city's (cut by the drawn surfaces) and raised (lowered by the drops) */
   useCut: boolean; useDrop: boolean;
   /** the open drains' openings and insides, when the chunk is made as collision (null: drawn) */
-  pits: Pits | null }
+  pits: Pits | null;
+  /** the road drains' concrete (Quality.concrete: their own mesh with their look, DrainConc; else the detail's solid) */
+  dconc?: DrainConc | null;
+  /** covered drains' tops for their own shader (Quality.drainCover; null: painted on the detail's solid) */
+  cover?: CoverSolid | null }
 
 function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number,
   edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Ctx {
@@ -1927,7 +1970,7 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
         if (add && (x < bx0 || x >= bx1 || y < by0 || y >= by1)) continue;
         const tx = ny, ty = -nx;                            // along the line
         const off = kerb ? 0.32 : 0, cx = x + nx * off, cy = y + ny * off;
-        const [hl, hw] = kerb ? [0.48, 0.24] : [0.36, 0.36];
+        const [hl, hw] = kerb ? [GRATE_L / 2, GRATE_W / 2] : [0.36, 0.36];
         const ids = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]].map(([a, b, u, v]) => {
           const X = cx + tx * a * hl + nx * b * hw, Y = cy + ty * a * hl + ny * b * hw;
           return dec.v(X, Y, H(c, X, Y) + ROAD_Y + DECAL_Y * 0.9, u, v, kerb ? DK.grate : DK.manhole, 230, h0 & 255, 0);
@@ -2448,6 +2491,8 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   if (!rd) return null;
   const c = makeCtx(p, s, centre, chunk, t, 0x5bd1, edits, round);
   c.pits = pits ?? null;
+  c.dconc = CONCRETE ? drainConc() : null;
+  c.cover = CONCRETE && COVER_TRACED ? new CoverSolid() : null;
   const fills = c.fills;
   editsNear(c, round, fillAreas(fills));
   const solid = new Solid();
@@ -2590,7 +2635,77 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   };
   const YELLOW: Rgb = [236, 188, 36], PAINT_WHITE: Rgb = [236, 236, 230];
   /** a kerb laid along `pts`, bare or painted in 1 m blocks of `paint` and black */
-  const kerbAlong = (pts0: Float64Array, paint: Rgb | null, along0 = 0, caps = 3) => {
+  /** a kerb inlet (Kobina, 10 Dec 2026: "some have drain holes for water to flow down into away from the roads at
+   *  selected points"): the kerb cut for INLET.w along `pts` from `d0`, a lintel over the gap (the kerb's own section
+   *  above the opening, its back carried down into the ground so the kerb reads whole from behind), and a box through
+   *  the kerb under it: a floor from the road's level sloping down to the back, its sides (the kerb's section where it
+   *  was cut), and a dark back as the pit beyond. Real faces, so it has depth from every side */
+  const inlet = (pts: Float64Array, d0: number, d1: number, paint: Rgb | null, along0: number) => {
+    const run = slice(pts, d0, d1);
+    if (run.length < 4) return;
+    let prev: number[] | null = null;
+    const zo = INLET.h, fo = kerbFaceAt(zo);
+    // (the lintel: the kerb's section above the opening, its face met at the opening's top, closed under by its soffit;
+    // its back down to the kerb's foot, then back up to the soffit along itself, an edge of no width)
+    const prof: [number, number][] = WEAR
+      ? [[fo, zo], ...KERB_PROFILE.filter(([, z]) => z > zo).slice(0, -1), [KERB_W, KERB_H], [KERB_W, -0.1], [KERB_W, zo]]
+      : [[0, zo], [0, KERB_H], [KERB_W, KERB_H], [KERB_W, -0.1], [KERB_W, zo]];
+    walk(c, run, (x, y, nx, ny, along, h) => {
+      const hr = H(c, x - nx * KERB_W, y - ny * KERB_W);
+      const cur = prof.map(([o, z]) => {
+        const X = x - nx * o, Y = y - ny * o, Z = h + (hr - h) * (o / KERB_W) + ROAD_Y + z;
+        return WEAR ? solid.vr(X, Y, Z, L.kerb, paint ?? [0, 0, 0], along, o, z) : solid.v(X, Y, Z, L.concreteClean, paint ?? kerbCol);
+      });
+      if (prev) {
+        for (let j = 0; j + 1 < cur.length; j++) solid.quad(prev[j], prev[j + 1], cur[j + 1], cur[j]);
+        const e = cur.length - 1;
+        solid.quad(prev[e], prev[0], cur[0], cur[e]);
+      }
+      prev = cur;
+    }, along0 + d0);
+    // (the box under it: corners at the gap's two ends, from the kerb's face to just inside its back)
+    const pa = at(pts, Math.max(1e-6, d0)), pb = at(pts, Math.min(polyLength(pts) - 1e-6, d1));
+    if (!pa || !pb) return;
+    const P = (p: [number, number, number, number], o: number, z: number): number[] => {
+      const X = p[0] - p[2] * o, Y = p[1] - p[3] * o;
+      return [X, Y, H(c, X, Y) + ROAD_Y + z];
+    };
+    // (a convex outline in the plane at one end, as a fan facing (fx, fy))
+    const side = (p: [number, number, number, number], oz: [number, number][], col: Rgb, fx: number, fy: number) => {
+      const id = oz.map(([o, z]) => { const q = P(p, o, z); return solid.v(q[0], q[1], q[2], L.concreteOld, col); });
+      const n = oz.length, q0 = P(p, oz[0][0], oz[0][1]), q1 = P(p, oz[n - 2][0], oz[n - 2][1]), q2 = P(p, oz[n - 1][0], oz[n - 1][1]);
+      const ax = q1[0] - q0[0], ay = q1[1] - q0[1], az = q1[2] - q0[2], bx = q2[0] - q0[0], by = q2[1] - q0[1], bz = q2[2] - q0[2];
+      const front = (ay * bz - az * by) * fx + (az * bx - ax * bz) * fy >= 0;
+      for (let j = 1; j + 1 < id.length; j++) if (front) solid.tri(id[0], id[j], id[j + 1]); else solid.tri(id[0], id[j + 1], id[j]);
+    };
+    // (its floor's front a few millimetres over the road, so no edge of the ground shows between them)
+    const ux = pb[0] - pa[0], uy = pb[1] - pa[1], bk = KERB_W - 0.005, fl = 0.003, fb = -0.07, f0 = kerbFaceAt(fl);
+    const floor: Rgb = [70, 66, 60], wall: Rgb = [52, 49, 45], back: Rgb = [16, 15, 14];
+    quadFacing(solid, [P(pa, f0, fl), P(pb, f0, fl), P(pb, bk, fb), P(pa, bk, fb)], L.concreteOld, floor, 0, 0, 1);
+    quadFacing(solid, [P(pa, bk, fb - 0.02), P(pb, bk, fb - 0.02), P(pb, bk, zo), P(pa, bk, zo)], L.concreteOld, back, (pa[2] + pb[2]) / 2, (pa[3] + pb[3]) / 2, 0);
+    const end: [number, number][] = [[f0, fl], ...KERB_PROFILE.filter(([, z]) => z > fl && z < zo), [fo, zo], [bk, zo], [bk, fb]];
+    side(pa, end, wall, ux, uy);
+    side(pb, end, wall, -ux, -uy);
+    // (the opening's mask, in the kerb's face, both ways: the ground under the kerb stands higher than the box's floor
+    // and is cut where it is seen through the opening, as over the open drains; under the lintel nothing else sees it)
+    const m = [P(pa, f0, fl - 0.01), P(pb, f0, fl - 0.01), P(pb, fo, zo), P(pa, fo, zo)].map((q) => mask.v(q[0], q[1], q[2], 0));
+    mask.quad(m[0], m[1], m[2], m[3]); mask.quad(m[0], m[3], m[2], m[1]);
+  };
+  /** a kerb along `pts0` with inlets at `inlets` (metres along it): laid in pieces between them, each inlet's gap its own */
+  const kerbInlets = (pts0: Float64Array, paint: Rgb | null, along0: number, caps: number, inlets: readonly number[]) => {
+    const total = polyLength(pts0), hw = INLET.w / 2;
+    const at0 = [...inlets].filter((d) => d >= hw && d <= total - hw).sort((p, q) => p - q);
+    let from = 0, cap = caps & 1;
+    for (const d of at0) {
+      if (d - hw < from) continue;
+      if (d - hw - from > 0.05) kerbAlong(slice(pts0, from, d - hw), paint, along0 + from, cap);
+      inlet(pts0, d - hw, d + hw, paint, along0);
+      from = d + hw; cap = 0;
+    }
+    if (total - from > 0.05) kerbAlong(slice(pts0, from, total), paint, along0 + from, cap | (caps & 2));
+  };
+  const kerbAlong = (pts0: Float64Array, paint: Rgb | null, along0 = 0, caps = 3, inlets?: readonly number[] | null) => {
+    if (inlets?.length) { kerbInlets(pts0, paint, along0, caps, inlets); return; }
     // (a point wherever it passes a dropped kerb's breaks, so its tapers run between them)
     const pts = c.drop ? c.drop.densify(pts0) : pts0;
     if (WEAR) kerbStones(pts, paint ?? [0, 0, 0], along0, caps);
@@ -2615,12 +2730,16 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     const orig = ed?.pts ? lineOf(c, k) : pts;
     const hk = hash32((Math.imul(Math.round(orig[0]), 73856093) ^ Math.imul(Math.round(orig[1]), 19349663)) >>> 0);
     const painted = (kind === LK.kerbPainted || rand01(hk, 17) < 0.2) && polyLength(orig) >= 12;
-    kerbAlong(pts, ed?.paint !== undefined ? paintOf(ed.paint) : painted ? (rand01(hk, 19) < 0.55 ? YELLOW : PAINT_WHITE) : null);
+    kerbAlong(pts, ed?.paint !== undefined ? paintOf(ed.paint) : painted ? (rand01(hk, 19) < 0.55 ? YELLOW : PAINT_WHITE) : null, 0, 3, inletsAlong(pts, ed?.inlets));
   }
   // (the kerbs drawn or made in the editor that cross this chunk, wherever they are kept: their part here)
   for (const a of edits?.kerbs?.added ?? []) {
     if (a.hidden || a.pts.length < 2) continue;
-    for (const p of clipLine(a.pts, c.bounds, a.gaps)) kerbAlong(Float64Array.from(p.pts.flat()), paintOf(a.paint ?? 0), p.along0, capsOf(p));
+    const whole = a.inlets?.length ? inletsAlong(Float64Array.from(a.pts.flat()), a.inlets) : null;
+    for (const p of clipLine(a.pts, c.bounds, a.gaps)) {
+      const part = Float64Array.from(p.pts.flat()), len = polyLength(part);
+      kerbAlong(part, paintOf(a.paint ?? 0), p.along0, capsOf(p), whole?.map((d) => d - p.along0).filter((d) => d > -INLET.w && d < len + INLET.w));
+    }
   }
 
   // ---- drains
@@ -2633,7 +2752,8 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     const pts = ed?.pts && ed.pts.length >= 2 ? Float64Array.from(ed.pts.flat()) : lineOf(c, k);
     const hw = Math.max(0.4, ed?.w ?? rd.lnW[k] / 10) / 2;
     const as = ed?.kind ?? (kind === LK.drainSlab ? 1 : kind === LK.ditch ? 2 : 0);
-    if (as === 1) slabDrain(c, solid, mask, pts, hw, k);
+    drainLookOn(c.dconc, k);
+    if (as === 1) coveredDrain(c, solid, mask, pts, hw, k, 0, Infinity, true, ed?.cover);
     else channel(c, solid, mask, pts, hw, as === 2);
   }
   // (the road drains made in the editor of the city's, merged or broken apart, that cross this chunk: their part here,
@@ -2750,7 +2870,9 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     if (!fe[jj]?.hidden || jj >= s.furn.count || (rd.fxType[k] !== PROP_UTILITY && rd.fxType[k] !== PROP_UTILITY_LAMP)) continue;
     (poleOff ??= new Set()).add(qKey(rd.fxQ[2 * k], rd.fxQ[2 * k + 1]));
   }
-  const cab = new F32();
+  // (by CABLE_CELL m cell of the chunk, from the span's middle: the ribbons close up are drawn by the cell)
+  const cells: (F32 | undefined)[] = [], half = CABLE_CELLS / 2;
+  let cab: F32;
   for (let i = 0; i < s.cable.count; i++) {
     const k = s.cable.first + i;
     if (poleOff && (poleOff.has(qKey(rd.cbQ[4 * k], rd.cbQ[4 * k + 1])) || poleOff.has(qKey(rd.cbQ[4 * k + 2], rd.cbQ[4 * k + 3])))) continue;
@@ -2758,6 +2880,9 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     const len = Math.hypot(x1 - x0, y1 - y0);
     if (len < 2 || len > 80) continue;
     const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+    const ci = Math.min(CABLE_CELLS - 1, Math.max(0, Math.floor(((x0 + x1) / 2 - c.ox) / CABLE_CELL + half)));
+    const cj = Math.min(CABLE_CELLS - 1, Math.max(0, Math.floor(((y0 + y1) / 2 - c.oy) / CABLE_CELL + half)));
+    cab = cells[cj * CABLE_CELLS + ci] ??= new F32();
     const a = cableEnd(poleAt, props, qKey(rd.cbQ[4 * k], rd.cbQ[4 * k + 1]), x0, y0, nx, ny, H(c, x0, y0), END_A);
     const b = cableEnd(poleAt, props, qKey(rd.cbQ[4 * k + 2], rd.cbQ[4 * k + 3]), x1, y1, nx, ny, H(c, x1, y1), END_B);
     for (let w = 0; w < Math.min(a, b); w++) {
@@ -2773,9 +2898,10 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     }
   }
 
+  const { cables, cableCells } = cableCellsOut(cells);
   const m = mask.out();
-  return { solid: solid.out(), mask: m && { positions: m.positions, indices: m.indices, bounds: m.bounds }, props, cables: cab.out(),
-    decals: humps.out(), genMs: performance.now() - t0 };
+  return { solid: solid.out(), mask: m && { positions: m.positions, indices: m.indices, bounds: m.bounds }, props, cables, cableCells,
+    decals: humps.out(), conc: c.dconc?.s.out() ?? null, cover: c.cover?.out() ?? null, genMs: performance.now() - t0 };
 }
 
 
@@ -3099,6 +3225,30 @@ function speedHump(c: Ctx, solid: Solid, dec: Decals, x: number, y: number, head
   }
 }
 
+/** the cells the cables are sorted by for their ribbons (RoadDetail.cableCells): CABLE_CELLS a side of the chunk */
+const CABLE_CELL = 125, CABLE_CELLS = 4;
+/** the cells' cables one after another, and the cells' table (first segment, count, box) */
+function cableCellsOut(cells: (F32 | undefined)[]): { cables: Float32Array; cableCells: Float32Array | null } {
+  let n = 0, used = 0;
+  for (const b of cells) if (b?.n) { n += b.n; used++; }
+  const cables = new Float32Array(n);
+  if (!used) return { cables, cableCells: null };
+  const table = new Float32Array(used * 8);
+  let at = 0, t = 0;
+  for (const b of cells) {
+    if (!b?.n) continue;
+    cables.set(b.a.subarray(0, b.n), at);
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < b.n; i += 3) {
+      const x = b.a[i], y = b.a[i + 1], z = b.a[i + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    table.set([at / 6, b.n / 6, x0, y0, z0, x1, y1, z1], t * 8);
+    at += b.n; t++;
+  }
+  return { cables, cableCells: table };
+}
+
 /** a cable span's end's wires (five floats each: east, north, height where it rests, sag a metre, its place across the
  *  span), from its pole's insulators (src/data/powerLines.ts cityWiresAt) across the pole's arm as it stands (its
  *  heading: the arm along the model's x, turned by -heading as src/render/powerLines.ts turns it), its foot the pole's;
@@ -3123,66 +3273,126 @@ function cableEnd(poleAt: Map<number, number>, props: Float32Array, key: number,
   return n;
 }
 
-/** open U-channel (or a V-shaped earth ditch): inner walls, floor, lips, end caps, and the opening for the stencil mask */
 /** a road drain made in the editor (CityDrainLine), its part in the chunk */
 function drawnDrain(c: Ctx, s: Solid, mask: Solid, a: CityDrainLine): void {
   if (a.hidden || a.pts.length < 2) return;
   const hw = Math.max(0.4, a.w) / 2;
+  let k = 0;
+  for (let i = 0; i < a.id.length; i++) k = (Math.imul(k, 31) + a.id.charCodeAt(i)) >>> 0;
+  drainLookOn(c.dconc, k);
   if (a.kind === 1) {
-    let k = 0;
-    for (let i = 0; i < a.id.length; i++) k = (Math.imul(k, 31) + a.id.charCodeAt(i)) >>> 0;
     // (slabs laid along each part of it on its own, from its start: a part's last slab ends where the part does)
     for (const [r0, r1] of runsOf(a.pts.length, a.gaps)) {
       const run = r0 === 0 && r1 === a.pts.length - 1 ? a.pts : a.pts.slice(r0, r1 + 1), whole = Float64Array.from(run.flat());
-      for (const p of clipLine(run, c.bounds)) slabDrain(c, s, mask, whole, hw, k + r0, p.along0, p.along0 + polyLength(Float64Array.from(p.pts.flat())), p.end);
+      const cover = a.cover ? a.cover.slice(r0, r1) : null;
+      for (const p of clipLine(run, c.bounds)) coveredDrain(c, s, mask, whole, hw, k + r0, p.along0, p.along0 + polyLength(Float64Array.from(p.pts.flat())), p.end, cover);
     }
     return;
   }
   for (const p of clipLine(a.pts, c.bounds, a.gaps)) channel(c, s, mask, Float64Array.from(p.pts.flat()), hw, a.kind === 2, capsOf(p));
 }
 
-/** `caps`: which ends are capped, 1 the first and 2 the last (both: a whole drain; a drain built in parts, one a chunk,
- *  is capped at its own ends only) */
-function channel(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, ditch: boolean, caps = 3): void {
+/** where a road drain's concrete goes with the concrete library on (Quality.concrete): a ConcSolid of its own with the
+ *  drain's look, its heights over the channel's floor (`floor.z`, set before each section) so its growth keeps to the
+ *  foot of the walls. Without it: the detail's solid, the road shader's plain concrete */
+interface DrainConc { s: ConcSolid; floor: { z: number } }
+function drainConc(): DrainConc {
+  const floor = { z: 0 };
+  return { s: new ConcSolid(() => floor.z), floor };
+}
+/** the drain's look into its sink's vertices from here on */
+function drainLookOn(dc: DrainConc | null | undefined, k: number): void { if (dc) packConcrete(drainLook(k), dc.s.look); }
+
+/** open U-channel (or a V-shaped earth ditch): inner walls, floor, lips, end caps, and the opening for the stencil mask.
+ *  `caps`: which ends are capped, 1 the first and 2 the last (both: a whole drain; a drain built in parts, one a chunk,
+ *  is capped at its own ends only). `bare`: the channel under a covered drain's slabs, walls and floor only (no lips,
+ *  opening or collision: the slabs are over it).
+ *
+ *  Nothing may show the ground through it from any side (Kobina, 10 Dec 2026, shots of the ground seen through a
+ *  drain's top at a grazing look): the opening's mask lies between the ground and the walls' tops (3 cm over the ground,
+ *  3 cm under the tops) and reaches the walls. The terrain is cut wherever the mask is seen, and a mask above the
+ *  ground was seen shifted from it at a slant: the ground left hanging over the near side of the channel, cut away past
+ *  the far wall. Below the tops, the far wall hides whatever its mask cuts behind it, and the near wall's lip hides the
+ *  ground it leaves; a lip's outer edge has a face down into the ground (a look under it went through the drain), and
+ *  a capped end has a lip and a face of its own. A ditch has no walls above the ground: its mask lies at its edges. */
+function channel(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, ditch: boolean, caps = 3, bare = false): void {
   const depth = ditch ? 0.35 : 0.6;
-  const wall: Rgb = ditch ? [175, 128, 98] : [182, 178, 170];
-  const floor: Rgb = ditch ? [128, 86, 60] : [86, 82, 74];
-  const layer = ditch ? L.laterite : L.concreteOld;
+  const dc = ditch ? null : c.dconc ?? null;
+  const wall: Rgb = ditch ? [175, 128, 98] : dc ? [214, 212, 206] : [190, 186, 178];
+  const floor: Rgb = ditch ? [128, 86, 60] : dc ? [150, 145, 136] : [100, 95, 86];
+  const layer = ditch ? L.laterite : L.concrete;
+  // (the concrete into its own mesh with the library, else the road shader's)
+  const V = (x: number, y: number, h: number, col: Rgb) => (dc ? dc.s.v(x, y, h, col) : s.v(x, y, h, layer, col));
+  const Q = (a: number, b: number, d: number, e: number) => (dc ? dc.s.quad(a, b, d, e) : s.quad(a, b, d, e));
+  const FASCIA = 0.08, LIP = 0.12;
   let prev: number[] | null = null, prevM: number[] | null = null;
   // as collision (c.pits): each step's opening, wall to wall, and its walls and floor (a ditch's two slopes), and the
   // ends; a section is its left top, right top, middle and floor
-  const P = c.pits;
+  const P = bare ? null : c.pits;
   let prevP: number[] | null = null;
   const quad = (a: readonly number[], b: readonly number[], d: readonly number[], e: readonly number[]) => P!.tris.push(...a, ...b, ...d, ...a, ...d, ...e);
+  /** an end's lip, out `dir` (-1 back from the first section, 1 on from the last) along the drain, its top and the
+   *  faces down into the ground under its three outer edges */
+  const endLip = (x: number, y: number, nx: number, ny: number, cur: number[], dir: number) => {
+    const dx = ny * dir, dy = -nx * dir;
+    const lx = x + nx * (hw + LIP), ly = y + ny * (hw + LIP), rx = x - nx * (hw + LIP), ry = y - ny * (hw + LIP);
+    const ex = lx + dx * LIP, ey = ly + dy * LIP, fx = rx + dx * LIP, fy = ry + dy * LIP;
+    const hE = H(c, ex, ey), hF = H(c, fx, fy);
+    const e6 = V(ex, ey, hE + 0.06, wall), e7 = V(fx, fy, hF + 0.06, wall);
+    const e6b = V(ex, ey, hE - FASCIA, wall), e7b = V(fx, fy, hF - FASCIA, wall), c6b = cur[8], c7b = cur[9];
+    if (dir < 0) {
+      Q(e7, cur[7], cur[6], e6);          // top
+      Q(e6b, e7b, e7, e6);                // its end
+      Q(e6, cur[6], c6b, e6b);            // its left side, on from the left lip's
+      Q(e7b, c7b, cur[7], e7);            // its right side
+    } else {
+      Q(cur[7], e7, e6, cur[6]);
+      Q(e7b, e6b, e6, e7);
+      Q(cur[6], e6, e6b, c6b);
+      Q(c7b, e7b, e7, cur[7]);
+    }
+  };
+  let last: [number, number, number, number] = [0, 0, 0, 0];
   walk(c, pts, (x, y, nx, ny, _along, h) => {
     const lx = x + nx * hw, ly = y + ny * hw, rx = x - nx * hw, ry = y - ny * hw;
     // each lip sits on its own ground (drains cross slopes); the floor follows the centreline
     // ditches have no lip: their edges sit a centimetre under the ground, which closes over them at the cut line
     const lift = ditch ? -0.01 : 0.03;
-    const hl = H(c, lx, ly) + lift, hr = H(c, rx, ry) + lift, bot = Math.min(hl, hr, h + 0.03) - depth;
-    const ol = H(c, lx + nx * 0.12, ly + ny * 0.12) + 0.06, or = H(c, rx - nx * 0.12, ry - ny * 0.12) + 0.06;
+    const gl = H(c, lx, ly), gr = H(c, rx, ry), hl = gl + lift, hr = gr + lift, bot = Math.min(hl, hr, h + 0.03) - depth;
+    if (dc) dc.floor.z = bot;
+    const olx = lx + nx * LIP, oly = ly + ny * LIP, orx = rx - nx * LIP, ory = ry - ny * LIP;
+    const gol = H(c, olx, oly), gor = H(c, orx, ory);
     const cur = ditch
       ? [s.v(lx, ly, hl, layer, wall), s.v(x, y, bot, layer, floor), s.v(rx, ry, hr, layer, wall)]
-      : [s.v(lx, ly, hl + 0.03, layer, wall), s.v(lx, ly, bot, layer, wall), s.v(lx, ly, bot, layer, floor),
-        s.v(rx, ry, bot, layer, floor), s.v(rx, ry, bot, layer, wall), s.v(rx, ry, hr + 0.03, layer, wall),
-        s.v(lx + nx * 0.12, ly + ny * 0.12, ol, layer, wall), s.v(rx - nx * 0.12, ry - ny * 0.12, or, layer, wall)];
-    // the stencil cut stops 4 cm short of the walls so the terrain edge overlaps them (no slivers at grazing angles)
-    const mw = hw - 0.04;
-    const m = [mask.v(x + nx * mw, y + ny * mw, hl + 0.07, 0), mask.v(x - nx * mw, y - ny * mw, hr + 0.07, 0)];
-    if (prev && prevM) {
+      : [V(lx, ly, hl + 0.03, wall), V(lx, ly, bot, wall), V(lx, ly, bot, floor),
+        V(rx, ry, bot, floor), V(rx, ry, bot, wall), V(rx, ry, hr + 0.03, wall),
+        ...(bare ? [] : [V(olx, oly, gol + 0.06, wall), V(orx, ory, gor + 0.06, wall),
+          V(olx, oly, gol - FASCIA, wall), V(orx, ory, gor - FASCIA, wall)])];
+    // the opening's mask: wall to wall, 3 cm over the ground (a ditch's at its edges)
+    const m = bare ? null : [mask.v(lx, ly, ditch ? hl : gl + 0.03, 0), mask.v(rx, ry, ditch ? hr : gr + 0.03, 0)];
+    if (prev) {
       if (ditch) {
         s.quad(prev[0], prev[1], cur[1], cur[0]); s.quad(prev[1], prev[2], cur[2], cur[1]);
       } else {
-        s.quad(prev[0], prev[1], cur[1], cur[0]);       // left inner wall, faces the channel
-        s.quad(prev[2], prev[3], cur[3], cur[2]);       // floor
-        s.quad(prev[4], prev[5], cur[5], cur[4]);       // right inner wall
-        s.quad(prev[6], prev[0], cur[0], cur[6]);       // left lip
-        s.quad(prev[5], prev[7], cur[7], cur[5]);       // right lip
+        Q(prev[0], prev[1], cur[1], cur[0]);       // left inner wall, faces the channel
+        Q(prev[2], prev[3], cur[3], cur[2]);       // floor
+        Q(prev[4], prev[5], cur[5], cur[4]);       // right inner wall
+        if (!bare) {
+          Q(prev[6], prev[0], cur[0], cur[6]);     // left lip
+          Q(prev[5], prev[7], cur[7], cur[5]);     // right lip
+          Q(prev[6], cur[6], cur[8], prev[8]);     // the left lip's outer face, down into the ground
+          Q(prev[9], cur[9], cur[7], prev[7]);     // the right lip's
+        }
       }
-      mask.quad(prevM[0], prevM[1], m[1], m[0]); mask.quad(prevM[0], m[0], m[1], prevM[1]);
-    } else if (!ditch && caps & 1) {
-      s.quad(cur[1], cur[0], cur[5], cur[4]);           // start cap, faces along the channel
+      if (m && prevM) { mask.quad(prevM[0], prevM[1], m[1], m[0]); mask.quad(prevM[0], m[0], m[1], prevM[1]); }
+    } else if (caps & 1) {
+      if (ditch) s.tri(cur[2], cur[1], cur[0]);          // start cap, faces along the ditch
+      else {
+        Q(cur[1], cur[0], cur[5], cur[4]);                 // start cap, faces along the channel
+        if (!bare) endLip(x, y, nx, ny, cur, -1);
+      }
     }
+    last = [x, y, nx, ny];
     prev = cur; prevM = m;
     if (P) {
       // (the walls' tops at the ground: the lip drawn on them is left out, a rim a walker would stub a toe on)
@@ -3199,44 +3409,176 @@ function channel(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, d
     }
   });
   const e = prev as number[] | null;
-  if (!ditch && e && caps & 2) s.quad(e[4], e[5], e[0], e[1]);    // end cap
+  if (e && caps & 2) {
+    if (ditch) s.tri(e[0], e[1], e[2]);                    // end cap
+    else {
+      Q(e[4], e[5], e[0], e[1]);
+      if (!bare) endLip(last[0], last[1], last[2], last[3], e, 1);
+    }
+  }
   const lp = prevP as number[] | null;
   if (P && lp && !ditch && caps & 2) quad(lp.slice(0, 3), lp.slice(6, 9), lp.slice(9, 12), lp.slice(3, 6));
 }
 
-/** precast slabs over a channel: 1 m slabs with a grate slot every third, about one in ten broken or missing. `from`,
- *  `to`: the slabs whose start is that far along (m) are this chunk's, of a drain built in parts (`last`: its part is
- *  the drain's last) */
-function slabDrain(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, k: number, from = 0, to = Infinity, last = true): void {
+/** a covered drain's sections: precast slabs over its walls' tops, a cover cast over it and brushed (Kobina, 10 Dec 2026:
+ *  "some parts are fully covered and some with slabs"), or precast slabs laid between its walls, their tops showing either
+ *  side, with a slot at each joint half in each slab (his picture, the same day: "make another variation that matched the
+ *  reference image and make it the default"); `cover` of a drain line (src/data/worldEdits.ts) a stretch at a time: 0 as
+ *  the drain's own mix, COVER.slabs + 1, COVER.cast + 1, COVER.inset + 1 */
+export const COVER = { slabs: 0, cast: 1, inset: 2 } as const;
+/** how far a covered drain's top stands over the ground at its edges (m: a centimetre under a raised sidewalk's top, so
+ *  one beside a sidewalk reads level with it and no step of the sidewalk's side shows over it), how thick its slabs are,
+ *  how far past the channel's walls it reaches each side (the open channel's lips reach as far, so the two meet edge to
+ *  edge) */
+const COVER_UP = SIDEWALK_UP - 0.01, COVER_THICK = 0.12, COVER_OVER = 0.12;
+
+/** a covered drain's top, drawn by its own shader (CoverMesh, src/render/drainCover.ts) */
+export class CoverSolid {
+  p = new F32(); uv = new F32(); par = new U8(); i = new U32(); b = new Bounds3(); nv = 0;
+  v(x: number, y: number, h: number, u: number, o: number, par: readonly number[]): number {
+    this.p.push3(x, h, -y); this.uv.push2(u, o); this.par.push4(par[0], par[1], par[2], par[3]); this.b.add(x, h, -y);
+    return this.nv++;
+  }
+  quad(a: number, b: number, c: number, d: number): void { this.i.push3(a, b, c); this.i.push3(a, c, d); }
+  out(): CoverMesh | null {
+    return this.i.n ? { positions: this.p.out(), uvs: this.uv.out(), params: this.par.out(), indices: this.i.out(), bounds: this.b.out() } : null;
+  }
+}
+
+/** a covered drain: its top one sheet over the channel a run at a time, its edges down into the ground, its slabs' ends
+ *  where one is missing (about one in twenty-five of the slab sections': the open channel under it, as an open drain).
+ *  Its slabs are whole, each `ls` long (0.5 to 0.75 m, the drain's own), counted from its start; sections and missing
+ *  slabs are whole slabs, so a drain built in parts lays them alike in every chunk. The slabs' joints, their slots, the
+ *  cast cover's brushing and saw cuts are the shader's (High and Ultra, src/render/drainCover.ts: traced into, so they
+ *  have depth at any angle), or painted (Low and Medium: the joints and slots dark on the road shader's concrete).
+ *  `from`, `to`: the slabs whose start is that far along (m) are this chunk's, of a drain built in parts (`last`: its
+ *  part is the drain's last); `cover`: the editor's per stretch of `pts` (COVER + 1; 0 or none: the drain's mix) */
+function coveredDrain(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number, k: number, from = 0, to = Infinity, last = true,
+  cover?: readonly number[] | null): void {
   const total = polyLength(pts);
-  const slab: Rgb = [196, 192, 184], slot: Rgb = [58, 55, 50];
-  const ns = Math.floor(total), i0 = Math.max(0, Math.ceil(from - 1e-6)), i1 = last ? ns : Math.min(ns, Math.ceil(to - 1e-6));
-  let openFrom = -1;
-  for (let i = i0; i <= i1; i++) {
-    const r = i < ns ? rand01(hash32((Math.imul(k, 7919) + i) >>> 0), 1) : 0;
-    const broken = i < i1 && r < 0.09;
-    if (broken && openFrom < 0) openFrom = i;
-    if (!broken && openFrom >= 0) {        // a run of missing slabs: show the channel underneath
-      channel(c, s, mask, slice(pts, openFrom + 0.02, i - 0.02), hw, false);
-      openFrom = -1;
+  if (total < 0.3) return;
+  const h = hash32((Math.imul(k, 7919) + 17) >>> 0);
+  const ns = Math.max(1, Math.round(total / (0.5 + rand01(h, 7) * 0.25))), ls = total / ns;
+  const W = hw + COVER_OVER;
+  // the stretches' ends along the drain (the editor's kinds are per stretch of its line)
+  let segEnd: number[] | null = null;
+  if (cover?.some((v) => v > 0)) {
+    segEnd = [];
+    for (let i = 1, acc = 0; i < pts.length / 2; i++) { acc += Math.hypot(pts[2 * i] - pts[2 * i - 2], pts[2 * i + 1] - pts[2 * i - 1]); segEnd.push(acc); }
+  }
+  // the drain's own mix: runs of 6 to 36 slabs (laid between its walls) and casts of 5 to 22, about a third of it cast,
+  // which first by its number
+  const mix: number[] = [];
+  for (let i = 0, run = 0, kind = rand01(h, 9) < 0.35 ? COVER.cast : COVER.inset; i < ns; run++) {
+    const n = kind === COVER.cast ? 5 + Math.floor(rand01(h, 40 + run) * 18) : 6 + Math.floor(rand01(h, 40 + run) * 31);
+    for (let j = 0; j < n && i < ns; j++, i++) mix.push(kind);
+    kind = kind === COVER.cast ? COVER.inset : COVER.cast;
+  }
+  const kindOf = (i: number): number => {
+    if (segEnd && cover) {
+      const m = (i + 0.5) * ls;
+      let g = 0;
+      while (g < segEnd.length - 1 && segEnd[g] < m) g++;
+      if ((cover[g] ?? 0) > 0) return cover[g] - 1;
     }
-    if (broken || i === i1) continue;
-    const p0 = at(pts, i + 0.01), p1 = at(pts, i + 0.99);
-    if (!p0 || !p1) continue;
-    const [x0, y0, nx, ny] = p0, [x1, y1] = p1;
-    const w = hw + 0.08;
-    const h0 = H(c, x0, y0) + 0.06, h1 = H(c, x1, y1) + 0.06;
-    const tilt = r < 0.16 ? 0.035 : 0;      // a few rocking slabs
-    const q = [s.v(x0 + nx * w, y0 + ny * w, h0 + tilt, L.concreteOld, slab), s.v(x1 + nx * w, y1 + ny * w, h1, L.concreteOld, slab),
-      s.v(x1 - nx * w, y1 - ny * w, h1, L.concreteOld, slab), s.v(x0 - nx * w, y0 - ny * w, h0 - tilt, L.concreteOld, slab)];
-    s.quad(q[0], q[3], q[2], q[1]);
-    if (i % 3 === 1) {
-      const sw = w * 0.32, hz = (h0 + h1) / 2 + 0.004;
-      const ax = x0 + (x1 - x0) * 0.38, ay = y0 + (y1 - y0) * 0.38, bx = x0 + (x1 - x0) * 0.62, by = y0 + (y1 - y0) * 0.62;
-      const g = [s.v(ax + nx * sw, ay + ny * sw, hz, L.concreteOld, slot), s.v(bx + nx * sw, by + ny * sw, hz, L.concreteOld, slot),
-        s.v(bx - nx * sw, by - ny * sw, hz, L.concreteOld, slot), s.v(ax - nx * sw, ay - ny * sw, hz, L.concreteOld, slot)];
-      s.quad(g[0], g[3], g[2], g[1]);
+    return mix[i];
+  };
+  const missing = (i: number) => kindOf(i) !== COVER.cast && rand01(hash32((Math.imul(k, 7919) + i) >>> 0), 1) < 0.04;
+  const dc = c.dconc ?? null, cs = c.cover ?? null;
+  const edge: Rgb = dc ? [214, 212, 206] : [196, 192, 184];
+  const V = (x: number, y: number, z: number) => (dc ? dc.s.v(x, y, z, edge) : s.v(x, y, z, L.concrete, edge));
+  const Q = (a: number, b: number, d: number, e: number) => (dc ? dc.s.quad(a, b, d, e) : s.quad(a, b, d, e));
+  const i0 = Math.max(0, Math.ceil(from / ls - 1e-6)), i1 = last ? ns : Math.min(ns, Math.ceil(to / ls - 1e-6));
+  if (i1 <= i0) return;
+  /** a slab run's end across the drain at slab `i` (its start, `dir` -1, or end, 1), down to the channel under it
+   *  (`deep`: a missing slab beside it) or into the ground (the drain's own end) */
+  const endFace = (i: number, dir: number, deep: boolean) => {
+    const p = at(pts, Math.min(total - 1e-6, Math.max(1e-6, i * ls)));
+    if (!p) return;
+    const [x, y, nx, ny] = p;
+    const lx = x + nx * W, ly = y + ny * W, rx = x - nx * W, ry = y - ny * W;
+    const hl = H(c, lx, ly), hr = H(c, rx, ry);
+    if (dc) dc.floor.z = Math.min(hl, hr) - 0.6;
+    const a = V(lx, ly, hl + COVER_UP), b = V(rx, ry, hr + COVER_UP);
+    const a2 = V(lx, ly, deep ? hl + COVER_UP - COVER_THICK : hl - 0.08), b2 = V(rx, ry, deep ? hr + COVER_UP - COVER_THICK : hr - 0.08);
+    // (faces back along the drain at a run's start, on along it at its end)
+    if (dir < 0) Q(a2, b2, b, a); else Q(b2, a2, a, b);
+  };
+  /** the sheet over slabs ia .. ib (one kind), its edges into the ground */
+  const sheet = (ia: number, ib: number, kind: number) => {
+    const run = slice(pts, ia * ls, ib * ls);
+    if (run.length < 4) return;
+    const par = [kind, Math.round(ls * 100), k & 255, Math.min(255, Math.round(hw * 100))];
+    let prev: number[] | null = null;
+    walk(c, run, (x, y, nx, ny, along) => {
+      const lx = x + nx * W, ly = y + ny * W, rx = x - nx * W, ry = y - ny * W;
+      const hl = H(c, lx, ly), hr = H(c, rx, ry), u = ia + along / ls;
+      if (dc) dc.floor.z = Math.min(hl, hr) - 0.6;
+      let tl: number, tr: number;
+      if (cs) { tl = cs.v(lx, ly, hl + COVER_UP, u, W, par); tr = cs.v(rx, ry, hr + COVER_UP, u, -W, par); }
+      else { tl = s.v(lx, ly, hl + COVER_UP, L.concrete, edge); tr = s.v(rx, ry, hr + COVER_UP, L.concrete, edge); }
+      const cur = [tl, tr, V(lx, ly, hl + COVER_UP), V(rx, ry, hr + COVER_UP), V(lx, ly, hl - 0.08), V(rx, ry, hr - 0.08)];
+      if (prev) {
+        if (cs) cs.quad(prev[1], cur[1], cur[0], prev[0]); else s.quad(prev[1], cur[1], cur[0], prev[0]);   // the top
+        Q(prev[2], cur[2], cur[4], prev[4]);           // its left edge, down into the ground
+        Q(prev[5], cur[5], cur[3], prev[3]);           // its right edge
+      }
+      prev = cur;
+    });
+    if (!cs) paint(ia, ib, kind);
+  };
+  /** Low and Medium: the joints and slots, and the cast cover's saw cuts, painted dark on the sheet a few millimetres
+   *  over it */
+  const dark: Rgb = [40, 38, 35];
+  const mark = (d: number, o0: number, o1: number, a0: number, a1: number) => {
+    const p = at(pts, Math.min(total - 1e-6, Math.max(1e-6, d)));
+    if (!p) return;
+    const [x, y, nx, ny] = p, tx = ny, ty = -nx;
+    const hl = H(c, x + nx * W, y + ny * W), hr = H(c, x - nx * W, y - ny * W);
+    const z = (o: number) => hr + (hl - hr) * (o + W) / (2 * W) + COVER_UP + 0.006;
+    const q = [[o1, a0], [o1, a1], [o0, a1], [o0, a0]].map(([o, a]) => s.v(x + nx * o + tx * a, y + ny * o + ty * a, z(o), L.concrete, dark));
+    // (counter-clockwise from over it, as the sheet's top: along, then to its left)
+    s.quad(q[3], q[2], q[1], q[0]);
+  };
+  const paint = (ia: number, ib: number, kind: number) => {
+    if (kind === COVER.cast) {
+      const every = Math.max(3, Math.round(3 / ls));
+      for (let i = ia + 1; i < ib; i++) if (i % every === 0) mark(i * ls, -W, W, -0.004, 0.004);
+      return;
     }
+    if (kind === COVER.inset) {
+      // (between the walls: the gap to each wall's top along each slab, the joints across it, a slot over each joint)
+      const E = hw + 0.03, sv = (hw + 0.02) * 0.58;
+      for (let i = ia; i < ib; i++) {
+        mark((i + 0.5) * ls, E, E + 0.01, -ls / 2, ls / 2); mark((i + 0.5) * ls, -E - 0.01, -E, -ls / 2, ls / 2);
+        if (i > ia) { mark(i * ls, -E, E, -0.004, 0.004); mark(i * ls, -sv, sv, -0.02, 0.02); }
+      }
+      return;
+    }
+    for (let i = ia; i < ib; i++) {
+      if (i > ia) mark(i * ls, -W, W, -0.009, 0.009);
+      const m = (i + 0.5) * ls;
+      mark(m, hw * 0.4, hw * 0.4 + 0.12, -0.02, 0.02); mark(m, -hw * 0.4 - 0.12, -hw * 0.4, -0.02, 0.02);
+    }
+  };
+  // the runs of this chunk's slabs: a sheet over each run of one kind, the open channel where slabs are missing
+  let a = i0;
+  while (a < i1) {
+    const gone = missing(a), kind = kindOf(a);
+    let b = a + 1;
+    while (b < i1 && missing(b) === gone && (gone || kindOf(b) === kind)) b++;
+    if (gone) {
+      // the channel under the missing slabs open, and on under the slabs either side a little, closed there
+      const d0 = a * ls, d1 = b * ls, under = 0.35;
+      channel(c, s, mask, slice(pts, d0, d1), hw, false, (a === 0 ? 1 : 0) | (b === ns ? 2 : 0));
+      if (a > 0) channel(c, s, mask, slice(pts, Math.max(0, d0 - under), d0), hw, false, 1, true);
+      if (b < ns) channel(c, s, mask, slice(pts, d1, Math.min(total, d1 + under)), hw, false, 2, true);
+    } else {
+      sheet(a, b, kind);
+      if (a === 0 || missing(a - 1)) endFace(a, -1, a > 0);
+      if (b === ns || missing(b)) endFace(b, 1, b < ns);
+    }
+    a = b;
   }
 }
 

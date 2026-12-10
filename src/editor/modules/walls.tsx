@@ -28,7 +28,7 @@ import { blockWalls, loadedWalls } from '../blockData';
 import { absorbedInto } from '../merge';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { useTools } from '../tools';
-import { WALL_MATS, type WallEdit, type WallLine } from '../../data/worldEdits';
+import { WALL_MATS, wallNameOf, type WallEdit, type WallLine } from '../../data/worldEdits';
 import { WALL_MAT, cityWallOpts, drawnWallOpts, wallOpts, type WallOptEdit, type WallOpts } from '../../gen/wallStyles';
 import { keepShown } from '../shown';
 
@@ -91,7 +91,7 @@ function cityWall(key: string, i: number): EntityBase | null {
 }
 
 // ------------------------------------------------------------------ a wall's options (piers, spikes, stagger, a rail's faces, a barrier's tapers)
-const OPT_KEYS = ['piers', 'pierW', 'pierD', 'pierEvery', 'spikes', 'stagger', 'faces', 'taperA', 'taperB'] as const;
+const OPT_KEYS = ['piers', 'pierW', 'pierD', 'pierEvery', 'spikes', 'stagger', 'faces', 'taperA', 'taperB', 'plinth'] as const;
 /** a city wall's options as the city has them (the walls job's: src/gen/wallStyles.ts), and with its edit */
 function cityOpts(key: string, i: number, ed: WallOptEdit): WallOpts & { baseOpts: WallOpts } {
   const d = loadedWalls(key)!, [ci, cj] = key.split(',').map(Number);
@@ -190,7 +190,7 @@ function drawnRec(e: EntityBase): WallLine {
   Object.assign(r, optsEdit(e.data, drawnWallOpts(r.mat)));
   if (Array.isArray(e.data.look)) r.look = e.data.look as [number, number, number];
   if (!shown(e)) r.hidden = true;
-  if (e.name !== 'Wall') r.name = e.name;
+  if (e.name !== wallNameOf(r.mat)) r.name = e.name;
   return r;
 }
 
@@ -199,7 +199,7 @@ function drawnEntity(r: WallLine): EntityBase {
   for (const [x, y] of r.pts) { cx += x; cy += y; }
   cx /= r.pts.length; cy /= r.pts.length;
   return entity({
-    id: `dwall:${r.id}`, name: r.name ?? 'Wall', kind: 'wall', parentId: DRAWN,
+    id: `dwall:${r.id}`, name: r.name ?? wallNameOf(r.mat), kind: 'wall', parentId: DRAWN,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
     // (to the mm, as a reshape's: its corners come back to the cm they were saved at, which rounding both to the cm
     // could move by one)
@@ -218,7 +218,9 @@ function wallLike(e: EntityBase, q: Pt[], gaps: number[] = []): EntityBase {
     if (d && i < d.n) look = [d.typ[i], d.cs[i], d.pal[i]];
   }
   return drawnEntity({ id: nextId('wall'), pts: q, ...(gaps.length ? { gaps } : {}), h: +Number(e.data.h).toFixed(2), mat: Number(e.data.mat), ...(e.data.colour ? { colour: String(e.data.colour) } : {}),
-    ...(look ? { look } : {}), ...(isDrawn(e) && e.name !== 'Wall' ? { name: e.name } : {}) });
+    ...(look ? { look } : {}), ...(isDrawn(e) && e.name !== wallNameOf(Number(e.data.mat)) ? { name: e.name } : {}),
+    // (its options as it had them: a fence's low wall, a wall's piers and spikes)
+    ...optsEdit(e.data, drawnWallOpts(Number(e.data.mat))) });
 }
 
 
@@ -305,7 +307,7 @@ export const wallPath = definePath({
   flip: { label: () => 'Turn round (its beams on the other side)', when: (e) => Number(e.data.mat) === WALL_MAT.guardrail && Number(e.data.faces ?? 0) > 0 },
   draw: { tool: 'wall.draw', snap },
   bodyReach: () => 0.8,
-  origin: (e) => (isDrawn(e) ? '' : e.data.src === 1 ? ' · mapped in OpenStreetMap' : e.data.src === 2 ? ' · a median barrier laid along its road' : ' · laid out by the plots stage'),
+  origin: (e) => (isDrawn(e) ? '' : e.data.src === 1 ? ' · mapped in OpenStreetMap' : e.data.src === 2 ? ' · a jersey barrier laid along its road' : ' · laid out by the plots stage'),
 });
 
 // ------------------------------------------------------------------ picking and the outline
@@ -357,12 +359,12 @@ export function wallLine(e: EntityBase): { q: Pt[]; gaps: number[] } {
 export function wallsModule(): AccraModule {
   return {
     id: 'walls',
-    title: 'Walls',
+    title: 'Walls and fences',
     kind: 'wall',
     seed() {
       if (!blockGroupList().some((g) => g.key === 'walls')) addBlockGroup({ key: 'walls', title: 'Walls', expand: (block) => void expandWalls(block) });
       keptIn.clear();
-      const out: EntityBase[] = [entity({ id: DRAWN, name: 'Drawn walls', kind: 'group', data: { undeletable: true } })];
+      const out: EntityBase[] = [entity({ id: DRAWN, name: 'Drawn walls and fences', kind: 'group', data: { undeletable: true } })];
       for (const [key, b] of Object.entries(host().worldEdits.data.blocks)) for (const r of b.walls?.added ?? []) {
         // (a settlement's walls are its row's: src/editor/modules/settlements.tsx)
         if (r.settlement) continue;

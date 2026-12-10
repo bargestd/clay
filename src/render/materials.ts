@@ -248,6 +248,31 @@ const FACADE_GLSL = /* glsl */ `
     if (wl.w > 7.5) { crkW = wl.x * 0.00002; crkA = (wl.y / 255.0 * 2.0 - 1.0) * (2.6 * crkW + 0.002); wl = vec4(0.0, 0.0, wl.z, wl.w - 8.0); }
     float L = wl.x * 0.25, ec = wl.y, hs = wl.z / 255.0, sd = sty.w / 255.0, nfl = max(sty.z, 1.0);
     float u = uv.x, v = uv.y;
+    if (wl.w > 6.5 && wl.w < 7.5) {
+      // precast concrete (a welded mesh fence's coping): cast smooth, a little mottled, grimier where the rain runs off
+      float n = vnoise(uv * vec2(9.0, 13.0) + hs * 7.0), m = vnoise(uv * vec2(0.9, 1.7) + sd * 5.0);
+      alb *= (0.95 + 0.07 * n) * (0.9 + 0.12 * m);
+      rough = 0.82;
+      return;
+    }
+    if (wl.w > 5.5 && wl.w < 6.5) {
+      // brick (a welded mesh fence's low wall: src/gen/wallStyles.ts WELDED; Kobina's picture, 10 Dec 2026): stretcher
+      // bond, 215 x 65 mm bricks in 10 mm joints, each brick its own shade of fired clay, the joints a grey mortar; the
+      // joints box-filtered over the pixel, and where they are smaller than it the wall's mean of brick and mortar
+      float bw = 0.225, bh = 0.075, row = floor(v / bh);
+      vec2 bc = vec2(u / bw + 0.5 * mod(row, 2.0), v / bh), cell = floor(bc), f = fract(bc);
+      float ed = min(min(f.x, 1.0 - f.x) * bw, min(f.y, 1.0 - f.y) * bh);
+      float aa = px * 0.7, joint = 1.0 - smoothstep(0.005 - aa, 0.005 + aa, ed);
+      float h1 = bhash(cell.x + hs * 91.0, cell.y + sd * 7.0), h2 = bhash(cell.y + 17.0, cell.x + hs * 13.0);
+      vec3 brick = alb * (0.74 + 0.42 * h1) * mix(vec3(1.0), vec3(0.86, 0.94, 1.08), h2 * h2) * (0.9 + 0.16 * vnoise(uv * vec2(31.0, 47.0) + hs * 5.0));
+      vec3 mortar = vec3(0.3, 0.29, 0.27) * (0.85 + 0.25 * vnoise(uv * 19.0 + sd * 3.0));
+      float far = smoothstep(0.006, 0.03, px);
+      alb = mix(mix(brick, mortar, joint), mix(alb * 0.97, mortar, 0.13), far);
+      // (dust kicked up its foot)
+      alb = mix(alb, alb * vec3(1.06, 0.8, 0.62), (1.0 - smoothstep(0.0, 0.35, v)) * 0.35);
+      rough = 0.9;
+      return;
+    }
     if (wl.w > 4.5 && wl.w < 5.5) {
       // painted steel (a metal barrier: src/gen/wallStyles.ts BARRIER): its paint weathered, rust bleeding through in
       // patches and streaks down from the rails; no dado, dust or render
@@ -435,15 +460,6 @@ const FACADE_GLSL = /* glsl */ `
       float fine = 1.0 - smoothstep(0.004, 0.014, px);
       alb *= mix(1.0, 0.86 + 0.26 * smoothstep(0.3, 0.7, st), fine) * (0.94 + 0.12 * vnoise(uv * vec2(7.0, 9.0) + sd * 9.0));
       rough = 0.97;
-    } else if (wl.w > 2.5 && wl.w < 3.5) {                      // the median barrier's square wire mesh (wallStyles.ts MEDIAN)
-      // the wires (2.8 mm, every 100 mm each way) kept, the openings dropped; where a wire is thinner than a pixel it is
-      // kept at the mesh's coverage, dithered (screen-door), so it greys out with distance instead of shimmering
-      vec2 gw = abs(fract(uv / 0.1 + 0.5) - 0.5) * 0.1;
-      float wire = 0.0028, near = step(px, wire * 2.0);
-      float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-      if (near > 0.5 ? min(gw.x, gw.y) > wire : ign > 0.11) discard;
-      alb *= 0.8 + 0.4 * vnoise(uv * 6.0 + hs * 7.0);
-      rough = 0.8;
     } else if (wl.w > 1.5 && wl.w < 2.5) {                      // old render: paint peeled to grey cement, damp, drips (picture 8)
       vec3 cement = vec3(0.17, 0.165, 0.15) * (0.8 + 0.4 * vnoise(uv * 5.0 + hs * 3.0));
       // (patches of all sizes, more of them low down)

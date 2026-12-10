@@ -43,7 +43,7 @@ export const PROCEDURAL_ASSETS: readonly AssetDef[] = define([
   { id: 'proc/bench', name: 'Bench', category: 'Props', icon: '🪑', proto: 'bench' },
   { id: 'proc/picnic-table', name: 'Picnic Table', category: 'Props', icon: '🪑', proto: 'picnicTable' },
   { id: 'proc/fence', name: 'Fence', category: 'Props', icon: '🚧', proto: 'fence' },
-  { id: 'proc/barrier', name: 'Road Barrier', category: 'Props', icon: '🚧', proto: 'barrier' },
+  { id: 'proc/barrier', name: 'Jersey Barrier', category: 'Props', icon: '🚧', proto: 'barrier' },
   { id: 'proc/bollard', name: 'Bollard', category: 'Props', icon: '🔴', proto: 'bollard' },
   { id: 'proc/planter', name: 'Planter', category: 'Props', icon: '🪴', proto: 'planter' },
   { id: 'proc/signpost', name: 'Signpost', category: 'Props', icon: '🪧', proto: 'signpost' },
