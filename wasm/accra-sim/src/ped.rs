@@ -461,6 +461,19 @@ impl Sim {
     /// Where someone walks beside (or at the edge of) a road section: metres from the centre line, and how far above
     /// the road. None where nobody walks: motorways and decks without a sidewalk, the median side of a carriageway.
     pub(crate) fn walk_off(&self, e: usize, side: i8, seed: u32) -> Option<(f32, f32)> {
+        self.walk_off_u(e, side, unit(hash32(seed ^ 0xBEEF)))
+    }
+
+    /// The walking band of one side (`side` 1 left of the first-to-last way, -1 right): the nearest and farthest a walker
+    /// there keeps from the centre line, and how far up the sidewalk lifts them at each (walk_off over all walkers).
+    /// What the editor draws (pathgeom.rs)
+    pub(crate) fn walk_band(&self, e: usize, side: i8) -> Option<([f32; 2], [f32; 2])> {
+        let (a, b) = (self.walk_off_u(e, side, 0.0)?, self.walk_off_u(e, side, 1.0)?);
+        Some(if a.0 <= b.0 { ([a.0, b.0], [a.1, b.1]) } else { ([b.0, a.0], [b.1, a.1]) })
+    }
+
+    /// walk_off for a walker at `u` (0..1) across their side's band
+    pub(crate) fn walk_off_u(&self, e: usize, side: i8, u: f32) -> Option<(f32, f32)> {
         let g = &self.g;
         let (cls, fl, hw) = (g.ecls[e], g.eflags[e], g.ehw[e]);
         if cls > 13 {
@@ -473,7 +486,13 @@ impl Sim {
         }
         let sw = g.esw[e][k];
         let kerb = fl & if side > 0 { F_KERB_L } else { F_KERB_R } != 0;
-        let u = unit(hash32(seed ^ 0xBEEF));
+        // (the band as set in the editor (Kobina, 9 Dec 2026: people "walk on roads where they usually wouldn't ... as a
+        // result of the boundary they have"): across it as set, up on the sidewalk where it lies past the kerb)
+        if let Some([lo, hi]) = g.band_edited(e, k) {
+            let off = lo + (hi - lo) * u;
+            let up = if sw > 0.3 && off >= hw + if kerb { 0.2 } else { 0.0 } { SIDEWALK_UP } else { 0.0 };
+            return Some((off, up));
+        }
         // (every sidewalk is drawn raised, its top SIDEWALK_UP over the road, kerbed or not: src/gen/roadKinds.ts; the
         // road lies on the ground as drawn, and its profile is that ground: sim.worker.ts)
         // (their middle no nearer the roofs and compound walls beside the road than a body's room (walkroom.bin). Kobina,
@@ -1436,7 +1455,7 @@ impl Sim {
                 let coming = if d == 0 { s - u } else { u - s };
                 if (u - s).abs() < hl + r + if coming > 0.0 { self.v.v[ju] * 1.5 } else { 0.0 } {
                     // (its middle across the road, in people's sense: left of the first-to-last direction is plus)
-                    let right = self.g.lane_right(de, self.v.lane[ju]) + self.v.shift[ju] + self.v.pull[ju] + self.v.dodge[ju];
+                    let right = self.g.lane_right_at(de, self.v.lane[ju], self.v.s[ju]) + self.v.shift[ju] + self.v.pull[ju] + self.v.dodge[ju];
                     let qv = if d == 0 { -right } else { right };
                     let hw = self.v.wid[ju] * 0.5;
                     if (qv - q).abs() < hw + 0.7 {
@@ -1544,7 +1563,7 @@ impl Sim {
                 if gap > -0.3 && vel > 2.0 {
                     let t = gap.max(0.0) / vel;
                     if t < DANGER_T && vel * vel / (2.0 * STOP_DECEL) > gap - 1.0 {
-                        let right = self.g.lane_right(de, self.v.lane[ju]) + self.v.shift[ju] + self.v.pull[ju] + self.v.dodge[ju];
+                        let right = self.g.lane_right_at(de, self.v.lane[ju], self.v.s[ju]) + self.v.shift[ju] + self.v.pull[ju] + self.v.dodge[ju];
                         let qv = if d == 0 { -right } else { right };
                         let w = self.v.wid[ju] * 0.5 + 0.35;
                         if qv + w > lo && qv - w < hi && best.is_none_or(|b| t < b.0) {
@@ -1602,7 +1621,7 @@ impl Sim {
                 let gap = if d == 0 { s - u } else { u - s } - self.v.len[ju] * 0.5;
                 let vel = self.v.v[ju];
                 if gap > 0.0 && vel > 1.5 && gap / vel < 5.0 {
-                    let right = self.g.lane_right(de, self.v.lane[ju]) + self.v.shift[ju] + self.v.pull[ju] + self.v.dodge[ju];
+                    let right = self.g.lane_right_at(de, self.v.lane[ju], self.v.s[ju]) + self.v.shift[ju] + self.v.pull[ju] + self.v.dodge[ju];
                     let qv = if d == 0 { -right } else { right };
                     let w = self.v.wid[ju] * 0.5 + 0.35;
                     if qv + w > lo && qv - w < hi {
@@ -1905,7 +1924,7 @@ impl Sim {
             p.dir[i] = -1;
         }
         // across the arm just joined (never at a plain bend of one road). The traffic to wait for runs into the node
-        if deg >= 3 && r > 0.6 && self.g.ecls[e2] <= 12 {
+        if deg >= 3 && r > 0.6 && self.g.ecls[e2] <= 12 && self.g.nocross_of(e2) & if o & 1 == 0 { 1 } else { 2 } == 0 {
             let stray = self.p.kind[i] == K_STRAY;
             if !stray || r > 0.85 {
                 self.begin_wait(i, W_NODE, if o & 1 == 0 { 1 } else { 0 });
@@ -2157,7 +2176,7 @@ impl Sim {
                             }
                         }
                         if !waiting && self.p.flags[i] & PF_JAY != 0 && (2..=12).contains(&cls) && self.rng.f() < dt * 0.035
-                            && self.p.s[i] > 6.0 && self.p.s[i] < len - 6.0
+                            && self.p.s[i] > 6.0 && self.p.s[i] < len - 6.0 && self.g.nocross_of(e) & 4 == 0
                         {
                             self.begin_wait(i, W_GAP, 0);
                             waiting = self.p.state[i] == S_WAIT;
@@ -2552,7 +2571,7 @@ impl Sim {
             if self.cw.stuck[i] >= STUCK_STEPS && self.p.state[i] == S_WALK {
                 self.cw.stuck[i] = 0;
                 let e = self.p.e[i] as usize;
-                let across = (2..=12).contains(&self.g.ecls[e]) && unit(hash32(self.p.seed[i] ^ self.step_no)) < 0.6
+                let across = (2..=12).contains(&self.g.ecls[e]) && self.g.nocross_of(e) & 4 == 0 && unit(hash32(self.p.seed[i] ^ self.step_no)) < 0.6
                     && self.walk_off(e, -self.p.side[i], self.p.seed[i]).is_some();
                 if across {
                     self.begin_wait(i, W_GAP, 0);

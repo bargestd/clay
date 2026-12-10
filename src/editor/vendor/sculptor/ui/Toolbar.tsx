@@ -66,6 +66,10 @@ const ROAD_GROUP: GroupTool[] = [
   { id: 'place.streetlight', label: 'Street Light', icon: 'place.streetlight', hint: 'click beside the road; turn it so its arm reaches over the road · its bracket, arms, lamp colour and solar panel in Properties' },
   { id: 'place.sign', label: 'Road Sign', icon: 'place.sign', hint: 'click beside the road; it faces the traffic on that side · stop, give way, a speed limit, no entry, bus stop, a street name, a direction board on posts or over the road, and its lettering, in Properties' },
   { id: 'place.signal', label: 'Traffic Light', icon: 'place.signal', hint: 'click at a junction or a crossing; turn it to face the traffic · it joins the signals there (or signals the junction), and vehicles stop for it · over the road or a corner post, and its heads, in Properties' },
+  // Accra Flight: the paths the street life follows (src/editor/modules/streetPaths.tsx; Kobina, 9 Dec 2026)
+  { id: 'streetpath.draw', label: 'Street Path', icon: 'streetpath.draw', hint: 'click along the road from one end to the other, Enter or a double-click ends it · an end on a junction joins it, an end on a road joins it there · vehicles drive it (two ways, one lane each: its lanes, standing and sidewalks in Properties) · the street paths show while Street life ▸ Street paths\' eye is open' },
+  { id: 'walkpath.draw', label: 'Walking Path', icon: 'walkpath.draw', hint: 'click along the ground, Enter or a double-click ends it · people walk it, no vehicle drives it · its ends join a junction or a road as a street path\'s do' },
+  { id: 'walkspot.draw', label: 'Walking Spots', icon: 'walkspot.draw', hint: 'click spots away from the roads where people go (a market, a yard), Enter or a double-click ends · each is linked to the one before; a click on a spot that is there links to it · their kind in Properties' },
 ];
 const INFRA_GROUP: GroupTool[] = [
   // Accra Flight: bridges as paths of nodes, each node its deck's height and its pier (src/editor/modules/bridgePaths.tsx;

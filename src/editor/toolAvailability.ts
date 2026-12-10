@@ -7,6 +7,7 @@
 import type { ToolId } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { host } from './host';
+import { simPaths } from '../traffic/simPaths';
 
 /** why `tool` cannot be used on this page ('' when it can) */
 export function toolBlocked(tool: ToolId | string): string {
@@ -24,6 +25,7 @@ export function toolBlocked(tool: ToolId | string): string {
     case 'drain.draw': return q.drains > 0 ? '' : 'drains are off at this quality';
     case 'bridge.draw': return q.bridgePaths ? '' : 'bridges are off at this quality';
     case 'hedge.draw': return q.hedges > 0 ? '' : 'hedges are off at this quality';
+    case 'streetpath.draw': case 'walkpath.draw': case 'walkspot.draw': return simPaths.ready ? '' : 'the street life is off or still loading (its simulation lays the paths)';
     case 'place.tunnel': return q.tunnels ? '' : 'tunnels are off at this quality';
     case 'place.asset': return q.placedAssets > 0 ? '' : 'placed assets are off at this quality';
     case 'place.waterfeature': return q.fountains > 0 ? '' : 'water features are drawn on High and Ultra quality (Low and Medium draw the scene straight to the screen, with no frame for the water to read)';

@@ -4,7 +4,7 @@
 import {
   Box, BrickWall, Flag, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
   LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pause, Pentagon, PenLine, Plane, Play, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
-  Smile, Video, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2,
+  Smile, Video, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2, Route, Footprints, CornerUpRight, ArrowLeftRight,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -114,6 +114,17 @@ export function registerAccraIcons(): void {
   registerIcon('place.sign', Signpost);
   registerIcon('kerb', Kerb);
   registerIcon('kerb.draw', Kerb);
+  // (the street paths vehicles and people follow: src/editor/modules/streetPaths.tsx)
+  registerIcon('streetpath', Route);
+  registerIcon('streetpath.draw', Route);
+  registerIcon('walkpath.draw', Footprints);
+  registerIcon('walkspot.draw', MapPin);
+  registerIcon('streetspot', MapPin);
+  registerIcon('streetnode', CircleDot);
+  registerIcon('streetlane', Route);
+  registerIcon('streetturn', CornerUpRight);
+  registerIcon('streetwalk', Footprints);
+  registerIcon('streetcross', ArrowLeftRight);
   registerIcon('marking', Marking);
   registerIcon('marking.draw', Marking);
   registerIcon('furniture', StreetLight);

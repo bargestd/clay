@@ -27,6 +27,7 @@ import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial,
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { simSignals } from '../traffic/simSignals';
+import { simPaths } from '../traffic/simPaths';
 import { Headlights, type HeadlightSink, type LampLights } from './headlights';
 import type { SoundMsg } from '../sound/bus';
 import type { BridgeDef } from '../bridges/types';
@@ -477,9 +478,13 @@ export class StreetLife {
         const back = this.flow?.take(m);
         if (back) worker.postMessage({ type: 'flowSpare', buf: back } satisfies SimRequest, [back]);
       } else if (m.type === 'sigProbe') simSignals.answer(m.id, m.out);
+      else if (m.type === 'pathsNear') simPaths.answer(m.id, m.out, m.lines, m.ms, m.parts);
+      else if (m.type === 'pathsLines') simPaths.answer(m.id, null, m.lines, m.ms);
+      else if (m.type === 'pathsEdit') simPaths.answerEdit(m.id, m.out, m.ms, m.rustMs);
       else if (m.type === 'ready') {
         this.ready = true;
         simSignals.attach(worker);
+        simPaths.attach(worker, true);
         this.counts.loadMs = Math.round(performance.now() - t0);
         this.counts.downloadMB += m.bytes / 1048576;
       } else {
@@ -494,6 +499,9 @@ export class StreetLife {
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}) };
+    // (the street paths as edited in the editor, laid over the city's before the street fills: src/traffic/simPaths.ts)
+    const paths = simPaths.initial();
+    if (paths) init.paths = paths;
     worker.postMessage(init);
     // (the road chunks' ground laid flat so far; the rest as it comes: bed())
     this.o.bed?.forEach((ci, cj, tile) => worker.postMessage({ type: 'bed', ci, cj, tile: tile.slice() } satisfies SimRequest));

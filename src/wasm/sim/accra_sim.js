@@ -385,6 +385,74 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * Lay the street paths' edits over the city's lane graph (edits.rs `edits_apply`; an empty list takes them all
+     * off). Every vehicle and person starts afresh: the sections they were on may be gone or elsewhere. Returns per
+     * record what it found or made (-1: nothing). An edit's work, not a step's.
+     * @param {Float32Array} d
+     * @returns {Float32Array}
+     */
+    paths_edit(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_paths_edit(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
+     * how many of the last paths_near answer's ground heights were kept from before (the rest the worker gave)
+     * @returns {number}
+     */
+    paths_hits() {
+        const ret = wasm.sim_paths_hits(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Keep the answer paths_near gave, its heights given (sim.worker.ts), for paths_lines to draw from, and the ground's
+     * heights the worker gave for the answers after.
+     * @param {Float32Array} d
+     */
+    paths_keep(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_paths_keep(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * The street paths' lines for the editor, made from the answer kept (pathlines.rs): the layers in `layers`, the rows
+     * in `sel` picked, `mode` 0 every line and what can be picked, 1 every line, 2 the stop lines alone (their lights as
+     * they are now). Editor only: nothing a step.
+     * @param {Float32Array} sel
+     * @param {number} layers
+     * @param {number} mode
+     * @returns {Float32Array}
+     */
+    paths_lines(sel, layers, mode) {
+        const ptr0 = passArrayF32ToWasm0(sel, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_paths_lines(this.__wbg_ptr, ptr0, len0, layers, mode);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
+     * The street paths round (x, y) within `r` m for the editor to draw and pick (edits.rs `paths_near`), at most
+     * `max_edges` sections, nearest first; then, per stop line in that list's order, what its light shows now (0 red,
+     * 1 amber, 2 green) after a count; then the lanes, turns, walking bands and crossings of the layers in `mask`
+     * (pathgeom.rs). Editor only: nothing a step.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} r
+     * @param {number} max_edges
+     * @param {number} mask
+     * @returns {Float32Array}
+     */
+    paths_near(x, y, r, max_edges, mask) {
+        const ret = wasm.sim_paths_near(this.__wbg_ptr, x, y, r, max_edges, mask);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @returns {number}
      */
     people() {
@@ -434,7 +502,9 @@ export class Sim {
         return ret >>> 0;
     }
     /**
-     * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box)
+     * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box), those
+     * beyond where a vehicle or a walker can be (step_vehicles' and step_peds' reach round the camera, its run ahead
+     * and 60 m) given up until next used
      * @param {number} x0
      * @param {number} y0
      * @param {number} x1

@@ -98,6 +98,8 @@ export interface SimInit {
   seed: number;
   /** the bridges (src/bridges): the lanes they carry take their decks' heights */
   bridges?: import('../bridges/types').BridgeDef[];
+  /** the street paths as edited in the world editor (src/traffic/simPaths.ts encode, wasm/accra-sim edits.rs) */
+  paths?: Float32Array;
 }
 export interface SimStep {
   type: 'step';
@@ -133,10 +135,23 @@ export interface SimSigClear { type: 'sigClear'; des: Uint32Array }
 export interface SimSigOff { type: 'sigOff'; des: Uint32Array; off: boolean }
 /** the city's signals' timing as the lights show it (src/traffic/signals.ts timingTable), amber and all-red (s) */
 export interface SimSigCity { type: 'sigCity'; timing: Float32Array; amber: number; allRed: number }
+/** the street paths (wasm/accra-sim edits.rs, src/traffic/simPaths.ts): the lane graph near (x, y) as it now is, for
+ *  the editor to draw, answered by a SimResponse 'pathsNear' of the same id; and the edits, all of them, applied over
+ *  the city's own (an empty list puts the city's back), answered by 'pathsEdit' with what each record found */
+export interface SimPathsNear {
+  type: 'pathsNear'; id: number; x: number; y: number; r: number; max: number; mask: number;
+  /** the editor's lines made from the answer too, in the worker (wasm/accra-sim pathlines.rs): the rows picked (16
+   *  numbers each) and the layers shown */
+  lines?: { sel: Float32Array; layers: number };
+}
+/** the editor's lines made again from the answer the worker last gave: mode 1 every line (a pick changed), 2 the stop
+ *  lines alone (their lights now); answered by 'pathsLines' */
+export interface SimPathsLines { type: 'pathsLines'; id: number; sel: Float32Array; layers: number; mode: number }
+export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
 export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimModelWeights | SimModelTaxi
-  | SimSigProbe | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed;
+  | SimSigProbe | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimPathsNear | SimPathsEdit | SimPathsLines;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
 /** The far traffic (src/npc/flow.ts), every few seconds: the instance buffer as the GPU takes it (the cap's worth of
@@ -150,4 +165,7 @@ export type SimResponse =
   | { type: 'snap'; buf: ArrayBuffer; ms: number }
   | SimFlow
   | { type: 'sigProbe'; id: number; out: Float32Array }
+  | { type: 'pathsNear'; id: number; out: Float32Array; lines?: Float32Array; ms: number; parts?: number[] }
+  | { type: 'pathsLines'; id: number; lines: Float32Array; ms: number }
+  | { type: 'pathsEdit'; id: number; out: Float32Array; ms: number; rustMs: number }
   | { type: 'error'; message: string };

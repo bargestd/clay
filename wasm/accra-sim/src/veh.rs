@@ -249,7 +249,7 @@ const MOTO: [u32; 6] = [0xb81c1c, 0x16171a, 0x1f4f9a, 0xd8d6d0, 0xc9a227, 0x2e7a
 
 impl Sim {
     #[inline]
-    fn blend_r(&self, de1: u32, de2: u32) -> f32 {
+    pub(crate) fn blend_r(&self, de1: u32, de2: u32) -> f32 {
         7.0f32.min(0.45 * self.g.elen[(de1 >> 1) as usize]).min(0.45 * self.g.elen[(de2 >> 1) as usize])
     }
 
@@ -408,7 +408,7 @@ impl Sim {
         for k in a..b {
             let o = self.g.nadj[k];
             let oe = (o >> 1) as usize;
-            if o == back || self.g.lanes(o) == 0 || self.g.ecls[oe] > 13 || self.g.eflags[oe] & F_STUB != 0 {
+            if o == back || self.g.lanes(o) == 0 || self.g.ecls[oe] > 13 || self.g.eflags[oe] & F_STUB != 0 || self.g.banned(de, o) {
                 continue;
             }
             let bend = turn(into, self.g.nang[k]);
@@ -453,7 +453,7 @@ impl Sim {
         for k in a..b {
             let o = self.g.nadj[k];
             let oe = (o >> 1) as usize;
-            if o == back || self.g.lanes(o) == 0 || self.g.ecls[oe] > 13 || self.g.eflags[oe] & F_STUB != 0 {
+            if o == back || self.g.lanes(o) == 0 || self.g.ecls[oe] > 13 || self.g.eflags[oe] & F_STUB != 0 || self.g.banned(de, o) {
                 continue;
             }
             let bend = turn(into, self.g.nang[k]).abs();
@@ -498,7 +498,7 @@ impl Sim {
         for k in a..b {
             let o = self.g.nadj[k];
             let oe = (o >> 1) as usize;
-            if o != back && o != self.v.next_de[i] && self.g.lanes(o) > 0 && self.g.eflags[oe] & F_ROUNDABOUT != 0 {
+            if o != back && o != self.v.next_de[i] && self.g.lanes(o) > 0 && self.g.eflags[oe] & F_ROUNDABOUT != 0 && !self.g.banned(de, o) {
                 pick = o;
                 bend_now = turn(into, self.g.nang[k]);
             }
@@ -530,11 +530,41 @@ impl Sim {
         for k in self.g.noff[n2] as usize..self.g.noff[n2 + 1] as usize {
             let o2 = self.g.nadj[k];
             let oe2 = (o2 >> 1) as usize;
-            if o2 != (o ^ 1) && self.g.lanes(o2) > 0 && self.g.ecls[oe2] <= 13 && self.g.eflags[oe2] & F_STUB == 0 {
+            if o2 != (o ^ 1) && self.g.lanes(o2) > 0 && self.g.ecls[oe2] <= 13 && self.g.eflags[oe2] & F_STUB == 0 && !self.g.banned(o, o2) {
                 ways += 1;
             }
         }
         ways <= 1
+    }
+
+    /// Which lane a turn from `de` into `pick` (bending `bend`; `into` the way of arrival) is taken from: a turn from
+    /// the lane on its side (1 left, -1 right), and so is the arm of a fork that leaves the straighter one (taken from the
+    /// other lane it runs across whoever goes straight on beside it); 0 any lane. What vehicles do (choose_next) and what
+    /// the editor draws (pathgeom.rs)
+    pub(crate) fn turn_side(&self, de: u32, pick: u32, bend: f32, into: f32) -> i8 {
+        if bend.abs() <= 0.2 {
+            return 0;
+        }
+        let n = self.g.end_node(de) as usize;
+        let back = de ^ 1;
+        let mut straighter = bend.abs() > 0.7;
+        for k in self.g.noff[n] as usize..self.g.noff[n + 1] as usize {
+            let o = self.g.nadj[k];
+            let oe = (o >> 1) as usize;
+            if o != back && o != pick && self.g.lanes(o) > 0 && self.g.ecls[oe] <= 13 && self.g.eflags[oe] & F_STUB == 0
+                && !self.g.banned(de, o) && turn(into, self.g.nang[k]).abs() + 0.1 < bend.abs()
+            {
+                straighter = true;
+            }
+        }
+        if straighter { if bend > 0.0 { 1 } else { -1 } } else { 0 }
+    }
+
+    /// the lane beyond a turn from lane `lane` of `de` into `pick`, as choose_next sets it (`side`: turn_side)
+    pub(crate) fn lane_into(&self, de: u32, pick: u32, side: i8, lane: u8) -> u8 {
+        let ln = self.g.lanes(pick).max(1);
+        let lc = self.g.lanes(de).max(1);
+        if side > 0 { 0 } else if side < 0 { ln - 1 } else { Self::lane_beyond(lane, lc, ln) }
     }
 
     fn choose_next(&mut self, i: usize) {
@@ -560,7 +590,7 @@ impl Sim {
             let mut acc = 0.0f32;
             for k in a..b {
                 let o = self.g.nadj[k];
-                if o == back || self.g.lanes(o) == 0 {
+                if o == back || self.g.lanes(o) == 0 || self.g.banned(de, o) {
                     continue;
                 }
                 let oe = (o >> 1) as usize;
@@ -599,22 +629,7 @@ impl Sim {
         self.v.bend[i] = pick_bend;
         // Which lane this way is taken from: a turn from the lane on its side, and so is the arm of a fork that
         // leaves the straighter one (taken from the other lane it runs across whoever goes straight on beside it)
-        let mut side = 0i8;
-        if pick != NONE && pick_bend.abs() > 0.2 {
-            let mut straighter = pick_bend.abs() > 0.7;
-            for k in a..b {
-                let o = self.g.nadj[k];
-                let oe = (o >> 1) as usize;
-                if o != back && o != pick && self.g.lanes(o) > 0 && self.g.ecls[oe] <= 13 && self.g.eflags[oe] & F_STUB == 0
-                    && turn(into, self.g.nang[k]).abs() + 0.1 < pick_bend.abs()
-                {
-                    straighter = true;
-                }
-            }
-            if straighter {
-                side = if pick_bend > 0.0 { 1 } else { -1 };
-            }
-        }
+        let side = if pick != NONE { self.turn_side(de, pick, pick_bend, into) } else { 0 };
         self.v.side[i] = side;
         // turning left: the traffic to wait for arrives along the arm straight ahead
         let mut opp = NONE;
@@ -634,9 +649,7 @@ impl Sim {
         if pick != NONE {
             self.g.want((pick >> 1) as usize); // its heights, before the vehicle gets there
             self.g.squeeze_make((pick >> 1) as usize);
-            let ln = self.g.lanes(pick).max(1);
-            let lc = self.g.lanes(de).max(1);
-            self.v.next_lane[i] = if side > 0 { 0 } else if side < 0 { ln - 1 } else { Self::lane_beyond(self.v.lane[i], lc, ln) };
+            self.v.next_lane[i] = self.lane_into(de, pick, side, self.v.lane[i]);
         }
     }
 

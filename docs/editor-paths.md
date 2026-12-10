@@ -53,6 +53,7 @@ The live table is `__pathKinds()` in the editor's console. `node tools/editor/pa
 | Water bodies (and the sea) | line or outline | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Named areas | outline | ✓ | – | ✓ | – | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – |
 | Car parks | outline | ✓ | – | ✓ | – | – | ✓ | ✓ | ✓ | – | – | ✓ | ✓ | – |
+| Street paths | line | ✓ | ✓ | – | – | – | ✓ | ✓ | – | ✓ | ✓ | ✓ | – | – |
 
 Why a feature is off (the reason each kind gives in its definition, or the base gives for what its data lack):
 
@@ -70,6 +71,7 @@ Why a feature is off (the reason each kind gives in its definition, or the base 
 - **Water bodies (and the sea)**: *parts*: kept as one run (its data has no gaps); *move*: its outline is kept in world metres (data.pts): Move and Turn would leave it behind (a follow-up); *flip*: a river runs downhill from its first node: turned round it would run uphill; *back*: nothing to go back to: every one is the editor's own; *copy*: Duplicate would lay a second on top of it (Draw another, or Merge).
 - **Named areas**: *bodyAdd*: an outline: a double-click on its line adds a node; *parts*: an outline is one closed ring: parts are a line's; *move*: its outline is kept in world metres: Move and Turn would leave it behind (a follow-up); *flip*: an outline has no way round; *back*: nothing to go back to: every one is the editor's own; *copy*: a name belongs to one place: a copy would name a second.
 - **Car parks**: *bodyAdd*: an outline: a double-click on its line adds a node; *parts*: an outline is one closed ring: parts are a line's; *merge*: a car park's bays are laid out in a convex outline only: two merged would be their hull, bays across what lay between (draw it again round both); *flip*: an outline has no way round; *back*: nothing to go back to: every one is the editor's own.
+- **Street paths** (9 Dec 2026): *round*: a junction is where sections meet: reshape the section's middle nodes instead; *parts*: one section runs between two junctions; *merge*: a section runs between two junctions: draw a path across instead; *move*: its ends are junctions other sections share: drag an end node to move the junction; *copy*: a copy would lie on top of it (Draw Street Path lays another).
 
 "Raise" is left out of the reasons above: it belongs to bridges, and every other kind lies on the ground.
 

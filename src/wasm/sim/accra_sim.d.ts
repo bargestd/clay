@@ -117,6 +117,34 @@ export class Sim {
      * the snapshot: a float texture's worth of instance records, its first row the header (src/npc/layout.ts)
      */
     out_ptr(): number;
+    /**
+     * Lay the street paths' edits over the city's lane graph (edits.rs `edits_apply`; an empty list takes them all
+     * off). Every vehicle and person starts afresh: the sections they were on may be gone or elsewhere. Returns per
+     * record what it found or made (-1: nothing). An edit's work, not a step's.
+     */
+    paths_edit(d: Float32Array): Float32Array;
+    /**
+     * how many of the last paths_near answer's ground heights were kept from before (the rest the worker gave)
+     */
+    paths_hits(): number;
+    /**
+     * Keep the answer paths_near gave, its heights given (sim.worker.ts), for paths_lines to draw from, and the ground's
+     * heights the worker gave for the answers after.
+     */
+    paths_keep(d: Float32Array): void;
+    /**
+     * The street paths' lines for the editor, made from the answer kept (pathlines.rs): the layers in `layers`, the rows
+     * in `sel` picked, `mode` 0 every line and what can be picked, 1 every line, 2 the stop lines alone (their lights as
+     * they are now). Editor only: nothing a step.
+     */
+    paths_lines(sel: Float32Array, layers: number, mode: number): Float32Array;
+    /**
+     * The street paths round (x, y) within `r` m for the editor to draw and pick (edits.rs `paths_near`), at most
+     * `max_edges` sections, nearest first; then, per stop line in that list's order, what its light shows now (0 red,
+     * 1 amber, 2 green) after a count; then the lanes, turns, walking bands and crossings of the layers in `mask`
+     * (pathgeom.rs). Editor only: nothing a step.
+     */
+    paths_near(x: number, y: number, r: number, max_edges: number, mask: number): Float32Array;
     people(): number;
     /**
      * Height profiles of the roads coming into use: lay out up to `max` sample points (east in `qx`, north in `qy`;
@@ -130,7 +158,9 @@ export class Sim {
     qy_ptr(): number;
     qz_ptr(): number;
     /**
-     * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box)
+     * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box), those
+     * beyond where a vehicle or a walker can be (step_vehicles' and step_peds' reach round the camera, its run ahead
+     * and 60 m) given up until next used
      */
     refresh_box(x0: number, y0: number, x1: number, y1: number): number;
     /**
@@ -252,6 +282,11 @@ export interface InitOutput {
     readonly sim_ok: (a: number) => number;
     readonly sim_out_len: (a: number) => number;
     readonly sim_out_ptr: (a: number) => number;
+    readonly sim_paths_edit: (a: number, b: number, c: number) => [number, number];
+    readonly sim_paths_hits: (a: number) => number;
+    readonly sim_paths_keep: (a: number, b: number, c: number) => void;
+    readonly sim_paths_lines: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly sim_paths_near: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly sim_people: (a: number) => number;
     readonly sim_profile_begin: (a: number, b: number) => number;
     readonly sim_profile_commit: (a: number) => void;

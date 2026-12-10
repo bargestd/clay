@@ -10,6 +10,7 @@
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
 import type { BridgeDef } from '../bridges/types';
+import type { PathEdits } from '../traffic/pathEdits';
 import type { WallOptEdit } from '../gen/wallStyles';
 import type { DrawnRoad } from '../roads/drawn';
 import type { SculptLayerRec } from '../gen/sculpt';
@@ -582,6 +583,9 @@ export interface WorldEditsData {
   /** fuel stations moved, turned, resized or rebranded in the editor (src/editor/modules/fuel.tsx), by station id:
    *  what differs from src/fuel/stations.gen.ts (src/fuel/types.ts FuelEdit) */
   fuel?: Record<string, FuelEdit>;
+  /** the street paths vehicles and people follow, edited in the editor (src/traffic/pathEdits.ts; Kobina, 9 Dec 2026):
+   *  laid over the city's lane graph by the street life when it starts and whenever they change */
+  paths?: PathEdits;
 }
 
 const LOCAL_KEY = 'accra.worldEdits';

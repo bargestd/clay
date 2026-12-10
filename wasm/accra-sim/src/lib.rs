@@ -10,12 +10,15 @@
 
 mod birds;
 mod crowd;
+mod edits;
 mod flow;
 pub mod game;
 pub mod graph;
 mod mind;
 mod out;
 mod park;
+mod pathgeom;
+mod pathlines;
 mod ped;
 mod placed;
 mod sound;
@@ -213,6 +216,14 @@ pub struct Sim {
     pub(crate) snd: sound::Sound,
     /// the street mind: the decisions' slots, the horns lately, the deadlock search (mind.rs)
     pub(crate) mind: mind::Brain,
+    /// the street paths' last answer to the editor, its heights given by the worker (pathlines.rs draws from it)
+    pub(crate) paths_kept: Vec<f32>,
+    /// the ground's heights the worker gave the street paths' points, for the answers after (pathgeom.rs GroundMemo);
+    /// the last answer's points it had none for, and how far over the ground each is; how many it had
+    pub(crate) paths_ground: pathgeom::GroundMemo,
+    pub(crate) paths_fill: Vec<u32>,
+    pub(crate) paths_up: Vec<f32>,
+    pub(crate) paths_hits: u32,
 }
 
 impl Sim {
@@ -329,7 +340,7 @@ impl Sim {
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
             drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), g,
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, g,
         }
     }
 
@@ -357,8 +368,15 @@ impl Sim {
     /// ground as it was beside a cutting is meant), and, once they are written, keep them
     pub fn profile_begin(&mut self, max: usize) -> usize { self.g.profile_begin(max) }
     pub fn profile_commit(&mut self) { self.g.profile_commit() }
-    /// the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box)
-    pub fn refresh_box(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) -> u32 { self.g.refresh_box(x0, y0, x1, y1) }
+    /// the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box), those
+    /// beyond where a vehicle or a walker can be (step_vehicles' and step_peds' reach round the camera, its run ahead
+    /// and 60 m) given up until next used
+    pub fn refresh_box(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) -> u32 {
+        let c = self.cam;
+        let live = (self.cfg.veh_radius * 1.18).max(self.cfg.ped_radius * 1.25) + 1.5 * c.vx.hypot(c.vy) + 60.0;
+        self.paths_ground.forget_box(x0, y0, x1, y1);
+        self.g.refresh_box(x0, y0, x1, y1, c.x, c.y, live)
+    }
     pub fn qx_ptr(&self) -> *const f32 { self.g.qx.as_ptr() }
     pub fn qy_ptr(&self) -> *const f32 { self.g.qy.as_ptr() }
     pub fn qz_ptr(&mut self) -> *mut f32 { self.g.qz.as_mut_ptr() }
@@ -403,6 +421,110 @@ impl Sim {
     pub fn signal_off(&mut self, des: &[u32], off: bool) { self.g.signal_off(des, off) }
     /// the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)
     pub fn signal_city(&mut self, timing: &[f32], amber: f32, all_red: f32) -> bool { self.g.signal_city(timing, amber, all_red) }
+
+    /// The street paths round (x, y) within `r` m for the editor to draw and pick (edits.rs `paths_near`), at most
+    /// `max_edges` sections, nearest first; then, per stop line in that list's order, what its light shows now (0 red,
+    /// 1 amber, 2 green) after a count; then the lanes, turns, walking bands and crossings of the layers in `mask`
+    /// (pathgeom.rs). Editor only: nothing a step.
+    pub fn paths_near(&mut self, x: f32, y: f32, r: f32, max_edges: usize, mask: u32) -> Vec<f32> {
+        let mut out = self.g.paths_near(x, y, r, max_edges);
+        // (the lights: for each section listed, along and back)
+        let n = out[0] as usize;
+        let mut o = 1usize;
+        let mut lit = Vec::with_capacity(n * 2);
+        let mut es = Vec::with_capacity(n);
+        for _ in 0..n {
+            es.push(out[o] as u32);
+            for dd in 0..2 {
+                let a = out[o + 12 + 2 * dd];
+                lit.push(if a < 0.0 { -1.0 } else { self.g.aspect(a as u16, self.sig_t).0 as f32 });
+            }
+            let nc = out[o + 24] as usize;
+            let np = out[o + 25 + nc] as usize;
+            o += 26 + nc + 3 * np;
+        }
+        out.push(lit.len() as f32);
+        out.extend_from_slice(&lit);
+        let from = out.len();
+        self.paths_geom(&es, mask, &mut out);
+        // (then the places of the heights that are the ground's and not kept from before, and how many: sim.worker.ts
+        // fills them, drops these and hands the answer back to paths_keep, which keeps what it gave)
+        let mut fill = std::mem::take(&mut self.paths_fill);
+        let mut ups = std::mem::take(&mut self.paths_up);
+        fill.clear();
+        ups.clear();
+        self.paths_hits = pathgeom::ground_heights(&mut out, from, &self.paths_ground, &mut fill, &mut ups);
+        out.extend(fill.iter().map(|&i| i as f32));
+        out.push(fill.len() as f32);
+        self.paths_fill = fill;
+        self.paths_up = ups;
+        out
+    }
+
+    /// how many of the last paths_near answer's ground heights were kept from before (the rest the worker gave)
+    pub fn paths_hits(&self) -> u32 {
+        self.paths_hits
+    }
+
+    /// Keep the answer paths_near gave, its heights given (sim.worker.ts), for paths_lines to draw from, and the ground's
+    /// heights the worker gave for the answers after.
+    pub fn paths_keep(&mut self, d: &[f32]) {
+        for (k, &i) in self.paths_fill.iter().enumerate() {
+            let i = i as usize;
+            if i >= 2 && i < d.len() {
+                self.paths_ground.put(d[i - 2], d[i - 1], d[i] - self.paths_up[k]);
+            }
+        }
+        self.paths_fill.clear();
+        self.paths_up.clear();
+        self.paths_kept.clear();
+        self.paths_kept.extend_from_slice(d);
+    }
+
+    /// The street paths' lines for the editor, made from the answer kept (pathlines.rs): the layers in `layers`, the rows
+    /// in `sel` picked, `mode` 0 every line and what can be picked, 1 every line, 2 the stop lines alone (their lights as
+    /// they are now). Editor only: nothing a step.
+    pub fn paths_lines(&self, sel: &[f32], layers: u32, mode: u32) -> Vec<f32> {
+        self.paths_lines_of(&self.paths_kept, sel, layers, mode)
+    }
+
+    /// Lay the street paths' edits over the city's lane graph (edits.rs `edits_apply`; an empty list takes them all
+    /// off). Every vehicle and person starts afresh: the sections they were on may be gone or elsewhere. Returns per
+    /// record what it found or made (-1: nothing). An edit's work, not a step's.
+    pub fn paths_edit(&mut self, d: &[f32]) -> Vec<f32> {
+        if d.is_empty() && self.g.ed.city.is_none() {
+            return Vec::new();
+        }
+        self.clear_vehicles();
+        self.clear_peds();
+        let out = self.g.edits_apply(d);
+        let tm = crate::edits::Tm::new();
+        let (ne, nn, nw) = (self.g.n_edges(), self.g.nx.len(), self.g.wx.len());
+        self.e_stamp = vec![0; ne];
+        self.de_head = vec![NONE; ne * 2];
+        self.de_tail = vec![NONE; ne * 2];
+        self.de_n = vec![0; ne * 2];
+        self.e_cross = vec![NONE; ne];
+        self.cross_edges.clear();
+        self.eside_n = vec![0; ne * 2];
+        self.n_res_de = vec![NONE; nn];
+        self.n_res_until = vec![0.0; nn];
+        self.n_res_lane = vec![0; nn];
+        self.n_prio_eta = vec![0.0; nn];
+        self.n_prio_step = vec![0; nn];
+        self.n_prio_sig = vec![false; nn];
+        // (a spot taken out stays taken: nobody comes to stand there)
+        self.w_live = vec![0; nw / 32 + 1];
+        for &k in &self.g.ed.wgone {
+            self.w_live[k as usize >> 5] |= 1 << (k & 31);
+        }
+        tm.at("sim tables");
+        self.flow = self.flow.renew(&self.g);
+        tm.at("flow");
+        // (the street filled at once again, as after a camera jump)
+        self.warm = 2.5;
+        out
+    }
 
     /// Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
     /// signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the

@@ -10,7 +10,7 @@ import { useEditor } from '@sculptor/state/store';
 import { Section, Toggle, Slider, Select } from './controls';
 import { host } from '../../../host';
 import { LABEL_KINDS } from '../../../../ui/labels';
-import { statusControlList } from '../../../extensions';
+import { debugSectionList, statusControlList } from '../../../extensions';
 import { useTools } from '../../../tools';
 import type { TerrainMode } from '../../../../render/terrain';
 
@@ -86,6 +86,10 @@ export default function DebugPanel() {
         <Toggle label="Block grid (while editing)" value={debug.showGrid} onChange={(v) => setDebug({ showGrid: v })} />
         <Toggle label="Street life" value={life} onChange={(v) => { h.life()?.setEnabled(v); setLife(v); }} />
       </Section>
+      {/* (the sections modules add: Street paths' layers) */}
+      {debugSectionList().map((d) => (
+        <Section key={d.title} title={d.title} defaultOpen={d.open ?? true}><d.Component /></Section>
+      ))}
       <Section title="Terrain" defaultOpen={false}>
         <Slider label="Relief × (roads and buildings keep true heights)" value={exag} min={1} max={6} step={0.5} onChange={(v) => { h.setTerrain({ exag: v }); setExag(v); }} />
         <Toggle label="Earth curvature" value={curve} onChange={(v) => { h.setTerrain({ curve: v }); setCurve(v); }} />

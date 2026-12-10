@@ -46,6 +46,11 @@ export const sim_new: (a: number, b: number, c: number, d: number, e: number, f:
 export const sim_ok: (a: number) => number;
 export const sim_out_len: (a: number) => number;
 export const sim_out_ptr: (a: number) => number;
+export const sim_paths_edit: (a: number, b: number, c: number) => [number, number];
+export const sim_paths_hits: (a: number) => number;
+export const sim_paths_keep: (a: number, b: number, c: number) => void;
+export const sim_paths_lines: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const sim_paths_near: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const sim_people: (a: number) => number;
 export const sim_profile_begin: (a: number, b: number) => number;
 export const sim_profile_commit: (a: number) => void;

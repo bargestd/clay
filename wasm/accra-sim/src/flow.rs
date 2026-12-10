@@ -94,6 +94,11 @@ struct Ring {
 }
 
 impl Flow {
+    /// the same flow laid over a graph the street paths' edits changed (its conveyors made again)
+    pub fn renew(&self, g: &Graph) -> Flow {
+        Flow::new(g, self.radius, self.cap)
+    }
+
     /// `radius`: dots out to this far (m; 0 = none); `cap`: records at most
     pub fn new(g: &Graph, radius: f32, cap: usize) -> Flow {
         let mut f = Flow { radius, cap: if radius > 0.0 { cap } else { 0 }, ..Default::default() };
@@ -128,7 +133,7 @@ impl Flow {
             let (mut best, mut least) = (NONE, 0.9f32);
             for k in g.noff[node] as usize..g.noff[node + 1] as usize {
                 let o = g.nadj[k];
-                if o == de ^ 1 || !carries(g, o) || kind(o) != kind(de) {
+                if o == de ^ 1 || !carries(g, o) || kind(o) != kind(de) || g.banned(de, o) {
                     continue;
                 }
                 let t = turn(heading, g.nang[k]).abs();
@@ -257,7 +262,7 @@ impl Flow {
                     let seed = self.seed[de as usize] as u32;
                     for lane in 0..lanes[d as usize] {
                         // the lane's middle, to the right of travel (east, north)
-                        let off = g.lane_right(de, lane as u8);
+                        let off = g.lane_right_at(de, lane as u8, s0);
                         let (rx, ry) = (hy * off, -hx * off);
                         let r = &mut self.out[self.n * REC..self.n * REC + REC];
                         r[0] = sx + rx - c.ox;

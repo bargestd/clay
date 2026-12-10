@@ -80,7 +80,7 @@ pub struct At {
     pub slope: f32,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Grid {
     pub x0: f32,
     pub y0: f32,
@@ -106,7 +106,7 @@ impl Grid {
         &self.items[self.start[c] as usize..self.start[c + 1] as usize]
     }
     /// a grid over points, by counting sort
-    fn of_points(xs: &[f32], ys: &[f32], cell: f32) -> Grid {
+    pub(crate) fn of_points(xs: &[f32], ys: &[f32], cell: f32) -> Grid {
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for (&x, &y) in xs.iter().zip(ys) {
             x0 = x0.min(x);
@@ -135,6 +135,15 @@ impl Grid {
         }
         g
     }
+}
+
+/// a lane's line as edited: points (u metres along the section from its first end, q metres left of its first-to-last
+/// way), u rising; `dd` 0 the lanes along that way, 1 back
+pub struct LaneLine {
+    pub e: u32,
+    pub dd: u8,
+    pub lane: u8,
+    pub pts: Vec<(f32, f32)>,
 }
 
 #[derive(Default)]
@@ -200,6 +209,10 @@ pub struct Graph {
     /// each edge's box, its reach included (west, south, east, north), for refresh_box; made when first asked
     pub ebb: Vec<[f32; 4]>,
     pub need: Vec<u32>,
+    /// the roads in use whose ground changed under them (refresh_box), each once (`erenew`, a bit a section): their
+    /// profiles taken again after those asked for in `need` (which have none), the old ones kept until then
+    pub renew: Vec<u32>,
+    pub erenew: Vec<u64>,
     pub qx: Vec<f32>,
     pub qy: Vec<f32>,
     pub qz: Vec<f32>,
@@ -268,6 +281,23 @@ pub struct Graph {
     pub grid: Grid,
     pub sgrid: Grid,
     pub bgrid: Grid,
+    /// the street paths edited in the editor laid over the city's (edits.rs)
+    pub ed: crate::edits::EditState,
+    // What the street paths' edits set beyond the sections themselves (edits.rs; all empty without edits, and nothing
+    // a step looks further than that). Kobina, 9 Dec 2026: the lane a vehicle follows, how one road joins the next,
+    // where people walk and cross, each seen and corrected in the editor.
+    /// per section, its first lane line as edited in `lane_lines` (NONE: none); empty: no lane is edited
+    pub lane_ed: Vec<u32>,
+    /// lanes whose line is edited, by section
+    pub lane_lines: Vec<LaneLine>,
+    /// the turns vehicles may not take: (arriving directed edge << 32) | leaving one, sorted
+    pub ban: Vec<u64>,
+    /// a side's walking band as edited: (section, [left, right] [nearest, farthest] metres from the centre line, NaN:
+    /// as walk_off finds it), sorted
+    pub walk_band: Vec<(u32, [[f32; 2]; 2])>,
+    /// where people may not cross a section: (section, bits: 1 at its first end, 2 at its last, 4 anywhere along it),
+    /// sorted
+    pub nocross: Vec<(u32, u8)>,
 }
 
 fn u32le(d: &[u8], o: usize) -> u32 {
@@ -504,6 +534,8 @@ impl Graph {
         g.sq = Vec::with_capacity(SQ_FLOATS);
         g.prof = vec![0.0; PROF_FLOATS];
         g.need = Vec::with_capacity(1024);
+        g.renew = Vec::with_capacity(1024);
+        g.erenew = vec![0; ne.div_ceil(64)];
         g.qx = Vec::with_capacity(16384);
         g.qy = Vec::with_capacity(16384);
         g.qz = Vec::with_capacity(16384);
@@ -513,21 +545,16 @@ impl Graph {
         Some(g)
     }
 
-    fn build(&mut self) {
+    pub(crate) fn build(&mut self) {
+        let tm = crate::edits::Tm::new();
         let (ne, nn) = (self.ea.len(), self.nx.len());
         // lengths
         self.pcum = vec![0.0; self.px.len()];
         self.elen = vec![0.0; ne];
         for e in 0..ne {
-            let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
-            let mut s = 0.0f32;
-            for k in 1..pn {
-                let (dx, dy) = (self.px[p0 + k] - self.px[p0 + k - 1], self.py[p0 + k] - self.py[p0 + k - 1]);
-                s += (dx * dx + dy * dy).sqrt();
-                self.pcum[p0 + k] = s;
-            }
-            self.elen[e] = s.max(0.01);
+            self.edge_len(e);
         }
+        tm.at("b.lengths");
         // adjacency, by angle
         self.noff = vec![0; nn + 1];
         for e in 0..ne {
@@ -550,117 +577,235 @@ impl Graph {
                 self.nang[k] = a.ty.atan2(a.tx);
             }
         }
+        tm.at("b.adjacency");
         self.nrad = vec![3.0; nn];
         self.de_ctl = vec![0; ne * 2];
         self.nmerge = vec![false; nn];
         for n in 0..nn {
-            let (a, b) = (self.noff[n] as usize, self.noff[n + 1] as usize);
-            // insertion sort by angle (a node has a handful of roads)
-            for i in a + 1..b {
-                let mut j = i;
-                while j > a && self.nang[j - 1] > self.nang[j] {
-                    self.nang.swap(j - 1, j);
-                    self.nadj.swap(j - 1, j);
-                    j -= 1;
+            self.node_build(n);
+        }
+        tm.at("b.nodes");
+        self.edge_grid();
+        tm.at("b.grid");
+        self.sgrid = Grid::of_points(&self.sx, &self.sy, SCELL);
+        self.bgrid = Grid::of_points(&self.bx, &self.by, CELL);
+        tm.at("b.sgrid+bgrid");
+        self.stops_build();
+        tm.at("b.stops");
+        self.kgrid = Grid::of_points(&self.kx, &self.ky, CELL);
+        self.wgrid = Grid::of_points(&self.wx, &self.wy, SCELL);
+        tm.at("b.kgrid+wgrid");
+        if self.ed.city.is_none() {
+            self.ed.built_sig = self.esig.clone();
+        }
+    }
+
+    /// a section's length and its points' distances along it
+    pub(crate) fn edge_len(&mut self, e: usize) {
+        let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+        let mut s = 0.0f32;
+        for k in 1..pn {
+            let (dx, dy) = (self.px[p0 + k] - self.px[p0 + k - 1], self.py[p0 + k] - self.py[p0 + k - 1]);
+            s += (dx * dx + dy * dy).sqrt();
+            self.pcum[p0 + k] = s;
+        }
+        self.elen[e] = s.max(0.01);
+    }
+
+    /// a node's roads put in order by angle, its radius, who gives way there, whether it is a merge (its slice of
+    /// `nadj` / `nang` filled; `de_ctl` of the roads arriving and `nmerge` as they were left: 0 and false)
+    pub(crate) fn node_build(&mut self, n: usize) {
+        let (a, b) = (self.noff[n] as usize, self.noff[n + 1] as usize);
+        // insertion sort by angle (a node has a handful of roads)
+        for i in a + 1..b {
+            let mut j = i;
+            while j > a && self.nang[j - 1] > self.nang[j] {
+                self.nang.swap(j - 1, j);
+                self.nadj.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        let mut best = u8::MAX;
+        let mut rad = 2.5f32;
+        for k in a..b {
+            let e = (self.nadj[k] >> 1) as usize;
+            best = best.min(tier(self.ecls[e], self.eflags[e]));
+            rad = rad.max(self.ehw[e] + 1.5);
+        }
+        self.nrad[n] = rad.min(14.0);
+        if b - a >= 3 {
+            // One line through the junction has the right of way: of the roads of the highest standing there, the
+            // two that run most nearly straight into each other (the wider pair where two such lines cross). All
+            // the others give way, also those of the same standing: where two main roads cross without signals
+            // neither used to give way, and their traffic drove through each other. Where no two of them make a
+            // line (a fork of three equals) everyone gives way and takes turns.
+            // (a roundabout's own ring is its line: tier() puts it first)
+            let mut line = (usize::MAX, usize::MAX);
+            let mut score = f32::MAX;
+            for i in a..b {
+                let ei = (self.nadj[i] >> 1) as usize;
+                if tier(self.ecls[ei], self.eflags[ei]) != best {
+                    continue;
                 }
-            }
-            let mut best = u8::MAX;
-            let mut rad = 2.5f32;
-            for k in a..b {
-                let e = (self.nadj[k] >> 1) as usize;
-                best = best.min(tier(self.ecls[e], self.eflags[e]));
-                rad = rad.max(self.ehw[e] + 1.5);
-            }
-            self.nrad[n] = rad.min(14.0);
-            if b - a >= 3 {
-                // One line through the junction has the right of way: of the roads of the highest standing there, the
-                // two that run most nearly straight into each other (the wider pair where two such lines cross). All
-                // the others give way, also those of the same standing: where two main roads cross without signals
-                // neither used to give way, and their traffic drove through each other. Where no two of them make a
-                // line (a fork of three equals) everyone gives way and takes turns.
-                // (a roundabout's own ring is its line: tier() puts it first)
-                let mut line = (usize::MAX, usize::MAX);
-                let mut score = f32::MAX;
-                for i in a..b {
-                    let ei = (self.nadj[i] >> 1) as usize;
-                    if tier(self.ecls[ei], self.eflags[ei]) != best {
+                for j in i + 1..b {
+                    let ej = (self.nadj[j] >> 1) as usize;
+                    if ej == ei || tier(self.ecls[ej], self.eflags[ej]) != best {
                         continue;
                     }
-                    for j in i + 1..b {
-                        let ej = (self.nadj[j] >> 1) as usize;
-                        if ej == ei || tier(self.ecls[ej], self.eflags[ej]) != best {
-                            continue;
-                        }
-                        let mut d = (self.nang[j] - self.nang[i]).abs();
-                        if d > core::f32::consts::PI {
-                            d = core::f32::consts::TAU - d;
-                        }
-                        let off = core::f32::consts::PI - d; // how far from straight on
-                        // traffic must be able to run along it: in by one, out by the other
-                        let (oi, oj) = (self.nadj[i], self.nadj[j]);
-                        let runs = (self.lanes(oi ^ 1) > 0 && self.lanes(oj) > 0) || (self.lanes(oj ^ 1) > 0 && self.lanes(oi) > 0);
-                        let sc = off - 0.04 * (self.ehw[ei] + self.ehw[ej]);
-                        if off < 0.7 && runs && sc < score {
-                            score = sc;
-                            line = (i, j);
-                        }
-                    }
-                }
-                for k in a..b {
-                    let de = self.nadj[k] ^ 1; // the same road, arriving
-                    self.de_ctl[de as usize] = 1 | if k == line.0 || k == line.1 { 0 } else { 2 };
-                }
-            }
-            // A node inside a signalised junction's box (a junction of several nodes: a dual carriageway's, or one whose
-            // stop line is out on its road): a road that comes into it from outside with no light of its own gives way
-            // to the traffic the lights let through (Kobina, 14 Nov 2026: "many a time I see that the NPC seem
-            // confused"); within the box the node's own line keeps its right of way (made all the box's roads' instead,
-            // a slip road and its main road met at a merge with neither giving way: 75 -> 94 vehicles driven into
-            // another in trafficcheck's city run).
-            if b - a >= 3 && self.nbox[n] != NONE {
-                for k in a..b {
-                    let de = self.nadj[k] ^ 1;
-                    let e = (de >> 1) as usize;
-                    if self.esig[e][(de & 1) as usize] == NO_SIG && self.ekind[e] != 1 {
-                        self.de_ctl[de as usize] = 1 | 2;
-                    }
-                }
-            } else if b - a == 3 {
-                // A merge: two one-way roads coming in side by side (within 35 degrees of each other) and one going on,
-                // with no light (a slip road onto its main road). The slip road still gives way, but when one of its
-                // vehicles takes the node only the main road's vehicles bound for the same lane of the road beyond
-                // stand for it (veh.rs): holding the whole node, all the main road's lanes stood for each one, and the
-                // N6 north of the Alajo bridge moved at 0.5 m/s, its slip road at 0.2 (15 Nov 2026, Kobina: "fix the
-                // broken lanes from overpass to abeka junction"). (Neither giving way there instead, more were driven
-                // into another in trafficcheck's city runs: 82 -> 88, 38 -> 50, 64 -> 76 over three seeds)
-                let (mut ins, mut n_in, mut n_out) = ([0usize; 2], 0usize, 0usize);
-                for k in a..b {
-                    let o = self.nadj[k];
-                    let (lo, li) = (self.lanes(o), self.lanes(o ^ 1));
-                    if lo > 0 && li == 0 {
-                        n_out += 1;
-                    } else if li > 0 && lo == 0 {
-                        if n_in < 2 {
-                            ins[n_in] = k;
-                        }
-                        n_in += 1;
-                    }
-                }
-                let lit = |k: usize| {
-                    let de = self.nadj[k] ^ 1;
-                    self.esig[(de >> 1) as usize][(de & 1) as usize] != NO_SIG
-                };
-                if n_in == 2 && n_out == 1 && !lit(ins[0]) && !lit(ins[1]) {
-                    let mut d = (self.nang[ins[0]] - self.nang[ins[1]]).abs();
+                    let mut d = (self.nang[j] - self.nang[i]).abs();
                     if d > core::f32::consts::PI {
                         d = core::f32::consts::TAU - d;
                     }
-                    if d < 0.61 {
-                        self.nmerge[n] = true;
+                    let off = core::f32::consts::PI - d; // how far from straight on
+                    // traffic must be able to run along it: in by one, out by the other
+                    let (oi, oj) = (self.nadj[i], self.nadj[j]);
+                    let runs = (self.lanes(oi ^ 1) > 0 && self.lanes(oj) > 0) || (self.lanes(oj ^ 1) > 0 && self.lanes(oi) > 0);
+                    let sc = off - 0.04 * (self.ehw[ei] + self.ehw[ej]);
+                    if off < 0.7 && runs && sc < score {
+                        score = sc;
+                        line = (i, j);
                     }
                 }
             }
+            for k in a..b {
+                let de = self.nadj[k] ^ 1; // the same road, arriving
+                self.de_ctl[de as usize] = 1 | if k == line.0 || k == line.1 { 0 } else { 2 };
+            }
         }
+        // A node inside a signalised junction's box (a junction of several nodes: a dual carriageway's, or one whose
+        // stop line is out on its road): a road that comes into it from outside with no light of its own gives way
+        // to the traffic the lights let through (Kobina, 14 Nov 2026: "many a time I see that the NPC seem
+        // confused"); within the box the node's own line keeps its right of way (made all the box's roads' instead,
+        // a slip road and its main road met at a merge with neither giving way: 75 -> 94 vehicles driven into
+        // another in trafficcheck's city run).
+        if b - a >= 3 && self.nbox[n] != NONE {
+            for k in a..b {
+                let de = self.nadj[k] ^ 1;
+                let e = (de >> 1) as usize;
+                if self.esig[e][(de & 1) as usize] == NO_SIG && self.ekind[e] != 1 {
+                    self.de_ctl[de as usize] = 1 | 2;
+                }
+            }
+        } else if b - a == 3 {
+            // A merge: two one-way roads coming in side by side (within 35 degrees of each other) and one going on,
+            // with no light (a slip road onto its main road). The slip road still gives way, but when one of its
+            // vehicles takes the node only the main road's vehicles bound for the same lane of the road beyond
+            // stand for it (veh.rs): holding the whole node, all the main road's lanes stood for each one, and the
+            // N6 north of the Alajo bridge moved at 0.5 m/s, its slip road at 0.2 (15 Nov 2026, Kobina: "fix the
+            // broken lanes from overpass to abeka junction"). (Neither giving way there instead, more were driven
+            // into another in trafficcheck's city runs: 82 -> 88, 38 -> 50, 64 -> 76 over three seeds)
+            let (mut ins, mut n_in, mut n_out) = ([0usize; 2], 0usize, 0usize);
+            for k in a..b {
+                let o = self.nadj[k];
+                let (lo, li) = (self.lanes(o), self.lanes(o ^ 1));
+                if lo > 0 && li == 0 {
+                    n_out += 1;
+                } else if li > 0 && lo == 0 {
+                    if n_in < 2 {
+                        ins[n_in] = k;
+                    }
+                    n_in += 1;
+                }
+            }
+            let lit = |k: usize| {
+                let de = self.nadj[k] ^ 1;
+                self.esig[(de >> 1) as usize][(de & 1) as usize] != NO_SIG
+            };
+            if n_in == 2 && n_out == 1 && !lit(ins[0]) && !lit(ins[1]) {
+                let mut d = (self.nang[ins[0]] - self.nang[ins[1]]).abs();
+                if d > core::f32::consts::PI {
+                    d = core::f32::consts::TAU - d;
+                }
+                if d < 0.61 {
+                    self.nmerge[n] = true;
+                }
+            }
+        }
+    }
+
+    /// `base` (a grid of the city's sections) with the sections in `dirty` where they now run: each taken out of the
+    /// cells it was in and put into those its box now touches (the street paths' edits: a section reshaped, split or
+    /// added). One pass over the base's cells and items, no section's points but the dirty ones' read
+    pub(crate) fn grid_over(&self, base: &Grid, dirty: &[u32], is_dirty: &[bool]) -> Grid {
+        let mut add: Vec<(u32, u32)> = Vec::new();
+        for &e in dirty {
+            let e = e as usize;
+            if e >= self.ea.len() {
+                continue;
+            }
+            let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+            let (mut ax, mut ay, mut bx, mut by) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+            for k in p0..p0 + pn {
+                ax = ax.min(self.px[k]);
+                ay = ay.min(self.py[k]);
+                bx = bx.max(self.px[k]);
+                by = by.max(self.py[k]);
+            }
+            for j in base.row(ay)..=base.row(by) {
+                for i in base.col(ax)..=base.col(bx) {
+                    add.push(((j * base.w + i) as u32, e as u32));
+                }
+            }
+        }
+        add.sort_unstable();
+        add.dedup();
+        let cells = base.w * base.h;
+        let mut g = Grid { x0: base.x0, y0: base.y0, cell: base.cell, w: base.w, h: base.h, ..Default::default() };
+        g.start = Vec::with_capacity(cells + 1);
+        g.items = Vec::with_capacity(base.items.len() + add.len());
+        let mut ai = 0usize;
+        for c in 0..cells {
+            g.start.push(g.items.len() as u32);
+            for &e in &base.items[base.start[c] as usize..base.start[c + 1] as usize] {
+                if !is_dirty.get(e as usize).copied().unwrap_or(false) {
+                    g.items.push(e);
+                }
+            }
+            while ai < add.len() && add[ai].0 as usize == c {
+                g.items.push(add[ai].1);
+                ai += 1;
+            }
+        }
+        g.start.push(g.items.len() as u32);
+        g
+    }
+
+    /// the stops, each on the nearest road within 14 m
+    pub(crate) fn stops_build(&mut self) {
+    // the stops, each on the nearest road within 14 m
+    let ne = self.ea.len();
+        let mut stops: Vec<(u32, f32, i8, u32)> = Vec::new();
+    for s in 0..self.sx.len() {
+        if self.skind[s] >= 2 {
+            if let Some((e, u, q)) = self.nearest_edge(self.sx[s], self.sy[s], 14.0) {
+                if self.ecls[e] <= 12 {
+                    stops.push((e as u32, u, if q > 0.0 { 1 } else { -1 }, s as u32));
+                }
+            }
+        }
+    }
+    stops.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap_or(core::cmp::Ordering::Equal)));
+    // (made again when the street paths' edits are laid: edits.rs)
+    self.stop_u.clear();
+    self.stop_side.clear();
+    self.stop_spot.clear();
+    self.estop = vec![NONE; ne];
+    self.estopn = vec![0; ne];
+    for (k, &(e, u, side, spot)) in stops.iter().enumerate() {
+        let e = e as usize;
+        if self.estop[e] == NONE {
+            self.estop[e] = k as u32;
+        }
+        self.estopn[e] = self.estopn[e].saturating_add(1);
+        self.stop_u.push(u);
+        self.stop_side.push(side);
+        self.stop_spot.push(spot);
+    }
+    }
+
+    /// the sections into the grid cells their boxes touch
+    pub(crate) fn edge_grid(&mut self) {
+        let ne = self.ea.len();
         // edges into the grid cells their boxes touch
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for (&x, &y) in self.px.iter().zip(&self.py) {
@@ -704,34 +849,6 @@ impl Graph {
             }
         }
         self.grid = g;
-        self.sgrid = Grid::of_points(&self.sx, &self.sy, SCELL);
-        self.bgrid = Grid::of_points(&self.bx, &self.by, CELL);
-        // the stops, each on the nearest road within 14 m
-        let mut stops: Vec<(u32, f32, i8, u32)> = Vec::new();
-        for s in 0..self.sx.len() {
-            if self.skind[s] >= 2 {
-                if let Some((e, u, q)) = self.nearest_edge(self.sx[s], self.sy[s], 14.0) {
-                    if self.ecls[e] <= 12 {
-                        stops.push((e as u32, u, if q > 0.0 { 1 } else { -1 }, s as u32));
-                    }
-                }
-            }
-        }
-        stops.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap_or(core::cmp::Ordering::Equal)));
-        self.estop = vec![NONE; ne];
-        self.estopn = vec![0; ne];
-        for (k, &(e, u, side, spot)) in stops.iter().enumerate() {
-            let e = e as usize;
-            if self.estop[e] == NONE {
-                self.estop[e] = k as u32;
-            }
-            self.estopn[e] = self.estopn[e].saturating_add(1);
-            self.stop_u.push(u);
-            self.stop_side.push(side);
-            self.stop_spot.push(spot);
-        }
-        self.kgrid = Grid::of_points(&self.kx, &self.ky, CELL);
-        self.wgrid = Grid::of_points(&self.wx, &self.wy, SCELL);
     }
 
     /// How busy it is at a point: the multipliers for people on foot and for vehicles (1 = the city's ordinary level),
@@ -987,9 +1104,15 @@ impl Graph {
         (k * (1.0 - m), q * 0.5)
     }
 
-    /// a lane's middle, metres to the right of the road's, `s` along it: `lane_right` with the squeeze there
+    /// a lane's middle, metres to the right of the road's, `s` along it: `lane_right` with the squeeze there, or its
+    /// line as edited
     #[inline]
     pub fn lane_at(&self, de: u32, lane: u8, s: f32) -> f32 {
+        if !self.lane_ed.is_empty() {
+            if let Some(r) = self.lane_edited(de, lane, s) {
+                return r;
+            }
+        }
         let r = self.lane_right(de, lane);
         let q = self.squeeze(de, s);
         if q <= 0.0 {
@@ -997,6 +1120,72 @@ impl Graph {
         }
         let (k, mid) = self.squeezed((de >> 1) as usize, q);
         mid + r * k
+    }
+
+    /// `lane_right`, or the lane's line as edited where it is (what is checked against where a vehicle stands)
+    #[inline]
+    pub fn lane_right_at(&self, de: u32, lane: u8, s: f32) -> f32 {
+        if !self.lane_ed.is_empty() {
+            if let Some(r) = self.lane_edited(de, lane, s) {
+                return r;
+            }
+        }
+        self.lane_right(de, lane)
+    }
+
+    /// an edited lane's middle `s` metres along `de`, metres right of the centre line (None: the lane is not edited)
+    pub fn lane_edited(&self, de: u32, lane: u8, s: f32) -> Option<f32> {
+        let e = (de >> 1) as usize;
+        let mut k = *self.lane_ed.get(e)? as usize;
+        let dd = (de & 1) as u8;
+        while k < self.lane_lines.len() && self.lane_lines[k].e as usize == e {
+            let l = &self.lane_lines[k];
+            if l.dd == dd && l.lane == lane {
+                let u = if dd == 0 { s } else { self.elen[e] - s };
+                let p = &l.pts;
+                let q = if u <= p[0].0 {
+                    p[0].1
+                } else if u >= p[p.len() - 1].0 {
+                    p[p.len() - 1].1
+                } else {
+                    let i = p.partition_point(|a| a.0 <= u).max(1) - 1;
+                    let t = (u - p[i].0) / (p[i + 1].0 - p[i].0).max(1e-4);
+                    p[i].1 + (p[i + 1].1 - p[i].1) * t
+                };
+                return Some(if dd == 0 { -q } else { q });
+            }
+            k += 1;
+        }
+        None
+    }
+
+    /// vehicles may not turn from `de` into `o` (edited)
+    #[inline]
+    pub fn banned(&self, de: u32, o: u32) -> bool {
+        !self.ban.is_empty() && self.ban.binary_search(&(((de as u64) << 32) | o as u64)).is_ok()
+    }
+
+    /// a side's walking band as edited ([nearest, farthest] metres from the centre line; `k` 0 left, 1 right)
+    #[inline]
+    pub fn band_edited(&self, e: usize, k: usize) -> Option<[f32; 2]> {
+        if self.walk_band.is_empty() {
+            return None;
+        }
+        let i = self.walk_band.binary_search_by_key(&(e as u32), |b| b.0).ok()?;
+        let b = self.walk_band[i].1[k];
+        if b[0].is_finite() && b[1].is_finite() { Some(b) } else { None }
+    }
+
+    /// where people may not cross section `e` (bits: 1 at its first end, 2 at its last, 4 anywhere along it)
+    #[inline]
+    pub fn nocross_of(&self, e: usize) -> u8 {
+        if self.nocross.is_empty() {
+            return 0;
+        }
+        match self.nocross.binary_search_by_key(&(e as u32), |b| b.0) {
+            Ok(i) => self.nocross[i].1,
+            Err(_) => 0,
+        }
     }
 
     /// lanes' spacing at `s` (middle to middle)
@@ -1053,7 +1242,7 @@ impl Graph {
     }
 
     /// the deck's own height `u` metres along an edge, NaN where it lies on the ground there
-    fn deck_z(&self, e: usize, u: f32) -> f32 {
+    pub(crate) fn deck_z(&self, e: usize, u: f32) -> f32 {
         let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
         let cum = &self.pcum[p0..p0 + pn];
         let (mut lo, mut hi) = (0usize, pn - 1);
@@ -1092,9 +1281,14 @@ impl Graph {
     }
 
     /// The ground under the roads in a box changed (a road chunk's ground laid flat came, changed or went:
-    /// src/gen/terrainSampler.ts RoadBed): the roads with a profile that reach into it ask for it again, each keeping
-    /// its old one until the new one is committed. Returns how many asked (at most what `need` has room for).
-    pub fn refresh_box(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) -> u32 {
+    /// src/gen/terrainSampler.ts RoadBed). Every road with a profile that reaches into it: within `live` of (cx, cy),
+    /// where vehicles and people may be on it now, it asks for its profile again (`renew`, each once), keeping its old
+    /// one until the new one is committed; further out nothing is on it, and it gives its profile up and asks again
+    /// when it is next used. None is passed over: when this asked through `need`, which holds 1,000, a camera jump's
+    /// burst of tiles (the old place's going, the new place's coming) filled it, the rest kept profiles of the ground
+    /// before it was laid flat, and vehicles, walkers and the editor's lines rode up to 10 cm under the road (Makola,
+    /// 9 Dec 2026). Returns how many ask again.
+    pub fn refresh_box(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, cx: f32, cy: f32, live: f32) -> u32 {
         if self.ebb.len() != self.elen.len() {
             // (each edge's box with its reach, made the first time)
             self.ebb = (0..self.elen.len())
@@ -1113,19 +1307,39 @@ impl Graph {
                 })
                 .collect();
         }
+        if self.erenew.len() != self.elen.len().div_ceil(64) {
+            // (sections added or taken out by the street paths' edits, which also drop every profile)
+            self.erenew.resize(self.elen.len().div_ceil(64), 0);
+        }
+        let live2 = live * live;
         let mut n = 0;
         for e in 0..self.elen.len() {
-            if self.eprof[e] >= PENDING || self.need.len() >= 1000 {
+            if self.eprof[e] >= PENDING {
                 continue;
             }
             let b = self.ebb[e];
             if b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1 {
                 continue;
             }
-            self.need.push(e as u32);
-            n += 1;
+            // (the box's nearest point to (cx, cy))
+            let (dx, dy) = ((b[0] - cx).max(cx - b[2]).max(0.0), (b[1] - cy).max(cy - b[3]).max(0.0));
+            if dx * dx + dy * dy > live2 {
+                self.eprof[e] = NONE;
+            } else if self.erenew[e >> 6] & (1 << (e & 63)) == 0 {
+                self.erenew[e >> 6] |= 1 << (e & 63);
+                self.renew.push(e as u32);
+                n += 1;
+            }
         }
         n
+    }
+
+    /// section `e` is no longer waiting in `renew`
+    #[inline]
+    fn renew_done(&mut self, e: usize) {
+        if let Some(w) = self.erenew.get_mut(e >> 6) {
+            *w &= !(1 << (e & 63));
+        }
     }
 
     /// Lay out the sample points of the profiles asked for (at most `max` points this time): `qx`, `qy`, and in `qz`
@@ -1139,18 +1353,40 @@ impl Graph {
         self.qh.clear();
         self.qbatch.clear();
         let max = max.min(self.qx.capacity());
-        while let Some(&e) = self.need.last() {
-            let e = e as usize;
+        loop {
+            // (the roads asked for first: they have no heights; then those in use whose ground changed)
+            let (e, asked) = match (self.need.last(), self.renew.last()) {
+                (Some(&e), _) => (e as usize, true),
+                (None, Some(&e)) => (e as usize, false),
+                (None, None) => break,
+            };
+            if !asked && (e >= self.eprof.len() || self.eprof[e] >= PENDING) {
+                // (given up since, or asked for in `need`: nothing to take again)
+                self.renew.pop();
+                self.renew_done(e);
+                continue;
+            }
             let n = self.stations(e);
             if self.qx.len() + 3 * n > max {
                 if self.qbatch.is_empty() && 3 * n > max {
-                    self.need.pop(); // longer than a batch can hold: it keeps the heights it has
-                    self.eprof[e] = NONE;
+                    // longer than a batch can hold: it keeps the heights it has (asked for: none)
+                    if asked {
+                        self.need.pop();
+                        self.eprof[e] = NONE;
+                    } else {
+                        self.renew.pop();
+                        self.renew_done(e);
+                    }
                     continue;
                 }
                 break;
             }
-            self.need.pop();
+            if asked {
+                self.need.pop();
+            } else {
+                self.renew.pop();
+                self.renew_done(e);
+            }
             let len = self.elen[e];
             let (wl, wr) = self.reach(e);
             let deck = self.eflags[e] & F_DECK != 0;

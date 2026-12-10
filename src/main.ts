@@ -27,6 +27,7 @@ import { landmarkLayer } from './render/landmarks';
 import { NOISE_TEX_BYTES, WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
 import { SignalHeads } from './traffic/signalHeads';
+import { simPaths } from './traffic/simPaths';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyRoadCracks } from './render/roadCracks';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadCanopy, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
@@ -755,6 +756,8 @@ async function main(): Promise<void> {
       detach(c, a) { const e = LANDMARKS[c.cj]; if (e) landmarkFlags.detach(e.id); detach?.(c, a); } };
   };
   void worldLoaded.then(() => placedPoles.set(worldEdits.data.poles ?? []));
+  // (the street paths as edited in the editor: laid over the lane graph by the street life, src/traffic/simPaths.ts)
+  void worldLoaded.then(() => simPaths.set(worldEdits.data.paths, true));
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy, q.groundDetail) : undefined;
   // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on

@@ -128,7 +128,16 @@ export type EntityKind =
   /** Accra Flight: a dropped kerb (src/editor/modules/drops.tsx) */
   | 'drop'
   /** Accra Flight: a road marking, the city's or drawn (src/editor/modules/markings.tsx) */
-  | 'marking';
+  | 'marking'
+  /** Accra Flight: a street path vehicles or people follow, a junction of them, a walking spot, one lane's line, a
+   *  turn through a junction, an edge of a walking band, a place people cross (src/editor/modules/streetPaths.tsx) */
+  | 'streetpath'
+  | 'streetnode'
+  | 'streetspot'
+  | 'streetlane'
+  | 'streetturn'
+  | 'streetwalk'
+  | 'streetcross';
 
 export interface EntityBase {
   id: string;
@@ -222,6 +231,10 @@ export type ToolId =
   | 'hedge.draw'
   /** Accra Flight: draw a kerb along the ground (src/editor/modules/kerbs.tsx) */
   | 'kerb.draw'
+  /** Accra Flight: draw a street path for vehicles, one for people only, or walking spots (src/editor/modules/streetPaths.tsx) */
+  | 'streetpath.draw'
+  | 'walkpath.draw'
+  | 'walkspot.draw'
   /** Accra Flight: place a gate in a wall (src/editor/modules/gates.tsx) */
   | 'place.gate'
   /** Accra Flight: draw a flat road surface, or a raised pavement (src/editor/modules/surfaces.tsx) */

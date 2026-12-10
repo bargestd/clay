@@ -62,6 +62,32 @@ function profiles(s: Sim): void {
   s.profile_commit();
 }
 
+/** The street paths near a point for the editor (wasm/accra-sim lib.rs paths_near): the heights its layers leave to the
+ *  ground (no profile made there yet, and none kept from an answer before: pathgeom.rs GroundMemo) given here, with the
+ *  ground the vehicles and walkers stand on (as profiles()), so the page does none of it; their places, listed at the
+ *  end, dropped. A height given as -1000 and a little is that much over the ground (a walker on a raised sidewalk). */
+function pathsNear(raw: Float32Array): Float32Array {
+  const len = raw.length, nf = len ? raw[len - 1] : 0, end = len - 1 - nf;
+  if (!len || end < 0) return new Float32Array(0);
+  if (drawn) for (let k = 0; k < nf; k++) {
+    const i = raw[end + k], z = raw[i];
+    raw[i] = drawn.at(raw[i - 2], raw[i - 1], false) + ROAD_Y + (z === z ? z + 1000 : 0);
+  }
+  return raw.subarray(0, end);
+}
+
+/** The editor's street path lines (wasm/accra-sim lib.rs paths_lines, in the GPU's layout: east, height, -north): the
+ *  heights they leave to the ground given here as pathsNear does, their places, listed at the end, dropped. */
+function pathsLines(raw: Float32Array): Float32Array {
+  const len = raw.length, nf = len ? raw[len - 1] : 0, end = len - 1 - nf;
+  if (!len || end < 0) return new Float32Array(0);
+  if (drawn) for (let k = 0; k < nf; k++) {
+    const i = raw[end + k];
+    raw[i] = drawn.at(raw[i - 1], -raw[i + 1], false) + ROAD_Y + raw[i] + 1000;
+  }
+  return raw.subarray(0, end);
+}
+
 /** The far traffic's records, when the simulation has laid them out again: heights for the pieces' ends as in
  *  profiles(), FLOW_POINTS of them a step (a layout has 1,300 to 12,000: one to four steps), then one copy of the records
  *  in use into a buffer of the cap's size, which is transferred; the page hands the one before back, so two go back
@@ -137,9 +163,17 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   for (const b of bedsWaiting.values()) terrain.bed.set(b.ci, b.cj, b.tile);
   bedsWaiting.clear();
   drawn = new MeshGround(terrain);
-  points = [[s.n_spots(), s.sx_ptr(), s.sy_ptr(), s.sz_ptr()], [s.n_bird_spots(), s.bx_ptr(), s.by_ptr(), s.bz_ptr()],
-    [s.n_parking(), s.kx_ptr(), s.ky_ptr(), s.kz_ptr()], [s.n_wander(), s.wx_ptr(), s.wy_ptr(), s.wz_ptr()]];
+  pointsOf(s);
   standOn(-Infinity, -Infinity, Infinity, Infinity);
+  // (the street paths as edited in the world editor, over the city's own: its copy of the city keeps the heights just
+  // given, and only spots the edits placed or moved need theirs)
+  if (m.paths?.length) {
+    const t1 = performance.now();
+    s.paths_edit(m.paths);
+    pointsOf(s);
+    standNew();
+    pathsMs = performance.now() - t1;
+  }
   flowOn = m.cfg.length > 14 && m.cfg[13] > 0 && m.cfg[14] > 0;
   sim = s;
   if (hairWeights) s.set_hair_weights(hairWeights);
@@ -148,6 +182,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   for (const [k, c] of paletteSet) s.set_palette(k, c);
   if (wardrobeSet) s.set_wardrobe(wardrobeSet.w, wardrobeSet.men, wardrobeSet.beach);
   s.sound_set(soundVoices, soundReach);
+  if (pathsMs) console.info(`street life: street path edits applied in ${pathsMs.toFixed(1)} ms`);
   scope.postMessage({ type: 'ready', ms: Math.round(performance.now() - t0), bytes: packed.byteLength, edges: 0 } satisfies SimResponse);
 }
 
@@ -162,6 +197,31 @@ function gameViews(s: Sim, m: WebAssembly.Memory): void {
 }
 /** the points things stand at (count and the x, y, z arrays' addresses in the simulation's memory) */
 let points: [number, number, number, number][] = [];
+function pointsOf(s: Sim): void {
+  points = [[s.n_spots(), s.sx_ptr(), s.sy_ptr(), s.sz_ptr()], [s.n_bird_spots(), s.bx_ptr(), s.by_ptr(), s.bz_ptr()],
+    [s.n_parking(), s.kx_ptr(), s.ky_ptr(), s.kz_ptr()], [s.n_wander(), s.wx_ptr(), s.wy_ptr(), s.wz_ptr()]];
+}
+/** the street paths' edits applied at the start (ms), told with 'ready' */
+let pathsMs = 0;
+/** The street paths as edited (src/traffic/simPaths.ts): all of them over the city's own, the street emptied and filled
+ *  again, the walking spots (their array may have moved) put on the ground. Only when an edit changes: a few tens of
+ *  ms in this worker, between two steps. */
+function pathsEdit(id: number, d: Float32Array): void {
+  if (!sim) { scope.postMessage({ type: 'pathsEdit', id, out: new Float32Array(0), ms: 0, rustMs: 0 } satisfies SimResponse); return; }
+  const t0 = performance.now();
+  const out = new Float32Array(sim.paths_edit(d));
+  const rust = performance.now() - t0;
+  pointsOf(sim);
+  standNew();
+  scope.postMessage({ type: 'pathsEdit', id, out, ms: performance.now() - t0, rustMs: rust } satisfies SimResponse, [out.buffer]);
+}
+/** the walking spots with no height yet (placed or moved by the street paths' edits) put on the ground */
+function standNew(): void {
+  if (!memory || !drawn) return;
+  const [n, xp, yp, zp] = points[3], buf = memory.buffer;
+  const x = new Float32Array(buf, xp, n), y = new Float32Array(buf, yp, n), z = new Float32Array(buf, zp, n);
+  for (let i = 0; i < n; i++) if (z[i] !== z[i]) z[i] = drawn.at(x[i], y[i]);
+}
 /** road chunks' ground laid flat under their roads that came before the simulation (src/gen/terrainSampler.ts RoadBed) */
 const bedsWaiting = new Map<number, { ci: number; cj: number; tile: Float32Array | null }>();
 /** the points things stand at inside a box take the ground's height as it now is */
@@ -174,7 +234,8 @@ function standOn(x0: number, y0: number, x1: number, y1: number): void {
   }
 }
 /** A road chunk's ground laid flat came, changed or went: what stands in it is put on it again, and the roads that
- *  reach into it ask for their heights again (each keeps its old ones until the new come: wasm/accra-sim refresh_box). */
+ *  reach into it ask for their heights again (those in use keep their old ones until the new come; those far from the
+ *  camera give theirs up until next used: wasm/accra-sim refresh_box). */
 function bedTile(ci: number, cj: number, tile: Float32Array | null): void {
   if (!terrain?.bed || !sim) { bedsWaiting.set(ci * 4096 + cj, { ci, cj, tile }); return; }
   terrain.bed.set(ci, cj, tile);
@@ -261,6 +322,24 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'palette') { paletteSet.set(m.k, m.colours); sim?.set_palette(m.k, m.colours); }
   else if (m.type === 'wardrobe') { wardrobeSet = m; sim?.set_wardrobe(m.w, m.men, m.beach); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
+  else if (m.type === 'pathsNear') {
+    // (and the editor's lines from it, kept for the picks and the lights that follow: pathlines.rs)
+    // (the ground's heights its points need: those given before kept in the simulation (pathgeom.rs GroundMemo), the
+    // rest given here, and handed back with the answer for the next)
+    const t0 = performance.now(), raw = sim ? sim.paths_near(m.x, m.y, m.r, m.max, m.mask) : new Float32Array(0), t1 = performance.now();
+    const nFill = raw.length ? raw[raw.length - 1] : 0, kept = sim ? sim.paths_hits() : 0;
+    const out = sim ? pathsNear(raw) : raw, t2 = performance.now();
+    let lines: Float32Array | undefined;
+    if (sim) sim.paths_keep(out);
+    if (sim && m.lines) lines = pathsLines(sim.paths_lines(m.lines.sel, m.lines.layers, 0));
+    const t3 = performance.now();
+    scope.postMessage({ type: 'pathsNear', id: m.id, out, lines, ms: t3 - t0, parts: [t1 - t0, t2 - t1, t3 - t2, nFill, kept] } satisfies SimResponse, lines ? [out.buffer, lines.buffer] : [out.buffer]);
+  }
+  else if (m.type === 'pathsLines') {
+    const t0 = performance.now(), lines = sim ? pathsLines(sim.paths_lines(m.sel, m.layers, m.mode)) : new Float32Array(0);
+    scope.postMessage({ type: 'pathsLines', id: m.id, lines, ms: performance.now() - t0 } satisfies SimResponse, [lines.buffer]);
+  }
+  else if (m.type === 'pathsEdit') pathsEdit(m.id, m.d);
   else if (m.type === 'sigSet') sim?.signal_set(m.des, m.stops, m.timing);
   else if (m.type === 'sigClear') sim?.signal_clear(m.des);
   else if (m.type === 'sigOff') sim?.signal_off(m.des, m.off);

@@ -59,6 +59,7 @@ import { buildingsModule } from './buildings';
 import { assetsModule } from './assets';
 import { landmarksModule } from './landmarks';
 import { fuelModule } from './fuel';
+import { streetPathsModule } from './streetPaths';
 import { selectionModule } from '../selection';
 import { modelsModule } from './models';
 import { loadExtensions } from '../extensions';
@@ -99,6 +100,8 @@ export function registerAccraModules(): void {
   registerAccra(characterRigModule());
   // (the traffic's cars as the vehicles' viewer changed them: src/editor/ui/VehiclesLibrary.tsx)
   registerAccra(carEditsModule());
+  // (the paths the street life follows, drawn and edited: src/editor/modules/streetPaths.tsx; Kobina, 9 Dec 2026)
+  registerAccra(streetPathsModule());
   registerAccra(drawnRoadsModule());
   registerAccra(roadsModule());
   registerAccra(cityRoadsModule());

@@ -47,6 +47,16 @@ export const blockGroupList = (): readonly BlockGroup[] => blockGroups;
 /** a control in the status bar, beside quality and night */
 export const addStatusControl = (C: ComponentType): void => { statusControls.push(C); };
 export const statusControlList = (): readonly ComponentType[] => statusControls;
+
+/** a section of the Debug drop-up of a module's own (Street paths' layers): after Overlays, by `order` */
+export interface DebugSection { order: number; title: string; Component: ComponentType; open?: boolean }
+const debugSections: DebugSection[] = [];
+export const addDebugSection = (s: DebugSection): void => {
+  if (debugSections.some((o) => o.title === s.title)) return;
+  debugSections.push(s);
+  debugSections.sort((a, b) => a.order - b.order);
+};
+export const debugSectionList = (): readonly DebugSection[] => debugSections;
 /** a field of a world-settings row (`sky`, `ground`, `sea`, `inland`, `life`) */
 export const addSettingsField = (row: string, f: Field): void => { settingsFields.set(row, [...(settingsFields.get(row) ?? []), f]); };
 export const settingsFieldsFor = (row: string): Field[] => settingsFields.get(row) ?? [];

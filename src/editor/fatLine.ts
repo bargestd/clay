@@ -14,24 +14,56 @@ export const EDITOR_LINE = { select: 0xffd21a, brush: 0xffd21a, draw: 0x3fd0ff, 
 
 export class FatLine {
   readonly group = new THREE.Group();
-  private readonly geo = new LineSegmentsGeometry();
+  private readonly geo: LineSegmentsGeometry;
   private readonly buf: Float32Array;
+  /** the line whose points this one draws (o.share), or none */
+  private readonly src: FatLine | null;
   private readonly mats: LineMaterial[];
   private n = 0;
 
-  /** `max` segments at most; `width` the bright line's in CSS pixels (its halo is that and 3 more) */
-  constructor(private readonly max: number, color: number, width = 3, name = 'editor_line') {
-    this.buf = new Float32Array(max * 6);
-    this.geo.setPositions(this.buf);
-    this.geo.instanceCount = 0;
+  /** `max` segments at most; `width` the bright line's in CSS pixels (its halo is that and 3 more). `o` (all optional):
+   *  `depthTest` hidden by what stands in front of it (a line put in the scene, not the overlay), `opacity` of the
+   *  bright line, `halo` false for none (a faint copy drawn over everything, beside a depth-tested one: what is hidden
+   *  still shows, dimly), `share` another line whose points this one draws in its own way (its points written once, by
+   *  that line; this one is told only how many: `segments` with no copy), `once` each pixel drawn by the first of its
+   *  lines to reach it and no other (a faint copy that does not add up to a bright one where many lines meet, as far
+   *  lines do at the horizon: for a line in the overlay, drawn after the frame; it writes the depth there, so it goes
+   *  last in the overlay; it fades out where the view grazes the ground, beyond about 100 m at eye level, where far
+   *  lines only stack into a band at the horizon, and stays whole from above) */
+  constructor(private readonly max: number, color: number, width = 3, name = 'editor_line', o: { depthTest?: boolean; opacity?: number; halo?: boolean; share?: FatLine; once?: boolean } = {}) {
+    this.src = o.share ?? null;
+    this.geo = o.share ? o.share.geo : new LineSegmentsGeometry();
+    this.buf = o.share ? o.share.buf : new Float32Array(max * 6);
+    if (!o.share) {
+      this.geo.setPositions(this.buf);
+      this.geo.instanceCount = 0;
+    }
+    const depthTest = o.depthTest ?? false;
     this.mats = [
-      new LineMaterial({ color: 0x000000, linewidth: width + 3, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false }),
-      new LineMaterial({ color, linewidth: width, transparent: true, depthTest: false, depthWrite: false }),
+      ...(o.halo === false ? [] : [new LineMaterial({ color: 0x000000, linewidth: width + 3, transparent: true, opacity: 0.55 * (o.opacity ?? 1), depthTest, depthWrite: false })]),
+      new LineMaterial({ color, linewidth: width, transparent: true, opacity: o.opacity ?? 1, depthTest, depthWrite: false }),
     ];
+    if (depthTest) for (const m of this.mats) m.toneMapped = false;
+    // (every fragment at the same depth, by the near plane: the first passes and writes it, the rest fail)
+    if (o.once) for (const m of this.mats) {
+      m.depthTest = true;
+      m.depthWrite = true;
+      m.depthFunc = THREE.LessDepth;
+      // (vGraze: the sine of the angle the view meets the line's point at, 0 at the horizon, 1 straight down)
+      m.onBeforeCompile = (sh) => {
+        sh.vertexShader = 'varying float vGraze;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+\tvec3 gv = cameraPosition - (modelMatrix * vec4(position.y < 0.5 ? instanceStart : instanceEnd, 1.0)).xyz;
+\tvGraze = abs(gv.y) / max(length(gv), 1e-3);
+\tgl_Position.z = -0.99999 * gl_Position.w;`);
+        sh.fragmentShader = 'varying float vGraze;\n' + sh.fragmentShader.replace('gl_FragColor = vec4( diffuseColor.rgb, alpha );',
+          'float gk = smoothstep(0.015, 0.05, vGraze);\n\tif (gk <= 0.0) discard;\n\tgl_FragColor = vec4( diffuseColor.rgb, alpha * gk );');
+      };
+      m.customProgramCacheKey = () => 'fatline-once';
+    }
     this.mats.forEach((m, i) => {
       const l = new LineSegments2(this.geo, m);
       l.frustumCulled = false;
-      l.renderOrder = 999 + i;
+      l.renderOrder = (o.once ? 5000 : 999) + i;
       l.raycast = () => {};
       // (its width is in pixels of the view it is drawn into: the editor's viewport)
       l.onBeforeRender = () => { m.resolution.set(viewRect.w || 1, viewRect.h || 1); };
@@ -41,16 +73,21 @@ export class FatLine {
     this.group.visible = false;
   }
 
-  set color(c: number) { this.mats[1].color.setHex(c); }
+  set color(c: number) { this.mats[this.mats.length - 1].color.setHex(c); }
   get visible(): boolean { return this.group.visible; }
   set visible(v: boolean) { this.group.visible = v && this.n > 0; }
 
-  /** the segments' end points, 6 numbers a segment (x y z x y z), `count` of them */
+  /** the segments' end points, 6 numbers a segment (x y z x y z), `count` of them (`p` may be `points` itself, written
+   *  in place: no copy) */
   segments(p: ArrayLike<number>, count: number): void {
     this.n = Math.min(count, this.max);
-    for (let i = 0; i < this.n * 6; i++) this.buf[i] = p[i];
+    if (!this.src && p !== this.buf) for (let i = 0; i < this.n * 6; i++) this.buf[i] = p[i];
     this.done();
   }
+
+  /** the buffer its points are drawn from (`max` segments of 6 numbers), to write them in place and then tell
+   *  `segments(points, count)` */
+  get points(): Float32Array { return this.buf; }
 
   /** a line through `count` points (x y z each), closed back to the first if `closed` */
   through(p: ArrayLike<number>, count: number, closed: boolean): void {
@@ -79,6 +116,7 @@ export class FatLine {
   }
 
   private done(): void {
+    if (this.src) { if (!this.n) this.group.visible = false; return; }
     const attr = this.geo.attributes.instanceStart as THREE.InterleavedBufferAttribute;
     attr.data.needsUpdate = true;
     this.geo.instanceCount = this.n;
@@ -87,7 +125,7 @@ export class FatLine {
 
   dispose(): void {
     this.group.removeFromParent();
-    this.geo.dispose();
+    if (!this.src) this.geo.dispose();
     for (const m of this.mats) m.dispose();
   }
 }
