@@ -6,7 +6,9 @@ import { button, group, note, section, select, slider, type Items } from '../ui/
 import { isDrawnMarking, lookNow, markCityLook, markClosed, markPath, markRepainted, setMarkStyle } from '../modules/markings';
 import { ARROW_TYPES, MARK_COLOURS, MARK_STYLES } from '../../gen/markings';
 import type { MarkStyle } from '../../data/worldEdits';
+import { PAINT_FIELDS } from '../../surface/look';
 
+const WEAR = PAINT_FIELDS[0];
 const COLOURS = MARK_COLOURS.map((c, i) => ({ value: String(i), label: c }));
 const ARROWS = ARROW_TYPES.map((t, i) => ({ value: String(i + 1), label: t }));
 
@@ -42,7 +44,9 @@ export function markingsPanel(e: EntityBase): Items {
         : select('Colour', String(l.colour), COLOURS, (v) => setDataStep(e.id, 'colour', Number(v), 'Marking colour'), { hint: 'White, or yellow (a no-parking edge, a box junction, a bus lane)' }),
       slider(l.style === 'hatch' ? 'Stripes' : 'Width', +l.width.toFixed(2), range, (v) => setData(e.id, 'width', v), { history: 'Marking width', suffix: 'm',
         hint: WIDTH_HINT[l.style] ?? 'How wide the line of paint is' }),
-      slider('Wear', +l.wear.toFixed(2), [0, 1, 0.05], (v) => setData(e.id, 'wear', v), { history: 'Marking wear', hint: 'How worn the paint is: 0 freshly painted, 1 almost worn away' }),
+      // (paint's Wear as the look's own field list has it, src/surface/look.ts PAINT_FIELDS: the words and range every pane
+      // that sets a paint's wear shows, the look panel's Age tab too)
+      slider(WEAR.label, +l.wear.toFixed(2), [WEAR.min, WEAR.max, WEAR.step], (v) => setData(e.id, 'wear', v), { history: 'Marking wear', hint: WEAR.hint }),
       l.style === 'customDash' && slider('Dash', l.dash, [0.25, 15.75, 0.25], (v) => setData(e.id, 'dash', v), { history: 'Dash length', suffix: 'm', hint: 'How long each dash is' }),
       l.style === 'customDash' && slider('Gap', l.gap, [0.25, 60, 0.25], (v) => setData(e.id, 'gap', v), { history: 'Gap length', suffix: 'm', hint: 'How long each gap between dashes is' }),
       markRepainted(e) && button(`Paint as the city has it (${MARK_STYLES.find((s) => s.id === l.own)?.label.toLowerCase() ?? 'its own'})`, () => markCityLook(e)),

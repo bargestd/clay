@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import type { ChunkMesh, FracturePieces } from '../gen/buildings';
 import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
-import type { DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
+import type { ConcMesh, DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
 import type { Props } from '../render/props';
 import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
 import { warmPrograms, type Warm } from '../render/warm';
@@ -43,6 +43,13 @@ function solidGeometry(m: SolidMesh, bufs: THREE.BufferAttribute[]): THREE.Buffe
   const g = new Geo(bufs).set('position', m.positions, 3).set('color', m.colors, 3, true).set('aLayer', m.layers, 1);
   if (m.road) g.set('aRd', m.road, 4);
   return g.finish(m.indices, m.bounds);
+}
+
+/** concrete with a look of its own (src/surface/material.ts): the part's tint, the look's twelve bytes, centimetres over
+ *  the ground and under the face's top, metres along the face (and across a top or soffit) */
+function concGeometry(m: ConcMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+  return new Geo(bufs).set('position', m.positions, 3).set('color', m.colors, 3, true)
+    .set('aSurfA', m.lookA, 4).set('aSurfB', m.lookB, 4).set('aSurfC', m.lookC, 4).set('aSurfH', m.heights, 2).set('aSurfU', m.along, 2).finish(m.indices, m.bounds);
 }
 
 function decalGeometry(m: DecalMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
@@ -88,7 +95,15 @@ function warmSolid(mat: THREE.Material, name: string, order: number, road: boole
   return named(new THREE.Mesh(solidGeometry(m, []), mat), name, order);
 }
 
+/** concrete with a look: one triangle of no area in its layout */
+function warmConc(mat: THREE.Material): Warm {
+  const m: ConcMesh = { positions: new Float32Array(9), colors: new Uint8Array(9), lookA: new Uint8Array(12), lookB: new Uint8Array(12), lookC: new Uint8Array(12),
+    heights: new Uint16Array(6), along: new Float32Array(6), indices: WARM_INDEX, bounds: WARM_BOUNDS };
+  return named(new THREE.Mesh(concGeometry(m, []), mat), 'roads_warm', ORDER.detail);
+}
+
 const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + (m.road?.byteLength ?? 0) + m.indices.byteLength : 0);
+const concBytes = (m: ConcMesh | null | undefined) => (m ? m.positions.byteLength + m.colors.byteLength + m.lookA.byteLength * 3 + m.heights.byteLength + m.along.byteLength + m.indices.byteLength : 0);
 const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
 const maskBytes = (m: MaskMesh | null) => (m ? m.positions.byteLength + m.indices.byteLength : 0);
 const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + m.indices.byteLength : 0);
@@ -286,18 +301,19 @@ export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THRE
 /** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts); `bed`: told of each chunk's
  *  ground laid flat under its roads as it is shown, and when it goes (null) */
 export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality, scene: THREE.Scene,
-  bed?: (ci: number, cj: number, tile: Float32Array | null) => void): LayerSpec {
+  bed?: (ci: number, cj: number, tile: Float32Array | null) => void, concMat: THREE.Material | null = null): LayerSpec {
   const warm = [warmSolid(roadMat, 'roads_warm', ORDER.cut, false),
     named(new THREE.Mesh(decalGeometry({ positions: new Float32Array(9), uvs: new Float32Array(6), params: new Uint8Array(12), indices: WARM_INDEX, bounds: WARM_BOUNDS }, []), decalMat), 'decals_warm', ORDER.cut)];
   if (q.roadWear > 0) warm.push(warmSolid(roadMat, 'roads_warm', ORDER.cut, true));
+  if (concMat) warm.push(warmConc(concMat));
   const warmed = warmPrograms(scene, warm);
   return {
     update: warmed,
     kind: 'roads', memKind: 'roads', bias: 0.9,
     // from high up the painted ground carries the roads (and the draw calls go to buildings)
     radius: (agl) => (agl < q.roadMaxAgl ? q.roadRadius : 0),
-    bytes: (r) => solidBytes(r.road?.surface ?? null) + solidBytes(r.road?.up ?? null) + decalBytes(r.road?.decals ?? null),
-    gen: (r) => (r.road && (r.road.surface || r.road.decals) ? { ms: r.road.genMs, items: 1 } : null),
+    bytes: (r) => solidBytes(r.road?.surface ?? null) + solidBytes(r.road?.up ?? null) + decalBytes(r.road?.decals ?? null) + concBytes(r.road?.conc),
+    gen: (r) => (r.road && (r.road.surface || r.road.decals || r.road.conc) ? { ms: r.road.genMs, items: 1 } : null),
     ...staged((c, r) => {
       const rb = r.road!;
       const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
@@ -315,7 +331,12 @@ export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: 
         objects.push(named(new THREE.Mesh(decalGeometry(rb.decals, bufs), decalMat), `decals_${c.ci}_${c.cj}`, ORDER.cut));
         tris += rb.decals.indices.length / 3;
       }
-      return { objects, bufs, bytes: solidBytes(rb.surface) + solidBytes(rb.up) + decalBytes(rb.decals), tris, items: 1 };
+      // (the bridges' concrete with their looks: named as the roads, so picking, the grass and the occlusion take it so)
+      if (rb.conc && concMat) {
+        objects.push(named(new THREE.Mesh(concGeometry(rb.conc, bufs), concMat), `roads_conc_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += rb.conc.indices.length / 3;
+      }
+      return { objects, bufs, bytes: solidBytes(rb.surface) + solidBytes(rb.up) + decalBytes(rb.decals) + concBytes(rb.conc), tris, items: 1 };
     }, (c, r) => bed?.(c.ci, c.cj, r.road?.bed ?? null)),
     detach(c) { bed?.(c.ci, c.cj, null); },
   };
@@ -329,12 +350,12 @@ export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: 
  * makes nothing. Its meshes are named as the roads' (roads_br_, decals_br_), so the editor's picking, the grass and the
  * occlusion take them as roads. The road material's programs are the roads layer's.
  */
-export function bridgeLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality, active: () => boolean): LayerSpec {
+export function bridgeLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality, active: () => boolean, concMat: THREE.Material | null = null): LayerSpec {
   return {
     kind: 'bridges', memKind: 'roads', bias: 0.85,
     radius: (agl) => (active() && agl < q.roadMaxAgl ? q.roadRadius : 0),
-    bytes: (r) => solidBytes(r.road?.surface ?? null) + solidBytes(r.road?.up ?? null) + decalBytes(r.road?.decals ?? null),
-    gen: (r) => (r.road && (r.road.surface || r.road.decals) ? { ms: r.road.genMs, items: 1 } : null),
+    bytes: (r) => solidBytes(r.road?.surface ?? null) + solidBytes(r.road?.up ?? null) + decalBytes(r.road?.decals ?? null) + concBytes(r.road?.conc),
+    gen: (r) => (r.road && (r.road.surface || r.road.decals || r.road.conc) ? { ms: r.road.genMs, items: 1 } : null),
     ...staged((c, r) => {
       const rb = r.road;
       if (!rb) return null;
@@ -352,7 +373,11 @@ export function bridgeLayer(roadMat: THREE.Material, decalMat: THREE.Material, q
         objects.push(named(new THREE.Mesh(decalGeometry(rb.decals, bufs), decalMat), `decals_br_${c.ci}_${c.cj}`, ORDER.cut));
         tris += rb.decals.indices.length / 3;
       }
-      return { objects, bufs, bytes: solidBytes(rb.surface) + solidBytes(rb.up) + decalBytes(rb.decals), tris, items: 1 };
+      if (rb.conc && concMat) {
+        objects.push(named(new THREE.Mesh(concGeometry(rb.conc, bufs), concMat), `roads_brconc_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += rb.conc.indices.length / 3;
+      }
+      return { objects, bufs, bytes: solidBytes(rb.surface) + solidBytes(rb.up) + decalBytes(rb.decals) + concBytes(rb.conc), tris, items: 1 };
     }),
   };
 }

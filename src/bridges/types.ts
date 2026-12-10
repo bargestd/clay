@@ -17,6 +17,7 @@
 // Map coordinates: local metres, x east, y north, z up.
 
 import { roadOf, type BridgeRoadRec } from './road';
+import type { SurfaceLook } from '../surface/look';
 
 /** what stands under a node of the deck */
 export type PierShape = 'hammerhead' | 'column' | 'twin' | 'portal' | 'wall' | 'vee';
@@ -150,6 +151,9 @@ export interface BridgeSettings {
   /** lamp posts this far apart (m; 0: none) and on which side */
   lights: number;
   lightSide: 'left' | 'right' | 'alternate';
+  /** how its concrete looks and has aged (src/surface/look.ts; absent: drawn from its id, defaultConcrete), on the
+   *  presets that draw concrete with a look (Quality.concrete) */
+  surfaceLook?: SurfaceLook;
 }
 
 /** what a bridge record may hold besides the settings (older records: `markings`, `wallBelow`, `wall` as a kind) */

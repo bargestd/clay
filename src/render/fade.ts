@@ -49,6 +49,13 @@ export const FADE = {
    *  fidelity should be visible from about 40 metres away at any angle, until lower fidelity starts showing". Within
    *  it, each part is filtered by what the pixels can show (the scan's mip, the line's width on the screen) */
   markings: { near: 40, far: 60, mask: 0.35 },
+  /** aged concrete (src/surface/glsl.ts, Quality.concrete): the library's scan, then its mean colour with the broad
+   *  patches, runs and growth over it */
+  conc: { near: 90, far: 260, mask: 0.35 },
+  /** its fine parts: the algae's and moss's own scan (their colour stays beyond) */
+  concFine: { near: 45, far: 120, mask: 0.35 },
+  /** its cracks and spalls (the library's stamps) and joints */
+  concStamps: { near: 35, far: 90, mask: 0.35 },
 } satisfies Record<string, FadeKind>;
 
 export type FadeName = keyof typeof FADE;

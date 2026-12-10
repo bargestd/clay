@@ -16,6 +16,7 @@ import { CURB_W, readSide, sideBands, type SideBand, type SideSpec } from '../ro
 import { curbSection, dustCode, paintOf, wearParams } from '../roads/cityMesh';
 import { isAsphalt, type RoadLook, type RoadMaterial } from '../roads/look';
 import { BridgeSet, boxOf, stationsOf, type Stations } from './path';
+import { concreteOf, defaultConcrete, packConcrete } from '../surface/look';
 import { roadOf, type BridgeRoad } from './road';
 import {
   deckDepth, extentsOf, isSlope, pierOf, railOf, settingsOf, wallOf,
@@ -31,6 +32,56 @@ export interface Sink {
   tri(a: number, b: number, c: number): void;
 }
 export interface DecalSink { v(x: number, y: number, h: number, u: number, w: number, kind: number, fade: number, seed: number, size: number): number; quadUp(a: number, b: number, c: number, d: number): void }
+/** concrete with a look of its own (Quality.concrete: src/gen/roads.ts ConcSolid, drawn by src/surface/material.ts):
+ *  `look` the bridge's (src/surface/look.ts packConcrete), set before each bridge is built */
+export interface ConcSink {
+  look: Uint8Array;
+  v(x: number, y: number, h: number, col: Rgb): number;
+  quad(a: number, b: number, c: number, d: number): void;
+  tri(a: number, b: number, c: number): void;
+}
+
+/** the layers whose grey parts are concrete with a look (the precast retaining-wall panels keep the road shader's
+ *  joints; steel, galvanised parts, paint and kerbs' paint stay in the road mesh) */
+const CONC_LAYERS = new Set<number>([L.concreteClean, L.concrete, L.concreteOld]);
+const isConc = (layer: number, c: Rgb) => CONC_LAYERS.has(layer) && c[0] >= 150 && Math.abs(c[0] - c[1]) < 12 && Math.abs(c[1] - c[2]) < 16
+  && !(c[0] === 176 && c[1] === 180 && c[2] === 184);
+
+/** A sink that sends a bridge's concrete to `conc` and the rest to `solid`: each vertex to one of them, a face to the one
+ *  its corners are in (a face whose corners are in both, all of it to `solid`, its concrete corners made there too) */
+class SplitSink implements Sink {
+  /** per vertex given out: its index in solid (-1 none yet), in conc (-1 none), and what it is (for a face that
+   *  straddles: x, y, h, layer, then the colour) */
+  private s: number[] = []; private c: number[] = []; private d: number[] = []; private col: Rgb[] = [];
+  readonly vr?: Sink['vr'];
+  constructor(private readonly solid: Sink, private readonly conc: ConcSink) {
+    if (solid.vr) {
+      this.vr = (x, y, h, layer, col, a, b, w, e) => this.keep(solid.vr!(x, y, h, layer, col, a, b, w, e), -1, x, y, h, layer, col);
+    }
+  }
+  private keep(si: number, ci: number, x: number, y: number, h: number, layer: number, col: Rgb): number {
+    this.s.push(si); this.c.push(ci); this.d.push(x, y, h, layer); this.col.push(col);
+    return this.s.length - 1;
+  }
+  v(x: number, y: number, h: number, layer: number, col: Rgb = WHITE): number {
+    return isConc(layer, col) ? this.keep(-1, this.conc.v(x, y, h, col), x, y, h, layer, col) : this.keep(this.solid.v(x, y, h, layer, col), -1, x, y, h, layer, col);
+  }
+  /** vertex k in solid, made there if it was concrete */
+  private inSolid(k: number): number {
+    if (this.s[k] < 0) this.s[k] = this.solid.v(this.d[k * 4], this.d[k * 4 + 1], this.d[k * 4 + 2], this.d[k * 4 + 3], this.col[k]);
+    return this.s[k];
+  }
+  quad(a: number, b: number, c: number, d: number): void {
+    const C = this.c;
+    if (C[a] >= 0 && C[b] >= 0 && C[c] >= 0 && C[d] >= 0) this.conc.quad(C[a], C[b], C[c], C[d]);
+    else this.solid.quad(this.inSolid(a), this.inSolid(b), this.inSolid(c), this.inSolid(d));
+  }
+  tri(a: number, b: number, c: number): void {
+    const C = this.c;
+    if (C[a] >= 0 && C[b] >= 0 && C[c] >= 0) this.conc.tri(C[a], C[b], C[c]);
+    else this.solid.tri(this.inSolid(a), this.inSolid(b), this.inSolid(c));
+  }
+}
 
 /** where the bridges stand: the drawn ground, the ground to decide by (the same in every worker), the roads below, and
  *  an open drain's floor under a point (null: none there) */
@@ -196,7 +247,7 @@ export const bridgesNear = (b: readonly number[], which: BridgeWhich = 'roads'):
  * `up`, for a bridge over an open drain) and `dec`. Returns how many bridges it built parts of.
  */
 export function buildBridges(box: readonly [number, number, number, number], env: BridgeEnv, solid: Sink, up: () => Sink, dec: DecalSink,
-  which: BridgeWhich = 'roads'): number {
+  which: BridgeWhich = 'roads', conc: ConcSink | null = null): number {
   if (!KEPT.size) return 0;
   const mine = near(box, 0, which);
   if (!mine.length) return 0;
@@ -211,7 +262,9 @@ export function buildBridges(box: readonly [number, number, number, number], env
     if (!ids.has(r.def.id)) continue;
     let over = false;
     for (let i = 0; i < r.t.n && !over && env.overDrain; i += 4) over = env.overDrain(r.t.x[i], r.t.y[i], r.ew);
-    buildRun(r, runs, env, over ? up() : solid, dec, inBox);
+    const into = over ? up() : solid;
+    if (conc) packConcrete(concreteOf(r.st.surfaceLook, defaultConcrete(r.def.id)), conc.look);
+    buildRun(r, runs, env, conc ? new SplitSink(into, conc) : into, dec, inBox);
     built++;
   }
   return built;

@@ -31,6 +31,8 @@ import { simPaths } from './traffic/simPaths';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyRoadCracks } from './render/roadCracks';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadCanopy, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
+import { createConcreteMaterial } from './surface/material';
+import { concMeta, concTextures } from './surface/library';
 import { CanopyAtlas } from './render/canopyAtlas';
 import { setFade, setFadeSplat } from './render/fade';
 import { setAntiTile } from './render/antiTile';
@@ -301,6 +303,10 @@ async function main(): Promise<void> {
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
   const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
   const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail);
+  // the bridges' concrete with their own looks (Quality.concrete: src/surface; it reads the roads' noise, there on the
+  // presets that have it)
+  const concMat = q.concrete > 0 && q.bridgePaths && roadUniforms.uWearNoise.value ? createConcreteMaterial(roadUniforms, shared) : null;
+  if (concMat) void concMeta();
   const drainMaskMat = createDrainMaskMaterial();
   // overhead cables: 1 px lines, so they fade out with distance instead of turning into black scribbles from the air
   const cableMat = new THREE.LineBasicMaterial({ color: 0x15161a, transparent: true, depthWrite: false });
@@ -695,7 +701,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -787,10 +793,10 @@ async function main(): Promise<void> {
       bedAtlas.set(ci, cj, tile);
       lifeBed?.(ci, cj, tile);
       groundMoved();
-    }),
+    }, concMat),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene, decalMat),
     // the bridges the editor is changing, on their own (nothing until one is changed: src/bridges/editing.ts)
-    ...(q.bridgePaths ? [bridgeLayer(roadMat, decalMat, q, () => bridgesApart.size > 0)] : []),
+    ...(q.bridgePaths ? [bridgeLayer(roadMat, decalMat, q, () => bridgesApart.size > 0, concMat)] : []),
     ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
     // without M5 (Low, Medium) the walls as plain boxes near the camera, in the buildings' M0 program: the physics has
     // them on every preset, so a car never stops at a wall nobody can see (Quality.plainWalls)
@@ -1073,6 +1079,8 @@ async function main(): Promise<void> {
       const r = await loadRoadTextures(renderer, roadUniforms, q.roadTex === 'uastc' ? 'uastc' : 'etc1s', q.texAniso);
       memory.add('roadTextures', r.gpuBytes);
       timings.roadTextures = Math.round(performance.now() - t0);
+      // (the concrete library after the roads' own: from the air the mean colours read the same)
+      if (concMat) void concTextures(renderer);
       return (roadTexInfo = `${q.roadTex} ${(r.bytes / 1048576).toFixed(1)} MB, gpu ${(r.gpuBytes / 1048576).toFixed(1)} MB, format ${r.format}`);
     } catch (e) {
       console.error('road textures', e);

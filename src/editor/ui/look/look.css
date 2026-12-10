@@ -77,3 +77,19 @@
 .look-sec-head:hover { color: var(--text-strong); }
 .look-sec-n { margin-left: auto; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; opacity: .7; }
 .look-sec.open > .look-grid { margin: 2px 0 6px; }
+
+/* ---- the Age tab (./AgeTab.tsx): the concrete's swatches are the library's previews; a row set by hand is marked */
+.look-conc { display: block; width: 56px; height: 56px; border-radius: 50%; background: var(--conc) center / 200% no-repeat;
+  box-shadow: inset -6px -8px 14px rgba(0, 0, 0, .35), inset 4px 5px 10px rgba(255, 255, 255, .12); }
+.look-age { display: flex; flex-direction: column; gap: 6px; }
+.look-age-note { margin: 0 0 4px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.look-age-rows { display: flex; flex-direction: column; gap: 2px; }
+.look-age-row { position: relative; padding-left: 8px; }
+.look-age-row.own::before { content: ''; position: absolute; left: 0; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--accent); }
+.look-age-seg-row { display: flex; align-items: center; gap: 8px; padding: 3px 0 3px 8px; font-size: 12px; }
+.look-age-seg-row > span { flex: none; width: 52px; color: var(--muted); }
+.look-age-seg { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(255, 255, 255, .05); }
+.look-age-seg button { font: inherit; font-size: 11.5px; padding: 4px 2px; border: 0; border-radius: 7px; background: transparent; color: var(--text); cursor: pointer; }
+.look-age-seg button.on { background: var(--accent); color: var(--accent-on); }
+.look-age-buttons { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.look-age-buttons button:disabled { opacity: .45; cursor: default; }

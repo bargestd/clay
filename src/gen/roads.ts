@@ -18,7 +18,8 @@ import { roadPockets } from './pockets';
 import { BED_N, levelChunk, MESH_STEP, MeshGround, RoadBed, type TerrainSampler } from './terrainSampler';
 import { DropField } from './drops';
 import { drainFloorAt, overDrain } from './lines';
-import { buildBridges, bridgesNear, bridgesOn, type BridgeEnv } from '../bridges/build';
+import { buildBridges, bridgesNear, bridgesOn, type BridgeEnv, type ConcSink } from '../bridges/build';
+import { LOOK_BYTES } from '../surface/look';
 import { cityWiresAt } from '../data/powerLines';
 import type { RoadZone } from '../roads/types';
 import { buildDeck, deckJoints, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
@@ -69,6 +70,10 @@ export function setRoadWear(on: boolean): void { WEAR = on; }
 /** Quality.groundDetail: concrete that stands in the weather (decks, piers, walls) weathers (BridgeEnv.weathered) */
 let WEATHERED = false;
 export function setRoadWeathered(on: boolean): void { WEATHERED = on; }
+/** Quality.concrete: the bridges' concrete in a mesh of its own with each bridge's look in its vertices (ConcSolid,
+ *  drawn by src/surface/material.ts); the shader lays the ground's splash, so no splash rings are built */
+let CONCRETE = false;
+export function setRoadConcrete(on: boolean): void { CONCRETE = on; }
 /** median islands between dual carriageways (Quality.medians): pack surfaces of kind 4 */
 let MEDIANS = true;
 export function setRoadMedians(on: boolean): void { MEDIANS = on; }
@@ -79,6 +84,11 @@ export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors
    *  and kerbs (metres along, across and above the road, 0) */
   road?: Float32Array }
 export interface DecalMesh { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array; bounds: Float32Array }
+/** concrete with a look of its own (Quality.concrete; src/surface): positions, the part's tint, the look (twelve bytes a
+ *  vertex: src/surface/look.ts packConcrete), centimetres over the ground under it and under its face's top (two u16) */
+export interface ConcMesh { positions: Float32Array; colors: Uint8Array; lookA: Uint8Array; lookB: Uint8Array; lookC: Uint8Array; heights: Uint16Array;
+  /** metres on a face, two a vertex (ConcSolid: an upright face's along it, and 0; a top's or soffit's the world's
+   *  turned to its strip's direction) */ along: Float32Array; indices: Uint32Array; bounds: Float32Array }
 export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bounds: Float32Array }
 /** the open drains as collision (src/gen/collide.ts cuts the ground over them): `open` their openings as convex
  *  polygons (a corner count, then that many east, north pairs, absolute), `tris` what is inside them (walls, floor,
@@ -86,6 +96,8 @@ export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bound
 export interface Pits { open: number[]; tris: number[] }
 /** `up`: the decks over an open drain the editor drew (drawn before the drains' stencil mask, so it never cuts them) */
 export interface RoadBase { surface: SolidMesh | null; up: SolidMesh | null; decals: DecalMesh | null; genMs: number;
+  /** the bridges' concrete with their looks (Quality.concrete; absent: in `surface`) */
+  conc?: ConcMesh | null;
   /** the ground laid flat under this chunk's roads (src/gen/terrainSampler.ts levelChunk: metres added at its mesh
    *  corners, BED_N x BED_N), for the terrain's vertex shader and everything that stands on the ground; null: none */
   bed: Float32Array | null }
@@ -167,6 +179,183 @@ class Solid {
     if (!this.i.n) return null;
     return { positions: this.p.out(), layers: this.l.out(), colors: this.c.out(), indices: this.i.out(), bounds: this.b.out(),
       ...(this.rd ? { road: this.rd.out() } : {}) };
+  }
+}
+
+/** Concrete with a look of its own (ConcMesh): the bridge builder sets `look` before each bridge (src/bridges/build.ts
+ *  ConcSink). A vertex's face top is the highest corner of the faces it is in (a pier's shaft: its top under the cap), so
+ *  the runs start at the top edge of each face; its height over the ground is the drawn ground's under it.
+ *
+ *  A face's place on itself (`along`, metres) is laid here, not found in the shader: the shader's flat normal comes from
+ *  screen derivatives and wavers by a ten-thousandth or so, and an upright face's direction from it times the city's
+ *  coordinates (kilometres) scattered the scan across the face as vertical streaks. Upright faces: metres along them (up
+ *  is the world's). Faces in a row along a wall (upright, sharing corners, turned less than CONC_TURN from each other)
+ *  are one strip, its metres carried on from face to face, so a curved wall's scan runs on without a seam at each joint;
+ *  a corner sharper than that starts a strip of its own (its vertices made twice). Tops and soffits: the world's metres
+ *  turned to their strip's direction, its first face's longest edge, so the formwork's grain follows the deck or the
+ *  cap and not the world's east; a strip holds the faces sharing corners within CONC_TURN of that direction, and a deck
+ *  curving further starts another (a seam each 60 degrees or so of its curve). A strip starts at its first corner's
+ *  metres along its directions, wrapped to CONC_WRAP (the values small enough to stay exact as floats). */
+const CONC_TURN = Math.cos(30 * Math.PI / 180);
+const CONC_WRAP = 1024;
+class ConcSolid implements ConcSink {
+  p = new F32(); c = new U8(); la = new U8(); lb = new U8(); lc = new U8(); hg = new F32(); b = new Bounds3();
+  /** the faces as given: four corners each (the fourth -1: a triangle) */
+  f: number[] = [];
+  look = new Uint8Array(LOOK_BYTES);
+  nv = 0;
+  constructor(private readonly ground: (x: number, y: number) => number) {}
+  v(x: number, y: number, h: number, col: Rgb): number {
+    this.p.push3(x, h, -y); this.c.push3(col[0], col[1], col[2]);
+    const L = this.look;
+    this.la.push4(L[0], L[1], L[2], L[3]); this.lb.push4(L[4], L[5], L[6], L[7]); this.lc.push4(L[8], L[9], L[10], L[11]);
+    this.hg.push2(h - this.ground(x, y), h);
+    this.b.add(x, h, -y);
+    return this.nv++;
+  }
+  /** the face's top onto its corners (d < 0: a triangle) */
+  private face(a: number, b: number, c: number, d: number): void {
+    const p = this.p.a, t = this.hg.a;
+    const m = Math.max(p[a * 3 + 1], p[b * 3 + 1], p[c * 3 + 1], d >= 0 ? p[d * 3 + 1] : -Infinity);
+    if (m > t[a * 2 + 1]) t[a * 2 + 1] = m;
+    if (m > t[b * 2 + 1]) t[b * 2 + 1] = m;
+    if (m > t[c * 2 + 1]) t[c * 2 + 1] = m;
+    if (d >= 0 && m > t[d * 2 + 1]) t[d * 2 + 1] = m;
+    this.f.push(a, b, c, d);
+  }
+  tri(a: number, b: number, c: number): void { this.face(a, b, c, -1); }
+  quad(a: number, b: number, c: number, d: number): void { this.face(a, b, c, d); }
+  out(): ConcMesh | null {
+    const F = this.f, nf = F.length / 4;
+    if (!nf) return null;
+    const p = this.p.a, t = this.hg.a, nv = this.nv;
+    // ---- each face's direction (three.js axes): an upright face's along it, as the shader's ((n.z, -n.x) of its normal
+    // level); a top's or soffit's along its longest edge (the deck's way on a deck, a cap's on a cap: the formwork's
+    // grain follows it), one way round (x, then z, rising) so a face gets the same in every chunk; none for a sliver
+    const dx = new Float32Array(nf), dz = new Float32Array(nf), kind = new Uint8Array(nf);
+    for (let f = 0; f < nf; f++) {
+      const a = F[f * 4], b = F[f * 4 + 1], c = F[f * 4 + 2], d = F[f * 4 + 3];
+      // (the diagonals' cross for a quad, (b - a) x (c - a) for a triangle: the normal of a face a little out of plane too)
+      const e0 = a, e1 = d >= 0 ? c : b, g0 = d >= 0 ? b : a, g1 = d >= 0 ? d : c;
+      const ux = p[e1 * 3] - p[e0 * 3], uy = p[e1 * 3 + 1] - p[e0 * 3 + 1], uz = p[e1 * 3 + 2] - p[e0 * 3 + 2];
+      const vx = p[g1 * 3] - p[g0 * 3], vy = p[g1 * 3 + 1] - p[g0 * 3 + 1], vz = p[g1 * 3 + 2] - p[g0 * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const hl = Math.sqrt(nx * nx + nz * nz), nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (nl < 1e-9) continue;
+      if (Math.abs(ny) <= 0.7 * nl && hl > 1e-9) { kind[f] = 1; dx[f] = nz / hl; dz[f] = -nx / hl; continue; }
+      if (Math.abs(ny) <= 0.7 * nl) continue;
+      let bx = 0, bz = 0, bl = 0;
+      for (let k = 0; k < 4; k++) {
+        const i0 = F[f * 4 + k], i1 = F[f * 4 + (k + 1) % 4] >= 0 && k < 3 ? F[f * 4 + k + 1] : F[f * 4];
+        if (i0 < 0) continue;
+        const ex = p[i1 * 3] - p[i0 * 3], ez = p[i1 * 3 + 2] - p[i0 * 3 + 2], el = ex * ex + ez * ez;
+        if (el > bl) { bl = el; bx = ex; bz = ez; }
+      }
+      if (bl < 1e-8) continue;
+      const l = Math.sqrt(bl), sg = bx < -1e-6 * l || (Math.abs(bx) <= 1e-6 * l && bz < 0) ? -1 : 1;
+      kind[f] = 2; dx[f] = sg * bx / l; dz[f] = sg * bz / l;
+    }
+    // ---- places: the vertices welded by place, to the centimetre (an open-addressed table of the first vertex at each:
+    // integers all through, no map or key the size of a double, so it stays a millisecond or two a chunk)
+    const x0 = this.b.min[0], y0 = this.b.min[1], z0 = this.b.min[2];
+    const place = new Int32Array(nv), qx = new Int32Array(nv), qy = new Int32Array(nv), qz = new Int32Array(nv);
+    let cap = 16;
+    while (cap < nv * 2) cap <<= 1;
+    const tab = new Int32Array(cap).fill(-1), cm = cap - 1;
+    for (let v = 0; v < nv; v++) {
+      const X = Math.round((p[v * 3] - x0) * 100), Y = Math.round((p[v * 3 + 1] - y0) * 100), Z = Math.round((p[v * 3 + 2] - z0) * 100);
+      qx[v] = X; qy[v] = Y; qz[v] = Z;
+      let h = (Math.imul(X, 73856093) ^ Math.imul(Y, 19349663) ^ Math.imul(Z, 83492791)) & cm;
+      for (;;) {
+        const w = tab[h];
+        if (w < 0) { tab[h] = v; place[v] = v; break; }
+        if (qx[w] === X && qy[w] === Y && qz[w] === Z) { place[v] = w; break; }
+        h = (h + 1) & cm;
+      }
+    }
+    // the faces at each place (only those with a direction), as one list in place order
+    const at0 = new Int32Array(nv + 1);
+    for (let f = 0; f < nf; f++) if (kind[f]) for (let k = 0; k < 4; k++) { const v = F[f * 4 + k]; if (v >= 0) at0[place[v] + 1]++; }
+    for (let i = 0; i < nv; i++) at0[i + 1] += at0[i];
+    const fill = at0.slice(0, nv), atF = new Int32Array(at0[nv]);
+    for (let f = 0; f < nf; f++) if (kind[f]) for (let k = 0; k < 4; k++) { const v = F[f * 4 + k]; if (v >= 0) atF[fill[place[v]]++] = f; }
+    // ---- the strips: faces of one kind sharing a corner's place and turned less than CONC_TURN (an upright face from its
+    // neighbour, a top or soffit from the strip's first face); each corner's metres kept on its face (cu: a pair in UW)
+    const strip = new Int32Array(nf).fill(-1), cu = new Int32Array(nf * 4).fill(-1);
+    const seen = new Int32Array(nv).fill(-1), seenAt = new Int32Array(nv), queue = new Int32Array(nf);
+    const UW = new F32();
+    const wrap = (x: number) => x - Math.floor(x / CONC_WRAP) * CONC_WRAP;
+    let ns = 0;
+    for (let f0 = 0; f0 < nf; f0++) {
+      if (!kind[f0] || strip[f0] >= 0) continue;
+      const sid = ns++;
+      strip[f0] = sid;
+      const v0 = F[f0 * 4], X0 = p[v0 * 3], Z0 = p[v0 * 3 + 2], hz = kind[f0] === 2;
+      // (a top's or soffit's strip: one direction, its first face's, and its places the world's turned to it. Carried
+      // from face to face across a curved deck they came to a corner by paths of different lengths, and the faces
+      // between sheared until the scan was streaks)
+      const sx = dx[f0], sz = dz[f0], a0 = wrap(X0 * sx + Z0 * sz), b0 = hz ? wrap(-X0 * sz + Z0 * sx) : 0;
+      seen[place[v0]] = sid; seenAt[place[v0]] = UW.n >> 1; UW.push2(a0, b0);
+      let qn = 0;
+      queue[qn++] = f0;
+      for (let qi = 0; qi < qn; qi++) {
+        const f = queue[qi];
+        // (an upright face: a corner known, the face's others from it along the face's own direction)
+        let kv = -1, ki = 0;
+        if (!hz) for (let k = 0; k < 4 && kv < 0; k++) { const v = F[f * 4 + k]; if (v >= 0 && seen[place[v]] === sid) { kv = v; ki = seenAt[place[v]]; } }
+        for (let k = 0; k < 4; k++) {
+          const v = F[f * 4 + k];
+          if (v < 0) continue;
+          const P = place[v];
+          if (seen[P] !== sid) {
+            seen[P] = sid; seenAt[P] = UW.n >> 1;
+            if (hz) {
+              const ex = p[v * 3] - X0, ez = p[v * 3 + 2] - Z0;
+              UW.push2(a0 + ex * sx + ez * sz, b0 - ex * sz + ez * sx);
+            } else {
+              const ex = p[v * 3] - p[kv * 3], ez = p[v * 3 + 2] - p[kv * 3 + 2];
+              UW.push2(UW.a[ki * 2] + ex * dx[f] + ez * dz[f], 0);
+            }
+          }
+          cu[f * 4 + k] = seenAt[P];
+          for (let j = at0[P], je = at0[P + 1]; j < je; j++) {
+            const g = atF[j];
+            if (strip[g] >= 0 || kind[g] !== kind[f]) continue;
+            // (an upright face joins its neighbour turned less than CONC_TURN; a top or soffit the strip's first face,
+            // its longest edge either way round)
+            if (hz) { if (Math.abs(dx[g] * sx + dz[g] * sz) < CONC_TURN) continue; }
+            else if (dx[g] * dx[f] + dz[g] * dz[f] < CONC_TURN) continue;
+            strip[g] = sid; queue[qn++] = g;
+          }
+        }
+      }
+    }
+    // ---- the vertices again, one for each strip a vertex is in (a short list a vertex: the strips it was made for)
+    const P = new F32(), C = new U8(), A = new U8(), B = new U8(), Cc = new U8(), U = new F32(), I = new U32();
+    const head = new Int32Array(nv).fill(-1), nSid = new Int32Array(nf * 4), nOut = new Int32Array(nf * 4), nNext = new Int32Array(nf * 4);
+    let n = 0;
+    const L1 = this.la.a, L2 = this.lb.a, L3 = this.lc.a, col = this.c.a, uw = UW.a;
+    let hs = new Uint16Array(nv * 4);
+    const vert = (v: number, sid: number, ui: number): number => {
+      for (let e = head[v]; e >= 0; e = nNext[e]) if (nSid[e] === sid) return nOut[e];
+      const o = n++;
+      nSid[o] = sid; nOut[o] = o; nNext[o] = head[v]; head[v] = o;
+      P.push3(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); C.push3(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]);
+      A.push4(L1[v * 4], L1[v * 4 + 1], L1[v * 4 + 2], L1[v * 4 + 3]); B.push4(L2[v * 4], L2[v * 4 + 1], L2[v * 4 + 2], L2[v * 4 + 3]);
+      Cc.push4(L3[v * 4], L3[v * 4 + 1], L3[v * 4 + 2], L3[v * 4 + 3]);
+      if (o * 2 + 2 > hs.length) { const h2 = new Uint16Array(hs.length * 2); h2.set(hs); hs = h2; }
+      hs[o * 2] = Math.min(65535, Math.max(0, Math.round(t[v * 2] * 100)));
+      hs[o * 2 + 1] = Math.min(65535, Math.max(0, Math.round((t[v * 2 + 1] - p[v * 3 + 1]) * 100)));
+      if (ui >= 0) U.push2(uw[ui * 2], uw[ui * 2 + 1]); else U.push2(0, 0);
+      return o;
+    };
+    for (let f = 0; f < nf; f++) {
+      const sid = strip[f], c4 = f * 4;
+      const a = vert(F[c4], sid, cu[c4]), b = vert(F[c4 + 1], sid, cu[c4 + 1]), c = vert(F[c4 + 2], sid, cu[c4 + 2]);
+      I.push3(a, b, c);
+      if (F[c4 + 3] >= 0) { const d = vert(F[c4 + 3], sid, cu[c4 + 3]); I.push3(a, c, d); }
+    }
+    return { positions: P.out(), colors: C.out(), lookA: A.out(), lookB: B.out(), lookC: Cc.out(), heights: hs.slice(0, n * 2), along: U.out(), indices: I.out(), bounds: this.b.out() };
   }
 }
 
@@ -1549,7 +1738,7 @@ function carriagewaysOf(c: Ctx, s: ChunkSlice, sEd?: Record<string, SurfEdit>, s
  *  and whether road wear is on (the kerbstones and the asphalt's wear in road coordinates) */
 function bridgeEnv(c: Ctx, t: TerrainSampler, inRoad: (x: number, y: number) => boolean): BridgeEnv {
   const ground = (x: number, y: number) => H(c, x, y);
-  return { ground, decide: (x, y) => t.bareAt(x, y), inRoad, overDrain, floor: (x, y) => drainFloorAt(x, y, ground), wear: WEAR, weathered: WEATHERED };
+  return { ground, decide: (x, y) => t.bareAt(x, y), inRoad, overDrain, floor: (x, y) => drainFloorAt(x, y, ground), wear: WEAR, weathered: WEATHERED && !CONCRETE };
 }
 
 /** the bridges the editor is changing (src/bridges: built apart from the road chunks, so an edit rebuilds them alone, a
@@ -1566,11 +1755,12 @@ export function buildBridgeChunk(p: DecodedPack | null, s: ChunkSlice | null, ce
   const H0 = (x: number, y: number) => t.heightAt(x, y);
   const roadAt = c && s ? carriagewaysOf(c, s, edits?.surfaces?.edits).at : null;
   const env: BridgeEnv = c ? bridgeEnv(c, t, (x, y) => roadAt!(x, y, -1))
-    : { ground: H0, decide: (x, y) => t.bareAt(x, y), overDrain, floor: (x, y) => drainFloorAt(x, y, H0), wear: WEAR, weathered: WEATHERED };
-  buildBridges(box, env, solid, () => (up ??= new Solid()), dec, 'apart');
-  const surface = solid.out(), decals = dec.out();
-  if (!surface && !decals) return null;
-  return { surface, up: (up as Solid | null)?.out() ?? null, decals, bed: null, genMs: performance.now() - t0 };
+    : { ground: H0, decide: (x, y) => t.bareAt(x, y), overDrain, floor: (x, y) => drainFloorAt(x, y, H0), wear: WEAR, weathered: WEATHERED && !CONCRETE };
+  const conc = CONCRETE ? new ConcSolid(env.ground) : null;
+  buildBridges(box, env, solid, () => (up ??= new Solid()), dec, 'apart', conc);
+  const surface = solid.out(), decals = dec.out(), cm = conc?.out() ?? null;
+  if (!surface && !decals && !cm) return null;
+  return { surface, up: (up as Solid | null)?.out() ?? null, decals, bed: null, genMs: performance.now() - t0, conc: cm };
 }
 
 // ------------------------------------------------------------------------------------------------ base
@@ -1767,7 +1957,9 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   // (the expansion joints over every deck's paint: a ramp's lines running onto a wider deck stop at its joint)
   for (const d of decks) deckJoints(env, dec, d);
   // ---- the bridges (src/bridges): this chunk's part of each, in place of the decks they replace
-  buildBridges(box, bridgeEnv(c, t, (x, y) => otherRoadAt(x, y, -1)), solid, () => (up ??= new Solid()), dec, which);
+  const benv = bridgeEnv(c, t, (x, y) => otherRoadAt(x, y, -1));
+  const conc = CONCRETE ? new ConcSolid(benv.ground) : null;
+  buildBridges(box, benv, solid, () => (up ??= new Solid()), dec, which, conc);
   // ---- a railway up on its bridge and banks (pipeline railbridges.py): the structure and its ballast
   for (const k of railUp) {
     if (rd.brKind[k] === 3) railSpan(c, env, solid, dec, k);
@@ -1779,7 +1971,7 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     if (rd.lnKind[k] === LK.rail) ballastOn(c, solid, lineOf(c, k), null);
   }
 
-  return { surface: solid.out(), up: up?.out() ?? null, decals: dec.out(), bed: c.bed, genMs: performance.now() - t0 };
+  return { surface: solid.out(), up: up?.out() ?? null, decals: dec.out(), bed: c.bed, genMs: performance.now() - t0, conc: conc?.out() ?? null };
 }
 
 /** laterite dust blown onto the edges of paved roads (dusty edges everywhere in the reference pass), and an earth

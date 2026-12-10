@@ -18,7 +18,7 @@ import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { setBridges } from '../bridges/build';
-import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadMedians, setRoadWear, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setRoadMedians, setRoadWear, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunk, decodeVeg, vegTransfer, type VegPack } from '../gen/vegetation';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
@@ -117,6 +117,7 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   if (r?.bed) r.bed = r.bed.slice();
   if (r?.bed) out.push(r.bed.buffer);
   if (r?.surface?.road) out.push(r.surface.road.buffer);
+  if (r?.conc) out.push(r.conc.positions.buffer, r.conc.colors.buffer, r.conc.lookA.buffer, r.conc.lookB.buffer, r.conc.lookC.buffer, r.conc.heights.buffer, r.conc.along.buffer, r.conc.indices.buffer, r.conc.bounds.buffer);
   if (d?.solid?.road) out.push(d.solid.road.buffer);
   if (r?.decals) out.push(r.decals.positions.buffer, r.decals.uvs.buffer, r.decals.params.buffer, r.decals.indices.buffer, r.decals.bounds.buffer);
   if (d?.solid) out.push(d.solid.positions.buffer, d.solid.layers.buffer, d.solid.colors.buffer, d.solid.indices.buffer, d.solid.bounds.buffer);
@@ -426,6 +427,7 @@ scope.onmessage = (e: MessageEvent) => {
     setFuel(m.fuel === true);
     setRoadWear(!!m.wear);
     setRoadWeathered(!!m.weathered);
+    setRoadConcrete(!!m.concrete);
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;
     gateKit = m.gates === true;

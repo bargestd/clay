@@ -14,6 +14,9 @@ const POSES = {
   bench: { x: 1452, y: -7145, heading: 0, agl: 150, pitch: -18 },
   street: { x: 1089.5, y: -4326.9, heading: 77, agl: 1.7, pitch: -3 },
   air: { x: 2500, y: -2000, heading: 25, agl: 600, pitch: -25 },
+  // the Obetsebi Lamptey flyovers: under the decks among the piers, and from beside them (the concrete's surfaces)
+  flyunder: { x: -1060, y: -5460, heading: 5, agl: 1.7, pitch: 8 },
+  flyside: { x: -1100, y: -5400, heading: 100, agl: 3, pitch: 6 },
 };
 const args = process.argv.slice(2);
 const variants = JSON.parse(args.find((a) => !a.startsWith('--')) ?? '{"base":{}}');

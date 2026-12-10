@@ -14,11 +14,15 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import { Slider } from '../../vendor/sculptor/ui/controls';
 import { GLASSES, MATERIALS, PALETTE, PATTERNS, PATTERN_SCALE, fromLibrary, isGlass, type LibraryMaterial, type MaterialSpec } from '../../../render/surfaceMaterial';
 import { swatch } from './preview';
+import { AgeTab, type AgeProps } from './AgeTab';
 import './look.css';
 
 export interface LookPanelProps {
-  /** the look now (null: nothing to set it on; `hint` says why) */
+  /** the look now (null: nothing to set it on, or only its age: `hint` says why) */
   spec: MaterialSpec | null;
+  /** how it has aged (./AgeTab.tsx): the Age tab, on what has concrete, paint or metal (a bridge's Properties has only
+   *  this: no colour, material or texture of its own to set) */
+  age?: AgeProps | null;
   /** a choice before the palette of a colour that is not one (a car's own paint in the traffic): shown on, and picked */
   body?: { on: boolean; colour: string; label: string; title: string; pick: () => void } | null;
   /** the new look: `label` the undo list's name for a click's change; null for a drag's steps (`begin` opened its step) */
@@ -48,7 +52,7 @@ export interface LookPanelProps {
 /** one of the thing's own materials: its swatch's look, its name, whether it is the one on, what it is (a tip) */
 export interface OwnLook { key: string; name: string; spec: MaterialSpec; on: boolean; hint?: string; pick: () => void }
 
-type Tab = 'color' | 'material' | 'texture';
+type Tab = 'color' | 'material' | 'texture' | 'age';
 const TAB_KEY = 'accra.look.tab', ADV_KEY = 'accra.look.advanced', RECENT_KEY = 'accra.look.recent', FOLD_KEY = 'accra.look.folded';
 const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d; } catch { return d; } };
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* (private window) */ } };
@@ -77,6 +81,7 @@ export function LookPanel(p: LookPanelProps) {
     </div>
   );
   const m = p.spec;
+  if (!m && p.age) return <div className="look"><div className="look-body"><AgeTab a={p.age} history={p.history} /></div>{p.extra}</div>;
   if (!m) return <div className="look look-empty"><p>{p.hint ?? 'Select something to give it a look.'}</p></div>;
   // (a glass: its tint, opacity, reflections and smoothness; no texture)
   const glass = isGlass(m);
@@ -88,7 +93,8 @@ export function LookPanel(p: LookPanelProps) {
       </button>
     ))}</div>
   );
-  const shown: Tab = glass && tab === 'texture' ? 'material' : tab;
+  const tabs: Tab[] = p.age ? ['color', 'material', 'texture', 'age'] : ['color', 'material', 'texture'];
+  const shown: Tab = glass && tab === 'texture' ? 'material' : tab === 'age' && !p.age ? 'material' : tab;
   const set = (patch: Partial<MaterialSpec>, label: string | null) => p.onChange({ ...m, ...patch }, label);
   const slider = (label: string, value: number, range: [number, number, number], put: (x: number) => Partial<MaterialSpec>) => (
     <Slider key={label} label={label} value={value} min={range[0]} max={range[1]} step={range[2]} onEditStart={() => p.begin(`${p.history}: ${label.replace(/ \(.*\)$/, '').toLowerCase()}`)}
@@ -108,10 +114,10 @@ export function LookPanel(p: LookPanelProps) {
         <div className="look-now-text"><b>{m.name}</b><span>{glass ? `Glass, ${Math.round((1 - m.clear) * 100)}% opaque` : m.pattern ? `${PATTERNS[m.pattern]} texture` : 'No texture'}</span></div>
         {p.onReset && <button type="button" className="look-reset" title={p.resetLabel ?? 'As it was'} onClick={p.onReset}>Reset</button>}
       </div>
-      <div className="look-tabs" role="tablist">
-        {(['color', 'material', 'texture'] as const).map((t) => (
+      <div className="look-tabs" role="tablist" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
+        {tabs.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={shown === t} className={shown === t ? 'on' : ''} disabled={t === 'texture' && glass}
-            title={t === 'texture' && glass ? 'Glass has no texture' : undefined} onClick={() => setTab(t)}>{t === 'color' ? 'Color' : t === 'material' ? 'Material' : p.finishes?.label ?? 'Textures'}</button>
+            title={t === 'texture' && glass ? 'Glass has no texture' : undefined} onClick={() => setTab(t)}>{t === 'color' ? 'Color' : t === 'material' ? 'Material' : t === 'age' ? 'Age' : p.finishes?.label ?? 'Textures'}</button>
         ))}
       </div>
       <div className="look-body">
@@ -145,6 +151,7 @@ export function LookPanel(p: LookPanelProps) {
             ])}
           </>
         )}
+        {shown === 'age' && p.age && <AgeTab a={p.age} history={p.history} />}
         {shown === 'texture' && p.finishes && ownTiles(p.finishes.items)}
         {shown === 'texture' && !p.finishes && (
           <>

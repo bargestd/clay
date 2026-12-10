@@ -36,6 +36,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** the fuel stations' kit (Quality.fuel; default off) */ fuel?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;
   /** the ground's detail (Quality.groundDetail): standing concrete weathers (BridgeEnv.weathered) */ weathered?: boolean;
+  /** Quality.concrete: the bridges' concrete in a mesh of its own with each bridge's look (src/surface) */ concrete?: boolean;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
   /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;

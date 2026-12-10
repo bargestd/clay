@@ -39,7 +39,9 @@ import {
   type BridgeSettings, type CapStyle, type CentreLine, type DeckKind, type PierShape, type PierSpec, type RailKind, type WallDef, type WallKind, type WallSpec,
 } from '../../bridges/types';
 import { steepest } from '../../bridges/path';
-import { button, buttons, group, note, row, section, select, slider, sub, toggle, type Item, type Items, type SliderItem } from '../ui/panel/items';
+import { button, buttons, custom, group, note, row, section, select, slider, sub, toggle, type Item, type Items, type SliderItem } from '../ui/panel/items';
+import { LookPanel } from '../ui/look/LookPanel';
+import { defaultConcrete } from '../../surface/look';
 
 const CENTRE_OPTIONS: { value: CentreLine; label: string }[] = [{ value: 'auto', label: "As the road's class" }, { value: 'none', label: 'None' }, { value: 'dash', label: 'Dashed' }, { value: 'solid', label: 'Solid' }];
 const CLASS_OPTIONS = ROAD_CLASS_IDS.filter((id) => ROAD_CLASSES[id]).map((id) => ({ value: id, label: ROAD_CLASSES[id].label }));
@@ -310,6 +312,18 @@ function bridgeItems(e: EntityBase, st: BridgeSettings): Items {
     ], { open: false }),
     section('Ends', [
       toggle('Abutments', st.abutments, (v) => S({ abutments: v }, 'Abutments'), { hint: 'where an end is up in the air: a face down to the ground and wing walls' }),
+    ], { open: false }),
+    // (its concrete's kind and how it has aged, in the look panel's Age tab: the one every editor uses, src/editor/ui/look)
+    section('Age and weathering', [
+      custom('age', () => (
+        <LookPanel spec={null} history="Bridge" onChange={() => { /* (no material of its own) */ }} begin={(l) => useEditor.getState().pushHistory(l)}
+          age={{
+            look: st.surfaceLook ?? {}, concrete: defaultConcrete(recOf(e).id),
+            note: host().q.concrete > 0 ? null : 'Drawn on High and Ultra; this preset weathers every bridge alike.',
+            begin: (l) => useEditor.getState().pushHistory(l),
+            onChange: (next, label) => S({ surfaceLook: Object.keys(next).length ? next : undefined }, label ?? undefined),
+          }} />
+      )),
     ], { open: false }),
   ], { tone: 'selection', key: 'bridge' })];
 }

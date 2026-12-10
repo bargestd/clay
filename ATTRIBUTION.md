@@ -185,6 +185,20 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | Basis Universal transcoder (`public/basis/`, copied from three 0.186.1 `examples/jsm/libs/basis`) | Apache-2.0 |
 | accra-gen (our Rust/wasm kernels) using wasm-bindgen 0.2.129 (MIT OR Apache-2.0) and the `earcut` crate 0.4 (MIT OR Apache-2.0) | n/a (project code) |
 
+## Concrete library (`public/textures/conc_*.ktx2`, `public/textures/conc/*.jpg`, 10 Dec 2026)
+
+Cut out of four Sketchfab models Kobina downloaded, by `pipeline/accra_pipeline/concrete.py` (crops of their colour,
+normal, roughness and occlusion images, made tileable, recoloured to one mean, packed in arrays). Drawn on bridges on
+High and Ultra (`Quality.concrete`).
+
+| Layers | Source | Licence |
+|---|---|---|
+| fence, algae and mould, rust | "Concrete fence" by BlackMike, sketchfab.com/3d-models/concrete-fence-1ca049b5951542f094ef409f74534ae3 | CC BY 4.0 |
+| formwork, cracks | "Game-Ready Extra Low Poly Tileable road tunnel V" by Amirchyk, sketchfab.com/3d-models/f1d0dddc260d4dd08287f5da33ea0b2e | CC BY 4.0 |
+| precast, panel, runs and leaching, spalls with rebar | "[FIXED] New York, Highway Interstate 95" by 99.Miles, sketchfab.com/3d-models/f668f36f01d44a6cae4b6bfa2f9b3021 | Sketchfab Free Standard (use in derivative works allowed; the images may not be redistributed on their own) |
+| barrier | "Road Traffic Control Equipment" by pizzaandgames, sketchfab.com/3d-models/8c0167f9985445d4ac36cae61abd04f6 | **to confirm**: Sketchfab shows no licence for it publicly; Kobina to say how it was obtained before this ships |
+| moss | ambientCG Moss003 | CC0 1.0 |
+
 ## Tooling (not shipped)
 
 Vite (MIT), TypeScript (Apache-2.0), Playwright (Apache-2.0), wrangler (MIT OR Apache-2.0, via npx), Rust toolchain,
