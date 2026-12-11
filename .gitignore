@@ -65,3 +65,6 @@ docs/screens/lights/
 /pipeline/accra_pipeline/*.orig
 /public/edits/alj*.json
 tools/npc/hero/.fit-cache.npy
+
+# the houses research page's pictures (Kobina's references and game shots; no screenshots in git): rebuilt by hand
+docs/research/houses/page/img/

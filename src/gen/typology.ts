@@ -144,3 +144,111 @@ export function planWall(typ: number, ctx: number, seed: number): number {
   if (u < spec.glass + spec.metal + spec.block * (dull ? 1 : 0.5)) return CLS.block;
   return CLS.wall;
 }
+
+// ---------------------------------------------------------------------------------------------- roof kinds
+// Quality.roofKit (Kobina, 10 Dec 2026; research and sources in docs/research/houses): what a pitched roof is made of,
+// drawn by the shader from the profile's real dimensions (src/render/materials.ts ROOF_GLSL). The kind and an age ride
+// to the shader on the roof faces' aWall bytes (wasm/accra-gen roof.rs). Rates by district from the census (metal 83% of
+// Ghana's roofs in 2021, asbestos 48% of Greater Accra's in 2000 and falling, tiles under 2%) and what is sold now.
+
+/** Roof kinds (0: none, the roof class's look before the kinds) */
+export const RK = { none: 0, zinc: 1, ibr: 2, step: 3, seam: 4, stone: 5, clay: 6, shingle: 7, asbestos: 8 } as const;
+/** the surface class each kind keeps for everything that reads classes (clutter, the M0 fallbacks) */
+export const RK_CLS: readonly number[] = [CLS.sheet, CLS.sheet, CLS.sheet, CLS.sheet, CLS.sheet, CLS.tile, CLS.tile, CLS.tile, CLS.sheet];
+/** kinds laid as courses of tiles (steeper pitch, wider eaves, never a mono-pitch) */
+export const RK_TILED = (k: number) => k === RK.stone || k === RK.clay || k === RK.shingle;
+
+// columns: zinc, long-span bare, long-span painted, step tile, standing seam, stone-coated, asbestos, clay, shingle (%)
+const RK_COL = [RK.zinc, RK.ibr, RK.ibr, RK.step, RK.seam, RK.stone, RK.asbestos, RK.clay, RK.shingle];
+const ROOF_RATES = {
+  informal:   [72, 14, 4, 1, 0, 0, 8, 0, 0],
+  estate:     [12, 22, 14, 6, 3, 3, 38, 2, 0],
+  planned:    [8, 26, 22, 14, 14, 12, 2, 1, 1],
+  upscale:    [1, 8, 12, 12, 26, 30, 4, 5, 2],
+  commercial: [25, 35, 15, 6, 6, 4, 8, 1, 0],
+  industrial: [30, 50, 8, 0, 4, 0, 8, 0, 0],
+};
+/** a roof's age (0 new to 1 old) about this, by district: rust, chalking, algae and dust in the shader */
+const ROOF_AGE = { informal: 0.62, estate: 0.6, planned: 0.28, upscale: 0.16, commercial: 0.42, industrial: 0.5 };
+
+/** sRGB colours a kind is sold in (sellers' charts and his pictures), the first weight the most common */
+const RK_COLOURS: Record<number, [string, number][]> = {
+  [RK.zinc]: [['#9a9ea2', 3], ['#aeb0ac', 1]],
+  [RK.step]: [['#701e26', 3], ['#963426', 2], ['#2c4a80', 1], ['#285234', 1], ['#343438', 1]],
+  [RK.seam]: [['#2c2c32', 3], ['#602228', 2], ['#2e4260', 1], ['#462e24', 1], ['#96462e', 1]],
+  [RK.stone]: [['#3a3634', 2], ['#5c3e2e', 2], ['#8c3e2c', 2], ['#384c6e', 1], ['#3e503c', 1]],
+  [RK.clay]: [['#b05434', 2], ['#8c4a32', 1]],
+  [RK.shingle]: [['#4e443c', 2], ['#282626', 1], ['#583e30', 1]],
+  [RK.asbestos]: [['#a0a098', 4], ['#8c4a3c', 1], ['#7e7e76', 1]],
+};
+/** long-span sheets: bare aluzinc or galvanised, else painted */
+const IBR_BARE: [string, number][] = [['#a9aba9', 2], ['#979a9c', 1]];
+const IBR_PAINT: [string, number][] = [['#963428', 3], ['#681e24', 2], ['#285234', 1], ['#2c4a80', 1], ['#343438', 1], ['#4e3226', 1]];
+
+const srgbLin = (v: number) => Math.round(Math.pow(v / 255, 2.2) * 255);
+const kindPal = new Map<[string, number][], { c: RGB[]; w: number[]; t: number }>();
+function pickColour(list: [string, number][], u: number): RGB {
+  let p = kindPal.get(list);
+  if (!p) {
+    const c = list.map(([h]) => { const v = parseInt(h.slice(1), 16); return [srgbLin((v >> 16) & 255), srgbLin((v >> 8) & 255), srgbLin(v & 255)] as RGB; });
+    const w = list.map(([, x]) => Math.max(x, 0.001));
+    p = { c, w, t: w.reduce((a, b) => a + b, 0) };
+    kindPal.set(list, p);
+  }
+  let acc = 0;
+  for (let i = 0; i < p.c.length; i++) { acc += p.w[i] / p.t; if (u < acc) return p.c[i]; }
+  return p.c[p.c.length - 1];
+}
+
+export interface RoofKind { kind: number; age: number; colour: RGB }
+/** below this footprint (m2) a one- or two-storey house in a planned district is roofed as the informal ones are */
+const SMALL_HOUSE_M2 = 300;
+
+/** A pitched roof's kind, age and colour for a building of type `typ` in district `ctx`. `tag`: the OSM roof material
+ *  (1 metal, 3 tile; 0 none). `mono`: a mono-pitch roof (no tiles). `area` (m2) and `hgt` (m): a small low house in a
+ *  "planned" district takes the informal row (the pipeline calls a district informal only where buildings cover more
+ *  than about half the ground, so Nima, Chorkor and the old towns came out planned, 10% zinc: measured 10 Dec 2026).
+ *  Seeded: the same every time. */
+export function planRoofKind(o: RoofKind, typ: number, ctx: number, tag: number, mono: boolean, seed: number, area = 1e9, hgt = 99): RoofKind {
+  const row: keyof typeof ROOF_RATES =
+    typ === TYP.villa ? 'upscale'
+    : typ === TYP.kiosk || typ === TYP.hut || typ === TYP.shed || typ === TYP.market ? (ctx === CTX.industrial ? 'industrial' : 'informal')
+    : typ === TYP.warehouse ? 'industrial'
+    : ctx === CTX.informal ? 'informal' : ctx === CTX.estate ? 'estate' : ctx === CTX.commercial ? 'commercial' : ctx === CTX.industrial ? 'industrial'
+    : area < SMALL_HOUSE_M2 && hgt < 7.5 ? 'informal' : 'planned';
+  const rates = ROOF_RATES[row];
+  const ua = rand01(seed, 51), ub = rand01(seed, 52), uc = rand01(seed, 53);
+  let tot = 0;
+  for (let i = 0; i < rates.length; i++) {
+    const k = RK_COL[i], tiled = RK_TILED(k);
+    if ((mono || tag === 1) && tiled) continue;
+    if (tag === 3 && !tiled) continue;
+    tot += rates[i];
+  }
+  let col = 0;
+  if (tot > 0) {
+    let acc = 0, u = ua * tot;
+    for (let i = 0; i < rates.length; i++) {
+      const k = RK_COL[i], tiled = RK_TILED(k);
+      if ((mono || tag === 1) && tiled) continue;
+      if (tag === 3 && !tiled) continue;
+      acc += rates[i];
+      if (u < acc) { col = i; break; }
+    }
+  } else col = tag === 3 ? 7 : 0;          // a tile roof where the district has none: clay
+  const kind = RK_COL[col];
+  let age = ROOF_AGE[row] + (ub - 0.5) * 0.7;
+  if (kind === RK.asbestos) age = Math.max(age, 0.5);        // none put up since the early 2000s
+  o.kind = kind;
+  o.age = Math.min(1, Math.max(0, age));
+  o.colour = pickColour(col === 1 ? IBR_BARE : col === 2 ? IBR_PAINT : RK_COLOURS[kind], uc);
+  return o;
+}
+
+/** the byte the kernel takes for a roof's kind (low 4 bits) and age (high 4 bits) */
+export const roofKindByte = (r: RoofKind) => r.kind | (Math.round(r.age * 15) << 4);
+
+/** a kind's colour new (the editor's choice of kind on a roof with no colour of its own): `u` picks among its colours */
+export function roofKindColour(kind: number, u: number): RGB {
+  return pickColour(kind === RK.ibr ? IBR_PAINT : RK_COLOURS[kind] ?? RK_COLOURS[RK.zinc], u);
+}

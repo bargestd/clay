@@ -102,6 +102,7 @@ fn main() {
                 seed: 7,
                 front: 255,
                 party: 0,
+                roof_kind: 0,
             };
             let before_v = roofer.mesh.vertex_count();
             let before_i = roofer.mesh.idx.len();

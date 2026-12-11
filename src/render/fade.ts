@@ -56,6 +56,11 @@ export const FADE = {
   concFine: { near: 45, far: 120, mask: 0.35 },
   /** its cracks and spalls (the library's stamps) and joints */
   concStamps: { near: 35, far: 90, mask: 0.35 },
+  /** the roofs' parallax (src/render/materials.ts ROOF_BODY): from 0.6 of Quality.roofDepth to it (setFadeReach); the
+   *  mask is the building's seed, so the line falls house by house */
+  roofDepth: { near: 0, far: 0, mask: 0.3 },
+  /** the roofs' self-shadow toward the sun: from 0.6 of Quality.roofShadow to it */
+  roofShadow: { near: 0, far: 0, mask: 0.3 },
 } satisfies Record<string, FadeKind>;
 
 export type FadeName = keyof typeof FADE;
@@ -82,6 +87,12 @@ export function setFade(fade: number, splatFar: number): void {
 export function setFadeSplat(splatFar: number): void {
   const i = NAMES.indexOf('splat'), k = FADE.splat;
   fadeUniform.value[i].set(splatFar * 0.6, splatFar, k.mask * splatFar * 0.4, 0);
+}
+
+/** a kind whose reach is a Quality field of its own (roofDepth: Quality.roofDepth): from 0.6 of far to far */
+export function setFadeReach(name: FadeName, far: number): void {
+  const i = NAMES.indexOf(name), k = FADE[name];
+  fadeUniform.value[i].set(far * 0.6, far, k.mask * far * 0.4, 0);
 }
 
 /** the splat's reach as set now (the editor's Ground row reads it) */

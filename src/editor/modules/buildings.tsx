@@ -43,6 +43,7 @@ function buildingEntity(key: string, i: number): EntityBase | null {
       block: key, bid, i, h: d.h[i], levels: d.levels[i], typ,
       floors: ed.floors ?? null, floorH: ed.floorH ?? null, roof: ed.roof ?? '', roofMat: ed.roofMat ?? '',
       roofColour: ed.roofColour ?? '', wallColour: ed.wallColour ?? '', wallMat: ed.wallMat ?? '',
+      roofKind: ed.roofKind ?? '', roofAge: ed.roofAge ?? -1,
       shopGate: ed.shopGate ?? -1, shopOpen: ed.shopOpen ?? -1,
     },
   });
@@ -93,7 +94,8 @@ function editOf(e: EntityBase): BuildingEdit {
   const x = e.data;
   if (x.floors !== null && x.floors !== undefined) out.floors = Number(x.floors);
   if (x.floorH !== null && x.floorH !== undefined) out.floorH = Number(x.floorH);
-  for (const k of ['roof', 'roofMat', 'roofColour', 'wallColour', 'wallMat'] as const) if (x[k]) out[k] = String(x[k]);
+  for (const k of ['roof', 'roofMat', 'roofColour', 'roofKind', 'wallColour', 'wallMat'] as const) if (x[k]) out[k] = String(x[k]);
+  if (Number(x.roofAge) >= 0) out.roofAge = +Number(x.roofAge).toFixed(2);
   // its shops' gates (src/render/shopGates.ts): their kind and how many stand open
   if (Number(x.shopGate) >= 0) out.shopGate = Number(x.shopGate);
   if (Number(x.shopOpen) >= 0) out.shopOpen = +Number(x.shopOpen).toFixed(2);

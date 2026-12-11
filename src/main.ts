@@ -17,7 +17,7 @@ import { bridgeLayer, buildingDetailLayer, buildingLayer, detailLayer, heroDetai
 import { apart as bridgesApart } from './bridges/editing';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
-import { FACADE, HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
+import { FACADE, HAZE_FOG, HAZE_PARS, createBuildingMaterial, setRoofRanges, type SharedUniforms } from './render/materials';
 import { createWireMeshMaterial } from './render/wireMesh';
 import { NightWindow } from './render/nightWindow';
 import { viewCull } from './render/viewCull';
@@ -287,9 +287,10 @@ async function main(): Promise<void> {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
   }
-  const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr });
+  const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr, roofKit: q.roofKit });
   // how far each kind of detail reaches (src/render/fade.ts), before any material that reads it compiles
   setFade(q.fade, q.splatFar);
+  setRoofRanges(q.roofDepth, q.roofShadow);
   setAntiTile(q.antiTile);
   const roadUniforms = createRoadUniforms(q.roadWear, q.groundDetail);
   // where the game's trees stand (the vegetation's worker fills it as its chunks come): the roads' fallen leaves lie
@@ -705,7 +706,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0, wireMesh: q.m5 && q.wireMesh > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0, wireMesh: q.m5 && q.wireMesh > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out

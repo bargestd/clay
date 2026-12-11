@@ -61,6 +61,9 @@ pub struct Bld {
     /// outer-ring edge facing the street (255 = none) and the edges shared with a neighbour (bit k = edge k)
     pub front: u8,
     pub party: u16,
+    /// the pitched roof's kind (low 4 bits; 0 none) and age (high 4 bits): src/gen/typology.ts roofKindByte. Its slopes
+    /// carry them to the shader as aWall [kind, age 0..255, 0, 0] (src/render/materials.ts ROOF_GLSL)
+    pub roof_kind: u8,
 }
 
 #[derive(Default)]
@@ -387,6 +390,7 @@ impl Roofer {
         let mut plane = Vec::new();
         let mut uvs = Vec::new();
         let mut holes = Vec::new();
+        self.cur_wall = roof_wall(b);
         let slope = (rise / depth).atan().cos().recip();
         for (ri, r) in b.rings.iter().enumerate() {
             if ri > 0 {
@@ -399,6 +403,7 @@ impl Roofer {
             }
         }
         self.emit(&pts, &uvs, &plane, &holes, b.roof_rgb, rsty, Want::Up);
+        self.cur_wall = [0; 4];
         true
     }
 
@@ -501,7 +506,9 @@ impl Roofer {
                 self.emit(&pts, &uvs, &plane, &[], b.wall_rgb, gsty, Want::Dir(out));
                 self.cur_wall = [0; 4];
             } else {
+                self.cur_wall = roof_wall(b);
                 self.emit(&pts, &uvs, &plane, &[], b.roof_rgb, rsty, Want::Up);
+                self.cur_wall = [0; 4];
             }
         }
         self.face = face;
@@ -554,6 +561,17 @@ impl Roofer {
             }
         }
         true
+    }
+}
+
+/// A pitched roof's slopes' aWall bytes: [kind, age 0..255, 0, 0], or none
+#[inline]
+fn roof_wall(b: &Bld) -> [u8; 4] {
+    let k = b.roof_kind & 15;
+    if k == 0 {
+        [0; 4]
+    } else {
+        [k, (b.roof_kind >> 4) * 17, 0, 0]
     }
 }
 
@@ -678,6 +696,7 @@ mod tests {
             seed: 7,
             front: 255,
             party: 0,
+            roof_kind: 0,
         }
     }
 
@@ -697,6 +716,49 @@ mod tests {
             assert_eq!(out, expect, "style {}", style);
             assert!(r.mesh.idx.len() >= 12, "style {} has {} indices", style, r.mesh.idx.len());
             assert!(r.mesh.idx.iter().all(|&i| i < r.mesh.vertex_count()));
+        }
+    }
+
+    /// On every roof slope, whatever the plan's rotation: u runs level along the eave (the shader's ribs run across
+    /// it, down the slope) and v runs straight up the slope, both in metres on the roof.
+    #[test]
+    fn roof_uv_follows_each_slope() {
+        for style in [STYLE_HIP, STYLE_GABLE, STYLE_SKILLION] {
+            for deg in [0.0f64, 24.0, 61.0] {
+                let (sn, cs) = deg.to_radians().sin_cos();
+                let ring: Vec<[f64; 2]> = rect(12.0, 7.0).iter().map(|p| [100.0 + (p[0] - 100.0) * cs - (p[1] - 200.0) * sn, 200.0 + (p[0] - 100.0) * sn + (p[1] - 200.0) * cs]).collect();
+                let mut b = bld(ring, style);
+                b.roof_kind = 1;
+                let mut r = Roofer::new();
+                r.add(&b);
+                let m = &r.mesh;
+                let mut n = 0;
+                for t in m.idx.chunks_exact(3) {
+                    let w = &m.wall[t[0] as usize * 4..t[0] as usize * 4 + 4];
+                    if w[0] != 1 { continue; }                      // roof slopes only
+                    let p = |i: u32| { let k = i as usize * 3; [m.pos[k] as f64, m.pos[k + 1] as f64, m.pos[k + 2] as f64] };
+                    let q = |i: u32| { let k = i as usize * 2; [m.uv[k] as f64, m.uv[k + 1] as f64] };
+                    let (p0, p1, p2) = (p(t[0]), p(t[1]), p(t[2]));
+                    let (q0, q1, q2) = (q(t[0]), q(t[1]), q(t[2]));
+                    // the position's gradient in u and in v (solve the 2x2 of the triangle's edges)
+                    let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+                    let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+                    let (du1, dv1, du2, dv2) = (q1[0] - q0[0], q1[1] - q0[1], q2[0] - q0[0], q2[1] - q0[1]);
+                    let det = du1 * dv2 - du2 * dv1;
+                    if det.abs() < 1e-6 { continue; }
+                    let dpdu: Vec<f64> = (0..3).map(|k| (e1[k] * dv2 - e2[k] * dv1) / det).collect();
+                    let dpdv: Vec<f64> = (0..3).map(|k| (e2[k] * du1 - e1[k] * du2) / det).collect();
+                    let len = |v: &[f64]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                    assert!((len(&dpdu) - 1.0).abs() < 0.02, "style {style} {deg} deg: |dp/du| {}", len(&dpdu));
+                    assert!(dpdu[1].abs() < 0.02, "style {style} {deg} deg: u not level, dp/du {:?}", dpdu);
+                    assert!((len(&dpdv) - 1.0).abs() < 0.02, "style {style} {deg} deg: |dp/dv| {}", len(&dpdv));
+                    assert!(dpdv[1] > 0.05, "style {style} {deg} deg: v not up the slope, dp/dv {:?}", dpdv);
+                    let dot = dpdu[0] * dpdv[0] + dpdu[1] * dpdv[1] + dpdu[2] * dpdv[2];
+                    assert!(dot.abs() < 0.02, "style {style} {deg} deg: u and v not square, {dot}");
+                    n += 1;
+                }
+                assert!(n > 0, "style {style}: no roof triangles");
+            }
         }
     }
 

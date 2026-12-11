@@ -8,7 +8,8 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { rgb565ToLinear, type RGB } from './palettes';
-import { CLS, CTX, ST, TYP, planRoof, planWall, roofColour, specOf, wallColour, type RoofPlan } from './typology';
+import { CLS, CTX, RK, RK_CLS, RK_TILED, ST, TYP, planRoof, planRoofKind, planWall, roofColour, roofKindByte, roofKindColour, specOf, wallColour, type RoofKind, type RoofPlan } from './typology';
+import { rand01 } from '../core/hash';
 import { movedVerts, type Moved } from './worldEdits';
 import type { HeroSpec } from '../hero/types';
 
@@ -23,6 +24,10 @@ const LEGACY: Record<number, number> = {
 };
 
 let kernel: BuildingMesher | null = null;
+/** Quality.roofKit (set by the generation worker at init): pitched roofs get a kind and an age (typology.ts RK) */
+let roofKit = false;
+export function setRoofKit(on: boolean): void { roofKit = on; }
+const kindTmp: RoofKind = { kind: 0, age: 0, colour: [0, 0, 0] };
 
 export async function initBuildingKernel(): Promise<void> {
   await init({ module_or_path: wasmUrl });
@@ -37,11 +42,13 @@ export interface BuildingPlan {
   roof: RoofPlan; pitched: boolean;
   yEave: number; yBase: number;
   wallCls: number; wallC: RGB; roofC: RGB;
+  /** the roof's kind and age for the kernel (typology.ts roofKindByte; 0 none) */
+  roofK: number;
 }
 
 export function newPlan(): BuildingPlan {
   return { seed: 0, typed: false, typ: 0, ctx: 0, pal: 0, hgt: 0, minh: 0, n0: 0, v0: 0, cx: 0, cy: 0, area: 0, g: 0, gmin: 0,
-    roof: null as unknown as RoofPlan, pitched: false, yEave: 0, yBase: 0, wallCls: 0, wallC: [0, 0, 0], roofC: [0, 0, 0] };
+    roof: null as unknown as RoofPlan, pitched: false, yEave: 0, yBase: 0, wallCls: 0, wallC: [0, 0, 0], roofC: [0, 0, 0], roofK: 0 };
 }
 
 /** Roof style, colours, heights and ground for building `b` of a pack (the chunk centre is (ox, oy)). */
@@ -75,6 +82,17 @@ export function planBuilding(o: BuildingPlan, p: DecodedPack, b: number, ox: num
   for (let k = 0; k < n0; k++) gmin = Math.min(gmin, terrain.heightAt(ox + p.verts[(v0 + k) * 2] * q, oy + p.verts[(v0 + k) * 2 + 1] * q));
 
   const plan = planRoof(typ, ctx, shapeTag, roofMat, hgt, area, seed);
+  let roofK = 0;
+  if (roofKit && plan.style !== ST.flat && plan.roofCls !== CLS.concrete) {
+    planRoofKind(kindTmp, typ, ctx, roofMat, plan.style === ST.skillion, seed, area, hgt);
+    roofK = roofKindByte(kindTmp);
+    const wasTile = plan.roofCls === CLS.tile, tiled = RK_TILED(kindTmp.kind);
+    plan.roofCls = RK_CLS[kindTmp.kind];
+    if (tiled && !wasTile) {
+      plan.pitch = Math.max(plan.pitch, 0.4) + rand01(seed, 54) * 0.1;
+      plan.overhang = 0.4 + rand01(seed, 55) * 0.15;
+    }
+  }
   const pitched = plan.style === ST.hip || plan.style === ST.gable || plan.style === ST.skillion;
   const yEave = typ === TYP.carport ? g + hgt : pitched ? g + Math.max(hgt - 0.8, 2.4) : g + hgt - 0.25;
   const yTopMin = Math.max(yEave, g + minh + 0.5);
@@ -86,7 +104,8 @@ export function planBuilding(o: BuildingPlan, p: DecodedPack, b: number, ox: num
   o.cx = cx; o.cy = cy; o.area = area; o.g = g; o.gmin = gmin; o.roof = plan; o.pitched = pitched; o.yEave = yEave; o.yBase = yBase;
   o.wallCls = planWall(typ, ctx, seed);
   o.wallC = (p.flags[b] >> 6) & 1 ? rgb565ToLinear(p.col[b]) : wallColour(spec, ctx, pal & 15);
-  o.roofC = (p.flags[b] >> 5) & 1 ? rgb565ToLinear(p.rcol[b]) : roofColour(plan.roofCls, ctx, pal >> 4);
+  o.roofC = (p.flags[b] >> 5) & 1 ? rgb565ToLinear(p.rcol[b]) : roofK ? kindTmp.colour : roofColour(plan.roofCls, ctx, pal >> 4);
+  o.roofK = roofK;
   return o;
 }
 
@@ -102,6 +121,22 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   const plan = { ...bp.roof };
   if (ov.roof) plan.style = ST[ov.roof];
   if (ov.roofMat) plan.roofCls = CLS[ov.roofMat];
+  // (a roof material set in the editor keeps the generated kind where it is of that material, else the commonest one)
+  if (bp.roofK && (ov.roof === 'flat' || ov.roofMat === 'concrete')) bp.roofK = 0;
+  else if (bp.roofK && ov.roofMat) {
+    const k = bp.roofK & 15, tiled = RK_TILED(k);
+    if (ov.roofMat === 'tile' && !tiled) bp.roofK = (bp.roofK & 0xf0) | RK.clay;
+    if (ov.roofMat === 'sheet' && tiled) bp.roofK = (bp.roofK & 0xf0) | RK.ibr;
+  }
+  // (the editor's surface and age, Quality.roofKit: a roof made pitched there gets a kind of its own first)
+  if (roofKit && plan.style !== ST.flat && plan.roofCls !== CLS.concrete) {
+    if (!bp.roofK) { planRoofKind(kindTmp, bp.typ, bp.ctx, 0, plan.style === ST.skillion, bp.seed, bp.area, bp.hgt); bp.roofK = roofKindByte(kindTmp); if (!ov.roofColour) bp.roofC = kindTmp.colour; }
+    const k = ov.roofKind ? RK[ov.roofKind] : bp.roofK & 15;
+    const age = ov.roofAge ?? (bp.roofK >> 4) / 15;
+    if (ov.roofKind && k !== (bp.roofK & 15) && !ov.roofColour) bp.roofC = roofKindColour(k, rand01(bp.seed, 53));
+    bp.roofK = k | (Math.round(Math.min(1, Math.max(0, age)) * 15) << 4);
+    plan.roofCls = RK_CLS[k];
+  }
   if (ov.roof) {
     plan.pitch = ov.pitch ?? (plan.roofCls === CLS.tile ? 0.5 : 0.27);
     plan.parapet = ov.roof === 'flat' ? 0.9 : 0;
@@ -159,6 +194,7 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     bytes[c + 3] = roofC[0]; bytes[c + 4] = roofC[1]; bytes[c + 5] = roofC[2];
     bytes[c + 6] = bp.wallCls; bytes[c + 7] = plan.roofCls; bytes[c + 8] = bp.typ;
     bytes[c + 9] = Math.min(255, Math.max(1, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b])); bytes[c + 10] = bp.seed & 255;
+    bytes[c + 11] = plan.style === ST.flat ? 0 : bp.roofK;
   }
 
   // the chunk's slice of the pack arrays

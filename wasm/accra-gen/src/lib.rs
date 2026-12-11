@@ -239,7 +239,7 @@ impl BuildingMesher {
 
     /// `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
     /// (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-    /// uOff, front edge, party-wall mask, 0 (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, 0.
+    /// uOff, front edge, party-wall mask, 0 (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
     #[allow(clippy::too_many_arguments)]
     pub fn add(&mut self, rings: &[u8], ring_len: &[u16], verts: &[i32], params: &[f32], bytes: &[u8], ox: f64, oy: f64, quant: f64) {
         let mut r = 0usize;
@@ -290,6 +290,7 @@ impl BuildingMesher {
                 seed: c[10],
                 front: p[9] as u8,
                 party: p[10] as u16,
+                roof_kind: c[11],
             };
             self.roofer.add(&b);
         }

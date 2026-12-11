@@ -37,6 +37,11 @@ export interface BuildingEdit {
   roofMat?: string;
   /** '#rrggbb' */
   roofColour?: string;
+  /** what a pitched roof is made of (Quality.roofKit; src/gen/typology.ts RK): 'zinc' | 'ibr' | 'step' | 'seam' | 'stone' |
+   *  'clay' | 'shingle' | 'asbestos' (the generator's choice otherwise) */
+  roofKind?: string;
+  /** the roof's age, 0 new to 1 old: rust, fading, algae, dust (the generator's otherwise) */
+  roofAge?: number;
   wallColour?: string;
   /** wall material: 'render' | 'block' | 'glass' | 'metal' */
   wallMat?: string;

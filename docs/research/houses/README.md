@@ -1,0 +1,75 @@
+# Houses: roofs first, then porches, balconies and doors
+
+Kobina, 10 Dec 2026: the procedural ("rendered, not modelled") buildings "look good for a start but are mostly basic
+(like boxes and roofs and windows only) and lack many things that exist on a real house; especially a real Ghanaian
+house." He asked for roofing materials and surfaces as in his reference pictures (clay, unpainted steel, rusted steel,
+painted metal, shingle and stone-coated tiles, at their own rates), depth in the roofing (shader, normal maps, parallax
+occlusion), joint covers, rain gutters and drain pipes, hip roofs that hold a water tank, his two tank models (the old
+one mostly, a copy of its geometry with the new one's look sparsely), parapet height and the secret roof as settings,
+solar arrays of 1 to 8 from his panel model; then porches, balconies, front doors (a door shader for panel and security
+doors, and inner doors later); and the house styles generalised with settings exposed for tuning. "PLEASE don't cut
+corners and make shitty looking things."
+
+**The findings are an interactive page: [page/index.html](page/index.html)** (the live house configurator, the live
+roof-surface shader, the tables and every source). Open it through any dev server
+(`http://127.0.0.1:<port>/docs/research/houses/page/index.html`); it is also published as a private artifact. Its
+pictures (`page/img`, his references and game shots) are git-ignored. `page/roofs.js` is the roof shader's reference
+for the port into the game; `page/data.js` holds the research tables and the source list.
+
+Marks, as in the other research: **[Source]** a document or the people who made it, **[Press]** a journalist or a
+seller's listing, **[Forum]** a forum or a developer's post, **[Ours]** our own code or measurements, **[Mine]** a
+judgement or an estimate.
+
+## The short answer
+
+1. **Accra's roofs are metal, and metal is eight different things.** 2021 census: metal sheet 82.8%, asbestos 8.2%,
+   concrete 3.1%, tiles 0.4% (national) [Source]. Greater Accra in 2000 was 48.3% asbestos and 40.6% metal [Source]:
+   asbestos is the old estates and government bungalows; almost every new house is aluminium or aluzinc. The profiles:
+   corrugated zinc (76 mm, 18 mm deep), long-span IBR (ribs 171.5 to 178 mm, 37 mm tall), step tile (ribs 203 mm, a
+   28 mm step every 300 mm), standing seam ("self-lock", pans 300 to 500 mm, seams 25 to 40 mm), stone-coated tile
+   (1340 x 420 mm, cover 1290 x 370), asbestos Big Six (146 mm, 48 mm deep); clay and concrete tile and shingle are
+   rare [Source, Press]. Proposed rates per district are in the page.
+2. **Depth from maths, not textures.** Each profile is an analytic height, so its normal, parallax and self-shadow need
+   no texture reads and never show a tile seam. Each wave fades once it is under about half a pixel and its lost slope
+   goes into the roughness (band-limiting plus the Toksvig/LEAN idea), so a sheet does not shimmer from a plane
+   [Source for the pieces, Mine for the whole]. No studio has published its roof shading; GTA V uses normal maps and
+   POM on high settings, never tessellation [Press]. Textures stay for grain (stone chips, shingle grit) and
+   weathering, through the anti-tiling sampler and the generic fade. A prototype of all eight surfaces runs in the page.
+3. **Parts from the skeleton's edges.** Ridge and hip caps, fascia, gutters, barge flashing from the roof kernel's own
+   eave, ridge and hip edges, into a per-chunk near layer (about 150 triangles a house: 3 M over 20,000 houses, so
+   never city-wide); downpipes as instanced props; bare eaves get instanced strips of real profile near the camera
+   (parallax never changes a silhouette). Many ordinary Accra houses have no gutters [Mine].
+4. **Secret roofs** are low-pitched sheet roofs behind parapets with box gutters, fashionable since the 1970s
+   [Source]. Parapet height (0 to 1.8 m), coping and the secret roof become settings; the hidden roof is the kernel's
+   capped hip on the inset footprint.
+5. **Tanks.** His overhead tank file holds two worn tanks (black, white), each 1.14 x 1.23 m (a 1000 L Polytank's
+   size), about 260 triangles, one 1024 px texture set: used mostly. The plastics tank is 30,000 triangles with no
+   texture, so "its look" is a material: the worn black tank's geometry and normal map with clean glossy black plastic
+   (rendered side by side in the page). Placements: flat-roof stands, a tank house through the hip, a tank deck on a
+   capped hip, towers of 2 to 6 m, the ground. All three models are CC BY 4.0: ATTRIBUTION.md before they ship.
+6. **Solar is rare**: 7.6 MW of small residential PV in all Ghana at the end of 2025, under 500 net-metered systems
+   [Press], so about 1 to 3% of roofs [Mine]. His panel model (28 triangles, 512 px) instanced; the array on the face
+   nearest south, or on 10 to 15° frames on flat roofs.
+7. **Porches, balconies, doors.** Porches recessed into the footprint (the outline, walls and collisions unchanged);
+   balconies over porches with precast vase balusters, steel or glass; Turkish steel security doors dominate Accra
+   [Press]; a door shader of SDF panels in three families. Windows: about 60% tinted sliding, 30% louvres, burglar
+   proofs nearly everywhere on ordinary houses [Source, Mine].
+8. **Styles**: compound house, colonial bungalow, chamber-and-hall row, estate house and flats, modern detached,
+   classical and contemporary villas, storey building with shops, uncompleted. Detached houses are 64% of dwellings,
+   compound houses 22% [Source]. Each style becomes a preset of all the settings, with its rates in a Houses pane.
+
+## What the game has today [Ours]
+
+`src/gen/buildingsM5.ts` plans each building (type, district, palette, `planRoof` in `src/gen/typology.ts`);
+`wasm/accra-gen/src/roof.rs` builds hip, gable, skillion and flat roofs from a weighted straight skeleton with eaves,
+soffits and flat-roof parapets (fixed per type, 0.35 to 1.0 m; inner face and cap in the roof colour; no coping); the
+roof branch of `src/render/materials.ts` draws sheet (cos ribs, fbm rust), tile (a grid) and concrete, with the normal
+bent within `facadeRelief` (60/90 m on High/Ultra), no parallax. Rooftop clutter (`src/gen/buildingDetail.ts`,
+`src/render/props.ts`) only on flat roofs. The building Properties (`src/editor/panels/building.tsx`) set floors,
+storey height, roof shape, roof material (sheet, tile, concrete), roof and wall colour; stored as `BuildingEdit` in
+`world.json`. Before shots: `docs/screens/looks/buildings/houses-before-*.jpg` (git-ignored).
+
+## Decisions asked of Kobina
+
+Order (roofs, doors, porches; or one house type end to end), deciding in the worker from the seed versus the
+pipeline, projecting porches where the plot allows or never, CC0 scans for grain and weathering.

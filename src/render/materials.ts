@@ -6,6 +6,7 @@ import { SHOP_COLOURS } from '../core/shopColours';
 import type { RoadUniforms } from './roadMaterial';
 import { CITY_PROBE, SURFACE_GLSL, reliefTexture } from './surfaces';
 import { CRACK_GLSL } from '../destruct/crackStrips';
+import { FADE_GLSL, fadeUniform, setFadeReach } from './fade';
 
 export const BAY = 3.0;      // facade bay width (m)
 export const FLOOR = 3.2;    // storey height (m)
@@ -138,6 +139,104 @@ const NOISE_GLSL = /* glsl */ `
     return mix(mix(vhash(i), vhash(i + vec2(1,0)), u.x), mix(vhash(i + vec2(0,1)), vhash(i + vec2(1,1)), u.x), u.y); }
   float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int k = 0; k < 4; k++){ s += a * vnoise(p); p *= 2.07; a *= 0.5; } return s; }`;
 
+
+/** The roofs' own surfaces (Quality.roofKit; Kobina, 10 Dec 2026; research and the live prototype this is ported from:
+ *  docs/research/houses/page/roofs.js). Each kind is a height h(u, v) in metres under the roof's plane, worked out from
+ *  the profile's real dimensions (u metres along the eave, v metres up the slope): no texture. The normal comes from h,
+ *  the parallax marches h (the plane is the relief's top, so nothing stands proud of the mesh), the self-shadow marches
+ *  it toward the sun. Each band of h fades out as a pixel grows past a third of its period, and the slope it took goes
+ *  into the roughness, so a sheet seen from the air reads as a sheet and never shimmers. Kinds (src/gen/typology.ts RK):
+ *  1 corrugated zinc, 2 long-span (IBR), 3 step tile, 4 standing seam, 5 stone-coated, 6 clay, 7 shingle, 8 asbestos. */
+const ROOF_GLSL = /* glsl */ `
+  #if ROOF_KIT > 0
+  uniform vec4 uRoofKit;        // x the parallax's range (m), y the self-shadow's (m), z 1: today's roofs (for A/Bs), w 1: the uv shown
+  float rkSun = 1.0;            // the self-shadow on the sun (lights_fragment_begin)
+  float rkKeep(float P, float px) { return 1.0 - smoothstep(0.3 * P, 0.65 * P, px); }
+  float rkBump(float x, float a, float b) { return 1.0 - smoothstep(a, b, abs(x)); }
+  // the profile's depth (m): the top of every kind's h
+  float rkHmax(float k) { return k < 1.5 ? 0.0192 : k < 2.5 ? 0.039 : k < 3.5 ? 0.046 : k < 4.5 ? 0.032 : k < 5.5 ? 0.045 : k < 6.5 ? 0.056 : k < 7.5 ? 0.014 : 0.048; }
+  // h(p) above the profile's bottom (m); px metres a pixel, sd the building's seed. Maths only (one hash for zinc's laps
+  // and clay's courses): it is read up to 25 times a pixel within the parallax's range
+  // fbm without the octaves smaller than about two pixels (fpx: a pixel in p's units), each faded out as it shrinks, so
+  // from the air the wear costs one octave, not four, and never pops; normalised to fbm's own range
+  float rkFbm(vec2 p, float fpx) {
+    float s = 0.0, w = 0.0, a = 0.5;
+    for (int k = 0; k < 4; k++) {
+      float o = a * (1.0 - smoothstep(0.25, 0.5, fpx));
+      if (o <= 0.0) break;
+      s += o * vnoise(p); w += o;
+      p *= 2.07; fpx *= 2.07; a *= 0.5;
+    }
+    return w > 0.0 ? s / w * 0.9375 : 0.47;
+  }
+  // a part narrower than a pixel is widened to one rather than dropped, so a seam or a course stays a line from the air;
+  // the edge of a part from a to b metres off its middle, b at least a pixel past a
+  float rkEdge(float d, float a, float b, float px) { return 1.0 - smoothstep(a, max(b, a + px), d); }
+  float rkH(float k, vec2 p, float px, float sd) {
+    // (past a third of a metre a pixel every band has faded: each kind's flat level, for nothing)
+    if (px > 0.3) return k < 2.5 ? 0.009 : k < 3.5 ? 0.012 : k < 4.5 ? 0.003 : k < 5.5 ? 0.014 : k < 6.5 ? 0.027 : k < 7.5 ? 0.006 : 0.024;
+    if (k < 1.5) {                                   // corrugated: 76 mm waves 18 mm deep, sheets 0.76 m by 2.44 m lapped
+      float kp = rkKeep(0.076, px);
+      float lapD = fract(p.y / 2.44 + hash12(vec2(floor(p.x / 0.76), sd)) * 0.2) * 2.44;
+      float lap = (1.0 - rkEdge(lapD, 0.0, 0.004, px)) * 0.0012;
+      return 0.009 * (1.0 + cos(82.673 * p.x)) * kp + 0.009 * (1.0 - kp) + lap;
+    } else if (k < 2.5) {                            // long-span IBR: trapezoid ribs every 178 mm, 37 mm tall, two minor ribs
+      float x = fract(p.x / 0.178) * 0.178 - 0.089, ax = abs(x);
+      float rib = 0.037 * rkEdge(ax, 0.011, 0.028, px * 0.8);
+      float minor = 0.003 * (rkBump(ax - 0.05, 0.0, 0.007) + rkBump(ax - 0.07, 0.0, 0.007));
+      float kr = rkKeep(0.178, px);
+      return rib * kr + minor * rkKeep(0.014, px) + 0.009 * (1.0 - kr);
+    } else if (k < 3.5) {                            // step tile: rounded ribs 203 mm across, a 28 mm step every 300 mm
+      float x = fract(p.x / 0.203);
+      float wave = 0.006 * (1.0 - cos(6.2832 * x)) + 0.006 * (1.0 - smoothstep(0.0, 0.18, x) * smoothstep(1.0, 0.82, x));
+      float y = fract(p.y / 0.30) * 0.30;
+      float st = 0.028 * (1.0 - smoothstep(0.0, 0.255, y)) * (1.0 - rkEdge(y, 0.0, 0.009, px));
+      float ks = rkKeep(0.30, px);
+      return wave * rkKeep(0.203, px) + st * ks + 0.012 * (1.0 - ks);
+    } else if (k < 4.5) {                            // standing seam: pans 420 mm, seams 30 mm tall, the pans' stiffening lines
+      float sx = fract(p.x / 0.42) * 0.42, sdist = min(sx, 0.42 - sx), x = sx - 0.21;
+      float w0 = max(0.005, px * 0.5);
+      float seam = 0.030 * rkEdge(sdist, w0, 0.011, px) * (0.92 + 0.08 * sqrt(max(0.0, 1.0 - sdist / max(0.008, px))));
+      float stria = 0.0012 * (0.5 + 0.5 * cos(125.66 * x)) * rkBump(x, 0.11, 0.13);
+      float ks = rkKeep(0.42, px);
+      return seam * ks + stria * rkKeep(0.05, px) + 0.003 * (1.0 - ks);
+    } else if (k < 5.5) {                            // stone-coated (Milano): waves 215 mm, courses 370 mm
+      float x = fract(p.x / 0.215), y = fract(p.y / 0.37) * 0.37;
+      float wave = 0.016 * (0.5 - 0.5 * cos(6.2832 * x));
+      float st = 0.028 * (1.0 - smoothstep(0.0, 0.34, y)) * (1.0 - rkEdge(y, 0.0, 0.0074, px));
+      float ks = rkKeep(0.37, px);
+      return wave * rkKeep(0.215, px) + st * ks + 0.014 * (1.0 - ks);
+    } else if (k < 6.5) {                            // clay Roman tile: pan and roll 200 mm, courses 330 mm, each tile a little off
+      float x = fract(p.x / 0.2), y = fract(p.y / 0.33) * 0.33;
+      float j = hash12(vec2(floor(p.x / 0.2), floor(p.y / 0.33)) + sd) - 0.5;
+      float roll = 0.040 * pow(max(0.0, sin(3.1416 * clamp((x - 0.62) / 0.38, 0.0, 1.0))), 0.6);
+      float pan = 0.005 * (1.0 - cos(6.2832 * clamp(x / 0.62, 0.0, 1.0)));
+      float lift = (0.014 * (1.0 - y / 0.33) + 0.003 * j) * (1.0 - rkEdge(y, 0.0, 0.01, px));
+      float kt = rkKeep(0.2, px), kc = rkKeep(0.33, px);
+      return (roll + pan) * kt + 0.02 * (1.0 - kt) + lift * kc + 0.007 * (1.0 - kc);
+    } else if (k < 7.5) {                            // laminated shingle: courses 143 mm, tabs of 100 to 330 mm
+      float row = floor(p.y / 0.143), y = fract(p.y / 0.143) * 0.143;
+      float tx = p.x / 0.25 + hash12(vec2(row, sd)) * 3.0;
+      float lam = step(0.45, hash12(vec2(floor(tx), row) + sd));
+      float th = 0.004 + 0.004 * lam * step(0.05, y);
+      float edge = 0.006 * (1.0 - y / 0.143) * (1.0 - rkEdge(y, 0.0, 0.006, px));
+      float kt = rkKeep(0.143, px);
+      return (th + edge) * kt + 0.006 * (1.0 - kt);
+    }
+    float kp = rkKeep(0.146, px);                     // asbestos-cement "big six": 146 mm waves 48 mm deep
+    return 0.024 * (1.0 + cos(43.035 * p.x)) * kp + 0.024 * (1.0 - kp);
+  }
+  // the slope a kind's bands lose as they fade: into the roughness, so the highlight spreads as the ribs would spread it
+  float rkLost(float k, float px) {
+    if (k < 1.5) return 0.7 * (1.0 - rkKeep(0.076, px));
+    if (k < 2.5) return 0.55 * (1.0 - rkKeep(0.178, px));
+    if (k < 3.5) return 0.45 * (1.0 - rkKeep(0.3, px));
+    if (k < 4.5) return 0.25 * (1.0 - rkKeep(0.42, px));
+    if (k > 7.5) return 0.6 * (1.0 - rkKeep(0.146, px));
+    return 0.4 * (1.0 - rkKeep(0.33, px));
+  }
+  #endif
+`;
 
 /** `signColour(i)`: the shop palette shared with the sign board props (src/core/shopColours.ts), converted to linear */
 const SIGN_GLSL = (() => {
@@ -502,19 +601,234 @@ const FACADE_GLSL = /* glsl */ `
 export const FACADE = { uFacade: { value: new THREE.Vector2() }, uShopR: { value: 0 } };
 
 /** `m5`: the M5 shells' shader (roofs, class-driven walls; Quality.m5) or the M0 one; `look`: their glass and relief */
-export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look = { glass: 0, relief: 0, ssr: false }): THREE.MeshStandardMaterial {
+/** The roof's surface where it has a kind (inside the building material's close-up block, which has worked out the
+ *  surface's axes on screen: sT along the eave, sB up the slope, sN, sPx metres a pixel, sDist): parallax within
+ *  uRoofKit.x, the normal from the profile, the weathering by its age, the self-shadow within uRoofKit.y */
+const ROOF_BODY = /* glsl */ `
+            float rk = rKind, rAge = vWallA.y / 255.0, rSd = vStyle.w, rPx = sPx;
+            float rHm = rkHmax(rk);
+            vec3 rRd = normalize(-vViewPosition);
+            vec3 rRt = vec3(dot(rRd, sT), dot(rRd, sB), dot(rRd, sN));
+            vec2 q = vUv;
+            // parallax: down through the relief from its top (the mesh) to where the ray meets h; faded out over the
+            // range's outer 40% by flattening the relief, so nothing pops
+            float rMask = fract(rSd * 0.6180339);
+            float rPk = uRoofKit.x > 0.0 ? fadeK(uFade[FADE_ROOF_DEPTH], sDist, rMask) : 0.0;
+            if (rPk > 0.0 && rRt.z < -0.02) {
+              // steps by how far the ray runs through the relief: seen from above or faded down it crosses few
+              // bands, so it needs few (from 0.35 of RK_STEPS straight down to all at a grazing look)
+              float vz = clamp(-rRt.z, 0.2, 1.0);
+              float n = max(3.0, ceil(float(RK_STEPS) * mix(1.0, 0.35, vz) * (0.4 + 0.6 * rPk)));
+              vec2 dq = rRt.xy / vz * (rHm * rPk / n);
+              float z = 1.0, zp = 1.0, hp = rkH(rk, q, rPx, rSd) / rHm;
+              vec2 qp = q;
+              for (int i = 0; i < RK_STEPS; i++) {
+                if (hp >= z || float(i) >= n) break;
+                qp = q; zp = z;
+                q += dq; z -= 1.0 / n;
+                hp = rkH(rk, q, rPx, rSd) / rHm;
+              }
+              for (int i = 0; i < RK_REFINE; i++) {
+                vec2 qm = 0.5 * (q + qp); float zm = 0.5 * (z + zp);
+                if (rkH(rk, qm, rPx, rSd) / rHm >= zm) { q = qm; z = zm; } else { qp = qm; zp = zm; }
+              }
+            }
+            float rH = rkH(rk, q, rPx, rSd), rRel = clamp(rH / rHm, 0.0, 1.0);
+            // the normal: h's slope over about a pixel (its box filter); none once every band is gone
+            vec2 rSl = vec2(0.0);
+            if (rPx < 0.2) {
+              float e = max(rPx * 0.7, 0.0008);
+              rSl = vec2(rkH(rk, q + vec2(e, 0.0), rPx, rSd) - rkH(rk, q - vec2(e, 0.0), rPx, rSd),
+                         rkH(rk, q + vec2(0.0, e), rPx, rSd) - rkH(rk, q - vec2(0.0, e), rPx, rSd)) / (2.0 * e);
+            }
+            // ---- the surface: its colour, wear and finish by kind and age. Near, from the profile and one field of noise;
+            // far (a sheet under two pixels), their average for a few multiplies, the two blended over a band
+            vec3 alb = diffuseColor.rgb, base = alb;
+            float rough = 0.5, met = 0.0;
+            float sMx = max(alb.r, max(alb.g, alb.b)), sMn = min(alb.r, min(alb.g, alb.b));
+            float bare = 1.0 - smoothstep(0.035, 0.12, (sMx - sMn) / max(sMx, 1e-3));      // a grey sheet is bare metal
+            float rFar = smoothstep(0.22, 0.32, rPx), rDbg = 0.0;
+            if (rFar < 1.0) {
+            float wn = rkFbm(q * vec2(0.9, 0.22) + rSd * 0.37, rPx * 0.9);
+            float dust = (1.0 - smoothstep(0.0, 0.55, rRel)) * 0.35 + wn * 0.4;
+            if (rk < 1.5) {
+              // galvanised zinc: the whole roof weathers together, rust spreading in broad patches a few metres across
+              // from the laps, the nails and the troughs and running down the slope in streaks; the odd sheet was
+              // replaced later and is still bright (a tenth of them), the rest a shade apart
+              float sheet = floor(q.x / 0.76);
+              float hs = hash12(vec2(sheet, rSd)), hs2 = hash12(vec2(sheet + 7.0, rSd));
+              float sAge = clamp(rAge * (0.88 + 0.24 * hs2), 0.0, 1.0) * mix(1.0, 0.15, step(0.9, hs));
+              alb *= 0.94 + 0.08 * hs2;
+              float patchN = rkFbm(q * vec2(0.32, 0.22) + rSd * 0.71, rPx * 0.32);
+              float streak = 0.5 * rkFbm(vec2(q.x * 4.5, q.y * 0.3) + rSd * 0.11, rPx * 4.5) + 0.65 * patchN + 0.15 * wn - 0.04;
+              float lapD = fract(q.y / 2.44 + hash12(vec2(sheet, rSd)) * 0.2) * 2.44;
+              float src = 0.35 * (1.0 - smoothstep(0.0, 0.5, lapD)) + 0.25 * (1.0 - rRel);
+              float rust = smoothstep(0.95 - 0.55 * sAge, 1.12 - 0.45 * sAge, streak + src * sAge); rDbg = rust;
+              // the rust's own grain: blooms of darker scale, pits, and a darker front where it meets the zinc
+              float rv = rkFbm(q * vec2(2.2, 1.4) + rSd * 1.3, rPx * 2.2);
+              vec3 rustC = mix(vec3(0.2, 0.08, 0.034), vec3(0.075, 0.036, 0.02), smoothstep(0.3, 0.7, 0.65 * rv + 0.35 * wn));
+              rustC *= 1.0 - 0.4 * smoothstep(0.72, 0.86, vnoise(q * 15.0 + rSd)) * rkKeep(0.066, rPx);
+              alb = mix(alb * (1.0 - 0.3 * sAge), rustC, rust);
+              alb *= 1.0 - 1.2 * rust * (1.0 - rust);
+              // dirt and rust gathered along each lap (seen from the air as the sheets' outlines)
+              alb *= 1.0 - (0.18 + 0.25 * sAge) * (1.0 - smoothstep(0.0, max(0.04, rPx), lapD)) * rkKeep(2.44, rPx);
+              // (zinc dulls to a matte mid-grey long before it rusts: less mirror, more grain)
+              met = mix(0.6 - 0.35 * sAge, 0.0, rust);
+              rough = mix(0.42 + 0.3 * sAge, 0.85, rust);
+              // nails on every fourth crest, at the purlins every 0.9 m
+              float cx = fract(q.x / 0.304) * 0.304, cy = fract(q.y / 0.9) * 0.9;
+              float nail = 1.0 - smoothstep(0.006, 0.009, length(vec2(min(cx, 0.304 - cx), cy - 0.45)));
+              alb = mix(alb, vec3(0.16, 0.08, 0.04) * (0.5 + sAge), nail * rkKeep(0.02, rPx));
+            } else if (rk < 4.5) {
+              // painted or bare long-span, step tile and standing seam: the paint chalks and fades with age, dust and
+              // laterite in the hollows, rust bleeding from the screws and laps of the oldest
+              // each sheet (a pan of standing seam) from its own batch, a shade off its neighbours
+              float sw = rk < 2.5 ? 1.0 : rk < 3.5 ? 1.1 : 0.42;
+              alb *= 0.95 + 0.1 * hash12(vec2(floor(q.x / sw), rSd + 3.0));
+              alb = mix(alb, alb * 0.72 + vec3(0.1), rAge * (0.35 + 0.45 * smoothstep(0.2, 0.8, wn)) * (1.0 - bare));
+              alb = mix(alb, vec3(0.42, 0.3, 0.2), dust * rAge * 0.45);
+              float rr = smoothstep(0.82, 1.0, wn + 0.35 * rAge) * smoothstep(0.55, 1.0, rAge);
+              alb = mix(alb, vec3(0.3, 0.12, 0.05), rr * 0.6);
+              rough = mix(mix(0.42, 0.36, bare), 0.74, max(rAge * 0.8, rr));
+              met = mix(0.1, 0.75, bare) * (1.0 - rr);
+              if (rk < 3.5) {
+                float P = rk < 2.5 ? 0.178 : 0.203;
+                float cy = rk < 2.5 ? fract(q.y / 1.2) * 1.2 - 0.6 : fract(q.y / 0.30) * 0.30 - 0.03;
+                float cx = fract(q.x / P) * P - 0.5 * P;
+                float scr = 1.0 - smoothstep(0.005, 0.008, length(vec2(cx, cy)));
+                alb = mix(alb, alb * 0.55, scr * rkKeep(0.02, rPx));
+              }
+            } else if (rk < 5.5) {
+              // stone-coated: basalt chips in acrylic, the panels each a shade off, the chips catching the light
+              vec2 cell = floor(q * 260.0);
+              float g2 = hash12(cell + rSd), g3 = hash12(cell + rSd + 17.3);
+              float tileId = hash12(vec2(floor(q.x / 1.29 + floor(q.y / 0.37) * 0.5), floor(q.y / 0.37)) + rSd);
+              float kc = rkKeep(0.008, rPx);
+              alb *= 0.9 + 0.2 * tileId;
+              alb = mix(alb, mix(alb * 0.55, alb * 1.7 + 0.03, step(0.5, g2)), 0.55 * step(0.62, abs(g2 - 0.5) * 2.0) * kc);
+              alb = mix(alb, vec3(0.3, 0.24, 0.17), dust * rAge * 0.55);
+              rSl += (vec2(g2, g3) - 0.5) * 0.9 * kc;
+              rough = 0.9; met = 0.0;
+            } else if (rk < 6.5) {
+              // clay: each tile its own firing, black algae and lichen down the courses with age
+              float tid = hash12(vec2(floor(q.x / 0.2), floor(q.y / 0.33)) + rSd);
+              alb *= 0.82 + 0.32 * tid;
+              float algae = smoothstep(0.45, 0.8, wn + 0.3 * rAge) * rAge;
+              alb = mix(alb, vec3(0.1, 0.09, 0.075), algae * 0.75);
+              rough = 0.75; met = 0.0;
+            } else if (rk < 7.5) {
+              // shingle: the tabs in two or three shades, the granules, black streaks of algae
+              float row = floor(q.y / 0.143), tab = floor(q.x / 0.25 + hash12(vec2(row, rSd)) * 3.0);
+              alb *= 0.8 + 0.35 * hash12(vec2(tab, row) + rSd);
+              alb *= mix(1.0, 0.75 + 0.5 * hash12(floor(q * 300.0) + rSd), rkKeep(0.008, rPx));
+              alb = mix(alb, vec3(0.12, 0.11, 0.095), smoothstep(0.55, 0.85, rkFbm(vec2(q.x * 1.2, q.y * 0.3) + rSd, rPx * 1.2)) * rAge * 0.7);
+              rough = 0.92; met = 0.0;
+            } else {
+              // asbestos-cement: grey going black with age, the mould running down the corrugations from the laps in
+              // streaks, thickest in the troughs; small rosettes of orange lichen in a few sparse clusters
+              // (forty years on a sheet is a dark grey, near black in the streaks: albedo ~0.1)
+              alb *= (0.9 + 0.12 * wn) * (1.0 - 0.4 * rAge);
+              float mst = rkFbm(vec2(q.x * 3.0, q.y * 0.35) + rSd * 0.3, rPx * 3.0);
+              float mould = smoothstep(0.42, 0.9, 0.6 * mst + 0.4 * wn + 0.25 * rAge + 0.2 * (1.0 - rRel)) * rAge;
+              alb = mix(alb, vec3(0.075, 0.075, 0.066), mould * 0.9); rDbg = mould;
+              float lich = smoothstep(0.8, 0.9, vnoise(q * 9.0 + rSd)) * smoothstep(0.5, 0.75, wn) * rAge * rkKeep(0.11, rPx);
+              alb = mix(alb, vec3(0.46, 0.34, 0.17), lich * 0.45);
+              rough = 0.9; met = 0.0;
+            }
+            }
+            if (rFar > 0.0) {
+              // the near look's average: its noise at its mean (0.47), each sheet's hash at its mean
+              vec3 fa = base; float fr = 0.5, fm = 0.0, a = rAge;
+              float fd = (1.0 - smoothstep(0.0, 0.55, rRel)) * 0.35 + 0.19;
+              if (rk < 1.5) {
+                // (the share of a noisy field over a threshold: the threshold's band widened by the noise's spread)
+                float rust = smoothstep(0.8 - 0.55 * a, 1.27 - 0.45 * a, 0.57 + (0.07 + 0.25 * (1.0 - rRel)) * a);
+                fa = mix(fa * 0.98 * (1.0 - 0.3 * a), vec3(0.13, 0.056, 0.026), rust) * (1.0 - 1.2 * rust * (1.0 - rust)) * (1.0 - (0.18 + 0.25 * a) * 0.016);
+                fm = mix(0.6 - 0.35 * a, 0.0, rust);
+                fr = mix(0.42 + 0.3 * a, 0.85, rust);
+              } else if (rk < 4.5) {
+                fa = mix(fa, fa * 0.72 + vec3(0.1), a * 0.55 * (1.0 - bare));
+                fa = mix(fa, vec3(0.42, 0.3, 0.2), fd * a * 0.45);
+                float rr = smoothstep(0.82, 1.0, 0.47 + 0.35 * a) * smoothstep(0.55, 1.0, a);
+                fa = mix(fa, vec3(0.3, 0.12, 0.05), rr * 0.6);
+                fr = mix(mix(0.42, 0.36, bare), 0.74, max(a * 0.8, rr));
+                fm = mix(0.1, 0.75, bare) * (1.0 - rr);
+              } else if (rk < 5.5) {
+                fa = mix(fa, vec3(0.3, 0.24, 0.17), fd * a * 0.55); fr = 0.9;
+              } else if (rk < 6.5) {
+                fa = mix(fa * 0.98, vec3(0.1, 0.09, 0.075), smoothstep(0.45, 0.8, 0.47 + 0.3 * a) * a * 0.75); fr = 0.75;
+              } else if (rk < 7.5) {
+                fa = mix(fa * 0.975, vec3(0.12, 0.11, 0.095), smoothstep(0.55, 0.85, 0.47) * a * 0.7); fr = 0.92;
+              } else {
+                fa = mix(fa * 0.956 * (1.0 - 0.4 * a), vec3(0.075, 0.075, 0.066), smoothstep(0.3, 1.02, 0.47 + 0.25 * a + 0.2 * (1.0 - rRel)) * a * 0.9); fr = 0.9;
+              }
+              alb = mix(alb, fa, rFar); rough = mix(rough, fr, rFar); met = mix(met, fm, rFar);
+            }
+            // the hollows' own shade (the light they do not see): from the height, for nothing
+            alb *= mix(0.72, 1.0, rRel);
+            rough = clamp(sqrt(rough * rough + rkLost(rk, rPx) * 0.5), 0.05, 1.0);
+            // (for the look check, tools/looks/roofring.mjs --uv=1|2: uRoofKit.w 1 each face's u as red bands a metre
+            // wide, which must run down the slope; 2 its v as green ones, which must run along the eave; 3 the age in
+            // red, the wear noise in green, the kind in blue; 4 the kind's own weathering, its rust or mould, as grey)
+            if (uRoofKit.w > 3.5) { alb = vec3(rDbg); rough = 1.0; met = 0.0; }
+            else if (uRoofKit.w > 2.5) { alb = vec3(rAge, rkFbm(q * vec2(0.9, 0.22) + rSd * 0.37, rPx * 0.9), rk / 8.0); rough = 1.0; met = 0.0; }
+            else if (uRoofKit.w > 0.5) { float b = step(0.5, fract(uRoofKit.w < 1.5 ? vUv.x : vUv.y)); alb = uRoofKit.w < 1.5 ? vec3(0.8 * b, 0.02, 0.02) : vec3(0.02, 0.7 * b, 0.02); rough = 1.0; met = 0.0; }
+            diffuseColor.rgb = alb;
+            roughnessFactor = rough;
+            metalnessFactor = met;
+            normal = normalize(sN - rSl.x * sT - rSl.y * sB);
+            #if ROOF_KIT > 1 && NUM_DIR_LIGHTS > 0
+            // self-shadow: from the hit toward the sun through the relief (the ribs' and courses' shadow lines)
+            float rSk = uRoofKit.y > 0.0 ? fadeK(uFade[FADE_ROOF_SHADOW], sDist, rMask) : 0.0;
+            if (rSk > 0.0) {
+              vec3 rL = directionalLights[0].direction;
+              vec3 rLt = vec3(dot(rL, sT), dot(rL, sB), dot(rL, sN));
+              float sh = 0.0;
+              if (rLt.z > 0.02) {
+                sh = 1.0;
+                vec2 sq = q; float sz = rRel + 0.02;
+                vec2 sdq = rLt.xy / max(rLt.z, 0.08) * (rHm / 8.0);
+                for (int i = 0; i < 8; i++) {
+                  sq += sdq; sz += 0.125;
+                  if (sz > 1.0) break;
+                  sh = min(sh, clamp(1.0 - (rkH(rk, sq, rPx, rSd) / rHm - sz) * 12.0, 0.0, 1.0));
+                }
+              }
+              rkSun = mix(1.0, sh, rSk);
+            }
+            #endif
+`;
+
+/** Quality.roofDepth, roofShadow: the roofs' parallax and self-shadow ranges (m), live (setRoofRanges); z 1 draws
+ *  every roof as before the kinds, on the same geometry (tools/looks/roofprof.mjs measures the kinds' cost with it) */
+export const ROOF_KIT_U = { uRoofKit: { value: new THREE.Vector4() } };
+export function setRoofRanges(depth: number, shadow: number): void {
+  ROOF_KIT_U.uRoofKit.value.set(depth, shadow, 0, 0);
+  setFadeReach('roofDepth', depth);
+  setFadeReach('roofShadow', shadow);
+}
+
+export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look = { glass: 0, relief: 0, ssr: false, roofKit: 0 }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   const glass = m5 ? look.glass : 0, relief = m5 && look.relief > 0, ssr = glass > 0 && look.ssr;
-  m.defines = { USE_UV: '', FACADE_GLASS: glass, FACADE_RELIEF: relief ? 1 : 0 };
+  const roofKit = m5 ? Math.min(2, Math.max(0, look.roofKit | 0)) : 0;
+  m.defines = { USE_UV: '', FACADE_GLASS: glass, FACADE_RELIEF: relief ? 1 : 0, ROOF_KIT: roofKit, RK_STEPS: roofKit > 1 ? 16 : 8, RK_REFINE: roofKit > 1 ? 4 : 3 };
   if (m5) (m.defines as Record<string, string>).M5 = '';
   if (ssr) (m.defines as Record<string, string>).FACADE_SSR = '';
   FACADE.uFacade.value.set(glass > 0 ? 1 : 0, relief ? look.relief : 0);
   const rt = relief ? reliefTexture() : null;
-  m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}` : 'building-m0');
+  m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}${roofKit}` : 'building-m0');
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, uShopR: FACADE.uShopR, ...CITY_PROBE,
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, uShopR: FACADE.uShopR, ...CITY_PROBE, ...ROOF_KIT_U, uFade: fadeUniform,
       uRelief: { value: rt?.tex ?? null }, uReliefG: { value: rt?.g ?? new THREE.Vector2() } });
     wetPatch(sh, shared);
+    if (roofKit > 1) {
+      // the roofs' self-shadow darkens the sun only (not the sky): after each directional light's own shadow
+      const at = 'getDirectionalLightInfo( directionalLight, directLight );';
+      const chunk = THREE.ShaderChunk.lights_fragment_begin;
+      if (!chunk.includes(at)) throw new Error('roofs: three\'s light loop changed');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', chunk.replace(at, `${at}\n\t\tdirectLight.color *= rkSun;`));
+    }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#endif')
@@ -568,6 +882,10 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
         ${NOISE_GLSL}
         ${CRACK_GLSL}
         ${FACADE_GLSL}
+        #if ROOF_KIT > 0
+        ${FADE_GLSL}
+        #endif
+        ${ROOF_GLSL}
         #endif`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
         {
@@ -588,7 +906,12 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             facade(diffuseColor.rgb, roughnessFactor, totalEmissiveRadiance, vUv, pxm, cls, typ, noWin, vStyle, vWallA, uNight);
             if (vWallA.w > 3.5 && vWallA.w < 4.5) metalnessFactor = 0.3;                // (galvanised steel)
           }
-          if (roofCls > 0.5) {
+          // (a roof with a kind, Quality.roofKit, is drawn below from its profile)
+          float rKind = 0.0;
+          #if ROOF_KIT > 0
+          rKind = roofCls > 0.5 && uRoofKit.z < 0.5 ? floor(vWallA.x + 0.5) : 0.0;
+          #endif
+          if (roofCls > 0.5 && rKind < 0.5) {
             // roof surfaces: uv = (metres along the eave, metres up the slope); flat roofs use world metres
             vec2 rs = vUv;
             float seedR = vStyle.w / 255.0;
@@ -634,7 +957,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
               roughnessFactor = 0.9;
             }
           }
-          #if FACADE_RELIEF || FACADE_GLASS > 0
+          #if FACADE_RELIEF || FACADE_GLASS > 0 || ROOF_KIT > 0
           // ---- close up (Quality.facadeRelief, facadeGlass; surfaces.ts). The surface's own directions on screen
           // first, outside any branch: +u (along the wall or the eave) and +v (up the wall or the slope), view space
           vec3 sP0 = dFdx(-vViewPosition), sP1 = dFdy(-vViewPosition);
@@ -647,8 +970,13 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           float sPx = max(max(length(sU0), length(sU1)), 1e-5);            // metres a pixel
           float sDist = length(vHazeW - cameraPosition);
           #endif
+          #if ROOF_KIT > 0
+          if (rKind > 0.5) {
+            ${ROOF_BODY}
+          }
+          #endif
           #if FACADE_RELIEF
-          if (sDist < uFacade.y && fGlass < 0.999) {
+          if (sDist < uFacade.y && fGlass < 0.999 && rKind < 0.5) {
             // the normal bent by the surface's relief at two scales, gone where the camera is beyond the range; the
             // mipmaps take the relief out as it gets smaller than a pixel. Hollows a little darker.
             float sK = (1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist)) * (1.0 - fGlass);

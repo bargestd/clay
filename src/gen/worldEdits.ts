@@ -157,6 +157,8 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
     if (e.roof) pr.roof = e.roof as ProceduralOverride['roof'];
     if (e.roofMat) pr.roofMat = e.roofMat as ProceduralOverride['roofMat'];
     if (e.roofColour) pr.roofColour = e.roofColour as ProceduralOverride['roofColour'];
+    if (e.roofKind) pr.roofKind = e.roofKind as ProceduralOverride['roofKind'];
+    if (e.roofAge !== undefined) pr.roofAge = e.roofAge;
     if (e.wallColour) pr.wall = e.wallColour as ProceduralOverride['wall'];
     if (e.wallMat) pr.wallMat = e.wallMat as ProceduralOverride['wallMat'];
     if (Object.keys(pr).length || e.floors) {

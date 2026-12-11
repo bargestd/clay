@@ -13,6 +13,10 @@ import { LANDMARKS } from '../../hero/landmarks.gen';
 
 // ------------------------------------------------------------------ one of the city's
 const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
+/** what a pitched roof is made of (Quality.roofKit; src/gen/typology.ts RK) */
+const ROOF_KINDS = [{ value: '', label: 'as generated' }, { value: 'zinc', label: 'Corrugated zinc' }, { value: 'ibr', label: 'Long-span (IBR)' },
+  { value: 'step', label: 'Step tile' }, { value: 'seam', label: 'Standing seam' }, { value: 'stone', label: 'Stone-coated tile' },
+  { value: 'clay', label: 'Clay tile' }, { value: 'shingle', label: 'Asphalt shingle' }, { value: 'asbestos', label: 'Asbestos-cement' }];
 const ROOF_MATS = [{ value: '', label: 'as generated' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
 const WALL_MATS = [{ value: '', label: 'as generated' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
 const SHOP_KINDS = [{ value: '-1', label: 'its own (by its place)' }, ...SHOP_GATES.map((k, i) => ({ value: String(i), label: k }))];
@@ -31,7 +35,7 @@ function buildingPanel(e: EntityBase): Items {
     s.updateEntity(e.id, {
       visible: true, rotation: [0, 0, 0],
       position: bdata ? [bdata.cx[i], e.position[1], -bdata.cy[i]] : e.position,
-      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1 },
+      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', roofKind: '', roofAge: -1, wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1 },
     });
   };
   return [group(e.name, [
@@ -53,8 +57,12 @@ function buildingPanel(e: EntityBase): Items {
     section('Roof', [
       select('Shape', String(d.roof ?? ''), ROOFS, (v) => setDataStep(e.id, 'roof', v, 'Roof shape')),
       select('Material', String(d.roofMat ?? ''), ROOF_MATS, (v) => setDataStep(e.id, 'roofMat', v, 'Roof material')),
+      host().q.roofKit > 0 && select('Surface', String(d.roofKind ?? ''), ROOF_KINDS, (v) => setDataStep(e.id, 'roofKind', v, 'Roof surface')),
+      host().q.roofKit > 0 && slider(`Age${Number(d.roofAge) >= 0 ? ' •' : ''}`, Number(d.roofAge) >= 0 ? Number(d.roofAge) : 0.3, [0, 1, 0.05], (v) => setData(e.id, 'roofAge', v), { history: 'Roof age', key: 'roofAge' }),
+      host().q.roofKit > 0 && Number(d.roofAge) >= 0 && button('Age as generated', () => setDataStep(e.id, 'roofAge', -1, 'Roof age')),
       color('Colour', String(d.roofColour || '#8a8a86'), (v) => setDataStep(e.id, 'roofColour', v, 'Roof colour')),
-    ]),
+      host().q.roofKit > 0 && note('Surface and age are drawn on pitched roofs: rust, fading paint, algae and dust come with age. The colour is the paint or the metal new.', { tone: 'tip' }),
+    ].filter(Boolean) as Items),
     section('Walls', [
       select('Material', String(d.wallMat ?? ''), WALL_MATS, (v) => setDataStep(e.id, 'wallMat', v, 'Wall material')),
       color('Colour', String(d.wallColour || '#d8d2c4'), (v) => setDataStep(e.id, 'wallColour', v, 'Wall colour')),

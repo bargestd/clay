@@ -405,6 +405,9 @@ export interface ProceduralOverride {
   /** eaves overhang (m; default 0.55 for tile, 0.4 for sheet): the deep eaves of Accra's old shophouses are 0.8 to 1.2 */
   overhang?: number;
   roofMat?: 'sheet' | 'tile' | 'concrete';
+  /** what the pitched roof is made of (src/gen/typology.ts RK names) and its age (0 to 1): Quality.roofKit */
+  roofKind?: 'zinc' | 'ibr' | 'step' | 'seam' | 'stone' | 'clay' | 'shingle' | 'asbestos';
+  roofAge?: number;
   roofColour?: Hex;
   wall?: Hex;
   wallMat?: 'render' | 'block' | 'glass' | 'metal';

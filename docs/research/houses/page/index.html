@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accra houses: roofs first</title>
+<meta name="claude:search" content="A research report and pattern book for the houses of a 3D Accra game: roofing materials and profiles, gutters, parapets, hidden roofs, water tanks, solar panels, porches, balconies and doors. It holds a live 3D house configurator, a live roof-surface shader viewer, reference photos, the cost on each quality preset and the order of the build.">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a builder's pattern book crossed with an engineering report: every claim marked with where it came from.
+   IDEA: the plates of a roofing catalogue (sheet profiles, colours, parts), each one live.
+   PICTURE: the house configurator on top; the roof-surface viewer as the second plate.
+   COLOUR and TYPE: white ground, charcoal ink, roofing-sheet wine as the accent, laterite in flat bands; Archivo condensed + Inter.
+   LAYOUT: one column of plates up to 1240 px, controls beside the picture, stacking under 900 px. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf9,#141316);--ink:light-dark(#1b1a1d,#ecebe8);--mute:light-dark(#5d5a60,#a9a6ad);
+--line:light-dark(#dcd9d4,#2f2d33);--wine:light-dark(#8c2430,#e0606c);--lat:light-dark(#b4693c,#d68a5c);--band:light-dark(#f1ece5,#1d1b20);--card:light-dark(#ffffff,#1a191d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;font-stretch:80%;line-height:1.05;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(34px,5vw,52px);font-weight:800}h2{font-size:clamp(26px,3.2vw,36px);font-weight:750;margin-top:.2em}h3{font-size:20px;font-weight:700}
+p{max-width:70ch;margin:.5em 0 1em}a{color:var(--wine)}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.alt{background:var(--band)}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:340px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:72px}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);padding:8px 12px;border-radius:20px;font-size:14px;border:1px solid var(--line)}
+nav.scroll a:hover{border-color:var(--wine);color:var(--wine)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.lead{font-size:18px;max-width:72ch}
+.mark{font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--band);color:var(--mute);white-space:nowrap}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;margin-top:20px}
+.view{position:relative;height:min(62vh,560px);min-height:360px;border-radius:10px;overflow:hidden;background:#cfdbe4}
+.view canvas{display:block;width:100%;height:100%}
+.ctl{display:grid;gap:10px;align-content:start;font-size:14px}
+.ctl label{display:grid;gap:4px;color:var(--mute)}
+.ctl select,.ctl input[type=range]{width:100%;min-height:36px;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.ctl input[type=range]{padding:0;accent-color:var(--wine)}
+.ctl .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex!important;align-items:center;gap:8px;min-height:36px;color:var(--ink)!important}.chk input{width:20px;height:20px;accent-color:var(--wine)}
+:focus-visible{outline:3px solid var(--lat);outline-offset:2px}
+.info{font-size:14px;color:var(--mute);margin-top:8px;min-height:3em}
+.figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:16px 0}
+.figs figure{margin:0}.figs img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;display:block;background:var(--line)}
+.figs figcaption{font-size:13px;color:var(--mute);margin-top:6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card canvas{width:100%;height:170px;display:block;cursor:pointer}.card .b{padding:12px 14px 14px;font-size:14px}.card h3{font-size:18px;margin:0 0 4px}
+.card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0}.card dt{color:var(--mute)}.card dd{margin:0}
+.sw{display:inline-block;width:16px;height:16px;border-radius:3px;vertical-align:-3px;margin-right:2px;border:1px solid #0002}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0 18px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--mute);font-size:13px}
+td.n,th.n{text-align:right;white-space:nowrap}
+.bars{display:grid;gap:6px;margin:12px 0;max-width:640px}.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 60px;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:14px;background:var(--wine);border-radius:3px}.bar span:last-child{text-align:right}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}
+.note{border-left:3px solid var(--lat);padding:4px 14px;margin:14px 0;color:var(--ink);background:var(--band);max-width:76ch}
+.q{counter-increment:q;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0;background:var(--card);max-width:860px}
+.q b{font-family:Archivo,sans-serif;font-stretch:85%;font-size:17px}
+ol.steps{padding-left:1.2em;max-width:860px}ol.steps li{margin:8px 0}
+.small{font-size:13px;color:var(--mute)}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.view{height:52vh}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.bar{grid-template-columns:100px minmax(0,1fr) 50px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>Accra's houses need roofs that are real, then porches, balconies and doors</h1>
+<p class="lead">Today every procedural roof is one flat-shaded surface with a painted pattern: no fascia, gutters, ridge caps or downpipes, and no tanks or panels on pitched roofs. Accra's roofs are 83% metal sheet in eight profiles, each with its own relief, colours and way of ageing. The plan: draw each profile from its real dimensions in the shader (no textures, no shimmer from the air), add the parts real roofs carry as cheap geometry near the camera, put your tank and panel models on, and give every building settings you can change in the editor. Try the settings on the house below.</p>
+<div class="stage">
+  <div><div class="view" id="house"></div><div class="info" id="hinfo"></div>
+  <p class="small">A diagram of the parts, drawn with flat colours (drag to turn it). The roof surfaces themselves are in the viewer further down.</p></div>
+  <form class="ctl" id="hc" onsubmit="return false">
+    <div class="two"><label>Roof form<select id="form"><option value="hip">Hip</option><option value="gable">Gable</option><option value="flat">Flat, parapet</option><option value="secret">Secret roof</option></select></label>
+    <label>Floors<select id="floors"><option>1</option><option selected>2</option></select></label></div>
+    <label>Roof material<select id="roofMat"><option value="seam">Standing seam</option><option value="longspan">Long-span</option><option value="step">Step tile</option><option value="stone">Stone-coated tile</option><option value="zinc">Corrugated zinc</option><option value="clay">Clay tile</option><option value="shingle">Shingle</option></select></label>
+    <label>Pitch <span id="pitchv">24°</span><input type="range" id="pitch" min="10" max="35" value="24"></label>
+    <label>Parapet height <span id="parv">1.0 m</span><input type="range" id="parapet" min="0" max="1.8" step="0.05" value="1.0"></label>
+    <div class="two"><label class="chk"><input type="checkbox" id="fascia" checked>Fascia</label><label class="chk"><input type="checkbox" id="gutters" checked>Gutters</label></div>
+    <div class="two"><label>Water tank<select id="tank"><option value="none">None</option><option value="roof" selected>On the roof</option><option value="tower">On a tower</option></select></label>
+    <label>Tank look<select id="tankNew"><option value="0">Old</option><option value="1">New</option></select></label></div>
+    <label>Solar panels <span id="solv">4</span><input type="range" id="solar" min="0" max="8" value="4"></label>
+    <div class="two"><label>Porch<select id="porch"><option value="portico">Portico</option><option value="car">Car porch</option><option value="veranda">Veranda</option><option value="none">None</option></select></label>
+    <label>Balcony<select id="balcony"><option value="balusters">Balusters</option><option value="steel">Steel rail</option><option value="glass">Glass</option><option value="none">None</option></select></label></div>
+    <label>Front door<select id="door"><option value="steel">Steel security, double</option><option value="wood">Wooden panel</option><option value="glass">Glass with burglar proof</option></select></label>
+  </form>
+</div>
+</div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#today">Today</a><a href="#roofs">Roofs in Accra</a><a href="#viewer">Surface viewer</a><a href="#depth">Depth</a><a href="#parts">Roof parts</a><a href="#parapets">Parapets</a><a href="#tanks">Tanks</a><a href="#solar">Solar</a><a href="#front">Porches, balconies, doors</a><a href="#styles">House styles</a><a href="#settings">Settings</a><a href="#cost">Cost</a><a href="#plan">Build order</a><a href="#sources">Sources</a></nav>
+
+<section class="band" id="today"><div class="wrap">
+<h2>What the game draws today, and what is missing</h2>
+<p>Shot on High from the game on 10 Dec, before any change. The roof code lives in <code>src/render/materials.ts</code> (the roof branch of the building material) and <code>wasm/accra-gen/src/roof.rs</code> (the straight-skeleton kernel). <span class="mark">Ours</span></p>
+<div class="figs" id="beforeFigs"></div>
+<div class="cols2">
+<div><h3>What is there</h3><ul>
+<li>Hip, gable, skillion and flat roofs from a weighted straight skeleton, with eaves, soffits and parapets on flat roofs. Every footprint in the city builds (1 failure in 913,895).</li>
+<li>Three roof looks in the shader: a corrugated sheet (7.6 cm ribs, rust blotches), a clay tile grid, and flat concrete. On High and Ultra the normal is bent by a sine within 60 or 90 m. No parallax.</li>
+<li>Water tanks (a plain black cylinder), AC units, dishes, solar heaters and panels on <b>flat</b> roofs only: the clutter has no way to find a pitched roof's surface.</li>
+<li>Doors and windows painted by the facade shader: one front door, burglar bars, louvres.</li>
+<li>Per building in the editor: floors, storey height, roof shape, roof material (sheet, tile, concrete), roof and wall colour.</li>
+</ul></div>
+<div><h3>What is missing</h3><ul>
+<li>The real profiles: standing seam, long-span, step tile, stone-coated, clay, shingle, asbestos. The corrugated sheet reads as noise.</li>
+<li>Depth: the sheets are flat at every distance; the tile grid shows its repeat.</li>
+<li>Fascia boards, gutters, ridge and hip caps, downpipes, gable vents.</li>
+<li>Tanks and panels on pitched roofs, the tank house in a hip, tank towers; a tank that looks like a Polytank.</li>
+<li>Parapet height and the secret roof as settings; a parapet's coping.</li>
+<li>Porches, balconies, a proper front door.</li>
+<li>Pitch, overhang, fascia, gutters, tank, solar, porch, balcony, door as settings in the editor, and the city's rates as a table you can tune.</li>
+</ul></div></div>
+</div></section>
+
+<section class="band alt" id="roofs"><div class="wrap">
+<h2>Roofs in Accra: what they are made of, and how often</h2>
+<p>The 2021 census asked every household for its main roofing material. Metal sheet is most of the country; the census does not split metal into its profiles, so the shares inside "metal" below are estimates from the roofing trade and from looking at Accra. <span class="mark">Source</span> for the bars, <span class="mark">Mine</span> for the split.</p>
+<div class="bars" id="census"></div>
+<p class="small">Ghana 2021 Population and Housing Census, 10% microdata, main roofing material of the dwelling (sample counts, national; Statistical Service warns these are not official estimates).</p>
+<div id="roofResearch"></div>
+<h3 style="margin-top:28px">The eight surfaces</h3>
+<p>Each card is the proposed shader, live (click one to open it in the viewer below). The dimensions are what the shader draws.</p>
+<div class="cards" id="cards"></div>
+<div class="figs" id="refFigs"></div>
+</div></section>
+
+<section class="band" id="viewer"><div class="wrap">
+<h2>The roof surfaces, close up and from the air</h2>
+<p>The proposed roof shader as a working prototype: each profile is a height worked out from its real dimensions, so the depth costs no texture reads. Move the distance out to 300 m and nothing shimmers: each wave fades once it is smaller than about half a pixel, and the slope it took away goes into the roughness, so the sheet still reads as a sheet from a plane.</p>
+<div class="stage">
+  <div class="view" style="background:#9fb4c8"><canvas id="rv"></canvas></div>
+  <form class="ctl" onsubmit="return false">
+    <label>Surface<select id="rk"></select></label>
+    <label>Colour<select id="rc"></select></label>
+    <label>Age <span id="rav">0.3</span><input type="range" id="ra" min="0" max="1" step="0.05" value="0.3"></label>
+    <label>Depth<select id="rd"><option value="0">Flat (today's Low)</option><option value="1">Normals only</option><option value="2">Parallax</option><option value="3" selected>Parallax and self-shadow</option></select></label>
+    <label>Distance <span id="rdv">4 m</span><input type="range" id="rdist" min="0" max="100" value="18"></label>
+    <div class="two"><label>View from<input type="range" id="raz" min="120" max="240" value="190"></label><label>Height<input type="range" id="rel" min="5" max="85" value="28"></label></div>
+    <label>Sun <input type="range" id="rsun" min="60" max="300" value="130"></label>
+    <p class="small" id="rnote"></p>
+  </form>
+</div>
+<p class="small">A first pass, by me, from the trade dimensions; it will be tuned against your pictures before it goes into the game. The game's version is the same maths in the building material, with the march only where it shows (see Cost).</p>
+</div></section>
+
+<section class="band alt" id="depth"><div class="wrap">
+<h2>Giving a roof depth: what games do, and what we will do</h2>
+<p>No studio has published how it shades corrugated roofs; GTA V's surface depth is normal maps plus parallax occlusion mapping on high settings, never tessellation, and its far districts collapse to one mesh each. <span class="mark">Press</span> Flight Simulator's generated buildings repeat their roof textures, and players complain. <span class="mark">Forum</span> So the plan rests on well-sourced pieces put together for this game. <span class="mark">Mine</span></p>
+<table class="stack"><thead><tr><th>Technique</th><th>What it gives</th><th>Cost a pixel</th><th>Where we use it</th></tr></thead><tbody id="tech"></tbody></table>
+<div class="note"><b>Why not textures for the profiles?</b> A sheet is a profile repeated exactly: its height is a few lines of maths, so its normal, parallax and self-shadow need no texture reads at all, and it never shows a tile seam. On Apple GPUs a dependent texture read in a parallax loop is the expensive case; maths is cheap as long as it avoids hashed noise and indexed arrays. Textures stay for what is not a profile: the granules on stone-coated tiles and shingles, and the weathering, both through the anti-tiling sampler and the generic fade.</div>
+<div class="note"><b>The edge gives a flat roof away.</b> Parallax never changes a silhouette. On a real roof the ridge cap covers the waves at the top, the barge flashing at the gables and the fascia at the eave; where there is no fascia (compound houses, sheds) the sheet's end shows its wave. So the eave gets a strip of real profile geometry near the camera, one strip per profile kind, instanced along every bare eave.</div>
+</div></section>
+
+<section class="band" id="parts"><div class="wrap">
+<h2>The parts a real roof carries</h2>
+<p>Built by the roof kernel from the edges it already knows (every eave, ridge, hip and valley comes out of the straight skeleton), into a separate per-chunk layer near the camera, so the far city pays nothing.</p>
+<table class="stack"><thead><tr><th>Part</th><th>Real thing</th><th>How it is drawn</th><th class="n">Triangles</th><th>Range (High)</th></tr></thead><tbody id="partsT"></tbody></table>
+<p class="small">Triangles per typical 12 by 10 m hip-roofed house. <span class="mark">Mine</span>, to be measured.</p>
+</div></section>
+
+<section class="band alt" id="parapets"><div class="wrap">
+<h2>Parapets and the secret roof</h2>
+<div class="cols2"><div>
+<p>A <b>secret roof</b> (also hidden or concealed roof) is a low-pitched metal roof built behind raised parapet walls, so the house reads as flat-roofed from the street while the rain runs off a sloped sheet. It has been fashionable in Accra since the 1970s and is common on new middle-class and luxury houses. <span class="mark">Source</span> Your picture of the East Legon project shows it from the air: the standing-seam roof sits inside the parapet's box.</p>
+<p>The rain runs into a box gutter behind the parapet and leaves through spouts or downpipes. The parapet carries a coping that overhangs both faces.</p>
+<p><b>Proposed settings:</b> parapet height 0 to 1.8 m (today it is fixed per type at 0.35 to 1.0 m), coping on or off, secret roof on or off, and its hidden roof's material and pitch. The kernel builds the hidden roof on the footprint inset by the parapet and a 0.3 m box gutter, its hips capped so the ridge stays 0.1 m under the coping, the same machinery as today's capped hips.</p>
+</div><figure style="margin:0"><img src="img/ref3.jpg" alt="Flat parapet roofs with low-pitch standing-seam roofs inside them, East Legon" style="width:100%;border-radius:8px"><figcaption class="small">Your reference: secret roofs in East Legon, standing seam inside the parapet.</figcaption></figure></div>
+</div></section>
+
+<section class="band" id="tanks"><div class="wrap">
+<h2>Water tanks</h2>
+<div class="cols2"><div>
+<p>Your two files, opened and measured:</p>
+<ul>
+<li><b>overhead_water_tank.glb</b> (Pixel_Monster, CC BY 4.0): two worn tanks, one black and one white, each 1.14 m across and 1.23 m tall (a 1000-litre Polytank's size, so the file is at the right scale), about 260 triangles each, one set of 1024 px textures (colour, roughness and occlusion, normal) shared by both. This is the one to use mostly.</li>
+<li><b>plastics_water_tank.glb</b> (sudeepsingh, CC BY 4.0): one clean black tank, 4.9 m across in the file, 30,000 triangles, no textures (a flat black material). Too heavy to instance across the city, and it has no texture to copy.</li>
+</ul>
+<p>So "the new one's look on the old one's geometry" becomes: the black worn tank's geometry and normal map kept, its colour and roughness swapped for clean, glossy black plastic like the new tank's. The picture shows it on the left; the worn black and white tanks are on the right. In the game: three variants of one geometry (old black, old white, new black), stretched to the real sizes (2,000 L about 1.32 m across and 1.28 m tall, 5,000 L about 1.85 by 2.08 m; the common Accra tank is about 1,800 L), about one tank in eight new.</p><p>Polytank (Spintex Road, since 1992) and Duraplast sell 500 to 10,000 L in black, green, blue, beige and white; black is what you mostly see, older tanks fade to grey-brown with dust and chalky tops. Houses often carry 2 to 4. <span class="mark">Press</span> <span class="mark">Mine</span></p>
+<p>Both are CC BY 4.0: their authors go into <code>ATTRIBUTION.md</code> before they ship.</p>
+</div><div>
+<figure style="margin:0"><img src="img/tanks.jpg" alt="Three tanks: a clean glossy black copy, a worn white tank and a worn black tank" style="width:100%;border-radius:8px"><figcaption class="small">Left: the new-look copy. Middle and right: your worn tanks as they come.</figcaption></figure>
+<div class="figs" style="grid-template-columns:1fr 1fr"><figure><img src="img/tank-atlas.jpg" alt="The worn tanks' shared texture"><figcaption>Their shared texture.</figcaption></figure><figure><img src="img/tank-plastic.jpg" alt="The clean plastic tank model"><figcaption>The 30k-triangle clean tank.</figcaption></figure></div>
+</div></div>
+<h3>Where tanks stand</h3>
+<table class="stack"><thead><tr><th>Placement</th><th>What it is</th><th>Built from</th></tr></thead><tbody id="tankT"></tbody></table>
+</div></section>
+
+<section class="band alt" id="solar"><div class="wrap">
+<h2>Solar panels</h2>
+<div class="cols2"><div>
+<p>Your <b>solar_panel_fbx.glb</b> (youssef-hamdan, CC BY 4.0): a box of 28 triangles with a 512 px picture of a 144-cell half-cut panel. Cheap and right: one geometry instanced for every panel in the city.</p>
+<ul>
+<li><b>Rare.</b> Ghana had 7.6 MW of small residential solar at the end of 2025 and under 500 net-metered systems in 2024, so perhaps 1 to 3% of roofs, more in East Legon, Airport and Trasacco. <span class="mark">Press</span> <span class="mark">Mine</span> The generator's rate starts there.</li><li>Arrays of 1 to 8 panels, 2.1 by 1.05 m each (450 W; the newest 550 W panels are 2.28 by 1.13 m), so 0.45 to 3.6 kWp; installers sell 3 to 5 kW for a 2 to 3 bedroom house.</li>
+<li>On a sloped roof the kernel picks the face nearest south and lays the array on rails 0.1 m above it, in rows that fit inside the face with a margin from the eave and hips.</li>
+<li>On a flat roof: on a frame tilted 10 to 15° to the south (the best fixed tilt for Accra is about 6°; installers tilt more so the rain washes them).</li>
+<li>The picture is one panel, not a tiled texture, so it is sampled once (the anti-tiling rule is for tiles). Beyond about 120 m the cells are drawn by the shader as a band-limited grid instead, and past the prop range the panel is gone.</li>
+</ul>
+</div><figure style="margin:0"><img src="img/solar.jpg" alt="The solar panel model" style="width:100%;border-radius:8px"><figcaption class="small">The panel as it comes.</figcaption></figure></div>
+</div></section>
+
+<section class="band" id="front"><div class="wrap">
+<h2>Porches, balconies, doors and windows</h2>
+<div class="cols2">
+<div><h3>Porches</h3><p>From most to least common on new middle-class houses: a porch under the main roof with its own small hip or gable; a car porch at the side or front (3 to 3.5 by 5.5 to 6 m, a flat slab or a mono-pitch on 2 to 4 columns); an entrance canopy (a slab 0.9 to 1.5 m deep over the door); a columned portico, single or double height, on villas; a wraparound veranda on colonial and old estate houses. Columns 250 to 350 mm round or square (the moulds sold in Accra are 10, 12 and 14 inch), white or cream, often with a "Roman" capital and base. 3 to 6 steps of about 160 mm, tiled. <span class="mark">Press</span> <span class="mark">Mine</span></p>
+<p><b>How:</b> recessed into the footprint, not stuck on: the front wall steps back by the porch's depth and the columns stand on the footprint's line, so the outline from the air, the compound walls and collisions stay as they are. A projecting porch or car porch only where the plot has room in front.</p></div>
+<div><h3>Balconies</h3><p>Most common: a slab over the porch or car porch at the upper-floor front, 1.2 to 2 m deep; recessed loggias in flats. Balustrades: precast vase balusters at 120 to 150 mm on a 100 mm plinth under a 150 to 200 mm rail, 0.9 to 1 m tall, white or cream; steel or wrought-iron rails in black or brown; stainless and glass on new houses; solid parapets with breeze-block panels. <span class="mark">Press</span> <span class="mark">Mine</span></p>
+<p><b>How:</b> one baluster run of 1 m as one instanced model (about 200 triangles), near the camera; beyond, the same run as a flat panel whose shader draws the balusters.</p></div>
+<div><h3>Front doors</h3><p>Turkish steel security doors dominate Accra's listings: single, "one and a half" and double leaves, raised embossed panels in dark bronze, copper, coffee brown or wood-grain print, sometimes a glass panel behind a wrought grille, often with a second burglar-proof grille door. Wooden panel doors (odum, wawa, afromosia) about 840 by 2060 mm. Inner doors are flush or moulded HDF panel doors. <span class="mark">Press</span></p>
+<p><b>How:</b> a door shader drawing each door as shapes in its own uv (panels as rounded boxes with bevelled edges, ovals and arches embossed), its family and layout a few bytes a building; the opening set back in a real reveal with a frame near the camera. Three families: wooden panel (2, 4, 6 panels), steel security (single, 1.5, double), glass with grille. Flush and moulded inner doors use the same shader when interiors come.</p></div>
+<div><h3>Windows</h3><p>About 60% tinted aluminium sliding windows in post-2000 houses (bronze most common, then blue, green, grey, mirrored on villas), about 30% glass louvres (older houses, kitchens and bathrooms everywhere), about 10% casement or fixed. Burglar proofs on almost every ground-floor window of ordinary houses: square bars, diamond lattices, scrolls, sunbursts, painted black, white, brown or silver. Concrete hoods of 300 to 600 mm on older houses. <span class="mark">Source</span> <span class="mark">Mine</span></p>
+<p><b>How:</b> the facade shader already draws these; the window kind, tint and grille pattern become per-building settings.</p></div>
+</div>
+</div></section>
+
+<section class="band alt" id="styles"><div class="wrap">
+<h2>House styles the generator can tell apart</h2>
+<p>Detached houses are 64% of Ghana's dwellings and compound houses 22% (census 2021). <span class="mark">Source</span> Each style below becomes a preset of every setting on this page, picked by the building's type, district and size, with its own rates you can change.</p>
+<table class="stack"><thead><tr><th>Style</th><th>Where</th><th>Shape</th><th>Roof</th><th>Front</th></tr></thead><tbody id="styleT"></tbody></table>
+</div></section>
+
+<section class="band" id="settings"><div class="wrap">
+<h2>What you will be able to set</h2>
+<p>Per building, in its Properties (stored in <code>world.json</code> with the building's other edits; a dot marks a value you set, and Reset puts the generator's choice back):</p>
+<div class="cols2" id="setT"></div>
+<p>For the whole city, a <b>Houses</b> pane with the rates: for each style and district, how often each roof material, colour, tank, panel count, porch, balcony and door comes up. The generator reads it, so a change shows when the chunks are built again, and it is saved with the world.</p>
+</div></section>
+
+<section class="band alt" id="cost"><div class="wrap">
+<h2>What it costs on each preset</h2>
+<p>Every piece gets a <code>Quality</code> field, costs nothing when off, and is measured before and after on the same build. The numbers below are budgets to design to, not measurements. <span class="mark">Mine</span></p>
+<table class="stack"><thead><tr><th>Field</th><th>Low</th><th>Medium</th><th>High</th><th>Ultra</th><th>What it scales with</th></tr></thead><tbody id="costT"></tbody></table>
+<div class="note"><b>Where the time goes.</b> Roofs cover maybe a tenth of the screen from the street and half of it from the air. The shader's per-pixel cost changes little: today's roof branch already runs four octaves of hashed noise for its rust and mottling, which is the dear kind on this Mac; moving the weathering to texture reads should pay for the profiles. The parallax runs only within 20 m (High) or 35 m (Ultra), where a roof is rarely more than a few percent of the screen. Geometry is the risk: 150 triangles a house times 20,000 houses in view is 3 million, the whole budget. That is why the parts go in a near layer with its own range, and the far city keeps today's shells.</div>
+</div></section>
+
+<section class="band" id="plan"><div class="wrap">
+<h2>Build order</h2>
+<p>Roofs first, as you asked; each step lands with its Quality field, a before and after measurement, and the look check from every side before it is called done.</p>
+<ol class="steps" id="steps"></ol>
+<h3>Decisions for you</h3>
+<div id="qs"></div>
+</div></section>
+
+<section class="band alt" id="sources"><div class="wrap">
+<h2>Sources</h2>
+<p class="small">Marks: <span class="mark">Source</span> a document or the people who made it, <span class="mark">Press</span> a journalist or a seller's listing, <span class="mark">Forum</span> a forum or a developer's post, <span class="mark">Ours</span> our own code or measurements, <span class="mark">Mine</span> a judgement or an estimate, not yet measured.</p>
+<div class="cols2" id="src"></div>
+</div></section>
+
+<script src="data.js"></script>
+<script type="module">
+{
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---- the house configurator
+const st = { floors: 2, wall: 0xe8dcc4, roofMat: 'seam', form: 'hip', pitch: 24, overhang: 0.6, parapet: 1.0, fascia: true, gutters: true, gutterCol: 0xf0f0f0, tank: 'roof', tankNew: false, solar: 4, porch: 'portico', balcony: 'balusters', door: 'steel', grilles: true };
+let H = null;
+import('./house.js').then(({ mountHouse }) => {
+  H = mountHouse($('#house'), (i) => { $('#hinfo').textContent = i.join(' · '); });
+  H.build(st);
+}).catch((e) => { $('#house').textContent = 'The 3D view needs WebGL and the three.js library: ' + e.message; });
+$('#hc').addEventListener('input', (ev) => {
+  const t = ev.target, k = t.id;
+  if (!(k in st)) return;
+  st[k] = t.type === 'checkbox' ? t.checked : k === 'tankNew' ? t.value === '1' : t.type === 'range' || k === 'floors' ? +t.value : t.value;
+  $('#pitchv').textContent = st.pitch + '°'; $('#parv').textContent = st.parapet.toFixed(2) + ' m'; $('#solv').textContent = st.solar;
+  H?.build(st);
+});
+
+// ---- census and research data
+const census = [['Metal sheet', 82.8], ['Slate or asbestos', 8.2], ['Thatch', 3.2], ['Concrete', 3.1], ['Roof tiles', 0.4], ['Other', 2.3]];
+$('#census').innerHTML = census.map(([n, v]) => `<div class="bar"><span>${n}</span><i style="width:${v}%"></i><span>${v}%</span></div>`).join('');
+const RR = window.ROOF_RESEARCH;
+if (RR) $('#roofResearch').innerHTML = RR;
+
+const befores = [['before-nima-roofs.jpg', 'Nima from 22 m: tile roofs show their grid, sheet roofs are flat colour with blotches.'], ['before-5211-8100-35-60--35.jpg', 'Madina from 35 m: flat roofs with a parapet and a small black cylinder for a tank.'], ['before-3020--1600-60-121--45.jpg', 'Nima from 60 m: no fascia, gutters or ridge caps anywhere.'], ['before-legon.jpg', 'Legon at eye level: roofs are a single surface with no edge.']];
+$('#beforeFigs').innerHTML = befores.map(([f, c]) => `<figure><img loading="lazy" src="img/${f}" alt="${esc(c)}"><figcaption>${esc(c)}</figcaption></figure>`).join('');
+const refs = [[1, 'Standing seam, charcoal, multi-hip with gablets and a gable vent'], [2, 'Standing seam in wine from the air: hip caps, valleys, the seams'], [6, 'Long-span with a raised gablet and hip caps'], [8, 'Long-span in red, multi-hip with a porch roof'], [7, 'Gable vents, standing seam, soffits'], [5, 'Stone-coated tiles: the courses, the chip surface'], [4, 'Stone-coated tiles stacked: the Milano profile'], [10, 'Step-tile sheets in colour'], [11, 'Trapezoidal sheets'], [12, 'Stone-coated tiles in colours'], [13, 'Galvanised corrugated sheet']];
+$('#refFigs').innerHTML = refs.map(([n, c]) => `<figure><img loading="lazy" src="img/ref${n}.jpg" alt="${esc(c)}"><figcaption>Yours: ${esc(c)}</figcaption></figure>`).join('');
+
+// ---- the roof viewer and the cards
+const COLOURS = {
+  0: [['Galvanised', [168, 172, 175]], ['Aluzinc', [190, 192, 188]]],
+  1: [['Brick red', [150, 52, 40]], ['Wine', [104, 30, 36]], ['Forest green', [40, 82, 52]], ['Blue', [44, 74, 128]], ['Charcoal', [52, 52, 56]], ['Chocolate', [78, 50, 38]]],
+  2: [['Wine', [112, 30, 38]], ['Brick red', [150, 50, 38]], ['Blue', [44, 74, 128]], ['Green', [40, 82, 52]], ['Charcoal', [52, 52, 56]]],
+  3: [['Charcoal', [44, 44, 50]], ['Wine', [96, 34, 40]], ['Deep ocean', [46, 66, 96]], ['Chocolate', [70, 46, 36]], ['Terracotta', [150, 70, 46]]],
+  4: [['Charcoal', [58, 54, 52]], ['Brown', [92, 62, 46]], ['Terracotta', [140, 62, 44]], ['Blue', [56, 76, 110]], ['Green', [62, 80, 60]]],
+  5: [['Terracotta', [176, 84, 52]], ['Old terracotta', [140, 74, 50]]],
+  6: [['Weathered wood', [78, 68, 60]], ['Black', [40, 38, 38]], ['Brown', [88, 62, 48]]],
+  7: [['Asbestos grey', [160, 160, 152]]],
+};
+import('./roofs.js').then(({ mount, SURFACES }) => {
+  const cards = $('#cards');
+  cards.innerHTML = SURFACES.map((S) => `<div class="card"><canvas data-k="${S.id}" aria-label="${esc(S.name)}, live"></canvas><div class="b"><h3>${esc(S.name)}</h3><div>${esc(S.note)}</div><div style="margin-top:6px">${(COLOURS[S.id] || []).map(([n, c]) => `<span class="sw" title="${esc(n)}" style="background:rgb(${c})"></span>`).join('')}</div></div></div>`).join('');
+  for (const cv of cards.querySelectorAll('canvas')) {
+    try { const m = mount(cv); const k = +cv.dataset.k; m?.draw({ kind: k, age: 0.3, depth: 3, dist: 2.6, az: 190, el: 30, sunAz: 130, sunEl: 40, col: COLOURS[k][0][1] }); }
+    catch (e) { cv.replaceWith(Object.assign(document.createElement('div'), { textContent: 'WebGL2 is needed for the live surface.', className: 'small' })); }
+    cv.addEventListener('click', () => { $('#rk').value = cv.dataset.k; fillColours(); draw(); $('#viewer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+  }
+  $('#rk').innerHTML = SURFACES.map((S) => `<option value="${S.id}">${esc(S.name)}</option>`).join('');
+  const V = mount($('#rv'));
+  const fillColours = () => { $('#rc').innerHTML = (COLOURS[$('#rk').value] || []).map(([n], i) => `<option value="${i}">${esc(n)}</option>`).join(''); };
+  const dist = () => { const t = +$('#rdist').value / 100; return 1.2 * Math.pow(300 / 1.2, t); };
+  let raf = 0;
+  const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+    const k = +$('#rk').value, d = dist();
+    $('#rav').textContent = (+$('#ra').value).toFixed(2); $('#rdv').textContent = d < 10 ? d.toFixed(1) + ' m' : Math.round(d) + ' m';
+    $('#rnote').textContent = SURFACES[k].note;
+    V?.draw({ kind: k, age: +$('#ra').value, depth: +$('#rd').value, dist: d, az: +$('#raz').value, el: +$('#rel').value, sunAz: +$('#rsun').value, sunEl: 40, col: (COLOURS[k] || [])[+$('#rc').value]?.[1] });
+  }); };
+  fillColours();
+  for (const id of ['rk', 'rc', 'ra', 'rd', 'rdist', 'raz', 'rel', 'rsun']) $('#' + id).addEventListener('input', (e) => { if (e.target.id === 'rk') fillColours(); draw(); });
+  new ResizeObserver(draw).observe($('#rv'));
+}).catch((e) => { $('#cards').textContent = 'The live surfaces need WebGL2: ' + e.message; });
+
+// ---- tables
+const tech = [
+  ['Analytic profile normal', 'Ribs, seams and steps catching the light', 'A few multiplies, no texture', 'Every preset from Medium; the shape of every profile'],
+  ['Band-limiting and lost slope into roughness', 'No shimmer from the air; a far sheet still reads as a sheet', 'A few multiplies', 'Every preset with profiles'],
+  ['1D parallax (a few root-finding steps on the profile)', 'Ribs and seams standing up at a slant', '2 to 4 steps of maths', 'High and Ultra, within 20 / 35 m'],
+  ['2D march for tiles and shingles', 'Courses that overlap, pans and rolls hiding each other', '8 to 16 steps of maths', 'Ultra (High at 12 m), stone-coated, clay, shingle'],
+  ['Self-shadow toward the sun', 'The dark line under each course and seam', '6 to 12 more steps', 'Ultra, within 25 m'],
+  ['Cavity darkening from the profile', 'Dust and shade in the troughs', 'Free (the height is known)', 'Every preset with profiles'],
+  ['Eave strips of real profile', 'The wave at a bare eave, the silhouette', 'Geometry, instanced', 'High and Ultra within 60 / 100 m'],
+  ['Granule texture through the anti-tiling sampler', 'Stone chips, shingle grit', '1 to 3 texture reads', 'High and Ultra, faded out by the generic fade'],
+  ['Weathering from texture, not hashed noise', 'Rust runs, chalking, algae, dust', '1 to 2 texture reads (cheaper than today\'s fbm)', 'Every preset'],
+  ['Tessellation, pixel depth offset, discard', 'Not used: no tessellation in WebGL2; depth writes and discard switch off the Apple GPU\'s hidden-surface removal', '', 'Nowhere'],
+];
+$('#tech').innerHTML = tech.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const parts = [
+  ['Ridge and hip caps', 'Folded or rolled sheet (or capping tiles) over every ridge and hip', 'Kernel: a 4 to 6 point section along every convex skeleton edge', '40', '400 m'],
+  ['Fascia board', 'Timber or PVC board, 200 to 300 mm, along the eaves', 'Kernel: two quads an eave edge; the far shell draws a band', '16', '400 m'],
+  ['Gutters', 'PVC or aluminium half-round or box, 100 to 150 mm, on brackets', 'Kernel: a 6-point section extruded along chosen eaves, end caps', '60', '250 m'],
+  ['Downpipes', 'PVC 75 to 100 mm, at gutter ends and corners, onto the ground or a drain', 'Instanced model: pipe, two elbows, clips; one geometry', '2 x 40', '150 m'],
+  ['Valleys', 'Flashing in the valley between two slopes', 'Shader: a darker, rougher band along concave edges', '0', 'all'],
+  ['Barge flashing', 'Folded sheet along a gable\'s edge', 'Kernel: one strip a gable edge', '8', '250 m'],
+  ['Gable vents', 'Triangle of block or board with a decorative grille in a gablet', 'Shader on the gable face, a small instanced grille near', '12', '150 m'],
+  ['Bare-eave strip', 'The sheet\'s own wave seen end-on', 'Instanced profile strip, one a kind', '~600 a 10 m eave', '60 m'],
+  ['Tank house', 'Block box through the hip near the ridge, its own small roof', 'Kernel, as part of the roof', '30', 'all'],
+];
+$('#partsT').innerHTML = parts.map((r) => `<tr>${r.map((c, i) => `<td class="${i === 3 ? 'n' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('');
+const tanks = [
+  ['On a flat roof', 'On a steel angle stand 0.6 to 1.2 m high, or on block piers, near a corner or over the stair', 'Instanced tank and stand; the stand is a model of its own'],
+  ['In the hip: tank house', 'A block box rising through the hip near the ridge, its own small hip or flat slab on top, a louvred opening; the tank inside', 'The roof kernel builds the box and its roof; the tank is hidden or seen through the opening'],
+  ['In the hip: tank deck', 'The hip stopped short as a flat slab at the top, the tank standing on it, open to the sky', 'The kernel\'s capped hip (it already makes a flat plateau), the tank on top'],
+  ['On a tower beside the house', 'A braced angle-iron or block tower 2 to 6 m tall in the yard, one to four tanks', 'Instanced tower and tanks, placed in the plot'],
+  ['On the ground', 'Beside a wall on a low block plinth', 'Instanced tank, placed in the plot'],
+];
+$('#tankT').innerHTML = tanks.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const styles = [
+  ['Compound house', 'Ga Mashie, Jamestown, Osu, Nima, Bukom, Labadi, Mamobi', '3 or 4 wings round a 6 to 12 m courtyard, 10 to 15 rooms; 1, later 2 to 4 storeys', 'Mono-pitch or gable corrugated zinc at 10 to 15°, rusty; no gutters', 'Covered walk round the yard; blank street wall or a row of kiosks'],
+  ['Colonial bungalow', 'Ridge, Cantonments, Airport Residential, Kanda, Achimota', '12 to 18 by 9 to 12 m, floor raised 0.6 to 1.5 m', 'Hip at 20 to 30°, asbestos-cement or clay tile, eaves 0.6 to 1 m', 'Veranda 2.4 to 3 m deep on two sides, louvres, shutters'],
+  ['Chamber-and-hall row', 'Everywhere in rented areas', 'A row of 4 to 10 units, each a door and a window onto a yard', 'Mono-pitch metal', 'Dishes, a tank on a stand, washing lines'],
+  ['Estate house and flats', 'Tema, Kaneshie, Dansoman, Teshie-Nungua, Adenta', 'Repeated bungalows 8 to 10 by 10 to 12 m; walk-up blocks of 3 to 4 storeys', 'Low hip or gable, asbestos (old) or aluminium (re-roofed); flats flat', 'Small veranda, louvres and burglar proofs; flats with loggias'],
+  ['Modern detached', 'Spintex, Adenta, Oyarifa, Dome, Kasoa, Tema 18-25', '12 to 18 by 10 to 15 m, 1 or 2 storeys, floor 0.45 to 0.9 m up', 'Multi-hip at 20 to 30° with 1 to 3 gablets; long-span, standing seam, stone-coated', 'Porch, car porch, balcony over it, steel door, tinted sliding windows'],
+  ['Villa, classical', 'East Legon, Trasacco, Airport Hills, Cantonments', '2 to 3 storeys, 400 to 1000 m²', 'Stone-coated hip or a secret roof', 'Double-height portico, balusters everywhere, mouldings'],
+  ['Villa, contemporary', 'East Legon, Airport Hills, Cantonments', '2 to 3 storeys, cantilevers', 'Flat or secret roof', 'Full-height glass, glass balustrades, cladding'],
+  ['Storey building with shops', 'Kaneshie, Nima, Madina, Kasoa, Lapaz', '2 to 4 storeys on a 15 to 25 m front', 'Flat or parapet, starter bars', 'Lock-up shops below, a balcony corridor above'],
+  ['Uncompleted', 'Everywhere, most on the fringe (about a fifth of structures)', 'Bare block to lintel, or a shell with column stubs', 'None, or a slab with rebar', 'Open holes, rust streaks'],
+];
+$('#styleT').innerHTML = styles.map((r) => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('');
+const settings = [
+  ['Style', ['Style preset (sets everything below, which you can then change)']],
+  ['Roof', ['Form (as generated, flat, hip, gable, skillion, secret)', 'Material (corrugated zinc, long-span, step tile, standing seam, stone-coated, clay, concrete tile, shingle, asbestos, concrete slab)', 'Colour (the material\'s own colours, or any)', 'Age (new to old: rust, fading, algae, dust)', 'Pitch, overhang', 'Fascia (none, timber, PVC) and its colour', 'Gutters (none, half-round, box), their colour, downpipes (0 to 4)', 'Gablets and gable vents']],
+  ['Parapet', ['Height (0 to 1.8 m)', 'Coping on or off', 'Secret roof on or off, its material and pitch']],
+  ['On the roof', ['Tank (none, flat-roof stand, tank house, tank deck, tower, ground)', 'Tanks (1 to 3), size (500 to 5,000 L), old or new', 'Solar panels (0 to 8)', 'Satellite dish, AC units (as today)']],
+  ['Front', ['Porch (none, canopy, under the roof, portico, veranda, car porch), its width and depth, column kind', 'Balcony (none, over the porch, cantilever, loggia), balustrade (vase, steel, glass, solid, breeze block)', 'Front door (wooden panel, steel single, 1.5, double, glass with grille) and its colour', 'Windows (sliding, louvre, casement), tint, burglar proofs and their pattern']],
+];
+$('#setT').innerHTML = settings.map(([h, l]) => `<div><h3>${esc(h)}</h3><ul>${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+const cost = [
+  ['roofKit (surfaces)', 'colour per material, flat', 'profile normals, band-limited', '+ 1D parallax within 20 m', '+ 2D march and self-shadow within 35 m', 'roof pixels; the march only near'],
+  ['roofParts (caps, fascia, gutters, barge)', 'off: shader bands', '250 m', '400 m', '600 m', 'houses within the range (a per-chunk layer)'],
+  ['roofEdge (bare-eave strips)', 'off', 'off', '60 m', '100 m', 'bare eaves within the range'],
+  ['roofProps (tanks, panels, pipes on all roofs)', 'off', 'today\'s prop range', 'today\'s prop range', 'today\'s prop range', 'buildings within 0.8 x lod0Radius'],
+  ['porches, balconies (geometry)', 'shader only', '250 m', '400 m', '600 m', 'house fronts within the range'],
+  ['doorShader', 'today\'s painted door', 'SDF door', 'SDF door + reveal', 'SDF door + reveal', 'door pixels'],
+];
+$('#costT').innerHTML = cost.map((r) => `<tr>${r.map((c, i) => `<td>${i ? esc(c) : `<code>${esc(c)}</code>`}</td>`).join('')}</tr>`).join('');
+const steps = [
+  'The roof surfaces: the eight profiles in the building material (from roofs.js), band-limited, weathering from textures; roof classes split by material in the kernel\'s style byte. Measured against today\'s roof branch.',
+  'Roof parts in the kernel: ridge and hip caps, fascia, gutters, barge flashing, into a near layer per chunk; downpipes as instanced props.',
+  'Settings and rates: the Properties for roof, parapet and secret roof; the city\'s rates table; the generator picking materials, colours and age by style and district.',
+  'Parapets and secret roofs in the kernel: height, coping, the hidden roof, box gutter, spouts.',
+  'Tanks: your models packed (three variants, KTX2 textures), placed on flat roofs, in tank houses and decks, on towers; stands. Solar arrays on the best face.',
+  'Bare-eave strips and the 2D march for tiles on High and Ultra.',
+  'Doors: the door shader and the reveal.',
+  'Porches and balconies: recessed porches, car porches, balconies over them, baluster runs.',
+  'House styles as presets tying it all together; then the look check across districts.',
+];
+$('#steps').innerHTML = steps.map((s) => `<li>${esc(s)}</li>`).join('');
+const qs = [
+  ['Order', 'Roofs first (surfaces, then parts, then parapets and tanks), then doors, then porches and balconies. Or would you rather see one finished house type end to end first?'],
+  ['Generation or pipeline', 'I propose deciding each building\'s roof, tank and front in the worker from its seed, type and district (instant to tune, no new pack data). The pipeline would only be needed if a choice has to know about the neighbours beyond what the packs carry.'],
+  ['Projecting porches', 'Recessed porches keep the footprint as it is. Projecting porches and car porches need room in front of the house: allowed only where the plot has it, or never?'],
+  ['Textures', 'Profiles are maths. For grain and weathering I would use CC0 scans (Poly Haven, ambientCG) through the anti-tiling sampler. No CC0 shingle or stone-coated scan exists; those get a granule texture made from a gravel scan. Agreed?'],
+];
+$('#qs').innerHTML = qs.map(([h, t]) => `<div class="q"><b>${esc(h)}</b><p style="margin:.3em 0 0">${esc(t)}</p></div>`).join('');
+
+// ---- sources
+const src = window.SOURCES || [];
+$('#src').innerHTML = src.map(([h, l]) => `<div><h3>${esc(h)}</h3><ul>${l.map(([t, u]) => `<li><a href="${esc(u)}">${esc(t)}</a></li>`).join('')}</ul></div>`).join('');
+}
+</script>
+</body>
+</html>
