@@ -159,7 +159,11 @@ pub const OPT_ROOT_LEN: usize = 67;
 pub const OPT_ROOT_R: usize = 68;
 /// the thinnest branch meshed (its radius at its base, in the tree's units; 0 every one): a level of detail's cut
 pub const OPT_MIN_R: usize = 69;
-pub const N_OPT: usize = 70;
+/// the clear trunk (ours; Kobina, 11 Dec 2026: "there isn't a way to set tree trunk height. like the height before the
+/// branches come"): how far up the trunk its first branch comes, in the tree's units along the trunk; 0 leaves it to
+/// EZ-Tree's own start for level 1 (a share of the trunk's length), over 0 sets it in place of that share
+pub const OPT_CLEAR: usize = 70;
+pub const N_OPT: usize = 71;
 
 /// The levels of detail (EZ-Tree's own LOD options, and ours): ring stride, share of the segments, every Nth leaf, the
 /// leaves' scale (so the crown keeps its fill), the thinnest branch kept (a share of the trunk's radius), whether the
@@ -279,7 +283,7 @@ pub fn skeleton(op: &Opts) -> Skeleton {
             let count = op.at(OPT_CHILDREN, b.level).max(0.0) as usize;
             let level = b.level + 1;
             let off = rng.f();
-            let start = op.at(OPT_START, level);
+            let start = if b.level == 0 && o[OPT_CLEAR] > 0.0 { (o[OPT_CLEAR] / b.length.max(1e-6)).clamp(0.0, 0.98) } else { op.at(OPT_START, level) };
             let step = (1.0 - start) / count.max(1) as f64;
             let slots = rng.shuffled(count);
             for i in 0..count {
@@ -402,7 +406,10 @@ fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Opti
     let amp = o[OPT_LOBE_AMP].max(0.0);
     let sharp = o[OPT_LOBE_SHARP].max(0.5);
     let flare = o[OPT_FLARE].max(0.0);
-    let want = ((b.segments * 2).max(lobes as usize * 8).max(32)).min(64);
+    // (as many sides as the trunk (Kobina, 11 Dec 2026: the base "should count like the main bole"); a whole tube more
+    // only where it has lobes, four sides a lobe, for their shape is its own geometry; a half tube's lobes are drawn by
+    // its shader at the outline and in each pixel, so it keeps the trunk's columns)
+    let want = if lobes >= 1.0 && amp > 0.0 { ((lobes as usize) * 4).max(b.segments) } else { b.segments.max(3) };
     let segs = match whole { Some(t) if t >= 3 => t * ((want + t - 1) / t).max(1), _ => want };
     // (the trunk's polygon's radius at angle a round the ring, as a share of the round's: 1 at its corners)
     let poly = |a: f64| -> f64 {
@@ -413,7 +420,8 @@ fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Opti
         } _ => 1.0 }
     };
     let cols = segs + 1;
-    let rings = 16usize;
+    // (rings: about two a trunk section it covers, four to six, closer low down where the flare changes fastest)
+    let rings = (2 * k).clamp(4, 6);
     let ef = |h: f64, s: f64| { let a = (-h / s).exp(); let t = (-htop / s).exp(); ((a - t) / (1.0 - t)).max(0.0) };
     let mut grid: Vec<[f64; 3]> = Vec::with_capacity((rings + 1) * cols);
     let mut ring_at: Vec<(Section, f64)> = Vec::with_capacity(rings + 1);
@@ -450,7 +458,7 @@ fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Opti
     }
     if whole.is_none() {
         let rr: Vec<(f64, f64)> = ring_at.iter().map(|(s, h)| (s.radius * (1.0 + flare * ef(*h, fh)), r0 * amp * ef(*h, (fh * 1.8).max(amp * r0 * 0.9)))).collect();
-        foot_half(m, &ring_at, &rr, half_cols, want, if lobes >= 1.0 && amp > 0.0 { lobes } else { 0.0 }, sharp, wraps, tile);
+        foot_half(m, &ring_at, &rr, half_cols, if lobes >= 1.0 && amp > 0.0 { lobes } else { 0.0 }, sharp, wraps, tile);
         return (k, ring_at.windows(2).map(|w| dist(w[0].0.origin, w[1].0.origin)).sum::<f64>() / tile);
     }
     let start = (m.pos.len() / 3) as u32;
@@ -513,16 +521,19 @@ fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Opti
 
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 { ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() }
 
-/// the foot as a half tube: per ring its section (axis, turn), radius with the flare and lobe height (`rr`); `n` a
-/// multiple of the trunk's half tube's steps across (`half_cols` - 1), so the trunk's vertices are among the foot's
-/// at the ring they share. The shader (tools/veg/plants.ts HALF_TUBE) turns each ring to the eye, opens it past a half
-/// turn where lobes stand out (a fin pointing a little away still shows at the side) and lays the lobes and their
-/// normals at each vertex's angle round the wood.
+/// the foot as a half tube of the trunk's own columns (`half_cols`), so it costs what the bole costs and their vertices
+/// meet at the ring they share: per ring its section (axis, turn), radius with the flare and lobe height (`rr`). The
+/// shader (tools/veg/plants.ts HALF_TUBE) turns each ring to the eye, puts its two edge vertices at the furthest any lobe
+/// reaches on that side (the outline shows every fin as it turns past) and lays the lobes' normals in each pixel.
 #[allow(clippy::too_many_arguments)]
-fn foot_half(m: &mut Out, rings: &[(Section, f64)], rr: &[(f64, f64)], half_cols: usize, want: usize, lobes: f64, sharp: f64, wraps: f64, tile: f64) {
-    let hs = half_cols.max(2) - 1;
-    let n = hs * (((want * 4 / 5).max(16) + hs - 1) / hs);
+fn foot_half(m: &mut Out, rings: &[(Section, f64)], rr: &[(f64, f64)], half_cols: usize, lobes: f64, sharp: f64, wraps: f64, tile: f64) {
+    let n = half_cols.max(3) - 1;
     let cols = n + 1;
+    // (sharp lobes are buttress fins: planks standing off the trunk, which no outline or shading on a half tube can
+    // stand for; they are their own wedges (`fins`) and the half tube under them is the flared round)
+    let fin = lobes >= 1.0 && sharp >= 4.0;
+    if fin { fins(m, rings, rr, lobes, sharp, wraps, tile); }
+    let lobes = if fin { 0.0 } else { lobes };
     let start = (m.pos.len() / 3) as u32;
     let last = rings.len() - 1;
     let mut v = 0.0;
@@ -559,6 +570,88 @@ fn foot_half(m: &mut Out, rings: &[(Section, f64)], rr: &[(f64, f64)], half_cols
     }
 }
 
+/// buttress fins: a wedge a lobe, its two faces from the trunk's surface either side of the lobe's crest (where the
+/// lobe has fallen to 0.15) out to its crest at the lobe's height, ring by ring up the foot; 4 triangles a fin a ring,
+/// a whole tube's vertices (normals and bark as they are), the bark running over the fin from one side to the other
+fn fins(m: &mut Out, rings: &[(Section, f64)], rr: &[(f64, f64)], lobes: f64, sharp: f64, wraps: f64, tile: f64) {
+    use std::f64::consts::TAU;
+    let last = rings.len() - 1;
+    let c = 0.15f64.powf(1.0 / sharp);
+    let half_w = (2.0 * c - 1.0).clamp(-1.0, 1.0).acos() / lobes;
+    let frame = |i: usize| { let q = Q::euler(rings[i].0.orient); (q.rot([1.0, 0.0, 0.0]), q.rot([0.0, 1.0, 0.0]), q.rot([0.0, 0.0, 1.0])) };
+    for mi in 0..lobes as usize {
+        let th = (TAU * mi as f64 - 0.7) / lobes;
+        // (per ring: the left base, the crest, the right base)
+        let pts: Vec<[[f64; 3]; 3]> = (0..=last).map(|i| {
+            let (o, (rx, _, rz)) = (rings[i].0.origin, frame(i));
+            let at = |a: f64, r: f64| { let d = [rx[0] * a.cos() + rz[0] * a.sin(), rx[1] * a.cos() + rz[1] * a.sin(), rx[2] * a.cos() + rz[2] * a.sin()];
+                [o[0] + d[0] * r, o[1] + d[1] * r, o[2] + d[2] * r] };
+            [at(th - half_w, rr[i].0 * 0.97), at(th, rr[i].0 + rr[i].1), at(th + half_w, rr[i].0 * 0.97)]
+        }).collect();
+        for side in 0..2 {
+            let (a, b) = (side, side + 1);
+            let start = (m.pos.len() / 3) as u32;
+            let mut v = 0.0;
+            for i in 0..=last {
+                let (s, _) = rings[i];
+                if i > 0 { v += dist(rings[i - 1].0.origin, s.origin) / tile; }
+                let (rx, d, _) = frame(i);
+                let (lo, hi) = (i.saturating_sub(1), (i + 1).min(last));
+                let across = [pts[i][b][0] - pts[i][a][0], pts[i][b][1] - pts[i][a][1], pts[i][b][2] - pts[i][a][2]];
+                let len = dist(pts[i][a], pts[i][b]);
+                // (the bark's u: the left face from the left base's angle out to the crest, the right on from there, a
+                // fixed u a column (the faces' widths at the foot's bottom ring), so no quad shears the bark across its
+                // diagonal; it narrows with the fin as the fin narrows up the trunk)
+                let _ = len;
+                let w0 = dist(pts[0][0], pts[0][1]).max(dist(pts[0][1], pts[0][2]));
+                let u_l = (0.5 - (th - half_w) / TAU) * wraps;
+                let u_tip = u_l - w0 / tile;
+                let (ua, ub) = if side == 0 { (u_l, u_tip) } else { (u_tip, u_tip - w0 / tile) };
+                let mid = [(pts[i][0][0] + pts[i][1][0] + pts[i][2][0]) / 3.0, (pts[i][0][1] + pts[i][1][1] + pts[i][2][1]) / 3.0, (pts[i][0][2] + pts[i][1][2] + pts[i][2][2]) / 3.0];
+                for (col, u) in [(a, ua), (b, ub)] {
+                    let p = pts[i][col];
+                    let up = [pts[hi][col][0] - pts[lo][col][0], pts[hi][col][1] - pts[lo][col][1], pts[hi][col][2] - pts[lo][col][2]];
+                    let mut nn = [up[1] * across[2] - up[2] * across[1], up[2] * across[0] - up[0] * across[2], up[0] * across[1] - up[1] * across[0]];
+                    let face = [(pts[i][a][0] + pts[i][b][0]) * 0.5 - mid[0], (pts[i][a][1] + pts[i][b][1]) * 0.5 - mid[1], (pts[i][a][2] + pts[i][b][2]) * 0.5 - mid[2]];
+                    if nn[0] * face[0] + nn[1] * face[1] + nn[2] * face[2] < 0.0 { nn = [-nn[0], -nn[1], -nn[2]]; }
+                    let l = (nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]).sqrt().max(1e-12);
+                    // (the crest rounded: both faces' crest vertices take the way out along the fin, so the far face's
+                    // sliver seen edge-on shades as the near one's edge does, no light line down the crest)
+                    let mut nn = [nn[0] / l, nn[1] / l, nn[2] / l];
+                    if col == 1 {
+                        let o = s.origin;
+                        let out = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+                        let ol = (out[0] * out[0] + out[1] * out[1] + out[2] * out[2]).sqrt().max(1e-12);
+                        nn = [out[0] / ol, out[1] / ol, out[2] / ol];
+                    }
+                    let l = 1.0;
+                    push3(&mut m.pos, p);
+                    push3(&mut m.nrm, [nn[0] / l, nn[1] / l, nn[2] / l]);
+                    m.uv.extend_from_slice(&[u as f32, v as f32]);
+                    m.axis.extend_from_slice(&[s.origin[0] as f32, s.origin[1] as f32, s.origin[2] as f32, rr[i].0 as f32]);
+                    push3(&mut m.dir, d);
+                    m.across.extend_from_slice(&[rx[0] as f32, rx[1] as f32, rx[2] as f32, (th / TAU) as f32]);
+                    m.base.extend_from_slice(&[0.0, wraps as f32, 0.0, 0.0]);
+                    m.foot.extend_from_slice(&[0.0; 4]);
+                }
+            }
+            for i in 0..last as u32 {
+                let (v1, v2, v3, v4) = (start + i * 2, start + i * 2 + 1, start + i * 2 + 2, start + i * 2 + 3);
+                // (wound to face the way its normals do)
+                let g = |k: u32| { let k = k as usize * 3; [m.pos[k] as f64, m.pos[k + 1] as f64, m.pos[k + 2] as f64] };
+                let (p1, p2, p3) = (g(v1), g(v2), g(v3));
+                let e1 = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
+                let e2 = [p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]];
+                let tn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+                let k = v1 as usize * 3;
+                let vn = [m.nrm[k] as f64, m.nrm[k + 1] as f64, m.nrm[k + 2] as f64];
+                if tn[0] * vn[0] + tn[1] * vn[1] + tn[2] * vn[2] >= 0.0 { m.idx.extend_from_slice(&[v1, v2, v3, v2, v4, v3]); }
+                else { m.idx.extend_from_slice(&[v1, v3, v2, v2, v3, v4]); }
+            }
+        }
+    }
+}
+
 /// surface roots: OPT_ROOTS of them, from the foot (on its lobes, where there are as many lobes) running out level
 /// and down into the ground, thinning, a little crooked
 fn roots(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64) {
@@ -575,7 +668,7 @@ fn roots(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64) {
         // (on a lobe's crest where the roots and lobes go together: cos(lobes a + 0.7) = 1)
         let phi = if lobes as usize == n { (TAU * i as f64 - 0.7) / lobes } else { TAU * (i as f64 + rng.random(0.35, -0.35)) / n as f64 };
         let len_i = len * rng.random(1.15, 0.75);
-        let secs_n = 9;
+        let secs_n = 5;
         // (the root's line: out from inside the foot, down its flank to the ground, then along it, sinking slowly, a
         // little crooked; its top shows above the ground all the way)
         let pts: Vec<[f64; 3]> = (0..=secs_n).map(|k| {
@@ -595,7 +688,8 @@ fn roots(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64) {
             let t = k as f64 / secs_n as f64;
             secs.push(Section { origin: pts[k], orient: q.to_euler(), radius: rr * (1.0 - 0.75 * t + 0.9 * (-t * 6.0).exp()) * if k == secs_n { 0.35 } else { 1.0 } });
         }
-        tube(m, &secs, 8, 9, false, (wraps * 0.5).round().max(1.0), tile, 0, 0.0);
+        // (a half tube of three across, turned to the eye like the trunk's: 20 triangles a root, not a whole tube's 80)
+        tube(m, &secs, 4, 3, true, (wraps * 0.5).round().max(1.0), tile, 0, 0.0);
     }
 }
 

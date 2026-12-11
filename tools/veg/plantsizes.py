@@ -46,6 +46,9 @@ def sized(large, size):
         b["angle"][k] = round(min(110, b["angle"][k] + ang), 2)
     if drop and b["levels"] >= 3:
         b["levels"] -= drop
+    # (the clear trunk shortens with the trunk)
+    if p.get("trunk", {}).get("clear", 0) > 0:
+        p["trunk"]["clear"] = round(p["trunk"]["clear"] * tl, 3)
     lv = p["leaves"]
     lv["count"] = max(1, round(lv["count"] * lc))
     lv["size"] = round(lv["size"] * ls, 3)

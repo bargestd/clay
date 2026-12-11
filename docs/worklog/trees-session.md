@@ -187,3 +187,25 @@ and billboard, and fills the same four rungs when baked.
   saved small and rewrote the medium.
 - Still not in the game: the game's trees are the 11 Dec bake; the neem card is on the drive
   (/Volumes/Arx 1T/trees/textures/twigs/neem_*.png) for the playground only until the game's species are converted.
+
+## 11 Dec, night: the base at the bole's count; trunk height
+
+- Kobina: "the base and root lobs have a high poly count especially the base trunk it should count like the main
+  bole". The foot was 16 rings x up to 64 sides (a half tube of ~28 columns), each root a whole 8-sided tube of 9
+  rings: 760 to 2,016 triangles a tree. Now the foot is a half tube of the trunk's own columns and 4 to 6 rings (about
+  two a trunk section it covers); its two edge vertices sit at the furthest any lobe reaches on that side (HALF_TUBE in
+  plants.ts), so soft lobes still show in the outline, and their shading is per pixel (the lobe's normal at the pixel's
+  true angle). Sharp lobes (sharpness 4 and over: the ceiba's buttresses) are wedges of their own (`fins`), two faces a
+  fin, 4 triangles a fin a ring, bark over them at a fixed u a column (a u by each ring's width sheared the bark in a
+  zigzag), the crest's normal the way out along the fin. Roots are half tubes of 3 across and 6 rings (16 triangles).
+  A whole-tube foot (EZ presets) has the trunk's sides, more only for lobes (4 a lobe).
+  Bark triangles, before -> after (playground read-out, same page): mango L 4,222 -> 2,646, S 1,996 -> 668; neem L
+  3,938 -> 3,178; ceiba L 8,010 -> 6,474 (fins in), S 2,624 -> 1,392; flamboyant L 4,564 -> 2,616; raintree L 4,888
+  -> 2,872; almond L 3,116 -> 1,984; broadleaf L 4,058 -> 2,946; oak L 13,062 -> 12,054; ash L 12,808 -> 11,880.
+  Looked at: four species' feet from four sides, the ceiba from six, wire (scratchpad plants/v8). A one-pixel light
+  rim shows down a fin's crest when the sun is behind it: the far face's sunlit edge seen edge-on (gone with the sun on
+  the near side), kept.
+- Kobina: "there isn't a way to set tree trunk height. like the height before the branches come". `trunk.clear` in a
+  preset (ez.rs OPT_CLEAR, slot 70): the clear trunk in the tree's units along the trunk; the trunk's children start
+  there in place of EZ-Tree's start for level 1 (a share of the trunk's length). 0 keeps the start; the panel's Trunk
+  height (Tree group) shows the height as it is either way and sets it. plantsizes.py shortens it with the trunk.

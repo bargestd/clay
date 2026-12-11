@@ -74,6 +74,10 @@ export function PlantsPanel({ api }: { api: A }) {
     out.push(group('Tree', [
       slider('Seed', o.seed, [0, 65535, 1], (v) => { o.seed = v; re(); }, { scrub: true }),
       buttons(button('Random seed', () => { o.seed = Math.floor(Math.random() * 65536); re(); })),
+      // (the clear trunk, in the tree's units: shown as it is now, from EZ-Tree's start for level 1 where none is set)
+      slider('Trunk height', o.trunk!.clear > 0 ? o.trunk!.clear : (o.branch.start[1] ?? 0) * (o.branch.length[0] ?? 0),
+        [0, Math.max(1, Math.round((o.branch.length[0] ?? 1) * 0.98)), 0.1], (v) => { o.trunk!.clear = Math.max(0.01, v); re(); },
+        { hint: 'How high the trunk goes clear before its first branch, along the trunk, in the tree\'s units (it is this tall: see Grown in). Set here, it takes the place of Branches > Start > Level 1', scrub: true }),
       select('Type', o.type, [{ value: 'deciduous', label: 'Deciduous' }, { value: 'evergreen', label: 'Evergreen' }], (v) => { o.type = v as Opts['type']; re(); }),
     ], { tone: 'create', open: true }));
     out.push(group('Bark', [

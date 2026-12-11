@@ -39,6 +39,8 @@ export interface Opts {
   ours?: { half: number; sectionStride: number; segmentFactor: number; leafStride: number; leafScale: number; through: number; wind: number; tiles: number };
   /** the root base (ours): ez.rs OPT_FLARE .. OPT_ROOT_R */
   foot?: { flare: number; flareH: number; lobes: number; lobeAmp: number; lobeSharp: number; roots: number; rootLen: number; rootR: number };
+  /** the clear trunk: the height its first branch comes at, along the trunk (ez.rs OPT_CLEAR); 0: EZ-Tree's start */
+  trunk?: { clear: number };
   /** saved from the playground (tools/veg/plantsizes.py leaves an edited medium or small as it is) */
   edited?: boolean;
 }
@@ -58,6 +60,7 @@ const FOOT = { flare: 0.4, flareH: 1.0, lobes: 0, lobeAmp: 0, lobeSharp: 2, root
 function fill(o: Opts): Opts {
   o.ours = { ...OURS, ...(o.ours ?? {}) };
   o.foot = { ...FOOT, ...(o.foot ?? {}) };
+  o.trunk = { clear: 0, ...(o.trunk ?? {}) };
   if (o.leaves.roundedNormals === undefined) o.leaves.roundedNormals = true;
   for (const k of ['angle', 'children', 'gnarliness', 'length', 'radius', 'sections', 'segments', 'start', 'taper', 'twist'] as const)
     for (let l = 0; l < 4; l++) (o.branch[k] as PerLevel)[l] ??= 0;
@@ -66,7 +69,7 @@ function fill(o: Opts): Opts {
 
 /** the flat array ez.rs reads (OPT_*) */
 function flat(o: Opts): Float32Array {
-  const a = new Float32Array(70), b = o.branch, L = (r: PerLevel, at: number) => { for (let l = 0; l < 4; l++) a[at + l] = r[l] ?? 0; };
+  const a = new Float32Array(71), b = o.branch, L = (r: PerLevel, at: number) => { for (let l = 0; l < 4; l++) a[at + l] = r[l] ?? 0; };
   a[0] = o.seed; a[1] = o.type === 'evergreen' ? 1 : 0; a[2] = b.levels;
   L(b.angle, 3); L(b.children, 7);
   a[11] = b.force.direction.x; a[12] = b.force.direction.y; a[13] = b.force.direction.z; a[14] = b.force.strength;
@@ -77,6 +80,7 @@ function flat(o: Opts): Float32Array {
   const u = o.ours!, f = o.foot!;
   a[56] = u.half; a[57] = u.sectionStride; a[58] = u.segmentFactor; a[59] = u.leafStride; a[60] = u.leafScale;
   a[61] = f.flare; a[62] = f.flareH; a[63] = f.lobes; a[64] = f.lobeAmp; a[65] = f.lobeSharp; a[66] = f.roots; a[67] = f.rootLen; a[68] = f.rootR;
+  a[70] = o.trunk!.clear;
   return a;
 }
 
@@ -186,26 +190,24 @@ const HALF_TUBE_GLSL = /* glsl */ `
   // (the half tube's edges on the round where the eye's lines graze it, acos(r / distance) either side of the way to the
   // eye, not a quarter turn: up close a quarter turn is behind those lines and the tube drew narrower than a whole one,
   // a step where the trunk meets its whole-tube foot; far off the two are the same)
-  // (the root base, aBase.x 2: its rings' lobes laid at each vertex's true angle round the wood, th_ from the ring's
-  // own x towards its z as the generator lays them (ez.rs foot), the radius R = ring + lobe height x lobe(th_), the
-  // normal across the slopes round (dR/dth) and up (dR/dh: aFoot.y, aFoot.z); the ring opened past the grazing lines
-  // where its lobes stand out, up to 0.9 rad more, so a fin turned a little away still shows at the side)
+  // (the root base, aBase.x 2: a half tube of the trunk's own columns (ez.rs foot_half), its lobes drawn where they
+  // show: its two edge vertices at the furthest any lobe reaches on that side, the crests at th = (2 pi m - 0.7) / L
+  // from the ring's own x towards its z, so the outline shows every fin as it turns past; the rest the flared round,
+  // its lobes' shading laid in each pixel by the bark's fragment shader (aFoot: lobe height, its rise and the radius's
+  // rise per metre up, lobes; sharpness in aBase.w))
   attribute vec4 aFoot;
   #define HALF_TUBE(eye) if (aBase.x > 0.5) { \
     vec3 d_ = normalize(aDir), v_ = (eye) - aAxis.xyz; v_ -= d_ * dot(v_, d_); float l_ = length(v_); \
     vec3 f_ = l_ > 1e-5 ? v_ / l_ : aAcross.xyz, s_ = cross(f_, d_); \
-    float sp_ = acos(clamp(aAxis.w / max(l_, 1e-5), 0.0, 1.0)) + 0.9 * clamp(aFoot.x / max(aAxis.w, 1e-5), 0.0, 1.0); \
-    float t_ = aAcross.w * min(sp_, 3.14159); \
+    float sp_ = acos(clamp(aAxis.w / max(l_, 1e-5), 0.0, 1.0)); \
+    float t_ = aAcross.w * sp_; \
     vec3 rd_ = s_ * sin(t_) + f_ * cos(t_); objectNormal = rd_; float R_ = aAxis.w; \
-    if (aBase.x > 1.5) { \
-      vec3 rx_ = normalize(aAcross.xyz - d_ * dot(aAcross.xyz, d_)), rz_ = cross(rx_, d_); \
-      float th_ = atan(dot(rd_, rz_), dot(rd_, rx_)), L_ = aFoot.w, k_ = max(aBase.w, 0.5); \
-      float c_ = 0.5 + 0.5 * cos(L_ * th_ + 0.7), lb_ = L_ > 0.5 ? pow(max(c_, 1e-5), k_) : 0.0; \
-      float dl_ = L_ > 0.5 ? k_ * pow(max(c_, 1e-5), k_ - 1.0) * (-0.5 * L_ * sin(L_ * th_ + 0.7)) : 0.0; \
-      R_ += aFoot.x * lb_; \
-      vec3 pt_ = cross(rd_, d_) * R_ + rd_ * (aFoot.x * dl_), ph_ = d_ + rd_ * (aFoot.z + aFoot.y * lb_); \
-      vec3 n_ = cross(ph_, pt_); objectNormal = dot(n_, n_) > 1e-12 ? normalize(n_) : rd_; \
-      if (dot(objectNormal, rd_) < 0.0) objectNormal = -objectNormal; \
+    if (aBase.x > 1.5 && abs(aAcross.w) > 0.999 && aFoot.w > 0.5 && aFoot.x > 0.0) { \
+      vec3 rx_ = normalize(aAcross.xyz - d_ * dot(aAcross.xyz, d_)), rz_ = cross(rx_, d_); float e_ = R_; \
+      for (int m_ = 0; m_ < 12; m_++) { if (float(m_) >= aFoot.w) break; \
+        float c_ = (6.2831853 * float(m_) - 0.7) / aFoot.w; \
+        e_ = max(e_, (R_ + aFoot.x) * dot(rx_ * cos(c_) + rz_ * sin(c_), rd_)); } \
+      R_ = e_; \
     } \
     bP = aAxis.xyz + rd_ * R_; \
     HALF_OUT(f_, s_, t_) }
@@ -223,19 +225,19 @@ function barkMaterial(): THREE.MeshStandardMaterial {
       varying vec3 vHF; varying vec3 vHSd; varying vec3 vHFv; varying vec3 vHSv; varying float vHS;
       #define HALF_OUT(f, s, t) vHF = f; vHSd = s; vHFv = normalMatrix * f; vHSv = normalMatrix * s; vHS = t;
       ${HALF_TUBE_GLSL}
-      varying vec4 vFoot; varying vec3 vBN; varying vec3 vBNv; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;`)
+      varying vec4 vFoot; varying vec2 vFoot2; varying vec3 vBDv; varying vec3 vBN; varying vec3 vBNv; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;`)
       .replace('#include <beginnormal_vertex>', `
       vec3 objectNormal = normal; vec3 bP = position;
       vHS = 0.0;
       HALF_TUBE(CAM_LOCAL)
-      vBN = objectNormal; vBNv = normalMatrix * objectNormal; vFoot = aBase.x > 1.5 ? vec4(aFoot.x, aAxis.w, aFoot.w, aBase.w) : vec4(0.0, 1.0, 0.0, 1.0); vBD = aDir; vBR = aAcross.xyz; vBUv = uv; vBHalf = aBase.x; vBWraps = aBase.y;
+      vBN = objectNormal; vBNv = normalMatrix * objectNormal; vFoot = aBase.x > 1.5 ? vec4(aFoot.x, aAxis.w, aFoot.w, aBase.w) : vec4(0.0, 1.0, 0.0, 1.0); vFoot2 = aFoot.yz; vBDv = normalMatrix * aDir; vBD = aDir; vBR = aAcross.xyz; vBUv = uv; vBHalf = aBase.x; vBWraps = aBase.y;
       #ifdef USE_TANGENT
       vec3 objectTangent = vec3( tangent.xyz );
       #endif`)
       .replace('#include <begin_vertex>', 'vec3 transformed = bP;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       ${IMPOSTOR_PARS}
-      varying vec4 vFoot; varying vec3 vBN; varying vec3 vBNv; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;
+      varying vec4 vFoot; varying vec2 vFoot2; varying vec3 vBDv; varying vec3 vBN; varying vec3 vBNv; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;
       varying vec3 vHF; varying vec3 vHSd; varying vec3 vHFv; varying vec3 vHSv; varying float vHS;
       vec2 bUv; vec2 bGx; vec2 bGy; vec3 bN;
       // (the share of the way round the wood at angle th from the ring's x: by the outline's length, so a lobe's rise
@@ -257,10 +259,20 @@ function barkMaterial(): THREE.MeshStandardMaterial {
           // (the round normal at this place across the half tube, rebuilt here: a ribbon's corners' normals would
           // interpolate through nothing)
           float t = clamp(vHS, -3.14159, 3.14159);
-          bN = vBHalf > 1.5 ? normalize(vBNv) : normalize(vHSv * sin(t) + vHFv * cos(t));
+          bN = normalize(vHSv * sin(t) + vHFv * cos(t));
           vec3 d = normalize(vBD), r = normalize(vBR - d * dot(vBR, d)), s = cross(d, r), n = normalize(vHSd * sin(t) + vHF * cos(t));
           float x = dot(n, r), y = dot(n, s);
           float a1 = atan(y, x), a2 = atan(-y, -x);
+          if (vBHalf > 1.5 && vFoot.z > 0.5 && vFoot.x > 0.0) {
+            // (the foot's lobes in this pixel, at its true angle round the wood (th = -a1, the generator's way): the
+            // surface's slope round (the lobe's) and up (the flare's and the lobe's rise), its normal taken to the view
+            // by the half tube's own frame)
+            float A = vFoot.x, R = max(vFoot.y, 1e-4), L = vFoot.z, k = max(vFoot.w, 0.5), th = -a1;
+            float c = max(0.5 + 0.5 * cos(L * th + 0.7), 1e-5), lb = pow(c, k), dl = k * pow(c, k - 1.0) * (-0.5 * L * sin(L * th + 0.7));
+            vec3 pt = cross(n, d) * (R + A * lb) + n * (A * dl), ph = d + n * (vFoot2.y + vFoot2.x * lb);
+            vec3 no = cross(ph, pt); no = dot(no, n) < 0.0 ? -no : no; no = normalize(no);
+            bN = normalize(vHFv * dot(no, vHF) + vHSv * dot(no, vHSd) + normalize(vBDv) * dot(no, d));
+          }
           bUv.x = (0.5 - footU(-a1)) * vBWraps;
           float u2 = (0.5 - footU(-a2)) * vBWraps;
           bool near = abs(a1) > 1.5707963;
