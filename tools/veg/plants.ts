@@ -39,9 +39,20 @@ export interface Opts {
   ours?: { half: number; sectionStride: number; segmentFactor: number; leafStride: number; leafScale: number; through: number; wind: number; tiles: number };
   /** the root base (ours): ez.rs OPT_FLARE .. OPT_ROOT_R */
   foot?: { flare: number; flareH: number; lobes: number; lobeAmp: number; lobeSharp: number; roots: number; rootLen: number; rootR: number };
+  /** saved from the playground (tools/veg/plantsizes.py leaves an edited medium or small as it is) */
+  edited?: boolean;
 }
 export const PRESETS = Object.fromEntries(Object.entries(import.meta.glob('./plants/presets/*.json', { eager: true, import: 'default' }))
   .map(([k, v]) => [k.split('/').pop()!.replace('.json', ''), v as Opts]));
+/** a species' sizes, as EZ-Tree names its presets (<species>_large, _medium, _small; ours since 11 Dec 2026,
+ *  tools/veg/plantsizes.py): the preset's species and size, or the preset itself where it has no sizes */
+export const SIZES = ['large', 'medium', 'small'] as const;
+export const speciesOf = (name: string): { base: string; size: string | null } => {
+  const m = /^(.*)_(large|medium|small)$/.exec(name);
+  return m ? { base: m[1], size: m[2] } : { base: name, size: null };
+};
+/** a preset by name, an old name of ours (accra_mango, before the sizes) taken as its large */
+const presetName = (name: string) => (name in PRESETS ? name : `${name}_large` in PRESETS ? `${name}_large` : 'oak_large');
 const OURS = { half: 0, sectionStride: 1, segmentFactor: 1, leafStride: 1, leafScale: 1, through: 1, wind: 1, tiles: 1 };
 const FOOT = { flare: 0.4, flareH: 1.0, lobes: 0, lobeAmp: 0, lobeSharp: 2, roots: 0, rootLen: 5, rootR: 0.3 };
 function fill(o: Opts): Opts {
@@ -175,11 +186,28 @@ const HALF_TUBE_GLSL = /* glsl */ `
   // (the half tube's edges on the round where the eye's lines graze it, acos(r / distance) either side of the way to the
   // eye, not a quarter turn: up close a quarter turn is behind those lines and the tube drew narrower than a whole one,
   // a step where the trunk meets its whole-tube foot; far off the two are the same)
+  // (the root base, aBase.x 2: its rings' lobes laid at each vertex's true angle round the wood, th_ from the ring's
+  // own x towards its z as the generator lays them (ez.rs foot), the radius R = ring + lobe height x lobe(th_), the
+  // normal across the slopes round (dR/dth) and up (dR/dh: aFoot.y, aFoot.z); the ring opened past the grazing lines
+  // where its lobes stand out, up to 0.9 rad more, so a fin turned a little away still shows at the side)
+  attribute vec4 aFoot;
   #define HALF_TUBE(eye) if (aBase.x > 0.5) { \
     vec3 d_ = normalize(aDir), v_ = (eye) - aAxis.xyz; v_ -= d_ * dot(v_, d_); float l_ = length(v_); \
     vec3 f_ = l_ > 1e-5 ? v_ / l_ : aAcross.xyz, s_ = cross(f_, d_); \
-    float t_ = aAcross.w * acos(clamp(aAxis.w / max(l_, 1e-5), 0.0, 1.0)); \
-    objectNormal = s_ * sin(t_) + f_ * cos(t_); bP = aAxis.xyz + objectNormal * aAxis.w; \
+    float sp_ = acos(clamp(aAxis.w / max(l_, 1e-5), 0.0, 1.0)) + 0.9 * clamp(aFoot.x / max(aAxis.w, 1e-5), 0.0, 1.0); \
+    float t_ = aAcross.w * min(sp_, 3.14159); \
+    vec3 rd_ = s_ * sin(t_) + f_ * cos(t_); objectNormal = rd_; float R_ = aAxis.w; \
+    if (aBase.x > 1.5) { \
+      vec3 rx_ = normalize(aAcross.xyz - d_ * dot(aAcross.xyz, d_)), rz_ = cross(rx_, d_); \
+      float th_ = atan(dot(rd_, rz_), dot(rd_, rx_)), L_ = aFoot.w, k_ = max(aBase.w, 0.5); \
+      float c_ = 0.5 + 0.5 * cos(L_ * th_ + 0.7), lb_ = L_ > 0.5 ? pow(max(c_, 1e-5), k_) : 0.0; \
+      float dl_ = L_ > 0.5 ? k_ * pow(max(c_, 1e-5), k_ - 1.0) * (-0.5 * L_ * sin(L_ * th_ + 0.7)) : 0.0; \
+      R_ += aFoot.x * lb_; \
+      vec3 pt_ = cross(rd_, d_) * R_ + rd_ * (aFoot.x * dl_), ph_ = d_ + rd_ * (aFoot.z + aFoot.y * lb_); \
+      vec3 n_ = cross(ph_, pt_); objectNormal = dot(n_, n_) > 1e-12 ? normalize(n_) : rd_; \
+      if (dot(objectNormal, rd_) < 0.0) objectNormal = -objectNormal; \
+    } \
+    bP = aAxis.xyz + rd_ * R_; \
     HALF_OUT(f_, s_, t_) }
 `;
 
@@ -195,21 +223,31 @@ function barkMaterial(): THREE.MeshStandardMaterial {
       varying vec3 vHF; varying vec3 vHSd; varying vec3 vHFv; varying vec3 vHSv; varying float vHS;
       #define HALF_OUT(f, s, t) vHF = f; vHSd = s; vHFv = normalMatrix * f; vHSv = normalMatrix * s; vHS = t;
       ${HALF_TUBE_GLSL}
-      varying vec3 vBN; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;`)
+      varying vec4 vFoot; varying vec3 vBN; varying vec3 vBNv; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;`)
       .replace('#include <beginnormal_vertex>', `
       vec3 objectNormal = normal; vec3 bP = position;
       vHS = 0.0;
       HALF_TUBE(CAM_LOCAL)
-      vBN = objectNormal; vBD = aDir; vBR = aAcross.xyz; vBUv = uv; vBHalf = aBase.x; vBWraps = aBase.y;
+      vBN = objectNormal; vBNv = normalMatrix * objectNormal; vFoot = aBase.x > 1.5 ? vec4(aFoot.x, aAxis.w, aFoot.w, aBase.w) : vec4(0.0, 1.0, 0.0, 1.0); vBD = aDir; vBR = aAcross.xyz; vBUv = uv; vBHalf = aBase.x; vBWraps = aBase.y;
       #ifdef USE_TANGENT
       vec3 objectTangent = vec3( tangent.xyz );
       #endif`)
       .replace('#include <begin_vertex>', 'vec3 transformed = bP;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       ${IMPOSTOR_PARS}
-      varying vec3 vBN; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;
+      varying vec4 vFoot; varying vec3 vBN; varying vec3 vBNv; varying vec3 vBD; varying vec3 vBR; varying vec2 vBUv; varying float vBHalf; varying float vBWraps;
       varying vec3 vHF; varying vec3 vHSd; varying vec3 vHFv; varying vec3 vHSv; varying float vHS;
-      vec2 bUv; vec2 bGx; vec2 bGy; vec3 bN;`)
+      vec2 bUv; vec2 bGx; vec2 bGy; vec3 bN;
+      // (the share of the way round the wood at angle th from the ring's x: by the outline's length, so a lobe's rise
+      // and fall each add its height (vFoot.x) and the bark goes over a buttress fin instead of smearing across it; a
+      // whole turn is still 1, so the bark closes on itself, and with no lobes it is th / tau, the trunk's own)
+      float footU(float th) {
+        float A = vFoot.x, R = max(vFoot.y, 1e-4), L = vFoot.z, k = max(vFoot.w, 0.5);
+        if (L < 0.5 || A <= 0.0) return th / 6.2831853;
+        float ph = L * th + 0.7, n = floor((ph + 3.14159265) / 6.2831853), ps = ph - n * 6.2831853;
+        float lb = pow(max(0.5 + 0.5 * cos(ps), 1e-5), k);
+        return (th * R + A * (2.0 * n + (ps < 0.0 ? lb : 2.0 - lb))) / (6.2831853 * R + 2.0 * A * L);
+      }`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       {
         // (the bark's place: round the axis by the true angle on a half tube, its derivatives from whichever of two angles
@@ -218,13 +256,13 @@ function barkMaterial(): THREE.MeshStandardMaterial {
         if (vBHalf > 0.5) {
           // (the round normal at this place across the half tube, rebuilt here: a ribbon's corners' normals would
           // interpolate through nothing)
-          float t = clamp(vHS, -1.5707963, 1.5707963);
-          bN = normalize(vHSv * sin(t) + vHFv * cos(t));
+          float t = clamp(vHS, -3.14159, 3.14159);
+          bN = vBHalf > 1.5 ? normalize(vBNv) : normalize(vHSv * sin(t) + vHFv * cos(t));
           vec3 d = normalize(vBD), r = normalize(vBR - d * dot(vBR, d)), s = cross(d, r), n = normalize(vHSd * sin(t) + vHF * cos(t));
           float x = dot(n, r), y = dot(n, s);
           float a1 = atan(y, x), a2 = atan(-y, -x);
-          bUv.x = (a1 / 6.2831853 + 0.5) * vBWraps;
-          float u2 = (a2 / 6.2831853 + 0.5) * vBWraps;
+          bUv.x = (0.5 - footU(-a1)) * vBWraps;
+          float u2 = (0.5 - footU(-a2)) * vBWraps;
           bool near = abs(a1) > 1.5707963;
           bGx = vec2(near ? dFdx(u2) : dFdx(bUv.x), dFdx(bUv.y)); bGy = vec2(near ? dFdy(u2) : dFdy(bUv.x), dFdy(bUv.y));
         } else { bGx = dFdx(bUv); bGy = dFdy(bUv); }
@@ -343,6 +381,7 @@ function growGeo(o: Opts, lod: number): Grown {
   bg.setAttribute('aDir', new THREE.BufferAttribute(g.bark_dir(), 3));
   bg.setAttribute('aAcross', new THREE.BufferAttribute(g.bark_across(), 4));
   bg.setAttribute('aBase', new THREE.BufferAttribute(g.bark_base(), 4));
+  bg.setAttribute('aFoot', new THREE.BufferAttribute(g.bark_foot(), 4));
   bg.setIndex(new THREE.BufferAttribute(g.bark_idx(), 1));
   const lg = new THREE.BufferGeometry();
   lg.setAttribute('position', new THREE.BufferAttribute(g.leaf_pos(), 3));
@@ -442,7 +481,7 @@ export const MODES: { value: Mode; label: string; hint: string }[] = [
   { value: 'distance', label: 'By distance', hint: 'The rung the game would draw at this distance, by how tall the tree is on screen' },
 ];
 export const st = {
-  subject: q.get('subject') ?? `eden:${q.get('preset') ?? 'accra_mango'}`,
+  subject: q.get('subject') ?? `eden:${q.get('preset') ?? 'accra_mango_large'}`,
   mode: (q.get('mode') ?? 'full') as Mode,
   dist: Number(q.get('dist') ?? 80),
   field: Number(q.get('field') ?? 0),
@@ -453,6 +492,8 @@ export const st = {
   /** what is drawn: its name, triangles, draws and textures, for the panel's read-out */
   read: [] as { name: string; bark: number; leaves: number; draws: number; note?: string }[],
   rung: '', grownMs: 0, bounds: [1, 1, 0, 0] as number[],
+  /** the preset as loaded or last saved (its JSON), so the panel knows when it has been edited; the save's outcome */
+  savedJson: '', saveNote: '',
 };
 const subs = new Set<() => void>();
 export const on = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
@@ -461,10 +502,16 @@ const isEden = () => st.subject.startsWith('eden:');
 const presetOf = (s: string) => s.slice(5);
 
 function loadPreset(name: string): void {
-  st.opts = fill(structuredClone(PRESETS[name] ?? PRESETS.oak_large));
+  st.opts = fill(structuredClone(PRESETS[presetName(name)]));
   st.barkKey = barkOf(st.opts, st.barkKey); st.leafKey = leafOf(st.opts, st.leafKey);
+  st.savedJson = presetJson(); st.saveNote = '';
 }
-if (isEden()) loadPreset(presetOf(st.subject)); else loadPreset('accra_mango');
+/** the preset as it would be saved: the options with the bark and leaves picked, the playground's own marker left out */
+function presetJson(): string {
+  const { edited: _e, ...o } = st.opts;
+  return JSON.stringify({ ...o, bark: { ...o.bark, set: st.barkKey }, leaves: { ...o.leaves, set: st.leafKey } }, null, 2);
+}
+if (isEden()) { st.subject = `eden:${presetName(presetOf(st.subject))}`; loadPreset(presetOf(st.subject)); } else loadPreset('accra_mango_large');
 if (q.has('seed')) st.opts.seed = Number(q.get('seed'));
 if (q.has('half')) st.opts.ours!.half = Number(q.get('half'));
 if (q.has('bark')) st.barkKey = q.get('bark')!;
@@ -671,7 +718,7 @@ export function view(v: string): void {
 // ---------------------------------------------------------------- what the panel calls
 let regrowT = 0;
 export const api = {
-  st, PRESETS, BARKS, LEAVES, MODES, GAME_SLOTS, view, on,
+  st, PRESETS, BARKS, LEAVES, MODES, GAME_SLOTS, SIZES, speciesOf, view, on,
   isEden,
   /** an option changed: grow again (on the next frame, once) */
   regrow(): void { cancelAnimationFrame(regrowT); regrowT = requestAnimationFrame(() => { imp?.dispose(); imp = null; void build(); }); },
@@ -681,6 +728,30 @@ export const api = {
     if (isEden()) { loadPreset(presetOf(s)); await setTextures(); }
     imp?.dispose(); imp = null;
     await build(); view('tree'); emit();
+  },
+  /** has the preset been changed since it was loaded or saved? */
+  get dirty(): boolean { return isEden() && presetJson() !== st.savedJson; },
+  /** the preset written back to its file (tools/veg/plants/presets/<name>.json, through the playground's server:
+   *  tools/vite.veg.config.ts), marked edited so plantsizes.py leaves a saved medium or small alone */
+  async save(): Promise<void> {
+    const name = presetOf(st.subject), body = JSON.stringify({ ...JSON.parse(presetJson()), edited: true }, null, 2) + '\n';
+    const r = await fetch(`/plants-save/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch((e) => ({ ok: false, statusText: String(e) } as Response));
+    if (r.ok) { PRESETS[name] = JSON.parse(body) as Opts; st.savedJson = presetJson(); st.saveNote = `Saved to tools/veg/plants/presets/${name}.json`; }
+    else st.saveNote = `Not saved: ${r.statusText || 'the server refused it'}`;
+    emit();
+  },
+  /** back to the preset as last saved */
+  async revert(): Promise<void> { await api.subject(st.subject); },
+  /** a large's medium and small made again from it (tools/veg/plantsizes.py; a saved, edited one is kept) */
+  async remakeSizes(): Promise<void> {
+    const { base } = speciesOf(presetOf(st.subject));
+    const r = await fetch(`/plants-sizes/${base.replace(/^accra_/, '')}`, { method: 'POST' }).catch(() => null);
+    if (r?.ok) {
+      const made = (await r.json()) as Record<string, Opts>;
+      Object.assign(PRESETS, made);
+      st.saveNote = `Made again from the large: ${Object.keys(made).join(', ') || 'none (both edited)'}`;
+    } else st.saveNote = 'Medium and small not made: the server refused it';
+    emit();
   },
   mode(m: Mode): void { st.mode = m; void build().then(() => view('tree')); },
   field(n: number): void { st.field = n; void build().then(() => view('tree')); },

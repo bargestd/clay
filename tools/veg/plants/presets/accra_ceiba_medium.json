@@ -1,0 +1,109 @@
+{
+  "seed": 8080,
+  "type": "deciduous",
+  "bark": {
+    "type": "ph:japanese_sycamore",
+    "set": "ph:japanese_sycamore",
+    "tint": 14211280,
+    "flatShading": false,
+    "textured": true,
+    "textureScale": {
+      "x": 1,
+      "y": 1
+    }
+  },
+  "branch": {
+    "levels": 3,
+    "angle": {
+      "1": 86,
+      "2": 54,
+      "3": 44
+    },
+    "children": {
+      "0": 11,
+      "1": 5,
+      "2": 4
+    },
+    "force": {
+      "direction": {
+        "x": 0,
+        "y": 1,
+        "z": 0
+      },
+      "strength": 0.0
+    },
+    "gnarliness": {
+      "0": 0.0,
+      "1": 0.08,
+      "2": 0.1,
+      "3": 0.06
+    },
+    "length": {
+      "0": 80.75,
+      "1": 26.6,
+      "2": 12.0,
+      "3": 4.5
+    },
+    "radius": {
+      "0": 2.76,
+      "1": 0.5,
+      "2": 0.6,
+      "3": 0.9
+    },
+    "sections": {
+      "0": 18,
+      "1": 10,
+      "2": 7,
+      "3": 3
+    },
+    "segments": {
+      "0": 14,
+      "1": 6,
+      "2": 4,
+      "3": 3
+    },
+    "start": {
+      "1": 0.55,
+      "2": 0.2,
+      "3": 0.1
+    },
+    "taper": {
+      "0": 0.55,
+      "1": 0.55,
+      "2": 0.65,
+      "3": 0.7
+    },
+    "twist": {
+      "0": 0.0,
+      "1": 0.1,
+      "2": 0,
+      "3": 0
+    }
+  },
+  "leaves": {
+    "type": "twig:palmate",
+    "set": "twig:palmate",
+    "tint": 16777215,
+    "billboard": "double",
+    "alphaTest": 0.5,
+    "roundedNormals": true,
+    "angle": 45,
+    "count": 12,
+    "start": 0.2,
+    "size": 6.4,
+    "sizeVariance": 0.3
+  },
+  "ours": {
+    "half": 100
+  },
+  "foot": {
+    "flare": 0.144,
+    "flareH": 1.4,
+    "lobes": 5,
+    "lobeAmp": 1.56,
+    "lobeSharp": 7,
+    "roots": 4,
+    "rootLen": 5.6,
+    "rootR": 0.32
+  }
+}

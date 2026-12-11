@@ -285,6 +285,175 @@ def photo_twig(name):
     print(name, "photo twig, turned", round(90 - ang), "degrees")
 
 
+# a compound leaf of photographed leaflets reshaped to a species' own (Kobina, 11 Dec 2026, of the neem: "the neem leaves
+# aren't correct", with three pictures: one stem, nine to fifteen narrow leaflets nearly opposite in pairs and one at
+# the tip, each curved like a sickle towards the tip, its edge sawn, the teeth pointing forward). The leaflets are cut
+# from a Poly Haven leaf sheet (CC0) by their stalk and tip on the 2k sheet, narrowed, bent and sawn; colour, veins,
+# midrib and normals stay the photograph's.
+# name: (scan, [(stalk, tip) of each leaflet used], narrowing, bend (leaflet lengths), teeth a side, tooth depth
+#        (share of the half width), pairs, leaflet length (card heights), angle from the stem (deg) low and high, seed,
+#        the leaflets' mean colour (sRGB: the scan's own variation kept round it; pachira's is darker than neem's))
+COMPOUND = {
+    "neem": ("pachira_aquatica_01", [((585, 770), (410, 95)), ((610, 765), (925, 320)), ((575, 785), (85, 820))],
+             0.5, 0.16, 22, 0.2, 6, 0.30, (58, 38), 3, (90, 134, 50)),
+}
+
+
+def leaflet(col, alp, nrm, stalk, tip, narrow, bend, teeth, depth):
+    """one leaflet cut from the sheet (stalk at the bottom middle, tip up), narrowed, bent to its left like a sickle and
+    its edge sawn with teeth pointing to the tip; returns (rgba, normals)"""
+    bx, by = stalk
+    vx, vy = tip[0] - bx, tip[1] - by
+    ln = math.hypot(vx, vy)
+    turn = math.degrees(math.atan2(vx, -vy))  # clockwise from up; PIL turns anticlockwise, so this stands it up
+    c = col.rotate(turn, center=stalk, resample=Image.Resampling.BICUBIC)
+    a = alp.rotate(turn, center=stalk, resample=Image.Resampling.BICUBIC)
+    m = turn_normals(nrm.rotate(turn, center=stalk, resample=Image.Resampling.BICUBIC, fillcolor=(128, 128, 255)), turn)
+    hw = int(ln * 0.26)
+    box = (int(bx - hw), int(by - ln - 8), int(bx + hw), int(by + 4))
+    c, a, m = c.crop(box), a.crop(box), m.crop(box)
+    W, H = a.size
+    # (only this leaflet: a wedge from its stalk, so the leaflets beside it at the hub are left out)
+    wedge = Image.new("L", (W, H), 0)
+    t22 = math.tan(math.radians(24))
+    ImageDraw.Draw(wedge).polygon([(W / 2, H - 2), (W / 2 - min(hw, (H - 2) * t22), 0), (W / 2 + min(hw, (H - 2) * t22), 0)], fill=255)
+    ImageDraw.Draw(wedge).rectangle([W / 2 - hw * 0.9, 0, W / 2 + hw * 0.9, H * 0.72], fill=255)
+    a = ImageChops.multiply(a, wedge)
+    # (narrowed: neem's leaflets are four to five times as long as wide)
+    nw = max(8, int(W * narrow))
+    # (the leaflet's upper two thirds only, stretched back to its length: pachira's are widest towards the tip and
+    # narrow to the stalk, so the part from below its widest to its tip is already a taper to a point, and the lance
+    # below mostly squeezes rows instead of stretching a narrow base wide, which fattened the midrib)
+    keep = int(H * 0.66)
+    c, a, m = (im.crop((0, 0, W, keep)).resize((nw, H), Image.Resampling.LANCZOS) for im in (c, a, m))
+    # (re-profiled to a lance: each row's leaf stretched or squeezed about its middle to the width a neem leaflet has
+    # there, widest a third of the way up, a rounded base, a long taper to the tip; the veins keep their own way)
+    pa = a.load()
+    spans = []
+    for y in range(H):
+        xs = [x for x in range(nw) if pa[x, y] > 100]
+        spans.append((xs[0], xs[-1]) if len(xs) > 2 else None)
+    widest = max((s[1] - s[0] for s in spans if s), default=nw) / 2
+    def lance(t):
+        return (max(t, 0.0) / 0.32) ** 0.55 if t < 0.32 else max(0.0, (1.0 - t) / 0.68) ** 1.15
+    C0 = Image.new("RGB", (nw, H)); A0 = Image.new("L", (nw, H), 0); M0 = Image.new("RGB", (nw, H), (128, 128, 255))
+    for y in range(H):
+        sp = spans[y]
+        if not sp:
+            continue
+        t = (H - 1 - y) / H
+        half = widest * lance(t)
+        if half < 0.6:
+            continue
+        mid = (sp[0] + sp[1]) / 2
+        w = max(2, int(round(half * 2)))
+        row = (sp[0], y, sp[1] + 1, y + 1)
+        x = int(round(mid - half))
+        C0.paste(c.crop(row).resize((w, 1), Image.Resampling.BILINEAR), (x, y))
+        A0.paste(a.crop(row).resize((w, 1), Image.Resampling.BILINEAR), (x, y))
+        M0.paste(m.crop(row).resize((w, 1), Image.Resampling.BILINEAR), (x, y))
+    c, a, m = C0, A0.filter(ImageFilter.MedianFilter(5)), M0
+    # (bent: each row moved left by bend x length x t^2, t from the stalk (0) to the tip (1))
+    pad = int(bend * H) + 4
+    C = Image.new("RGB", (nw + pad, H)); A = Image.new("L", (nw + pad, H), 0); M = Image.new("RGB", (nw + pad, H), (128, 128, 255))
+    for y in range(H):
+        t = max(0.0, (H - 1 - y) / H)
+        dx = pad - 2 - int(bend * H * t * t)
+        row = (0, y, nw, y + 1)
+        C.paste(c.crop(row), (dx, y)); A.paste(a.crop(row), (dx, y)); M.paste(m.crop(row), (dx, y))
+    # (sawn: in each row, a tooth's depth in from either edge rising towards the tip and falling at once, so the
+    # teeth point forward; none at the stalk or the very tip)
+    px = A.load()
+    period = H / teeth
+    for y in range(H):
+        t = (H - 1 - y) / H
+        if t < 0.06 or t > 0.96:
+            continue
+        xs = [x for x in range(A.width) if px[x, y] > 128]
+        if len(xs) < 4:
+            continue
+        x0, x1 = xs[0], xs[-1]
+        cut = depth * (x1 - x0) * 0.5 * ((H - 1 - y) % period) / period * min(1.0, t / 0.2, (1 - t) / 0.15)
+        # (the teeth on the two sides half a tooth apart, as on the leaf)
+        cut2 = depth * (x1 - x0) * 0.5 * ((H - 1 - y + period * 0.5) % period) / period * min(1.0, t / 0.2, (1 - t) / 0.15)
+        for x in range(x0, min(x1 + 1, int(x0 + cut + 1))):
+            px[x, y] = 0
+        for x in range(max(x0, int(x1 - cut2)), x1 + 1):
+            px[x, y] = 0
+    # (only the leaflet itself: the largest island left, no specks of its neighbours at the hub)
+    big = max(islands(A), key=lambda i: i[0], default=None)
+    if big:
+        own = big[2].resize(A.size, Image.Resampling.BILINEAR).point(lambda v: 255 if v > 0 else 0).filter(ImageFilter.MaxFilter(5))
+        A = ImageChops.multiply(A, own)
+    A = A.filter(ImageFilter.GaussianBlur(0.6))
+    out = C.copy(); out.putalpha(A)
+    return out, M
+
+
+def mirror(rgba, nrm):
+    """a leaflet bent the other way: mirrored, its normals' x turned over"""
+    r, g, b = nrm.transpose(Image.Transpose.FLIP_LEFT_RIGHT).split()
+    return rgba.transpose(Image.Transpose.FLIP_LEFT_RIGHT), Image.merge("RGB", (r.point(lambda v: 255 - v), g, b))
+
+
+def compound(name):
+    scan, cuts, narrow, bend, teeth, depth, pairs, llen, (a_lo, a_hi), seed, mean = COMPOUND[name]
+    rnd = random.Random(seed)
+    pre = f"{SRC}/{scan}/{scan}_leaves_"
+    col = Image.open(pre + "diff_2k.jpg").convert("RGB")
+    alp = Image.open(pre + "alpha_2k.png").convert("L")
+    nrm = Image.open(pre + "nor_gl_2k.jpg").convert("RGB")
+    lv = [leaflet(col, alp, nrm, s, t, narrow, bend, teeth, depth) for s, t in cuts]
+    # (each leaflet's colour scaled channel by channel to the species' mean, over its own pixels)
+    def recolour(rgba):
+        from PIL import ImageStat
+        a = rgba.getchannel("A").point(lambda v: 255 if v > 200 else 0)
+        st = ImageStat.Stat(rgba.convert("RGB"), a).mean
+        chans = [ch.point(lambda v, k=mean[i] / max(st[i], 1.0): min(255, int(v * k))) for i, ch in enumerate(rgba.convert("RGB").split())]
+        return Image.merge("RGBA", (*chans, rgba.getchannel("A")))
+    lv = [(recolour(l), m) for l, m in lv]
+    card = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    ncard = Image.new("RGB", (N, N), (128, 128, 255))
+    shade = Image.new("L", (N, N), 0)
+    L = llen * N
+    # (the stem: from the card's bottom middle, a bare stalk first, arching a little; leaflets from 0.2 of it)
+    top = N * 0.1
+    pts = [(N / 2 + 0.035 * N * math.sin(math.pi * u), N - 4 - (N - 4 - top) * u) for u in (i / 60 for i in range(61))]
+    d = ImageDraw.Draw(card)
+    for i in range(60):
+        w = int(7 - 4 * i / 60)
+        d.line([pts[i], pts[i + 1]], fill=(112, 128, 62, 255), width=w)
+    at = lambda u: pts[min(60, int(u * 60))]
+    jobs = []
+    for k in range(pairs):
+        u = 0.22 + 0.66 * k / (pairs - 1)
+        size = L * (0.78 + 0.3 * math.sin(math.pi * min(1.0, (u - 0.1) / 0.85))) * rnd.uniform(0.92, 1.05)
+        ang = a_lo + (a_hi - a_lo) * k / (pairs - 1)
+        for side, du in ((-1, 0.0), (1, 0.022)):
+            jobs.append((at(u + du), side * (ang + rnd.uniform(-5, 5)), size, side))
+    jobs.append((pts[60], rnd.uniform(-4, 4), L * 0.85, 0))
+    # (from the tip down, so a lower leaflet lies over the base of the one above it)
+    for p, ang, ln, side in reversed(jobs):
+        leaf, nm = lv[rnd.randrange(len(lv))]
+        # (bent towards the stem's tip: the right-hand leaflets as cut (bent left), the left-hand ones mirrored)
+        if side < 0:
+            leaf, nm = mirror(leaf, nm)
+        place(card, ncard, shade, leaf, nm, p, ang, ln)
+    r, g, b, a = card.split()
+    inv = shade.point(lambda v: 255 - v)
+    r, g, b = (ImageChops.multiply(ch, inv) for ch in (r, g, b))
+    card = Image.merge("RGBA", (r, g, b, a))
+    bleed = card.convert("RGB")
+    for rad in (3, 9, 27):
+        blur = card.filter(ImageFilter.GaussianBlur(rad))
+        bleed = Image.composite(bleed, blur.convert("RGB"), a.point(lambda v: 255 if v > 8 else 0))
+    out = bleed.copy(); out.putalpha(a)
+    os.makedirs(OUT, exist_ok=True)
+    out.save(f"{OUT}/{name}_color.png")
+    ncard.save(f"{OUT}/{name}_normal.png")
+    print(name, "compound leaf,", pairs * 2 + 1, "leaflets")
+
+
 if __name__ == "__main__":
-    for n in sys.argv[1:] or list(TWIGS) + list(PHOTOS):
-        photo_twig(n) if n in PHOTOS else twig(n)
+    for n in sys.argv[1:] or list(TWIGS) + list(PHOTOS) + list(COMPOUND):
+        compound(n) if n in COMPOUND else photo_twig(n) if n in PHOTOS else twig(n)

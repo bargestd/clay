@@ -10,3 +10,6 @@ body.pl-nopanel #pg-view { right: 0; width: 100%; }
 .pl-modes button { flex: 1 1 auto; padding: 3px 8px; font-size: 11.5px; }
 .pl-modes button:disabled { opacity: .35; cursor: default; }
 .pl-mode { display: flex; flex-direction: column; gap: 4px; }
+/* (Save, Revert and Remake under the size: Clay's buttons (carsLibrary.css car-btn), the outcome beside them) */
+.pl-save { align-items: center; margin: 0; }
+.pl-save-note { flex: 1 1 100%; color: var(--muted); font-size: 11px; line-height: 1.35; }

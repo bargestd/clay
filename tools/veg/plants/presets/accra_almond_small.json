@@ -1,0 +1,109 @@
+{
+  "seed": 4242,
+  "type": "deciduous",
+  "bark": {
+    "type": "ph:bark_brown_02",
+    "set": "ph:bark_brown_02",
+    "tint": 16777215,
+    "flatShading": false,
+    "textured": true,
+    "textureScale": {
+      "x": 1,
+      "y": 1
+    }
+  },
+  "branch": {
+    "levels": 2,
+    "angle": {
+      "1": 96,
+      "2": 72,
+      "3": 50
+    },
+    "children": {
+      "0": 9,
+      "1": 5,
+      "2": 0
+    },
+    "force": {
+      "direction": {
+        "x": 0,
+        "y": 1,
+        "z": 0
+      },
+      "strength": -0.004
+    },
+    "gnarliness": {
+      "0": 0.0,
+      "1": 0.06,
+      "2": 0.1,
+      "3": 0
+    },
+    "length": {
+      "0": 34.1,
+      "1": 10.8,
+      "2": 5.5,
+      "3": 2.2
+    },
+    "radius": {
+      "0": 0.72,
+      "1": 0.5,
+      "2": 0.6,
+      "3": 1
+    },
+    "sections": {
+      "0": 14,
+      "1": 8,
+      "2": 6,
+      "3": 3
+    },
+    "segments": {
+      "0": 10,
+      "1": 5,
+      "2": 3,
+      "3": 3
+    },
+    "start": {
+      "1": 0.35,
+      "2": 0.25,
+      "3": 0.1
+    },
+    "taper": {
+      "0": 0.8,
+      "1": 0.6,
+      "2": 0.7,
+      "3": 0.7
+    },
+    "twist": {
+      "0": 0.6,
+      "1": 0.2,
+      "2": 0,
+      "3": 0
+    }
+  },
+  "leaves": {
+    "type": "twig:almond",
+    "set": "twig:almond",
+    "tint": 14742736,
+    "billboard": "double",
+    "alphaTest": 0.5,
+    "roundedNormals": true,
+    "angle": 30,
+    "count": 11,
+    "start": 0.35,
+    "size": 4.875,
+    "sizeVariance": 0.3
+  },
+  "ours": {
+    "half": 100
+  },
+  "foot": {
+    "flare": 0.25,
+    "flareH": 1.0,
+    "lobes": 4,
+    "lobeAmp": 0.09,
+    "lobeSharp": 2,
+    "roots": 1,
+    "rootLen": 2.1,
+    "rootR": 0.22
+  }
+}

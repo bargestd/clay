@@ -153,3 +153,37 @@ and billboard, and fills the same four rungs when baked.
 - Checked: twelve presets from four sides close at the foot, ash and oak in wireframe, mango and ceiba feet, the
   line-ups and an impostor (scratchpad plants/v5). Not checked in the game: the game does not draw ez.rs trees yet.
 - Open (Kobina, same evening): the foot as a half tube like the bole; neem's leaves from his three pictures.
+
+## 11 Dec, late: the foot as a half tube, the neem's leaves, sizes, Save
+
+- **The root base is a half tube like the bole** where the trunk is one (the Accra presets, `half` over the trunk's
+  radius): `foot_half` in ez.rs lays its columns over the half the camera sees, and the vertex shader puts the lobes
+  on in the turned frame (`aBase.x = 2`, `aFoot` = lobe height, its rise, the radius's rise, lobes; sharpness in
+  `aBase.w`), with normals from the true surface and the span widened by the lobe so a fin's silhouette shows.
+  Bark u follows the outline's length (`footU`), so it runs over the fins. A whole-tube trunk (EZ's presets) keeps
+  the whole foot, eased to the trunk's polygon. Shots: scratchpad plants/v6/feet.jpg, fins.jpg.
+  Open: a little stretch low on the sharpest fins (ceiba), a bright line on one fin edge at az 270 to check.
+- **The neem's leaves** (Kobina: "the neem leaves aren't correct", three pictures of a pinnate leaf): a compound
+  leaf made in `tools/veg/twigs.py` (`COMPOUND`, `twig:neem`): three leaflets cut from Poly Haven's
+  pachira_aquatica_01 sheet (CC0) by stalk and tip, the upper two thirds kept, narrowed, re-profiled row by row to a
+  lance (widest a third up), bent like a sickle to the tip, edges sawn with 22 forward-pointing teeth a side, recoloured
+  to the neem's mean green; six subopposite pairs and a tip leaflet on a slightly arched rachis, left-hand ones
+  mirrored. Cards made smaller and more of them (size 6.5 -> 4.2, count 9 -> 13): a compound leaf is ~30 cm on a
+  ~60 cm trunk, and at 6.5 a leaflet was as wide as the trunk. Near rung 13,538 -> 17,378 tris (leaves 9,600 ->
+  13,440). No neem photo on Commons is isolated on a plain ground (checked: Neem leaf photography.jpg, Neem
+  leaves.JPG, Neem leaves images.jpg, Neem leaves photography.jpg); a scan would still be better than this composite.
+- **Sizes**: each Accra species is now `accra_<species>_{large,medium,small}.json`, as EZ-Tree's own are; the
+  old names were the large (renamed; an old name in a URL still opens its large). `tools/veg/plantsizes.py` makes
+  medium and small from the large by EZ-Tree's own steps between its sizes (read off its ash/oak/pine/aspen;
+  the table is in the file); a preset saved from the playground (`"edited": true`) is never overwritten.
+  The panel picks a species, and a Large / Medium / Small toggle shows under it when it has sizes (EZ's ash, oak,
+  pine, aspen too; bushes have none). First pass by rule: smalls keep the large's seed, and some come out one-sided
+  (mango, almond) - a seed change and Save fixes one.
+- **Save** (Kobina: "when a preset is edited, it can be saved. and the config on file updated accordingly"): Save
+  changes / Revert in the panel's head, lit when the preset differs from the file; POST /plants-save/<preset> on the
+  veg dev server (tools/vite.veg.config.ts, existing presets only, must parse with branch and leaves) writes it.
+  On a large, "Remake medium, small" runs plantsizes.py through POST /plants-sizes/<species>. Checked by Playwright:
+  edit -> "Save changes" enabled -> saved, file has the new seed and `edited: true` -> Revert -> Remake skipped the
+  saved small and rewrote the medium.
+- Still not in the game: the game's trees are the 11 Dec bake; the neem card is on the drive
+  (/Volumes/Arx 1T/trees/textures/twigs/neem_*.png) for the playground only until the game's species are converted.

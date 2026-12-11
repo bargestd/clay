@@ -29,11 +29,19 @@ export function PlantsPanel({ api }: { api: A }) {
   const { st } = api;
   const eden = api.isEden();
 
+  // (a species once in the list, its sizes toggled under it, as EZ-Tree's own page has them; Kobina, 11 Dec 2026: "if a
+  // tree has size presets, they should show below the selector for toggling them")
+  const cur = eden ? api.speciesOf(st.subject.slice(5)) : null;
+  const sizesOf = (base: string) => api.SIZES.filter((z) => `${base}_${z}` in api.PRESETS);
   const trees = useMemo<ComboOption[]>(() => {
-    const keys = Object.keys(api.PRESETS);
+    const bases = [...new Set(Object.keys(api.PRESETS).map((k) => api.speciesOf(k).base))];
+    const opt = (b: string, group: string) => {
+      const n = sizesOf(b).length;
+      return { value: `eden:${b}`, label: nice(b), group, detail: n ? `ours · ${n} sizes` : 'ours' };
+    };
     return [
-      ...keys.filter((k) => k.startsWith('accra_')).map((k) => ({ value: `eden:${k}`, label: nice(k), group: 'Eden Tree · Accra', detail: 'ours' })),
-      ...keys.filter((k) => !k.startsWith('accra_')).map((k) => ({ value: `eden:${k}`, label: nice(k), group: 'Eden Tree · EZ-Tree presets', detail: 'ours' })),
+      ...bases.filter((k) => k.startsWith('accra_')).map((k) => opt(k, 'Eden Tree · Accra')),
+      ...bases.filter((k) => !k.startsWith('accra_')).map((k) => opt(k, 'Eden Tree · EZ-Tree presets')),
       ...api.GAME_SLOTS.map((g) => ({ value: `game:1:${g.slot}`, label: g.ours, group: 'Game today (trees.bin)', detail: 'view only' })),
       ...api.GAME_SLOTS.map((g) => ({ value: `game:0:${g.slot}`, label: g.spider, group: 'Spiderbench (models.bin)', detail: 'view only' })),
     ];
@@ -142,7 +150,25 @@ export function PlantsPanel({ api }: { api: A }) {
       </div>
       {/* (the tree and what of it is drawn: kept in view while the settings under them scroll) */}
       <div className="pl-pick">
-        <Combobox label="Tree" value={st.subject} options={trees} onChange={(v) => void api.subject(v)} placeholder="Pick a tree" />
+        <Combobox label="Tree" value={cur ? `eden:${cur.base}` : st.subject} options={trees} placeholder="Pick a tree"
+          onChange={(v) => {
+            if (!v.startsWith('eden:')) return void api.subject(v);
+            // (a species with sizes opens at the size shown now, else its large)
+            const b = v.slice(5), zs = sizesOf(b);
+            void api.subject(zs.length ? `eden:${b}_${zs.includes((cur?.size ?? '') as never) ? cur!.size : zs[0]}` : v);
+          }} />
+        {cur && sizesOf(cur.base).length > 0 && (
+          <label className="field pl-mode">
+            <span className="field-label">Size</span>
+            <span className="veh-glass veh-tabs pl-modes" role="tablist">
+              {sizesOf(cur.base).map((z) => (
+                <button key={z} type="button" role="tab" aria-selected={cur.size === z} className={cur.size === z ? 'on' : ''}
+                  title={`${nice(cur.base)}, ${z}${api.PRESETS[`${cur.base}_${z}`]?.edited ? ' (saved from here)' : ''}`}
+                  onClick={() => void api.subject(`eden:${cur.base}_${z}`)}>{z[0].toUpperCase() + z.slice(1)}</button>
+              ))}
+            </span>
+          </label>
+        )}
         <label className="field pl-mode">
           <span className="field-label">Show</span>
           <span className="veh-glass veh-tabs pl-modes" role="tablist">
@@ -152,6 +178,18 @@ export function PlantsPanel({ api }: { api: A }) {
             ))}
           </span>
         </label>
+        {eden && (
+          <div className="pl-save veh-btns">
+            <button type="button" className={`car-btn${api.dirty ? " on" : ""}`} disabled={!api.dirty} title={`Write it to tools/veg/plants/presets/${st.subject.slice(5)}.json`}
+              onClick={() => void api.save()}>{api.dirty ? 'Save changes' : 'Saved'}</button>
+            <button type="button" className="car-btn" disabled={!api.dirty} title="Back to the preset as last saved" onClick={() => void api.revert()}>Revert</button>
+            {cur?.size === 'large' && cur.base.startsWith('accra_') && (
+              <button type="button" className="car-btn" disabled={api.dirty} title="Make this species' medium and small again from its large (tools/veg/plantsizes.py); one saved from here is kept"
+                onClick={() => void api.remakeSizes()}>Remake medium, small</button>
+            )}
+            {st.saveNote && <span className="pl-save-note">{st.saveNote}</span>}
+          </div>
+        )}
       </div>
       <div className="veh-float-body"><Panel body items={items} /></div>
     </aside>

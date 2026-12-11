@@ -1,10 +1,10 @@
 {
-  "seed": 3030,
+  "seed": 8080,
   "type": "deciduous",
   "bark": {
-    "type": "ph:tree_bark_03",
-    "set": "ph:tree_bark_03",
-    "tint": 16777215,
+    "type": "ph:japanese_sycamore",
+    "set": "ph:japanese_sycamore",
+    "tint": 14211280,
     "flatShading": false,
     "textured": true,
     "textureScale": {
@@ -13,16 +13,16 @@
     }
   },
   "branch": {
-    "levels": 3,
+    "levels": 2,
     "angle": {
-      "1": 38,
-      "2": 42,
-      "3": 34
+      "1": 90,
+      "2": 58,
+      "3": 48
     },
     "children": {
       "0": 9,
-      "1": 5,
-      "2": 3
+      "1": 4,
+      "2": 4
     },
     "force": {
       "direction": {
@@ -30,80 +30,80 @@
         "y": 1,
         "z": 0
       },
-      "strength": 0.015
+      "strength": 0.0
     },
     "gnarliness": {
-      "0": 0.04,
-      "1": 0.12,
+      "0": 0.0,
+      "1": 0.08,
       "2": 0.1,
       "3": 0.06
     },
     "length": {
-      "0": 40,
-      "1": 24,
-      "2": 13,
-      "3": 6
+      "0": 52.25,
+      "1": 17.1,
+      "2": 8.8,
+      "3": 3.3
     },
     "radius": {
-      "0": 2.4,
-      "1": 0.6,
+      "0": 1.38,
+      "1": 0.5,
       "2": 0.6,
       "3": 0.9
     },
     "sections": {
-      "0": 12,
-      "1": 9,
+      "0": 18,
+      "1": 10,
       "2": 7,
       "3": 3
     },
     "segments": {
-      "0": 10,
+      "0": 14,
       "1": 6,
       "2": 4,
       "3": 3
     },
     "start": {
-      "1": 0.35,
-      "2": 0.15,
+      "1": 0.55,
+      "2": 0.2,
       "3": 0.1
     },
     "taper": {
-      "0": 0.65,
-      "1": 0.5,
+      "0": 0.55,
+      "1": 0.55,
       "2": 0.65,
       "3": 0.7
     },
     "twist": {
-      "0": 0.1,
-      "1": 0.2,
+      "0": 0.0,
+      "1": 0.1,
       "2": 0,
       "3": 0
     }
   },
   "leaves": {
-    "type": "twig:pinnate",
-    "set": "twig:pinnate",
-    "tint": 14216392,
+    "type": "twig:palmate",
+    "set": "twig:palmate",
+    "tint": 16777215,
     "billboard": "double",
     "alphaTest": 0.5,
     "roundedNormals": true,
-    "angle": 40,
-    "count": 9,
-    "start": 0.15,
-    "size": 6.5,
-    "sizeVariance": 0.35
+    "angle": 45,
+    "count": 13,
+    "start": 0.2,
+    "size": 5.2,
+    "sizeVariance": 0.3
   },
   "ours": {
     "half": 100
   },
   "foot": {
-    "flare": 0.35,
-    "flareH": 0.9,
-    "lobes": 3,
-    "lobeAmp": 0.15,
-    "lobeSharp": 1.5,
-    "roots": 0,
-    "rootLen": 3,
-    "rootR": 0.2
+    "flare": 0.09,
+    "flareH": 1.4,
+    "lobes": 5,
+    "lobeAmp": 0.72,
+    "lobeSharp": 7,
+    "roots": 2,
+    "rootLen": 4.2,
+    "rootR": 0.32
   }
 }

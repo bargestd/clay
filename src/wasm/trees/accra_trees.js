@@ -54,6 +54,15 @@ export class Grown {
         return v1;
     }
     /**
+     * @returns {Float32Array}
+     */
+    bark_foot() {
+        const ret = wasm.grown_bark_foot(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @returns {Uint32Array}
      */
     bark_idx() {

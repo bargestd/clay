@@ -7,6 +7,7 @@ export const grown_bark_across: (a: number) => [number, number];
 export const grown_bark_axis: (a: number) => [number, number];
 export const grown_bark_base: (a: number) => [number, number];
 export const grown_bark_dir: (a: number) => [number, number];
+export const grown_bark_foot: (a: number) => [number, number];
 export const grown_bark_idx: (a: number) => [number, number];
 export const grown_bark_nrm: (a: number) => [number, number];
 export const grown_bark_pos: (a: number) => [number, number];

@@ -9,6 +9,7 @@ export class Grown {
     bark_axis(): Float32Array;
     bark_base(): Float32Array;
     bark_dir(): Float32Array;
+    bark_foot(): Float32Array;
     bark_idx(): Uint32Array;
     bark_nrm(): Float32Array;
     bark_pos(): Float32Array;
@@ -44,6 +45,7 @@ export interface InitOutput {
     readonly grown_bark_axis: (a: number) => [number, number];
     readonly grown_bark_base: (a: number) => [number, number];
     readonly grown_bark_dir: (a: number) => [number, number];
+    readonly grown_bark_foot: (a: number) => [number, number];
     readonly grown_bark_idx: (a: number) => [number, number];
     readonly grown_bark_nrm: (a: number) => [number, number];
     readonly grown_bark_pos: (a: number) => [number, number];

@@ -16,6 +16,7 @@ impl Grown {
     pub fn bark_dir(&self) -> Vec<f32> { self.bark.dir.clone() }
     pub fn bark_across(&self) -> Vec<f32> { self.bark.across.clone() }
     pub fn bark_base(&self) -> Vec<f32> { self.bark.base.clone() }
+    pub fn bark_foot(&self) -> Vec<f32> { self.bark.foot.clone() }
     pub fn leaf_pos(&self) -> Vec<f32> { self.leaves.pos.clone() }
     pub fn leaf_nrm(&self) -> Vec<f32> { self.leaves.nrm.clone() }
     pub fn leaf_uv(&self) -> Vec<f32> { self.leaves.uv.clone() }

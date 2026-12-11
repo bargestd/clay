@@ -320,6 +320,9 @@ fn along_r(secs: &[Section], t: f64) -> ([f64; 3], E, f64) {
 pub struct Out {
     pub pos: Vec<f32>, pub nrm: Vec<f32>, pub uv: Vec<f32>, pub idx: Vec<u32>,
     pub axis: Vec<f32>, pub dir: Vec<f32>, pub across: Vec<f32>, pub base: Vec<f32>,
+    /// the foot's lobes on a half tube (base x 2): per vertex its ring's lobe height (m), that height's and the ring's
+    /// radius's rise per metre up the trunk, and the number of lobes (their sharpness in base w); zeros elsewhere
+    pub foot: Vec<f32>,
 }
 
 fn push3(v: &mut Vec<f32>, a: [f64; 3]) { v.extend_from_slice(&[a[0] as f32, a[1] as f32, a[2] as f32]); }
@@ -357,6 +360,7 @@ fn tube(m: &mut Out, rings: &[Section], segs: usize, cols: usize, half: bool, wr
             push3(&mut m.dir, dir);
             m.across.extend_from_slice(&[rx[0] as f32, rx[1] as f32, rx[2] as f32, sv as f32]);
             m.base.extend_from_slice(&[if half { 1.0 } else { 0.0 }, wraps as f32, level as f32, 0.0]);
+            m.foot.extend_from_slice(&[0.0; 4]);
         }
     }
     let n = cols as u32;
@@ -373,14 +377,15 @@ fn tube(m: &mut Out, rings: &[Section], segs: usize, cols: usize, half: bool, wr
 /// does the tree have a root base (a flare, lobes or roots)?
 fn has_foot(o: &[f64]) -> bool { o[OPT_FLARE] > 0.0 || o[OPT_LOBE_AMP] > 0.0 || o[OPT_ROOTS] >= 1.0 }
 
-/// The trunk's foot: a whole tube (its lobes show from every side) from a little under the ground up to the first
-/// section above the flare, the trunk widening towards the ground (by OPT_FLARE, over OPT_FLARE_H trunk radii) and
+/// The trunk's foot: from a little under the ground up to the first section above the flare, the trunk widening towards the ground (by OPT_FLARE, over OPT_FLARE_H trunk radii) and
 /// lobed round (OPT_LOBES, soft or as buttress fins); it meets the trunk above at that section's own ring, so the two
 /// join with no step. `whole` is the trunk's sides when it goes on as a whole tube: its outline is then that polygon,
 /// a flat side up to 1 - cos(pi / sides) inside the round, so the foot has a multiple of its sides and eases from round
 /// at the ground to that polygon at its top ring (a half tube's outline is round, and the foot stays round). Returns the
-/// section the trunk goes on from and the bark's v there.
-fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Option<usize>) -> (usize, f64) {
+/// section the trunk goes on from and the bark's v there. Where the trunk is a half tube (`whole` None, `half_cols` its
+/// vertices a ring) the foot is one too, its lobes made in the vertex shader at each vertex's true angle round the trunk
+/// (rings of radius, lobe height and their rises: `foot_half`), so it costs a half tube and meets the trunk's own.
+fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Option<usize>, half_cols: usize) -> (usize, f64) {
     use std::f64::consts::TAU;
     let secs = &b.sections;
     let n = secs.len();
@@ -443,6 +448,11 @@ fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Opti
             grid.push([org[0] + d[0] * rr, org[1] + d[1] * rr, org[2] + d[2] * rr]);
         }
     }
+    if whole.is_none() {
+        let rr: Vec<(f64, f64)> = ring_at.iter().map(|(s, h)| (s.radius * (1.0 + flare * ef(*h, fh)), r0 * amp * ef(*h, (fh * 1.8).max(amp * r0 * 0.9)))).collect();
+        foot_half(m, &ring_at, &rr, half_cols, want, if lobes >= 1.0 && amp > 0.0 { lobes } else { 0.0 }, sharp, wraps, tile);
+        return (k, ring_at.windows(2).map(|w| dist(w[0].0.origin, w[1].0.origin)).sum::<f64>() / tile);
+    }
     let start = (m.pos.len() / 3) as u32;
     let mut v = 0.0;
     for i in 0..=rings {
@@ -486,6 +496,7 @@ fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Opti
             push3(&mut m.dir, dir);
             m.across.extend_from_slice(&[rx[0] as f32, rx[1] as f32, rx[2] as f32, (j as f64 / segs as f64) as f32]);
             m.base.extend_from_slice(&[0.0, wraps as f32, 0.0, 0.0]);
+            m.foot.extend_from_slice(&[0.0; 4]);
         }
     }
     let nc = cols as u32;
@@ -498,6 +509,54 @@ fn foot(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, whole: Opti
         }
     }
     (k, v)
+}
+
+fn dist(a: [f64; 3], b: [f64; 3]) -> f64 { ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() }
+
+/// the foot as a half tube: per ring its section (axis, turn), radius with the flare and lobe height (`rr`); `n` a
+/// multiple of the trunk's half tube's steps across (`half_cols` - 1), so the trunk's vertices are among the foot's
+/// at the ring they share. The shader (tools/veg/plants.ts HALF_TUBE) turns each ring to the eye, opens it past a half
+/// turn where lobes stand out (a fin pointing a little away still shows at the side) and lays the lobes and their
+/// normals at each vertex's angle round the wood.
+#[allow(clippy::too_many_arguments)]
+fn foot_half(m: &mut Out, rings: &[(Section, f64)], rr: &[(f64, f64)], half_cols: usize, want: usize, lobes: f64, sharp: f64, wraps: f64, tile: f64) {
+    let hs = half_cols.max(2) - 1;
+    let n = hs * (((want * 4 / 5).max(16) + hs - 1) / hs);
+    let cols = n + 1;
+    let start = (m.pos.len() / 3) as u32;
+    let last = rings.len() - 1;
+    let mut v = 0.0;
+    for i in 0..=last {
+        let (s, _) = rings[i];
+        if i > 0 { v += dist(rings[i - 1].0.origin, s.origin) / tile; }
+        // (the rises per metre along the trunk, from the rings either side)
+        let (lo, hi) = (i.saturating_sub(1), (i + 1).min(last));
+        let dh = dist(rings[lo].0.origin, rings[hi].0.origin).max(1e-6);
+        let (dr, da) = ((rr[hi].0 - rr[lo].0) / dh, (rr[hi].1 - rr[lo].1) / dh);
+        let q = Q::euler(s.orient);
+        let dir = q.rot([0.0, 1.0, 0.0]);
+        let rx = q.rot([1.0, 0.0, 0.0]);
+        for j in 0..cols {
+            let sv = -1.0 + 2.0 * j as f64 / n as f64;
+            let at = [s.origin[0] + rx[0] * sv * rr[i].0, s.origin[1] + rx[1] * sv * rr[i].0, s.origin[2] + rx[2] * sv * rr[i].0];
+            push3(&mut m.pos, at);
+            push3(&mut m.nrm, rx);
+            m.uv.extend_from_slice(&[0.0, v as f32]);
+            m.axis.extend_from_slice(&[s.origin[0] as f32, s.origin[1] as f32, s.origin[2] as f32, rr[i].0 as f32]);
+            push3(&mut m.dir, dir);
+            m.across.extend_from_slice(&[rx[0] as f32, rx[1] as f32, rx[2] as f32, sv as f32]);
+            m.base.extend_from_slice(&[2.0, wraps as f32, 0.0, sharp as f32]);
+            m.foot.extend_from_slice(&[rr[i].1 as f32, da as f32, dr as f32, lobes as f32]);
+        }
+    }
+    let nc = cols as u32;
+    for i in 0..last as u32 {
+        for j in 0..nc - 1 {
+            let v1 = start + i * nc + j;
+            let (v2, v3) = (v1 + 1, v1 + nc);
+            m.idx.extend_from_slice(&[v1, v3, v2, v2, v3, v2 + nc]);
+        }
+    }
 }
 
 /// surface roots: OPT_ROOTS of them, from the foot (on its lobes, where there are as many lobes) running out level
@@ -559,7 +618,7 @@ pub fn bark(sk: &Skeleton, op: &Opts) -> Out {
         let tile = std::f64::consts::TAU * b.base_radius.max(1e-4) / wraps;
         let (from, v0) = if b.level == 0 && has_foot(o) {
             roots(&mut m, b, o, wraps, tile);
-            foot(&mut m, b, o, wraps, tile, if half { None } else { Some(segs) })
+            foot(&mut m, b, o, wraps, tile, if half { None } else { Some(segs) }, (segs / 2 + 1).max(3))
         } else { (0, 0.0) };
         let secs = &b.sections[from..];
         let mut rings: Vec<Section> = secs.iter().step_by(stride).copied().collect();
