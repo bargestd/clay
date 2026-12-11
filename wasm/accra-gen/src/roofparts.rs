@@ -22,6 +22,8 @@ pub const PART_PIPE: u8 = 4;
 pub const PART_CAP: u8 = 5;
 pub const PART_RIDGE_TILE: u8 = 6;
 pub const PART_FLASHING: u8 = 7;
+/// a parapet's coping (cast concrete or render, painted with the walls)
+pub const PART_COPING: u8 = 8;
 /// aWall[3]: the finish (0 paint or PVC, 1 galvanised steel)
 const FIN_PAINT: u8 = 0;
 const FIN_GALV: u8 = 1;
@@ -33,6 +35,8 @@ pub const PF_GUTTER: u32 = 2;
 const PF_GCOL_SHIFT: u32 = 2;
 pub const PF_BOX: u32 = 16;
 const PF_PIPES_SHIFT: u32 = 5;
+/// a parapet's coping (flat and secret roofs; their outlets take the downpipes' and the gutters' colour bits)
+pub const PF_COPING: u32 = 256;
 
 /// the gutters' and downpipes' colours (linear bytes, as typology.ts's palettes): white, black and grey PVC, galvanised
 const GUTTER_RGB: [[u8; 3]; 4] = [[196, 196, 190], [9, 9, 10], [92, 94, 94], [120, 124, 126]];
@@ -54,6 +58,10 @@ const PIPE_FACETS: usize = 8;
 const CAP_W: f64 = 0.19;
 const TILE_R: f64 = 0.12;
 const TILE_FACETS: usize = 6;
+/// a coping: proud of each face of the parapet, its height over the parapet's top, its drip's depth below it
+const COPE_OUT: f64 = 0.04;
+const COPE_H: f64 = 0.06;
+const COPE_DRIP: f64 = 0.03;
 
 #[inline]
 fn v3(p: [f64; 2], h: f64) -> [f64; 3] {
@@ -554,6 +562,83 @@ impl Roofer {
     }
 
     /// A downpipe along a polyline (75 mm, octagonal, rounded by the shader), its foot closed
+    /// A parapet's parts (flat and secret roofs, `top` = the deck plus `par`): its coping where PF_COPING (40 mm proud of
+    /// both faces, a drip under each edge, painted with the walls, darkening with age), and its rainwater outlets
+    /// (PF_PIPES, 0 to 7) through it just above the deck, near the corners of the longer free walls: a spout, a bend back
+    /// to the wall and a downpipe to a shoe at its foot.
+    pub(super) fn parts_parapet(&mut self, b: &Bld, par: f64) {
+        let fl = b.parts;
+        if par <= 0.0 {
+            return;
+        }
+        let top = b.y_eave + par;
+        let age = 50 + ((b.seed as u32).wrapping_mul(97) % 170) as u8;
+        if fl & PF_COPING != 0 {
+            let off = |m: [f64; 2], h: f64| [m[0], h, -m[1]];
+            for ring in &b.rings {
+                let n = ring.len();
+                if n < 3 {
+                    continue;
+                }
+                let mut path = Vec::with_capacity(n);
+                let mut offs = Vec::with_capacity(n);
+                let mut core = Vec::with_capacity(n);
+                for k in 0..n {
+                    let mo = miter(ring, k, COPE_OUT, COPE_OUT);
+                    let mi = miter(ring, k, -(super::PARAPET_T + COPE_OUT), -(super::PARAPET_T + COPE_OUT));
+                    path.push(v3(ring[k], top));
+                    offs.push(vec![off(mo, -COPE_DRIP), off(mo, COPE_H), off(mi, COPE_H), off(mi, -COPE_DRIP), off(mo, -COPE_DRIP)]);
+                    core.push(off([(mo[0] + mi[0]) * 0.5, (mo[1] + mi[1]) * 0.5], 0.5 * (COPE_H - COPE_DRIP)));
+                }
+                // (v: 0 to 0.09 the outer face, to 0.35 the top, to 0.44 the inner face, then the underside: materials.ts)
+                self.sweep(b, &Sweep {
+                    path: &path, offs: &offs, core: &core, vs: &[0.0, 0.09, 0.35, 0.44, 0.7], inward: false, closed: true, caps: [false, false],
+                    rgb: b.wall_rgb, wall: [0, age, PART_COPING, FIN_PAINT],
+                });
+            }
+        }
+        let pipes = ((fl >> PF_PIPES_SHIFT) & 7) as usize;
+        if pipes == 0 {
+            return;
+        }
+        let ring = &b.rings[0];
+        let n = ring.len();
+        let party = |e: usize| e < 16 && b.party & (1 << e) != 0;
+        let mut mids: Vec<[f64; 2]> = Vec::with_capacity(n);
+        let mut cand: Vec<usize> = Vec::new();
+        let mut front: Vec<usize> = Vec::new();
+        for k in 0..n {
+            let e = sub(ring[(k + 1) % n], ring[k]);
+            mids.push([ring[k][0] + e[0] * 0.5, ring[k][1] + e[1] * 0.5]);
+            if dot(e, e) >= 2.5 * 2.5 && !party(k) {
+                if k == b.front as usize { front.push(k) } else { cand.push(k) }
+            }
+        }
+        if cand.is_empty() {
+            cand = front;
+        }
+        let yd = b.y_eave + 0.06;
+        let yg = b.y_ground;
+        if yd - yg < 1.2 {
+            return;
+        }
+        let rgb = GUTTER_RGB[((fl >> PF_GCOL_SHIFT) & 3) as usize];
+        for k in spread(&cand, &mids, pipes, b.seed) {
+            let e = sub(ring[(k + 1) % n], ring[k]);
+            let l = dot(e, e).sqrt();
+            let d = [e[0] / l, e[1] / l];
+            let out = [d[1], -d[0]];
+            // (0.7 m from one end or the other, by the seed and the edge)
+            let h = (b.seed as u32).wrapping_mul(31).wrapping_add(k as u32 * 17);
+            let t = if h & 1 == 0 { 0.7 } else { l - 0.7 };
+            let p = [ring[k][0] + d[0] * t, ring[k][1] + d[1] * t];
+            let at = |s: f64| [p[0] + out[0] * s, p[1] + out[1] * s];
+            let wall = 0.05 + PIPE_R;
+            let path = [v3(at(-0.1), yd), v3(at(wall + 0.14), yd), v3(at(wall), yd - 0.18), v3(at(wall), yg + 0.3), v3(at(wall + 0.16), yg + 0.1)];
+            self.pipe(b, &path, rgb, 0, 0);
+        }
+    }
+
     fn pipe(&mut self, b: &Bld, path: &[[f64; 3]], rgb: [u8; 3], kind: u8, age: u8) {
         let np = path.len();
         let mut offs: Vec<Vec<[f64; 3]>> = Vec::with_capacity(np);

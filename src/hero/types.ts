@@ -399,7 +399,14 @@ export interface HeroSpec {
  *  shape and pitch, the roof and wall colours and materials and the height, and the procedural kernel builds it
  *  (straight-skeleton roof, shader facade). The spec's `floors` and `floorH` give the height. */
 export interface ProceduralOverride {
-  roof?: 'hip' | 'gable' | 'flat' | 'skillion';
+  /** 'secret', 'secretGable': a sheet roof hidden behind a parapet (Quality.secretRoofs) */
+  roof?: 'hip' | 'gable' | 'flat' | 'skillion' | 'secret' | 'secretGable';
+  /** a flat or secret roof's parapet height (m) */
+  parapet?: number;
+  /** a parapet's coping (drawn with the roof parts, Quality.roofParts) */
+  coping?: boolean;
+  /** a secret roof's back corner left open for the water tanks */
+  tankDeck?: boolean;
   /** rise over run (default 0.5 for tile, 0.27 for sheet) */
   pitch?: number;
   /** eaves overhang (m; default 0.55 for tile, 0.4 for sheet): the deep eaves of Accra's old shophouses are 0.8 to 1.2 */

@@ -42,11 +42,25 @@ judgement or an estimate.
 4. **Secret roofs** are low-pitched sheet roofs behind parapets with box gutters, fashionable since the 1970s
    [Source]. Parapet height (0 to 1.8 m), coping and the secret roof become settings; the hidden roof is the kernel's
    capped hip on the inset footprint.
+   *Built 11 Dec 2026 (Quality.secretRoofs, High and Ultra).* The hidden roof is a hip (22% gables) of a sheet kind
+   (long-span, step tile, standing seam) on a course of block 0.15 m off the deck. It stands 0.3 to 0.65 m in from the
+   parapet's inner face, with its ridge 0.1 m under the parapet's top. Its caps and a galvanised box gutter come with
+   the roof parts. Parapets of secret roofs are 0.9 to 1.5 m. A share of all flat and secret roofs get a coping
+   (40 mm proud of both faces, painted with the walls) and outlets through the parapet with PVC downpipes. 45% of
+   secret roofs leave a back corner of the slab open (2.6 to 3.6 m square) for the water tanks [Kobina]. The rates are
+   estimates (houses: upscale 24%, planned 12%, estate 7%; flats and institutions less). Editor: Roof shape "Secret
+   roof", and Parapet height, Coping and "Open deck for tanks".
 5. **Tanks.** His overhead tank file holds two worn tanks (black, white), each 1.14 x 1.23 m (a 1000 L Polytank's
    size), about 260 triangles, one 1024 px texture set: used mostly. The plastics tank is 30,000 triangles with no
    texture, so "its look" is a material: the worn black tank's geometry and normal map with clean glossy black plastic
    (rendered side by side in the page). Placements: flat-roof stands, a tank house through the hip, a tank deck on a
    capped hip, towers of 2 to 6 m, the ground. All three models are CC BY 4.0: ATTRIBUTION.md before they ship.
+   **Built (11 Dec 2026, High and Ultra, `Quality.roofTanks` 150 m):** his two tanks as they come (geometry, normals,
+   UVs, his three textures as KTX2, double-sided as his file is), plus the new black look, stand straight on the slab
+   with no stand or platform [Kobina: "only tanks not on roofs stand on a platform"]. On flat roofs as before, and in
+   the open deck of a secret roof, one to four in rows. Worn black 70%, worn white 16%, new black 14%, sizes up to 1.15
+   times his 1000 L tank [Mine]. Beyond 150 m and on Low/Medium the props' plain cylinder in the same colour. His
+   model's credit is in ATTRIBUTION.md.
 6. **Solar is rare**: 7.6 MW of small residential PV in all Ghana at the end of 2025, under 500 net-metered systems
    [Press], so about 1 to 3% of roofs [Mine]. His panel model (28 triangles, 512 px) instanced; the array on the face
    nearest south, or on 10 to 15° frames on flat roofs.

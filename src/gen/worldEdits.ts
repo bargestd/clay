@@ -159,6 +159,9 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
     if (e.roofColour) pr.roofColour = e.roofColour as ProceduralOverride['roofColour'];
     if (e.roofKind) pr.roofKind = e.roofKind as ProceduralOverride['roofKind'];
     if (e.roofAge !== undefined) pr.roofAge = e.roofAge;
+    if (e.parapet !== undefined) pr.parapet = e.parapet;
+    if (e.coping !== undefined) pr.coping = e.coping;
+    if (e.tankDeck !== undefined) pr.tankDeck = e.tankDeck;
     if (e.wallColour) pr.wall = e.wallColour as ProceduralOverride['wall'];
     if (e.wallMat) pr.wallMat = e.wallMat as ProceduralOverride['wallMat'];
     if (Object.keys(pr).length || e.floors) {
@@ -194,7 +197,8 @@ export function movedVerts(p: DecodedPack, s: ChunkSlice, centre: [number, numbe
 }
 
 // roof:shape and roof:material codes of the pack (pipeline common.py ROOF_SHAPE, ROOF_MATERIAL)
-const ROOF_SHAPE: Record<string, number> = { flat: 1, gable: 2, hip: 3, skillion: 1 };
+// (a secret roof is flat on the plain shells: its sheet is behind the parapet)
+const ROOF_SHAPE: Record<string, number> = { flat: 1, gable: 2, hip: 3, skillion: 1, secret: 1, secretGable: 1 };
 const ROOF_MAT: Record<string, number> = { sheet: 1, concrete: 2, tile: 3 };
 
 /** '#rrggbb' as RGB565 */

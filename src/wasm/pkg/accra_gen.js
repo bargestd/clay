@@ -18,7 +18,8 @@ export class BuildingMesher {
     /**
      * `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
      * (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-     * uOff, front edge, party-wall mask, parts bits (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
+     * uOff, front edge, party-wall mask, parts bits (style < 0 skips the building; a secret roof's maxRise is its open
+     * deck for the water tanks, roof.rs Bld::tank_deck). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
      * @param {Uint8Array} rings
      * @param {Uint16Array} ring_len
      * @param {Int32Array} verts
@@ -111,6 +112,37 @@ export class BuildingMesher {
         var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;
+    }
+    /**
+     * Where each secret roof leaves its slab open for the water tanks (roof.rs Roofer::tank_deck_of), for the same
+     * input as `add` (builds nothing): 7 floats a building, the deck's corner x, y, the unit way back along the edge
+     * into it, the unit way along the edge out of it (the square is corner + s * back + t * along, s and t in 0 to
+     * side), and the side; side 0 where there is none.
+     * @param {Uint8Array} rings
+     * @param {Uint16Array} ring_len
+     * @param {Int32Array} verts
+     * @param {Float32Array} params
+     * @param {Uint8Array} bytes
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} quant
+     * @returns {Float32Array}
+     */
+    tank_decks(rings, ring_len, verts, params, bytes, ox, oy, quant) {
+        const ptr0 = passArray8ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(ring_len, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(params, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ret = wasm.buildingmesher_tank_decks(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ox, oy, quant);
+        var v6 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v6;
     }
     /**
      * @returns {Float32Array}

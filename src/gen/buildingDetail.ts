@@ -9,7 +9,7 @@ import { shopColourIndex, shopVariant } from '../core/shopColours';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { BuildingEdit } from '../data/worldEdits';
 import type { TerrainSampler } from './terrainSampler';
-import { newPlan, planBuilding } from './buildingsM5';
+import { newPlan, planBuilding, tankDecksM5 } from './buildingsM5';
 import { CLS, ST, TYP } from './typology';
 
 /** Props ids of M5 (src/render/props.ts PROP continues after the road furniture). */
@@ -92,6 +92,9 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
   const out = new Out();
   const bp = newPlan();
   const ring = new Float64Array(2 * 256);
+  // secret roofs with their slab open for the tanks (roof.rs tank_deck_of): their deck's level, the tanks placed after
+  // the loop in the corner the kernel cut
+  const decks = new Map<number, [number, number]>();
   for (let i = 0; i < s.count; i++) {
     const b = s.first + i;
     if (skip?.has(b)) continue;
@@ -111,6 +114,7 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     const bb = [minX, minY, maxX, maxY];
     const wide = area > 60;
     const kern = bare?.has(b) ?? false;
+    if (!kern && bp.roof.style >= ST.secret && bp.roof.tankDeck > 0) decks.set(b, [bp.yEave, seed]);
 
     // ---- rooftop clutter on flat roofs
     if (!kern && flat && wide && typ !== TYP.kiosk && typ !== TYP.shed && typ !== TYP.hut && typ !== TYP.carport) {
@@ -120,7 +124,7 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
         const nt = 1 + (rand01(seed, 62) < 0.35 ? 1 : 0) + (big && area > 400 ? 1 : 0);
         for (let t = 0; t < nt; t++) {
           const pt = pointInside(ring, n0, seed, 63 + t * 4, 1.4, bb);
-          if (pt) out.push(BPROP.tank, pt[0], pt[1], deck, rand01(seed, 70 + t) * 6.28, t & 1);
+          if (pt) out.push(BPROP.tank, pt[0], pt[1], deck, rand01(seed, 70 + t) * 6.28, tankVariant(seed, 66 + t));
         }
       }
       // a stair or lift room on buildings with several storeys
@@ -227,5 +231,40 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     }
   }
   if (out.n === 0) return null;
+  if (decks.size) tanksOnDecks(out, p, s, centre, terrain, decks);
   return { props: out.a.slice(0, out.n), count: out.n / 6, genMs: performance.now() - t0 };
+}
+
+/** A roof tank's look and size (src/render/roofTanks.ts): bits 0 and 1 the look (0 his worn black tank, 1 his worn
+ *  white one, 2 a new black one; black is what Accra's roofs mostly carry, the white fades out of fashion, about one in
+ *  seven new), bits 2 to 5 its size over his 1000 L tank's in hundredths (to about 1500 L). Estimates. */
+function tankVariant(seed: number, salt: number): number {
+  const r = rand01(seed, salt);
+  const look = r < 0.16 ? 1 : r < 0.3 ? 2 : 0;
+  return look | (Math.floor(rand01(seed, salt + 50) * 16) << 2);
+}
+
+/** The water tanks on secret roofs' open decks (Kobina, 11 Dec 2026: "some parapets hosting secret roof have a roof
+ *  cut out for water tanks"): one to four 1000 to 2000 L tanks standing on the slab, in rows in the square the kernel cut out
+ *  of the hidden roof (wasm roof.rs notch_corner), clear of the box gutter along its inner edges. */
+function tanksOnDecks(out: Out, p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, decks: Map<number, [number, number]>): void {
+  const d = tankDecksM5(p, s, centre, terrain, (b) => decks.has(b));
+  if (!d) return;
+  const PITCH = 1.35;                                       // a tank's 1.1 to 1.3 m and room to reach round it
+  for (let i = 0; i < s.count; i++) {
+    const o = i * 7, side = d[o + 6];
+    if (!(side > 0)) continue;
+    const [y, seed] = decks.get(s.first + i)!;
+    const cx = d[o], cy = d[o + 1], bx = d[o + 2], by = d[o + 3], ax = d[o + 4], ay = d[o + 5];
+    // (slots from 0.1 m into the deck's margin by the parapet to 0.3 m short of the hidden roof's edges)
+    const L = side - 0.2, nSlot = Math.max(1, Math.floor(L / PITCH));
+    const r = rand01(seed, 140);
+    const want = Math.min(nSlot * nSlot, 1 + (r < 0.55 ? 1 : 0) + (r < 0.2 ? 1 : 0));
+    const step = nSlot > 1 ? (L - PITCH) / (nSlot - 1) : 0, s0 = -0.1 + PITCH / 2 + (nSlot > 1 ? 0 : (L - PITCH) / 2);
+    const head = rand01(seed, 141) * 6.28;
+    for (let k = 0; k < want; k++) {
+      const u = s0 + (k % nSlot) * step, v = s0 + Math.floor(k / nSlot) * step;
+      out.push(BPROP.tank, cx + bx * u + ax * v, cy + by * u + ay * v, y, head + k * 1.9, tankVariant(seed, 142 + k));
+    }
+  }
 }

@@ -630,6 +630,17 @@ const TRIM_BODY = /* glsl */ `
               float wear = tAge * (0.6 + 0.6 * tn);
               tAlb = mix(tAlb, tAlb * vec3(0.78, 0.76, 0.72) + 0.03, 0.5 * wear);
               tRough = mix(0.45, 0.85, wear);
+            } else if (tPart > 7.5) {
+              // a parapet's coping (cast concrete or render, painted with the walls): the paint's grain close up, its
+              // top gathering algae and dust with age in blotches, the faces less (v: the outer face to 0.09, the top to
+              // 0.35, the inner face, then the drip's underside: roofparts.rs parts_parapet)
+              float top = step(0.09, tv) * step(tv, 0.35);
+              float grain = vnoise(vec2(tu * 6.0, tv * 40.0) + tSd) * (1.0 - smoothstep(0.004, 0.012, tPx));
+              tAlb *= 0.92 + 0.1 * tn + 0.05 * grain;
+              float dirt = tAge * (0.3 + 0.7 * smoothstep(0.3, 0.8, vnoise(vec2(tu * 1.3, tv * 2.0) + tSd * 1.7))) * mix(0.35, 1.0, top);
+              tAlb = mix(tAlb, tAlb * vec3(0.5, 0.52, 0.46) + vec3(0.012, 0.014, 0.008), dirt);
+              tAlb *= 1.0 - 0.35 * step(0.44, tv);
+              tRough = 0.88;
             } else if (tGalv < 0.5 && (tPart < 4.5 || tPart > 6.5)) {
               // PVC (gutters, box gutters' rims, downpipes): smooth and a little glossy, dirt in streaks along it; the
               // inside of a gutter dark with silt and leaves

@@ -8,7 +8,7 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { rgb565ToLinear, type RGB } from './palettes';
-import { CLS, CTX, RK, RK_CLS, RK_TILED, ST, TYP, planRoof, planRoofKind, planRoofParts, planWall, roofColour, roofKindByte, roofKindColour, specOf, wallColour, type RoofKind, type RoofParts, type RoofPlan } from './typology';
+import { CLS, CTX, PF, RK, RK_CLS, RK_TILED, ST, TYP, planParapetParts, planRoof, planRoofKind, planRoofParts, planSecret, planWall, roofColour, roofKindByte, roofKindColour, secretKind, specOf, wallColour, type RoofKind, type RoofParts, type RoofPlan, type SecretPlan } from './typology';
 import { rand01 } from '../core/hash';
 import { movedVerts, type Moved } from './worldEdits';
 import type { HeroSpec } from '../hero/types';
@@ -27,6 +27,10 @@ let kernel: BuildingMesher | null = null;
 /** Quality.roofKit (set by the generation worker at init): pitched roofs get a kind and an age (typology.ts RK) */
 let roofKit = false;
 export function setRoofKit(on: boolean): void { roofKit = on; }
+/** Quality.secretRoofs (set by the generation worker at init): the share of the planner's secret roofs built (0 none) */
+let secretScale = 0;
+export function setSecretRoofs(v: number): void { secretScale = v; }
+const secretTmp: SecretPlan = { style: 0, parapet: 0, pitch: 0, tankDeck: 0 };
 const kindTmp: RoofKind = { kind: 0, age: 0, colour: [0, 0, 0] };
 const partsTmp: RoofParts = { flags: 0, fascia: [0, 0, 0] };
 
@@ -83,9 +87,18 @@ export function planBuilding(o: BuildingPlan, p: DecodedPack, b: number, ox: num
   for (let k = 0; k < n0; k++) gmin = Math.min(gmin, terrain.heightAt(ox + p.verts[(v0 + k) * 2] * q, oy + p.verts[(v0 + k) * 2 + 1] * q));
 
   const plan = planRoof(typ, ctx, shapeTag, roofMat, hgt, area, seed);
+  // (a secret roof: the sheet hidden behind its parapet, Quality.secretRoofs; it takes a sheet kind, so roofKit too)
+  if (roofKit && planSecret(secretTmp, typ, ctx, shapeTag, roofMat, area, hgt, seed, secretScale)) {
+    plan.style = secretTmp.style; plan.parapet = secretTmp.parapet; plan.pitch = secretTmp.pitch; plan.tankDeck = secretTmp.tankDeck;
+    plan.overhang = 0; plan.maxRise = 0; plan.roofCls = CLS.sheet;
+  }
   let roofK = 0;
   if (roofKit && plan.style !== ST.flat && plan.roofCls !== CLS.concrete) {
     planRoofKind(kindTmp, typ, ctx, roofMat, plan.style === ST.skillion, seed, area, hgt);
+    if (plan.style >= ST.secret) {
+      const k = secretKind(kindTmp.kind, typ, ctx, area, hgt, seed);
+      if (k !== kindTmp.kind) { kindTmp.kind = k; kindTmp.colour = roofKindColour(k, rand01(seed, 53)); }
+    }
     roofK = roofKindByte(kindTmp);
     const wasTile = plan.roofCls === CLS.tile, tiled = RK_TILED(kindTmp.kind);
     plan.roofCls = RK_CLS[kindTmp.kind];
@@ -122,6 +135,9 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   const plan = { ...bp.roof };
   if (ov.roof) plan.style = ST[ov.roof];
   if (ov.roofMat) plan.roofCls = CLS[ov.roofMat];
+  // (a secret roof is sheet, whatever the material says)
+  const secret = plan.style >= ST.secret;
+  if (secret) plan.roofCls = CLS.sheet;
   // (a roof material set in the editor keeps the generated kind where it is of that material, else the commonest one)
   if (bp.roofK && (ov.roof === 'flat' || ov.roofMat === 'concrete')) bp.roofK = 0;
   else if (bp.roofK && ov.roofMat) {
@@ -132,18 +148,24 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   // (the editor's surface and age, Quality.roofKit: a roof made pitched there gets a kind of its own first)
   if (roofKit && plan.style !== ST.flat && plan.roofCls !== CLS.concrete) {
     if (!bp.roofK) { planRoofKind(kindTmp, bp.typ, bp.ctx, 0, plan.style === ST.skillion, bp.seed, bp.area, bp.hgt); bp.roofK = roofKindByte(kindTmp); if (!ov.roofColour) bp.roofC = kindTmp.colour; }
-    const k = ov.roofKind ? RK[ov.roofKind] : bp.roofK & 15;
+    let k = ov.roofKind ? RK[ov.roofKind] : bp.roofK & 15;
+    if (secret && RK_TILED(k)) k = secretKind(k, bp.typ, bp.ctx, bp.area, bp.hgt, bp.seed);
     const age = ov.roofAge ?? (bp.roofK >> 4) / 15;
     if (ov.roofKind && k !== (bp.roofK & 15) && !ov.roofColour) bp.roofC = roofKindColour(k, rand01(bp.seed, 53));
     bp.roofK = k | (Math.round(Math.min(1, Math.max(0, age)) * 15) << 4);
     plan.roofCls = RK_CLS[k];
   }
   if (ov.roof) {
-    plan.pitch = ov.pitch ?? (plan.roofCls === CLS.tile ? 0.5 : 0.27);
-    plan.parapet = ov.roof === 'flat' ? 0.9 : 0;
-    plan.overhang = ov.roof === 'flat' ? 0 : ov.overhang ?? (plan.roofCls === CLS.tile ? 0.55 : 0.4);
+    // (a secret roof the generator chose keeps its own pitch and parapet; its tanks' deck too, from bp.roof)
+    const was = bp.roof.style >= ST.secret;
+    plan.pitch = ov.pitch ?? (secret ? (was ? bp.roof.pitch : 0.16) : plan.roofCls === CLS.tile ? 0.5 : 0.27);
+    plan.parapet = ov.roof === 'flat' ? 0.9 : secret ? (was ? bp.roof.parapet : 1.2) : 0;
+    plan.overhang = ov.roof === 'flat' || secret ? 0 : ov.overhang ?? (plan.roofCls === CLS.tile ? 0.55 : 0.4);
     plan.maxRise = 0;
   }
+  // (the parapet's height and the tanks' open deck, on the roofs that have them)
+  if (ov.parapet !== undefined && (plan.style === ST.flat || secret)) plan.parapet = ov.parapet;
+  if (ov.tankDeck !== undefined && secret) plan.tankDeck = ov.tankDeck ? 3 : 0;
   bp.roof = plan;
   bp.pitched = plan.style === ST.hip || plan.style === ST.gable || plan.style === ST.skillion;
   // (floors 0: the editor changed only the roof or the walls, and the data's height stands: src/gen/worldEdits.ts)
@@ -158,6 +180,59 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   // a footprint the data calls a roof on posts (OSM building:part=roof) that the street shows is a building: its
   // walls go down to the ground, not 0.5 m under the eaves
   else if (bp.typ === TYP.carport) bp.yBase = bp.minh > 0 ? bp.g + bp.minh : bp.gmin - 0.6;
+}
+
+/** One building's input for the kernel as `bp` plans it (wasm lib.rs BuildingMesher::add): PARAMS floats and BYTES
+ *  bytes at slot `i`. */
+function writeInput(bp: BuildingPlan, p: DecodedPack, b: number, params: Float32Array, bytes: Uint8Array, i: number, floors: number): void {
+  const plan = bp.roof, wallC = bp.wallC, roofC = bp.roofC;
+  const o = i * PARAMS;
+  // (a secret roof's rise comes from its parapet: the maxRise slot carries its open deck for the tanks, wasm lib.rs)
+  params[o] = plan.style; params[o + 1] = plan.pitch; params[o + 2] = plan.overhang; params[o + 3] = plan.style >= ST.secret ? plan.tankDeck : plan.maxRise;
+  params[o + 4] = bp.yBase; params[o + 5] = bp.yEave; params[o + 6] = bp.g; params[o + 7] = plan.parapet; params[o + 8] = (bp.seed & 255) * 0.37;
+  params[o + 9] = bp.typed ? p.front![b] : 255; params[o + 10] = bp.typed ? p.party![b] : 0; params[o + 11] = 0;
+  const c = i * BYTES;
+  bytes[c] = wallC[0]; bytes[c + 1] = wallC[1]; bytes[c + 2] = wallC[2];
+  bytes[c + 3] = roofC[0]; bytes[c + 4] = roofC[1]; bytes[c + 5] = roofC[2];
+  bytes[c + 6] = bp.wallCls; bytes[c + 7] = plan.roofCls; bytes[c + 8] = bp.typ;
+  bytes[c + 9] = Math.min(255, Math.max(1, floors)); bytes[c + 10] = bp.seed & 255;
+  bytes[c + 11] = plan.style === ST.flat ? 0 : bp.roofK;
+}
+
+/** a chunk's slice of the pack's ring arrays */
+function chunkRings(p: DecodedPack, s: ChunkSlice): { rings: Uint8Array; ringLen: Uint16Array; verts: Int32Array } {
+  const r0 = p.ringFirst[s.first];
+  const last = s.first + s.count;
+  const r1 = last < p.rings.length ? p.ringFirst[last] : p.ringLen.length;
+  const v0 = p.ringVert[r0];
+  const v1 = r1 < p.ringLen.length ? p.ringVert[r1] : p.verts.length / 2;
+  return { rings: p.rings.subarray(s.first, last), ringLen: p.ringLen.subarray(r0, r1), verts: p.verts.subarray(v0 * 2, v1 * 2) };
+}
+
+/** Where the chunk's secret roofs leave their slab open for the water tanks (roof.rs Roofer::tank_deck_of: the same
+ *  corner the hidden roof is cut back from), for src/gen/buildingDetail.ts. `want(i, bp)` says which of the chunk's
+ *  buildings to ask about, as planned (the others are skipped). 7 floats a building: the corner x, y (world), the unit
+ *  way back along the edge into it, the unit way along the edge out of it, and the side (0: none). Null when the kernel
+ *  is not loaded or none was asked about. */
+export function tankDecksM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler,
+  want: (b: number) => boolean): Float32Array | null {
+  if (!kernel || s.count === 0) return null;
+  const n = s.count;
+  const params = new Float32Array(n * PARAMS).fill(-1);
+  const bytes = new Uint8Array(n * BYTES);
+  const bp = newPlan();
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    const b = s.first + i;
+    if (!want(b)) { params[i * PARAMS] = -1; continue; }
+    planBuilding(bp, p, b, chunkCentre[0], chunkCentre[1], terrain);
+    if (bp.roof.style < ST.secret || !(bp.roof.tankDeck > 0)) { params[i * PARAMS] = -1; continue; }
+    writeInput(bp, p, b, params, bytes, i, p.levels[b]);
+    any = true;
+  }
+  if (!any) return null;
+  const { rings, ringLen, verts } = chunkRings(p, s);
+  return kernel.tank_decks(rings, ringLen, verts, params, bytes, chunkCentre[0], chunkCentre[1], p.quant);
 }
 
 /** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero); `overrides`: buildings built
@@ -188,24 +263,27 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     }
     const ovs = overrides?.get(b);
     if (ovs) applyOverride(bp, ovs);
-    const plan = bp.roof, wallC = bp.wallC, roofC = bp.roofC;
-    const o = i * PARAMS;
-    params[o] = plan.style; params[o + 1] = plan.pitch; params[o + 2] = plan.overhang; params[o + 3] = plan.maxRise;
-    params[o + 4] = bp.yBase; params[o + 5] = bp.yEave; params[o + 6] = bp.g; params[o + 7] = plan.parapet; params[o + 8] = (bp.seed & 255) * 0.37;
-    params[o + 9] = bp.typed ? p.front![b] : 255; params[o + 10] = bp.typed ? p.party![b] : 0;
+    const plan = bp.roof, roofC = bp.roofC;
+    const o = i * PARAMS, c = i * BYTES;
+    writeInput(bp, p, b, params, bytes, i, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b]);
     if (skip?.has(b)) params[o] = -1;
-    const c = i * BYTES;
-    bytes[c] = wallC[0]; bytes[c + 1] = wallC[1]; bytes[c + 2] = wallC[2];
-    bytes[c + 3] = roofC[0]; bytes[c + 4] = roofC[1]; bytes[c + 5] = roofC[2];
-    bytes[c + 6] = bp.wallCls; bytes[c + 7] = plan.roofCls; bytes[c + 8] = bp.typ;
-    bytes[c + 9] = Math.min(255, Math.max(1, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b])); bytes[c + 10] = bp.seed & 255;
-    bytes[c + 11] = plan.style === ST.flat ? 0 : bp.roofK;
     if (parts) {
-      // the parts' pass: their bits, the fascia's colour in the wall's place, the downpipes' feet on the lowest ground
-      if (plan.style === ST.flat || !bp.roofK) { params[o] = -1; continue; }
-      planRoofParts(partsTmp, bp.typ, bp.ctx, roofC, bp.seed, bp.area, bp.hgt, perimeter(p, b, q));
-      params[o + 6] = bp.gmin; params[o + 11] = partsTmp.flags;
-      bytes[c] = partsTmp.fascia[0]; bytes[c + 1] = partsTmp.fascia[1]; bytes[c + 2] = partsTmp.fascia[2];
+      // the parts' pass: their bits, the fascia's colour in the wall's place, the downpipes' feet on the lowest ground;
+      // a flat or secret roof's parapet its coping and outlets (the walls' colour stays), a secret roof its hidden roof's
+      // caps and box gutter
+      const secret = plan.style >= ST.secret;
+      if (plan.style === ST.flat || secret) {
+        let f = plan.parapet > 0 || secret ? planParapetParts(bp.typ, bp.ctx, secret, bp.seed, bp.area, bp.hgt, perimeter(p, b, q)) : 0;
+        const cope = ovs?.procedural?.coping;
+        if (cope !== undefined) f = cope ? f | PF.coping : f & ~PF.coping;
+        if (!f && !secret) { params[o] = -1; continue; }
+        params[o + 6] = bp.gmin; params[o + 11] = f;
+      } else {
+        if (!bp.roofK) { params[o] = -1; continue; }
+        planRoofParts(partsTmp, bp.typ, bp.ctx, roofC, bp.seed, bp.area, bp.hgt, perimeter(p, b, q));
+        params[o + 6] = bp.gmin; params[o + 11] = partsTmp.flags;
+        bytes[c] = partsTmp.fascia[0]; bytes[c + 1] = partsTmp.fascia[1]; bytes[c + 2] = partsTmp.fascia[2];
+      }
       if (params[o] >= 0) {
         const tc = (v: number) => Math.min(PART_TILES - 1, Math.max(0, Math.floor((v + CHUNK_HALF) / (2 * CHUNK_HALF / PART_TILES))));
         tileOf![i] = tc(bp.cx - ox) + PART_TILES * tc(bp.cy - oy);
@@ -214,13 +292,8 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   }
 
   // the chunk's slice of the pack arrays
-  const r0 = p.ringFirst[s.first];
-  const last = s.first + s.count;
-  const r1 = last < p.rings.length ? p.ringFirst[last] : p.ringLen.length;
-  const v0 = p.ringVert[r0];
-  const v1 = r1 < p.ringLen.length ? p.ringVert[r1] : p.verts.length / 2;
-  const rings = p.rings.subarray(s.first, last), ringLen = p.ringLen.subarray(r0, r1);
-  const verts = moved?.size ? movedVerts(p, s, chunkCentre, moved) : p.verts.subarray(v0 * 2, v1 * 2);
+  const { rings, ringLen, verts: v } = chunkRings(p, s);
+  const verts = moved?.size ? movedVerts(p, s, chunkCentre, moved) : v;
   if (tileOf) {
     // the parts: one mesh a tile, so the layer draws only the tiles near the camera (src/stream/layers.ts
     // roofPartsLayer); each tile the kernel run on the chunk's buildings with the others skipped

@@ -12,7 +12,10 @@ import { SHOP_GATES } from '../../data/worldEdits';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 
 // ------------------------------------------------------------------ one of the city's
-const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
+const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' },
+  { value: 'secret', label: 'Secret roof (hidden hip)' }, { value: 'secretGable', label: 'Secret roof (hidden gable)' }];
+/** a setting the generator decides unless set: on, off */
+const ON_OFF = [{ value: '', label: 'as generated' }, { value: 'on', label: 'Yes' }, { value: 'off', label: 'No' }];
 /** what a pitched roof is made of (Quality.roofKit; src/gen/typology.ts RK) */
 const ROOF_KINDS = [{ value: '', label: 'as generated' }, { value: 'zinc', label: 'Corrugated zinc' }, { value: 'ibr', label: 'Long-span (IBR)' },
   { value: 'step', label: 'Step tile' }, { value: 'seam', label: 'Standing seam' }, { value: 'stone', label: 'Stone-coated tile' },
@@ -35,7 +38,7 @@ function buildingPanel(e: EntityBase): Items {
     s.updateEntity(e.id, {
       visible: true, rotation: [0, 0, 0],
       position: bdata ? [bdata.cx[i], e.position[1], -bdata.cy[i]] : e.position,
-      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', roofKind: '', roofAge: -1, wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1 },
+      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', roofKind: '', roofAge: -1, parapet: -1, coping: '', tankDeck: '', wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1 },
     });
   };
   return [group(e.name, [
@@ -63,6 +66,15 @@ function buildingPanel(e: EntityBase): Items {
       color('Colour', String(d.roofColour || '#8a8a86'), (v) => setDataStep(e.id, 'roofColour', v, 'Roof colour')),
       host().q.roofKit > 0 && note('Surface and age are drawn on pitched roofs: rust, fading paint, algae and dust come with age. The colour is the paint or the metal new.', { tone: 'tip' }),
     ].filter(Boolean) as Items),
+    // (a flat or secret roof's parapet; read by the generator only on those roofs)
+    section('Parapet', [
+      slider(`Height (m)${Number(d.parapet) >= 0 ? ' •' : ''}`, Number(d.parapet) >= 0 ? Number(d.parapet) : String(d.roof).startsWith('secret') ? 1.2 : 0.9, [0, 1.8, 0.05], (v) => setData(e.id, 'parapet', v), { history: 'Parapet height', key: 'parapet' }),
+      Number(d.parapet) >= 0 && button('Height as generated', () => setDataStep(e.id, 'parapet', -1, 'Parapet height')),
+      select('Coping', String(d.coping ?? ''), ON_OFF, (v) => setDataStep(e.id, 'coping', v, 'Coping')),
+      select('Open deck for tanks', String(d.tankDeck ?? ''), ON_OFF, (v) => setDataStep(e.id, 'tankDeck', v, 'Open deck for tanks')),
+      note('On flat and secret roofs. A secret roof is a low sheet roof hidden behind the parapet, a box gutter round it; the open deck is a back corner of the slab left uncovered for the water tanks. The coping and the outlets through the parapet are drawn near the camera, with the roof parts.', { tone: 'tip' }),
+      host().q.secretRoofs > 0 ? null : note('This quality builds no secret roofs: they show as flat roofs.'),
+    ].filter(Boolean) as Items),
     section('Walls', [
       select('Material', String(d.wallMat ?? ''), WALL_MATS, (v) => setDataStep(e.id, 'wallMat', v, 'Wall material')),
       color('Colour', String(d.wallColour || '#d8d2c4'), (v) => setDataStep(e.id, 'wallColour', v, 'Wall colour')),
@@ -80,7 +92,8 @@ function buildingPanel(e: EntityBase): Items {
 
 // ------------------------------------------------------------------ one placed in the editor
 // (unset, a placed building's roof and walls are its kind's, not the generator's: the lists say so)
-const PLACED_ROOFS = [{ value: '', label: 'as its kind' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
+const PLACED_ROOFS = [{ value: '', label: 'as its kind' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' },
+  { value: 'secret', label: 'Secret roof (hidden hip)' }, { value: 'secretGable', label: 'Secret roof (hidden gable)' }];
 const PLACED_ROOF_MATS = [{ value: '', label: 'as its kind' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
 const PLACED_WALL_MATS = [{ value: '', label: 'as its kind' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
 

@@ -246,62 +246,31 @@ impl BuildingMesher {
 
     /// `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
     /// (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-    /// uOff, front edge, party-wall mask, parts bits (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
+    /// uOff, front edge, party-wall mask, parts bits (style < 0 skips the building; a secret roof's maxRise is its open
+    /// deck for the water tanks, roof.rs Bld::tank_deck). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
     #[allow(clippy::too_many_arguments)]
     pub fn add(&mut self, rings: &[u8], ring_len: &[u16], verts: &[i32], params: &[f32], bytes: &[u8], ox: f64, oy: f64, quant: f64) {
-        let mut r = 0usize;
-        let mut v = 0usize;
-        for (b, &nr) in rings.iter().enumerate() {
-            let nr = nr as usize;
-            let p = &params[b * PARAM_STRIDE..(b + 1) * PARAM_STRIDE];
-            let c = &bytes[b * BYTE_STRIDE..(b + 1) * BYTE_STRIDE];
-            let mut rr: Vec<Vec<[f64; 2]>> = Vec::with_capacity(nr);
-            let mut vv = v;
-            for k in 0..nr {
-                let n = ring_len[r + k] as usize;
-                let mut ring: Vec<[f64; 2]> = Vec::with_capacity(n);
-                for i in 0..n {
-                    ring.push([ox + verts[(vv + i) * 2] as f64 * quant, oy + verts[(vv + i) * 2 + 1] as f64 * quant]);
-                }
-                vv += n;
-                // outer ring counter-clockwise, courtyards clockwise
-                let a = skeleton::signed_area(&ring);
-                if (k == 0 && a < 0.0) || (k > 0 && a > 0.0) {
-                    ring.reverse();
-                }
-                rr.push(ring);
+        let roofer = &mut self.roofer;
+        each_bld(rings, ring_len, verts, params, bytes, ox, oy, quant, |_, b| { roofer.add(b); });
+    }
+
+    /// Where each secret roof leaves its slab open for the water tanks (roof.rs Roofer::tank_deck_of), for the same
+    /// input as `add` (builds nothing): 7 floats a building, the deck's corner x, y, the unit way back along the edge
+    /// into it, the unit way along the edge out of it (the square is corner + s * back + t * along, s and t in 0 to
+    /// side), and the side; side 0 where there is none.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tank_decks(&mut self, rings: &[u8], ring_len: &[u16], verts: &[i32], params: &[f32], bytes: &[u8], ox: f64, oy: f64, quant: f64) -> Vec<f32> {
+        let mut out = vec![0f32; rings.len() * 7];
+        let roofer = &mut self.roofer;
+        let parts = roofer.parts_mode;
+        roofer.parts_mode = false;
+        each_bld(rings, ring_len, verts, params, bytes, ox, oy, quant, |i, b| {
+            if let Some(d) = roofer.tank_deck_of(b) {
+                out[i * 7..i * 7 + 7].copy_from_slice(&[d.corner[0] as f32, d.corner[1] as f32, d.back[0] as f32, d.back[1] as f32, d.along[0] as f32, d.along[1] as f32, d.side as f32]);
             }
-            v = vv;
-            r += nr;
-            // style < 0: the building is drawn by someone else (an authored building, src/gen/hero)
-            if rr[0].len() < 3 || rr[0].len() > 1024 || p[0] < 0.0 {
-                continue;
-            }
-            let b = Bld {
-                rings: rr,
-                style: p[0] as u8,
-                pitch: p[1] as f64,
-                overhang: p[2] as f64,
-                max_rise: p[3] as f64,
-                y_base: p[4] as f64,
-                y_eave: p[5] as f64,
-                y_ground: p[6] as f64,
-                parapet: p[7] as f64,
-                u_off: p[8] as f64,
-                wall_rgb: [c[0], c[1], c[2]],
-                roof_rgb: [c[3], c[4], c[5]],
-                wall_cls: c[6],
-                roof_cls: c[7],
-                typ: c[8],
-                floors: c[9],
-                seed: c[10],
-                front: p[9] as u8,
-                party: p[10] as u16,
-                roof_kind: c[11],
-                parts: p[11].max(0.0) as u32,
-            };
-            self.roofer.add(&b);
-        }
+        });
+        roofer.parts_mode = parts;
+        out
     }
 
     pub fn vertex_count(&self) -> u32 {
@@ -338,5 +307,67 @@ impl BuildingMesher {
 impl Default for BuildingMesher {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The buildings of `BuildingMesher::add`'s input, decoded (rings in world metres, the outer counter-clockwise), each
+/// passed to `f` with its index; the ones drawn by someone else (style < 0) and degenerate rings skipped.
+#[allow(clippy::too_many_arguments)]
+fn each_bld(rings: &[u8], ring_len: &[u16], verts: &[i32], params: &[f32], bytes: &[u8], ox: f64, oy: f64, quant: f64, mut f: impl FnMut(usize, &Bld)) {
+    let mut r = 0usize;
+    let mut v = 0usize;
+    for (bi, &nr) in rings.iter().enumerate() {
+        let nr = nr as usize;
+        let p = &params[bi * PARAM_STRIDE..(bi + 1) * PARAM_STRIDE];
+        let c = &bytes[bi * BYTE_STRIDE..(bi + 1) * BYTE_STRIDE];
+        let mut rr: Vec<Vec<[f64; 2]>> = Vec::with_capacity(nr);
+        let mut vv = v;
+        for k in 0..nr {
+            let n = ring_len[r + k] as usize;
+            let mut ring: Vec<[f64; 2]> = Vec::with_capacity(n);
+            for i in 0..n {
+                ring.push([ox + verts[(vv + i) * 2] as f64 * quant, oy + verts[(vv + i) * 2 + 1] as f64 * quant]);
+            }
+            vv += n;
+            // outer ring counter-clockwise, courtyards clockwise
+            let a = skeleton::signed_area(&ring);
+            if (k == 0 && a < 0.0) || (k > 0 && a > 0.0) {
+                ring.reverse();
+            }
+            rr.push(ring);
+        }
+        v = vv;
+        r += nr;
+        // style < 0: the building is drawn by someone else (an authored building, src/gen/hero)
+        if rr[0].len() < 3 || rr[0].len() > 1024 || p[0] < 0.0 {
+            continue;
+        }
+        // (a secret roof's rise comes from its parapet: its maxRise slot carries its open deck for the tanks)
+        let secret = p[0] as u8 == roof::STYLE_SECRET || p[0] as u8 == roof::STYLE_SECRET_GABLE;
+        let b = Bld {
+            rings: rr,
+            style: p[0] as u8,
+            pitch: p[1] as f64,
+            overhang: p[2] as f64,
+            max_rise: if secret { 0.0 } else { p[3] as f64 },
+            y_base: p[4] as f64,
+            y_eave: p[5] as f64,
+            y_ground: p[6] as f64,
+            parapet: p[7] as f64,
+            u_off: p[8] as f64,
+            wall_rgb: [c[0], c[1], c[2]],
+            roof_rgb: [c[3], c[4], c[5]],
+            wall_cls: c[6],
+            roof_cls: c[7],
+            typ: c[8],
+            floors: c[9],
+            seed: c[10],
+            front: p[9] as u8,
+            party: p[10] as u16,
+            roof_kind: c[11],
+            parts: p[11].max(0.0) as u32,
+            tank_deck: if secret { p[3] as f64 } else { 0.0 },
+        };
+        f(bi, &b);
     }
 }

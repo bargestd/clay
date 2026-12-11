@@ -147,6 +147,22 @@ export interface Quality {
    *  cost Ultra +1.67 ms over Nima for gutters past ~110 m, where they are under a pixel wide (thin triangles shade
    *  whole 2x2 quads): no further than that pays */
   roofParts: number;
+  /** the secret roofs (Kobina, 11 Dec 2026; docs/research/houses; wasm/accra-gen roof.rs hidden_roof): the share of the
+   *  planner's secret roofs built (0 none, 1 all; src/gen/typology.ts planSecret): a low hip or gable of sheet hidden
+   *  behind a 0.9 to 1.5 m parapet on the concrete deck, some with a back corner left open for the water tanks; with
+   *  Quality.roofParts their caps, a galvanised box gutter round them, and (on every flat roof) the parapet's coping and
+   *  outlets with downpipes. Needs M5 and Quality.roofKit (the sheet takes a kind). 0 costs nothing (the houses keep
+   *  the roof they had). Generation only: the share is read when a chunk is built. Costs (11 Dec 2026, M3 Pro, 1080p,
+   *  page loads A, B paired): High -0.01 to +0.27 ms over six poses; Ultra under the noise of a loaded machine (pairs
+   *  -2.1 to +1.3 ms, no pattern) */
+  secretRoofs: number;
+  /** The roofs' water tanks as Kobina's own tank model (src/render/roofTanks.ts, tools/houses/tanks.py: his worn black
+   *  and white 1000 L tanks, and a new black one on the same geometry), within this many metres; beyond, the props'
+   *  plain cylinder in the look's colour. 0: the cylinder everywhere (no download, no program). M5 only. Costs (11 Dec
+   *  2026, M3 Pro, 1080p, tools/looks/tankprof.mjs: tanks shown against hidden in one page, paired): High -0.15 to
+   *  +0.07 ms, Ultra -0.24 to +0.02 ms over six poses (one over a deck of six); +3 draws and their shadow casters,
+   *  1 MB download after the city is ready. */
+  roofTanks: number;
   /** lighting upgrade (PLAN §4 later task 1, M2 pulled forward): sun shadows, AO, bloom, tone mapping and grade in a
    *  post chain (src/render/lighting). On High and Ultra since 8 Oct 2026 (accepted); `?light=0|1` overrides */
   light: boolean;
@@ -1121,7 +1137,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'low', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.75, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 48, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
-    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0,
+    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, aoSamples: 16, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
@@ -1140,7 +1156,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 96, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
-    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0,
+    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, aoSamples: 16, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
@@ -1159,7 +1175,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
-    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60, roofKit: 1, roofDepth: 20, roofShadow: 0, roofParts: 150,
+    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60, roofKit: 1, roofDepth: 20, roofShadow: 0, roofParts: 150, secretRoofs: 1, roofTanks: 150,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, aoSamples: 16, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
@@ -1178,7 +1194,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainFine: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
-    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90, roofKit: 2, roofDepth: 35, roofShadow: 25, roofParts: 150,
+    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90, roofKit: 2, roofDepth: 35, roofShadow: 25, roofParts: 150, secretRoofs: 1, roofTanks: 150,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, aoSamples: 64, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,

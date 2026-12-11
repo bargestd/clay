@@ -11,7 +11,8 @@ export class BuildingMesher {
     /**
      * `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
      * (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-     * uOff, front edge, party-wall mask, parts bits (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
+     * uOff, front edge, party-wall mask, parts bits (style < 0 skips the building; a secret roof's maxRise is its open
+     * deck for the water tanks, roof.rs Bld::tank_deck). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
      */
     add(rings: Uint8Array, ring_len: Uint16Array, verts: Int32Array, params: Float32Array, bytes: Uint8Array, ox: number, oy: number, quant: number): void;
     clear(): void;
@@ -31,6 +32,13 @@ export class BuildingMesher {
      */
     set_parts_mode(on: boolean): void;
     styles(): Uint8Array;
+    /**
+     * Where each secret roof leaves its slab open for the water tanks (roof.rs Roofer::tank_deck_of), for the same
+     * input as `add` (builds nothing): 7 floats a building, the deck's corner x, y, the unit way back along the edge
+     * into it, the unit way along the edge out of it (the square is corner + s * back + t * along, s and t in 0 to
+     * side), and the side; side 0 where there is none.
+     */
+    tank_decks(rings: Uint8Array, ring_len: Uint16Array, verts: Int32Array, params: Float32Array, bytes: Uint8Array, ox: number, oy: number, quant: number): Float32Array;
     uvs(): Float32Array;
     vertex_count(): number;
     /**
@@ -119,6 +127,7 @@ export interface InitOutput {
     readonly buildingmesher_positions: (a: number) => [number, number];
     readonly buildingmesher_set_parts_mode: (a: number, b: number) => void;
     readonly buildingmesher_styles: (a: number) => [number, number];
+    readonly buildingmesher_tank_decks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
     readonly buildingmesher_uvs: (a: number) => [number, number];
     readonly buildingmesher_vertex_count: (a: number) => number;
     readonly buildingmesher_walls: (a: number) => [number, number];

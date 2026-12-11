@@ -302,13 +302,18 @@ function bollard(): Model {
 }
 
 // --------------------------------------------------------------------------------------------- M5 building detail
-function waterTank(): Model {
+/** a tank's colour far off by its look (sRGB): his worn black's and worn white's means, a new tank's black */
+export const TANK_FAR = [0x2e3033, 0xaeb0ad, 0x141516];
+/** a 1000 L plastic tank as it stands on a roof slab, straight on the concrete (Kobina, 11 Dec 2026: tanks on roofs
+ *  have no stand; only tanks off the roofs stand on a platform): 1.14 m across, 1.23 m to the lid, his tank's size
+ *  (src/render/roofTanks.ts draws his model near; this far, and everywhere without it). White, all of it tinted by
+ *  the instance's colour: the look's (TANK_FAR). */
+export function tankModel(): Model {
   const m = new Model();
-  for (const [x, z] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) m.box(x, 0.25, z, 0.08, 0.5, 0.08, C.galvDark);
-  m.box(0, 0.53, 0, 1.15, 0.06, 1.15, C.galvDark);
-  m.tube(V(0, 0.56, 0), V(0, 1.55, 0), 0.52, 0.5, 10, 0x1b1c1e);
-  m.tube(V(0, 1.55, 0), V(0, 1.62, 0), 0.4, 0.38, 10, 0x2b2d30, true);          // lid
-  m.tube(V(0, 1.62, 0), V(0, 1.7, 0), 0.12, 0.12, 6, 0x2b2d30, true);           // inlet
+  m.tube(V(0, 0, 0), V(0, 1.06, 0), 0.57, 0.56, 10, 0xffffff);
+  m.tube(V(0, 1.06, 0), V(0, 1.16, 0), 0.56, 0.42, 10, 0xffffff);               // shoulder
+  m.tube(V(0, 1.16, 0), V(0, 1.23, 0), 0.26, 0.24, 10, 0xe4e4e4, true);         // lid
+  m.tint.fill(1);
   return m;
 }
 
@@ -468,6 +473,8 @@ export class Props {
   shelters: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.shopGates): the shop gates of the building detail (src/render/shopGates.ts) */
   shopGates: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.roofTanks): the roofs' water tanks, his tank model near (src/render/roofTanks.ts) */
+  tanks: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** the utility poles: drawn by the power lines' renderer since 7 Nov 2026 (src/render/powerLines.ts setCity: green
    *  timber or concrete, close up their kit models), on every preset that draws power lines, and not drawn here */
   private poleLines: { setCity(chunkKey: number, props: Float32Array | null): void; setCityShown(on: boolean): void; cityCount: number } | null = null;
@@ -516,7 +523,7 @@ export class Props {
       [PROP.billboardLarge, 0, billboard(true)], [PROP.billboardMedium, 0, billboard(false)],
       [PROP.kioskContainer, 0, kioskContainer()], [PROP.kioskSmall, 0, kioskSmall()], [PROP.umbrellaStall, 0, umbrellaStall()],
       [PROP.speedBump, 0, speedBump()], [PROP.palm, 0, palm()], [PROP.bollard, 0, bollard()],
-      [PROP.tank, 0, waterTank()], [PROP.bulkhead, 0, stairBulkhead()], [PROP.acRoof, 0, acRoof()], [PROP.solarHeater, 0, solarHeater()],
+      [PROP.tank, 0, tankModel()], [PROP.bulkhead, 0, stairBulkhead()], [PROP.acRoof, 0, acRoof()], [PROP.solarHeater, 0, solarHeater()],
       [PROP.solarPanel, 0, solarPanel()], [PROP.dish, 0, dish()], [PROP.rebar, 0, rebarStump()], [PROP.acWall, 0, acWall()],
       [PROP.canopy, 0, doorCanopy()], [PROP.awning, 0, awning()], [PROP.sign, 0, shopSign()],
     ];
@@ -560,7 +567,7 @@ export class Props {
     if (on) this.hidden.delete(part); else this.hidden.add(part);
     for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
     if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); this.shelters?.setShown(on); }
-    if (part === 'building') this.shopGates?.setShown(on);
+    if (part === 'building') { this.shopGates?.setShown(on); this.tanks?.setShown(on); }
     if (part === 'poles') this.poleLines?.setCityShown(on);
   }
 
@@ -579,6 +586,7 @@ export class Props {
     this.signs?.set(chunkKey, props);
     this.shelters?.set(chunkKey, props);
     this.shopGates?.set(chunkKey, props);
+    this.tanks?.set(chunkKey, props);
     this.poleLines?.setCity(chunkKey, props);
     if (props && props.length) this.chunks.set(chunkKey, props);
     else if (!this.chunks.delete(chunkKey)) return;
@@ -623,13 +631,13 @@ export class Props {
   private records(): void {
     this.dirty = false;
     const counts = new Map<number, number>();
-    const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters;
+    const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters, tanks = !!this.tanks;
     // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
     const poles = !!this.poleLines;
     // (a speed ramp and a hump are laid in the roads' own materials, with the street detail: src/gen/roads.ts speedTable,
     // speedHump; a ramp's sign by the road signs, or nowhere with Quality.rampSigns off)
     const ramps = this.rampSigns;
-    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate
+    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || (tanks && t === PROP.tank)
       || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps));
     let total = 0;
     for (const arr of this.chunks.values()) {
@@ -670,6 +678,8 @@ export class Props {
         if (type === PROP.palm) s.setScalar(0.8 + 0.12 * (variant & 3));
         if (type === PROP.awning || type === PROP.sign) s.x = Math.max(0.8, (variant & 63) / 10);
         if (type === PROP.bulkhead && variant === 1) s.set(1.5, 1.15, 1.35);
+        // (a tank's size in its variant's bits 2 to 5, its look in 0 and 1: src/render/roofTanks.ts)
+        if (type === PROP.tank) s.setScalar(1 + ((variant >> 2) & 15) * 0.01);
         q.setFromAxisAngle(up, -head);
         // (a utility pole the game leant over: turned about its foot, its top the way it went: src/game/broken.ts)
         if ((type === PROP.utilityPole || type === PROP.utilityPoleLamp) && broken.leanAt(x, y, LEAN)) q.premultiply(leanOf(LEAN));
@@ -679,7 +689,8 @@ export class Props {
         const pal = type === PROP.kioskContainer ? PAL.container : type === PROP.kioskSmall ? PAL.kiosk
           : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads
           : type === PROP.awning || type === PROP.sign ? PAL.shop : null;
-        col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : type === PROP.awning || type === PROP.sign ? variant >> 6 : hsh) % pal.length] : 0xffffff);
+        if (type === PROP.tank) col.setHex(TANK_FAR[Math.min(2, variant & 3)]);
+        else col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : type === PROP.awning || type === PROP.sign ? variant >> 6 : hsh) % pal.length] : 0xffffff);
         col.toArray(this.recC, r * 3);
         // the model's sphere where it stands (for the view's choice)
         const g = mesh.geometry;

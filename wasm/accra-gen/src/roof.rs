@@ -10,18 +10,30 @@ use earcut::Earcut;
 
 #[path = "roofparts.rs"]
 mod parts;
-pub use parts::{CLS_TRIM, PF_BOX, PF_FASCIA, PF_GUTTER, PART_CAP, PART_FASCIA, PART_FLASHING as PART_FLASHING_PUB, PART_GUTTER, PART_PIPE, PART_RIDGE_TILE};
+pub use parts::{CLS_TRIM, PF_BOX, PF_COPING, PF_FASCIA, PF_GUTTER, PART_CAP, PART_COPING, PART_FASCIA, PART_FLASHING as PART_FLASHING_PUB, PART_GUTTER, PART_PIPE, PART_RIDGE_TILE};
 
 pub const CLS_WALL: u8 = 0;
 pub const CLS_GABLE: u8 = 4;
 pub const CLS_PARAPET: u8 = 5;
 pub const CLS_ROOF_SLOPE_DEFAULT: u8 = 6;
+pub const CLS_CONCRETE: u8 = 8;
 pub const CLS_UNDERSIDE: u8 = 9;
 
 pub const STYLE_FLAT: u8 = 0;
 pub const STYLE_HIP: u8 = 1;
 pub const STYLE_GABLE: u8 = 2;
 pub const STYLE_SKILLION: u8 = 3;
+/// a secret roof: a low hip (or gable, STYLE_SECRET_GABLE) of sheet hidden behind a parapet on a concrete deck, a box
+/// gutter round it (Kobina, 11 Dec 2026; docs/research/houses)
+pub const STYLE_SECRET: u8 = 4;
+pub const STYLE_SECRET_GABLE: u8 = 5;
+
+/// a secret roof's deck: cast concrete, weathered (linear bytes, as typology.ts CONCRETE_ROOF)
+const DECK_RGB: [[u8; 3]; 4] = [[104, 97, 86], [122, 115, 104], [89, 83, 75], [112, 107, 99]];
+/// a parapet's thickness (block on edge with its render)
+pub const PARAPET_T: f64 = 0.18;
+/// how far a secret roof stands up off its deck (the wall plate on a course of block)
+pub const SECRET_LIFT: f64 = 0.15;
 
 /// What the builder actually produced for a building (for the fallback statistics).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,6 +50,8 @@ pub enum Outcome {
     Skillion = 4,
     /// footprint unusable
     Skipped = 5,
+    /// a secret roof: the hidden roof behind its parapet (its failures count as Flat)
+    Secret = 6,
 }
 
 #[derive(Clone, Debug)]
@@ -71,6 +85,9 @@ pub struct Bld {
     /// the roof's parts (Quality.roofParts, roofparts.rs PF_*: fascia, gutters, their colour and profile, downpipes);
     /// read only by the parts pass
     pub parts: u32,
+    /// a secret roof's open deck for the water tanks (Kobina, 11 Dec 2026): the side (m) of the square cut out of a back
+    /// corner of the hidden roof, the slab left open there (notch_corner); 0 none
+    pub tank_deck: f64,
 }
 
 #[derive(Default)]
@@ -144,7 +161,7 @@ pub struct Roofer {
     tris: Vec<u32>,
     face: Vec<u32>,
     cur_wall: [u8; 4],
-    pub counts: [u32; 6],
+    pub counts: [u32; 7],
     /// the parts pass (roofparts.rs): the same roofs worked out again, their parts emitted in place of the shells
     pub parts_mode: bool,
 }
@@ -164,14 +181,14 @@ impl Roofer {
             tris: Vec::new(),
             face: Vec::new(),
             cur_wall: [0; 4],
-            counts: [0; 6],
+            counts: [0; 7],
             parts_mode: false,
         }
     }
 
     pub fn clear(&mut self) {
         self.mesh.clear();
-        self.counts = [0; 6];
+        self.counts = [0; 7];
     }
 
     /// Emit one planar polygon (3-D points with uvs) triangulated by earcut over `plane2` coordinates.
@@ -263,14 +280,101 @@ impl Roofer {
                     Outcome::Flat
                 }
             }
+            STYLE_SECRET | STYLE_SECRET_GABLE => {
+                let par = b.parapet.max(0.6);
+                if self.parts_mode {
+                    self.parts_parapet(b, par);
+                } else {
+                    self.walls(b, par);
+                    let deck = DECK_RGB[(b.seed as usize >> 3) & 3];
+                    self.roof_flat_as(b, par, CLS_CONCRETE, deck, b.wall_rgb);
+                }
+                if self.hidden_roof(b, par) {
+                    Outcome::Secret
+                } else {
+                    Outcome::Flat
+                }
+            }
             _ => {
-                if !self.parts_mode {
+                if self.parts_mode {
+                    self.parts_parapet(b, b.parapet);
+                } else {
                     self.walls(b, b.parapet);
                     self.roof_flat(b, b.parapet);
                 }
                 Outcome::Flat
             }
         }
+    }
+
+    /// A secret roof's hidden roof: the outer ring moved in by the parapet and a box gutter's width, a low hip (or gable)
+    /// on it standing SECRET_LIFT off the deck, its ridge kept 0.1 m under the parapet's top (capped flat beyond).
+    /// In the parts pass its caps and a galvanised box gutter round its eaves. False (nothing emitted) where the footprint
+    /// has courtyards or is too small or thin for it.
+    fn hidden_roof(&mut self, b: &Bld, par: f64) -> bool {
+        let Some((plans, _, rise)) = secret_plans(b, par) else { return false };
+        for plan in plans {
+            if self.hidden_roof_on(b, plan, rise) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A secret roof's open deck for its tanks, as `add` builds it (the cut is kept only where the hidden roof stands
+    /// on the cut plan): the inset ring's cut corner, the unit way back along the edge into it, the unit way along the
+    /// edge out of it (the square is corner + s * back + t * along, s and t in 0..side), and the side. Builds nothing.
+    pub fn tank_deck_of(&mut self, b: &Bld) -> Option<TankDeck> {
+        if b.style != STYLE_SECRET && b.style != STYLE_SECRET_GABLE {
+            return None;
+        }
+        let (mut plans, deck, rise) = secret_plans(b, b.parapet.max(0.6))?;
+        let deck = deck?;
+        let mark = (self.mesh.pos.len(), self.mesh.uv.len(), self.mesh.col.len(), self.mesh.sty.len(), self.mesh.idx.len(), self.mesh.wall.len());
+        let ok = self.hidden_roof_on(b, plans.swap_remove(0), rise);
+        let m = &mut self.mesh;
+        m.pos.truncate(mark.0);
+        m.uv.truncate(mark.1);
+        m.col.truncate(mark.2);
+        m.sty.truncate(mark.3);
+        m.idx.truncate(mark.4);
+        m.wall.truncate(mark.5);
+        ok.then_some(deck)
+    }
+
+    fn hidden_roof_on(&mut self, b: &Bld, ring: Vec<[f64; 2]>, rise: f64) -> bool {
+        let hb = Bld {
+            rings: vec![ring],
+            style: if b.style == STYLE_SECRET_GABLE { STYLE_GABLE } else { STYLE_HIP },
+            pitch: b.pitch.clamp(0.08, 0.3),
+            overhang: 0.0,
+            max_rise: rise,
+            y_eave: b.y_eave + SECRET_LIFT,
+            front: 255,
+            party: 0,
+            // (the parts: its caps, and a galvanised box gutter round its eaves; no fascia, no downpipes)
+            parts: PF_GUTTER | PF_BOX | (3 << 2),
+            ..b.clone()
+        };
+        let ok = self.roof_skeleton(&hb, hb.style, 0.0) || (hb.style == STYLE_GABLE && self.roof_skeleton(&Bld { style: STYLE_HIP, ..hb.clone() }, STYLE_HIP, 0.0));
+        if ok && !self.parts_mode {
+            // the course of block the wall plate sits on, round under the eaves (no gap under the sheet's edge)
+            let sty = Self::sty(b, CLS_PARAPET);
+            let r = &hb.rings[0];
+            let n = r.len();
+            for k in 0..n {
+                let (p0, p1) = (r[k], r[(k + 1) % n]);
+                let len = ((p1[0] - p0[0]).powi(2) + (p1[1] - p0[1]).powi(2)).sqrt();
+                let v = self.mesh.vertex_count();
+                self.mesh.vert([p0[0], b.y_eave, -p0[1]], [0.0, 0.0], b.wall_rgb, sty);
+                self.mesh.vert([p1[0], b.y_eave, -p1[1]], [len, 0.0], b.wall_rgb, sty);
+                self.mesh.vert([p1[0], hb.y_eave, -p1[1]], [len, SECRET_LIFT], b.wall_rgb, sty);
+                self.mesh.vert([p0[0], hb.y_eave, -p0[1]], [0.0, SECRET_LIFT], b.wall_rgb, sty);
+                // (the ring is counter-clockwise: outward faces wind 0 1 2 seen from outside)
+                self.mesh.idx.extend_from_slice(&[v, v + 1, v + 2, v, v + 2, v + 3]);
+            }
+        }
+        ok
     }
 
     fn sty(b: &Bld, cls: u8) -> [u8; 4] {
@@ -314,7 +418,12 @@ impl Roofer {
 
     // ------------------------------------------------------------------------------------------ flat roof
     fn roof_flat(&mut self, b: &Bld, parapet: f64) {
-        let sty = Self::sty(b, b.roof_cls);
+        self.roof_flat_as(b, parapet, b.roof_cls, b.roof_rgb, b.roof_rgb);
+    }
+
+    /// A flat deck of class `cls` and colour `rgb`, its parapet's inner face and cap in `inner`
+    fn roof_flat_as(&mut self, b: &Bld, parapet: f64, cls: u8, rgb: [u8; 3], inner_rgb: [u8; 3]) {
+        let sty = Self::sty(b, cls);
         // deck
         let mut pts: Vec<[f64; 3]> = Vec::new();
         let mut plane: Vec<[f64; 2]> = Vec::new();
@@ -329,12 +438,12 @@ impl Roofer {
             }
         }
         let uvs: Vec<[f64; 2]> = plane.iter().map(|p| [p[0], p[1]]).collect();
-        self.emit(&pts, &uvs, &plane, &holes, b.roof_rgb, sty, Want::Up);
+        self.emit(&pts, &uvs, &plane, &holes, rgb, sty, Want::Up);
         if parapet <= 0.0 {
             return;
         }
         // inner face and cap of the parapet: an inset ring (0.18 m) when it stays valid, else a thin double-sided wall
-        let th = 0.18;
+        let th = PARAPET_T;
         let psty = Self::sty(b, CLS_PARAPET);
         let top = b.y_eave + parapet;
         for ring in &b.rings {
@@ -354,8 +463,8 @@ impl Roofer {
                     u += ((inner[kk][0] - p[0]).powi(2) + (inner[kk][1] - p[1]).powi(2)).sqrt();
                 }
                 let (x, y) = (inner[kk][0], inner[kk][1]);
-                self.mesh.vert([x, b.y_eave, -y], [u, 0.0], b.roof_rgb, psty);
-                self.mesh.vert([x, top, -y], [u, parapet], b.roof_rgb, psty);
+                self.mesh.vert([x, b.y_eave, -y], [u, 0.0], inner_rgb, psty);
+                self.mesh.vert([x, top, -y], [u, parapet], inner_rgb, psty);
             }
             // inner faces look into the roof: reverse the winding of the outward quads
             for k in 0..n as u32 {
@@ -367,8 +476,8 @@ impl Roofer {
                 let c0 = self.mesh.vertex_count();
                 for k in 0..=n {
                     let kk = k % n;
-                    self.mesh.vert([ring[kk][0], top, -ring[kk][1]], [0.0, 0.0], b.roof_rgb, psty);
-                    self.mesh.vert([inner[kk][0], top, -inner[kk][1]], [0.0, 0.0], b.roof_rgb, psty);
+                    self.mesh.vert([ring[kk][0], top, -ring[kk][1]], [0.0, 0.0], inner_rgb, psty);
+                    self.mesh.vert([inner[kk][0], top, -inner[kk][1]], [0.0, 0.0], inner_rgb, psty);
                 }
                 for k in 0..n as u32 {
                     let a = c0 + 2 * k;
@@ -558,7 +667,10 @@ impl Roofer {
                     uvs.push([x, y]);
                 }
             }
+            // (the sheet or tiles run on over the flat top: it carries the roof's kind as the slopes do)
+            self.cur_wall = roof_wall(b);
             self.emit(&pts, &uvs, &plane, &holes, b.roof_rgb, Self::sty(b, flat_class(b.roof_cls)), Want::Up);
+            self.cur_wall = [0; 4];
         }
         self.sk.plateaus = plateaus;
         // soffits under the overhang
@@ -599,6 +711,89 @@ fn roof_wall(b: &Bld) -> [u8; 4] {
     } else {
         [k, (b.roof_kind >> 4) * 17, 0, 0]
     }
+}
+
+/// A secret roof's open deck for its tanks (Roofer::tank_deck_of)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TankDeck {
+    pub corner: [f64; 2],
+    pub back: [f64; 2],
+    pub along: [f64; 2],
+    pub side: f64,
+}
+
+/// The rings a secret roof's hidden roof is tried on, in order (the plan with the tanks' deck cut out first, where it
+/// fits, then the whole), that deck, and the rise the parapet allows. None where it gets no hidden roof: courtyards, a
+/// plan too thin for the inset, a parapet too low.
+fn secret_plans(b: &Bld, par: f64) -> Option<(Vec<Vec<[f64; 2]>>, Option<TankDeck>, f64)> {
+    if b.rings.len() != 1 {
+        return None;
+    }
+    let rise = par - SECRET_LIFT - 0.1;
+    if rise < 0.2 {
+        return None;
+    }
+    let ring = &b.rings[0];
+    let n = ring.len();
+    let gap = 0.3 + 0.35 * ((b.seed as u32).wrapping_mul(2654435761) >> 24) as f64 / 255.0;
+    let mut inner = Vec::new();
+    let ok = [gap, 0.25].iter().any(|g| offset_ring(ring, &vec![-(PARAPET_T + g); n], &mut inner) && signed_area(&inner) > 6.0);
+    if !ok {
+        return None;
+    }
+    let mut plans = Vec::with_capacity(2);
+    let mut deck = None;
+    if b.tank_deck > 0.0 {
+        if let Some((cut, k)) = notch_corner(&inner, b.tank_deck, (b.seed as usize * 5) % n, b.front as usize) {
+            let i = (k + n - 1) % n;
+            let back = norm(sub(inner[i], inner[k]));
+            let along = norm(sub(inner[(k + 1) % n], inner[k]));
+            deck = Some(TankDeck { corner: inner[k], back, along, side: b.tank_deck });
+            plans.push(cut);
+        }
+    }
+    plans.push(inner);
+    Some((plans, deck, rise))
+}
+
+/// A square cut out of a corner of a ring (a secret roof's open deck for its water tanks): at the first corner from
+/// `start` (by index, round the ring) that is convex and near square, whose two edges are each longer than `size` +
+/// 2 m and neither is the street's (`front`), the ring steps in `size` along both edges: the new ring and the corner's
+/// index. None where no corner fits. (The tanks are placed in it through Roofer::tank_deck_of.)
+pub fn notch_corner(ring: &[[f64; 2]], size: f64, start: usize, front: usize) -> Option<(Vec<[f64; 2]>, usize)> {
+    let n = ring.len();
+    for j in 0..n {
+        let k = (start + j) % n;
+        let i = (k + n - 1) % n;
+        if i == front || k == front {
+            continue;
+        }
+        let (ei, ek) = (sub(ring[k], ring[i]), sub(ring[(k + 1) % n], ring[k]));
+        let (li, lk) = (dot(ei, ei).sqrt(), dot(ek, ek).sqrt());
+        if li < size + 2.0 || lk < size + 2.0 {
+            continue;
+        }
+        let (di, dk) = ([ei[0] / li, ei[1] / li], [ek[0] / lk, ek[1] / lk]);
+        if cross(di, dk) < 0.85 {
+            continue;
+        }
+        let a = [ring[k][0] - di[0] * size, ring[k][1] - di[1] * size];
+        let c = [ring[k][0] + dk[0] * size, ring[k][1] + dk[1] * size];
+        let m = [a[0] + dk[0] * size, a[1] + dk[1] * size];
+        if !crate::skeleton::point_in_ring(m, ring) {
+            continue;
+        }
+        let mut out = Vec::with_capacity(n + 2);
+        for (q, p) in ring.iter().enumerate() {
+            if q == k {
+                out.extend_from_slice(&[a, m, c]);
+            } else {
+                out.push(*p);
+            }
+        }
+        return Some((out, k));
+    }
+    None
 }
 
 /// Plateaus of a capped hip are flat concrete-like tops unless the roof class is already a flat one.
@@ -724,6 +919,7 @@ mod tests {
             party: 0,
             roof_kind: 0,
             parts: 0,
+            tank_deck: 0.0,
         }
     }
 
@@ -819,6 +1015,154 @@ mod tests {
                         assert!(y > 3.0 - 0.45 && y < 3.0 + 0.1, "shape {} style {} part {} at y {} ({}, {})", si, style, w[2], y, p[0], -p[2]);
                     }
                 }
+            }
+        }
+    }
+
+    /// A secret roof: walls up to the parapet's top, a concrete deck, sheet slopes hidden inside the parapet (ridge
+    /// under its top, eaves inside its inner face), on plain, L, thin and courtyard plans; the courtyard and the sliver
+    /// keep the deck alone
+    #[test]
+    fn secret_roof_hides_behind_its_parapet() {
+        let l: Vec<[f64; 2]> = vec![[100.0, 200.0], [114.0, 200.0], [114.0, 206.0], [108.0, 206.0], [108.0, 212.0], [100.0, 212.0]];
+        for (ring, gable, expect) in [(rect(12.0, 9.0), false, Outcome::Secret), (rect(12.0, 9.0), true, Outcome::Secret), (l.clone(), false, Outcome::Secret),
+            (l, true, Outcome::Secret), (rect(30.0, 18.0), false, Outcome::Secret), (rect(12.0, 1.0), false, Outcome::Flat)] {
+            let mut b = bld(ring.clone(), if gable { STYLE_SECRET_GABLE } else { STYLE_SECRET });
+            b.parapet = 1.2;
+            b.pitch = 0.18;
+            b.roof_kind = 2 | (5 << 4);
+            let mut r = Roofer::new();
+            let out = r.add(&b);
+            assert_eq!(out, expect, "plan {:?} gable {}", ring, gable);
+            let m = &r.mesh;
+            assert!(m.idx.iter().all(|&i| i < m.vertex_count()));
+            assert!(m.pos.iter().all(|v| v.is_finite()));
+            let top = (b.y_eave + b.parapet) as f32;
+            assert!((top_y(m) - top).abs() < 1e-3, "nothing above the parapet: {} vs {}", top_y(m), top);
+            let (x0, x1) = (ring.iter().map(|p| p[0]).fold(f64::MAX, f64::min), ring.iter().map(|p| p[0]).fold(f64::MIN, f64::max));
+            let mut slopes = 0;
+            for (k, w) in m.wall.chunks_exact(4).enumerate() {
+                let cls = m.sty[k * 4];
+                if cls == 6 {
+                    slopes += 1;
+                    let (x, y) = (m.pos[k * 3] as f64, m.pos[k * 3 + 1] as f64);
+                    assert!(x > x0 + PARAPET_T + 0.2 && x < x1 - PARAPET_T - 0.2, "slope vertex outside the parapet at x {}", x);
+                    assert!(y >= b.y_eave + SECRET_LIFT - 1e-3 && y <= b.y_eave + b.parapet - 0.1 + 1e-3, "slope vertex at y {}", y);
+                    assert_eq!(w[0], 2, "the slopes carry the roof's kind");
+                }
+                if cls == CLS_CONCRETE {
+                    assert!((m.pos[k * 3 + 1] as f64 - b.y_eave).abs() < 1e-3, "the deck at the eave");
+                }
+            }
+            assert_eq!(slopes > 0, expect == Outcome::Secret, "slopes {}", slopes);
+        }
+        // a courtyard house keeps its deck and parapet only
+        let mut b = bld(rect(20.0, 20.0), STYLE_SECRET);
+        b.rings.push(vec![[106.0, 206.0], [106.0, 214.0], [114.0, 214.0], [114.0, 206.0]]);
+        b.parapet = 1.2;
+        let mut r = Roofer::new();
+        assert_eq!(r.add(&b), Outcome::Flat);
+        assert!(!r.mesh.sty.chunks_exact(4).any(|s| s[0] == 6));
+    }
+
+    /// A secret roof with an open deck for the tanks: no slope over the cut-out corner (the deck shows there), the box
+    /// gutter runs round the cut, the street's corners are never cut, and a house too small for it keeps its whole roof
+    #[test]
+    fn secret_roof_tank_deck() {
+        let mut b = bld(rect(14.0, 10.0), STYLE_SECRET);
+        b.parapet = 1.2;
+        b.pitch = 0.18;
+        b.roof_kind = 2 | (5 << 4);
+        b.tank_deck = 3.0;
+        b.seed = 0; // the search starts at corner 0 (100, 200)
+        let mut r = Roofer::new();
+        assert_eq!(r.add(&b), Outcome::Secret);
+        let m = &r.mesh;
+        // the cut corner: the inset ring's corner at about (100.18 + gap, 200.18 + gap), cut 3 m along each edge
+        let inside_cut = |x: f64, y: f64| x < 100.5 + 3.0 && y < 200.5 + 3.0;
+        let mut slopes = 0;
+        for k in 0..m.vertex_count() as usize {
+            if m.sty[k * 4] != 6 { continue; }
+            slopes += 1;
+            let (x, y) = (m.pos[k * 3] as f64, -m.pos[k * 3 + 2] as f64);
+            assert!(!(inside_cut(x, y) && x < 102.9 && y < 202.9), "slope over the tank deck at {} {}", x, y);
+        }
+        assert!(slopes > 0);
+        // its parts: a box gutter along the cut's two inner edges too
+        let mut r = Roofer::new();
+        r.parts_mode = true;
+        b.parts = 0;
+        r.add(&b);
+        let along_cut = r.mesh.pos.chunks_exact(3).zip(r.mesh.wall.chunks_exact(4))
+            .filter(|(p, w)| w[2] == PART_FLASHING_PUB && (p[0] as f64 - 103.5).abs() < 0.6 && (-p[2] as f64) < 203.0).count();
+        assert!(along_cut > 0, "no box gutter along the cut");
+        // the street's edge: the corners on it are not cut (front 0, the south wall: corners 0 and 1 skipped)
+        let (cut, _) = notch_corner(&rect(14.0, 10.0), 3.0, 0, 0).unwrap();
+        assert!(cut.iter().all(|p| p[1] > 209.9 || p[1] < 200.1 || (p[0] - 114.0).abs() < 0.1 || (p[0] - 100.0).abs() < 0.1 || p[1] > 206.9), "{:?}", cut);
+        assert!(cut.iter().any(|p| (p[1] - 207.0).abs() < 1e-6), "cut at a back corner: {:?}", cut);
+        // too small: the whole roof
+        assert!(notch_corner(&rect(6.0, 4.5), 3.0, 0, 255).is_none());
+        // where the tanks go: the same corner, the square inside the cut, nothing built by asking
+        let mut r = Roofer::new();
+        let d = r.tank_deck_of(&b).expect("a tank deck");
+        assert_eq!(r.mesh.vertex_count(), 0);
+        assert!(d.corner[0] < 101.0 && d.corner[1] < 201.0, "{:?}", d);
+        let mid = [d.corner[0] + (d.back[0] + d.along[0]) * d.side * 0.5, d.corner[1] + (d.back[1] + d.along[1]) * d.side * 0.5];
+        assert!(mid[0] > d.corner[0] + 1.0 && mid[1] > d.corner[1] + 1.0, "the square lies inside the plan: {:?} {:?}", mid, d);
+        b.tank_deck = 0.0;
+        assert!(r.tank_deck_of(&b).is_none());
+    }
+
+    /// The parts of a parapet: the coping all round (over both faces, on top of the parapet), outlets through it with
+    /// their downpipes to the ground, a secret roof's caps and box gutter inside the parapet
+    #[test]
+    fn parapet_parts() {
+        let mut r = Roofer::new();
+        r.parts_mode = true;
+        let mut b = bld(rect(12.0, 9.0), STYLE_FLAT);
+        b.parapet = 0.8;
+        b.parts = PF_COPING | (3 << 5);
+        r.add(&b);
+        let m = std::mem::take(&mut r.mesh);
+        assert_eq!(part_set(&m), vec![PART_PIPE, PART_COPING]);
+        assert!(m.pos.iter().all(|v| v.is_finite()));
+        let top = b.y_eave + b.parapet;
+        for (p, w) in m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)) {
+            let (x, y, n) = (p[0] as f64, p[1] as f64, -p[2] as f64);
+            if w[2] == PART_COPING {
+                assert!(y >= top - 0.031 && y <= top + 0.061, "coping at y {}", y);
+                assert!(x > 99.95 && x < 112.05 && n > 199.95 && n < 209.05, "coping inside its 40 mm at {} {}", x, n);
+            } else {
+                assert!(y >= -0.01 && y <= b.y_eave + 0.11, "pipe at y {}", y);
+            }
+        }
+        // three pipes to the ground
+        let feet = m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)).filter(|(p, w)| w[2] == PART_PIPE && p[1] < 0.2).count();
+        assert!(feet >= 3 * 8, "{} pipe vertices at the foot", feet);
+        // no coping bit: no coping
+        let mut b2 = b.clone();
+        b2.parts = 2 << 5;
+        r.add(&b2);
+        assert_eq!(part_set(&r.mesh), vec![PART_PIPE]);
+        // a secret roof: coping, outlets, its hidden roof's caps and a galvanised box gutter (flashing part), all under the
+        // parapet's top but the coping
+        let mut r = Roofer::new();
+        r.parts_mode = true;
+        let mut s = bld(rect(12.0, 9.0), STYLE_SECRET);
+        s.parapet = 1.2;
+        s.pitch = 0.18;
+        s.roof_kind = 2 | (5 << 4);
+        s.parts = PF_COPING | (2 << 5);
+        assert_eq!(r.add(&s), Outcome::Secret);
+        let m = std::mem::take(&mut r.mesh);
+        let set = part_set(&m);
+        for want in [PART_PIPE, PART_CAP, PART_FLASHING_PUB, PART_COPING] {
+            assert!(set.contains(&want), "secret roof parts {:?} lack {}", set, want);
+        }
+        assert!(!set.contains(&PART_FASCIA));
+        for (p, w) in m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)) {
+            if w[2] != PART_COPING {
+                assert!((p[1] as f64) < s.y_eave + s.parapet - 0.02, "part {} above the parapet at {}", w[2], p[1]);
             }
         }
     }

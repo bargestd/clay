@@ -3,7 +3,7 @@
 import { fetchContainer } from '../data/container';
 import { decodePack, decodeWalls, type ChunkSlice, type DecodedPack, type WallData } from '../data/pack';
 import { buildChunkMesh, type ChunkMesh } from '../gen/buildings';
-import { buildChunkMeshM5, initBuildingKernel, setRoofKit } from '../gen/buildingsM5';
+import { buildChunkMeshM5, initBuildingKernel, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
 import { buildWallMesh, damaged, setBarrierDamage, setFractureLook } from '../gen/walls';
 import { initFractureKernel } from '../destruct/kernel';
@@ -455,6 +455,7 @@ scope.onmessage = (e: MessageEvent) => {
     shopKit = m.shops === true;
     occluders = m.occluders === true;
     setRoofKit((m.roofKit ?? 0) > 0);
+    setSecretRoofs(m.secretRoofs ?? 0);
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
     // (the same wasm module as the M5 kernel: loaded once, after it when it loads, or a second instance would replace
     // the first under the buildings' mesher: "memory access out of bounds")

@@ -24,6 +24,15 @@ its file `assets/stadium.glb`), taken on 30 Oct 2026 on Kobina's instruction; no
 geometry is re-materialled, its textures turned into geometry, its seats replaced by an instanced seat; its props, trees,
 roads and signs left out.
 
+## The roofs' water tanks (`public/textures/tanks.bin`, `tank_albedo.ktx2`, `tank_orm.ktx2`, `tank_normal.ktx2`)
+
+"Overhead Water tank" by Pixel_Monster (https://sketchfab.com/ar.jethin), CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/overhead-water-tank-1745c92e50b441c6bf6588e11cdba538,
+from Kobina's copy (`overhead_water_tank.glb`). `tools/houses/tanks.py` splits its two tanks (black, white) and stands each on
+its foot; its geometry, normals, UVs and three textures are kept as they are (the textures re-encoded to KTX2). The new
+black tank the game also draws is its black tank's geometry and normal map in a plain glossy black
+(`src/render/roofTanks.ts`).
+
 ## Textures shipped in `public/textures` (M4, M3)
 
 Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipeline/textures.py` from ambientCG and

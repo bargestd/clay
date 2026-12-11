@@ -31,8 +31,15 @@ export interface BuildingEdit {
   floors?: number;
   /** storey height, metres */
   floorH?: number;
-  /** roof shape: 'flat' | 'hip' | 'gable' | 'skillion' (the generator's choice otherwise) */
+  /** roof shape: 'flat' | 'hip' | 'gable' | 'skillion' | 'secret' | 'secretGable' (a sheet roof hidden behind a parapet;
+   *  the generator's choice otherwise) */
   roof?: string;
+  /** a flat or secret roof's parapet height, m (the generator's otherwise) */
+  parapet?: number;
+  /** a parapet's coping, on or off (the generator's otherwise) */
+  coping?: boolean;
+  /** a secret roof's back corner left open for the water tanks, or not (the generator's otherwise) */
+  tankDeck?: boolean;
   /** roof material: 'sheet' | 'tile' | 'concrete' */
   roofMat?: string;
   /** '#rrggbb' */

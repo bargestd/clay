@@ -3,7 +3,7 @@
 //!   cargo run --release --example roofcheck -- <footprints.fp> [fallbacks.txt]
 //! The .fp file comes from tools/export_footprints.py.
 
-use accra_gen::roof::{Bld, Outcome, Roofer, CLS_ROOF_SLOPE_DEFAULT, STYLE_FLAT, STYLE_GABLE, STYLE_HIP, STYLE_SKILLION};
+use accra_gen::roof::{Bld, Outcome, Roofer, CLS_ROOF_SLOPE_DEFAULT, STYLE_FLAT, STYLE_GABLE, STYLE_HIP, STYLE_SECRET, STYLE_SKILLION};
 use accra_gen::skeleton::signed_area;
 use std::io::Write;
 use std::time::Instant;
@@ -63,11 +63,11 @@ fn main() {
     let blds = read_fp(args.get(1).expect("footprints.fp"));
     let mut fb_file = args.get(2).map(|p| std::fs::File::create(p).unwrap());
     println!("{} footprints", blds.len());
-    let styles = [("hip", STYLE_HIP), ("gable", STYLE_GABLE), ("flat", STYLE_FLAT), ("skillion", STYLE_SKILLION)];
+    let styles = [("hip", STYLE_HIP), ("gable", STYLE_GABLE), ("flat", STYLE_FLAT), ("skillion", STYLE_SKILLION), ("secret", STYLE_SECRET)];
     let mut roofer = Roofer::new();
     for (name, style) in styles {
         roofer.clear();
-        let mut counts = [0u32; 6];
+        let mut counts = [0u32; 7];
         let (mut verts, mut tris) = (0u64, 0u64);
         let mut bad_index = 0u32;
         let mut nan = 0u32;
@@ -104,6 +104,7 @@ fn main() {
                 party: 0,
                 roof_kind: 0,
                 parts: 0,
+                tank_deck: if style == STYLE_SECRET && f.key % 2 == 0 { 3.0 } else { 0.0 },
             };
             let before_v = roofer.mesh.vertex_count();
             let before_i = roofer.mesh.idx.len();
@@ -165,8 +166,8 @@ fn main() {
         let dt = t0.elapsed().as_secs_f64();
         let n = blds.len() as f64;
         println!(
-            "{:9} skeleton {} / no-eaves {} / hip-instead {} / flat {} / skillion {} / skipped {}   {:.1} verts, {:.1} tris per building, {:.2} us/building (worst {:.0} us)",
-            name, counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], verts as f64 / n, tris as f64 / n, dt * 1e6 / n, worst_us
+            "{:9} skeleton {} / no-eaves {} / hip-instead {} / flat {} / skillion {} / skipped {} / secret {}   {:.1} verts, {:.1} tris per building, {:.2} us/building (worst {:.0} us)",
+            name, counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6], verts as f64 / n, tris as f64 / n, dt * 1e6 / n, worst_us
         );
         println!("          checks: bad indices {}, non-finite {}, downward roof triangles {} of {} sampled", bad_index, nan, down, roof_tris);
     }

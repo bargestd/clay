@@ -33,6 +33,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
   /** each building chunk's occluders for the occlusion worker (Quality.occlusion > 0; src/gen/occluders.ts) */ occluders?: boolean;
   /** the roofs' kinds (Quality.roofKit; M5 only) */ roofKit?: number;
+  /** the share of secret roofs built (Quality.secretRoofs; M5 with roofKit only) */ secretRoofs?: number;
   /** the route streets' authored buildings (Quality.heroRoutes; default on) */ heroRoutes?: boolean;
   /** the fuel stations' kit (Quality.fuel; default off) */ fuel?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;

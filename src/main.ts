@@ -51,6 +51,7 @@ import { Shelters } from './render/shelters';
 import { Gates } from './render/gates';
 import { WallSpikes } from './render/wallSpikes';
 import { ShopGates } from './render/shopGates';
+import { RoofTanks } from './render/roofTanks';
 import { junctionSigns } from './render/signs/roadside';
 import { LandmarkFlags } from './render/flags/landmarkFlags';
 import { kitTextures } from './render/kit/material';
@@ -164,6 +165,7 @@ interface AccraApi {
   gates?: Gates | null;
   wallSpikes?: WallSpikes | null;
   shopGates?: ShopGates | null;
+  roofTanks?: RoofTanks | null;
   /** the flags (src/render/flags), for scripted checks */
   flags?: Flags | null;
   /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
@@ -706,7 +708,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0, wireMesh: q.m5 && q.wireMesh > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0, wireMesh: q.m5 && q.wireMesh > 0,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -752,6 +754,10 @@ async function main(): Promise<void> {
   const shopGateFar = Math.max(q.shopGates, q.shopGateFar);
   const shopGates = q.m5 && q.shopGates > 0 ? new ShopGates(scene, shared, q.shopGates, shopGateFar) : null;
   props.shopGates = shopGates;
+  // the roofs' water tanks as his tank model near (src/render/roofTanks.ts; Quality.roofTanks 0: the props' cylinder),
+  // loaded once the city is flyable
+  const roofTanks = q.m5 && q.roofTanks > 0 ? new RoofTanks(scene, shared, props.material, q.roofTanks) : null;
+  props.tanks = roofTanks;
   FACADE.uShopR.value = shopGates ? shopGateFar : 0;
   const placedPoles = new PlacedPoles(props, (x, y) => terrain.heightAt(x, y));
   // flags (Quality.flags: src/render/flags): the landmarks', the canoes' and the editor's, one asset instanced
@@ -1077,6 +1083,7 @@ async function main(): Promise<void> {
   if (minimap) void ready.then(() => minimap.start());
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
   if (streetLights || shelters || gates || shopGates) void ready.then(() => kitTextures(renderer, q.kitTex));
+  if (roofTanks) void ready.then(() => roofTanks.load(renderer)).catch((e) => console.warn('roof tanks', e));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
   const roadTextures = ready.then(async () => {
@@ -1297,6 +1304,7 @@ async function main(): Promise<void> {
   api.gates = gates;
   api.wallSpikes = wallSpikes;
   api.shopGates = shopGates;
+  api.roofTanks = roofTanks;
   api.groundAt = (x, y) => terrain.heightAt(x, y);
   // (the ground laid flat under the roads, on the CPU and in the terrain's atlas: tools/roads/flatstats.mjs)
   (api as unknown as Record<string, unknown>).bed = { cpu: roadBed, atlas: bedAtlas, reground: () => reground?.(), terrainU: () => terrainR?.u };
@@ -1743,6 +1751,7 @@ async function main(): Promise<void> {
     wallSpikes?.update(p.x, -p.z);
     if (warmFracture?.()) warmFracture = null;
     shopGates?.update(p.x, -p.z);
+    roofTanks?.update(p.x, -p.z);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, sdt);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed

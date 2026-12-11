@@ -155,3 +155,135 @@ Not measured: other hardware; High and Ultra were over their gates at these pose
 Still open: parts appear tile by tile at 150 m, a line one or two pixels wide (no fade); no box gutter, skillion or
 L-shape valley seen close up in the shot sets (the kernel tests cover their shapes); a downpipe can pass through a
 lower neighbour's eave where houses stand 0.9 m apart; Osu and Madina not shot.
+
+## 11 Dec: parapets and secret roofs (Quality.secretRoofs), copings, outlets, the tanks' deck
+
+A secret roof is a low-pitched sheet roof hidden behind a raised parapet. The house reads as flat-roofed from the
+street, and from the air the roof shows inside the parapet's box (his East Legon picture, ref3).
+
+- Kernel (`wasm/accra-gen/src/roof.rs`) has styles 4 (secret, a hidden hip) and 5 (secretGable). How it builds them:
+  - The parapet is at least 0.6 m. The deck is concrete slab (CLS 8, `DECK_RGB` greys). The parapet's inner face and
+    cap are in the walls' colour.
+  - The hidden roof stands on the footprint inset by the parapet (0.18 m) plus a deck margin of 0.3 to 0.65 m.
+  - It sits on a block course 0.15 m high (no see-through gap under the sheet's edge; the first ring showed one).
+  - Its ridge stays 0.1 m under the parapet's top. Pitch is 0.08 to 0.3.
+  - A gable that fails falls back to a hip. Courtyard plans and plans too thin for the inset stay flat behind the
+    parapet.
+  - Over 913,895 footprints (roofcheck): 883,758 hidden roofs, 30,137 flat fallbacks, 0 bad indices or non-finite
+    values. Downward-facing roof triangles: 14 of 1.54 M (17 of 1.77 M with decks). About 3.6 µs and 45 triangles a
+    building.
+- The tanks' deck (Kobina: "some parapets hosting secret roof have a roof cut out for water tanks"):
+  - `notch_corner` cuts a square 2.6 to 3.6 m a side out of a back corner of the hidden roof. The corner must be
+    convex and near-square, both edges at least the side plus 2 m, never on the street's edge.
+  - The slab is open there. 45% of secret roofs have a deck.
+  - `Roofer::tank_deck_of` / `BuildingMesher.tank_decks` report the same corner without building anything, so the
+    tanks (`buildingDetail.ts tanksOnDecks`) stand in it.
+- Parts pass (Quality.roofParts, `roofparts.rs parts_parapet`):
+  - Copings (part 8, PF.coping 256): 40 mm proud of both faces, 60 mm deep, a 30 mm drip, painted with the walls.
+    Shaded in `materials.ts TRIM_BODY`: grain, dirt by age on the top, a darker underside.
+  - Outlets: 2 to 4 PVC spouts through the parapet on non-party edges, each into a downpipe with a shoe.
+  - The hidden roof gets its caps and a galvanised box gutter.
+  - Flat roofs get copings and outlets by row too.
+- Plan (`typology.ts planSecret`, estimates):
+  - Houses: upscale 24%, planned 12%, estate 7%, commercial 4%, informal 1.5%, industrial 0. These are scaled by type:
+    villa and bungalow 1, compound and block 0.5, institutions 0.3 to 0.4.
+  - Not on tagged shapes, tile or concrete roofs, over 12 m high or under 50 m².
+  - Hidden gables 22%. Parapet 0.9 to 1.5 m.
+  - The hidden roof's kind is a sheet: tiles, zinc and asbestos are mapped to seam, step tile or IBR.
+- Editor (Building panel):
+  - Roof shape "Secret roof (hidden hip / hidden gable)".
+  - A Parapet section: height 0 to 1.8 m and "as generated", Coping (generated / on / off), Open deck for tanks.
+  - Stored in BuildingEdit `parapet`, `coping`, `tankDeck`. On Low and Medium (M0 shells) a secret roof shows as flat.
+- Quality.secretRoofs: Low 0, Medium 0, High 1, Ultra 1. It is a scale on the rates, read in the gen worker; 0 means no
+  secret roofs and no cost.
+- Tools:
+  - `tools/looks/secretroofs.mjs` finds houses by their copings (--gable=1 for hidden gables, --flat=1) and shoots air
+    x4, eye x4, over the coping x2, under, a pipe, and down 25/60/150 m.
+  - `tools/looks/loadprof.mjs` is the A/B for a generation-time field: page loads A, B, A, B, paired medians, at fixed
+    poses.
+- Kobina, 11 Dec, mid-work: "tanks on roofs sit on some ugly platform or stand. which is not true to life. only tanks
+  not on roofs stand on a platform." So the roof tank model (`props.ts waterTank`) now stands straight on the slab:
+  1.1 m across, 1.23 m high. Every tank placed today is on a roof. Tanks off the roofs (towers, the ground) get their
+  stand in the tanks step.
+
+## 11 Dec: his tank model on the roofs (Quality.roofTanks)
+
+Kobina: "use his tank model for the roof tanks".
+
+- What is drawn: "Overhead Water tank" (Pixel_Monster, CC BY 4.0; ATTRIBUTION.md), via `tools/houses/tanks.py`
+  (Blender). The script splits the file's two tanks and stands each on y 0 about its axis. In his file the white tank is
+  the one west of x −5.5; the research note had it the other way, and the game shots showed the swap. Each tank is 254
+  triangles, 1.14 m across and 1.29 m to the lid knob. The script writes `public/textures/tanks.bin` (22 KB) and his
+  three textures as KTX2: colour 209 KB and metal-roughness 235 KB in ETC1S, the normal map 533 KB in UASTC with RDO
+  and zstd. UASTC for all three was 2.5 MB.
+- Renderer: `src/render/roofTanks.ts`, which takes the tanks from Props as the shop gates do.
+  - It has three meshes: his black tank near (worn, or new through aLook), his white tank near, and the props'
+    cylinder far, tinted by `TANK_FAR`.
+  - His model is drawn within Quality.roofTanks (High and Ultra 150 m). Records are sorted when chunks change, the
+    view changes, or the camera has moved 20 m.
+  - It loads after `ready`. Until then, and with roofTanks 0, Props draws the cylinder in the look's colour.
+  - The material is double-sided, as his file's is (`doubleSided: true`): 8 to 12 wall faces under the shoulder notches
+    face inward. Drawn one-sided, the tank showed a hole beside each notch (shot t4 eye1).
+- Looks (`buildingDetail.ts tankVariant`, estimates): worn black 70%, worn white 16%, new black 14%. Sizes run from
+  his 1000 L tank up to 1.15 times as big.
+- Placement: flat roofs as before (now straight on the slab), and secret roofs' open decks (`tanksOnDecks`): one to
+  four tanks in rows 1.35 m apart in the kernel's square.
+- Shots: `tools/looks/tanks.mjs`. It picks camera spots with a clear sight line both ways and at least 1.3 m from every
+  tank. A camera beside a tank's wall had blown its ribs up into spikes across the frame (t1 to t3), and a camera below
+  a slab looks up into the tank's open bottom (it has no bottom face).
+
+### Next: tanks off the roof (design, 11 Dec, not built)
+
+Kobina: "only tanks not on roofs stand on a platform". A house with a pitched roof and no tank house keeps its tanks in
+the yard: on a steel angle stand, a block stand, a tall braced tower, or on the ground on a low plinth.
+
+- Where they go is decided in the pipeline (`plots.py do_tile`), the only place that knows a compound's plot, its main
+  house and its gate together. For each compound whose main house gets yard tanks, take the plot corner farthest from
+  the gate, inset 0.4 m from the wall and at least 0.6 m from any footprint, where the stand's square (1.3 to 2.6 m)
+  fits. Failing that, try the next corner; failing all four, the house has no yard tanks. Kind and count follow from
+  the house's seed at run time.
+- Pack: a list beside the gates in the walls container (x, y as the gates' int16, a heading byte). That is 5 bytes a
+  compound, streamed with the walls, not before flyable. Wall and gate numbering is untouched (world.json keys edits by
+  it).
+- Runtime: the walls worker passes them on. The tank renderer (`roofTanks.ts`, to become `tanks.ts`) draws his tank on
+  top and each stand kind as one instanced model, made once in code: angle-iron legs, braces and a plate deck; block
+  piers and a slab; the tower's four legs and X-braces. Within Quality.roofTanks his model and the stands, beyond that
+  the cylinder on a box. Low and Medium get the props' cylinder and box.
+- Rates (estimates until his pictures say otherwise): pitched-roof houses 85% yard tanks; of those, steel stand 50%,
+  block stand 25%, tower 10% (two-storey and up), ground 15%. One to three tanks.
+- To settle first: a plots run on one bbox (PLOTS_BBOX) to check the corner pick against the walls, then the whole city
+  once the A/B runs are done (it loads every core).
+
+### Perf: roof tanks and secret roofs (11 Dec)
+
+```
+Perf: his tank model on roofs (Quality.roofTanks 150 m, High and Ultra)
+Scales with: tanks within 150 m (3 to 10 near, up to 91 far at the poses); three draws at most, near ones shadow casters
+Frame, hidden -> shown (median uncapped interval, 5 pairs x 240 frames, one page each, M3 Pro, 1920x1080):
+  High:  nima-22m -0.03, legon-8m +0.00 (9 pairs), legon-30m -0.02, legon-60m +0.07, street-legon -0.15 (9 pairs),
+         deck-tanks (6 near) +0.01 ms
+  Ultra: nima-22m +0.02, legon-8m -0.24, legon-30m +0.00, legon-60m -0.00, street-legon -0.02, deck-tanks -0.11 ms
+Draws: +3 and their shadow-pass draws; triangles +254 a near tank in each pass drawn
+Main thread: refresh on chunk/view change or 20 m of travel, nothing a frame otherwise   Download: 22 KB + 977 KB KTX2
+Per preset: low 0 (cylinder, as before), medium 0, high 150 m, ultra 150 m
+Bench flight: not run (the feature measures under the noise; to run with the next houses step)
+Not measured: GPU memory of the three textures (registered as 'rooftanks', not read out); other hardware
+```
+
+High's first in-page run, at machine load 28, read street-legon +3.63 ms (pairs -0.47 to +5.78); re-run with 9 pairs
+at load 23: -0.15 ms, all pairs within 0.4 ms. Page-load A/Bs (loadprof) were not used for the tanks: Ultra's draw count
+moved by hundreds between loads.
+
+```
+Perf: secret roofs (Quality.secretRoofs, generation only)
+Frame, A off -> B on (page loads A, B paired, M3 Pro, 1920x1080):
+  High (3 rounds): nima-22m +0.13, city-300m +0.27, legon-8m +0.06, legon-30m +0.13, legon-60m +0.02, street -0.01 ms
+  Ultra (rounds 1-2 of two runs; the third of each spoiled by load): pairs -2.1 to +1.3 ms, no pattern: under the noise
+Not measured: worker time a chunk (the kernel's extra plan); bench flight
+```
+
+Look check of the tanks (t7, t7f, Ultra): three tanks on decks and two on plain flat roofs, each from eye level all
+round, obliques, foot, close, straight down from 25/60/150 m and at the 150 m swap. Fixed on the way: spikes (camera
+beside a wall), holes at the notches (one-sided), black and white swapped. Left: cuts within 2 m of a camera on a roof
+come from the camera's near plane (main.ts sets it from the height over the terrain: 2 m on a roof); proposed as its
+own task. The swap at 150 m is 9 px a tank there and was not judged. Night not shot.

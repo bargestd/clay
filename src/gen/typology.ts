@@ -20,7 +20,9 @@ export const FL = { shop: 1, court: 2, corner: 4, landmark: 8 } as const;
 /** Surface classes (wasm/accra-gen roof.rs CLS_*; trim: a roof's parts, roofparts.rs, Quality.roofParts) */
 export const CLS = { wall: 0, block: 1, glass: 2, metal: 3, gable: 4, parapet: 5, sheet: 6, tile: 7, concrete: 8, underside: 9, fence: 10, trim: 11 } as const;
 /** Roof styles understood by the kernel (wasm/accra-gen/src/roof.rs). */
-export const ST = { flat: 0, hip: 1, gable: 2, skillion: 3 } as const;
+/** roof styles (wasm roof.rs STYLE_*): a secret roof is a low hip (or gable) of sheet hidden behind its parapet on a
+ *  concrete deck */
+export const ST = { flat: 0, hip: 1, gable: 2, skillion: 3, secret: 4, secretGable: 5 } as const;
 
 type WallGroup = 'res' | 'com' | 'ind' | 'kiosk' | 'worship' | 'tower' | 'inst';
 
@@ -91,7 +93,8 @@ export function roofColour(cls: number, ctx: number, idx: number): RGB {
   return pal[idx % pal.length];
 }
 
-export interface RoofPlan { style: number; pitch: number; overhang: number; maxRise: number; roofCls: number; parapet: number }
+/** `tankDeck`: a secret roof's open deck for the water tanks, the side (m) of the corner cut out of it (0 none) */
+export interface RoofPlan { style: number; pitch: number; overhang: number; maxRise: number; roofCls: number; parapet: number; tankDeck: number }
 
 function pick(odds: number[], u: number): number {
   let acc = 0;
@@ -132,7 +135,7 @@ export function planRoof(typ: number, ctx: number, shapeTag: number, roofMat: nu
   }
   if (style === ST.skillion) overhang = 0.15;
   const maxRise = style === ST.hip || style === ST.gable ? (typ === TYP.warehouse || typ === TYP.market || typ === TYP.retail ? 2.2 : 2.6) : 3;
-  return { style, pitch, overhang, maxRise, roofCls, parapet };
+  return { style, pitch, overhang, maxRise, roofCls, parapet, tankDeck: 0 };
 }
 
 /** Wall surface class and finish for the building's type. */
@@ -266,7 +269,7 @@ export function roofKindColour(kind: number, u: number): RGB {
 // fascia, white PVC gutters at the corners' pipes. The rates are estimates, the editor's Roof settings override them.
 
 /** roofparts.rs PF_*: fascia, gutter, the gutter's colour (2 bits), a box profile, downpipes (3 bits) */
-export const PF = { fascia: 1, gutter: 2, gcolShift: 2, box: 16, pipesShift: 5 } as const;
+export const PF = { fascia: 1, gutter: 2, gcolShift: 2, box: 16, pipesShift: 5, coping: 256 } as const;
 /** the gutters' colours, as roofparts.rs GUTTER_RGB: white, black, grey PVC, galvanised */
 export const GUTTER_COLOURS = ['white', 'black', 'grey', 'galvanised'] as const;
 const PART_RATES: Record<RoofRow, { fascia: number; gutter: number; galv: number }> = {
@@ -308,4 +311,61 @@ export function planRoofParts(o: RoofParts, typ: number, ctx: number, roofC: RGB
   o.flags = f;
   o.fascia = hex ? pickColour(FASCIA_PAINTS, FASCIA_PAINTS.findIndex(([h]) => h === hex) / FASCIA_PAINTS.length + 0.5 / FASCIA_PAINTS.length) : roofC;
   return o;
+}
+
+// ---------------------------------------------------------------------------------------------- secret roofs, parapets
+// Quality.secretRoofs (Kobina, 11 Dec 2026; docs/research/houses): a low-pitched sheet roof hidden behind a parapet, on
+// the concrete deck, a box gutter round it, the fashion in better Accra houses since the 1970s. Some leave a back
+// corner of the deck open for the water tanks (Kobina: "some parapets hosting secret roof have a roof cut out for water
+// tanks"). The rates below are estimates from the reference pictures and aerial views (East Legon, Airport Residential,
+// Cantonments, Dzorwulu, Tesano), not counts; the editor's Roof settings override them.
+
+/** the share of a district row's houses with a secret roof */
+const SECRET_RATES: Record<RoofRow, number> = { upscale: 0.24, planned: 0.12, estate: 0.07, commercial: 0.04, informal: 0.015, industrial: 0 };
+/** by type: the houses take the row's rate, flats, compounds and institutions less, the rest none */
+const SECRET_TYP: Partial<Record<number, number>> = {
+  [TYP.villa]: 1, [TYP.bungalow]: 1, [TYP.unknown]: 0.8, [TYP.compound]: 0.5, [TYP.block]: 0.5, [TYP.mixed]: 0.3,
+  [TYP.school]: 0.35, [TYP.civic]: 0.4, [TYP.hospital]: 0.3,
+};
+
+export interface SecretPlan { style: number; parapet: number; pitch: number; tankDeck: number }
+/** Whether a building gets a secret roof (scaled by Quality.secretRoofs `scale`), and its shape: hip or gable, a
+ *  parapet of 0.9 to 1.5 m, a pitch of 7 to 12 degrees, and in 45% of them the side of the open deck left for the tanks
+ *  (2.6 to 3.6 m; 0 none). `tag`: the OSM roof shape code (a tagged shape stands). False when it gets none. */
+export function planSecret(o: SecretPlan, typ: number, ctx: number, tag: number, roofMat: number, area: number, hgt: number, seed: number, scale: number): boolean {
+  if (scale <= 0 || tag !== 0 || roofMat === RM.tile || roofMat === RM.concrete || hgt > 12 || area < 50) return false;
+  const rate = SECRET_RATES[roofRow(typ, ctx, area, hgt)] * (SECRET_TYP[typ] ?? 0) * scale;
+  if (!(rand01(seed, 81) < rate)) return false;
+  o.style = rand01(seed, 82) < 0.22 ? ST.secretGable : ST.secret;
+  o.parapet = 0.9 + 0.6 * rand01(seed, 83);
+  o.pitch = 0.12 + 0.09 * rand01(seed, 84);
+  o.tankDeck = rand01(seed, 85) < 0.45 ? 2.6 + rand01(seed, 86) : 0;
+  return true;
+}
+
+/** a secret roof's sheet: long-span (IBR), standing seam, step tile, as the houses that have them do (RK) */
+export function secretKind(kind: number, typ: number, ctx: number, area: number, hgt: number, seed: number): number {
+  if (!RK_TILED(kind) && kind !== RK.zinc && kind !== RK.asbestos) return kind;
+  const row = roofRow(typ, ctx, area, hgt), u = rand01(seed, 87);
+  return row === 'upscale' ? (u < 0.5 ? RK.seam : u < 0.8 ? RK.step : RK.ibr) : (u < 0.65 ? RK.ibr : u < 0.85 ? RK.step : RK.seam);
+}
+
+/** coping on a parapet, and outlets through it with downpipes, by district row (estimates, as above) */
+const PARAPET_RATES: Record<RoofRow, { coping: number; pipes: number }> = {
+  upscale: { coping: 0.7, pipes: 0.75 }, planned: { coping: 0.45, pipes: 0.6 }, estate: { coping: 0.35, pipes: 0.5 },
+  commercial: { coping: 0.4, pipes: 0.45 }, informal: { coping: 0.1, pipes: 0.3 }, industrial: { coping: 0.15, pipes: 0.4 },
+};
+/** A parapet's parts (kernel bits, roofparts.rs parts_parapet): its coping, its outlets and their downpipes (PVC:
+ *  white, grey or black) for a flat or secret roof of a building of type `typ` in `ctx`. A secret roof nearly always
+ *  has both; buildings over 15 m drain inside. Seeded: the same every time. */
+export function planParapetParts(typ: number, ctx: number, secret: boolean, seed: number, area: number, hgt: number, perimeter: number): number {
+  const r = PARAPET_RATES[roofRow(typ, ctx, area, hgt)];
+  let f = 0;
+  if (rand01(seed, 91) < (secret ? 0.85 : r.coping)) f |= PF.coping;
+  if (hgt <= 15 && rand01(seed, 92) < (secret ? 0.95 : r.pipes)) {
+    const u = rand01(seed, 93);
+    f |= (u < 0.5 ? 2 : u < 0.8 ? 0 : 1) << PF.gcolShift;
+    f |= (perimeter < 40 ? 2 : perimeter < 75 ? 3 : 4) << PF.pipesShift;
+  }
+  return f;
 }
