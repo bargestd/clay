@@ -95,6 +95,23 @@ unchanged out of two Sketchfab models under CC BY 4.0 (by `tools/veg/palmpatch.m
 
 The rest of the palms is original work; so is the grass shader in `src/render/terrain.ts`. Placement (`public/data/v1/veg`) is derived from OpenStreetMap, ESA WorldCover and Sentinel-2, credited above.
 
+## Our trees (`wasm/accra-trees`, `public/veg/trees.bin`, `twigs_*.png`, `tbark_*.webp`, the plant playground `tools/veg/plants*`, 11 Dec 2026)
+
+The tree generator in `wasm/accra-trees` is original work in Rust. `src/ez.rs` ("Eden Tree") ports the options, the
+random number generator and the method of [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck (MIT;
+its licence is kept as `tools/veg/plants/presets/LICENSE-ez-tree`, beside the EZ-Tree presets copied there). Trees
+baked into `public/veg/trees.bin`, their twig atlas and their barks are painted by our own code (`paint.rs`).
+
+The plant playground reads texture scans and models from Kobina's drive (`/Volumes/Arx 1T/trees`), not shipped:
+
+| Used | Source | Licence |
+|---|---|---|
+| bark and leaf scans (`textures/polyhaven/*`) | Poly Haven (polyhaven.com) | CC0 1.0 |
+| barks and leaves (`textures/ez-tree/*`) | EZ-Tree's own textures (ambientCG scans and EZ-Tree's leaves) | CC0 1.0 / MIT |
+| the mango twig card (`textures/twigs/mango_*.png`, by `tools/veg/twigs.py`) | "Mango Tree" by stealth86 on Sketchfab (`mango_tree.glb`): its leaf image, keyed and composed into a twig | CC BY 4.0 |
+
+When a twig made from the Mango Tree's leaves ships in the game, it ships with this credit.
+
 ## Street people from Sketchfab (`public/data/v1/npc`)
 
 Four of the street's people variants (Quality.peopleOwn) are made by `tools/npc/people/lowpoly.py` out of two models

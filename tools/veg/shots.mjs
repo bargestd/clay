@@ -1,6 +1,7 @@
 // Vegetation screenshots and counts at fixed poses, on the real GPU. Starts its own dev server (tools/vite.veg.config.ts,
 // :5184, as tools/m5shots.mjs does) and stops it, unless --base= names a running one.
 //   node tools/veg/shots.mjs --out=/abs/or/docs-screens-relative --poses=legon-eye,achimota-air
+//   --pose=x,y,agl,heading,pitch;...   poses of the moment instead (p0, p1, ...)
 //   options: --q=high|low|medium|ultra --qset=a:b,c:d --extra=veg=0 --size=1600x900 --night --wait=ms (after idle)
 // Poses are local metres (x east, y north), height above ground, heading (clockwise from north) and pitch, in
 // tools/veg/poses.json. Each shot prints what the vegetation drew there (plants by rung, triangles, the selector's time).
@@ -17,7 +18,9 @@ const server = args.base ? null : await startVegServer();
 const base = args.base ?? server.url;
 const [W, H] = (args.size ?? '1600x900').split('x').map(Number);
 const all = JSON.parse(await readFile(join(ROOT, 'tools/veg/poses.json'), 'utf8'));
-const want = args.poses ? args.poses.split(',') : all.map((p) => p.id);
+// (--pose=x,y,agl,heading,pitch;... : poses of the moment, named p0, p1 ...)
+if (args.pose) args.pose.split(';').forEach((t, i) => { const [x, y, agl, heading, pitch] = t.split(',').map(Number); all.push({ id: `p${i}`, x, y, agl, heading, pitch }); });
+const want = args.poses ? args.poses.split(',') : args.pose ? all.filter((p) => /^p\d+$/.test(p.id)).map((p) => p.id) : all.map((p) => p.id);
 const out = args.out ?? 'veg';
 const outDir = isAbsolute(out) ? out : join(ROOT, 'docs/screens', out);
 await mkdir(outDir, { recursive: true });
