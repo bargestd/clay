@@ -18,7 +18,7 @@ export class BuildingMesher {
     /**
      * `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
      * (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-     * uOff, front edge, party-wall mask, 0 (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
+     * uOff, front edge, party-wall mask, parts bits (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
      * @param {Uint8Array} rings
      * @param {Uint16Array} ring_len
      * @param {Int32Array} verts
@@ -93,6 +93,15 @@ export class BuildingMesher {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The parts pass (Quality.roofParts, roof.rs roofparts): with `on`, `add` emits each pitched roof's parts (caps,
+     * flashing, fascia, gutters, downpipes) in place of its shell. Then `params[11]` holds the parts' bits, the wall
+     * colour the fascia's and `params[6]` the lowest ground under the house (the downpipes' feet).
+     * @param {boolean} on
+     */
+    set_parts_mode(on) {
+        wasm.buildingmesher_set_parts_mode(this.__wbg_ptr, on);
     }
     /**
      * @returns {Uint8Array}

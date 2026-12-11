@@ -629,7 +629,7 @@ export class Streaming {
 /** what a layer's job for a cell reads: the layer's own site file, the building pack, the wall pack or the road pack */
 function fileOf(l: Layer, c: Cell): string | null {
   const kind = l.spec.kind;
-  return l.spec.sites || kind === 'buildings' || kind === 'bdetail' || kind === 'hdetail' ? c.file : kind === 'walls' ? c.wallFile : c.roadFile;
+  return l.spec.sites || kind === 'buildings' || kind === 'bdetail' || kind === 'hdetail' || kind === 'rparts' ? c.file : kind === 'walls' ? c.wallFile : c.roadFile;
 }
 
 function rectDist(c: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number): number {

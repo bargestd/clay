@@ -17,7 +17,8 @@ export const CTX = { informal: 0, commercial: 1, planned: 2, estate: 3, industri
 export const FL = { shop: 1, court: 2, corner: 4, landmark: 8 } as const;
 
 /** Surface classes written to the style attribute (src/render/materials.ts reads them). */
-export const CLS = { wall: 0, block: 1, glass: 2, metal: 3, gable: 4, parapet: 5, sheet: 6, tile: 7, concrete: 8, underside: 9, fence: 10 } as const;
+/** Surface classes (wasm/accra-gen roof.rs CLS_*; trim: a roof's parts, roofparts.rs, Quality.roofParts) */
+export const CLS = { wall: 0, block: 1, glass: 2, metal: 3, gable: 4, parapet: 5, sheet: 6, tile: 7, concrete: 8, underside: 9, fence: 10, trim: 11 } as const;
 /** Roof styles understood by the kernel (wasm/accra-gen/src/roof.rs). */
 export const ST = { flat: 0, hip: 1, gable: 2, skillion: 3 } as const;
 
@@ -201,6 +202,15 @@ function pickColour(list: [string, number][], u: number): RGB {
 }
 
 export interface RoofKind { kind: number; age: number; colour: RGB }
+type RoofRow = keyof typeof ROOF_RATES;
+/** which row of the rates a building's roof is planned from (planRoofKind, planRoofParts) */
+function roofRow(typ: number, ctx: number, area: number, hgt: number): RoofRow {
+  return typ === TYP.villa ? 'upscale'
+    : typ === TYP.kiosk || typ === TYP.hut || typ === TYP.shed || typ === TYP.market ? (ctx === CTX.industrial ? 'industrial' : 'informal')
+    : typ === TYP.warehouse ? 'industrial'
+    : ctx === CTX.informal ? 'informal' : ctx === CTX.estate ? 'estate' : ctx === CTX.commercial ? 'commercial' : ctx === CTX.industrial ? 'industrial'
+    : area < SMALL_HOUSE_M2 && hgt < 7.5 ? 'informal' : 'planned';
+}
 /** below this footprint (m2) a one- or two-storey house in a planned district is roofed as the informal ones are */
 const SMALL_HOUSE_M2 = 300;
 
@@ -210,12 +220,7 @@ const SMALL_HOUSE_M2 = 300;
  *  than about half the ground, so Nima, Chorkor and the old towns came out planned, 10% zinc: measured 10 Dec 2026).
  *  Seeded: the same every time. */
 export function planRoofKind(o: RoofKind, typ: number, ctx: number, tag: number, mono: boolean, seed: number, area = 1e9, hgt = 99): RoofKind {
-  const row: keyof typeof ROOF_RATES =
-    typ === TYP.villa ? 'upscale'
-    : typ === TYP.kiosk || typ === TYP.hut || typ === TYP.shed || typ === TYP.market ? (ctx === CTX.industrial ? 'industrial' : 'informal')
-    : typ === TYP.warehouse ? 'industrial'
-    : ctx === CTX.informal ? 'informal' : ctx === CTX.estate ? 'estate' : ctx === CTX.commercial ? 'commercial' : ctx === CTX.industrial ? 'industrial'
-    : area < SMALL_HOUSE_M2 && hgt < 7.5 ? 'informal' : 'planned';
+  const row = roofRow(typ, ctx, area, hgt);
   const rates = ROOF_RATES[row];
   const ua = rand01(seed, 51), ub = rand01(seed, 52), uc = rand01(seed, 53);
   let tot = 0;
@@ -251,4 +256,56 @@ export const roofKindByte = (r: RoofKind) => r.kind | (Math.round(r.age * 15) <<
 /** a kind's colour new (the editor's choice of kind on a roof with no colour of its own): `u` picks among its colours */
 export function roofKindColour(kind: number, u: number): RGB {
   return pickColour(kind === RK.ibr ? IBR_PAINT : RK_COLOURS[kind] ?? RK_COLOURS[RK.zinc], u);
+}
+
+// ---------------------------------------------------------------------------------------------- roof parts
+// Quality.roofParts (Kobina, 10 Dec 2026: "joint caps, rain gutters and drain pipes"; docs/research/houses): every
+// pitched roof gets its ridge and hip caps and valley flashing; the fascia, barge boards, gutters and downpipes by
+// district. Many ordinary Accra houses have neither fascia nor gutter: the sheet's edge over open rafters, the rain
+// dropping onto a concrete apron [Mine, from the reference pictures and Street View]; better houses a painted timber
+// fascia, white PVC gutters at the corners' pipes. The rates are estimates, the editor's Roof settings override them.
+
+/** roofparts.rs PF_*: fascia, gutter, the gutter's colour (2 bits), a box profile, downpipes (3 bits) */
+export const PF = { fascia: 1, gutter: 2, gcolShift: 2, box: 16, pipesShift: 5 } as const;
+/** the gutters' colours, as roofparts.rs GUTTER_RGB: white, black, grey PVC, galvanised */
+export const GUTTER_COLOURS = ['white', 'black', 'grey', 'galvanised'] as const;
+const PART_RATES: Record<RoofRow, { fascia: number; gutter: number; galv: number }> = {
+  informal:   { fascia: 0.4, gutter: 0.07, galv: 0.35 },
+  estate:     { fascia: 0.75, gutter: 0.25, galv: 0.25 },
+  planned:    { fascia: 0.85, gutter: 0.35, galv: 0.15 },
+  upscale:    { fascia: 0.95, gutter: 0.6, galv: 0.05 },
+  commercial: { fascia: 0.7, gutter: 0.25, galv: 0.3 },
+  industrial: { fascia: 0.5, gutter: 0.4, galv: 0.7 },
+};
+/** fascia paints (sRGB; '' the roof's own colour), the first weight the most common */
+const FASCIA_COLOURS: [string, number][] = [['#e6e3da', 30], ['#d6cbaa', 12], ['#45291a', 22], ['#764628', 8], ['', 15], ['#2e5638', 5], ['#2a4676', 4], ['#857d72', 8]];
+
+const FASCIA_W = FASCIA_COLOURS.reduce((a, [, w]) => a + w, 0);
+/** the paints alone, evenly weighted (pickColour by position: each one's own slot) */
+const FASCIA_PAINTS: [string, number][] = FASCIA_COLOURS.filter(([h]) => h !== '').map(([h]) => [h, 1]);
+
+export interface RoofParts { flags: number; fascia: RGB }
+/** A pitched roof's parts (kernel bits) and its fascia's colour, for a building of type `typ` in `ctx` with a roof of
+ *  `roofC`. Seeded: the same every time. */
+export function planRoofParts(o: RoofParts, typ: number, ctx: number, roofC: RGB, seed: number, area: number, hgt: number, perimeter: number): RoofParts {
+  const r = PART_RATES[roofRow(typ, ctx, area, hgt)];
+  let f = 0;
+  if (rand01(seed, 61) < r.fascia) f |= PF.fascia;
+  if (rand01(seed, 62) < r.gutter * (f & PF.fascia ? 1.15 : 0.5)) {
+    f |= PF.gutter;
+    const galv = rand01(seed, 63) < r.galv;
+    const u = rand01(seed, 64);
+    const col = galv ? 3 : u < 0.68 ? 0 : u < 0.88 ? 1 : 2;
+    f |= col << PF.gcolShift;
+    if (galv ? rand01(seed, 65) < 0.8 : rand01(seed, 65) < 0.15) f |= PF.box;
+    f |= (perimeter < 40 ? 2 : perimeter < 75 ? 3 : 4) << PF.pipesShift;
+  }
+  // (painted to match the roof, the roof's colour; else one of the paints)
+  const u = rand01(seed, 66) * FASCIA_W;
+  let acc = 0, pick = FASCIA_PAINTS.length - 1;
+  for (let i = 0; i < FASCIA_COLOURS.length; i++) { acc += FASCIA_COLOURS[i][1]; if (u < acc) { pick = i; break; } }
+  const hex = FASCIA_COLOURS[pick][0];
+  o.flags = f;
+  o.fascia = hex ? pickColour(FASCIA_PAINTS, FASCIA_PAINTS.findIndex(([h]) => h === hex) / FASCIA_PAINTS.length + 0.5 / FASCIA_PAINTS.length) : roofC;
+  return o;
 }

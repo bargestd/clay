@@ -8,6 +8,10 @@
 use crate::skeleton::{signed_area, Skeleton};
 use earcut::Earcut;
 
+#[path = "roofparts.rs"]
+mod parts;
+pub use parts::{CLS_TRIM, PF_BOX, PF_FASCIA, PF_GUTTER, PART_CAP, PART_FASCIA, PART_FLASHING as PART_FLASHING_PUB, PART_GUTTER, PART_PIPE, PART_RIDGE_TILE};
+
 pub const CLS_WALL: u8 = 0;
 pub const CLS_GABLE: u8 = 4;
 pub const CLS_PARAPET: u8 = 5;
@@ -64,6 +68,9 @@ pub struct Bld {
     /// the pitched roof's kind (low 4 bits; 0 none) and age (high 4 bits): src/gen/typology.ts roofKindByte. Its slopes
     /// carry them to the shader as aWall [kind, age 0..255, 0, 0] (src/render/materials.ts ROOF_GLSL)
     pub roof_kind: u8,
+    /// the roof's parts (Quality.roofParts, roofparts.rs PF_*: fascia, gutters, their colour and profile, downpipes);
+    /// read only by the parts pass
+    pub parts: u32,
 }
 
 #[derive(Default)]
@@ -138,6 +145,8 @@ pub struct Roofer {
     face: Vec<u32>,
     cur_wall: [u8; 4],
     pub counts: [u32; 6],
+    /// the parts pass (roofparts.rs): the same roofs worked out again, their parts emitted in place of the shells
+    pub parts_mode: bool,
 }
 
 impl Default for Roofer {
@@ -156,6 +165,7 @@ impl Roofer {
             face: Vec::new(),
             cur_wall: [0; 4],
             counts: [0; 6],
+            parts_mode: false,
         }
     }
 
@@ -223,7 +233,9 @@ impl Roofer {
                         1 => (b.style, 0.0),
                         _ => (STYLE_HIP, 0.0),
                     };
-                    self.walls(b, 0.0);
+                    if !self.parts_mode {
+                        self.walls(b, 0.0);
+                    }
                     if self.roof_skeleton(b, style, overhang) {
                         return match attempt {
                             0 => Outcome::Skeleton,
@@ -233,8 +245,10 @@ impl Roofer {
                     }
                     rewind(&mut self.mesh);
                 }
-                self.walls(b, b.parapet.max(0.5));
-                self.roof_flat(b, b.parapet.max(0.5));
+                if !self.parts_mode {
+                    self.walls(b, b.parapet.max(0.5));
+                    self.roof_flat(b, b.parapet.max(0.5));
+                }
                 Outcome::Flat
             }
             STYLE_SKILLION => {
@@ -242,14 +256,18 @@ impl Roofer {
                     Outcome::Skillion
                 } else {
                     rewind(&mut self.mesh);
-                    self.walls(b, b.parapet.max(0.5));
-                    self.roof_flat(b, b.parapet.max(0.5));
+                    if !self.parts_mode {
+                        self.walls(b, b.parapet.max(0.5));
+                        self.roof_flat(b, b.parapet.max(0.5));
+                    }
                     Outcome::Flat
                 }
             }
             _ => {
-                self.walls(b, b.parapet);
-                self.roof_flat(b, b.parapet);
+                if !self.parts_mode {
+                    self.walls(b, b.parapet);
+                    self.roof_flat(b, b.parapet);
+                }
                 Outcome::Flat
             }
         }
@@ -381,6 +399,10 @@ impl Roofer {
         }
         let rise = (depth * b.pitch).min(if b.max_rise > 0.0 { b.max_rise } else { 3.0 });
         let top_of = |p: [f64; 2]| b.y_eave + rise * (dot(sub(p, ring[best]), nrm) / depth).clamp(0.0, 1.0);
+        if self.parts_mode {
+            self.parts_skillion(b, best, &top_of);
+            return true;
+        }
         // walls with a sloping top
         for (ri, r) in b.rings.iter().enumerate() {
             self.wall_segments(b, ri, r, &top_of);
@@ -468,6 +490,10 @@ impl Roofer {
             return false;
         }
         let _ = any_gable;
+        if self.parts_mode {
+            self.parts_skeleton(b, &rings, &eave_rings, &weights, c);
+            return true;
+        }
         // faces
         let rsty = Self::sty(b, b.roof_cls);
         let gsty = Self::sty(b, CLS_GABLE);
@@ -697,6 +723,7 @@ mod tests {
             front: 255,
             party: 0,
             roof_kind: 0,
+            parts: 0,
         }
     }
 
@@ -706,6 +733,113 @@ mod tests {
 
     fn top_y(m: &Mesh) -> f32 {
         m.pos.chunks_exact(3).map(|p| p[1]).fold(f32::MIN, f32::max)
+    }
+
+    /// the parts pass: every part kind where it belongs, nothing NaN, every vertex a trim's, caps on the roof
+    fn parts_of(ring: Vec<[f64; 2]>, style: u8, kind: u8, parts: u32) -> Mesh {
+        let mut r = Roofer::new();
+        r.parts_mode = true;
+        let mut b = bld(ring, style);
+        b.roof_kind = kind | (8 << 4);
+        b.parts = parts;
+        r.add(&b);
+        std::mem::take(&mut r.mesh)
+    }
+    fn part_set(m: &Mesh) -> Vec<u8> {
+        let mut v: Vec<u8> = m.wall.chunks_exact(4).map(|w| w[2]).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    #[test]
+    fn parts_on_a_hip_roof() {
+        let all = PF_FASCIA | PF_GUTTER | (3 << 5);
+        let m = parts_of(rect(12.0, 8.0), STYLE_HIP, 1, all);
+        assert!(m.idx.len() > 0 && m.idx.len() % 3 == 0);
+        assert!(m.pos.iter().all(|v| v.is_finite()));
+        assert!(m.sty.chunks_exact(4).all(|s| s[0] == CLS_TRIM));
+        let parts = part_set(&m);
+        for p in [PART_FASCIA, PART_GUTTER, 3, PART_PIPE, PART_CAP] {
+            assert!(parts.contains(&p), "part {} missing: {:?}", p, parts);
+        }
+        // the caps sit on the roof: none above the ridge by more than the crown
+        let ridge = 3.0 + (4.0 + 0.3) * 0.25;   // (half the depth with the eaves, at the pitch)
+        let cap_top = m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)).filter(|(_, w)| w[2] == PART_CAP).map(|(p, _)| p[1]).fold(f32::MIN, f32::max);
+        assert!((cap_top as f64) > ridge && (cap_top as f64) < ridge + 0.1, "cap top {}", cap_top);
+        // the downpipes reach the ground and stand off the walls (x 100..112, -z 200..208)
+        let feet = m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)).filter(|(_, w)| w[2] == PART_PIPE).map(|(p, _)| p[1]).fold(f32::MAX, f32::min);
+        assert!(feet > 0.0 && feet < 0.2, "pipe feet {}", feet);
+        for (p, w) in m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)) {
+            if w[2] == PART_PIPE && p[1] < 2.0 {
+                let (x, y) = (p[0] as f64, -p[2] as f64);
+                assert!(!(x > 100.0 && x < 112.0 && y > 200.0 && y < 208.0), "pipe inside the walls at {} {}", x, y);
+            }
+        }
+        // no parts asked: caps only
+        let m0 = parts_of(rect(12.0, 8.0), STYLE_HIP, 1, 0);
+        assert_eq!(part_set(&m0), vec![PART_CAP]);
+    }
+
+    #[test]
+    fn parts_on_gables_tiles_and_valleys() {
+        // a gable: barge boards (fascia part) up both rakes, a fascia only along the two eaves
+        let g = parts_of(rect(12.0, 8.0), STYLE_GABLE, 6, PF_FASCIA);
+        let parts = part_set(&g);
+        assert!(parts.contains(&PART_RIDGE_TILE) && parts.contains(&PART_FASCIA), "{:?}", parts);
+        let rake_top = g.pos.chunks_exact(3).zip(g.wall.chunks_exact(4)).filter(|(_, w)| w[2] == PART_FASCIA).map(|(p, _)| p[1]).fold(f32::MIN, f32::max);
+        assert!(rake_top > 3.5, "no barge board up the rake: {}", rake_top);
+        // an L: its inner corner makes a valley, flashed
+        let l = vec![[0.0, 0.0], [14.0, 0.0], [14.0, 6.0], [6.0, 6.0], [6.0, 12.0], [0.0, 12.0]];
+        let m = parts_of(l, STYLE_HIP, 3, PF_FASCIA | PF_GUTTER | (2 << 5));
+        assert!(part_set(&m).contains(&PART_FLASHING_PUB), "{:?}", part_set(&m));
+        assert!(m.pos.iter().all(|v| v.is_finite()));
+        // a mono-pitch: a fascia all round, the gutter on its low side
+        let s = parts_of(rect(6.0, 4.0), STYLE_SKILLION, 2, PF_FASCIA | PF_GUTTER | (1 << 5));
+        let sp = part_set(&s);
+        assert!(sp.contains(&PART_FASCIA) && sp.contains(&PART_GUTTER) && sp.contains(&PART_PIPE), "{:?}", sp);
+    }
+
+    /// the fascia and gutters stay at the eave on every footprint: nothing hangs down the walls (an inner corner's
+    /// mitre once made a flap down the wall)
+    #[test]
+    fn parts_stay_at_the_eave() {
+        let shapes: Vec<Vec<[f64; 2]>> = vec![
+            rect(12.0, 8.0),
+            vec![[0.0, 0.0], [14.0, 0.0], [14.0, 6.0], [6.0, 6.0], [6.0, 12.0], [0.0, 12.0]],
+            vec![[0.0, 0.0], [10.0, 0.0], [10.0, 4.0], [12.0, 4.0], [12.0, 9.0], [3.0, 9.0], [3.0, 6.0], [0.0, 6.0]],
+            vec![[0.0, 0.0], [16.0, 0.0], [16.0, 10.0], [11.0, 10.0], [11.0, 5.0], [5.0, 5.0], [5.0, 10.0], [0.0, 10.0]],
+        ];
+        for (si, ring) in shapes.into_iter().enumerate() {
+            for style in [STYLE_HIP, STYLE_GABLE] {
+                let m = parts_of(ring.clone(), style, 3, PF_FASCIA | PF_GUTTER | (2 << 5));
+                for (p, w) in m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)) {
+                    let y = p[1] as f64;
+                    if w[2] == PART_GUTTER || w[2] == 3 || (w[2] == PART_FASCIA && style == STYLE_HIP) {
+                        assert!(y > 3.0 - 0.45 && y < 3.0 + 0.1, "shape {} style {} part {} at y {} ({}, {})", si, style, w[2], y, p[0], -p[2]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// no fascia or gutter along a wall shared with a neighbour
+    #[test]
+    fn parts_stop_at_party_walls() {
+        let mut r = Roofer::new();
+        r.parts_mode = true;
+        let mut b = bld(rect(12.0, 8.0), STYLE_HIP);
+        b.roof_kind = 1 | (8 << 4);
+        b.parts = PF_FASCIA | PF_GUTTER | (2 << 5);
+        b.party = 1 << 1;                        // the east wall, x = 112
+        r.add(&b);
+        let m = std::mem::take(&mut r.mesh);
+        for (p, w) in m.pos.chunks_exact(3).zip(m.wall.chunks_exact(4)) {
+            if (w[2] == PART_FASCIA || w[2] == PART_GUTTER) && p[0] > 111.9 {
+                let y = -p[2] as f64;
+                assert!(y < 200.2 || y > 207.8, "eave part along the party wall at {} {}", p[0], y);
+            }
+        }
     }
 
     #[test]

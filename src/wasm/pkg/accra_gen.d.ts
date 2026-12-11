@@ -11,7 +11,7 @@ export class BuildingMesher {
     /**
      * `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
      * (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-     * uOff, front edge, party-wall mask, 0 (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
+     * uOff, front edge, party-wall mask, parts bits (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
      */
     add(rings: Uint8Array, ring_len: Uint16Array, verts: Int32Array, params: Float32Array, bytes: Uint8Array, ox: number, oy: number, quant: number): void;
     clear(): void;
@@ -24,6 +24,12 @@ export class BuildingMesher {
     indices(): Uint32Array;
     constructor();
     positions(): Float32Array;
+    /**
+     * The parts pass (Quality.roofParts, roof.rs roofparts): with `on`, `add` emits each pitched roof's parts (caps,
+     * flashing, fascia, gutters, downpipes) in place of its shell. Then `params[11]` holds the parts' bits, the wall
+     * colour the fascia's and `params[6]` the lowest ground under the house (the downpipes' feet).
+     */
+    set_parts_mode(on: boolean): void;
     styles(): Uint8Array;
     uvs(): Float32Array;
     vertex_count(): number;
@@ -111,6 +117,7 @@ export interface InitOutput {
     readonly buildingmesher_indices: (a: number) => [number, number];
     readonly buildingmesher_new: () => number;
     readonly buildingmesher_positions: (a: number) => [number, number];
+    readonly buildingmesher_set_parts_mode: (a: number, b: number) => void;
     readonly buildingmesher_styles: (a: number) => [number, number];
     readonly buildingmesher_uvs: (a: number) => [number, number];
     readonly buildingmesher_vertex_count: (a: number) => number;

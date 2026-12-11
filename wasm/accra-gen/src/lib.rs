@@ -237,9 +237,16 @@ impl BuildingMesher {
         self.roofer.clear();
     }
 
+    /// The parts pass (Quality.roofParts, roof.rs roofparts): with `on`, `add` emits each pitched roof's parts (caps,
+    /// flashing, fascia, gutters, downpipes) in place of its shell. Then `params[11]` holds the parts' bits, the wall
+    /// colour the fascia's and `params[6]` the lowest ground under the house (the downpipes' feet).
+    pub fn set_parts_mode(&mut self, on: bool) {
+        self.roofer.parts_mode = on;
+    }
+
     /// `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
     /// (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-    /// uOff, front edge, party-wall mask, 0 (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
+    /// uOff, front edge, party-wall mask, parts bits (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, roof kind and age.
     #[allow(clippy::too_many_arguments)]
     pub fn add(&mut self, rings: &[u8], ring_len: &[u16], verts: &[i32], params: &[f32], bytes: &[u8], ox: f64, oy: f64, quant: f64) {
         let mut r = 0usize;
@@ -291,6 +298,7 @@ impl BuildingMesher {
                 front: p[9] as u8,
                 party: p[10] as u16,
                 roof_kind: c[11],
+                parts: p[11].max(0.0) as u32,
             };
             self.roofer.add(&b);
         }

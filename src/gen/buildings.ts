@@ -43,6 +43,9 @@ export interface ChunkMesh {
   indices: Uint16Array | Uint32Array;
   bounds: Float32Array;     // minX, minY, minZ, maxX, maxY, maxZ (three.js axes)
   genMs: number;
+  /** the roofs' parts (Quality.roofParts, src/gen/buildingsM5.ts PART_TILES): the chunk cut into tiles, each its own
+   *  mesh drawn by its distance; the record's own arrays are then empty */
+  tiles?: ChunkMesh[];
   /** M5 walls: the chunk's gates as records for the instanced models (src/gen/walls.ts GATE_REC; Quality.gates) */
   gates?: Float32Array;
   /** walls: the median barriers' units and the guard rails' spans as collision records (src/gen/walls.ts BARRIER_REC),

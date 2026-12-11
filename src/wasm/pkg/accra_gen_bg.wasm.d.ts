@@ -13,6 +13,7 @@ export const buildingmesher_index_count: (a: number) => number;
 export const buildingmesher_indices: (a: number) => [number, number];
 export const buildingmesher_new: () => number;
 export const buildingmesher_positions: (a: number) => [number, number];
+export const buildingmesher_set_parts_mode: (a: number, b: number) => void;
 export const buildingmesher_styles: (a: number) => [number, number];
 export const buildingmesher_uvs: (a: number) => [number, number];
 export const buildingmesher_vertex_count: (a: number) => number;

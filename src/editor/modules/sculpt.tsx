@@ -32,7 +32,7 @@ const GROUP = 'g:sculpt';
 /** strokes of one brush this close together are one row (Clay's SCULPT_COALESCE_MS) */
 const COALESCE_MS = 2000;
 /** what a stroke makes again in the blocks it touched: everything that stands on the ground */
-const STANDING = ['buildings', 'bdetail', 'hdetail', 'roads', 'detail', 'walls', 'veg'] as string[] as LayerKind[];
+const STANDING = ['buildings', 'bdetail', 'hdetail', 'rparts', 'roads', 'detail', 'walls', 'veg'] as string[] as LayerKind[];
 export const NAMES: Record<string, string> = {
   'sculpt.raise': 'Raise', 'sculpt.toRoad': 'Raise to Road', 'sculpt.lower': 'Lower', 'sculpt.flatten': 'Flatten', 'sculpt.smooth': 'Smooth', 'sculpt.noise': 'Noise', 'sculpt.erosion': 'Erosion',
 };

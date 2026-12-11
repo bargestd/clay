@@ -505,6 +505,50 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
   };
 }
 
+/** M5: the pitched roofs' parts near the camera (Quality.roofParts; wasm/accra-gen roofparts.rs): ridge and hip caps,
+ *  valley flashing, fascia and barge boards, gutters and downpipes, in the buildings' own material (surface class trim,
+ *  materials.ts TRIM_BODY), one draw a tile. The same shells planned again by the generation worker with their parts
+ *  built in place of them, each chunk's in 125 m tiles, a tile drawn within Quality.roofParts metres of the camera. */
+export function roofPartsLayer(material: THREE.Material, q: Quality): LayerSpec {
+  // the chunks stream in whole (500 m), the tiles in them (125 m, src/gen/buildingsM5.ts PART_TILES) are shown by their
+  // distance: what is drawn follows Quality.roofParts, not how many houses a chunk holds
+  const shown = new Set<THREE.Mesh>();
+  const tileBytes = (m: ChunkMesh | null) => (m?.tiles ? m.tiles.reduce((a, t) => a + meshBytes(t), 0) : meshBytes(m));
+  const c3 = new THREE.Vector3();
+  return {
+    kind: 'rparts', memKind: 'rparts', bias: 0.55,
+    // (the chunk is wanted a tile's reach further out: its near tiles then come in before they are needed)
+    radius: (agl) => Math.max(0, q.roofParts + 180 - agl * 2),
+    bytes: (r) => tileBytes(r.mesh),
+    gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
+    ...staged((c, r) => {
+      const m = r.mesh!;
+      const list = m.tiles ?? (m.indices.length ? [m] : []);
+      if (!list.length) return null;
+      const bufs: THREE.BufferAttribute[] = [];
+      let tris = 0;
+      const objects = list.map((t, k) => {
+        const mesh = named(new THREE.Mesh(chunkGeometry(t, bufs), material), `rparts_${c.ci}_${c.cj}_${k}`);
+        mesh.visible = false;                                   // (update shows it when the camera is near)
+        tris += t.indices.length / 3;
+        return mesh;
+      });
+      return { objects, bufs, bytes: tileBytes(m), tris, items: m.buildings };
+    }, (_c, _r, b) => { for (const o of b.objects) shown.add(o as THREE.Mesh); }),
+    detach(_c, a) { for (const o of a.objects) shown.delete(o as THREE.Mesh); },
+    // ~4 Hz: a tile drawn within Quality.roofParts of the camera (3D, so height counts), hidden 10% beyond it
+    update(camera) {
+      const R = q.roofParts, p = camera.position;
+      for (const m of shown) {
+        const s = m.geometry.boundingSphere;
+        if (!s) continue;
+        const d = c3.copy(s.center).applyMatrix4(m.matrixWorld).distanceTo(p) - s.radius;
+        m.visible = m.visible ? d < R * 1.1 : d < R;
+      }
+    },
+  };
+}
+
 /** M5: LOD0 building detail (rooftop clutter and facade add-ons) as instanced props; keys are offset from the road detail's. */
 const BUILDING_PROPS_KEY = 50_000_000;
 export function buildingDetailLayer(props: Props, q: Quality): LayerSpec {

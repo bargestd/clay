@@ -29,8 +29,10 @@ export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number>; /** pack 
  *  canopy could cover this chunk's footprints, which are left out under it. */
 /** `shops`: with the shop gate models (Quality.shopGates): the shops' openings get gate records (the detail pass's
  *  `shopGates`) in place of their drawn shutters */
+/** `want`: 'shell' the authored buildings' shells, 'detail' their small parts, 'plan' nothing built (only which
+ *  buildings are skipped and which are built by the roof kernel with authored settings: the roofs' parts, Quality.roofParts) */
 export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, specs: Map<string, HeroSpec>,
-  want: 'shell' | 'detail' = 'shell', packed = true, edits?: ChunkBuildingEdits | null, stations?: StationRow[], zones?: StationRow[], shops = false): HeroChunk {
+  want: 'shell' | 'detail' | 'plan' = 'shell', packed = true, edits?: ChunkBuildingEdits | null, stations?: StationRow[], zones?: StationRow[], shops = false): HeroChunk {
   const t0 = performance.now();
   const shopRecs: number[] | null = shops && want === 'detail' ? [] : null;
   const q = p.quant;
@@ -85,6 +87,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       overrides.set(b, spec);
       if (!spec.procedural.roofOnly) continue;
     }
+    if (want === 'plan') { if (!spec.procedural?.roofOnly) skip.add(b); continue; }
     const g = terrain.heightAt(cx, cy);
     let gmin = g;
     for (const [x, y] of ring) gmin = Math.min(gmin, terrain.heightAt(x, y));
@@ -104,6 +107,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       console.error(`hero ${spec.id}:`, e);
     }
   }
+  if (want === 'plan') return { mesh: null, skip, overrides };
   for (const st of stations ?? []) {
     try {
       buildStation(st, terrain, op, dt);

@@ -601,6 +601,78 @@ const FACADE_GLSL = /* glsl */ `
 export const FACADE = { uFacade: { value: new THREE.Vector2() }, uShopR: { value: 0 } };
 
 /** `m5`: the M5 shells' shader (roofs, class-driven walls; Quality.m5) or the M0 one; `look`: their glass and relief */
+/** A pitched roof's parts (surface class trim, Quality.roofParts; wasm/accra-gen roofparts.rs), inside the close-up
+ *  block (sT along the part, sB round its profile, sN, sPx, sDist): vWallA = [the roof's kind, its age, the part, its
+ *  finish]. Parts 1 fascia and barge boards (painted timber), 2 and 3 a half-round gutter's outside and inside, 4 a
+ *  downpipe, 5 a bent sheet ridge cap, 6 half-round ridge tiles, 7 flashing, box gutters and rims; finish 1 galvanised.
+ *  The round ones are octagons and fans of a few facets in the mesh: their v counts the facets, so the normal is turned
+ *  across each facet as a cylinder's would be (no smooth normals needed, the material is flat-shaded). */
+const TRIM_BODY = /* glsl */ `
+            float tPart = floor(vWallA.z + 0.5), tGalv = step(0.5, vWallA.w), tAge = vWallA.y / 255.0, tKind = floor(vWallA.x + 0.5);
+            float tSd = vStyle.w, tPx = sPx, tu = vUv.x, tv = vUv.y;
+            vec3 tAlb = diffuseColor.rgb;
+            float tRough = 0.5, tMet = 0.0;
+            // rounding: the facet's angle (radians a unit of v) and which way the surface curves
+            float tStep = tPart < 2.5 ? 0.6283 : tPart < 3.5 ? -0.6283 : tPart < 4.5 ? 0.7854 : tPart > 5.5 && tPart < 6.5 ? 0.5236 : 0.0;
+            if (tStep != 0.0 && tv < 30.0 && tPart > 1.5) {
+              float dv = (fract(tv) - 0.5) * abs(tStep);
+              normal = normalize(normal * cos(dv) + sB * sin(dv) * sign(tStep));
+            }
+            float tn = vnoise(vec2(tu * 0.7, tv * 3.0) + tSd * 0.37);           // broad blotches along the part
+            if (tPart < 1.5) {
+              // painted timber: the paint's sheen going matt and chalky with age, the grain under it, a dark joint where
+              // two boards butt (every 4.8 m), the bottom edge grimy
+              float tw = fract(tSd * 0.731);
+              float grain = vnoise(vec2(tu * 0.9, tv * 55.0) + tSd) * (1.0 - smoothstep(0.004, 0.012, tPx));
+              tAlb *= (0.9 + 0.12 * tn) * (0.96 + 0.06 * grain);
+              float joint = 1.0 - smoothstep(0.0, 0.006 + tPx, abs(fract(tu / 4.8 + tw) - 0.5) * 4.8 - 2.394);
+              tAlb *= 1.0 - 0.45 * joint * (1.0 - smoothstep(0.01, 0.03, tPx));
+              float wear = tAge * (0.6 + 0.6 * tn);
+              tAlb = mix(tAlb, tAlb * vec3(0.78, 0.76, 0.72) + 0.03, 0.5 * wear);
+              tRough = mix(0.45, 0.85, wear);
+            } else if (tGalv < 0.5 && (tPart < 4.5 || tPart > 6.5)) {
+              // PVC (gutters, box gutters' rims, downpipes): smooth and a little glossy, dirt in streaks along it; the
+              // inside of a gutter dark with silt and leaves
+              tAlb *= 0.92 + 0.1 * tn;
+              tRough = 0.38 + 0.2 * tn;
+              if (tPart > 2.5 && tPart < 3.5) { tAlb = mix(tAlb, vec3(0.05, 0.045, 0.035), 0.55 + 0.3 * tn); tRough = 0.8; }
+              else tAlb = mix(tAlb, tAlb * vec3(0.7, 0.66, 0.6), smoothstep(0.55, 0.85, vnoise(vec2(tu * 2.5, tv * 0.6) + tSd)) * 0.5);
+            } else if (tPart > 5.5 && tPart < 6.5) {
+              // half-round ridge tiles (clay, stone-coated): 420 mm long, each a shade of its own, its foot lapped over the
+              // next (a dark line and a step), lichen and grime with age
+              float tc = tu / 0.42, ti = floor(tc), tf = fract(tc);
+              float th = hash12(vec2(ti, tSd * 3.1));
+              tAlb *= 0.84 + 0.26 * th;
+              float lap = (1.0 - smoothstep(0.0, 0.06, tf)) * (1.0 - smoothstep(0.02, 0.05, tPx));
+              tAlb *= 1.0 - 0.35 * lap;
+              normal = normalize(normal + sT * (0.6 * lap - 0.08));
+              tAlb = mix(tAlb, vec3(0.1, 0.095, 0.08), smoothstep(0.5, 0.9, tn) * tAge * 0.6);
+              tRough = 0.82;
+            } else {
+              // sheet: caps and flashing in the roof's kind (bare zinc rusting with age, galvanised flashing dulling,
+              // painted sheet chalking, asbestos going grey-black)
+              tRough = 0.45; tMet = 0.0;
+              if (tGalv > 0.5 || tKind < 1.5) {
+                float rs = rkFbm(vec2(tu * 0.8, tv * 6.0) + tSd * 0.61, tPx * 0.8);
+                float rust = smoothstep(0.75 - 0.45 * tAge, 1.0 - 0.35 * tAge, rs + 0.25 * tAge) * step(tPart, 5.5) * step(0.5, tKind) * step(tKind, 1.5);
+                tAlb = mix(tAlb * (1.0 - 0.3 * tAge), mix(vec3(0.2, 0.08, 0.034), vec3(0.075, 0.036, 0.02), tn), rust);
+                tMet = mix(0.6 - 0.35 * tAge, 0.0, rust);
+                tRough = mix(0.4 + 0.3 * tAge, 0.85, rust);
+              } else if (tKind > 7.5) {
+                tAlb = mix(tAlb * (1.0 - 0.4 * tAge), vec3(0.075, 0.075, 0.066), smoothstep(0.4, 0.9, tn + 0.3 * tAge) * tAge * 0.9);
+                tRough = 0.9;
+              } else {
+                tAlb = mix(tAlb, tAlb * 0.7 + vec3(0.06), tAge * 0.5 * (0.6 + 0.5 * tn));
+                tRough = mix(0.42, 0.74, tAge);
+              }
+              // (a galvanised gutter's inside: silt and leaves)
+              if (tPart > 2.5 && tPart < 3.5) { tAlb = mix(tAlb, vec3(0.05, 0.045, 0.035), 0.55 + 0.3 * tn); tRough = 0.8; tMet = 0.0; }
+            }
+            diffuseColor.rgb = tAlb;
+            roughnessFactor = tRough;
+            metalnessFactor = tMet;
+`;
+
 /** The roof's surface where it has a kind (inside the building material's close-up block, which has worked out the
  *  surface's axes on screen: sT along the eave, sB up the slope, sN, sPx metres a pixel, sDist): parallax within
  *  uRoofKit.x, the normal from the profile, the weathering by its age, the self-shadow within uRoofKit.y */
@@ -897,12 +969,14 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           float cls = floor(vStyle.x + 0.5);
           float typ = floor(vStyle.y + 0.5);
           float roofCls = step(5.5, cls) * step(cls, 8.5);
+          float trim = step(10.5, cls) * step(cls, 11.5);                       // a roof's parts (Quality.roofParts)
           isRoof = max(roofCls, step(4.5, cls) * step(cls, 5.5) * isRoof);      // parapet caps count as roof, parapet faces as wall
+          isRoof = max(isRoof, trim);
           noWin = max(noWin, max(step(2.5, cls) * step(cls, 3.5), max(step(3.5, cls), 0.0)));   // metal, gables, parapets, roofs, undersides
           noWin = max(noWin, step(6.5, typ) * step(typ, 10.5) + step(20.5, typ) * step(typ, 23.5));   // kiosks, huts, sheds, warehouses, fuel canopies, carports, construction
           noWin = min(noWin, 1.0);
           float pxm = max(max(fwidth(vUv.x), fwidth(vUv.y)), 1e-4);
-          if (roofCls < 0.5) {
+          if (roofCls < 0.5 && trim < 0.5) {
             facade(diffuseColor.rgb, roughnessFactor, totalEmissiveRadiance, vUv, pxm, cls, typ, noWin, vStyle, vWallA, uNight);
             if (vWallA.w > 3.5 && vWallA.w < 4.5) metalnessFactor = 0.3;                // (galvanised steel)
           }
@@ -974,9 +1048,12 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           if (rKind > 0.5) {
             ${ROOF_BODY}
           }
+          if (trim > 0.5) {
+            ${TRIM_BODY}
+          }
           #endif
           #if FACADE_RELIEF
-          if (sDist < uFacade.y && fGlass < 0.999 && rKind < 0.5) {
+          if (sDist < uFacade.y && fGlass < 0.999 && rKind < 0.5 && trim < 0.5) {
             // the normal bent by the surface's relief at two scales, gone where the camera is beyond the range; the
             // mipmaps take the relief out as it gets smaller than a pixel. Hollows a little darker.
             float sK = (1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist)) * (1.0 - fGlass);
@@ -1042,7 +1119,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             }
             normal = normalize(normal - sK * (sSl.x * sT + sSl.y * sB));
           }
-          if (roofCls < 0.5 && (cls < 2.5 || cls > 3.5) && sDist < uFacade.y * 1.8 && (vWallA.w < 3.5 || vWallA.w > 4.5)) {
+          if (roofCls < 0.5 && trim < 0.5 && (cls < 2.5 || cls > 3.5) && sDist < uFacade.y * 1.8 && (vWallA.w < 3.5 || vWallA.w > 4.5)) {
             // weathering on the walls, out to 1.8 times the relief's range (one fetch: surfaces.ts layer 2): mould
             // and rain streaks running down, repainted patches, and on rendered blockwork the blocks' joints
             // ghosting through the render (450 x 200 mm, every other building)

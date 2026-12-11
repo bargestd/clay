@@ -13,7 +13,7 @@ import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming, type LayerSpec } from './stream/streaming';
 import { LANDMARKS } from './hero/landmarks.gen';
-import { bridgeLayer, buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
+import { bridgeLayer, buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, roofPartsLayer, wallLayer } from './stream/layers';
 import { apart as bridgesApart } from './bridges/editing';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
@@ -803,7 +803,8 @@ async function main(): Promise<void> {
     // the bridges the editor is changing, on their own (nothing until one is changed: src/bridges/editing.ts)
     ...(q.bridgePaths ? [bridgeLayer(roadMat, decalMat, q, () => bridgesApart.size > 0, concMat)] : []),
     // M5: compound walls and gates (and their wire mesh: src/render/wireMesh.ts, Quality.wireMesh), LOD0 building detail
-    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces, q.lod0Radius, q.wireMesh > 0 ? { ...createWireMeshMaterial(q.wireMesh, shared.uHaze), scene } : null), buildingDetailLayer(props, q)] : []),
+    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces, q.lod0Radius, q.wireMesh > 0 ? { ...createWireMeshMaterial(q.wireMesh, shared.uHaze), scene } : null), buildingDetailLayer(props, q),
+      ...(q.roofKit > 0 && q.roofParts > 0 ? [roofPartsLayer(buildingMat, q)] : [])] : []),
     // without M5 (Low, Medium) the walls as plain boxes near the camera, in the buildings' M0 program: the physics has
     // them on every preset, so a car never stops at a wall nobody can see (Quality.plainWalls)
     ...(!q.m5 && q.plainWalls > 0 ? [wallLayer(buildingMat, q, null, null, null, q.plainWalls)] : []),
@@ -815,7 +816,7 @@ async function main(): Promise<void> {
     ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves, conc: concMat, cover: coverMat }, scene, worldEdits.data.drains ?? [])] : []),
   ], q);
   // first the buildings around the start: flyable sooner
-  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines');
+  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines').add('rparts');
   structures.onZones = (zones, dirty) => {
     pool.setZones({ type: 'zones', zones });
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);

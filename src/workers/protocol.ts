@@ -27,7 +27,7 @@ import type { CollideChunk } from '../game/shared';
  *  `cj` is the chunk's key (ci * 4096 + cj) */
 /** 'collide': the chunk as collision for the game (src/gen/collide.ts); its `file` is the buildings', roads' and walls'
  *  packs joined by '|' */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide' | 'bridges';
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide' | 'bridges' | 'rparts';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;

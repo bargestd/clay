@@ -2,7 +2,7 @@
 // (buildings, road base, LOD0 street detail).
 import { fetchContainer } from '../data/container';
 import { decodePack, decodeWalls, type ChunkSlice, type DecodedPack, type WallData } from '../data/pack';
-import { buildChunkMesh } from '../gen/buildings';
+import { buildChunkMesh, type ChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel, setRoofKit } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
 import { buildWallMesh, damaged, setBarrierDamage, setFractureLook } from '../gen/walls';
@@ -324,8 +324,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (ed) skip = new Set([...(skip ?? []), ...[...ed.edited].filter((b) => !shopOnly(b))]);
       const bd = buildBuildingDetail(pack, slice, centre, terrain, skip, shopKit, ed?.raw, bare);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
-    } else if (m.kind === 'buildings') {
+    } else if (m.kind === 'buildings' || (m.kind === 'rparts' && m5)) {
       if (m5) await m5;
+      // (the roofs' parts, Quality.roofParts: the same shells planned again, their parts built in place of them)
+      const parts = m.kind === 'rparts';
       let skip: Set<number> | undefined;
       let overrides: Map<number, HeroSpec> | undefined;
       // the editor's edits (src/gen/worldEdits.ts): hidden, changed (over any authored settings) and moved buildings,
@@ -334,7 +336,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (m5 && hero) {
         const { specs, stations, zones } = await chunkSpecs(centre);
         if (specs) {
-          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, 'shell', heroPack, ed, stations, zones, shopKit);
+          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, parts ? 'plan' : 'shell', heroPack, ed, stations, zones, shopKit);
           heroMesh = hc.mesh;
           skip = hc.skip;
           overrides = hc.overrides;
@@ -350,16 +352,20 @@ async function handleChunk(m: GenChunk): Promise<void> {
           }
         }
       }
-      mesh = m5 ? buildChunkMeshM5(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, overrides, ed?.moved)
+      mesh = m5 ? buildChunkMeshM5(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, overrides, ed?.moved, parts)
         : buildChunkMesh(ed ? editedPack(pack, slice, centre, ed) : pack, slice, centre, terrain, ed?.skip);
       // the buildings placed in the editor (src/gen/placedBuildings.ts): their own small pack, merged into this mesh
       const placed = blockEditsOf(m.ci, m.cj)?.placed;
       if (placed?.length) {
         const pp = placedPack(placed, m.ci, m.cj, centre, pack.quant);
-        if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides) : buildChunkMesh(pp.pack, pp.slice, centre, terrain));
+        if (pp.slice.count && parts) {
+          // (the parts of the buildings placed in the editor: their tiles beside the chunk's)
+          const pm = buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, true);
+          if (pm?.tiles) mesh = mesh?.tiles ? { ...mesh, buildings: mesh.buildings + pm.buildings, tiles: [...mesh.tiles, ...pm.tiles] } : pm;
+        } else if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, parts) : buildChunkMesh(pp.pack, pp.slice, centre, terrain));
       }
       // the occluders: the pack's buildings this mesh draws, less the ones the editor changed (src/gen/occluders.ts)
-      if (mesh && occluders) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, overrides, ed?.moved) ?? undefined;
+      if (mesh && occluders && !parts) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, overrides, ed?.moved) ?? undefined;
     }
     else if (m.kind === 'hdetail') {
       // the same buildings again, for their small parts only (the camera has come near enough to see them)
@@ -376,16 +382,18 @@ async function handleChunk(m: GenChunk): Promise<void> {
       blockEditsOf(m.ci, m.cj), blocksAround(m.ci, m.cj));
   }
   // a block the packs have no buildings in, with buildings placed in the editor: theirs alone
-  if (!slice && terrain && m.kind === 'buildings') {
+  if (!slice && terrain && (m.kind === 'buildings' || (m.kind === 'rparts' && m5))) {
     const placed = blockEditsOf(m.ci, m.cj)?.placed;
     if (placed?.length) {
       if (m5) await m5;
       const pp = placedPack(placed, m.ci, m.cj, centre, pack.quant);
-      if (pp.slice.count) mesh = m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides) : buildChunkMesh(pp.pack, pp.slice, centre, terrain);
+      if (pp.slice.count) mesh = m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, m.kind === 'rparts') : buildChunkMesh(pp.pack, pp.slice, centre, terrain);
     }
   }
   const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, hero: heroMesh, road, detail: det, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
-  const transfer: ArrayBufferLike[] = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer, ...(mesh.styles ? [mesh.styles.buffer] : []), ...(mesh.walls ? [mesh.walls.buffer] : []), ...(mesh.occ ? [mesh.occ.buffer] : [])] : roadTransfer(road, det);
+  const meshBufs = (m: ChunkMesh): ArrayBufferLike[] => [m.positions.buffer, m.uvs.buffer, m.colors.buffer, m.indices.buffer, m.bounds.buffer, ...(m.styles ? [m.styles.buffer] : []), ...(m.walls ? [m.walls.buffer] : []), ...(m.occ ? [m.occ.buffer] : [])];
+  // (a parts record's own arrays are shared empties: only its tiles' go across)
+  const transfer: ArrayBufferLike[] = mesh ? (mesh.tiles ? [mesh.bounds.buffer, ...mesh.tiles.flatMap(meshBufs)] : meshBufs(mesh)) : roadTransfer(road, det);
   transfer.push(...heroTransfer(heroMesh));
   active.delete(m.id);
   scope.postMessage(msg, transfer as Transferable[]);

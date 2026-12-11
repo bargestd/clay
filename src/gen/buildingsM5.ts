@@ -8,7 +8,7 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { rgb565ToLinear, type RGB } from './palettes';
-import { CLS, CTX, RK, RK_CLS, RK_TILED, ST, TYP, planRoof, planRoofKind, planWall, roofColour, roofKindByte, roofKindColour, specOf, wallColour, type RoofKind, type RoofPlan } from './typology';
+import { CLS, CTX, RK, RK_CLS, RK_TILED, ST, TYP, planRoof, planRoofKind, planRoofParts, planWall, roofColour, roofKindByte, roofKindColour, specOf, wallColour, type RoofKind, type RoofParts, type RoofPlan } from './typology';
 import { rand01 } from '../core/hash';
 import { movedVerts, type Moved } from './worldEdits';
 import type { HeroSpec } from '../hero/types';
@@ -28,6 +28,7 @@ let kernel: BuildingMesher | null = null;
 let roofKit = false;
 export function setRoofKit(on: boolean): void { roofKit = on; }
 const kindTmp: RoofKind = { kind: 0, age: 0, colour: [0, 0, 0] };
+const partsTmp: RoofParts = { flags: 0, fascia: [0, 0, 0] };
 
 export async function initBuildingKernel(): Promise<void> {
   await init({ module_or_path: wasmUrl });
@@ -161,9 +162,11 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
 
 /** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero); `overrides`: buildings built
  *  here with authored settings; `moved`: buildings the editor moved or turned (src/gen/worldEdits.ts), which keep the
- *  look they had where they stood (their seed) and stand on the ground where they are now. */
+ *  look they had where they stood (their seed) and stand on the ground where they are now. `parts`: the same roofs'
+ *  parts instead of the shells (Quality.roofParts: caps, flashing, fascia, gutters, downpipes; wasm roofparts.rs), for
+ *  the chunks near the camera (src/stream/layers.ts roofPartsLayer); only pitched roofs with a kind have any. */
 export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
-  overrides?: Map<number, HeroSpec>, moved?: Map<number, Moved>): ChunkMesh | null {
+  overrides?: Map<number, HeroSpec>, moved?: Map<number, Moved>, parts = false): ChunkMesh | null {
   const t0 = performance.now();
   if (s.count === 0 || !kernel) return null;
   const q = p.quant;
@@ -172,6 +175,8 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   const params = new Float32Array(n * PARAMS);
   const bytes = new Uint8Array(n * BYTES);
   const bp = newPlan();
+  // (the parts' pass: each building's tile of the chunk, PART_TILES a side, -1 none)
+  const tileOf = parts ? new Int8Array(n).fill(-1) : null;
 
   for (let i = 0; i < n; i++) {
     const b = s.first + i;
@@ -195,6 +200,17 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     bytes[c + 6] = bp.wallCls; bytes[c + 7] = plan.roofCls; bytes[c + 8] = bp.typ;
     bytes[c + 9] = Math.min(255, Math.max(1, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b])); bytes[c + 10] = bp.seed & 255;
     bytes[c + 11] = plan.style === ST.flat ? 0 : bp.roofK;
+    if (parts) {
+      // the parts' pass: their bits, the fascia's colour in the wall's place, the downpipes' feet on the lowest ground
+      if (plan.style === ST.flat || !bp.roofK) { params[o] = -1; continue; }
+      planRoofParts(partsTmp, bp.typ, bp.ctx, roofC, bp.seed, bp.area, bp.hgt, perimeter(p, b, q));
+      params[o + 6] = bp.gmin; params[o + 11] = partsTmp.flags;
+      bytes[c] = partsTmp.fascia[0]; bytes[c + 1] = partsTmp.fascia[1]; bytes[c + 2] = partsTmp.fascia[2];
+      if (params[o] >= 0) {
+        const tc = (v: number) => Math.min(PART_TILES - 1, Math.max(0, Math.floor((v + CHUNK_HALF) / (2 * CHUNK_HALF / PART_TILES))));
+        tileOf![i] = tc(bp.cx - ox) + PART_TILES * tc(bp.cy - oy);
+      }
+    }
   }
 
   // the chunk's slice of the pack arrays
@@ -203,13 +219,40 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   const r1 = last < p.rings.length ? p.ringFirst[last] : p.ringLen.length;
   const v0 = p.ringVert[r0];
   const v1 = r1 < p.ringLen.length ? p.ringVert[r1] : p.verts.length / 2;
+  const rings = p.rings.subarray(s.first, last), ringLen = p.ringLen.subarray(r0, r1);
+  const verts = moved?.size ? movedVerts(p, s, chunkCentre, moved) : p.verts.subarray(v0 * 2, v1 * 2);
+  if (tileOf) {
+    // the parts: one mesh a tile, so the layer draws only the tiles near the camera (src/stream/layers.ts
+    // roofPartsLayer); each tile the kernel run on the chunk's buildings with the others skipped
+    const style = new Float32Array(n);
+    for (let i = 0; i < n; i++) style[i] = params[i * PARAMS];
+    const tiles: ChunkMesh[] = [];
+    let count = 0;
+    for (let t = 0; t < PART_TILES * PART_TILES; t++) {
+      let k = 0;
+      for (let i = 0; i < n; i++) { const on = tileOf[i] === t; params[i * PARAMS] = on ? style[i] : -1; k += on ? 1 : 0; }
+      if (!k) continue;
+      kernel.clear();
+      kernel.set_parts_mode(true);
+      kernel.add(rings, ringLen, verts, params, bytes, ox, oy, q);
+      kernel.set_parts_mode(false);
+      const m = readKernel(s, k, t0);
+      if (m) { count += m.buildings; tiles.push(m); }
+    }
+    return tiles.length ? partsOf(s, tiles, count, t0) : null;
+  }
   kernel.clear();
-  kernel.add(p.rings.subarray(s.first, last), p.ringLen.subarray(r0, r1), moved?.size ? movedVerts(p, s, chunkCentre, moved) : p.verts.subarray(v0 * 2, v1 * 2),
-    params, bytes, ox, oy, q);
-  const nv = kernel.vertex_count();
+  kernel.add(rings, ringLen, verts, params, bytes, ox, oy, q);
+  return readKernel(s, n - (skip?.size ?? 0), t0);
+}
+
+/** the kernel's mesh as a chunk mesh (`n`: the buildings asked for, less those the kernel skipped) */
+function readKernel(s: ChunkSlice, n: number, t0: number): ChunkMesh | null {
+  const kernel_ = kernel!;
+  const nv = kernel_.vertex_count();
   if (nv === 0) return null;
-  const positions = kernel.positions();
-  const idx32 = kernel.indices();
+  const positions = kernel_.positions();
+  const idx32 = kernel_.indices();
   let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   for (let k = 0; k < positions.length; k += 3) {
     const x = positions[k], y = positions[k + 1], z = positions[k + 2];
@@ -217,12 +260,34 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  const counts = kernel.counts();
+  const counts = kernel_.counts();
   return {
-    ci: s.ci, cj: s.cj, buildings: n - counts[5] - (skip?.size ?? 0),
-    positions, uvs: kernel.uvs(), colors: kernel.colors(), styles: kernel.styles(), walls: kernel.walls(),
+    ci: s.ci, cj: s.cj, buildings: Math.max(0, n - counts[5]),
+    positions, uvs: kernel_.uvs(), colors: kernel_.colors(), styles: kernel_.styles(), walls: kernel_.walls(),
     indices: nv < 65536 ? new Uint16Array(idx32) : idx32,
     bounds: new Float32Array([minX, minY, minZ, maxX, maxY, maxZ]),
     genMs: performance.now() - t0,
   };
+}
+
+/** a building's outer ring's length (m) */
+function perimeter(p: DecodedPack, b: number, q: number): number {
+  const r0 = p.ringFirst[b], v0 = p.ringVert[r0], n = p.ringLen[r0];
+  let L = 0;
+  for (let k = 0; k < n; k++) {
+    const k2 = (k + 1) % n;
+    L += Math.hypot(p.verts[(v0 + k2) * 2] - p.verts[(v0 + k) * 2], p.verts[(v0 + k2) * 2 + 1] - p.verts[(v0 + k) * 2 + 1]) * q;
+  }
+  return L;
+}
+
+/** the roofs' parts are cut into PART_TILES x PART_TILES tiles a chunk (125 m), drawn each by its distance */
+export const PART_TILES = 4;
+const CHUNK_HALF = 250;
+const EMPTY_F = new Float32Array(0), EMPTY_B = new Uint8Array(0), EMPTY_I = new Uint16Array(0);
+/** a chunk's parts: its tiles' meshes under one record, with nothing of its own */
+function partsOf(s: ChunkSlice, tiles: ChunkMesh[], buildings: number, t0: number): ChunkMesh {
+  const b = new Float32Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+  for (const t of tiles) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], t.bounds[k]); b[k + 3] = Math.max(b[k + 3], t.bounds[k + 3]); }
+  return { ci: s.ci, cj: s.cj, buildings, positions: EMPTY_F, uvs: EMPTY_F, colors: EMPTY_B, indices: EMPTY_I, bounds: b, genMs: performance.now() - t0, tiles };
 }

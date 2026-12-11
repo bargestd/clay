@@ -107,3 +107,51 @@ Bench flight: not run
 Not measured: other hardware; High and Ultra were over their gates at these poses before the roofs (12.5-15 and
   19-26 ms against 7 and 14)
 ```
+
+## 11 Dec: the roofs' parts (Quality.roofParts)
+
+Ridge and hip caps (bent sheet in the roof's kind) or half-round ridge tiles on tile roofs, valley flashing, fascia and
+barge boards, gutters (half-round PVC in white, black or grey, or galvanised box gutters) and downpipes with swan necks,
+built from the roof kernel's own skeleton.
+
+- Kernel: `wasm/accra-gen/src/roofparts.rs`. `Roofer.parts_mode` runs the same roofs again and emits the parts in place
+  of the shells (hips, gables, L-shapes, skillions). Fascia and gutters stop at party walls: the roof kernel ignores
+  party edges, so its eaves overhang into the neighbour, and a fascia there ran into the next house's wall (a dark
+  spike at Legon's joined houses). Tests: `cargo test` in wasm/accra-gen (21, four of them the parts').
+- Plan: `typology.ts planRoofParts`. Rates by row (fascia / gutter / galvanised): informal .4/.07/.35, estate
+  .75/.25/.25, planned .85/.35/.15, upscale .95/.6/.05, commercial .7/.25/.3, industrial .5/.4/.7. Two to four pipes
+  by perimeter.
+- Layer `rparts` (`layers.ts roofPartsLayer`): the gen worker builds a chunk's parts cut in 4x4 tiles of 125 m
+  (`buildingsM5.ts PART_TILES`), one mesh each. The layer shows a tile while its near edge is within
+  Quality.roofParts (3D, 10% hysteresis, at the 4 Hz streaming update). Shading: `materials.ts TRIM_BODY` (CLS.trim 11,
+  aWall [kind, age, part, finish]).
+- Shots: `tools/looks/roofparts.mjs`. It finds houses by their downpipes, or by caps and fascia where none have
+  pipes, and shoots each from clear-sight spots: eye x3, under the eave, above, at the ridge x2, and down from 25, 60
+  and 150 m. Options: --partcol (parts coloured by kind), --solo, --off=1, --pick. Sets: docs/screens/looks/roofs/
+  parts1, parts2 (Legon, before and after the party-wall fix), parts3l (Legon after tiling) and parts3n (Nima).
+- Cost: `tools/looks/roofprof.mjs --layer=rparts_` hides the layer through `layers.mask`, because its own update owns
+  `.visible`. `--what=shadow` toggles only the shadow casting, which measured as nothing.
+
+What the A/B found: on Ultra, with chunks whole and a 250 m reach, Nima at 22 m cost +1.67 ms. That cost was pixels
+(a quarter of the pixels gave +0.27 ms), and it came from parts far off. A gutter 0.12 m wide is under a pixel past
+~110 m at 1080p, and thin triangles shade whole 2x2 quads. So: tiles of 125 m, and 150 m reach on both presets.
+
+```
+Perf: roof parts (Quality.roofParts)
+Scales with: houses with pitched kinded roofs in the tiles within 150 m (High and Ultra); per-frame work is the 4 Hz
+  tile check over the attached tiles (16 a chunk, a handful of chunks)
+Frame, parts hidden -> shown (uncapped interval, paired median of 6 x 240 frames, M3 Pro, 1920x1080):
+  High  Legon 8 m 10.15 +0.32, Legon 30 m 10.86 +0.16, Legon street 9.30 +0.10, Nima 22 m 13.68 +0.28, 300 m +0.09 (none drawn)
+  Ultra (150 m) Nima 22 m 21.61 +0.26, Legon 8 m 21.23 +0.42; (250 m, before) Nima 22 m +1.67
+Draws: +11 to +37 on High (330 -> 355, 340 -> 377: +3 to +11%), +35 on Ultra; triangles +20 to +75 k drawn (main pass)
+Main thread: the tile check at 4 Hz (a sphere distance per tile)   Worker: a second kernel pass per chunk in reach
+Download: none
+Per preset: low 0, medium 0 (no layer, no job), high 150 m, ultra 150 m
+Bench flight: not run
+Not measured: other hardware; High and Ultra were over their gates at these poses before the parts (9-14 and 17-22
+  ms against 7 and 14); draws over the +5% default at two poses
+```
+
+Still open: parts appear tile by tile at 150 m, a line one or two pixels wide (no fade); no box gutter, skillion or
+L-shape valley seen close up in the shot sets (the kernel tests cover their shapes); a downpipe can pass through a
+lower neighbour's eave where houses stand 0.9 m apart; Osu and Madina not shot.

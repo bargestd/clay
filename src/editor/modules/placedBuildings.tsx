@@ -89,7 +89,7 @@ export function writePlaced(e: EntityBase | null, rec: BuildingPlace | null, id:
     (b.placed ??= []).push(rec);
     keptIn.set(id, now);
   } else keptIn.delete(id);
-  for (const k of new Set([was, now])) if (k) regenBlock(k, ['buildings', 'bdetail']);
+  for (const k of new Set([was, now])) if (k) regenBlock(k, ['buildings', 'bdetail', 'rparts']);
   if (e) linkModel(e, rec);
 }
 

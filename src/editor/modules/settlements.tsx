@@ -90,7 +90,7 @@ async function write(e: EntityBase | null, id: string): Promise<number> {
   }
   laidVersion++;
   for (const f of laidOut) f();
-  for (const k of touched) regenBlock(k, ['buildings', 'bdetail', 'walls']);
+  for (const k of touched) regenBlock(k, ['buildings', 'bdetail', 'rparts', 'walls']);
   return count;
 }
 export const lastCount = new Map<string, { buildings: number; walls: number }>();

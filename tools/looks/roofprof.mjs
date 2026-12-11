@@ -4,6 +4,8 @@
 // over Nima's roofs at 8, 22 and 60 m, the street there, and the city from 300 m.
 //   node tools/looks/roofprof.mjs [--base=http://127.0.0.1:5321/] [--q=ultra] [--rounds=4] [--size=1920x1080] [--qset=] [--poses=]
 //     [--a=z=1] [--b=]   (e.g. --a=y=0 --b= : what the self-shadow costs)
+//     [--layer=rparts_] [--what=shadow]  (instead: a streamed layer hidden against shown, e.g. the roofs' parts,
+//     Quality.roofParts; or only its shadow casting)
 import { launchGpuBrowser, waitForApp } from '../lib.mjs';
 
 const argv = process.argv.slice(2);
@@ -17,6 +19,9 @@ const POSES = {
   'nima-60m': [3020, -1600, 60, 121, -45],
   'street-nima': [3020.0, -1573.5, 1.7, 121, -2],
   'city-300m': [697.7 + 0.342 * 600, -5253.1 - 0.94 * 600, 300, 340, -30],
+  'legon-8m': [7957.5, 2703, 8, 200, -35],
+  'legon-30m': [7816, 3392, 30, 30, -35],
+  'street-legon': [7816.2, 3385, 1.7, 20, 8],
 };
 const want = opt('poses', Object.keys(POSES).join(',')).split(',');
 const measure = (page) => page.evaluate(async () => {
@@ -35,12 +40,18 @@ try {
   const qset = opt('qset', 'sounds:0,engineVoices:0,sfxVoices:0');
   await page.goto(`${base}?harness=1&q=${opt('q', 'ultra')}${qset ? '&qset=' + qset : ''}`);
   await waitForApp(page);
+  if (opt('layer', '')) await page.evaluate(async () => {
+    const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/deps\/three\.js/.test(n));
+    const T = await import(url);
+    await Promise.race([new Promise((res) => { const P = T.Object3D.prototype, o = P.updateMatrixWorld; P.updateMatrixWorld = function (f) { if (this.isScene && this.children.length > 20) { window.__sc = this; P.updateMatrixWorld = o; res(); } return o.call(this, f); }; }), new Promise((r) => setTimeout(r, 20000))]);
+  });
   // --a / --b: the uRoofKit components each side sets (x the parallax's range, y the self-shadow's, z 1 the roofs as
   // before the kinds); by default a is "z=1" (before) and b the kinds as the preset has them
   const full = await page.evaluate(async () => { const m = await import('/src/render/materials.ts'); return m.ROOF_KIT_U.uRoofKit.value.toArray(); });
   const parse = (t) => Object.fromEntries(t.split(',').filter(Boolean).map((kv) => kv.split('=')).map(([k, v]) => [k, Number(v)]));
   const A = parse(opt('a', 'z=1')), B = parse(opt('b', ''));
-  const set = (on) => page.evaluate(async ([full, o]) => {
+  const layer = opt('layer', ''), what = opt('what', 'all');   // --what=shadow: only the layer's shadow casting
+  const set = layer ? (on) => page.evaluate(([p, on, what]) => { window.__sc.traverse((o) => { if (o.name?.startsWith(p)) { o.userData.mask ??= o.layers.mask; o.userData.cs ??= o.castShadow; if (what === 'shadow') o.castShadow = on && o.userData.cs; else o.layers.mask = on ? o.userData.mask : 0; } }); }, [layer, on, what]) : (on) => page.evaluate(async ([full, o]) => {
     const m = await import('/src/render/materials.ts');
     const u = m.ROOF_KIT_U.uRoofKit.value; u.fromArray(full);
     for (const [k, v] of Object.entries(o)) u[k] = v;
@@ -56,6 +67,15 @@ try {
       await set(true); on.push(await measure(page));
     }
     const s = await page.evaluate(() => window.__accra.stats());
+    if (layer) {
+      await set(false); await measure(page);
+      const s0 = await page.evaluate(() => window.__accra.stats());
+      await set(true); await measure(page);
+      const s1 = await page.evaluate(() => window.__accra.stats());
+      console.log(`${''.padEnd(12)} draws ${s0.calls} -> ${s1.calls} (+${s1.calls - s0.calls}), triangles ${(s0.tris / 1e6).toFixed(3)} -> ${(s1.tris / 1e6).toFixed(3)} M (+${((s1.tris - s0.tris) / 1e3).toFixed(0)} k), all passes`);
+      const L = await page.evaluate((p) => { let n = 0, t = 0; window.__sc.traverse((o) => { if (o.name?.startsWith(p) && o.geometry?.index && o.visible) { n++; t += o.geometry.index.count / 3; } }); return [n, t]; }, layer);
+      console.log(`${''.padEnd(12)} ${layer}: ${L[0]} meshes drawn, ${(L[1] / 1000).toFixed(0)} k triangles`);
+    }
     // (each round's own difference, its median: a spike of load from elsewhere lands in one round, not in the result)
     const pd = med(on.map((v, i) => v - off[i]));
     console.log(`${id.padEnd(12)} before ${med(off).toFixed(2)} ms (${off.map((v) => v.toFixed(2)).join('/')})  kinds ${med(on).toFixed(2)} ms (${on.map((v) => v.toFixed(2)).join('/')})  ` +

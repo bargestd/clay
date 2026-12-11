@@ -25,7 +25,8 @@ interface Spec {
 export const CITY_LAYERS: Readonly<Record<CityLayer, Spec>> = {
   // the buildings' shells (procedural and M5, with the buildings placed in the editor merged in), the authored ones
   // with their glass and small parts, and the M5 building detail (tanks, AC units, signs: props)
-  buildings: { streamed: [['buildings', ''], ['hdetail', '']], props: ['building'], count: 'buildings', geo: ['buildings', 'hdetail'] },
+  // (and the pitched roofs' parts near the camera, Quality.roofParts)
+  buildings: { streamed: [['buildings', ''], ['hdetail', ''], ['rparts', '']], props: ['building'], count: 'buildings', geo: ['buildings', 'hdetail', 'rparts'] },
   // the road surfaces and their markings (with the bridges the editor is changing, built apart from them)
   roads: { streamed: [['roads', ''], ['bridges', '']], props: [], count: 'roads', geo: ['roads', 'bridges'] },
   // kerbs, drains (with the masks that cut the ground over them), rails, and the street furniture but its poles and lights
