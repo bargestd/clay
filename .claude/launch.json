@@ -731,6 +731,21 @@
       ],
       "port": 5252,
       "autoPort": false
+    },
+    {
+      "name": "accra-shapes",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.look.config.ts",
+        "--port",
+        "5341",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5341
     }
   ]
 }

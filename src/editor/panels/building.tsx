@@ -10,6 +10,7 @@ import { CATEGORIES, isPlaced, recOf } from '../modules/placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
 import { SHOP_GATES } from '../../data/worldEdits';
 import { LANDMARKS } from '../../hero/landmarks.gen';
+import { shapeSection } from '../modules/buildingShape';
 
 // ------------------------------------------------------------------ one of the city's
 const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' },
@@ -38,7 +39,7 @@ function buildingPanel(e: EntityBase): Items {
     s.updateEntity(e.id, {
       visible: true, rotation: [0, 0, 0],
       position: bdata ? [bdata.cx[i], e.position[1], -bdata.cy[i]] : e.position,
-      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', roofKind: '', roofAge: -1, parapet: -1, coping: '', tankDeck: '', wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1 },
+      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', roofKind: '', roofAge: -1, parapet: -1, coping: '', tankDeck: '', wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1, shape: null },
     });
   };
   return [group(e.name, [
@@ -52,6 +53,8 @@ function buildingPanel(e: EntityBase): Items {
       note('Move (M) and Turn (R) place it; the block is generated again with each change, into its one merged mesh.', { tone: 'tip' }),
       !host().q.m5 && note('This preset draws the plain shells: they take its height, roof, colours and place; the materials show on High and Ultra.'),
     ]),
+    // its outline (src/editor/modules/buildingShape.tsx)
+    shapeSection(e),
     // (keyed: the dot a set value adds to the label must not make a new slider mid-drag)
     section('Storeys', [
       slider(`Floors${d.floors ? ' •' : ''}`, floors, [1, 40, 1], (v) => setData(e.id, 'floors', v), { history: 'Floors', key: 'floors' }),

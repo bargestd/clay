@@ -8,8 +8,9 @@ import { rand01 } from '../core/hash';
 import { shopColourIndex, shopVariant } from '../core/shopColours';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { BuildingEdit } from '../data/worldEdits';
+import type { ChunkBuildingEdits } from './worldEdits';
 import type { TerrainSampler } from './terrainSampler';
-import { newPlan, planBuilding, tankDecksM5 } from './buildingsM5';
+import { newPlan, planEdited, tankDecksM5 } from './buildingsM5';
 import { CLS, ST, TYP } from './typology';
 
 /** Props ids of M5 (src/render/props.ts PROP continues after the road furniture). */
@@ -82,9 +83,11 @@ function bayLayout(typ: number, glass: boolean, length: number, seed: number, ed
  *  as records for the models (src/render/shopGates.ts, Quality.shopGates), with the editor's choice of each building's
  *  (`edits`, by pack index: BuildingEdit.shopGate, shopOpen). `bare`: buildings the roof kernel draws from an authored
  *  spec (src/hero/kit.ts `kernel()`): their storeys and roof are the spec's, not the pack's, so they keep only the
- *  shopfronts' gates, signs and awnings (on the ground floor) and get no roof clutter or wall units. */
+ *  shopfronts' gates, signs and awnings (on the ground floor) and get no roof clutter or wall units. `ed`: the editor's
+ *  buildings (src/gen/worldEdits.ts; `p` is then the pack as the edits change it, editedPack): each planned as its
+ *  shell is (planEdited: its settings, its outline as it now stands) and its parts placed on that outline. */
 export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
-  shops = false, edits?: Map<number, BuildingEdit>, bare?: Set<number>): BuildingDetail | null {
+  shops = false, edits?: Map<number, BuildingEdit>, bare?: Set<number>, ed?: ChunkBuildingEdits | null): BuildingDetail | null {
   const t0 = performance.now();
   if (s.count === 0 || !p.typ) return null;
   const q = p.quant;
@@ -98,15 +101,18 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
   for (let i = 0; i < s.count; i++) {
     const b = s.first + i;
     if (skip?.has(b)) continue;
-    planBuilding(bp, p, b, ox, oy, terrain);
-    const { typ, seed, n0, v0, area, hgt } = bp;
+    const ovs = ed?.overrides.get(b);
+    planEdited(bp, p, b, ox, oy, terrain, ovs, ed);
+    // (the outline as it now stands: the editor's reshaped or moved one)
+    const gp = ed?.geo ?? p, gr = gp.ringFirst[b], v0 = gp.ringVert[gr], n0 = gp.ringLen[gr];
+    const { typ, seed, area, hgt } = bp;
     if (n0 < 3 || n0 > 256 || area < 12) continue;
     const flat = bp.roof.style === ST.flat;
     const deck = bp.yEave;                                   // top of a flat roof deck (parapet stands above it)
-    const floors = Math.max(1, p.levels[b]);
+    const floors = Math.max(1, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b]);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let k = 0; k < n0; k++) {
-      const x = ox + p.verts[(v0 + k) * 2] * q, y = oy + p.verts[(v0 + k) * 2 + 1] * q;
+      const x = ox + gp.verts[(v0 + k) * 2] * q, y = oy + gp.verts[(v0 + k) * 2 + 1] * q;
       ring[2 * k] = x; ring[2 * k + 1] = y;
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
@@ -159,12 +165,12 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     }
 
     // ---- facade add-ons on the street-facing wall, placed on the shader's bays
-    const front = p.front ? p.front[b] : 255;
+    const front = gp.front ? gp.front[b] : 255;
     if (front !== 255 && front < n0 && bp.wallCls !== CLS.metal) {
       const k2 = (front + 1) % n0;
       const ax = ring[2 * front], ay = ring[2 * front + 1], bx = ring[2 * k2], by = ring[2 * k2 + 1];
       const L = Math.hypot(bx - ax, by - ay);
-      if (L > 2.5 && (p.party![b] >> front & 1) === 0) {
+      if (L > 2.5 && (gp.party![b] >> front & 1) === 0) {
         const tx = (bx - ax) / L, ty = (by - ay) / L;
         // outward normal of a counter-clockwise ring: to the right of the edge
         const nx = ty, ny = -tx;
@@ -231,7 +237,7 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     }
   }
   if (out.n === 0) return null;
-  if (decks.size) tanksOnDecks(out, p, s, centre, terrain, decks);
+  if (decks.size) tanksOnDecks(out, p, s, centre, terrain, decks, ed);
   return { props: out.a.slice(0, out.n), count: out.n / 6, genMs: performance.now() - t0 };
 }
 
@@ -247,8 +253,9 @@ function tankVariant(seed: number, salt: number): number {
 /** The water tanks on secret roofs' open decks (Kobina, 11 Dec 2026: "some parapets hosting secret roof have a roof
  *  cut out for water tanks"): one to four 1000 to 2000 L tanks standing on the slab, in rows in the square the kernel cut out
  *  of the hidden roof (wasm roof.rs notch_corner), clear of the box gutter along its inner edges. */
-function tanksOnDecks(out: Out, p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, decks: Map<number, [number, number]>): void {
-  const d = tankDecksM5(p, s, centre, terrain, (b) => decks.has(b));
+function tanksOnDecks(out: Out, p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, decks: Map<number, [number, number]>,
+  ed?: ChunkBuildingEdits | null): void {
+  const d = tankDecksM5(p, s, centre, terrain, (b) => decks.has(b), ed?.overrides, ed);
   if (!d) return;
   const PITCH = 1.35;                                       // a tank's 1.1 to 1.3 m and room to reach round it
   for (let i = 0; i < s.count; i++) {

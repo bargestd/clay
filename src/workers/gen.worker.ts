@@ -317,12 +317,13 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (m5) await m5;
       const bare = new Set<number>();
       let skip = hero ? await heroSkip(pack, slice, centre, bare) : undefined;
-      // the editor's edited buildings stay bare: their parts would sit on the shell as it was (a change of its shops'
-      // gates alone leaves it as it is, with its gates as the edit says)
+      // the editor's edited buildings: planned as their shells are (their settings, their outline as it now stands,
+      // src/gen/buildingsM5.ts planEdited), their parts on that; hidden ones none, and the ones the roof kernel draws
+      // from an authored spec (`bare`) none when edited (a change of its shops' gates alone leaves it as it is)
       const ed = buildingEditsFor(pack, slice, centre);
       const shopOnly = (b: number) => Object.keys(ed!.raw.get(b) ?? {}).every((k) => k === 'shopGate' || k === 'shopOpen');
-      if (ed) skip = new Set([...(skip ?? []), ...[...ed.edited].filter((b) => !shopOnly(b))]);
-      const bd = buildBuildingDetail(pack, slice, centre, terrain, skip, shopKit, ed?.raw, bare);
+      if (ed) skip = new Set([...(skip ?? []), ...ed.skip, ...[...ed.edited].filter((b) => bare.has(b) && !shopOnly(b))]);
+      const bd = buildBuildingDetail(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, shopKit, ed?.raw, bare, ed);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
     } else if (m.kind === 'buildings' || (m.kind === 'rparts' && m5)) {
       if (m5) await m5;
@@ -352,7 +353,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
           }
         }
       }
-      mesh = m5 ? buildChunkMeshM5(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, overrides, ed?.moved, parts)
+      mesh = m5 ? buildChunkMeshM5(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, overrides, ed, parts)
         : buildChunkMesh(ed ? editedPack(pack, slice, centre, ed) : pack, slice, centre, terrain, ed?.skip);
       // the buildings placed in the editor (src/gen/placedBuildings.ts): their own small pack, merged into this mesh
       const placed = blockEditsOf(m.ci, m.cj)?.placed;
@@ -365,7 +366,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
         } else if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, parts) : buildChunkMesh(pp.pack, pp.slice, centre, terrain));
       }
       // the occluders: the pack's buildings this mesh draws, less the ones the editor changed (src/gen/occluders.ts)
-      if (mesh && occluders && !parts) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, overrides, ed?.moved) ?? undefined;
+      if (mesh && occluders && !parts) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, overrides, ed ? { has: (b: number) => ed.moved.has(b) || ed.shaped.has(b) } : undefined) ?? undefined;
     }
     else if (m.kind === 'hdetail') {
       // the same buildings again, for their small parts only (the camera has come near enough to see them)

@@ -74,6 +74,8 @@ export interface BlockBuildings {
   roofColour: string[]; wallColour: string[];
   /** the outer ring, local metres x, y pairs: building k's from ringAt[k] to ringAt[k + 1] */
   ring: Float32Array; ringAt: Uint32Array;
+  /** the courtyards of those that have any (by building index): each ring local metres x, y pairs */
+  holes: Record<number, number[][]>;
 }
 
 export type EditorResponse =
@@ -110,7 +112,7 @@ async function buildings(m: Extract<EditorRequest, { type: 'buildings' }>): Prom
   const out: BlockBuildings = {
     n, ids: [], idx: new Uint32Array(n), cx: new Float32Array(n), cy: new Float32Array(n), h: new Float32Array(n), minh: new Float32Array(n),
     levels: new Uint8Array(n), type: new Uint8Array(n), typ: new Uint8Array(n).fill(255), roof: new Uint8Array(n), roofColour: [], wallColour: [],
-    ring: new Float32Array(0), ringAt: new Uint32Array(n + 1),
+    ring: new Float32Array(0), ringAt: new Uint32Array(n + 1), holes: {},
   };
   const rings: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -134,6 +136,15 @@ async function buildings(m: Extract<EditorRequest, { type: 'buildings' }>): Prom
     out.roof[i] = p.roof[b];
     out.roofColour.push((p.flags[b] >> 5) & 1 ? hex565(p.rcol[b]) : '');
     out.wallColour.push((p.flags[b] >> 6) & 1 ? hex565(p.col[b]) : '');
+    if (p.rings[b] > 1) {
+      const hs: number[][] = [];
+      for (let r = r0 + 1; r < r0 + p.rings[b]; r++) {
+        const h: number[] = [];
+        for (let k = 0; k < p.ringLen[r]; k++) h.push(ox + p.verts[(p.ringVert[r] + k) * 2] * q, oy + p.verts[(p.ringVert[r] + k) * 2 + 1] * q);
+        hs.push(h);
+      }
+      out.holes[i] = hs;
+    }
   }
   out.ringAt[n] = rings.length;
   out.ring = new Float32Array(rings);

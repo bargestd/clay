@@ -73,14 +73,13 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     const ed = edits?.raw.get(b);
     if (ed?.hidden) { skip.add(b); continue; }
     if (ed?.floors && !spec.procedural) spec = { ...spec, floors: ed.floors, floorH: ed.floorH ?? spec.floorH };
-    const mv = edits?.moved.get(b);
-    if (mv && !spec.procedural) {
-      // where the editor moved it: the outline turned about its centroid and carried over
-      const c = Math.cos(mv.turn), sn = Math.sin(mv.turn);
-      for (const pt of ring) {
-        const x = (pt[0] - mv.cx) * mv.sx, y = (pt[1] - mv.cy) * mv.sz;
-        pt[0] = mv.cx + mv.dx + x * c - y * sn; pt[1] = mv.cy + mv.dy + x * sn + y * c;
-      }
+    // where the editor moved, turned or reshaped it: its outline as it now stands (src/gen/worldEdits.ts outlinesPack;
+    // its spec builds on whatever outline it is given, its sides found again on the new one)
+    const geo = edits?.geo, edited = !!geo && (edits!.moved.has(b) || edits!.shaped.has(b));
+    if (edited) {
+      const gr = geo!.ringFirst[b], gv = geo!.ringVert[gr], gn = geo!.ringLen[gr];
+      ring.length = 0;
+      for (let k = 0; k < gn; k++) ring.push([ox + geo!.verts[(gv + k) * 2] * q, oy + geo!.verts[(gv + k) * 2 + 1] * q]);
       [cx, cy] = centroid(ring);
     }
     if (spec.procedural) {
@@ -93,11 +92,11 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     for (const [x, y] of ring) gmin = Math.min(gmin, terrain.heightAt(x, y));
     const seed = src === 2 ? locationSeed(oqx + p.verts[v0 * 2], oqy + p.verts[v0 * 2 + 1]) : osmSeed(p.key[b], src);
     // edges shared with a neighbour (bit k: ring edge k, k < 16), in the ring's own coordinates (moved with it)
-    const pm = p.party ? p.party[b] : 0;
+    const pp = edited ? geo! : p, pm = pp.party ? pp.party[b] : 0, nr = ring.length;
     let party: [V2, V2][] | undefined;
     if (pm) {
       party = [];
-      for (let k = 0; k < Math.min(16, nv); k++) if (pm & (1 << k)) party.push([ring[k], ring[(k + 1) % nv]]);
+      for (let k = 0; k < Math.min(16, nr); k++) if (pm & (1 << k)) party.push([ring[k], ring[(k + 1) % nr]]);
     }
     try {
       buildHero(spec, { ring, g, gmin, seed, party, shops: shops ? { out: shopRecs, kind: ed?.shopGate, open: ed?.shopOpen } : undefined }, op, dt, gl);

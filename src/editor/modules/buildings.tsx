@@ -19,6 +19,7 @@ import type { BuildingEdit } from '../../data/worldEdits';
 import { BuildingsPanel, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, recOf, removedPlaced, seedPlaced } from './placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
 import { keepShown } from '../shown';
+import { onShape, outlineRings, shapeDouble, shapePress } from './buildingShape';
 
 const TYP_NAMES = ['Building', 'Compound house', 'Bungalow', 'Villa', 'Block of flats', 'Shops and flats', 'Unfinished building', 'Kiosk', 'Hut',
   'Shed', 'Warehouse', 'Church', 'Mosque', 'School', 'Hospital', 'Hotel', 'Tower', 'Mid-rise', 'Shop', 'Civic building', 'Market', 'Fuel station',
@@ -45,6 +46,8 @@ function buildingEntity(key: string, i: number): EntityBase | null {
       roofColour: ed.roofColour ?? '', wallColour: ed.wallColour ?? '', wallMat: ed.wallMat ?? '',
       roofKind: ed.roofKind ?? '', roofAge: ed.roofAge ?? -1,
       shopGate: ed.shopGate ?? -1, shopOpen: ed.shopOpen ?? -1,
+      // (its outline reshaped: src/editor/modules/buildingShape.tsx)
+      shape: ed.shape ?? null,
     },
   });
 }
@@ -99,6 +102,8 @@ function editOf(e: EntityBase): BuildingEdit {
   // its shops' gates (src/render/shopGates.ts): their kind and how many stand open
   if (Number(x.shopGate) >= 0) out.shopGate = Number(x.shopGate);
   if (Number(x.shopOpen) >= 0) out.shopOpen = +Number(x.shopOpen).toFixed(2);
+  // its outline, reshaped (src/editor/modules/buildingShape.tsx)
+  if (Array.isArray(x.shape) && x.shape.length) out.shape = x.shape as number[][];
   return out;
 }
 
@@ -114,7 +119,8 @@ function writeEdit(e: EntityBase): void {
   if (!Object.keys(all).length) delete b.buildings;
   if (!Object.keys(b).length) delete blocks[key];
   // (the authored buildings' small parts too: 'hdetail' is the same buildings again, near the camera)
-  regenBlock(key, ['buildings', 'bdetail', 'hdetail', 'rparts']);
+  // (and its collision, where the game has it: a moved or reshaped building is solid where it now stands)
+  regenBlock(key, ['buildings', 'bdetail', 'hdetail', 'rparts', 'collide']);
 }
 
 // ------------------------------------------------------------------ the outline of the one being edited
@@ -142,11 +148,11 @@ function drawOutline(e: EntityBase | null): void {
   const key = String(e.data.block), i = Number(e.data.i), d = loadedBuildings(key);
   if (!d) return;
   const h = buildingHeight(e);
-  const cx = d.cx[i], cy = d.cy[i], pts: number[] = [];
-  const r0 = d.ringAt[i], r1 = d.ringAt[i + 1];
-  for (let k = r0; k < r1; k += 2) {
-    const n = k + 2 < r1 ? k + 2 : r0;
-    const ax = d.ring[k] - cx, ay = d.ring[k + 1] - cy, bx = d.ring[n] - cx, by = d.ring[n + 1] - cy;
+  const pts: number[] = [];
+  // (its rings as it now stands: the data's or its reshaped ones, stretched; src/editor/modules/buildingShape.tsx)
+  for (const r of outlineRings(e)) for (let k = 0; k < r.length; k += 2) {
+    const n = (k + 2) % r.length;
+    const ax = r[k], ay = r[k + 1], bx = r[n], by = r[n + 1];
     pts.push(ax, 0, -ay, bx, 0, -by, ax, h, -ay, bx, h, -by, ax, 0, -ay, ax, h, -ay);
   }
   outlineLines.segments(pts, pts.length / 6);
@@ -199,6 +205,14 @@ function buildingHit(probe: MenuProbe): MenuHitCandidate | null {
     if (!d) { void blockBuildings(key); continue; }
     for (let i = 0; i < d.n; i++) {
       const ed = h.worldEdits.data.blocks[key]?.buildings?.[d.ids[i]];
+      // (a reshaped one by its own outline: src/editor/modules/buildingShape.tsx)
+      if (ed?.shape) {
+        const cx = d.cx[i] + (ed.dx ?? 0), cy = d.cy[i] + (ed.dy ?? 0), g = h.terrain.heightAt(cx, cy);
+        if (Math.abs(p.x - cx) > 160 || Math.abs(-p.z - cy) > 160 || p.y < g - 2 || p.y > g + 400 || !onShape(ed, d.cx[i], d.cy[i], p.x, -p.z, 0.6)) continue;
+        const dist = Math.hypot(p.x - cx, -p.z - cy);
+        if (!best || dist < best.d) best = { id: idOf(key, d.ids[i]), key, i, d: dist };
+        continue;
+      }
       // into the building's own frame when it was moved or turned
       let x = p.x, y = -p.z;
       if (ed?.dx || ed?.dy || ed?.turn) {
@@ -244,6 +258,9 @@ export function buildingsModule(): AccraModule {
     },
     // move, turn and stretch (sideways its footprint, upwards its height: a placed one's floors)
     gizmo: () => ({ translate: true, rotate: true, scale: true, planar: true }),
+    // (its outline's corners: src/editor/modules/buildingShape.tsx)
+    pressAt: (probe) => shapePress(probe),
+    doubleClickAt: (probe) => shapeDouble(probe),
     createEntity: createPlaced,
     PanelComponent: BuildingsPanel,
     preview(e, o) {
@@ -261,7 +278,7 @@ export function buildingsModule(): AccraModule {
       const w = worldOf(e), h = buildingHeight(e);
       const key = String(e.data.block), i = Number(e.data.i), d = loadedBuildings(key);
       let r = 10;
-      if (d) for (let k = d.ringAt[i]; k < d.ringAt[i + 1]; k += 2) r = Math.max(r, Math.hypot(d.ring[k] - d.cx[i], d.ring[k + 1] - d.cy[i]));
+      if (d) for (const ring of outlineRings(e)) for (let k = 0; k < ring.length; k += 2) r = Math.max(r, Math.hypot(ring[k], ring[k + 1]));
       out.set(new THREE.Vector3(w.x - r, w.y, w.z - r), new THREE.Vector3(w.x + r, w.y + h, w.z + r));
       return true;
     },

@@ -61,6 +61,10 @@ export interface BuildingEdit {
   sx?: number;
   sz?: number;
   sh?: number;
+  /** its outline reshaped in the editor (Kobina, 12 Dec 2026): its rings, the outer first (counter-clockwise), then any
+   *  courtyards (clockwise), each flat x, y pairs in metres about the building's area centroid as the data has it, in
+   *  the frame it stood in (dx, dy, turn and the stretch apply on top). None: the data's outline */
+  shape?: number[][];
   /** its shops' gates (SHOP_GATES index; none: each bay's own by its hash), and how many of its bays stand open
    *  (0 all shut .. 1 all open; none: as the hash has them) */
   shopGate?: number;

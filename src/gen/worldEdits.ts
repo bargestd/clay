@@ -119,6 +119,12 @@ export interface ChunkBuildingEdits {
   edited: Set<number>;
   /** the edits themselves, by pack index (the plain shells and the authored buildings read them: editedPack, hero/chunk.ts) */
   raw: Map<number, BuildingEdit>;
+  /** reshaped in the editor (BuildingEdit.shape): its rings in metres about `centre`, the area centroid as the data has it */
+  shaped: Map<number, { rings: number[][]; cx: number; cy: number }>;
+  /** the pack with the edited outlines, reshaped and moved (null: none is), for whatever builds on a building's rings
+   *  as it now stands (the roof kernel's input, the plain shells, the collision, the detail, the authored buildings);
+   *  what a building looks like is still planned from the data's outline (its seed, its area) */
+  geo: DecodedPack | null;
 }
 
 /** the chunk's building edits, by pack index, or null when it has none */
@@ -129,7 +135,7 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
   if (!ids.length) return null;
   const ob: { x: number; y: number; e: BuildingEdit }[] = [];
   for (const id of ids) if (id.startsWith('ob@')) { const [x, y] = id.slice(3).split(',').map(Number); ob.push({ x, y, e: be[id] }); }
-  const out: ChunkBuildingEdits = { skip: new Set(), overrides: new Map(), moved: new Map(), edited: new Set(), raw: new Map() };
+  const out: ChunkBuildingEdits = { skip: new Set(), overrides: new Map(), moved: new Map(), edited: new Set(), raw: new Map(), shaped: new Map(), geo: null };
   const q = p.quant, [ox, oy] = centre;
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
@@ -153,6 +159,10 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
       if (Number.isNaN(cx)) [cx, cy] = centroid(ring());
       out.moved.set(b, { dx: e.dx ?? 0, dy: e.dy ?? 0, turn: e.turn ?? 0, cx, cy, sx: e.sx ?? 1, sz: e.sz ?? 1 });
     }
+    if (e.shape && validShape(e.shape)) {
+      if (Number.isNaN(cx)) [cx, cy] = centroid(ring());
+      out.shaped.set(b, { rings: e.shape, cx, cy });
+    }
     const pr: ProceduralOverride = {};
     if (e.roof) pr.roof = e.roof as ProceduralOverride['roof'];
     if (e.roofMat) pr.roofMat = e.roofMat as ProceduralOverride['roofMat'];
@@ -169,7 +179,129 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
       out.overrides.set(b, { id: '', floors: e.floors ?? 0, floorH: e.floorH, groundH: e.floors ? 3.2 : undefined, procedural: pr, skin: [] });
     }
   }
-  return out.edited.size ? out : null;
+  if (!out.edited.size) return null;
+  if (out.shaped.size || out.moved.size) out.geo = outlinesPack(p, centre, out);
+  return out;
+}
+
+/** a shape the kernels can take: an outer ring of 3 to 1024 corners, courtyards of 3 or more */
+const validShape = (sh: number[][]): boolean =>
+  sh.length > 0 && sh.length < 255 && sh[0].length >= 6 && sh[0].length <= 2048 && sh.every((r) => r.length >= 6 && r.length % 2 === 0 && r.every(Number.isFinite));
+
+/**
+ * The pack with the chunk's edited outlines (src/data/worldEdits.ts BuildingEdit.shape, then dx, dy, turn and the
+ * stretch): the ring arrays made again with the reshaped buildings' rings in place of theirs (a ring count or length
+ * may change; the runs between them copied whole), the moved ones' vertices moved, and a reshaped outline's street
+ * front and party edges carried onto its new edges (the edge nearest the old front; an edge on an old party edge, both
+ * ends within 10 cm). The other columns are shared. Once a job, for the chunks the editor reshaped or moved buildings
+ * in; nothing per frame.
+ */
+export function outlinesPack(p: DecodedPack, centre: [number, number], ed: ChunkBuildingEdits): DecodedPack {
+  const out: DecodedPack = { ...p };
+  const q = p.quant, [ox, oy] = centre;
+  if (ed.shaped.size) {
+    const nb = p.rings.length, nr0 = p.ringLen.length, nv0 = p.verts.length / 2;
+    let nr = nr0, nv = nv0;
+    for (const [b, sh] of ed.shaped) {
+      const rf = p.ringFirst[b];
+      nr += sh.rings.length - p.rings[b];
+      for (let r = rf; r < rf + p.rings[b]; r++) nv -= p.ringLen[r];
+      for (const r of sh.rings) nv += r.length / 2;
+    }
+    const rings = p.rings.slice(), ringFirst = new Uint32Array(nb), ringLen = new Uint16Array(nr), ringVert = new Uint32Array(nr);
+    const verts = new Int32Array(nv * 2);
+    const front = p.front?.slice(), party = p.party?.slice();
+    // (the buildings in order: an unshaped run of them copied whole, a shaped one written)
+    const order = [...ed.shaped.keys()].sort((a, b) => a - b);
+    let r = 0, v = 0, b0 = 0;
+    const copyRun = (b1: number) => {
+      // buildings b0 .. b1 - 1 as they are
+      if (b1 <= b0) return;
+      const ra = p.ringFirst[b0], rb = b1 < nb ? p.ringFirst[b1] : nr0;
+      const va = p.ringVert[ra], vb = rb < nr0 ? p.ringVert[rb] : nv0;
+      for (let b = b0; b < b1; b++) ringFirst[b] = p.ringFirst[b] - ra + r;
+      ringLen.set(p.ringLen.subarray(ra, rb), r);
+      for (let k = ra; k < rb; k++) ringVert[r + k - ra] = p.ringVert[k] - va + v;
+      verts.set(p.verts.subarray(va * 2, vb * 2), v * 2);
+      r += rb - ra; v += vb - va;
+    };
+    for (const b of order) {
+      copyRun(b);
+      const sh = ed.shaped.get(b)!;
+      rings[b] = sh.rings.length;
+      ringFirst[b] = r;
+      for (const ring of sh.rings) {
+        ringLen[r] = ring.length / 2; ringVert[r] = v;
+        for (let k = 0; k < ring.length; k += 2) {
+          verts[v * 2] = Math.round((sh.cx + ring[k] - ox) / q);
+          verts[v * 2 + 1] = Math.round((sh.cy + ring[k + 1] - oy) / q);
+          v++;
+        }
+        r++;
+      }
+      if (front && party) carryEdges(p, b, sh.rings[0], sh.cx, sh.cy, ox, oy, front, party);
+      b0 = b + 1;
+    }
+    copyRun(nb);
+    Object.assign(out, { rings, ringFirst, ringLen, ringVert, verts });
+    if (front) out.front = front;
+    if (party) out.party = party;
+  } else out.verts = p.verts.slice();
+  if (ed.moved.size) moveInPlace(out, centre, ed.moved);
+  return out;
+}
+
+/** the moved buildings' vertices moved, in `p`'s own (copied) vertex array */
+function moveInPlace(p: DecodedPack, centre: [number, number], moved: Map<number, Moved>): void {
+  const q = p.quant, [ox, oy] = centre, v = p.verts;
+  for (const [b, m] of moved) {
+    const c = Math.cos(m.turn), sn = Math.sin(m.turn);
+    const rf = p.ringFirst[b];
+    for (let r = rf; r < rf + p.rings[b]; r++) {
+      for (let k = 0; k < p.ringLen[r]; k++) {
+        const o = (p.ringVert[r] + k) * 2;
+        const x = (ox + v[o] * q - m.cx) * m.sx, y = (oy + v[o + 1] * q - m.cy) * m.sz;
+        v[o] = Math.round((m.cx + m.dx + x * c - y * sn - ox) / q);
+        v[o + 1] = Math.round((m.cy + m.dy + x * sn + y * c - oy) / q);
+      }
+    }
+  }
+}
+
+/** a reshaped outline's street front and party edges from the data's (both by outer-ring edge index): the new edge
+ *  nearest the old front edge and most nearly along it; an edge whose two ends lie on an old party edge's (10 cm) */
+function carryEdges(p: DecodedPack, b: number, ring: number[], cx: number, cy: number, ox: number, oy: number, front: Uint8Array, party: Uint16Array): void {
+  const q = p.quant, r0 = p.ringFirst[b], v0 = p.ringVert[r0], n0 = p.ringLen[r0], n = ring.length / 2;
+  const old = (k: number): [number, number] => [ox + p.verts[(v0 + (k % n0)) * 2] * q - cx, oy + p.verts[(v0 + (k % n0)) * 2 + 1] * q - cy];
+  const f = p.front![b], pm = p.party![b];
+  let bestF = 255, bd = Infinity, bits = 0;
+  for (let k = 0; k < n; k++) {
+    const ax = ring[k * 2], ay = ring[k * 2 + 1], bx = ring[((k + 1) % n) * 2], by = ring[((k + 1) % n) * 2 + 1];
+    const L = Math.hypot(bx - ax, by - ay);
+    if (L < 0.05) continue;
+    if (f !== 255 && f < n0) {
+      const [px, py] = old(f), [qx, qy] = old(f + 1), oL = Math.hypot(qx - px, qy - py) || 1;
+      const d = segDist((ax + bx) / 2, (ay + by) / 2, px, py, qx, qy);
+      const along = ((bx - ax) * (qx - px) + (by - ay) * (qy - py)) / (L * oL);
+      const score = d + 4 * (1 - along) - Math.min(L, 6) * 0.1;
+      if (along > 0.5 && score < bd) { bd = score; bestF = k; }
+    }
+    if (pm && k < 16) {
+      for (let j = 0; j < Math.min(16, n0); j++) {
+        if (!(pm & (1 << j))) continue;
+        const [px, py] = old(j), [qx, qy] = old(j + 1);
+        if (segDist(ax, ay, px, py, qx, qy) < 0.1 && segDist(bx, by, px, py, qx, qy) < 0.1) { bits |= 1 << k; break; }
+      }
+    }
+  }
+  front[b] = f === 255 ? 255 : bestF;
+  party[b] = bits;
+}
+
+function segDist(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+  return Math.hypot(ax + dx * t - x, ay + dy * t - y);
 }
 
 /** the chunk's footprint vertices with the moved buildings moved (quantised, about the chunk centre, as the pack's) */
@@ -232,12 +364,12 @@ export function editedPack(p: DecodedPack, s: ChunkSlice, centre: [number, numbe
   if (col) out.col = col;
   if (rcol) out.rcol = rcol;
   if (flags) out.flags = flags;
-  // (the M5 shells move the outlines themselves, keeping the seed: `moveVerts` false)
-  if (moveVerts && ed.moved.size) {
-    const r0 = p.ringFirst[s.first];
-    const verts = p.verts.slice();
-    verts.set(movedVerts(p, s, centre, ed.moved), p.ringVert[r0] * 2);
-    out.verts = verts;
+  // (the outlines as they now stand, reshaped and moved; the M5 shells take them from `ed.geo` themselves, planning
+  // each building from its data's outline, its seed: `moveVerts` false)
+  if (moveVerts && ed.geo) {
+    const g = ed.geo;
+    Object.assign(out, { rings: g.rings, ringFirst: g.ringFirst, ringLen: g.ringLen, ringVert: g.ringVert, verts: g.verts, front: g.front, party: g.party });
   }
+  void s; void centre;
   return out;
 }

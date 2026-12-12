@@ -10,7 +10,7 @@ import type { TerrainSampler } from './terrainSampler';
 import { rgb565ToLinear, type RGB } from './palettes';
 import { CLS, CTX, PF, RK, RK_CLS, RK_TILED, ST, TYP, planParapetParts, planRoof, planRoofKind, planRoofParts, planSecret, planWall, roofColour, roofKindByte, roofKindColour, secretKind, specOf, wallColour, type RoofKind, type RoofParts, type RoofPlan, type SecretPlan } from './typology';
 import { rand01 } from '../core/hash';
-import { movedVerts, type Moved } from './worldEdits';
+import type { ChunkBuildingEdits } from './worldEdits';
 import type { HeroSpec } from '../hero/types';
 
 const PARAMS = 12;
@@ -182,6 +182,44 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   else if (bp.typ === TYP.carport) bp.yBase = bp.minh > 0 ? bp.g + bp.minh : bp.gmin - 0.6;
 }
 
+/**
+ * A building planned as the editor left it: from its data (`p`, the edited copy of the pack: its height, roof and
+ * colours) and its outline there (its seed, area and roof plan: reshaping or moving it keeps its look), then stood on
+ * the ground where its outline now is (`edits.geo`: moved, the ground shifted with its centre; reshaped, the base on its
+ * new corners' lowest ground), then its settings (`ovs`, applyOverride). The shells, the tank decks and the detail
+ * (src/gen/buildingDetail.ts) all plan with it, so they agree.
+ */
+export function planEdited(bp: BuildingPlan, p: DecodedPack, b: number, ox: number, oy: number, terrain: TerrainSampler, ovs?: HeroSpec,
+  edits?: Pick<ChunkBuildingEdits, 'moved' | 'shaped' | 'geo'> | null): BuildingPlan {
+  planBuilding(bp, p, b, ox, oy, terrain);
+  const geo = edits?.geo;
+  if (geo && edits.shaped.has(b)) groundOn(bp, geo, b, ox, oy, terrain);
+  else {
+    const mv = edits?.moved.get(b);
+    if (mv) {
+      const dg = terrain.heightAt(mv.cx + mv.dx, mv.cy + mv.dy) - bp.g;
+      bp.g += dg; bp.gmin += dg; bp.yEave += dg; bp.yBase += dg; bp.cx += mv.dx; bp.cy += mv.dy;
+    }
+  }
+  if (ovs) applyOverride(bp, ovs);
+  return bp;
+}
+
+/** a reshaped building stood on its outline as it now stands in `geo`: planBuilding's ground rules on the new corners
+ *  (the facade datum at their middle, the base under the lowest of them) */
+function groundOn(bp: BuildingPlan, geo: DecodedPack, b: number, ox: number, oy: number, terrain: TerrainSampler): void {
+  const q = geo.quant, r0 = geo.ringFirst[b], v0 = geo.ringVert[r0], n = geo.ringLen[r0];
+  let sx = 0, sy = 0, gmin = Infinity;
+  for (let k = 0; k < n; k++) {
+    const x = ox + geo.verts[(v0 + k) * 2] * q, y = oy + geo.verts[(v0 + k) * 2 + 1] * q;
+    sx += x; sy += y; gmin = Math.min(gmin, terrain.heightAt(x, y));
+  }
+  const cx = sx / n, cy = sy / n, g = terrain.heightAt(cx, cy), dg = g - bp.g;
+  gmin = Math.min(gmin, g);
+  const onLowest = bp.typ !== TYP.carport && !(bp.minh > 0);
+  bp.yBase = onLowest ? gmin - 0.6 : bp.yBase + dg;
+  bp.g = g; bp.gmin = gmin; bp.yEave += dg; bp.cx = cx; bp.cy = cy;
+}
 /** One building's input for the kernel as `bp` plans it (wasm lib.rs BuildingMesher::add): PARAMS floats and BYTES
  *  bytes at slot `i`. */
 function writeInput(bp: BuildingPlan, p: DecodedPack, b: number, params: Float32Array, bytes: Uint8Array, i: number, floors: number): void {
@@ -215,7 +253,7 @@ function chunkRings(p: DecodedPack, s: ChunkSlice): { rings: Uint8Array; ringLen
  *  way back along the edge into it, the unit way along the edge out of it, and the side (0: none). Null when the kernel
  *  is not loaded or none was asked about. */
 export function tankDecksM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler,
-  want: (b: number) => boolean): Float32Array | null {
+  want: (b: number) => boolean, overrides?: Map<number, HeroSpec>, edits?: Pick<ChunkBuildingEdits, 'moved' | 'shaped' | 'geo'> | null): Float32Array | null {
   if (!kernel || s.count === 0) return null;
   const n = s.count;
   const params = new Float32Array(n * PARAMS).fill(-1);
@@ -225,23 +263,25 @@ export function tankDecksM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number,
   for (let i = 0; i < n; i++) {
     const b = s.first + i;
     if (!want(b)) { params[i * PARAMS] = -1; continue; }
-    planBuilding(bp, p, b, chunkCentre[0], chunkCentre[1], terrain);
+    const ovs = overrides?.get(b);
+    planEdited(bp, p, b, chunkCentre[0], chunkCentre[1], terrain, ovs, edits);
     if (bp.roof.style < ST.secret || !(bp.roof.tankDeck > 0)) { params[i * PARAMS] = -1; continue; }
-    writeInput(bp, p, b, params, bytes, i, p.levels[b]);
+    writeInput(bp, edits?.geo ?? p, b, params, bytes, i, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b]);
     any = true;
   }
   if (!any) return null;
-  const { rings, ringLen, verts } = chunkRings(p, s);
+  const { rings, ringLen, verts } = chunkRings(edits?.geo ?? p, s);
   return kernel.tank_decks(rings, ringLen, verts, params, bytes, chunkCentre[0], chunkCentre[1], p.quant);
 }
 
 /** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero); `overrides`: buildings built
- *  here with authored settings; `moved`: buildings the editor moved or turned (src/gen/worldEdits.ts), which keep the
- *  look they had where they stood (their seed) and stand on the ground where they are now. `parts`: the same roofs'
+ *  here with authored settings; `edits`: the editor's (src/gen/worldEdits.ts): buildings it moved, turned or reshaped
+ *  keep the look they had where they stood (their seed, planned from the data's outline) and are built on their
+ *  outline as it now stands (`edits.geo`), on the ground there. `parts`: the same roofs'
  *  parts instead of the shells (Quality.roofParts: caps, flashing, fascia, gutters, downpipes; wasm roofparts.rs), for
  *  the chunks near the camera (src/stream/layers.ts roofPartsLayer); only pitched roofs with a kind have any. */
 export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
-  overrides?: Map<number, HeroSpec>, moved?: Map<number, Moved>, parts = false): ChunkMesh | null {
+  overrides?: Map<number, HeroSpec>, edits?: Pick<ChunkBuildingEdits, 'moved' | 'shaped' | 'geo'> | null, parts = false): ChunkMesh | null {
   const t0 = performance.now();
   if (s.count === 0 || !kernel) return null;
   const q = p.quant;
@@ -255,17 +295,11 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
 
   for (let i = 0; i < n; i++) {
     const b = s.first + i;
-    planBuilding(bp, p, b, ox, oy, terrain);
-    const mv = moved?.get(b);
-    if (mv) {
-      const dg = terrain.heightAt(mv.cx + mv.dx, mv.cy + mv.dy) - bp.g;
-      bp.g += dg; bp.gmin += dg; bp.yEave += dg; bp.yBase += dg;
-    }
     const ovs = overrides?.get(b);
-    if (ovs) applyOverride(bp, ovs);
+    planEdited(bp, p, b, ox, oy, terrain, ovs, edits);
     const plan = bp.roof, roofC = bp.roofC;
     const o = i * PARAMS, c = i * BYTES;
-    writeInput(bp, p, b, params, bytes, i, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b]);
+    writeInput(bp, edits?.geo ?? p, b, params, bytes, i, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b]);
     if (skip?.has(b)) params[o] = -1;
     if (parts) {
       // the parts' pass: their bits, the fascia's colour in the wall's place, the downpipes' feet on the lowest ground;
@@ -291,9 +325,8 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     }
   }
 
-  // the chunk's slice of the pack arrays
-  const { rings, ringLen, verts: v } = chunkRings(p, s);
-  const verts = moved?.size ? movedVerts(p, s, chunkCentre, moved) : v;
+  // the chunk's slice of the pack arrays (the edited outlines as they now stand)
+  const { rings, ringLen, verts } = chunkRings(edits?.geo ?? p, s);
   if (tileOf) {
     // the parts: one mesh a tile, so the layer draws only the tiles near the camera (src/stream/layers.ts
     // roofPartsLayer); each tile the kernel run on the chunk's buildings with the others skipped
