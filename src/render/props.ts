@@ -8,6 +8,7 @@ import { hash32 } from '../core/hash';
 import { SHOP_COLOURS } from '../core/shopColours';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { broken } from '../game/broken';
+import { DECK, STAND, STAND_H, STAND_PAIR, standScale } from '../gen/stands';
 import { viewCull } from './viewCull';
 
 /** a leant pole's lean (src/game/broken.ts leanAt), and its turn about the foot: about the level axis across the way
@@ -28,6 +29,9 @@ export const PROP = {
   // a speed ramp's warning sign (made with the ramp by the road worker, src/gen/roads.ts rampSigns; no pack holds one)
   // and the asphalt hump the editor may choose instead of the paved ramp (speedBump 17)
   rampSign: 32, speedHump: 33,
+  // the yard tanks' stands, one tank or two (src/gen/buildingDetail.ts yardTanks; variant: STAND kind | height step << 2
+  // | paint << 6)
+  tankStand: 34, tankStand2: 35,
 } as const;
 /** a ramp's sign as the collision and the physics know it (src/gen/collide.ts): a speed sign with this variant, which no
  *  speed limit has (wasm/accra-phys lib.rs knocks types 6 to 10 down; a type of its own there would stop a car dead) */
@@ -317,6 +321,130 @@ export function tankModel(): Model {
   return m;
 }
 
+/** the stands' paint (the steel ones: red oxide primer, black, grey, green, a rusted brown) and the piers' (cement
+ *  render, white and cream paint) */
+export const STAND_PAINT = [0x6b3122, 0x26272a, 0x5b5f62, 0x2f4733, 0x5c3c2a];
+export const PIER_PAINT = [0xa39e94, 0xd5d1c7, 0xcbbd99];
+
+/** An angle-iron member from a to b: its two flanges, `size` wide, along u and w from the member's line (its heel), each
+ *  a quad drawn from both sides (8 triangles: what a box costs, and it reads as angle iron close up). */
+function angle(m: Model, a: THREE.Vector3, b: THREE.Vector3, u: THREE.Vector3, w: THREE.Vector3, size: number, hex: number): void {
+  for (const d of [u, w]) {
+    const a2 = a.clone().addScaledVector(d, size), b2 = b.clone().addScaledVector(d, size);
+    m.quad(a, b, b2, a2, hex, 1); m.quad(a, a2, b2, b, hex, 1);
+  }
+}
+
+/** A flat bar from a to b, `size` wide, lying in the plane whose normal is n (a brace welded flat on a stand's side):
+ *  one strip drawn from both sides. */
+function flatBar(m: Model, a: THREE.Vector3, b: THREE.Vector3, n: THREE.Vector3, size: number, hex: number): void {
+  const w = new THREE.Vector3().subVectors(b, a).cross(n).normalize().multiplyScalar(size / 2);
+  const a0 = a.clone().sub(w), a1 = a.clone().add(w), b0 = b.clone().sub(w), b1 = b.clone().add(w);
+  m.quad(a0, b0, b1, a1, hex, 1); m.quad(a0, a1, b1, b0, hex, 1);
+}
+
+/** A stand, built in code once a kind and size (local Z its length). Origin at the ground in its middle; the legs and
+ *  piers run 0.5 m into it, so a stand on a slope stands in the ground on its low side and never floats. Steel parts
+ *  are white tinted by the instance (its paint); timber and concrete are their own colours. */
+export function standModel(kind: number, double: boolean): Model {
+  const m = new Model();
+  const [W, L] = double ? DECK.double : DECK.single;
+  const hx = W / 2, hz = L / 2, H = STAND_H[kind];
+  const X = V(1, 0, 0), Z = V(0, 0, 1), Y = V(0, 1, 0), nX = V(-1, 0, 0), nZ = V(0, 0, -1), nY = V(0, -1, 0);
+  const white = 0xffffff, timber = 0x6e5d4b, concrete = 0xa29c91;
+  // the legs' places: the corners, and on a double stand the middle of each long side
+  const zs = double ? [-hz, 0, hz] : [-hz, hz];
+  if (kind === STAND.steel || kind === STAND.tower) {
+    const s = kind === STAND.tower ? 0.065 : 0.05;                  // 65 or 50 mm angle
+    const top = H - 0.025;                                           // the top frame's heel, under the boards
+    for (const sx of [-1, 1]) for (const z of zs) {
+      // a leg: its heel on the stand's outline, its flanges along the two sides (a middle leg's both along its side)
+      const sz = z === 0 ? 1 : Math.sign(z);
+      angle(m, V(sx * hx, -0.5, z), V(sx * hx, top, z), sx > 0 ? nX : X, z === 0 ? Z : sz > 0 ? nZ : Z, s, white);
+    }
+    // the rings of rails: at the foot, and (a tower) every 1.6 m, and the top frame the boards rest on
+    const rings = kind === STAND.tower ? [0.3, 1.9, 3.5, top] : [0.3, top];
+    for (const y of rings) {
+      // (a rail's flanges: one flat inward, the other up from a ring's heel, down from the top frame's, the boards on
+      // its flat one; just inside the legs' flanges, as welded, so the two never share a plane)
+      const vert = y === top ? nY : Y, ix = hx - 0.006, iz = hz - 0.006;
+      for (const sx of [-1, 1]) angle(m, V(sx * ix, y, -iz), V(sx * ix, y, iz), sx > 0 ? nX : X, vert, s, white);
+      for (const sz of [-1, 1]) angle(m, V(-ix, y, sz * iz), V(ix, y, sz * iz), sz > 0 ? nZ : Z, vert, s, white);
+      if (double && y === top) angle(m, V(-ix, y, 0.025), V(ix, y, 0.025), nZ, nY, s, white);
+    }
+    // braces: one diagonal across each bay of each side (crossed on a tower), flat bars 40 mm (one flange)
+    for (let r = 0; r + 1 < rings.length; r++) {
+      const y0 = rings[r] + 0.03, y1 = rings[r + 1] - 0.03, tower = kind === STAND.tower, ox = hx + 0.003, oz = hz + 0.003;
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k + 1 < zs.length; k++) {
+          const flip = (k + r) % 2 === 1;
+          const a = V(sx * ox, y0, flip ? zs[k + 1] : zs[k]), b = V(sx * ox, y1, flip ? zs[k] : zs[k + 1]);
+          flatBar(m, a, b, X, 0.04, white);
+          if (tower) flatBar(m, V(sx * ox, y0, flip ? zs[k] : zs[k + 1]), V(sx * ox, y1, flip ? zs[k + 1] : zs[k]), X, 0.04, white);
+        }
+      }
+      for (const sz of [-1, 1]) {
+        const flip = r % 2 === 1;
+        flatBar(m, V(flip ? hx : -hx, y0, sz * oz), V(flip ? -hx : hx, y1, sz * oz), Z, 0.04, white);
+        if (tower) flatBar(m, V(flip ? -hx : hx, y0, sz * oz), V(flip ? hx : -hx, y1, sz * oz), Z, 0.04, white);
+      }
+    }
+    // the deck: boards across the frame with gaps (a 1.14 m tank needs no more), their ends on the side rails
+    const nb = Math.round(L / 0.2), bw = L / nb;
+    for (let k = 0; k < nb; k++) m.box(0, H - 0.0125, -hz + (k + 0.5) * bw, W + 0.04, 0.025, bw - 0.025, timber, { bottom: true });
+    // a tower's ladder up its first long side: two stiles and rungs every 0.3 m
+    if (kind === STAND.tower) {
+      const lx = -hx - 0.3, z0 = -0.2, z1 = 0.2;
+      for (const z of [z0, z1]) m.box(lx, H / 2 - 0.25, z, 0.03, H + 0.5, 0.05, white, { tint: 1 });
+      for (let y = 0.3; y < H - 0.1; y += 0.3) m.box(lx, y, 0, 0.022, 0.022, z1 - z0, white, { tint: 1 });
+      for (const z of [z0, z1]) m.box(lx / 2 - hx / 2, H - 0.2, z, 0.3, 0.03, 0.03, white, { tint: 1 });   // its stays
+    }
+  } else if (kind === STAND.block) {
+    // piers two blocks square (sandcrete, 0.45 m), rendered and painted; a cast slab on them with a little overhang
+    const p = 0.4, slab = 0.15;
+    for (const sx of [-1, 1]) for (const z of zs) {
+      const pz = z === 0 ? 0 : z - Math.sign(z) * (p / 2 - 0.02);
+      m.box(sx * (hx - p / 2 + 0.02), (H - slab - 0.5) / 2, pz, p, H - slab + 0.5, p, white, { tint: 1 });
+    }
+    m.box(0, H - slab / 2, 0, W + 0.1, slab, L + 0.1, concrete, { bottom: true, faces: { ny: [0x8d8880, 0, 0] } });
+  } else {
+    // a pad cast on the ground, a hand wider than the tanks, its sides into the ground
+    const side: [number, number, number] = [0x857f75, 0, 0];             // (its sides darker: soil splashed up on them)
+    m.box(0, (H - 0.4) / 2, 0, W + 0.15, H + 0.4, L + 0.15, concrete, { faces: { px: side, nx: side, pz: side, nz: side } });
+  }
+  // each tank's outlet: a 32 mm grey PVC pipe out from under it to the house's side of the stand (local -X: the
+  // pipeline puts the house that way, yards.py) and down into the ground, where it runs on buried to the house
+  const pvc = 0x8a8c8b, py = kind === STAND.plinth ? H + 0.03 : H - (kind === STAND.block ? 0.19 : 0.13), px = -hx - 0.06;
+  for (const z of double ? [-STAND_PAIR, STAND_PAIR] : [0]) {
+    m.tube(V(-0.3, py, z), V(px, py, z), 0.02, 0.02, 6, pvc);
+    m.tube(V(px, py + 0.02, z), V(px, -0.3, z), 0.02, 0.02, 6, pvc);
+  }
+  return m;
+}
+
+/** A stand far off (past the yard tanks' near range, src/render/roofTanks.ts): what is still more than a pixel there,
+ *  its legs or piers and its deck, about 50 triangles against the near one's 300 to 700. A unit model (deck 1 x 1, 1
+ *  high, legs 0.5 into the ground), scaled by the instance to its deck and height. `block`: piers under a slab, else
+ *  steel legs under boards (a tower too: its braces are under a pixel there). */
+export function farStandModel(block: boolean): Model {
+  const m = new Model();
+  const white = 0xffffff;
+  if (block) {
+    const p = 0.28;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * (0.5 - p / 2), 0.2, sz * (0.5 - p / 2), p, 1.4, p, white, { tint: 1, bottom: false });
+    m.box(0, 0.95, 0, 1.07, 0.1, 1.04, 0xa29c91, { faces: { ny: [0x8d8880, 0, 0] } });
+  } else {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * 0.48, 0.24, sz * 0.48, 0.04, 1.48, 0.03, white, { tint: 1, bottom: false });
+    m.box(0, 0.98, 0, 1.03, 0.04, 1.0, 0x6e5d4b);
+  }
+  return m;
+}
+
+/** a stand's paint by its variant (bits 6 to 8): the steel ones' or the piers' (an instance colour, into `c`) */
+export function standColour(variant: number, c: THREE.Color): THREE.Color {
+  return c.setHex((variant & 3) === STAND.block ? PIER_PAINT[(variant >> 6) % PIER_PAINT.length] : STAND_PAINT[(variant >> 6) % STAND_PAINT.length]);
+}
+
 function stairBulkhead(): Model {
   const m = new Model();
   m.box(0, 1.35, 0, 2.6, 2.7, 3.0, 0xbdb8ab);
@@ -424,6 +552,7 @@ interface ModelDef { key: number; geom: THREE.BufferGeometry }
 function modelKey(type: number, variant: number): number {
   if (type === PROP.utilityPole || type === PROP.utilityPoleLamp) return type * 4 + (variant & 1);
   if (type === PROP.trafficLight) return type * 4 + (variant & 1);
+  if (type === PROP.tankStand || type === PROP.tankStand2) return type * 4 + (variant & 3);
   return type * 4;
 }
 
@@ -473,7 +602,8 @@ export class Props {
   shelters: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.shopGates): the shop gates of the building detail (src/render/shopGates.ts) */
   shopGates: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
-  /** High and Ultra (Quality.roofTanks): the roofs' water tanks, his tank model near (src/render/roofTanks.ts) */
+  /** High and Ultra (Quality.roofTanks): the roofs' and yards' water tanks, his tank model near, and the yard tanks'
+   *  stands, their full models near and their far ones beyond (src/render/roofTanks.ts) */
   tanks: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** the utility poles: drawn by the power lines' renderer since 7 Nov 2026 (src/render/powerLines.ts setCity: green
    *  timber or concrete, close up their kit models), on every preset that draws power lines, and not drawn here */
@@ -526,6 +656,7 @@ export class Props {
       [PROP.tank, 0, tankModel()], [PROP.bulkhead, 0, stairBulkhead()], [PROP.acRoof, 0, acRoof()], [PROP.solarHeater, 0, solarHeater()],
       [PROP.solarPanel, 0, solarPanel()], [PROP.dish, 0, dish()], [PROP.rebar, 0, rebarStump()], [PROP.acWall, 0, acWall()],
       [PROP.canopy, 0, doorCanopy()], [PROP.awning, 0, awning()], [PROP.sign, 0, shopSign()],
+      ...[0, 1, 2, 3].flatMap((k): [number, number, Model][] => [[PROP.tankStand, k, standModel(k, false)], [PROP.tankStand2, k, standModel(k, true)]]),
     ];
     for (const [type, variant, model] of defs) {
       const def: ModelDef = { key: modelKey(type, variant), geom: model.geometry() };
@@ -637,7 +768,7 @@ export class Props {
     // (a speed ramp and a hump are laid in the roads' own materials, with the street detail: src/gen/roads.ts speedTable,
     // speedHump; a ramp's sign by the road signs, or nowhere with Quality.rampSigns off)
     const ramps = this.rampSigns;
-    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || (tanks && t === PROP.tank)
+    const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || (tanks && (t === PROP.tank || t === PROP.tankStand || t === PROP.tankStand2))
       || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps));
     let total = 0;
     for (const arr of this.chunks.values()) {
@@ -680,6 +811,8 @@ export class Props {
         if (type === PROP.bulkhead && variant === 1) s.set(1.5, 1.15, 1.35);
         // (a tank's size in its variant's bits 2 to 5, its look in 0 and 1: src/render/roofTanks.ts)
         if (type === PROP.tank) s.setScalar(1 + ((variant >> 2) & 15) * 0.01);
+        const stand = type === PROP.tankStand || type === PROP.tankStand2;
+        if (stand) s.y = standScale(variant);
         q.setFromAxisAngle(up, -head);
         // (a utility pole the game leant over: turned about its foot, its top the way it went: src/game/broken.ts)
         if ((type === PROP.utilityPole || type === PROP.utilityPoleLamp) && broken.leanAt(x, y, LEAN)) q.premultiply(leanOf(LEAN));
@@ -690,6 +823,7 @@ export class Props {
           : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads
           : type === PROP.awning || type === PROP.sign ? PAL.shop : null;
         if (type === PROP.tank) col.setHex(TANK_FAR[Math.min(2, variant & 3)]);
+        else if (stand) standColour(variant, col);
         else col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : type === PROP.awning || type === PROP.sign ? variant >> 6 : hsh) % pal.length] : 0xffffff);
         col.toArray(this.recC, r * 3);
         // the model's sphere where it stands (for the view's choice)

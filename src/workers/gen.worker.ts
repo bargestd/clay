@@ -1,7 +1,7 @@
 // Generation worker: fetch + decompress + decode packs (LRU per worker), build chunk meshes for the three layers
 // (buildings, road base, LOD0 street detail).
 import { fetchContainer } from '../data/container';
-import { decodePack, decodeWalls, type ChunkSlice, type DecodedPack, type WallData } from '../data/pack';
+import { decodePack, decodeWalls, decodeYards, type ChunkSlice, type DecodedPack, type WallData, type YardData } from '../data/pack';
 import { buildChunkMesh, type ChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
@@ -59,6 +59,9 @@ let wallPiers = true;                      // the city's walls with piers (Quali
 let plainWalls = false;                    // the walls jobs' plain form (Quality.plainWalls, where M5 is off)
 let wireMesh = true;                       // the wire mesh panels (Quality.wireMesh)
 let shopKit = false;                       // the shops' gates as records for the models (Quality.shopGates)
+let yardShare = 0;                         // the share of pitched-roof houses with tanks in the yard (Quality.yardTanks)
+/** the yard spots of the pack tiles near (pipeline yards.py; null where a tile has none) */
+const yardPacks = new Map<string, Promise<YardData | null>>();
 let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
  *  browser's cache */
@@ -96,6 +99,16 @@ function getWalls(file: string): { pack: Promise<WallData>; cached: boolean } {
   wallPacks.set(file, p);
   while (wallPacks.size > MAX_PACKS) wallPacks.delete(wallPacks.keys().next().value as string);
   return { pack: p, cached: false };
+}
+
+/** a pack tile's yard spots (y_i_j.bin), or null where it has none (no houses there: the file is not written) */
+function getYards(file: string): Promise<YardData | null> {
+  const hit = yardPacks.get(file);
+  if (hit) { yardPacks.delete(file); yardPacks.set(file, hit); return hit; }
+  const p = fetchContainer(url(file)).then(({ container }) => decodeYards(container), () => null);
+  yardPacks.set(file, p);
+  while (yardPacks.size > MAX_PACKS) yardPacks.delete(yardPacks.keys().next().value as string);
+  return p;
 }
 
 function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
@@ -323,7 +336,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const ed = buildingEditsFor(pack, slice, centre);
       const shopOnly = (b: number) => Object.keys(ed!.raw.get(b) ?? {}).every((k) => k === 'shopGate' || k === 'shopOpen');
       if (ed) skip = new Set([...(skip ?? []), ...ed.skip, ...[...ed.edited].filter((b) => bare.has(b) && !shopOnly(b))]);
-      const bd = buildBuildingDetail(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, shopKit, ed?.raw, bare, ed);
+      const yards = yardShare > 0 ? await getYards(m.file.replace('packs/p_', 'packs/y_')) : null;
+      const bd = buildBuildingDetail(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, shopKit, ed?.raw, bare, yards, yardShare, ed);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
     } else if (m.kind === 'buildings' || (m.kind === 'rparts' && m5)) {
       if (m5) await m5;
@@ -457,12 +471,13 @@ scope.onmessage = (e: MessageEvent) => {
     occluders = m.occluders === true;
     setRoofKit((m.roofKit ?? 0) > 0);
     setSecretRoofs(m.secretRoofs ?? 0);
+    yardShare = m.yardTanks ?? 0;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
     // (the same wasm module as the M5 kernel: loaded once, after it when it loads, or a second instance would replace
     // the first under the buildings' mesher: "memory access out of bounds")
     fractureKernelReady = (m5 ?? Promise.resolve()).then(() => initFractureKernel(genWasmUrl)).catch((e: unknown) => { console.error("fracture kernel", e); });
   } else if (m.type === 'flush') {
-    packs.clear(); wallPacks.clear(); vegPacks.clear();
+    packs.clear(); wallPacks.clear(); vegPacks.clear(); yardPacks.clear();
     reloads++;
   } else if (m.type === 'roadLive') {
     liveRoads.clear();

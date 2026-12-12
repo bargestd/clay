@@ -61,6 +61,12 @@ judgement or an estimate.
    the open deck of a secret roof, one to four in rows. Worn black 70%, worn white 16%, new black 14%, sizes up to 1.15
    times his 1000 L tank [Mine]. Beyond 150 m and on Low/Medium the props' plain cylinder in the same colour. His
    model's credit is in ATTRIBUTION.md.
+   **Yard tanks built (11 Dec 2026, High and Ultra, `Quality.yardTanks` 0.85):** houses whose roof cannot carry the
+   tanks (pitched, or a secret roof with no open deck) keep them in the yard on a stand: a welded angle-iron stand
+   (2.0 m) 50%, block piers under a cast slab (1.4 m) 25%, a braced tower with a ladder (4.8 m, two storeys and up)
+   10%, a concrete pad 15%; one tank, or two side by side where the yard has room [Mine: rates and heights are
+   estimates]. The pipeline finds the spot behind each house (`yards.py`: off its back or side wall, in its compound,
+   clear of the gate), and each tank's grey PVC outlet runs down from under it into the ground.
 6. **Solar is rare**: 7.6 MW of small residential PV in all Ghana at the end of 2025, under 500 net-metered systems
    [Press], so about 1 to 3% of roofs [Mine]. His panel model (28 triangles, 512 px) instanced; the array on the face
    nearest south, or on 10 to 15° frames on flat roofs.

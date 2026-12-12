@@ -164,6 +164,26 @@ export interface WallData {
   bytes: number;
 }
 
+/** A pack tile's yard spots for the houses' water tanks (pipeline yards.py, y_i_j.bin): per house that has one, a
+ *  stand's place in its yard (5 cm from its chunk's centre), the heading of its length and whether two tanks fit. */
+export interface YardData {
+  /** a building's record (its index in the pack), or -1 */
+  at: Int32Array;
+  q: Int16Array;
+  head: Uint8Array;
+  /** 1 one tank, 2 two side by side */
+  fit: Uint8Array;
+}
+
+export function decodeYards(c: Container): YardData {
+  const b = c.u16('y_b');
+  let n = 0;
+  for (let k = 0; k < b.length; k++) if (b[k] >= n) n = b[k] + 1;
+  const at = new Int32Array(n).fill(-1);
+  for (let k = 0; k < b.length; k++) at[b[k]] = k;
+  return { at, q: c.i16('y_q'), head: c.u8('y_head'), fit: c.u8('y_fit') };
+}
+
 export function decodeWalls(c: Container, bytes: number): WallData {
   const [pi, pj] = c.meta.pack as [number, number];
   const per = 4;

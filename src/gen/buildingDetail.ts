@@ -2,20 +2,22 @@
 // its type, roof and seed. Output is the Props format of src/render/props.ts: per instance type, x, y, z (ground / base height),
 // heading (rad, clockwise from north), variant. Flat roofs only for clutter (a pitched roof's surface height is not known here);
 // facade add-ons sit on the street-facing wall of the building.
-//   tanks (black plastic on a stand), stair bulkheads, roof AC condensers, solar water heaters and panels, dishes,
+//   tanks (straight on the slab), yard tanks on their stands (houses with pitched roofs), stair bulkheads, roof AC condensers, solar water heaters and panels, dishes,
 //   rebar stumps on unfinished top floors, wall-mounted split AC units, door canopies, shop awnings with sign boards.
 import { rand01 } from '../core/hash';
 import { shopColourIndex, shopVariant } from '../core/shopColours';
-import type { ChunkSlice, DecodedPack } from '../data/pack';
+import type { ChunkSlice, DecodedPack, YardData } from '../data/pack';
 import type { BuildingEdit } from '../data/worldEdits';
-import type { ChunkBuildingEdits } from './worldEdits';
+import type { ChunkBuildingEdits, Moved } from './worldEdits';
 import type { TerrainSampler } from './terrainSampler';
 import { newPlan, planEdited, tankDecksM5 } from './buildingsM5';
+import { STAND, STAND_H, STAND_PAIR, standScale, DECK } from './stands';
 import { CLS, ST, TYP } from './typology';
 
 /** Props ids of M5 (src/render/props.ts PROP continues after the road furniture). */
 export const BPROP = {
   tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30, shopGate: 31,
+  tankStand: 34, tankStand2: 35,
 } as const;
 
 /** a shop's gates by its seed (src/render/kit/shopGates.ts: perforated grille, roller shutter, glass doors, steel bar
@@ -85,9 +87,10 @@ function bayLayout(typ: number, glass: boolean, length: number, seed: number, ed
  *  spec (src/hero/kit.ts `kernel()`): their storeys and roof are the spec's, not the pack's, so they keep only the
  *  shopfronts' gates, signs and awnings (on the ground floor) and get no roof clutter or wall units. `ed`: the editor's
  *  buildings (src/gen/worldEdits.ts; `p` is then the pack as the edits change it, editedPack): each planned as its
- *  shell is (planEdited: its settings, its outline as it now stands) and its parts placed on that outline. */
+ *  shell is (planEdited: its settings, its outline as it now stands) and its parts placed on that outline; a yard's
+ *  tanks go with a moved house, and none stand where a reshaped one now covers their spot. */
 export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
-  shops = false, edits?: Map<number, BuildingEdit>, bare?: Set<number>, ed?: ChunkBuildingEdits | null): BuildingDetail | null {
+  shops = false, edits?: Map<number, BuildingEdit>, bare?: Set<number>, yards?: YardData | null, yardShare = 0, ed?: ChunkBuildingEdits | null): BuildingDetail | null {
   const t0 = performance.now();
   if (s.count === 0 || !p.typ) return null;
   const q = p.quant;
@@ -121,6 +124,11 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     const wide = area > 60;
     const kern = bare?.has(b) ?? false;
     if (!kern && bp.roof.style >= ST.secret && bp.roof.tankDeck > 0) decks.set(b, [bp.yEave, seed]);
+    // ---- the yard's tanks on their stand, where the roof cannot carry them (a pitched roof, a secret one with no deck)
+    if (yards && !kern && !flat && !(bp.roof.style >= ST.secret && bp.roof.tankDeck > 0) && b < yards.at.length && yards.at[b] >= 0
+      && (typ === TYP.unknown || typ === TYP.compound || typ === TYP.bungalow || typ === TYP.villa) && rand01(seed, 190) < yardShare) {
+      yardTanks(out, yards, yards.at[b], ox, oy, q, seed, floors, terrain, ed?.moved.get(b), ed?.shaped.has(b) ? { ring, n: n0 } : undefined);
+    }
 
     // ---- rooftop clutter on flat roofs
     if (!kern && flat && wide && typ !== TYP.kiosk && typ !== TYP.shed && typ !== TYP.hut && typ !== TYP.carport) {
@@ -236,9 +244,59 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
       }
     }
   }
-  if (out.n === 0) return null;
   if (decks.size) tanksOnDecks(out, p, s, centre, terrain, decks, ed);
+  if (out.n === 0) return null;
   return { props: out.a.slice(0, out.n), count: out.n / 6, genMs: performance.now() - t0 };
+}
+
+/** A house's tanks in its yard on their stand (Kobina, 11 Dec 2026: "only tanks not on roofs stand on a platform"),
+ *  at the spot the pipeline found behind the house (yards.py: off its back or side wall, in its compound, clear of the
+ *  gate). The stand's kind from the seed: a welded angle-iron stand 50%, sandcrete block piers under a slab 25%, a
+ *  braced tower 10% (two storeys and up; else a steel stand), a concrete pad on the ground 15%. Where two fit, two
+ *  tanks side by side on a double stand 55% of the time. Estimates until his pictures say otherwise. The stand stands
+ *  on the highest of its deck's corners (its legs run into the ground on the low side). */
+function yardTanks(out: Out, y: YardData, k: number, ox: number, oy: number, q: number, seed: number, floors: number, terrain: TerrainSampler,
+  mv?: Moved, shaped?: { ring: Float64Array; n: number }): void {
+  let x = ox + y.q[2 * k] * q, yy = oy + y.q[2 * k + 1] * q;
+  let head = (y.head[k] / 256) * Math.PI * 2;
+  // (a house the editor moved takes its tanks with it; one it reshaped over their spot has none there)
+  if (mv) {
+    const c = Math.cos(mv.turn), sn = Math.sin(mv.turn), lx = (x - mv.cx) * mv.sx, ly = (yy - mv.cy) * mv.sz;
+    x = mv.cx + mv.dx + lx * c - ly * sn; yy = mv.cy + mv.dy + lx * sn + ly * c; head -= mv.turn;
+  }
+  if (shaped && nearOrIn(shaped.ring, shaped.n, x, yy, 1.6)) return;
+  const tx = Math.sin(head), ty = Math.cos(head);
+  const r = rand01(seed, 191);
+  const kind = r < 0.5 ? STAND.steel : r < 0.75 ? STAND.block : r < 0.85 ? (floors >= 2 ? STAND.tower : STAND.steel) : STAND.plinth;
+  const two = y.fit[k] === 2 && rand01(seed, 192) < 0.55;
+  const [w, l] = two ? DECK.double : DECK.single;
+  let g = -Infinity;
+  for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    g = Math.max(g, terrain.heightAt(x + tx * a * l / 2 + ty * c * w / 2, yy + ty * a * l / 2 - tx * c * w / 2));
+  }
+  const v = kind | (Math.floor(rand01(seed, 193) * 16) << 2) | (Math.floor(rand01(seed, 194) * 8) << 6);
+  out.push(two ? BPROP.tankStand2 : BPROP.tankStand, x, yy, g, head, v);
+  const top = g + STAND_H[kind] * standScale(v);
+  if (two) {
+    for (let t = 0; t < 2; t++) {
+      const d = t ? STAND_PAIR : -STAND_PAIR;
+      out.push(BPROP.tank, x + tx * d, yy + ty * d, top, rand01(seed, 195 + t) * 6.28, tankVariant(seed, 197 + t));
+    }
+  }
+  else out.push(BPROP.tank, x, yy, top, rand01(seed, 195) * 6.28, tankVariant(seed, 196));
+}
+
+/** whether (x, y) is inside the ring or within `pad` metres of it */
+function nearOrIn(ring: Float64Array, n: number, x: number, y: number, pad: number): boolean {
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = ring[2 * i], ay = ring[2 * i + 1], bx = ring[2 * j], by = ring[2 * j + 1];
+    if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+    if (Math.hypot(x - (ax + dx * u), y - (ay + dy * u)) < pad) return true;
+  }
+  return inside;
 }
 
 /** A roof tank's look and size (src/render/roofTanks.ts): bits 0 and 1 the look (0 his worn black tank, 1 his worn

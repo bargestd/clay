@@ -287,3 +287,30 @@ round, obliques, foot, close, straight down from 25/60/150 m and at the 150 m sw
 beside a wall), holes at the notches (one-sided), black and white swapped. Left: cuts within 2 m of a camera on a roof
 come from the camera's near plane (main.ts sets it from the height over the terrain: 2 m on a roof); proposed as its
 own task. The swap at 150 m is 9 px a tank there and was not judged. Night not shot.
+
+## 11 Dec: tanks in the yard on their stands (Quality.yardTanks)
+
+Kobina: "yes commit and move on to the yard tanks" (secret roofs and roof tanks committed: b562ecf).
+
+- **Where** (pipeline `accra_pipeline/yards.py`, `uv run --project pipeline python -m accra_pipeline.yards`, ~6 min
+  for the city on 6 workers; `YARDS_PACKS=14_6` for one tile, 11 s): it reads what ships (the building packs and the
+  walls packs), not the plots stage's 200 MB pickle, so its records follow the packs' own building order and nothing
+  of the walls' or gates' numbering moves. For each house (types unknown, compound, bungalow, villa; 40 to 600 m2):
+  candidates along each edge of its footprint, 0.8 m off the wall, square to it, a double stand (2.9 x 1.5 m) and a
+  single (1.55 m); kept when clear of every house by 0.45 m, of every wall line by 0.25 m and of every gate by 3 m,
+  with no wall between it and the house's middle, and seven of eight rays from it meeting a wall or a house within
+  40 m (a yard, not open land); the best is the one farthest from the street edge (the pack's front edge), else from
+  the nearest gate. `y_i_j.bin` per tile: y_b u16, y_q i16 x 2, y_head u8, y_fit u8 (6 bytes a house).
+  Legon tile 14_6: 2,386 houses, 2,289 doubles, 66 singles, 31 with no spot.
+- **What** (game, `src/gen/buildingDetail.ts yardTanks`, constants in `src/gen/stands.ts`): houses with a pitched roof
+  or a secret roof with no open deck, `Quality.yardTanks` of them (0.85 on High and Ultra; Low and Medium have no
+  building detail). Steel angle stand 50%, block piers and slab 25%, braced tower 10% (two storeys and up, else
+  steel), concrete pad 15%; two tanks side by side on a double 55% where two fit. Stand heights 2.0 / 1.4 / 4.8 / 0.2 m
+  x 0.85 to 1.15. Estimates until his pictures say otherwise. The stand stands on its deck's highest corner, legs and
+  piers 0.5 m into the ground.
+- **Drawn** (`src/render/props.ts standModel`, PROP 34 one tank / 35 two, variant kind | step << 2 | paint << 6): eight
+  models made once, instanced with the props. Angle iron as its two flanges (each a strip drawn from both sides: 8
+  triangles a member), flat-bar braces in the sides' planes, rails just inside the legs' flanges and braces just
+  outside (no shared planes), timber boards with gaps on the top frame, a tower's crossed braces in three bays and a
+  ladder; block piers 0.4 m painted (cement, white, cream) under a cast slab; a pad. The tanks are ordinary tank
+  props on the deck, so his model draws them within Quality.roofTanks.
