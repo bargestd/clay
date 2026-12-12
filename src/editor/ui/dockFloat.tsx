@@ -13,13 +13,23 @@
 import { useLayoutEffect, useMemo, useRef, type ComponentType, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
-import { PanelBottomOpen, PictureInPicture2 } from 'lucide-react';
+import { EllipsisVertical, PanelBottomOpen, PictureInPicture2 } from 'lucide-react';
+import { Ray } from 'three';
 import { useDockZones } from '@sculptor/state/dockStore';
-import { ALL_ZONES, isZoneOpen, type DockZone } from '@sculptor/state/dockZones';
+import { ALL_ZONES, DOCK_ZONES, findTabZone, isZoneOpen, type DockZone } from '@sculptor/state/dockZones';
+import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
+import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
+import { openMenuAt } from '@sculptor/ui/ContextMenu';
+// (functions only, called on a click: dockTabs.ts imports this file for `docked`, so nothing here runs at load)
+import { defaultZoneFor, dockTabIndex } from '@sculptor/ui/dockTabs';
 import './dockFloat.css';
 
-export interface FloatRect { x: number; y: number; w: number; h: number }
+export interface FloatRect {
+  x: number; y: number; w: number; h: number;
+  /** where it stood before it was made to fill the work area (the menu's Restore its size) */
+  prev?: { x: number; y: number; w: number; h: number };
+}
 
 interface FloatState {
   /** the tabs popped out, by id, and where each window stands */
@@ -138,30 +148,129 @@ export function TabPortals() {
 // ---------------------------------------------------------------------------------------------------- the button
 
 /** the group head's pop-out button (DockGroup.tsx HeaderContent) */
+/** where a tab's window first stands: by where its header is (`from`, a control in it), a little in; a side tab a
+ *  narrow window, Graphs or a wide strip's tab a wide one (the header sits straight in the workspace's grid, so its own
+ *  box is the one there is); with no header, in the middle of the page */
+function firstRect(id: string, from?: Element | null): FloatRect {
+  const g = (from?.closest('.dock-group-header') as HTMLElement | null)?.getBoundingClientRect();
+  const wide = id === 'graphs' || (g?.width ?? 0) > 600;
+  const w = wide ? Math.min(960, innerWidth - 120) : Math.min(Math.max((g?.width ?? 300) + 60, 340), 520);
+  const h = wide ? Math.min(560, innerHeight - 160) : Math.min(620, innerHeight - 160);
+  if (!g) return { x: Math.round((innerWidth - w) / 2), y: Math.round((innerHeight - h) / 2), w, h };
+  const x = Math.min(Math.max(8, g.left + 24), innerWidth - w - 8);
+  const y = Math.min(Math.max(48, g.top + 24), innerHeight - h - 40);
+  return { x, y, w, h };
+}
+
+/** a docked tab into a window of its own; the group it leaves shuts, rather than keep a note where the tab was */
+export function popOutTab(id: string, zone: DockZone, from?: Element | null): void {
+  useFloat.getState().popOut(id, firstRect(id, from));
+  useDockZones.getState().minimiseZone(zone);
+}
+
 export function PopOutButton({ id, zone, title }: { id: string; zone: DockZone; title: string }) {
-  const popOut = useFloat((s) => s.popOut);
-  const minimise = useDockZones((s) => s.minimiseZone);
   return (
     <button
       type="button"
       className="dock-group-action"
       title={`Pop ${title} out into a window`}
       aria-label={`Pop ${title} out into a window`}
-      onClick={(e) => {
-        // (by where the tab's header stands now, a little in; a side tab a narrow window, Graphs or a wide strip's tab
-        // a wide one; the header sits straight in the workspace's grid, so its own box is the one there is)
-        const g = (e.currentTarget.closest('.dock-group-header') as HTMLElement | null)?.getBoundingClientRect();
-        const wide = id === 'graphs' || (g?.width ?? 0) > 600;
-        const w = wide ? Math.min(960, innerWidth - 120) : Math.min(Math.max((g?.width ?? 300) + 60, 340), 520);
-        const h = wide ? Math.min(560, innerHeight - 160) : Math.min(620, innerHeight - 160);
-        const x = Math.min(Math.max(8, (g?.left ?? 80) + 24), innerWidth - w - 8);
-        const y = Math.min(Math.max(48, (g?.top ?? 80) + 24), innerHeight - h - 40);
-        popOut(id, { x, y, w, h });
-        // (the group it leaves shuts, rather than keep a note where the tab was)
-        minimise(zone);
-      }}
+      onClick={(e) => popOutTab(id, zone, e.currentTarget)}
     >
       <PictureInPicture2 size={14} />
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------- the menu
+// (Kobina, 12 Dec 2026: "dock tabs (and by extension their windows) should now have a menu button after their minimise
+// button for controlling them"): Clay's context menu, opened under the button
+
+const ZONE_NAMES: [DockZone, string][] = [
+  [DOCK_ZONES.LEFT_TOP, 'Left side'], [DOCK_ZONES.RIGHT_TOP, 'Right side'],
+  [DOCK_ZONES.LEFT_BOTTOM, 'Bottom left'], [DOCK_ZONES.RIGHT_BOTTOM, 'Bottom right'],
+];
+
+/** the work area a window may fill: the editor's workspace, under the toolbar and over the status bar */
+function workArea(): FloatRect {
+  const r = document.querySelector('.clay .workspace')?.getBoundingClientRect();
+  return r && r.width > 0 ? { x: Math.round(r.left) + 6, y: Math.round(r.top) + 6, w: Math.round(r.width) - 12, h: Math.round(r.height) - 12 }
+    : { x: 8, y: 48, w: innerWidth - 16, h: innerHeight - 88 };
+}
+
+/** every window docked back, every tab in its first zone, each zone on its first tab */
+function resetDocks(): void {
+  const f = useFloat.getState();
+  for (const id of Object.keys(f.wins)) f.dockBack(id);
+  const d = useDockZones.getState();
+  const ids = [...dockTabIndex().keys()];
+  for (const id of ids) d.moveTab(id, defaultZoneFor(id));
+  for (const zone of ALL_ZONES) {
+    const first = ids.find((id) => defaultZoneFor(id) === zone);
+    if (first) useDockZones.getState().selectTab(zone, first);
+  }
+}
+
+function dockSections(): MenuSection {
+  const out = Object.keys(useFloat.getState().wins).length;
+  return { id: 'docks', label: 'Docks', items: [
+    { id: 'allback', kind: MENU_ITEM.ACTION, label: 'Dock every window back', icon: 'dockBack',
+      disabled: out ? undefined : 'No tab is in a window of its own', run: () => { const f = useFloat.getState(); for (const id of Object.keys(f.wins)) f.dockBack(id); } },
+    { id: 'reset', kind: MENU_ITEM.ACTION, label: 'Put every tab back where it began', icon: 'dockReset', run: resetDocks },
+  ] };
+}
+
+/** the menu of tab `id`, docked in `zone` or (no zone) in its window */
+function openDockMenu(id: string, at: { x: number; y: number }, zone?: DockZone): void {
+  const t = raw.get(id);
+  const f = useFloat.getState(), d = useDockZones.getState();
+  const home = findTabZone(d.zones, id);
+  const win = f.wins[id];
+  const items: MenuItem[] = [];
+  if (zone) {
+    items.push({ id: 'pop', kind: MENU_ITEM.ACTION, label: 'Pop out into a window', icon: 'popOut', run: () => popOutTab(id, zone, document.querySelector(`.dock-group-header [data-dock-menu="${id}"]`)) });
+  } else {
+    items.push({ id: 'back', kind: MENU_ITEM.ACTION, label: 'Dock it back', icon: 'dockBack', run: () => f.dockBack(id) });
+  }
+  items.push({
+    id: 'move', kind: MENU_ITEM.SUBMENU, label: zone ? 'Move to' : 'Dock it into', icon: 'dockMove',
+    items: ZONE_NAMES.map(([z, name]) => ({
+      id: `to-${z}`, kind: MENU_ITEM.RADIO, label: name, checked: home === z,
+      run: () => {
+        useDockZones.getState().moveTab(id, z);
+        if (useFloat.getState().wins[id]) useFloat.getState().dockBack(id); else useDockZones.getState().revealTab(id);
+      },
+    })),
+  });
+  if (zone) {
+    items.push({ id: 'min', kind: MENU_ITEM.ACTION, label: 'Minimise', icon: 'dockMinimise', run: () => d.minimiseZone(zone) });
+  } else if (win) {
+    items.push(win.prev
+      ? { id: 'restore', kind: MENU_ITEM.ACTION, label: 'Restore its size', icon: 'restoreSize', run: () => f.place(id, { ...win.prev! }) }
+      : { id: 'fill', kind: MENU_ITEM.ACTION, label: 'Fill the work area', icon: 'fillArea', run: () => f.place(id, { ...workArea(), prev: { x: win.x, y: win.y, w: win.w, h: win.h } }) });
+    items.push({ id: 'centre', kind: MENU_ITEM.ACTION, label: 'Back to its first size, in the middle', icon: 'centre', run: () => f.place(id, firstRect(id)) });
+  }
+  const s = useEditor.getState();
+  openMenuAt([{ id: 'tab', label: t?.title ?? id, items }, dockSections()], at, { pointer: at, ray: new Ray(), selection: s.selectedIds, tool: s.activeTool, hit: null });
+}
+
+/** the menu button: after a dock group's minimise button, and in a window's head after its Dock back button */
+export function DockMenuButton({ id, zone, title, className }: { id: string; zone?: DockZone; title: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      className={className ?? 'dock-group-action'}
+      title={`${title} menu: pop out or dock back, move to another dock, the windows`}
+      aria-label={`${title} menu`}
+      aria-haspopup="menu"
+      data-dock-menu={id}
+      onClick={(e) => {
+        // (under the button, its right edges in line)
+        const r = e.currentTarget.getBoundingClientRect();
+        openDockMenu(id, { x: Math.round(r.right - 200), y: Math.round(r.bottom + 4) }, zone);
+      }}
+    >
+      <EllipsisVertical size={14} />
     </button>
   );
 }
@@ -223,6 +332,7 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
         <button type="button" className="dfw-btn" title={`Dock ${t.title} back`} aria-label={`Dock ${t.title} back`} onClick={() => dockBack(id)}>
           <PanelBottomOpen size={15} />
         </button>
+        <DockMenuButton id={id} title={t.title} className="dfw-btn" />
       </header>
       <SlotHost id={id} className="dfw-body dock-group-body su-thin" />
       {EDGES.map((d) => <div key={d} className={`dfw-edge dfw-${d}`} onPointerDown={(e) => drag(e, d)} />)}

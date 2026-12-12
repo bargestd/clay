@@ -29,7 +29,7 @@ import { useDockZones } from '@sculptor/state/dockStore';
 import { dockTabIndex, type DockTab } from './dockTabs';
 import { Icon } from './icons';
 // Accra Flight (Kobina, 12 Dec 2026): any tab pops out into a window of its own
-import { PopOutButton } from '../../../ui/dockFloat';
+import { DockMenuButton, PopOutButton } from '../../../ui/dockFloat';
 
 export interface DockGroupProps {
   readonly zone: DockZone;
@@ -66,6 +66,8 @@ function HeaderContent({ zone, tab }: { readonly zone: DockZone; readonly tab: D
         >
           <Icon name={minimiseIconFor(zone)} size={15} />
         </button>
+        {/* (Accra Flight, Kobina 12 Dec 2026: a menu for the tab and the docks, after minimise) */}
+        <DockMenuButton id={tab.id} zone={zone} title={tab.title} />
       </div>
     </>
   );

@@ -141,3 +141,22 @@ work, and go in with it:
 - `src/game/params.ts`: the wind's three bindings and `onWind`: need `src/core/wind.ts` (untracked).
 - `src/editor/ui/GraphEditor.tsx`: `reorder={false}` on the settings nodes' `Panel`: Panel's reorder is another
   session's uncommitted change.
+
+## The dock tabs' menu (12 Dec 2026, later)
+
+Kobina: "dock tabs (and by extension their windows) should now have a menu button after their minimise button for
+controlling them." A ⋮ button (`DockMenuButton`, `src/editor/ui/dockFloat.tsx`) after each dock group's minimise
+button (Clay's `DockGroup.tsx`) and after a window's Dock back button. It opens Clay's own context menu under it:
+
+- docked: Pop out into a window, Move to (Left side, Right side, Bottom left, Bottom right; the one it is in ticked),
+  Minimise;
+- in a window: Dock it back, Dock it into (the four docks), Fill the work area / Restore its size (the size before is
+  kept with the window), Back to its first size, in the middle;
+- both: Docks: Dock every window back (greyed with the reason when none is out), Put every tab back where it began
+  (every window docked, every tab moved to its first zone, each zone on its first tab).
+
+Menu icons registered in `src/editor/icons.tsx`. The pop-out sizing became one function (`firstRect`) the button and the
+menu share. Seen in the editor (:5271, 1440×900): the button after minimise on Entities, Properties and Graphs and after
+Dock back in a window; Entities moved to the right side; Graphs popped out from the menu, made to fill the work area,
+restored to 960 × 560, docked into the bottom left; every tab put back. Not seen: Minimise from the menu, Back to its
+first size. A graph's view does not re-fit when its window changes size (press fit).
