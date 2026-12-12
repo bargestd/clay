@@ -198,3 +198,37 @@ sliders in the nodes should be our scrubby slider".
 - Shots: `docs/screens/look/graphs-dock/fields-sheet.jpg`.
 
 Perf: editor only (the shipped build has no editor); nothing in the game's frame.
+
+## Editing basics (12 Dec 2026, late)
+
+Kobina, after the list of what the graph lacks next to Unreal and Blender: "start on the editing basics".
+
+- New `src/editor/ui/graphEditing.tsx`: the comment box node (`CommentNode`), the node search (`NodeSearch`), the
+  clipboard, `commentOf`. Wired into `GraphEditor.tsx`; styles in `graphEditor.css`.
+- **Undo and redo in the graph** (⌘/Ctrl Z, Shift Z or Y): what the canvas held before each change, 200 steps; a
+  field's changes one after another (a slider drag, typing) are one step, a delete of nodes with their wires is one.
+  Kept through a save; dropped when another graph is opened. The keys stay in the graph (the world's undo is not
+  touched: checked with a listener on the window, nothing reached it).
+- **Copy, cut, paste, duplicate, select all** (⌘/Ctrl C, X, V, D, A): the selected nodes, the wires among them and the
+  selected comments; pasted at the pointer with new ids (`horn` → `horn2`), duplicated beside them. Also written to
+  the system clipboard as JSON (`{accraGraphNodes}`), best effort.
+- **A wire let go on the background** opens the node search with only the nodes that fit it (from an output: nodes
+  with an input it can feed; from an input: nodes with an output that can feed it; exec with exec). The picked node
+  goes where the wire was let go and is wired on to its first fitting pin.
+- **Right-click on the background**: the same search, every node plus Comment, added there.
+- **Comment boxes** (C, or Comment in the search): round the selected nodes, or at the pointer; title typed at once,
+  renamed with a double-click; seven colours while selected; resized by their corners; dragging one carries the nodes
+  fully inside it. Saved in the graph file as `comments` (`types.ts`, `schema.ts`, `docs/game/graph.schema.json`);
+  the compiler ignores them and Lay out leaves them where they are.
+- After a pick from the search the canvas takes the keys back (⌘Z works without a click).
+
+Checked in the editor (graph window 1400 × 800, nothing saved; `world.values.graph.json` unchanged): each of the above
+by hand, positions and wires read from the page after each step; undo of an add with its wire, of a comment drag (box
+and carried node back together), of a resize (colour kept), of Lay out. `npm run graphs -- --check`: 9 graphs, the
+generated code unchanged. tsc clean. Shots: `docs/screens/look/graphs-dock/editing-sheet.jpg`.
+
+Not done (they change the compiler): reroute dots on wires, and muting a node. Open: a ⌘-click from the test tool
+does not add to a selection (React Flow takes ⌘ from its key-down, which the tool does not send); with a real ⌘ press
+it does.
+
+Perf: editor only; nothing in the game's frame.

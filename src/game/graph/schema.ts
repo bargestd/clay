@@ -57,6 +57,14 @@ export function graphSchema(): object {
       },
       links: { type: 'array', items: { type: 'string', pattern: '^\\s*[A-Za-z]\\w*\\.[A-Za-z]\\w*\\s*->\\s*[A-Za-z]\\w*\\.[A-Za-z]\\w*\\s*$' } },
       layout: { type: 'object', additionalProperties: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 } },
+      comments: {
+        type: 'array',
+        description: 'the editor\'s comment boxes, titled frames round nodes; not compiled',
+        items: {
+          type: 'object', required: ['id', 'text', 'at'], additionalProperties: false,
+          properties: { id: { type: 'string' }, text: { type: 'string' }, at: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: '[x, y, width, height]' }, colour: { type: 'string' } },
+        },
+      },
     },
   };
 }

@@ -45,7 +45,12 @@ export interface GraphFile {
   links: string[];
   /** where the editor draws each node; optional */
   layout?: Record<string, [number, number]>;
+  /** the editor's comment boxes (titled frames round nodes); the compiler does not read them */
+  comments?: GraphComment[];
 }
+
+/** a comment box: its title, where it stands and its size [x, y, w, h], its colour (Kobina, 12 Dec 2026) */
+export interface GraphComment { id: string; text: string; at: [number, number, number, number]; colour?: string }
 
 export type Kind = 'event' | 'exec' | 'pure' | 'flow';
 

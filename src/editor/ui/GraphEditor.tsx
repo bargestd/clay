@@ -33,6 +33,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { moduleOf } from '../accra';
 import { useFloat } from './dockFloat';
 import { ScrubField } from './ScrubField';
+import { CommentNode, NodeSearch, commentOf, getClip, setClip, type CData, type CNode, type Clip, type SearchAt } from './graphEditing';
 import { Panel } from './panel/Panel';
 import { OBJECT } from './panel/ObjectGroup';
 import { custom, group, note, row, section, sub, type Item, type Items } from './panel/items';
@@ -43,7 +44,7 @@ import { getParam, isBound, onParam, paramVersion, setParam } from '../../game/p
 
 /** a graph's name, as the compiler takes it (src/game/graph/compile.ts GRAPH_ID) */
 const GRAPH_NAME = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
-import type { GraphFile, NodeDef, NodeInst, PinDef, PinType, Value } from '../../game/graph/types';
+import type { GraphComment, GraphFile, NodeDef, NodeInst, PinDef, PinType, Value } from '../../game/graph/types';
 
 /** whether a value typed on a "Set game value" node is set in the running game at once */
 const useLive = create<{ live: boolean; set: (live: boolean) => void }>((set) => ({ live: true, set: (live) => set({ live }) }));
@@ -84,6 +85,9 @@ interface GData extends Record<string, unknown> {
   issue: Issue | undefined;
 }
 type GNode = Node<GData, 'g'>;
+/** what the canvas holds: the graph's nodes and its comment boxes */
+type ANode = GNode | CNode;
+const isG = (n: ANode): n is GNode => n.type === 'g';
 
 const canFlow = (from: PinType, to: PinType) => from === to || (from === 'int' && to === 'float') || (from === 'enum' && to === 'string');
 
@@ -191,7 +195,7 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
     </div>
   );
 }
-const nodeTypes = { g: GraphNode };
+const nodeTypes = { g: GraphNode, note: CommentNode };
 
 const LINK = /^\s*([A-Za-z]\w*)\.([A-Za-z]\w*)\s*->\s*([A-Za-z]\w*)\.([A-Za-z]\w*)\s*$/;
 
@@ -361,12 +365,12 @@ function Editor() {
   const [list, setList] = useState<Listed[]>([]);
   const [file, setFile] = useState<string>('');
   const [meta, setMeta] = useState<Omit<GraphFile, 'nodes' | 'links' | 'layout'>>({ graph: '' });
-  const [nodes, setNodes, onNodesChange] = useNodesState<GNode>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<ANode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [status, setStatus] = useState('');
   const [find, setFind] = useState('');
   const [dirty, setDirty] = useState(false);
-  const flow = useReactFlow<GNode, Edge>();
+  const flow = useReactFlow<ANode, Edge>();
   const stageRef = useRef<HTMLDivElement>(null);
   const fitPad = 0.12;
 
@@ -397,9 +401,36 @@ function Editor() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  // ---- undo and redo inside the graph (Kobina, 12 Dec 2026): what the canvas held before each change; a field's
+  // changes one after another (a drag of its slider, typing) are one step
+  interface Snap { nodes: ANode[]; edges: Edge[] }
+  const cur = useRef<Snap>({ nodes: [], edges: [] });
+  cur.current = { nodes, edges };
+  const past = useRef<Snap[]>([]), future = useRef<Snap[]>([]);
+  const lastStep = useRef({ k: '', t: 0 });
+  const remember = useCallback((k = '') => {
+    const now = performance.now();
+    if (k && lastStep.current.k === k && now - lastStep.current.t < 800) { lastStep.current.t = now; return; }
+    lastStep.current = { k, t: now };
+    past.current.push(cur.current);
+    if (past.current.length > 200) past.current.shift();
+    future.current = [];
+  }, []);
+  const back = (from: typeof past, to: typeof past) => {
+    const s = from.current.pop();
+    if (!s) return;
+    to.current.push(cur.current);
+    lastStep.current = { k: '', t: 0 };
+    setNodes(s.nodes);
+    setEdges(s.edges);
+    setDirty(true);
+  };
+  const undo = () => back(past, future), redo = () => back(future, past);
+
   const onConst = useCallback((id: string, pin: string, v: Value | undefined) => {
+    remember(`const:${id}.${pin}`);
     setNodes((ns) => ns.map((n) => {
-      if (n.id !== id) return n;
+      if (n.id !== id || !isG(n)) return n;
       const vals: Record<string, Value> = { ...n.data.inst.in };
       if (v === undefined) delete vals[pin]; else vals[pin] = v;
       const { in: _old, ...rest } = n.data.inst;
@@ -407,31 +438,52 @@ function Editor() {
       return { ...n, data: { ...n.data, inst } };
     }));
     setDirty(true);
-  }, [setNodes]);
+  }, [setNodes, remember]);
+
+  // ---- comment boxes: their title and colour, one undo step each
+  const noteData = useCallback((text: string, colour?: string, fresh?: boolean): CData => ({
+    text, colour, fresh,
+    onText: (id, t) => { remember(`text:${id}`); setNodes((ns) => ns.map((n) => (n.id === id && n.type === 'note' ? { ...n, data: { ...n.data, text: t, fresh: false } } : n))); setDirty(true); },
+    onColour: (id, c) => { remember(); setNodes((ns) => ns.map((n) => (n.id === id && n.type === 'note' ? { ...n, data: { ...n.data, colour: c } } : n))); setDirty(true); },
+    onBegin: () => remember(),
+  }), [remember, setNodes]);
+  const noteNode = useCallback((c: GraphComment, fresh = false): CNode => ({
+    id: c.id, type: 'note', position: { x: c.at[0], y: c.at[1] }, width: c.at[2], height: c.at[3], zIndex: -1,
+    data: noteData(c.text, c.colour, fresh), ...(fresh ? { selected: true } : {}),
+  }), [noteData]);
 
   // a graph into the canvas
   const graphFile = file === SETTINGS ? lastFile.current : file;
+  const loaded = useRef<string | undefined>(undefined);
   useEffect(() => {
     const g = list.find((l) => l.file === graphFile)?.graph;
     if (!g) { setNodes([]); setEdges([]); return; }
-    const { nodes: ns, links, layout: _l, ...rest } = g;
+    const { nodes: ns, links, layout: _l, comments: _c, ...rest } = g;
     setMeta(rest);
     const pos = layout(g);
-    setNodes(ns.map((inst) => ({ id: inst.id, type: 'g', position: { x: pos[inst.id][0], y: pos[inst.id][1] }, data: { inst, linked: new Set(), types: {}, onConst, issue: undefined } })));
+    setNodes([...(g.comments ?? []).map((c) => noteNode(c)),
+      ...ns.map((inst): GNode => ({ id: inst.id, type: 'g', position: { x: pos[inst.id][0], y: pos[inst.id][1] }, data: { inst, linked: new Set(), types: {}, onConst, issue: undefined } }))]);
+    // (a save puts the graph back in the list, which comes through here: undo is kept, and dropped only for another graph)
+    if (loaded.current !== graphFile) { past.current = []; future.current = []; loaded.current = graphFile; }
     setEdges(links.flatMap((l) => { const m = LINK.exec(l); return m ? [{ id: l, source: m[1], sourceHandle: m[2], target: m[3], targetHandle: m[4] }] : []; }));
     setDirty(false);
     setTimeout(() => flow.fitView({ padding: fitPad }), 30);
-  }, [graphFile, list, onConst, setNodes, setEdges, flow]);
+  }, [graphFile, list, onConst, noteNode, setNodes, setEdges, flow]);
 
   // the graph as a file, from the canvas
-  const graph = useMemo<GraphFile>(() => ({
-    ...meta,
-    nodes: nodes.map((n) => n.data.inst),
-    links: edges.map((e) => `${e.source}.${e.sourceHandle} -> ${e.target}.${e.targetHandle}`),
-    layout: Object.fromEntries(nodes.map((n) => [n.id, [Math.round(n.position.x), Math.round(n.position.y)] as [number, number]])),
-  }), [meta, nodes, edges]);
+  const gnodes = useMemo(() => nodes.filter(isG), [nodes]);
+  const graph = useMemo<GraphFile>(() => {
+    const notes = nodes.filter((n): n is CNode => n.type === 'note');
+    return {
+      ...meta,
+      nodes: gnodes.map((n) => n.data.inst),
+      links: edges.map((e) => `${e.source}.${e.sourceHandle} -> ${e.target}.${e.targetHandle}`),
+      layout: Object.fromEntries(gnodes.map((n) => [n.id, [Math.round(n.position.x), Math.round(n.position.y)] as [number, number]])),
+      ...(notes.length ? { comments: notes.map(commentOf) } : {}),
+    };
+  }, [meta, nodes, gnodes, edges]);
   // (checked when what the graph says changes: the nodes' drawing state is not part of it)
-  const key = useMemo(() => JSON.stringify({ ...graph, layout: undefined }), [graph]);
+  const key = useMemo(() => JSON.stringify({ ...graph, layout: undefined, comments: undefined }), [graph]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const result = useMemo(() => compile(graph, graphFile), [key, graphFile]);
 
@@ -440,6 +492,7 @@ function Editor() {
     setNodes((ns) => {
       let changed = false;
       const next = ns.map((n) => {
+      if (!isG(n)) return n;
       const def = BY_TYPE.get(n.data.inst.type);
       const linked = new Set(edges.filter((e) => e.target === n.id).map((e) => e.targetHandle ?? ''));
       const types: Record<string, PinType> = {};
@@ -460,7 +513,7 @@ function Editor() {
     setEdges((es) => {
       let changed = false;
       const next = es.map((e) => {
-        const src = nodes.find((n) => n.id === e.source);
+        const src = gnodes.find((n) => n.id === e.source);
         const def = src && BY_TYPE.get(src.data.inst.type);
         const pin = def?.outputs.find((p) => p.name === e.sourceHandle);
         const t = pin && def && src ? pinType(def, pin, src.data.inst, meta.vars) : 'float';
@@ -475,7 +528,7 @@ function Editor() {
   }, [result, edges.length, meta.vars]);
 
   const typeAt = (id: string, pin: string | null | undefined, side: 'in' | 'out'): PinType | null => {
-    const n = nodes.find((x) => x.id === id);
+    const n = gnodes.find((x) => x.id === id);
     const def = n && BY_TYPE.get(n.data.inst.type);
     const p = def && (side === 'in' ? def.inputs : def.outputs).find((q) => q.name === pin);
     return p && def && n ? pinType(def, p, n.data.inst, meta.vars) : null;
@@ -484,7 +537,8 @@ function Editor() {
     const a = typeAt(c.source, c.sourceHandle, 'out'), b = typeAt(c.target, c.targetHandle, 'in');
     return !!a && !!b && c.source !== c.target && ((a === 'exec') === (b === 'exec')) && (a === 'exec' || canFlow(a, b));
   };
-  const onConnect = (c: Connection) => {
+  const onConnect = (c: Connection) => { remember(); link(c); };
+  const link = (c: Connection) => {
     const exec = typeAt(c.source, c.sourceHandle, 'out') === 'exec';
     const id = `${c.source}.${c.sourceHandle} -> ${c.target}.${c.targetHandle}`;
     // an exec output goes to one place; an input takes one wire: the new wire replaces the old
@@ -493,16 +547,155 @@ function Editor() {
     setDirty(true);
   };
 
-  const add = (def: NodeDef) => {
-    const base = def.type.split('.').pop()!.replace(/[^A-Za-z0-9]/g, '');
-    let n = 1, id = base;
-    while (nodes.some((x) => x.id === id)) id = `${base}${++n}`;
-    // (in the middle of the canvas as it stands, which may be a dock's pane or a window)
+  /** a node id not in use: the type's last word, numbered (`taken` adds ids being made at once) */
+  const freeId = (type: string, taken: Set<string>) => {
+    const base = type.split('.').pop()!.replace(/[^A-Za-z0-9]/g, '') || 'node';
+    let n = 1, id = /^[A-Za-z]/.test(base) ? base : `n${base}`;
+    const root = id;
+    while (taken.has(id)) id = `${root}${++n}`;
+    taken.add(id);
+    return id;
+  };
+  /** the middle of the canvas as it stands (a dock's pane or a window), on the screen */
+  const middle = () => {
     const r = stageRef.current?.getBoundingClientRect();
-    const c = flow.screenToFlowPosition({ x: r ? r.left + r.width / 2 : innerWidth / 2, y: r ? r.top + r.height / 2 : innerHeight / 2 });
+    return { x: r ? r.left + r.width / 2 : innerWidth / 2, y: r ? r.top + r.height / 2 : innerHeight / 2 };
+  };
+  /** a node added where `at` is on the canvas (default: its middle), the only one selected */
+  const add = (def: NodeDef, at?: { x: number; y: number }) => {
+    remember();
+    const id = freeId(def.type, new Set(nodes.map((x) => x.id)));
+    const c = at ?? (() => { const m = flow.screenToFlowPosition(middle()); return { x: m.x - 100, y: m.y - 40 }; })();
     setNodes((ns) => [...ns.map((x) => (x.selected ? { ...x, selected: false } : x)),
-      { id, type: 'g', position: { x: c.x - 100, y: c.y - 40 }, selected: true, data: { inst: { id, type: def.type }, linked: new Set(), types: {}, onConst, issue: undefined } }]);
+      { id, type: 'g', position: c, selected: true, data: { inst: { id, type: def.type }, linked: new Set(), types: {}, onConst, issue: undefined } }]);
     setDirty(true);
+    return id;
+  };
+
+  // ---- copy, cut, paste, duplicate (Ctrl or ⌘ with C, X, V, D): the selected nodes with the wires among them and the
+  // selected comment boxes; pasted where the pointer is over the canvas (else beside where they were), new ids
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const clipOf = (): Clip | null => {
+    const ns = gnodes.filter((n) => n.selected), cs = nodes.filter((n): n is CNode => n.type === 'note' && !!n.selected);
+    if (!ns.length && !cs.length) return null;
+    const ids = new Set(ns.map((n) => n.id));
+    return {
+      nodes: ns.map((n) => n.data.inst),
+      layout: Object.fromEntries(ns.map((n) => [n.id, [n.position.x, n.position.y] as [number, number]])),
+      links: edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map((e) => `${e.source}.${e.sourceHandle} -> ${e.target}.${e.targetHandle}`),
+      comments: cs.map(commentOf),
+    };
+  };
+  const put = (c: Clip, atPointer: boolean) => {
+    const xs = [...Object.values(c.layout).map((p) => p[0]), ...c.comments.map((k) => k.at[0])];
+    const ys = [...Object.values(c.layout).map((p) => p[1]), ...c.comments.map((k) => k.at[1])];
+    if (!xs.length) return;
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const to = atPointer && pointer.current ? flow.screenToFlowPosition(pointer.current) : { x: x0 + 40, y: y0 + 40 };
+    const dx = to.x - x0, dy = to.y - y0;
+    remember();
+    const taken = new Set(nodes.map((n) => n.id));
+    const ren = new Map<string, string>();
+    for (const inst of c.nodes) ren.set(inst.id, freeId(inst.type, taken));
+    const fresh: ANode[] = [
+      ...c.comments.map((k) => { let i = 1; while (taken.has(`note${i}`)) i++; taken.add(`note${i}`); return { ...noteNode({ ...k, id: `note${i}`, at: [k.at[0] + dx, k.at[1] + dy, k.at[2], k.at[3]] }), selected: true }; }),
+      ...c.nodes.map((inst): GNode => {
+        const id = ren.get(inst.id)!, [x, y] = c.layout[inst.id] ?? [x0, y0];
+        return { id, type: 'g', position: { x: x + dx, y: y + dy }, selected: true, data: { inst: { ...inst, id }, linked: new Set(), types: {}, onConst, issue: undefined } };
+      }),
+    ];
+    const wires: Edge[] = c.links.flatMap((l) => {
+      const m = LINK.exec(l);
+      const a = m && ren.get(m[1]), b = m && ren.get(m[3]);
+      return m && a && b ? [{ id: `${a}.${m[2]} -> ${b}.${m[4]}`, source: a, sourceHandle: m[2], target: b, targetHandle: m[4] }] : [];
+    });
+    // (comment boxes first, so they draw behind)
+    setNodes((ns) => [...fresh.filter((n) => n.type === 'note'), ...ns.map((n) => (n.selected ? { ...n, selected: false } : n)), ...fresh.filter((n) => n.type !== 'note')]);
+    setEdges((es) => [...es, ...wires]);
+    setDirty(true);
+  };
+  const copy = () => { const c = clipOf(); if (c) setClip(c); return c; };
+  const cut = () => { const c = copy(); if (!c) return; remember(); const gone = new Set([...c.nodes.map((n) => n.id), ...c.comments.map((k) => k.id)]); setNodes((ns) => ns.filter((n) => !gone.has(n.id))); setEdges((es) => es.filter((e) => !gone.has(e.source) && !gone.has(e.target))); setDirty(true); };
+  const paste = () => { const c = getClip(); if (c) put(c, true); };
+  const duplicate = () => { const c = clipOf(); if (c) put(c, false); };
+
+  /** a comment box round the selected nodes (Unreal's C), or where the pointer is (else the middle) */
+  const comment = (at?: { x: number; y: number }) => {
+    const sel = gnodes.filter((n) => n.selected);
+    let box: [number, number, number, number];
+    if (sel.length && !at) {
+      const x0 = Math.min(...sel.map((n) => n.position.x)), y0 = Math.min(...sel.map((n) => n.position.y));
+      const x1 = Math.max(...sel.map((n) => n.position.x + (n.measured?.width ?? 200))), y1 = Math.max(...sel.map((n) => n.position.y + (n.measured?.height ?? 80)));
+      box = [x0 - 24, y0 - 52, x1 - x0 + 48, y1 - y0 + 76];
+    } else {
+      const p = flow.screenToFlowPosition(at ?? pointer.current ?? middle());
+      box = [p.x, p.y, 360, 220];
+    }
+    remember();
+    let i = 1;
+    while (nodes.some((n) => n.id === `note${i}`)) i++;
+    const c = noteNode({ id: `note${i}`, text: 'Comment', at: box.map(Math.round) as [number, number, number, number] }, true);
+    setNodes((ns) => [c, ...ns.map((n) => (n.selected ? { ...n, selected: false } : n))]);
+    setDirty(true);
+  };
+
+  // ---- dragging a comment box carries the nodes inside it
+  const carried = useRef(new Map<string, { x: number; y: number; by: string }>());
+  const dragFrom = useRef(new Map<string, { x: number; y: number }>());
+  const onDragStart = (dragged: ANode[]) => {
+    remember();
+    carried.current.clear();
+    dragFrom.current.clear();
+    const moving = new Set(dragged.map((d) => d.id));
+    for (const c of dragged) {
+      if (c.type !== 'note') continue;
+      const w = c.width ?? c.measured?.width ?? 0, h = c.height ?? c.measured?.height ?? 0;
+      dragFrom.current.set(c.id, { ...c.position });
+      for (const n of gnodes) {
+        if (moving.has(n.id) || carried.current.has(n.id)) continue;
+        const nw = n.measured?.width ?? 200, nh = n.measured?.height ?? 80;
+        if (n.position.x >= c.position.x && n.position.y >= c.position.y && n.position.x + nw <= c.position.x + w && n.position.y + nh <= c.position.y + h) {
+          carried.current.set(n.id, { x: n.position.x, y: n.position.y, by: c.id });
+        }
+      }
+    }
+  };
+  const onDrag = (dragged: ANode[]) => {
+    if (!carried.current.size) return;
+    const by = new Map<string, { dx: number; dy: number }>();
+    for (const d of dragged) { const f = dragFrom.current.get(d.id); if (f) by.set(d.id, { dx: d.position.x - f.x, dy: d.position.y - f.y }); }
+    setNodes((ns) => ns.map((n) => {
+      const c = carried.current.get(n.id), o = c && by.get(c.by);
+      return c && o ? { ...n, position: { x: c.x + o.dx, y: c.y + o.dy } } : n;
+    }));
+  };
+
+  // ---- the node search: a wire let go in empty space (the nodes that fit it, wired on), or a right-click on the canvas
+  const [search, setSearch] = useState<SearchAt | null>(null);
+  const fitPin = (def: NodeDef, from: NonNullable<SearchAt['from']>) => {
+    const t = from.type as PinType;
+    const ok = (p: PinDef) => !p.constant && (p.type === 'exec') === (t === 'exec') && (t === 'exec' || (from.side === 'out' ? canFlow(t, p.type) : canFlow(p.type, t)));
+    return (from.side === 'out' ? def.inputs : def.outputs).find(ok);
+  };
+  const searchItems = useMemo(() => (search?.from ? NODES.filter((d) => fitPin(d, search.from!)) : NODES),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [search]);
+  /** the search closed: the canvas takes the keys back, so ⌘Z and the rest go on working without a click */
+  const endSearch = () => { setSearch(null); stageRef.current?.focus({ preventScroll: true }); };
+  const pick = (d: NodeDef | 'comment') => {
+    const s = search;
+    endSearch();
+    if (!s) return;
+    if (d === 'comment') { comment({ x: s.x, y: s.y }); return; }
+    const p = flow.screenToFlowPosition({ x: s.x, y: s.y });
+    // (its pin by where the wire was let go: a node taking the wire to the right of it, one giving it to the left)
+    const id = add(d, s.from?.side === 'in' ? { x: p.x - 220, y: p.y - 40 } : { x: p.x, y: p.y - 40 });
+    const f = s.from, pin = f && fitPin(d, f);
+    if (f && pin) {
+      const c: Connection = f.side === 'out' ? { source: f.node, sourceHandle: f.pin, target: id, targetHandle: pin.name } : { source: id, sourceHandle: pin.name, target: f.node, targetHandle: f.pin };
+      // (after the node is in: its pins are measured on the next frame)
+      setTimeout(() => link(c), 0);
+    }
   };
 
   const save = async () => {
@@ -553,7 +746,9 @@ function Editor() {
 
   const relayout = () => {
     const pos = layout({ ...graph, layout: undefined });
-    setNodes((ns) => ns.map((n) => ({ ...n, position: { x: pos[n.id][0], y: pos[n.id][1] } })));
+    remember();
+    // (the comment boxes stay where they are)
+    setNodes((ns) => ns.map((n) => (pos[n.id] ? { ...n, position: { x: pos[n.id][0], y: pos[n.id][1] } } : n)));
     setDirty(true);
     setTimeout(() => flow.fitView({ padding: fitPad, duration: 250 }), 30);
   };
@@ -579,7 +774,7 @@ function Editor() {
     return () => { ro.disconnect(); clearTimeout(t); };
   }, []);
 
-  const sel = nodes.find((n) => n.selected);
+  const sel = gnodes.find((n) => n.selected);
   const selDef = sel && BY_TYPE.get(sel.data.inst.type);
   const shown = NODES.filter((d) => !find || `${d.type} ${d.title} ${d.doc}`.toLowerCase().includes(find.toLowerCase()));
   const cats = [...new Set(shown.map((d) => d.category))];
@@ -642,7 +837,7 @@ function Editor() {
       : group('This graph', [
         row('Id', <code>{meta.graph}</code>),
         meta.doc ? note(meta.doc, { inline: true }) : null,
-        row('Nodes', String(nodes.length)),
+        row('Nodes', String(gnodes.length)),
         row('Wires', String(edges.length)),
         note('Drag from a pin to a pin of its colour to wire them; Delete removes what is selected. An input with no wire takes the value set on the node.', { inline: true }),
       ], { tone: 'plain', key: 'graph' }),
@@ -666,6 +861,21 @@ function Editor() {
   // not a tool's key; Ctrl or ⌘ with a key is the editor's still: save, undo)
   const ownKeys = (e: RKeyboardEvent) => {
     if (e.key === 'Escape' && help) { setHelp(false); e.stopPropagation(); return; }
+    // (on the canvas, not typing in a field: the graph's own undo, clipboard and comment keys)
+    const t = e.target as HTMLElement;
+    const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+    if (!typing && tab === 'graph' && !showSettings && t.closest('.gx-stage')) {
+      const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      const run = (f: () => void) => { e.preventDefault(); e.stopPropagation(); f(); };
+      if (mod && k === 'z') return run(e.shiftKey ? redo : undo);
+      if (mod && k === 'y') return run(redo);
+      if (mod && k === 'c') return run(() => { copy(); });
+      if (mod && k === 'x') return run(cut);
+      if (mod && k === 'v') return run(paste);
+      if (mod && k === 'd') return run(duplicate);
+      if (mod && k === 'a') return run(() => setNodes((ns) => ns.map((n) => (n.selected ? n : { ...n, selected: true }))));
+      if (!mod && !e.altKey && k === 'c') return run(() => comment());
+    }
     if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
   };
 
@@ -726,15 +936,30 @@ function Editor() {
           </aside>
         )}
 
-        <div className="gx-stage" ref={stageRef}>
+        <div className="gx-stage" ref={stageRef} tabIndex={-1}
+          onPointerMove={(e) => { pointer.current = { x: e.clientX, y: e.clientY }; }} onPointerLeave={() => { pointer.current = null; }}>
           {showSettings ? (
             <ReactFlowProvider key={entity!.id}><SettingsGraph entity={entity!} pane={pane!} fit={fitN} /></ReactFlowProvider>
           ) : tab === 'graph' ? (
             <ReactFlow
               nodes={nodes} edges={edges} nodeTypes={nodeTypes}
-              onNodesChange={(c) => { onNodesChange(c); if (c.some((x) => x.type === 'position' || x.type === 'remove')) setDirty(true); }}
-              onEdgesChange={(c) => { onEdgesChange(c); if (c.some((x) => x.type === 'remove')) setDirty(true); }}
+              onNodesChange={(c) => {
+                if (c.some((x) => x.type === 'remove')) remember('delete');
+                onNodesChange(c);
+                if (c.some((x) => x.type === 'position' || x.type === 'remove' || (x.type === 'dimensions' && x.resizing !== undefined))) setDirty(true);
+              }}
+              onEdgesChange={(c) => { if (c.some((x) => x.type === 'remove')) remember('delete'); onEdgesChange(c); if (c.some((x) => x.type === 'remove')) setDirty(true); }}
               onConnect={onConnect} isValidConnection={isValidConnection}
+              onNodeDragStart={(_e, _n, ns) => onDragStart(ns)} onNodeDrag={(_e, _n, ns) => onDrag(ns)}
+              onConnectEnd={(ev, cs) => {
+                if (cs.isValid || cs.toHandle || !cs.fromNode || !cs.fromHandle || cs.fromNode.type !== 'g') return;
+                const p = 'changedTouches' in ev ? ev.changedTouches[0] : ev;
+                const side = cs.fromHandle.type === 'source' ? 'out' : 'in';
+                const type = typeAt(cs.fromNode.id, cs.fromHandle.id, side);
+                if (type) setSearch({ x: p.clientX, y: p.clientY, from: { node: cs.fromNode.id, pin: cs.fromHandle.id ?? '', side, type } });
+              }}
+              onPaneContextMenu={(e) => { e.preventDefault(); setSearch({ x: e.clientX, y: e.clientY }); }}
+              elevateNodesOnSelect={false}
               multiSelectionKeyCode={MULTI} selectionKeyCode={MULTI}
               deleteKeyCode={['Backspace', 'Delete']} colorMode="dark" fitView fitViewOptions={{ padding: fitPad }} minZoom={0.15} proOptions={{ hideAttribution: true }}
             >
@@ -746,6 +971,7 @@ function Editor() {
               <p className={jsonErr ? 'bad' : ''}>{jsonErr ? `Not a graph yet: ${jsonErr}` : 'The graph as its file has it (without places). Paste a graph here, written by hand or by an AI from docs/game/nodes.md: it is checked at once and laid out by its flow.'}</p>
             </div>
           )}
+          {search && <NodeSearch at={search} items={searchItems} comment={!search.from} onPick={pick} onClose={endSearch} />}
         </div>
 
         {ctl && (
@@ -762,7 +988,7 @@ function Editor() {
           : !list.some((l) => l.file === graphFile && l.graph) ? <span>{list.length ? 'No graph open' : 'Listing the graphs…'}</span>
           : <span className={errors ? 'bad' : warns ? 'warn' : 'ok'}>{errors ? `${errors} error${errors === 1 ? '' : 's'}` : warns ? `${warns} warning${warns === 1 ? '' : 's'}` : 'Compiles'}</span>}
         <span className="veh-keep-sep" />
-        <span>{showSettings ? 'its Properties, a node a section' : `${nodes.length} node${nodes.length === 1 ? '' : 's'} · ${edges.length} wire${edges.length === 1 ? '' : 's'}`}</span>
+        <span>{showSettings ? 'its Properties, a node a section' : `${gnodes.length} node${gnodes.length === 1 ? '' : 's'} · ${edges.length} wire${edges.length === 1 ? '' : 's'}`}</span>
         {status && !showSettings && <><span className="veh-keep-sep" /><span className="gx-msg">{status}</span></>}
       </div>
 
@@ -795,6 +1021,16 @@ const HELP: { title: string; rows: [string[], string][] }[] = [
     [['white'], 'exec wires say when: a chain starts at an event'],
     [['colour'], 'value wires carry a value: bool red, int teal, float green, vector yellow, text pink, vehicle and person blue'],
     [['Delete'], 'removes the wires and nodes selected'],
+    [['let go'], 'a wire let go on the background: the nodes that take it, to add one wired on'],
+  ] },
+  { title: 'Editing', rows: [
+    [['Ctrl', '⌘', 'Z'], 'undo; with Shift, or Y, redo'],
+    [['Ctrl', '⌘', 'C'], 'copy the selected nodes, the wires among them and the selected comments; X cuts'],
+    [['Ctrl', '⌘', 'V'], 'paste where the pointer is, in this graph or another'],
+    [['Ctrl', '⌘', 'D'], 'duplicate the selected nodes beside them'],
+    [['Ctrl', '⌘', 'A'], 'select everything'],
+    [['C'], 'a comment box round the selected nodes (or where the pointer is); dragging it carries the nodes in it'],
+    [['right-click'], 'on the background: find a node to add there, or a comment'],
   ] },
   { title: 'Picking', rows: [
     [['click'], 'picks a node'],
