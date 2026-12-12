@@ -5,41 +5,66 @@
 // drawn, with the compiler the game builds with, and its issues listed with the node they are about (click one to go
 // there). Save writes the graph's JSON and compiles every graph (tools/vite.graphs.ts, the dev server): the game runs
 // them from its next load. A graph that has no positions (one written by hand or by an AI) is laid out by its flow.
-// Opened from the bottom bar's Graphs button (dev only); the game holds still under it.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent } from 'react';
+//
+// (Kobina, 12 Dec 2026) A dock tab, in the bottom right, that pops out into a window of its own (src/editor/ui/
+// dockFloat.tsx); the game keeps running beside it (it was a modal that held the game still). The bottom bar's Graphs
+// button brings it forward. The game's live values (src/game/graph/params.ts: the AC units' fan speed, the wind) are
+// read and set by "Game value" and "Set game value" nodes, and a value typed on a Set node is set in the running game at
+// once while Live is on. With an entity selected, the tab shows its graphs only: its own settings as a graph (each of
+// its Properties sections a node, drawn with the same fields: an edit in either is the other's, as both edit the
+// entity), then the graphs written for its kind (a graph's `for`). Ctrl or ⌘ adds a node to the selection or takes it
+// out, and a Ctrl or ⌘ drag boxes nodes in; Shift picks nothing (a graph's nodes have no order: CLAUDE.md "Editor
+// input").
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type FocusEvent, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import {
-  Background, Handle, Position, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow,
-  type Connection, type Edge, type FitViewOptions, type Node, type NodeProps,
+  Background, Handle, Position, ReactFlow, ReactFlowProvider, useEdgesState, useNodesInitialized, useNodesState, useReactFlow,
+  type Connection, type Edge, type Node, type NodeProps,
 } from '@xyflow/react';
 
-type Padding = NonNullable<FitViewOptions['padding']>;
 import '@xyflow/react/dist/style.css';
 import './carsLibrary.css';
 import './graphEditor.css';
-import { CircleHelp, LayoutGrid, Maximize, Plus, Workflow } from 'lucide-react';
+import { Boxes, CircleHelp, LayoutGrid, Maximize, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pin, PinOff, Plus, Radio, Workflow } from 'lucide-react';
 import { Icon } from '@sculptor/ui/icons';
-import { useHoldGame } from '../hold';
+import { useEditor } from '@sculptor/state/store';
+import { revealDockTab } from '@sculptor/state/dockStore';
+import type { EntityBase } from '@sculptor/core/types';
+import { moduleOf } from '../accra';
+import { useFloat } from './dockFloat';
 import { Panel } from './panel/Panel';
-import { custom, group, note, row, section, sub, type Items } from './panel/items';
+import { OBJECT } from './panel/ObjectGroup';
+import { custom, group, note, row, section, sub, type Item, type Items } from './panel/items';
 import { BY_TYPE, NODES } from '../../game/graph/nodes';
 import { compile, type Issue } from '../../game/graph/compile';
+import { PARAM_BY_KEY } from '../../game/graph/params';
+import { getParam, isBound, onParam, paramVersion, setParam } from '../../game/params';
 
 /** a graph's name, as the compiler takes it (src/game/graph/compile.ts GRAPH_ID) */
 const GRAPH_NAME = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/;
 import type { GraphFile, NodeDef, NodeInst, PinDef, PinType, Value } from '../../game/graph/types';
 
-const useGraphUi = create<{ open: boolean; set: (open: boolean) => void }>((set) => ({ open: false, set: (open) => set({ open }) }));
+/** whether a value typed on a "Set game value" node is set in the running game at once */
+const useLive = create<{ live: boolean; set: (live: boolean) => void }>((set) => ({ live: true, set: (live) => set({ live }) }));
 
-/** the bottom bar's button (src/editor/ui/GameStatus.tsx) */
+/** the bottom bar's button (src/editor/ui/GameStatus.tsx): the Graphs tab brought forward (into the editor, from play) */
 export function GraphsButton() {
-  const { open, set } = useGraphUi();
+  const floating = useFloat((s) => !!s.wins.graphs);
   return (
-    <button type="button" className={`status-tool-btn ${open ? 'on' : ''}`} aria-pressed={open} title="The game's node graphs" onClick={() => set(!open)}>
+    <button type="button" className="status-tool-btn" title="The game's node graphs (the Graphs tab)"
+      onClick={() => {
+        const s = useEditor.getState();
+        if (!s.editing) s.setEditing(true);
+        if (floating) useFloat.getState().raise('graphs'); else revealDockTab('graphs');
+      }}>
       <Workflow size={14} />
     </button>
   );
 }
+
+/** the game's live values, as React reads them (src/game/params.ts) */
+const subParams = (f: () => void) => onParam(f);
+const useParams = () => useSyncExternalStore(subParams, paramVersion);
 
 export const PIN_COLOUR: Record<PinType, string> = {
   exec: '#f2f2f2', bool: '#c8312b', int: '#1fb5a8', float: '#7ccf3c', vec3: '#e8c22c', string: '#e04ba3', enum: '#9b59d0', vehicle: '#3d8fe0', person: '#3d8fe0',
@@ -47,7 +72,7 @@ export const PIN_COLOUR: Record<PinType, string> = {
 /** a node's title band by its category (Unreal's: events red, flow grey, values green, the game's things blue) */
 const CAT_COLOUR: Record<string, string> = {
   events: '#c0392b', flow: '#7f8791', maths: '#3fa34d', logic: '#3fa34d', vectors: '#d4a72c', variables: '#8e5bd0', player: '#3a7bd5', vehicles: '#3a7bd5',
-  people: '#3a7bd5', camera: '#c27c2c', world: '#c27c2c', hud: '#c0508e', sound: '#c0508e', debug: '#6d737b',
+  people: '#3a7bd5', camera: '#c27c2c', world: '#c27c2c', hud: '#c0508e', sound: '#c0508e', debug: '#6d737b', values: '#2aa6c4', physics: '#c27c2c',
 };
 
 interface GData extends Record<string, unknown> {
@@ -68,12 +93,24 @@ function pinType(def: NodeDef, pin: PinDef, inst: NodeInst, vars: GraphFile['var
 }
 
 /** an unlinked input's constant, edited on the node */
-function ConstField({ pin, type, value, onChange }: { pin: PinDef; type: PinType; value: Value | undefined; onChange: (v: Value | undefined) => void }) {
+function ConstField({ pin, type, value, onChange, range }: { pin: PinDef; type: PinType; value: Value | undefined; onChange: (v: Value | undefined) => void; range?: { min: number; max: number; step: number } }) {
   const v = value ?? pin.default;
   const num = (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value === '' ? undefined : Number(e.target.value));
+  // (a number field's text all picked on focus, so what is typed replaces it)
+  const pick = (e: FocusEvent<HTMLInputElement>) => e.target.select();
+  // (a game value's: its range as a slider beside the number)
+  if (range && type === 'float') {
+    const n = typeof v === 'number' ? v : range.min;
+    return (
+      <span className="gx-range nodrag nowheel">
+        <input type="range" min={range.min} max={range.max} step={range.step} value={n} onChange={(e) => onChange(Number(e.target.value))} />
+        <input className="gx-const gx-num" type="number" min={range.min} max={range.max} step={range.step} value={v === undefined ? '' : String(v)} onChange={num} onFocus={pick} />
+      </span>
+    );
+  }
   if (type === 'bool') return <input className="gx-const nodrag" type="checkbox" checked={!!v} onChange={(e) => onChange(e.target.checked)} />;
   if (type === 'enum') return <select className="gx-const nodrag" value={String(v ?? '')} onChange={(e) => onChange(e.target.value)}>{pin.values?.map((x) => <option key={x}>{x}</option>)}</select>;
-  if (type === 'float' || type === 'int') return <input className="gx-const gx-num nodrag" type="number" step={type === 'int' ? 1 : 0.1} value={v === undefined ? '' : String(v)} onChange={num} />;
+  if (type === 'float' || type === 'int') return <input className="gx-const gx-num nodrag" type="number" step={type === 'int' ? 1 : 0.1} value={v === undefined ? '' : String(v)} onChange={num} onFocus={pick} />;
   if (type === 'string') return <input className="gx-const gx-text nodrag" value={String(v ?? '')} onChange={(e) => onChange(e.target.value)} />;
   if (type === 'vec3') {
     const a = (Array.isArray(v) ? v : [0, 0, 0]) as number[];
@@ -84,10 +121,31 @@ function ConstField({ pin, type, value, onChange }: { pin: PinDef; type: PinType
   return null;
 }
 
+/** a game value node's read-out: the value in the running game now, its unit, and whether its system is here */
+function ParamLive({ k }: { k: string }) {
+  useParams();
+  const d = PARAM_BY_KEY.get(k);
+  if (!d) return null;
+  const here = isBound(k), v = getParam(k);
+  return (
+    <div className={`gx-live ${here ? '' : 'off'}`} title={here ? d.doc : `${d.doc}. Not on this page (its system is off at this quality, or not made yet): set, it is kept until it is`}>
+      <Radio size={11} /> {d.label}: <b>{Number(v.toFixed(3))}</b>{d.unit ? ` ${d.unit}` : ''}
+    </div>
+  );
+}
+
 function GraphNode({ id, data, selected }: NodeProps<GNode>) {
   const def = BY_TYPE.get(data.inst.type);
   if (!def) return <div className="gx-node gx-bad">unknown node “{data.inst.type}”</div>;
   const rows = Math.max(def.inputs.length, def.outputs.length);
+  const isParam = def.type === 'param.set' || def.type === 'param.get';
+  const pkey = isParam ? String(data.inst.in?.key ?? def.inputs.find((q) => q.name === 'key')?.default ?? '') : '';
+  const prange = isParam ? PARAM_BY_KEY.get(pkey) : undefined;
+  const onConst = (pin: string, v: Value | undefined) => {
+    data.onConst(id, pin, v);
+    // (Live: a value typed on a Set node is set in the running game at once)
+    if (def.type === 'param.set' && pin === 'value' && typeof v === 'number' && useLive.getState().live) setParam(pkey, v);
+  };
   return (
     <div className={`gx-node ${selected ? 'gx-sel' : ''} ${data.issue ? (data.issue.level === 'error' ? 'gx-err' : 'gx-warn') : ''}`} title={def.doc}>
       <div className="gx-head" style={{ '--cat': CAT_COLOUR[def.category] ?? '#666' } as CSSProperties}>
@@ -104,7 +162,8 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
                     {!pi.constant && <Handle type="target" position={Position.Left} id={pi.name} className={`gx-h ${pi.type === 'exec' ? 'gx-exec' : ''}`} style={{ background: PIN_COLOUR[data.types[`i:${pi.name}`] ?? pi.type] }} />}
                     <span className="gx-pin" title={pi.doc}>{pi.type === 'exec' && pi.name === 'in' ? '' : pi.name}</span>
                     {pi.type !== 'exec' && !data.linked.has(pi.name) && (
-                      <ConstField pin={pi} type={data.types[`i:${pi.name}`] ?? pi.type} value={data.inst.in?.[pi.name]} onChange={(v) => data.onConst(id, pi.name, v)} />
+                      <ConstField pin={pi} type={data.types[`i:${pi.name}`] ?? pi.type} value={data.inst.in?.[pi.name]} onChange={(v) => onConst(pi.name, v)}
+                        range={prange && pi.name === 'value' ? prange : undefined} />
                     )}
                   </>
                 )}
@@ -120,6 +179,7 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
             </div>
           );
         })}
+        {isParam && <ParamLive k={pkey} />}
       </div>
     </div>
   );
@@ -153,7 +213,144 @@ function layout(g: GraphFile): Record<string, [number, number]> {
 
 interface Listed { file: string; graph?: GraphFile; error?: string }
 
-function Editor({ close }: { close: () => void }) {
+/** the list's entry for the selected entity's own settings (not a file) */
+const SETTINGS = '@settings';
+
+// ---------------------------------------------------------------------------------------------------- an entity's settings
+
+/** a selected entity's Properties, by section: each a node of its settings graph */
+interface Sec { key: string; title: string; group: string; hue?: string; items: Items }
+
+function sectionsOf(items: Items): Sec[] {
+  const out: Sec[] = [];
+  const loose: Item[] = [];
+  for (const it of items) {
+    if (!it) continue;
+    if (it.type === 'group') {
+      if (it.key === OBJECT) continue;
+      const gk = it.key ?? it.title;
+      const rest = it.items.filter((x): x is Item => !!x && x.type !== 'section');
+      if (rest.length) out.push({ key: gk, title: it.title, group: it.title, hue: it.hue, items: rest });
+      for (const x of it.items) if (x && x.type === 'section') out.push({ key: `${gk}/${x.key ?? x.title}`, title: x.title, group: it.title, hue: it.hue, items: x.items });
+    } else if (it.type === 'section') out.push({ key: it.key ?? it.title, title: it.title, group: '', items: it.items });
+    else loose.push(it);
+  }
+  if (loose.length) out.unshift({ key: '@loose', title: 'Settings', group: '', items: loose });
+  return out;
+}
+
+/** what the settings graph's nodes draw: the sections as they are now (they read the entity anew each draw) */
+const SecCtx = createContext<{ secs: ReadonlyMap<string, Sec>; entity: EntityBase } | null>(null);
+
+type SNode = Node<{ key: string }, 'sec' | 'ent'>;
+
+function SecNode({ data, selected }: NodeProps<SNode>) {
+  const c = useContext(SecCtx);
+  const s = c?.secs.get(data.key);
+  if (!s) return <div className="gx-node gx-bad">gone</div>;
+  return (
+    <div className={`gx-node gx-sec ${selected ? 'gx-sel' : ''}`}>
+      <Handle type="target" position={Position.Left} id="in" className="gx-h" style={{ background: s.hue ?? CAT_COLOUR.values }} isConnectable={false} />
+      <div className="gx-head" style={{ '--cat': s.hue ?? CAT_COLOUR.values } as CSSProperties}>
+        <span>{s.title}</span>{s.group && s.group !== s.title ? <span className="gx-id">{s.group}</span> : null}
+      </div>
+      {/* (the same fields as Properties draws: an edit here is an edit of the entity, one undo step, seen there too) */}
+      <div className="gx-secbody nodrag nowheel"><Panel items={s.items} /></div>
+    </div>
+  );
+}
+
+function EntNode({ selected }: NodeProps<SNode>) {
+  const c = useContext(SecCtx);
+  if (!c) return null;
+  return (
+    <div className={`gx-node gx-ent ${selected ? 'gx-sel' : ''}`}>
+      <div className="gx-head" style={{ '--cat': '#3a7bd5' } as CSSProperties}><span><Boxes size={12} /> {c.entity.name}</span><span className="gx-id">{c.entity.kind}</span></div>
+      <div className="gx-body"><div className="gx-entnote">Its settings, as Properties has them</div></div>
+      <Handle type="source" position={Position.Right} id="out" className="gx-h" style={{ background: '#3a7bd5' }} isConnectable={false} />
+    </div>
+  );
+}
+const secTypes = { sec: SecNode, ent: EntNode };
+
+const posKey = (kind: string) => `accra.graphs.settings.${kind}`;
+
+/** the selected entity's settings as a graph: its Properties' sections as nodes. Mounted once an entity (keyed by its
+ *  id): the pane's builder may use hooks, and runs here each draw as it does in Properties */
+function SettingsGraph({ entity, pane, fit }: { entity: EntityBase; pane: (e: EntityBase) => Items; fit: number }) {
+  const items = pane(entity);
+  const secs = useMemo(() => sectionsOf(items), [items]);
+  const ctx = useMemo(() => ({ secs: new Map(secs.map((s) => [s.key, s])), entity }), [secs, entity]);
+  const shape = secs.map((s) => s.key).join('|');
+  const flow = useReactFlow<SNode, Edge>();
+  const [nodes, setNodes, onNodesChange] = useNodesState<SNode>([]);
+  const [edges, setEdges] = useEdgesState<Edge>([]);
+  const placed = useRef(false);
+
+  // the nodes: the entity, then a section each; where they stood last for this kind, else laid out once measured
+  useEffect(() => {
+    let kept: Record<string, [number, number]> = {};
+    try { kept = JSON.parse(localStorage.getItem(posKey(entity.kind)) ?? '{}') as Record<string, [number, number]>; } catch { /* none */ }
+    placed.current = secs.every((s) => kept[s.key]) && !!kept['@entity'];
+    setNodes([
+      { id: '@entity', type: 'ent', position: { x: kept['@entity']?.[0] ?? 0, y: kept['@entity']?.[1] ?? 0 }, data: { key: '@entity' }, draggable: true },
+      ...secs.map((s, i) => ({ id: s.key, type: 'sec' as const, position: { x: kept[s.key]?.[0] ?? 320, y: kept[s.key]?.[1] ?? i * 40 }, data: { key: s.key }, dragHandle: '.gx-head' })),
+    ]);
+    setEdges(secs.map((s) => ({ id: `e:${s.key}`, source: '@entity', sourceHandle: 'out', target: s.key, targetHandle: 'in', style: { stroke: s.hue ?? CAT_COLOUR.values, strokeWidth: 2 } })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape, entity.kind]);
+
+  // (laid out by their measured heights: columns of sections beside the entity)
+  const inited = useNodesInitialized();
+  useEffect(() => {
+    if (!inited || placed.current) return;
+    placed.current = true;
+    const ns = flow.getNodes();
+    const total = ns.reduce((a, n) => a + (n.type === 'sec' ? (n.measured?.height ?? 200) + 24 : 0), 0);
+    const cols = Math.max(1, Math.min(4, Math.ceil(total / 900)));
+    const colH = total / cols;
+    let col = 0, y = 0;
+    const pos = new Map<string, { x: number; y: number }>();
+    for (const n of ns) {
+      if (n.type !== 'sec') continue;
+      const h = (n.measured?.height ?? 200) + 24;
+      if (y > 0 && y + h / 2 > colH && col < cols - 1) { col++; y = 0; }
+      pos.set(n.id, { x: 320 + col * 310, y });
+      y += h;
+    }
+    setNodes((cur) => cur.map((n) => (n.id === '@entity' ? { ...n, position: { x: 0, y: 0 } } : pos.has(n.id) ? { ...n, position: pos.get(n.id)! } : n)));
+    setTimeout(() => flow.fitView({ padding: 0.08, duration: 200 }), 30);
+  }, [inited, flow, setNodes]);
+
+  useEffect(() => { if (fit) flow.fitView({ padding: 0.08, duration: 250 }); }, [fit, flow]);
+
+  const keep = () => {
+    const o: Record<string, [number, number]> = {};
+    for (const n of flow.getNodes()) o[n.id] = [Math.round(n.position.x), Math.round(n.position.y)];
+    try { localStorage.setItem(posKey(entity.kind), JSON.stringify(o)); } catch { /* private mode */ }
+  };
+
+  return (
+    <SecCtx.Provider value={ctx}>
+      <ReactFlow
+        nodes={nodes} edges={edges} nodeTypes={secTypes} onNodesChange={onNodesChange} onNodeDragStop={keep}
+        nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null}
+        multiSelectionKeyCode={MULTI} selectionKeyCode={MULTI}
+        colorMode="dark" minZoom={0.15} proOptions={{ hideAttribution: true }}
+      >
+        <Background gap={24} color="rgba(255,255,255,.07)" />
+      </ReactFlow>
+    </SecCtx.Provider>
+  );
+}
+
+/** Ctrl or ⌘ adds to the selection or takes out of it, and a Ctrl or ⌘ drag boxes nodes in; Shift picks nothing (CLAUDE.md
+ *  "Editor input": a graph's nodes have no order) */
+const MULTI = ['Meta', 'Control'];
+
+// ---------------------------------------------------------------------------------------------------- the tab
+
+function Editor() {
   const [list, setList] = useState<Listed[]>([]);
   const [file, setFile] = useState<string>('');
   const [meta, setMeta] = useState<Omit<GraphFile, 'nodes' | 'links' | 'layout'>>({ graph: '' });
@@ -163,16 +360,34 @@ function Editor({ close }: { close: () => void }) {
   const [find, setFind] = useState('');
   const [dirty, setDirty] = useState(false);
   const flow = useReactFlow<GNode, Edge>();
-  /** the graph is fitted into the room between the floating panels and bars (the stage starts 18 px in) */
-  const fitPad = useRef<Padding>({ top: '70px', bottom: '70px', left: '320px', right: '360px' });
+  const stageRef = useRef<HTMLDivElement>(null);
+  const fitPad = 0.12;
+
+  // the entity selected: its own settings, and the graphs written for its kind
+  const primary = useEditor((s) => s.selectedIds[0] ?? null);
+  const entity = useEditor((s) => (primary ? s.entities[primary] : undefined));
+  const pane = useMemo(() => {
+    const m = entity ? moduleOf(entity) : undefined;
+    return m?.panel ? (e: EntityBase) => m.panel!.call(m, e) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entity?.id, entity?.kind]);
+  const [follow, setFollow] = useState(true);
+  const lastFile = useRef('');
+  useEffect(() => {
+    if (!follow) return;
+    if (entity && pane) { if (file !== SETTINGS) { lastFile.current = file; setFile(SETTINGS); } }
+    else if (file === SETTINGS) setFile(lastFile.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entity?.id, !!pane, follow]);
+  const showSettings = file === SETTINGS && !!entity && !!pane;
 
   const load = useCallback(async () => {
     const r = await fetch('/__graphs');
     if (!r.ok) { setStatus('the graphs could not be listed: the dev server has the endpoint (tools/vite.graphs.ts)'); return; }
     const l = (await r.json()) as Listed[];
     setList(l);
-    if (!file && l.length) setFile(l[0].file);
-  }, [file]);
+    setFile((f) => f || l[0]?.file || '');
+  }, []);
   useEffect(() => { void load(); }, [load]);
 
   const onConst = useCallback((id: string, pin: string, v: Value | undefined) => {
@@ -188,8 +403,9 @@ function Editor({ close }: { close: () => void }) {
   }, [setNodes]);
 
   // a graph into the canvas
+  const graphFile = file === SETTINGS ? lastFile.current : file;
   useEffect(() => {
-    const g = list.find((l) => l.file === file)?.graph;
+    const g = list.find((l) => l.file === graphFile)?.graph;
     if (!g) { setNodes([]); setEdges([]); return; }
     const { nodes: ns, links, layout: _l, ...rest } = g;
     setMeta(rest);
@@ -197,8 +413,8 @@ function Editor({ close }: { close: () => void }) {
     setNodes(ns.map((inst) => ({ id: inst.id, type: 'g', position: { x: pos[inst.id][0], y: pos[inst.id][1] }, data: { inst, linked: new Set(), types: {}, onConst, issue: undefined } })));
     setEdges(links.flatMap((l) => { const m = LINK.exec(l); return m ? [{ id: l, source: m[1], sourceHandle: m[2], target: m[3], targetHandle: m[4] }] : []; }));
     setDirty(false);
-    setTimeout(() => flow.fitView({ padding: fitPad.current }), 30);
-  }, [file, list, onConst, setNodes, setEdges, flow]);
+    setTimeout(() => flow.fitView({ padding: fitPad }), 30);
+  }, [graphFile, list, onConst, setNodes, setEdges, flow]);
 
   // the graph as a file, from the canvas
   const graph = useMemo<GraphFile>(() => ({
@@ -210,7 +426,7 @@ function Editor({ close }: { close: () => void }) {
   // (checked when what the graph says changes: the nodes' drawing state is not part of it)
   const key = useMemo(() => JSON.stringify({ ...graph, layout: undefined }), [graph]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const result = useMemo(() => compile(graph, file), [key, file]);
+  const result = useMemo(() => compile(graph, graphFile), [key, graphFile]);
 
   // what each node shows: which inputs have wires, its pins' types (variables'), its worst issue
   useEffect(() => {
@@ -274,18 +490,21 @@ function Editor({ close }: { close: () => void }) {
     const base = def.type.split('.').pop()!.replace(/[^A-Za-z0-9]/g, '');
     let n = 1, id = base;
     while (nodes.some((x) => x.id === id)) id = `${base}${++n}`;
-    const c = flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    setNodes((ns) => [...ns, { id, type: 'g', position: { x: c.x - 100, y: c.y - 40 }, selected: true, data: { inst: { id, type: def.type }, linked: new Set(), types: {}, onConst, issue: undefined } }]);
+    // (in the middle of the canvas as it stands, which may be a dock's pane or a window)
+    const r = stageRef.current?.getBoundingClientRect();
+    const c = flow.screenToFlowPosition({ x: r ? r.left + r.width / 2 : innerWidth / 2, y: r ? r.top + r.height / 2 : innerHeight / 2 });
+    setNodes((ns) => [...ns.map((x) => (x.selected ? { ...x, selected: false } : x)),
+      { id, type: 'g', position: { x: c.x - 100, y: c.y - 40 }, selected: true, data: { inst: { id, type: def.type }, linked: new Set(), types: {}, onConst, issue: undefined } }]);
     setDirty(true);
   };
 
   const save = async () => {
-    if (!file) return;
+    if (!graphFile) return;
     setStatus('Saving…');
-    const r = await fetch('/__graphs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file, graph }) });
+    const r = await fetch('/__graphs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: graphFile, graph }) });
     const j = await r.json() as { ok: boolean; error?: string; issues?: Issue[] };
     setStatus(j.error ? `Not saved: ${j.error}` : j.ok ? 'Saved and compiled: the game runs it from its next load' : 'Saved; it has errors, so the game keeps the last good version');
-    if (!j.error) { setDirty(false); setList((l) => l.map((x) => (x.file === file ? { ...x, graph } : x))); }
+    if (!j.error) { setDirty(false); setList((l) => l.map((x) => (x.file === graphFile ? { ...x, graph } : x))); }
   };
 
   /** a new graph's name, while it is being typed (the + in the list: a field of its own, not the browser's prompt, which
@@ -297,7 +516,8 @@ function Editor({ close }: { close: () => void }) {
   const fresh = (id: string) => {
     if (!id || nameIssue(id)) return;
     const f = `${id}.graph.json`;
-    const g: GraphFile = { graph: id, title: id, nodes: [{ id: 'start', type: 'event.start' }], links: [] };
+    // (made with an entity selected and the list following it: a graph for its kind)
+    const g: GraphFile = { graph: id, title: id, ...(follow && entity && pane ? { for: [entity.kind] } : {}), nodes: [{ id: 'start', type: 'event.start' }], links: [] };
     setList((l) => [...l, { file: f, graph: g }]);
     setFile(f);
     setDirty(true);
@@ -311,23 +531,26 @@ function Editor({ close }: { close: () => void }) {
     try { g = JSON.parse(text) as GraphFile; } catch (e) { setJsonErr(e instanceof Error ? e.message : String(e)); return; }
     if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.links)) { setJsonErr('a graph has "graph", "nodes" and "links"'); return; }
     setJsonErr('');
-    setList((l) => l.map((x) => (x.file === file ? { ...x, graph: g } : x)));
+    setList((l) => l.map((x) => (x.file === graphFile ? { ...x, graph: g } : x)));
     setDirty(true);
   };
   const [jsonText, setJsonText] = useState('');
   const [jsonErr, setJsonErr] = useState('');
   const [tab, setTab] = useState<'graph' | 'json'>('graph');
   const [lib, setLib] = useState(true);
-  const [ctl, setCtl] = useState(true);
+  const [ctl, setCtl] = useState(false);
   const [help, setHelp] = useState(false);
+  const [fitN, setFitN] = useState(0);
+  const live = useLive((s) => s.live), setLive = useLive((s) => s.set);
   useEffect(() => { if (tab === 'json') { setJsonText(JSON.stringify({ ...graph, layout: undefined }, null, 2)); setJsonErr(''); } }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const relayout = () => {
     const pos = layout({ ...graph, layout: undefined });
     setNodes((ns) => ns.map((n) => ({ ...n, position: { x: pos[n.id][0], y: pos[n.id][1] } })));
     setDirty(true);
-    setTimeout(() => flow.fitView({ padding: fitPad.current, duration: 250 }), 30);
+    setTimeout(() => flow.fitView({ padding: fitPad, duration: 250 }), 30);
   };
+  const fitAll = () => { if (showSettings) setFitN((n) => n + 1); else flow.fitView({ padding: fitPad, duration: 250 }); };
 
   const sel = nodes.find((n) => n.selected);
   const selDef = sel && BY_TYPE.get(sel.data.inst.type);
@@ -336,16 +559,27 @@ function Editor({ close }: { close: () => void }) {
   const errors = result.issues.filter((i) => i.level === 'error').length, warns = result.issues.length - errors;
   const goTo = (id?: string) => { const n = id && nodes.find((x) => x.id === id); if (n) flow.setCenter(n.position.x + 110, n.position.y + 50, { zoom: 1.1, duration: 300 }); };
 
-  // the list at the left: the graphs, then the nodes to add, a panel group each (the car editor's panels)
+  // the list: with an entity selected (and following it) its own settings and the graphs for its kind only; otherwise
+  // every graph, then the nodes to add
+  const forKind = entity && pane && follow;
+  const listed = forKind ? list.filter((l) => l.graph?.for?.includes(entity.kind)) : list;
+  const graphButton = (l: Listed) => (
+    <button type="button" key={l.file} className={`gx-graph ${l.file === file ? 'on' : ''}`} title={l.graph?.doc ?? l.file} onClick={() => setFile(l.file)}>
+      <span>{l.graph?.title ?? l.file}</span><small>{l.graph?.graph ?? l.error ?? ''}</small>
+    </button>
+  );
   const libItems: Items = [
-    group(`Graphs · ${list.length}`, [custom('graphs', () => (
-      <div className="gx-list">{list.map((l) => (
-        <button type="button" key={l.file} className={`gx-graph ${l.file === file ? 'on' : ''}`} title={l.graph?.doc ?? l.file} onClick={() => setFile(l.file)}>
-          <span>{l.graph?.title ?? l.file}</span><small>{l.graph?.graph ?? l.error ?? ''}</small>
+    forKind ? group(`${entity.name}`, [custom('mine', () => (
+      <div className="gx-list">
+        <button type="button" className={`gx-graph ${file === SETTINGS ? 'on' : ''}`} title="Its settings, as Properties has them: an edit in either is the other's" onClick={() => setFile(SETTINGS)}>
+          <span>Settings</span><small>{entity.kind} · live, with Properties</small>
         </button>
-      ))}</div>
-    ))], { tone: 'plain', key: 'graphs' }),
-    group('Add a node', [
+        {listed.map(graphButton)}
+        {!listed.length && <p className="gx-none">No graph is written for “{entity.kind}” yet: + makes one for it.</p>}
+      </div>
+    ))], { tone: 'selection', key: 'mine' })
+      : group(`Graphs · ${list.length}`, [custom('graphs', () => <div className="gx-list">{list.map(graphButton)}</div>)], { tone: 'plain', key: 'graphs' }),
+    !showSettings && group('Add a node', [
       custom('find', () => <input className="gx-find" placeholder="Find a node…" value={find} onChange={(e) => setFind(e.target.value)} />),
       ...cats.map((c) => section(c[0].toUpperCase() + c.slice(1), [custom(`cat-${c}`, () => (
         <div className="gx-list">{shown.filter((d) => d.category === c).map((d) => (
@@ -353,16 +587,22 @@ function Editor({ close }: { close: () => void }) {
             <span className="gx-dot" style={{ background: CAT_COLOUR[d.category] }} /><span>{d.title}</span><small>{d.type}</small>
           </button>
         ))}</div>
-      ))], { key: `cat-${c}`, open: !!find || c === 'events' || c === 'flow' })),
+      ))], { key: `cat-${c}`, open: !!find || c === 'events' || c === 'values' })),
     ], { tone: 'plain', key: 'add' }),
   ];
 
-  // the details at the right: the node selected (or the graph), its pins, the variables, the issues
+  // the details: the node selected (or the graph), its pins, the variables, the issues
   const pinRows = (pins: readonly PinDef[], side: 'in' | 'out') => pins.map((p) => (
     <div key={`${side}${p.name}`} className="gx-pinrow"><span className="gx-swatch" style={{ background: PIN_COLOUR[p.type], borderRadius: p.type === 'exec' ? 2 : 6 }} />
       <b>{p.name}</b><small>{p.type === 'enum' ? p.values?.join(' · ') : p.type}</small><p>{p.doc}</p></div>
   ));
-  const ctlItems: Items = [
+  const ctlItems: Items = showSettings ? [
+    group(entity!.name, [
+      row('Kind', <code>{entity!.kind}</code>),
+      row('Id', <code>{entity!.id}</code>),
+      note('Each node is a section of its Properties, with the same fields: a change here is a change of the entity (one undo step, saved with it), seen in Properties at once, and a change there is seen here.', { inline: true }),
+    ], { tone: 'plain', key: 'ent' }),
+  ] : [
     sel && selDef
       ? group(selDef.title, [
         row('Type', <code>{selDef.type}</code>),
@@ -390,107 +630,117 @@ function Editor({ close }: { close: () => void }) {
       </ul>
     ))], { tone: 'plain', key: 'issues' }),
     group('Variables', [custom('vars', () => (
-      <textarea className="gx-vars" spellCheck={false} defaultValue={JSON.stringify(meta.vars ?? {}, null, 1)} key={file}
+      <textarea className="gx-vars" spellCheck={false} defaultValue={JSON.stringify(meta.vars ?? {}, null, 1)} key={graphFile}
         onChange={(e) => { try { setMeta({ ...meta, vars: JSON.parse(e.target.value) }); setDirty(true); } catch { /* typing */ } }} />
     ))], { tone: 'plain', key: 'vars', open: !!meta.vars && Object.keys(meta.vars).length > 0 }),
   ];
 
-  const LIB_W = 280, CTL_W = 320, EDGE = 18, GAP = 10, RAIL = 36;
-  const freeL = EDGE + (lib ? GAP + LIB_W + GAP : GAP), freeR = EDGE + (ctl ? GAP + CTL_W + GAP : GAP);
-  fitPad.current = { top: '70px', bottom: '70px', left: `${freeL + 12}px`, right: `${freeR + 12}px` };
-  const frame = { '--veh-lib': `${LIB_W}px`, '--veh-ctl': `${CTL_W}px`, '--veh-fl': `${freeL}px`, '--veh-fr': `${freeR}px`, '--veh-tr': `${ctl ? freeR : EDGE + GAP + RAIL + 8}px` } as CSSProperties;
+  // (keys pressed in the tab are its own: Delete removes nodes, not the entity selected in the world, and a letter is
+  // not a tool's key; Ctrl or ⌘ with a key is the editor's still: save, undo)
+  const ownKeys = (e: RKeyboardEvent) => {
+    if (e.key === 'Escape' && help) { setHelp(false); e.stopPropagation(); return; }
+    if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
+  };
 
+  const title = showSettings ? `${entity!.name} · settings` : (meta.title ?? meta.graph);
   return (
-    <div className="fmod veh-win clay gx-win" style={frame} role="dialog" aria-modal="true" aria-label="Game graphs"
-      onKeyDown={(e) => { if (e.key === 'Escape') { if (help) setHelp(false); else close(); } }}>
-      <header className="veh-head">
-        <button type="button" className="veh-round veh-help-btn" title="Help" aria-label="Help" onClick={() => setHelp(true)}><CircleHelp size={18} /></button>
-        <h2><Workflow size={17} /> Game graphs {(meta.title ?? meta.graph) && <span className="fmod-name">{meta.title ?? meta.graph}</span>}</h2>
-        <button type="button" className="veh-round veh-close" title="Close (Esc)" aria-label="Close" onClick={close}><Icon name="x" size={18} /></button>
-      </header>
-      <div className="fmod-stage veh-stage gx-stage">
-        {tab === 'graph' ? (
-          <ReactFlow
-            nodes={nodes} edges={edges} nodeTypes={nodeTypes}
-            onNodesChange={(c) => { onNodesChange(c); if (c.some((x) => x.type === 'position' || x.type === 'remove')) setDirty(true); }}
-            onEdgesChange={(c) => { onEdgesChange(c); if (c.some((x) => x.type === 'remove')) setDirty(true); }}
-            onConnect={onConnect} isValidConnection={isValidConnection}
-            deleteKeyCode={['Backspace', 'Delete']} colorMode="dark" fitView fitViewOptions={{ padding: fitPad.current }} minZoom={0.15} proOptions={{ hideAttribution: true }}
-          >
-            <Background gap={24} color="rgba(255,255,255,.07)" />
-          </ReactFlow>
-        ) : (
-          <div className="gx-json">
-            <textarea spellCheck={false} value={jsonText} onChange={(e) => fromJson(e.target.value)} aria-label="The graph as JSON" />
-            <p className={jsonErr ? 'bad' : ''}>{jsonErr ? `Not a graph yet: ${jsonErr}` : 'The graph as its file has it (without places). Paste a graph here, written by hand or by an AI from docs/game/nodes.md: it is checked at once and laid out by its flow.'}</p>
+    <div className="gx-tab" onKeyDown={ownKeys}>
+      <div className="gx-bar" role="toolbar" aria-label="Graphs">
+        <button type="button" className={`gx-ib ${lib ? 'on' : ''}`} title={lib ? 'Hide the list' : 'Show the list'} aria-label="The list" onClick={() => setLib(!lib)}>
+          {lib ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+        </button>
+        {!showSettings && (
+          <div className="gx-seg" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === 'graph'} className={tab === 'graph' ? 'on' : ''} onClick={() => setTab('graph')}>Graph</button>
+            <button type="button" role="tab" aria-selected={tab === 'json'} className={tab === 'json' ? 'on' : ''} title="The graph as JSON: paste one written by hand or by an AI" onClick={() => setTab('json')}>JSON</button>
           </div>
+        )}
+        <span className="gx-title" title={title}>{title}</span>
+        <button type="button" className={`gx-ib ${follow ? 'on' : ''}`} aria-pressed={follow}
+          title={follow ? 'Following the selection: an entity selected shows its own graphs only (click to show every graph)' : 'Every graph (click to follow the selection)'}
+          onClick={() => setFollow(!follow)}>{follow ? <Pin size={15} /> : <PinOff size={15} />}</button>
+        {!showSettings && (
+          <>
+            <button type="button" className={`gx-chip ${live ? 'on' : ''}`} aria-pressed={live}
+              title={live ? 'Live: a value typed on a "Set game value" node is set in the running game at once' : 'Live is off: values on nodes wait for the graph to run'}
+              onClick={() => setLive(!live)}><Radio size={13} /> Live</button>
+            <button type="button" className="gx-chip" title="Lay the graph out again by its flow" onClick={relayout}><LayoutGrid size={13} /> Lay out</button>
+            <button type="button" className={`gx-chip ${dirty ? 'on' : ''}`} disabled={!dirty || !graphFile} onClick={() => void save()}
+              title={dirty ? 'Save the graph and compile every graph (the game runs them from its next load)' : 'Saved: nothing new to save'}><Icon name="save" size={13} /> {dirty ? 'Save' : 'Saved'}</button>
+          </>
+        )}
+        <button type="button" className="gx-ib" title="Fit the graph in view" aria-label="Fit" onClick={fitAll}><Maximize size={15} /></button>
+        <button type="button" className="gx-ib" title="Help" aria-label="Help" onClick={() => setHelp(true)}><CircleHelp size={15} /></button>
+        <button type="button" className={`gx-ib ${ctl ? 'on' : ''}`} title={ctl ? 'Hide the details' : 'Show the details'} aria-label="The details" onClick={() => setCtl(!ctl)}>
+          {ctl ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+        </button>
+      </div>
+
+      <div className="gx-main">
+        {lib && (
+          <aside className="gx-side gx-lib" aria-label="Graphs and nodes">
+            <div className="gx-side-head"><span>{forKind ? 'Its graphs' : 'Graphs'}</span>
+              <button type="button" className={`gx-ib ${naming !== null ? 'on' : ''}`} title={forKind ? `A new graph for “${entity.kind}”` : 'A new graph'} aria-label="A new graph" aria-expanded={naming !== null}
+                onClick={() => setNaming(naming === null ? '' : null)}><Plus size={14} /></button></div>
+            <div className="gx-side-body">
+              {naming !== null && (
+                <form className="gx-newrow" onSubmit={(e) => { e.preventDefault(); fresh(naming.trim()); }}>
+                  <input className="gx-find" autoFocus value={naming} placeholder="vehicle.boost" aria-label="The new graph's name" spellCheck={false}
+                    onChange={(e) => setNaming(e.target.value.toLowerCase())} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
+                  <small className={`gx-newnote ${nameIssue(naming.trim()) ? 'bad' : ''}`}>{nameIssue(naming.trim()) || 'Its name: what it is about, then what it does'}</small>
+                  <div className="gx-newacts">
+                    <button type="button" className="gx-chip" onClick={() => setNaming(null)}>Cancel</button>
+                    <button type="submit" className="gx-chip on" disabled={!naming.trim() || !!nameIssue(naming.trim())}>Create</button>
+                  </div>
+                </form>
+              )}
+              <Panel body items={libItems} />
+            </div>
+          </aside>
+        )}
+
+        <div className="gx-stage" ref={stageRef}>
+          {showSettings ? (
+            <ReactFlowProvider key={entity!.id}><SettingsGraph entity={entity!} pane={pane!} fit={fitN} /></ReactFlowProvider>
+          ) : tab === 'graph' ? (
+            <ReactFlow
+              nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+              onNodesChange={(c) => { onNodesChange(c); if (c.some((x) => x.type === 'position' || x.type === 'remove')) setDirty(true); }}
+              onEdgesChange={(c) => { onEdgesChange(c); if (c.some((x) => x.type === 'remove')) setDirty(true); }}
+              onConnect={onConnect} isValidConnection={isValidConnection}
+              multiSelectionKeyCode={MULTI} selectionKeyCode={MULTI}
+              deleteKeyCode={['Backspace', 'Delete']} colorMode="dark" fitView fitViewOptions={{ padding: fitPad }} minZoom={0.15} proOptions={{ hideAttribution: true }}
+            >
+              <Background gap={24} color="rgba(255,255,255,.07)" />
+            </ReactFlow>
+          ) : (
+            <div className="gx-json">
+              <textarea spellCheck={false} value={jsonText} onChange={(e) => fromJson(e.target.value)} aria-label="The graph as JSON" />
+              <p className={jsonErr ? 'bad' : ''}>{jsonErr ? `Not a graph yet: ${jsonErr}` : 'The graph as its file has it (without places). Paste a graph here, written by hand or by an AI from docs/game/nodes.md: it is checked at once and laid out by its flow.'}</p>
+            </div>
+          )}
+        </div>
+
+        {ctl && (
+          <aside className="gx-side gx-ctl" aria-label="Details">
+            <div className="gx-side-head"><span>Details</span></div>
+            <div className="gx-side-body"><Panel body items={ctlItems} /></div>
+          </aside>
         )}
       </div>
 
-      {lib ? (
-        <aside className="veh-float veh-lib" aria-label="Graphs and nodes">
-          <div className="veh-float-head"><span>Graphs</span>
-            <span className="veh-float-acts">
-              <button type="button" className={`veh-ghost ${naming !== null ? 'on' : ''}`} title="A new graph" aria-label="A new graph" aria-expanded={naming !== null}
-                onClick={() => setNaming(naming === null ? '' : null)}><Plus size={15} /></button>
-              <button type="button" className="veh-ghost" title="Hide the list" aria-label="Hide the list" onClick={() => setLib(false)}><Icon name="panelLeftClose" size={15} /></button>
-            </span></div>
-          <div className="veh-float-body">
-            {naming !== null && (
-              <form className="gx-newrow" onSubmit={(e) => { e.preventDefault(); fresh(naming.trim()); }}>
-                <input className="gx-find" autoFocus value={naming} placeholder="vehicle.boost" aria-label="The new graph's name" spellCheck={false}
-                  onChange={(e) => setNaming(e.target.value.toLowerCase())} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
-                <small className={`gx-newnote ${nameIssue(naming.trim()) ? 'bad' : ''}`}>{nameIssue(naming.trim()) || 'Its name: what it is about, then what it does'}</small>
-                <div className="gx-newacts">
-                  <button type="button" className="veh-ghost" onClick={() => setNaming(null)}>Cancel</button>
-                  <button type="submit" className="veh-ghost on" disabled={!naming.trim() || !!nameIssue(naming.trim())}>Create</button>
-                </div>
-              </form>
-            )}
-            <Panel body items={libItems} />
-          </div>
-        </aside>
-      ) : (
-        <button type="button" className="veh-glass veh-rail veh-rail-l" title="Show the list" aria-label="Show the list" onClick={() => setLib(true)}><Icon name="panelLeftOpen" size={16} /></button>
-      )}
-      {ctl ? (
-        <aside className="veh-float veh-ctl" aria-label="Details">
-          <div className="veh-float-head"><span>Details</span>
-            <button type="button" className="veh-ghost" title="Hide the panel" aria-label="Hide the panel" onClick={() => setCtl(false)}><Icon name="panelRightClose" size={15} /></button></div>
-          <div className="veh-float-body"><Panel body items={ctlItems} /></div>
-        </aside>
-      ) : (
-        <button type="button" className="veh-glass veh-rail veh-rail-r" title="Show the panel" aria-label="Show the panel" onClick={() => setCtl(true)}><Icon name="panelRightOpen" size={16} /></button>
-      )}
-
-      <div className="veh-topbar">
-        <div className="veh-glass veh-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'graph'} className={tab === 'graph' ? 'on' : ''} onClick={() => setTab('graph')}>Graph</button>
-          <button type="button" role="tab" aria-selected={tab === 'json'} className={tab === 'json' ? 'on' : ''} title="The graph as JSON: paste one written by hand or by an AI" onClick={() => setTab('json')}>JSON</button>
-        </div>
-        <div className="veh-glass veh-keep" role="toolbar" aria-label="Changes">
-          <button type="button" className="tool wide" title="Lay the graph out again by its flow" onClick={relayout}><LayoutGrid size={15} /> Lay out</button>
-          <span className="veh-keep-sep" />
-          <button type="button" className={`tool wide ${dirty ? 'tool-active' : ''}`} disabled={!dirty || !file} onClick={() => void save()}
-            title={dirty ? 'Save the graph and compile every graph (the game runs them from its next load)' : 'Saved: nothing new to save'}><Icon name="save" /> {dirty ? 'Save' : 'Saved'}</button>
-        </div>
-      </div>
-
-      <div className="veh-bars">
-        <div className="veh-bar-side veh-bar-l" />
-        <div className="veh-glass gx-statusbar" role="status">
-          <span className={errors ? 'bad' : warns ? 'warn' : 'ok'}>{errors ? `${errors} error${errors === 1 ? '' : 's'}` : warns ? `${warns} warning${warns === 1 ? '' : 's'}` : 'Compiles'}</span>
-          <span className="veh-keep-sep" />
-          <span>{nodes.length} nodes · {edges.length} wires</span>
-          {status && <><span className="veh-keep-sep" /><span className="gx-msg">{status}</span></>}
-          <span className="veh-keep-sep" />
-          <button type="button" className="veh-ghost" title="Fit the graph in view" aria-label="Fit" onClick={() => flow.fitView({ padding: fitPad.current, duration: 250 })}><Maximize size={15} /></button>
-        </div>
-        <div className="veh-bar-side veh-bar-r" />
+      <div className="gx-statusbar" role="status">
+        {showSettings
+          ? <span className="ok">Live with Properties</span>
+          : !list.some((l) => l.file === graphFile && l.graph) ? <span>{list.length ? 'No graph open' : 'Listing the graphs…'}</span>
+          : <span className={errors ? 'bad' : warns ? 'warn' : 'ok'}>{errors ? `${errors} error${errors === 1 ? '' : 's'}` : warns ? `${warns} warning${warns === 1 ? '' : 's'}` : 'Compiles'}</span>}
+        <span className="veh-keep-sep" />
+        <span>{showSettings ? 'its Properties, a node a section' : `${nodes.length} node${nodes.length === 1 ? '' : 's'} · ${edges.length} wire${edges.length === 1 ? '' : 's'}`}</span>
+        {status && !showSettings && <><span className="veh-keep-sep" /><span className="gx-msg">{status}</span></>}
       </div>
 
       {help && (
-        <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) setHelp(false); }}>
+        <div className="veh-help-scrim gx-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) setHelp(false); }}>
           <div className="veh-help" role="dialog" aria-modal="true" aria-label="Help">
             <header>
               <h3><CircleHelp size={18} /> Game graphs: help</h3>
@@ -519,23 +769,36 @@ const HELP: { title: string; rows: [string[], string][] }[] = [
     [['colour'], 'value wires carry a value: bool red, int teal, float green, vector yellow, text pink, vehicle and person blue'],
     [['Delete'], 'removes the wires and nodes selected'],
   ] },
+  { title: 'Picking', rows: [
+    [['click'], 'picks a node'],
+    [['Ctrl', '⌘'], 'with a click adds a node to the selection or takes it out; with a drag boxes nodes in'],
+    [['drag'], 'on the background moves the view'],
+  ] },
   { title: 'Nodes', rows: [
     [['click'], 'a node in the list adds it in the middle of the view'],
     [['value'], 'an input with no wire takes the value on the node'],
     [['events'], 'when the game starts, an action, a hit, someone knocked down…'],
     [['pure'], 'nodes with no white pins are worked out where they are used'],
   ] },
+  { title: 'Game values', rows: [
+    [['Set'], '"Set game value": the AC units\' fan speed, the wind … set in the game when the graph runs'],
+    [['Live'], 'on: a value typed on a Set node is set in the running game at once, to try it'],
+    [['read-out'], 'under a value node: the value in the game now'],
+  ] },
+  { title: 'An entity', rows: [
+    [['select'], 'an entity in the world: the tab shows its graphs only'],
+    [['Settings'], 'its Properties as a graph, a node a section: an edit in either is the other\'s'],
+    [['pin'], 'follow the selection, or keep every graph listed'],
+  ] },
   { title: 'Keeping it', rows: [
     [['Save'], 'writes the graph and compiles every graph; the game runs them from its next load'],
     [['issues'], 'checked as you draw; click one to go to its node'],
     [['JSON'], 'the graph as text: paste one an AI wrote from docs/game/nodes.md'],
-    [['Lay out'], 'places the nodes by their flow'],
+    [['window'], 'the tab\'s head pops it out into a window of its own, and back'],
   ] },
 ];
 
-export function GraphModal() {
-  const { open, set } = useGraphUi();
-  useHoldGame('graphs', open);
-  if (!open) return null;
-  return <ReactFlowProvider><Editor close={() => set(false)} /></ReactFlowProvider>;
+/** the dock tab (src/editor/vendor/sculptor/ui/dockTabs.ts): the game runs beside it */
+export function GraphsTab() {
+  return <ReactFlowProvider><Editor /></ReactFlowProvider>;
 }

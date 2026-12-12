@@ -5,6 +5,7 @@
 // Cost: an event is a table lookup and its handlers' calls; nothing is allocated when graphs run (vectors are the
 // graphs' own objects, timers a fixed pool, events dispatched from the step's buffer in place).
 import { ROLES } from './nodes';
+import { PARAMS, PARAM_BY_KEY, clampParam } from './params';
 
 /** a bicycle's role in the physics (wasm/accra-phys vehicle.rs ROLE_BIKE: after ROLES) */
 const BIKE = 8;
@@ -59,7 +60,11 @@ const ANY = ['rageArms', 'rageFist', 'rageYell', 'ragePoint'] as const;
 const ANY_SECS = 3.5;
 
 /** what the graphs send the page (sounds, HUD lines) */
-export type GraphPost = { type: 'sound'; sound: string; x: number; y: number; z: number; volume: number } | { type: 'hud'; text: string; seconds: number };
+export type GraphPost = { type: 'sound'; sound: string; x: number; y: number; z: number; volume: number } | { type: 'hud'; text: string; seconds: number }
+  /** a live value set (src/game/graph/params.ts; the page writes it into its system: src/game/params.ts) */
+  | { type: 'param'; key: string; value: number };
+/** the page's live values, for the graphs' param.get (src/game/params.ts paramValues; sent at the start and on a change) */
+export type ParamsMsg = { type: 'params'; values: Record<string, number> };
 
 const TIMERS = 64;
 
@@ -185,6 +190,21 @@ export class Ctx {
   tune(key: string): number {
     const k = this.tunes?.index.get(key);
     return k === undefined ? 0 : this.tunes!.get(k);
+  }
+
+  // ---- the game's live values (params.ts): a mirror of the page's, so a read costs a map lookup and no message
+  private readonly params = new Map<string, number>(PARAMS.map((d) => [d.key, d.def]));
+  /** the page's values (ParamsMsg) */
+  takeParams(values: Record<string, number>): void { for (const k in values) if (this.params.has(k)) this.params.set(k, values[k]); }
+  param(key: string): number { return this.params.get(key) ?? 0; }
+  /** kept to its range; sent to the page only when it changes (a graph may set it every step) */
+  setParam(key: string, v: number): void {
+    const d = PARAM_BY_KEY.get(key);
+    if (!d) return;
+    const x = clampParam(d, v);
+    if (this.params.get(key) === x) return;
+    this.params.set(key, x);
+    this.post({ type: 'param', key, value: x });
   }
 
   // ---- the camera, the world

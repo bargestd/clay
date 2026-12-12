@@ -52,6 +52,8 @@ import { Gates } from './render/gates';
 import { WallSpikes } from './render/wallSpikes';
 import { ShopGates } from './render/shopGates';
 import { RoofTanks } from './render/roofTanks';
+import { getParam, paramValues, setParam } from './game/params';
+import { runLoadGraphs } from './game/graphLoad';
 import { junctionSigns } from './render/signs/roadside';
 import { LandmarkFlags } from './render/flags/landmarkFlags';
 import { kitTextures } from './render/kit/material';
@@ -1305,6 +1307,9 @@ async function main(): Promise<void> {
   api.wallSpikes = wallSpikes;
   api.shopGates = shopGates;
   api.roofTanks = roofTanks;
+  (api as unknown as Record<string, unknown>).params = { get: getParam, set: setParam, values: paramValues };
+  // (the graphs' "When the world loads": the world's values a graph sets, from the start: src/game/graphLoad.ts)
+  runLoadGraphs();
   api.groundAt = (x, y) => terrain.heightAt(x, y);
   // (the ground laid flat under the roads, on the CPU and in the terrain's atlas: tools/roads/flatstats.mjs)
   (api as unknown as Record<string, unknown>).bed = { cpu: roadBed, atlas: bedAtlas, reground: () => reground?.(), terrainU: () => terrainR?.u };

@@ -28,6 +28,8 @@ import {
 import GameViewport from '../../GameViewport';
 import { registerAccraModules } from '../../modules';
 import { placeAsset } from '../../modules/assets';
+// (Accra Flight, Kobina 12 Dec 2026: dock tabs popped out into windows, src/editor/ui/dockFloat.tsx)
+import { FloatingDockWindows, TabPortals } from '../../ui/dockFloat';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -210,6 +212,10 @@ export default function App() {
           </>
         )}
       </div>
+      {/* (Accra Flight: the tabs popped out, then every tab showing drawn into its own element, last, so the docks and
+          the windows have put those elements in the page before what is drawn there measures itself) */}
+      {chrome && <FloatingDockWindows />}
+      {chrome && <TabPortals />}
       <StatusBar />
       <ContextMenuHost />
     </div>

@@ -221,6 +221,8 @@ function setAnim(g: Game, pj: PeopleMeta, pb: ArrayBuffer, packs: { meta: RageMe
 
 // ---- the graphs
 let graphs: Graphs | null = null;
+/** the page's live values (src/game/params.ts), kept for the graphs made after they came */
+let paramsNow: Record<string, number> | null = null;
 /** (dev, ?gamelog) every event the physics sends the graphs, to the console */
 let log = false;
 /** (dev, ?gamelag=ms) the ticks held this far apart (src/game/shared.ts init) */
@@ -618,6 +620,7 @@ scope.onmessage = (e: MessageEvent) => {
       ctx.setTunables(tunes, set_tune, get_tune);
       // (the player's tiring and sweat only where the page asks for them: the game without them plays as it did)
       if (m.tiring !== true) for (const key of ['stam.on', 'sweat.on']) { const k = tunes.get(key); if (k !== undefined) set_tune(k, 0); }
+      if (paramsNow) ctx.takeParams(paramsNow);
       graphs = new Graphs(ctx, GRAPHS);
       pg = new Playground(game, ctx, (r) => post(r), clipIndex, () => look?.skels);
       pg.press = (bits) => { pgPressed |= bits; };
@@ -660,6 +663,9 @@ scope.onmessage = (e: MessageEvent) => {
     if (m.drivers) game?.set_drivers(m.drivers);
     if (m.loads) game?.set_loads(m.loads);
     sound.setMen(m.riders);
+  } else if (m.type === 'params') {
+    paramsNow = { ...paramsNow, ...m.values };
+    graphs?.ctx.takeParams(m.values);
   } else if (m.type === 'link') {
     link = new Link(m.port, m.sab);
   } else if (m.type === 'sound') {

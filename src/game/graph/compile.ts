@@ -71,6 +71,10 @@ function fits(pin: PinDef, v: Value): string | null {
 
 const canFlow = (from: PinType, to: PinType) => from === to || (from === 'int' && to === 'float') || (from === 'enum' && to === 'string');
 
+/** a node that needs no game: what may follow "When the world loads" (it runs on the page: src/game/graphLoad.ts) */
+const PAGE_SAFE = (d: NodeDef): boolean => d.type !== 'flow.delay' && d.kind !== 'event'
+  && ['flow', 'maths', 'logic', 'vectors', 'variables', 'values', 'debug'].includes(d.category);
+
 export function compile(g: GraphFile, source = 'graph'): Compiled {
   const issues: Issue[] = [];
   const err = (message: string, node?: string, pin?: string, fix?: string) => issues.push({ level: 'error', node, pin, message, fix });
@@ -195,6 +199,27 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
       err(`input "${pin.name}" (${t}) has no wire and no value`, id, pin.name,
         from.length ? `link it from a ${t} output, e.g. "${from[0]} -> ${id}.${pin.name}"` : t === 'vehicle' || t === 'person' ? `link it from a ${t} output (a "${t === 'vehicle' ? 'vehicle.nearest' : 'player.person'}" node has one)` : `set it in "in": { "${pin.name}": ${JSON.stringify(zero(t))} }`);
     }
+  }
+  // ---- "When the world loads" runs on the page, before and without the game (src/game/graphLoad.ts): what follows it
+  // may only be what needs no game (Kobina, 12 Dec 2026: the world's values, the AC fans' speed, set from a graph)
+  for (const [id, { def }] of nodes) {
+    if (def.type !== 'event.load') continue;
+    const seen = new Set<string>();
+    const visit = (nid: string) => {
+      if (seen.has(nid)) return;
+      seen.add(nid);
+      const nd = nodes.get(nid);
+      if (!nd) return;
+      if (nid !== id && !PAGE_SAFE(nd.def)) {
+        err(`"${nd.def.type}" needs the game, and "When the world loads" runs on the page without it`, nid, undefined,
+          'start this chain from "When the game starts" (event.start) instead, or keep to values, maths, logic, variables, branches and sequences');
+      }
+      for (const w of wires) {
+        if (w.from === nid && nodes.get(nid)!.def.outputs.find((q) => q.name === w.out)?.type === 'exec') visit(w.to);
+        if (w.to === nid && nodes.get(w.from)!.def.outputs.find((q) => q.name === w.out)?.type !== 'exec') visit(w.from);
+      }
+    };
+    visit(id);
   }
   const visiting = new Set<string>(), clean = new Set<string>();
   const cycle = (id: string): boolean => {

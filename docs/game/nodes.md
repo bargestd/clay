@@ -13,6 +13,13 @@ Runs once, when the game starts (G, or ?game=1 once the city is in).
 Outputs:
 - `then` exec: what runs next
 
+### `event.load`: When the world loads
+
+Runs once on the page as the city loads, before and without the game (flying, the editor, the game): for the world's values (the AC units' fan speed, the wind). Only what needs no game may follow it: game values, maths, logic, variables, branches, sequences, print.
+
+Outputs:
+- `then` exec: what runs next
+
 ### `event.tick`: Every step
 
 Runs every physics step (120 a second). Keep it short: prefer "Every few seconds" for anything that can wait.
@@ -787,7 +794,7 @@ sets one of the physics' numbers (wasm/accra-phys tune.rs, the playground pages'
 
 Inputs:
 - `in` exec: run this
-- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `foot.jumpV`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv` (a constant), default `"veh.stopTime"`: which number
+- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.jog`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `foot.jumpV`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv`, `stam.on`, `stam.runFor`, `stam.jogFor`, `stam.runNeeds`, `stam.back`, `stam.slope`, `stam.walkBack`, `stam.standBack`, `stam.tire`, `stam.tiredMax`, `stam.restFor`, `stam.pant`, `stam.rate`, `sweat.on`, `sweat.for`, `sweat.dry`, `sweat.wetFrom`, `sweat.soak`, `sweat.clothDry` (a constant), default `"veh.stopTime"`: which number
 - `value` float, default `0`: its new value
 
 Outputs:
@@ -798,7 +805,31 @@ Outputs:
 one of the physics' numbers now, by its key (as physics.set takes it)
 
 Inputs:
-- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `foot.jumpV`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv` (a constant), default `"veh.stopTime"`: which number
+- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.jog`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `foot.jumpV`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv`, `stam.on`, `stam.runFor`, `stam.jogFor`, `stam.runNeeds`, `stam.back`, `stam.slope`, `stam.walkBack`, `stam.standBack`, `stam.tire`, `stam.tiredMax`, `stam.restFor`, `stam.pant`, `stam.rate`, `sweat.on`, `sweat.for`, `sweat.dry`, `sweat.wetFrom`, `sweat.soak`, `sweat.clothDry` (a constant), default `"veh.stopTime"`: which number
+
+Outputs:
+- `out` float: its value
+
+## values
+
+### `param.set`: Set game value
+
+sets one of the game's live values by its key (src/game/graph/params.ts): the AC units' fan speed, the wind ... Kept to its range; the page writes it into its system (a uniform or a field: nothing is rebuilt). Sent only when it changes, so it may run every step.
+
+Inputs:
+- `in` exec: run this
+- `key` one of `acUnits.fanSpeed`, `wind.speed`, `wind.from`, `wind.gust` (a constant), default `"acUnits.fanSpeed"`: which value
+- `value` float, default `0`: its new value
+
+Outputs:
+- `then` exec: what runs next
+
+### `param.get`: Game value
+
+one of the game's live values now, by its key (as "Set game value" takes it)
+
+Inputs:
+- `key` one of `acUnits.fanSpeed`, `wind.speed`, `wind.from`, `wind.gust` (a constant), default `"acUnits.fanSpeed"`: which value
 
 Outputs:
 - `out` float: its value

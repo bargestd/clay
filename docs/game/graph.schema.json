@@ -25,6 +25,13 @@
   "doc": {
    "type": "string"
   },
+  "for": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "the editor's entity kinds this graph is about: the Graphs tab lists it when one of them is selected"
+  },
   "vars": {
    "type": "object",
    "description": "variables kept between events, read with var.get and written with var.set",
@@ -69,6 +76,7 @@
      "type": {
       "enum": [
        "event.start",
+       "event.load",
        "event.tick",
        "event.every",
        "event.action",
@@ -141,6 +149,8 @@
        "person.near",
        "physics.set",
        "physics.get",
+       "param.set",
+       "param.get",
        "camera.trace",
        "camera.forward",
        "camera.position",
@@ -165,6 +175,24 @@
        "properties": {
         "type": {
          "const": "event.start"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.load"
         }
        }
       },
@@ -1995,6 +2023,7 @@
             "bike.push",
             "veh.riderThrow",
             "foot.walk",
+            "foot.jog",
             "foot.sprint",
             "foot.stepOn",
             "foot.step",
@@ -2057,7 +2086,26 @@
             "dmg.breakOn",
             "dmg.lampBreak",
             "dmg.glassBreak",
-            "dmg.takeDv"
+            "dmg.takeDv",
+            "stam.on",
+            "stam.runFor",
+            "stam.jogFor",
+            "stam.runNeeds",
+            "stam.back",
+            "stam.slope",
+            "stam.walkBack",
+            "stam.standBack",
+            "stam.tire",
+            "stam.tiredMax",
+            "stam.restFor",
+            "stam.pant",
+            "stam.rate",
+            "sweat.on",
+            "sweat.for",
+            "sweat.dry",
+            "sweat.wetFrom",
+            "sweat.soak",
+            "sweat.clothDry"
            ],
            "description": "which number (default \"veh.stopTime\")"
           },
@@ -2127,6 +2175,7 @@
             "bike.push",
             "veh.riderThrow",
             "foot.walk",
+            "foot.jog",
             "foot.sprint",
             "foot.stepOn",
             "foot.step",
@@ -2189,9 +2238,90 @@
             "dmg.breakOn",
             "dmg.lampBreak",
             "dmg.glassBreak",
-            "dmg.takeDv"
+            "dmg.takeDv",
+            "stam.on",
+            "stam.runFor",
+            "stam.jogFor",
+            "stam.runNeeds",
+            "stam.back",
+            "stam.slope",
+            "stam.walkBack",
+            "stam.standBack",
+            "stam.tire",
+            "stam.tiredMax",
+            "stam.restFor",
+            "stam.pant",
+            "stam.rate",
+            "sweat.on",
+            "sweat.for",
+            "sweat.dry",
+            "sweat.wetFrom",
+            "sweat.soak",
+            "sweat.clothDry"
            ],
            "description": "which number (default \"veh.stopTime\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "param.set"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "type": "string",
+           "enum": [
+            "acUnits.fanSpeed",
+            "wind.speed",
+            "wind.from",
+            "wind.gust"
+           ],
+           "description": "which value (default \"acUnits.fanSpeed\")"
+          },
+          "value": {
+           "type": "number",
+           "description": "its new value (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "param.get"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "type": "string",
+           "enum": [
+            "acUnits.fanSpeed",
+            "wind.speed",
+            "wind.from",
+            "wind.gust"
+           ],
+           "description": "which value (default \"acUnits.fanSpeed\")"
           }
          }
         }

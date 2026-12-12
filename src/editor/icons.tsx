@@ -4,7 +4,7 @@
 import {
   Box, BrickWall, Flag, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
   LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pause, Pentagon, PenLine, Plane, Play, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
-  Smile, Video, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2, Route, Footprints, CornerUpRight, ArrowLeftRight,
+  Smile, Video, Workflow, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2, Route, Footprints, CornerUpRight, ArrowLeftRight,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -92,6 +92,8 @@ export function registerAccraIcons(): void {
   done = true;
   // tools
   registerIcon('blocks', Grid3x3);
+  // (the game's graphs' dock tab: src/editor/ui/GraphEditor.tsx)
+  registerIcon('graphs', Workflow);
   registerIcon('isolate', Focus);
   registerIcon('place.plant', Sprout);
   registerIcon('paint.plant', (p: IconProps) => <Icon name="paint.vegetation" {...p} />);

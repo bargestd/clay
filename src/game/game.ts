@@ -35,6 +35,7 @@ import { Tyres, type Soil } from './tyres';
 import { GrassWear } from '../render/grassWear';
 import type { SoundMsg } from '../sound/bus';
 import { loadHero, type HeroModel } from '../npc/hero';
+import { onParam, paramValues, setParam } from './params';
 
 export interface GameOptions {
   scene: THREE.Scene;
@@ -202,6 +203,9 @@ export class GameMode {
       log: new URLSearchParams(location.search).has('gamelog'),
       lag: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('gamelag')) || 0 : 0 });
     if (this.soundMsg) this.send(this.soundMsg);
+    // (the page's live values for the graphs' param.get, and each change after: src/game/params.ts)
+    this.send({ type: 'params', values: paramValues() });
+    onParam((key, value) => this.send({ type: 'params', values: { [key]: value } }));
   }
 
   /** The sound bus (src/sound/mixer.ts): the worker writes the game's engines and one-shots into it (null: stops) */
@@ -284,6 +288,9 @@ export class GameMode {
       console.error('game worker:', m.message);
     } else if (m.type === 'hud') {
       this.hud(m.text, m.seconds);
+    } else if (m.type === 'param') {
+      // (a graph set one of the live values: src/game/params.ts writes it into its system)
+      setParam(m.key, m.value);
     } else if (m.type === 'sound') {
       this.onSound?.(m.sound, m.x, m.y, m.z, m.volume);
     } else if (m.type === 'graphs') {

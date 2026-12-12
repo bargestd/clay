@@ -1,0 +1,16 @@
+{
+  "graph": "world.values",
+  "title": "The world's values",
+  "doc": "Set as the city loads, before and without the game: the AC units' fan speed (7.5 rad/s, 1.2 turns a second, Kobina's 12 Dec 2026 value). Change it on the node; with Live on it is set at once, and Save keeps it.",
+  "nodes": [
+    { "id": "load", "type": "event.load" },
+    { "id": "fans", "type": "param.set", "in": { "key": "acUnits.fanSpeed", "value": 7.5 } }
+  ],
+  "links": [
+    "load.then -> fans.in"
+  ],
+  "layout": {
+    "load": [0, 0],
+    "fans": [300, 0]
+  }
+}

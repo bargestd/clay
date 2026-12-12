@@ -1,5 +1,5 @@
 import type { PgRequest, PgResponse } from './pgProtocol';
-import type { GraphPost } from './graph/runtime';
+import type { GraphPost, ParamsMsg } from './graph/runtime';
 import type { SoundMsg } from '../sound/bus';
 
 // The game's two blocks of numbers (wasm/accra-phys/src/layout.rs, keep in step) and the shared memory they cross in.
@@ -152,7 +152,9 @@ export type GameRequest =
   /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
   | SoundMsg
   /** the editor's Playground window (src/game/pgProtocol.ts) */
-  | PgRequest;
+  | PgRequest
+  /** the page's live values, for the graphs' param.get (src/game/params.ts) */
+  | ParamsMsg;
 
 /** messages from it */
 export type GameResponse =

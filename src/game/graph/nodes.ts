@@ -4,6 +4,7 @@
 // cannot, and a graph costs what the same code costs.
 import type { NodeDef, PinDef, PinType, Value } from './types';
 import { TUNABLE_KEYS } from './tunables';
+import { PARAM_KEYS } from './params';
 
 const x = (name = 'in', doc = 'run this'): PinDef => ({ name, type: 'exec', doc });
 const then = (name = 'then', doc = 'what runs next'): PinDef => ({ name, type: 'exec', doc });
@@ -31,6 +32,9 @@ export const NODES: NodeDef[] = [
   // ---------------------------------------------------------------------------------------------------- events
   { type: 'event.start', title: 'When the game starts', category: 'events', kind: 'event', doc: 'Runs once, when the game starts (G, or ?game=1 once the city is in).',
     inputs: [], outputs: [then()], event: { name: 'start', args: [] } },
+  { type: 'event.load', title: 'When the world loads', category: 'events', kind: 'event',
+    doc: 'Runs once on the page as the city loads, before and without the game (flying, the editor, the game): for the world\'s values (the AC units\' fan speed, the wind). Only what needs no game may follow it: game values, maths, logic, variables, branches, sequences, print.',
+    inputs: [], outputs: [then()], event: { name: 'load', args: [] } },
   { type: 'event.tick', title: 'Every step', category: 'events', kind: 'event',
     doc: 'Runs every physics step (120 a second). Keep it short: prefer "Every few seconds" for anything that can wait.',
     inputs: [], outputs: [then(), p('dt', 'float', 'seconds since the last step (1/120)')], event: { name: 'tick', args: ['dt'] } },
@@ -220,6 +224,18 @@ export const NODES: NodeDef[] = [
   pure('physics.get', 'Physics value', 'physics', 'one of the physics\' numbers now, by its key (as physics.set takes it)',
     [k('key', TUNABLE_KEYS, 'veh.stopTime', 'which number')], [p('out', 'float', 'its value')],
     (g) => `c.tune(${JSON.stringify(String(g.value('key') ?? 'veh.stopTime'))})`),
+
+  // ---------------------------------------------------------------------------------------------------- the game's live values
+  // (Kobina, 12 Dec 2026: "for things like the control of the speed of the AC where values are involved, I want to be able
+  // to control them through the game graph": the catalogue src/game/graph/params.ts, bound on the page by the system that
+  // owns each, src/game/params.ts)
+  exec('param.set', 'Set game value', 'values',
+    'sets one of the game\'s live values by its key (src/game/graph/params.ts): the AC units\' fan speed, the wind ... Kept to its range; the page writes it into its system (a uniform or a field: nothing is rebuilt). Sent only when it changes, so it may run every step.',
+    [k('key', PARAM_KEYS, 'acUnits.fanSpeed', 'which value'), p('value', 'float', 'its new value', { default: 0 })], [],
+    (g) => `c.setParam(${JSON.stringify(String(g.value('key') ?? 'acUnits.fanSpeed'))}, ${g.in('value')});\n${g.then()}`),
+  pure('param.get', 'Game value', 'values', 'one of the game\'s live values now, by its key (as "Set game value" takes it)',
+    [k('key', PARAM_KEYS, 'acUnits.fanSpeed', 'which value')], [p('out', 'float', 'its value')],
+    (g) => `c.param(${JSON.stringify(String(g.value('key') ?? 'acUnits.fanSpeed'))})`),
 
   // ---------------------------------------------------------------------------------------------------- the camera and the world
   exec('camera.trace', 'Where the camera looks', 'camera', 'casts from the camera along its view onto the city: the point it meets', [],

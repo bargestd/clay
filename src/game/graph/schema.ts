@@ -28,6 +28,7 @@ export function graphSchema(): object {
       graph: { type: 'string', pattern: '^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$', description: 'the graph id, e.g. "vehicle.enter-exit"' },
       title: { type: 'string' },
       doc: { type: 'string' },
+      for: { type: 'array', items: { type: 'string' }, description: 'the editor\'s entity kinds this graph is about: the Graphs tab lists it when one of them is selected' },
       vars: {
         type: 'object',
         description: 'variables kept between events, read with var.get and written with var.set',

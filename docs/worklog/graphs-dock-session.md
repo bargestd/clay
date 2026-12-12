@@ -1,0 +1,143 @@
+# Graphs as a dock tab, every dock tab pops out, the game's values in graphs (12 Dec 2026)
+
+Kobina, 12 Dec 2026: "for things like the control of the speed of the AC where values are involved, I want to be able
+to control them through the game graph (which require a bump up in UI and functionality as it seems incomplete and
+doesn't dictate as much as expect; also currently it appears in a full screen modal but I want it now to be a bottom
+right dock tab item with the ability to pop it out as a floating resizable modal-like window, a new feature to add to
+the dock tabs)."
+
+Then, mid-task: "when some entities (you can choose which) are selected, we can edit their settings with their graphs
+(showing their graphs only) like we do in the properties pane. syncing them as well."
+
+
+## What was built
+
+### Any dock tab pops out (`src/editor/ui/dockFloat.tsx`, `dockFloat.css`)
+
+- A pop-out button first in every dock group's actions (Clay's `DockGroup.tsx`). The active tab goes into a window of
+  its own: car-editor glass style, moved by its header, resized from all eight edges and corners, raised on a click,
+  docked back by its Dock back button or a double-click on the header. Its zone is minimised while it is out; the
+  tab's place in the dock says "X is in a window of its own" with Bring it forward and Dock it back.
+- **State is kept** both ways: each tab's content is drawn once, through a portal into a detached `display: contents`
+  div, and that div is moved between the dock slot and the window (`appendChild`), so React never unmounts it.
+  `TabPortals` is mounted after the chrome so the slots exist before the content's layout effects.
+- Windows and their rectangles are kept in localStorage (`accra.dockFloat.v1`); several can be out at once, stacked by
+  the last one touched.
+- Wired in Clay's `dockTabs.ts` (`buildDockTabs` maps every tab through `docked`) and `App.tsx`
+  (`FloatingDockWindows`, `TabPortals`, only while the editor's chrome shows). README updated.
+
+### Graphs is a dock tab (`src/editor/ui/GraphEditor.tsx`, `graphEditor.css`)
+
+- Bottom right by default (`defaultZoneFor('graphs')`), icon `graphs` (Workflow). The full-screen modal and its
+  `useHoldGame` are gone: the game keeps running beside the graph. `GraphsButton` opens the editor if needed and
+  reveals the tab (or raises its window).
+- The tab's layout for a narrow dock: one toolbar (list, Graph/JSON, title, follow-selection pin, Live, Lay out, Save,
+  fit, help, details), the node list and the details as side panes that fold away, a 24 px status bar.
+
+### The game's values (`src/game/graph/params.ts`, `src/game/params.ts`)
+
+- A catalogue of named values (key, group, label, unit, doc, default, min, max, step): `acUnits.fanSpeed` (rad/s,
+  0..60, 7.5), `wind.speed`, `wind.from`, `wind.gust`. Adding one is a row there and a `bindParam` where the system
+  lives.
+- The page's registry: `bindParam(key, get, set)` (main.ts binds the fans to `acUnits.spin` without touching
+  `src/render/acUnits.ts`; the wind to `src/core/wind.ts`), `getParam`, `setParam` (clamped, nothing done when
+  unchanged, held until its system binds), `onParam`. `__accra.params` for the console.
+- Nodes: **Set game value** (`param.set`, a key and a value) and **Game value** (`param.get`), new category `values`.
+  In the game worker they go through `Ctx.setParam`/`Ctx.param`, a mirror of the page's values; a set posts one message
+  to the page only when the value changes, and the page sends changes back (`params` message, `GameRequest`).
+- **When the world loads** (`event.load`): runs once on the page at load, without the game (the worker only boots on
+  Play). The compiler refuses anything after it that needs the game, with a fix line. `src/game/graphLoad.ts` runs it.
+- `src/game/graphs/world.values.graph.json` ("The world's values"): world load → fans at 7.5, Kobina's value, so
+  nothing changes until he edits it.
+- In the tab, a Set game value node shows the value's range as a slider and the live value beside it; with Live on
+  (the default), moving it sets the game at once, before Save.
+
+### An entity's settings as a graph
+
+- With an entity selected that has a Properties pane, and the follow pin on, the tab shows **its Settings**: a node
+  per section of its pane, each node the same `Panel` items the Properties pane draws, so an edit in either is the
+  other's at once (they are the same builders and the same store). The Object group is left out. Node positions are
+  kept per kind (`accra.graphs.settings.<kind>`).
+- The list then shows only that entity's Settings and the graphs made for its kind: a graph file has `for: [kinds]`
+  (schema and types), and a new graph made with an entity selected gets `for: [its kind]`.
+
+### What was incomplete in the graph, and fixed
+
+- It held the game still in a full-screen modal; now a tab or window beside the running game.
+- Shift-drag boxed nodes (ReactFlow's default), against CLAUDE.md "Editor input": now Ctrl/⌘ adds and boxes, Shift
+  picks nothing.
+- Keys typed in the canvas (Delete, letters) reached the world editor's hotkeys: the tab now stops every key that is
+  not a Ctrl/⌘ shortcut.
+- No node could read or set a system's value; now Set game value / Game value.
+- Only `event.start`, which needs the game booted; now When the world loads.
+- No tie between graphs and entities; now `for` and the Settings graph.
+- The status said "1 error" before a graph was loaded; now "Listing the graphs…" / "No graph open".
+- A number field kept its text when clicked into, so typing added to it ("7.5" and 0 made "7.50"): now its text is
+  picked on focus.
+
+### Fixed while checking the windows
+
+- Entities popped out drew six rows in a tall window: Layers' windowed rows hold on to the dock's scroll box from
+  their first mount. `dockFloat` now sends `accra:dock-moved` on a tab's slot each time it changes host, and Layers
+  (`Hierarchy.tsx`, marked) binds to the new box. Any other tab that measures the box round it can listen the same way.
+- Docking back left the zone minimised (the tab back but not shown): `dockBack` now reveals the tab in its zone.
+- A popped-out window took the whole workspace's size (there is no `.dock-group` wrapper; the header sits straight in
+  the grid): now sized from the tab's header, a side tab a narrow window (to 520 × 620), Graphs or a wide strip's tab
+  a wide one (960 × 560).
+
+## Checks
+
+- `npx tsc --noEmit -p tsconfig.json`: clean for these files.
+- `npm run graphs -- --schema`: 9 graphs compiled, `docs/game/nodes.md` and `graph.schema.json` regenerated, no
+  other generated file changed.
+- The compiler: When the world loads → a vehicle node gives the two errors meant; → Game value × 2 → Set game value
+  compiles to `c.setParam("acUnits.fanSpeed", (c.param("wind.speed") * 2))`.
+- In the game (the look server :5271, no hot reload; High, 1440×900, sounds off), shots in
+  `docs/screens/look/graphs-dock/` (git-ignored): `sheet.jpg`, `fan-0-vs-7.5.jpg`.
+  - The fan: the unit at Legon (8047.7, 2661.7, 58.1; the one beside it at 8050.8 is one of the still units, a
+    quarter of them by design). Set game value typed to 0 → `acUnits.spin` 0; two screenshots half a second apart
+    are the same picture (mean difference 0.0); at 7.5 the blades move between them (4.99). Left at 7.5, unsaved:
+    `world.values.graph.json` still says 7.5.
+  - Graphs docked, popped out, docked back with its state (the graph open, the entity's settings); Entities popped out
+    over it (every tab has the button) and docked back shown.
+  - Weather selected: its settings graph (the entity node, Settings and Weather section nodes); Wind moved on the
+    graph's node to 7.0 → Properties 7.0 and `wind.speed` 7.0 in the game; undone (⌘Z five times) to 4.5, nothing
+    left unsaved.
+- Not checked in the browser: Shift-drag and Ctrl/⌘ in the graph canvas (set in code: ReactFlow's
+  `selectionKeyCode` and `multiSelectionKeyCode` are Meta/Control); window resize from each edge (worked before the
+  sizing fix, not shot); a graph's Set game value run by the game worker in Play (compiled and typed, not run).
+
+## Perf
+
+```
+Perf: game values in graphs, dock windows, Graphs tab
+Scales with: nothing per frame. A value's set is one field or uniform write (acUnits.spin, setWind), on change only.
+Frame, before -> after: not measured with the bench (nothing added to the frame loop; the fans' shader and draw unchanged)
+Draws / triangles / GPU MB: unchanged
+Main thread: 0 per frame. At load: the generated graphs and the node library now load on the page once (runLoadGraphs)
+Worker: one message to the page when a graph sets a value to something new
+Per preset: the same on all four; no Quality field, as it draws nothing and costs nothing per frame
+Bench flight: not run, as nothing in the frame changed
+Not measured: the page's load-time cost of importing the graph modules (small, not timed)
+```
+
+The dock windows and the Graphs tab are editor-only UI (the shipped build has no editor).
+
+## Not done or not checked
+
+- My own launch entry (`accra-graphs-dock`, :5333) could not be added: the hook says `.claude/` is another session's.
+  Used `accra-m5` (:5175).
+- After the dock's layout changes, the 3D view is blank navy for a second or two, then draws again (the game's canvas
+  resized); not from this work, seen in passing.
+
+## Committed, and what waits for other sessions' commits
+
+Committed 12 Dec 2026 with only this session's lines in the shared files (main.ts, game.ts, shared.ts,
+game.worker.ts, boot.tsx). Three pieces stay in the working tree because what they use is other sessions' uncommitted
+work, and go in with it:
+
+- `src/main.ts`: `bindParam('acUnits.fanSpeed', ...)`: needs `acUnits` (the houses session's `src/render/acUnits.ts`).
+  Until then a graph's fan speed is held by the registry and applied when the fans bind.
+- `src/game/params.ts`: the wind's three bindings and `onWind`: need `src/core/wind.ts` (untracked).
+- `src/editor/ui/GraphEditor.tsx`: `reorder={false}` on the settings nodes' `Panel`: Panel's reorder is another
+  session's uncommitted change.

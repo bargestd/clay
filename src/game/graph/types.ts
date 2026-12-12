@@ -35,6 +35,9 @@ export interface GraphFile {
   graph: string;
   title?: string;
   doc?: string;
+  /** the editor's entity kinds this graph is about (grass, sound ...): the Graphs tab lists it with the entity's own
+   *  settings when one of them is selected (Kobina, 12 Dec 2026) */
+  for?: string[];
   /** variables the graph keeps between events */
   vars?: Record<string, { type: Exclude<PinType, 'exec' | 'enum'>; value?: Value; doc?: string }>;
   nodes: NodeInst[];

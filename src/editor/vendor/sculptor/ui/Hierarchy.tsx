@@ -125,8 +125,9 @@ export default function Hierarchy() {
   const [view, setView] = useState({ top: 0, height: 900 });
   useEffect(() => {
     const list = listRef.current;
-    const box = list?.closest('.dock-group-body') as HTMLElement | null;
-    if (!list || !box) return;
+    const first0 = list?.closest('.dock-group-body') as HTMLElement | null;
+    if (!list || !first0) return;
+    let box: HTMLElement = first0;
     let raf = 0;
     const measure = () => {
       raf = 0;
@@ -136,11 +137,20 @@ export default function Hierarchy() {
       setView((v) => (Math.abs(v.top - top) < rowH.current && v.height === box.clientHeight ? v : { top, height: box.clientHeight }));
     };
     const later = () => { if (!raf) raf = requestAnimationFrame(measure); };
-    box.addEventListener('scroll', later, { passive: true });
     const ro = new ResizeObserver(later);
-    ro.observe(box);
+    const bind = (b: HTMLElement) => { box = b; b.addEventListener('scroll', later, { passive: true }); ro.observe(b); };
+    bind(first0);
+    // Accra Flight (12 Dec 2026): the tab popped out into a window or docked back (src/editor/ui/dockFloat.tsx), its
+    // scroll box is another one
+    const slot = list.closest('.dock-slot');
+    const moved = () => {
+      const b = list.closest('.dock-group-body') as HTMLElement | null;
+      if (!b || b === box) return;
+      box.removeEventListener('scroll', later); ro.disconnect(); bind(b); later();
+    };
+    slot?.addEventListener('accra:dock-moved', moved);
     measure();
-    return () => { box.removeEventListener('scroll', later); ro.disconnect(); cancelAnimationFrame(raf); };
+    return () => { box.removeEventListener('scroll', later); ro.disconnect(); cancelAnimationFrame(raf); slot?.removeEventListener('accra:dock-moved', moved); };
   }, []);
 
   /**

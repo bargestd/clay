@@ -7,6 +7,7 @@ import { graph as vehicle_enter_exit } from './vehicle_enter_exit';
 import { graph as vehicle_handling } from './vehicle_handling';
 import { graph as vehicle_horn_lights } from './vehicle_horn_lights';
 import { graph as vehicle_reset } from './vehicle_reset';
+import { graph as world_values } from './world_values';
 import type { GraphModule } from '../../graph/runtime';
 
-export const GRAPHS: GraphModule[] = [bike_crash, dev_keys, player_spawn, road_rage, vehicle_enter_exit, vehicle_handling, vehicle_horn_lights, vehicle_reset];
+export const GRAPHS: GraphModule[] = [bike_crash, dev_keys, player_spawn, road_rage, vehicle_enter_exit, vehicle_handling, vehicle_horn_lights, vehicle_reset, world_values];

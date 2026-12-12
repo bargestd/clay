@@ -20,6 +20,10 @@ import { DOCK_ZONES, type DockZone } from '@sculptor/state/dockZones';
 import { hasIcon } from './icons';
 import Hierarchy from './Hierarchy';
 import Inspector from './Inspector';
+// Accra Flight (Kobina, 12 Dec 2026): every tab can pop out into a window of its own (src/editor/ui/dockFloat.tsx), and
+// the game's graphs are a tab (src/editor/ui/GraphEditor.tsx), in the bottom right
+import { docked } from '../../../ui/dockFloat';
+import { GraphsTab } from '../../../ui/GraphEditor';
 
 export interface DockTab {
   readonly id: string;
@@ -36,6 +40,7 @@ const BUILT_IN_TABS: readonly DockTab[] = [
   // 'layers', so a saved dock layout still finds it)
   { id: 'layers', title: 'Entities', icon: 'group', Component: Hierarchy },
   { id: 'inspector', title: 'Properties', icon: 'select', Component: Inspector },
+  { id: 'graphs', title: 'Graphs', icon: 'graphs', Component: GraphsTab },
 ];
 
 /**
@@ -64,6 +69,8 @@ export function defaultZoneFor(tabId: string): DockZone {
   // Accra Flight: the properties pane is the right dock (Kobina, 14 Oct 2026), where Clay keeps its module panels
   if (tabId === 'inspector') return DOCK_ZONES.RIGHT_TOP;
   if (BOTTOM_LEFT_TABS.has(tabId)) return DOCK_ZONES.LEFT_BOTTOM;
+  // Accra Flight: the game's graphs in the bottom right (Kobina, 12 Dec 2026)
+  if (tabId === 'graphs') return DOCK_ZONES.RIGHT_BOTTOM;
   return DOCK_ZONES.RIGHT_TOP;
 }
 
@@ -91,7 +98,9 @@ export function buildDockTabs(): readonly DockTab[] {
     icon: hasIcon(module.id) ? module.id : (module.kind ?? module.id),
     Component: module.PanelComponent!,
   }));
-  return [...BUILT_IN_TABS, ...modules];
+  // Accra Flight: each tab's content drawn once into an element of its own, which the dock or its window holds
+  // (src/editor/ui/dockFloat.tsx), so a tab popped out or docked back keeps its state
+  return [...BUILT_IN_TABS, ...modules].map((t) => ({ ...t, Component: docked(t.id, t.title, t.icon, t.Component) }));
 }
 
 /** Index the tab list by id, for the lookups the shell does per render. */

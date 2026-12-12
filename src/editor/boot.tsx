@@ -13,7 +13,6 @@ import { frameTick } from './frame';
 import { BlocksModal } from './ui/BlocksModal';
 import { CreditsModal } from './ui/Credits';
 import { PeopleModal } from './ui/PeopleLibrary';
-import { GraphModal } from './ui/GraphEditor';
 import { VehiclesModal } from './ui/VehiclesLibrary';
 import { ModelEditorHost } from './model/ModelEditor';
 import { HumansModal } from './ui/HumansLibrary';
@@ -49,7 +48,6 @@ export function boot(host: EditorHost, api: Api): void {
       <BlocksModal />
       <CreditsModal />
       <PeopleModal />
-      <GraphModal />
       <VehiclesModal />
       <HumansModal />
       <ModelEditorHost />

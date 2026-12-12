@@ -28,6 +28,8 @@ import { DOCK_SIDES } from '@sculptor/state/dockLayout';
 import { useDockZones } from '@sculptor/state/dockStore';
 import { dockTabIndex, type DockTab } from './dockTabs';
 import { Icon } from './icons';
+// Accra Flight (Kobina, 12 Dec 2026): any tab pops out into a window of its own
+import { PopOutButton } from '../../../ui/dockFloat';
 
 export interface DockGroupProps {
   readonly zone: DockZone;
@@ -54,6 +56,7 @@ function HeaderContent({ zone, tab }: { readonly zone: DockZone; readonly tab: D
       <span className="dock-group-title">{tab.title}</span>
       {/* Quiet until the group is pointed at or focused — see the note above. */}
       <div className="dock-group-actions">
+        <PopOutButton id={tab.id} zone={zone} title={tab.title} />
         <button
           type="button"
           className="dock-group-action"
