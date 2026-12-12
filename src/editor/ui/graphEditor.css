@@ -39,7 +39,7 @@
 .gx-help-scrim { padding: 20px; }
 
 /* a node: a glass card, its category's colour as a thin band along its title */
-.gx-node { min-width: 180px; border-radius: 10px; background: var(--glass-strong); border: 1px solid var(--glass-line);
+.gx-node { min-width: 200px; border-radius: 10px; background: var(--glass-strong); border: 1px solid var(--glass-line);
   box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi); font-size: 12px; color: var(--text); overflow: visible; }
 .gx-sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--glass-shadow); }
 .gx-err { border-color: var(--warn); }
@@ -52,7 +52,18 @@
 .gx-body { padding: 4px 0 6px; }
 .gx-row { display: flex; justify-content: space-between; align-items: center; min-height: 22px; gap: 14px; position: relative; }
 .gx-in, .gx-out { display: flex; align-items: center; gap: 6px; position: relative; padding: 0 11px; }
-.gx-out { justify-content: flex-end; }
+.gx-out { justify-content: flex-end; flex: none; margin-left: auto; }
+/* (an input with a field takes the row's free width: its label in the node's label column, muted, then the field
+   running to the row's end, or to the output beside it; Kobina 12 Dec 2026) */
+.gx-in-field { flex: 1 1 auto; min-width: 0; gap: 10px; }
+.gx-out:empty { display: none; }   /* (a row with no output: its field runs to the node's edge) */
+.gx-in-field > .gx-pin { flex: none; min-width: var(--lw, 0); color: var(--muted); }
+.gx-in-field > .gx-const:not([type=checkbox]), .gx-in-field > .gx-scrub, .gx-in-field > .gx-vec { flex: 1 1 auto; min-width: 0; width: auto; }
+.gx-in-field > .gx-scrub { display: flex; min-width: 120px; }
+.gx-in-field > .gx-num { min-width: 52px; }
+.gx-in-field > .gx-text { min-width: 90px; }
+.gx-in-field > select.gx-const { min-width: 64px; }
+.gx-in-field > .gx-vec .gx-num { flex: 1 1 0; min-width: 36px; width: auto; }
 .gx-pin { color: var(--text); white-space: nowrap; }
 .gx-h { width: 10px !important; height: 10px !important; border: 2px solid rgba(12, 13, 16, .95) !important; }
 .gx-exec { border-radius: 2px !important; transform: translate(0, -50%) rotate(45deg) !important; }
@@ -121,9 +132,7 @@
 .gx-statusbar .bad { color: var(--warn); font-weight: 600; }
 .gx-msg { color: var(--muted); max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* a game value's slider on its node, and the read-out of the value in the game now */
-.gx-range { display: inline-flex; align-items: center; gap: 4px; }
-.gx-range input[type=range] { width: 92px; accent-color: var(--accent); }
+/* the read-out on a game value's node of the value in the game now */
 .gx-live { display: flex; align-items: center; gap: 5px; margin: 4px 8px 0; padding: 3px 7px; border-radius: 6px; font-size: 11px; color: var(--text);
   background: color-mix(in srgb, #2aa6c4 16%, transparent); }
 .gx-live b { color: var(--text-strong); font-variant-numeric: tabular-nums; }

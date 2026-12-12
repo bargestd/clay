@@ -32,6 +32,7 @@ import { revealDockTab } from '@sculptor/state/dockStore';
 import type { EntityBase } from '@sculptor/core/types';
 import { moduleOf } from '../accra';
 import { useFloat } from './dockFloat';
+import { ScrubField } from './ScrubField';
 import { Panel } from './panel/Panel';
 import { OBJECT } from './panel/ObjectGroup';
 import { custom, group, note, row, section, sub, type Item, type Items } from './panel/items';
@@ -93,18 +94,20 @@ function pinType(def: NodeDef, pin: PinDef, inst: NodeInst, vars: GraphFile['var
 }
 
 /** an unlinked input's constant, edited on the node */
-function ConstField({ pin, type, value, onChange, range }: { pin: PinDef; type: PinType; value: Value | undefined; onChange: (v: Value | undefined) => void; range?: { min: number; max: number; step: number } }) {
+function ConstField({ pin, type, value, onChange, range }: { pin: PinDef; type: PinType; value: Value | undefined; onChange: (v: Value | undefined) => void; range?: { min: number; max: number; step: number; unit?: string } }) {
   const v = value ?? pin.default;
   const num = (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value === '' ? undefined : Number(e.target.value));
   // (a number field's text all picked on focus, so what is typed replaces it)
   const pick = (e: FocusEvent<HTMLInputElement>) => e.target.select();
-  // (a game value's: its range as a slider beside the number)
+  // (a game value's: its range as the editor's scrubby slider, Kobina 12 Dec 2026 "the sliders in the nodes should be
+  // our scrubby slider": drag it to set it, drag with Shift for ten times, click to type; every range on a node, not
+  // only the ones of 60 steps or fewer the panes keep it to)
   if (range && type === 'float') {
     const n = typeof v === 'number' ? v : range.min;
     return (
-      <span className="gx-range nodrag nowheel">
-        <input type="range" min={range.min} max={range.max} step={range.step} value={n} onChange={(e) => onChange(Number(e.target.value))} />
-        <input className="gx-const gx-num" type="number" min={range.min} max={range.max} step={range.step} value={v === undefined ? '' : String(v)} onChange={num} onFocus={pick} />
+      <span className="gx-scrub nodrag nowheel">
+        <ScrubField variant="node" label={pin.name} hint={pin.doc} value={n} min={range.min} max={range.max} step={range.step}
+          suffix={range.unit ? ` ${range.unit}` : undefined} history={false} onChange={(x) => onChange(x)} />
       </span>
     );
   }
@@ -138,6 +141,10 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
   const def = BY_TYPE.get(data.inst.type);
   if (!def) return <div className="gx-node gx-bad">unknown node “{data.inst.type}”</div>;
   const rows = Math.max(def.inputs.length, def.outputs.length);
+  // (Kobina, 12 Dec 2026: an input's field fills its row, its label clearly apart: the labels of the inputs that show a
+  // field share one width, so the fields start in one column and run to the row's end)
+  const fielded = (pi: PinDef | undefined) => !!pi && pi.type !== 'exec' && !data.linked.has(pi.name);
+  const lw = Math.min(14, Math.max(0, ...def.inputs.filter(fielded).map((pi) => pi.name.length)));
   const isParam = def.type === 'param.set' || def.type === 'param.get';
   const pkey = isParam ? String(data.inst.in?.key ?? def.inputs.find((q) => q.name === 'key')?.default ?? '') : '';
   const prange = isParam ? PARAM_BY_KEY.get(pkey) : undefined;
@@ -151,12 +158,12 @@ function GraphNode({ id, data, selected }: NodeProps<GNode>) {
       <div className="gx-head" style={{ '--cat': CAT_COLOUR[def.category] ?? '#666' } as CSSProperties}>
         <span>{def.title}</span><span className="gx-id">{id}</span>
       </div>
-      <div className="gx-body">
+      <div className="gx-body" style={{ '--lw': `${lw}ch` } as CSSProperties}>
         {Array.from({ length: rows }, (_, r) => {
           const pi = def.inputs[r], po = def.outputs[r];
           return (
             <div className="gx-row" key={r}>
-              <div className="gx-in">
+              <div className={`gx-in ${fielded(pi) ? 'gx-in-field' : ''}`}>
                 {pi && (
                   <>
                     {!pi.constant && <Handle type="target" position={Position.Left} id={pi.name} className={`gx-h ${pi.type === 'exec' ? 'gx-exec' : ''}`} style={{ background: PIN_COLOUR[data.types[`i:${pi.name}`] ?? pi.type] }} />}

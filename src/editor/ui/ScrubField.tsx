@@ -41,8 +41,9 @@ export interface ScrubFieldProps {
   suffix?: string;
   /** decimals shown (default: the step's) */
   precision?: number;
-  /** 'dock' (default): a row of a Properties pane or dock tab; 'bar': in a tool's options bar */
-  variant?: 'dock' | 'bar';
+  /** 'dock' (default): a row of a Properties pane or dock tab; 'bar': in a tool's options bar; 'node': on a graph's
+   *  node, its label the node's own beside it (the field's tooltip here) */
+  variant?: 'dock' | 'bar' | 'node';
   disabled?: boolean;
 }
 
@@ -53,7 +54,7 @@ export function ScrubField({ label, value, min, max, step = 0.01, onChange, hist
     <div className={`acc-scrub acc-scrub--${variant}`} title={hint}>
       <ScrubbySlider
         label={label}
-        labelPosition={variant === 'bar' ? 'inset' : 'inline'}
+        labelPosition={variant === 'bar' ? 'inset' : variant === 'node' ? 'tooltip' : 'inline'}
         value={value}
         min={min}
         max={max}

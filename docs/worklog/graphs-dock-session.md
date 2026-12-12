@@ -179,3 +179,22 @@ respond to right clicks with opening the menu".
    head. The browser's own menu is held back there (`defaultPrevented` checked on all three).
 
 Shots: `docs/screens/look/graphs-dock/rightclick-sheet.jpg` (git-ignored).
+
+## Node fields fill their rows; the scrubby slider on nodes (12 Dec 2026, late)
+
+Kobina: "nodes' inputs on a row should fill the available horizontal space and labels clearly separated", then "the
+sliders in the nodes should be our scrubby slider".
+
+- `GraphEditor.tsx` / `graphEditor.css`: an input that shows a field (`gx-in-field`) takes the row's free width. Its
+  label sits in the node's label column (`--lw`, the longest such label, up to 14 ch), muted, 10 px from the field; the
+  field (number, text, list, vector, slider) runs to the node's edge, or stops before an output pin on the same row. A
+  row with no output no longer keeps an empty output cell (`.gx-out:empty`). Nodes are at least 200 px wide (was 180).
+  Measured on all nine graphs: no field over its label, at least 10 px between every label and its field, every field
+  at the row's end except those that stop before an output pin on the same row.
+- A game value's range on a node is now the editor's ScrubField (Kobina's ScrubbySlider), a new `node` variant in
+  `ScrubField.tsx` / `scrub.css` (label as tooltip, since the node draws its own). It is used for every range there,
+  not only ranges of 60 steps or fewer as in the panes (the fan's is 600 steps). Dragged on the node: 7.5 → 38.9 on the
+  node and in the game, Live on, the node did not move; reloaded unsaved, back to 7.5, `world.values` unchanged.
+- Shots: `docs/screens/look/graphs-dock/fields-sheet.jpg`.
+
+Perf: editor only (the shipped build has no editor); nothing in the game's frame.
