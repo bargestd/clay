@@ -10,7 +10,7 @@
 //
 // Cost: nothing a frame. A move or a resize writes the window's style directly while the pointer moves and the store
 // once at the end; React draws the windows only when one is opened, docked, raised or let go.
-import { useLayoutEffect, useMemo, useRef, type ComponentType, type PointerEvent as RPointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ComponentType, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { EllipsisVertical, PanelBottomOpen, PictureInPicture2 } from 'lucide-react';
@@ -254,8 +254,22 @@ function openDockMenu(id: string, at: { x: number; y: number }, zone?: DockZone)
   openMenuAt([{ id: 'tab', label: t?.title ?? id, items }, dockSections()], at, { pointer: at, ray: new Ray(), selection: s.selectedIds, tool: s.activeTool, hit: null });
 }
 
-/** the menu button: after a dock group's minimise button, and in a window's head after its Dock back button */
+/** a dock or window head's right-click: the tab's menu where the pointer is (Kobina, 12 Dec 2026) */
+export function dockHeadMenu(id: string, zone?: DockZone) {
+  return (e: RMouseEvent) => {
+    e.preventDefault();
+    openDockMenu(id, { x: e.clientX, y: e.clientY }, zone);
+  };
+}
+
+/** the menu button: after a dock group's minimise button, and in a window's head after its Dock back button; a left
+ *  or a right click opens it under the button */
 export function DockMenuButton({ id, zone, title, className }: { id: string; zone?: DockZone; title: string; className?: string }) {
+  // (under the button, its right edges in line)
+  const open = (b: HTMLElement) => {
+    const r = b.getBoundingClientRect();
+    openDockMenu(id, { x: Math.round(r.right - 200), y: Math.round(r.bottom + 4) }, zone);
+  };
   return (
     <button
       type="button"
@@ -264,11 +278,8 @@ export function DockMenuButton({ id, zone, title, className }: { id: string; zon
       aria-label={`${title} menu`}
       aria-haspopup="menu"
       data-dock-menu={id}
-      onClick={(e) => {
-        // (under the button, its right edges in line)
-        const r = e.currentTarget.getBoundingClientRect();
-        openDockMenu(id, { x: Math.round(r.right - 200), y: Math.round(r.bottom + 4) }, zone);
-      }}
+      onClick={(e) => open(e.currentTarget)}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); open(e.currentTarget); }}
     >
       <EllipsisVertical size={14} />
     </button>
@@ -325,8 +336,8 @@ function FloatWindow({ id, at, z }: { id: string; at: FloatRect; z: number }) {
   return (
     <div ref={ref} className="dfw" role="dialog" aria-label={t.title} style={{ left: x, top: y, width: w, height: h, zIndex: 60 + z }}
       onPointerDownCapture={() => raise(id)}>
-      <header className="dfw-head" onPointerDown={(e) => drag(e, 'move')} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) dockBack(id); }}
-        title="Drag to move; double-click to dock it back">
+      <header className="dfw-head" onPointerDown={(e) => drag(e, 'move')} onContextMenu={dockHeadMenu(id)} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('button')) dockBack(id); }}
+        title="Drag to move; double-click to dock it back; right-click for its menu">
         <Icon name={t.icon} size={14} />
         <span className="dfw-title">{t.title}</span>
         <button type="button" className="dfw-btn" title={`Dock ${t.title} back`} aria-label={`Dock ${t.title} back`} onClick={() => dockBack(id)}>

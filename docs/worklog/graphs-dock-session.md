@@ -160,3 +160,22 @@ menu share. Seen in the editor (:5271, 1440×900): the button after minimise on 
 Dock back in a window; Entities moved to the right side; Graphs popped out from the menu, made to fill the work area,
 restored to 960 × 560, docked into the bottom left; every tab put back. Not seen: Minimise from the menu, Back to its
 first size. A graph's view does not re-fit when its window changes size (press fit).
+
+## Re-fit, buttons always shown, right-click (12 Dec 2026, later still)
+
+Kobina: "1. make the graph re-fit when its window resizes 2. the dock tab action buttons should always be visible.
+3. make the menu button respond to right click the same way it responds to left click and make the dock tab head
+respond to right clicks with opening the menu".
+
+1. `GraphEditor.tsx`: a ResizeObserver on the graph's stage fits the graph (or the Settings graph) 150 ms after its size
+   settles: a window moved to a new size, filled, restored, popped out, docked back, or the dock resized. A stage hidden
+   (minimised) is skipped, so coming back at the same size keeps the view as it was panned. Checked against the Fit
+   button: after a resize to 640 × 420 the view was scale 0.18, after 1190 × 740 0.43, docked with the strip made taller
+   0.198, and pressing Fit changed none of them. (The pane drew at about 1 frame a second, so the fit's animation took
+   seconds there; reads under a second caught it part way.)
+2. Clay's `styles.css`: `.dock-group-actions` at full opacity always (pop out, minimise, menu), on all four headers.
+3. `dockFloat.tsx`: the menu button opens on a right click as on a left one (under the button); `dockHeadMenu` opens the
+   tab's menu at the pointer on a right-click on a dock header (side column and strip, `DockGroup.tsx`) or a window's
+   head. The browser's own menu is held back there (`defaultPrevented` checked on all three).
+
+Shots: `docs/screens/look/graphs-dock/rightclick-sheet.jpg` (git-ignored).

@@ -29,7 +29,7 @@ import { useDockZones } from '@sculptor/state/dockStore';
 import { dockTabIndex, type DockTab } from './dockTabs';
 import { Icon } from './icons';
 // Accra Flight (Kobina, 12 Dec 2026): any tab pops out into a window of its own
-import { DockMenuButton, PopOutButton } from '../../../ui/dockFloat';
+import { DockMenuButton, PopOutButton, dockHeadMenu } from '../../../ui/dockFloat';
 
 export interface DockGroupProps {
   readonly zone: DockZone;
@@ -54,7 +54,7 @@ function HeaderContent({ zone, tab }: { readonly zone: DockZone; readonly tab: D
     <>
       <Icon name={tab.icon} size={14} />
       <span className="dock-group-title">{tab.title}</span>
-      {/* Quiet until the group is pointed at or focused — see the note above. */}
+      {/* (Accra Flight: always shown, Kobina 12 Dec 2026; see styles.css) */}
       <div className="dock-group-actions">
         <PopOutButton id={tab.id} zone={zone} title={tab.title} />
         <button
@@ -89,6 +89,7 @@ export function DockGroupHeader({ zone }: { readonly zone: DockZone }) {
       className={`dock-group-header dock-head dock-head-${zoneSide(zone)}`}
       data-collapsed={tab ? undefined : 'true'}
       aria-label={tab?.title}
+      onContextMenu={tab ? dockHeadMenu(tab.id, zone) : undefined}
     >
       {tab && <HeaderContent zone={zone} tab={tab} />}
     </header>
@@ -110,7 +111,7 @@ export default function DockGroup({ zone, headless = false }: DockGroupProps) {
   return (
     <section className={`dock-group dock-group-${end}`} aria-label={tab.title}>
       {!headless && (
-        <header className="dock-group-header">
+        <header className="dock-group-header" onContextMenu={dockHeadMenu(tab.id, zone)}>
           <HeaderContent zone={zone} tab={tab} />
         </header>
       )}

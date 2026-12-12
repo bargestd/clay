@@ -551,6 +551,26 @@ function Editor() {
     setTimeout(() => flow.fitView({ padding: fitPad, duration: 250 }), 30);
   };
   const fitAll = () => { if (showSettings) setFitN((n) => n + 1); else flow.fitView({ padding: fitPad, duration: 250 }); };
+  // (Kobina, 12 Dec 2026: the graph re-fits when its window, or its dock, changes size, once the size has settled;
+  // a hidden stage, minimised or not yet shown, is skipped, so coming back at the same size keeps the view)
+  const fitRef = useRef(fitAll);
+  fitRef.current = fitAll;
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    let w = -1, h = -1, t = 0;
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      if (width < 40 || height < 40) { if (w < 0) w = h = 0; return; }
+      const first = w < 0, same = Math.abs(width - w) < 2 && Math.abs(height - h) < 2;
+      w = width; h = height;
+      if (first || same) return;
+      clearTimeout(t);
+      t = window.setTimeout(() => fitRef.current(), 150);
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); clearTimeout(t); };
+  }, []);
 
   const sel = nodes.find((n) => n.selected);
   const selDef = sel && BY_TYPE.get(sel.data.inst.type);
