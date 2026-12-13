@@ -1,0 +1,16 @@
+{ "schema": 1, "id": "police-shirt-gd-out-women", "name": "Police shirt, GD (field), worn out, women's", "line": "women", "block": "bodice", "bands": ["adult"], "uniform": "ghana-police",
+  "params": {"neck": "crew", "sleeve": "short", "sleeveLength": 0.065, "hem": "hip", "hemShape": "straight", "ease": "regular", "cut": "straight", "worn": "out", "stiffness": 0.9, "hemLength": 0.06},
+  "parts": [
+    {"kind": "collar", "style": "point", "open": true, "stand": 0.022, "standBack": 0.027, "point": 0.06, "spread": 0.05, "standButton": false},
+    {"kind": "placket", "buttons": 0},
+    {"kind": "pocket", "side": "L", "size": [0.123, 0.169], "x": 0.124, "zip": true, "flap": "chamfer", "flapSize": [0.096, 0.07], "flapX": 0.0165},
+    {"kind": "pocket", "side": "R", "size": [0.123, 0.169], "x": 0.124, "zip": true, "flap": "chamfer", "flapSize": [0.096, 0.07], "flapX": 0.0165},
+    {"kind": "pocket", "side": "L", "at": "lower", "size": [0.136, 0.16], "x": 0.126, "flap": "chamfer", "flapSize": [0.132, 0.06]},
+    {"kind": "pocket", "side": "R", "at": "lower", "size": [0.136, 0.16], "x": 0.126, "flap": "chamfer", "flapSize": [0.132, 0.06]},
+    {"kind": "epaulettes"},
+    {"kind": "turnups", "strap": true} ],
+  "copy": {"file": "police-shirt-gd-out.women", "looks": [{"kind": "zip", "tint": [0.03, 0.03, 0.035]}, {"kind": "flag", "fabric": "made:ghana_flag_patch", "pattern": "fabric"}, {"kind": "merrow", "tint": [0.025, 0.025, 0.025]}]},
+  "fabric": "made:ripstop",
+  "cloth": {"weight": 600},
+  "weave": "woven",
+  "tints": {"main": [0.051, 0.106, 0.243], "metal": [0.8, 0.79, 0.76]} }

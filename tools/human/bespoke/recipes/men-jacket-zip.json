@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-jacket-zip", "name": "Zip jacket", "line": "men", "block": "bodice", "bands": ["teen", "adult"],
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.01, "hem": "hip", "ease": "regular", "cut": "straight", "layer": "outer", "stiffness": 0.55},
+  "parts": [{"kind": "collar", "style": "mandarin", "stand": 0.042, "standBack": 0.046}, {"kind": "zip"}, {"kind": "pocket", "style": "kangaroo"}, {"kind": "cuffs", "style": "rib"}, {"kind": "hemBand"}],
+  "fabric": "polyhaven:caban", "weave": "woven", "tints": {"main": [0.22, 0.25, 0.18]} }

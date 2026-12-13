@@ -733,6 +733,26 @@
       "autoPort": false
     },
     {
+      "name": "adam-sandbox",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/kobina/WebstormProjects/accra-above-1-files && exec npx vite --config tools/vite.human.config.ts --configLoader native --port 5290 --host 127.0.0.1 --strictPort"
+      ],
+      "port": 5290,
+      "autoPort": false
+    },
+    {
+      "name": "Adam-street",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/kobina/WebstormProjects/accra-above-1-files && HMR=0 exec npx vite --config tools/vite.human.config.ts --configLoader native --port 5292 --host 127.0.0.1 --strictPort"
+      ],
+      "port": 5292,
+      "autoPort": false
+    },
+    {
       "name": "accra-shapes",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

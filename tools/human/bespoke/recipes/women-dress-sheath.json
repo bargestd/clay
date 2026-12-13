@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-dress-sheath", "name": "Sheath dress", "line": "women", "block": "dress", "bands": ["teen", "adult"],
+  "params": {"fit": "tight", "length": "knee", "neck": "crew", "flare": 0, "slit": "back", "slitHeight": 0.12},
+  "parts": [{"kind": "zip"}],
+  "fabric": "polyhaven:quatrefoil_jacquard_fabric", "weave": "woven", "tints": {"main": [0.12, 0.13, 0.2]} }

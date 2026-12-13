@@ -1,0 +1,35 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_remesher_free: (a: number, b: number) => void;
+export const remesher_add_material: (a: number, b: number, c: number) => number;
+export const remesher_add_texture: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
+export const remesher_bake_begin: (a: number, b: number, c: number, d: number) => void;
+export const remesher_bake_finish: (a: number, b: number) => [number, number];
+export const remesher_bake_step: (a: number, b: number) => number;
+export const remesher_clear_materials: (a: number) => void;
+export const remesher_colors: (a: number) => [number, number];
+export const remesher_decimate: (a: number, b: number, c: number) => [number, number, number, number];
+export const remesher_decimate_keep_uv: (a: number, b: number, c: number) => [number, number, number, number];
+export const remesher_faces: (a: number) => [number, number];
+export const remesher_indices: (a: number) => [number, number];
+export const remesher_new: () => number;
+export const remesher_normals: (a: number) => [number, number];
+export const remesher_positions: (a: number) => [number, number];
+export const remesher_prepare: (a: number) => [number, number];
+export const remesher_remesh_quads: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const remesher_set_geometry: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+export const remesher_take_color: (a: number) => [number, number];
+export const remesher_take_emissive: (a: number) => [number, number];
+export const remesher_take_normal: (a: number) => [number, number];
+export const remesher_take_orm: (a: number) => [number, number];
+export const remesher_tangents: (a: number) => [number, number];
+export const remesher_tri_materials: (a: number) => [number, number];
+export const remesher_unwrap: (a: number, b: number, c: number, d: number) => [number, number];
+export const remesher_uvs: (a: number) => [number, number];
+export const remesher_wire: (a: number) => [number, number];
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_start: () => void;

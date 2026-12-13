@@ -1,0 +1,65 @@
+{
+  "checks": {
+    "sculpt: the nose tip moves forward": {
+      "pass": true,
+      "askedMm": 4,
+      "movedMm": 3.76,
+      "sideMm": -0.016,
+      "sculptMissMm": 0.24
+    },
+    "sculpt: symmetry mirrors to the twin": {
+      "pass": true,
+      "left": [
+        0.00281,
+        0.00011,
+        -0.00026
+      ],
+      "right": [
+        -0.00281,
+        0.00011,
+        -0.00026
+      ]
+    },
+    "undo takes the drag back": {
+      "pass": true,
+      "sculpted": [
+        "nose-tip"
+      ]
+    },
+    "transform: an eye scaled, both eyes written": {
+      "pass": true,
+      "wrote": 8,
+      "outer": [
+        0.00367,
+        0.00056,
+        -0.00124
+      ],
+      "inner": [
+        -0.00474,
+        -0.00019,
+        -0.00025
+      ]
+    },
+    "blend: the nose takes the slot's preset": {
+      "pass": true,
+      "hovered": "Nose",
+      "nose": [
+        {
+          "presetId": "placeholder-04",
+          "weight": 0.75
+        }
+      ]
+    },
+    "teeth & eyelashes: the section view; a lash set; none": {
+      "pass": true,
+      "section": true,
+      "picked": "lashes-03",
+      "then": "none"
+    },
+    "no errors on the page": {
+      "pass": true,
+      "errors": []
+    }
+  },
+  "errors": []
+}

@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "unisex-joggers", "name": "Joggers", "line": "unisex", "block": "trouser", "bands": ["child", "teen", "adult"], "variantOf": "unisex-trousers-tight",
+  "params": {"length": "full", "leg": "slim", "ease": "regular", "rise": "mid", "waist": "elastic"},
+  "parts": [{"kind": "waistband"},{"kind": "drawstring"}],
+  "fabric": "polyhaven:jogging_melange", "weave": "knit", "tints": {"main": [0.26,0.27,0.29]} }

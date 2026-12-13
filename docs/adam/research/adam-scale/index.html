@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adam at scale</title>
+<meta name="claude:search" content="A research report on drawing many detailed people in a browser game at high frame rates. It explains how large games skin, animate, dress and draw crowds, what a character system was measured to cost, what was changed overnight, and what comes next. It has a frame-budget calculator with a people slider, a level ladder, filterable technique cards and a gap table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#ecece8);--mute:light-dark(#555,#a9a9a3);--plane:light-dark(#d8d8d4,#2a2a28);--line:light-dark(#bdbdb8,#3b3b38);--hi:#ffe600;--hiink:#111;--bad:light-dark(#b3261e,#ff8a80);--good:light-dark(#1d6b3a,#8fd6a5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Hanken Grotesk",system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.plane{background:var(--plane)}
+h1{font-weight:500;font-size:clamp(32px,4.6vw,52px);line-height:1.05;margin:0 0 14px;max-width:22ch}
+h2{font-weight:500;font-size:clamp(24px,3vw,34px);line-height:1.1;margin:0 0 12px;max-width:34ch}
+h3{font-weight:700;font-size:17px;margin:0 0 6px}
+p{max-width:70ch;margin:0 0 12px}
+a{color:inherit}
+small,.mute{color:var(--mute)}
+.lede{font-size:18px;max-width:62ch}
+nav.scroll{display:flex;gap:18px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap}
+nav.scroll a{text-decoration:none;color:var(--mute)}nav.scroll a:hover{color:var(--ink)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,4vw,56px);align-items:start}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:2px solid var(--ink);margin-top:18px}
+.figs div{padding:12px 12px 4px 0;border-right:1px solid var(--line)}.figs div:last-child{border-right:0}
+.figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;line-height:1.05}
+.figs span{font-size:14px;color:var(--mute)}
+/* the calculator */
+.calc{background:var(--plane);padding:18px}
+.calc label{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
+input[type=range]:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.toggles{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+.toggles button{font:inherit;font-size:14px;min-height:44px;padding:6px 12px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+.toggles button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bars{position:relative;margin-top:6px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.track{position:relative;height:26px;background:light-dark(#efefec,#222220)}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--ink)}
+.fill.est{background:repeating-linear-gradient(135deg,var(--ink) 0 6px,transparent 6px 10px);border:1px solid var(--ink)}
+.limit{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--bad)}
+.limit.b{background:var(--mute)}
+.verdict{margin-top:12px;font-size:17px}
+.verdict mark{background:var(--hi);color:var(--hiink);padding:0 4px}
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;font-size:14px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--good)}.down{color:var(--bad)}
+/* ladder */
+.ladder{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-items:end}
+.rung{background:var(--plane);padding:8px 8px 10px;font-size:13px;cursor:pointer;border:2px solid transparent;text-align:left;font:inherit;font-size:13px;color:var(--ink);min-height:44px}
+.rung[aria-pressed=true]{border-color:var(--ink)}
+.rung b{display:block;font-size:20px;font-weight:500}
+.rungInfo{margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 28px}
+.rungInfo div{border-top:1px solid var(--line);padding-top:8px}
+@media(max-width:600px){.ladder{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* cards */
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.filters select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--ink);background:var(--bg);color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.card{border-top:2px solid var(--ink);padding-top:10px}
+.card .tag{font-size:13px;color:var(--mute)}
+.card .st{display:inline-block;font-size:13px;padding:1px 7px;border:1px solid var(--ink);margin-left:6px}
+.card .st.done{background:var(--hi);color:var(--hiink);border-color:var(--hi)}
+.card details{margin-top:6px}
+.card summary{cursor:pointer;font-size:14px;min-height:32px}
+.steps{counter-reset:s;display:grid;gap:10px}
+.step{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.step b.k{font-size:26px;font-weight:500;line-height:1}
+footer{font-size:14px}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav class="scroll" aria-label="Sections"><a href="#now">Where Adam is</a><a href="#memory">Memory</a><a href="#measured">Measured</a><a href="#ladder">The ladder</a><a href="#tricks">Techniques</a><a href="#gaps">Gaps</a><a href="#next">What comes next</a><a href="#sources">Sources</a></nav>
+
+<section class="band" id="now"><div class="wrap hero">
+  <div>
+    <h1 id="headline">A person on the street really costs about 170 MB, not the 50 the page reported; the body workers now let go of what they have sent, 0.75 GB less at 60 people, and the shoes have levels</h1>
+    <p class="lede" id="lede">The first round shared Adam's workers across the crowd (19 people ready in 38 s instead of 85). This round measured the memory as macOS counts it, not as the page counts it: the page's own figure leaves out the wasm memories and what the allocators hold. Each person kept its expression carry, 13 MB, in its body worker after sending it to the page; letting it go is exact to the last bit and takes a body worker holding 15 people from 320 to 133 MB. The shoes now have levels cut by Kobina's remesher (the right shoe drawn as the left mirrored where it is that as made), and the rig no longer makes what the street never reads. What is left is named below, biggest first.</p>
+    <div class="figs" id="figs"></div>
+    <p class="mute" style="margin-top:10px;font-size:14px" id="figsNote"></p>
+  </div>
+  <div class="calc" aria-label="Frame budget calculator">
+    <h3>What a frame costs with N people</h3>
+    <label for="n"><span>People on screen</span><b id="nOut">19</b></label>
+    <input id="n" type="range" min="1" max="120" value="19">
+    <div class="toggles" id="toggles" role="group" aria-label="Fixes"></div>
+    <div class="bars" id="bars"></div>
+    <p class="verdict" id="verdict"></p>
+    <p class="mute" style="font-size:13px;margin:0 0 6px" id="calcNote"></p>
+    <p class="mute" style="font-size:13px;margin:0">The solid bar is fitted to the pooled runs on the M3 Pro (median frame, uncapped, the playground's camera). The hatched bar adds the next steps: two of them were measured tonight as far as they can be before they are built, two are estimates from the profile. The red line is a 120 Hz frame (8.3 ms), the grey one a 60 Hz frame (16.7 ms). The median is not the whole story: today's p99 at 30 people is 35 ms, from stalls in the GPU process that GPU skinning is for.</p>
+  </div>
+</div></section>
+
+<section class="band plane" id="memory"><div class="wrap">
+  <h2>Where the memory is</h2>
+  <p>The page's own count (<code>performance.measureUserAgentSpecificMemory</code>, the "all threads" of the first round) is what Chrome gives to JavaScript. It leaves out the wasm memories, Blink's buffers, malloc, WebGL's side and the whole GPU process. Chrome's memory dump (<code>tools/human/scale/memdump.mjs</code>) splits the rest by who holds it, and each worker was asked for its wasm memories. The playground, seed 7, pool 4, after every thread's garbage was collected; MB.</p>
+  <div class="scroll"><table class="stack" id="memtable"></table></div>
+  <p class="mute" style="margin-top:10px;font-size:14px" id="memnote"></p>
+  <h3 style="margin-top:22px">Each worker's wasm memory</h3>
+  <div class="scroll"><table class="stack" id="wasmtable"></table></div>
+  <p class="mute" style="margin-top:10px;font-size:14px" id="wasmnote"></p>
+</div></section>
+
+<section class="band" id="measured"><div class="wrap">
+  <h2>What was measured tonight</h2>
+  <p>The street-life playground, headless Chromium with the game's GPU flags, uncapped, 1280×720, the High ladder, same seed. Each column is one page loaded fresh. "Ready" is from the page opening until every person is made.</p>
+  <div class="scroll"><table class="stack" id="mtable"></table></div>
+  <p class="mute" style="margin-top:10px;font-size:14px" id="mnote"></p>
+</div></section>
+
+<section class="band plane" id="ladder"><div class="wrap">
+  <h2>The ladder: what each person is at each distance</h2>
+  <p>Adam has six levels (src/human/ladder.ts), one a body mesh: it had eight until 13 Dec 2026, when the two pairs that drew the same mesh became one level each, their slower poses and dropped jewellery now a lower part within the level (checked frame by frame against the eight: the same in 240,000 person-frames). Large games use the same idea and go further down it: fewer bones, fewer influences, no physics, cheaper hair, merged draws, and at the far end a baked clip or an impostor. Pick a level to see what Adam does there now and what the research says it should do.</p>
+  <div class="ladder" id="rungs" role="group" aria-label="Levels"></div>
+  <div class="rungInfo" id="rungInfo"></div>
+</div></section>
+
+<section class="band" id="tricks"><div class="wrap">
+  <h2>The techniques, and where Adam stands on each</h2>
+  <div class="filters">
+    <label for="fa" class="mute" style="align-self:center">Area</label><select id="fa"></select>
+    <label for="fs" class="mute" style="align-self:center">Status</label><select id="fs"></select>
+  </div>
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<section class="band plane" id="gaps"><div class="wrap">
+  <h2>Where Adam falls short of a large game's crowd</h2>
+  <div class="scroll"><table class="stack" id="gtable"></table></div>
+</div></section>
+
+<section class="band" id="next"><div class="wrap">
+  <h2>What comes next, in the order that pays most</h2>
+  <div class="steps" id="steps"></div>
+</div></section>
+
+<section class="band plane" id="sources"><div class="wrap">
+  <h2>The four research files behind this page</h2>
+  <p>Every claim in them carries its link. Numbers marked "measured here" were taken on this M3 Pro on 13 Dec 2026, under load from other sessions, so read them as indicative.</p>
+  <ul>
+    <li><a href="01-skinning-animation.md">01, skinning and animation</a>: GPU skinning, how many influences, correctives near only, animation budgets, ACL compression, cheap IK.</li>
+    <li><a href="02-cpu-data-threads.md">02, CPU, data and threads</a>: job pools, shared memory, message costs, SIMD, data layout, quantising, frame pipelining.</li>
+    <li><a href="03-hair-cloth-geometry.md">03, hair, cloth and dense geometry</a>: the hair ladder, cloth near only, merging draws, triangle budgets, shadows.</li>
+    <li><a href="04-webgpu-web.md">04, WebGPU on the web</a>: who has it, compute skinning, draw submission, three.js's WebGPU renderer, mixing WebGL and WebGPU.</li>
+  </ul>
+  <footer class="mute">Everything here is built in Adam itself (src/human), under the rule that it is the single source of truth for people. Written 13 Dec 2026; the memory and the shoes added the same day.</footer>
+</div></section>
+
+<script>
+{
+// ---- the numbers (measured 13 Dec 2026 with tools/human/scale, written up in docs/worklog/adam-scale-session.md)
+// The street-life playground, headless Chromium with the game's GPU flags, uncapped, 1280x720, High ladder, seed 7.
+const M = {
+  cols: ['19, own workers', '19, pooled', '30, pooled', '60, pooled', '60, + cloth spares'],
+  rows: [
+    ['All ready (s)', [84.9, 37.9, 55.7, 215, 226]],
+    ['Frame p50 (ms)', [10.57, 9.08, 12.05, 19.17, 21.27]],
+    ['Frame p99 (ms)', [66.48, 30.04, 34.69, 186.9, 48.07]],
+    ['Worst frame (ms)', [95.9, 33.1, 47.6, 205, 69.8]],
+    ['Workers made', [73, 30, 42, 149, 19]],
+    ['JavaScript memory, the page\'s own count (GB)', [3.09, 1.40, 1.81, null, 3.80]],
+    ['Body worker a pose (ms)', [28.2, 6.46, 11.2, 11.8, 12.05]],
+    ['Clothes worker a pose (ms)', [9.62, 3.61, 3.19, 5.13, 3.89]],
+    ['Draws', [411, 412, 569, 1057, 1025]],
+    ['Triangles, all passes (M)', [3.39, 3.10, 4.85, 9.05, 8.46]],
+    ['Uploaded a frame (MB)', [3.6, 3.42, 3.38, null, 4.84]],
+  ],
+  note: 'The two 19-person columns are the same crowd at the same levels (L0 1, L1 6, L2 10, L3 2) on the same build, the pool switched off and on. 30 and 60 are other crowds. The two 60-person columns are the same seed a run apart (levels L0 2, L1 12, L2 16, L3 30 and L0 1, L1 11, L2 16, L3 32): before the live cloth kept its workers as spares it made 149 of them as people stepped in and out of L0; after, 19 in all. Memory at 60 before the spares was not reported by the browser. The memory row is what Chrome gives to JavaScript only; the page\'s whole footprint is in the memory section above. Headless Chromium with the game\'s GPU flags, uncapped, 1280x720, High, M3 Pro.',
+};
+// the frame by the number of people, fitted to the pooled runs (p50 = 2.9 + 0.29 ms a person; empty plaza 2.92 ms),
+// and what each next step is measured or estimated to take off a person
+const BASE = 2.92, PER = 0.29;
+const FIX = [
+  { id: 'shoes', name: 'Shoe levels', per: 0.09, kind: 'measured', note: 'measured: the same 30-person page with the shoes hidden, 2.1 to 3.4 ms off p50 (an upper bound: levels keep some triangles)' },
+  { id: 'gpuskin', name: 'GPU skinning', per: 0.04, kind: 'measured', note: 'built at L3\'s lower part and L4 (13 Dec): 19 people at L4, p50 1.93 to 1.41 ms, p99 3.58 to 2.08; at L3\'s lower part 2.59 to 2.46 ms; the workers\' 3.4 + 1.9 ms a pose a person gone. L2 and L3\'s upper part, on the full rig\'s 163 bones, are not on it yet' },
+  { id: 'merge', name: 'Fewer draws a person', per: 0.08, kind: 'estimate', note: 'estimate: about 20 draws a person to 4 to 8; per-draw uniforms and three.js\'s draw work were a quarter of the 30-person page' },
+  { id: 'rig', name: 'Rig off the page', per: 0.04, kind: 'estimate', note: 'estimate: the rig and IK were 12% of the 30-person page\'s main thread' },
+];
+const LIM = [8.33, 16.67];
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// the figures under the headline
+const fig = (b, s) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`;
+$('#figs').innerHTML = fig('-0.75 GB', 'body workers at 60 people (1.28 to 0.53 GB)') + fig('7.7 GB', 'the page at 60, as macOS counts it (from 8.6)') + fig('38 s', 'all 19 ready (first round, from 85 s)');
+$('#figsNote').textContent = 'The playground, seed 7, pool 4, 13 Dec 2026. The body workers\' wasm memories read exactly (each worker asked for its WebAssembly.Memory); the page\'s footprint is one Chrome memory dump each side, loose by about 0.4 GB. Every answer checked bit for bit with and without the change: identical.';
+
+// the calculator
+const on = new Set();
+$('#toggles').innerHTML = FIX.map((f) => `<button type="button" id="t-${f.id}" aria-pressed="false" title="${esc(f.note)}">${esc(f.name)}</button>`).join('');
+for (const f of FIX) $('#t-' + f.id).addEventListener('click', (e) => { on.has(f.id) ? on.delete(f.id) : on.add(f.id); e.currentTarget.setAttribute('aria-pressed', on.has(f.id)); draw(); });
+$('#n').addEventListener('input', draw);
+function draw() {
+  const n = +$('#n').value;
+  $('#nOut').textContent = n;
+  let per = PER;
+  const used = FIX.filter((f) => on.has(f.id));
+  for (const f of used) per -= f.per;
+  const now = BASE + n * PER, after = BASE + n * Math.max(0.02, per);
+  const max = Math.max(20, now * 1.08);
+  const bar = (label, v, hatched) => `<div class="row"><span>${label}</span><div class="track"><div class="fill${hatched ? ' est' : ''}" style="width:${Math.min(100, (v / max) * 100)}%"></div>${LIM.map((l, i) => `<div class="limit${i ? ' b' : ''}" style="left:${(l / max) * 100}%"></div>`).join('')}</div><span>${v.toFixed(1)} ms</span></div>`;
+  $('#bars').innerHTML = bar('Today, pooled', now, false) + (used.length ? bar('With the steps on', after, true) : '');
+  const v = used.length ? after : now;
+  $('#verdict').innerHTML = v <= LIM[0] ? `<mark>Fits 120 Hz</mark> with ${n} people (median frame).` : v <= LIM[1] ? `Fits 60 Hz, not 120 Hz, with ${n} people (median frame).` : `Over a 60 Hz frame with ${n} people.`;
+  $('#calcNote').textContent = used.map((f) => `${f.name}: ${f.note}.`).join(' ');
+}
+draw();
+
+
+// the memory (memdump.mjs, 13 Dec 2026): the page (renderer: the page and its workers) and the GPU process, MB, after gc
+const MEM = {
+  cols: ['1 person', '19 people', '60 people', '60, carry let go'],
+  rows: [
+    ['The page, as macOS counts it', [1245, 3291, 8587, 7671]],
+    ['  its ArrayBuffers (JavaScript arrays)', [225, 985, 2904, 3157]],
+    ['  Blink\'s buffers', [381, 687, 1103, 1144]],
+    ['  malloc', [134, 401, 541, 557]],
+    ['  WebGL, the page\'s side', [82, 198, 876, 871]],
+    ['  V8\'s heaps', [41, 94, 136, 145]],
+    ['  wasm memories and the rest', [320, 820, 2893, 1667]],
+    ['The GPU process', [549, 1795, 3364, 3154]],
+    ['The page\'s own count (first round\'s "all threads")', [null, 1171, 2918, null]],
+  ],
+  note: 'About 115 to 130 MB a person in the page and 40 to 70 MB in the GPU process. Collecting garbage freed 0.4 GB at 19 people: the memory is held, not waiting. A footprint taken once is loose by some 0.4 GB (two dumps three seconds apart in one run differ by that, as macOS compresses pages): the wasm sizes below are exact.',
+};
+const WASM = {
+  cols: ['19 people', '19, carry let go', '60, carry let go'],
+  rows: [
+    ['Body workers (4)', ['564 (145, 145, 145, 128)', '364 (92, 92, 92, 88)', '531 (133 each)']],
+    ['Clothes workers (4)', ['627 (138, 154, 174, 160)', '642 (163, 175, 154, 150)', '1,440 (370, 357, 357, 356)']],
+    ['A body worker, 15 people (the replay)', ['320', '133', '']],
+  ],
+  note: 'A body worker: the pack 56 MB once, then 17 MB a person, of which 13.3 MB was the expression carry, read out to the page in the same request and never read again in the worker. Freed now (Human::drop_carry), the next person makes its carry in the same memory. The replay in Node runs the worker\'s own calls in its order and lands on the browser\'s 145.4 MB for five people to the tenth; the 60-person before is 4 × its 319.6. A clothes worker: the pack 61 MB, the garments made ready 45 to 57 MB (one copy a worker for all its people), then 9 MB a person; held, not left behind.',
+};
+const table = (T) => '<thead><tr><th></th>' + T.cols.map((c) => `<th>${esc(c)}</th>`).join('') + '</tr></thead><tbody>' + T.rows.map(([k, v]) => `<tr><td>${esc(k)}</td>${v.map((x) => `<td class="n">${x == null ? '' : esc(x)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+$('#memtable').innerHTML = table(MEM); $('#memnote').textContent = MEM.note;
+$('#wasmtable').innerHTML = table(WASM); $('#wasmnote').textContent = WASM.note;
+
+// the measured table
+const head = '<thead><tr><th></th>' + M.cols.map((c) => `<th>${esc(c)}</th>`).join('') + '</tr></thead>';
+$('#mtable').innerHTML = head + '<tbody>' + M.rows.map(([k, v]) => `<tr><td>${esc(k)}</td>${v.map((x) => `<td class="n">${x == null ? '' : esc(x)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+$('#mnote').textContent = M.note;
+
+// the ladder
+const L = [
+  ['L0', 'editor', '400 px+', 'Full mesh, strands, live cloth on a worker, correctives, every frame, shadow, jewels.', 'One or two heroes at most. Hair strands only here; cloth simulated only here (every engine does this). Guides simulated, the rest interpolated.'],
+  ['L1', 'close', '200 px+', 'Clay\'s cards, face strands, skinned clothes, correctives, every frame.', 'Correctives near only is right (MetaHuman: LOD 0-1). Skinning should move to the GPU.'],
+  ['L2', 'near', '110 px+', 'Street cards, face painted, full rig LBS on the CPU, 30 poses a second. Shoes at their middle level.', 'GPU skinning from one bone texture: about 8 KB a person a pose instead of a whole mesh.'],
+  ['L3', 'middle', '35 px+', 'Scalp map, folds off, full rig on the CPU, 20 poses a second; under 60 px the street rig (18 bones, 4 influences) skinned on the GPU from a bone palette (13 Dec), 12 a second, no jewels, the shoes\' far level.', 'GPU skinning with 4 influences; hair as a helmet mesh; one or two draws a person; shadow from a lower level.'],
+  ['L4', 'far', '8 px+', 'Colour a vertex, own normals, skinned on the GPU from the street rig\'s 18 bones (13 Dec), 8 poses a second (5 under 18 px), no shadow.', 'One draw a person or instanced with others; baked clip (bone texture) on the GPU; blob shadow; the shared far body is next.'],
+  ['L5', 'hidden', 'under 8 px', 'Not drawn, rig a frame in 4.', 'Not drawn; simulation only, as now.'],
+];
+let pick = 2;
+function ladder() {
+  $('#rungs').innerHTML = L.map((r, i) => `<button type="button" class="rung" id="r${i}" aria-pressed="${i === pick}" style="height:${Math.max(96, 150 - i * 8)}px"><b>${r[0]}</b>${esc(r[1])}<br><span class="mute">${esc(r[2])}</span></button>`).join('');
+  L.forEach((_, i) => $('#r' + i).addEventListener('click', () => { pick = i; ladder(); }));
+  const r = L[pick];
+  $('#rungInfo').innerHTML = `<div><h3>Adam now</h3><p>${esc(r[3])}</p></div><div><h3>What the research says</h3><p>${esc(r[4])}</p></div>`;
+}
+ladder();
+
+// the techniques
+const T = [
+  ['Threads', 'Shared worker pools, one pack a worker', 'done', 'A few workers sized to the cores (4 each for body, clothes and hair on the M3 Pro), every person a slot, the pack read once a worker and forked in wasm (Human::fork, Rc<Pack>). Every pooled answer checked bit for bit against a worker of its own: identical (body bake, rig, poses; fit, clothes poses; hair grow and place).', 'Naughty Dog: 6 workers, 800-1,000 jobs a frame. Measured here: 96 jobs on 11 shared workers 0.66-0.72 ms against 0.81-0.89 ms on 96 workers.', '19 people, same crowd: workers 73 to 30, memory 3.1 to 1.4 GB, ready 85 to 38 s, p99 66 to 30 ms, worst 96 to 33 ms, body worker a pose 28 to 6.5 ms.'],
+  ['Threads', 'Live cloth workers kept as spares', 'done', 'An outfit\'s cloth workers go back to a few spares when its person leaves L0, and the next outfit takes them; serials counted across outfits so a late answer is never taken by the wrong one.', '', 'At 60 people the live cloth had made 149 workers in a few minutes.'],
+  ['Threads', 'The making of someone ahead of the poses', 'done', 'Each person\'s requests in its own lane in its worker, in order; across lanes a load, bake or fit goes before poses, poses oldest first.', 'Job priorities in every engine\'s scheduler.', 'A fit that takes 28 ms waited 0.9 s behind poses before.'],
+  ['Threads', 'Make people several at a time', 'done', 'The playground makes as many at once as the pool has workers (4 here), one pair at a time.', '', 'Part of the 83 s to 35 s.'],
+  ['Threads', 'Warm the pools at load', 'done', 'Every pooled worker made and given the pack in parallel while the page loads.', 'Compile once and post the module: 0.2-0.7 ms a worker against 3.5-14 ms (measured here).', 'Next: post the compiled wasm module instead of each worker compiling it.'],
+  ['Skinning', 'Skin on the GPU, not the CPU', 'partly', 'Send 163 bone matrices a pose (7.8 KB) and skin once, by transform feedback, into the buffers every pass already reads, only when a new pose arrives. Adam already makes GPU-skinnable garments (Fitter.skinned, the street pack\'s J2/J6).', 'Unreal skins in the vertex shader, or once in its skin cache for all passes. No engine skins crowds on the CPU.', 'Measured here (WebGL2 bench, 60 people): main thread 2.2 ms to 0.3 ms at 20k vertices, 4.6 to 0.4 at 40k; the GPU pays 1.3 to 3.4 ms if it skins every frame, about 0.3 to 0.8 ms at the poses\' rates. At 30 people the page sends 3.4 MB in 263 calls a frame, and single calls stall 50 to 150 ms.'],
+  ['Skinning', 'GPU skinning at the street\'s levels', 'done', 'At L3\'s lower part and L4 the body, its base layer and the garments keep the street rest in their buffers with 4 bones a vertex, and three.js skins them from the pose\'s 18 street matrices (a 12 x 12 float texture a person; the body\'s skin material, which already binds the 16 samplers a GPU allows, reads them as a uniform array). Shoes placed by the street foot; things carried by bones told each pose. Programs made ahead with compileAsync. Positions the workers\' to 0.3 micrometres; normals turned from the rest, a little flatter on clothes seen close.', 'Unreal and Unity skin crowds in the vertex shader from a bone palette; GTA V\'s peds likewise.', 'Workers 3.4 + 1.9 ms a pose a person to 0 there; 19 at L4 p50 1.93 to 1.41 ms. Quality.humanGpuSkin, ?gpuskin=0|1.'],
+  ['Skinning', 'Fewer influences by level', 'planned', 'Eight influences near, four in the middle (the street rig already is), one or two far.', 'MetaHuman: body 8/8/8/4, head 12 down to 4.', ''],
+  ['Skinning', 'Correctives near only', 'done', 'Pose-space correctives only at L0-L1.', 'MetaHuman body correctives on at LOD 0 by default; face blendshapes LOD 0 only.', 'Already so in Adam\'s ladder.'],
+  ['Animation', 'An animation budget', 'planned', 'A fixed ms a frame for all rigs; far people update less often and are interpolated.', 'Unreal\'s Budget Allocator: 1.0 ms default, a mesh at least every 10 frames.', 'Adam has rates by level (30/20/12/8/5); the cap on the total is missing.'],
+  ['Threads', 'The pose\'s finish in Rust', 'done', 'What the body worker does after each pose (the placed shoes\' press, the base layer\'s shape, the bounds) ported from TypeScript to Rust in Adam\'s crate (finish.rs), bit for bit: V8\'s Math.hypot, f32 rounding where TypeScript stores, the Maps\' and Sets\' order. ?finish=ts keeps the TypeScript for an A/B.', '', '129,832 recorded poses with all 17 shoe models compared, 0 differ (and 29,444 of them again on the repo\'s own build). In the browser at 19 people: finish p50 2.2 to 1.16 ms a pose, the whole pose 4.0 to 2.9 ms in the worker.'],
+  ['Animation', 'The rig step in Rust', 'done', 'Each person\'s HumanRig step (clips, retarget, IK, limits, heel, look, visemes, the street\'s matrices in the shoes\' stance) ported to a crate of its own (wasm/accra-rig), one batch a kit, a slot a person. sin, cos, atan2, asin and acos are the page\'s own (V8\'s are fdlibm with fused multiply-adds, which no Rust copy matches on every CPU), memoised by their input\'s bits. ?rig=ts keeps the TypeScript.', 'ACL decompresses a 71-bone pose in 2 µs; Unreal shares poses across a crowd.', 'Same to the bit: 455,210 person-steps in Node (355 M numbers), 22,515 in Chrome with the page\'s own 19 people and heels (12 M numbers), 0 differ. 60 people: the main thread\'s update 2.94 to 1.05 ms a frame; in Node 193 to 14 µs a person-step.'],
+  ['Animation', 'Baked clips for the far crowd', 'planned', 'Far people sample a baked bone texture on the GPU; no rig on the CPU at all.', 'GPU Gems 3: 9,547 characters in 160 draws. Adam\'s street pack already does this (src/human/street.ts).', ''],
+  ['Draws', 'One draw a person at distance', 'planned', 'Merge a person\'s body, clothes, shoes and hair into one mesh from L3 or L4; cull skin under clothes in the pipeline.', 'Unreal\'s example: 150 draws to 50. High\'s budget is 1,200 draws in all passes.', 'About 21 draws a person now; per-draw uniforms were 20% of the page.'],
+  ['Draws', 'Instancing across people', 'planned', 'Same mesh and level drawn for many people in one call, each its row in a bone texture.', 'Every crowd system; WebGPU wins only once drawing is instanced.', ''],
+  ['Draws', 'Shadows from a lower level', 'planned', 'Shadow casters a level or two coarser; blob or capsule shadows far.', 'Unreal capsule shadows: 0.29 ms + 0.05 ms a person.', ''],
+  ['Hair', 'Strands, cards, helmet, scalp colour', 'partly', 'Adam has strands, Clay cards, street cards and the scalp map. Missing: a helmet mesh between cards and scalp.', 'MetaHuman: strands LOD 0-1, cards to LOD 4, helmet 5-7. Physics only to LOD 2.', ''],
+  ['Hair', 'Alpha to coverage needs multisampling', 'needs Kobina', 'Checked: every preset draws with FXAA and no multisampling (src/render/lighting/post.ts), so the cards\' alpha to coverage does nothing in the game.', 'Hashed alpha costs 0.1-0.3 ms at 1080p and stops cards thinning with distance.', 'Changing how the hair\'s edges are cut changes its look: his call.'],
+  ['Cloth', 'Simulate near only, skin the rest', 'done', 'Live cloth only at L0, in its own worker.', 'Every shipped engine. XPBD costs what PBD costs; many small steps beat many iterations.', 'The cloth solver is Rust since 13 Dec (wasm/accra-live, live.ts bit for bit; setup 4-5x, a step 1.1-1.2x); its worker also sends the frame\'s wrinkles. The hair worker binds in Rust too (wasm/accra-hair, 2-6x); his hair project stays TypeScript.'],
+  ['Cloth', 'Wrinkles as normal maps', 'done', 'Wrinkle maps near only.', 'Madden\'s Swish: 20 µs CPU a person.', ''],
+  ['Geometry', 'Shoe levels by his remesher, the right shoe mirrored', 'done', 'Each shoe cut by Kobina\'s remesher (Keep UVs, triangles) in steps of 10 %, each step checked against the shoe as made (distance both ways, faces turned inside out, what shows through), the lightest that holds kept: L0 near as made, L1 from the ladder\'s L2, L2 from L4. The right shoe is drawn as the left mirrored where, as made, it is exactly that (UVs and all). Normals carried from the shoe as made.', 'Shipped near characters are 20k-85k triangles in all; far ones 1.7k-2k.', 'Judged at the size they are drawn (30 px and 9 px) and in the street at 1 m, 7, 14, 25, 45 and 80 m: every shoe keeps its colours and shape. The skate shoes needed a bound on what shows through (their insole sank under the lining at 30 px) and were cut again. At 60 people the triangles drawn fell from 6.7 M to 2.9 M (one run each, with this round\'s other changes between them).'],
+  ['Memory', 'Let go of what has been sent', 'done', 'A body worker kept each person\'s expression carry (13.3 MB) after sending it to the page, which draws it on the GPU. Freed once read out (Human::drop_carry), exact to the last bit.', 'Every engine streams per-character data to the GPU and frees the CPU copy.', 'A body worker with 15 people: 320 to 133 MB; the four body workers at 60 people 1.28 to 0.53 GB.'],
+  ['Memory', 'The shared far body', 'done', 'Kobina\'s "at some LODS I believe body can be shared". A person settled 2 s at the far level is drawn by a stand-in: its variant\'s far rest (six shapes for the 19), scaled to it and skinned by its own street palette, with its own paint, far triangles and base layer; its own body\'s GPU buffers and its workers\' copies let go (Quality.humanSharedFar). Coming nearer, its workers bake it again and it switches as anyone does.', 'GTA V and every crowd: far people are a few shared bodies, coloured per person.', 'A far person 79.6 to 71.3 MB (-8.4, -10.5 %), 2,963 to 2,810 MB at 19; far frames 2.0 to 1.6 ms median; the variant\'s shape within 11 mm of its own (0.4 px). Freeing the page\'s copies too saved 17.5 MB but stalled the page 22-39 ms a wake: kept until those loops are Rust. Open: the first switch to L3 after load builds 16 programs cold (74-109 ms before, 107-148 with it).'],
+  ['Memory', 'Clothes fitted ahead for the levels either side alone', 'done', 'Each person\'s clothes were fitted at all five levels on dress and kept for good, so any switch was a cache hit: 138-160 MB of each clothes worker at 60 people. Now only the levels either side of the one shown are fitted ahead, again after each switch, and the ones further away let go. A person never switches two levels at once, so the next switch is still a hit.', '', 'In the browser at 60 people: the clothes workers 1453 to 1073 MB (-380 MB, -26%). Replayed from the browser\'s own requests: 748 fit and pose answers bit for bit the same.'],
+  ['Memory', 'Texture levels by distance', 'planned', 'The garments\' detail atlases (246 MB at 19 people) and the shoes\' maps (155 MB) are held at full size while their wearers are 18 px tall. Keep the top level only while a wearer is near; the rest from a quarter-size copy.', 'Texture streaming by screen size: Unreal, Frostbite, every open-world game.', 'About 300 of the 400 MB while the crowd is far; the switch must not show (his look to judge).'],
+  ['Memory', 'The expression table per person on the GPU', 'planned', 'Each person\'s carry lives on the GPU as a 2048 x 131 float texture, 4.3 MB: 258 MB at 60. Half floats, or only for the near rungs.', 'MetaHuman: face blendshapes at LOD 0 only.', 'Half floats change the values a little: his call. Near rungs only needs a bake when someone comes close.'],
+  ['Animation', 'The rig makes only what the street reads', 'done', 'HumanRig.update(dt, {street:false, rootOnly}): the street makes its own street matrices from the rig\'s pose, so the rig\'s are not made; out of view only the times, weights and root step.', '', 'Bit for bit the same street matrices and roots (a Node bench of the rig on the street\'s walks). The rig was 12 % of the page\'s main thread at 60 people.'],
+  ['Geometry', 'Jewellery triangles', 'check', 'A tennis bracelet is 20k triangles.', '', 'Small next to the shoes; worth a level with them.'],
+  ['Data', 'SIMD by hand in the hot loops', 'planned', 'core::arch::wasm32 in skinning, normals and the rig chains. The build has simd128 on but no loop is hand-written.', 'Measured here: skinning 3.4x, chains 2.5x by hand; the compiler alone 1.0x and 2.0x.', 'Matters for what stays on the CPU (L0-L1, the rig).'],
+  ['Data', 'Shared memory instead of messages', 'planned', 'Poses and palettes written by the workers into a SharedArrayBuffer ring; the page reads them with no message.', 'Atomics round trip 3.5-4.4 µs against 11-12 µs a message; cloning 4 MB is 2 ms.', 'The dev server is already cross-origin isolated.'],
+  ['Data', 'Quantise at the boundary', 'planned', 'Positions unorm16, normals octahedral, weights unorm8, half floats to the GPU.', 'meshoptimizer codecs decode at 3-6 GB/s.', ''],
+  ['WebGPU', 'Stay on WebGL2 for people for now', 'decided', 'Skin once via transform feedback or per pass in WebGL2 first, then a WGSL kernel that reads the same pack.', 'three.js WebGPU: 51.8 ms against 11.1 ms CPU at 12k draws; cannot run onBeforeCompile. WebGL and WebGPU share no textures.', 'The game has 121 onBeforeCompile hooks and 83 ShaderMaterials.'],
+];
+const areas = ['All', ...new Set(T.map((t) => t[0]))], stats = ['All', ...new Set(T.map((t) => t[2]))];
+$('#fa').innerHTML = areas.map((a) => `<option>${esc(a)}</option>`).join('');
+$('#fs').innerHTML = stats.map((a) => `<option>${esc(a)}</option>`).join('');
+try { const k = JSON.parse(localStorage.getItem('adamScaleFilters') || '{}'); if (areas.includes(k.a)) $('#fa').value = k.a; if (stats.includes(k.s)) $('#fs').value = k.s; } catch {}
+function cards() {
+  const a = $('#fa').value, s = $('#fs').value;
+  try { localStorage.setItem('adamScaleFilters', JSON.stringify({ a, s })); } catch {}
+  $('#cards').innerHTML = T.filter((t) => (a === 'All' || t[0] === a) && (s === 'All' || t[2] === s)).map((t) => `<article class="card"><span class="tag">${esc(t[0])}</span><span class="st${t[2] === 'done' ? ' done' : ''}">${esc(t[2])}</span><h3>${esc(t[1])}</h3><p>${esc(t[3])}</p>${t[4] || t[5] ? `<details><summary>Who does it, and what it buys us</summary>${t[4] ? `<p>${esc(t[4])}</p>` : ''}${t[5] ? `<p><b>For Adam:</b> ${esc(t[5])}</p>` : ''}</details>` : ''}</article>`).join('');
+}
+$('#fa').addEventListener('change', cards); $('#fs').addEventListener('change', cards);
+cards();
+
+// the gaps
+const G = [
+  ['Skinning', 'GPU at L3\'s lower part and L4 (13 Dec); CPU nearer, whole posed mesh sent each pose', 'GPU, bone palette only', 'Half done: L2 and L3\'s upper part next (the full rig\'s 163 bones)'],
+  ['Threads', 'Shared pools (built tonight), live cloth spares', 'Job system over a fixed pool', 'Closed for body, clothes, hair'],
+  ['Messages', 'Structured clone per pose', 'Shared memory, triple buffer', 'Open'],
+  ['Draws a person', 'About 21 (all passes)', '1 to 8 by level', 'Open'],
+  ['Far crowd', 'Each person its own meshes', 'Instanced, baked clips, impostors', 'Street pack exists, not joined to the ladder'],
+  ['Rig', 'Rust on the page, a batch a kit (13 Dec)', 'Rust in workers, budgeted', 'Rust done; off the page open'],
+  ['Hand SIMD', 'None', 'Hot loops by hand', 'Open'],
+  ['Hair levels', 'Strands, cards, street cards, scalp', 'Plus a helmet mesh', 'Small gap'],
+  ['Cloth solver', 'Rust in a worker, L0 only (13 Dec: live.ts ported bit for bit)', 'Native or GPU, near only', 'Done; the step gains little (V8 was near native), setup 4-5x'],
+  ['Shoes', 'Three levels by his remesher, the right drawn as the left mirrored', 'A whole near person is 20k-85k', 'Done'],
+  ['Memory a person', 'About 115-130 MB in the page, 40-70 MB in the GPU process', 'Tens of MB for a near character, a few for a far one', 'Body workers fixed; clothes, textures, the page\'s arrays open'],
+];
+$('#gtable').innerHTML = '<thead><tr><th>Area</th><th>Adam now</th><th>Large games</th><th>State</th></tr></thead><tbody>' + G.map((g) => `<tr>${g.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+
+// the roadmap
+const S = [
+  ['Texture levels by distance', 'The garments\' atlases and the shoes\' maps at a quarter size until a wearer comes near: about 300 MB of the 400 the crowd\'s textures hold, at no cost to the frame. Looked at across the switch before it is on.'],
+  ['GPU skinning at L2 and L3\'s upper part', 'Built at L3\'s lower part and L4 on 13 Dec (the street rig). Nearer, on the full rig: rest mesh and 8 weights sent once a level; 163 matrices a pose into one bone texture; the shoes and jewellery carried by their bones; the CPU path kept for L0-L1 and as the fallback. Built in Adam, behind a Quality field, looked at from every side against the CPU path before it is on. It also stops sending a whole posed mesh every pose, which ANGLE copies while the GPU still reads the last: part of the GPU process\'s 40 to 70 MB a person, not measured apart.'],
+  ['One draw a person from L3', 'Body, clothes and hair merged per person and level, skin under the clothes cut in the pipeline.'],
+  ['The rig and clip blend in Rust, in the pool', 'posePerson off the page; poses written to shared memory; an animation budget in ms.'],
+  ['Programs made before a first switch', 'The first switch to L3 after load builds 16 programs on first use (shadow depth and physical: the switch\'s compileAsync warm misses them), a 74-148 ms frame. Made ahead, the shadow pass\'s included, it is gone for everyone.'],
+  ['The far crowd on Adam\'s street pack', 'The shared far body is built (13 Dec): one shape a variant, the person\'s own body let go while far. Next on that road: the page\'s copies let go too once setTopology and setBase\'s loops are Rust in the worker (another ~9 MB a far person with no stall), garments shared per variant at far, a person made asleep when it is spawned far, and then L3-L4 drawn instanced from Adam\'s street pack (ADR-0014).'],
+  ['Hand SIMD and quantised data', 'In what stays on the CPU: L0-L1 skinning, normals, the rig chains.'],
+  ['WebGPU kernel', 'Skin once in compute, read by every pass, when the game moves its people there.'],
+];
+$('#steps').innerHTML = S.map((s, i) => `<div class="step"><b class="k">${i + 1}</b><div><h3>${esc(s[0])}</h3><p>${esc(s[1])}</p></div></div>`).join('');
+}
+</script>
+</body>
+</html>

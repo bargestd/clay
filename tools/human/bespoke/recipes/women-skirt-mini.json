@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-mini", "name": "Mini skirt", "line": "women", "block": "skirt", "bands": ["adult"],
+  "params": { "length": "mini", "flare": 0.2 },
+  "parts": [{ "kind": "waistband" }],
+  "fabric": "polyhaven:denim_fabric_04", "weave": "woven" }

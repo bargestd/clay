@@ -66,5 +66,22 @@ docs/screens/lights/
 /public/edits/alj*.json
 tools/npc/hero/.fit-cache.npy
 
+# Adam, moved in on 6 Dec 2026 with its own git history (no remote yet). Since 7 Dec 2026 its folders are Clay's
+# (src/human, src/editor/human, wasm/accra-human, apps/sandbox, tools/human, docs/adam): the folder it came in as kept
+# its git history, its sessions' worktrees and what was retired with the move
+/clay-human/
+# Adam's caches, downloaded sources, builds and the GPU lock (tools/human; its packs are under public/data)
+/.cache/
+*.tsbuildinfo
+# its check shots, kept out of git as Clay's are (Phase 6's golden shots are one contact sheet a face)
+docs/adam/phase-6/shots/*.png
+docs/adam/phase-7/shots/
+docs/adam/phase-8/shots/
+docs/adam/phase-9/shots/
+docs/adam/phase-10/shots/
+
+# the railway research and look-check reference pictures and shots (docs/research/railways): not kept (no screenshots in git)
+docs/screens/rail/
+
 # the houses research page's pictures (Kobina's references and game shots; no screenshots in git): rebuilt by hand
 docs/research/houses/page/img/

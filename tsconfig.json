@@ -19,5 +19,5 @@
     "jsx": "react-jsx",
     "paths": { "@sculptor/*": ["./src/editor/vendor/sculptor/*"] }
   },
-  "include": ["src"]
+  "include": ["src", "apps"]
 }

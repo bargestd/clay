@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-shorts-jersey", "name": "Jersey shorts", "line": "men", "block": "trouser", "bands": ["teen", "adult"],
+  "params": { "length": "knee", "leg": "wide", "ease": "regular", "rise": "mid", "waist": "elastic" },
+  "parts": [{ "kind": "waistband" }, { "kind": "drawstring" }],
+  "fabric": "polyhaven:jogging_melange", "weave": "knit" }

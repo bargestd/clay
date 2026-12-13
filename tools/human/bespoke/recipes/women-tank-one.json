@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-tank-one", "name": "One-shoulder tank", "line": "women", "block": "bodice", "bands": ["adult"],
+  "params": { "neck": "oneShoulder", "shoulder": "L", "sleeve": "none", "hem": "hip", "ease": "fitted" },
+  "fabric": "polyhaven:cotton_jersey", "weave": "knit",
+  "parts": [ { "kind": "neckBand", "style": "binding" }, { "kind": "armBands" } ] }

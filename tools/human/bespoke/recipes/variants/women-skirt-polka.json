@@ -1,0 +1,1 @@
+{"schema": 1, "id": "women-skirt-polka", "name": "Mini skirt, polka dot", "line": "women", "block": "skirt", "bands": ["adult"], "variantOf": "women-skirt-mini", "params": {"length": "mini", "flare": 0.22}, "parts": [{"kind": "waistband"}], "fabric": "sketchfab:sf_polka_dot", "weave": "woven", "pattern": "fabric"}

@@ -1,0 +1,29 @@
+{
+ "joints": 326,
+ "jointsOnHelpersOnly": 236,
+ "bones": 163,
+ "weightedBones": 139,
+ "packTargets": 1269,
+ "rebuiltBodyMaxErrMm": 0.01628,
+ "jointDeltaBytes": 840580,
+ "jointMoves": 102970,
+ "jointQuantErrUm": 16.135,
+ "regressor": {
+  "vertices": 200,
+  "lambda": 0.001,
+  "heldOutTargets": 256,
+  "medianMm": 0.0,
+  "p99Mm": 3.856,
+  "maxMm": 127.782,
+  "relMedianPct": 0.05,
+  "relP99Pct": 19.2
+ },
+ "influences": {
+  "max": 9,
+  "mean": 3.001,
+  "fullCutPct": 30.0,
+  "streetCutPct": 0.9
+ },
+ "vrmBones": 55,
+ "mixamoBones": 52
+}

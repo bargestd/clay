@@ -1,0 +1,157 @@
+/* The Rig, Pose and Anim modes' own pieces, in Clay's tokens: Anim's bar under the view, on the status bar (AnimBar.tsx: `chm-ab-`,
+   the timeline `chm-tl-`, the zoom strip `chm-zoom`, the clips' menu `chm-pop`, `chm-clipmenu`), the bones' tree and
+   the weights' scale (BoneTree.tsx: `chm-bones`, `chm-wscale`), Pose's starting poses (`chm-starts`) */
+
+/* ---- the view's column: the view over the bar, between the panes, the bar on the status bar (its width the view's) */
+.chm-center { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.chm-center > .mdl-view { flex: 1 1 0; }
+
+/* ---- the bar: the controls over the timeline */
+.chm-animbar { flex: none; display: grid; gap: 4px; min-width: 0; margin: 0; padding: 6px 12px 7px; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: var(--panel); color: var(--text); }
+.chm-animbar:disabled { opacity: .6; }
+.chm-ab-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.chm-ab-info { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.chm-ab-info b { font-size: 12.5px; font-weight: 600; color: var(--text-strong); }
+.chm-ab-info span { overflow: hidden; text-overflow: ellipsis; }
+.chm-ab-buttons { display: flex; align-items: center; gap: 14px; }
+.chm-ab-btn { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; cursor: pointer;
+  transition: color .12s, background-color .12s, border-color .12s; }
+.chm-ab-btn:hover:not(:disabled) { color: var(--text-strong); background: var(--sunken); }
+.chm-ab-btn[aria-pressed='true'] { color: var(--accent); }
+.chm-ab-btn:disabled { opacity: .4; cursor: default; }
+.chm-ab-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.chm-ab-play { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: var(--sunken); color: var(--text-strong); }
+.chm-ab-play[aria-pressed='true'] { color: var(--text-strong); }
+.chm-ab-play:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-tint-strong); }
+.chm-ab-rate { min-width: 42px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* (the speed and its chevron side by side, the drop-up over them: Clay's .status-dropup, right-aligned to the chevron) */
+.chm-ab-speed { display: inline-flex; align-items: center; gap: 1px; }
+.chm-ab-speed .chm-ab-rate { min-width: 44px; }
+.chm-ab-more { min-width: 18px; width: 18px; padding: 0; }
+.chm-ab-more[aria-expanded='true'] { color: var(--accent); background: var(--sunken); }
+/* (312 px: the end labels hang inward from their ticks, so 0.25× needs the room to clear 0.5×) */
+.status-dropup.chm-speed-pop { width: 312px; text-align: left; }
+.status-dropup-body.chm-speed-body { padding: 10px 11px 9px; }
+.chm-speed-body .gs { margin-bottom: 7px; }
+/* (the slider low, Kobina, 28 Nov: a thin bar on a 14 px strip that takes the presses, its stops diamonds and the thumb
+   a larger diamond over the stop it is on; the tick and the thumb the same 12 px wide, so Clay's translateX(-p%) puts
+   their centres together at every stop) */
+.chm-speed-body .gs-track { height: 14px; overflow: visible; border: 0; border-radius: 0; background: none; }
+.chm-speed-body .gs-track::before { content: ''; position: absolute; top: 50%; right: 0; left: 0; height: 5px; margin-top: -2.5px; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 3px; background: var(--sunken); transition: border-color .12s; }
+.chm-speed-body .gs-track:hover::before { border-color: var(--accent); }
+.chm-speed-body .gs-track:focus-visible { box-shadow: none; }
+.chm-speed-body .gs-track:focus-visible::before { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-line); }
+.chm-speed-body .gs-tick, .chm-speed-body .gs-thumb, .chm-speed-body .gs-track:hover .gs-thumb { top: 0; bottom: 0; width: 12px; border-radius: 0; background: none; box-shadow: none; }
+.chm-speed-body .gs-tick::before, .chm-speed-body .gs-thumb::before { content: ''; position: absolute; top: 50%; left: 50%; transform: rotate(45deg); }
+.chm-speed-body .gs-tick::before { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 1px; background: var(--muted); box-shadow: 0 0 0 1.5px var(--panel); }
+.chm-speed-body .gs-tick:hover::before { background: var(--text); }
+.chm-speed-body .gs-thumb::before { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 1.5px; background: var(--text-strong);
+  box-shadow: 0 0 0 1.5px var(--panel), 0 1px 3px rgba(0, 0, 0, .5); transition: background-color .12s; }
+.chm-speed-body .gs-track:hover .gs-thumb::before { background: var(--accent); }
+.chm-speed-body .gs-mark-label { font-size: 10px; font-variant-numeric: tabular-nums; }
+.chm-speed-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+.chm-speed-foot .chm-link { margin: 0; }
+.chm-speed-foot .chm-link:disabled { opacity: .4; cursor: default; }
+.chm-ab-right { justify-self: stretch; display: flex; justify-content: flex-end; align-items: center; gap: 12px; min-width: 0; }
+/* (Show rig: Clay's switch, inline after the clips' menu, as the model editor's bar has its Preview) */
+.chm-ab-right .switch-row { flex: none; display: inline-flex; gap: 7px; padding: 0; margin: 0; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.chm-ab-right .switch-row .switch-label { color: var(--muted); }
+.chm-ab-right .switch-row:has(.sw.on) .switch-label { color: var(--text); }
+.chm-animbar:disabled .switch-row { opacity: .4; cursor: default; }
+.chm-ab-clip { display: inline-flex; align-items: center; gap: 6px; min-width: 56px; max-width: 240px; height: 28px; padding: 0 8px 0 10px; border: 1px solid var(--border); border-radius: 7px;
+  background: var(--sunken); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.chm-ab-clip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-ab-clip svg { flex: none; color: var(--muted); }
+.chm-ab-clip:hover:not(:disabled), .chm-ab-clip[aria-expanded='true'] { border-color: var(--accent); color: var(--text-strong); }
+
+/* ---- the timeline row: the time at the playhead, the timeline over the zoom strip, the length */
+.chm-ab-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.chm-ab-time { display: flex; flex-direction: column; gap: 2px; min-width: 62px; padding-top: 3px; font-size: 12.5px; font-weight: 500; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+.chm-ab-time small { font-size: 10.5px; font-weight: 400; color: var(--muted); }
+.chm-ab-end { align-items: flex-end; text-align: right; }
+.chm-ab-track { display: grid; gap: 3px; min-width: 0; }
+
+.chm-tl { position: relative; height: 28px; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--sunken); cursor: pointer; touch-action: none; user-select: none; outline: none; }
+.chm-tl:focus-visible { border-color: var(--accent); }
+.chm-tl-done { position: absolute; top: 0; bottom: 0; left: 0; background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
+.chm-tl-label { position: absolute; top: 0; bottom: 0; padding: 3px 0 0 4px; border-left: 1px solid color-mix(in srgb, var(--muted) 55%, transparent); font-size: 10.5px; line-height: 1;
+  color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.chm-tl-frames { position: absolute; right: 0; bottom: 0; left: 0; height: 6px; background-image: linear-gradient(to right, color-mix(in srgb, var(--muted) 70%, transparent) 1px, transparent 1px);
+  background-repeat: repeat-x; pointer-events: none; }
+.chm-tl-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+.chm-tl-head::before { content: ''; position: absolute; top: 0; left: -5px; width: 12px; height: 9px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%); }
+.chm-tl[data-scrubbing] { cursor: ew-resize; }
+
+.chm-zoom { position: relative; height: 14px; cursor: pointer; touch-action: none; user-select: none; }
+.chm-zoom-track { position: absolute; inset: 4px 0; border-radius: 4px; background: var(--sunken); }
+.chm-zoom-head { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent); }
+.chm-zoom-view { position: absolute; top: 0; bottom: 0; min-width: 12px; border: 1px solid color-mix(in srgb, var(--muted) 70%, transparent); border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 6%, transparent); cursor: grab; }
+.chm-zoom:hover .chm-zoom-view, .chm-zoom.dragging .chm-zoom-view { border-color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
+.chm-zoom.dragging.move, .chm-zoom.dragging.move .chm-zoom-view { cursor: grabbing; }
+.chm-zoom.dragging.l, .chm-zoom.dragging.r { cursor: ew-resize; }
+.chm-zoom-edge { position: absolute; top: 1px; bottom: 1px; width: 10px; cursor: ew-resize; }
+.chm-zoom-edge[data-edge='l'] { left: -6px; }
+.chm-zoom-edge[data-edge='r'] { right: -6px; }
+.chm-zoom-edge::after { content: ''; position: absolute; top: 1px; bottom: 1px; left: 3px; width: 4px; border-radius: 2px; background: var(--muted); transition: background-color .12s; }
+.chm-zoom-edge:hover::after, .chm-zoom.dragging.l [data-edge='l']::after, .chm-zoom.dragging.r [data-edge='r']::after { background: var(--accent); }
+
+/* ---- a menu over the window (the clips') */
+.chm-pop { position: fixed; z-index: 40; min-width: 220px; max-width: min(380px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto; padding: 6px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); box-shadow: 0 14px 36px rgba(0, 0, 0, .5); color: var(--text); }
+.chm-clipmenu { width: 360px; }
+.chm-clipmenu-group + .chm-clipmenu-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.chm-clipmenu-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 6px 5px; font-size: 11px; font-weight: 600; color: var(--text-strong); }
+.chm-clipmenu-head small { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chm-clipmenu-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 4px; }
+.chm-clipmenu-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.chm-clipmenu-list button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-clipmenu-list button small { flex: none; font-size: 10.5px; color: var(--muted); }
+.chm-clipmenu-list button:hover, .chm-clipmenu-list button:focus-visible { background: var(--sunken); color: var(--text-strong); outline: none; }
+.chm-clipmenu-list button.on { border-color: var(--accent); background: var(--accent-tint-strong); color: var(--text-strong); }
+
+/* ---- the bones' tree (Clay's humansLibrary.css .rig-tree, with folds) */
+.chm-bones { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; }
+.chm-bone { display: flex; align-items: center; gap: 2px; min-width: 0; border: 1px solid transparent; border-radius: 7px; color: var(--text); }
+.chm-bone:hover, .chm-bone.over { background: var(--sunken); color: var(--text-strong); }
+.chm-bone.on { border-color: var(--accent); background: var(--accent-tint-strong); color: var(--text-strong); }
+.chm-bone-fold { flex: none; display: inline-grid; place-items: center; width: 16px; height: 22px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.chm-bone-fold:hover { color: var(--text-strong); }
+.chm-bone-pick { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px 3px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.chm-bone-pick svg { flex: none; opacity: .7; }
+.chm-bone-pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-bone-pick small { font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+
+/* ---- the weights' colours (Clay's .rig-scale) */
+.chm-wscale { display: grid; grid-template-columns: 18px 1fr 1fr 1fr; gap: 3px 6px; align-items: center; padding: 2px 0 8px; font-size: 11px; color: var(--muted); }
+.chm-wscale i { display: block; height: 9px; border-radius: 3px; }
+.chm-wscale-none { grid-column: 1; background: #666b78; }
+.chm-wscale-bar { grid-column: 2 / 5; background: linear-gradient(90deg, #1229d9, #00b8e6 25%, #1ac733 50%, #fae01a 75%, #ed1f14); }
+.chm-wscale span:nth-of-type(1) { grid-column: 1 / 3; }
+.chm-wscale span:nth-of-type(2) { text-align: center; }
+.chm-wscale span:nth-of-type(3) { text-align: right; }
+
+/* ---- Pose's starting poses, at the top of its pane */
+.chm-starts { display: flex; align-items: center; gap: 6px; padding: 8px 10px 6px; }
+.chm-starts > span { margin-right: 2px; font-size: 11.5px; color: var(--muted); }
+.chm-starts button { flex: 1; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--sunken); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.chm-starts button:hover { border-color: var(--accent); color: var(--text-strong); }
+
+/* ---- a narrow view: the clip's name in its menu cut short first, then the clip's numbers give way (the controls at
+   the left, the menu and Show rig in the rest), and narrowest the menu and Show rig on a row of their own under the
+   controls */
+.chm-animbar { container-type: inline-size; }
+@container (max-width: 720px) {
+  .chm-ab-controls { grid-template-columns: 0 auto minmax(0, 1fr); gap: 8px; }
+  .chm-ab-info { visibility: hidden; }
+  .chm-ab-buttons { gap: 6px; }
+  .chm-ab-right { gap: 8px; }
+}
+@container (max-width: 480px) {
+  .chm-ab-controls { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  .chm-ab-info { display: none; }
+  .chm-ab-buttons { justify-self: center; }
+  .chm-ab-right { justify-content: center; }
+}

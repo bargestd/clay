@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-velvet", "name": "Velvet midi skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"], "variantOf": "women-skirt-midi",
+  "params": {"length": "threeQuarter", "flare": 0.25, "waistSize": -0.03},
+  "parts": [{"kind": "waistband"},{"kind": "zip"}],
+  "fabric": "polyhaven:velour_velvet", "weave": "woven", "tints": {"main": [0.36,0.07,0.12]} }

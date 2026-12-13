@@ -1,0 +1,24 @@
+Hats Pack 4: model_4 (artist/hats-pack-4-model-4): headwear.hat, adult: WARN
+
+  warn: strain: 0.60 % of the area past 0.25 on elderly 80y F
+
+the file: obj, 782 vertices, 1837 triangles, 1 materials, UVs
+the frame: cm (×0.01), as the file is
+the cloth: 599 vertices, 1180 triangles, 2 pieces; 12 open edges, 0 non-manifold, 657 degenerate and 0 repeated triangles dropped
+aligned: scaled ×0.55 (its depth ×1.10 more) to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 18 mm onto the crown
+openings: rim; rigid groups: brim (rigid, 49)
+
+levels:
+  editor    1180 triangles,    707 render vertices, 153 KB
+  close      708 triangles,    462 render vertices, 100 KB
+  near        24 triangles,     39 render vertices, 41 KB
+  middle      24 triangles,     39 render vertices, 40 KB
+  far         24 triangles,     39 render vertices, 40 KB
+
+fits:
+  adult average F    strain fail 0.21 %, warn 0.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm; brim ×1.000
+  adult average M    strain fail 0.14 %, warn 0.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm; brim ×1.000
+  adult thin F       strain fail 0.21 %, warn 0.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm; brim ×1.000
+  adult heavy M      strain fail 0.02 %, warn 0.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm; brim ×1.000
+  adult muscular M   strain fail 0.14 %, warn 0.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm; brim ×1.000
+  elderly 80y F      strain fail 0.17 %, warn 0.6 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm; brim ×1.000

@@ -1,0 +1,801 @@
+{
+ "date": "2026-11-28",
+ "checks": [
+  {
+   "name": "J1: the same outfit on the same body again fits nothing and gives the same arrays",
+   "ok": true,
+   "note": "0 fitted, 3 from the cache, 3.52 ms (the first 336.84 ms, its garments made ready)"
+  },
+  {
+   "name": "J1: a ring edited fits only the layers over it, as a fresh fit does (the shoes' over nothing: none fitted)",
+   "ok": true,
+   "note": "the shoes edited: 0 fitted (154.14 ms), moved 15.77 mm; the tee edited: adult fitted over it (214.04 ms), 0 mm from a fresh fit"
+  },
+  {
+   "name": "J1: a ring edit takes its change to the body's hide (the trousers at 70 % show skin their mask hid; a ring's drag hides the mask)",
+   "ok": true,
+   "note": "765 of 3229 body triangles shown, 2501 hidden, in 86.78 ms (its rays as fitted and as edited, the layers over it fitted again); a drag's preview the mask as made"
+  },
+  {
+   "name": "J1: a layer changed fits it and those above it only, the same as a fresh fit of the whole",
+   "ok": true,
+   "note": "new shoes: artist/mh-sneakers fitted, 2 kept (75.59 ms, the sneakers made ready); a jacket on: fixture/adult/jacket, artist/mh-sneakers fitted (113.26 ms); against fresh fits 0 mm"
+  },
+  {
+   "name": "J1: another body fits every layer (the DNA is in the key)",
+   "ok": true,
+   "note": "3 of 3"
+  },
+  {
+   "name": "J1 §13.1: one garment at the editor level ≤ 8 ms, an outfit of six ≤ 40 ms, the near level ≤ 1.5 ms a garment (medians in Node, one thread)",
+   "ok": true,
+   "note": "one 4.5 ms, six 25.11 ms, near 1.08 ms a garment (the body's bake 1.64 ms before; the editor's six with the overlays' measures 100.45 ms)"
+  },
+  {
+   "name": "J2: the skinned garments posed by the body's bones and its keys' weights are the worker's pose (the GPU's skin is the editor's)",
+   "ok": true,
+   "note": "9 garment-poses, at most 0 mm apart; 46 corrective morphs mirrored"
+  },
+  {
+   "name": "J2: at most 8 influences a vertex at the editor level, the weights summing to 1 ± 1e-5",
+   "ok": true,
+   "note": "8 influences, the sums off by 1.6e-7 at most"
+  },
+  {
+   "name": "J2: the close level's skin has 4 influences",
+   "ok": true,
+   "note": "4, 4, 4, 0"
+  },
+  {
+   "name": "J3: the outfit's hide made on the body worn (F1's rays) and the records agree; the shoes off shows what only they covered",
+   "ok": true,
+   "note": "2882 body triangles hidden on the heavy body (3305 by the packaged masks made on the references, 2822 in both) in 132.27 ms; the shoes alone cover 204 base vertices"
+  },
+  {
+   "name": "J4: wear and list; a tee worn where one is takes the first off",
+   "ok": true,
+   "note": "worn bespoke/adult/men-jeans, bespoke/adult/men-tee-crew; the crew tee took off fixture/adult/tee"
+  },
+  {
+   "name": "J4: remove takes a garment off",
+   "ok": true,
+   "note": "bespoke/adult/men-jeans"
+  },
+  {
+   "name": "J4: under 18 the base layer is worn first and can't be taken off; an adult's jacket is refused",
+   "ok": true,
+   "note": "Adam/base-layer, fixture/child/tee; fixture/adult/jacket is made for adult, not child (W11); under 18 the base layer is always worn (W12)"
+  },
+  {
+   "name": "J4: wearing a hat re-fits only the hat",
+   "ok": true,
+   "note": "fitted artist/bucket-hat, 3 kept, 129.99 ms"
+  },
+  {
+   "name": "J5: the stance by the heel: the high heels pitch the feet over 20° and lift the hips over 5 cm, the trainers under 5°",
+   "ok": true,
+   "note": "29.01° and 63.73 mm; trainers 3.49°"
+  },
+  {
+   "name": "J5: the rig's pose in the shoes (withHeel) turns the feet as G3's heel pose does",
+   "ok": true,
+   "note": "the matrices within 6.0e-8"
+  },
+  {
+   "name": "J5: in the stance every adult shoe stands on the floor (its lowest within 3 mm of it, both sides)",
+   "ok": true,
+   "note": "airmax-model-0 -0.45/-0.52; high-heel-shoes -0.03/-0.14; mh-oxford 0.03/0; mh-sneakers -0.15/-0.15; adult 0.04/0"
+  },
+  {
+   "name": "J6: every dressed variant within the street budgets at every level (near 7k, middle 1.6k, far 450)",
+   "ok": true,
+   "note": "46 variants (10 archetypes × their kinds): near 5562–6965, middle 1560–1560, far 430–430"
+  },
+  {
+   "name": "J6: each file reads back as recorded (counts, the 18 street bones, weights summing to 255, indices and classes in range)",
+   "ok": true,
+   "note": "138 levels"
+  },
+  {
+   "name": "J6: the minors are dressed over the base layer (W12)",
+   "ok": true,
+   "note": "13 minor variants, none in an adult garment"
+  },
+  {
+   "name": "J6: each dressed variant carries its shoes' stance for the clip (J5)",
+   "ok": true,
+   "note": "child 15.65° 41.7 mm; teen 12.83° 43.5 mm; adult 11.51° 44.2 mm; mh-sneakers 3.42° 31.4 mm"
+  },
+  {
+   "name": "J6: a print only on a print outfit (ADR-0015: never on a casual or formal garment), the print outfits 1 in 40 of each sex, the hat on 1 in 3 where the kind has one, a suit's jacket in its trousers' cloth",
+   "ok": true,
+   "note": "no print on 12 casual and formal kinds, every one on 5 print kinds; the print kinds 2.50 % of men and 2.50 % of women (none packed yet, so none on the street); hats tee_jeans 32.4 %, tee_shorts 33.6 %, beach_shirt 33.2 %"
+  },
+  {
+   "name": "J6: the dressed crowd draws no more than the undressed (no extra draws on the street) and no more triangles",
+   "ok": true,
+   "note": "low 1280x720 12 draws, 59700→59700 tris, -0.136 ms (noise 0.425); low 160x90 12 draws, 59700→59700 tris, +0.009 ms (noise 0.015); medium 1280x720 19 draws, 151510→151510 tris, +0.048 ms (noise 0.329); medium 160x90 19 draws, 151510→151510 tris, -0.012 ms (noise 0.028); high 1280x720 24 draws, 490940→481812 tris, -0.021 ms (noise 0.162); high 160x90 24 draws, 490940→481812 tris, +0.275 ms (noise 0.467); ultra 1280x720 23 draws, 625710→619512 tris, -0.049 ms (noise 0.17); ultra 160x90 23 draws, 625710→619512 tris, +0.246 ms (noise 0.725)"
+  },
+  {
+   "name": "J7: his garments are in the library (the cargo pants, the Air Max, the bucket hat, his three shirts)",
+   "ok": true,
+   "note": "bespoke/adult/men-trousers-cargo, artist/airmax-model-0, artist/bucket-hat, bespoke/adult/men-tee-yoke-orange, bespoke/adult/men-tee-tiedye, bespoke/adult/unisex-tee-long"
+  },
+  {
+   "name": "J7: his ring edits carried onto the wardrobe's rings by what each ring is; the others listed, a colour-block tee's edit kept for it",
+   "ok": true,
+   "note": "9 carried (pants_waist→waist, pants_foot_l→ankle.L, pants_foot_r→ankle.R, tee_sleeve_end_l@vneck→cuff.L, tee_sleeve_end_r@vneck→cuff.R, tee_waist@vneck→hem, hat_bottom→rim, shoes_whole_l→whole, shoes_opening_l→collar.L); 2 listed (pants_knee_l, hat_top)"
+  },
+  {
+   "name": "J7: what he has off is left out, and its edits listed",
+   "ok": true,
+   "note": "bespoke/adult/unisex-tee-long, bespoke/adult/men-trousers-cargo"
+  },
+  {
+   "name": "J7: fitted on his body, the carried edits move his garments (the pants, the shirt, the hat, the shoes); the layers over an edited one fitted over it as edited, and the same edits again fit nothing",
+   "ok": true,
+   "note": "adult 28.73 mm, adult 26.9 mm, airmax-model-0 74.68 mm, bucket-hat 11.68 mm; 3 of 4 refitted, then 0"
+  },
+  {
+   "name": "G5 wired: the runtime's fit gives the worn hat's inside (none without a hat); the hair's strands rooted in the crown hidden, the cards inside it or pressed under the rim, the rest as grown (§15 Q3: hide inside, keep below)",
+   "ok": true,
+   "note": "16 × 32; 92 of 1058 scalp roots hidden, 246 card points pulled inside the crown, 205 pressed under the rim, 0 left outside it; 6437 of 6437 below the band as grown"
+  }
+ ],
+ "j1": {
+  "partial": {
+   "shoes": {
+    "fitted": [
+     "artist/mh-sneakers"
+    ],
+    "reused": 2,
+    "ms": 75.59,
+    "againstFreshMm": 0
+   },
+   "jacket": {
+    "fitted": [
+     "fixture/adult/jacket",
+     "artist/mh-sneakers"
+    ],
+    "reused": 2,
+    "ms": 113.26,
+    "againstFreshMm": 0
+   }
+  },
+  "cache": {
+   "layers": 14,
+   "bytes": 1243744
+  },
+  "genVersion": 0,
+  "bakeMs": 1.64,
+  "editorOutfitOfSixMs": 100.45,
+  "timing": {
+   "oneGarmentMs": 4.5,
+   "outfitOfSixMs": 25.11,
+   "nearPerGarmentMs": 1.08,
+   "samples": 5,
+   "vertices": {
+    "tee": 3232,
+    "six": 18521
+   }
+  }
+ },
+ "j2": {
+  "rows": [
+   {
+    "pose": "armsUp",
+    "garment": "bespoke/adult/men-tee-crew",
+    "mm": 0,
+    "activeKeys": 4
+   },
+   {
+    "pose": "armsUp",
+    "garment": "bespoke/adult/men-jeans",
+    "mm": 0,
+    "activeKeys": 4
+   },
+   {
+    "pose": "armsUp",
+    "garment": "fixture/adult/shoes",
+    "mm": 0,
+    "activeKeys": 4
+   },
+   {
+    "pose": "squat",
+    "garment": "bespoke/adult/men-tee-crew",
+    "mm": 0,
+    "activeKeys": 10
+   },
+   {
+    "pose": "squat",
+    "garment": "bespoke/adult/men-jeans",
+    "mm": 0,
+    "activeKeys": 10
+   },
+   {
+    "pose": "squat",
+    "garment": "fixture/adult/shoes",
+    "mm": 0,
+    "activeKeys": 10
+   },
+   {
+    "pose": "stride",
+    "garment": "bespoke/adult/men-tee-crew",
+    "mm": 0,
+    "activeKeys": 7
+   },
+   {
+    "pose": "stride",
+    "garment": "bespoke/adult/men-jeans",
+    "mm": 0,
+    "activeKeys": 7
+   },
+   {
+    "pose": "stride",
+    "garment": "fixture/adult/shoes",
+    "mm": 0,
+    "activeKeys": 7
+   }
+  ],
+  "influences": 8,
+  "weightSumOff": 1.6052217688411474e-7,
+  "morphs": 46
+ },
+ "j3": {
+  "packagedTriangles": 3305,
+  "thisBodyTriangles": 2882,
+  "inBoth": 2822,
+  "ms": 132.27,
+  "shoesOnly": 204,
+  "garments": [
+   "bespoke/adult/men-tee-crew",
+   "bespoke/adult/men-jeans",
+   "fixture/adult/shoes",
+   "fixture/adult/cap"
+  ]
+ },
+ "j4": {
+  "adult": [
+   "bespoke/adult/men-jeans",
+   "bespoke/adult/men-tee-crew"
+  ],
+  "child": [
+   "Adam/base-layer",
+   "fixture/child/tee"
+  ],
+  "refused": {
+   "adultJacket": [
+    "fixture/adult/jacket is made for adult, not child (W11)"
+   ],
+   "baseLayer": [
+    "under 18 the base layer is always worn (W12)"
+   ]
+  }
+ },
+ "j5": {
+  "rows": [
+   {
+    "shoe": "artist/airmax-model-0",
+    "pitchDeg": [
+     -0.48,
+     -0.49
+    ],
+    "liftMm": 16.6,
+    "heelHeightMm": [
+     18.89,
+     18.92
+    ],
+    "ballSoleMm": [
+     18.69,
+     18.77
+    ],
+    "lowestOverFloorMm": [
+     -0.45,
+     -0.52
+    ]
+   },
+   {
+    "shoe": "artist/high-heel-shoes",
+    "pitchDeg": [
+     29.01,
+     29
+    ],
+    "liftMm": 63.73,
+    "heelHeightMm": [
+     71.48,
+     71.44
+    ],
+    "ballSoleMm": [
+     12.12,
+     12.23
+    ],
+    "lowestOverFloorMm": [
+     -0.03,
+     -0.14
+    ]
+   },
+   {
+    "shoe": "artist/mh-oxford",
+    "pitchDeg": [
+     -1.56,
+     -1.57
+    ],
+    "liftMm": 25.29,
+    "heelHeightMm": [
+     29.67,
+     29.73
+    ],
+    "ballSoleMm": [
+     31.65,
+     31.69
+    ],
+    "lowestOverFloorMm": [
+     0.03,
+     0
+    ]
+   },
+   {
+    "shoe": "artist/mh-sneakers",
+    "pitchDeg": [
+     3.49,
+     3.47
+    ],
+    "liftMm": 31.59,
+    "heelHeightMm": [
+     34.97,
+     34.96
+    ],
+    "ballSoleMm": [
+     27.19,
+     27.23
+    ],
+    "lowestOverFloorMm": [
+     -0.15,
+     -0.15
+    ]
+   },
+   {
+    "shoe": "fixture/adult/shoes",
+    "pitchDeg": [
+     11.85,
+     11.84
+    ],
+    "liftMm": 43.44,
+    "heelHeightMm": [
+     41.89,
+     41.87
+    ],
+    "ballSoleMm": [
+     21.18,
+     21.2
+    ],
+    "lowestOverFloorMm": [
+     0.04,
+     0
+    ]
+   }
+  ],
+  "turnsAgainstG3": 5.960464477539063e-8
+ },
+ "j6": {
+  "pack": {
+   "combos": 46,
+   "variants": 10,
+   "kinds": [
+    "tee_jeans",
+    "tee_chinos",
+    "polo",
+    "tee_shorts",
+    "office",
+    "beach_shirt",
+    "suit",
+    "top_jeans",
+    "top_trousers",
+    "top_skirt",
+    "dress"
+   ],
+   "unpacked": [
+    "kaftan",
+    "print_shirt",
+    "smock",
+    "print_dress",
+    "kaba",
+    "print_top"
+   ],
+   "triangles": {
+    "near": "5562–6965",
+    "middle": "1560–1560",
+    "far": "430–430"
+   },
+   "modes": {
+    "near": [
+     "mesh"
+    ],
+    "middle": [
+     "paint"
+    ],
+    "far": [
+     "paint"
+    ]
+   }
+  },
+  "palette": {
+   "share": {
+    "m": 0.025,
+    "f": 0.024999999999999998,
+    "packedM": 1,
+    "packedF": 1
+   },
+   "casualPrints": 0,
+   "printKinds": 5,
+   "hats": {
+    "tee_jeans": 0.324,
+    "tee_shorts": 0.336,
+    "beach_shirt": 0.33175
+   },
+   "printShare": 0.025,
+   "hatShare": 0.3333333333333333,
+   "kinds": [
+    "tee_jeans",
+    "tee_chinos",
+    "polo",
+    "tee_shorts",
+    "office",
+    "suit",
+    "top_jeans",
+    "top_trousers",
+    "top_skirt",
+    "dress",
+    "beach_shirt"
+   ]
+  },
+  "bench": {
+   "file": "docs/perf/2026-11-24-bespoke7-crowd-dressed.json",
+   "rows": [
+    {
+     "preset": "low",
+     "view": "1280x720",
+     "k": "k0",
+     "undressedMs": 0.795,
+     "dressedMs": 0.659,
+     "addedMs": -0.136,
+     "noiseMs": 0.425,
+     "draws": [
+      12,
+      12
+     ],
+     "triangles": [
+      59700,
+      59700
+     ]
+    },
+    {
+     "preset": "low",
+     "view": "160x90",
+     "k": "k0",
+     "undressedMs": 0.216,
+     "dressedMs": 0.225,
+     "addedMs": 0.009,
+     "noiseMs": 0.015,
+     "draws": [
+      12,
+      12
+     ],
+     "triangles": [
+      59700,
+      59700
+     ]
+    },
+    {
+     "preset": "medium",
+     "view": "1280x720",
+     "k": "k4",
+     "undressedMs": 0.876,
+     "dressedMs": 0.924,
+     "addedMs": 0.048,
+     "noiseMs": 0.329,
+     "draws": [
+      19,
+      19
+     ],
+     "triangles": [
+      151510,
+      151510
+     ]
+    },
+    {
+     "preset": "medium",
+     "view": "160x90",
+     "k": "k4",
+     "undressedMs": 0.358,
+     "dressedMs": 0.346,
+     "addedMs": -0.012,
+     "noiseMs": 0.028,
+     "draws": [
+      19,
+      19
+     ],
+     "triangles": [
+      151510,
+      151510
+     ]
+    },
+    {
+     "preset": "high",
+     "view": "1280x720",
+     "k": "k4",
+     "undressedMs": 0.982,
+     "dressedMs": 0.961,
+     "addedMs": -0.021,
+     "noiseMs": 0.162,
+     "draws": [
+      24,
+      24
+     ],
+     "triangles": [
+      490940,
+      481812
+     ]
+    },
+    {
+     "preset": "high",
+     "view": "160x90",
+     "k": "k4",
+     "undressedMs": 0.885,
+     "dressedMs": 1.16,
+     "addedMs": 0.275,
+     "noiseMs": 0.467,
+     "draws": [
+      24,
+      24
+     ],
+     "triangles": [
+      490940,
+      481812
+     ]
+    },
+    {
+     "preset": "ultra",
+     "view": "1280x720",
+     "k": "k4",
+     "undressedMs": 0.964,
+     "dressedMs": 0.915,
+     "addedMs": -0.049,
+     "noiseMs": 0.17,
+     "draws": [
+      23,
+      23
+     ],
+     "triangles": [
+      625710,
+      619512
+     ]
+    },
+    {
+     "preset": "ultra",
+     "view": "160x90",
+     "k": "k4",
+     "undressedMs": 0.825,
+     "dressedMs": 1.071,
+     "addedMs": 0.246,
+     "noiseMs": 0.725,
+     "draws": [
+      23,
+      23
+     ],
+     "triangles": [
+      625710,
+      619512
+     ]
+    }
+   ]
+  }
+ },
+ "j7": {
+  "shirt": "vneck",
+  "carried": [
+   {
+    "key": "pants_waist",
+    "garment": "bespoke/adult/men-trousers-cargo",
+    "ring": "waist"
+   },
+   {
+    "key": "pants_foot_l",
+    "garment": "bespoke/adult/men-trousers-cargo",
+    "ring": "ankle.L"
+   },
+   {
+    "key": "pants_foot_r",
+    "garment": "bespoke/adult/men-trousers-cargo",
+    "ring": "ankle.R"
+   },
+   {
+    "key": "tee_sleeve_end_l@vneck",
+    "garment": "bespoke/adult/unisex-tee-long",
+    "ring": "cuff.L"
+   },
+   {
+    "key": "tee_sleeve_end_r@vneck",
+    "garment": "bespoke/adult/unisex-tee-long",
+    "ring": "cuff.R"
+   },
+   {
+    "key": "tee_waist@vneck",
+    "garment": "bespoke/adult/unisex-tee-long",
+    "ring": "hem"
+   },
+   {
+    "key": "hat_bottom",
+    "garment": "artist/bucket-hat",
+    "ring": "rim"
+   },
+   {
+    "key": "shoes_whole_l",
+    "garment": "artist/airmax-model-0",
+    "ring": "whole"
+   },
+   {
+    "key": "shoes_opening_l",
+    "garment": "artist/airmax-model-0",
+    "ring": "collar.L"
+   }
+  ],
+  "dropped": [
+   {
+    "key": "pants_knee_l",
+    "why": "no ring at his knee (l) on bespoke/adult/men-trousers-cargo"
+   },
+   {
+    "key": "hat_top",
+    "why": "no ring at his top on artist/bucket-hat"
+   }
+  ],
+  "outfit": {
+   "items": [
+    {
+     "slot": "inner",
+     "garment": "bespoke/adult/unisex-tee-long",
+     "rings": {
+      "cuff.L": [
+       -0.02,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.2,
+       1,
+       1
+      ],
+      "cuff.R": [
+       -0.02,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.2,
+       1,
+       1
+      ],
+      "hem": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.08,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "slot": "inner",
+     "garment": "bespoke/adult/men-trousers-cargo",
+     "rings": {
+      "waist": [
+       0.02,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.06,
+       1,
+       1
+      ],
+      "ankle.L": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.25,
+       1,
+       1
+      ],
+      "ankle.R": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.25,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "slot": "feet",
+     "garment": "artist/airmax-model-0",
+     "rings": {
+      "whole": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.04,
+       1,
+       1,
+       1
+      ],
+      "collar.L": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.1,
+       1,
+       1
+      ]
+     }
+    },
+    {
+     "slot": "head",
+     "garment": "artist/bucket-hat",
+     "rings": {
+      "rim": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1.05,
+       1,
+       1
+      ]
+     }
+    }
+   ]
+  },
+  "movedMm": {
+   "bespoke/adult/unisex-tee-long": 28.73,
+   "bespoke/adult/men-trousers-cargo": 26.9,
+   "artist/airmax-model-0": 74.68,
+   "artist/bucket-hat": 11.68
+  },
+  "issues": []
+ },
+ "g5": {
+  "volume": true,
+  "rows": 16,
+  "cols": 32,
+  "hidden": 92,
+  "inside": 246,
+  "pressed": 205,
+  "cardsOutsideCrown": 0,
+  "pressedMoved": 205,
+  "keptBelow": 6437,
+  "below": 6437
+ }
+}

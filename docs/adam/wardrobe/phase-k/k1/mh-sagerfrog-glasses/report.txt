@@ -1,0 +1,31 @@
+MH Sagerfrog glasses (artist/mh-sagerfrog-glasses): eyewear, adult: PASS
+
+  info: the near level cut across its UV seams: 1236 triangles held by them, 160 without (its target 160)
+  info: the middle level cut across its UV seams: 1236 triangles held by them, 156 without (its target 156)
+  info: the middle level kept at 156 triangles (96 % of the editor level's area): cut to 102 it kept 79 %, a part folded away
+  info: the far level cut across its UV seams: 1236 triangles held by them, 102 without (its target 12)
+
+the file: obj, 660 vertices, 1284 triangles, 1 materials, UVs
+the frame: dm (×0.1), placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)
+the cloth: 636 vertices, 1236 triangles, 7 pieces; 20 open edges, 0 non-manifold, 48 degenerate and 0 repeated triangles dropped
+aligned: placed on the reference by its .mhclo: not moved
+openings: none; rigid groups: front (rigid, 364), temple.L (rigid, 136), temple.R (rigid, 136)
+
+levels:
+  editor    1236 triangles,   1931 render vertices, 104 KB
+  close     1236 triangles,   1931 render vertices, 102 KB
+  near       160 triangles,     96 render vertices, 7 KB
+  middle     156 triangles,     94 render vertices, 6 KB
+  far        102 triangles,     67 render vertices, 4 KB
+
+fits:
+  adult thin F       scale 0.979; tips 0, 0 mm off; front 3.38 mm, temples 2.97 mm off the head
+  adult thin M       scale 1.022; tips 0, 0 mm off; front 1.98 mm, temples 3.44 mm off the head
+  adult average F    scale 0.979; tips 0, 0 mm off; front 3.38 mm, temples 2.97 mm off the head
+  adult average M    scale 1.022; tips 0, 0 mm off; front 1.98 mm, temples 3.44 mm off the head
+  adult heavy F      scale 0.979; tips 0, 0 mm off; front 3.38 mm, temples 2.97 mm off the head
+  adult heavy M      scale 1.022; tips 0, 0 mm off; front 1.98 mm, temples 3.44 mm off the head
+  adult muscular F   scale 0.979; tips 0, 0 mm off; front 3.38 mm, temples 2.97 mm off the head
+  adult muscular M   scale 1.022; tips 0, 0 mm off; front 1.98 mm, temples 3.44 mm off the head
+  elderly 80y F      scale 0.94; tips 0, 0 mm off; front 3.9 mm, temples 5.34 mm off the head
+  elderly 80y M      scale 1.009; tips 0, 0 mm off; front 1.97 mm, temples 5.24 mm off the head

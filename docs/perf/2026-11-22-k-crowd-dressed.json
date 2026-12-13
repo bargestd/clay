@@ -1,0 +1,5204 @@
+{
+  "tool": "tools/human/crowd_bench.mjs",
+  "page": "apps/sandbox/crowd-bench.html",
+  "what": "Adam's crowd at Clay's people caps (src/human/quality.ts CLAY_PEOPLE), the preset's variants (humanVariants) baked to the street levels, at the densest pose (half the people within the middle level's reach), a draw a variant a level, GPU-skinned from a clip texture as Clay's people program does (near 4 bones x 2 frames, middle 2 x 2, far 1 x 1), Clay's bodyShape, the base layer made into the child and teen variants' meshes (src/human/street.ts: no triangle more), and the identity row at k = 0, 4, 8; 'rest' is k = 0 unskinned. GPU ms a frame (the median of the rounds' medians) by timer queries; at 1280x720 and 160x90 (vertex-bound). noiseMs: the spread of k0 over its rounds",
+  "browser": "installed chromium-1248 in place of Playwright's chromium-1243",
+  "frames": 180,
+  "rounds": 3,
+  "dressed": [
+    {
+      "preset": "low",
+      "view": "1280x720",
+      "k": "k0",
+      "undressedMs": 0.625,
+      "dressedMs": 0.769,
+      "addedMs": 0.144,
+      "noiseMs": 0.327,
+      "draws": [
+        12,
+        12
+      ],
+      "triangles": [
+        59700,
+        59700
+      ]
+    },
+    {
+      "preset": "low",
+      "view": "160x90",
+      "k": "k0",
+      "undressedMs": 0.204,
+      "dressedMs": 0.135,
+      "addedMs": -0.069,
+      "noiseMs": 0.511,
+      "draws": [
+        12,
+        12
+      ],
+      "triangles": [
+        59700,
+        59700
+      ]
+    },
+    {
+      "preset": "medium",
+      "view": "1280x720",
+      "k": "k4",
+      "undressedMs": 0.792,
+      "dressedMs": 0.905,
+      "addedMs": 0.113,
+      "noiseMs": 0.261,
+      "draws": [
+        19,
+        19
+      ],
+      "triangles": [
+        151510,
+        151510
+      ]
+    },
+    {
+      "preset": "medium",
+      "view": "160x90",
+      "k": "k4",
+      "undressedMs": 0.339,
+      "dressedMs": 0.336,
+      "addedMs": -0.003,
+      "noiseMs": 0.715,
+      "draws": [
+        19,
+        19
+      ],
+      "triangles": [
+        151510,
+        151510
+      ]
+    },
+    {
+      "preset": "high",
+      "view": "1280x720",
+      "k": "k4",
+      "undressedMs": 0.865,
+      "dressedMs": 0.961,
+      "addedMs": 0.096,
+      "noiseMs": 0.08,
+      "draws": [
+        24,
+        24
+      ],
+      "triangles": [
+        490940,
+        465029
+      ]
+    },
+    {
+      "preset": "high",
+      "view": "160x90",
+      "k": "k4",
+      "undressedMs": 0.684,
+      "dressedMs": 0.382,
+      "addedMs": -0.302,
+      "noiseMs": 0.934,
+      "draws": [
+        24,
+        24
+      ],
+      "triangles": [
+        490940,
+        465029
+      ]
+    },
+    {
+      "preset": "ultra",
+      "view": "1280x720",
+      "k": "k4",
+      "undressedMs": 0.877,
+      "dressedMs": 0.922,
+      "addedMs": 0.045,
+      "noiseMs": 0.189,
+      "draws": [
+        23,
+        23
+      ],
+      "triangles": [
+        625710,
+        607503
+      ]
+    },
+    {
+      "preset": "ultra",
+      "view": "160x90",
+      "k": "k4",
+      "undressedMs": 0.67,
+      "dressedMs": 1.021,
+      "addedMs": 0.351,
+      "noiseMs": 0.602,
+      "draws": [
+        23,
+        23
+      ],
+      "triangles": [
+        625710,
+        607503
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "preset": "low",
+      "people": 60,
+      "radius": 140,
+      "bands": {
+        "near": 0,
+        "middle": 12
+      },
+      "variants": [
+        "teen-girl",
+        "woman",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.625,
+          "rounds": [
+            0.579,
+            0.697,
+            0.625
+          ],
+          "p90": 0.823
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.676,
+          "rounds": [
+            0.789,
+            0.523,
+            0.676
+          ],
+          "p90": 0.823
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.477,
+          "rounds": [
+            0.578,
+            0.47,
+            0.477
+          ],
+          "p90": 0.823
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.732,
+          "rounds": [
+            0.516,
+            0.8,
+            0.732
+          ],
+          "p90": 0.812
+        }
+      ],
+      "stats": {
+        "preset": "low",
+        "people": {
+          "near": 0,
+          "middle": 30,
+          "far": 30,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 6,
+          "p50Ms": 3.345,
+          "loadMs": 26.2
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 46800,
+          "far": 12900
+        },
+        "draws": 12,
+        "skinningShare": 0,
+        "textureBytes": {
+          "identity": 0,
+          "rows": 0,
+          "clip": 165888
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 30 · far 30",
+        "human bakes    queued 0 · done 6 · p50 3.3 ms in the worker · load 26 ms",
+        "human tris     near 0 · middle 47k · far 13k · 12 draws",
+        "human skinning 0% of the people's GPU time",
+        "human textures identity 0.00 MB · rows 0.00 MB · clip 0.17 MB"
+      ],
+      "levelTris": {
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.051,
+        "k8": -0.148
+      },
+      "identityBytes": {
+        "k4": 102848,
+        "k8": 102848
+      },
+      "view": "1280x720",
+      "noiseMs": 0.118,
+      "dressed": false
+    },
+    {
+      "preset": "low",
+      "people": 60,
+      "radius": 140,
+      "bands": {
+        "near": 0,
+        "middle": 12
+      },
+      "variants": [
+        "teen-girl",
+        "woman",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.769,
+          "rounds": [
+            0.442,
+            0.769,
+            0.769
+          ],
+          "p90": 0.846
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.828,
+          "rounds": [
+            0.498,
+            0.828,
+            0.832
+          ],
+          "p90": 0.857
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.745,
+          "rounds": [
+            0.525,
+            0.745,
+            0.836
+          ],
+          "p90": 0.847
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.666,
+          "rounds": [
+            0.515,
+            0.83,
+            0.666
+          ],
+          "p90": 0.846
+        }
+      ],
+      "stats": {
+        "preset": "low",
+        "people": {
+          "near": 0,
+          "middle": 30,
+          "far": 30,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 6,
+          "p50Ms": 3.29,
+          "loadMs": 39.3
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 46800,
+          "far": 12900
+        },
+        "draws": 12,
+        "skinningShare": 0.134,
+        "textureBytes": {
+          "identity": 0,
+          "rows": 0,
+          "clip": 331776
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 30 · far 30",
+        "human bakes    queued 0 · done 6 · p50 3.3 ms in the worker · load 39 ms",
+        "human tris     near 0 · middle 47k · far 13k · 12 draws",
+        "human skinning 13% of the people's GPU time",
+        "human textures identity 0.00 MB · rows 0.00 MB · clip 0.33 MB"
+      ],
+      "levelTris": {
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/tee_jeans": {
+          "near": {
+            "triangles": 5905,
+            "layer": 0,
+            "vertices": 3557
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_shorts": {
+          "near": {
+            "triangles": 6988,
+            "layer": 0,
+            "vertices": 5235
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.059,
+        "k8": -0.024
+      },
+      "identityBytes": {
+        "k4": 102848,
+        "k8": 102848
+      },
+      "view": "1280x720",
+      "noiseMs": 0.327,
+      "dressed": true
+    },
+    {
+      "preset": "low",
+      "people": 60,
+      "radius": 140,
+      "bands": {
+        "near": 0,
+        "middle": 12
+      },
+      "variants": [
+        "teen-girl",
+        "woman",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.204,
+          "rounds": [
+            0.204,
+            0.093,
+            0.544
+          ],
+          "p90": 1.713
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.079,
+          "rounds": [
+            0.209,
+            0.079,
+            0.079
+          ],
+          "p90": 0.355
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.069,
+          "rounds": [
+            0.209,
+            0.064,
+            0.069
+          ],
+          "p90": 0.213
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.191,
+          "rounds": [
+            0.195,
+            0.191,
+            0.088
+          ],
+          "p90": 0.333
+        }
+      ],
+      "stats": {
+        "preset": "low",
+        "people": {
+          "near": 0,
+          "middle": 30,
+          "far": 30,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 6,
+          "p50Ms": 3.65,
+          "loadMs": 26.3
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 46800,
+          "far": 12900
+        },
+        "draws": 12,
+        "skinningShare": 0.064,
+        "textureBytes": {
+          "identity": 0,
+          "rows": 0,
+          "clip": 165888
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 30 · far 30",
+        "human bakes    queued 0 · done 6 · p50 3.6 ms in the worker · load 26 ms",
+        "human tris     near 0 · middle 47k · far 13k · 12 draws",
+        "human skinning 6% of the people's GPU time",
+        "human textures identity 0.00 MB · rows 0.00 MB · clip 0.17 MB"
+      ],
+      "levelTris": {
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": -0.125,
+        "k8": -0.135
+      },
+      "identityBytes": {
+        "k4": 102848,
+        "k8": 102848
+      },
+      "view": "160x90",
+      "noiseMs": 0.451,
+      "dressed": false
+    },
+    {
+      "preset": "low",
+      "people": 60,
+      "radius": 140,
+      "bands": {
+        "near": 0,
+        "middle": 12
+      },
+      "variants": [
+        "teen-girl",
+        "woman",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.135,
+          "rounds": [
+            0.135,
+            0.591,
+            0.08
+          ],
+          "p90": 1.912
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.214,
+          "rounds": [
+            0.214,
+            0.172,
+            0.218
+          ],
+          "p90": 1.019
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.388,
+          "rounds": [
+            0.388,
+            0.081,
+            0.423
+          ],
+          "p90": 2.053
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.511,
+          "rounds": [
+            0.544,
+            0.511,
+            0.065
+          ],
+          "p90": 1.958
+        }
+      ],
+      "stats": {
+        "preset": "low",
+        "people": {
+          "near": 0,
+          "middle": 30,
+          "far": 30,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 6,
+          "p50Ms": 6.34,
+          "loadMs": 54
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 46800,
+          "far": 12900
+        },
+        "draws": 12,
+        "skinningShare": 0,
+        "textureBytes": {
+          "identity": 0,
+          "rows": 0,
+          "clip": 331776
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 30 · far 30",
+        "human bakes    queued 0 · done 6 · p50 6.3 ms in the worker · load 54 ms",
+        "human tris     near 0 · middle 47k · far 13k · 12 draws",
+        "human skinning 0% of the people's GPU time",
+        "human textures identity 0.00 MB · rows 0.00 MB · clip 0.33 MB"
+      ],
+      "levelTris": {
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/tee_jeans": {
+          "near": {
+            "triangles": 5905,
+            "layer": 0,
+            "vertices": 3557
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_shorts": {
+          "near": {
+            "triangles": 6988,
+            "layer": 0,
+            "vertices": 5235
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.079,
+        "k8": 0.253
+      },
+      "identityBytes": {
+        "k4": 102848,
+        "k8": 102848
+      },
+      "view": "160x90",
+      "noiseMs": 0.511,
+      "dressed": true
+    },
+    {
+      "preset": "medium",
+      "people": 150,
+      "radius": 200,
+      "bands": {
+        "near": 0,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-1",
+        "older-woman-2",
+        "boy",
+        "teen-boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.619,
+          "rounds": [
+            0.609,
+            0.87,
+            0.619
+          ],
+          "p90": 0.885
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.792,
+          "rounds": [
+            0.792,
+            0.683,
+            0.874
+          ],
+          "p90": 0.889
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.623,
+          "rounds": [
+            0.623,
+            0.62,
+            0.876
+          ],
+          "p90": 0.887
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.855,
+          "rounds": [
+            0.57,
+            0.855,
+            0.857
+          ],
+          "p90": 0.868
+        }
+      ],
+      "stats": {
+        "preset": "medium",
+        "people": {
+          "near": 0,
+          "middle": 77,
+          "far": 73,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 10,
+          "p50Ms": 3.22,
+          "loadMs": 36.7
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 120120,
+          "far": 31390
+        },
+        "draws": 19,
+        "skinningShare": 0,
+        "textureBytes": {
+          "identity": 171856,
+          "rows": 2400,
+          "clip": 276480
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 77 · far 73",
+        "human bakes    queued 0 · done 10 · p50 3.2 ms in the worker · load 37 ms",
+        "human tris     near 0 · middle 120k · far 31k · 19 draws",
+        "human skinning 0% of the people's GPU time",
+        "human textures identity 0.17 MB · rows 0.00 MB · clip 0.28 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1418,
+            "vertices": 4474
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1099
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.173,
+        "k8": 0.004
+      },
+      "identityBytes": {
+        "k4": 171856,
+        "k8": 171856
+      },
+      "view": "1280x720",
+      "noiseMs": 0.261,
+      "dressed": false
+    },
+    {
+      "preset": "medium",
+      "people": 150,
+      "radius": 200,
+      "bands": {
+        "near": 0,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-1",
+        "older-woman-2",
+        "boy",
+        "teen-boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.907,
+          "rounds": [
+            0.775,
+            0.907,
+            0.908
+          ],
+          "p90": 0.919
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.905,
+          "rounds": [
+            0.908,
+            0.905,
+            0.904
+          ],
+          "p90": 0.919
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.803,
+          "rounds": [
+            0.61,
+            0.803,
+            0.904
+          ],
+          "p90": 0.919
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.893,
+          "rounds": [
+            0.838,
+            0.893,
+            0.898
+          ],
+          "p90": 0.912
+        }
+      ],
+      "stats": {
+        "preset": "medium",
+        "people": {
+          "near": 0,
+          "middle": 77,
+          "far": 73,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 10,
+          "p50Ms": 3.27,
+          "loadMs": 58.6
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 120120,
+          "far": 31390
+        },
+        "draws": 19,
+        "skinningShare": 0.015,
+        "textureBytes": {
+          "identity": 171856,
+          "rows": 2400,
+          "clip": 552960
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 77 · far 73",
+        "human bakes    queued 0 · done 10 · p50 3.3 ms in the worker · load 59 ms",
+        "human tris     near 0 · middle 120k · far 31k · 19 draws",
+        "human skinning 2% of the people's GPU time",
+        "human textures identity 0.17 MB · rows 0.00 MB · clip 0.55 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "girl/top_trousers": {
+          "near": {
+            "triangles": 5819,
+            "layer": 0,
+            "vertices": 3512
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-1/top_jeans": {
+          "near": {
+            "triangles": 5295,
+            "layer": 0,
+            "vertices": 3544
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2/top_trousers": {
+          "near": {
+            "triangles": 5754,
+            "layer": 0,
+            "vertices": 3561
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/tee_jeans": {
+          "near": {
+            "triangles": 5905,
+            "layer": 0,
+            "vertices": 3557
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1418,
+            "vertices": 4474
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1099
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-boy/tee_jeans": {
+          "near": {
+            "triangles": 6126,
+            "layer": 0,
+            "vertices": 3666
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_chinos": {
+          "near": {
+            "triangles": 6785,
+            "layer": 0,
+            "vertices": 5044
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": -0.002,
+        "k8": -0.104
+      },
+      "identityBytes": {
+        "k4": 171856,
+        "k8": 171856
+      },
+      "view": "1280x720",
+      "noiseMs": 0.133,
+      "dressed": true
+    },
+    {
+      "preset": "medium",
+      "people": 150,
+      "radius": 200,
+      "bands": {
+        "near": 0,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-1",
+        "older-woman-2",
+        "boy",
+        "teen-boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.33,
+          "rounds": [
+            0.33,
+            0.333,
+            0.094
+          ],
+          "p90": 0.338
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.339,
+          "rounds": [
+            0.342,
+            0.339,
+            0.107
+          ],
+          "p90": 0.406
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.341,
+          "rounds": [
+            0.342,
+            0.34,
+            0.341
+          ],
+          "p90": 0.407
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.321,
+          "rounds": [
+            0.32,
+            0.321,
+            0.322
+          ],
+          "p90": 0.386
+        }
+      ],
+      "stats": {
+        "preset": "medium",
+        "people": {
+          "near": 0,
+          "middle": 77,
+          "far": 73,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 10,
+          "p50Ms": 3.255,
+          "loadMs": 37.4
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 120120,
+          "far": 31390
+        },
+        "draws": 19,
+        "skinningShare": 0.027,
+        "textureBytes": {
+          "identity": 171856,
+          "rows": 2400,
+          "clip": 276480
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 77 · far 73",
+        "human bakes    queued 0 · done 10 · p50 3.3 ms in the worker · load 37 ms",
+        "human tris     near 0 · middle 120k · far 31k · 19 draws",
+        "human skinning 3% of the people's GPU time",
+        "human textures identity 0.17 MB · rows 0.00 MB · clip 0.28 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1418,
+            "vertices": 4474
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1099
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.009,
+        "k8": 0.011
+      },
+      "identityBytes": {
+        "k4": 171856,
+        "k8": 171856
+      },
+      "view": "160x90",
+      "noiseMs": 0.239,
+      "dressed": false
+    },
+    {
+      "preset": "medium",
+      "people": 150,
+      "radius": 200,
+      "bands": {
+        "near": 0,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-1",
+        "older-woman-2",
+        "boy",
+        "teen-boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.705,
+          "rounds": [
+            0.093,
+            0.808,
+            0.705
+          ],
+          "p90": 1.989
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.336,
+          "rounds": [
+            0.336,
+            0.116,
+            0.659
+          ],
+          "p90": 2
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.179,
+          "rounds": [
+            0.096,
+            0.179,
+            0.585
+          ],
+          "p90": 1.837
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.167,
+          "rounds": [
+            0.087,
+            0.167,
+            0.625
+          ],
+          "p90": 1.909
+        }
+      ],
+      "stats": {
+        "preset": "medium",
+        "people": {
+          "near": 0,
+          "middle": 77,
+          "far": 73,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 10,
+          "p50Ms": 5.955,
+          "loadMs": 81.2
+        },
+        "triangles": {
+          "near": 0,
+          "middle": 120120,
+          "far": 31390
+        },
+        "draws": 19,
+        "skinningShare": 0.763,
+        "textureBytes": {
+          "identity": 171856,
+          "rows": 2400,
+          "clip": 552960
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 0 · middle 77 · far 73",
+        "human bakes    queued 0 · done 10 · p50 6.0 ms in the worker · load 81 ms",
+        "human tris     near 0 · middle 120k · far 31k · 19 draws",
+        "human skinning 76% of the people's GPU time",
+        "human textures identity 0.17 MB · rows 0.00 MB · clip 0.55 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "girl/top_trousers": {
+          "near": {
+            "triangles": 5819,
+            "layer": 0,
+            "vertices": 3512
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-1/top_jeans": {
+          "near": {
+            "triangles": 5295,
+            "layer": 0,
+            "vertices": 3544
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2/top_trousers": {
+          "near": {
+            "triangles": 5754,
+            "layer": 0,
+            "vertices": 3561
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/tee_jeans": {
+          "near": {
+            "triangles": 5905,
+            "layer": 0,
+            "vertices": 3557
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1418,
+            "vertices": 4474
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1099
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-boy/tee_jeans": {
+          "near": {
+            "triangles": 6126,
+            "layer": 0,
+            "vertices": 3666
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_chinos": {
+          "near": {
+            "triangles": 6785,
+            "layer": 0,
+            "vertices": 5044
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": -0.369,
+        "k8": -0.526
+      },
+      "identityBytes": {
+        "k4": 171856,
+        "k8": 171856
+      },
+      "view": "160x90",
+      "noiseMs": 0.715,
+      "dressed": true
+    },
+    {
+      "preset": "high",
+      "people": 320,
+      "radius": 280,
+      "bands": {
+        "near": 13,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.82,
+          "rounds": [
+            0.837,
+            0.819,
+            0.82
+          ],
+          "p90": 1.215
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.865,
+          "rounds": [
+            0.874,
+            0.865,
+            0.845
+          ],
+          "p90": 0.992
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.87,
+          "rounds": [
+            0.906,
+            0.852,
+            0.87
+          ],
+          "p90": 0.987
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.68,
+          "rounds": [
+            0.609,
+            0.756,
+            0.68
+          ],
+          "p90": 1.108
+        }
+      ],
+      "stats": {
+        "preset": "high",
+        "people": {
+          "near": 33,
+          "middle": 129,
+          "far": 158,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 3.055,
+          "loadMs": 28.9
+        },
+        "triangles": {
+          "near": 221760,
+          "middle": 201240,
+          "far": 67940
+        },
+        "draws": 24,
+        "skinningShare": 0.171,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 5120,
+          "clip": 221184
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 33 · middle 129 · far 158",
+        "human bakes    queued 0 · done 8 · p50 3.1 ms in the worker · load 29 ms",
+        "human tris     near 222k · middle 201k · far 68k · 24 draws",
+        "human skinning 17% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.22 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.045,
+        "k8": 0.05
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "1280x720",
+      "noiseMs": 0.018,
+      "dressed": false
+    },
+    {
+      "preset": "high",
+      "people": 320,
+      "radius": 280,
+      "bands": {
+        "near": 13,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.949,
+          "rounds": [
+            0.931,
+            0.949,
+            1.011
+          ],
+          "p90": 1.075
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.961,
+          "rounds": [
+            0.998,
+            0.937,
+            0.961
+          ],
+          "p90": 1.058
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.983,
+          "rounds": [
+            0.983,
+            0.937,
+            1.026
+          ],
+          "p90": 1.091
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.964,
+          "rounds": [
+            0.901,
+            0.964,
+            0.982
+          ],
+          "p90": 1.324
+        }
+      ],
+      "stats": {
+        "preset": "high",
+        "people": {
+          "near": 33,
+          "middle": 129,
+          "far": 158,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 3.17,
+          "loadMs": 46.2
+        },
+        "triangles": {
+          "near": 195849,
+          "middle": 201240,
+          "far": 67940
+        },
+        "draws": 24,
+        "skinningShare": 0,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 5120,
+          "clip": 442368
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 33 · middle 129 · far 158",
+        "human bakes    queued 0 · done 8 · p50 3.2 ms in the worker · load 46 ms",
+        "human tris     near 196k · middle 201k · far 68k · 24 draws",
+        "human skinning 0% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.44 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "girl/top_trousers": {
+          "near": {
+            "triangles": 5819,
+            "layer": 0,
+            "vertices": 3512
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2/top_jeans": {
+          "near": {
+            "triangles": 5272,
+            "layer": 0,
+            "vertices": 3536
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/polo": {
+          "near": {
+            "triangles": 5850,
+            "layer": 0,
+            "vertices": 3515
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_jeans": {
+          "near": {
+            "triangles": 6467,
+            "layer": 0,
+            "vertices": 5147
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.012,
+        "k8": 0.034
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "1280x720",
+      "noiseMs": 0.08,
+      "dressed": true
+    },
+    {
+      "preset": "high",
+      "people": 320,
+      "radius": 280,
+      "bands": {
+        "near": 13,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.944,
+          "rounds": [
+            0.944,
+            0.945,
+            0.942
+          ],
+          "p90": 1.016
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.684,
+          "rounds": [
+            0.787,
+            0.638,
+            0.684
+          ],
+          "p90": 1.086
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.671,
+          "rounds": [
+            0.683,
+            0.671,
+            0.594
+          ],
+          "p90": 1.114
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.842,
+          "rounds": [
+            0.844,
+            0.839,
+            0.842
+          ],
+          "p90": 0.911
+        }
+      ],
+      "stats": {
+        "preset": "high",
+        "people": {
+          "near": 33,
+          "middle": 129,
+          "far": 158,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 3.15,
+          "loadMs": 30.1
+        },
+        "triangles": {
+          "near": 221760,
+          "middle": 201240,
+          "far": 67940
+        },
+        "draws": 24,
+        "skinningShare": 0.108,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 5120,
+          "clip": 221184
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 33 · middle 129 · far 158",
+        "human bakes    queued 0 · done 8 · p50 3.1 ms in the worker · load 30 ms",
+        "human tris     near 222k · middle 201k · far 68k · 24 draws",
+        "human skinning 11% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.22 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": -0.26,
+        "k8": -0.273
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "160x90",
+      "noiseMs": 0.003,
+      "dressed": false
+    },
+    {
+      "preset": "high",
+      "people": 320,
+      "radius": 280,
+      "bands": {
+        "near": 13,
+        "middle": 30
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.765,
+          "rounds": [
+            0.765,
+            0.308,
+            1.242
+          ],
+          "p90": 2.228
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.382,
+          "rounds": [
+            0.34,
+            0.382,
+            0.971
+          ],
+          "p90": 2.713
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.417,
+          "rounds": [
+            0.417,
+            0.415,
+            1.224
+          ],
+          "p90": 2.943
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.272,
+          "rounds": [
+            0.283,
+            0.262,
+            0.272
+          ],
+          "p90": 0.671
+        }
+      ],
+      "stats": {
+        "preset": "high",
+        "people": {
+          "near": 33,
+          "middle": 129,
+          "far": 158,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 3.64,
+          "loadMs": 52.3
+        },
+        "triangles": {
+          "near": 195849,
+          "middle": 201240,
+          "far": 67940
+        },
+        "draws": 24,
+        "skinningShare": 0.644,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 5120,
+          "clip": 442368
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 33 · middle 129 · far 158",
+        "human bakes    queued 0 · done 8 · p50 3.6 ms in the worker · load 52 ms",
+        "human tris     near 196k · middle 201k · far 68k · 24 draws",
+        "human skinning 64% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.44 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "girl/top_trousers": {
+          "near": {
+            "triangles": 5819,
+            "layer": 0,
+            "vertices": 3512
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2/top_jeans": {
+          "near": {
+            "triangles": 5272,
+            "layer": 0,
+            "vertices": 3536
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/polo": {
+          "near": {
+            "triangles": 5850,
+            "layer": 0,
+            "vertices": 3515
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_jeans": {
+          "near": {
+            "triangles": 6467,
+            "layer": 0,
+            "vertices": 5147
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": -0.383,
+        "k8": -0.348
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "160x90",
+      "noiseMs": 0.934,
+      "dressed": true
+    },
+    {
+      "preset": "ultra",
+      "people": 500,
+      "radius": 340,
+      "bands": {
+        "near": 20,
+        "middle": 70
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.763,
+          "rounds": [
+            0.635,
+            0.763,
+            0.824
+          ],
+          "p90": 0.89
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.877,
+          "rounds": [
+            0.696,
+            0.877,
+            0.9
+          ],
+          "p90": 0.957
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.835,
+          "rounds": [
+            0.94,
+            0.83,
+            0.835
+          ],
+          "p90": 1.013
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.802,
+          "rounds": [
+            0.798,
+            0.802,
+            0.825
+          ],
+          "p90": 1.152
+        }
+      ],
+      "stats": {
+        "preset": "ultra",
+        "people": {
+          "near": 22,
+          "middle": 241,
+          "far": 237,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 4.005,
+          "loadMs": 43.1
+        },
+        "triangles": {
+          "near": 147840,
+          "middle": 375960,
+          "far": 101910
+        },
+        "draws": 23,
+        "skinningShare": 0,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 8000,
+          "clip": 221184
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 22 · middle 241 · far 237",
+        "human bakes    queued 0 · done 8 · p50 4.0 ms in the worker · load 43 ms",
+        "human tris     near 148k · middle 376k · far 102k · 23 draws",
+        "human skinning 0% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.22 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.114,
+        "k8": 0.072
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "1280x720",
+      "noiseMs": 0.189,
+      "dressed": false
+    },
+    {
+      "preset": "ultra",
+      "people": 500,
+      "radius": 340,
+      "bands": {
+        "near": 20,
+        "middle": 70
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.846,
+          "rounds": [
+            0.731,
+            0.916,
+            0.846
+          ],
+          "p90": 1.054
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.922,
+          "rounds": [
+            0.93,
+            0.902,
+            0.922
+          ],
+          "p90": 1.093
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.897,
+          "rounds": [
+            1,
+            0.897,
+            0.704
+          ],
+          "p90": 1.028
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.832,
+          "rounds": [
+            0.832,
+            0.75,
+            0.866
+          ],
+          "p90": 1.028
+        }
+      ],
+      "stats": {
+        "preset": "ultra",
+        "people": {
+          "near": 22,
+          "middle": 241,
+          "far": 237,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 3.105,
+          "loadMs": 45.3
+        },
+        "triangles": {
+          "near": 129633,
+          "middle": 375960,
+          "far": 101910
+        },
+        "draws": 23,
+        "skinningShare": 0.017,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 8000,
+          "clip": 442368
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 22 · middle 241 · far 237",
+        "human bakes    queued 0 · done 8 · p50 3.1 ms in the worker · load 45 ms",
+        "human tris     near 130k · middle 376k · far 102k · 23 draws",
+        "human skinning 2% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.44 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "girl/top_trousers": {
+          "near": {
+            "triangles": 5819,
+            "layer": 0,
+            "vertices": 3512
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2/top_jeans": {
+          "near": {
+            "triangles": 5272,
+            "layer": 0,
+            "vertices": 3536
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/polo": {
+          "near": {
+            "triangles": 5850,
+            "layer": 0,
+            "vertices": 3515
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_jeans": {
+          "near": {
+            "triangles": 6467,
+            "layer": 0,
+            "vertices": 5147
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.076,
+        "k8": 0.051
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "1280x720",
+      "noiseMs": 0.185,
+      "dressed": true
+    },
+    {
+      "preset": "ultra",
+      "people": 500,
+      "radius": 340,
+      "bands": {
+        "near": 20,
+        "middle": 70
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.761,
+          "rounds": [
+            0.761,
+            0.701,
+            0.996
+          ],
+          "p90": 1.075
+        },
+        {
+          "config": "k4",
+          "gpuMs": 0.67,
+          "rounds": [
+            0.729,
+            0.658,
+            0.67
+          ],
+          "p90": 1.121
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.685,
+          "rounds": [
+            0.685,
+            0.618,
+            0.691
+          ],
+          "p90": 1.159
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.596,
+          "rounds": [
+            0.596,
+            0.517,
+            0.932
+          ],
+          "p90": 1.002
+        }
+      ],
+      "stats": {
+        "preset": "ultra",
+        "people": {
+          "near": 22,
+          "middle": 241,
+          "far": 237,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 3.21,
+          "loadMs": 31
+        },
+        "triangles": {
+          "near": 147840,
+          "middle": 375960,
+          "far": 101910
+        },
+        "draws": 23,
+        "skinningShare": 0.217,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 8000,
+          "clip": 221184
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 22 · middle 241 · far 237",
+        "human bakes    queued 0 · done 8 · p50 3.2 ms in the worker · load 31 ms",
+        "human tris     near 148k · middle 376k · far 102k · 23 draws",
+        "human skinning 22% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.22 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": -0.091,
+        "k8": -0.076
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "160x90",
+      "noiseMs": 0.295,
+      "dressed": false
+    },
+    {
+      "preset": "ultra",
+      "people": 500,
+      "radius": 340,
+      "bands": {
+        "near": 20,
+        "middle": 70
+      },
+      "variants": [
+        "girl",
+        "teen-girl",
+        "woman",
+        "older-woman-2",
+        "boy",
+        "man-1",
+        "man-2",
+        "older-man"
+      ],
+      "frames": 180,
+      "rounds": 3,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "config": "k0",
+          "gpuMs": 0.986,
+          "rounds": [
+            0.995,
+            0.393,
+            0.986
+          ],
+          "p90": 2.065
+        },
+        {
+          "config": "k4",
+          "gpuMs": 1.021,
+          "rounds": [
+            1.024,
+            1.021,
+            0.366
+          ],
+          "p90": 1.362
+        },
+        {
+          "config": "k8",
+          "gpuMs": 0.362,
+          "rounds": [
+            1.039,
+            0.362,
+            0.311
+          ],
+          "p90": 1.136
+        },
+        {
+          "config": "rest",
+          "gpuMs": 0.276,
+          "rounds": [
+            0.92,
+            0.248,
+            0.276
+          ],
+          "p90": 0.989
+        }
+      ],
+      "stats": {
+        "preset": "ultra",
+        "people": {
+          "near": 22,
+          "middle": 241,
+          "far": 237,
+          "close": 0
+        },
+        "bake": {
+          "queued": 0,
+          "done": 8,
+          "p50Ms": 4.105,
+          "loadMs": 76.4
+        },
+        "triangles": {
+          "near": 129633,
+          "middle": 375960,
+          "far": 101910
+        },
+        "draws": 23,
+        "skinningShare": 0.72,
+        "textureBytes": {
+          "identity": 1265456,
+          "rows": 8000,
+          "clip": 442368
+        }
+      },
+      "lines": [
+        "human people   close 0 · near 22 · middle 241 · far 237",
+        "human bakes    queued 0 · done 8 · p50 4.1 ms in the worker · load 76 ms",
+        "human tris     near 130k · middle 376k · far 102k · 23 draws",
+        "human skinning 72% of the people's GPU time",
+        "human textures identity 1.27 MB · rows 0.01 MB · clip 0.44 MB"
+      ],
+      "levelTris": {
+        "girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 185,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "girl/top_trousers": {
+          "near": {
+            "triangles": 5819,
+            "layer": 0,
+            "vertices": 3512
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1408,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 186,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "teen-girl/top_trousers": {
+          "near": {
+            "triangles": 5997,
+            "layer": 0,
+            "vertices": 3587
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1098
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "woman/top_jeans": {
+          "near": {
+            "triangles": 5278,
+            "layer": 0,
+            "vertices": 3539
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-woman-2/top_jeans": {
+          "near": {
+            "triangles": 5272,
+            "layer": 0,
+            "vertices": 3536
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy": {
+          "near": {
+            "triangles": 6720,
+            "layer": 1416,
+            "vertices": 4476
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 187,
+            "vertices": 1100
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "boy/polo": {
+          "near": {
+            "triangles": 5850,
+            "layer": 0,
+            "vertices": 3515
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1097
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-1/tee_chinos": {
+          "near": {
+            "triangles": 6732,
+            "layer": 0,
+            "vertices": 5005
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "man-2/tee_jeans": {
+          "near": {
+            "triangles": 6467,
+            "layer": 0,
+            "vertices": 5147
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man": {
+          "near": {
+            "triangles": 6720,
+            "layer": 0,
+            "vertices": 4365
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        },
+        "older-man/tee_chinos": {
+          "near": {
+            "triangles": 6797,
+            "layer": 0,
+            "vertices": 5055
+          },
+          "middle": {
+            "triangles": 1560,
+            "layer": 0,
+            "vertices": 1057
+          },
+          "far": {
+            "triangles": 430,
+            "layer": 0,
+            "vertices": 217
+          }
+        }
+      },
+      "added": {
+        "k4": 0.035,
+        "k8": -0.624
+      },
+      "identityBytes": {
+        "k4": 1265456,
+        "k8": 2393552
+      },
+      "view": "160x90",
+      "noiseMs": 0.602,
+      "dressed": true
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_jewelbody_free: (a: number, b: number) => void;
+export const __wbg_jewelchainskin_free: (a: number, b: number) => void;
+export const __wbg_jewelposer_free: (a: number, b: number) => void;
+export const __wbg_jewelstatics_free: (a: number, b: number) => void;
+export const jewel_chain_points: (a: number, b: number) => [number, number];
+export const jewel_ears: (a: number, b: number, c: number) => [number, number];
+export const jewel_placement: (a: number, b: number, c: number, d: number) => [number, number];
+export const jewelbody_frame: (a: number, b: number, c: number, d: number, e: number) => number;
+export const jewelbody_frame_out: (a: number) => [number, number];
+export const jewelbody_from_render: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+export const jewelbody_new: (a: number, b: number, c: number, d: number) => number;
+export const jewelbody_nrm: (a: number) => [number, number];
+export const jewelbody_pos: (a: number) => [number, number];
+export const jewelchainskin_closest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+export const jewelchainskin_rest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const jewelposer_clear: (a: number) => void;
+export const jewelposer_new: (a: number) => number;
+export const jewelposer_off: (a: number, b: number) => void;
+export const jewelposer_out_ptr: (a: number) => number;
+export const jewelposer_place: (a: number) => number;
+export const jewelposer_set_from_rest: (a: number, b: number, c: number) => void;
+export const jewelposer_set_piece: (a: number, b: number, c: number, d: number, e: number) => void;
+export const jewelposer_street_len: (a: number) => number;
+export const jewelposer_street_ptr: (a: number) => number;
+export const jewelstatics_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+export const jewelstatics_set_face: (a: number, b: number, c: number) => void;
+export const jewelstatics_set_neck_base: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const jewelstatics_set_regions: (a: number, b: number, c: number) => void;
+export const jewelstatics_set_socket: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_start: () => void;

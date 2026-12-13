@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-polo-long", "name": "Long-sleeved polo", "line": "men", "block": "bodice", "bands": ["teen", "adult"], "variantOf": "men-polo",
+  "params": {"neck": "crew", "sleeve": "long", "hem": "hip", "ease": "regular", "cut": "straight", "stiffness": 0.4, "sleeveEnd": -0.008},
+  "parts": [{"kind": "collar", "style": "polo"},{"kind": "placket", "length": "short"},{"kind": "cuffs", "style": "rib"}],
+  "fabric": "polyhaven:waffle_pique_cotton", "fabricScale": 0.24, "weave": "knit", "tints": {"main": [0.42,0.1,0.13]} }

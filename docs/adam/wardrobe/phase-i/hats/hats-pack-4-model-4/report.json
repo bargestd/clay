@@ -1,0 +1,366 @@
+{
+ "id": "artist/hats-pack-4-model-4",
+ "name": "Hats Pack 4: model_4",
+ "category": "headwear.hat",
+ "bands": [
+  "adult"
+ ],
+ "status": "warn",
+ "issues": [
+  {
+   "level": "warn",
+   "message": "strain: 0.60 % of the area past 0.25 on elderly 80y F"
+  }
+ ],
+ "import": {
+  "file": {
+   "format": "obj",
+   "vertices": 782,
+   "triangles": 1837,
+   "materials": 1,
+   "uvs": true,
+   "warnings": [
+    "the material library model_4.mtl isn't with the model: its materials are plain",
+    "no material names its textures: BaseballHelmet_BaseColor.png, BaseballHelmet_Normal.png, BaseballHelmet_Roughness.png taken by their names"
+   ]
+  },
+  "frame": {
+   "unit": 0.01,
+   "unitName": "cm",
+   "up": "+y",
+   "yawDeg": 0,
+   "chosen": "as the file is",
+   "makehuman": false
+  },
+  "cloth": {
+   "vertices": 599,
+   "triangles": 1180,
+   "welded": 183,
+   "degenerate": 657,
+   "duplicate": 0,
+   "open": 12,
+   "nonManifold": 0,
+   "inconsistent": 0,
+   "pieces": 2
+  },
+  "budget": {
+   "triangles": 1180,
+   "budget": 4000,
+   "over": false
+  },
+  "issues": [],
+  "ms": {
+   "prepare": 242.88454099999944,
+   "align": 858.0204160000003,
+   "detect": 2.127542000000176,
+   "total": 1174.0469999999996
+  },
+  "detect": {
+   "category": "headwear.hat",
+   "suggested": [
+    {
+     "category": "top.longSleeve",
+     "share": 0.913013698630137
+    },
+    {
+     "category": "bottom.shorts",
+     "share": 0.05
+    },
+    {
+     "category": "top.shortSleeve",
+     "share": 0.0367579908675799
+    },
+    {
+     "category": "headwear.hat",
+     "share": 0
+    },
+    {
+     "category": "footwear",
+     "share": 0
+    },
+    {
+     "category": "top.sleeveless",
+     "share": -0.05
+    },
+    {
+     "category": "bottom.trousers",
+     "share": -0.05
+    },
+    {
+     "category": "eyewear",
+     "share": -0.1
+    }
+   ],
+   "openings": [
+    {
+     "name": "rim",
+     "loop": [
+      509,
+      531,
+      529,
+      527,
+      525,
+      523,
+      521,
+      519,
+      517,
+      515,
+      513,
+      511
+     ],
+     "through": false,
+     "offsetMm": 99.78231,
+     "landmark": "forehead"
+    }
+   ],
+   "unmatchedLoops": 0,
+   "loopsFrom": "edges",
+   "rigid": [
+    {
+     "id": 1,
+     "name": "brim",
+     "mode": "rigid",
+     "vertices": 49
+    }
+   ],
+   "tintSlots": [
+    {
+     "name": "main",
+     "materialIndex": 0,
+     "class": "ACC",
+     "default": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   ]
+  },
+  "align": {
+   "needed": true,
+   "applied": true,
+   "overlapBefore": 0,
+   "overlapAfter": 0.9265442404006677,
+   "medianBeforeMm": null,
+   "medianAfterMm": 18.678659911208644,
+   "yawDeg": 0,
+   "moveMm": [
+    633,
+    307.2,
+    18.1
+   ],
+   "armsDeg": 0,
+   "dropMm": -18.16352661233881,
+   "hatScale": 0.55,
+   "hatAspect": 1.1000000000000003,
+   "note": "scaled ×0.55 (its depth ×1.10 more) to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 18 mm onto the crown"
+  },
+  "prefit": {
+   "penetration": 0.0050083473,
+   "strainFailArea": 0,
+   "deepestMm": -0.8136639
+  },
+  "levels": [
+   {
+    "level": "editor",
+    "triangles": 1180,
+    "vertices": 599,
+    "renderVertices": 707,
+    "bytes": 156200,
+    "ms": 20.24933400000009,
+    "target": 4000,
+    "refused": 0
+   },
+   {
+    "level": "close",
+    "triangles": 708,
+    "vertices": 361,
+    "renderVertices": 462,
+    "bytes": 102840,
+    "ms": 8.676540999999816,
+    "target": 708,
+    "refused": 11
+   },
+   {
+    "level": "near",
+    "triangles": 24,
+    "vertices": 19,
+    "renderVertices": 39,
+    "bytes": 41884,
+    "ms": 5.336583999999675,
+    "target": 24,
+    "refused": 234
+   },
+   {
+    "level": "middle",
+    "triangles": 24,
+    "vertices": 19,
+    "renderVertices": 39,
+    "bytes": 41192,
+    "ms": 2.4619579999998678,
+    "target": 24,
+    "refused": 0
+   },
+   {
+    "level": "far",
+    "triangles": 24,
+    "vertices": 19,
+    "renderVertices": 39,
+    "bytes": 41052,
+    "ms": 2.411583000000064,
+    "target": 24,
+    "refused": 0
+   }
+  ]
+ },
+ "levels": [
+  {
+   "level": "editor",
+   "triangles": 1180,
+   "renderVertices": 707,
+   "bytes": 156200
+  },
+  {
+   "level": "close",
+   "triangles": 708,
+   "renderVertices": 462,
+   "bytes": 102840
+  },
+  {
+   "level": "near",
+   "triangles": 24,
+   "renderVertices": 39,
+   "bytes": 41884
+  },
+  {
+   "level": "middle",
+   "triangles": 24,
+   "renderVertices": 39,
+   "bytes": 41192
+  },
+  {
+   "level": "far",
+   "triangles": 24,
+   "renderVertices": 39,
+   "bytes": 41052
+  }
+ ],
+ "bindingBytesPerVertex": 62,
+ "fits": [
+  {
+   "band": "adult",
+   "body": "adult average F",
+   "fitMs": 0.3,
+   "strainFailArea": 0.0020535453,
+   "strainWarnArea": 0.004086132,
+   "strainP99": 0.451,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "brimScale": 0.9999996423721313,
+   "poses": {
+    "arms up": 0,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult average M",
+   "fitMs": 0.3,
+   "strainFailArea": 0.0014401795,
+   "strainWarnArea": 0.0044921106,
+   "strainP99": 0.453,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "brimScale": 0.9999999403953552,
+   "poses": {
+    "arms up": 0,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult thin F",
+   "fitMs": 0.3,
+   "strainFailArea": 0.0020535453,
+   "strainWarnArea": 0.004086132,
+   "strainP99": 0.451,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "brimScale": 0.9999996423721313,
+   "poses": {
+    "arms up": 0,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult heavy M",
+   "fitMs": 0.3,
+   "strainFailArea": 0.00021994273,
+   "strainWarnArea": 0.0037272847,
+   "strainP99": 0.335,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "brimScale": 0.9999999403953552,
+   "poses": {
+    "arms up": 0,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult muscular M",
+   "fitMs": 0.3,
+   "strainFailArea": 0.0014401795,
+   "strainWarnArea": 0.0044921106,
+   "strainP99": 0.453,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "brimScale": 0.9999999403953552,
+   "poses": {
+    "arms up": 0,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "elderly 80y F",
+   "fitMs": 0.3,
+   "strainFailArea": 0.0017267722,
+   "strainWarnArea": 0.005952534,
+   "strainP99": 0.383,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "brimScale": 1.0000001192092896,
+   "poses": {
+    "arms up": 0,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  }
+ ],
+ "ms": 286
+}

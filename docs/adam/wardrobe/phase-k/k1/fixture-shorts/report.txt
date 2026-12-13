@@ -1,0 +1,31 @@
+shorts (fixture/adult/shorts): bottom.shorts, adult: FAIL
+
+  warn: the file has no UVs: its materials are plain colours
+  warn: 7 edges on three or more triangles: those vertices are kept by the level cuts
+  warn: strain: 3.40 % of the area past 0.25 on elderly 80y M
+  error: penetration over the poses: 3.94 % on adult heavy M, sitting (≤ 2.00 %)
+
+the file: glb, 1858 vertices, 3720 triangles, 1 materials
+the frame: m (×1), as the file is
+the cloth: 1853 vertices, 3712 triangles, 1 pieces; 5 open edges, 7 non-manifold, 0 degenerate and 8 repeated triangles dropped
+aligned: as the file is: it sits on its regions
+openings: waist, leg.L, leg.R; rigid groups: none
+
+levels:
+  editor    3712 triangles,   1853 render vertices, 444 KB
+  close     2226 triangles,   1110 render vertices, 255 KB
+  near       760 triangles,    377 render vertices, 89 KB
+  middle     160 triangles,     77 render vertices, 46 KB
+  far         64 triangles,     29 render vertices, 39 KB
+
+fits:
+  adult thin F       strain fail 0.08 %, warn 1.2 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 2.10 %, sprint 0.05 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 1.73 %; rigid 0 mm
+  adult thin M       strain fail 0.08 %, warn 0.5 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 3.56 %, sprint 0.65 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 3.08 %; rigid 0 mm
+  adult average F    strain fail 0.01 %, warn 0.2 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 1.57 %, sprint 0.32 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 1.30 %; rigid 0 mm
+  adult average M    strain fail 0.06 %, warn 0.4 %; inside at rest 0.00 %, street 0.05 %; poses arms up 0.05 %, elbows 0.05 %, squat 3.83 %, sprint 0.59 %, arms up 170 0.05 %, arms forward 0.05 %, crossed arms 0.05 %, sitting 3.29 %; rigid 0 mm
+  adult heavy F      strain fail 0.24 %, warn 1.1 %; inside at rest 0.00 %, street 0.43 %; poses arms up 0.43 %, elbows 0.43 %, squat 1.67 %, sprint 0.32 %, arms up 170 0.43 %, arms forward 0.43 %, crossed arms 0.43 %, sitting 1.08 %; rigid 0 mm
+  adult heavy M      strain fail 0.23 %, warn 2.2 %; inside at rest 0.05 %, street 0.27 %; poses arms up 0.27 %, elbows 0.27 %, squat 3.72 %, sprint 0.92 %, arms up 170 0.27 %, arms forward 0.27 %, crossed arms 0.27 %, sitting 3.94 %; rigid 0 mm
+  adult muscular F   strain fail 0.11 %, warn 1.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 1.78 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.97 %; rigid 0 mm
+  adult muscular M   strain fail 0.38 %, warn 1.6 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 3.29 %, sprint 0.65 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 3.29 %; rigid 0 mm
+  elderly 80y F      strain fail 0.02 %, warn 0.6 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 2.16 %, sprint 0.38 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 1.46 %; rigid 0 mm
+  elderly 80y M      strain fail 0.12 %, warn 3.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 3.08 %, sprint 0.43 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 2.16 %; rigid 0 mm

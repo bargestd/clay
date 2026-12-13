@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-aline", "name": "A-line skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": { "length": "knee", "flare": 0.3 },
+  "parts": [{ "kind": "waistband" }],
+  "fabric": "polyhaven:book_pattern", "weave": "woven" }

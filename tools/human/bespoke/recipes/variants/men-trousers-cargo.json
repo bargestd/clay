@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-trousers-cargo", "name": "Cargo trousers", "line": "men", "block": "trouser", "bands": ["teen", "adult"], "variantOf": "men-shorts-baggy",
+  "params": {"length": "full", "leg": "straight", "ease": "loose", "rise": "mid", "crotch": "regular", "waist": "band"},
+  "parts": [{"kind": "waistband"},{"kind": "beltLoops"},{"kind": "fly"},{"kind": "pockets", "style": "back"},{"kind": "pockets", "style": "cargo"}],
+  "fabric": "ambientcg:Fabric066", "weave": "woven", "tints": {"main": [0.33,0.35,0.22]} }

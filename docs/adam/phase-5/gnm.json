@@ -1,0 +1,101 @@
+{
+ "tool": "tools/human/carry_gnm.py",
+ "components": {
+  "head": 170,
+  "kept": 113,
+  "variance": 0.99508,
+  "rmsMmFirst": [
+   2.51,
+   1.281,
+   1.231,
+   1.089,
+   1.354,
+   0.692
+  ],
+  "rmsMmLast": 0.052
+ },
+ "align": {
+  "pairs": 30,
+  "scale": 1.01179,
+  "rigidFitMm": {
+   "median": 5.9,
+   "max": 16.95
+  }
+ },
+ "matched": {
+  "skin": {
+   "matched": 2976,
+   "of": 4760
+  },
+  "landmarks": {
+   "matched": 24,
+   "of": 24
+  },
+  "helper-l-eye": {
+   "matched": 72,
+   "of": 72
+  },
+  "helper-r-eye": {
+   "matched": 72,
+   "of": 72
+  },
+  "helper-upper-teeth": {
+   "matched": 68,
+   "of": 68
+  },
+  "helper-lower-teeth": {
+   "matched": 68,
+   "of": 68
+  },
+  "helper-tongue": {
+   "matched": 226,
+   "of": 226
+  },
+  "lashes": {
+   "matched": 250,
+   "of": 250
+  }
+ },
+ "filled": 2233,
+ "earVertices": {
+  "l": 311,
+  "r": 308
+ },
+ "landmarkAgreementMm": {
+  "samples": 200,
+  "median": 0.0,
+  "p95": 2.565,
+  "max": 7.978,
+  "byLandmark": {
+   "glabella": 0.0,
+   "nasion": 0.0,
+   "nose-tip": 0.0,
+   "subnasale": 0.0,
+   "upper-lip": 0.0,
+   "stomion": 0.0,
+   "lower-lip": 0.0,
+   "chin-fold": 0.0,
+   "chin": 0.0,
+   "menton": 0.0,
+   "eye-inner-l": 0.0,
+   "eye-inner-r": 0.0,
+   "eye-outer-l": 0.0,
+   "eye-outer-r": 0.0,
+   "lid-upper-l": 0.0,
+   "lid-upper-r": 0.0,
+   "lid-lower-l": 0.0,
+   "lid-lower-r": 0.0,
+   "nose-wing-l": 0.0,
+   "nose-wing-r": 0.0,
+   "mouth-corner-l": 0.0,
+   "mouth-corner-r": 0.0,
+   "cheekbone-l": 0.0,
+   "cheekbone-r": 0.0,
+   "ear-top-l": 3.553,
+   "ear-top-r": 3.542,
+   "ear-lobe-l": 4.358,
+   "ear-lobe-r": 4.933
+  }
+ },
+ "largestMoveMm": 9.11
+}

@@ -1,0 +1,15 @@
+{
+ "landmarks": 173,
+ "matchedVertices": 3832,
+ "distanceMm": {
+  "median": 1.08,
+  "p95": 3.92
+ },
+ "texels": 654441,
+ "slopesClipped": 0.000677,
+ "grooveMm": {
+  "p1": -3.93,
+  "p99": 3.08
+ },
+ "seconds": 19.3
+}

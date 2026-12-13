@@ -1,0 +1,56 @@
+{
+ "//": "The railway's crossing keeper and platform staff in the Wardrobe's Uniforms tab (Kobina, 11 Dec 2026: \"start the flagman in Adam\"; railways research D5: a person in a reflective vest with a red flag at each open level crossing). As the Tema Harbour platform photo has them (Graphic, 2025: docs/screens/rail/refs/stations/tema-harbour-platform-2025-graphic.jpg): the hi-vis vest (Bespoke recipes railway-hivis-vest and its women's, made from Kobina's high_visibilty_vest_1 model's measures) over a royal-blue shirt and dark trousers, GHANA RAILWAY DEVELOPMENT AUTHORITY across its back (`prints.back`, made here: lettering.py). The shirt's blue is the photo's sleeve scaled by what the photo makes of the vest's lime (the vest's own colour known: its model's), in the tints' own encoding (sRGB, as the vest's lime is); the trousers the photo's the same way. `outer`: the garment worn over the shirt, in its own colours; `shirtWomen`, `trousersWomen`: the women's garments where the men's have no `-women` cut; `tuckedWomen`: a blouse is worn out. Leather shoes (the street's uniform feet). tools/human/wardrobe/uniforms/import.mjs makes the tab's list.",
+ "id": "ghana-railway",
+ "name": "Ghana Railway",
+ "kind": "Railway",
+ "bands": [
+  "adult"
+ ],
+ "prints": {
+  "back": {
+   "local": "ghana-railway/back.png",
+   "on": "outer",
+   "side": "back",
+   "width": 0.16,
+   "x": 0,
+   "aboveArmpit": 0.1
+  }
+ },
+ "colours": [
+  {
+   "id": "blue",
+   "name": "Royal blue",
+   "cloth": [0.046, 0.22, 0.51],
+   "shirt": [0.046, 0.22, 0.51],
+   "trousers": [0.088, 0.123, 0.164]
+  }
+ ],
+ "styles": [
+  {
+   "id": "flagman",
+   "name": "Flagman",
+   "hint": "The hi-vis vest over a short-sleeved shirt tucked in (a blouse worn out), loose trousers, leather shoes",
+   "shirt": "men-shirt-short",
+   "shirtWomen": "women-blouse",
+   "trousers": "men-trousers-loose",
+   "trousersWomen": "women-trousers-loose",
+   "outer": "railway-hivis-vest",
+   "shoes": "shoes/leather-shoes",
+   "tucked": true,
+   "tuckedWomen": false
+  },
+  {
+   "id": "platform",
+   "name": "Platform",
+   "hint": "The hi-vis vest over a long-sleeved shirt tucked in (a blouse worn out), as the Tema Harbour photo's, loose trousers, leather shoes",
+   "shirt": "men-shirt-long",
+   "shirtWomen": "women-blouse-long",
+   "trousers": "men-trousers-loose",
+   "trousersWomen": "women-trousers-loose",
+   "outer": "railway-hivis-vest",
+   "shoes": "shoes/leather-shoes",
+   "tucked": true,
+   "tuckedWomen": false
+  }
+ ]
+}

@@ -1,0 +1,6650 @@
+{
+ "date": "2026-11-21",
+ "checks": [
+  {
+   "name": "G1–G2: every opening named by its landmarks (shuffled, turned round)",
+   "ok": true,
+   "note": "100 of 100 over 32 garments in 4 bands; 0.10 ms a garment"
+  },
+  {
+   "name": "G1–G2: on the fitted targets every named opening's line passes through it",
+   "ok": true,
+   "note": "110 of 110 (heavy man, thin woman, teen boy, 6-year-old, infant)"
+  },
+  {
+   "name": "G1–G2: the openings named again on the fitted garments",
+   "ok": true,
+   "note": "110 of 110"
+  },
+  {
+   "name": "G1: the vest's armholes carry no arm weight",
+   "ok": true,
+   "note": "0 over 4 bands"
+  },
+  {
+   "name": "G1: the vest's armholes hold with the arms up 150 (the street: with the chest, girth within 1 %)",
+   "ok": true,
+   "note": "street 0.00 %, 0.00 mm; the editor (the clavicles raised, the body's correctives) 58.3 %, 57.5 mm"
+  },
+  {
+   "name": "G2: every vertex under the crotch on its leg's side",
+   "ok": true,
+   "note": "0 of 8900 wrong"
+  },
+  {
+   "name": "G2: no weight across the legs (street and full rig)",
+   "ok": true,
+   "note": "0 vertices, the most 0.0000"
+  },
+  {
+   "name": "G2: the waistband stays on the hips (the waist loop within 1 mm of the hips' own motion)",
+   "ok": true,
+   "note": "with the waist named 0.29 mm the most; without 0.4 mm"
+  },
+  {
+   "name": "G2: the waistband keeps its girth (within 1 %)",
+   "ok": true,
+   "note": "0.04 % the most; without 0.0 %"
+  },
+  {
+   "name": "G3: h_heel and s_b as the shoes were made (within 2 mm)",
+   "ok": true,
+   "note": "24 of 24 (flats, 4 cm and 8 cm heels, 4 bands, both feet)"
+  },
+  {
+   "name": "G3: planted in the street (both contacts within 3 mm of the floor, nothing under it)",
+   "ok": true,
+   "note": "30 of 30"
+  },
+  {
+   "name": "G3: planted in the editor's full rig too",
+   "ok": true,
+   "note": "30 of 30"
+  },
+  {
+   "name": "G3: the sole is the foot's length plus its ease (within 1 mm)",
+   "ok": true,
+   "note": "0.39 mm the most"
+  },
+  {
+   "name": "G3: the soles and heels rigid (RMS within 0.5 mm)",
+   "ok": true,
+   "note": "0.000 mm the most"
+  },
+  {
+   "name": "G3: the toes' weight locked to the foot (toeStiffness 0.6)",
+   "ok": true,
+   "note": "870 vertices the most"
+  },
+  {
+   "name": "G3: the drive shoes' uppers no more than 1 cm under the floor (pushed by a foot fuller than the last)",
+   "ok": true,
+   "note": "-9.7 mm the lowest"
+  },
+  {
+   "name": "G3: the drive's heel and slide planted on two adults",
+   "ok": true,
+   "note": "4 of 4; High Heel Shoes 29.2°/29.2°, Slide Sandals Unisex -2.8°/-2.8°, Tennis Convers 1.8°/1.8°"
+  },
+  {
+   "name": "G4: the temple tips at the ears (within 1 mm)",
+   "ok": true,
+   "note": "7 of 7"
+  },
+  {
+   "name": "G4: the front 2 mm off the face",
+   "ok": true,
+   "note": "7 of 7; 3.3, 2.6, 2.0, 2.6, 3.0, 2.0, 2.0 mm"
+  },
+  {
+   "name": "G4: the temples off the head",
+   "ok": true,
+   "note": "7 of 7; 3.1, 3.2, 3.3, 2.8, 3.0, 3.1, 3.1 mm"
+  },
+  {
+   "name": "G4: the front follows the nose, the tips stay",
+   "ok": true,
+   "note": "7 of 7"
+  },
+  {
+   "name": "G4: the adult pair on the infant clamped to headScale",
+   "ok": true,
+   "note": "scale 0.92 (ear tops 12.94 cm); on the 6-year-old 1.0021"
+  },
+  {
+   "name": "G4: the glasses the head bone's alone (the registry)",
+   "ok": true,
+   "note": "allow [\"head\"], street bone 4"
+  },
+  {
+   "name": "G5: the brim scaled by the head (as set, within 1 %)",
+   "ok": true,
+   "note": "14 of 14; clamped on 0"
+  },
+  {
+   "name": "G5: the brim rigid (RMS within 0.5 mm)",
+   "ok": true,
+   "note": "0.000 mm the most"
+  },
+  {
+   "name": "G5: the crown's HatVolume on every fit",
+   "ok": true,
+   "note": "14"
+  },
+  {
+   "name": "G5: the hair: nothing shows above the rim, pressed in under it",
+   "ok": true,
+   "note": "12155 hidden, 7981 pressed, 83548 free; 0 above the rim, 0 pressed wrong"
+  }
+ ],
+ "g1": {
+  "match": [
+   {
+    "band": "infant",
+    "garment": "vest",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 44.47
+   },
+   {
+    "band": "infant",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 11.62
+   },
+   {
+    "band": "infant",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 11.62
+   },
+   {
+    "band": "infant",
+    "garment": "vest",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 76.65
+   },
+   {
+    "band": "infant",
+    "garment": "tee",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 44.47
+   },
+   {
+    "band": "infant",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 16.03
+   },
+   {
+    "band": "infant",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 16.03
+   },
+   {
+    "band": "infant",
+    "garment": "tee",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 76.65
+   },
+   {
+    "band": "infant",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 44.47
+   },
+   {
+    "band": "infant",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 84.24
+   },
+   {
+    "band": "infant",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 84.24
+   },
+   {
+    "band": "infant",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 76.65
+   },
+   {
+    "band": "infant",
+    "garment": "shirt",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 44.47
+   },
+   {
+    "band": "infant",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 18.88
+   },
+   {
+    "band": "infant",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 18.88
+   },
+   {
+    "band": "infant",
+    "garment": "shirt",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 76.65
+   },
+   {
+    "band": "child",
+    "garment": "vest",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 48.64
+   },
+   {
+    "band": "child",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 14.07
+   },
+   {
+    "band": "child",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 14.07
+   },
+   {
+    "band": "child",
+    "garment": "vest",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 99.56
+   },
+   {
+    "band": "child",
+    "garment": "tee",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 48.64
+   },
+   {
+    "band": "child",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 22.74
+   },
+   {
+    "band": "child",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 22.74
+   },
+   {
+    "band": "child",
+    "garment": "tee",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 99.56
+   },
+   {
+    "band": "child",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 48.64
+   },
+   {
+    "band": "child",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 119.11
+   },
+   {
+    "band": "child",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 119.11
+   },
+   {
+    "band": "child",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 99.56
+   },
+   {
+    "band": "child",
+    "garment": "shirt",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 48.64
+   },
+   {
+    "band": "child",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 23.52
+   },
+   {
+    "band": "child",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 23.52
+   },
+   {
+    "band": "child",
+    "garment": "shirt",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 99.56
+   },
+   {
+    "band": "teen",
+    "garment": "vest",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.81
+   },
+   {
+    "band": "teen",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 19.87
+   },
+   {
+    "band": "teen",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 19.87
+   },
+   {
+    "band": "teen",
+    "garment": "vest",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 129.66
+   },
+   {
+    "band": "teen",
+    "garment": "tee",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.81
+   },
+   {
+    "band": "teen",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 26.12
+   },
+   {
+    "band": "teen",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 26.12
+   },
+   {
+    "band": "teen",
+    "garment": "tee",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 129.66
+   },
+   {
+    "band": "teen",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.81
+   },
+   {
+    "band": "teen",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 159.96
+   },
+   {
+    "band": "teen",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 159.96
+   },
+   {
+    "band": "teen",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 129.66
+   },
+   {
+    "band": "teen",
+    "garment": "shirt",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.81
+   },
+   {
+    "band": "teen",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 30.67
+   },
+   {
+    "band": "teen",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 30.67
+   },
+   {
+    "band": "teen",
+    "garment": "shirt",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 129.66
+   },
+   {
+    "band": "adult",
+    "garment": "vest",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.52
+   },
+   {
+    "band": "adult",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 20.34
+   },
+   {
+    "band": "adult",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 20.34
+   },
+   {
+    "band": "adult",
+    "garment": "vest",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 137.46
+   },
+   {
+    "band": "adult",
+    "garment": "tee",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.52
+   },
+   {
+    "band": "adult",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 27.22
+   },
+   {
+    "band": "adult",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 27.22
+   },
+   {
+    "band": "adult",
+    "garment": "tee",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 137.46
+   },
+   {
+    "band": "adult",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.52
+   },
+   {
+    "band": "adult",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 170.93
+   },
+   {
+    "band": "adult",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 170.93
+   },
+   {
+    "band": "adult",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 137.46
+   },
+   {
+    "band": "adult",
+    "garment": "shirt",
+    "opening": "neck",
+    "right": true,
+    "through": true,
+    "offsetMm": 54.52
+   },
+   {
+    "band": "adult",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 32.95
+   },
+   {
+    "band": "adult",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 32.95
+   },
+   {
+    "band": "adult",
+    "garment": "shirt",
+    "opening": "hem",
+    "right": true,
+    "through": true,
+    "offsetMm": 137.46
+   }
+  ],
+  "fitted": [
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "vest",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 43.74,
+    "radiusMm": 50.25,
+    "perimeterCm": 35.7
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "through": true,
+    "offsetMm": 11.53,
+    "radiusMm": 46.28,
+    "perimeterCm": 34.5
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "through": true,
+    "offsetMm": 11.5,
+    "radiusMm": 46.25,
+    "perimeterCm": 34.5
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "vest",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 75.22,
+    "radiusMm": 81.79,
+    "perimeterCm": 61.6
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "tee",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 43.74,
+    "radiusMm": 50.25,
+    "perimeterCm": 35.7
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "through": true,
+    "offsetMm": 15.38,
+    "radiusMm": 34.94,
+    "perimeterCm": 26.5
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "through": true,
+    "offsetMm": 15.3,
+    "radiusMm": 34.95,
+    "perimeterCm": 26.5
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "tee",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 75.22,
+    "radiusMm": 81.79,
+    "perimeterCm": 61.6
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 43.74,
+    "radiusMm": 50.25,
+    "perimeterCm": 35.7
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 82.82,
+    "radiusMm": 29.78,
+    "perimeterCm": 21.6
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 82.81,
+    "radiusMm": 29.79,
+    "perimeterCm": 21.6
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 75.22,
+    "radiusMm": 81.79,
+    "perimeterCm": 61.6
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shirt",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 43.74,
+    "radiusMm": 50.25,
+    "perimeterCm": 35.7
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 18.4,
+    "radiusMm": 23.12,
+    "perimeterCm": 15.5
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 18.4,
+    "radiusMm": 23.12,
+    "perimeterCm": 15.5
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shirt",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 75.22,
+    "radiusMm": 81.79,
+    "perimeterCm": 61.6
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 5.98,
+    "radiusMm": 78.58,
+    "perimeterCm": 51.3
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "through": true,
+    "offsetMm": 25.96,
+    "radiusMm": 48.14,
+    "perimeterCm": 33.1
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "through": true,
+    "offsetMm": 25.87,
+    "radiusMm": 48.07,
+    "perimeterCm": 33
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 5.98,
+    "radiusMm": 78.58,
+    "perimeterCm": 51.3
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "through": true,
+    "offsetMm": 24.66,
+    "radiusMm": 27.55,
+    "perimeterCm": 18.1
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "through": true,
+    "offsetMm": 24.6,
+    "radiusMm": 27.52,
+    "perimeterCm": 18
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "vest",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 51.15,
+    "radiusMm": 63.11,
+    "perimeterCm": 45.7
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "through": true,
+    "offsetMm": 13.48,
+    "radiusMm": 60.99,
+    "perimeterCm": 46.4
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "through": true,
+    "offsetMm": 13.22,
+    "radiusMm": 60.9,
+    "perimeterCm": 46.4
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "vest",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 100.11,
+    "radiusMm": 101.27,
+    "perimeterCm": 69.8
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "tee",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 51.17,
+    "radiusMm": 63.11,
+    "perimeterCm": 45.7
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "through": true,
+    "offsetMm": 21.24,
+    "radiusMm": 44,
+    "perimeterCm": 30.6
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "through": true,
+    "offsetMm": 21.03,
+    "radiusMm": 43.96,
+    "perimeterCm": 30.5
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "tee",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 100.11,
+    "radiusMm": 101.27,
+    "perimeterCm": 69.8
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 51.18,
+    "radiusMm": 63.11,
+    "perimeterCm": 45.7
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 120.13,
+    "radiusMm": 35.54,
+    "perimeterCm": 26.5
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 120.09,
+    "radiusMm": 35.52,
+    "perimeterCm": 26.5
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 100.11,
+    "radiusMm": 101.27,
+    "perimeterCm": 69.8
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shirt",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 51.18,
+    "radiusMm": 63.11,
+    "perimeterCm": 45.7
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 23.64,
+    "radiusMm": 25.65,
+    "perimeterCm": 17.5
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 23.64,
+    "radiusMm": 25.66,
+    "perimeterCm": 17.5
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shirt",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 100.11,
+    "radiusMm": 101.27,
+    "perimeterCm": 69.8
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 6.08,
+    "radiusMm": 98.08,
+    "perimeterCm": 64.8
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "through": true,
+    "offsetMm": 32.22,
+    "radiusMm": 63.92,
+    "perimeterCm": 46.3
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "through": true,
+    "offsetMm": 32.17,
+    "radiusMm": 63.9,
+    "perimeterCm": 46.3
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 6.08,
+    "radiusMm": 98.08,
+    "perimeterCm": 64.8
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "through": true,
+    "offsetMm": 36.54,
+    "radiusMm": 34.47,
+    "perimeterCm": 23.1
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "through": true,
+    "offsetMm": 36.52,
+    "radiusMm": 34.45,
+    "perimeterCm": 23
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "vest",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 60.5,
+    "radiusMm": 77.15,
+    "perimeterCm": 57.7
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "through": true,
+    "offsetMm": 18.25,
+    "radiusMm": 79.9,
+    "perimeterCm": 62.8
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "through": true,
+    "offsetMm": 18.02,
+    "radiusMm": 80.12,
+    "perimeterCm": 63.1
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "vest",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 127.68,
+    "radiusMm": 125.25,
+    "perimeterCm": 87
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "tee",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 60.49,
+    "radiusMm": 77.15,
+    "perimeterCm": 57.7
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "through": true,
+    "offsetMm": 22.9,
+    "radiusMm": 54.55,
+    "perimeterCm": 34.4
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "through": true,
+    "offsetMm": 23.22,
+    "radiusMm": 55.11,
+    "perimeterCm": 34.7
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "tee",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 127.68,
+    "radiusMm": 125.25,
+    "perimeterCm": 87
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 60.49,
+    "radiusMm": 77.15,
+    "perimeterCm": 57.7
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 166.41,
+    "radiusMm": 43.58,
+    "perimeterCm": 33.2
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 166.38,
+    "radiusMm": 43.55,
+    "perimeterCm": 33.2
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 127.68,
+    "radiusMm": 125.25,
+    "perimeterCm": 87
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "shirt",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 60.49,
+    "radiusMm": 77.15,
+    "perimeterCm": 57.7
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 31.72,
+    "radiusMm": 29.76,
+    "perimeterCm": 20.5
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 31.72,
+    "radiusMm": 29.73,
+    "perimeterCm": 20.5
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "shirt",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 127.68,
+    "radiusMm": 125.25,
+    "perimeterCm": 87
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "shorts",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 13.2,
+    "radiusMm": 121.84,
+    "perimeterCm": 85.2
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "through": true,
+    "offsetMm": 56.32,
+    "radiusMm": 83.33,
+    "perimeterCm": 57.6
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "through": true,
+    "offsetMm": 56.32,
+    "radiusMm": 83.35,
+    "perimeterCm": 57.6
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "trousers",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 13.2,
+    "radiusMm": 121.84,
+    "perimeterCm": 85.2
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "through": true,
+    "offsetMm": 49.92,
+    "radiusMm": 42.08,
+    "perimeterCm": 29
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "through": true,
+    "offsetMm": 50.08,
+    "radiusMm": 42.17,
+    "perimeterCm": 29.1
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "vest",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 63.68,
+    "radiusMm": 80.94,
+    "perimeterCm": 60.4
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "through": true,
+    "offsetMm": 22.59,
+    "radiusMm": 93.34,
+    "perimeterCm": 71.9
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "through": true,
+    "offsetMm": 22.84,
+    "radiusMm": 93.48,
+    "perimeterCm": 72.4
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "vest",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 132.67,
+    "radiusMm": 144.21,
+    "perimeterCm": 99.7
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "tee",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 63.79,
+    "radiusMm": 81.06,
+    "perimeterCm": 60.5
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "through": true,
+    "offsetMm": 27.18,
+    "radiusMm": 73.88,
+    "perimeterCm": 50.1
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "through": true,
+    "offsetMm": 26.84,
+    "radiusMm": 74.29,
+    "perimeterCm": 50.4
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "tee",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 132.67,
+    "radiusMm": 144.21,
+    "perimeterCm": 99.7
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 63.8,
+    "radiusMm": 81.06,
+    "perimeterCm": 60.5
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 182.88,
+    "radiusMm": 58.03,
+    "perimeterCm": 42.6
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 182.54,
+    "radiusMm": 57.98,
+    "perimeterCm": 42.7
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 132.67,
+    "radiusMm": 144.21,
+    "perimeterCm": 99.7
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shirt",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 63.79,
+    "radiusMm": 81.06,
+    "perimeterCm": 60.5
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 40.65,
+    "radiusMm": 45.67,
+    "perimeterCm": 30.6
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 40.4,
+    "radiusMm": 45.63,
+    "perimeterCm": 30.6
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shirt",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 132.67,
+    "radiusMm": 144.21,
+    "perimeterCm": 99.7
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 15.93,
+    "radiusMm": 144.57,
+    "perimeterCm": 99.4
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "through": true,
+    "offsetMm": 81.21,
+    "radiusMm": 105.97,
+    "perimeterCm": 72.2
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "through": true,
+    "offsetMm": 81.14,
+    "radiusMm": 105.91,
+    "perimeterCm": 72.2
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 15.93,
+    "radiusMm": 144.57,
+    "perimeterCm": 99.4
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "through": true,
+    "offsetMm": 54.13,
+    "radiusMm": 45.26,
+    "perimeterCm": 31.7
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "through": true,
+    "offsetMm": 53.98,
+    "radiusMm": 44.55,
+    "perimeterCm": 31.1
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "vest",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 46.73,
+    "radiusMm": 65.37,
+    "perimeterCm": 52.2
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "vest",
+    "opening": "armhole.L",
+    "through": true,
+    "offsetMm": 17.98,
+    "radiusMm": 68.35,
+    "perimeterCm": 57
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "vest",
+    "opening": "armhole.R",
+    "through": true,
+    "offsetMm": 17.65,
+    "radiusMm": 68.55,
+    "perimeterCm": 57.7
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "vest",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 140.93,
+    "radiusMm": 129.66,
+    "perimeterCm": 91.8
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "tee",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 46.73,
+    "radiusMm": 65.44,
+    "perimeterCm": 52.2
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "tee",
+    "opening": "sleeve.L",
+    "through": true,
+    "offsetMm": 27.8,
+    "radiusMm": 47.18,
+    "perimeterCm": 32.4
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "tee",
+    "opening": "sleeve.R",
+    "through": true,
+    "offsetMm": 28.06,
+    "radiusMm": 47.23,
+    "perimeterCm": 32.3
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "tee",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 140.93,
+    "radiusMm": 129.66,
+    "perimeterCm": 91.8
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "three-quarter",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 46.71,
+    "radiusMm": 65.42,
+    "perimeterCm": 52.2
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "three-quarter",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 155.65,
+    "radiusMm": 42.34,
+    "perimeterCm": 32
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "three-quarter",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 155.74,
+    "radiusMm": 42.29,
+    "perimeterCm": 32.1
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "three-quarter",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 140.93,
+    "radiusMm": 129.66,
+    "perimeterCm": 91.8
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "shirt",
+    "opening": "neck",
+    "through": true,
+    "offsetMm": 46.71,
+    "radiusMm": 65.42,
+    "perimeterCm": 52.2
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "shirt",
+    "opening": "cuff.L",
+    "through": true,
+    "offsetMm": 29.69,
+    "radiusMm": 29.64,
+    "perimeterCm": 20.5
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "shirt",
+    "opening": "cuff.R",
+    "through": true,
+    "offsetMm": 29.74,
+    "radiusMm": 29.93,
+    "perimeterCm": 20.6
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "shirt",
+    "opening": "hem",
+    "through": true,
+    "offsetMm": 140.93,
+    "radiusMm": 129.66,
+    "perimeterCm": 91.8
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "shorts",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 12.68,
+    "radiusMm": 106.94,
+    "perimeterCm": 76
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "through": true,
+    "offsetMm": 50.32,
+    "radiusMm": 75.45,
+    "perimeterCm": 54.2
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "through": true,
+    "offsetMm": 50.34,
+    "radiusMm": 75.45,
+    "perimeterCm": 54.3
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "trousers",
+    "opening": "waist",
+    "through": true,
+    "offsetMm": 12.68,
+    "radiusMm": 106.94,
+    "perimeterCm": 76
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "through": true,
+    "offsetMm": 52.6,
+    "radiusMm": 38.54,
+    "perimeterCm": 26.7
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "through": true,
+    "offsetMm": 52.63,
+    "radiusMm": 38.71,
+    "perimeterCm": 27
+   }
+  ],
+  "vest": [
+   {
+    "band": "infant",
+    "body": "1y F",
+    "level": "editor",
+    "armhole": "armhole.L",
+    "girthRestCm": 35.8,
+    "girthUpCm": 42.6,
+    "driftOffChestMm": 17.5
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "level": "editor",
+    "armhole": "armhole.R",
+    "girthRestCm": 35.8,
+    "girthUpCm": 41.2,
+    "driftOffChestMm": 16.77
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "level": "street",
+    "armhole": "armhole.L",
+    "girthRestCm": 35.8,
+    "girthUpCm": 35.8,
+    "driftOffChestMm": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "level": "street",
+    "armhole": "armhole.R",
+    "girthRestCm": 35.8,
+    "girthUpCm": 35.8,
+    "driftOffChestMm": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "level": "editor",
+    "armhole": "armhole.L",
+    "girthRestCm": 48.2,
+    "girthUpCm": 66.4,
+    "driftOffChestMm": 31.84
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "level": "editor",
+    "armhole": "armhole.R",
+    "girthRestCm": 48.3,
+    "girthUpCm": 65.9,
+    "driftOffChestMm": 31.1
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "level": "street",
+    "armhole": "armhole.L",
+    "girthRestCm": 48.2,
+    "girthUpCm": 48.2,
+    "driftOffChestMm": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "level": "street",
+    "armhole": "armhole.R",
+    "girthRestCm": 48.3,
+    "girthUpCm": 48.3,
+    "driftOffChestMm": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "level": "editor",
+    "armhole": "armhole.L",
+    "girthRestCm": 63.9,
+    "girthUpCm": 92.8,
+    "driftOffChestMm": 48.98
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "level": "editor",
+    "armhole": "armhole.R",
+    "girthRestCm": 64.2,
+    "girthUpCm": 96.3,
+    "driftOffChestMm": 47.57
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "level": "street",
+    "armhole": "armhole.L",
+    "girthRestCm": 63.9,
+    "girthUpCm": 63.9,
+    "driftOffChestMm": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "level": "street",
+    "armhole": "armhole.R",
+    "girthRestCm": 64.2,
+    "girthUpCm": 64.2,
+    "driftOffChestMm": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "level": "editor",
+    "armhole": "armhole.L",
+    "girthRestCm": 72.9,
+    "girthUpCm": 111.5,
+    "driftOffChestMm": 57.55
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "level": "editor",
+    "armhole": "armhole.R",
+    "girthRestCm": 73.1,
+    "girthUpCm": 115.7,
+    "driftOffChestMm": 56.31
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "level": "street",
+    "armhole": "armhole.L",
+    "girthRestCm": 72.9,
+    "girthUpCm": 72.9,
+    "driftOffChestMm": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "level": "street",
+    "armhole": "armhole.R",
+    "girthRestCm": 73.1,
+    "girthUpCm": 73.1,
+    "driftOffChestMm": 0
+   }
+  ],
+  "ownLoops": 0
+ },
+ "g2": {
+  "match": [
+   {
+    "band": "infant",
+    "garment": "shorts",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 6.38
+   },
+   {
+    "band": "infant",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 26.29
+   },
+   {
+    "band": "infant",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 26.29
+   },
+   {
+    "band": "infant",
+    "garment": "trousers",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 6.38
+   },
+   {
+    "band": "infant",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 25.5
+   },
+   {
+    "band": "infant",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 25.5
+   },
+   {
+    "band": "child",
+    "garment": "shorts",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 6.58
+   },
+   {
+    "band": "child",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 30.46
+   },
+   {
+    "band": "child",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 30.46
+   },
+   {
+    "band": "child",
+    "garment": "trousers",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 6.58
+   },
+   {
+    "band": "child",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 36.85
+   },
+   {
+    "band": "child",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 36.85
+   },
+   {
+    "band": "teen",
+    "garment": "shorts",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 12.67
+   },
+   {
+    "band": "teen",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 49.78
+   },
+   {
+    "band": "teen",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 49.78
+   },
+   {
+    "band": "teen",
+    "garment": "trousers",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 12.67
+   },
+   {
+    "band": "teen",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 49.93
+   },
+   {
+    "band": "teen",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 49.93
+   },
+   {
+    "band": "adult",
+    "garment": "shorts",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 12.06
+   },
+   {
+    "band": "adult",
+    "garment": "shorts",
+    "opening": "leg.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 55.43
+   },
+   {
+    "band": "adult",
+    "garment": "shorts",
+    "opening": "leg.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 55.43
+   },
+   {
+    "band": "adult",
+    "garment": "trousers",
+    "opening": "waist",
+    "right": true,
+    "through": true,
+    "offsetMm": 12.06
+   },
+   {
+    "band": "adult",
+    "garment": "trousers",
+    "opening": "ankle.L",
+    "right": true,
+    "through": true,
+    "offsetMm": 52.79
+   },
+   {
+    "band": "adult",
+    "garment": "trousers",
+    "opening": "ankle.R",
+    "right": true,
+    "through": true,
+    "offsetMm": 52.79
+   }
+  ],
+  "sides": [
+   {
+    "band": "infant",
+    "garment": "shorts",
+    "underCrotch": 208,
+    "wrong": 0,
+    "middle": 1554
+   },
+   {
+    "band": "infant",
+    "garment": "trousers",
+    "underCrotch": 1664,
+    "wrong": 0,
+    "middle": 1554
+   },
+   {
+    "band": "child",
+    "garment": "shorts",
+    "underCrotch": 352,
+    "wrong": 0,
+    "middle": 1442
+   },
+   {
+    "band": "child",
+    "garment": "trousers",
+    "underCrotch": 1840,
+    "wrong": 0,
+    "middle": 1442
+   },
+   {
+    "band": "teen",
+    "garment": "shorts",
+    "underCrotch": 444,
+    "wrong": 0,
+    "middle": 1322
+   },
+   {
+    "band": "teen",
+    "garment": "trousers",
+    "underCrotch": 1936,
+    "wrong": 0,
+    "middle": 1322
+   },
+   {
+    "band": "adult",
+    "garment": "shorts",
+    "underCrotch": 484,
+    "wrong": 0,
+    "middle": 1298
+   },
+   {
+    "band": "adult",
+    "garment": "trousers",
+    "underCrotch": 1972,
+    "wrong": 0,
+    "middle": 1298
+   }
+  ],
+  "cross": [
+   {
+    "band": "infant",
+    "garment": "shorts",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 179,
+     "right": 179,
+     "moved": 0,
+     "waistband": 387
+    },
+    "sidesWithout": {
+     "left": 179,
+     "right": 179,
+     "moved": 0,
+     "waistband": 0
+    }
+   },
+   {
+    "band": "infant",
+    "garment": "trousers",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 907,
+     "right": 907,
+     "moved": 0,
+     "waistband": 387
+    },
+    "sidesWithout": {
+     "left": 907,
+     "right": 907,
+     "moved": 0,
+     "waistband": 0
+    }
+   },
+   {
+    "band": "child",
+    "garment": "shorts",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 193,
+     "right": 193,
+     "moved": 0,
+     "waistband": 308
+    },
+    "sidesWithout": {
+     "left": 193,
+     "right": 193,
+     "moved": 0,
+     "waistband": 0
+    }
+   },
+   {
+    "band": "child",
+    "garment": "trousers",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 937,
+     "right": 937,
+     "moved": 0,
+     "waistband": 308
+    },
+    "sidesWithout": {
+     "left": 937,
+     "right": 937,
+     "moved": 0,
+     "waistband": 0
+    }
+   },
+   {
+    "band": "teen",
+    "garment": "shorts",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 246,
+     "right": 246,
+     "moved": 0,
+     "waistband": 247
+    },
+    "sidesWithout": {
+     "left": 246,
+     "right": 246,
+     "moved": 0,
+     "waistband": 0
+    }
+   },
+   {
+    "band": "teen",
+    "garment": "trousers",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 992,
+     "right": 992,
+     "moved": 0,
+     "waistband": 247
+    },
+    "sidesWithout": {
+     "left": 992,
+     "right": 992,
+     "moved": 0,
+     "waistband": 0
+    }
+   },
+   {
+    "band": "adult",
+    "garment": "shorts",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 251,
+     "right": 251,
+     "moved": 0,
+     "waistband": 240
+    },
+    "sidesWithout": {
+     "left": 251,
+     "right": 251,
+     "moved": 0,
+     "waistband": 0
+    }
+   },
+   {
+    "band": "adult",
+    "garment": "trousers",
+    "vertices": 0,
+    "most": 0,
+    "sides": {
+     "left": 995,
+     "right": 995,
+     "moved": 0,
+     "waistband": 240
+    },
+    "sidesWithout": {
+     "left": 995,
+     "right": 995,
+     "moved": 0,
+     "waistband": 0
+    }
+   }
+  ],
+  "waistband": [
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.2,
+    "withoutGirthChange": -0.0004,
+    "withDriftMeanMm": 0.02,
+    "withDriftMaxMm": 0.17,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.23,
+    "withoutGirthChange": -0.0002,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.02,
+    "withoutDriftMaxMm": 0.13,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0.07,
+    "withGirthChange": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.02,
+    "withoutDriftMaxMm": 0.13,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.2,
+    "withoutGirthChange": -0.0002,
+    "withDriftMeanMm": 0.02,
+    "withDriftMaxMm": 0.2,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.24,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.2,
+    "withoutGirthChange": -0.0004,
+    "withDriftMeanMm": 0.02,
+    "withDriftMaxMm": 0.17,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.23,
+    "withoutGirthChange": -0.0002,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.02,
+    "withoutDriftMaxMm": 0.13,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0.07,
+    "withGirthChange": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.02,
+    "withoutDriftMaxMm": 0.13,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.2,
+    "withoutGirthChange": -0.0002,
+    "withDriftMeanMm": 0.02,
+    "withDriftMaxMm": 0.2,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.24,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.07,
+    "withoutDriftMaxMm": 0.26,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.04,
+    "withDriftMaxMm": 0.25,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.29,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.16,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.11,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.16,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.26,
+    "withoutGirthChange": -0.0002,
+    "withDriftMeanMm": 0.03,
+    "withDriftMaxMm": 0.28,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.31,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.07,
+    "withoutDriftMaxMm": 0.26,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.04,
+    "withDriftMaxMm": 0.25,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.29,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.16,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.11,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.16,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.26,
+    "withoutGirthChange": -0.0002,
+    "withDriftMeanMm": 0.03,
+    "withDriftMaxMm": 0.28,
+    "withGirthChange": -0.0002
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.03,
+    "withoutDriftMaxMm": 0.31,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.1,
+    "withoutDriftMaxMm": 0.32,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0.06,
+    "withDriftMaxMm": 0.24,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.09,
+    "withoutDriftMaxMm": 0.36,
+    "withoutGirthChange": 0.0003,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.21,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.1,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.21,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.33,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.05,
+    "withDriftMaxMm": 0.27,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.05,
+    "withoutDriftMaxMm": 0.38,
+    "withoutGirthChange": 0.0002,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.1,
+    "withoutDriftMaxMm": 0.32,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0.06,
+    "withDriftMaxMm": 0.24,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.09,
+    "withoutDriftMaxMm": 0.36,
+    "withoutGirthChange": 0.0003,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.21,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.1,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.21,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.33,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.05,
+    "withDriftMaxMm": 0.27,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.05,
+    "withoutDriftMaxMm": 0.38,
+    "withoutGirthChange": 0.0002,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.1,
+    "withoutDriftMaxMm": 0.23,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.06,
+    "withDriftMaxMm": 0.26,
+    "withGirthChange": -0.0004
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.08,
+    "withoutDriftMaxMm": 0.19,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.14,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.11,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.1,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.25,
+    "withoutGirthChange": -0.0004,
+    "withDriftMeanMm": 0.05,
+    "withDriftMaxMm": 0.29,
+    "withGirthChange": -0.0004
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.19,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.1,
+    "withoutDriftMaxMm": 0.23,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.06,
+    "withDriftMaxMm": 0.26,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.08,
+    "withoutDriftMaxMm": 0.19,
+    "withoutGirthChange": 0.0001,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.14,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.11,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.1,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.25,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.05,
+    "withDriftMaxMm": 0.29,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "shorts",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.2,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.1,
+    "withoutDriftMaxMm": 0.23,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.06,
+    "withDriftMaxMm": 0.26,
+    "withGirthChange": -0.0004
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.08,
+    "withoutDriftMaxMm": 0.19,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.14,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.11,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.1,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.25,
+    "withoutGirthChange": -0.0004,
+    "withDriftMeanMm": 0.05,
+    "withDriftMaxMm": 0.29,
+    "withGirthChange": -0.0004
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.19,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.1,
+    "withoutDriftMaxMm": 0.23,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.06,
+    "withDriftMaxMm": 0.26,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "pose": "squat",
+    "level": "street",
+    "withoutDriftMeanMm": 0.08,
+    "withoutDriftMaxMm": 0.19,
+    "withoutGirthChange": 0.0001,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.14,
+    "withoutGirthChange": -0.0001,
+    "withDriftMeanMm": 0.01,
+    "withDriftMaxMm": 0.11,
+    "withGirthChange": -0.0001
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "pose": "sprint 55/25",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.1,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "editor",
+    "withoutDriftMeanMm": 0.06,
+    "withoutDriftMaxMm": 0.25,
+    "withoutGirthChange": -0.0003,
+    "withDriftMeanMm": 0.05,
+    "withDriftMaxMm": 0.29,
+    "withGirthChange": -0.0003
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "garment": "trousers",
+    "pose": "high knee",
+    "level": "street",
+    "withoutDriftMeanMm": 0.04,
+    "withoutDriftMaxMm": 0.2,
+    "withoutGirthChange": 0,
+    "withDriftMeanMm": 0,
+    "withDriftMaxMm": 0,
+    "withGirthChange": 0
+   }
+  ]
+ },
+ "g3": {
+  "made": [
+   {
+    "band": "infant",
+    "shoe": "flats",
+    "side": "L",
+    "declaredHeelMm": 17.84,
+    "heelHeightMm": 17.84,
+    "declaredBallMm": 17.66,
+    "ballSoleMm": 17.66,
+    "pitchDeg": 0
+   },
+   {
+    "band": "infant",
+    "shoe": "flats",
+    "side": "R",
+    "declaredHeelMm": 17.84,
+    "heelHeightMm": 17.84,
+    "declaredBallMm": 17.66,
+    "ballSoleMm": 17.66,
+    "pitchDeg": 0
+   },
+   {
+    "band": "infant",
+    "shoe": "heels 4 cm",
+    "side": "L",
+    "declaredHeelMm": 40.84,
+    "heelHeightMm": 40.84,
+    "declaredBallMm": 17.66,
+    "ballSoleMm": 17.66,
+    "pitchDeg": 22.72
+   },
+   {
+    "band": "infant",
+    "shoe": "heels 4 cm",
+    "side": "R",
+    "declaredHeelMm": 40.84,
+    "heelHeightMm": 40.84,
+    "declaredBallMm": 17.66,
+    "ballSoleMm": 17.66,
+    "pitchDeg": 22.72
+   },
+   {
+    "band": "infant",
+    "shoe": "heels 8 cm",
+    "side": "L",
+    "declaredHeelMm": 80.84,
+    "heelHeightMm": 80.84,
+    "declaredBallMm": 17.66,
+    "ballSoleMm": 17.66,
+    "pitchDeg": 47.13
+   },
+   {
+    "band": "infant",
+    "shoe": "heels 8 cm",
+    "side": "R",
+    "declaredHeelMm": 80.84,
+    "heelHeightMm": 80.84,
+    "declaredBallMm": 17.66,
+    "ballSoleMm": 17.66,
+    "pitchDeg": 47.13
+   },
+   {
+    "band": "child",
+    "shoe": "flats",
+    "side": "L",
+    "declaredHeelMm": 18.81,
+    "heelHeightMm": 18.81,
+    "declaredBallMm": 18.88,
+    "ballSoleMm": 18.88,
+    "pitchDeg": 0
+   },
+   {
+    "band": "child",
+    "shoe": "flats",
+    "side": "R",
+    "declaredHeelMm": 18.81,
+    "heelHeightMm": 18.81,
+    "declaredBallMm": 18.88,
+    "ballSoleMm": 18.88,
+    "pitchDeg": 0
+   },
+   {
+    "band": "child",
+    "shoe": "heels 4 cm",
+    "side": "L",
+    "declaredHeelMm": 41.81,
+    "heelHeightMm": 41.81,
+    "declaredBallMm": 18.88,
+    "ballSoleMm": 18.88,
+    "pitchDeg": 16.55
+   },
+   {
+    "band": "child",
+    "shoe": "heels 4 cm",
+    "side": "R",
+    "declaredHeelMm": 41.81,
+    "heelHeightMm": 41.81,
+    "declaredBallMm": 18.88,
+    "ballSoleMm": 18.88,
+    "pitchDeg": 16.55
+   },
+   {
+    "band": "child",
+    "shoe": "heels 8 cm",
+    "side": "L",
+    "declaredHeelMm": 81.81,
+    "heelHeightMm": 81.81,
+    "declaredBallMm": 18.88,
+    "ballSoleMm": 18.88,
+    "pitchDeg": 38.05
+   },
+   {
+    "band": "child",
+    "shoe": "heels 8 cm",
+    "side": "R",
+    "declaredHeelMm": 81.81,
+    "heelHeightMm": 81.81,
+    "declaredBallMm": 18.88,
+    "ballSoleMm": 18.88,
+    "pitchDeg": 38.05
+   },
+   {
+    "band": "teen",
+    "shoe": "flats",
+    "side": "L",
+    "declaredHeelMm": 19.28,
+    "heelHeightMm": 19.28,
+    "declaredBallMm": 21.08,
+    "ballSoleMm": 21.08,
+    "pitchDeg": 0
+   },
+   {
+    "band": "teen",
+    "shoe": "flats",
+    "side": "R",
+    "declaredHeelMm": 19.28,
+    "heelHeightMm": 19.28,
+    "declaredBallMm": 21.08,
+    "ballSoleMm": 21.08,
+    "pitchDeg": 0
+   },
+   {
+    "band": "teen",
+    "shoe": "heels 4 cm",
+    "side": "L",
+    "declaredHeelMm": 42.28,
+    "heelHeightMm": 42.28,
+    "declaredBallMm": 21.08,
+    "ballSoleMm": 21.08,
+    "pitchDeg": 12.49
+   },
+   {
+    "band": "teen",
+    "shoe": "heels 4 cm",
+    "side": "R",
+    "declaredHeelMm": 42.28,
+    "heelHeightMm": 42.28,
+    "declaredBallMm": 21.08,
+    "ballSoleMm": 21.08,
+    "pitchDeg": 12.49
+   },
+   {
+    "band": "teen",
+    "shoe": "heels 8 cm",
+    "side": "L",
+    "declaredHeelMm": 82.28,
+    "heelHeightMm": 82.28,
+    "declaredBallMm": 21.08,
+    "ballSoleMm": 21.08,
+    "pitchDeg": 30.66
+   },
+   {
+    "band": "teen",
+    "shoe": "heels 8 cm",
+    "side": "R",
+    "declaredHeelMm": 82.28,
+    "heelHeightMm": 82.28,
+    "declaredBallMm": 21.08,
+    "ballSoleMm": 21.08,
+    "pitchDeg": 30.66
+   },
+   {
+    "band": "adult",
+    "shoe": "flats",
+    "side": "L",
+    "declaredHeelMm": 17.67,
+    "heelHeightMm": 17.67,
+    "declaredBallMm": 21.81,
+    "ballSoleMm": 21.81,
+    "pitchDeg": 0
+   },
+   {
+    "band": "adult",
+    "shoe": "flats",
+    "side": "R",
+    "declaredHeelMm": 17.67,
+    "heelHeightMm": 17.67,
+    "declaredBallMm": 21.81,
+    "ballSoleMm": 21.81,
+    "pitchDeg": 0
+   },
+   {
+    "band": "adult",
+    "shoe": "heels 4 cm",
+    "side": "L",
+    "declaredHeelMm": 40.67,
+    "heelHeightMm": 40.67,
+    "declaredBallMm": 21.81,
+    "ballSoleMm": 21.81,
+    "pitchDeg": 11.86
+   },
+   {
+    "band": "adult",
+    "shoe": "heels 4 cm",
+    "side": "R",
+    "declaredHeelMm": 40.67,
+    "heelHeightMm": 40.67,
+    "declaredBallMm": 21.81,
+    "ballSoleMm": 21.81,
+    "pitchDeg": 11.86
+   },
+   {
+    "band": "adult",
+    "shoe": "heels 8 cm",
+    "side": "L",
+    "declaredHeelMm": 80.67,
+    "heelHeightMm": 80.67,
+    "declaredBallMm": 21.81,
+    "ballSoleMm": 21.81,
+    "pitchDeg": 29.38
+   },
+   {
+    "band": "adult",
+    "shoe": "heels 8 cm",
+    "side": "R",
+    "declaredHeelMm": 80.67,
+    "heelHeightMm": 80.67,
+    "declaredBallMm": 21.81,
+    "ballSoleMm": 21.81,
+    "pitchDeg": 29.38
+   }
+  ],
+  "fitted": [
+   {
+    "body": "1y F",
+    "fitMs": 2.4,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9944,
+      "easeMm": 13.87,
+      "LrCm": 10.84,
+      "LtCm": 10.77,
+      "lengthCm": 12.17,
+      "offMm": 0.09
+     },
+     {
+      "side": "R",
+      "scale": 0.9944,
+      "easeMm": 13.87,
+      "LrCm": 10.84,
+      "LtCm": 10.77,
+      "lengthCm": 12.17,
+      "offMm": 0.09
+     }
+    ],
+    "liftMm": 17.32,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 0.52,
+      "heelHeightMm": 18.27,
+      "ballSoleMm": 17.37,
+      "riseMm": 0.7,
+      "lengthCm": 7.73
+     },
+     {
+      "side": "R",
+      "pitchDeg": 0.53,
+      "heelHeightMm": 18.27,
+      "ballSoleMm": 17.37,
+      "riseMm": 0.71,
+      "lengthCm": 7.73
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.01,
+       "ballMm": 0.01,
+       "lowestMm": 0.01,
+       "upperLowestMm": 11.74
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.01,
+       "ballMm": 0.01,
+       "lowestMm": 0.01,
+       "upperLowestMm": 11.74
+      }
+     ]
+    },
+    "band": "infant",
+    "shoe": "flats"
+   },
+   {
+    "body": "1y F",
+    "fitMs": 2.2,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9944,
+      "easeMm": 13.87,
+      "LrCm": 10.84,
+      "LtCm": 10.77,
+      "lengthCm": 12.17,
+      "offMm": 0.09
+     },
+     {
+      "side": "R",
+      "scale": 0.9944,
+      "easeMm": 13.87,
+      "LrCm": 10.84,
+      "LtCm": 10.77,
+      "lengthCm": 12.17,
+      "offMm": 0.09
+     }
+    ],
+    "liftMm": 38.49,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 23.7,
+      "heelHeightMm": 41.36,
+      "ballSoleMm": 17.37,
+      "riseMm": 25.95,
+      "lengthCm": 5.89
+     },
+     {
+      "side": "R",
+      "pitchDeg": 23.66,
+      "heelHeightMm": 41.37,
+      "ballSoleMm": 17.37,
+      "riseMm": 25.92,
+      "lengthCm": 5.9
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.33,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 12.2
+      },
+      {
+       "side": "R",
+       "heelMm": 0.36,
+       "ballMm": 0.03,
+       "lowestMm": 0.03,
+       "upperLowestMm": 12.22
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.33,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 12.2
+      },
+      {
+       "side": "R",
+       "heelMm": 0.36,
+       "ballMm": 0.03,
+       "lowestMm": 0.03,
+       "upperLowestMm": 12.22
+      }
+     ]
+    },
+    "band": "infant",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "1y F",
+    "fitMs": 2.3,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9944,
+      "easeMm": 13.87,
+      "LrCm": 10.84,
+      "LtCm": 10.77,
+      "lengthCm": 12.17,
+      "offMm": 0.09
+     },
+     {
+      "side": "R",
+      "scale": 0.9944,
+      "easeMm": 13.87,
+      "LrCm": 10.84,
+      "LtCm": 10.77,
+      "lengthCm": 12.17,
+      "offMm": 0.09
+     }
+    ],
+    "liftMm": 51.15,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 48.26,
+      "heelHeightMm": 81.29,
+      "ballSoleMm": 17.37,
+      "riseMm": 75.37,
+      "lengthCm": 6.74
+     },
+     {
+      "side": "R",
+      "pitchDeg": 48.27,
+      "heelHeightMm": 81.29,
+      "ballSoleMm": 17.37,
+      "riseMm": 75.36,
+      "lengthCm": 6.74
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.74,
+       "ballMm": 0,
+       "lowestMm": -0.16,
+       "upperLowestMm": 11.93
+      },
+      {
+       "side": "R",
+       "heelMm": 0.75,
+       "ballMm": 0.01,
+       "lowestMm": -0.15,
+       "upperLowestMm": 11.94
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.74,
+       "ballMm": 0,
+       "lowestMm": -0.16,
+       "upperLowestMm": 11.93
+      },
+      {
+       "side": "R",
+       "heelMm": 0.75,
+       "ballMm": 0.01,
+       "lowestMm": -0.15,
+       "upperLowestMm": 11.93
+      }
+     ]
+    },
+    "band": "infant",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "6y M",
+    "fitMs": 2.3,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0292,
+      "easeMm": 13.64,
+      "LrCm": 16.39,
+      "LtCm": 16.91,
+      "lengthCm": 18.29,
+      "offMm": 0.21
+     },
+     {
+      "side": "R",
+      "scale": 1.0292,
+      "easeMm": 13.64,
+      "LrCm": 16.39,
+      "LtCm": 16.91,
+      "lengthCm": 18.29,
+      "offMm": 0.21
+     }
+    ],
+    "liftMm": 18.28,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 1.25,
+      "heelHeightMm": 20.66,
+      "ballSoleMm": 17.96,
+      "riseMm": 2.58,
+      "lengthCm": 12.02
+     },
+     {
+      "side": "R",
+      "pitchDeg": 1.23,
+      "heelHeightMm": 20.63,
+      "ballSoleMm": 17.99,
+      "riseMm": 1.85,
+      "lengthCm": 8.41
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.03,
+       "ballMm": 0.03,
+       "lowestMm": 0.03,
+       "upperLowestMm": 11.25
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.28
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.03,
+       "ballMm": 0.03,
+       "lowestMm": 0.03,
+       "upperLowestMm": 11.25
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.28
+      }
+     ]
+    },
+    "band": "child",
+    "shoe": "flats"
+   },
+   {
+    "body": "6y M",
+    "fitMs": 2.3,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0292,
+      "easeMm": 13.64,
+      "LrCm": 16.39,
+      "LtCm": 16.91,
+      "lengthCm": 18.29,
+      "offMm": 0.21
+     },
+     {
+      "side": "R",
+      "scale": 1.0292,
+      "easeMm": 13.64,
+      "LrCm": 16.39,
+      "LtCm": 16.91,
+      "lengthCm": 18.29,
+      "offMm": 0.21
+     }
+    ],
+    "liftMm": 40.99,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 17.17,
+      "heelHeightMm": 43.72,
+      "ballSoleMm": 17.96,
+      "riseMm": 25.66,
+      "lengthCm": 8.23
+     },
+     {
+      "side": "R",
+      "pitchDeg": 17.03,
+      "heelHeightMm": 43.72,
+      "ballSoleMm": 17.99,
+      "riseMm": 24.67,
+      "lengthCm": 7.99
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.16,
+       "ballMm": 0,
+       "lowestMm": -0.03,
+       "upperLowestMm": 11.71
+      },
+      {
+       "side": "R",
+       "heelMm": 0.22,
+       "ballMm": 0.03,
+       "lowestMm": 0.03,
+       "upperLowestMm": 11.9
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.16,
+       "ballMm": 0,
+       "lowestMm": -0.03,
+       "upperLowestMm": 11.71
+      },
+      {
+       "side": "R",
+       "heelMm": 0.22,
+       "ballMm": 0.03,
+       "lowestMm": 0.03,
+       "upperLowestMm": 11.9
+      }
+     ]
+    },
+    "band": "child",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "6y M",
+    "fitMs": 2.4,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0292,
+      "easeMm": 13.64,
+      "LrCm": 16.39,
+      "LtCm": 16.91,
+      "lengthCm": 18.29,
+      "offMm": 0.21
+     },
+     {
+      "side": "R",
+      "scale": 1.0292,
+      "easeMm": 13.64,
+      "LrCm": 16.39,
+      "LtCm": 16.91,
+      "lengthCm": 18.29,
+      "offMm": 0.21
+     }
+    ],
+    "liftMm": 63.5,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 39.31,
+      "heelHeightMm": 83.84,
+      "ballSoleMm": 17.96,
+      "riseMm": 68.86,
+      "lengthCm": 8.44
+     },
+     {
+      "side": "R",
+      "pitchDeg": 39.2,
+      "heelHeightMm": 83.79,
+      "ballSoleMm": 17.99,
+      "riseMm": 68.65,
+      "lengthCm": 8.45
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.92,
+       "ballMm": 0.04,
+       "lowestMm": 0.04,
+       "upperLowestMm": 12.42
+      },
+      {
+       "side": "R",
+       "heelMm": 0.87,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 12.49
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.92,
+       "ballMm": 0.04,
+       "lowestMm": 0.04,
+       "upperLowestMm": 12.42
+      },
+      {
+       "side": "R",
+       "heelMm": 0.87,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 12.49
+      }
+     ]
+    },
+    "band": "child",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "teen 14y F",
+    "fitMs": 2.7,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9358,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 21.12,
+      "lengthCm": 22.2,
+      "offMm": 0.39
+     },
+     {
+      "side": "R",
+      "scale": 0.9358,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 21.12,
+      "lengthCm": 22.2,
+      "offMm": 0.39
+     }
+    ],
+    "liftMm": 13.65,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": -2.34,
+      "heelHeightMm": 22.5,
+      "ballSoleMm": 22.85,
+      "riseMm": -8.94,
+      "lengthCm": 22.03
+     },
+     {
+      "side": "R",
+      "pitchDeg": -2.28,
+      "heelHeightMm": 22.41,
+      "ballSoleMm": 22.73,
+      "riseMm": -8.48,
+      "lengthCm": 21.33
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.05,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 9
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 9.01
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.05,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 9
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 9.01
+      }
+     ]
+    },
+    "band": "teen",
+    "shoe": "flats"
+   },
+   {
+    "body": "teen 14y M",
+    "fitMs": 2.4,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0624,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 24.12,
+      "lengthCm": 25.17,
+      "offMm": 0.13
+     },
+     {
+      "side": "R",
+      "scale": 1.0624,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 24.12,
+      "lengthCm": 25.17,
+      "offMm": 0.11
+     }
+    ],
+    "liftMm": 19,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 1.36,
+      "heelHeightMm": 22.58,
+      "ballSoleMm": 19.43,
+      "riseMm": 2.71,
+      "lengthCm": 11.12
+     },
+     {
+      "side": "R",
+      "pitchDeg": 1.31,
+      "heelHeightMm": 22.56,
+      "ballSoleMm": 19.48,
+      "riseMm": 2.6,
+      "lengthCm": 11.12
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.09,
+       "ballMm": 0.09,
+       "lowestMm": 0.07,
+       "upperLowestMm": 10.15
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.02,
+       "upperLowestMm": 10.58
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.09,
+       "ballMm": 0.09,
+       "lowestMm": 0.07,
+       "upperLowestMm": 10.15
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.02,
+       "upperLowestMm": 10.58
+      }
+     ]
+    },
+    "band": "teen",
+    "shoe": "flats"
+   },
+   {
+    "body": "teen 14y F",
+    "fitMs": 2.6,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9358,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 21.12,
+      "lengthCm": 22.2,
+      "offMm": 0.39
+     },
+     {
+      "side": "R",
+      "scale": 0.9358,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 21.12,
+      "lengthCm": 22.2,
+      "offMm": 0.39
+     }
+    ],
+    "liftMm": 41.2,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 11.65,
+      "heelHeightMm": 43.83,
+      "ballSoleMm": 22.85,
+      "riseMm": 31.96,
+      "lengthCm": 16.3
+     },
+     {
+      "side": "R",
+      "pitchDeg": 11.74,
+      "heelHeightMm": 43.92,
+      "ballSoleMm": 22.73,
+      "riseMm": 32.21,
+      "lengthCm": 16.28
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.09,
+       "ballMm": 0.09,
+       "lowestMm": 0.09,
+       "upperLowestMm": 13.76
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.09,
+       "ballMm": 0.09,
+       "lowestMm": 0.09,
+       "upperLowestMm": 13.76
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13
+      }
+     ]
+    },
+    "band": "teen",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "teen 14y M",
+    "fitMs": 2.4,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0624,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 24.12,
+      "lengthCm": 25.17,
+      "offMm": 0.13
+     },
+     {
+      "side": "R",
+      "scale": 1.0624,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 24.12,
+      "lengthCm": 25.17,
+      "offMm": 0.11
+     }
+    ],
+    "liftMm": 42.29,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 12.86,
+      "heelHeightMm": 45.54,
+      "ballSoleMm": 19.43,
+      "riseMm": 28.11,
+      "lengthCm": 11.43
+     },
+     {
+      "side": "R",
+      "pitchDeg": 12.69,
+      "heelHeightMm": 45.52,
+      "ballSoleMm": 19.48,
+      "riseMm": 27.79,
+      "lengthCm": 11.46
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.09,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 10.94
+      },
+      {
+       "side": "R",
+       "heelMm": 0.23,
+       "ballMm": 0.15,
+       "lowestMm": 0.15,
+       "upperLowestMm": 11.67
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.09,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 10.94
+      },
+      {
+       "side": "R",
+       "heelMm": 0.23,
+       "ballMm": 0.15,
+       "lowestMm": 0.15,
+       "upperLowestMm": 11.64
+      }
+     ]
+    },
+    "band": "teen",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "teen 14y F",
+    "fitMs": 2.6,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9358,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 21.12,
+      "lengthCm": 22.2,
+      "offMm": 0.39
+     },
+     {
+      "side": "R",
+      "scale": 0.9358,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 21.12,
+      "lengthCm": 22.2,
+      "offMm": 0.39
+     }
+    ],
+    "liftMm": 68.62,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 29.3,
+      "heelHeightMm": 84.83,
+      "ballSoleMm": 22.85,
+      "riseMm": 90,
+      "lengthCm": 16.79
+     },
+     {
+      "side": "R",
+      "pitchDeg": 29.43,
+      "heelHeightMm": 85.03,
+      "ballSoleMm": 22.73,
+      "riseMm": 90.37,
+      "lengthCm": 16.76
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.08,
+       "ballMm": 0.08,
+       "lowestMm": 0.08,
+       "upperLowestMm": 13.76
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.08,
+       "ballMm": 0.08,
+       "lowestMm": 0.08,
+       "upperLowestMm": 13.76
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13
+      }
+     ]
+    },
+    "band": "teen",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "teen 14y M",
+    "fitMs": 2.4,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0624,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 24.12,
+      "lengthCm": 25.17,
+      "offMm": 0.13
+     },
+     {
+      "side": "R",
+      "scale": 1.0624,
+      "easeMm": 10.38,
+      "LrCm": 22.64,
+      "LtCm": 24.12,
+      "lengthCm": 25.17,
+      "offMm": 0.11
+     }
+    ],
+    "liftMm": 71.78,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 30.86,
+      "heelHeightMm": 85.81,
+      "ballSoleMm": 19.43,
+      "riseMm": 67.08,
+      "lengthCm": 11.18
+     },
+     {
+      "side": "R",
+      "pitchDeg": 30.73,
+      "heelHeightMm": 85.7,
+      "ballSoleMm": 19.48,
+      "riseMm": 66.85,
+      "lengthCm": 11.2
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.51,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.59
+      },
+      {
+       "side": "R",
+       "heelMm": 0.51,
+       "ballMm": 0.01,
+       "lowestMm": 0.01,
+       "upperLowestMm": 12.16
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.51,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.59
+      },
+      {
+       "side": "R",
+       "heelMm": 0.51,
+       "ballMm": 0.01,
+       "lowestMm": 0.01,
+       "upperLowestMm": 12.09
+      }
+     ]
+    },
+    "band": "teen",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "adult average F",
+    "fitMs": 2.9,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     },
+     {
+      "side": "R",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     }
+    ],
+    "liftMm": 14.63,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": -1.62,
+      "heelHeightMm": 19.22,
+      "ballSoleMm": 23.29,
+      "riseMm": -5.79,
+      "lengthCm": 20.34
+     },
+     {
+      "side": "R",
+      "pitchDeg": -1.51,
+      "heelHeightMm": 19.07,
+      "ballSoleMm": 23.11,
+      "riseMm": -5.35,
+      "lengthCm": 20.2
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.1,
+       "ballMm": 0.1,
+       "lowestMm": 0.1,
+       "upperLowestMm": 7.5
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 7.45
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.1,
+       "ballMm": 0.1,
+       "lowestMm": 0.1,
+       "upperLowestMm": 7.5
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 7.45
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "flats"
+   },
+   {
+    "body": "adult average M",
+    "fitMs": 2.6,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.23,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.22,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 18.77,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 0.82,
+      "heelHeightMm": 21.42,
+      "ballSoleMm": 20.31,
+      "riseMm": 2.28,
+      "lengthCm": 15.68
+     },
+     {
+      "side": "R",
+      "pitchDeg": 0.77,
+      "heelHeightMm": 21.46,
+      "ballSoleMm": 20.38,
+      "riseMm": 2.14,
+      "lengthCm": 15.68
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.11,
+       "ballMm": 0.11,
+       "lowestMm": -0.2,
+       "upperLowestMm": 10.27
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.35,
+       "upperLowestMm": 10.73
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.11,
+       "ballMm": 0.11,
+       "lowestMm": -0.2,
+       "upperLowestMm": 10.27
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.35,
+       "upperLowestMm": 10.73
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "flats"
+   },
+   {
+    "body": "adult thin F",
+    "fitMs": 2.8,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     },
+     {
+      "side": "R",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     }
+    ],
+    "liftMm": 14.62,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": -1.63,
+      "heelHeightMm": 19.22,
+      "ballSoleMm": 23.28,
+      "riseMm": -5.8,
+      "lengthCm": 20.34
+     },
+     {
+      "side": "R",
+      "pitchDeg": -1.52,
+      "heelHeightMm": 19.07,
+      "ballSoleMm": 23.11,
+      "riseMm": -5.37,
+      "lengthCm": 20.2
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.1,
+       "ballMm": 0.1,
+       "lowestMm": 0.1,
+       "upperLowestMm": 7.52
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 7.46
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.1,
+       "ballMm": 0.1,
+       "lowestMm": 0.1,
+       "upperLowestMm": 7.52
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 7.46
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "flats"
+   },
+   {
+    "body": "adult heavy M",
+    "fitMs": 4.8,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.23,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.22,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 18.77,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 0.82,
+      "heelHeightMm": 21.42,
+      "ballSoleMm": 20.31,
+      "riseMm": 2.28,
+      "lengthCm": 15.68
+     },
+     {
+      "side": "R",
+      "pitchDeg": 0.77,
+      "heelHeightMm": 21.46,
+      "ballSoleMm": 20.38,
+      "riseMm": 2.14,
+      "lengthCm": 15.68
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.11,
+       "ballMm": 0.11,
+       "lowestMm": -0.2,
+       "upperLowestMm": 10.27
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.35,
+       "upperLowestMm": 10.73
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.11,
+       "ballMm": 0.11,
+       "lowestMm": -0.2,
+       "upperLowestMm": 10.27
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.35,
+       "upperLowestMm": 10.73
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "flats"
+   },
+   {
+    "body": "adult muscular M",
+    "fitMs": 2.9,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0929,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.24,
+      "lengthCm": 27.24,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0929,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.24,
+      "lengthCm": 27.24,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 18.78,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 0.82,
+      "heelHeightMm": 21.44,
+      "ballSoleMm": 20.31,
+      "riseMm": 2.29,
+      "lengthCm": 15.69
+     },
+     {
+      "side": "R",
+      "pitchDeg": 0.78,
+      "heelHeightMm": 21.47,
+      "ballSoleMm": 20.38,
+      "riseMm": 2.16,
+      "lengthCm": 15.69
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.11,
+       "ballMm": 0.11,
+       "lowestMm": -0.2,
+       "upperLowestMm": 10.27
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.35,
+       "upperLowestMm": 10.73
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.11,
+       "ballMm": 0.11,
+       "lowestMm": -0.2,
+       "upperLowestMm": 10.27
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.35,
+       "upperLowestMm": 10.73
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "flats"
+   },
+   {
+    "body": "elderly 80y F",
+    "fitMs": 3.4,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.8972,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.36,
+      "lengthCm": 22.38,
+      "offMm": 0.29
+     },
+     {
+      "side": "R",
+      "scale": 0.8972,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.36,
+      "lengthCm": 22.38,
+      "offMm": 0.29
+     }
+    ],
+    "liftMm": 13.24,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": -2.35,
+      "heelHeightMm": 20.42,
+      "ballSoleMm": 22.74,
+      "riseMm": -8.73,
+      "lengthCm": 21.4
+     },
+     {
+      "side": "R",
+      "pitchDeg": -2.25,
+      "heelHeightMm": 20.19,
+      "ballSoleMm": 22.56,
+      "riseMm": -8.38,
+      "lengthCm": 21.4
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 6.82
+      },
+      {
+       "side": "R",
+       "heelMm": 0.02,
+       "ballMm": 0.02,
+       "lowestMm": 0.02,
+       "upperLowestMm": 6.77
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 6.82
+      },
+      {
+       "side": "R",
+       "heelMm": 0.02,
+       "ballMm": 0.02,
+       "lowestMm": 0.02,
+       "upperLowestMm": 6.77
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "flats"
+   },
+   {
+    "body": "adult average F",
+    "fitMs": 3.1,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     },
+     {
+      "side": "R",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     }
+    ],
+    "liftMm": 43.38,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 12.02,
+      "heelHeightMm": 41.84,
+      "ballSoleMm": 23.29,
+      "riseMm": 33.73,
+      "lengthCm": 16.66
+     },
+     {
+      "side": "R",
+      "pitchDeg": 12.17,
+      "heelHeightMm": 41.97,
+      "ballSoleMm": 23.11,
+      "riseMm": 33.78,
+      "lengthCm": 16.48
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.16,
+       "ballMm": 0.16,
+       "lowestMm": 0.16,
+       "upperLowestMm": 13.88
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.22
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.16,
+       "ballMm": 0.16,
+       "lowestMm": 0.16,
+       "upperLowestMm": 13.88
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.22
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "adult average M",
+    "fitMs": 2.8,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.23,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.22,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 41.22,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 10.74,
+      "heelHeightMm": 44.26,
+      "ballSoleMm": 20.31,
+      "riseMm": 23.46,
+      "lengthCm": 12.21
+     },
+     {
+      "side": "R",
+      "pitchDeg": 10.59,
+      "heelHeightMm": 44.23,
+      "ballSoleMm": 20.38,
+      "riseMm": 23.19,
+      "lengthCm": 12.26
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.04,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.24
+      },
+      {
+       "side": "R",
+       "heelMm": 0.16,
+       "ballMm": 0.12,
+       "lowestMm": 0.12,
+       "upperLowestMm": 11.74
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.04,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.24
+      },
+      {
+       "side": "R",
+       "heelMm": 0.16,
+       "ballMm": 0.12,
+       "lowestMm": 0.12,
+       "upperLowestMm": 11.74
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "adult thin F",
+    "fitMs": 3.5,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     },
+     {
+      "side": "R",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     }
+    ],
+    "liftMm": 43.37,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 12.02,
+      "heelHeightMm": 41.84,
+      "ballSoleMm": 23.28,
+      "riseMm": 33.73,
+      "lengthCm": 16.66
+     },
+     {
+      "side": "R",
+      "pitchDeg": 12.17,
+      "heelHeightMm": 41.97,
+      "ballSoleMm": 23.11,
+      "riseMm": 33.77,
+      "lengthCm": 16.48
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.16,
+       "ballMm": 0.16,
+       "lowestMm": 0.16,
+       "upperLowestMm": 13.88
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.22
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.16,
+       "ballMm": 0.16,
+       "lowestMm": 0.16,
+       "upperLowestMm": 13.88
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.22
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "adult heavy M",
+    "fitMs": 3.8,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.23,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.22,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 41.22,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 10.74,
+      "heelHeightMm": 44.26,
+      "ballSoleMm": 20.31,
+      "riseMm": 23.46,
+      "lengthCm": 12.21
+     },
+     {
+      "side": "R",
+      "pitchDeg": 10.59,
+      "heelHeightMm": 44.23,
+      "ballSoleMm": 20.38,
+      "riseMm": 23.19,
+      "lengthCm": 12.26
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.04,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.24
+      },
+      {
+       "side": "R",
+       "heelMm": 0.16,
+       "ballMm": 0.12,
+       "lowestMm": 0.12,
+       "upperLowestMm": 11.74
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.04,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.24
+      },
+      {
+       "side": "R",
+       "heelMm": 0.16,
+       "ballMm": 0.12,
+       "lowestMm": 0.12,
+       "upperLowestMm": 11.74
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "adult muscular M",
+    "fitMs": 2.9,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0929,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.24,
+      "lengthCm": 27.24,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0929,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.24,
+      "lengthCm": 27.24,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 41.2,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 10.73,
+      "heelHeightMm": 44.27,
+      "ballSoleMm": 20.31,
+      "riseMm": 23.46,
+      "lengthCm": 12.22
+     },
+     {
+      "side": "R",
+      "pitchDeg": 10.58,
+      "heelHeightMm": 44.24,
+      "ballSoleMm": 20.38,
+      "riseMm": 23.19,
+      "lengthCm": 12.26
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.04,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.24
+      },
+      {
+       "side": "R",
+       "heelMm": 0.16,
+       "ballMm": 0.12,
+       "lowestMm": 0.12,
+       "upperLowestMm": 11.74
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.04,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.24
+      },
+      {
+       "side": "R",
+       "heelMm": 0.16,
+       "ballMm": 0.12,
+       "lowestMm": 0.12,
+       "upperLowestMm": 11.74
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "elderly 80y F",
+    "fitMs": 2.8,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.8972,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.36,
+      "lengthCm": 22.38,
+      "offMm": 0.29
+     },
+     {
+      "side": "R",
+      "scale": 0.8972,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.36,
+      "lengthCm": 22.38,
+      "offMm": 0.29
+     }
+    ],
+    "liftMm": 43.83,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 12.66,
+      "heelHeightMm": 44.48,
+      "ballSoleMm": 22.74,
+      "riseMm": 35.84,
+      "lengthCm": 16.42
+     },
+     {
+      "side": "R",
+      "pitchDeg": 12.86,
+      "heelHeightMm": 44.62,
+      "ballSoleMm": 22.56,
+      "riseMm": 36.36,
+      "lengthCm": 16.38
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.14,
+       "ballMm": 0.14,
+       "lowestMm": 0.14,
+       "upperLowestMm": 13.72
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.43
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.14,
+       "ballMm": 0.14,
+       "lowestMm": 0.14,
+       "upperLowestMm": 13.72
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.43
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 4 cm"
+   },
+   {
+    "body": "adult average F",
+    "fitMs": 3,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     },
+     {
+      "side": "R",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     }
+    ],
+    "liftMm": 72.05,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 29.14,
+      "heelHeightMm": 82.98,
+      "ballSoleMm": 23.29,
+      "riseMm": 91.62,
+      "lengthCm": 17.22
+     },
+     {
+      "side": "R",
+      "pitchDeg": 29.3,
+      "heelHeightMm": 83.22,
+      "ballSoleMm": 23.11,
+      "riseMm": 91.29,
+      "lengthCm": 17.05
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.08,
+       "ballMm": 0.08,
+       "lowestMm": 0.08,
+       "upperLowestMm": 13.82
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.23
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.08,
+       "ballMm": 0.08,
+       "lowestMm": 0.08,
+       "upperLowestMm": 13.82
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.23
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "adult average M",
+    "fitMs": 2.9,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.23,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.22,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 73.66,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 28.11,
+      "heelHeightMm": 84.6,
+      "ballSoleMm": 20.31,
+      "riseMm": 66.21,
+      "lengthCm": 12.29
+     },
+     {
+      "side": "R",
+      "pitchDeg": 27.96,
+      "heelHeightMm": 84.5,
+      "ballSoleMm": 20.38,
+      "riseMm": 65.99,
+      "lengthCm": 12.33
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.3,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.33,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 12.19
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.3,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.33,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 12.19
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "adult thin F",
+    "fitMs": 3.7,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     },
+     {
+      "side": "R",
+      "scale": 0.9073,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.62,
+      "lengthCm": 22.63,
+      "offMm": 0.24
+     }
+    ],
+    "liftMm": 72.05,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 29.14,
+      "heelHeightMm": 82.97,
+      "ballSoleMm": 23.28,
+      "riseMm": 91.62,
+      "lengthCm": 17.22
+     },
+     {
+      "side": "R",
+      "pitchDeg": 29.3,
+      "heelHeightMm": 83.22,
+      "ballSoleMm": 23.11,
+      "riseMm": 91.29,
+      "lengthCm": 17.05
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.08,
+       "ballMm": 0.08,
+       "lowestMm": 0.08,
+       "upperLowestMm": 13.82
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.23
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.08,
+       "ballMm": 0.08,
+       "lowestMm": 0.08,
+       "upperLowestMm": 13.82
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 13.23
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "adult heavy M",
+    "fitMs": 2.6,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.23,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0922,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.22,
+      "lengthCm": 27.22,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 73.66,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 28.11,
+      "heelHeightMm": 84.6,
+      "ballSoleMm": 20.31,
+      "riseMm": 66.21,
+      "lengthCm": 12.29
+     },
+     {
+      "side": "R",
+      "pitchDeg": 27.96,
+      "heelHeightMm": 84.5,
+      "ballSoleMm": 20.38,
+      "riseMm": 65.99,
+      "lengthCm": 12.33
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.3,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.33,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 12.19
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.3,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.33,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 12.19
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "adult muscular M",
+    "fitMs": 2.7,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 1.0929,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.24,
+      "lengthCm": 27.24,
+      "offMm": 0.16
+     },
+     {
+      "side": "R",
+      "scale": 1.0929,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 26.24,
+      "lengthCm": 27.24,
+      "offMm": 0.15
+     }
+    ],
+    "liftMm": 73.64,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 28.09,
+      "heelHeightMm": 84.62,
+      "ballSoleMm": 20.31,
+      "riseMm": 66.2,
+      "lengthCm": 12.3
+     },
+     {
+      "side": "R",
+      "pitchDeg": 27.95,
+      "heelHeightMm": 84.52,
+      "ballSoleMm": 20.38,
+      "riseMm": 65.98,
+      "lengthCm": 12.33
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.3,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.33,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 12.19
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.3,
+       "ballMm": 0,
+       "lowestMm": 0,
+       "upperLowestMm": 11.74
+      },
+      {
+       "side": "R",
+       "heelMm": 0.33,
+       "ballMm": 0.05,
+       "lowestMm": 0.05,
+       "upperLowestMm": 12.19
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 8 cm"
+   },
+   {
+    "body": "elderly 80y F",
+    "fitMs": 3,
+    "rigidMm": 0,
+    "sole": [
+     {
+      "side": "L",
+      "scale": 0.8972,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.36,
+      "lengthCm": 22.38,
+      "offMm": 0.29
+     },
+     {
+      "side": "R",
+      "scale": 0.8972,
+      "easeMm": 9.86,
+      "LrCm": 23.93,
+      "LtCm": 21.36,
+      "lengthCm": 22.38,
+      "offMm": 0.29
+     }
+    ],
+    "liftMm": 69.45,
+    "heels": [
+     {
+      "side": "L",
+      "pitchDeg": 29.06,
+      "heelHeightMm": 85.3,
+      "ballSoleMm": 22.74,
+      "riseMm": 92.74,
+      "lengthCm": 17.11
+     },
+     {
+      "side": "R",
+      "pitchDeg": 29.25,
+      "heelHeightMm": 85.55,
+      "ballSoleMm": 22.56,
+      "riseMm": 93.31,
+      "lengthCm": 17.07
+     }
+    ],
+    "planted": {
+     "street": [
+      {
+       "side": "L",
+       "heelMm": 0.01,
+       "ballMm": 0.01,
+       "lowestMm": -0.26,
+       "upperLowestMm": 13.6
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.17,
+       "upperLowestMm": 13.43
+      }
+     ],
+     "editor": [
+      {
+       "side": "L",
+       "heelMm": 0.01,
+       "ballMm": 0.01,
+       "lowestMm": -0.26,
+       "upperLowestMm": 13.6
+      },
+      {
+       "side": "R",
+       "heelMm": 0,
+       "ballMm": 0,
+       "lowestMm": -0.17,
+       "upperLowestMm": 13.43
+      }
+     ]
+    },
+    "band": "adult",
+    "shoe": "heels 8 cm"
+   }
+  ],
+  "drive": [
+   {
+    "file": "High Heel Shoes/model_0.obj",
+    "alignMs": 94.9,
+    "report": {
+     "unit": "cm",
+     "up": "+z",
+     "pair": true,
+     "shoes": [
+      {
+       "side": "L",
+       "mirrored": false,
+       "vertices": 3306,
+       "length": 0.2566828571842177,
+       "scale": 0.8759420297764235,
+       "pitchDeg": 29.22904433986863,
+       "heelSeat": 0.07416825537785383,
+       "ballSeat": 0.004816564013168397,
+       "sole": 1640
+      },
+      {
+       "side": "R",
+       "mirrored": false,
+       "vertices": 3306,
+       "length": 0.2566893687929842,
+       "scale": 0.875949631888733,
+       "pitchDeg": 29.22874546622764,
+       "heelSeat": 0.07416982516007892,
+       "ballSeat": 0.00481662153134729,
+       "sole": 1640
+      }
+     ],
+     "placedMedianMm": 192.82
+    },
+    "vertices": 6612,
+    "fits": [
+     {
+      "body": "adult average F",
+      "fitMs": 15.5,
+      "rigidMm": 0,
+      "sole": [
+       {
+        "side": "L",
+        "scale": 0.9067,
+        "easeMm": 8.28,
+        "LrCm": 23.93,
+        "LtCm": 21.62,
+        "lengthCm": 22.44,
+        "offMm": -0.02
+       },
+       {
+        "side": "R",
+        "scale": 0.9067,
+        "easeMm": 8.28,
+        "LrCm": 23.93,
+        "LtCm": 21.62,
+        "lengthCm": 22.44,
+        "offMm": -0.01
+       }
+      ],
+      "liftMm": 62.85,
+      "heels": [
+       {
+        "side": "L",
+        "pitchDeg": 30.88,
+        "heelHeightMm": 70.05,
+        "ballSoleMm": 13.47,
+        "riseMm": 55.06,
+        "lengthCm": 9.89
+       },
+       {
+        "side": "R",
+        "pitchDeg": 31.08,
+        "heelHeightMm": 70.14,
+        "ballSoleMm": 13.02,
+        "riseMm": 56.13,
+        "lengthCm": 9.99
+       }
+      ],
+      "planted": {
+       "street": [
+        {
+         "side": "L",
+         "heelMm": 0.42,
+         "ballMm": 0,
+         "lowestMm": 0,
+         "upperLowestMm": -7.81
+        },
+        {
+         "side": "R",
+         "heelMm": 0.52,
+         "ballMm": 0.08,
+         "lowestMm": 0.08,
+         "upperLowestMm": -5.42
+        }
+       ],
+       "editor": [
+        {
+         "side": "L",
+         "heelMm": 0.42,
+         "ballMm": 0,
+         "lowestMm": 0,
+         "upperLowestMm": -7.81
+        },
+        {
+         "side": "R",
+         "heelMm": 0.52,
+         "ballMm": 0.08,
+         "lowestMm": 0.08,
+         "upperLowestMm": -5.42
+        }
+       ]
+      }
+     },
+     {
+      "body": "adult heavy M",
+      "fitMs": 17.9,
+      "rigidMm": 0,
+      "sole": [
+       {
+        "side": "L",
+        "scale": 1.0928,
+        "easeMm": 8.28,
+        "LrCm": 23.93,
+        "LtCm": 26.22,
+        "lengthCm": 27.05,
+        "offMm": 0.01
+       },
+       {
+        "side": "R",
+        "scale": 1.0928,
+        "easeMm": 8.28,
+        "LrCm": 23.93,
+        "LtCm": 26.22,
+        "lengthCm": 27.05,
+        "offMm": 0.01
+       }
+      ],
+      "liftMm": 64.54,
+      "heels": [
+       {
+        "side": "L",
+        "pitchDeg": 25.81,
+        "heelHeightMm": 71.31,
+        "ballSoleMm": 13.95,
+        "riseMm": 45.44,
+        "lengthCm": 9.06
+       },
+       {
+        "side": "R",
+        "pitchDeg": 25.65,
+        "heelHeightMm": 71.22,
+        "ballSoleMm": 14.36,
+        "riseMm": 44.79,
+        "lengthCm": 9
+       }
+      ],
+      "planted": {
+       "street": [
+        {
+         "side": "L",
+         "heelMm": 0,
+         "ballMm": 0,
+         "lowestMm": -0.09,
+         "upperLowestMm": -6.53
+        },
+        {
+         "side": "R",
+         "heelMm": 0.1,
+         "ballMm": 0.1,
+         "lowestMm": -0.04,
+         "upperLowestMm": -9.7
+        }
+       ],
+       "editor": [
+        {
+         "side": "L",
+         "heelMm": 0,
+         "ballMm": 0,
+         "lowestMm": -0.09,
+         "upperLowestMm": -6.54
+        },
+        {
+         "side": "R",
+         "heelMm": 0.1,
+         "ballMm": 0.1,
+         "lowestMm": -0.04,
+         "upperLowestMm": -9.7
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "file": "Slide Sandals Unisex/model_0.obj",
+    "alignMs": 24.3,
+    "report": {
+     "unit": "mm",
+     "up": "+z",
+     "pair": false,
+     "shoes": [
+      {
+       "side": "L",
+       "mirrored": false,
+       "vertices": 1171,
+       "length": 0.2525443690876203,
+       "scale": 1.004451254494416,
+       "pitchDeg": -2.82666024672338,
+       "heelSeat": 0.01915696105882658,
+       "ballSeat": 0.026061245564016653,
+       "sole": 755
+      },
+      {
+       "side": "R",
+       "mirrored": true,
+       "vertices": 1171,
+       "length": 0.2525443690876203,
+       "scale": 1.004451254494416,
+       "pitchDeg": -2.82666024672338,
+       "heelSeat": 0.01915696105882658,
+       "ballSeat": 0.026061245564016653,
+       "sole": 755
+      }
+     ]
+    },
+    "vertices": 2342,
+    "fits": [
+     {
+      "body": "adult average F",
+      "fitMs": 4.2,
+      "rigidMm": 0,
+      "sole": [
+       {
+        "side": "L",
+        "scale": 0.9092,
+        "easeMm": 15,
+        "LrCm": 23.93,
+        "LtCm": 21.62,
+        "lengthCm": 23.09,
+        "offMm": -0.22
+       },
+       {
+        "side": "R",
+        "scale": 0.9092,
+        "easeMm": 15,
+        "LrCm": 23.93,
+        "LtCm": 21.62,
+        "lengthCm": 23.09,
+        "offMm": -0.22
+       }
+      ],
+      "liftMm": 16.93,
+      "heels": [
+       {
+        "side": "L",
+        "pitchDeg": -4.62,
+        "heelHeightMm": 27.93,
+        "ballSoleMm": 30.45,
+        "riseMm": -9.33,
+        "lengthCm": 11.85
+       },
+       {
+        "side": "R",
+        "pitchDeg": -4.55,
+        "heelHeightMm": 27.86,
+        "ballSoleMm": 30.29,
+        "riseMm": -9.2,
+        "lengthCm": 11.85
+       }
+      ],
+      "planted": {
+       "street": [
+        {
+         "side": "L",
+         "heelMm": 0.12,
+         "ballMm": 0.12,
+         "lowestMm": 0.12,
+         "upperLowestMm": 10.64
+        },
+        {
+         "side": "R",
+         "heelMm": 0,
+         "ballMm": 0,
+         "lowestMm": 0,
+         "upperLowestMm": 10.68
+        }
+       ],
+       "editor": [
+        {
+         "side": "L",
+         "heelMm": 0.12,
+         "ballMm": 0.12,
+         "lowestMm": 0.12,
+         "upperLowestMm": 10.64
+        },
+        {
+         "side": "R",
+         "heelMm": 0,
+         "ballMm": 0,
+         "lowestMm": 0,
+         "upperLowestMm": 10.68
+        }
+       ]
+      }
+     },
+     {
+      "body": "adult heavy M",
+      "fitMs": 4.3,
+      "rigidMm": 0,
+      "sole": [
+       {
+        "side": "L",
+        "scale": 1.0904,
+        "easeMm": 15,
+        "LrCm": 23.93,
+        "LtCm": 26.22,
+        "lengthCm": 27.73,
+        "offMm": 0.05
+       },
+       {
+        "side": "R",
+        "scale": 1.0904,
+        "easeMm": 15,
+        "LrCm": 23.93,
+        "LtCm": 26.22,
+        "lengthCm": 27.73,
+        "offMm": 0.05
+       }
+      ],
+      "liftMm": 20.55,
+      "heels": [
+       {
+        "side": "L",
+        "pitchDeg": -1.9,
+        "heelHeightMm": 27.39,
+        "ballSoleMm": 27.42,
+        "riseMm": -5.74,
+        "lengthCm": 17.39
+       },
+       {
+        "side": "R",
+        "pitchDeg": -1.97,
+        "heelHeightMm": 27.58,
+        "ballSoleMm": 27.54,
+        "riseMm": -5.96,
+        "lengthCm": 17.39
+       }
+      ],
+      "planted": {
+       "street": [
+        {
+         "side": "L",
+         "heelMm": 0.01,
+         "ballMm": 0.01,
+         "lowestMm": 0.01,
+         "upperLowestMm": 10.47
+        },
+        {
+         "side": "R",
+         "heelMm": 0,
+         "ballMm": 0,
+         "lowestMm": 0,
+         "upperLowestMm": 10.06
+        }
+       ],
+       "editor": [
+        {
+         "side": "L",
+         "heelMm": 0.01,
+         "ballMm": 0.01,
+         "lowestMm": 0.01,
+         "upperLowestMm": 10.47
+        },
+        {
+         "side": "R",
+         "heelMm": 0,
+         "ballMm": 0,
+         "lowestMm": 0,
+         "upperLowestMm": 10.06
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "file": "Tennis Convers/model_0.obj",
+    "alignMs": 830.9,
+    "report": {
+     "unit": "m",
+     "up": "+z",
+     "pair": true,
+     "shoes": [
+      {
+       "side": "L",
+       "mirrored": false,
+       "vertices": 20290,
+       "length": 0.40474429821377633,
+       "scale": 0.6283520300508564,
+       "pitchDeg": 1.7662759682374514,
+       "heelSeat": 0.031583692224982376,
+       "ballSeat": 0.027260486563781695,
+       "sole": 8240
+      },
+      {
+       "side": "R",
+       "mirrored": false,
+       "vertices": 45241,
+       "length": 0.40623610189163184,
+       "scale": 0.6261620974669692,
+       "pitchDeg": 1.8042232715161644,
+       "heelSeat": 0.03163552145695222,
+       "ballSeat": 0.027218544600760338,
+       "sole": 18887
+      }
+     ],
+     "placedMedianMm": 101.14
+    },
+    "vertices": 65531,
+    "note": "over the 8000-vertex budget: Phase H remeshes it before it is worn"
+   }
+  ]
+ },
+ "g4": [
+  {
+   "band": "adult",
+   "body": "elderly 80y F",
+   "kind": "narrowest",
+   "earWidthCm": 13.49,
+   "scale": 0.9403,
+   "clamped": false,
+   "pushMm": 0,
+   "templeScale": [
+    0.9337,
+    0.9337
+   ],
+   "tipErrorMm": [
+    0,
+    0
+   ],
+   "frontClearMm": 3.29,
+   "templeClearMm": 3.14,
+   "noseFollowErrMm": 0,
+   "noseTipErrorMm": [
+    0,
+    0
+   ],
+   "ms": 0.517
+  },
+  {
+   "band": "adult",
+   "body": "ref adult 30y",
+   "kind": "middle",
+   "earWidthCm": 14.35,
+   "scale": 1,
+   "clamped": false,
+   "pushMm": 0,
+   "templeScale": [
+    1,
+    1
+   ],
+   "tipErrorMm": [
+    0,
+    0
+   ],
+   "frontClearMm": 2.57,
+   "templeClearMm": 3.21,
+   "noseFollowErrMm": 0,
+   "noseTipErrorMm": [
+    0,
+    0
+   ],
+   "ms": 0.234
+  },
+  {
+   "band": "adult",
+   "body": "adult muscular M",
+   "kind": "widest",
+   "earWidthCm": 14.66,
+   "scale": 1.0216,
+   "clamped": false,
+   "pushMm": 1.03,
+   "templeScale": [
+    1.0445,
+    1.0445
+   ],
+   "tipErrorMm": [
+    0,
+    0
+   ],
+   "frontClearMm": 1.97,
+   "templeClearMm": 3.27,
+   "noseFollowErrMm": 0,
+   "noseTipErrorMm": [
+    0,
+    0
+   ],
+   "ms": 0.599
+  },
+  {
+   "band": "child",
+   "body": "6y M",
+   "kind": "child",
+   "earWidthCm": 14.38,
+   "scale": 1.0075,
+   "clamped": false,
+   "pushMm": 0,
+   "templeScale": [
+    1.0115,
+    1.0115
+   ],
+   "tipErrorMm": [
+    0,
+    0
+   ],
+   "frontClearMm": 2.61,
+   "templeClearMm": 2.83,
+   "noseFollowErrMm": 0,
+   "noseTipErrorMm": [
+    0,
+    0
+   ],
+   "ms": 0.294
+  },
+  {
+   "band": "child",
+   "body": "ref child 6y",
+   "kind": "reference",
+   "earWidthCm": 14.27,
+   "scale": 1,
+   "clamped": false,
+   "pushMm": 0,
+   "templeScale": [
+    1,
+    1
+   ],
+   "tipErrorMm": [
+    0,
+    0
+   ],
+   "frontClearMm": 3.02,
+   "templeClearMm": 3.03,
+   "noseFollowErrMm": 0,
+   "noseTipErrorMm": [
+    0,
+    0
+   ],
+   "ms": 0.31
+  },
+  {
+   "band": "adult",
+   "body": "6y M",
+   "kind": "the adult pair on the child",
+   "earWidthCm": 14.38,
+   "scale": 1.0021,
+   "clamped": false,
+   "pushMm": 0.58,
+   "templeScale": [
+    1.0031,
+    1.0031
+   ],
+   "tipErrorMm": [
+    0,
+    0
+   ],
+   "frontClearMm": 2,
+   "templeClearMm": 3.08,
+   "noseFollowErrMm": 0,
+   "noseTipErrorMm": [
+    0,
+    0
+   ],
+   "ms": 0.506
+  },
+  {
+   "band": "adult",
+   "body": "1y F",
+   "kind": "the adult pair on the infant",
+   "earWidthCm": 12.94,
+   "scale": 0.92,
+   "clamped": true,
+   "pushMm": 1.64,
+   "templeScale": [
+    0.9414,
+    0.9414
+   ],
+   "tipErrorMm": [
+    0,
+    0
+   ],
+   "frontClearMm": 1.99,
+   "templeClearMm": 3.15,
+   "noseFollowErrMm": 0,
+   "noseTipErrorMm": [
+    0,
+    0
+   ],
+   "ms": 0.417
+  }
+ ],
+ "g5": {
+  "fits": [
+   {
+    "band": "infant",
+    "body": "ref infant 1y",
+    "rimRatio": 1,
+    "brimScale": 1,
+    "clamped": false,
+    "brimSpreadRatio": 1,
+    "rigidMm": 0,
+    "brimClearMm": 7.83,
+    "crownCells": 219,
+    "of": 512
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "rimRatio": 0.9772,
+    "brimScale": 0.9772,
+    "clamped": false,
+    "brimSpreadRatio": 0.9772,
+    "rigidMm": 0,
+    "brimClearMm": 8.23,
+    "crownCells": 219,
+    "of": 512
+   },
+   {
+    "band": "child",
+    "body": "ref child 6y",
+    "rimRatio": 1,
+    "brimScale": 1,
+    "clamped": false,
+    "brimSpreadRatio": 1,
+    "rigidMm": 0,
+    "brimClearMm": 8.13,
+    "crownCells": 222,
+    "of": 512
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "rimRatio": 1.0099,
+    "brimScale": 1.0099,
+    "clamped": false,
+    "brimSpreadRatio": 1.0099,
+    "rigidMm": 0,
+    "brimClearMm": 7.98,
+    "crownCells": 224,
+    "of": 512
+   },
+   {
+    "band": "teen",
+    "body": "ref teen 14y",
+    "rimRatio": 1,
+    "brimScale": 1,
+    "clamped": false,
+    "brimSpreadRatio": 1,
+    "rigidMm": 0,
+    "brimClearMm": 8.57,
+    "crownCells": 230,
+    "of": 512
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "rimRatio": 0.9882,
+    "brimScale": 0.9882,
+    "clamped": false,
+    "brimSpreadRatio": 0.9882,
+    "rigidMm": 0,
+    "brimClearMm": 8.85,
+    "crownCells": 224,
+    "of": 512
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "rimRatio": 1.0147,
+    "brimScale": 1.0147,
+    "clamped": false,
+    "brimSpreadRatio": 1.0147,
+    "rigidMm": 0,
+    "brimClearMm": 8.29,
+    "crownCells": 227,
+    "of": 512
+   },
+   {
+    "band": "adult",
+    "body": "ref adult 30y",
+    "rimRatio": 1,
+    "brimScale": 1,
+    "clamped": false,
+    "brimSpreadRatio": 1,
+    "rigidMm": 0,
+    "brimClearMm": 8.71,
+    "crownCells": 230,
+    "of": 512
+   },
+   {
+    "band": "adult",
+    "body": "adult average F",
+    "rimRatio": 0.9782,
+    "brimScale": 0.9782,
+    "clamped": false,
+    "brimSpreadRatio": 0.9782,
+    "rigidMm": 0,
+    "brimClearMm": 9.49,
+    "crownCells": 223,
+    "of": 512
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "rimRatio": 1.025,
+    "brimScale": 1.025,
+    "clamped": false,
+    "brimSpreadRatio": 1.025,
+    "rigidMm": 0,
+    "brimClearMm": 7.9,
+    "crownCells": 226,
+    "of": 512
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "rimRatio": 0.9782,
+    "brimScale": 0.9782,
+    "clamped": false,
+    "brimSpreadRatio": 0.9782,
+    "rigidMm": 0,
+    "brimClearMm": 9.49,
+    "crownCells": 223,
+    "of": 512
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "rimRatio": 1.025,
+    "brimScale": 1.025,
+    "clamped": false,
+    "brimSpreadRatio": 1.025,
+    "rigidMm": 0,
+    "brimClearMm": 7.9,
+    "crownCells": 226,
+    "of": 512
+   },
+   {
+    "band": "adult",
+    "body": "adult muscular M",
+    "rimRatio": 1.0245,
+    "brimScale": 1.0245,
+    "clamped": false,
+    "brimSpreadRatio": 1.0245,
+    "rigidMm": 0,
+    "brimClearMm": 7.9,
+    "crownCells": 226,
+    "of": 512
+   },
+   {
+    "band": "adult",
+    "body": "elderly 80y F",
+    "rimRatio": 0.9572,
+    "brimScale": 0.9572,
+    "clamped": false,
+    "brimSpreadRatio": 0.9572,
+    "rigidMm": 0,
+    "brimClearMm": 9.4,
+    "crownCells": 219,
+    "of": 512
+   }
+  ],
+  "hair": [
+   {
+    "band": "infant",
+    "body": "ref infant 1y",
+    "points": 7406,
+    "hidden": 752,
+    "pressed": 716,
+    "free": 5938,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "infant",
+    "body": "1y F",
+    "points": 7406,
+    "hidden": 750,
+    "pressed": 733,
+    "free": 5923,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "child",
+    "body": "ref child 6y",
+    "points": 7406,
+    "hidden": 871,
+    "pressed": 652,
+    "free": 5883,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "child",
+    "body": "6y M",
+    "points": 7406,
+    "hidden": 857,
+    "pressed": 659,
+    "free": 5890,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "teen",
+    "body": "ref teen 14y",
+    "points": 7406,
+    "hidden": 917,
+    "pressed": 557,
+    "free": 5932,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y F",
+    "points": 7406,
+    "hidden": 925,
+    "pressed": 576,
+    "free": 5905,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "teen",
+    "body": "teen 14y M",
+    "points": 7406,
+    "hidden": 907,
+    "pressed": 517,
+    "free": 5982,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "adult",
+    "body": "ref adult 30y",
+    "points": 7406,
+    "hidden": 884,
+    "pressed": 518,
+    "free": 6004,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average F",
+    "points": 7406,
+    "hidden": 892,
+    "pressed": 568,
+    "free": 5946,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult average M",
+    "points": 7406,
+    "hidden": 876,
+    "pressed": 462,
+    "free": 6068,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult thin F",
+    "points": 7406,
+    "hidden": 892,
+    "pressed": 568,
+    "free": 5946,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult heavy M",
+    "points": 7406,
+    "hidden": 874,
+    "pressed": 467,
+    "free": 6065,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "adult",
+    "body": "adult muscular M",
+    "points": 7406,
+    "hidden": 876,
+    "pressed": 462,
+    "free": 6068,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   },
+   {
+    "band": "adult",
+    "body": "elderly 80y F",
+    "points": 7406,
+    "hidden": 882,
+    "pressed": 526,
+    "free": 5998,
+    "showingAboveRim": 0,
+    "pressedWrong": 0
+   }
+  ]
+ },
+ "timing": {
+  "matchMsAvg": 0.10436593749992085
+ }
+}

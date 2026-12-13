@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-shirt-denim", "name": "Denim shirt", "line": "men", "block": "bodice", "bands": ["teen", "adult"], "variantOf": "men-shirt-long",
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": 0.008, "hem": "hip", "hemShape": "shirttail", "ease": "regular", "cut": "straight", "stiffness": 0.6},
+  "parts": [{"kind": "collar", "style": "point"},{"kind": "placket"},{"kind": "cuffs"},{"kind": "pocket", "side": "L"},{"kind": "pocket", "side": "R"}],
+  "fabric": "polyhaven:denim_fabric_06", "weave": "woven", "tints": {"main": [0.42,0.53,0.68]} }

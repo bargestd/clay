@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-denim", "name": "Denim skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": {"length": "knee", "flare": 0.1, "slit": "back", "slitHeight": 0.12},
+  "parts": [{"kind": "waistband"}, {"kind": "zip"}],
+  "fabric": "polyhaven:denmin_fabric_02", "weave": "woven", "tints": {"main": [0.2, 0.28, 0.44]} }

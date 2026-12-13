@@ -1,0 +1,467 @@
+{
+ "id": "test/mh-tee",
+ "name": "mh tee",
+ "category": "top.shortSleeve",
+ "bands": [
+  "adult"
+ ],
+ "status": "warn",
+ "issues": [
+  {
+   "level": "warn",
+   "message": "strain: 5.66 % of the area past 0.25 on elderly 80y F"
+  }
+ ],
+ "import": {
+  "file": {
+   "format": "obj",
+   "vertices": 1391,
+   "triangles": 2700,
+   "materials": 1,
+   "uvs": true,
+   "warnings": [
+    "the textures from t_shirt_basic_tucked.mhmat (MakeHuman's material)"
+   ]
+  },
+  "frame": {
+   "unit": 0.1,
+   "unitName": "dm",
+   "up": "+y",
+   "yawDeg": 0,
+   "chosen": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "makehuman": true
+  },
+  "cloth": {
+   "vertices": 1391,
+   "triangles": 2700,
+   "welded": 0,
+   "degenerate": 0,
+   "duplicate": 0,
+   "open": 86,
+   "nonManifold": 0,
+   "inconsistent": 0,
+   "pieces": 1
+  },
+  "budget": {
+   "triangles": 2700,
+   "budget": 12000,
+   "over": false
+  },
+  "issues": [],
+  "ms": {
+   "prepare": 13.065332999998645,
+   "align": 0.0019170000014128163,
+   "detect": 4.265292000003683,
+   "total": 164.97562499999913
+  },
+  "detect": {
+   "category": "top.shortSleeve",
+   "suggested": [
+    {
+     "category": "top.shortSleeve",
+     "share": 1.05
+    },
+    {
+     "category": "onepiece",
+     "share": 1
+    },
+    {
+     "category": "top.longSleeve",
+     "share": 0.95
+    },
+    {
+     "category": "bottom.shorts",
+     "share": 0.7710639827462258
+    },
+    {
+     "category": "base.top",
+     "share": 0.7498202731847592
+    },
+    {
+     "category": "dress",
+     "share": 0.7498202731847592
+    },
+    {
+     "category": "base.bottom",
+     "share": 0.7210639827462257
+    },
+    {
+     "category": "bottom.skirt",
+     "share": 0.7210639827462257
+    },
+    {
+     "category": "top.sleeveless",
+     "share": 0.6998202731847591
+    },
+    {
+     "category": "bottom.trousers",
+     "share": 0.6710639827462257
+    },
+    {
+     "category": "headwear.hat",
+     "share": 0
+    },
+    {
+     "category": "footwear",
+     "share": 0
+    },
+    {
+     "category": "eyewear",
+     "share": -0.1
+    }
+   ],
+   "openings": [
+    {
+     "name": "neck",
+     "loop": [
+      932,
+      936,
+      974,
+      979,
+      975,
+      976,
+      978,
+      977,
+      987,
+      986,
+      985,
+      982,
+      983,
+      981,
+      984,
+      980,
+      940,
+      937,
+      939,
+      938,
+      941,
+      942,
+      943,
+      934,
+      935,
+      933
+     ],
+     "through": true,
+     "offsetMm": 55.75906,
+     "landmark": "neckBase"
+    },
+    {
+     "name": "sleeve.L",
+     "loop": [
+      944,
+      950,
+      949,
+      948,
+      947,
+      951,
+      956,
+      952,
+      953,
+      946,
+      954,
+      945
+     ],
+     "through": true,
+     "offsetMm": 61.797854,
+     "landmark": "shoulderTip.L"
+    },
+    {
+     "name": "sleeve.R",
+     "loop": [
+      903,
+      904,
+      913,
+      905,
+      912,
+      911,
+      915,
+      910,
+      906,
+      907,
+      908,
+      909
+     ],
+     "through": true,
+     "offsetMm": 61.85241,
+     "landmark": "shoulderTip.R"
+    },
+    {
+     "name": "hem",
+     "loop": [
+      914,
+      924,
+      917,
+      916,
+      923,
+      920,
+      922,
+      921,
+      918,
+      919,
+      930,
+      957,
+      972,
+      961,
+      960,
+      963,
+      964,
+      962,
+      965,
+      958,
+      959,
+      966,
+      955,
+      971,
+      967,
+      968,
+      969,
+      970,
+      973,
+      988,
+      931,
+      928,
+      927,
+      926,
+      925,
+      929
+     ],
+     "through": true,
+     "offsetMm": 108.9332,
+     "landmark": "waistFront"
+    }
+   ],
+   "unmatchedLoops": 0,
+   "loopsFrom": "edges",
+   "rigid": [],
+   "tintSlots": [
+    {
+     "name": "main",
+     "materialIndex": 0,
+     "class": "TOP",
+     "default": [
+      0.8,
+      0.8,
+      0.8
+     ]
+    }
+   ]
+  },
+  "align": {
+   "needed": false,
+   "applied": false,
+   "overlapBefore": 1,
+   "overlapAfter": 1,
+   "medianBeforeMm": 0,
+   "medianAfterMm": 0,
+   "yawDeg": 0,
+   "moveMm": [
+    0,
+    0,
+    0
+   ],
+   "armsDeg": 0,
+   "note": "placed on the reference by its .mhclo: not moved"
+  },
+  "prefit": {
+   "penetration": 0.017253775,
+   "strainFailArea": 0,
+   "deepestMm": -1.6263046
+  },
+  "levels": [
+   {
+    "level": "editor",
+    "triangles": 2700,
+    "vertices": 1391,
+    "renderVertices": 1553,
+    "bytes": 415060,
+    "ms": 77.72612500000105,
+    "target": 12000,
+    "refused": 0
+   },
+   {
+    "level": "close",
+    "triangles": 1620,
+    "vertices": 850,
+    "renderVertices": 988,
+    "bytes": 252416,
+    "ms": 17.81658299999981,
+    "target": 1620,
+    "refused": 39
+   },
+   {
+    "level": "near",
+    "triangles": 846,
+    "vertices": 459,
+    "renderVertices": 563,
+    "bytes": 114104,
+    "ms": 13.109333000000333,
+    "target": 847,
+    "refused": 198
+   },
+   {
+    "level": "middle",
+    "triangles": 219,
+    "vertices": 127,
+    "renderVertices": 186,
+    "bytes": 61024,
+    "ms": 10.634625000006054,
+    "target": 220,
+    "refused": 419
+   },
+   {
+    "level": "far",
+    "triangles": 90,
+    "vertices": 59,
+    "renderVertices": 97,
+    "bytes": 48748,
+    "ms": 10.241374999997788,
+    "target": 90,
+    "refused": 760
+   }
+  ]
+ },
+ "levels": [
+  {
+   "level": "editor",
+   "triangles": 2700,
+   "renderVertices": 1553,
+   "bytes": 415060
+  },
+  {
+   "level": "close",
+   "triangles": 1620,
+   "renderVertices": 988,
+   "bytes": 252416
+  },
+  {
+   "level": "near",
+   "triangles": 846,
+   "renderVertices": 563,
+   "bytes": 114104
+  },
+  {
+   "level": "middle",
+   "triangles": 219,
+   "renderVertices": 186,
+   "bytes": 61024
+  },
+  {
+   "level": "far",
+   "triangles": 90,
+   "renderVertices": 97,
+   "bytes": 48748
+  }
+ ],
+ "bindingBytesPerVertex": 62,
+ "fits": [
+  {
+   "band": "adult",
+   "body": "adult average F",
+   "fitMs": 1.6,
+   "strainFailArea": 0.0035480196,
+   "strainWarnArea": 0.021622492,
+   "strainP99": 0.415,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "poses": {
+    "arms up": 0.010064701653486701,
+    "elbows": 0.0007189072609633358,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult average M",
+   "fitMs": 1.9,
+   "strainFailArea": 0.0016603516,
+   "strainWarnArea": 0.0135599505,
+   "strainP99": 0.346,
+   "restPenetration": 0,
+   "streetPenetration": 0.002156721782890007,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "poses": {
+    "arms up": 0.010064701653486701,
+    "elbows": 0.0014378145219266715,
+    "squat": 0.002156721782890007,
+    "sprint": 0.002156721782890007
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult thin F",
+   "fitMs": 1.6,
+   "strainFailArea": 0.0038089624,
+   "strainWarnArea": 0.040863287,
+   "strainP99": 0.507,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "poses": {
+    "arms up": 0.007189072609633357,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult heavy M",
+   "fitMs": 2.1,
+   "strainFailArea": 0.004188208,
+   "strainWarnArea": 0.026054138,
+   "strainP99": 0.459,
+   "restPenetration": 0,
+   "streetPenetration": 0.0014378145219266715,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "poses": {
+    "arms up": 0.010783608914450037,
+    "elbows": 0.0007189072609633358,
+    "squat": 0.0014378145219266715,
+    "sprint": 0.0014378145219266715
+   }
+  },
+  {
+   "band": "adult",
+   "body": "adult muscular M",
+   "fitMs": 2.2,
+   "strainFailArea": 0.0036836558,
+   "strainWarnArea": 0.0365234,
+   "strainP99": 0.464,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "poses": {
+    "arms up": 0.011502516175413372,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  },
+  {
+   "band": "adult",
+   "body": "elderly 80y F",
+   "fitMs": 1.8,
+   "strainFailArea": 0.0047190036,
+   "strainWarnArea": 0.056639135,
+   "strainP99": 0.468,
+   "restPenetration": 0,
+   "streetPenetration": 0,
+   "deepestMm": 0,
+   "rigidMm": 0,
+   "poses": {
+    "arms up": 0.007907979870596693,
+    "elbows": 0,
+    "squat": 0,
+    "sprint": 0
+   }
+  }
+ ],
+ "ms": 393
+}

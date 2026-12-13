@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-corduroy", "name": "Corduroy midi skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": {"length": "threeQuarter", "flare": 0.22},
+  "parts": [{"kind": "waistband"}, {"kind": "zip"}],
+  "fabric": "polyhaven:ribbed_corduroy", "weave": "woven", "tints": {"main": [0.5, 0.32, 0.18]} }

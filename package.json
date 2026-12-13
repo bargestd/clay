@@ -16,7 +16,13 @@
     "graphs": "node tools/graph/build.mjs",
     "shots": "node tools/shots.mjs",
     "bench": "node tools/bench.mjs",
-    "deploy": "node tools/deploy.mjs"
+    "deploy": "node tools/deploy.mjs",
+    "human:dev": "vite --config tools/vite.human.config.ts --configLoader native --port 5290 --host 127.0.0.1 --strictPort",
+    "human:shots": "node tools/human/shots.mjs",
+    "human:shots:rig": "node tools/human/rig_shots.mjs",
+    "human:shots:editor": "node tools/human/editor_shots.mjs",
+    "human:bench": "node tools/human/bench.mjs",
+    "human:bench:bake": "node tools/human/bake_bench.mjs"
   },
   "engines": {
     "node": ">=22.12"

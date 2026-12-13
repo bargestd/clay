@@ -1,0 +1,10 @@
+{
+  "tool": "wasm/accra-human/examples/identity_check.rs",
+  "space": "GNM's identity, whitened (113 coefficients)",
+  "sources": { "kind": "synthetic (until the face library, Phase 4b)", "count": 32 },
+  "dMin": 2,
+  "made": { "faces": 1000, "refused": 0, "pushed": 0, "nearestBefore": { "min": 9.315, "p1": 9.502, "p5": 9.502, "median": 11.123 }, "nearestAfterMin": 9.315 },
+  "placed": { "faces": 96, "nearestAfterMin": 2.000 },
+  "failures": [],
+  "pass": true
+}

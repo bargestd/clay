@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-flared", "name": "Flared skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": {"length": "knee", "flare": 0.7},
+  "parts": [{"kind": "waistband"}, {"kind": "zip"}],
+  "fabric": "polyhaven:gingham_check", "weave": "woven", "tints": {"main": [0.2, 0.32, 0.62]} }

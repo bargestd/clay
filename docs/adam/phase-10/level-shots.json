@@ -1,0 +1,245 @@
+{
+ "shots": [
+  {
+   "id": "man30-body-editor",
+   "person": "man 30",
+   "framing": "body",
+   "level": "editor",
+   "tris": 35384,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-body-close",
+   "person": "man 30",
+   "framing": "body",
+   "level": "close",
+   "tris": 23307,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-body-near",
+   "person": "man 30",
+   "framing": "body",
+   "level": "near",
+   "tris": 6720,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-body-middle",
+   "person": "man 30",
+   "framing": "body",
+   "level": "middle",
+   "tris": 1560,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-body-far",
+   "person": "man 30",
+   "framing": "body",
+   "level": "far",
+   "tris": 430,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-face-editor",
+   "person": "man 30",
+   "framing": "face",
+   "level": "editor",
+   "tris": 35384,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-face-close",
+   "person": "man 30",
+   "framing": "face",
+   "level": "close",
+   "tris": 23307,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-face-near",
+   "person": "man 30",
+   "framing": "face",
+   "level": "near",
+   "tris": 6720,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-face-middle",
+   "person": "man 30",
+   "framing": "face",
+   "level": "middle",
+   "tris": 1560,
+   "baseLayer": false
+  },
+  {
+   "id": "man30-face-far",
+   "person": "man 30",
+   "framing": "face",
+   "level": "far",
+   "tris": 430,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-body-editor",
+   "person": "woman 55",
+   "framing": "body",
+   "level": "editor",
+   "tris": 35384,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-body-close",
+   "person": "woman 55",
+   "framing": "body",
+   "level": "close",
+   "tris": 23307,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-body-near",
+   "person": "woman 55",
+   "framing": "body",
+   "level": "near",
+   "tris": 6720,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-body-middle",
+   "person": "woman 55",
+   "framing": "body",
+   "level": "middle",
+   "tris": 1560,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-body-far",
+   "person": "woman 55",
+   "framing": "body",
+   "level": "far",
+   "tris": 430,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-face-editor",
+   "person": "woman 55",
+   "framing": "face",
+   "level": "editor",
+   "tris": 35384,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-face-close",
+   "person": "woman 55",
+   "framing": "face",
+   "level": "close",
+   "tris": 23307,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-face-near",
+   "person": "woman 55",
+   "framing": "face",
+   "level": "near",
+   "tris": 6720,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-face-middle",
+   "person": "woman 55",
+   "framing": "face",
+   "level": "middle",
+   "tris": 1560,
+   "baseLayer": false
+  },
+  {
+   "id": "woman55-face-far",
+   "person": "woman 55",
+   "framing": "face",
+   "level": "far",
+   "tris": 430,
+   "baseLayer": false
+  },
+  {
+   "id": "girl8-body-editor",
+   "person": "girl 8",
+   "framing": "body",
+   "level": "editor",
+   "tris": 35384,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-body-close",
+   "person": "girl 8",
+   "framing": "body",
+   "level": "close",
+   "tris": 23307,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-body-near",
+   "person": "girl 8",
+   "framing": "body",
+   "level": "near",
+   "tris": 6720,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-body-middle",
+   "person": "girl 8",
+   "framing": "body",
+   "level": "middle",
+   "tris": 1560,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-body-far",
+   "person": "girl 8",
+   "framing": "body",
+   "level": "far",
+   "tris": 430,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-face-editor",
+   "person": "girl 8",
+   "framing": "face",
+   "level": "editor",
+   "tris": 35384,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-face-close",
+   "person": "girl 8",
+   "framing": "face",
+   "level": "close",
+   "tris": 23307,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-face-near",
+   "person": "girl 8",
+   "framing": "face",
+   "level": "near",
+   "tris": 6720,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-face-middle",
+   "person": "girl 8",
+   "framing": "face",
+   "level": "middle",
+   "tris": 1560,
+   "baseLayer": true
+  },
+  {
+   "id": "girl8-face-far",
+   "person": "girl 8",
+   "framing": "face",
+   "level": "far",
+   "tris": 430,
+   "baseLayer": true
+  }
+ ],
+ "errors": []
+}

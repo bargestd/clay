@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-maxi", "name": "Maxi skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": { "length": "full", "flare": 0.18 },
+  "parts": [{ "kind": "waistband" }],
+  "fabric": "polyhaven:rough_linen", "weave": "woven" }

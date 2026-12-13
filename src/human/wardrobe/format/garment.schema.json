@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "Adam/wardrobe/garment.schema.json",
+  "title": "Adam garment manifest, schema version 1 (PROMPT §6)",
+  "description": "The shape of a .garment manifest. manifest.ts validateManifest runs the same rules and the ones a schema can't say (layer by category, the triangle budget, the heel's order).",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "version", "category", "layer", "ageBands", "fitTemplate", "authoredOn", "options", "rigidGroups", "openings", "tintSlots", "materials", "simulation", "lods", "license"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._/-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "minLength": 1 },
+    "category": { "enum": ["top.longSleeve", "top.shortSleeve", "top.sleeveless", "bottom.shorts", "bottom.trousers", "headwear.hat", "eyewear", "footwear", "base.top", "base.bottom", "bottom.skirt", "dress", "onepiece"] },
+    "line": { "enum": ["unisex", "women", "men", "toddler"], "description": "Bespoke D3: who it is for (registry.json lines); none for a garment that is not a line's" },
+    "ages": {
+      "type": "object", "minProperties": 1, "additionalProperties": false, "description": "W11 (7 Dec 2026): the ages it is worn at, years, half-open (from <= age < to), over its line's; none: any age wears it, fitted to the body",
+      "properties": { "from": { "type": "number", "minimum": 0 }, "to": { "type": "number", "minimum": 0 } }
+    },
+    "recipe": {
+      "type": "object", "required": ["schema", "block", "params"], "description": "Bespoke D8: the recipe it was made from (src/human/wardrobe/bespoke/recipe.ts); its block and params decide D4's adult-only shapes",
+      "properties": { "schema": { "type": "integer", "minimum": 1 }, "block": { "type": "string", "minLength": 1 }, "params": { "type": "object" } }
+    },
+    "layer": { "enum": ["base", "inner", "mid", "outer", "head", "face", "feet"] },
+    "ageBands": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["infant", "child", "teen", "adult"] } },
+    "fitTemplate": { "enum": ["skinTight", "fitted", "regular", "loose"] },
+    "authoredOn": {
+      "type": "object", "required": ["band", "bodyBundleVersion"],
+      "properties": { "band": { "enum": ["infant", "child", "teen", "adult"] }, "bodyBundleVersion": { "type": "string", "minLength": 1 }, "sex": { "type": "number", "minimum": 0, "maximum": 1, "description": "the reference's sex when not 0.5 (Bespoke D5)" }, "dna": { "type": "string", "minLength": 2, "maxLength": 65536, "description": "the body's own DNA when it was made on a wearer (the editor's Make section), not on a reference" } }
+    },
+    "options": { "type": "object", "properties": { "tuckable": { "type": "boolean" }, "defaultTucked": { "type": "boolean" } }, "additionalProperties": false },
+    "heel": {
+      "type": "object", "required": ["heelHeight", "ballSoleThickness", "toeStiffness"],
+      "properties": {
+        "heelHeight": { "type": "number", "minimum": 0, "maximum": 0.2 },
+        "ballSoleThickness": { "type": "number", "minimum": 0, "maximum": 0.2 },
+        "toeStiffness": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "eyewear": {
+      "type": "object", "required": ["bridgeAnchor", "hingeL", "hingeR", "templeTipL", "templeTipR"],
+      "properties": {
+        "bridgeAnchor": { "type": "integer", "minimum": 0 }, "hingeL": { "type": "integer", "minimum": 0 }, "hingeR": { "type": "integer", "minimum": 0 },
+        "templeTipL": { "type": "integer", "minimum": 0 }, "templeTipR": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "rigidGroups": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "name", "mode"],
+        "properties": { "id": { "type": "integer", "minimum": 1, "maximum": 255 }, "name": { "type": "string", "minLength": 1 }, "mode": { "enum": ["rigid", "rigidScaled"] } }
+      }
+    },
+    "openings": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["name", "loopVertexIds", "landmark"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "loopVertexIds": { "type": "array", "minItems": 3, "items": { "type": "integer", "minimum": 0 } },
+          "landmark": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "tintSlots": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["name", "materialIndex", "class", "default"],
+        "properties": { "name": { "type": "string", "minLength": 1 }, "materialIndex": { "type": "integer", "minimum": 0 }, "class": { "enum": ["TOP", "BOTTOM", "SHOES", "OUTER", "ACC", "DARK", "WHITE", "SOLE", "GOLD"] }, "default": { "$ref": "#/$defs/rgb" } }
+      }
+    },
+    "materials": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["name", "baseColor"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 }, "tint": { "type": "string" }, "baseColor": { "$ref": "#/$defs/rgb" },
+          "map": { "type": "string" }, "normalMap": { "type": "string" }, "roughnessMap": { "type": "string" },
+          "roughness": { "type": "number", "minimum": 0, "maximum": 1 }, "uvScale": { "type": "number", "exclusiveMinimum": 0 }, "rigid": { "type": "boolean" },
+          "fabric": {
+            "type": "object", "required": ["name", "tileM"], "description": "Bespoke P3.3: the shared fabric library's entry (public/data/v1/npc/fabrics/<name>/) and the metres a tile covers; the editor's alone",
+            "properties": { "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]+(\\.colour)?$" }, "tileM": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "exclusiveMinimum": 0 } } }
+          }
+        }
+      }
+    },
+    "detail": {
+      "type": "object", "required": ["file", "size", "pxPerM", "islands", "regions"], "description": "Bespoke P3.3 (look.ts): the editor level's seams and folds, an RGBA atlas of its UV islands",
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "size": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 4096 } },
+        "pxPerM": { "type": "number", "exclusiveMinimum": 0 },
+        "islands": { "type": "array", "items": { "type": "object", "required": ["island", "uv", "at"], "properties": { "island": { "type": "integer" }, "uv": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }, "at": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } } } } },
+        "regions": { "type": "array", "maxItems": 9, "items": { "type": "object", "required": ["name", "kind", "rings"], "properties": { "name": { "type": "string", "minLength": 1 }, "kind": { "enum": ["elbow", "knee", "crotch", "waist", "hem"] }, "rings": { "type": "array", "items": { "type": "array", "items": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number" } } } } } } },
+        "thread": { "$ref": "#/$defs/rgb" }
+      }
+    },
+    "simulation": { "const": "none" },
+    "lods": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["level", "file", "vertexCount", "triangleCount"],
+        "properties": {
+          "level": { "enum": ["editor", "close", "near", "middle", "far"] }, "file": { "type": "string", "minLength": 1 },
+          "vertexCount": { "type": "integer", "minimum": 3 }, "triangleCount": { "type": "integer", "minimum": 1 },
+          "groups": {
+            "type": "array", "minItems": 1,
+            "items": {
+              "type": "object", "required": ["material", "first", "count"],
+              "properties": { "material": { "type": "integer", "minimum": 0 }, "first": { "type": "integer", "minimum": 0 }, "count": { "type": "integer", "minimum": 1 } },
+              "additionalProperties": false
+            }
+          },
+          "openings": {
+            "type": "array", "description": "a coarser level's own openings, in its render vertices (types.ts openingsAt); the editor's are the manifest's",
+            "items": {
+              "type": "object", "required": ["name", "loopVertexIds", "landmark"],
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "loopVertexIds": { "type": "array", "minItems": 3, "items": { "type": "integer", "minimum": 0 } },
+                "landmark": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "license": {
+      "type": "object", "required": ["source", "licence", "author"],
+      "properties": { "source": { "type": "string", "minLength": 1 }, "licence": { "type": "string", "minLength": 1 }, "author": { "type": "string", "minLength": 1 }, "url": { "type": "string" } }
+    }
+  },
+  "$defs": { "rgb": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0, "maximum": 1 } } }
+}

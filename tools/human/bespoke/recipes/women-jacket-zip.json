@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-jacket-zip", "name": "Zip jacket", "line": "women", "block": "bodice", "bands": ["teen", "adult"],
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.01, "hem": "pastWaist", "ease": "regular", "layer": "outer", "stiffness": 0.55},
+  "parts": [{"kind": "collar", "style": "mandarin", "stand": 0.04, "standBack": 0.044}, {"kind": "zip"}, {"kind": "cuffs", "style": "rib"}, {"kind": "hemBand"}],
+  "fabric": "polyhaven:caban", "weave": "woven", "tints": {"main": [0.12, 0.12, 0.13]} }

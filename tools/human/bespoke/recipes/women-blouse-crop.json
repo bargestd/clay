@@ -1,0 +1,3 @@
+{ "schema": 1, "id": "women-blouse-crop", "name": "Cropped blouse", "line": "women", "block": "bodice", "bands": ["adult"],
+  "params": { "neck": "scoop", "sleeve": "short", "hem": "crop", "ease": "regular", "stiffness": 0.5 },
+  "fabric": "polyhaven:rough_linen", "weave": "woven" }

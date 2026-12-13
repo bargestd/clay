@@ -1,0 +1,19 @@
+{
+ "tool": "tools/human/definition.py",
+ "source": "muscular-man-aaronjolson",
+ "size": 1024,
+ "slopeRange": 1.2,
+ "grooveM": 0.005,
+ "veinM": 0.001,
+ "nippleUv": [
+  [
+   0.42942,
+   0.69876
+  ],
+  [
+   0.33164,
+   0.69876
+  ]
+ ],
+ "channels": "R, G the height's change per UV (m) over slopeRange; B the height about the form over grooveM (a groove negative); A a vein's height over veinM; each 128 + 127 v"
+}

@@ -1,0 +1,95 @@
+/* Combobox (Combobox.tsx): a box with a chevron, and its list put in the body. Colours are Clay's tokens
+   (sculptor/styles.css), each with the editor's own value as the fallback, as compactTabbedView.css does. */
+
+.cbx { position: relative; display: flex; align-items: center; min-width: 0; width: 100%; }
+.cbx input {
+  flex: 1; min-width: 0; width: 100%; box-sizing: border-box; height: 24px; margin: 0;
+  padding: 0 22px 0 6px; border-radius: 4px; outline: none;
+  background: var(--sunken, #1a1a1a); border: 1px solid var(--border, #3c3c3c); color: var(--text, #d7d7d5);
+  font: inherit; font-size: 12px; text-overflow: ellipsis;
+}
+.cbx input::placeholder { color: var(--muted, #8f8f8d); }
+.cbx input:hover:not(:disabled) { border-color: var(--border-strong, #555555); }
+.cbx input:focus { border-color: var(--accent, #ff7a1a); }
+.cbx-disabled { opacity: 0.55; }
+.cbx-toggle {
+  position: absolute; right: 1px; top: 1px; bottom: 1px; width: 20px;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; margin: 0;
+  background: none; border: none; border-radius: 0 3px 3px 0; color: var(--muted, #8f8f8d); cursor: pointer;
+}
+.cbx-toggle:hover:not(:disabled) { color: var(--text, #d7d7d5); }
+.cbx-toggle svg { transition: transform 0.12s ease; }
+.cbx-open .cbx-toggle svg { transform: rotate(180deg); }
+.field.cbx-field { margin-bottom: 8px; }
+
+/* the list's box: placed in the window, its toolbar (with `views`) over the scrolling list */
+.cbx-pop {
+  position: fixed; z-index: 400; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--panel, #262626); border: 1px solid var(--border, #3c3c3c); border-radius: 6px;
+  box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.45));
+  font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 11.5px; color: var(--text, #d7d7d5);
+}
+.cbx-pop-up { box-shadow: var(--shadow-pop-up, 0 -8px 28px rgba(0, 0, 0, 0.5)); }
+/* measured for a frame before it has a place */
+.cbx-pop-unplaced { opacity: 0; pointer-events: none; left: 0; top: 0; width: 240px; }
+.cbx-list {
+  position: relative; flex: 1 1 auto; min-height: 0; box-sizing: border-box; margin: 0; padding: 3px; list-style: none;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+
+/* the toolbar: the count, and the list or the grid */
+.cbx-bar {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 4px 3px 8px;
+  border-bottom: 1px solid var(--border, #3c3c3c); color: var(--muted, #8f8f8d); font-size: 10.5px; user-select: none;
+}
+.cbx-views { display: inline-flex; gap: 2px; padding: 1px; border-radius: 5px; background: var(--sunken, #1a1a1a); }
+.cbx-views button {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 20px; padding: 0; margin: 0;
+  background: none; border: none; border-radius: 4px; color: var(--muted, #8f8f8d); cursor: pointer;
+}
+.cbx-views button:hover { color: var(--text, #d7d7d5); }
+.cbx-views button.on { background: var(--raised, #3f3f3f); color: var(--accent-text, #ff9147); }
+
+.cbx-head {
+  padding: 6px 6px 2px 22px; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--muted, #8f8f8d); cursor: default; user-select: none;
+}
+.cbx-head:not(:first-child) { margin-top: 3px; border-top: 1px solid var(--border, #3c3c3c); padding-top: 7px; }
+.cbx-option {
+  display: flex; align-items: center; gap: 6px; min-height: 22px; padding: 2px 8px 2px 4px; box-sizing: border-box;
+  border-radius: 4px; cursor: pointer; user-select: none;
+}
+.cbx-option.cbx-active { background: var(--raised, #3f3f3f); color: var(--text-strong, #f2f2f0); }
+.cbx-option.cbx-chosen { color: var(--text-strong, #f2f2f0); }
+.cbx-option[aria-disabled='true'] { color: var(--muted, #8f8f8d); opacity: 0.65; cursor: default; }
+.cbx-mark { flex: none; width: 12px; text-align: center; color: var(--accent-text, #ff9147); font-size: 11px; }
+.cbx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbx-detail { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--muted, #8f8f8d); }
+.cbx-option mark, .cbx-tile mark { background: none; color: var(--accent-text, #ff9147); font-weight: 650; }
+.cbx-empty { padding: 6px 8px; color: var(--muted, #8f8f8d); cursor: default; }
+
+/* a picture beside a row's label (the options' pictures, in the list) */
+.cbx-pic {
+  flex: none; display: block; width: 30px; height: 30px; box-sizing: border-box; overflow: hidden; border-radius: 4px;
+  background: var(--sunken, #1a1a1a); border: 1px solid var(--border, #3c3c3c);
+}
+.cbx-pic > * { display: block; width: 100%; height: 100%; }
+.cbx-pictures .cbx-option { min-height: 36px; padding-top: 3px; padding-bottom: 3px; gap: 7px; }
+
+/* the grid: three tiles a row under each group's heading, a larger picture over its name */
+.cbx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-content: start; padding: 4px; }
+.cbx-grid .cbx-head, .cbx-grid .cbx-empty { grid-column: 1 / -1; padding-left: 4px; }
+.cbx-grid .cbx-head:not(:first-child) { margin-top: 2px; }
+.cbx-tile {
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; padding: 4px 4px 5px; box-sizing: border-box;
+  border-radius: 6px; border: 1px solid transparent; cursor: pointer; user-select: none;
+}
+.cbx-tile .cbx-pic { width: 100%; height: auto; aspect-ratio: 1; border-radius: 5px; }
+.cbx-tile .cbx-label {
+  flex: none; white-space: normal; text-align: center; font-size: 11px; line-height: 1.2;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.cbx-tile .cbx-detail { max-width: none; text-align: center; font-size: 9.5px; }
+.cbx-tile.cbx-active { background: var(--raised, #3f3f3f); color: var(--text-strong, #f2f2f0); }
+.cbx-tile.cbx-chosen { border-color: var(--accent, #ff7a1a); color: var(--text-strong, #f2f2f0); }
+.cbx-tile[aria-disabled='true'] { color: var(--muted, #8f8f8d); opacity: 0.6; cursor: default; }

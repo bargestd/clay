@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-shirt-long", "name": "Shirt, long sleeve", "line": "men", "block": "bodice", "bands": ["teen", "adult"],
+  "params": { "neck": "crew", "sleeve": "long", "sleeveEnd": 0.008, "hem": "hip", "hemShape": "shirttail", "ease": "regular", "cut": "straight", "stiffness": 0.5 },
+  "parts": [{ "kind": "collar", "style": "point" }, { "kind": "placket" }, { "kind": "cuffs" }, { "kind": "pocket", "side": "L" }],
+  "fabric": "polyhaven:stretch_poplin", "weave": "woven" }

@@ -1,0 +1,2 @@
+{ "schema": 1, "id": "unisex-trousers-loose", "name": "Trousers, loose", "line": "unisex", "block": "trouser", "bands": ["child", "teen", "adult"],
+  "params": { "length": "full", "leg": "straight", "ease": "loose", "rise": "mid" } }

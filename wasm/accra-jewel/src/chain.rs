@@ -1,0 +1,374 @@
+//! jewel.ts chainSkin and chainRest: where a chain rests round the neck (rest.ts's worker, a second and a half a chain
+//! in TypeScript), with contract.ts's TriIndex (closest) and closestBary ported on our side, the same steps in the same
+//! order, so the rest found is the TypeScript's to the bit.
+//!
+//! TriIndex keeps its triangles in a Map keyed ((i + 512)·1024 + (j + 512))·1024 + (k + 512), a list a cell in the
+//! order they were added. Here they are a dense grid over the kept triangles' cells (built once a body by a counting
+//! sort: two flat arrays), each cell's list in the same order; every cell is first put in the key's own form (its
+//! coordinates as the key gives them back), so two cells the key makes one are one here too, and a cell asked of
+//! outside the grid is an empty one, as a key the Map lacks.
+use crate::js;
+use crate::m4::{add, apply, cross, dot, len, sc, sub, V3};
+use crate::place::{placement, F, P_EXTRA_AT, P_EXTRA_SIZE, P_EXTRA_TILT};
+
+/// TriIndex's cell (m)
+const CELL: f64 = 0.02;
+/// the most cells the dense grid may have (a body's neck and shoulders take ~30 000); past it, the cells are looked up
+/// by their key in a sorted list
+const GRID_MAX: i64 = 1 << 22;
+/// the tilts a chain is tried at, and the sizes it grows to (jewel.ts CHAIN_TILTS, CHAIN_SIZES)
+const CHAIN_TILTS: [f64; 4] = [0.0, 8.0, 16.0, 24.0];
+const CHAIN_SIZES: [f64; 5] = [1.0, 1.1, 1.2, 1.32, 1.45];
+const NECK_RADIUS: f64 = crate::frame::NECK_RADIUS;
+
+/// a cell's coordinates as TriIndex's key gives them back (the identity within ±512 cells, 10 m, of the origin)
+#[inline(always)]
+fn canon(i: i64, j: i64, k: i64) -> (i64, i64, i64) {
+    if (-512..512).contains(&j) && (-512..512).contains(&k) {
+        return (i, j, k);
+    }
+    let key = ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512);
+    let kk = key.rem_euclid(1024) - 512;
+    let r = key.div_euclid(1024);
+    (r.div_euclid(1024) - 512, r.rem_euclid(1024) - 512, kk)
+}
+
+/// contract.ts closestBary: the closest point of triangle abc to p, as barycentrics (Ericson 5.1.5)
+#[inline(always)]
+fn closest_bary(p: &V3, a: &V3, b: &V3, c: &V3) -> [f64; 3] {
+    let (ab0, ab1, ab2) = (b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    let (ac0, ac1, ac2) = (c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    let (ap0, ap1, ap2) = (p[0] - a[0], p[1] - a[1], p[2] - a[2]);
+    let d1 = ab0 * ap0 + ab1 * ap1 + ab2 * ap2;
+    let d2 = ac0 * ap0 + ac1 * ap1 + ac2 * ap2;
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return [1.0, 0.0, 0.0];
+    }
+    let (bp0, bp1, bp2) = (p[0] - b[0], p[1] - b[1], p[2] - b[2]);
+    let d3 = ab0 * bp0 + ab1 * bp1 + ab2 * bp2;
+    let d4 = ac0 * bp0 + ac1 * bp1 + ac2 * bp2;
+    if d3 >= 0.0 && d4 <= d3 {
+        return [0.0, 1.0, 0.0];
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        return [1.0 - v, v, 0.0];
+    }
+    let (cp0, cp1, cp2) = (p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+    let d5 = ab0 * cp0 + ab1 * cp1 + ab2 * cp2;
+    let d6 = ac0 * cp0 + ac1 * cp1 + ac2 * cp2;
+    if d6 >= 0.0 && d5 <= d6 {
+        return [0.0, 0.0, 1.0];
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return [1.0 - w, 0.0, w];
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0 {
+        let w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+        return [0.0, 1.0 - w, w];
+    }
+    let den = 1.0 / (va + vb + vc);
+    let v = vb * den;
+    let w = vc * den;
+    [1.0 - v - w, v, w]
+}
+
+/// the skin a chain rests on (jewel.ts chainSkin's TriIndex), and what a rest is found with
+pub struct ChainSkin {
+    pos: Vec<f32>,
+    tri: Vec<u32>,
+    /// each kept triangle's corners (f64, as the TypeScript reads them) and its first-corner index in `tri`
+    corners: Vec<[f64; 9]>,
+    first: Vec<u32>,
+    /// the grid: its lowest cell, its size, and each cell's kept triangles (CSR: `start` a cell + 1, `list` slots)
+    lo: [i64; 3],
+    dim: [i64; 3],
+    start: Vec<u32>,
+    list: Vec<u32>,
+    /// past GRID_MAX: each cell's key, sorted (then by slot), its slot at the same place in `list`
+    keys: Vec<i64>,
+    /// scratch: the chain's points placed
+    world: Vec<f32>,
+}
+
+impl ChainSkin {
+    /// chainSkin: the triangles all of whose corners are in `keep`'s regions, whose first corner is within 35 cm of
+    /// `oy` in height, hashed on 2 cm cells
+    pub fn new(pos: &[f32], tri: &[u32], labels: &[u8], keep: &[i32], oy: f64) -> ChainSkin {
+        let lab = |v: u32| -> i32 { labels.get(v as usize).map_or(i32::MIN, |&l| l as i32) };
+        let p = |i: usize| js::at32(pos, i);
+        let mut corners = Vec::new();
+        let mut first = Vec::new();
+        let mut boxes: Vec<[i64; 6]> = Vec::new();
+        let mut t = 0usize;
+        while t < tri.len() {
+            let (ta, tb, tc) = (tri[t], *tri.get(t + 1).unwrap_or(&u32::MAX), *tri.get(t + 2).unwrap_or(&u32::MAX));
+            let ok = [ta, tb, tc].iter().all(|&v| keep.contains(&lab(v))) && (p(3 * ta as usize + 1) - oy).abs() < 0.35;
+            if ok {
+                let (a, b, c) = (ta as usize * 3, tb as usize * 3, tc as usize * 3);
+                let mut lo = [0i64; 3];
+                let mut hi = [0i64; 3];
+                for k in 0..3 {
+                    lo[k] = (js::min3(p(a + k), p(b + k), p(c + k)) / CELL).floor() as i64;
+                    hi[k] = (js::max3(p(a + k), p(b + k), p(c + k)) / CELL).floor() as i64;
+                }
+                corners.push([p(a), p(a + 1), p(a + 2), p(b), p(b + 1), p(b + 2), p(c), p(c + 1), p(c + 2)]);
+                first.push(t as u32);
+                boxes.push([lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]);
+            }
+            t += 3;
+        }
+        // (the cells each triangle marks, in the key's form)
+        let mut cells: Vec<(i64, i64, i64, u32)> = Vec::new();
+        for (slot, bx) in boxes.iter().enumerate() {
+            for i in bx[0]..=bx[3] {
+                for j in bx[1]..=bx[4] {
+                    for k in bx[2]..=bx[5] {
+                        let (ci, cj, ck) = canon(i, j, k);
+                        cells.push((ci, cj, ck, slot as u32));
+                    }
+                }
+            }
+        }
+        let mut lo = [i64::MAX; 3];
+        let mut hi = [i64::MIN; 3];
+        for &(i, j, k, _) in &cells {
+            lo = [lo[0].min(i), lo[1].min(j), lo[2].min(k)];
+            hi = [hi[0].max(i), hi[1].max(j), hi[2].max(k)];
+        }
+        let mut s = ChainSkin {
+            pos: pos.to_vec(),
+            tri: tri.to_vec(),
+            corners,
+            first,
+            lo: [0; 3],
+            dim: [0; 3],
+            start: vec![0],
+            list: Vec::new(),
+            keys: Vec::new(),
+            world: Vec::new(),
+        };
+        if cells.is_empty() {
+            return s;
+        }
+        let dim = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1];
+        if dim[0].saturating_mul(dim[1]).saturating_mul(dim[2]) > GRID_MAX {
+            let mut keyed: Vec<(i64, u32)> = cells.iter().map(|&(i, j, k, t)| ((((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512)), t)).collect();
+            keyed.sort_unstable();
+            s.keys = keyed.iter().map(|&(k, _)| k).collect();
+            s.list = keyed.iter().map(|&(_, t)| t).collect();
+            return s;
+        }
+        let n = (dim[0] * dim[1] * dim[2]) as usize;
+        let at = |i: i64, j: i64, k: i64| (((i - lo[0]) * dim[1] + (j - lo[1])) * dim[2] + (k - lo[2])) as usize;
+        let mut start = vec![0u32; n + 1];
+        for &(i, j, k, _) in &cells {
+            start[at(i, j, k) + 1] += 1;
+        }
+        for c in 0..n {
+            start[c + 1] += start[c];
+        }
+        let mut fill = start.clone();
+        let mut list = vec![0u32; cells.len()];
+        // (in the order the triangles were added: a cell's list is TriIndex's, slot after slot)
+        for &(i, j, k, t) in &cells {
+            let c = at(i, j, k);
+            list[fill[c] as usize] = t;
+            fill[c] += 1;
+        }
+        s.lo = lo;
+        s.dim = dim;
+        s.start = start;
+        s.list = list;
+        s
+    }
+
+    /// a cell's kept triangles' slots (none: an empty slice)
+    #[inline(always)]
+    fn cell(&self, i: i64, j: i64, k: i64) -> &[u32] {
+        let (i, j, k) = canon(i, j, k);
+        if !self.keys.is_empty() {
+            let key = ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512);
+            let a = self.keys.partition_point(|&x| x < key);
+            let b = self.keys.partition_point(|&x| x <= key);
+            return &self.list[a..b];
+        }
+        let (x, y, z) = (i - self.lo[0], j - self.lo[1], k - self.lo[2]);
+        if x < 0 || y < 0 || z < 0 || x >= self.dim[0] || y >= self.dim[1] || z >= self.dim[2] {
+            return &[];
+        }
+        let c = ((x * self.dim[1] + y) * self.dim[2] + z) as usize;
+        &self.list[self.start[c] as usize..self.start[c + 1] as usize]
+    }
+    /// TriIndex.closest(p, bary, rings): the closest kept triangle to p (its first-corner index; −1 none within
+    /// `rings` cells) and the barycentrics there
+    fn closest(&self, p: &V3, bary: &mut [f64; 3], rings: i64) -> i64 {
+        if !(p[0].is_finite() && p[1].is_finite() && p[2].is_finite()) {
+            // (NaN: the TypeScript's loops never run; ±∞ never meets a body)
+            return -1;
+        }
+        let ci = (p[0] / CELL).floor() as i64;
+        let cj = (p[1] / CELL).floor() as i64;
+        let ck = (p[2] / CELL).floor() as i64;
+        let mut best = f64::INFINITY;
+        let mut best_t: i64 = -1;
+        let mut stop = rings;
+        let mut ring = 0i64;
+        while ring <= stop {
+            for i in ci - ring..=ci + ring {
+                for j in cj - ring..=cj + ring {
+                    for k in ck - ring..=ck + ring {
+                        if (i - ci).abs().max((j - cj).abs()).max((k - ck).abs()) < ring {
+                            continue;
+                        }
+                        for &slot in self.cell(i, j, k) {
+                            let c = &self.corners[slot as usize];
+                            let a: V3 = [c[0], c[1], c[2]];
+                            let b: V3 = [c[3], c[4], c[5]];
+                            let d: V3 = [c[6], c[7], c[8]];
+                            let w = closest_bary(p, &a, &b, &d);
+                            let x = w[0] * a[0] + w[1] * b[0] + w[2] * d[0] - p[0];
+                            let y = w[0] * a[1] + w[1] * b[1] + w[2] * d[1] - p[1];
+                            let z = w[0] * a[2] + w[1] * b[2] + w[2] * d[2] - p[2];
+                            let dd = x * x + y * y + z * z;
+                            if dd < best {
+                                best = dd;
+                                best_t = self.first[slot as usize] as i64;
+                                *bary = w;
+                            }
+                        }
+                    }
+                }
+            }
+            // (one more ring after the first hit: a nearer triangle a cell over is not missed)
+            if best_t >= 0 && stop == rings {
+                stop = rings.min(ring + 1);
+            }
+            ring += 1;
+        }
+        best_t
+    }
+
+    /// closest, for the proof
+    pub fn closest_probe(&self, p: &V3, bary: &mut [f64; 3], rings: i64) -> i64 {
+        self.closest(p, bary, rings)
+    }
+
+    /// chainRest's `inside`: whether a point of the chain placed (`world`) is in the skin, moved by d
+    fn inside(&self, n: usize, d: &V3, tol: f64) -> bool {
+        let sp = &self.pos;
+        let st = &self.tri;
+        let mut w = [0.0f64; 3];
+        for i in 0..n {
+            let q: V3 = [self.world[3 * i] as f64 + d[0], self.world[3 * i + 1] as f64 + d[1], self.world[3 * i + 2] as f64 + d[2]];
+            let t = self.closest(&q, &mut w, 2);
+            if t < 0 {
+                continue;
+            }
+            let t = t as usize;
+            let (a, b, c) = (3 * st[t] as usize, 3 * st[t + 1] as usize, 3 * st[t + 2] as usize);
+            let aa: V3 = [sp[a] as f64, sp[a + 1] as f64, sp[a + 2] as f64];
+            let bb: V3 = [sp[b] as f64, sp[b + 1] as f64, sp[b + 2] as f64];
+            let cc: V3 = [sp[c] as f64, sp[c + 1] as f64, sp[c + 2] as f64];
+            let p: V3 = [
+                w[0] * aa[0] + w[1] * bb[0] + w[2] * cc[0],
+                w[0] * aa[1] + w[1] * bb[1] + w[2] * cc[1],
+                w[0] * aa[2] + w[1] * bb[2] + w[2] * cc[2],
+            ];
+            let nn = cross(&sub(&bb, &aa), &sub(&cc, &aa));
+            let r = sub(&q, &p);
+            if dot(&r, &nn) < 0.0 && len(&r) > tol {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// jewel.ts chainRest: `pts` the chain's points in its frame (m), `f` the neck's frame, `params` its placement's
+    /// piece (place.rs; the extra's move, tilt and size are this one's); its rest: the move in the neck's frame, the
+    /// tilt and the size
+    pub fn chain_rest(&mut self, pts: &[f32], f: &F, params: &[f64], tol: f64) -> ([f64; 3], f64, f64) {
+        let n = pts.len() / 3;
+        self.world.clear();
+        self.world.resize(3 * n, 0.0);
+        let mut pp = [0.0f64; crate::place::PARAMS_LEN];
+        pp.copy_from_slice(&params[..crate::place::PARAMS_LEN]);
+        pp[P_EXTRA_AT] = 0.0;
+        pp[P_EXTRA_AT + 1] = 0.0;
+        pp[P_EXTRA_AT + 2] = 0.0;
+        let up = f.y;
+        let fwd = f.z;
+        let own = js::min(1.5, js::max(0.6, f.radius.unwrap_or(NECK_RADIUS) / NECK_RADIUS));
+        let nf = n as f64;
+        for &grow in &CHAIN_SIZES {
+            let size = own * grow;
+            let mut best: Option<([f64; 3], f64, f64)> = None;
+            let mut best_y = f64::INFINITY;
+            for &tilt in &CHAIN_TILTS {
+                pp[P_EXTRA_TILT] = tilt;
+                pp[P_EXTRA_SIZE] = size;
+                let m = placement(f, &pp);
+                let mut mean_y = 0.0f64;
+                for i in 0..n {
+                    let p = apply(&m, pts[3 * i] as f64, pts[3 * i + 1] as f64, pts[3 * i + 2] as f64);
+                    self.world[3 * i] = p[0] as f32;
+                    self.world[3 * i + 1] = p[1] as f32;
+                    self.world[3 * i + 2] = p[2] as f32;
+                    mean_y += dot(&p, &up) / nf;
+                }
+                for k in -6i32..=8 {
+                    let slide = sc(&fwd, k as f64 * 0.006);
+                    // (from the first height it is free at, from 14 cm over the place, down until it would go in:
+                    // halved steps)
+                    let mut lo = -0.12f64;
+                    let mut hi = 0.14f64;
+                    while hi > 0.06 && self.inside(n, &add(&slide, &sc(&up, hi)), tol) {
+                        hi -= 0.02;
+                    }
+                    if self.inside(n, &add(&slide, &sc(&up, hi)), tol) {
+                        continue;
+                    }
+                    for _ in 0..14 {
+                        let mid = (lo + hi) / 2.0;
+                        if self.inside(n, &add(&slide, &sc(&up, mid)), tol) {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    if mean_y + hi < best_y - 1e-5 {
+                        best_y = mean_y + hi;
+                        let d = add(&slide, &sc(&up, hi));
+                        best = Some(([dot(&d, &f.x), dot(&d, &f.y), dot(&d, &f.z)], tilt, size));
+                    }
+                }
+            }
+            if let Some(b) = best {
+                return b;
+            }
+        }
+        ([0.0, 0.0, 0.0], 0.0, 1.0)
+    }
+}
+
+/// jewel.ts chainPoints: a chain's points its rest is found by, at most 700 of its own
+pub fn chain_points(pos: &[f32], out: &mut Vec<f32>) {
+    let nv = pos.len() / 3;
+    let stride = 1.max(nv.div_ceil(700));
+    let m = nv.div_ceil(stride);
+    out.clear();
+    out.resize(3 * m, 0.0);
+    let mut k = 0;
+    let mut i = 0;
+    while i < nv {
+        out[3 * k] = pos[3 * i];
+        out[3 * k + 1] = pos[3 * i + 1];
+        out[3 * k + 2] = pos[3 * i + 2];
+        i += stride;
+        k += 1;
+    }
+}

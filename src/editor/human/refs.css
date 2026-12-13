@@ -1,0 +1,49 @@
+/* Head › Reference images (RefImagesPanel.tsx): the list, the picked picture's tools; the view's drop and Align prompt.
+   The Head panel's own look (human.css): sunken controls, the accent for what is on. `chm-ref-` */
+
+/* ---- a row of buttons; a small labelled button */
+.chm-ref-bar { display: flex; align-items: center; gap: 4px; margin: 6px 0 4px; min-width: 0; }
+.chm-ref-btn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; font: inherit; font-size: 12px; color: var(--text);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.chm-ref-btn:hover { border-color: var(--muted); }
+.chm-ref-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chm-ref-btn.chm-ref-go { color: var(--accent-text, var(--accent)); border-color: var(--accent); }
+.chm-ref-count { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); text-align: right; padding-right: 2px; }
+.chm-ref-tool { width: 24px; height: 24px; display: inline-grid; place-items: center; flex: none; border-radius: 6px; }
+.chm-ref-tool.on { color: var(--accent-text, var(--accent)); }
+.chm-ref-tool:disabled { opacity: .3; cursor: default; background: transparent; }
+.chm-ref-status { margin: 2px 0 4px; font-size: 11px; color: var(--muted); }
+.chm-ref-status .chm-link { margin: 0 0 0 4px; padding: 0; vertical-align: -1px; }
+
+/* ---- the list: thumbnail, name and place, show, lock, delete; a row dragged shows where it goes */
+.chm-ref-list { list-style: none; margin: 2px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.chm-ref-row { position: relative; display: flex; align-items: center; gap: 7px; padding: 3px 3px 3px 3px; border-radius: 7px; border: 1px solid transparent; cursor: pointer; min-width: 0; }
+.chm-ref-row:hover { background: rgba(255, 255, 255, .05); }
+.chm-ref-row.on { background: var(--accent-tint-strong, rgba(255, 122, 47, .14)); border-color: var(--accent); }
+.chm-ref-row.off .chm-ref-thumb, .chm-ref-row.off .chm-ref-text { opacity: .45; }
+.chm-ref-row.drop-before::before, .chm-ref-row.drop-after::after { content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.chm-ref-row.drop-before::before { top: -2px; }
+.chm-ref-row.drop-after::after { bottom: -2px; }
+.chm-ref-thumb { flex: none; display: block; width: 40px; height: 40px; border-radius: 5px; object-fit: cover; background: var(--sunken); border: 1px solid var(--border); }
+.chm-ref-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.chm-ref-name { font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-ref-sub { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-ref-rename { min-width: 0; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--accent); border-radius: 5px; padding: 1px 5px; outline: 0; }
+
+/* ---- the picked picture: its place and depth as segments, Align's pair and prompt */
+.chm-seg.chm-ref-seg { flex-wrap: nowrap; }
+.chm-seg.chm-ref-seg button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-ref-align { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; }
+.chm-ref-align .hint { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.chm-ref-pair { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.chm-ref-pair select { flex: 1; min-width: 0; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.chm-ref-asking { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--accent); background: rgba(255, 122, 47, .1); }
+.chm-ref-asking p { margin: 0; font-size: 12px; color: var(--text); }
+
+/* ---- over the view (RefImagesView): the drop target, Align's prompt; the pointer goes through both */
+.chm-refs-view { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.chm-refs-drop { position: absolute; inset: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 2px dashed var(--accent);
+  border-radius: 12px; background: rgba(20, 16, 13, .45); color: var(--text); font-size: 13px; }
+.chm-refs-ask { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 7px 12px; border-radius: 8px;
+  background: rgba(20, 16, 13, .82); border: 1px solid var(--accent); color: var(--text); font-size: 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, .4); text-align: center; }
+.chm-refs-ask b { color: var(--accent-text, var(--accent)); font-weight: 600; }

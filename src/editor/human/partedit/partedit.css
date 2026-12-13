@@ -1,0 +1,22 @@
+/* the part editor's own (src/editor/human/partedit/host.tsx): the Reference tab's renders, a render shown large */
+.pe-refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
+.pe-ref { padding: 0; border: 1px solid var(--line, #3334); border-radius: 6px; background: #0002; cursor: zoom-in; overflow: hidden; aspect-ratio: 1; }
+.pe-ref img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pe-big { position: fixed; right: 16px; top: 64px; bottom: 48px; width: min(46vw, 820px); z-index: 10050; background: #111e; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: zoom-out; box-shadow: 0 10px 40px #0008; }
+.pe-big img { max-width: 100%; max-height: calc(100% - 28px); object-fit: contain; }
+.pe-big span { color: #ddd; font-size: 12px; padding: 6px; }
+.pe-gap { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+/* the Fabric tab's fields (a label, a field or two, a word) and the Stitches tab's lines of stitching */
+.pe-row { display: flex; gap: 6px; align-items: center; font-size: 12px; margin: 4px 0; }
+.pe-row .pe-lab { width: 52px; flex: none; opacity: 0.8; }
+.pe-row input[type='range'] { flex: 1; min-width: 60px; }
+.pe-row input[type='number'] { width: 58px; }
+.pe-row input[type='color'] { width: 40px; height: 22px; padding: 0; border: none; background: none; }
+.pe-quick { padding-left: 58px; }
+.pe-quick button { font-size: 11px; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--line, #3335); background: transparent; color: inherit; cursor: pointer; }
+.pe-quick button.on { background: var(--accent, #3b82f6); color: #fff; border-color: transparent; }
+.pe-stitch { display: flex; gap: 6px; align-items: center; margin: 3px 0; padding: 2px 4px; border-radius: 6px; font-size: 12px; }
+.pe-stitch.on { background: #f0c41922; }
+.pe-st-pick { border: none; background: none; color: #f0c419; cursor: pointer; padding: 0 2px; font-size: 13px; }
+.pe-st-name { flex: 1; min-width: 50px; font-size: 12px; }
+.pe-stitch select { max-width: 120px; font-size: 12px; }

@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-midi", "name": "Midi skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": { "length": "threeQuarter", "flare": 0.25 },
+  "parts": [{ "kind": "waistband" }],
+  "fabric": "polyhaven:crepe_georgette", "weave": "woven" }

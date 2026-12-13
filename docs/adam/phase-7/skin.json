@@ -1,0 +1,709 @@
+{
+  "tool": "tools/human/skin.py",
+  "fit": {
+    "constants": {
+      "mus500": 124.90946,
+      "musPower": 1.08635,
+      "epiScatter": 0.5,
+      "depthCm": 0.00302,
+      "sat": 1.0
+    },
+    "tones": [
+      {
+        "skin": "middleage_african_female",
+        "target": [
+          108,
+          62,
+          43
+        ],
+        "reached": [
+          108,
+          62,
+          43
+        ],
+        "dE": 0.23,
+        "Cm": 0.496,
+        "Ch": 0.189,
+        "beta": 0.107
+      },
+      {
+        "skin": "middleage_african_male",
+        "target": [
+          103,
+          64,
+          43
+        ],
+        "reached": [
+          102,
+          62,
+          40
+        ],
+        "dE": 1.26,
+        "Cm": 0.5395,
+        "Ch": 0.0458,
+        "beta": 0.007
+      },
+      {
+        "skin": "middleage_asian_female",
+        "target": [
+          222,
+          182,
+          151
+        ],
+        "reached": [
+          221,
+          181,
+          151
+        ],
+        "dE": 0.44,
+        "Cm": 0.0524,
+        "Ch": 0.0422,
+        "beta": 0.769
+      },
+      {
+        "skin": "middleage_asian_male",
+        "target": [
+          219,
+          179,
+          148
+        ],
+        "reached": [
+          218,
+          179,
+          148
+        ],
+        "dE": 0.25,
+        "Cm": 0.0541,
+        "Ch": 0.0422,
+        "beta": 0.567
+      },
+      {
+        "skin": "middleage_caucasian_female",
+        "target": [
+          216,
+          175,
+          146
+        ],
+        "reached": [
+          216,
+          175,
+          146
+        ],
+        "dE": 0.02,
+        "Cm": 0.0498,
+        "Ch": 0.0483,
+        "beta": 0.298
+      },
+      {
+        "skin": "middleage_caucasian_male",
+        "target": [
+          216,
+          175,
+          145
+        ],
+        "reached": [
+          216,
+          175,
+          145
+        ],
+        "dE": 0.07,
+        "Cm": 0.0533,
+        "Ch": 0.0466,
+        "beta": 0.356
+      },
+      {
+        "skin": "old_african_female",
+        "target": [
+          105,
+          48,
+          27
+        ],
+        "reached": [
+          108,
+          54,
+          32
+        ],
+        "dE": 2.64,
+        "Cm": 0.95,
+        "Ch": 0.3063,
+        "beta": 0.993
+      },
+      {
+        "skin": "old_african_male",
+        "target": [
+          111,
+          65,
+          39
+        ],
+        "reached": [
+          111,
+          65,
+          39
+        ],
+        "dE": 0.07,
+        "Cm": 0.5929,
+        "Ch": 0.0517,
+        "beta": 0.371
+      },
+      {
+        "skin": "old_asian_female",
+        "target": [
+          212,
+          160,
+          121
+        ],
+        "reached": [
+          211,
+          160,
+          121
+        ],
+        "dE": 0.3,
+        "Cm": 0.106,
+        "Ch": 0.0662,
+        "beta": 0.921
+      },
+      {
+        "skin": "old_asian_male",
+        "target": [
+          203,
+          144,
+          104
+        ],
+        "reached": [
+          202,
+          144,
+          104
+        ],
+        "dE": 0.23,
+        "Cm": 0.1408,
+        "Ch": 0.093,
+        "beta": 0.879
+      },
+      {
+        "skin": "old_caucasian_female",
+        "target": [
+          221,
+          185,
+          160
+        ],
+        "reached": [
+          221,
+          185,
+          160
+        ],
+        "dE": 0.11,
+        "Cm": 0.0315,
+        "Ch": 0.041,
+        "beta": 0.221
+      },
+      {
+        "skin": "old_caucasian_male",
+        "target": [
+          237,
+          194,
+          156
+        ],
+        "reached": [
+          223,
+          187,
+          150
+        ],
+        "dE": 4.39,
+        "Cm": 0.0691,
+        "Ch": 0.0267,
+        "beta": 0.993
+      },
+      {
+        "skin": "young_african_female",
+        "target": [
+          106,
+          62,
+          44
+        ],
+        "reached": [
+          105,
+          61,
+          43
+        ],
+        "dE": 0.53,
+        "Cm": 0.4858,
+        "Ch": 0.1826,
+        "beta": 0.007
+      },
+      {
+        "skin": "young_african_male",
+        "target": [
+          88,
+          56,
+          39
+        ],
+        "reached": [
+          86,
+          54,
+          36
+        ],
+        "dE": 1.37,
+        "Cm": 0.6613,
+        "Ch": 0.0275,
+        "beta": 0.007
+      },
+      {
+        "skin": "young_asian_female",
+        "target": [
+          219,
+          173,
+          138
+        ],
+        "reached": [
+          218,
+          172,
+          137
+        ],
+        "dE": 0.43,
+        "Cm": 0.0742,
+        "Ch": 0.0537,
+        "beta": 0.943
+      },
+      {
+        "skin": "young_asian_male",
+        "target": [
+          209,
+          170,
+          143
+        ],
+        "reached": [
+          213,
+          172,
+          144
+        ],
+        "dE": 1.53,
+        "Cm": 0.0487,
+        "Ch": 0.0502,
+        "beta": 0.007
+      },
+      {
+        "skin": "young_caucasian_female",
+        "target": [
+          215,
+          173,
+          143
+        ],
+        "reached": [
+          215,
+          173,
+          143
+        ],
+        "dE": 0.05,
+        "Cm": 0.0547,
+        "Ch": 0.0495,
+        "beta": 0.334
+      },
+      {
+        "skin": "young_caucasian_female2",
+        "target": [
+          217,
+          169,
+          140
+        ],
+        "reached": [
+          216,
+          169,
+          140
+        ],
+        "dE": 0.35,
+        "Cm": 0.0551,
+        "Ch": 0.0721,
+        "beta": 0.669
+      },
+      {
+        "skin": "young_caucasian_male",
+        "target": [
+          227,
+          176,
+          143
+        ],
+        "reached": [
+          219,
+          172,
+          140
+        ],
+        "dE": 2.6,
+        "Cm": 0.0654,
+        "Ch": 0.0627,
+        "beta": 0.993
+      },
+      {
+        "skin": "young_caucasian_male2",
+        "target": [
+          209,
+          170,
+          141
+        ],
+        "reached": [
+          212,
+          171,
+          142
+        ],
+        "dE": 1.06,
+        "Cm": 0.0549,
+        "Ch": 0.0448,
+        "beta": 0.007
+      },
+      {
+        "skin": "anchor: very fair",
+        "target": [
+          238,
+          208,
+          192
+        ],
+        "reached": [
+          232,
+          205,
+          189
+        ],
+        "dE": 1.83,
+        "Cm": 0.0008,
+        "Ch": 0.0305,
+        "beta": 0.33
+      },
+      {
+        "skin": "anchor: very deep",
+        "target": [
+          62,
+          40,
+          30
+        ],
+        "reached": [
+          62,
+          41,
+          30
+        ],
+        "dE": 0.83,
+        "Cm": 0.95,
+        "Ch": 0.0805,
+        "beta": 0.065
+      }
+    ]
+  },
+  "melaninCurve": {
+    "lightness": [
+      81.4,
+      21.3
+    ]
+  },
+  "skins": [
+    {
+      "skin": "middleage_african_female",
+      "beta": 0.107,
+      "torso": [
+        0.899,
+        0.755
+      ],
+      "inverted": 0.753,
+      "medianDE": 1.05
+    },
+    {
+      "skin": "middleage_african_male",
+      "beta": 0.007,
+      "torso": [
+        0.912,
+        0.478
+      ],
+      "inverted": 0.737,
+      "medianDE": 1.36
+    },
+    {
+      "skin": "middleage_asian_female",
+      "beta": 0.769,
+      "torso": [
+        0.591,
+        0.453
+      ],
+      "inverted": 0.785,
+      "medianDE": 1.2
+    },
+    {
+      "skin": "middleage_asian_male",
+      "beta": 0.567,
+      "torso": [
+        0.591,
+        0.459
+      ],
+      "inverted": 0.697,
+      "medianDE": 1.28
+    },
+    {
+      "skin": "middleage_caucasian_female",
+      "beta": 0.298,
+      "torso": [
+        0.585,
+        0.478
+      ],
+      "inverted": 0.782,
+      "medianDE": 1.09
+    },
+    {
+      "skin": "middleage_caucasian_male",
+      "beta": 0.356,
+      "torso": [
+        0.585,
+        0.459
+      ],
+      "inverted": 0.667,
+      "medianDE": 1.17
+    },
+    {
+      "skin": "old_african_female",
+      "beta": 0.993,
+      "torso": [
+        0.994,
+        0.849
+      ],
+      "inverted": 0.692,
+      "medianDE": 3.17
+    },
+    {
+      "skin": "old_african_male",
+      "beta": 0.371,
+      "torso": [
+        0.925,
+        0.553
+      ],
+      "inverted": 0.715,
+      "medianDE": 1.49
+    },
+    {
+      "skin": "old_asian_female",
+      "beta": 0.921,
+      "torso": [
+        0.686,
+        0.547
+      ],
+      "inverted": 0.731,
+      "medianDE": 1.74
+    },
+    {
+      "skin": "old_asian_male",
+      "beta": 0.879,
+      "torso": [
+        0.723,
+        0.623
+      ],
+      "inverted": 0.675,
+      "medianDE": 1.86
+    },
+    {
+      "skin": "old_caucasian_female",
+      "beta": 0.221,
+      "torso": [
+        0.503,
+        0.459
+      ],
+      "inverted": 0.774,
+      "medianDE": 0.85
+    },
+    {
+      "skin": "old_caucasian_male",
+      "beta": 0.993,
+      "torso": [
+        0.629,
+        0.396
+      ],
+      "inverted": 0.702,
+      "medianDE": 3.59
+    },
+    {
+      "skin": "young_african_female",
+      "beta": 0.007,
+      "torso": [
+        0.893,
+        0.736
+      ],
+      "inverted": 0.786,
+      "medianDE": 1.12
+    },
+    {
+      "skin": "young_african_male",
+      "beta": 0.007,
+      "torso": [
+        0.943,
+        0.409
+      ],
+      "inverted": 0.732,
+      "medianDE": 1.53
+    },
+    {
+      "skin": "young_asian_female",
+      "beta": 0.943,
+      "torso": [
+        0.629,
+        0.484
+      ],
+      "inverted": 0.751,
+      "medianDE": 1.35
+    },
+    {
+      "skin": "young_asian_male",
+      "beta": 0.007,
+      "torso": [
+        0.566,
+        0.472
+      ],
+      "inverted": 0.565,
+      "medianDE": 1.68
+    },
+    {
+      "skin": "young_caucasian_female",
+      "beta": 0.334,
+      "torso": [
+        0.591,
+        0.491
+      ],
+      "inverted": 0.785,
+      "medianDE": 1.19
+    },
+    {
+      "skin": "young_caucasian_female2",
+      "beta": 0.669,
+      "torso": [
+        0.597,
+        0.541
+      ],
+      "inverted": 0.751,
+      "medianDE": 1.53
+    },
+    {
+      "skin": "young_caucasian_male",
+      "beta": 0.993,
+      "torso": [
+        0.616,
+        0.528
+      ],
+      "inverted": 0.722,
+      "medianDE": 2.61
+    },
+    {
+      "skin": "young_caucasian_male2",
+      "beta": 0.007,
+      "torso": [
+        0.566,
+        0.472
+      ],
+      "inverted": 0.565,
+      "medianDE": 1.69
+    }
+  ],
+  "lips": {
+    "loop": 38,
+    "band": 808,
+    "inside": 805
+  },
+  "even": {
+    "nipples": [
+      [
+        0.0805,
+        1.1977,
+        0.1584
+      ],
+      [
+        -0.0794,
+        1.1977,
+        0.1586
+      ]
+    ],
+    "body": {
+      "sigmaTexels": 39.2,
+      "x": {
+        "spread": 0.0082,
+        "removedRms": 0.0106
+      },
+      "y": {
+        "spread": 0.023,
+        "removedRms": 0.0279
+      }
+    },
+    "head": {
+      "sigmaTexels": 29.4,
+      "x": {
+        "spread": 0.003,
+        "removedRms": 0.0067
+      },
+      "y": {
+        "spread": 0.0052,
+        "removedRms": 0.0129
+      }
+    }
+  },
+  "template": {
+    "dx": [
+      -0.103,
+      0.007,
+      0.078
+    ],
+    "dy": [
+      -0.042,
+      0.077,
+      0.423
+    ],
+    "clipped": 0.0004,
+    "known": 0.828,
+    "filled": 0.193
+  },
+  "face": {
+    "boxes": [
+      {
+        "uv": [
+          0.009809,
+          0.545391,
+          0.153156,
+          0.634858
+        ],
+        "v": [
+          0.598542,
+          1.0
+        ]
+      },
+      {
+        "uv": [
+          0.773257,
+          0.370373,
+          0.985347,
+          0.595962
+        ],
+        "v": [
+          0.0,
+          0.598542
+        ]
+      }
+    ],
+    "coverage": [
+      0.0089,
+      0.0024,
+      0.0102,
+      0.0096
+    ]
+  },
+  "detail": {
+    "tileMetres": 0.04,
+    "freckleMetres": 0.2,
+    "texelMm": 0.0781,
+    "pores": 529,
+    "slopeP99": [
+      0.309,
+      0.379
+    ]
+  },
+  "sss": {
+    "wrapAtGrazing": [
+      0.209,
+      0.085,
+      0.057
+    ],
+    "flat": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "seconds": 93.3
+}

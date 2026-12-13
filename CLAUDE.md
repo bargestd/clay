@@ -51,6 +51,29 @@ When you hand work to a subagent that will touch game code, tell it to load `per
 Budgets and gates: `.claude/skills/perf-gate/references/budgets.md`. Check a benchmark result with
 `node .claude/skills/perf-gate/scripts/gate.mjs`.
 
+## Everything that can be Rust/wasm is Rust/wasm
+
+Kobina, 13 Dec 2026: "if anthing can be come rust/wasm it must become rust/wasm. make this a rule. I shouldn't have
+to tell you first unless you run the bench after conversion and ts is faster (which ma never happen. onl rarel). wasm
+is 99.99% of the cases better, even if the gain is small its good." (After 12 Dec: "VERY IMPORTANT: if there's
+anything you're doing that can be moved to rust/wasm, do it. it will be faster".) Strict, in every session, for the
+game, Adam, the editors' runtime work and every worker:
+
+1. **Code that computes is Rust compiled to wasm** (a crate under `wasm/`, built by `tools/build-wasm.mjs`): loops
+   over vertices, triangles, bones, poses, garments, hair, cells, entities or bytes; maths; decoding, parsing and
+   packing; generation; simulation; culling and sorting. New code of that kind starts in Rust.
+2. **TypeScript met on the way that could be Rust is ported as part of the work, without asking first.** "It is small",
+   "it runs once" or "the gain is small" is not a reason to leave it: a small gain is taken.
+3. **TypeScript stays only for what wasm cannot do**: browser and GPU calls (WebGL, three.js objects, the DOM,
+   workers' messages, fetch), orchestration and UI glue, and the thin hand-over to and from wasm.
+4. **Every port is proved and benched.** The TypeScript and the Rust side by side on recorded inputs (bit for bit
+   where the TypeScript was exact), then the same bench both ways. The TypeScript is kept only where that bench shows
+   it faster, and Kobina is told with the numbers. A `?<name>=ts` switch may stay for A/B.
+5. **Vendored copies of Kobina's other projects stay byte-identical** (copied with cp): their hot loops are ported
+   into our crates and called from our side in place of theirs (as `src/human/hair/fitWasm.ts` does for the hair's
+   binding); the vendor files are not edited.
+6. **Each report names the TypeScript left** in what it touched, and why each piece cannot be Rust.
+
 ## Nothing visible is done until it has been seen from every side
 
 Kobina, 14 Nov 2026: "you always say something is good but when I check it I see it's partially or completely
@@ -105,3 +128,29 @@ the Blocks window, path nodes, road anchors, anything added later):
   out, and a Ctrl or ⌘ drag off the nodes still boxes them.
 
 Check any new pick, click or box handler against this before it lands.
+
+## Adam is the single source of truth for people
+
+Kobina, 6 Dec 2026: "clay human is the single source of truth for all things game human characters. Point blank!"
+He said it after a session rebuilt Adam's look in the game's code (brows and lips as a texture of its own, its
+own fabric shading, a colour picked for the minors' knit) instead of running Adam's code. Strict, in every
+session, for every human character in the game (street people, children, police, drivers, riders, passengers, the main
+character) and every part of one (body, face, skin, eyes, mouth, brows, hair, clothes, shoes, base layer, rig, poses,
+animation, expressions, materials, shaders, levels of detail, the pack):
+
+1. **Adam (its one name since 13 Dec 2026; in Clay itself since 7 Dec 2026:
+   `src/human`, `apps/sandbox`, `tools/human`) makes it; the game takes it from there.** The game draws its people
+   with Adam's own packs and Adam's own code (`src/human/*`, the Wardrobe's garment material, its street pack),
+   imported as they are. The pieces it took Kobina a long time to put together are used, never remade.
+2. **Nothing of a person is re-implemented, ported, approximated or "matched" in the game's code.** That includes a
+   shader chunk that imitates its skin, cloth, eyes or brows, a texture or table that stands in for one of its own, a
+   colour or roughness typed in to look like it, or a fix to its output laid on in the game. If the game needs
+   something Adam does not give, it is made in Adam and taken from there.
+3. **Only what the game itself forces is added round it**: its skinning from the simulation's snapshot, its
+   instancing, its levels and streaming, its `Quality` fields. That is a thin wrapper, marked where it is and listed in
+   the session's worklog. Adam's maths and the values Kobina set stay as they are.
+4. **Where a person in the game does not yet come from Adam**, the next change to it brings it over from Adam; it is
+   not improved in place.
+
+Check any change to people (`src/npc`, `src/hair`, `tools/npc`, `wasm/accra-sim`'s dressing, the main character)
+against this before it lands.

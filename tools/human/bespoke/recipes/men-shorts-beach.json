@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-shorts-beach", "name": "Beach shorts", "line": "men", "block": "trouser", "bands": ["teen", "adult"],
+  "params": { "length": "knee", "leg": "straight", "ease": "regular", "rise": "mid", "waist": "elastic", "vents": "side" },
+  "parts": [{ "kind": "waistband" }, { "kind": "drawstring" }],
+  "fabric": "polyhaven:bi_stretch", "weave": "stretch" }

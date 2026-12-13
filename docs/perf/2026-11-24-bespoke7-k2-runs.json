@@ -1,0 +1,492 @@
+{
+ "date": "2026-11-24",
+ "what": "Bespoke P7.2 (K2): the dressed crowd over the undressed at High, 1280 x 720, every run of crowd_bench.mjs --dressed in the Phase 7 session. phase6: the street pack before Phase 7 (the last two rebuilt from HEAD tools/human/wardrobe/street_pack.mjs); phase7: the pack committed; phase7-trimmed: an experiment (every shoe cut to 400 triangles a pair at the near level, the thighs inside a skirt or dress taken out), not kept. mode full: all four presets; high: --presets=high. order: the runs in the order they ran (the packs alternated from 6 on).",
+ "gateMs": 0.096,
+ "summary": {
+  "phase6 all": {
+   "runs": 5,
+   "median": 0.076,
+   "min": 0.041,
+   "max": 0.137
+  },
+  "phase6 full": {
+   "runs": 2,
+   "median": 0.0575,
+   "min": 0.041,
+   "max": 0.074
+  },
+  "phase6 high": {
+   "runs": 3,
+   "median": 0.111,
+   "min": 0.076,
+   "max": 0.137
+  },
+  "phase7 all": {
+   "runs": 14,
+   "median": 0.076,
+   "min": -0.021,
+   "max": 0.144
+  },
+  "phase7 full": {
+   "runs": 4,
+   "median": 0.115,
+   "min": -0.021,
+   "max": 0.131
+  },
+  "phase7 high": {
+   "runs": 10,
+   "median": 0.0735,
+   "min": 0.007,
+   "max": 0.144
+  },
+  "phase7-trimmed all": {
+   "runs": 10,
+   "median": 0.1155,
+   "min": -0.005,
+   "max": 0.217
+  },
+  "phase7-trimmed high": {
+   "runs": 10,
+   "median": 0.1155,
+   "min": -0.005,
+   "max": 0.217
+  }
+ },
+ "runs": [
+  {
+   "pack": "phase6",
+   "mode": "full",
+   "order": 1,
+   "rounds": 6,
+   "undressedMs": 0.957,
+   "dressedMs": 1.031,
+   "addedMs": 0.074,
+   "noiseMs": 0.224,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 463578
+  },
+  {
+   "pack": "phase6",
+   "mode": "full",
+   "order": 2,
+   "rounds": 3,
+   "undressedMs": 0.87,
+   "dressedMs": 0.911,
+   "addedMs": 0.041,
+   "noiseMs": 0.364,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 463578
+  },
+  {
+   "pack": "phase7",
+   "mode": "full",
+   "order": 3,
+   "rounds": 6,
+   "undressedMs": 0.865,
+   "dressedMs": 0.981,
+   "addedMs": 0.116,
+   "noiseMs": 0.382,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7",
+   "mode": "full",
+   "order": 4,
+   "rounds": 6,
+   "undressedMs": 0.942,
+   "dressedMs": 1.073,
+   "addedMs": 0.131,
+   "noiseMs": 0.274,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7",
+   "mode": "full",
+   "order": 5,
+   "rounds": 6,
+   "undressedMs": 0.94,
+   "dressedMs": 1.054,
+   "addedMs": 0.114,
+   "noiseMs": 0.262,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 6,
+   "rounds": 6,
+   "undressedMs": 0.904,
+   "dressedMs": 0.977,
+   "addedMs": 0.073,
+   "noiseMs": 0.374,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 7,
+   "rounds": 6,
+   "undressedMs": 0.911,
+   "dressedMs": 1.035,
+   "addedMs": 0.124,
+   "noiseMs": 0.322,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 8,
+   "rounds": 6,
+   "undressedMs": 0.952,
+   "dressedMs": 1,
+   "addedMs": 0.048,
+   "noiseMs": 0.267,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 9,
+   "rounds": 6,
+   "undressedMs": 0.971,
+   "dressedMs": 1.111,
+   "addedMs": 0.14,
+   "noiseMs": 0.229,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 10,
+   "rounds": 6,
+   "undressedMs": 0.955,
+   "dressedMs": 1.044,
+   "addedMs": 0.089,
+   "noiseMs": 0.14,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 11,
+   "rounds": 6,
+   "undressedMs": 0.863,
+   "dressedMs": 1.08,
+   "addedMs": 0.217,
+   "noiseMs": 0.433,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase6",
+   "mode": "high",
+   "order": 12,
+   "rounds": 6,
+   "undressedMs": 0.896,
+   "dressedMs": 1.033,
+   "addedMs": 0.137,
+   "noiseMs": 0.322,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 463767
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 13,
+   "rounds": 6,
+   "undressedMs": 0.889,
+   "dressedMs": 0.963,
+   "addedMs": 0.074,
+   "noiseMs": 0.437,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 14,
+   "rounds": 6,
+   "undressedMs": 0.941,
+   "dressedMs": 1.011,
+   "addedMs": 0.07,
+   "noiseMs": 0.36,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase6",
+   "mode": "high",
+   "order": 15,
+   "rounds": 6,
+   "undressedMs": 0.855,
+   "dressedMs": 0.966,
+   "addedMs": 0.111,
+   "noiseMs": 0.453,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 463767
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 16,
+   "rounds": 6,
+   "undressedMs": 0.861,
+   "dressedMs": 1.005,
+   "addedMs": 0.144,
+   "noiseMs": 0.35,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 17,
+   "rounds": 6,
+   "undressedMs": 0.928,
+   "dressedMs": 0.948,
+   "addedMs": 0.02,
+   "noiseMs": 0.378,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase6",
+   "mode": "high",
+   "order": 18,
+   "rounds": 6,
+   "undressedMs": 0.944,
+   "dressedMs": 1.02,
+   "addedMs": 0.076,
+   "noiseMs": 0.153,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 463767
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 19,
+   "rounds": 6,
+   "undressedMs": 0.959,
+   "dressedMs": 0.998,
+   "addedMs": 0.039,
+   "noiseMs": 0.345,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 20,
+   "rounds": 6,
+   "undressedMs": 0.89,
+   "dressedMs": 1.037,
+   "addedMs": 0.147,
+   "noiseMs": 0.315,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 21,
+   "rounds": 6,
+   "undressedMs": 0.89,
+   "dressedMs": 1.032,
+   "addedMs": 0.142,
+   "noiseMs": 0.305,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 22,
+   "rounds": 6,
+   "undressedMs": 0.993,
+   "dressedMs": 1.071,
+   "addedMs": 0.078,
+   "noiseMs": 0.277,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 23,
+   "rounds": 6,
+   "undressedMs": 0.892,
+   "dressedMs": 0.988,
+   "addedMs": 0.096,
+   "noiseMs": 0.344,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 24,
+   "rounds": 6,
+   "undressedMs": 0.96,
+   "dressedMs": 0.967,
+   "addedMs": 0.007,
+   "noiseMs": 0.273,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 25,
+   "rounds": 6,
+   "undressedMs": 0.929,
+   "dressedMs": 1.036,
+   "addedMs": 0.107,
+   "noiseMs": 0.406,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 26,
+   "rounds": 6,
+   "undressedMs": 0.904,
+   "dressedMs": 0.973,
+   "addedMs": 0.069,
+   "noiseMs": 0.343,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7-trimmed",
+   "mode": "high",
+   "order": 27,
+   "rounds": 6,
+   "undressedMs": 0.957,
+   "dressedMs": 0.952,
+   "addedMs": -0.005,
+   "noiseMs": 0.297,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 471845
+  },
+  {
+   "pack": "phase7",
+   "mode": "high",
+   "order": 28,
+   "rounds": 6,
+   "undressedMs": 0.974,
+   "dressedMs": 1.065,
+   "addedMs": 0.091,
+   "noiseMs": 0.352,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  },
+  {
+   "pack": "phase7",
+   "mode": "full",
+   "order": 29,
+   "rounds": 6,
+   "undressedMs": 0.982,
+   "dressedMs": 0.961,
+   "addedMs": -0.021,
+   "noiseMs": 0.162,
+   "draws": [
+    24,
+    24
+   ],
+   "triangles": 481812
+  }
+ ]
+}

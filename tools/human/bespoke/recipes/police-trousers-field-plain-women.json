@@ -1,0 +1,14 @@
+{ "schema": 1, "id": "police-trousers-field-plain-women", "name": "Police trousers, field, no belt, women's", "line": "women", "block": "trouser", "bands": ["adult"], "uniform": "ghana-police",
+  "params": {"length": "full", "leg": "slim", "ease": "regular", "rise": "mid", "waistHeight": -0.022, "waist": "band"},
+  "parts": [
+    {"kind": "waistband"},
+    {"kind": "beltLoops", "style": "tab", "count": 7},
+    {"kind": "fly", "end": "tab"},
+    {"kind": "pockets", "style": "slant"},
+    {"kind": "pockets", "style": "back"},
+    {"kind": "pockets", "style": "cargo"} ],
+  "copy": {"file": "police-trousers-field-plain.women", "looks": [{"kind": "belt", "tint": [0.025, 0.025, 0.028], "fabric": "made:webbing"}, {"kind": "sock", "tint": [0.086, 0.094, 0.133], "fabric": "polyhaven:ribbed_corduroy", "fabricScale": 0.85}]},
+  "fabric": "made:ripstop",
+  "cloth": {"stiffness": 0.95, "weight": 650},
+  "weave": "woven",
+  "tints": {"main": [0.051, 0.106, 0.243]} }

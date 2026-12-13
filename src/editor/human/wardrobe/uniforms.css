@@ -1,0 +1,15 @@
+/* The Wardrobe's Uniforms (UniformsPanel.tsx): a kind's heading, a uniform's name, its colours' row (a swatch and a
+   name each), its styles as the Presets' outfits (wardrobe.css .chm-wd-preset) */
+.chm-un-kind { margin: 6px 0 2px; }
+.chm-un-kind-head { margin: 0 0 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
+.chm-un-uniform { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+.chm-un-name { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.chm-un-name span { font-size: 10.5px; font-weight: 400; color: var(--muted); }
+.chm-un-colours { display: flex; flex-wrap: wrap; gap: 4px; }
+.chm-un-colours button {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px 0 5px; font: inherit; font-size: 11.5px; color: var(--muted);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 11px; cursor: pointer;
+}
+.chm-un-colours button i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--border); }
+.chm-un-colours button.on { color: var(--accent-text, #ff9147); border-color: var(--accent, #ff7a1a); }
+.chm-un-colours button:focus-visible { outline: 1px solid var(--accent, #ff7a1a); outline-offset: 1px; }

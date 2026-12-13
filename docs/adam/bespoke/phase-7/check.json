@@ -1,0 +1,711 @@
+{
+ "date": "2026-11-25",
+ "checks": [
+  {
+   "name": "P7.1 each kind's tops, bottoms and dresses made by Bespoke with its recipe beside it; the library's garments only where no Bespoke block makes them (shoes, the cap, the suit's jacket, a child's collared shirt)",
+   "ok": true,
+   "note": "46 outfits; 88 of 153 garments Bespoke's (33 recipes)"
+  },
+  {
+   "name": "P7.1 each kind looks like itself: a tee's short sleeves and round or V neck, jeans slim, chinos straight, a polo's and an office shirt's collar, a suit's jacket, shorts above the ankle, a skirt, a dress alone, the beach shirt's camp collar worn out over the beach's shorts",
+   "ok": true,
+   "note": "tee_jeans 5, tee_chinos 3, polo 5, tee_shorts 7, office 3, suit 3, beach_shirt 4, top_jeans 3, top_trousers 5, top_skirt 4, dress 4"
+  },
+  {
+   "name": "P7.1 shapes vary between people: in each kind worn by two or more of a band's variants, their recipes differ (but the kinds with one recipe a slot: office, suit, the beach's)",
+   "ok": true,
+   "note": "8 of 11 kinds vary: top_jeans adult f: 3 of 3; top_trousers adult f: 3 of 3; top_skirt adult f: 3 of 3; dress adult f: 3 of 3; tee_jeans adult m: 2 of 3; tee_chinos adult m: 2 of 3; polo adult m: 3 of 3; tee_shorts adult m: 3 of 3; office adult m: 1 of 3; suit adult m: 1 of 3; beach_shirt adult m: 1 of 3"
+  },
+  {
+   "name": "P7.1 wearable() on every person's every garment: on the variant's own body (its age and sex), and no adult-only shape on a variant with anyone under 18",
+   "ok": true,
+   "note": "153 garments asked, 0 refused; adult-only shapes on the minors' variants 0"
+  },
+  {
+   "name": "P7.1 swimwear in the beach outfit only (the bikini nowhere, the beach's shorts in its own outfit), underwear never worn as clothes, no print or traditional kind packed (D10)",
+   "ok": true,
+   "note": "the beach outfit on teen-boy, man-1, man-2, older-man; swimwear elsewhere 0, underwear 0, print or traditional kinds 0 (unpacked: kaftan, print_shirt, smock, print_dress, kaba, print_top)"
+  },
+  {
+   "name": "P7.2 every level of every outfit within Adam §11.1's budgets (near 7000, middle 1600, far 450)",
+   "ok": true,
+   "note": "46 outfits; the most: near 6965 (man-1/tee_shorts; mesh 46), middle 1560 (girl/top_trousers; paint 46), far 430 (girl/top_trousers; paint 46); the pack 13329 KB"
+  },
+  {
+   "name": "P7.2 the same draws at every preset and view: dressed as undressed, after as before",
+   "ok": true,
+   "note": "low 12 -> 12, medium 19 -> 19, high 24 -> 24, ultra 23 -> 23"
+  },
+  {
+   "name": "P7.2 (K2) the dressed crowd no dearer than +0.096 ms over the undressed at High, 1280 x 720 (the median of the phase's runs)",
+   "ok": true,
+   "note": "+0.076 ms over 14 runs (-0.021 to +0.144); the full runs alone +0.115 (4: -0.021 to +0.131), High alone +0.0735 (10); the pack before the phase +0.076 (5: +0.041 to +0.137); the trimmed experiment +0.1155 (10); low 1280x720 0.037 -> -0.136 ms, triangles 59700 -> 59700; low 160x90 0.017 -> 0.009 ms, triangles 59700 -> 59700; medium 1280x720 0.034 -> 0.048 ms, triangles 151510 -> 151510; medium 160x90 0.006 -> -0.012 ms, triangles 151510 -> 151510; high 1280x720 0.074 -> -0.021 ms, triangles 463578 -> 481812; high 160x90 0.127 -> 0.275 ms, triangles 463578 -> 481812; ultra 1280x720 -0.004 -> -0.049 ms, triangles 606893 -> 619512; ultra 160x90 0.1 -> 0.246 ms, triangles 606893 -> 619512"
+  },
+  {
+   "name": "the look: every variant's street sheet (each outfit front, side and back at each level) drawn after the pack",
+   "ok": true,
+   "note": "10 of 10"
+  }
+ ],
+ "outfits": [
+  {
+   "variant": "girl",
+   "kind": "top_trousers",
+   "garments": [
+    "bespoke/child/unisex-tee-crew",
+    "bespoke/child/unisex-trousers-tight",
+    "fixture/child/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5780",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "girl",
+   "kind": "tee_shorts",
+   "garments": [
+    "bespoke/child/unisex-tee-crew",
+    "bespoke/child/unisex-shorts",
+    "fixture/child/shoes",
+    "fixture/child/cap"
+   ],
+   "modes": {
+    "near": "mesh 5990",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "top_trousers",
+   "garments": [
+    "bespoke/teen/women-blouse-long",
+    "bespoke/teen/women-trousers-loose",
+    "fixture/teen/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6095",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "tee_shorts",
+   "garments": [
+    "bespoke/teen/women-tee",
+    "bespoke/teen/unisex-shorts",
+    "fixture/teen/shoes",
+    "fixture/teen/cap"
+   ],
+   "modes": {
+    "near": "mesh 6296",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "top_skirt",
+   "garments": [
+    "bespoke/teen/women-blouse-long",
+    "bespoke/teen/women-skirt-straight",
+    "fixture/teen/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6134",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "dress",
+   "garments": [
+    "bespoke/teen/women-dress-knee",
+    "fixture/teen/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6086",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "woman",
+   "kind": "top_jeans",
+   "garments": [
+    "bespoke/adult/women-tee",
+    "bespoke/adult/women-trousers-tight",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5974",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "woman",
+   "kind": "top_trousers",
+   "garments": [
+    "bespoke/adult/women-blouse-long",
+    "bespoke/adult/women-trousers-loose",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5817",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "woman",
+   "kind": "top_skirt",
+   "garments": [
+    "bespoke/adult/women-blouse-long",
+    "bespoke/adult/women-skirt-mini",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6132",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "woman",
+   "kind": "dress",
+   "garments": [
+    "bespoke/adult/women-dress-knee",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6277",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "top_jeans",
+   "garments": [
+    "bespoke/adult/women-polo",
+    "bespoke/adult/women-jeans",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5958",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "top_trousers",
+   "garments": [
+    "bespoke/adult/women-blouse",
+    "bespoke/adult/women-trousers-loose",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5755",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "top_skirt",
+   "garments": [
+    "bespoke/adult/women-tee",
+    "bespoke/adult/women-skirt-straight",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6120",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "dress",
+   "garments": [
+    "bespoke/adult/women-dress-sun",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6380",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "top_jeans",
+   "garments": [
+    "bespoke/adult/women-tank",
+    "bespoke/adult/women-trousers-tight",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6141",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "top_trousers",
+   "garments": [
+    "bespoke/adult/women-tee",
+    "bespoke/adult/women-trousers-loose",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5776",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "top_skirt",
+   "garments": [
+    "bespoke/adult/women-tank",
+    "bespoke/adult/women-skirt-flared",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6351",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "dress",
+   "garments": [
+    "bespoke/adult/women-dress-oneshoulder",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6272",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "boy",
+   "kind": "tee_jeans",
+   "garments": [
+    "bespoke/child/unisex-tee-crew",
+    "bespoke/child/unisex-trousers-tight",
+    "fixture/child/shoes",
+    "fixture/child/cap"
+   ],
+   "modes": {
+    "near": "mesh 5818",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "boy",
+   "kind": "tee_shorts",
+   "garments": [
+    "bespoke/child/unisex-tee-crew",
+    "bespoke/child/unisex-shorts",
+    "fixture/child/shoes",
+    "fixture/child/cap"
+   ],
+   "modes": {
+    "near": "mesh 5958",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "boy",
+   "kind": "polo",
+   "garments": [
+    "bespoke/child/unisex-polo",
+    "bespoke/child/unisex-trousers-loose",
+    "fixture/child/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5802",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "tee_jeans",
+   "garments": [
+    "bespoke/teen/men-tee-crew",
+    "bespoke/teen/men-trousers-tight",
+    "fixture/teen/shoes",
+    "fixture/teen/cap"
+   ],
+   "modes": {
+    "near": "mesh 6201",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "tee_shorts",
+   "garments": [
+    "bespoke/teen/men-tee-crew",
+    "bespoke/teen/men-shorts-jersey",
+    "fixture/teen/shoes",
+    "fixture/teen/cap"
+   ],
+   "modes": {
+    "near": "mesh 6272",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "polo",
+   "garments": [
+    "bespoke/teen/men-polo",
+    "bespoke/teen/men-trousers-loose",
+    "fixture/teen/shoes"
+   ],
+   "modes": {
+    "near": "mesh 6010",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "beach_shirt",
+   "garments": [
+    "bespoke/teen/men-beach-shirt",
+    "bespoke/teen/men-shorts-beach",
+    "fixture/teen/shoes",
+    "fixture/teen/cap"
+   ],
+   "modes": {
+    "near": "mesh 5964",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "tee_jeans",
+   "garments": [
+    "bespoke/adult/men-tee-crew",
+    "bespoke/adult/men-trousers-tight",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6832",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "tee_chinos",
+   "garments": [
+    "bespoke/adult/men-tee-v",
+    "bespoke/adult/unisex-trousers-loose",
+    "artist/mh-sneakers"
+   ],
+   "modes": {
+    "near": "mesh 6681",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "polo",
+   "garments": [
+    "bespoke/adult/men-polo",
+    "bespoke/adult/men-trousers-loose",
+    "artist/mh-sneakers"
+   ],
+   "modes": {
+    "near": "mesh 6887",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "tee_shorts",
+   "garments": [
+    "bespoke/adult/men-tee-crew",
+    "bespoke/adult/men-shorts-jersey",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6965",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "office",
+   "garments": [
+    "bespoke/adult/men-shirt-long",
+    "bespoke/adult/men-trousers-loose",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5848",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "suit",
+   "garments": [
+    "bespoke/adult/men-shirt-long",
+    "bespoke/adult/men-trousers-loose",
+    "fixture/adult/jacket",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5562",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "beach_shirt",
+   "garments": [
+    "bespoke/adult/men-beach-shirt",
+    "bespoke/adult/men-shorts-beach",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6960",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "tee_jeans",
+   "garments": [
+    "bespoke/adult/men-tee-v",
+    "bespoke/adult/men-trousers-tight",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6701",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "tee_chinos",
+   "garments": [
+    "bespoke/adult/men-tee-crew",
+    "bespoke/adult/men-trousers-loose",
+    "artist/mh-sneakers"
+   ],
+   "modes": {
+    "near": "mesh 6918",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "polo",
+   "garments": [
+    "bespoke/adult/unisex-polo",
+    "bespoke/adult/unisex-trousers-loose",
+    "artist/mh-sneakers"
+   ],
+   "modes": {
+    "near": "mesh 6881",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "tee_shorts",
+   "garments": [
+    "bespoke/adult/men-tee-v",
+    "bespoke/adult/men-shorts-baggy",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6959",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "office",
+   "garments": [
+    "bespoke/adult/men-shirt-long",
+    "bespoke/adult/men-trousers-loose",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5864",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "suit",
+   "garments": [
+    "bespoke/adult/men-shirt-long",
+    "bespoke/adult/men-trousers-loose",
+    "fixture/adult/jacket",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5588",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "beach_shirt",
+   "garments": [
+    "bespoke/adult/men-beach-shirt",
+    "bespoke/adult/men-shorts-beach",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6961",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-man",
+   "kind": "tee_jeans",
+   "garments": [
+    "bespoke/adult/men-tee-crew",
+    "bespoke/adult/men-trousers-tight",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6874",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-man",
+   "kind": "tee_chinos",
+   "garments": [
+    "bespoke/adult/men-tee-v",
+    "bespoke/adult/unisex-trousers-loose",
+    "artist/mh-sneakers"
+   ],
+   "modes": {
+    "near": "mesh 6699",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-man",
+   "kind": "polo",
+   "garments": [
+    "bespoke/adult/men-shirt-short",
+    "bespoke/adult/men-jeans",
+    "artist/mh-sneakers"
+   ],
+   "modes": {
+    "near": "mesh 6873",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-man",
+   "kind": "tee_shorts",
+   "garments": [
+    "bespoke/adult/men-tank",
+    "bespoke/adult/men-shorts-threequarter",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6931",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-man",
+   "kind": "office",
+   "garments": [
+    "bespoke/adult/men-shirt-long",
+    "bespoke/adult/men-trousers-loose",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5885",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-man",
+   "kind": "suit",
+   "garments": [
+    "bespoke/adult/men-shirt-long",
+    "bespoke/adult/men-trousers-loose",
+    "fixture/adult/jacket",
+    "fixture/adult/shoes"
+   ],
+   "modes": {
+    "near": "mesh 5584",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  },
+  {
+   "variant": "older-man",
+   "kind": "beach_shirt",
+   "garments": [
+    "bespoke/adult/men-beach-shirt",
+    "bespoke/adult/men-shorts-beach",
+    "artist/mh-sneakers",
+    "artist/cap-5"
+   ],
+   "modes": {
+    "near": "mesh 6962",
+    "middle": "paint 1560",
+    "far": "paint 430"
+   }
+  }
+ ]
+}

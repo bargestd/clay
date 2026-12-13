@@ -1,4 +1,4 @@
-// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis|lights|trees] (name the crate you changed: with none, all ten are built
+// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis|lights|human|trees|rig|live|hair|jewel|shoes|look|figure] (name the crate you changed: with none, all eighteen are built
 // and optimised; WASM_JOBS=n for other than 6 jobs): build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
 //   wasm/accra-gen -> src/wasm/pkg      geometry kernels, loaded by the generation workers
 //   wasm/accra-sim -> src/wasm/sim      street life (vehicles, people, dogs, birds), loaded by the simulation worker
@@ -11,7 +11,18 @@
 //   wasm/accra-vis -> src/wasm/vis      occlusion: the nearest buildings rasterised small, the city's objects tested (vis worker)
 //   wasm/accra-lights -> src/wasm/lights the local lights: which light the frame, in screen tiles and depth bins, a call a
 //                                       frame on the main thread (src/render/lights)
+//   wasm/accra-human -> src/wasm/human  Adam: the body's bake, the joints, the population, the Wardrobe's fit (its
+//                                       worker); its own repo's build until 7 Dec 2026, with these flags
 //   wasm/accra-trees -> src/wasm/trees  our tree generator (EZ-Tree's options, ez.rs), for the plant playground (tools/veg/plants.ts)
+//   wasm/accra-jewel -> src/wasm/jewel  Adam's jewellery: the places' frames, the placements and the per-pose placing on
+//                                       the page, a chain's rest round the neck in its worker (src/human/wardrobe/jewellery)
+//   wasm/accra-shoes -> src/wasm/shoes  Adam's placed shoes on the page: the body's feet measured, the fit stood, a pose's
+//                                       maps, the pair's geometry; the page's press is accra-human's finish.rs, compiled in
+//   wasm/accra-look -> src/wasm/look    Adam's garment view on the page (src/human/wardrobe/look/lookWasm.ts): the folds'
+//                                       rings and blends a pose, the colour blocks, the spheres, the full skin's slots
+//   wasm/accra-figure -> src/wasm/figure Adam's figure (src/human/figureWasm.ts): the base layer's form at a level's
+//                                       switch (the body worker's and the page's), the far level's normals, the skin's
+//                                       islands, frames and ridges, the figure's per-vertex loops
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, statSync } from 'node:fs';
@@ -21,8 +32,14 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wasm/accra-sim', 'src/wasm/sim', 'accra_sim'],
   veg: ['wasm/accra-veg', 'src/wasm/veg', 'accra_veg'], phys: ['wasm/accra-phys', 'src/wasm/phys', 'accra_phys'],
   audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'], map: ['wasm/accra-map', 'src/wasm/map', 'accra_map'], grass: ['wasm/accra-grass', 'src/wasm/grass', 'accra_grass'],
-  vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'], lights: ['wasm/accra-lights', 'src/wasm/lights', 'accra_lights'],
-  trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'] };
+  vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'], lights: ['wasm/accra-lights', 'src/wasm/lights', 'accra_lights'], human: ['wasm/accra-human', 'src/wasm/human', 'accra_human'],
+  trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'],
+  rig: ['wasm/accra-rig', 'src/wasm/rig', 'accra_rig'], live: ['wasm/accra-live', 'src/wasm/live', 'accra_live'],
+  hair: ['wasm/accra-hair', 'src/wasm/hair', 'accra_hair'],
+  jewel: ['wasm/accra-jewel', 'src/wasm/jewel', 'accra_jewel'],
+  shoes: ['wasm/accra-shoes', 'src/wasm/shoes', 'accra_shoes'],
+  look: ['wasm/accra-look', 'src/wasm/look', 'accra_look'],
+  figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);
 

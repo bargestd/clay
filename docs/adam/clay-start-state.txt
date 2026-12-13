@@ -1,0 +1,168 @@
+Clay start state, recorded by Adam Phase 0 session
+Recorded: 2026-11-20T00:21:51Z (UTC)
+Clay root: /Users/kobina/WebstormProjects/accra-above-1-files
+
+Commands run with --no-optional-locks so git status does not refresh
+(write) Clay's .git/index. Output is identical to the plain command.
+
+$ git -C /Users/kobina/WebstormProjects/accra-above-1-files status --short
+ M .claude/launch.json
+ M .claude/skills/look-check/SKILL.md
+ M blender/landmarks/cut_alajo.py
+ M blender/lib/posters.py
+ M blender/sites/cut-alajo.json
+ M docs/worklog/interchanges-session.md
+ M docs/worklog/waterfx-session.md
+ M pipeline/accra_pipeline/earthworks.py
+ M pipeline/accra_pipeline/plots.py
+ M pipeline/accra_pipeline/roads.py
+ M public/edits/city-edits.json
+ M public/edits/world.json
+ M src/core/quality.ts
+ M src/data/worldEdits.ts
+ M src/editor/facePreview.ts
+ M src/editor/lines.ts
+ M src/editor/modules/hair.tsx
+ M src/editor/modules/index.ts
+ M src/editor/modules/landmarks.tsx
+ M src/editor/modules/sculpt.tsx
+ M src/editor/modules/walls.tsx
+ M src/editor/panels/river.tsx
+ M src/editor/panels/wall.tsx
+ M src/editor/peoplePreview.ts
+ M src/editor/ui/HumansLibrary.tsx
+ M src/editor/ui/PeopleLibrary.tsx
+ M src/editor/ui/humansLibrary.css
+ M src/editor/vehiclePreview.ts
+ M src/game/draw.ts
+ M src/game/game.ts
+ M src/game/graph/tunables.ts
+ M src/game/input.ts
+ M src/game/pgProtocol.ts
+ M src/game/shared.ts
+ M src/gen/collide.ts
+ M src/gen/drains.ts
+ M src/gen/lines.ts
+ M src/gen/place/strokes.ts
+ M src/gen/roads.ts
+ M src/gen/sculpt.ts
+ M src/gen/sculptPack.ts
+ M src/gen/terrainSampler.ts
+ M src/gen/wallStyles.ts
+ M src/gen/walls.ts
+ M src/hero/landmarks.gen.ts
+ M src/main.ts
+ M src/npc/assets.ts
+ M src/npc/driver.ts
+ M src/npc/faces.ts
+D  src/npc/hair.ts
+D  src/npc/hairLook.ts
+D  src/npc/hairShell.ts
+ M src/npc/headMorph.ts
+ M src/npc/hero.ts
+ M src/npc/layout.ts
+ M src/npc/life.ts
+ M src/npc/materials.ts
+ M src/playground/Panel.tsx
+ M src/playground/main.tsx
+ M src/playground/playground.css
+ M src/playground/subjects.ts
+ M src/render/fountain/index.ts
+ M src/render/fountain/riverWorker.ts
+ M src/render/fountain/rivers.ts
+ M src/render/fountain/vendor/README.md
+ M src/render/fountain/vendor/river/build.ts
+ M src/render/fountain/vendor/river/editor.ts
+ M src/render/fountain/vendor/river/model.ts
+ M src/render/fountain/vendor/river/scene.ts
+ M src/render/fountain/vendor/river/water.ts
+ M src/render/fountain/vendor/river/worker.ts
+ M src/render/heroMaterial.ts
+ M src/render/lighting/nightLights.ts
+ M src/render/lines.ts
+ M src/render/materials.ts
+ M src/render/roadMaterial.ts
+ M src/render/sculptAtlas.ts
+ M src/render/terrain.ts
+ M src/wasm/phys/accra_phys.d.ts
+ M src/wasm/phys/accra_phys.js
+ M src/wasm/phys/accra_phys_bg.wasm
+ M src/wasm/phys/accra_phys_bg.wasm.d.ts
+ M src/wasm/sim/accra_sim_bg.wasm
+ M src/workers/game.worker.ts
+ M src/workers/playground.ts
+ M tools/build-wasm.mjs
+ M tools/look/run.html
+ M tools/npc/fit/allfaces.py
+ M tools/npc/fit/overlay.py
+ M tools/npc/hero/build.py
+ M tools/npc/hero/dress.py
+ M tools/npc/hero/rig.py
+ M tools/npc/pack_models.py
+ M tools/npc/people/build.py
+ D tools/npc/people/hair.py
+ M tools/npc/people/look.py
+ D tools/npc/people/lowhair.py
+ M tools/npc/people/lowpoly.py
+ M tools/roads/mkrun.sh
+ M vite.config.ts
+ M wasm/accra-phys/src/anim.rs
+ M wasm/accra-phys/src/character.rs
+ M wasm/accra-phys/src/layout.rs
+ M wasm/accra-phys/src/lib.rs
+ M wasm/accra-phys/src/tune.rs
+ M wasm/accra-sim/src/graph.rs
+ M wasm/accra-sim/src/lib.rs
+ M wasm/accra-sim/src/out.rs
+ M wasm/accra-sim/src/ped.rs
+ M wasm/accra-sim/src/veh.rs
+?? docs/screens/citylife/drive/
+?? docs/screens/citylife/lowpoly/
+?? docs/screens/walls-pass/
+?? docs/worklog/hair-session.md
+?? docs/worklog/hero-life-session.md
+?? docs/worklog/local-rebuild-session.md
+?? docs/worklog/people-modes-session.md
+?? docs/worklog/terrain-fine-session.md
+?? human-movement/
+?? pipeline/accra_pipeline/memo.py
+?? pipeline/accra_pipeline/roads.py.orig
+?? playground/cloth.html
+?? playground/stamina.html
+?? public/edits/alj57.json
+?? public/edits/alj73.json
+?? public/edits/alj75.json
+?? src/data/drainRivers.ts
+?? src/editor/modules/characterRig.tsx
+?? src/editor/rig/
+?? src/editor/ui/hairTab.css
+?? src/editor/ui/hairTab.tsx
+?? src/editor/ui/peopleModes.tsx
+?? src/hair/
+?? src/npc/faceHair.ts
+?? src/npc/heroRig.ts
+?? src/render/fountain/vendor/river/trash.ts
+?? src/render/fountain/vendor/river/trashDraw.ts
+?? src/render/fountain/vendor/river/trashSim.ts
+?? tools/hair/
+?? tools/look/hero.ts
+?? tools/npc/hero/.fit-cache.npy
+?? tools/npc/hero/bind.py
+?? tools/npc/hero/hemcheck.py
+?? tools/npc/hero/skin.py
+?? tools/npc/hero/uncover.py
+?? tools/npc/people/facehair.py
+?? tools/rebuild/
+?? tools/vite.hair.config.ts
+?? tools/vite.hair.ts
+?? wasm/accra-phys/examples/tire.rs
+?? wasm/accra-phys/src/stamina.rs
+
+$ git -C /Users/kobina/WebstormProjects/accra-above-1-files rev-parse HEAD
+e31b3adc0a3fba4cfa05a500ad883d6803b080c0
+
+Extra fingerprints (content, not just the file list):
+branch: main
+sha256 of 'git diff HEAD --binary': 9e54c75845e67e9a30486c67317e3f1946e5df39826cfa17d1d1932179096ec7
+sha256 of untracked file contents: 51f3cd1f6d6ac944ca747d14993af9820465631d8d7703466ffcafca993409c0
+ignored entries (git status --ignored): 52

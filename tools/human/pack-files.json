@@ -1,0 +1,118 @@
+{
+  "//": "The licence gate's sources for the pack files whose tools write no manifest of their own (tools/human/licences.py). human.json and face.json list their own files.",
+  "files": {
+    "calibration.json": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/calibrate_age.py"
+    },
+    "measures.json": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/measures.py"
+    },
+    "rig.json": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/rig.py"
+    },
+    "rig-joints.htgt": {
+      "sources": [
+        "makehuman-repo",
+        "gnm-head-v3"
+      ],
+      "tool": "tools/human/rig.py"
+    },
+    "rig-weights.bin": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/rig.py"
+    },
+    "contract.bin": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/contract.mjs"
+    },
+    "contract.json": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/contract.mjs"
+    },
+    "hair/head.bin": {
+      "sources": [
+        "makehuman-repo",
+        "clay-hair"
+      ],
+      "tool": "tools/human/hair_head.mjs"
+    },
+    "hair/head.json": {
+      "sources": [
+        "makehuman-repo",
+        "clay-hair"
+      ],
+      "tool": "tools/human/hair_head.mjs"
+    },
+    "hair/head_sdf.bin": {
+      "sources": [
+        "makehuman-repo",
+        "clay-hair"
+      ],
+      "tool": "tools/human/hair_head.mjs"
+    },
+    "hair/scalp.bin": {
+      "sources": [
+        "makehuman-repo",
+        "clay-hair"
+      ],
+      "tool": "tools/human/hair_head.mjs"
+    },
+    "levels.bin": {
+      "sources": [
+        "makehuman-repo",
+        "makehuman-system-assets"
+      ],
+      "tool": "tools/human/levels.py"
+    },
+    "levels.json": {
+      "sources": [
+        "makehuman-repo",
+        "makehuman-system-assets"
+      ],
+      "tool": "tools/human/levels.py"
+    },
+    "archetypes.json": {
+      "sources": [
+        "makehuman-repo",
+        "makehuman-system-assets",
+        "gnm-head-v3"
+      ],
+      "tool": "tools/human/archetypes.mjs"
+    },
+    "identity.bin": {
+      "sources": [
+        "makehuman-repo",
+        "makehuman-system-assets",
+        "gnm-head-v3"
+      ],
+      "tool": "tools/human/archetypes.mjs"
+    },
+    "cage.bin": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/wardrobe/cage.py"
+    },
+    "cage.json": {
+      "sources": [
+        "makehuman-repo"
+      ],
+      "tool": "tools/human/wardrobe/cage.py"
+    }
+  }
+}

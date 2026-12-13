@@ -1,0 +1,607 @@
+{
+ "//": "The placed shoes' sources (tools/human/wardrobe/shoes/import.mjs): each model on Kobina's drive (/Volumes/Arx 1T/clothing/Shoes), read as it was made (read.mjs) and imported with no change to its shape. A source is one shoe model; `looks` are its colourways (the Air Max pack's ten), each a library entry sharing the model and its fit. `frame` says how the file stands (up, the way the toes point, its unit), read from its pictures (docs/adam/wardrobe/shoes/sources.png); `pair` which parts are the left and the right shoe, or `single` for one shoe mirrored for the other foot. `measure` gives what the rays cannot find (import.mjs measure): `closed` a shell with no inside drawn (a scan, a game model), `sole` its insole's height at the heel and at the ball as shares of its length, `open` its toes or its back open where a strap would read as a wall. `cut` is who it is made for (women, men, unisex), `kind` what it is. Licences: the OBJ rips are as bought (Kobina, 21 Nov 2026: every model on the drive was bought; catalogue.md section 3), the GLBs CC-BY-4.0 with their authors from the files. Brand shoes lose their branding before release (catalogue.md).",
+ "sources": [
+  {
+   "id": "airmax",
+   "name": "Air-sole trainers",
+   "kind": "sneaker",
+   "cut": "unisex",
+   "folder": "Airmax - Nike Low Poly - Pack of 10",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "shoe"
+    }
+   ],
+   "materials": {
+    "shoe": {
+     "map": "Lowpoly_Shoes_BC_AO_01_1.png",
+     "normalMap": "Lowpoly_Shoes_Normal_0.png",
+     "roughnessMap": "Lowpoly_Shoes_Metallic-Lowpoly_Shoes_Roughness_2@channels=G.png",
+     "metalnessMap": "Lowpoly_Shoes_Metallic-Lowpoly_Shoes_Roughness_2@channels=B.png",
+     "metalness": 1
+    }
+   },
+   "looks": [
+    {
+     "id": "01",
+     "name": "01",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_01_1.png"
+     }
+    },
+    {
+     "id": "02",
+     "name": "02",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_02_3.png"
+     }
+    },
+    {
+     "id": "03",
+     "name": "03",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_03_4.png"
+     }
+    },
+    {
+     "id": "04",
+     "name": "04",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_04_5.png"
+     }
+    },
+    {
+     "id": "05",
+     "name": "05",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_05_6.png"
+     }
+    },
+    {
+     "id": "06",
+     "name": "06",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_06_7.png"
+     }
+    },
+    {
+     "id": "07",
+     "name": "07",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_07_8.png"
+     }
+    },
+    {
+     "id": "08",
+     "name": "08",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_08_9.png"
+     }
+    },
+    {
+     "id": "09",
+     "name": "09",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_09_10.png"
+     }
+    },
+    {
+     "id": "10",
+     "name": "10",
+     "maps": {
+      "shoe": "Lowpoly_Shoes_BC_AO_10_11.png"
+     }
+    }
+   ],
+   "licence": "as bought (Kobina's drive); de-brand before release",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+y"
+   },
+   "measure": {
+    "closed": true,
+    "sole": [
+     0.13,
+     0.075
+    ]
+   }
+  },
+  {
+   "id": "high-heels",
+   "name": "High heels",
+   "kind": "heel",
+   "cut": "women",
+   "folder": "High Heel Shoes",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "shoe"
+    }
+   ],
+   "materials": {
+    "shoe": {
+     "map": "HighHeel_BaseColor.png",
+     "normalMap": "HighHeel_Normal.png",
+     "roughnessMap": "HighHeel_Roughness.png",
+     "metalnessMap": "HighHeel_Metallic.png",
+     "metalness": 1
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+z",
+    "mirrorOf": "L"
+   }
+  },
+  {
+   "id": "mary-janes",
+   "name": "Mary Janes",
+   "kind": "flat",
+   "cut": "women",
+   "folder": "Mary Janes Shoes _ Ballerinas Flats - low poly",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "shoe"
+    },
+    {
+     "file": "model_1.obj",
+     "material": "shoe"
+    },
+    {
+     "file": "model_2.obj",
+     "material": "shoe"
+    }
+   ],
+   "materials": {
+    "shoe": {
+     "map": "mary_janes_shoes_black_albedo.png",
+     "metalnessMap": "mary_janes_shoes_black_metallic.png",
+     "metalness": 1,
+     "roughness": 0.6
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+y",
+    "drop": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "id": "cebo",
+   "name": "Czech Cebo shoes",
+   "kind": "dress",
+   "cut": "men",
+   "folder": "Original Czech Cebo Shoes",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "t1"
+    },
+    {
+     "file": "model_1.obj",
+     "material": "t2",
+     "tile": [
+      0,
+      1
+     ]
+    },
+    {
+     "file": "model_2.obj",
+     "material": "t3",
+     "tile": [
+      1,
+      1
+     ]
+    }
+   ],
+   "materials": {
+    "t1": {
+     "map": "1.tga.png",
+     "roughness": 0.55
+    },
+    "t2": {
+     "map": "2.tga.png",
+     "roughness": 0.55
+    },
+    "t3": {
+     "map": "3.tga.png",
+     "roughness": 0.55
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+z"
+   },
+   "measure": {
+    "sole": [
+     0.165,
+     0.07
+    ]
+   }
+  },
+  {
+   "id": "pandan-crocs",
+   "name": "Pandan clogs",
+   "kind": "clog",
+   "cut": "unisex",
+   "folder": "Pandan Themed Crocs",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "clog"
+    },
+    {
+     "file": "model_1.obj",
+     "material": "charm1"
+    },
+    {
+     "file": "model_2.obj",
+     "material": "charm2"
+    },
+    {
+     "file": "model_3.obj",
+     "material": "charm3"
+    },
+    {
+     "file": "model_4.obj",
+     "material": "strap"
+    }
+   ],
+   "materials": {
+    "clog": {
+     "map": "gltf_embedded_0.png",
+     "roughness": 0.7
+    },
+    "charm1": {
+     "map": "gltf_embedded_1.png",
+     "roughness": 0.6
+    },
+    "charm2": {
+     "map": "gltf_embedded_2.png",
+     "roughness": 0.6
+    },
+    "charm3": {
+     "map": "gltf_embedded_3.png",
+     "roughness": 0.6
+    },
+    "strap": {
+     "map": "gltf_embedded_4.png",
+     "roughness": 0.7
+    }
+   },
+   "licence": "as bought (Kobina's drive); de-brand before release",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+y"
+   }
+  },
+  {
+   "id": "leather-shoes",
+   "name": "Leather shoes",
+   "kind": "dress",
+   "cut": "men",
+   "folder": "Shoes",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "shoe"
+    }
+   ],
+   "materials": {
+    "shoe": {
+     "map": "Shoe_Diffuse.png",
+     "roughness": 0.5
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+z"
+   }
+  },
+  {
+   "id": "slides",
+   "name": "Slide sandals",
+   "kind": "slide",
+   "cut": "unisex",
+   "folder": "Slide Sandals Unisex",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "slide"
+    }
+   ],
+   "materials": {
+    "slide": {
+     "map": "Slide Sandals Tx.png",
+     "normalMap": "Slide Sandals Nr.png",
+     "roughness": 0.7
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+z",
+    "single": "R",
+    "toes": -1
+   }
+  },
+  {
+   "id": "spiky-sandals",
+   "name": "Spiky sandals",
+   "kind": "heel",
+   "cut": "women",
+   "folder": "Spiky Sandals",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "sandal"
+    }
+   ],
+   "materials": {
+    "sandal": {
+     "map": "Spiky_Sandals_Base_color.png",
+     "roughnessMap": "Spiky_Sandals_Roughness.png",
+     "metalnessMap": "Spiky_Sandals_Metallic.png",
+     "metalness": 1
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+z"
+   }
+  },
+  {
+   "id": "striped-shoe",
+   "name": "Striped shoes",
+   "kind": "sneaker",
+   "cut": "unisex",
+   "folder": "Striped Shoe",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "shoe"
+    }
+   ],
+   "materials": {
+    "shoe": {
+     "map": "striped_shoe_0.png",
+     "roughness": 0.7
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "upVector": [
+     0.117,
+     -0.569,
+     0.814
+    ],
+    "single": "L"
+   },
+   "measure": {
+    "toe": 0.93
+   }
+  },
+  {
+   "id": "canvas-high-tops",
+   "name": "Canvas high-tops",
+   "kind": "sneaker",
+   "cut": "unisex",
+   "folder": "Tennis Convers",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "shoe"
+    },
+    {
+     "file": "model_1.obj",
+     "material": "shoe"
+    }
+   ],
+   "materials": {
+    "shoe": {
+     "map": "tennisConverse_BaseColor.png",
+     "normalMap": "tennisConverse_Normal.png",
+     "roughnessMap": "tennisConverse_Roughness.png",
+     "metalnessMap": "tennisConverse_Metallic.png",
+     "metalness": 1
+    }
+   },
+   "licence": "as bought (Kobina's drive); de-brand before release",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+z"
+   },
+   "measure": {
+    "sole": [
+     0.1,
+     0.085
+    ]
+   }
+  },
+  {
+   "id": "flip-flops",
+   "name": "Flip-flops",
+   "kind": "flipflop",
+   "cut": "women",
+   "folder": "Women's Flip Flops Slippers",
+   "parts": [
+    {
+     "file": "model_0.obj",
+     "material": "a"
+    },
+    {
+     "file": "model_1.obj",
+     "material": "b"
+    },
+    {
+     "file": "model_2.obj",
+     "material": "c"
+    },
+    {
+     "file": "model_3.obj",
+     "material": "d"
+    }
+   ],
+   "materials": {
+    "a": {
+     "color": [
+      0.85,
+      0.32,
+      0.38
+     ],
+     "roughness": 0.8
+    },
+    "b": {
+     "color": [
+      0.85,
+      0.32,
+      0.38
+     ],
+     "roughness": 0.8
+    },
+    "c": {
+     "color": [
+      0.93,
+      0.9,
+      0.84
+     ],
+     "roughness": 0.85
+    },
+    "d": {
+     "color": [
+      0.93,
+      0.9,
+      0.84
+     ],
+     "roughness": 0.85
+    }
+   },
+   "licence": "as bought (Kobina's drive)",
+   "author": "the seller",
+   "source": "Kobina's drive",
+   "frame": {
+    "up": "+y",
+    "toes": -1
+   },
+   "measure": {
+    "open": [
+     "toe",
+     "back"
+    ]
+   }
+  },
+  {
+   "id": "clogs",
+   "name": "Clogs",
+   "kind": "clog",
+   "cut": "unisex",
+   "glb": "crocs.glb",
+   "licence": "CC-BY-4.0",
+   "author": "Faceroblox",
+   "source": "Sketchfab (Kobina's drive)",
+   "url": "https://sketchfab.com/3d-models/croc-2ff0466113604708b",
+   "frame": {
+    "up": "+y"
+   }
+  },
+  {
+   "id": "suede-sneaker",
+   "name": "Suede sneaker (scan)",
+   "kind": "sneaker",
+   "cut": "unisex",
+   "glb": "puma_shoe_purple_3d_scan.glb",
+   "licence": "CC-BY-4.0; de-brand before release",
+   "author": "grafi",
+   "source": "Sketchfab (Kobina's drive)",
+   "frame": {
+    "up": "+y",
+    "single": "R"
+   },
+   "measure": {
+    "closed": true,
+    "sole": [
+     0.085,
+     0.065
+    ]
+   }
+  },
+  {
+   "id": "sneakers",
+   "name": "Sneakers",
+   "kind": "sneaker",
+   "cut": "unisex",
+   "glb": "sneaker_shoe.glb",
+   "licence": "CC-BY-4.0",
+   "author": "Nelesh_surve",
+   "source": "Sketchfab (Kobina's drive)",
+   "frame": {
+    "up": "+y"
+   }
+  },
+  {
+   "id": "skate-shoes",
+   "name": "Skate shoes",
+   "kind": "sneaker",
+   "cut": "unisex",
+   "glb": "vans.glb",
+   "licence": "CC-BY-4.0; de-brand before release",
+   "author": "PlatonDebik",
+   "source": "Sketchfab (Kobina's drive)",
+   "frame": {
+    "up": "+y",
+    "single": "L"
+   }
+  },
+  {
+   "id": "police-combat-boots",
+   "name": "Combat boots (police)",
+   "kind": "boot",
+   "cut": "unisex",
+   "glb": "Ghana Police/police-combat-boots.glb",
+   "licence": "CC-BY-4.0",
+   "author": "Neslihan Çakmak (@neslihancakmak)",
+   "source": "Sketchfab, via the Ghana police uniform (Blender)",
+   "url": "https://sketchfab.com/3d-models/militarytactical-boots-913105af2174494382d501991a2c2c7a",
+   "note": "Black polished lace-up combat boots of the Ghana police uniform's Field outfits, as its Blender session made them (re-materialled black, scaled to its mannequin; /Volumes/Arx 1T/police-shadas, 28 Nov 2026)",
+   "frame": {
+    "up": "+y"
+   }
+  },
+  {
+   "id": "police-derby-shoes",
+   "name": "Derby shoes (police)",
+   "kind": "dress",
+   "cut": "men",
+   "glb": "Ghana Police/police-derby-shoes.glb",
+   "licence": "CC-BY-4.0",
+   "author": "nguyenthiutminh0402 (@nguyenthiutminh0402)",
+   "source": "Sketchfab, via the Ghana police uniform (Blender)",
+   "url": "https://sketchfab.com/3d-models/leather-shoes-da863f86820e44d0b6813a4a6344ad7c",
+   "note": "Black polished leather derby shoes of the Ghana police uniform's Office outfits, as its Blender session made them (one shoe mirrored, re-materialled black; /Volumes/Arx 1T/police-shadas, 28 Nov 2026)",
+   "frame": {
+    "up": "+y"
+   }
+  }
+ ]
+}

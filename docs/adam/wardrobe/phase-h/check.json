@@ -1,0 +1,5673 @@
+{
+ "date": "2026-11-28",
+ "checks": [
+  {
+   "name": "H1: GLB, OBJ and an OBJ in a zip read and welded alike",
+   "ok": true,
+   "note": "3232 vertices, 6472 triangles each; 0.0e+0 m apart at most (the zip's member tee/tee.obj)"
+  },
+  {
+   "name": "H1: zip members pointing out of the archive, and an archive over its cap, refused",
+   "ok": true,
+   "note": "a member ../: refused; an absolute member: refused; a backslash member: refused; over the size cap: refused"
+  },
+  {
+   "name": "H1: FBX refused with what to do (W13), alone and in a zip; a bad OBJ index an error",
+   "ok": true,
+   "note": "tee.fbx is FBX: convert it to GLB with Blender first (W13; ADR-0017)"
+  },
+  {
+   "name": "H1: units found (the tee in cm, inches and mm)",
+   "ok": true,
+   "note": "cm: found cm, 0 mm off; in: found in, 0 mm off; mm: found mm, 0 mm off"
+  },
+  {
+   "name": "H1: axes found (the tee written Z up: turned back and warned, as glTF is Y up)",
+   "ok": true,
+   "note": "+z up, turned 0° (it sat 54 mm off its regions as the file is, 17 mm so); then within 0 mm of the file as made (the median; p90 0)"
+  },
+  {
+   "name": "H1: a MakeHuman garment placed on the reference by its .mhclo, exactly (nothing left for the alignment)",
+   "ok": true,
+   "note": "toigo_basic_tucked_t-shirt: placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base); the alignment proposes nothing; 1.73 % of it inside before the fit's push-out"
+  },
+  {
+   "name": "H2: the tee turned 20° and moved 7 cm recovered (the ICP and the drop)",
+   "ok": true,
+   "note": "turned -19.9°, the drop -14.4 mm; within 2.18 mm of the tee as made (the median; p90 2.25)"
+  },
+  {
+   "name": "H2: `--align check` stops on it with the proposal (its confirmation)",
+   "ok": true,
+   "note": "the garment needs aligning (turn -19.9°, move -51.2, -28, 42.4 mm; 63 % within 4 cm of its regions before, 100 % after): rerun with --align auto to accept it"
+  },
+  {
+   "name": "H2: a tee made on raised arms found by its sleeves, bound on the reference posed so and fitted back",
+   "ok": true,
+   "note": "the sleeves 53.3° off the arms; the p90 distance to the tee as made 93.95 mm before, 45.88 mm after (median 4.09)"
+  },
+  {
+   "name": "H3–H8: every band's nine fixtures import",
+   "ok": true,
+   "note": "36 of 36; 601.5 ms each on average"
+  },
+  {
+   "name": "H3: every opening found and named as the fixture names it",
+   "ok": true,
+   "note": "36 of 36 garments"
+  },
+  {
+   "name": "H3: every rigid part found as one group (the buttons, the brim, the glasses' three, the soles with their heels)",
+   "ok": true,
+   "note": "50 fixture groups in 36 garments"
+  },
+  {
+   "name": "H3: the category suggested (first) is the fixture's",
+   "ok": true,
+   "note": "36 of 36"
+  },
+  {
+   "name": "H3: the bottoms sided, left and right alike",
+   "ok": true,
+   "note": "infant shorts 119/119/1653; infant trousers 831/831/1685; child shorts 193/193/1496; child trousers 937/937/1496; teen shorts 246/246/1359; teen trousers 992/992/1359; adult shorts 251/251/1351; adult trousers 995/995/1351"
+  },
+  {
+   "name": "H3: the shoes' heel measured as made (their 4 cm heel, within 2 mm)",
+   "ok": true,
+   "note": "infant 40.8 mm for 40.84 (ball 17.7); child 41.8 mm for 41.81 (ball 18.9); teen 42.3 mm for 42.28 (ball 21.1); adult 40.7 mm for 40.67 (ball 21.8)"
+  },
+  {
+   "name": "H3: the glasses' hinges and temple tips found (each side, the hinges in front, the bridge centred)",
+   "ok": true,
+   "note": "infant right; child right; teen right; adult right"
+  },
+  {
+   "name": "H4–H5: every level within its target (the editor's budget, close 0.6 of it, the street's what it hides), or held above it by the cut's rules",
+   "ok": true,
+   "note": "169 of 180 within; 11 held above, every collapse left refused (an opening's 8 edges, a piece's 8 triangles, a seam), the most 88 for 12 (infant glasses far)"
+  },
+  {
+   "name": "H5: every level's vertices the editor level's",
+   "ok": true,
+   "note": "144 levels"
+  },
+  {
+   "name": "H4: the progress events in order (prepare, align, detect, settle, the compute's steps counted up)",
+   "ok": true,
+   "note": "36 of 36; the stages: prepare, align, detect, settle, cut, bind, skin, cages, correctives, hide, write, manifest, done"
+  },
+  {
+   "name": "H7: every level read back byte for byte by both readers (lod.ts and format.rs), the manifest by both",
+   "ok": true,
+   "note": "36 of 36 garments, 180 levels"
+  },
+  {
+   "name": "H5: a textured garment's UVs kept at every level (each level's UV at a vertex one the editor level has there)",
+   "ok": true,
+   "note": "the MakeHuman tee: 1834 render vertices over 4 levels (1553/988/563/186/97 a level), 0 not the editor's"
+  },
+  {
+   "name": "H6: every adult fixture passes or warns on the QA",
+   "ok": false,
+   "note": "5 of 9: vest fail, tee warn, three-quarter warn, shirt warn, shorts fail, trousers fail, cap warn, glasses warn, shoes fail"
+  },
+  {
+   "name": "H6: every fixture's QA failure one an earlier phase left open (Phase D's deepest bends, footwear's strain), none the importer's",
+   "ok": true,
+   "note": "vest: penetration over the poses: 2.12 % on adult thin F, arms up (Phase D's open bend); shorts: penetration over the poses: 3.83 % on adult average M, squat (Phase D's open bend); trousers: penetration over the poses: 2.72 % on adult average M, squat (Phase D's open bend); shoes: strain: 1.52 % of the area past 0.5 on elderly 80y F (footwear's open strain (Phase C, ADR-0023)); shoes: penetration at rest: 1.30 % on elderly 80y F (footwear's open strain (Phase C, ADR-0023))"
+  },
+  {
+   "name": "H6: the report written: JSON, readable text and the pictures",
+   "ok": true,
+   "note": "docs/adam/wardrobe/phase-h/qa-tee/: report.json, report.txt, qa.png"
+  },
+  {
+   "name": "H7: the tee packed: garment.json (valid as written) and a .hgld a level, the bytes as computed",
+   "ok": true,
+   "note": "garment.json, tee.editor.hgld, tee.close.hgld, tee.near.hgld, tee.middle.hgld, tee.far.hgld"
+  },
+  {
+   "name": "H7: the licence gate refuses a garment without one; a failed QA refused unless forced (then its report beside it)",
+   "ok": true,
+   "note": "no licence: every garment names its source, author and licence (I8); the QA failed: a made-up failure (--force-with-report packs it with the report b"
+  },
+  {
+   "name": "H7: ATTRIBUTION.md's line written under its heading, once however often (to a copy)",
+   "ok": true,
+   "note": "| `test/tee` (tee) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |"
+  },
+  {
+   "name": "H8: every artist garment imports and packs (both readers byte for byte)",
+   "ok": true,
+   "note": "25 of 25"
+  },
+  {
+   "name": "H8: every artist garment passes the QA",
+   "ok": false,
+   "note": "8 of 25: Bucket Hat, Hats Pack 4: model_4, Cap 5, sunglasses pack: 0, MH basic tee, MH shirt and tie, MH fishing hat, MH Sagerfrog glasses"
+  },
+  {
+   "name": "H8: every fixture imports, is QA'd and round-trips",
+   "ok": true,
+   "note": "36 of 36 imported and round-tripped; the adult nine QA'd: 5 pass or warn"
+  },
+  {
+   "name": "the time: a 19k-vertex garment imported within §13.1's 10 s (QA apart)",
+   "ok": true,
+   "note": "19096 vertices, 38176 triangles cut to 12000/7200/1400/220/92: 1.32 s (prepare 401.9 ms, align 280.3, detect 136.7, the levels the rest)"
+  }
+ ],
+ "h1": {
+  "readers": {
+   "counts": {
+    "glb": [
+     3232,
+     6472
+    ],
+    "obj": [
+     3232,
+     6472
+    ],
+    "zip": [
+     3232,
+     6472
+    ]
+   },
+   "maxDiff": 0,
+   "member": "tee/tee.obj"
+  },
+  "refused": {
+   "a member ../": "zip: the member \"../tee.obj\" points outside the archive",
+   "an absolute member": "zip: the member \"/tmp/tee.obj\" points outside the archive",
+   "a backslash member": "zip: the member \"a\\\\..\\\\tee.obj\" points outside the archive",
+   "over the size cap": "zip: more than 0 MB unpacked",
+   "an FBX": "tee.fbx is FBX: convert it to GLB with Blender first (W13; ADR-0017)",
+   "an FBX in a zip": "tee.fbx is FBX: convert it to GLB with Blender first (W13; ADR-0017)",
+   "an OBJ index past its vertices": "obj line 3: vertex 9 of 2"
+  },
+  "units": {
+   "cm": {
+    "found": "cm",
+    "unit": 0.01,
+    "maxDiffMm": 0
+   },
+   "in": {
+    "found": "in",
+    "unit": 0.0254,
+    "maxDiffMm": 0
+   },
+   "mm": {
+    "found": "mm",
+    "unit": 0.001,
+    "maxDiffMm": 0
+   }
+  },
+  "axes": {
+   "chosen": "+z up, turned 0° (it sat 54 mm off its regions as the file is, 17 mm so)",
+   "warned": true,
+   "medianMm": 0,
+   "p90Mm": 0,
+   "align": "as the file is: it sits on its regions"
+  },
+  "mhclo": {
+   "garment": "toigo_basic_tucked_t-shirt",
+   "chosen": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "alignNeeded": false,
+   "moveMm": [
+    0,
+    0,
+    0
+   ],
+   "yawDeg": 0,
+   "penetration": 0.017253775,
+   "deepestMm": -1.6263046
+  }
+ },
+ "h2": {
+  "moved": {
+   "given": {
+    "yawDeg": 20,
+    "moveMm": [
+     50,
+     30,
+     -40
+    ]
+   },
+   "found": {
+    "yawDeg": -19.9,
+    "moveMm": [
+     -51.2,
+     -28,
+     42.4
+    ],
+    "dropMm": -14.43130812463844
+   },
+   "overlapBefore": 0.6339727722772277,
+   "overlapAfter": 1,
+   "medianMm": 2.18,
+   "p90Mm": 2.25,
+   "note": "turned about Y and moved by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 14 mm onto the shoulders"
+  },
+  "check": "the garment needs aligning (turn -19.9°, move -51.2, -28, 42.4 mm; 63 % within 4 cm of its regions before, 100 % after): rerun with --align auto to accept it",
+  "raised": {
+   "raisedDeg": 90,
+   "armsDeg": 53.3,
+   "note": "the sleeves off the reference's arms (53° by their ends; 42 mm off arms turned out 95° from the sides, swung -3° and bent 0° at the elbow, against 52 mm off the reference's); taken back to the reference by the body's own skinning inverted, each cloth vertex by the weights of the skin under it (3116 read off the skin, 0 from the part behind the cloth where the arm and the torso are both near, 116 filled in over the cloth), 155 mm at most",
+   "beforeMedianMm": 3.75,
+   "beforeP90Mm": 93.95,
+   "medianMm": 4.09,
+   "p90Mm": 45.88
+  }
+ },
+ "h3": [
+  {
+   "band": "infant",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "ms": 667.8,
+   "openings": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.sleeveless 104 %",
+    "bottom.shorts 104 %",
+    "onepiece 100 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "ms": 736.7,
+   "openings": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsWanted": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.shortSleeve 105 %",
+    "onepiece 100 %",
+    "top.longSleeve 95 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 2,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "ms": 1397.1,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 86 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 4,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "ms": 1029.7,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "button.1",
+    "button.2",
+    "button.3"
+   ],
+   "rigidFound": [
+    {
+     "name": "button.1",
+     "vertices": 26,
+     "in": [
+      "button.1"
+     ]
+    },
+    {
+     "name": "button.2",
+     "vertices": 26,
+     "in": [
+      "button.2"
+     ]
+    },
+    {
+     "name": "button.3",
+     "vertices": 26,
+     "in": [
+      "button.3"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 78 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 4,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "ms": 522.1,
+   "openings": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.shorts 105 %",
+    "base.bottom 100 %",
+    "bottom.skirt 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 119,
+    "right": 119,
+    "middle": 1653
+   },
+   "unmatchedLoops": 3,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "ms": 1104.5,
+   "openings": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.trousers 105 %",
+    "bottom.skirt 100 %",
+    "dress 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 831,
+    "right": 831,
+    "middle": 1685
+   },
+   "unmatchedLoops": 3,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "ms": 569.8,
+   "openings": [
+    "rim"
+   ],
+   "openingsWanted": [
+    "rim"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "brim"
+   ],
+   "rigidFound": [
+    {
+     "name": "brim",
+     "vertices": 100,
+     "in": [
+      "brim"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "headwear.hat 100 %",
+    "eyewear 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "scaled ×0.99 to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 6 mm onto the crown",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "glasses",
+   "category": "eyewear",
+   "ms": 10.2,
+   "openings": [],
+   "openingsWanted": [],
+   "openingsRight": true,
+   "rigid": [
+    "front",
+    "temple.L",
+    "temple.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "front",
+     "vertices": 90,
+     "in": [
+      "front"
+     ]
+    },
+    {
+     "name": "temple.L",
+     "vertices": 10,
+     "in": [
+      "temple.L"
+     ]
+    },
+    {
+     "name": "temple.R",
+     "vertices": 10,
+     "in": [
+      "temple.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "eyewear 110 %",
+    "headwear.hat 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 97,
+    "hingeR": 107,
+    "templeTipL": 91,
+    "templeTipR": 101
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "scaled ×0.98 to the head's width at the temples, the front centred on the nose bridge; the landmark solver places it from there",
+   "hingesRight": true,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "infant",
+   "garment": "shoes",
+   "category": "footwear",
+   "ms": 479.3,
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsWanted": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "sole.L",
+    "sole.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "sole.L",
+     "vertices": 60,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "heel.L",
+     "vertices": 30,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "sole.R",
+     "vertices": 60,
+     "in": [
+      "sole.R"
+     ]
+    },
+    {
+     "name": "heel.R",
+     "vertices": 30,
+     "in": [
+      "sole.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "footwear 97 %",
+    "top.sleeveless 5 %",
+    "bottom.shorts 5 %"
+   ],
+   "suggestedRight": true,
+   "heel": {
+    "heelHeight": 0.0408,
+    "ballSoleThickness": 0.0177,
+    "toeStiffness": 0.6
+   },
+   "unmatchedLoops": 1,
+   "frame": "as the file is",
+   "align": "as the file is: made on the reference's feet (its box holds both feet; the placing would move it 12.09 mm, the median); its pair, sides and soles found",
+   "heelMadeMm": 40.84,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "ms": 552.2,
+   "openings": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.sleeveless 105 %",
+    "bottom.shorts 105 %",
+    "onepiece 100 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "ms": 580.5,
+   "openings": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsWanted": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.shortSleeve 105 %",
+    "onepiece 100 %",
+    "top.longSleeve 95 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "ms": 804.3,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 86 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "ms": 967,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "button.1",
+    "button.2",
+    "button.3",
+    "button.4"
+   ],
+   "rigidFound": [
+    {
+     "name": "button.1",
+     "vertices": 26,
+     "in": [
+      "button.1"
+     ]
+    },
+    {
+     "name": "button.2",
+     "vertices": 26,
+     "in": [
+      "button.2"
+     ]
+    },
+    {
+     "name": "button.3",
+     "vertices": 26,
+     "in": [
+      "button.3"
+     ]
+    },
+    {
+     "name": "button.4",
+     "vertices": 26,
+     "in": [
+      "button.4"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 78 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "ms": 419.2,
+   "openings": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.shorts 105 %",
+    "base.bottom 100 %",
+    "bottom.skirt 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 193,
+    "right": 193,
+    "middle": 1496
+   },
+   "unmatchedLoops": 1,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "ms": 854.3,
+   "openings": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.trousers 105 %",
+    "bottom.skirt 100 %",
+    "dress 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 937,
+    "right": 937,
+    "middle": 1496
+   },
+   "unmatchedLoops": 1,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "ms": 554.7,
+   "openings": [
+    "rim"
+   ],
+   "openingsWanted": [
+    "rim"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "brim"
+   ],
+   "rigidFound": [
+    {
+     "name": "brim",
+     "vertices": 100,
+     "in": [
+      "brim"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "headwear.hat 100 %",
+    "eyewear 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "scaled ×1.04 (its depth ×0.94 more) to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 5 mm onto the crown",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "glasses",
+   "category": "eyewear",
+   "ms": 8.7,
+   "openings": [],
+   "openingsWanted": [],
+   "openingsRight": true,
+   "rigid": [
+    "front",
+    "temple.L",
+    "temple.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "front",
+     "vertices": 90,
+     "in": [
+      "front"
+     ]
+    },
+    {
+     "name": "temple.L",
+     "vertices": 10,
+     "in": [
+      "temple.L"
+     ]
+    },
+    {
+     "name": "temple.R",
+     "vertices": 10,
+     "in": [
+      "temple.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "eyewear 110 %",
+    "headwear.hat 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 97,
+    "hingeR": 107,
+    "templeTipL": 91,
+    "templeTipR": 101
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "the front centred on the nose bridge; the landmark solver places it from there",
+   "hingesRight": true,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "child",
+   "garment": "shoes",
+   "category": "footwear",
+   "ms": 417.4,
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsWanted": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "sole.L",
+    "sole.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "sole.L",
+     "vertices": 62,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "heel.L",
+     "vertices": 24,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "sole.R",
+     "vertices": 62,
+     "in": [
+      "sole.R"
+     ]
+    },
+    {
+     "name": "heel.R",
+     "vertices": 24,
+     "in": [
+      "sole.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "footwear 98 %",
+    "top.sleeveless 5 %",
+    "bottom.shorts 5 %"
+   ],
+   "suggestedRight": true,
+   "heel": {
+    "heelHeight": 0.0418,
+    "ballSoleThickness": 0.0189,
+    "toeStiffness": 0.6
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: made on the reference's feet (its box holds both feet; the placing would move it 12.55 mm, the median); its pair, sides and soles found",
+   "heelMadeMm": 41.81,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "ms": 528.6,
+   "openings": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.sleeveless 105 %",
+    "bottom.shorts 105 %",
+    "base.top 100 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "ms": 554,
+   "openings": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsWanted": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.shortSleeve 105 %",
+    "onepiece 100 %",
+    "top.longSleeve 95 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "ms": 763.6,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 86 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "ms": 763.5,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "button.1",
+    "button.2",
+    "button.3",
+    "button.4",
+    "button.5"
+   ],
+   "rigidFound": [
+    {
+     "name": "button.1",
+     "vertices": 26,
+     "in": [
+      "button.1"
+     ]
+    },
+    {
+     "name": "button.2",
+     "vertices": 26,
+     "in": [
+      "button.2"
+     ]
+    },
+    {
+     "name": "button.3",
+     "vertices": 26,
+     "in": [
+      "button.3"
+     ]
+    },
+    {
+     "name": "button.4",
+     "vertices": 26,
+     "in": [
+      "button.4"
+     ]
+    },
+    {
+     "name": "button.5",
+     "vertices": 26,
+     "in": [
+      "button.5"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 78 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "ms": 420.2,
+   "openings": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.shorts 105 %",
+    "base.bottom 100 %",
+    "bottom.skirt 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 246,
+    "right": 246,
+    "middle": 1359
+   },
+   "unmatchedLoops": 1,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "ms": 885.2,
+   "openings": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.trousers 105 %",
+    "bottom.skirt 100 %",
+    "dress 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 992,
+    "right": 992,
+    "middle": 1359
+   },
+   "unmatchedLoops": 1,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "ms": 606.9,
+   "openings": [
+    "rim"
+   ],
+   "openingsWanted": [
+    "rim"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "brim"
+   ],
+   "rigidFound": [
+    {
+     "name": "brim",
+     "vertices": 100,
+     "in": [
+      "brim"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "headwear.hat 100 %",
+    "eyewear 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "scaled ×1.07 (its depth ×0.88 more) to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 3 mm onto the crown",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "glasses",
+   "category": "eyewear",
+   "ms": 8.5,
+   "openings": [],
+   "openingsWanted": [],
+   "openingsRight": true,
+   "rigid": [
+    "front",
+    "temple.L",
+    "temple.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "front",
+     "vertices": 90,
+     "in": [
+      "front"
+     ]
+    },
+    {
+     "name": "temple.L",
+     "vertices": 10,
+     "in": [
+      "temple.L"
+     ]
+    },
+    {
+     "name": "temple.R",
+     "vertices": 10,
+     "in": [
+      "temple.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "eyewear 110 %",
+    "headwear.hat 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 94,
+    "hingeR": 104,
+    "templeTipL": 96,
+    "templeTipR": 106
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "scaled ×0.98 to the head's width at the temples, the front centred on the nose bridge; the landmark solver places it from there",
+   "hingesRight": true,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "teen",
+   "garment": "shoes",
+   "category": "footwear",
+   "ms": 394.8,
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsWanted": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "sole.L",
+    "sole.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "sole.L",
+     "vertices": 66,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "heel.L",
+     "vertices": 24,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "sole.R",
+     "vertices": 66,
+     "in": [
+      "sole.R"
+     ]
+    },
+    {
+     "name": "heel.R",
+     "vertices": 24,
+     "in": [
+      "sole.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "footwear 99 %",
+    "top.sleeveless 5 %",
+    "bottom.shorts 5 %"
+   ],
+   "suggestedRight": true,
+   "heel": {
+    "heelHeight": 0.0423,
+    "ballSoleThickness": 0.0211,
+    "toeStiffness": 0.6
+   },
+   "unmatchedLoops": 2,
+   "frame": "as the file is",
+   "align": "as the file is: made on the reference's feet (its box holds both feet; the placing would move it 12.29 mm, the median); its pair, sides and soles found",
+   "heelMadeMm": 42.28,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "ms": 533,
+   "openings": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "armhole.L",
+    "armhole.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.sleeveless 105 %",
+    "bottom.shorts 105 %",
+    "base.top 100 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "ms": 551.5,
+   "openings": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsWanted": [
+    "hem",
+    "neck",
+    "sleeve.L",
+    "sleeve.R"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.shortSleeve 105 %",
+    "onepiece 100 %",
+    "top.longSleeve 95 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "ms": 750.6,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 86 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "ms": 754.5,
+   "openings": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsWanted": [
+    "cuff.L",
+    "cuff.R",
+    "hem",
+    "neck"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "button.1",
+    "button.2",
+    "button.3",
+    "button.4",
+    "button.5",
+    "button.6"
+   ],
+   "rigidFound": [
+    {
+     "name": "button.1",
+     "vertices": 26,
+     "in": [
+      "button.1"
+     ]
+    },
+    {
+     "name": "button.2",
+     "vertices": 26,
+     "in": [
+      "button.2"
+     ]
+    },
+    {
+     "name": "button.3",
+     "vertices": 26,
+     "in": [
+      "button.3"
+     ]
+    },
+    {
+     "name": "button.4",
+     "vertices": 26,
+     "in": [
+      "button.4"
+     ]
+    },
+    {
+     "name": "button.5",
+     "vertices": 26,
+     "in": [
+      "button.5"
+     ]
+    },
+    {
+     "name": "button.6",
+     "vertices": 26,
+     "in": [
+      "button.6"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "top.longSleeve 105 %",
+    "onepiece 100 %",
+    "top.shortSleeve 78 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "ms": 418.3,
+   "openings": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "leg.L",
+    "leg.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.shorts 105 %",
+    "base.bottom 100 %",
+    "bottom.skirt 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 251,
+    "right": 251,
+    "middle": 1351
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "ms": 917.8,
+   "openings": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsWanted": [
+    "ankle.L",
+    "ankle.R",
+    "waist"
+   ],
+   "openingsRight": true,
+   "rigid": [],
+   "rigidFound": [],
+   "rigidRight": true,
+   "suggested": [
+    "bottom.trousers 105 %",
+    "bottom.skirt 100 %",
+    "dress 100 %"
+   ],
+   "suggestedRight": true,
+   "sides": {
+    "left": 995,
+    "right": 995,
+    "middle": 1351
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: it sits on its regions",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "ms": 726.7,
+   "openings": [
+    "rim"
+   ],
+   "openingsWanted": [
+    "rim"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "brim"
+   ],
+   "rigidFound": [
+    {
+     "name": "brim",
+     "vertices": 100,
+     "in": [
+      "brim"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "headwear.hat 100 %",
+    "eyewear 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "scaled ×1.02 to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 5 mm onto the crown",
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "glasses",
+   "category": "eyewear",
+   "ms": 8.5,
+   "openings": [],
+   "openingsWanted": [],
+   "openingsRight": true,
+   "rigid": [
+    "front",
+    "temple.L",
+    "temple.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "front",
+     "vertices": 90,
+     "in": [
+      "front"
+     ]
+    },
+    {
+     "name": "temple.L",
+     "vertices": 10,
+     "in": [
+      "temple.L"
+     ]
+    },
+    {
+     "name": "temple.R",
+     "vertices": 10,
+     "in": [
+      "temple.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "eyewear 110 %",
+    "headwear.hat 90 %",
+    "top.sleeveless 5 %"
+   ],
+   "suggestedRight": true,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 97,
+    "hingeR": 107,
+    "templeTipL": 91,
+    "templeTipR": 101
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "scaled ×0.98 to the head's width at the temples, the front centred on the nose bridge; the landmark solver places it from there",
+   "hingesRight": true,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  },
+  {
+   "band": "adult",
+   "garment": "shoes",
+   "category": "footwear",
+   "ms": 392.2,
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsWanted": [
+    "collar.L",
+    "collar.R"
+   ],
+   "openingsRight": true,
+   "rigid": [
+    "sole.L",
+    "sole.R"
+   ],
+   "rigidFound": [
+    {
+     "name": "sole.L",
+     "vertices": 66,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "heel.L",
+     "vertices": 24,
+     "in": [
+      "sole.L"
+     ]
+    },
+    {
+     "name": "sole.R",
+     "vertices": 66,
+     "in": [
+      "sole.R"
+     ]
+    },
+    {
+     "name": "heel.R",
+     "vertices": 24,
+     "in": [
+      "sole.R"
+     ]
+    }
+   ],
+   "rigidRight": true,
+   "suggested": [
+    "footwear 99 %",
+    "top.sleeveless 5 %",
+    "bottom.shorts 5 %"
+   ],
+   "suggestedRight": true,
+   "heel": {
+    "heelHeight": 0.0407,
+    "ballSoleThickness": 0.0218,
+    "toeStiffness": 0.6
+   },
+   "unmatchedLoops": 0,
+   "frame": "as the file is",
+   "align": "as the file is: made on the reference's feet (its box holds both feet; the placing would move it 11.86 mm, the median); its pair, sides and soles found",
+   "heelMadeMm": 40.67,
+   "progressRight": true,
+   "stages": [
+    "prepare",
+    "align",
+    "detect",
+    "settle",
+    "cut",
+    "bind",
+    "skin",
+    "cages",
+    "correctives",
+    "hide",
+    "write",
+    "manifest",
+    "done"
+   ],
+   "roundTrip": []
+  }
+ ],
+ "levels": [
+  {
+   "band": "infant",
+   "garment": "vest",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 5456,
+     "vertices": 2724,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3274,
+     "vertices": 1633,
+     "target": 3274,
+     "refused": 56,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 700,
+     "vertices": 346,
+     "target": 700,
+     "refused": 173,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 316,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 540,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "tee",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6600,
+     "vertices": 3296,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3960,
+     "vertices": 1976,
+     "target": 3960,
+     "refused": 67,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 700,
+     "vertices": 346,
+     "target": 700,
+     "refused": 232,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 333,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 412,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "three-quarter",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 8496,
+     "vertices": 4244,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5098,
+     "vertices": 2545,
+     "target": 5098,
+     "refused": 68,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 912,
+     "vertices": 452,
+     "target": 912,
+     "refused": 239,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 328,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 363,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "shirt",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 9480,
+     "vertices": 4742,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5688,
+     "vertices": 2846,
+     "target": 5688,
+     "refused": 73,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1098,
+     "vertices": 551,
+     "target": 1098,
+     "refused": 263,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 112,
+     "target": 220,
+     "refused": 406,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 47,
+     "target": 90,
+     "refused": 461,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "shorts",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 3808,
+     "vertices": 1891,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2284,
+     "vertices": 1129,
+     "target": 2285,
+     "refused": 26,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 606,
+     "vertices": 290,
+     "target": 606,
+     "refused": 179,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 160,
+     "vertices": 67,
+     "target": 160,
+     "refused": 422,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 160,
+     "vertices": 67,
+     "target": 160,
+     "refused": 422,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "trousers",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6720,
+     "vertices": 3347,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 4032,
+     "vertices": 2003,
+     "target": 4032,
+     "refused": 31,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1200,
+     "vertices": 587,
+     "target": 1200,
+     "refused": 181,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 176,
+     "vertices": 75,
+     "target": 176,
+     "refused": 426,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 176,
+     "vertices": 75,
+     "target": 176,
+     "refused": 426,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "cap",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 928,
+     "vertices": 468,
+     "target": 4000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 556,
+     "vertices": 282,
+     "target": 557,
+     "refused": 1,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 200,
+     "vertices": 104,
+     "target": 200,
+     "refused": 19,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 68,
+     "vertices": 38,
+     "target": 68,
+     "refused": 101,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 46,
+     "vertices": 27,
+     "target": 47,
+     "refused": 125,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "glasses",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 176,
+     "vertices": 110,
+     "target": 3000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 106,
+     "refused": 38,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 160,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 40,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 12,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "infant",
+   "garment": "shoes",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 4080,
+     "vertices": 2028,
+     "target": 8000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2448,
+     "vertices": 1212,
+     "target": 2448,
+     "refused": 242,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 420,
+     "vertices": 198,
+     "target": 420,
+     "refused": 457,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 278,
+     "vertices": 127,
+     "target": 279,
+     "refused": 523,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 248,
+     "vertices": 112,
+     "target": 248,
+     "refused": 534,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "vest",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 5400,
+     "vertices": 2696,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3240,
+     "vertices": 1616,
+     "target": 3240,
+     "refused": 19,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 700,
+     "vertices": 346,
+     "target": 700,
+     "refused": 153,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 312,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 422,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "tee",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6520,
+     "vertices": 3256,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3912,
+     "vertices": 1952,
+     "target": 3912,
+     "refused": 20,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 820,
+     "vertices": 406,
+     "target": 821,
+     "refused": 131,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 203,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 264,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "three-quarter",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 8440,
+     "vertices": 4216,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5064,
+     "vertices": 2528,
+     "target": 5064,
+     "refused": 20,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1246,
+     "vertices": 619,
+     "target": 1247,
+     "refused": 110,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 246,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 311,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "shirt",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 9464,
+     "vertices": 4736,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5678,
+     "vertices": 2843,
+     "target": 5678,
+     "refused": 24,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1376,
+     "vertices": 692,
+     "target": 1377,
+     "refused": 155,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 114,
+     "target": 220,
+     "refused": 353,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 49,
+     "target": 90,
+     "refused": 436,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "shorts",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 3771,
+     "vertices": 1882,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2263,
+     "vertices": 1128,
+     "target": 2263,
+     "refused": 30,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 739,
+     "vertices": 366,
+     "target": 739,
+     "refused": 115,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 159,
+     "vertices": 76,
+     "target": 160,
+     "refused": 276,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 81,
+     "vertices": 37,
+     "target": 60,
+     "refused": 831,
+     "within": false,
+     "held": true,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "trousers",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6747,
+     "vertices": 3370,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 4047,
+     "vertices": 2020,
+     "target": 4048,
+     "refused": 35,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1199,
+     "vertices": 596,
+     "target": 1200,
+     "refused": 137,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 201,
+     "vertices": 97,
+     "target": 202,
+     "refused": 268,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 89,
+     "vertices": 41,
+     "target": 90,
+     "refused": 374,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "cap",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 1020,
+     "vertices": 514,
+     "target": 4000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 612,
+     "vertices": 310,
+     "target": 612,
+     "refused": 8,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 200,
+     "vertices": 104,
+     "target": 200,
+     "refused": 46,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 48,
+     "vertices": 28,
+     "target": 48,
+     "refused": 115,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 32,
+     "vertices": 20,
+     "target": 33,
+     "refused": 120,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "glasses",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 176,
+     "vertices": 110,
+     "target": 3000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 106,
+     "refused": 46,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 160,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 40,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 12,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "child",
+   "garment": "shoes",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 4120,
+     "vertices": 2054,
+     "target": 8000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2472,
+     "vertices": 1230,
+     "target": 2472,
+     "refused": 183,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 420,
+     "vertices": 204,
+     "target": 420,
+     "refused": 368,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 278,
+     "vertices": 133,
+     "target": 279,
+     "refused": 402,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 176,
+     "vertices": 82,
+     "target": 177,
+     "refused": 448,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "vest",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 5392,
+     "vertices": 2692,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3234,
+     "vertices": 1613,
+     "target": 3235,
+     "refused": 24,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 700,
+     "vertices": 346,
+     "target": 700,
+     "refused": 118,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 273,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 386,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "tee",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6488,
+     "vertices": 3240,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3892,
+     "vertices": 1942,
+     "target": 3893,
+     "refused": 32,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 906,
+     "vertices": 449,
+     "target": 906,
+     "refused": 132,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 233,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 306,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "three-quarter",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 8432,
+     "vertices": 4212,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5058,
+     "vertices": 2525,
+     "target": 5059,
+     "refused": 32,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1294,
+     "vertices": 643,
+     "target": 1295,
+     "refused": 125,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 271,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 326,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "shirt",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 9496,
+     "vertices": 4754,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5698,
+     "vertices": 2855,
+     "target": 5698,
+     "refused": 36,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1400,
+     "vertices": 706,
+     "target": 1400,
+     "refused": 190,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 116,
+     "target": 220,
+     "refused": 431,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 51,
+     "target": 90,
+     "refused": 696,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "shorts",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 3707,
+     "vertices": 1851,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2223,
+     "vertices": 1109,
+     "target": 2224,
+     "refused": 33,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 761,
+     "vertices": 378,
+     "target": 762,
+     "refused": 125,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 159,
+     "vertices": 77,
+     "target": 160,
+     "refused": 268,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 83,
+     "vertices": 39,
+     "target": 84,
+     "refused": 351,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "trousers",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6691,
+     "vertices": 3343,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 4015,
+     "vertices": 2005,
+     "target": 4015,
+     "refused": 38,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1199,
+     "vertices": 597,
+     "target": 1200,
+     "refused": 163,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 207,
+     "vertices": 101,
+     "target": 207,
+     "refused": 360,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 89,
+     "vertices": 42,
+     "target": 90,
+     "refused": 521,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "cap",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 1076,
+     "vertices": 542,
+     "target": 4000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 646,
+     "vertices": 327,
+     "target": 646,
+     "refused": 4,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 200,
+     "vertices": 104,
+     "target": 200,
+     "refused": 46,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 68,
+     "vertices": 38,
+     "target": 68,
+     "refused": 124,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 46,
+     "vertices": 27,
+     "target": 47,
+     "refused": 148,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "glasses",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 176,
+     "vertices": 110,
+     "target": 3000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 106,
+     "refused": 38,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 160,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 40,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 12,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "teen",
+   "garment": "shoes",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 4152,
+     "vertices": 2070,
+     "target": 8000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2490,
+     "vertices": 1239,
+     "target": 2491,
+     "refused": 186,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 420,
+     "vertices": 204,
+     "target": 420,
+     "refused": 395,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 278,
+     "vertices": 133,
+     "target": 279,
+     "refused": 420,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 176,
+     "vertices": 82,
+     "target": 177,
+     "refused": 461,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "vest",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 5392,
+     "vertices": 2692,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3234,
+     "vertices": 1613,
+     "target": 3235,
+     "refused": 26,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 700,
+     "vertices": 346,
+     "target": 700,
+     "refused": 125,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 287,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 366,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "tee",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6472,
+     "vertices": 3232,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 3882,
+     "vertices": 1937,
+     "target": 3883,
+     "refused": 30,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 900,
+     "vertices": 446,
+     "target": 901,
+     "refused": 123,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 227,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 274,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "three-quarter",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 8424,
+     "vertices": 4208,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5054,
+     "vertices": 2523,
+     "target": 5054,
+     "refused": 28,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1304,
+     "vertices": 648,
+     "target": 1304,
+     "refused": 115,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 106,
+     "target": 220,
+     "refused": 249,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 41,
+     "target": 90,
+     "refused": 341,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "shirt",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 9544,
+     "vertices": 4780,
+     "target": 12000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 5726,
+     "vertices": 2871,
+     "target": 5726,
+     "refused": 34,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1400,
+     "vertices": 708,
+     "target": 1400,
+     "refused": 199,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 220,
+     "vertices": 118,
+     "target": 220,
+     "refused": 420,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 94,
+     "vertices": 55,
+     "target": 90,
+     "refused": 956,
+     "within": false,
+     "held": true,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "shorts",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 3712,
+     "vertices": 1853,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2226,
+     "vertices": 1110,
+     "target": 2227,
+     "refused": 48,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 760,
+     "vertices": 377,
+     "target": 761,
+     "refused": 126,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 160,
+     "vertices": 77,
+     "target": 160,
+     "refused": 226,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 64,
+     "vertices": 29,
+     "target": 60,
+     "refused": 568,
+     "within": false,
+     "held": true,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "trousers",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6688,
+     "vertices": 3341,
+     "target": 10000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 4012,
+     "vertices": 2003,
+     "target": 4013,
+     "refused": 50,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 1200,
+     "vertices": 597,
+     "target": 1200,
+     "refused": 153,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 196,
+     "vertices": 95,
+     "target": 197,
+     "refused": 241,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 90,
+     "vertices": 42,
+     "target": 90,
+     "refused": 280,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "cap",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 1056,
+     "vertices": 532,
+     "target": 4000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 634,
+     "vertices": 321,
+     "target": 634,
+     "refused": 8,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 200,
+     "vertices": 104,
+     "target": 200,
+     "refused": 55,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 68,
+     "vertices": 38,
+     "target": 68,
+     "refused": 176,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 46,
+     "vertices": 27,
+     "target": 47,
+     "refused": 216,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "glasses",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 176,
+     "vertices": 110,
+     "target": 3000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 106,
+     "refused": 46,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 106,
+     "vertices": 75,
+     "target": 160,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 40,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 88,
+     "vertices": 66,
+     "target": 12,
+     "refused": 528,
+     "within": false,
+     "held": true,
+     "subset": true
+    }
+   ]
+  },
+  {
+   "band": "adult",
+   "garment": "shoes",
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 4152,
+     "vertices": 2070,
+     "target": 8000,
+     "refused": 0,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "close",
+     "triangles": 2490,
+     "vertices": 1239,
+     "target": 2491,
+     "refused": 186,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "near",
+     "triangles": 420,
+     "vertices": 204,
+     "target": 420,
+     "refused": 388,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "middle",
+     "triangles": 278,
+     "vertices": 133,
+     "target": 279,
+     "refused": 415,
+     "within": true,
+     "held": false,
+     "subset": true
+    },
+    {
+     "level": "far",
+     "triangles": 176,
+     "vertices": 82,
+     "target": 177,
+     "refused": 450,
+     "within": true,
+     "held": false,
+     "subset": true
+    }
+   ]
+  }
+ ],
+ "qa": [
+  {
+   "garment": "mh tee (MakeHuman, textured)",
+   "status": "warn",
+   "issues": [
+    "warn: strain: 5.66 % of the area past 0.25 on elderly 80y F"
+   ]
+  },
+  {
+   "garment": "vest",
+   "status": "fail",
+   "ms": 475.3,
+   "errors": [
+    {
+     "message": "penetration over the poses: 2.12 % on adult thin F, arms up (≤ 2.00 %)",
+     "known": "Phase D's open bend"
+    }
+   ],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours",
+    "strain: 4.89 % of the area past 0.25 on elderly 80y F"
+   ]
+  },
+  {
+   "garment": "tee",
+   "status": "warn",
+   "ms": 834.8,
+   "errors": [],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours",
+    "strain: 5.47 % of the area past 0.25 on elderly 80y F"
+   ]
+  },
+  {
+   "garment": "three-quarter",
+   "status": "warn",
+   "ms": 616.5,
+   "errors": [],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours",
+    "strain: 4.26 % of the area past 0.25 on elderly 80y F"
+   ]
+  },
+  {
+   "garment": "shirt",
+   "status": "warn",
+   "ms": 675.9,
+   "errors": [],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours",
+    "strain: 3.84 % of the area past 0.25 on elderly 80y F"
+   ]
+  },
+  {
+   "garment": "shorts",
+   "status": "fail",
+   "ms": 394.8,
+   "errors": [
+    {
+     "message": "penetration over the poses: 3.83 % on adult average M, squat (≤ 2.00 %)",
+     "known": "Phase D's open bend"
+    }
+   ],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours",
+    "7 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 2.16 % of the area past 0.25 on adult heavy M"
+   ]
+  },
+  {
+   "garment": "trousers",
+   "status": "fail",
+   "ms": 509,
+   "errors": [
+    {
+     "message": "penetration over the poses: 2.72 % on adult average M, squat (≤ 2.00 %)",
+     "known": "Phase D's open bend"
+    }
+   ],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours",
+    "7 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 1.51 % of the area past 0.25 on adult muscular M"
+   ]
+  },
+  {
+   "garment": "cap",
+   "status": "warn",
+   "ms": 262.4,
+   "errors": [],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours"
+   ]
+  },
+  {
+   "garment": "glasses",
+   "status": "warn",
+   "ms": 77,
+   "errors": [],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours"
+   ]
+  },
+  {
+   "garment": "shoes",
+   "status": "fail",
+   "ms": 406.4,
+   "errors": [
+    {
+     "message": "strain: 1.52 % of the area past 0.5 on elderly 80y F",
+     "known": "footwear's open strain (Phase C, ADR-0023)"
+    },
+    {
+     "message": "penetration at rest: 1.30 % on elderly 80y F (≤ 0.50 %)",
+     "known": "footwear's open strain (Phase C, ADR-0023)"
+    }
+   ],
+   "warnings": [
+    "the file has no UVs: its materials are plain colours",
+    "16 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 9.12 % of the area past 0.25 on elderly 80y F"
+   ]
+  }
+ ],
+ "h7": {
+  "packed": {
+   "dir": "<tmp>/pack/test/tee",
+   "files": [
+    "garment.json",
+    "tee.editor.hgld",
+    "tee.close.hgld",
+    "tee.near.hgld",
+    "tee.middle.hgld",
+    "tee.far.hgld"
+   ],
+   "manifestIssues": []
+  },
+  "gate": {
+   "noLicence": "no licence: every garment names its source, author and licence (I8)",
+   "failedQa": "the QA failed: a made-up failure (--force-with-report packs it with the report beside it)",
+   "forcedWithReport": true
+  },
+  "attribution": {
+   "rows": 1,
+   "heading": true,
+   "repoUntouched": true,
+   "row": "| `test/tee` (tee) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |"
+  }
+ },
+ "samples": [
+  {
+   "name": "T-Shirt (zip)",
+   "from": "models/",
+   "category": "top.shortSleeve",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 24106,
+    "triangles": 46848,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain",
+     "no material names its textures: T_Shirt_D.png taken by their names"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "turned about Y and moved by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 37 mm onto the shoulders",
+   "openings": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    11999,
+    7199,
+    699,
+    220,
+    90
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 8.53 % of the area past 0.5 on adult muscular M",
+    "penetration over the poses: 14.25 % on adult thin F, elbows (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "the file holds the garment 3 times lying apart, the same size (an LOD set: 2992, 46848, 11928 triangles): the finest taken (--pick to choose another)",
+    "strain: 28.73 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 3374.2,
+   "ms": 4520
+  },
+  {
+   "name": "Color Block Tee",
+   "from": "models/",
+   "category": "top.shortSleeve",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 7586,
+    "triangles": 20393,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "the sleeves off the reference's arms (-20° by their ends; 15 mm off arms turned out 15° from the sides, swung 7° and bent 0° at the elbow, against 25 mm off the reference's); taken back to the reference by the body's own skinning inverted, each cloth vertex by the weights of the skin under it (5056 read off the skin, 1057 from the part behind the cloth where the arm and the torso are both near, 484 filled in over the cloth, 186 of them on a sleeve's panel that had read the torso), 77 mm at most",
+   "openings": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    12000,
+    7199,
+    876,
+    220,
+    90
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 4.19 % of the area past 0.5 on adult muscular M",
+    "penetration over the poses: 6.44 % on elderly 80y F, sprint (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "strain: 20.29 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 1979.4,
+   "ms": 3036
+  },
+  {
+   "name": "Tie-Dye T-Shirt",
+   "from": "models/",
+   "category": "top.shortSleeve",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 8392,
+    "triangles": 23742,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "the sleeves off the reference's arms (-22° by their ends; 18 mm off arms turned out 14° from the sides, swung 3° and bent 0° at the elbow, against 27 mm off the reference's); taken back to the reference by the body's own skinning inverted, each cloth vertex by the weights of the skin under it (5629 read off the skin, 1231 from the part behind the cloth where the arm and the torso are both near, 716 filled in over the cloth, 335 of them on a sleeve's panel that had read the torso), 81 mm at most",
+   "openings": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    12000,
+    7199,
+    847,
+    220,
+    110
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 4.60 % of the area past 0.5 on elderly 80y F",
+    "penetration over the poses: 7.47 % on adult average M, sprint (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "2 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 19.39 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 2218.3,
+   "ms": 3310.3
+  },
+  {
+   "name": "V-Neck Long Sleeve",
+   "from": "models/",
+   "category": "top.longSleeve",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 8342,
+    "triangles": 23024,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "the sleeves off the reference's arms (-32° by their ends; 18 mm off arms turned out 10° from the sides, swung 3° and bent 0° at the elbow, against 80 mm off the reference's); taken back to the reference by the body's own skinning inverted, each cloth vertex by the weights of the skin under it (5528 read off the skin, 1242 from the part behind the cloth where the arm and the torso are both near, 547 filled in over the cloth, 256 of them on a sleeve's panel that had read the torso), 351 mm at most",
+   "openings": [
+    "neck",
+    "cuff.L",
+    "cuff.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    11999,
+    7199,
+    1132,
+    220,
+    102
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 3.48 % of the area past 0.5 on adult muscular M",
+    "penetration over the poses: 4.75 % on adult average M, sprint (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "2 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 17.21 % of the area past 0.25 on adult heavy M"
+   ],
+   "importMs": 3214.1,
+   "ms": 4373.6
+  },
+  {
+   "name": "cargo pants",
+   "from": "models/",
+   "category": "bottom.trousers",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 2771,
+    "triangles": 6730,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "the legs off the reference's (26 mm off legs turned out 0° from together, swung 3° and bent 3° at the knee, against 41 mm off the reference's); taken back to the reference by the body's own skinning inverted (1780 read off the skin, 152 from the part behind the cloth where both legs are near, 103 filled in over the cloth), 80 mm at most",
+   "openings": [
+    "waist",
+    "ankle.L",
+    "ankle.R"
+   ],
+   "rigid": [
+    "button.1"
+   ],
+   "levels": [
+    4086,
+    2452,
+    950,
+    224,
+    166
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 1.04 % of the area past 0.5 on adult thin F",
+    "penetration over the poses: 4.42 % on adult muscular M, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "strain: 6.72 % of the area past 0.25 on adult heavy M"
+   ],
+   "importMs": 2030.6,
+   "ms": 2493.6
+  },
+  {
+   "name": "Bucket Hat",
+   "from": "models/",
+   "category": "headwear.hat",
+   "status": "warn",
+   "file": {
+    "format": "obj",
+    "vertices": 1843,
+    "triangles": 4612,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain",
+     "no material names its textures: BowlerHat_Base_Triangles.png, BowlerHat_Normal_OpenGL.png, BowlerHat_Roughness.png taken by their names"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "scaled ×0.98 (its depth ×1.48 more) by its opening to the head's width and depth at the hat line (its wall never wraps the head there), its crown ×1.60 deeper to bring the opening down to it, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 11 mm onto the crown",
+   "openings": [
+    "rim"
+   ],
+   "rigid": [
+    "brim",
+    "part.1"
+   ],
+   "levels": [
+    2973,
+    1784,
+    280,
+    264,
+    258
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [
+    "strain: 4.25 % of the area past 0.25 on elderly 80y F"
+   ],
+   "importMs": 2159,
+   "ms": 2528.9
+  },
+  {
+   "name": "Hats Pack 4: model_4",
+   "from": "models/",
+   "category": "headwear.hat",
+   "status": "warn",
+   "file": {
+    "format": "obj",
+    "vertices": 782,
+    "triangles": 1837,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_4.mtl isn't with the model: its materials are plain",
+     "no material names its textures: BaseballHelmet_BaseColor.png, BaseballHelmet_Normal.png, BaseballHelmet_Roughness.png taken by their names"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "scaled ×0.55 (its depth ×1.10 more) to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 18 mm onto the crown",
+   "openings": [
+    "rim"
+   ],
+   "rigid": [
+    "brim"
+   ],
+   "levels": [
+    1180,
+    708,
+    200,
+    68,
+    66
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [
+    "strain: 0.60 % of the area past 0.25 on elderly 80y F"
+   ],
+   "importMs": 1247.8,
+   "ms": 1680.9
+  },
+  {
+   "name": "Airmax: model_0",
+   "from": "models/",
+   "category": "footwear",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 956,
+    "triangles": 2248,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain"
+    ]
+   },
+   "frame": "the shoe alignment's",
+   "align": "the shoes' own alignment (footwear.mjs): the unit, up, the pair, broken at the ball onto the reference's feet",
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "rigid": [
+    "shell.L",
+    "shell.R"
+   ],
+   "levels": [
+    1328,
+    796,
+    300,
+    72,
+    64
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "penetration at rest: 10.78 % on adult heavy M (≤ 0.50 %)"
+   ],
+   "warnings": [
+    "the sole is 18.7 mm at the ball and 17.9 mm at the heel: a flat, its heel taken as the ball's",
+    "strain: 5.46 % of the area past 0.25 on adult average M"
+   ],
+   "importMs": 205,
+   "ms": 570.9
+  },
+  {
+   "name": "sporty tee",
+   "from": "drive",
+   "category": "top.shortSleeve",
+   "status": "fail",
+   "file": {
+    "format": "glb",
+    "vertices": 15416,
+    "triangles": 29678,
+    "materials": 1,
+    "uvs": true,
+    "warnings": []
+   },
+   "frame": "as the file is",
+   "align": "the sleeves off the reference's arms (-24° by their ends; 19 mm off arms turned out 13° from the sides, swung 3° and bent 0° at the elbow, against 35 mm off the reference's); taken back to the reference by the body's own skinning inverted, each cloth vertex by the weights of the skin under it (11246 read off the skin, 2966 from the part behind the cloth where the arm and the torso are both near, 788 filled in over the cloth, 217 of them on a sleeve's panel that had read the torso), 86 mm at most",
+   "openings": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    12000,
+    7200,
+    819,
+    220,
+    90
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 4.86 % of the area past 0.5 on adult muscular M",
+    "penetration over the poses: 6.02 % on adult average M, sprint (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "the glTF is in in, not metres as glTF says: scaled by 0.0254",
+    "strain: 20.39 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 2612.3,
+   "ms": 3775.4
+  },
+  {
+   "name": "tank top",
+   "from": "drive",
+   "category": "top.sleeveless",
+   "status": "fail",
+   "file": {
+    "format": "glb",
+    "vertices": 11591,
+    "triangles": 21346,
+    "materials": 3,
+    "uvs": true,
+    "warnings": []
+   },
+   "frame": "as the file is",
+   "align": "turned about Y and moved by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 42 mm onto the shoulders",
+   "openings": [
+    "neck",
+    "armhole.L",
+    "armhole.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    12000,
+    7200,
+    700,
+    219,
+    89
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 1.14 % of the area past 0.5 on adult muscular M",
+    "penetration over the poses: 4.87 % on elderly 80y F, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "the glTF is in mm, not metres as glTF says: scaled by 0.001",
+    "strain: 8.26 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 1723.2,
+   "ms": 2668.4
+  },
+  {
+   "name": "zip-up hoodie",
+   "from": "drive",
+   "category": "top.longSleeve",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 269207,
+    "triangles": 735056,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "model_0.obj: the material library model_0.mtl isn't with the model: its materials are plain",
+     "model_0.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_1.obj: the material library model_1.mtl isn't with the model: its materials are plain",
+     "model_1.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_2.obj: the material library model_2.mtl isn't with the model: its materials are plain",
+     "model_2.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_3.obj: the material library model_3.mtl isn't with the model: its materials are plain",
+     "model_3.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_4.obj: the material library model_4.mtl isn't with the model: its materials are plain",
+     "model_4.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_5.obj: the material library model_5.mtl isn't with the model: its materials are plain",
+     "model_5.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_6.obj: the material library model_6.mtl isn't with the model: its materials are plain",
+     "model_6.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_7.obj: the material library model_7.mtl isn't with the model: its materials are plain",
+     "model_7.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_8.obj: the material library model_8.mtl isn't with the model: its materials are plain",
+     "model_8.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_9.obj: the material library model_9.mtl isn't with the model: its materials are plain",
+     "model_9.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_10.obj: the material library model_10.mtl isn't with the model: its materials are plain",
+     "model_10.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "model_11.obj: the material library model_11.mtl isn't with the model: its materials are plain",
+     "model_11.obj: no material names its textures: Zip-up Hoodie v1.0 unzipped_R189_G140_B102.png taken by their names",
+     "12 model files joined as one garment (model_0.obj, model_1.obj, model_2.obj, model_3.obj, model_4.obj, model_5.obj, model_6.obj, model_7.obj, model_8.obj, model_9.obj, model_10.obj, model_11.obj); --member names one"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "the sleeves off the reference's arms (0° by their ends; 25 mm off arms turned out 5° from the sides, swung 5° and bent 4° at the elbow, against 159 mm off the reference's); taken back to the reference by the body's own skinning inverted, each cloth vertex by the weights of the skin under it (128854 read off the skin, 2159 from the part behind the cloth where the arm and the torso are both near, 115060 filled in over the cloth, 33518 of them on a sleeve's panel that had read the torso), 307 mm at most",
+   "openings": [
+    "neck",
+    "cuff.L",
+    "hem"
+   ],
+   "rigid": [
+    "button.1",
+    "button.2",
+    "button.3",
+    "button.4",
+    "button.5",
+    "button.6",
+    "button.7"
+   ],
+   "levels": [
+    12000,
+    7200,
+    5272,
+    2326,
+    2326
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 9.09 % of the area past 0.5 on elderly 80y F",
+    "penetration over the poses: 12.27 % on adult thin F, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "34 edges on three or more triangles: those vertices are kept by the level cuts",
+    "no loop for the cuff.R opening",
+    "strain: 24.39 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 39877.1,
+   "ms": 41936.5
+  },
+  {
+   "name": "cargo shorts",
+   "from": "drive",
+   "category": "bottom.shorts",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 3204,
+    "triangles": 8561,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain"
+    ]
+   },
+   "frame": "+y up, turned 270° (deeper than wide as the file is; it sat 48 mm off its regions as the file is, 34 mm so)",
+   "align": "the legs off the reference's (35 mm off legs turned out 10° from together, swung 0° and bent 0° at the knee, against 42 mm off the reference's); taken back to the reference by the body's own skinning inverted (2188 read off the skin, 395 from the part behind the cloth where both legs are near, 169 filled in over the cloth), 39 mm at most",
+   "openings": [
+    "waist",
+    "leg.L",
+    "leg.R"
+   ],
+   "rigid": [
+    "button.1",
+    "button.2",
+    "button.3",
+    "button.4",
+    "button.5",
+    "button.6"
+   ],
+   "levels": [
+    5299,
+    3178,
+    599,
+    289,
+    289
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 2.11 % of the area past 0.5 on adult thin F",
+    "penetration over the poses: 5.34 % on adult heavy M, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "21 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 13.15 % of the area past 0.25 on adult heavy M"
+   ],
+   "importMs": 1575.5,
+   "ms": 2182.4
+  },
+  {
+   "name": "woven pant",
+   "from": "drive",
+   "category": "bottom.trousers",
+   "status": "fail",
+   "file": {
+    "format": "glb",
+    "vertices": 10439,
+    "triangles": 19519,
+    "materials": 1,
+    "uvs": true,
+    "warnings": []
+   },
+   "frame": "as the file is",
+   "align": "lowered 76 mm to its seat (the hems on the ankles, the top no higher than the waist), turned about Y and moved by a trimmed ICP onto the regions pushed out by the garment's clearance",
+   "openings": [
+    "waist",
+    "ankle.L",
+    "ankle.R"
+   ],
+   "rigid": [
+    "button.1"
+   ],
+   "levels": [
+    9999,
+    5999,
+    609,
+    285,
+    285
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 7.76 % of the area past 0.5 on adult thin F",
+    "penetration over the poses: 2.36 % on adult heavy M, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "the glTF is in in, not metres as glTF says: scaled by 0.0254",
+    "1 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 23.78 % of the area past 0.25 on adult thin F"
+   ],
+   "importMs": 3071.9,
+   "ms": 3918.2
+  },
+  {
+   "name": "Cap 5",
+   "from": "drive",
+   "category": "headwear.hat",
+   "status": "warn",
+   "file": {
+    "format": "obj",
+    "vertices": 975,
+    "triangles": 1270,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain",
+     "no material names its textures: BaseColor.png, Normal.png, Roughness.png taken by their names",
+     "cluster 0 of 2 lying apart taken"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "scaled ×0.56 to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 9 mm onto the crown",
+   "openings": [
+    "rim"
+   ],
+   "rigid": [
+    "brim"
+   ],
+   "levels": [
+    1267,
+    759,
+    199,
+    189,
+    115
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [
+    "3 edges on three or more triangles: those vertices are kept by the level cuts"
+   ],
+   "importMs": 2295.4,
+   "ms": 2637.7
+  },
+  {
+   "name": "sunglasses pack: 0",
+   "from": "drive",
+   "category": "eyewear",
+   "status": "warn",
+   "file": {
+    "format": "glb",
+    "vertices": 8517,
+    "triangles": 15664,
+    "materials": 2,
+    "uvs": true,
+    "warnings": [
+     "cluster 1 of 5 lying apart taken"
+    ]
+   },
+   "frame": "as the file is",
+   "align": "scaled ×1.21 to the head's width at the temples, the front centred on the nose bridge; the landmark solver places it from there",
+   "openings": [],
+   "rigid": [
+    "front",
+    "temple.L",
+    "temple.R"
+   ],
+   "levels": [
+    3000,
+    1800,
+    160,
+    74,
+    74
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [
+    "the glTF is in dm, not metres as glTF says: scaled by 0.1"
+   ],
+   "importMs": 323.4,
+   "ms": 3439.2
+  },
+  {
+   "name": "High Heel Shoes",
+   "from": "drive",
+   "category": "footwear",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 6612,
+    "triangles": 15259,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the material library model_0.mtl isn't with the model: its materials are plain",
+     "no material names its textures: HighHeel_BaseColor.png, HighHeel_Normal.png, HighHeel_Roughness.png taken by their names"
+    ]
+   },
+   "frame": "the shoe alignment's",
+   "align": "the shoes' own alignment (footwear.mjs): the unit, up, the pair, broken at the ball onto the reference's feet",
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "rigid": [
+    "shell.L",
+    "shell.R"
+   ],
+   "levels": [
+    8000,
+    4800,
+    824,
+    142,
+    126
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "penetration at rest: 12.81 % on adult heavy M (≤ 0.50 %)",
+    "penetration over the poses: 13.09 % on adult average M, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "strain: 4.07 % of the area past 0.25 on elderly 80y F"
+   ],
+   "importMs": 1004.3,
+   "ms": 1652.9
+  },
+  {
+   "name": "MH basic tee",
+   "from": "makehuman",
+   "category": "top.shortSleeve",
+   "status": "warn",
+   "file": {
+    "format": "obj",
+    "vertices": 1391,
+    "triangles": 2700,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from t_shirt_basic_tucked.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "align": "placed on the reference by its .mhclo: not moved",
+   "openings": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    2700,
+    1620,
+    846,
+    219,
+    90
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [
+    "strain: 5.66 % of the area past 0.25 on elderly 80y F"
+   ],
+   "importMs": 163,
+   "ms": 596.7
+  },
+  {
+   "name": "MH shirt and tie",
+   "from": "makehuman",
+   "category": "top.longSleeve",
+   "status": "warn",
+   "file": {
+    "format": "obj",
+    "vertices": 2441,
+    "triangles": 4666,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from mens_shirt_tie_tuck_elv1f.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "align": "placed on the reference by its .mhclo: not moved",
+   "openings": [
+    "neck",
+    "cuff.L",
+    "cuff.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    4666,
+    2799,
+    1353,
+    220,
+    118
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [
+    "2 edges on three or more triangles: those vertices are kept by the level cuts",
+    "strain: 3.64 % of the area past 0.25 on elderly 80y F"
+   ],
+   "importMs": 271.8,
+   "ms": 805.8
+  },
+  {
+   "name": "MH keyhole tank",
+   "from": "makehuman",
+   "category": "top.sleeveless",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 726,
+    "triangles": 1352,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from tank_keyhole_neck.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "MakeHuman's frame (.mhclo)",
+   "align": "made on MakeHuman's default body (our base mesh): bound there and fitted to the reference",
+   "openings": [
+    "neck",
+    "armhole.L",
+    "armhole.R",
+    "hem"
+   ],
+   "rigid": [],
+   "levels": [
+    1352,
+    811,
+    700,
+    220,
+    90
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 4.44 % of the area past 0.5 on elderly 80y F",
+    "penetration over the poses: 5.23 % on adult average M, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "the .mhclo binds to base vertices past 13380: MakeHuman helpers our base dropped: put in MakeHuman's frame instead (it fits MakeHuman's default body, not the reference)",
+    "strain: 15.43 % of the area past 0.25 on elderly 80y F"
+   ],
+   "importMs": 179.2,
+   "ms": 548.9
+  },
+  {
+   "name": "MH jean shorts",
+   "from": "makehuman",
+   "category": "bottom.shorts",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 285,
+    "triangles": 500,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from jean_shorts.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "align": "placed on the reference by its .mhclo: not moved",
+   "openings": [
+    "waist",
+    "leg.L",
+    "leg.R"
+   ],
+   "rigid": [],
+   "levels": [
+    500,
+    300,
+    300,
+    160,
+    60
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "penetration over the poses: 12.98 % on adult average M, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "strain: 2.43 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 60.8,
+   "ms": 397.9
+  },
+  {
+   "name": "MH classic jeans",
+   "from": "makehuman",
+   "category": "bottom.trousers",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 2614,
+    "triangles": 4590,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from male-classic-jeans.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "align": "placed on the reference by its .mhclo: not moved",
+   "openings": [
+    "waist",
+    "ankle.L",
+    "ankle.R"
+   ],
+   "rigid": [],
+   "levels": [
+    4590,
+    2754,
+    1200,
+    314,
+    196
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "strain: 0.56 % of the area past 0.5 on adult thin F"
+   ],
+   "warnings": [
+    "strain: 2.83 % of the area past 0.25 on adult heavy M"
+   ],
+   "importMs": 295.1,
+   "ms": 874
+  },
+  {
+   "name": "MH fishing hat",
+   "from": "makehuman",
+   "category": "headwear.hat",
+   "status": "warn",
+   "file": {
+    "format": "obj",
+    "vertices": 1293,
+    "triangles": 2488,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from fishing_hat_01.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "align": "placed on the reference by its .mhclo: not moved",
+   "openings": [
+    "rim"
+   ],
+   "rigid": [
+    "brim"
+   ],
+   "levels": [
+    2488,
+    1493,
+    199,
+    48,
+    46
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [
+    "strain: 6.22 % of the area past 0.25 on adult heavy M"
+   ],
+   "importMs": 171.2,
+   "ms": 596.5
+  },
+  {
+   "name": "MH Sagerfrog glasses",
+   "from": "makehuman",
+   "category": "eyewear",
+   "status": "pass",
+   "file": {
+    "format": "obj",
+    "vertices": 660,
+    "triangles": 1284,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from Sagerfrog's_Glasses_01.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)",
+   "align": "placed on the reference by its .mhclo: not moved",
+   "openings": [],
+   "rigid": [
+    "front",
+    "temple.L",
+    "temple.R"
+   ],
+   "levels": [
+    1236,
+    1236,
+    160,
+    156,
+    102
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [],
+   "warnings": [],
+   "importMs": 74.1,
+   "ms": 352.6
+  },
+  {
+   "name": "MH oxford",
+   "from": "makehuman",
+   "category": "footwear",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 2770,
+    "triangles": 5192,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from shoes_oxford_male.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "the shoe alignment's",
+   "align": "the shoes' own alignment (footwear.mjs): the unit, up, the pair, broken at the ball onto the reference's feet",
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "rigid": [
+    "shell.L",
+    "shell.R"
+   ],
+   "levels": [
+    5192,
+    3114,
+    300,
+    198,
+    176
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "penetration at rest: 30.65 % on adult heavy M (≤ 0.50 %)",
+    "penetration over the poses: 26.35 % on adult average M, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "the .mhclo binds to base vertices past 13380: MakeHuman helpers our base dropped: put in MakeHuman's frame instead (it fits MakeHuman's default body, not the reference)",
+    "the sole is 32.6 mm at the ball and 29.3 mm at the heel: a flat, its heel taken as the ball's",
+    "strain: 9.60 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 541,
+   "ms": 1110.5
+  },
+  {
+   "name": "MH sneakers",
+   "from": "makehuman",
+   "category": "footwear",
+   "status": "fail",
+   "file": {
+    "format": "obj",
+    "vertices": 5518,
+    "triangles": 9042,
+    "materials": 1,
+    "uvs": true,
+    "warnings": [
+     "the textures from sneakers.mhmat (MakeHuman's material)"
+    ]
+   },
+   "frame": "the shoe alignment's",
+   "align": "the shoes' own alignment (footwear.mjs): the unit, up, the pair, broken at the ball onto the reference's feet",
+   "openings": [
+    "collar.L",
+    "collar.R"
+   ],
+   "rigid": [
+    "shell.L",
+    "shell.R"
+   ],
+   "levels": [
+    8000,
+    4800,
+    1615,
+    1506,
+    958
+   ],
+   "roundTrip": "byte-equal (packed)",
+   "errors": [
+    "penetration at rest: 3.77 % on adult heavy M (≤ 0.50 %)",
+    "penetration over the poses: 3.63 % on adult thin F, squat (≤ 2.00 %)"
+   ],
+   "warnings": [
+    "strain: 11.06 % of the area past 0.25 on adult muscular M"
+   ],
+   "importMs": 1977.4,
+   "ms": 2769.6
+  }
+ ],
+ "timing": {
+  "fixtureImportMsAvg": 601.5,
+  "big": {
+   "garment": "the adult shirt split in four",
+   "vertices": 19096,
+   "triangles": 38176,
+   "ms": 1322.2,
+   "stages": {
+    "prepare": 401.91412499998114,
+    "align": 280.3210839999956,
+    "detect": 136.65191699998104,
+    "total": 1322.1901249999937
+   },
+   "levels": [
+    12000,
+    7200,
+    1400,
+    220,
+    92
+   ]
+  }
+ },
+ "h5uv": {
+  "garment": "mh tee",
+  "uvs": true,
+  "renderVertices": [
+   1553,
+   988,
+   563,
+   186,
+   97
+  ],
+  "checked": 1834,
+  "notTheEditors": 0,
+  "status": "warn"
+ }
+}

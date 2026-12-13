@@ -1,0 +1,5 @@
+{ "schema": 1, "id": "unisex-undershirt-crew", "name": "Undershirt, round neck", "line": "unisex", "block": "bodice", "bands": ["adult"],
+  "params": { "neck": "crew", "sleeve": "short", "hem": "hip", "ease": "fitted", "cut": "shaped", "layer": "base", "stiffness": 0.25 },
+  "fabric": "polyhaven:cotton_jersey", "weave": "knit",
+  "parts": [ { "kind": "neckBand" } ],
+  "tints": { "main": [0.9, 0.9, 0.88] } }

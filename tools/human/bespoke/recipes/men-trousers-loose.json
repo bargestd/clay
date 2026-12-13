@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-trousers-loose", "name": "Trousers, loose", "line": "men", "block": "trouser", "bands": ["teen", "adult"],
+  "params": { "length": "full", "leg": "straight", "ease": "loose", "rise": "mid", "waist": "band" },
+  "parts": [{ "kind": "waistband" }, { "kind": "beltLoops" }, { "kind": "fly", "end": "tab" }, { "kind": "pockets", "style": "slant" }, { "kind": "pockets", "style": "back" }],
+  "fabric": "polyhaven:poly_wool_herringbone", "weave": "woven" }

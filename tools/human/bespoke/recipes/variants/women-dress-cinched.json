@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-dress-cinched", "name": "Cinched satin midi dress", "line": "women", "block": "dress", "bands": ["teen", "adult"], "variantOf": "women-dress-midi",
+  "params": {"fit": "loose", "length": "knee", "hemLength": 0.15, "neck": "v", "flare": 0.35, "waistSize": -0.08},
+  "parts": [{"kind": "zip"}],
+  "fabric": "polyhaven:crepe_satin", "weave": "woven", "tints": {"main": [0.08,0.36,0.28]} }

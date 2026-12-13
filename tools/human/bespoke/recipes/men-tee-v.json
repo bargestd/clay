@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-tee-v", "name": "Tee, V neck", "line": "men", "block": "bodice", "bands": ["teen", "adult"],
+  "params": { "neck": "v", "sleeve": "short", "hem": "hip", "ease": "regular", "cut": "straight" },
+  "fabric": "polyhaven:cotton_jersey", "weave": "knit",
+  "parts": [ { "kind": "neckBand" } ] }

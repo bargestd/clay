@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-tee", "name": "T-shirt", "line": "women", "block": "bodice", "bands": ["teen", "adult"],
+  "params": { "neck": "crew", "sleeve": "short", "hem": "hip", "ease": "fitted" },
+  "fabric": "polyhaven:cotton_jersey", "weave": "knit",
+  "parts": [ { "kind": "neckBand" } ] }

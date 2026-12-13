@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-jeans", "name": "Jeans", "line": "men", "block": "trouser", "bands": ["teen", "adult"],
+  "params": {"length": "full", "leg": "straight", "ease": "regular", "rise": "mid", "waist": "band"},
+  "parts": [{"kind": "waistband"}, {"kind": "beltLoops"}, {"kind": "fly"}, {"kind": "pockets", "style": "jeans"}, {"kind": "pockets", "style": "back"}],
+  "fabric": "polyhaven:denmin_fabric_02", "weave": "woven", "tints": {"main": [0.16, 0.22, 0.36]} }

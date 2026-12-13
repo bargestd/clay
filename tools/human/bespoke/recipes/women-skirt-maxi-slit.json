@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-maxi-slit", "name": "Maxi skirt with a side slit", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": { "length": "full", "flare": 0.15, "slit": "left", "slitHeight": 0.5 },
+  "parts": [{ "kind": "waistband" }],
+  "fabric": "polyhaven:crepe_satin", "weave": "woven" }

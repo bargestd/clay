@@ -1,0 +1,25 @@
+[package]
+name = "accra-hair"
+version = "0.1.0"
+edition = "2021"
+description = "Adam's hair worker's own code (src/human/hair: fit.ts SkinIndex and bind, grow.ts restOf and onTheSkin, place.ts nearAnchors) in wasm, bit for bit with the TypeScript"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+# probe: counts which branches of the ported code a run reaches (the proof's harness only; never in the build the game
+# loads: tools/build-wasm.mjs builds without it)
+[features]
+probe = []
+
+# Clay's release profile (wasm/accra-gen, accra-sim, accra-human, accra-rig; perf-rust-wasm skill): keep it identical
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

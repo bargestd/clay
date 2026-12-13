@@ -1,0 +1,73 @@
+{
+  "checks": {
+    "the tool: its tab shows and the shapes are carried": {
+      "pass": true,
+      "entries": 127766,
+      "most": 48,
+      "scale": 0.999581,
+      "ms": 57.71999999880791,
+      "mode": "expr"
+    },
+    "presets: happy smiles, with its corrective": {
+      "pass": true,
+      "smile": 0.8999999761581421,
+      "squint": 0.6000000238418579,
+      "corrective": 0.5400000214576721
+    },
+    "presets: intensity scales it": {
+      "pass": true,
+      "smile": 0.44999998807907104,
+      "corrective": 0.13500000536441803
+    },
+    "a child of 6: held to 85%, the blink free": {
+      "pass": true,
+      "smile": 0.8500000238418579,
+      "squint": 0.6000000238418579,
+      "blink": 1
+    },
+    "ARKit: a slider dragged opens the jaw": {
+      "pass": true,
+      "jawOpen": 1,
+      "layer": {
+        "jawOpen": 1
+      }
+    },
+    "visemes: aa opens the jaw": {
+      "pass": true,
+      "jawOpen": 0.550000011920929,
+      "lowerDown": 0.20000000298023224
+    },
+    "idle life: blinks, breathing, small looks": {
+      "pass": true,
+      "frames": 721,
+      "blinks": 3,
+      "bothLids": true,
+      "breathe": [
+        0,
+        1
+      ],
+      "lookMax": 0.043
+    },
+    "transport: Cycle walks the presets": {
+      "pass": true,
+      "seen": [
+        "neutral",
+        "smile",
+        "happy",
+        "sad"
+      ]
+    },
+    "transport: Talk moves the jaw": {
+      "pass": true,
+      "jaw": [
+        0.08,
+        0.55
+      ]
+    },
+    "no errors on the page": {
+      "pass": true,
+      "errors": []
+    }
+  },
+  "errors": []
+}

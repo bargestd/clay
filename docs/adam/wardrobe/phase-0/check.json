@@ -1,0 +1,1378 @@
+{
+ "date": "2026-11-21",
+ "checks": [
+  {
+   "name": "the wasm is built from the crate as it is",
+   "ok": true,
+   "note": "GEN_VERSION 0"
+  },
+  {
+   "name": "the age bands: infant 0–2, child 3–9, teen 10–17, adult 18+",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "every minor wears the base layer (W12)",
+   "ok": true,
+   "note": "NaN counts as a minor"
+  },
+  {
+   "name": "infant vest: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant vest: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2724 vertices; clearance min 4.06 mm, median 5.27 mm"
+  },
+  {
+   "name": "infant vest: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (48), sleeve.R (30), sleeve.L (30)"
+  },
+  {
+   "name": "infant tee: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant tee: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3296 vertices; clearance min 2.87 mm, median 5 mm"
+  },
+  {
+   "name": "infant tee: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (48), sleeve.R (24), sleeve.L (24)"
+  },
+  {
+   "name": "infant three-quarter: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant three-quarter: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4244 vertices; clearance min 2.87 mm, median 5 mm"
+  },
+  {
+   "name": "infant three-quarter: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (48), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "infant shirt: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant shirt: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4742 vertices; clearance min 2.87 mm, median 7.16 mm"
+  },
+  {
+   "name": "infant shirt: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (48), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "infant shirt: 3 buttons, 10 mm across, each its own component and rigid group",
+   "ok": true,
+   "note": "4 components"
+  },
+  {
+   "name": "infant shorts: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant shorts: nothing inside the body",
+   "ok": true,
+   "note": "0 of 1912 vertices; clearance min 4.49 mm, median 7.49 mm"
+  },
+  {
+   "name": "infant shorts: 3 openings",
+   "ok": true,
+   "note": "waist (42), leg.R (22), leg.L (22)"
+  },
+  {
+   "name": "infant shorts: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 5.8 mm apart (sampled)"
+  },
+  {
+   "name": "infant trousers: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant trousers: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3368 vertices; clearance min 4.49 mm, median 7.49 mm"
+  },
+  {
+   "name": "infant trousers: 3 openings",
+   "ok": true,
+   "note": "waist (42), leg.R (21), leg.L (21)"
+  },
+  {
+   "name": "infant trousers: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 5.8 mm apart (sampled)"
+  },
+  {
+   "name": "infant cap: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant cap: nothing inside the body",
+   "ok": true,
+   "note": "0 of 468 vertices; clearance min 7.82 mm, median 11 mm"
+  },
+  {
+   "name": "infant cap: 1 openings",
+   "ok": true,
+   "note": "head (54)"
+  },
+  {
+   "name": "infant cap: 2 components",
+   "ok": true,
+   "note": "2"
+  },
+  {
+   "name": "infant glasses: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant glasses: nothing inside the body",
+   "ok": true,
+   "note": "0 of 110 vertices; clearance min 3.08 mm, median 11.14 mm"
+  },
+  {
+   "name": "infant glasses: 0 openings",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant glasses: a front and two hinged temples, each a rigid group",
+   "ok": true,
+   "note": "hinges 144.7 mm apart"
+  },
+  {
+   "name": "infant shoes: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "infant shoes: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2052 vertices; clearance min 2.99 mm, median 5 mm"
+  },
+  {
+   "name": "infant shoes: 2 openings",
+   "ok": true,
+   "note": "ankle.L (30), ankle.R (30)"
+  },
+  {
+   "name": "infant shoes: 6 components",
+   "ok": true,
+   "note": "6"
+  },
+  {
+   "name": "infant shoes: a 4 cm heel to the ground, separate sole and heel",
+   "ok": true,
+   "note": "ball 17.0 mm"
+  },
+  {
+   "name": "child vest: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child vest: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2696 vertices; clearance min 4.99 mm, median 7.45 mm"
+  },
+  {
+   "name": "child vest: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (30), sleeve.L (30)"
+  },
+  {
+   "name": "child tee: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child tee: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3256 vertices; clearance min 4.99 mm, median 7.4 mm"
+  },
+  {
+   "name": "child tee: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (22), sleeve.L (22)"
+  },
+  {
+   "name": "child three-quarter: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child three-quarter: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4216 vertices; clearance min 4.99 mm, median 7.4 mm"
+  },
+  {
+   "name": "child three-quarter: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "child shirt: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child shirt: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4736 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "child shirt: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "child shirt: 4 buttons, 11 mm across, each its own component and rigid group",
+   "ok": true,
+   "note": "5 components"
+  },
+  {
+   "name": "child shorts: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child shorts: nothing inside the body",
+   "ok": true,
+   "note": "0 of 1888 vertices; clearance min 4.96 mm, median 7.47 mm"
+  },
+  {
+   "name": "child shorts: 3 openings",
+   "ok": true,
+   "note": "waist (42), leg.R (22), leg.L (22)"
+  },
+  {
+   "name": "child shorts: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 17.4 mm apart (sampled)"
+  },
+  {
+   "name": "child trousers: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child trousers: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3376 vertices; clearance min 4.96 mm, median 7.47 mm"
+  },
+  {
+   "name": "child trousers: 3 openings",
+   "ok": true,
+   "note": "waist (42), leg.R (21), leg.L (21)"
+  },
+  {
+   "name": "child trousers: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 17.4 mm apart (sampled)"
+  },
+  {
+   "name": "child cap: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child cap: nothing inside the body",
+   "ok": true,
+   "note": "0 of 514 vertices; clearance min 8 mm, median 11 mm"
+  },
+  {
+   "name": "child cap: 1 openings",
+   "ok": true,
+   "note": "head (56)"
+  },
+  {
+   "name": "child cap: 2 components",
+   "ok": true,
+   "note": "2"
+  },
+  {
+   "name": "child glasses: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child glasses: nothing inside the body",
+   "ok": true,
+   "note": "0 of 110 vertices; clearance min 3.02 mm, median 10.25 mm"
+  },
+  {
+   "name": "child glasses: 0 openings",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child glasses: a front and two hinged temples, each a rigid group",
+   "ok": true,
+   "note": "hinges 152.8 mm apart"
+  },
+  {
+   "name": "child shoes: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "child shoes: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2072 vertices; clearance min 2.99 mm, median 5 mm"
+  },
+  {
+   "name": "child shoes: 2 openings",
+   "ok": true,
+   "note": "ankle.L (24), ankle.R (24)"
+  },
+  {
+   "name": "child shoes: 6 components",
+   "ok": true,
+   "note": "6"
+  },
+  {
+   "name": "child shoes: a 4 cm heel to the ground, separate sole and heel",
+   "ok": true,
+   "note": "ball 17.0 mm"
+  },
+  {
+   "name": "teen vest: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen vest: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2692 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "teen vest: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (30), sleeve.L (30)"
+  },
+  {
+   "name": "teen tee: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen tee: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3240 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "teen tee: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (20), sleeve.L (20)"
+  },
+  {
+   "name": "teen three-quarter: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen three-quarter: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4212 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "teen three-quarter: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "teen shirt: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen shirt: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4754 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "teen shirt: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "teen shirt: 5 buttons, 12 mm across, each its own component and rigid group",
+   "ok": true,
+   "note": "6 components"
+  },
+  {
+   "name": "teen shorts: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen shorts: nothing inside the body",
+   "ok": true,
+   "note": "0 of 1858 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "teen shorts: 3 openings",
+   "ok": true,
+   "note": "waist (44), leg.R (22), leg.L (22)"
+  },
+  {
+   "name": "teen shorts: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 9.3 mm apart (sampled)"
+  },
+  {
+   "name": "teen trousers: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen trousers: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3350 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "teen trousers: 3 openings",
+   "ok": true,
+   "note": "waist (44), leg.R (21), leg.L (21)"
+  },
+  {
+   "name": "teen trousers: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 23.2 mm apart (sampled)"
+  },
+  {
+   "name": "teen cap: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen cap: nothing inside the body",
+   "ok": true,
+   "note": "0 of 542 vertices; clearance min 7.99 mm, median 11 mm"
+  },
+  {
+   "name": "teen cap: 1 openings",
+   "ok": true,
+   "note": "head (62)"
+  },
+  {
+   "name": "teen cap: 2 components",
+   "ok": true,
+   "note": "2"
+  },
+  {
+   "name": "teen glasses: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen glasses: nothing inside the body",
+   "ok": true,
+   "note": "0 of 110 vertices; clearance min 3 mm, median 9.48 mm"
+  },
+  {
+   "name": "teen glasses: 0 openings",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen glasses: a front and two hinged temples, each a rigid group",
+   "ok": true,
+   "note": "hinges 162.4 mm apart"
+  },
+  {
+   "name": "teen shoes: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "teen shoes: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2088 vertices; clearance min 2.99 mm, median 5.3 mm"
+  },
+  {
+   "name": "teen shoes: 2 openings",
+   "ok": true,
+   "note": "ankle.L (20), ankle.R (20)"
+  },
+  {
+   "name": "teen shoes: 6 components",
+   "ok": true,
+   "note": "6"
+  },
+  {
+   "name": "teen shoes: a 4 cm heel to the ground, separate sole and heel",
+   "ok": true,
+   "note": "ball 17.0 mm"
+  },
+  {
+   "name": "adult vest: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult vest: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2692 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "adult vest: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (30), sleeve.L (30)"
+  },
+  {
+   "name": "adult tee: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult tee: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3232 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "adult tee: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "adult three-quarter: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult three-quarter: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4208 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "adult three-quarter: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "adult shirt: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult shirt: nothing inside the body",
+   "ok": true,
+   "note": "0 of 4780 vertices; clearance min 4.99 mm, median 7.49 mm"
+  },
+  {
+   "name": "adult shirt: 4 openings",
+   "ok": true,
+   "note": "neck (48), hem (44), sleeve.R (21), sleeve.L (21)"
+  },
+  {
+   "name": "adult shirt: 6 buttons, 14 mm across, each its own component and rigid group",
+   "ok": true,
+   "note": "7 components"
+  },
+  {
+   "name": "adult shorts: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult shorts: nothing inside the body",
+   "ok": true,
+   "note": "0 of 1858 vertices; clearance min 4.91 mm, median 7.49 mm"
+  },
+  {
+   "name": "adult shorts: 3 openings",
+   "ok": true,
+   "note": "waist (44), leg.R (22), leg.L (22)"
+  },
+  {
+   "name": "adult shorts: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 9.6 mm apart (sampled)"
+  },
+  {
+   "name": "adult trousers: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult trousers: nothing inside the body",
+   "ok": true,
+   "note": "0 of 3346 vertices; clearance min 4.91 mm, median 7.49 mm"
+  },
+  {
+   "name": "adult trousers: 3 openings",
+   "ok": true,
+   "note": "waist (44), leg.R (21), leg.L (21)"
+  },
+  {
+   "name": "adult trousers: the legs are separate below the crotch",
+   "ok": true,
+   "note": "2 tubes, 5.3 mm apart (sampled)"
+  },
+  {
+   "name": "adult cap: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult cap: nothing inside the body",
+   "ok": true,
+   "note": "0 of 532 vertices; clearance min 7.99 mm, median 11 mm"
+  },
+  {
+   "name": "adult cap: 1 openings",
+   "ok": true,
+   "note": "head (60)"
+  },
+  {
+   "name": "adult cap: 2 components",
+   "ok": true,
+   "note": "2"
+  },
+  {
+   "name": "adult glasses: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult glasses: nothing inside the body",
+   "ok": true,
+   "note": "0 of 110 vertices; clearance min 2.57 mm, median 10.15 mm"
+  },
+  {
+   "name": "adult glasses: 0 openings",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult glasses: a front and two hinged temples, each a rigid group",
+   "ok": true,
+   "note": "hinges 154.1 mm apart"
+  },
+  {
+   "name": "adult shoes: closed (every edge in two triangles)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "adult shoes: nothing inside the body",
+   "ok": true,
+   "note": "0 of 2088 vertices; clearance min 2.99 mm, median 5.19 mm"
+  },
+  {
+   "name": "adult shoes: 2 openings",
+   "ok": true,
+   "note": "ankle.L (20), ankle.R (20)"
+  },
+  {
+   "name": "adult shoes: 6 components",
+   "ok": true,
+   "note": "6"
+  },
+  {
+   "name": "adult shoes: a 4 cm heel to the ground, separate sole and heel",
+   "ok": true,
+   "note": "ball 17.0 mm"
+  }
+ ],
+ "garments": [
+  {
+   "band": "infant",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "vertices": 2724,
+   "triangles": 5456,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.06,
+    "p5": 4.99,
+    "median": 5.27
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "infant",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "vertices": 3296,
+   "triangles": 6600,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 2.87,
+    "p5": 4.99,
+    "median": 5
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "infant",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "vertices": 4244,
+   "triangles": 8496,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 2.87,
+    "p5": 5,
+    "median": 5
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "infant",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "vertices": 4742,
+   "triangles": 9480,
+   "closed": true,
+   "components": 4,
+   "rigidGroups": 3,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 2.87,
+    "p5": 5,
+    "median": 7.16
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "infant",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "vertices": 1912,
+   "triangles": 3828,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.49,
+    "p5": 4.99,
+    "median": 7.49
+   },
+   "insidePct": 0,
+   "legGapMm": 5.8
+  },
+  {
+   "band": "infant",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "vertices": 3368,
+   "triangles": 6740,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.49,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0,
+   "legGapMm": 5.8
+  },
+  {
+   "band": "infant",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "vertices": 468,
+   "triangles": 928,
+   "closed": true,
+   "components": 2,
+   "rigidGroups": 1,
+   "openings": 1,
+   "clearanceMm": {
+    "min": 7.82,
+    "p5": 8,
+    "median": 11
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "infant",
+   "garment": "glasses",
+   "category": "eyewear",
+   "vertices": 110,
+   "triangles": 176,
+   "closed": true,
+   "components": 11,
+   "rigidGroups": 3,
+   "openings": 0,
+   "clearanceMm": {
+    "min": 3.08,
+    "p5": 3.54,
+    "median": 11.14
+   },
+   "insidePct": 0,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 90,
+    "hingeR": 100,
+    "templeTipL": 94,
+    "templeTipR": 104,
+    "hingeSpanMm": 144.7
+   }
+  },
+  {
+   "band": "infant",
+   "garment": "shoes",
+   "category": "footwear",
+   "vertices": 2052,
+   "triangles": 4080,
+   "closed": true,
+   "components": 6,
+   "rigidGroups": 4,
+   "openings": 2,
+   "clearanceMm": {
+    "min": 2.99,
+    "p5": 3,
+    "median": 5
+   },
+   "insidePct": 0,
+   "heel": {
+    "heelHeight": 0.04,
+    "ballSoleThickness": 0.017,
+    "toeStiffness": 0.6
+   }
+  },
+  {
+   "band": "child",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "vertices": 2696,
+   "triangles": 5400,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.45
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "child",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "vertices": 3256,
+   "triangles": 6520,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.4
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "child",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "vertices": 4216,
+   "triangles": 8440,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.4
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "child",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "vertices": 4736,
+   "triangles": 9464,
+   "closed": true,
+   "components": 5,
+   "rigidGroups": 4,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "child",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "vertices": 1888,
+   "triangles": 3780,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.96,
+    "p5": 4.99,
+    "median": 7.47
+   },
+   "insidePct": 0,
+   "legGapMm": 17.4
+  },
+  {
+   "band": "child",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "vertices": 3376,
+   "triangles": 6756,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.96,
+    "p5": 5,
+    "median": 7.47
+   },
+   "insidePct": 0,
+   "legGapMm": 17.4
+  },
+  {
+   "band": "child",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "vertices": 514,
+   "triangles": 1020,
+   "closed": true,
+   "components": 2,
+   "rigidGroups": 1,
+   "openings": 1,
+   "clearanceMm": {
+    "min": 8,
+    "p5": 8,
+    "median": 11
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "child",
+   "garment": "glasses",
+   "category": "eyewear",
+   "vertices": 110,
+   "triangles": 176,
+   "closed": true,
+   "components": 11,
+   "rigidGroups": 3,
+   "openings": 0,
+   "clearanceMm": {
+    "min": 3.02,
+    "p5": 3.06,
+    "median": 10.25
+   },
+   "insidePct": 0,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 90,
+    "hingeR": 100,
+    "templeTipL": 94,
+    "templeTipR": 104,
+    "hingeSpanMm": 152.8
+   }
+  },
+  {
+   "band": "child",
+   "garment": "shoes",
+   "category": "footwear",
+   "vertices": 2072,
+   "triangles": 4120,
+   "closed": true,
+   "components": 6,
+   "rigidGroups": 4,
+   "openings": 2,
+   "clearanceMm": {
+    "min": 2.99,
+    "p5": 3,
+    "median": 5
+   },
+   "insidePct": 0,
+   "heel": {
+    "heelHeight": 0.04,
+    "ballSoleThickness": 0.017,
+    "toeStiffness": 0.6
+   }
+  },
+  {
+   "band": "teen",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "vertices": 2692,
+   "triangles": 5392,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "teen",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "vertices": 3240,
+   "triangles": 6488,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "teen",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "vertices": 4212,
+   "triangles": 8432,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "teen",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "vertices": 4754,
+   "triangles": 9496,
+   "closed": true,
+   "components": 6,
+   "rigidGroups": 5,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "teen",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "vertices": 1858,
+   "triangles": 3720,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0,
+   "legGapMm": 9.3
+  },
+  {
+   "band": "teen",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "vertices": 3350,
+   "triangles": 6704,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0,
+   "legGapMm": 23.2
+  },
+  {
+   "band": "teen",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "vertices": 542,
+   "triangles": 1076,
+   "closed": true,
+   "components": 2,
+   "rigidGroups": 1,
+   "openings": 1,
+   "clearanceMm": {
+    "min": 7.99,
+    "p5": 8,
+    "median": 11
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "teen",
+   "garment": "glasses",
+   "category": "eyewear",
+   "vertices": 110,
+   "triangles": 176,
+   "closed": true,
+   "components": 11,
+   "rigidGroups": 3,
+   "openings": 0,
+   "clearanceMm": {
+    "min": 3,
+    "p5": 3,
+    "median": 9.48
+   },
+   "insidePct": 0,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 90,
+    "hingeR": 100,
+    "templeTipL": 94,
+    "templeTipR": 104,
+    "hingeSpanMm": 162.4
+   }
+  },
+  {
+   "band": "teen",
+   "garment": "shoes",
+   "category": "footwear",
+   "vertices": 2088,
+   "triangles": 4152,
+   "closed": true,
+   "components": 6,
+   "rigidGroups": 4,
+   "openings": 2,
+   "clearanceMm": {
+    "min": 2.99,
+    "p5": 3,
+    "median": 5.3
+   },
+   "insidePct": 0,
+   "heel": {
+    "heelHeight": 0.04,
+    "ballSoleThickness": 0.017,
+    "toeStiffness": 0.6
+   }
+  },
+  {
+   "band": "adult",
+   "garment": "vest",
+   "category": "top.sleeveless",
+   "vertices": 2692,
+   "triangles": 5392,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "adult",
+   "garment": "tee",
+   "category": "top.shortSleeve",
+   "vertices": 3232,
+   "triangles": 6472,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "adult",
+   "garment": "three-quarter",
+   "category": "top.longSleeve",
+   "vertices": 4208,
+   "triangles": 8424,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "adult",
+   "garment": "shirt",
+   "category": "top.longSleeve",
+   "vertices": 4780,
+   "triangles": 9544,
+   "closed": true,
+   "components": 7,
+   "rigidGroups": 6,
+   "openings": 4,
+   "clearanceMm": {
+    "min": 4.99,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "adult",
+   "garment": "shorts",
+   "category": "bottom.shorts",
+   "vertices": 1858,
+   "triangles": 3720,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.91,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0,
+   "legGapMm": 9.6
+  },
+  {
+   "band": "adult",
+   "garment": "trousers",
+   "category": "bottom.trousers",
+   "vertices": 3346,
+   "triangles": 6696,
+   "closed": true,
+   "components": 1,
+   "rigidGroups": 0,
+   "openings": 3,
+   "clearanceMm": {
+    "min": 4.91,
+    "p5": 5,
+    "median": 7.49
+   },
+   "insidePct": 0,
+   "legGapMm": 5.3
+  },
+  {
+   "band": "adult",
+   "garment": "cap",
+   "category": "headwear.hat",
+   "vertices": 532,
+   "triangles": 1056,
+   "closed": true,
+   "components": 2,
+   "rigidGroups": 1,
+   "openings": 1,
+   "clearanceMm": {
+    "min": 7.99,
+    "p5": 8,
+    "median": 11
+   },
+   "insidePct": 0
+  },
+  {
+   "band": "adult",
+   "garment": "glasses",
+   "category": "eyewear",
+   "vertices": 110,
+   "triangles": 176,
+   "closed": true,
+   "components": 11,
+   "rigidGroups": 3,
+   "openings": 0,
+   "clearanceMm": {
+    "min": 2.57,
+    "p5": 3.29,
+    "median": 10.15
+   },
+   "insidePct": 0,
+   "eyewear": {
+    "bridgeAnchor": 80,
+    "hingeL": 90,
+    "hingeR": 100,
+    "templeTipL": 94,
+    "templeTipR": 104,
+    "hingeSpanMm": 154.1
+   }
+  },
+  {
+   "band": "adult",
+   "garment": "shoes",
+   "category": "footwear",
+   "vertices": 2088,
+   "triangles": 4152,
+   "closed": true,
+   "components": 6,
+   "rigidGroups": 4,
+   "openings": 2,
+   "clearanceMm": {
+    "min": 2.99,
+    "p5": 3,
+    "median": 5.19
+   },
+   "insidePct": 0,
+   "heel": {
+    "heelHeight": 0.04,
+    "ballSoleThickness": 0.017,
+    "toeStiffness": 0.6
+   }
+  }
+ ],
+ "summary": {
+  "checks": 139,
+  "failed": 0
+ }
+}

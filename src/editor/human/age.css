@@ -1,0 +1,64 @@
+/* The age slider over the view's top (AgeSlider.tsx): Life silhouettes, the pointer's age and the presets' on the rail */
+.chm-age {
+  /* the stages of a life: ripening, then fading */
+  --chm-st-0: #ffd9b8; --chm-st-1: #ffbf85; --chm-st-2: #ffa15a; --chm-st-3: #ff8433; --chm-st-4: #f06808;
+  --chm-st-5: #cf5a12; --chm-st-6: #a8552c; --chm-st-7: #86625a; --chm-st-8: #77706d;
+  --chm-age-glow: rgba(240, 104, 8, 0.6);
+  position: absolute; top: 10px; left: 50%; z-index: 6;
+  width: 700px; height: 64px;
+  transform: translateX(-50%) scale(var(--chm-age-s, 1)); transform-origin: 50% 0;
+  touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+  outline: none; border-radius: 6px;
+}
+.chm-age.off { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.15s, visibility 0s linear 0.15s; }
+.chm-age:not(.off) { transition: opacity 0.15s; }
+.chm-age:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.chm-age.is-drag { cursor: grabbing; }
+/* (where the slider and the view gizmo would meet, the gizmo goes under it) */
+.mdl-win .mdl-view > .chm-age.low:not(.off) ~ .view-gizmo { top: var(--chm-age-under, 78px); }
+
+/* the figures: one at each preset, the handle the age's own */
+.chm-age-figs { position: absolute; left: 0; top: 0; overflow: visible; display: block; pointer-events: none; }
+.chm-age-fig * { fill: currentColor; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.chm-age-fig .limb { fill: none; }
+.chm-age-fig.ghost { color: rgba(242, 242, 240, 0.3); transition: color 0.15s; transform-box: fill-box; transform-origin: 50% 100%; }
+.chm-age-fig.ghost.lit { color: rgba(242, 242, 240, 0.55); }
+.chm-age-fig.me { filter: drop-shadow(0 0 3px var(--chm-age-glow)); }
+
+/* the rail: the stages' colours, dimmed past the age; the presets' ages on it */
+.chm-age-rail { position: absolute; left: 0; top: 21px; width: 700px; height: 14px; border-radius: 3px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
+.chm-age-rail > i { position: absolute; display: block; }
+.chm-age-rail .seg { top: 0; bottom: 0; border-radius: 1px; }
+.chm-age-rail .dim { top: -1px; bottom: -1px; right: -1px; background: rgba(20, 20, 20, 0.7); border-radius: 0 3px 3px 0; }
+.chm-age-rail .notch { top: -5px; width: 3px; height: 24px; margin-left: -1.5px; border-radius: 2px; background: var(--text-strong);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 8px var(--chm-age-glow); }
+.chm-age-rail .num { position: absolute; top: 0; height: 14px; transform: translateX(-50%); pointer-events: none;
+  font-size: 9.5px; font-weight: 600; line-height: 14px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+  color: rgba(242, 242, 240, 0.6); transition: opacity 0.12s; white-space: nowrap; }
+.chm-age-rail .num.first { transform: none; margin-left: 3px; }
+.chm-age-rail .num.on { color: rgba(28, 18, 10, 0.82); }
+.chm-age-rail .num.on.light { color: rgba(255, 255, 255, 0.92); }
+.chm-age-rail .num.hid { opacity: 0; }
+/* (the age on show where it is a preset's: a white badge in the notch's place) */
+.chm-age-rail .num.badge { top: -3px; height: 20px; line-height: 20px; padding: 0 5px; border-radius: 5px; font-size: 11px; z-index: 1;
+  background: var(--text-strong); color: #1c1c1c; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 10px var(--chm-age-glow); }
+/* (the age under the pointer: the preset's, ringed, where a press would snap to it) */
+.chm-age-rail .num.pointer { top: -3px; height: 20px; line-height: 20px; padding: 0 6px; border-radius: 5px; font-size: 11px; z-index: 2;
+  background: rgba(20, 20, 20, 0.9); color: var(--text-strong); box-shadow: inset 0 0 0 1px var(--border), 0 4px 12px rgba(0, 0, 0, 0.45); }
+.chm-age-rail .num.pointer.snap { box-shadow: inset 0 0 0 1.5px var(--accent), 0 4px 12px rgba(0, 0, 0, 0.45); }
+
+/* the stages' names, in two staggered lanes under the rail */
+.chm-age-names { position: absolute; left: 0; top: 41px; width: 700px; pointer-events: none; }
+.chm-age-names span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap;
+  font-size: 10px; font-weight: 500; line-height: 1; color: var(--muted);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 6px rgba(0, 0, 0, 0.6); transition: color 0.15s; }
+.chm-age-names span.l1 { top: 12px; }
+.chm-age-names span.first { transform: none; }
+.chm-age-names span.on { font-weight: 600; }
+
+/* the age and its stage, by the handle */
+.chm-age-chip { position: absolute; top: 0; z-index: 3; transform: translateX(10px); pointer-events: none; white-space: nowrap;
+  padding: 3px 5px; border-radius: 4px; background: var(--overlay); box-shadow: inset 0 0 0 1px var(--border), var(--shadow-pop);
+  font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-strong); }
+.chm-age-chip.flip { transform: translateX(calc(-100% - 10px)); }
+.chm-age-chip em { margin-left: 5px; font-size: 10px; font-weight: 500; font-style: normal; color: var(--muted); }

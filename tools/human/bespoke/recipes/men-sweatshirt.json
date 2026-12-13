@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-sweatshirt", "name": "Sweatshirt", "line": "men", "block": "bodice", "bands": ["teen", "adult"],
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.01, "hem": "hip", "ease": "regular", "cut": "straight", "layer": "mid", "stiffness": 0.5},
+  "parts": [{"kind": "neckBand", "width": 0.022}, {"kind": "cuffs", "style": "rib"}, {"kind": "hemBand"}],
+  "fabric": "polyhaven:knitted_fleece", "weave": "knit", "tints": {"main": [0.13, 0.16, 0.26]} }

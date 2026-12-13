@@ -135,7 +135,23 @@ uniform float uScalpShade;  // how strongly hair is painted on the skin under th
 uniform float uStrandsOn;   // 1 while short hair is drawn strand by strand: none is painted under it
 uniform float uStandIn;     // 1 while cards stand in for the strands: the skin under them carries the hair's tone, as a scalp texture does in a game
 uniform vec3 uBrowColor;
-uniform float uBrowRelax;   // 0 as they grow .. 1 straightened and brushed up and out (laminated) .. 2 more so
+uniform float uBrowRelax;   // 0 as they grow .. 1 straightened: lying sleek along the brow (Adam; his brushed them up) .. 2 more so
+uniform float uBrowUp;      // (Adam) 0 .. 2 brushed up and out (laminated): what his uBrowRelax did
+// (Adam, face.ts BrowParams) the inner edge's slant (radians, about its bottom; + its top out toward the tail)
+// and roundness, the inner end's and the tail's fades (0 a hard stop .. 1 thinning over half the brow); the inner
+// end's height as a share of Thickness's
+uniform vec4 uBrowC;
+uniform float uBrowH;
+
+// (Adam) How far in from the inner edge across the face (m, + inside), v over the brow's lower edge, h its
+// height there, h0 the inner end's: face.ts browInnerIn, the same numbers.
+float browInnerIn(float ax, float v, float h, float h0) {
+  float ta = tan(clamp(uBrowC.x, -1.1345, 1.1345));
+  float slant = (ta < 0.0 ? -h0 * ta : 0.0) + v * ta;
+  float r = max(1e-4, h * 0.5), q = v - r;
+  float arc = r - sqrt(max(r * r - q * q, 0.0));
+  return ax - (uBrowA.x - 0.002 / 0.6) - mix(slant, arc, clamp(uBrowC.y, 0.0, 1.0));
+}
 
 float browHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 
@@ -143,10 +159,13 @@ float browHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 // down along the brow towards the tail. U: mm along the brow, V: mm across it (up is
 // positive), lean: this family's extra slope. px: size of a pixel in mm.
 float browHairs(float U, float V, float lean, float seed, float fullness, float px) {
-  const float k0 = 3.4, lam = 4.5;
-  // Relaxed brows are brushed up and out: every hair stands at much the same slant instead of lying along the brow.
-  float k1 = 0.1 + 0.42 * uBrowRelax;
-  lean = mix(lean, 0.28, min(uBrowRelax, 1.0));
+  const float lam = 4.5;
+  // (Adam) Relaxed brows lie sleek along the brow: the inner hairs stand less and the families meet less.
+  float sleek = min(uBrowRelax, 1.0), k0 = mix(3.4, 1.6, sleek);
+  lean *= 1.0 - 0.6 * sleek;
+  // Brushed-up brows: every hair stands at much the same slant instead of lying along the brow.
+  float k1 = 0.1 + 0.42 * uBrowUp;
+  lean = mix(lean, 0.28, min(uBrowUp, 1.0));
   float e = exp(-max(U, 0.0) / lam);
   float slope = k0 * e + k1 + lean;
   // Constant along a hair: the hair's own line.
@@ -159,7 +178,7 @@ float browHairs(float U, float V, float lean, float seed, float fullness, float 
   // Each line is cut into hairs a few millimetres long, each starting where it likes.
   float arc = U + k0 * lam * (1.0 - e);
   // Straightened hairs show more of their length.
-  float a = arc / mix(5.0, 7.5, uBrowRelax * 0.5) + browHash(id + seed * 13.0);
+  float a = arc / mix(5.0, 7.5, min(max(uBrowRelax, uBrowUp) * 0.5, 1.0)) + browHash(id + seed * 13.0);
   float fa = fract(a);
   float present = step(browHash(id * 1.7 + floor(a) * 3.1 + seed), fullness);
   float taper = smoothstep(0.0, 0.14, fa) * smoothstep(1.0, 0.4, fa);
@@ -178,8 +197,11 @@ float brows(vec3 p, float edge, out vec3 dir, out float body) {
   if (p.z < 0.04 || uBrowB.z <= 0.0) return 0.0;
   float sc = clamp(s, 0.0, 1.0);
   float centre = uBrowY + uBrowA.w * sin(PI * pow(sc, 0.8)) - uBrowB.x * sc * sc + uBrowB.y * (ax - uBrowA.x);
-  float halfT = mix(uBrowA.z, uBrowA.z * 0.3, sc * sc);
+  float halfT = mix(uBrowA.z, uBrowA.z * 0.3, sc * sc) * mix(uBrowH, 1.0, smoothstep(0.0, 0.35, sc));
   float U = (ax - uBrowA.x) * 1000.0, V = (p.y - centre) * 1000.0, T = halfT * 1000.0;
+  // (Adam: the ends' fades, as face.ts browFade: the hairs thin out toward the inner edge and the tail)
+  float dIn = browInnerIn(ax, p.y - centre + halfT, 2.0 * halfT, 2.0 * uBrowA.z * uBrowH), dTail = uBrowA.x + len - ax;
+  float full = uBrowB.z * (uBrowC.z > 0.0 ? smoothstep(0.0, uBrowC.z * 0.5 * len, dIn) : 1.0) * (uBrowC.w > 0.0 ? smoothstep(0.0, uBrowC.w * 0.5 * len, dTail) : 1.0);
   // Shape: the outline, soft-edged, where the brows are (nothing else grows between the eyes and the forehead).
   float zone = step(-0.012, p.y) * smoothstep(0.034, 0.026, abs(p.y - uBrowY - 0.004)) * step(ax, uBrowA.x + len + 0.006);
   // (The map's outline is any hair's: a lineup can bring the head's hair down beside the brows. Only what is near the brow's own band is brow.)
@@ -187,15 +209,15 @@ float brows(vec3 p, float edge, out vec3 dir, out float body) {
   if (mask <= 0.001) return 0.0;
   float px = length(fwidth(p.xy)) * 1000.0;
   // Lower hairs lean up, upper hairs lean down, meeting along the brow's spine.
-  float lower = browHairs(U, V, 0.3, 1.0, uBrowB.z, px) * smoothstep(0.45 * T, -0.2 * T, V);
-  float upper = browHairs(U, V, -0.32, 2.0, uBrowB.z, px) * smoothstep(-0.45 * T, 0.2 * T, V);
-  float mid = browHairs(U, V, 0.0, 3.0, uBrowB.z * 0.8, px);
+  float lower = browHairs(U, V, 0.3, 1.0, full, px) * smoothstep(0.45 * T, -0.2 * T, V);
+  float upper = browHairs(U, V, -0.32, 2.0, full, px) * smoothstep(-0.45 * T, 0.2 * T, V);
+  float mid = browHairs(U, V, 0.0, 3.0, full * 0.8, px);
   float hairs = 1.0 - (1.0 - lower) * (1.0 - upper) * (1.0 - mid);
   // Too far away to see a hair: the brow settles to its average tone.
-  hairs = mix(hairs, 0.62 * uBrowB.z, smoothstep(0.1, 0.32, px));
-  float slope = 3.4 * exp(-max(U, 0.0) / 4.5) + 0.1 + 0.6 * uBrowRelax;
+  hairs = mix(hairs, 0.62 * full, smoothstep(0.1, 0.32, px));
+  float slope = mix(3.4, 1.6, min(uBrowRelax, 1.0)) * exp(-max(U, 0.0) / 4.5) + 0.1 + 0.6 * uBrowUp;
   dir = normalize(vec3(sign(p.x), slope, 0.0));
-  body = mask * 0.4 * uBrowB.z;
+  body = mask * 0.4 * full;
   return hairs * mask;
 }
 
@@ -328,6 +350,9 @@ export function createHeadMaterial(shared: Record<string, THREE.IUniform>): THRE
       uStandIn: { value: 0 },
       uBrowColor: { value: new THREE.Vector3(0.03, 0.02, 0.015) },
       uBrowRelax: { value: 0 },
+      uBrowUp: { value: 0 },
+      uBrowC: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uBrowH: { value: 1 },
       uSkinRoughness: { value: 0.55 },
       uShadowDensitySkin: { value: 110 },
       uOverlay: { value: 0 },

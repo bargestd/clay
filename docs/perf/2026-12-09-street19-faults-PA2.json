@@ -1,0 +1,674 @@
+{
+ "tool": "tools/human/street_bench.mjs",
+ "date": "2026-12-09T01:16:16.472Z",
+ "tag": "faults-PA2",
+ "browser": "Clay's Playwright Chromium (/Users/kobina/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing)",
+ "how": "headless Chromium, ANGLE Metal, uncapped (no vsync, no frame limit), deviceScaleFactor 1; each case a page loaded in order and again in reverse; 1 rounds x 240 frames after all people are made and 4 s; medians",
+ "query": "",
+ "variants": [
+  ""
+ ],
+ "camera": null,
+ "summary": [
+  {
+   "people": 0,
+   "level": "ladder",
+   "view": "1280x720",
+   "variant": "",
+   "p50": 1.75,
+   "p99": 3.34,
+   "worst": 4.66,
+   "mainMs": 1.62,
+   "taskMsFrame": 1.29,
+   "taskBusyPct": 98.5,
+   "updateMs": 0,
+   "renderMs": 1.62,
+   "driftMs": 0.54,
+   "last": {
+    "taskBusyPct": 98.63,
+    "scriptBusyPct": 91.89,
+    "taskMsFrame": 1.33,
+    "scriptMsFrame": 1.24,
+    "p50": 2.02,
+    "p99": 3.9,
+    "worst": 4.66,
+    "updateMs": 0,
+    "renderMs": 1.9,
+    "mainMs": 1.9,
+    "rigMs": 0,
+    "bodyMsEach": 0,
+    "clothesMsEach": 0,
+    "draws": 4,
+    "tris": 28,
+    "seen": 0,
+    "heapMB": 26.8,
+    "geometries": 4,
+    "textures": 4,
+    "programs": 5,
+    "levels": ""
+   },
+   "workers": 1
+  },
+  {
+   "people": 19,
+   "level": "ladder",
+   "view": "1280x720",
+   "variant": "",
+   "p50": 7.12,
+   "p99": 21.21,
+   "worst": 57.91,
+   "mainMs": 5.83,
+   "taskMsFrame": 9,
+   "taskBusyPct": 93.76,
+   "updateMs": 1.81,
+   "renderMs": 3.74,
+   "driftMs": 0.92,
+   "last": {
+    "taskBusyPct": 93.94,
+    "scriptBusyPct": 79.78,
+    "taskMsFrame": 9.57,
+    "scriptMsFrame": 8.13,
+    "p50": 7.58,
+    "p99": 17.79,
+    "worst": 42.32,
+    "updateMs": 1.9,
+    "renderMs": 3.8,
+    "mainMs": 6.03,
+    "rigMs": 1.64,
+    "bodyMsEach": 11.54,
+    "clothesMsEach": 5.59,
+    "draws": 418,
+    "tris": 4253429,
+    "seen": 17,
+    "heapMB": 846.29,
+    "geometries": 247,
+    "textures": 378,
+    "programs": 36,
+    "levels": "L0 1 · L1 6 · L2 9 · L3 3"
+   },
+   "workers": 92
+  }
+ ],
+ "runs": [
+  {
+   "people": 0,
+   "level": "ladder",
+   "view": "1280x720",
+   "variant": "",
+   "peopleShown": 0,
+   "readyS": 0.872,
+   "workers": 1,
+   "top": [
+    {
+     "fn": "uniformMatrix4fv :0",
+     "pct": 87.46
+    },
+    {
+     "fn": "(program) :0",
+     "pct": 6.31
+    },
+    {
+     "fn": "hud 127.0.0.1:4302/street-life.ts:977",
+     "pct": 2.06
+    },
+    {
+     "fn": "(idle) :0",
+     "pct": 1.46
+    },
+    {
+     "fn": "(anon) 127.0.0.1:4302/street-life.ts:978",
+     "pct": 0.44
+    },
+    {
+     "fn": "frame 127.0.0.1:4302/street-life.ts:908",
+     "pct": 0.21
+    },
+    {
+     "fn": "needsUpdate deps/three.module-Bj7iJlUn.js?v=02254c6f:42958",
+     "pct": 0.18
+    },
+    {
+     "fn": "requestAnimationFrame :0",
+     "pct": 0.13
+    },
+    {
+     "fn": "(garbage collector) :0",
+     "pct": 0.12
+    },
+    {
+     "fn": "setMaterial deps/three.module-Bj7iJlUn.js?v=02254c6f:47819",
+     "pct": 0.11
+    },
+    {
+     "fn": "WebGLRenderer.render deps/three.module-Bj7iJlUn.js?v=02254c6f:51996",
+     "pct": 0.08
+    },
+    {
+     "fn": "bindVertexArray :0",
+     "pct": 0.08
+    },
+    {
+     "fn": "drawElements :0",
+     "pct": 0.06
+    },
+    {
+     "fn": "WebGLRenderer.renderBufferDirect deps/three.module-Bj7iJlUn.js?v=02254c6f:51786",
+     "pct": 0.06
+    },
+    {
+     "fn": "copyArray deps/three.module-Bj7iJlUn.js?v=02254c6f:44905",
+     "pct": 0.04
+    },
+    {
+     "fn": "setValueV3f deps/three.module-Bj7iJlUn.js?v=02254c6f:44937",
+     "pct": 0.04
+    },
+    {
+     "fn": "setup deps/three.module-Bj7iJlUn.js?v=02254c6f:42887",
+     "pct": 0.04
+    },
+    {
+     "fn": "setProgram deps/three.module-Bj7iJlUn.js?v=02254c6f:52328",
+     "pct": 0.04
+    },
+    {
+     "fn": "updateMatrixWorld deps/three.module-Bj7iJlUn.js?v=02254c6f:10046",
+     "pct": 0.04
+    },
+    {
+     "fn": "flatten deps/three.module-Bj7iJlUn.js?v=02254c6f:44882",
+     "pct": 0.04
+    },
+    {
+     "fn": "levelCounts 127.0.0.1:4302/street-life.ts:972",
+     "pct": 0.03
+    },
+    {
+     "fn": "setValue deps/three.module-Bj7iJlUn.js?v=02254c6f:45406",
+     "pct": 0.03
+    },
+    {
+     "fn": "multiplyMatrices deps/three.module-Bj7iJlUn.js?v=02254c6f:8252",
+     "pct": 0.03
+    },
+    {
+     "fn": "refreshUniformsCommon deps/three.module-Bj7iJlUn.js?v=02254c6f:50083",
+     "pct": 0.03
+    },
+    {
+     "fn": "projectObject deps/three.module-Bj7iJlUn.js?v=02254c6f:52080",
+     "pct": 0.03
+    }
+   ],
+   "rounds": [
+    {
+     "taskBusyPct": 98.37,
+     "scriptBusyPct": 91.16,
+     "taskMsFrame": 1.25,
+     "scriptMsFrame": 1.16,
+     "p50": 1.48,
+     "p99": 2.78,
+     "worst": 3.8,
+     "updateMs": 0,
+     "renderMs": 1.33,
+     "mainMs": 1.34,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 28.73,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": ""
+    }
+   ],
+   "taskMsFrame": 1.25,
+   "taskBusyPct": 98.37,
+   "p50": 1.48,
+   "p99": 2.78,
+   "worst": 3.8,
+   "mainMs": 1.34,
+   "updateMs": 0,
+   "renderMs": 1.33,
+   "errors": 0
+  },
+  {
+   "people": 19,
+   "level": "ladder",
+   "view": "1280x720",
+   "variant": "",
+   "peopleShown": 19,
+   "readyS": 84.932,
+   "workers": 92,
+   "top": [
+    {
+     "fn": "bufferSubData :0",
+     "pct": 25.26
+    },
+    {
+     "fn": "(program) :0",
+     "pct": 10.31
+    },
+    {
+     "fn": "posePerson npc/pose.ts:612",
+     "pct": 3.69
+    },
+    {
+     "fn": "(garbage collector) :0",
+     "pct": 3.05
+    },
+    {
+     "fn": "WebGLRenderer.renderBufferDirect deps/three.module-Bj7iJlUn.js?v=02254c6f:51786",
+     "pct": 2.84
+    },
+    {
+     "fn": "uniform1fv :0",
+     "pct": 2.62
+    },
+    {
+     "fn": "uniformMatrix4fv :0",
+     "pct": 2.45
+    },
+    {
+     "fn": "getProgramInfoLog :0",
+     "pct": 2.19
+    },
+    {
+     "fn": "upload deps/three.module-Bj7iJlUn.js?v=02254c6f:45414",
+     "pct": 2.02
+    },
+    {
+     "fn": "setFromBufferAttribute deps/three.module-Bj7iJlUn.js?v=02254c6f:12123",
+     "pct": 1.93
+    },
+    {
+     "fn": "drawPosed human/figure.ts:2009",
+     "pct": 1.68
+    },
+    {
+     "fn": "flatten deps/three.module-Bj7iJlUn.js?v=02254c6f:44882",
+     "pct": 1.37
+    },
+    {
+     "fn": "uniform3fv :0",
+     "pct": 1.25
+    },
+    {
+     "fn": "renderObject deps/three.module-Bj7iJlUn.js?v=02254c6f:47372",
+     "pct": 1.2
+    },
+    {
+     "fn": "computeBoundingSphere deps/three.module-Bj7iJlUn.js?v=02254c6f:14246",
+     "pct": 1.12
+    },
+    {
+     "fn": "uniform4fv :0",
+     "pct": 1.12
+    },
+    {
+     "fn": "HumanClient.worker.onmessage human/client.ts:8",
+     "pct": 1.03
+    },
+    {
+     "fn": "bufferData :0",
+     "pct": 1.03
+    },
+    {
+     "fn": "getProgram deps/three.module-Bj7iJlUn.js?v=02254c6f:52227",
+     "pct": 0.99
+    },
+    {
+     "fn": "bindVertexArray :0",
+     "pct": 0.99
+    },
+    {
+     "fn": "poseMatrices rig/skeleton.ts:207",
+     "pct": 0.95
+    },
+    {
+     "fn": "poseTurns rig/skeleton.ts:193",
+     "pct": 0.9
+    },
+    {
+     "fn": "all runtime/liveCloth.ts:132",
+     "pct": 0.86
+    },
+    {
+     "fn": "WardrobeClient.worker.onmessage runtime/client.ts:8",
+     "pct": 0.86
+    },
+    {
+     "fn": "turnOf npc/pose.ts:290",
+     "pct": 0.82
+    }
+   ],
+   "rounds": [
+    {
+     "taskBusyPct": 93.58,
+     "scriptBusyPct": 78.02,
+     "taskMsFrame": 8.42,
+     "scriptMsFrame": 7.02,
+     "p50": 6.66,
+     "p99": 24.63,
+     "worst": 57.91,
+     "updateMs": 1.71,
+     "renderMs": 3.68,
+     "mainMs": 5.63,
+     "rigMs": 2.28,
+     "bodyMsEach": 9.13,
+     "clothesMsEach": 5.95,
+     "draws": 405,
+     "tris": 2644524,
+     "seen": 19,
+     "heapMB": 574.44,
+     "geometries": 253,
+     "textures": 387,
+     "programs": 32,
+     "levels": "L0 1 · L1 6 · L2 9 · L3 3"
+    }
+   ],
+   "taskMsFrame": 8.42,
+   "taskBusyPct": 93.58,
+   "p50": 6.66,
+   "p99": 24.63,
+   "worst": 57.91,
+   "mainMs": 5.63,
+   "updateMs": 1.71,
+   "renderMs": 3.68,
+   "errors": 0
+  },
+  {
+   "people": 19,
+   "level": "ladder",
+   "view": "1280x720",
+   "variant": "",
+   "peopleShown": 19,
+   "readyS": 87.54,
+   "workers": 87,
+   "top": [
+    {
+     "fn": "(program) :0",
+     "pct": 10.84
+    },
+    {
+     "fn": "uniform1fv :0",
+     "pct": 6.02
+    },
+    {
+     "fn": "WebGLRenderer.renderBufferDirect deps/three.module-Bj7iJlUn.js?v=02254c6f:51786",
+     "pct": 4.52
+    },
+    {
+     "fn": "texSubImage2D :0",
+     "pct": 4.52
+    },
+    {
+     "fn": "bufferSubData :0",
+     "pct": 4.37
+    },
+    {
+     "fn": "posePerson npc/pose.ts:612",
+     "pct": 3.92
+    },
+    {
+     "fn": "flatten deps/three.module-Bj7iJlUn.js?v=02254c6f:44882",
+     "pct": 3.16
+    },
+    {
+     "fn": "renderObject deps/three.module-Bj7iJlUn.js?v=02254c6f:47372",
+     "pct": 2.26
+    },
+    {
+     "fn": "upload deps/three.module-Bj7iJlUn.js?v=02254c6f:45414",
+     "pct": 2.26
+    },
+    {
+     "fn": "refreshMaterialUniforms deps/three.module-Bj7iJlUn.js?v=02254c6f:50048",
+     "pct": 1.96
+    },
+    {
+     "fn": "setProgram deps/three.module-Bj7iJlUn.js?v=02254c6f:52328",
+     "pct": 1.96
+    },
+    {
+     "fn": "uniformMatrix4fv :0",
+     "pct": 1.81
+    },
+    {
+     "fn": "drawPosed human/figure.ts:2009",
+     "pct": 1.66
+    },
+    {
+     "fn": "copyArray deps/three.module-Bj7iJlUn.js?v=02254c6f:44905",
+     "pct": 1.66
+    },
+    {
+     "fn": "(garbage collector) :0",
+     "pct": 1.51
+    },
+    {
+     "fn": "getProgram deps/three.module-Bj7iJlUn.js?v=02254c6f:52227",
+     "pct": 1.51
+    },
+    {
+     "fn": "turnOf npc/pose.ts:290",
+     "pct": 1.51
+    },
+    {
+     "fn": "getParameters deps/three.module-Bj7iJlUn.js?v=02254c6f:46085",
+     "pct": 1.36
+    },
+    {
+     "fn": "HumanClient.worker.onmessage human/client.ts:8",
+     "pct": 1.2
+    },
+    {
+     "fn": "poseMatrices rig/skeleton.ts:207",
+     "pct": 1.05
+    },
+    {
+     "fn": "projectObject deps/three.module-Bj7iJlUn.js?v=02254c6f:52080",
+     "pct": 1.05
+    },
+    {
+     "fn": "(anon) human/client.ts:15",
+     "pct": 1.05
+    },
+    {
+     "fn": "bindVertexArray :0",
+     "pct": 0.9
+    },
+    {
+     "fn": "setValue deps/three.module-Bj7iJlUn.js?v=02254c6f:45357",
+     "pct": 0.9
+    },
+    {
+     "fn": "poseTurns rig/skeleton.ts:193",
+     "pct": 0.9
+    }
+   ],
+   "rounds": [
+    {
+     "taskBusyPct": 93.94,
+     "scriptBusyPct": 79.78,
+     "taskMsFrame": 9.57,
+     "scriptMsFrame": 8.13,
+     "p50": 7.58,
+     "p99": 17.79,
+     "worst": 42.32,
+     "updateMs": 1.9,
+     "renderMs": 3.8,
+     "mainMs": 6.03,
+     "rigMs": 1.64,
+     "bodyMsEach": 11.54,
+     "clothesMsEach": 5.59,
+     "draws": 418,
+     "tris": 4253429,
+     "seen": 17,
+     "heapMB": 846.29,
+     "geometries": 247,
+     "textures": 378,
+     "programs": 36,
+     "levels": "L0 1 · L1 6 · L2 9 · L3 3"
+    }
+   ],
+   "taskMsFrame": 9.57,
+   "taskBusyPct": 93.94,
+   "p50": 7.58,
+   "p99": 17.79,
+   "worst": 42.32,
+   "mainMs": 6.03,
+   "updateMs": 1.9,
+   "renderMs": 3.8,
+   "errors": 0
+  },
+  {
+   "people": 0,
+   "level": "ladder",
+   "view": "1280x720",
+   "variant": "",
+   "peopleShown": 0,
+   "readyS": 0.72,
+   "workers": 1,
+   "top": [
+    {
+     "fn": "uniformMatrix4fv :0",
+     "pct": 87
+    },
+    {
+     "fn": "(program) :0",
+     "pct": 6.6
+    },
+    {
+     "fn": "hud 127.0.0.1:4302/street-life.ts:977",
+     "pct": 1.92
+    },
+    {
+     "fn": "(idle) :0",
+     "pct": 1.51
+    },
+    {
+     "fn": "(anon) 127.0.0.1:4302/street-life.ts:978",
+     "pct": 0.59
+    },
+    {
+     "fn": "frame 127.0.0.1:4302/street-life.ts:908",
+     "pct": 0.24
+    },
+    {
+     "fn": "needsUpdate deps/three.module-Bj7iJlUn.js?v=02254c6f:42958",
+     "pct": 0.19
+    },
+    {
+     "fn": "requestAnimationFrame :0",
+     "pct": 0.14
+    },
+    {
+     "fn": "setMaterial deps/three.module-Bj7iJlUn.js?v=02254c6f:47819",
+     "pct": 0.12
+    },
+    {
+     "fn": "projectObject deps/three.module-Bj7iJlUn.js?v=02254c6f:52080",
+     "pct": 0.08
+    },
+    {
+     "fn": "(garbage collector) :0",
+     "pct": 0.08
+    },
+    {
+     "fn": "drawElements :0",
+     "pct": 0.06
+    },
+    {
+     "fn": "setProgram deps/three.module-Bj7iJlUn.js?v=02254c6f:52328",
+     "pct": 0.06
+    },
+    {
+     "fn": "WebGLRenderer.renderBufferDirect deps/three.module-Bj7iJlUn.js?v=02254c6f:51786",
+     "pct": 0.05
+    },
+    {
+     "fn": "copyArray deps/three.module-Bj7iJlUn.js?v=02254c6f:44905",
+     "pct": 0.05
+    },
+    {
+     "fn": "updateMatrixWorld deps/three.module-Bj7iJlUn.js?v=02254c6f:10046",
+     "pct": 0.05
+    },
+    {
+     "fn": "setup deps/three.module-Bj7iJlUn.js?v=02254c6f:42887",
+     "pct": 0.05
+    },
+    {
+     "fn": "upload deps/three.module-Bj7iJlUn.js?v=02254c6f:45414",
+     "pct": 0.05
+    },
+    {
+     "fn": "WebGLRenderer.render deps/three.module-Bj7iJlUn.js?v=02254c6f:51996",
+     "pct": 0.05
+    },
+    {
+     "fn": "updateMatrix deps/three.module-Bj7iJlUn.js?v=02254c6f:10023",
+     "pct": 0.05
+    },
+    {
+     "fn": "setValueV3f deps/three.module-Bj7iJlUn.js?v=02254c6f:44937",
+     "pct": 0.04
+    },
+    {
+     "fn": "bindFramebuffer :0",
+     "pct": 0.04
+    },
+    {
+     "fn": "clear :0",
+     "pct": 0.04
+    },
+    {
+     "fn": "arraysEqual deps/three.module-Bj7iJlUn.js?v=02254c6f:44900",
+     "pct": 0.04
+    },
+    {
+     "fn": "levelCounts 127.0.0.1:4302/street-life.ts:972",
+     "pct": 0.03
+    }
+   ],
+   "rounds": [
+    {
+     "taskBusyPct": 98.63,
+     "scriptBusyPct": 91.89,
+     "taskMsFrame": 1.33,
+     "scriptMsFrame": 1.24,
+     "p50": 2.02,
+     "p99": 3.9,
+     "worst": 4.66,
+     "updateMs": 0,
+     "renderMs": 1.9,
+     "mainMs": 1.9,
+     "rigMs": 0,
+     "bodyMsEach": 0,
+     "clothesMsEach": 0,
+     "draws": 4,
+     "tris": 28,
+     "seen": 0,
+     "heapMB": 26.8,
+     "geometries": 4,
+     "textures": 4,
+     "programs": 5,
+     "levels": ""
+    }
+   ],
+   "taskMsFrame": 1.33,
+   "taskBusyPct": 98.63,
+   "p50": 2.02,
+   "p99": 3.9,
+   "worst": 4.66,
+   "mainMs": 1.9,
+   "updateMs": 0,
+   "renderMs": 1.9,
+   "errors": 0
+  }
+ ]
+}

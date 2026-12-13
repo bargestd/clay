@@ -1,0 +1,189 @@
+{
+ "landmarks": {
+  "crown": 881,
+  "sole": 5796,
+  "menton": 991
+ },
+ "curves": {
+  "female": {
+   "adultHeadsTall": 7.761,
+   "headsRisingToYoung": true,
+   "headsAtUMin": 2.57,
+   "headsAtBaby": 4.585
+  },
+  "male": {
+   "adultHeadsTall": 7.579,
+   "headsRisingToYoung": true,
+   "headsAtUMin": 2.304,
+   "headsAtBaby": 4.583
+  }
+ },
+ "anchors": {
+  "female": [
+   {
+    "years": 0.0,
+    "u": -0.158,
+    "headsTallTarget": 4.036,
+    "headsTall": 4.036,
+    "shapeStatureM": 0.4978,
+    "medianStatureCm": 49.2,
+    "scale": 0.9883
+   },
+   {
+    "years": 1.0,
+    "u": -0.0711,
+    "headsTallTarget": 4.346,
+    "headsTall": 4.346,
+    "shapeStatureM": 0.5548,
+    "medianStatureCm": 74.0,
+    "scale": 1.3338
+   },
+   {
+    "years": 2.5,
+    "u": 0.1221,
+    "headsTallTarget": 4.967,
+    "headsTall": 4.967,
+    "shapeStatureM": 0.6815,
+    "medianStatureCm": 91.0,
+    "scale": 1.3353
+   },
+   {
+    "years": 6.0,
+    "u": 0.473,
+    "headsTallTarget": 5.898,
+    "headsTall": 5.898,
+    "shapeStatureM": 0.9116,
+    "medianStatureCm": 115.0,
+    "scale": 1.2615
+   },
+   {
+    "years": 11.0,
+    "u": 0.9255,
+    "headsTallTarget": 6.83,
+    "headsTall": 6.83,
+    "shapeStatureM": 1.2084,
+    "medianStatureCm": 144.5,
+    "scale": 1.1958
+   },
+   {
+    "years": 15.0,
+    "u": 1.4522,
+    "headsTallTarget": 7.347,
+    "headsTall": 7.347,
+    "shapeStatureM": 1.4052,
+    "medianStatureCm": 162.0,
+    "scale": 1.1529
+   },
+   {
+    "years": 25.0,
+    "u": 2.0,
+    "headsTallTarget": null,
+    "headsTall": 7.761,
+    "shapeStatureM": 1.5844,
+    "medianStatureCm": 163.0,
+    "scale": 1.0288
+   },
+   {
+    "years": 50.0,
+    "u": 2.25,
+    "headsTallTarget": null,
+    "headsTall": 7.693,
+    "shapeStatureM": 1.5812,
+    "medianStatureCm": 162.0,
+    "scale": 1.0245
+   },
+   {
+    "years": 90.0,
+    "u": 3.0,
+    "headsTallTarget": null,
+    "headsTall": 7.495,
+    "shapeStatureM": 1.5716,
+    "medianStatureCm": 157.0,
+    "scale": 0.999
+   }
+  ],
+  "male": [
+   {
+    "years": 0.0,
+    "u": -0.1732,
+    "headsTallTarget": 3.941,
+    "headsTall": 3.941,
+    "shapeStatureM": 0.4705,
+    "medianStatureCm": 50.0,
+    "scale": 1.0627
+   },
+   {
+    "years": 1.0,
+    "u": -0.0955,
+    "headsTallTarget": 4.244,
+    "headsTall": 4.244,
+    "shapeStatureM": 0.5291,
+    "medianStatureCm": 76.0,
+    "scale": 1.4364
+   },
+   {
+    "years": 2.5,
+    "u": 0.0824,
+    "headsTallTarget": 4.85,
+    "headsTall": 4.85,
+    "shapeStatureM": 0.6634,
+    "medianStatureCm": 92.0,
+    "scale": 1.3868
+   },
+   {
+    "years": 6.0,
+    "u": 0.4253,
+    "headsTallTarget": 5.76,
+    "headsTall": 5.76,
+    "shapeStatureM": 0.9222,
+    "medianStatureCm": 116.0,
+    "scale": 1.2579
+   },
+   {
+    "years": 11.0,
+    "u": 0.9091,
+    "headsTallTarget": 6.669,
+    "headsTall": 6.669,
+    "shapeStatureM": 1.2873,
+    "medianStatureCm": 143.5,
+    "scale": 1.1147
+   },
+   {
+    "years": 15.0,
+    "u": 1.443,
+    "headsTallTarget": 7.174,
+    "headsTall": 7.174,
+    "shapeStatureM": 1.5207,
+    "medianStatureCm": 170.0,
+    "scale": 1.1179
+   },
+   {
+    "years": 25.0,
+    "u": 2.0,
+    "headsTallTarget": null,
+    "headsTall": 7.579,
+    "shapeStatureM": 1.7278,
+    "medianStatureCm": 176.0,
+    "scale": 1.0186
+   },
+   {
+    "years": 50.0,
+    "u": 2.25,
+    "headsTallTarget": null,
+    "headsTall": 7.539,
+    "shapeStatureM": 1.72,
+    "medianStatureCm": 175.0,
+    "scale": 1.0174
+   },
+   {
+    "years": 90.0,
+    "u": 3.0,
+    "headsTallTarget": null,
+    "headsTall": 7.42,
+    "shapeStatureM": 1.6966,
+    "medianStatureCm": 170.0,
+    "scale": 1.002
+   }
+  ]
+ }
+}

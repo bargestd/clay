@@ -1,0 +1,34 @@
+/* The Wardrobe's Jewellery (JewelleryPanel.tsx): the places by group, a row each as the Outfit's layers (wardrobe.css
+   .chm-wd-layer), a place's pieces a picture each, a worn piece's swatches and fields */
+.chm-jw-group { margin: 6px 0 2px; }
+.chm-jw-group-head { margin: 0 0 3px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
+.chm-jw-group .chm-wd-layers { margin: 0; }
+.chm-wd-layer.chm-jw-worn .chm-wd-layer-head span { color: var(--text); }
+
+.chm-jw-pieces { display: flex; flex-direction: column; gap: 6px; }
+.chm-jw-none { align-self: flex-start; height: 22px; padding: 0 10px; font: inherit; font-size: 11.5px; color: var(--muted); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.chm-jw-none.on { color: var(--accent-text, #ff9147); border-color: var(--accent, #ff7a1a); }
+.chm-jw-kind-head { font-size: 10.5px; color: var(--muted); margin: 0 0 3px; }
+.chm-jw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 4px; }
+.chm-jw-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 4px 2px 3px; margin: 0;
+  font: inherit; font-size: 10px; line-height: 1.15; color: var(--muted); text-align: center;
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+}
+.chm-jw-cell img { width: 48px; height: 48px; object-fit: contain; border-radius: 4px; background: #e8e6e1; }
+.chm-jw-cell span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-jw-cell:hover { border-color: var(--border-strong, #555555); color: var(--text); }
+.chm-jw-cell.on { border-color: var(--accent, #ff7a1a); color: var(--accent-text, #ff9147); }
+.chm-jw-cell:focus-visible, .chm-jw-none:focus-visible, .chm-jw-swatch:focus-visible, .chm-jw-own:focus-visible { outline: 1px solid var(--accent, #ff7a1a); outline-offset: 1px; }
+
+.chm-jw-settings { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+.chm-jw-own-note { margin: 0 0 2px; font-size: 11px; color: var(--muted); }
+.chm-jw-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 1px 0 3px; }
+.chm-jw-swatches-head { flex: none; width: 44px; font-size: 11.5px; color: var(--muted); }
+.chm-jw-own { height: 20px; padding: 0 7px; font: inherit; font-size: 10.5px; color: var(--muted); background: var(--sunken); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.chm-jw-own.on { color: var(--accent-text, #ff9147); border-color: var(--accent, #ff7a1a); }
+.chm-jw-swatch { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 50%; cursor: pointer; }
+.chm-jw-swatch.on { box-shadow: 0 0 0 2px var(--panel, #1e1e1e), 0 0 0 3px var(--accent, #ff7a1a); }
+.chm-jw-pick { display: inline-flex; cursor: pointer; }
+.chm-jw-pick input[type='color'] { width: 22px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.chm-jw-pick.on input[type='color'] { border-color: var(--accent, #ff7a1a); }

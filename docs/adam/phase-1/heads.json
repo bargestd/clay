@@ -1,0 +1,400 @@
+{
+ "alignment": {
+  "by": "eyeball centres",
+  "scale": 1.0025
+ },
+ "labelMm": 10.0,
+ "hm08LabelledVertices": 2968,
+ "density": {
+  "eyelids (orbital)": {
+   "gnm": {
+    "vertices": 1336,
+    "areaCm2": 30.15,
+    "perCm2": 44.31,
+    "edgeMedianMm": 1.45
+   },
+   "hm08": {
+    "vertices": 594,
+    "areaCm2": 30.15,
+    "perCm2": 19.7,
+    "edgeMedianMm": 2.12
+   },
+   "ratio": 2.25
+  },
+  "lips (vermilion)": {
+   "gnm": {
+    "vertices": 290,
+    "areaCm2": 10.7,
+    "perCm2": 27.1,
+    "edgeMedianMm": 1.95
+   },
+   "hm08": {
+    "vertices": 120,
+    "areaCm2": 10.7,
+    "perCm2": 11.21,
+    "edgeMedianMm": 2.32
+   },
+   "ratio": 2.42
+  },
+  "lip regions": {
+   "gnm": {
+    "vertices": 686,
+    "areaCm2": 38.69,
+    "perCm2": 17.73,
+    "edgeMedianMm": 2.38
+   },
+   "hm08": {
+    "vertices": 271,
+    "areaCm2": 38.69,
+    "perCm2": 7.01,
+    "edgeMedianMm": 3.08
+   },
+   "ratio": 2.53
+  },
+  "nostrils (nose)": {
+   "gnm": {
+    "vertices": 889,
+    "areaCm2": 31.06,
+    "perCm2": 28.62,
+    "edgeMedianMm": 1.9
+   },
+   "hm08": {
+    "vertices": 346,
+    "areaCm2": 31.06,
+    "perCm2": 11.14,
+    "edgeMedianMm": 2.9
+   },
+   "ratio": 2.57
+  },
+  "ears": {
+   "gnm": {
+    "vertices": 1054,
+    "areaCm2": 71.32,
+    "perCm2": 14.78,
+    "edgeMedianMm": 2.42
+   },
+   "hm08": {
+    "vertices": 449,
+    "areaCm2": 71.32,
+    "perCm2": 6.3,
+    "edgeMedianMm": 2.16
+   },
+   "ratio": 2.35
+  },
+  "brows": {
+   "gnm": {
+    "vertices": 394,
+    "areaCm2": 32.53,
+    "perCm2": 12.11,
+    "edgeMedianMm": 2.89
+   },
+   "hm08": {
+    "vertices": 148,
+    "areaCm2": 32.53,
+    "perCm2": 4.55,
+    "edgeMedianMm": 4.3
+   },
+   "ratio": 2.66
+  },
+  "cheeks": {
+   "gnm": {
+    "vertices": 364,
+    "areaCm2": 63.15,
+    "perCm2": 5.76,
+    "edgeMedianMm": 4.02
+   },
+   "hm08": {
+    "vertices": 128,
+    "areaCm2": 63.15,
+    "perCm2": 2.03,
+    "edgeMedianMm": 6.21
+   },
+   "ratio": 2.84
+  },
+  "face mask": {
+   "gnm": {
+    "vertices": 4592,
+    "areaCm2": 388.9,
+    "perCm2": 11.81,
+    "edgeMedianMm": 2.33
+   },
+   "hm08": {
+    "vertices": 1771,
+    "areaCm2": 388.9,
+    "perCm2": 4.55,
+    "edgeMedianMm": 3.54
+   },
+   "ratio": 2.6
+  },
+  "whole head": {
+   "gnm": {
+    "vertices": 11460,
+    "areaCm2": 1839.46,
+    "perCm2": 6.23,
+    "edgeMedianMm": 3.67
+   },
+   "hm08": {
+    "vertices": 4480,
+    "areaCm2": 2028.97,
+    "perCm2": 2.21,
+    "edgeMedianMm": 3.88
+   },
+   "ratio": 2.82
+  }
+ },
+ "detail": [
+  {
+   "sample": 0,
+   "rmsFromMeanMm": 3.41,
+   "face": {
+    "n": 4650,
+    "median": 0.14,
+    "p95": 1.813,
+    "max": 6.875
+   },
+   "awayFromOpenings": {
+    "n": 3525,
+    "median": 0.111,
+    "p95": 0.558,
+    "max": 6.875
+   },
+   "eyelids (orbital)": {
+    "n": 681,
+    "median": 0.062,
+    "p95": 0.215,
+    "max": 0.711
+   },
+   "lips (vermilion)": {
+    "n": 74,
+    "median": 0.439,
+    "p95": 1.929,
+    "max": 3.233
+   },
+   "nostrils (nose)": {
+    "n": 667,
+    "median": 0.115,
+    "p95": 0.88,
+    "max": 4.124
+   }
+  },
+  {
+   "sample": 1,
+   "rmsFromMeanMm": 5.23,
+   "face": {
+    "n": 4650,
+    "median": 0.151,
+    "p95": 1.56,
+    "max": 12.733
+   },
+   "awayFromOpenings": {
+    "n": 3525,
+    "median": 0.126,
+    "p95": 0.702,
+    "max": 12.733
+   },
+   "eyelids (orbital)": {
+    "n": 681,
+    "median": 0.073,
+    "p95": 0.258,
+    "max": 0.498
+   },
+   "lips (vermilion)": {
+    "n": 74,
+    "median": 0.562,
+    "p95": 2.008,
+    "max": 3.081
+   },
+   "nostrils (nose)": {
+    "n": 667,
+    "median": 0.102,
+    "p95": 0.761,
+    "max": 2.947
+   }
+  },
+  {
+   "sample": 2,
+   "rmsFromMeanMm": 5.44,
+   "face": {
+    "n": 4650,
+    "median": 0.124,
+    "p95": 1.708,
+    "max": 9.193
+   },
+   "awayFromOpenings": {
+    "n": 3525,
+    "median": 0.098,
+    "p95": 0.669,
+    "max": 9.193
+   },
+   "eyelids (orbital)": {
+    "n": 681,
+    "median": 0.048,
+    "p95": 0.202,
+    "max": 0.47
+   },
+   "lips (vermilion)": {
+    "n": 74,
+    "median": 0.509,
+    "p95": 2.008,
+    "max": 2.906
+   },
+   "nostrils (nose)": {
+    "n": 667,
+    "median": 0.079,
+    "p95": 0.473,
+    "max": 2.429
+   }
+  },
+  {
+   "sample": 3,
+   "rmsFromMeanMm": 3.71,
+   "face": {
+    "n": 4650,
+    "median": 0.152,
+    "p95": 1.95,
+    "max": 11.435
+   },
+   "awayFromOpenings": {
+    "n": 3525,
+    "median": 0.119,
+    "p95": 0.649,
+    "max": 11.435
+   },
+   "eyelids (orbital)": {
+    "n": 681,
+    "median": 0.067,
+    "p95": 0.314,
+    "max": 0.774
+   },
+   "lips (vermilion)": {
+    "n": 74,
+    "median": 0.738,
+    "p95": 1.927,
+    "max": 2.237
+   },
+   "nostrils (nose)": {
+    "n": 667,
+    "median": 0.102,
+    "p95": 0.442,
+    "max": 2.225
+   }
+  },
+  {
+   "sample": 4,
+   "rmsFromMeanMm": 4.88,
+   "face": {
+    "n": 4650,
+    "median": 0.155,
+    "p95": 1.827,
+    "max": 8.442
+   },
+   "awayFromOpenings": {
+    "n": 3525,
+    "median": 0.124,
+    "p95": 0.764,
+    "max": 8.442
+   },
+   "eyelids (orbital)": {
+    "n": 681,
+    "median": 0.092,
+    "p95": 0.445,
+    "max": 1.199
+   },
+   "lips (vermilion)": {
+    "n": 74,
+    "median": 0.523,
+    "p95": 1.694,
+    "max": 3.139
+   },
+   "nostrils (nose)": {
+    "n": 667,
+    "median": 0.1,
+    "p95": 0.934,
+    "max": 3.411
+   }
+  }
+ ],
+ "triangles": {
+  "gnmTotal": 35324,
+  "gnmComponents": {
+   "skin": {
+    "vertices": 12466,
+    "quads": 12410,
+    "triangles": 24820
+   },
+   "left_eye": {
+    "vertices": 771,
+    "quads": 756,
+    "triangles": 1512
+   },
+   "right_eye": {
+    "vertices": 771,
+    "quads": 756,
+    "triangles": 1512
+   },
+   "upper_teeth_and_gums": {
+    "vertices": 1440,
+    "quads": 1414,
+    "triangles": 2828
+   },
+   "lower_teeth_and_gums": {
+    "vertices": 1440,
+    "quads": 1414,
+    "triangles": 2828
+   },
+   "tongue": {
+    "vertices": 933,
+    "quads": 912,
+    "triangles": 1824
+   }
+  },
+  "gnmSkin": 24820,
+  "hm08Body": 26756,
+  "hm08HeadOnGnmCoverage": 8908,
+  "hm08HeadVertices": 4480,
+  "smallParts": {
+   "makehuman": {
+    "eyes/high-poly/high-poly.obj": 2040,
+    "teeth/teeth_base/teeth_base.obj": 7120,
+    "tongue/tongue01/tongue01.obj": 448
+   },
+   "makehumanTotal": 9608,
+   "gnmTotal": 10504
+  },
+  "editorBody": {
+   "hm08": 36364,
+   "hybridGnmHead": 52276,
+   "hybridWithGnmSmallParts": 53172,
+   "budget": [
+    35000,
+    50000
+   ],
+   "hybridWithinBudget": false
+  }
+ },
+ "neck": {
+  "gnmNeckEdgeVertices": 110,
+  "hm08EdgesCrossing": 68,
+  "heightBelowEyesMm": 203.5,
+  "tiltDeg": 9.1
+ },
+ "transfer": {
+  "targets": 1156,
+  "touchHead": 763,
+  "headOnly": 343,
+  "headShareOfMoves": 0.302
+ },
+ "decision": {
+  "rule": "keep GNM unless the hybrid editor body exceeds 50k triangles or GNM is not denser in eyelids, lips and nostrils",
+  "gnmDenser": {
+   "eyelids (orbital)": true,
+   "lips (vermilion)": true,
+   "nostrils (nose)": true
+  },
+  "hybridTriangles": 52276,
+  "head": "hm08",
+  "because": [
+   "the hybrid editor body is 52276 triangles, over 50000"
+  ]
+ }
+}

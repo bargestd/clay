@@ -1,0 +1,496 @@
+{
+ "bodies": [
+  "ref infant 1y",
+  "ref child 6y",
+  "ref teen 14y",
+  "ref adult 30y",
+  "infant 1y",
+  "child 6y",
+  "teen 14y F",
+  "teen 14y M",
+  "adult thin F",
+  "adult average F",
+  "adult heavy F",
+  "adult muscular F",
+  "adult thin M",
+  "adult average M",
+  "adult heavy M",
+  "adult muscular M",
+  "elderly 80y F",
+  "elderly 80y M",
+  "1y F",
+  "2.5y F",
+  "6y F",
+  "11y F",
+  "15y F",
+  "30y F",
+  "60y F",
+  "90y F",
+  "1y M",
+  "2.5y M",
+  "6y M",
+  "11y M",
+  "15y M",
+  "30y M",
+  "60y M",
+  "90y M"
+ ],
+ "garments": [
+  {
+   "garment": "MakeHuman male_casualsuit01 (CC0)",
+   "vertices": 8426,
+   "triangles": 16672,
+   "bind_ms": 147,
+   "reference": "adult average M",
+   "inside_pct_by_ref": {
+    "raw hm08 base": 15.39,
+    "ref adult 30y": 13.13,
+    "adult average F": 17.45,
+    "adult average M": 5.42
+   },
+   "fits": [
+    {
+     "body": "1y M",
+     "fit_ms": 54,
+     "inside_pct": 0.0,
+     "strain_p95": 0.825,
+     "strain_rel_p95": 1.149,
+     "under_base_layer_pct": 10.65
+    },
+    {
+     "body": "2.5y M",
+     "fit_ms": 53,
+     "inside_pct": 0.0,
+     "strain_p95": 0.712,
+     "strain_rel_p95": 0.855,
+     "under_base_layer_pct": 8.97
+    },
+    {
+     "body": "6y M",
+     "fit_ms": 55,
+     "inside_pct": 0.0,
+     "strain_p95": 0.539,
+     "strain_rel_p95": 0.558,
+     "under_base_layer_pct": 7.79
+    },
+    {
+     "body": "11y M",
+     "fit_ms": 55,
+     "inside_pct": 0.0,
+     "strain_p95": 0.379,
+     "strain_rel_p95": 0.381,
+     "under_base_layer_pct": 7.18
+    },
+    {
+     "body": "15y M",
+     "fit_ms": 60,
+     "inside_pct": 0.0,
+     "strain_p95": 0.162,
+     "strain_rel_p95": 0.171,
+     "under_base_layer_pct": 6.99
+    },
+    {
+     "body": "30y M",
+     "fit_ms": 54,
+     "inside_pct": 0.0,
+     "strain_p95": 0.0,
+     "strain_rel_p95": 0.0,
+     "under_base_layer_pct": 7.03
+    },
+    {
+     "body": "60y M",
+     "fit_ms": 55,
+     "inside_pct": 0.0,
+     "strain_p95": 0.177,
+     "strain_rel_p95": 0.186,
+     "under_base_layer_pct": 6.88
+    },
+    {
+     "body": "90y M",
+     "fit_ms": 53,
+     "inside_pct": 0.0,
+     "strain_p95": 0.425,
+     "strain_rel_p95": 0.477,
+     "under_base_layer_pct": 7.62
+    },
+    {
+     "body": "adult thin M",
+     "fit_ms": 54,
+     "inside_pct": 0.0,
+     "strain_p95": 0.169,
+     "strain_rel_p95": 0.168,
+     "under_base_layer_pct": 7.17
+    },
+    {
+     "body": "adult average M",
+     "fit_ms": 55,
+     "inside_pct": 0.0,
+     "strain_p95": 0.0,
+     "strain_rel_p95": 0.0,
+     "under_base_layer_pct": 7.03
+    },
+    {
+     "body": "adult heavy M",
+     "fit_ms": 52,
+     "inside_pct": 0.0,
+     "strain_p95": 0.452,
+     "strain_rel_p95": 0.447,
+     "under_base_layer_pct": 6.91
+    },
+    {
+     "body": "adult muscular M",
+     "fit_ms": 52,
+     "inside_pct": 0.0,
+     "strain_p95": 0.565,
+     "strain_rel_p95": 0.565,
+     "under_base_layer_pct": 6.54
+    }
+   ]
+  },
+  {
+   "garment": "MakeHuman female_casualsuit01 (CC0)",
+   "vertices": 2197,
+   "triangles": 4236,
+   "bind_ms": 45,
+   "reference": "adult average F",
+   "inside_pct_by_ref": {
+    "raw hm08 base": 43.2,
+    "ref adult 30y": 47.79,
+    "adult average F": 35.78,
+    "adult average M": 46.47
+   },
+   "fits": [
+    {
+     "body": "1y F",
+     "fit_ms": 24,
+     "inside_pct": 0.0,
+     "strain_p95": 0.783,
+     "strain_rel_p95": 1.053,
+     "under_base_layer_pct": 48.66
+    },
+    {
+     "body": "2.5y F",
+     "fit_ms": 23,
+     "inside_pct": 0.0,
+     "strain_p95": 0.676,
+     "strain_rel_p95": 0.788,
+     "under_base_layer_pct": 45.29
+    },
+    {
+     "body": "6y F",
+     "fit_ms": 22,
+     "inside_pct": 0.0,
+     "strain_p95": 0.556,
+     "strain_rel_p95": 0.55,
+     "under_base_layer_pct": 43.38
+    },
+    {
+     "body": "11y F",
+     "fit_ms": 22,
+     "inside_pct": 0.0,
+     "strain_p95": 0.468,
+     "strain_rel_p95": 0.459,
+     "under_base_layer_pct": 42.51
+    },
+    {
+     "body": "15y F",
+     "fit_ms": 22,
+     "inside_pct": 0.0,
+     "strain_p95": 0.222,
+     "strain_rel_p95": 0.223,
+     "under_base_layer_pct": 42.01
+    },
+    {
+     "body": "30y F",
+     "fit_ms": 22,
+     "inside_pct": 0.0,
+     "strain_p95": 0.0,
+     "strain_rel_p95": 0.0,
+     "under_base_layer_pct": 42.51
+    },
+    {
+     "body": "60y F",
+     "fit_ms": 25,
+     "inside_pct": 0.0,
+     "strain_p95": 0.206,
+     "strain_rel_p95": 0.208,
+     "under_base_layer_pct": 42.42
+    },
+    {
+     "body": "90y F",
+     "fit_ms": 23,
+     "inside_pct": 0.0,
+     "strain_p95": 0.484,
+     "strain_rel_p95": 0.485,
+     "under_base_layer_pct": 43.47
+    },
+    {
+     "body": "adult thin F",
+     "fit_ms": 22,
+     "inside_pct": 0.0,
+     "strain_p95": 0.303,
+     "strain_rel_p95": 0.301,
+     "under_base_layer_pct": 42.24
+    },
+    {
+     "body": "adult average F",
+     "fit_ms": 22,
+     "inside_pct": 0.0,
+     "strain_p95": 0.0,
+     "strain_rel_p95": 0.0,
+     "under_base_layer_pct": 42.51
+    },
+    {
+     "body": "adult heavy F",
+     "fit_ms": 22,
+     "inside_pct": 0.0,
+     "strain_p95": 0.386,
+     "strain_rel_p95": 0.382,
+     "under_base_layer_pct": 42.65
+    },
+    {
+     "body": "adult muscular F",
+     "fit_ms": 24,
+     "inside_pct": 0.0,
+     "strain_p95": 0.351,
+     "strain_rel_p95": 0.35,
+     "under_base_layer_pct": 42.33
+    }
+   ]
+  },
+  {
+   "garment": "BINARYCLOTH Men Regular Fit Sporty T-Shirt (CC-BY)",
+   "vertices": 15000,
+   "triangles": 29678,
+   "bind_ms": 277,
+   "align": {
+    "scale": 0.9184,
+    "shift_mm": [
+     0.1,
+     0.0,
+     42.3
+    ],
+    "arms_turned_deg": {
+     "L": -32.3,
+     "R": 30.8
+    }
+   },
+   "unit": "inch",
+   "reference": "adult average M",
+   "source": "Apparel/men_regular_apparel_fit_sporty_t-shirt.glb",
+   "fits": [
+    {
+     "body": "1y M",
+     "fit_ms": 89,
+     "inside_pct": 0.0,
+     "strain_p95": 0.873,
+     "strain_rel_p95": 1.088,
+     "under_base_layer_pct": 48.67
+    },
+    {
+     "body": "2.5y M",
+     "fit_ms": 95,
+     "inside_pct": 0.0,
+     "strain_p95": 0.79,
+     "strain_rel_p95": 0.88,
+     "under_base_layer_pct": 44.45
+    },
+    {
+     "body": "6y M",
+     "fit_ms": 91,
+     "inside_pct": 0.0,
+     "strain_p95": 0.698,
+     "strain_rel_p95": 0.782,
+     "under_base_layer_pct": 41.82
+    },
+    {
+     "body": "11y M",
+     "fit_ms": 89,
+     "inside_pct": 0.0,
+     "strain_p95": 0.78,
+     "strain_rel_p95": 0.811,
+     "under_base_layer_pct": 38.63
+    },
+    {
+     "body": "15y M",
+     "fit_ms": 89,
+     "inside_pct": 0.0,
+     "strain_p95": 0.838,
+     "strain_rel_p95": 0.659,
+     "under_base_layer_pct": 37.72
+    },
+    {
+     "body": "30y M",
+     "fit_ms": 88,
+     "inside_pct": 0.0,
+     "strain_p95": 0.855,
+     "strain_rel_p95": 0.59,
+     "under_base_layer_pct": 37.63
+    },
+    {
+     "body": "60y M",
+     "fit_ms": 86,
+     "inside_pct": 0.0,
+     "strain_p95": 1.007,
+     "strain_rel_p95": 0.723,
+     "under_base_layer_pct": 37.27
+    },
+    {
+     "body": "90y M",
+     "fit_ms": 88,
+     "inside_pct": 0.0,
+     "strain_p95": 1.532,
+     "strain_rel_p95": 1.206,
+     "under_base_layer_pct": 37.43
+    },
+    {
+     "body": "adult thin M",
+     "fit_ms": 86,
+     "inside_pct": 0.0,
+     "strain_p95": 0.987,
+     "strain_rel_p95": 0.685,
+     "under_base_layer_pct": 36.87
+    },
+    {
+     "body": "adult average M",
+     "fit_ms": 87,
+     "inside_pct": 0.0,
+     "strain_p95": 0.855,
+     "strain_rel_p95": 0.59,
+     "under_base_layer_pct": 37.63
+    },
+    {
+     "body": "adult heavy M",
+     "fit_ms": 96,
+     "inside_pct": 0.0,
+     "strain_p95": 1.092,
+     "strain_rel_p95": 0.749,
+     "under_base_layer_pct": 35.8
+    },
+    {
+     "body": "adult muscular M",
+     "fit_ms": 92,
+     "inside_pct": 0.0,
+     "strain_p95": 1.648,
+     "strain_rel_p95": 1.137,
+     "under_base_layer_pct": 36.91
+    }
+   ]
+  },
+  {
+   "garment": "BINARYCLOTH Women Fashionable Woven Pant (CC-BY, female)",
+   "vertices": 10299,
+   "triangles": 19475,
+   "bind_ms": 188,
+   "align": {
+    "scale": 1.0903,
+    "shift_mm": [
+     0.1,
+     0.0,
+     83.0
+    ]
+   },
+   "unit": "inch",
+   "reference": "adult average F",
+   "source": "Apparel/women_fashionable_woven_pant.glb",
+   "fits": [
+    {
+     "body": "1y F",
+     "fit_ms": 80,
+     "inside_pct": 0.15,
+     "strain_p95": 0.92,
+     "strain_rel_p95": 2.211,
+     "under_base_layer_pct": 6.66
+    },
+    {
+     "body": "2.5y F",
+     "fit_ms": 78,
+     "inside_pct": 0.26,
+     "strain_p95": 0.88,
+     "strain_rel_p95": 1.696,
+     "under_base_layer_pct": 6.32
+    },
+    {
+     "body": "6y F",
+     "fit_ms": 78,
+     "inside_pct": 0.43,
+     "strain_p95": 0.85,
+     "strain_rel_p95": 1.244,
+     "under_base_layer_pct": 5.95
+    },
+    {
+     "body": "11y F",
+     "fit_ms": 77,
+     "inside_pct": 0.57,
+     "strain_p95": 0.91,
+     "strain_rel_p95": 1.066,
+     "under_base_layer_pct": 5.78
+    },
+    {
+     "body": "15y F",
+     "fit_ms": 77,
+     "inside_pct": 0.71,
+     "strain_p95": 0.541,
+     "strain_rel_p95": 0.541,
+     "under_base_layer_pct": 5.76
+    },
+    {
+     "body": "30y F",
+     "fit_ms": 80,
+     "inside_pct": 0.73,
+     "strain_p95": 0.0,
+     "strain_rel_p95": 0.0,
+     "under_base_layer_pct": 5.74
+    },
+    {
+     "body": "60y F",
+     "fit_ms": 75,
+     "inside_pct": 0.74,
+     "strain_p95": 0.491,
+     "strain_rel_p95": 0.485,
+     "under_base_layer_pct": 5.74
+    },
+    {
+     "body": "90y F",
+     "fit_ms": 81,
+     "inside_pct": 0.74,
+     "strain_p95": 1.068,
+     "strain_rel_p95": 1.023,
+     "under_base_layer_pct": 5.78
+    },
+    {
+     "body": "adult thin F",
+     "fit_ms": 79,
+     "inside_pct": 0.52,
+     "strain_p95": 1.006,
+     "strain_rel_p95": 1.022,
+     "under_base_layer_pct": 5.75
+    },
+    {
+     "body": "adult average F",
+     "fit_ms": 84,
+     "inside_pct": 0.73,
+     "strain_p95": 0.0,
+     "strain_rel_p95": 0.0,
+     "under_base_layer_pct": 5.74
+    },
+    {
+     "body": "adult heavy F",
+     "fit_ms": 87,
+     "inside_pct": 0.71,
+     "strain_p95": 0.971,
+     "strain_rel_p95": 0.964,
+     "under_base_layer_pct": 5.69
+    },
+    {
+     "body": "adult muscular F",
+     "fit_ms": 76,
+     "inside_pct": 0.6,
+     "strain_p95": 1.217,
+     "strain_rel_p95": 1.216,
+     "under_base_layer_pct": 5.77
+    }
+   ]
+  }
+ ]
+}

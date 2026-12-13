@@ -1,0 +1,4131 @@
+{
+ "date": "2026-11-25",
+ "combos": [
+  {
+   "variant": "girl",
+   "kind": "top_trousers",
+   "sex": "f",
+   "band": "child",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/child/unisex-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/child/unisex-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.224,
+     0.2234
+    ],
+    "lift": 0.0381,
+    "shoe": "fixture/child/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5780,
+     "vertices": 3746,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2988,
+     "garmentTriangles": 2048,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/child/unisex-trousers-tight −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-trousers-tight",
+      "fixture/child/shoes"
+     ],
+     "pushed": 509
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-trousers-tight",
+      "fixture/child/shoes"
+     ],
+     "pushed": 127
+    }
+   },
+   "file": "girl.top_trousers.bin",
+   "bytes": 275672,
+   "ms": 2032
+  },
+  {
+   "variant": "girl",
+   "kind": "tee_shorts",
+   "sex": "f",
+   "band": "child",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/child/unisex-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/child/unisex-shorts",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/cap",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2222,
+     0.2216
+    ],
+    "lift": 0.0379,
+    "shoe": "fixture/child/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5990,
+     "vertices": 3836,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2300,
+     "garmentTriangles": 1570,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/child/unisex-shorts −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-shorts",
+      "fixture/child/shoes"
+     ],
+     "leftOff": [
+      "fixture/child/cap"
+     ],
+     "pushed": 449
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-shorts",
+      "fixture/child/shoes"
+     ],
+     "leftOff": [
+      "fixture/child/cap"
+     ],
+     "pushed": 100
+    }
+   },
+   "file": "girl.tee_shorts.bin",
+   "bytes": 281428,
+   "ms": 686
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "top_trousers",
+   "sex": "f",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/women-blouse-long",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/teen/women-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2031,
+     0.2018
+    ],
+    "lift": 0.0412,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6095,
+     "vertices": 3916,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3477,
+     "garmentTriangles": 2852,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/teen/women-trousers-loose −108"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1099,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-blouse-long",
+      "bespoke/teen/women-trousers-loose",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 549
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-blouse-long",
+      "bespoke/teen/women-trousers-loose",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 142
+    }
+   },
+   "file": "teen-girl.top_trousers.bin",
+   "bytes": 285668,
+   "ms": 1606
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "tee_shorts",
+   "sex": "f",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/women-tee",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/teen/unisex-shorts",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/cap",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1954,
+     0.1947
+    ],
+    "lift": 0.0404,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6296,
+     "vertices": 3995,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2504,
+     "garmentTriangles": 2080,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/teen/unisex-shorts −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1098,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-tee",
+      "bespoke/teen/unisex-shorts",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 445
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-tee",
+      "bespoke/teen/unisex-shorts",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 98
+    }
+   },
+   "file": "teen-girl.tee_shorts.bin",
+   "bytes": 290860,
+   "ms": 970
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "top_skirt",
+   "sex": "f",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/women-blouse-long",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/teen/women-skirt-straight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1954,
+     0.1947
+    ],
+    "lift": 0.0404,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6134,
+     "vertices": 3902,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2398,
+     "garmentTriangles": 1812,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/teen/women-skirt-straight −48"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1098,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-blouse-long",
+      "bespoke/teen/women-skirt-straight",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 441
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-blouse-long",
+      "bespoke/teen/women-skirt-straight",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 98
+    }
+   },
+   "file": "teen-girl.top_skirt.bin",
+   "bytes": 285568,
+   "ms": 565
+  },
+  {
+   "variant": "teen-girl",
+   "kind": "dress",
+   "sex": "f",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/women-dress-knee",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1954,
+     0.1947
+    ],
+    "lift": 0.0404,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6086,
+     "vertices": 3838,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 1466,
+     "garmentTriangles": 832,
+     "painted": [],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1098,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-dress-knee",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 333
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/women-dress-knee",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 62
+    }
+   },
+   "file": "teen-girl.dress.bin",
+   "bytes": 282688,
+   "ms": 416
+  },
+  {
+   "variant": "woman",
+   "kind": "top_jeans",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-tee",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1996,
+     0.1991
+    ],
+    "lift": 0.0418,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5974,
+     "vertices": 3798,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3154,
+     "garmentTriangles": 2408,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-trousers-tight −160"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tee",
+      "bespoke/adult/women-trousers-tight",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 467
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tee",
+      "bespoke/adult/women-trousers-tight",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 126
+    }
+   },
+   "file": "woman.top_jeans.bin",
+   "bytes": 278432,
+   "ms": 1728
+  },
+  {
+   "variant": "woman",
+   "kind": "top_trousers",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-blouse-long",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2058,
+     0.1993
+    ],
+    "lift": 0.0425,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5817,
+     "vertices": 3723,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3467,
+     "garmentTriangles": 2564,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-trousers-loose −76"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse-long",
+      "bespoke/adult/women-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 514
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse-long",
+      "bespoke/adult/women-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 143
+    }
+   },
+   "file": "woman.top_trousers.bin",
+   "bytes": 273912,
+   "ms": 1347
+  },
+  {
+   "variant": "woman",
+   "kind": "top_skirt",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-blouse-long",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-skirt-mini",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1979,
+     0.1975
+    ],
+    "lift": 0.0416,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6132,
+     "vertices": 3813,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2436,
+     "garmentTriangles": 1848,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-skirt-mini −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse-long",
+      "bespoke/adult/women-skirt-mini",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 403
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse-long",
+      "bespoke/adult/women-skirt-mini",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 98
+    }
+   },
+   "file": "woman.top_skirt.bin",
+   "bytes": 280872,
+   "ms": 463
+  },
+  {
+   "variant": "woman",
+   "kind": "dress",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-dress-knee",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1979,
+     0.1975
+    ],
+    "lift": 0.0416,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6277,
+     "vertices": 3844,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 1483,
+     "garmentTriangles": 1040,
+     "painted": [],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-dress-knee",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 307
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-dress-knee",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 61
+    }
+   },
+   "file": "woman.dress.bin",
+   "bytes": 283720,
+   "ms": 391
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "top_jeans",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-polo",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-jeans",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1978,
+     0.1974
+    ],
+    "lift": 0.042,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5958,
+     "vertices": 3793,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3170,
+     "garmentTriangles": 2408,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-jeans −160"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-polo",
+      "bespoke/adult/women-jeans",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 469
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-polo",
+      "bespoke/adult/women-jeans",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 126
+    }
+   },
+   "file": "older-woman-1.top_jeans.bin",
+   "bytes": 278064,
+   "ms": 1820
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "top_trousers",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-blouse",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1964,
+     0.1974
+    ],
+    "lift": 0.042,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5755,
+     "vertices": 3680,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2917,
+     "garmentTriangles": 1952,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-blouse −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse",
+      "bespoke/adult/women-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 458
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse",
+      "bespoke/adult/women-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 123
+    }
+   },
+   "file": "older-woman-1.top_trousers.bin",
+   "bytes": 271616,
+   "ms": 631
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "top_skirt",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-tee",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-skirt-straight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1964,
+     0.1974
+    ],
+    "lift": 0.042,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6120,
+     "vertices": 3809,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 1866,
+     "garmentTriangles": 1266,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-skirt-straight −42"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tee",
+      "bespoke/adult/women-skirt-straight",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 366
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tee",
+      "bespoke/adult/women-skirt-straight",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 83
+    }
+   },
+   "file": "older-woman-1.top_skirt.bin",
+   "bytes": 280584,
+   "ms": 590
+  },
+  {
+   "variant": "older-woman-1",
+   "kind": "dress",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-dress-sun",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1964,
+     0.1974
+    ],
+    "lift": 0.042,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6380,
+     "vertices": 3903,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 1380,
+     "garmentTriangles": 1040,
+     "painted": [],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-dress-sun",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 305
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-dress-sun",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 57
+    }
+   },
+   "file": "older-woman-1.dress.bin",
+   "bytes": 287084,
+   "ms": 460
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "top_jeans",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-tank",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2006,
+     0.2014
+    ],
+    "lift": 0.042,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6141,
+     "vertices": 3834,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2763,
+     "garmentTriangles": 2184,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-trousers-tight −160"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tank",
+      "bespoke/adult/women-trousers-tight",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 426
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tank",
+      "bespoke/adult/women-trousers-tight",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 110
+    }
+   },
+   "file": "older-woman-2.top_jeans.bin",
+   "bytes": 281732,
+   "ms": 1714
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "top_trousers",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-tee",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2014,
+     0.1984
+    ],
+    "lift": 0.0427,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5776,
+     "vertices": 3691,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2960,
+     "garmentTriangles": 2016,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-trousers-loose −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tee",
+      "bespoke/adult/women-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 462
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tee",
+      "bespoke/adult/women-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 124
+    }
+   },
+   "file": "older-woman-2.top_trousers.bin",
+   "bytes": 272268,
+   "ms": 1300
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "top_skirt",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-tank",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-skirt-flared",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1987,
+     0.1989
+    ],
+    "lift": 0.0418,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6351,
+     "vertices": 3869,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 1441,
+     "garmentTriangles": 1072,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-skirt-flared −24"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tank",
+      "bespoke/adult/women-skirt-flared",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 300
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-tank",
+      "bespoke/adult/women-skirt-flared",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 58
+    }
+   },
+   "file": "older-woman-2.top_skirt.bin",
+   "bytes": 285516,
+   "ms": 590
+  },
+  {
+   "variant": "older-woman-2",
+   "kind": "dress",
+   "sex": "f",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-dress-oneshoulder",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1987,
+     0.1989
+    ],
+    "lift": 0.0418,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6272,
+     "vertices": 3843,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 1416,
+     "garmentTriangles": 968,
+     "painted": [],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-dress-oneshoulder",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 294
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-dress-oneshoulder",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 59
+    }
+   },
+   "file": "older-woman-2.dress.bin",
+   "bytes": 283628,
+   "ms": 423
+  },
+  {
+   "variant": "boy",
+   "kind": "tee_jeans",
+   "sex": "m",
+   "band": "child",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/child/unisex-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/child/unisex-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/cap",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2711,
+     0.2692
+    ],
+    "lift": 0.0414,
+    "shoe": "fixture/child/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5818,
+     "vertices": 3760,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3016,
+     "garmentTriangles": 2114,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/child/unisex-trousers-tight −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-trousers-tight",
+      "fixture/child/shoes"
+     ],
+     "leftOff": [
+      "fixture/child/cap"
+     ],
+     "pushed": 507
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-trousers-tight",
+      "fixture/child/shoes"
+     ],
+     "leftOff": [
+      "fixture/child/cap"
+     ],
+     "pushed": 127
+    }
+   },
+   "file": "boy.tee_jeans.bin",
+   "bytes": 276628,
+   "ms": 1558
+  },
+  {
+   "variant": "boy",
+   "kind": "tee_shorts",
+   "sex": "m",
+   "band": "child",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/child/unisex-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/child/unisex-shorts",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/cap",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2666,
+     0.2672
+    ],
+    "lift": 0.0412,
+    "shoe": "fixture/child/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5958,
+     "vertices": 3814,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2332,
+     "garmentTriangles": 1570,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/child/unisex-shorts −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-shorts",
+      "fixture/child/shoes"
+     ],
+     "leftOff": [
+      "fixture/child/cap"
+     ],
+     "pushed": 447
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-tee-crew",
+      "bespoke/child/unisex-shorts",
+      "fixture/child/shoes"
+     ],
+     "leftOff": [
+      "fixture/child/cap"
+     ],
+     "pushed": 100
+    }
+   },
+   "file": "boy.tee_shorts.bin",
+   "bytes": 280256,
+   "ms": 638
+  },
+  {
+   "variant": "boy",
+   "kind": "polo",
+   "sex": "m",
+   "band": "child",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/child/unisex-polo",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/child/unisex-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/child/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2731,
+     0.2759
+    ],
+    "lift": 0.0417,
+    "shoe": "fixture/child/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5802,
+     "vertices": 3751,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2902,
+     "garmentTriangles": 1984,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/child/unisex-trousers-loose −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1098,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-polo",
+      "bespoke/child/unisex-trousers-loose",
+      "fixture/child/shoes"
+     ],
+     "pushed": 501
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/child/unisex-polo",
+      "bespoke/child/unisex-trousers-loose",
+      "fixture/child/shoes"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "boy.polo.bin",
+   "bytes": 276180,
+   "ms": 1297
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "tee_jeans",
+   "sex": "m",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/men-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/teen/men-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/cap",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2239,
+     0.224
+    ],
+    "lift": 0.0436,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6201,
+     "vertices": 3973,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3111,
+     "garmentTriangles": 2592,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/teen/men-trousers-tight −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-tee-crew",
+      "bespoke/teen/men-trousers-tight",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 509
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-tee-crew",
+      "bespoke/teen/men-trousers-tight",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 124
+    }
+   },
+   "file": "teen-boy.tee_jeans.bin",
+   "bytes": 288900,
+   "ms": 2102
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "tee_shorts",
+   "sex": "m",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/men-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/teen/men-shorts-jersey",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/cap",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2239,
+     0.2238
+    ],
+    "lift": 0.0435,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6272,
+     "vertices": 3992,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2464,
+     "garmentTriangles": 2016,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/teen/men-shorts-jersey −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-tee-crew",
+      "bespoke/teen/men-shorts-jersey",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 448
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-tee-crew",
+      "bespoke/teen/men-shorts-jersey",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 96
+    }
+   },
+   "file": "teen-boy.tee_shorts.bin",
+   "bytes": 290428,
+   "ms": 913
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "polo",
+   "sex": "m",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/men-polo",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/teen/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2252,
+     0.2242
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6010,
+     "vertices": 3877,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2990,
+     "garmentTriangles": 2280,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/teen/men-trousers-loose −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-polo",
+      "bespoke/teen/men-trousers-loose",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 501
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-polo",
+      "bespoke/teen/men-trousers-loose",
+      "fixture/teen/shoes"
+     ],
+     "pushed": 118
+    }
+   },
+   "file": "teen-boy.polo.bin",
+   "bytes": 283184,
+   "ms": 1695
+  },
+  {
+   "variant": "teen-boy",
+   "kind": "beach_shirt",
+   "sex": "m",
+   "band": "teen",
+   "minor": true,
+   "garments": [
+    {
+     "id": "bespoke/teen/men-beach-shirt",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/teen/men-shorts-beach",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/teen/cap",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2239,
+     0.2238
+    ],
+    "lift": 0.0435,
+    "shoe": "fixture/teen/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5964,
+     "vertices": 3814,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2436,
+     "garmentTriangles": 1680,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/teen/men-shorts-beach −96"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1097,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-beach-shirt",
+      "bespoke/teen/men-shorts-beach",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 435
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/teen/men-beach-shirt",
+      "bespoke/teen/men-shorts-beach",
+      "fixture/teen/shoes"
+     ],
+     "leftOff": [
+      "fixture/teen/cap"
+     ],
+     "pushed": 93
+    }
+   },
+   "file": "teen-boy.beach_shirt.bin",
+   "bytes": 280328,
+   "ms": 993
+  },
+  {
+   "variant": "man-1",
+   "kind": "tee_jeans",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0614,
+     0.0566
+    ],
+    "lift": 0.0289,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6832,
+     "vertices": 5220,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3134,
+     "garmentTriangles": 3246,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-trousers-tight −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-trousers-tight",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 470
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-trousers-tight",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 126
+    }
+   },
+   "file": "man-1.tee_jeans.bin",
+   "bytes": 339916,
+   "ms": 2244
+  },
+  {
+   "variant": "man-1",
+   "kind": "tee_chinos",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-v",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/unisex-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.048,
+     0.0367
+    ],
+    "lift": 0.0272,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6681,
+     "vertices": 5082,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2962,
+     "garmentTriangles": 2923,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/unisex-trousers-loose −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/unisex-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 458
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/unisex-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 120
+    }
+   },
+   "file": "man-1.tee_chinos.bin",
+   "bytes": 333172,
+   "ms": 1678
+  },
+  {
+   "variant": "man-1",
+   "kind": "polo",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-polo",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0453,
+     0.0384
+    ],
+    "lift": 0.0273,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6887,
+     "vertices": 5206,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2964,
+     "garmentTriangles": 3131,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-trousers-loose −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-polo",
+      "bespoke/adult/men-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 460
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-polo",
+      "bespoke/adult/men-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 121
+    }
+   },
+   "file": "man-1.polo.bin",
+   "bytes": 340108,
+   "ms": 1645
+  },
+  {
+   "variant": "man-1",
+   "kind": "tee_shorts",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-shorts-jersey",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0667,
+     0.0661
+    ],
+    "lift": 0.0295,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6965,
+     "vertices": 4736,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2485,
+     "garmentTriangles": 2730,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shorts-jersey −96"
+     ],
+     "reduced": [
+      "artist/mh-sneakers 1331 → 1079"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-shorts-jersey",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 409
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-shorts-jersey",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 98
+    }
+   },
+   "file": "man-1.tee_shorts.bin",
+   "bytes": 324088,
+   "ms": 915
+  },
+  {
+   "variant": "man-1",
+   "kind": "office",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2034,
+     0.2
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5848,
+     "vertices": 3779,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3416,
+     "garmentTriangles": 2544,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −112"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 503
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 137
+    }
+   },
+   "file": "man-1.office.bin",
+   "bytes": 276336,
+   "ms": 970
+  },
+  {
+   "variant": "man-1",
+   "kind": "suit",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/jacket",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2034,
+     0.2
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5562,
+     "vertices": 3589,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3416,
+     "garmentTriangles": 2258,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −982",
+      "bespoke/adult/men-trousers-loose −114"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/jacket",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 498
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/jacket",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 137
+    }
+   },
+   "file": "man-1.suit.bin",
+   "bytes": 266068,
+   "ms": 1900
+  },
+  {
+   "variant": "man-1",
+   "kind": "beach_shirt",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-beach-shirt",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-shorts-beach",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0667,
+     0.0661
+    ],
+    "lift": 0.0295,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6960,
+     "vertices": 4742,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2444,
+     "garmentTriangles": 2684,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shorts-beach −96"
+     ],
+     "reduced": [
+      "artist/mh-sneakers 1331 → 1241"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-beach-shirt",
+      "bespoke/adult/men-shorts-beach",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 401
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-beach-shirt",
+      "bespoke/adult/men-shorts-beach",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 95
+    }
+   },
+   "file": "man-1.beach_shirt.bin",
+   "bytes": 324248,
+   "ms": 970
+  },
+  {
+   "variant": "man-2",
+   "kind": "tee_jeans",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-v",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0533,
+     0.0574
+    ],
+    "lift": 0.0307,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6701,
+     "vertices": 5148,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3057,
+     "garmentTriangles": 3038,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-trousers-tight −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/men-trousers-tight",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 466
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/men-trousers-tight",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "man-2.tee_jeans.bin",
+   "bytes": 335752,
+   "ms": 1324
+  },
+  {
+   "variant": "man-2",
+   "kind": "tee_chinos",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0459,
+     0.0433
+    ],
+    "lift": 0.0297,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6918,
+     "vertices": 5229,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2933,
+     "garmentTriangles": 3131,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-trousers-loose −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 460
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 121
+    }
+   },
+   "file": "man-2.tee_chinos.bin",
+   "bytes": 341312,
+   "ms": 1294
+  },
+  {
+   "variant": "man-2",
+   "kind": "polo",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/unisex-polo",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/unisex-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0437,
+     0.0362
+    ],
+    "lift": 0.0295,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6881,
+     "vertices": 5199,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2970,
+     "garmentTriangles": 3131,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/unisex-trousers-loose −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/unisex-polo",
+      "bespoke/adult/unisex-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 461
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/unisex-polo",
+      "bespoke/adult/unisex-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 121
+    }
+   },
+   "file": "man-2.polo.bin",
+   "bytes": 339784,
+   "ms": 1272
+  },
+  {
+   "variant": "man-2",
+   "kind": "tee_shorts",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-v",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-shorts-baggy",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0682,
+     0.0678
+    ],
+    "lift": 0.0317,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6959,
+     "vertices": 4774,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2195,
+     "garmentTriangles": 2434,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shorts-baggy −24"
+     ],
+     "reduced": [
+      "artist/mh-sneakers 1331 → 1287"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/men-shorts-baggy",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 395
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/men-shorts-baggy",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 94
+    }
+   },
+   "file": "man-2.tee_shorts.bin",
+   "bytes": 325388,
+   "ms": 607
+  },
+  {
+   "variant": "man-2",
+   "kind": "office",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2153,
+     0.2115
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5864,
+     "vertices": 3786,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3405,
+     "garmentTriangles": 2549,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −107"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 503
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 138
+    }
+   },
+   "file": "man-2.office.bin",
+   "bytes": 276780,
+   "ms": 623
+  },
+  {
+   "variant": "man-2",
+   "kind": "suit",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/jacket",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2153,
+     0.2115
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5588,
+     "vertices": 3614,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3405,
+     "garmentTriangles": 2273,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −967",
+      "bespoke/adult/men-trousers-loose −114"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/jacket",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 496
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/jacket",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 138
+    }
+   },
+   "file": "man-2.suit.bin",
+   "bytes": 267276,
+   "ms": 1763
+  },
+  {
+   "variant": "man-2",
+   "kind": "beach_shirt",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-beach-shirt",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-shorts-beach",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0682,
+     0.0678
+    ],
+    "lift": 0.0317,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6961,
+     "vertices": 4740,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2423,
+     "garmentTriangles": 2664,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shorts-beach −96"
+     ],
+     "reduced": [
+      "artist/mh-sneakers 1331 → 1221"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-beach-shirt",
+      "bespoke/adult/men-shorts-beach",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 401
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-beach-shirt",
+      "bespoke/adult/men-shorts-beach",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 95
+    }
+   },
+   "file": "man-2.beach_shirt.bin",
+   "bytes": 324184,
+   "ms": 825
+  },
+  {
+   "variant": "older-man",
+   "kind": "tee_jeans",
+   "sex": "m",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-crew",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-tight",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0458,
+     0.0484
+    ],
+    "lift": 0.0307,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6874,
+     "vertices": 5242,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3092,
+     "garmentTriangles": 3246,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-trousers-tight −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-trousers-tight",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 473
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-crew",
+      "bespoke/adult/men-trousers-tight",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 128
+    }
+   },
+   "file": "older-man.tee_jeans.bin",
+   "bytes": 341216,
+   "ms": 1438
+  },
+  {
+   "variant": "older-man",
+   "kind": "tee_chinos",
+   "sex": "m",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tee-v",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/unisex-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0345,
+     0.0301
+    ],
+    "lift": 0.0291,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6699,
+     "vertices": 5091,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2944,
+     "garmentTriangles": 2923,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/unisex-trousers-loose −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/unisex-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 460
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tee-v",
+      "bespoke/adult/unisex-trousers-loose",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 121
+    }
+   },
+   "file": "older-man.tee_chinos.bin",
+   "bytes": 333712,
+   "ms": 1446
+  },
+  {
+   "variant": "older-man",
+   "kind": "polo",
+   "sex": "m",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-short",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-jeans",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0432,
+     0.044
+    ],
+    "lift": 0.0296,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6873,
+     "vertices": 5201,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2978,
+     "garmentTriangles": 3131,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-jeans −72"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-short",
+      "bespoke/adult/men-jeans",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 469
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-short",
+      "bespoke/adult/men-jeans",
+      "artist/mh-sneakers"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "older-man.polo.bin",
+   "bytes": 339732,
+   "ms": 1454
+  },
+  {
+   "variant": "older-man",
+   "kind": "tee_shorts",
+   "sex": "m",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-tank",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-shorts-threequarter",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0597,
+     0.0593
+    ],
+    "lift": 0.0314,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6931,
+     "vertices": 4536,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2485,
+     "garmentTriangles": 2696,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shorts-threequarter −96"
+     ],
+     "reduced": [
+      "bespoke/adult/men-shorts-threequarter 1136 → 1086",
+      "artist/mh-sneakers 1331 → 1087"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tank",
+      "bespoke/adult/men-shorts-threequarter",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 397
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-tank",
+      "bespoke/adult/men-shorts-threequarter",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 99
+    }
+   },
+   "file": "older-man.tee_shorts.bin",
+   "bytes": 316512,
+   "ms": 1421
+  },
+  {
+   "variant": "older-man",
+   "kind": "office",
+   "sex": "m",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2009,
+     0.1964
+    ],
+    "lift": 0.0442,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5885,
+     "vertices": 3799,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3367,
+     "garmentTriangles": 2532,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −124"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 502
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 137
+    }
+   },
+   "file": "older-man.office.bin",
+   "bytes": 277500,
+   "ms": 716
+  },
+  {
+   "variant": "older-man",
+   "kind": "suit",
+   "sex": "m",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/jacket",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2009,
+     0.1964
+    ],
+    "lift": 0.0442,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5584,
+     "vertices": 3592,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3367,
+     "garmentTriangles": 2231,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −1009",
+      "bespoke/adult/men-trousers-loose −114"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/jacket",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 491
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "fixture/adult/jacket",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 136
+    }
+   },
+   "file": "older-man.suit.bin",
+   "bytes": 266432,
+   "ms": 1815
+  },
+  {
+   "variant": "older-man",
+   "kind": "beach_shirt",
+   "sex": "m",
+   "band": "older",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-beach-shirt",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-shorts-beach",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/mh-sneakers",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "artist/cap-5",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.0597,
+     0.0593
+    ],
+    "lift": 0.0314,
+    "shoe": "artist/mh-sneakers"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6962,
+     "vertices": 4737,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2422,
+     "garmentTriangles": 2664,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shorts-beach −96"
+     ],
+     "reduced": [
+      "artist/mh-sneakers 1331 → 1221"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-beach-shirt",
+      "bespoke/adult/men-shorts-beach",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 403
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-beach-shirt",
+      "bespoke/adult/men-shorts-beach",
+      "artist/mh-sneakers"
+     ],
+     "leftOff": [
+      "artist/cap-5"
+     ],
+     "pushed": 96
+    }
+   },
+   "file": "older-man.beach_shirt.bin",
+   "bytes": 324096,
+   "ms": 872
+  }
+ ],
+ "shares": {
+  "m": {
+   "packed": [
+    "tee_jeans",
+    "tee_chinos",
+    "polo",
+    "tee_shorts",
+    "office",
+    "beach_shirt",
+    "suit"
+   ],
+   "packedShare": 89,
+   "notPacked": [
+    "kaftan (6 %)",
+    "print_shirt (3 %)",
+    "smock (2 %)"
+   ]
+  },
+  "f": {
+   "packed": [
+    "top_jeans",
+    "top_trousers",
+    "top_skirt",
+    "dress"
+   ],
+   "packedShare": 78,
+   "notPacked": [
+    "print_dress (8 %)",
+    "kaba (7 %)",
+    "print_top (4 %)"
+   ]
+  }
+ },
+ "ms": 55218,
+ "overBudget": [],
+ "middlePainted": [
+  "girl/top_trousers: bespoke/child/unisex-tee-crew, bespoke/child/unisex-trousers-tight, fixture/child/shoes",
+  "girl/tee_shorts: bespoke/child/unisex-tee-crew, bespoke/child/unisex-shorts, fixture/child/shoes",
+  "teen-girl/top_trousers: bespoke/teen/women-blouse-long, bespoke/teen/women-trousers-loose, fixture/teen/shoes",
+  "teen-girl/tee_shorts: bespoke/teen/women-tee, bespoke/teen/unisex-shorts, fixture/teen/shoes",
+  "teen-girl/top_skirt: bespoke/teen/women-blouse-long, bespoke/teen/women-skirt-straight, fixture/teen/shoes",
+  "teen-girl/dress: bespoke/teen/women-dress-knee, fixture/teen/shoes",
+  "woman/top_jeans: bespoke/adult/women-tee, bespoke/adult/women-trousers-tight, fixture/adult/shoes",
+  "woman/top_trousers: bespoke/adult/women-blouse-long, bespoke/adult/women-trousers-loose, fixture/adult/shoes",
+  "woman/top_skirt: bespoke/adult/women-blouse-long, bespoke/adult/women-skirt-mini, fixture/adult/shoes",
+  "woman/dress: bespoke/adult/women-dress-knee, fixture/adult/shoes",
+  "older-woman-1/top_jeans: bespoke/adult/women-polo, bespoke/adult/women-jeans, fixture/adult/shoes",
+  "older-woman-1/top_trousers: bespoke/adult/women-blouse, bespoke/adult/women-trousers-loose, fixture/adult/shoes",
+  "older-woman-1/top_skirt: bespoke/adult/women-tee, bespoke/adult/women-skirt-straight, fixture/adult/shoes",
+  "older-woman-1/dress: bespoke/adult/women-dress-sun, fixture/adult/shoes",
+  "older-woman-2/top_jeans: bespoke/adult/women-tank, bespoke/adult/women-trousers-tight, fixture/adult/shoes",
+  "older-woman-2/top_trousers: bespoke/adult/women-tee, bespoke/adult/women-trousers-loose, fixture/adult/shoes",
+  "older-woman-2/top_skirt: bespoke/adult/women-tank, bespoke/adult/women-skirt-flared, fixture/adult/shoes",
+  "older-woman-2/dress: bespoke/adult/women-dress-oneshoulder, fixture/adult/shoes",
+  "boy/tee_jeans: bespoke/child/unisex-tee-crew, bespoke/child/unisex-trousers-tight, fixture/child/shoes",
+  "boy/tee_shorts: bespoke/child/unisex-tee-crew, bespoke/child/unisex-shorts, fixture/child/shoes",
+  "boy/polo: bespoke/child/unisex-polo, bespoke/child/unisex-trousers-loose, fixture/child/shoes",
+  "teen-boy/tee_jeans: bespoke/teen/men-tee-crew, bespoke/teen/men-trousers-tight, fixture/teen/shoes",
+  "teen-boy/tee_shorts: bespoke/teen/men-tee-crew, bespoke/teen/men-shorts-jersey, fixture/teen/shoes",
+  "teen-boy/polo: bespoke/teen/men-polo, bespoke/teen/men-trousers-loose, fixture/teen/shoes",
+  "teen-boy/beach_shirt: bespoke/teen/men-beach-shirt, bespoke/teen/men-shorts-beach, fixture/teen/shoes",
+  "man-1/tee_jeans: bespoke/adult/men-tee-crew, bespoke/adult/men-trousers-tight, artist/mh-sneakers",
+  "man-1/tee_chinos: bespoke/adult/men-tee-v, bespoke/adult/unisex-trousers-loose, artist/mh-sneakers",
+  "man-1/polo: bespoke/adult/men-polo, bespoke/adult/men-trousers-loose, artist/mh-sneakers",
+  "man-1/tee_shorts: bespoke/adult/men-tee-crew, bespoke/adult/men-shorts-jersey, artist/mh-sneakers",
+  "man-1/office: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, fixture/adult/shoes",
+  "man-1/suit: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, fixture/adult/jacket, fixture/adult/shoes",
+  "man-1/beach_shirt: bespoke/adult/men-beach-shirt, bespoke/adult/men-shorts-beach, artist/mh-sneakers",
+  "man-2/tee_jeans: bespoke/adult/men-tee-v, bespoke/adult/men-trousers-tight, artist/mh-sneakers",
+  "man-2/tee_chinos: bespoke/adult/men-tee-crew, bespoke/adult/men-trousers-loose, artist/mh-sneakers",
+  "man-2/polo: bespoke/adult/unisex-polo, bespoke/adult/unisex-trousers-loose, artist/mh-sneakers",
+  "man-2/tee_shorts: bespoke/adult/men-tee-v, bespoke/adult/men-shorts-baggy, artist/mh-sneakers",
+  "man-2/office: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, fixture/adult/shoes",
+  "man-2/suit: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, fixture/adult/jacket, fixture/adult/shoes",
+  "man-2/beach_shirt: bespoke/adult/men-beach-shirt, bespoke/adult/men-shorts-beach, artist/mh-sneakers",
+  "older-man/tee_jeans: bespoke/adult/men-tee-crew, bespoke/adult/men-trousers-tight, artist/mh-sneakers",
+  "older-man/tee_chinos: bespoke/adult/men-tee-v, bespoke/adult/unisex-trousers-loose, artist/mh-sneakers",
+  "older-man/polo: bespoke/adult/men-shirt-short, bespoke/adult/men-jeans, artist/mh-sneakers",
+  "older-man/tee_shorts: bespoke/adult/men-tank, bespoke/adult/men-shorts-threequarter, artist/mh-sneakers",
+  "older-man/office: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, fixture/adult/shoes",
+  "older-man/suit: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, fixture/adult/jacket, fixture/adult/shoes",
+  "older-man/beach_shirt: bespoke/adult/men-beach-shirt, bespoke/adult/men-shorts-beach, artist/mh-sneakers"
+ ]
+}

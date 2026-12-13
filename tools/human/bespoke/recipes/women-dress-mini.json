@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-dress-mini", "name": "Mini dress", "line": "women", "block": "dress", "bands": ["adult"],
+  "params": { "fit": "tight", "length": "booty", "neck": "scoop", "straps": "thin", "flare": 0 },
+  "fabric": "polyhaven:velour_velvet", "weave": "knit",
+  "parts": [ { "kind": "neckBand", "style": "binding" }, { "kind": "armBands" } ] }

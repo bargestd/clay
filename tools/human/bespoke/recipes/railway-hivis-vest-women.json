@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "railway-hivis-vest-women", "name": "Hi-vis vest (railway), women's", "line": "women", "block": "bodice", "bands": ["adult"], "uniform": "ghana-railway",
+  "params": {"neck": "v", "sleeve": "none", "straps": "broad", "armhole": "deep", "hem": "hip", "ease": "loose", "cut": "shaped", "layer": "outer", "stiffness": 0.9},
+  "parts": [{"kind": "zip", "tint": [0.02, 0.02, 0.02], "streetClass": "DARK"}, {"kind": "neckBand", "style": "binding", "tint": [0.02, 0.02, 0.02], "streetClass": "DARK"}, {"kind": "armBands", "tint": [0.02, 0.02, 0.02], "streetClass": "DARK"}, {"kind": "hemBinding", "tint": [0.02, 0.02, 0.02], "streetClass": "DARK"}, {"kind": "tape", "fabric": "made:reflective_tape", "tint": [0.49, 0.49, 0.485], "streetClass": "ACC"}],
+  "fabric": "made:hivis_tricot", "weave": "knit", "tints": {"main": [0.81, 0.875, 0.006]} }

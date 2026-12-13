@@ -42,6 +42,13 @@ export interface ScrubbySliderProps {
   stepperPosition?: "end" | "sides";
   /** Button glyphs: "plusminus" (− / +, default) or "chevrons" (‹ / ›). */
   stepperIcons?: "plusminus" | "chevrons";
+  /**
+   * Custom content for the decrease and increase buttons, in place of the glyphs (e.g. ["F", "M"]): a text label
+   * names the end each button steps toward. (Adam override: Kobina, 20 Nov 2026, Sex's F / M stepper)
+   */
+  stepperLabels?: [React.ReactNode, React.ReactNode];
+  /** The buttons' accessible names and tooltips (default "Decrease <label>" / "Increase <label>"). */
+  stepperTitles?: [string, string];
   /** Leading icon (hidden while scrubbing). */
   icon?: React.ReactNode;
   /** Trailing adornment inside the field (hidden while scrubbing). */
@@ -148,6 +155,8 @@ export function ScrubbySlider({
   stepper = false,
   stepperPosition = "end",
   stepperIcons = "plusminus",
+    stepperLabels,
+    stepperTitles,
 }: ScrubbySliderProps) {
   const isControlled = controlled !== undefined;
   const [inner, setInner] = useState(defaultValue);
@@ -511,7 +520,9 @@ export function ScrubbySlider({
   const atMax = value >= max;
 
   const glyph = (dir: 1 | -1) =>
-    stepperIcons === "chevrons" ? (
+    stepperLabels ? (
+      <span className="scrubby-stepper__label">{stepperLabels[dir < 0 ? 0 : 1]}</span>
+    ) : stepperIcons === "chevrons" ? (
       <svg viewBox="0 0 16 16" aria-hidden>
         <path d={dir < 0 ? "M9.75 3.75 5.5 8l4.25 4.25" : "M6.25 3.75 10.5 8l-4.25 4.25"} />
       </svg>
@@ -526,7 +537,8 @@ export function ScrubbySlider({
       type="button"
       className="scrubby-stepper__btn"
       tabIndex={-1}
-      aria-label={`${dir < 0 ? "Decrease" : "Increase"}${label ? ` ${label}` : ""}`}
+      aria-label={stepperTitles?.[dir < 0 ? 0 : 1] ?? `${dir < 0 ? "Decrease" : "Increase"}${label ? ` ${label}` : ""}`}
+      title={stepperTitles?.[dir < 0 ? 0 : 1]}
       disabled={disabled || (dir < 0 ? atMin : atMax)}
       onPointerDown={(e) => startRepeat(e, dir)}
       onPointerUp={stopRepeat}

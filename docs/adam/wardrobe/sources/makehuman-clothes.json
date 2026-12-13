@@ -1,0 +1,6458 @@
+{
+ "about": "MakeHuman clothing asset packs, downloaded 21 Nov 2026 (tools/human/sources.py: makehuman-clothes-cc0, makehuman-clothes-ccby). One row per .mhclo. licence and author are the pack page's (the licence of record); use is the Wardrobe's sorting (docs/adam/wardrobe/catalogue.md).",
+ "assets": [
+  {
+   "pack": "glasses01",
+   "name": "Glasses_Library_Male",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "frankyaye",
+   "origin": "asset repo",
+   "objFaces": 706,
+   "objVerts": 816,
+   "tags": [],
+   "file": "glasses01/clothes/frankyaye_glasses_library_male/frankyaye_glasses_library_male.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "glasses01",
+   "name": "m_opticals01",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "kwnet_at",
+   "origin": "asset repo",
+   "objFaces": 3098,
+   "objVerts": 3138,
+   "tags": [
+    "glasses",
+    "male",
+    "accessory"
+   ],
+   "file": "glasses01/clothes/kwnet_at_optical_glasses/kwnet_at_optical_glasses.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "glasses01",
+   "name": "RoundGlasses_leopard",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2198,
+   "objVerts": 4008,
+   "tags": [
+    "glasses"
+   ],
+   "file": "glasses01/clothes/toigo_round_glasses_leopard/toigo_round_glasses_leopard.mhclo"
+  },
+  {
+   "pack": "glasses01",
+   "name": "Sagerfrog's Glasses 01",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "spamrakuen",
+   "origin": "asset repo",
+   "objFaces": 642,
+   "objVerts": 660,
+   "tags": [
+    "unisex",
+    "contemporary",
+    "glasses"
+   ],
+   "file": "glasses01/clothes/spamrakuen_sagerfrogs_glasses_01/spamrakuen_sagerfrogs_glasses_01.mhclo"
+  },
+  {
+   "pack": "glasses01",
+   "name": "Sagerfrog's Glasses 02",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "spamrakuen",
+   "origin": "asset repo",
+   "objFaces": 726,
+   "objVerts": 752,
+   "tags": [
+    "unisex",
+    "contemporary",
+    "glasses"
+   ],
+   "file": "glasses01/clothes/spamrakuen_sagerfrogs_glasses_02/spamrakuen_sagerfrogs_glasses_02.mhclo"
+  },
+  {
+   "pack": "glasses01",
+   "name": "Sagerfrog's Glasses 03",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "spamrakuen",
+   "origin": "asset repo",
+   "objFaces": 1642,
+   "objVerts": 1664,
+   "tags": [
+    "unisex",
+    "contemporary",
+    "glasses"
+   ],
+   "file": "glasses01/clothes/spamrakuen_sagerfrogs_glasses_03/spamrakuen_sagerfrogs_glasses_03.mhclo"
+  },
+  {
+   "pack": "glasses01",
+   "name": "Sagerfrog's Glasses 04",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "spamrakuen",
+   "origin": "asset repo",
+   "objFaces": 868,
+   "objVerts": 890,
+   "tags": [
+    "unisex",
+    "contemporary",
+    "glasses"
+   ],
+   "file": "glasses01/clothes/spamrakuen_sagerfrogs_glasses_04/spamrakuen_sagerfrogs_glasses_04.mhclo"
+  },
+  {
+   "pack": "glasses02",
+   "name": "glasses",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2260,
+   "objVerts": 2300,
+   "tags": [
+    "glasses"
+   ],
+   "file": "glasses02/clothes/punkduck_glasses_modern_form/punkduck_glasses_modern_form.mhclo"
+  },
+  {
+   "pack": "glasses02",
+   "name": "ladies_sunglass1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 18775,
+   "objVerts": 19062,
+   "tags": [],
+   "file": "glasses02/clothes/elvs_ladies_sunglass1/elvs_ladies_sunglass1.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "Gloves_Hand",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2272,
+   "objVerts": 2294,
+   "tags": [],
+   "file": "gloves01/clothes/toigo_gloves_short/toigo_gloves_short.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "Gloves_Long",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 3432,
+   "objVerts": 3454,
+   "tags": [],
+   "file": "gloves01/clothes/toigo_gloves_long/toigo_gloves_long.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "Gloves_Medium",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2872,
+   "objVerts": 2894,
+   "tags": [],
+   "file": "gloves01/clothes/toigo_gloves_medium/toigo_gloves_medium.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "collar-chain",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "learning",
+   "origin": "asset repo",
+   "objFaces": 4224,
+   "objVerts": 4224,
+   "tags": [],
+   "file": "jewelry01/clothes/learning_slave_collar_chain/learning_slave_collar_chain.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Diamond_Ring+Wedding_Band",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 17328,
+   "objVerts": 17330,
+   "tags": [],
+   "file": "jewelry01/clothes/toigo_diamond_ring_and_wedding_band/toigo_diamond_ring_and_wedding_band.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "diamond_ring_01",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "wolgade",
+   "origin": "asset repo",
+   "objFaces": 9200,
+   "objVerts": 9202,
+   "tags": [
+    "jewelry",
+    "female"
+   ],
+   "file": "jewelry01/clothes/wolgade_diamond_ring_01/wolgade_diamond_ring_01.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Hoop_Earrings",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "EWS",
+   "origin": "asset repo",
+   "objFaces": 272,
+   "objVerts": 272,
+   "tags": [
+    "earrings",
+    "accessory",
+    "jewelry"
+   ],
+   "file": "jewelry01/clothes/ews_hoop_earrings/ews_hoop_earrings.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Industrial_Left_Ear",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "EWS",
+   "origin": "asset repo",
+   "objFaces": 50,
+   "objVerts": 52,
+   "tags": [
+    "industrial",
+    "piercing",
+    "ring",
+    "metal"
+   ],
+   "file": "jewelry01/clothes/ews_industrial_piercing_left_ear_/ews_industrial_piercing_left_ear_.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Industrial_Right_Ear",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "EWS",
+   "origin": "asset repo",
+   "objFaces": 50,
+   "objVerts": 52,
+   "tags": [
+    "industrial",
+    "piercing",
+    "ring",
+    "metal"
+   ],
+   "file": "jewelry01/clothes/ews_industrial_piercing_right_ear_/ews_industrial_piercing_right_ear_.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "LaceChoker",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 357,
+   "objVerts": 408,
+   "tags": [
+    "female",
+    "choker"
+   ],
+   "file": "jewelry01/clothes/punkduck_lace-choker/punkduck_lace-choker.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Pearl_Earrings",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 1592,
+   "objVerts": 1596,
+   "tags": [],
+   "file": "jewelry01/clothes/toigo_pearl_earrings/toigo_pearl_earrings.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Pearl_Necklace",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 28032,
+   "objVerts": 28178,
+   "tags": [],
+   "file": "jewelry01/clothes/toigo_pearl_necklace/toigo_pearl_necklace.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Ring_1",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "joachip",
+   "origin": "asset repo",
+   "objFaces": 332,
+   "objVerts": 336,
+   "tags": [
+    "unisex",
+    "formal",
+    "jewelry"
+   ],
+   "file": "jewelry01/clothes/joachip_ring_1/joachip_ring_1.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "Septum_Ring",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "EWS",
+   "origin": "asset repo",
+   "objFaces": 96,
+   "objVerts": 96,
+   "tags": [
+    "septum",
+    "piercing",
+    "ring",
+    "nose",
+    "metal"
+   ],
+   "file": "jewelry01/clothes/ews_septum_ring/ews_septum_ring.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "WeddingRing",
+   "use": "accessory",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 280,
+   "objVerts": 280,
+   "tags": [],
+   "file": "jewelry01/clothes/toigo_wedding_ring/toigo_wedding_ring.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "Ank_Collar",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "JALdMIC",
+   "origin": "asset repo",
+   "objFaces": 570,
+   "objVerts": 568,
+   "tags": [
+    "jaldmic",
+    "collar"
+   ],
+   "file": "jewelry02/clothes/jaldmic_ankh_collar/jaldmic_ankh_collar.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "anklet1_quad",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4200,
+   "objVerts": 6930,
+   "tags": [
+    "unisex",
+    "casual",
+    "festive",
+    "contemporary",
+    "jewelry",
+    "ankle bracelet"
+   ],
+   "file": "jewelry02/clothes/elvs_chunky_chain_anklet/elvs_chunky_chain_anklet.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "Belly Piercing",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "WojackOWL",
+   "origin": "asset repo",
+   "objFaces": 494,
+   "objVerts": 249,
+   "tags": [
+    "unisex",
+    "jewelry"
+   ],
+   "file": "jewelry02/clothes/wojackowl_belly_piercing/wojackowl_belly_piercing.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "belly_jewel1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 115,
+   "objVerts": 117,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_heart_belly_jewel/elvs_heart_belly_jewel.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "brass_circlet_crown",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2346,
+   "objVerts": 2262,
+   "tags": [
+    "jewelry",
+    "female"
+   ],
+   "file": "jewelry02/clothes/punkduck_brass_circlet_crown/punkduck_brass_circlet_crown.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "care_bears_no_heart_enchanted_gemstone",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "JALdMIC",
+   "origin": "asset repo",
+   "objFaces": 2432,
+   "objVerts": 2436,
+   "tags": [],
+   "file": "jewelry02/clothes/jaldmic_no_heart_enchanted_gemstone/jaldmic_no_heart_enchanted_gemstone.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "cc_necklace1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1788,
+   "objVerts": 1890,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_candy_cane_necklace/elvs_candy_cane_necklace.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "cl_spiral_bracelets",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 2048,
+   "objVerts": 2052,
+   "tags": [
+    "bracelet",
+    "female",
+    "fantasy"
+   ],
+   "file": "jewelry02/clothes/culturalibre_cl_spiral_bracelets/culturalibre_cl_spiral_bracelets.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "doublehoops_elv1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4980,
+   "objVerts": 4974,
+   "tags": [
+    "jewelry",
+    "earrings",
+    "hoops"
+   ],
+   "file": "jewelry02/clothes/elvs_double_hoops/elvs_double_hoops.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "elvs_anklet_pearls1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 3420,
+   "objVerts": 3477,
+   "tags": [
+    "unisex",
+    "formal",
+    "festive",
+    "contemporary",
+    "jewelry",
+    "anklet"
+   ],
+   "file": "jewelry02/clothes/elvs_pearl_anklet_1/elvs_pearl_anklet_1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "elvs_braided_anklet1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1890,
+   "objVerts": 1890,
+   "tags": [
+    "unisex",
+    "casual",
+    "festive",
+    "contemporary",
+    "jewelry",
+    "anklet"
+   ],
+   "file": "jewelry02/clothes/elvs_braided_anklet1/elvs_braided_anklet1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "elvs_circle_chain_anklet1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 6600,
+   "objVerts": 6600,
+   "tags": [
+    "unisex",
+    "casual",
+    "festive",
+    "contemporary",
+    "jewelry",
+    "anklet"
+   ],
+   "file": "jewelry02/clothes/elvs_circle_chain_anklet1/elvs_circle_chain_anklet1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "elvs_goth_neckdrape2",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 30562,
+   "objVerts": 30660,
+   "tags": [
+    "necklace",
+    "ladiesware",
+    "female",
+    "goth",
+    "statement necklace"
+   ],
+   "file": "jewelry02/clothes/elvs_goth_statement_necklace1/elvs_goth_statement_necklace1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "elvs_interlockrings_anklet1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 7200,
+   "objVerts": 7200,
+   "tags": [
+    "unisex",
+    "casual",
+    "festive",
+    "contemporary",
+    "jewelry",
+    "anklet"
+   ],
+   "file": "jewelry02/clothes/elvs_interlocking_rings_anklet1/elvs_interlocking_rings_anklet1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "full_ears2",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 60216,
+   "objVerts": 61551,
+   "tags": [
+    "earrings",
+    "jewelry",
+    "ladies"
+   ],
+   "file": "jewelry02/clothes/elvs_f_earring_array1_l/elvs_f_earring_array1_l.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "heartneck2",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 39325,
+   "objVerts": 48777,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_chunky_chain~heart_necklace/elvs_chunky_chain~heart_necklace.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "Infinity-Love-Bracelet",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 11268,
+   "objVerts": 11266,
+   "tags": [
+    "jewelry"
+   ],
+   "file": "jewelry02/clothes/punkduck_bracelet_infinity_love/punkduck_bracelet_infinity_love.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "leather_bracelet",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 12884,
+   "objVerts": 6442,
+   "tags": [],
+   "file": "jewelry02/clothes/culturalibre_leather_bracelet/culturalibre_leather_bracelet.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "MakeHuman-Medal",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 890,
+   "objVerts": 963,
+   "tags": [
+    "sport",
+    "jewelry"
+   ],
+   "file": "jewelry02/clothes/punkduck_makehuman_medal/punkduck_makehuman_medal.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "malefacejewels1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 14474,
+   "objVerts": 14648,
+   "tags": [
+    "face jewelry",
+    "male jewelry"
+   ],
+   "file": "jewelry02/clothes/elvs_m_facial_jewel_array1/elvs_m_facial_jewel_array1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "multi_bangle1elv",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10080,
+   "objVerts": 10650,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_multi_bangle_bracelet1/elvs_multi_bangle_bracelet1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "NamFashionNecklace",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 3482,
+   "objVerts": 3686,
+   "tags": [
+    "female",
+    "jewelry"
+   ],
+   "file": "jewelry02/clothes/punkduck_necklace_native_american_fashion_/punkduck_necklace_native_american_fashion_.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "Naval_ring_heartfob",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 259,
+   "objVerts": 261,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_navel_ring_heartfob/elvs_navel_ring_heartfob.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "pearl-chain-earrings",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1036,
+   "objVerts": 1076,
+   "tags": [
+    "jewelry"
+   ],
+   "file": "jewelry02/clothes/punkduck_pearl-chain_earrings/punkduck_pearl-chain_earrings.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "pearl_braceletL1elv",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 6840,
+   "objVerts": 6900,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_bracelet_pearls-l1/elvs_bracelet_pearls-l1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "pumkin_earrings_mh",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 18230,
+   "objVerts": 17446,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_pumpkin_hallows_earrings1/elvs_pumpkin_hallows_earrings1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "round_belly_stars2",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 568,
+   "objVerts": 903,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_stars_belly_circlet/elvs_stars_belly_circlet.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "Simple_bangle1elv",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 18128,
+   "objVerts": 18734,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_bangle_bracelet1/elvs_bangle_bracelet1.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "spike_collar",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2116,
+   "objVerts": 2319,
+   "tags": [
+    "jewelry"
+   ],
+   "file": "jewelry02/clothes/punkduck_spike_collar/punkduck_spike_collar.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "twisted-pearl-necklace",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 23120,
+   "objVerts": 24780,
+   "tags": [
+    "jewelry",
+    "feamle"
+   ],
+   "file": "jewelry02/clothes/punkduck_twisted_pearl_necklace/punkduck_twisted_pearl_necklace.mhclo"
+  },
+  {
+   "pack": "jewelry02",
+   "name": "twisty_hoops1",
+   "use": "accessory",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1152,
+   "objVerts": 1152,
+   "tags": [],
+   "file": "jewelry02/clothes/elvs_twisty_hoops1/elvs_twisty_hoops1.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "Armsleeve02",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "Marco_105",
+   "origin": "asset repo",
+   "objFaces": 264,
+   "objVerts": 288,
+   "tags": [
+    "fgh_fashion",
+    "underwear"
+   ],
+   "file": "underwear01/clothes/marco_105_armsleeve02/marco_105_armsleeve02.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "underwear01",
+   "name": "armsleeve_fishnet_large",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 360,
+   "objVerts": 384,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_armsleeves_black_fishnet_large/v0rt3x_armsleeves_black_fishnet_large.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "armsleeve_fishnet_medium",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 360,
+   "objVerts": 384,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_armsleeves_black_fishnet_medium/v0rt3x_armsleeves_black_fishnet_medium.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "armsleeve_fishnet_small",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 360,
+   "objVerts": 384,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_armsleeves_black_fishnet_small/v0rt3x_armsleeves_black_fishnet_small.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "armsleeve_white_l",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 360,
+   "objVerts": 384,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_armsleeves_white_fishnet_large/v0rt3x_armsleeves_white_fishnet_large.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "armsleeve_white_m",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 360,
+   "objVerts": 384,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_armsleeves_white_fishnet_medium/v0rt3x_armsleeves_white_fishnet_medium.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "armsleeve_white_s",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 360,
+   "objVerts": 384,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_armsleeves_white_fishnet_small/v0rt3x_armsleeves_white_fishnet_small.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "pantyhose01",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "kwnet_at",
+   "origin": "asset repo",
+   "objFaces": 2327,
+   "objVerts": 2349,
+   "tags": [
+    "lingerie",
+    "female",
+    "underwear"
+   ],
+   "file": "underwear01/clothes/kwnet_at_pantyhose01/kwnet_at_pantyhose01.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "underwear01",
+   "name": "Stocking01",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "Marco_105",
+   "origin": "asset repo",
+   "objFaces": 838,
+   "objVerts": 856,
+   "tags": [
+    "fgh_fashion",
+    "underwear"
+   ],
+   "file": "underwear01/clothes/marco_105_stocking01/marco_105_stocking01.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "underwear01",
+   "name": "Stocking02",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "Marco_105",
+   "origin": "asset repo",
+   "objFaces": 838,
+   "objVerts": 856,
+   "tags": [
+    "fgh_fashion",
+    "underwear"
+   ],
+   "file": "underwear01/clothes/marco_105_stocking02/marco_105_stocking02.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "underwear01",
+   "name": "stockings_fishnet_large",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 1044,
+   "objVerts": 1064,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_stockings_black_fishnet_large/v0rt3x_stockings_black_fishnet_large.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "stockings_fishnet_medium",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 1044,
+   "objVerts": 1064,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_stockings_black_fishnet_medium/v0rt3x_stockings_black_fishnet_medium.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "stockings_fishnet_small",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 1044,
+   "objVerts": 1064,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_stockings_black_fishnet_small/v0rt3x_stockings_black_fishnet_small.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "stockings_white_l",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 1044,
+   "objVerts": 1064,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_stockings_white_fishnet_large/v0rt3x_stockings_white_fishnet_large.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "stockings_white_m",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 1044,
+   "objVerts": 1064,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_stockings_white_fishnet_medium/v0rt3x_stockings_white_fishnet_medium.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "stockings_white_s",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "V0rT3X",
+   "origin": "asset repo",
+   "objFaces": 1044,
+   "objVerts": 1064,
+   "tags": [],
+   "file": "underwear01/clothes/v0rt3x_stockings_white_fishnet_small/v0rt3x_stockings_white_fishnet_small.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "StrappyLaceThong",
+   "use": "adult-only underwear",
+   "licence": "CC0-1.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 522,
+   "objVerts": 643,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear01/clothes/punkduck_strappy_lace_thong/punkduck_strappy_lace_thong.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "Babydoll",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1064,
+   "objVerts": 1224,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_babydoll/punkduck_babydoll.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "bandeau_bra",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 705,
+   "objVerts": 759,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_bandeau_bra/punkduck_bandeau_bra.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "underwear02",
+   "name": "elvs_bootyshorts2a",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 230,
+   "objVerts": 265,
+   "tags": [
+    "shorts",
+    "pant",
+    "ladies ware",
+    "bootyshort",
+    "fashion"
+   ],
+   "file": "underwear02/clothes/elvs_crude_bootyshorts/elvs_crude_bootyshorts.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "fr_stockings",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1952,
+   "objVerts": 1974,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_french_lingerie_stockings/punkduck_french_lingerie_stockings.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "fr_thong",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 350,
+   "objVerts": 504,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_french_lingerie_thong/punkduck_french_lingerie_thong.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "frenchbra",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 887,
+   "objVerts": 1092,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_french_lingerie_bra/punkduck_french_lingerie_bra.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "mh_bowginch_elv1",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 3863,
+   "objVerts": 2523,
+   "tags": [
+    "underwear",
+    "fashion",
+    "bow",
+    "ladies",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/elvs_bow_bottom_panty/elvs_bow_bottom_panty.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "mhbow_braelv1",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 9116,
+   "objVerts": 5339,
+   "tags": [
+    "bra",
+    "fashion",
+    "bow",
+    "ladies",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/elvs_bow_front_bra/elvs_bow_front_bra.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "scallopundies",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 6496,
+   "objVerts": 3751,
+   "tags": [
+    "panty",
+    "lingerie",
+    "female",
+    "ladiesware",
+    "scalloped"
+   ],
+   "file": "underwear02/clothes/elvs_lace_panty/elvs_lace_panty.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "Stockings",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "JALdMIC",
+   "origin": "asset repo",
+   "objFaces": 1340,
+   "objVerts": 1364,
+   "tags": [
+    "stockings"
+   ],
+   "file": "underwear02/clothes/jaldmic_stockings/jaldmic_stockings.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "underwear02",
+   "name": "String2",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 253,
+   "objVerts": 296,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_string_2/punkduck_string_2.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "String3",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 483,
+   "objVerts": 657,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_french_lingerie_mini_briefs/punkduck_french_lingerie_mini_briefs.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "String4",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 525,
+   "objVerts": 630,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_string_4/punkduck_string_4.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "underwear02",
+   "name": "String5",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 542,
+   "objVerts": 596,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_string_5/punkduck_string_5.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "suspender-belt",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1662,
+   "objVerts": 1930,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_french_lingerie_suspender_belt/punkduck_french_lingerie_suspender_belt.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "Teddy",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1693,
+   "objVerts": 1839,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_teddy_erotic_lingerie/punkduck_teddy_erotic_lingerie.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "transparent_bra",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 616,
+   "objVerts": 716,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear02/clothes/punkduck_transparent_bra/punkduck_transparent_bra.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "minibowcamisole",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 26091,
+   "objVerts": 13490,
+   "tags": [
+    "camisole",
+    "lingerie",
+    "female",
+    "ladiesware",
+    "scalloped"
+   ],
+   "file": "underwear03/clothes/elvs_camisole1/elvs_camisole1.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "shapewear",
+   "use": "adult-only underwear",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 714,
+   "objVerts": 762,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear03/clothes/punkduck_shapewear/punkduck_shapewear.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "female_panties_01",
+   "use": "base",
+   "licence": "CC0-1.0",
+   "author": "wolgade",
+   "origin": "asset repo",
+   "objFaces": 759,
+   "objVerts": 809,
+   "tags": [
+    "female",
+    "underwear",
+    "panties"
+   ],
+   "file": "underwear01/clothes/wolgade_female_panties_01/wolgade_female_panties_01.mhclo"
+  },
+  {
+   "pack": "underwear01",
+   "name": "female_top_01",
+   "use": "base",
+   "licence": "CC0-1.0",
+   "author": "wolgade",
+   "origin": "asset repo",
+   "objFaces": 1078,
+   "objVerts": 1167,
+   "tags": [
+    "female"
+   ],
+   "file": "underwear01/clothes/wolgade_female_top_01/wolgade_female_top_01.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "sport-bra01",
+   "use": "base",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 918,
+   "objVerts": 1000,
+   "tags": [
+    "female",
+    "sport",
+    "underwear"
+   ],
+   "file": "underwear02/clothes/punkduck_sport_bra/punkduck_sport_bra.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "sport-briefs01",
+   "use": "base",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 378,
+   "objVerts": 426,
+   "tags": [
+    "female",
+    "sport",
+    "underwear"
+   ],
+   "file": "underwear02/clothes/punkduck_sport_briefs/punkduck_sport_briefs.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "plain_bra",
+   "use": "base",
+   "licence": "CC-BY-4.0",
+   "author": "Joel Palmius",
+   "origin": "asset repo",
+   "objFaces": 2458,
+   "objVerts": 2618,
+   "tags": [],
+   "file": "underwear03/clothes/joepal_plain_bra/joepal_plain_bra.mhclo"
+  },
+  {
+   "pack": "underwear04",
+   "name": "CrudeHighSocks",
+   "use": "base",
+   "licence": "CC0-1.0",
+   "author": "Joel Palmius",
+   "origin": "asset repo",
+   "objFaces": 348,
+   "objVerts": 360,
+   "tags": [],
+   "file": "underwear04/clothes/joepal_crude_high_socks/joepal_crude_high_socks.mhclo"
+  },
+  {
+   "pack": "underwear04",
+   "name": "CrudeLowSocks",
+   "use": "base",
+   "licence": "CC0-1.0",
+   "author": "Joel Palmius",
+   "origin": "asset repo",
+   "objFaces": 248,
+   "objVerts": 260,
+   "tags": [],
+   "file": "underwear04/clothes/joepal_crude_low_socks/joepal_crude_low_socks.mhclo"
+  },
+  {
+   "pack": "underwear04",
+   "name": "Leg_Warmer_Socks",
+   "use": "base",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 3888,
+   "objVerts": 3926,
+   "tags": [
+    "socks"
+   ],
+   "file": "underwear04/clothes/toigo_leg_warmer_socks/toigo_leg_warmer_socks.mhclo"
+  },
+  {
+   "pack": "underwear04",
+   "name": "SocksLaceFrill",
+   "use": "base",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 576,
+   "objVerts": 668,
+   "tags": [
+    "socks"
+   ],
+   "file": "underwear04/clothes/toigo_lace_frill_socks/toigo_lace_frill_socks.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Camisole_Full_Skirt",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 5396,
+   "objVerts": 5504,
+   "tags": [],
+   "file": "dress01/clothes/toigo_camisole_dress_with_full_skirt/toigo_camisole_dress_with_full_skirt.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Cut_Outs",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 3078,
+   "objVerts": 3151,
+   "tags": [],
+   "file": "dress01/clothes/toigo_cut_out_dress/toigo_cut_out_dress.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Knee_Halter",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 1968,
+   "objVerts": 2031,
+   "tags": [],
+   "file": "dress01/clothes/toigo_halter_dress_knee_length/toigo_halter_dress_knee_length.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Strapless_Ruffle_Top",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 5168,
+   "objVerts": 5301,
+   "tags": [],
+   "file": "dress01/clothes/toigo_strapless_ruffle_top_dress/toigo_strapless_ruffle_top_dress.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "DressTierSkirt",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 9448,
+   "objVerts": 9643,
+   "tags": [
+    "dress"
+   ],
+   "file": "dress01/clothes/toigo_dress_with_tiered_skirt/toigo_dress_with_tiered_skirt.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "doublechiefhalterdress1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 21954,
+   "objVerts": 11218,
+   "tags": [
+    "dress",
+    "ladiesware",
+    "female",
+    "halter",
+    "halter dress"
+   ],
+   "file": "dress02/clothes/elvs_double_handkerchief_halter_dress/elvs_double_handkerchief_halter_dress.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elv_simple_fashiondress1a",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 900,
+   "objVerts": 980,
+   "tags": [
+    "dress",
+    "ladies ware",
+    "fashion"
+   ],
+   "file": "dress02/clothes/elvs_simple_fashion_dress_1/elvs_simple_fashion_dress_1.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elv_simple_fashiondressd",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1075,
+   "objVerts": 1140,
+   "tags": [
+    "dress",
+    "ladies ware",
+    "fashion",
+    "hippy"
+   ],
+   "file": "dress02/clothes/elvs_simple_fashion_dress_2/elvs_simple_fashion_dress_2.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_hippydress1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1452,
+   "objVerts": 1495,
+   "tags": [
+    "dress",
+    "ladies ware",
+    "fashion",
+    "hippy"
+   ],
+   "file": "dress02/clothes/elvs_simple_60s_dress/elvs_simple_60s_dress.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_long_halterdress1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 15548,
+   "objVerts": 8218,
+   "tags": [
+    "dress",
+    "ladiesware",
+    "female",
+    "halter",
+    "halter dress"
+   ],
+   "file": "dress02/clothes/elvs_halter_dress_long/elvs_halter_dress_long.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_mini_halterdress",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 15492,
+   "objVerts": 7999,
+   "tags": [
+    "dress",
+    "ladiesware",
+    "female",
+    "halter",
+    "halter dress"
+   ],
+   "file": "dress02/clothes/elvs_halter_dress_mini/elvs_halter_dress_mini.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_short_halterdress1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 9596,
+   "objVerts": 5036,
+   "tags": [
+    "dress",
+    "ladiesware",
+    "female",
+    "halter",
+    "halter dress"
+   ],
+   "file": "dress02/clothes/elvs_halter_dress_knee_length/elvs_halter_dress_knee_length.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "frill_partydress1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 18881,
+   "objVerts": 9704,
+   "tags": [
+    "dress",
+    "party dress",
+    "female",
+    "fashion"
+   ],
+   "file": "dress02/clothes/elvs_frilled_party_dress/elvs_frilled_party_dress.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "tieredhalterdress1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 21076,
+   "objVerts": 10745,
+   "tags": [
+    "dress",
+    "ladiesware",
+    "female",
+    "halter",
+    "halter dress"
+   ],
+   "file": "dress02/clothes/elvs_halter_dress_tiered/elvs_halter_dress_tiered.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_02",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1637,
+   "objVerts": 1697,
+   "tags": [
+    "female",
+    "casual"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_02/mindfront_f_dress_02.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_11",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1285,
+   "objVerts": 1350,
+   "tags": [
+    "female",
+    "casual"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_11/mindfront_f_dress_11.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "TubeDress",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1298,
+   "objVerts": 1342,
+   "tags": [
+    "female",
+    "dress"
+   ],
+   "file": "dress03/clothes/punkduck_tube_dress/punkduck_tube_dress.mhclo"
+  },
+  {
+   "pack": "hats01",
+   "name": "Cloche_Hat",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "Aethelraed_Unraed",
+   "origin": "asset repo",
+   "objFaces": 389,
+   "objVerts": 441,
+   "tags": [
+    "female",
+    "hats",
+    "historical"
+   ],
+   "file": "hats01/clothes/aethelraed_unraed_cloche_hat/aethelraed_unraed_cloche_hat.mhclo"
+  },
+  {
+   "pack": "hats01",
+   "name": "newsboy_cap",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "jujube",
+   "origin": "asset repo",
+   "objFaces": 498,
+   "objVerts": 517,
+   "tags": [],
+   "file": "hats01/clothes/jujube_newsboy_cap/jujube_newsboy_cap.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "hats03",
+   "name": "elvs_beanie_slouch",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 590,
+   "objVerts": 615,
+   "tags": [
+    "unisex",
+    "casual",
+    "leisure",
+    "contemporary",
+    "hat",
+    "beanie"
+   ],
+   "file": "hats03/clothes/elvs_slouchy_beanie1/elvs_slouchy_beanie1.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "elvs_male_flat_cap1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1316,
+   "objVerts": 1337,
+   "tags": [
+    "cap",
+    "hat",
+    "mensware",
+    "flat_cap",
+    "traditional"
+   ],
+   "file": "hats03/clothes/elvs_male_flat_cap1/elvs_male_flat_cap1.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "Fishing_Hat_01",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1244,
+   "objVerts": 1293,
+   "tags": [
+    "hats"
+   ],
+   "file": "hats03/clothes/mindfront_fishing_hat_01/mindfront_fishing_hat_01.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "Knitted_Hat_01",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 224,
+   "objVerts": 233,
+   "tags": [
+    "hats"
+   ],
+   "file": "hats03/clothes/mindfront_knitted_hat_01/mindfront_knitted_hat_01.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "Sherpa_Hat",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1016,
+   "objVerts": 1071,
+   "tags": [
+    "hats"
+   ],
+   "file": "hats03/clothes/mindfront_sherpa_hat/mindfront_sherpa_hat.mhclo"
+  },
+  {
+   "pack": "pants01",
+   "name": "cargo_pants",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "Cortu",
+   "origin": "asset repo",
+   "objFaces": 196,
+   "objVerts": 211,
+   "tags": [],
+   "file": "pants01/clothes/cortu_cargo_pants/cortu_cargo_pants.mhclo"
+  },
+  {
+   "pack": "pants01",
+   "name": "jean_shorts",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "Cortu",
+   "origin": "asset repo",
+   "objFaces": 250,
+   "objVerts": 285,
+   "tags": [],
+   "file": "pants01/clothes/cortu_jeans_shorts/cortu_jeans_shorts.mhclo"
+  },
+  {
+   "pack": "pants01",
+   "name": "Pants_Harem",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 5456,
+   "objVerts": 5527,
+   "tags": [],
+   "file": "pants01/clothes/toigo_harem_pants/toigo_harem_pants.mhclo"
+  },
+  {
+   "pack": "pants01",
+   "name": "Pants_Wool",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 1337,
+   "objVerts": 1372,
+   "tags": [
+    "pants",
+    "male"
+   ],
+   "file": "pants01/clothes/toigo_wool_pants/toigo_wool_pants.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "F_Trousers_01",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1696,
+   "objVerts": 1841,
+   "tags": [
+    "female",
+    "trousers",
+    "jeans",
+    "pants"
+   ],
+   "file": "pants02/clothes/mindfront_female_trousers_1/mindfront_female_trousers_1.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "M_Trousers_01",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1618,
+   "objVerts": 1719,
+   "tags": [
+    "male",
+    "trousers",
+    "jeans",
+    "pants"
+   ],
+   "file": "pants02/clothes/mindfront_male_trousers_1/mindfront_male_trousers_1.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "M_Trousers_02",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 7292,
+   "objVerts": 7391,
+   "tags": [
+    "male",
+    "trousers",
+    "pants"
+   ],
+   "file": "pants02/clothes/mindfront_male_trousers_2/mindfront_male_trousers_2.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "male-classic-jeans",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2295,
+   "objVerts": 2614,
+   "tags": [
+    "jeans",
+    "pants",
+    "male"
+   ],
+   "file": "pants02/clothes/punkduck_male_classic_jeans/punkduck_male_classic_jeans.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "mens_elv_jeans1f",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 2854,
+   "objVerts": 3109,
+   "tags": [
+    "pant",
+    "menswear",
+    "fashion",
+    "traditional",
+    "jeans"
+   ],
+   "file": "pants02/clothes/elvs_jeans_bootcut/elvs_jeans_bootcut.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "mens_elv_jeans2slf",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 2854,
+   "objVerts": 3109,
+   "tags": [
+    "jeans",
+    "menswear",
+    "fashion",
+    "traditional",
+    "casual"
+   ],
+   "file": "pants02/clothes/elvs_jeans_straight_leg/elvs_jeans_straight_leg.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "Tightjeans",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2108,
+   "objVerts": 2394,
+   "tags": [
+    "female",
+    "pants",
+    "jeans"
+   ],
+   "file": "pants02/clothes/punkduck_female_tight_jeans/punkduck_female_tight_jeans.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "elvs_male_shorts1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 482,
+   "objVerts": 517,
+   "tags": [],
+   "file": "pants03/clothes/elvs_male_swim_shorts1/elvs_male_swim_shorts1.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "mens_trouser_short_elv1crf",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 6822,
+   "objVerts": 7086,
+   "tags": [
+    "shorts",
+    "menswear",
+    "fashion",
+    "traditional",
+    "trouser"
+   ],
+   "file": "pants03/clothes/elvs_male_trouser_short_1/elvs_male_trouser_short_1.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "mens_trouser_short_nc_elvcrf",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 6696,
+   "objVerts": 6960,
+   "tags": [
+    "shorts",
+    "menswear",
+    "fashion",
+    "traditional",
+    "trouser"
+   ],
+   "file": "pants03/clothes/elvs_male_trouser_short_2/elvs_male_trouser_short_2.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "retro_girlyshort1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 28815,
+   "objVerts": 14548,
+   "tags": [
+    "shorts",
+    "ribbon",
+    "vintage",
+    "retro",
+    "ladies ware"
+   ],
+   "file": "pants03/clothes/elvs_retro_girly_shorts1/elvs_retro_girly_shorts1.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "ShortJeans",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1056,
+   "objVerts": 1302,
+   "tags": [
+    "female",
+    "jeans",
+    "pants"
+   ],
+   "file": "pants03/clothes/punkduck_female_short_jeans/punkduck_female_short_jeans.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "Camisole_Top",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 4116,
+   "objVerts": 4224,
+   "tags": [],
+   "file": "shirts01/clothes/toigo_camisole_top/toigo_camisole_top.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "crude_male_shirt",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1034,
+   "objVerts": 1095,
+   "tags": [],
+   "file": "shirts01/clothes/elvs_crude_t-shirt_male/elvs_crude_t-shirt_male.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "CrudeFemaleTshirt",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "Joel Palmius",
+   "origin": "asset repo",
+   "objFaces": 1034,
+   "objVerts": 1095,
+   "tags": [],
+   "file": "shirts01/clothes/joepal_crude_t-shirt_female/joepal_crude_t-shirt_female.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "Polo t-shirt",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "namuhekam",
+   "origin": "asset repo",
+   "objFaces": 2053,
+   "objVerts": 2189,
+   "tags": [
+    "male",
+    "casual",
+    "profession",
+    "contemporary"
+   ],
+   "file": "shirts01/clothes/namuhekam_male_polo_shirt/namuhekam_male_polo_shirt.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "Sweater_Fisherman",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2082,
+   "objVerts": 2126,
+   "tags": [
+    "sweater",
+    "shirt",
+    "top",
+    "knit"
+   ],
+   "file": "shirts01/clothes/toigo_fisherman_sweater/toigo_fisherman_sweater.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "T-shirt_basic_tucked",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 1350,
+   "objVerts": 1391,
+   "tags": [
+    "t-shirt",
+    "shirt",
+    "top",
+    "knit",
+    "casual"
+   ],
+   "file": "shirts01/clothes/toigo_basic_tucked_t-shirt/toigo_basic_tucked_t-shirt.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "Tank_Keyhole_Neck",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 676,
+   "objVerts": 726,
+   "tags": [],
+   "file": "shirts01/clothes/toigo_keyhole_tank_top/toigo_keyhole_tank_top.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "tube_top",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "skalldyrssuppe",
+   "origin": "asset repo",
+   "objFaces": 1456,
+   "objVerts": 1456,
+   "tags": [
+    "top",
+    "egen"
+   ],
+   "file": "shirts01/clothes/skalldyrssuppe_tube_top_funky_colors/skalldyrssuppe_tube_top_funky_colors.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "shirts01",
+   "name": "Turtleneck_Halter",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2752,
+   "objVerts": 2875,
+   "tags": [],
+   "file": "shirts01/clothes/toigo_turtleneck_halter_top/toigo_turtleneck_halter_top.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "F_Cardigan_Long_Open_Front",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 4492,
+   "objVerts": 4569,
+   "tags": [
+    "female",
+    "sweater",
+    "cardigan"
+   ],
+   "file": "shirts02/clothes/mindfront_cardigan_long_open_front/mindfront_cardigan_long_open_front.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "Knitted_Sweater_01",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1314,
+   "objVerts": 1355,
+   "tags": [
+    "sweater"
+   ],
+   "file": "shirts02/clothes/mindfront_knitted_sweater_01/mindfront_knitted_sweater_01.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "Knitted_Sweater_02",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1262,
+   "objVerts": 1303,
+   "tags": [
+    "sweater"
+   ],
+   "file": "shirts02/clothes/mindfront_knitted_sweater_02/mindfront_knitted_sweater_02.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "ladieshoodiedown1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 9787,
+   "objVerts": 9935,
+   "tags": [],
+   "file": "shirts02/clothes/elvs_hooded_sweat_jacket1/elvs_hooded_sweat_jacket1.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "mens_boho_top1elv",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1711,
+   "objVerts": 1770,
+   "tags": [
+    "shirt",
+    "menswear",
+    "fashion",
+    "bohemian",
+    "loose fit"
+   ],
+   "file": "shirts02/clothes/elvs_male_boho_top1/elvs_male_boho_top1.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "mens_shirt_untuck_elvbhp1f",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4028,
+   "objVerts": 4685,
+   "tags": [
+    "shirt",
+    "menswear",
+    "fashion",
+    "traditional",
+    "untucked"
+   ],
+   "file": "shirts02/clothes/elvs_male_shirt_untucked_bd1/elvs_male_shirt_untucked_bd1.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "offshoulder_top",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2248,
+   "objVerts": 2358,
+   "tags": [
+    "female",
+    "shirt"
+   ],
+   "file": "shirts02/clothes/punkduck_off-shoulder_long-sleeve_top/punkduck_off-shoulder_long-sleeve_top.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "Striped_Shirt",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "EWS",
+   "origin": "asset repo",
+   "objFaces": 3940,
+   "objVerts": 3936,
+   "tags": [
+    "striped",
+    "shirt",
+    "long sleeve",
+    "crop top",
+    "female"
+   ],
+   "file": "shirts02/clothes/ews_striped_shirt/ews_striped_shirt.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shirts02",
+   "name": "Worn out sweater",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "janexx",
+   "origin": "asset repo",
+   "objFaces": 1556,
+   "objVerts": 1602,
+   "tags": [
+    "female",
+    "casual",
+    "leisure",
+    "contemporary",
+    "shirt",
+    "swater",
+    "pullover"
+   ],
+   "file": "shirts02/clothes/janexx_old_female_sweater/janexx_old_female_sweater.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "Asymmetric_Tunic_and_Sash",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "DredNicolson",
+   "origin": "asset repo",
+   "objFaces": 2128,
+   "objVerts": 2223,
+   "tags": [
+    "asymmetric",
+    "female"
+   ],
+   "file": "shirts03/clothes/drednicolson_asymmetric_tunic_and_sash/drednicolson_asymmetric_tunic_and_sash.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "HighNeckCropTop",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1141,
+   "objVerts": 1202,
+   "tags": [
+    "female",
+    "top"
+   ],
+   "file": "shirts03/clothes/punkduck_high_neck_crop_top/punkduck_high_neck_crop_top.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "ladiestank1elv",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 31312,
+   "objVerts": 31491,
+   "tags": [],
+   "file": "shirts03/clothes/elvs_ladies_tank1/elvs_ladies_tank1.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "m_wifebeater_elv1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 56002,
+   "objVerts": 58081,
+   "tags": [],
+   "file": "shirts03/clothes/elvs_male_athletic_tank1/elvs_male_athletic_tank1.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "mens_tanks_elv1f",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 2840,
+   "objVerts": 2936,
+   "tags": [
+    "shirt",
+    "menswear",
+    "fashion",
+    "traditional",
+    "sleeveless"
+   ],
+   "file": "shirts03/clothes/elvs_male_tankshirt1/elvs_male_tankshirt1.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "mens_tanks_elvmuscle1f",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 3128,
+   "objVerts": 3236,
+   "tags": [
+    "shirt",
+    "menswear",
+    "fashion",
+    "traditional",
+    "sleeveless"
+   ],
+   "file": "shirts03/clothes/elvs_male_muscle_shirt1/elvs_male_muscle_shirt1.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "mens_teeshirt1j",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10281,
+   "objVerts": 5245,
+   "tags": [],
+   "file": "shirts03/clothes/elvs_male_logo_tshirt1/elvs_male_logo_tshirt1.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "short_tail_camo_tee",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "DredNicolson",
+   "origin": "asset repo",
+   "objFaces": 1873,
+   "objVerts": 1918,
+   "tags": [
+    "casual",
+    "female"
+   ],
+   "file": "shirts03/clothes/drednicolson_short-tail_camo_tee/drednicolson_short-tail_camo_tee.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "Sleeveless",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1568,
+   "objVerts": 1657,
+   "tags": [
+    "female",
+    "shirt"
+   ],
+   "file": "shirts03/clothes/punkduck_sleeveless_shirt/punkduck_sleeveless_shirt.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "SleevelessCropTop",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 902,
+   "objVerts": 961,
+   "tags": [
+    "female",
+    "top"
+   ],
+   "file": "shirts03/clothes/punkduck_sleeveless_crop_top/punkduck_sleeveless_crop_top.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "spaghetti-top",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 914,
+   "objVerts": 997,
+   "tags": [
+    "female",
+    "shirt"
+   ],
+   "file": "shirts03/clothes/punkduck_spaghetti_strap_tank_top/punkduck_spaghetti_strap_tank_top.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "TubeTop",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 878,
+   "objVerts": 922,
+   "tags": [
+    "female",
+    "shirt",
+    "top"
+   ],
+   "file": "shirts03/clothes/punkduck_tube_top/punkduck_tube_top.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "VintageTop",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1606,
+   "objVerts": 1695,
+   "tags": [
+    "female",
+    "top",
+    "vintage"
+   ],
+   "file": "shirts03/clothes/punkduck_retro_top/punkduck_retro_top.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "VNeckTop",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 998,
+   "objVerts": 1081,
+   "tags": [
+    "female",
+    "shirt"
+   ],
+   "file": "shirts03/clothes/punkduck_v_neck_top/punkduck_v_neck_top.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Booties_stiletto",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 22332,
+   "objVerts": 22414,
+   "tags": [],
+   "file": "shoes01/clothes/toigo_stiletto_booties/toigo_stiletto_booties.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Boots_Ankle",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2060,
+   "objVerts": 2084,
+   "tags": [],
+   "file": "shoes01/clothes/toigo_ankle_boots_female/toigo_ankle_boots_female.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Boots_Ankle_Male",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2060,
+   "objVerts": 2084,
+   "tags": [],
+   "file": "shoes01/clothes/toigo_ankle_boots_male/toigo_ankle_boots_male.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Botas_102",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "scailman",
+   "origin": "asset repo",
+   "objFaces": 5376,
+   "objVerts": 5468,
+   "tags": [],
+   "file": "shoes01/clothes/scailman_semitransparent_water_boots/scailman_semitransparent_water_boots.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Flats",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 28800,
+   "objVerts": 28808,
+   "tags": [
+    "shoes"
+   ],
+   "file": "shoes01/clothes/toigo_flats/toigo_flats.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Flats_ballet",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 4480,
+   "objVerts": 4558,
+   "tags": [],
+   "file": "shoes01/clothes/toigo_ballet_flats/toigo_ballet_flats.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Flats_ballet_bow",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 7432,
+   "objVerts": 7756,
+   "tags": [],
+   "file": "shoes01/clothes/toigo_ballet_flats_with_bows/toigo_ballet_flats_with_bows.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "Flats_ballet_flower",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 5136,
+   "objVerts": 5340,
+   "tags": [],
+   "file": "shoes01/clothes/toigo_ballet_flats_with_flowers/toigo_ballet_flats_with_flowers.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "LeatherBoots_2cm",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "grinsegold",
+   "origin": "asset repo",
+   "objFaces": 31776,
+   "objVerts": 31862,
+   "tags": [
+    "shoes"
+   ],
+   "file": "shoes01/clothes/grinsegold_female_pirate_boots/grinsegold_female_pirate_boots.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "shoes01",
+   "name": "male_boots",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 15384,
+   "objVerts": 15308,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_male_boots/culturalibre_male_boots.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "tbar",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "Cortu",
+   "origin": "asset repo",
+   "objFaces": 352,
+   "objVerts": 392,
+   "tags": [],
+   "file": "shoes01/clothes/cortu_t-bar/cortu_t-bar.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "DUDoc_balletFlat1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "DressUpDoc",
+   "origin": "asset repo",
+   "objFaces": 692,
+   "objVerts": 740,
+   "tags": [],
+   "file": "shoes02/clothes/dressupdoc_balletflat1/dressupdoc_balletflat1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shoes02",
+   "name": "DUDoc_domsjeans1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "DressUpDoc",
+   "origin": "asset repo",
+   "objFaces": 692,
+   "objVerts": 740,
+   "tags": [],
+   "file": "shoes02/clothes/dressupdoc_domsjeans1/dressupdoc_domsjeans1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shoes02",
+   "name": "DUDoc_maryjane1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "DressUpDoc",
+   "origin": "asset repo",
+   "objFaces": 692,
+   "objVerts": 740,
+   "tags": [],
+   "file": "shoes02/clothes/dressupdoc_maryjane1/dressupdoc_maryjane1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shoes02",
+   "name": "DUDoc_sandals1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "DressUpDoc",
+   "origin": "asset repo",
+   "objFaces": 692,
+   "objVerts": 740,
+   "tags": [],
+   "file": "shoes02/clothes/dressupdoc_sandals1/dressupdoc_sandals1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_basic_flatshoe2",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 16384,
+   "objVerts": 8712,
+   "tags": [
+    "shoe",
+    "flats",
+    "ladies ware",
+    "dress shoe",
+    "no sock"
+   ],
+   "file": "shoes02/clothes/elvs_flatshoe_pointy1/elvs_flatshoe_pointy1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_basic_flatshoe2a",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 16384,
+   "objVerts": 8712,
+   "tags": [
+    "shoe",
+    "ladies ware",
+    "ladies shoes",
+    "fashion",
+    "flats"
+   ],
+   "file": "shoes02/clothes/elvs_flatshoe_plain1/elvs_flatshoe_plain1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_basic_flatshoe2b",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 17152,
+   "objVerts": 9228,
+   "tags": [
+    "shoe",
+    "ladies ware",
+    "ladies shoes",
+    "fashion",
+    "flats"
+   ],
+   "file": "shoes02/clothes/elvs_flatshoe_bow1/elvs_flatshoe_bow1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_basic_flatshoe3c",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 18580,
+   "objVerts": 9830,
+   "tags": [
+    "shoe",
+    "flats",
+    "ladies ware",
+    "dress shoe",
+    "no sock"
+   ],
+   "file": "shoes02/clothes/elvs_flatshoe_gemmed1/elvs_flatshoe_gemmed1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_basicflatshoes4",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 74624,
+   "objVerts": 40090,
+   "tags": [
+    "shoe",
+    "ladies ware",
+    "ladies shoes",
+    "fashion",
+    "flats"
+   ],
+   "file": "shoes02/clothes/elvs_flatshoe_buckle_1/elvs_flatshoe_buckle_1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_mh_cesaersandalf1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 91704,
+   "objVerts": 47344,
+   "tags": [
+    "sandal",
+    "ladiesware",
+    "female",
+    "shoe",
+    "ceasar"
+   ],
+   "file": "shoes02/clothes/elvs_caesar_sandals1/elvs_caesar_sandals1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "maleflipflops1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 11704,
+   "objVerts": 11716,
+   "tags": [
+    "casual",
+    "shoe",
+    "male"
+   ],
+   "file": "shoes02/clothes/elvs_male_flip_flop_sandals1/elvs_male_flip_flop_sandals1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "sneakers",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 9042,
+   "objVerts": 5518,
+   "tags": [],
+   "file": "shoes02/clothes/culturalibre_sneakers/culturalibre_sneakers.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "Sneakers",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 778,
+   "objVerts": 932,
+   "tags": [
+    "female",
+    "shoes"
+   ],
+   "file": "shoes02/clothes/punkduck_comfortable_sneakers/punkduck_comfortable_sneakers.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "BotasTaconBajo",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "scailman",
+   "origin": "asset repo",
+   "objFaces": 3100,
+   "objVerts": 3138,
+   "tags": [],
+   "file": "shoes03/clothes/scailman_low-heeled_boots/scailman_low-heeled_boots.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shoes03",
+   "name": "elvs_heelboot1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 36738,
+   "objVerts": 37166,
+   "tags": [],
+   "file": "shoes03/clothes/elvs_knee_high_heel_boots1/elvs_knee_high_heel_boots1.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "exy_leather_boots",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "madmanny",
+   "origin": "asset repo",
+   "objFaces": 752,
+   "objVerts": 928,
+   "tags": [],
+   "file": "shoes03/clothes/madmanny_tight_leather_boots/madmanny_tight_leather_boots.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "HalfBoots",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2316,
+   "objVerts": 2356,
+   "tags": [
+    "shoes",
+    "boots"
+   ],
+   "file": "shoes03/clothes/punkduck_female_half-boots/punkduck_female_half-boots.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "KneeBoots",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1748,
+   "objVerts": 1786,
+   "tags": [
+    "shoes",
+    "boots",
+    "female"
+   ],
+   "file": "shoes03/clothes/punkduck_female_knee_boots/punkduck_female_knee_boots.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "leather_boots",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "MaciekG",
+   "origin": "asset repo",
+   "objFaces": 636,
+   "objVerts": 696,
+   "tags": [
+    "boots"
+   ],
+   "file": "shoes03/clothes/maciekg_leather_boots/maciekg_leather_boots.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shoes03",
+   "name": "Shoes_Biker_Boots_female",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 7922,
+   "objVerts": 8110,
+   "tags": [
+    "shoes",
+    "female"
+   ],
+   "file": "shoes03/clothes/mindfront_shoes_biker_boots_female/mindfront_shoes_biker_boots_female.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "Shoes_Biker_Boots_male",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 7922,
+   "objVerts": 8110,
+   "tags": [
+    "shoes",
+    "male"
+   ],
+   "file": "shoes03/clothes/mindfront_shoes_biker_boots_male/mindfront_shoes_biker_boots_male.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "slouchbootwedgey_feather",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 43695,
+   "objVerts": 23106,
+   "tags": [
+    "shoes",
+    "ladies",
+    "heels",
+    "laced",
+    "sockless"
+   ],
+   "file": "shoes03/clothes/elvs_wedge_tall_boots1/elvs_wedge_tall_boots1.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "WinterBoots",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2022,
+   "objVerts": 2152,
+   "tags": [
+    "female",
+    "boots"
+   ],
+   "file": "shoes03/clothes/punkduck_winter_boots/punkduck_winter_boots.mhclo"
+  },
+  {
+   "pack": "skirts01",
+   "name": "Mini_Skirt_01",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "frankyaye",
+   "origin": "asset repo",
+   "objFaces": 860,
+   "objVerts": 905,
+   "tags": [],
+   "file": "skirts01/clothes/frankyaye_mini_skirt_01/frankyaye_mini_skirt_01.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "skirts01",
+   "name": "Mini_Skirt_02",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "frankyaye",
+   "origin": "asset repo",
+   "objFaces": 1300,
+   "objVerts": 1385,
+   "tags": [],
+   "file": "skirts01/clothes/frankyaye_mini_skirt_02/frankyaye_mini_skirt_02.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "skirts01",
+   "name": "Skirt_Full_Lace_Ruffle",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2788,
+   "objVerts": 2856,
+   "tags": [],
+   "file": "skirts01/clothes/toigo_skirt_with_lace_ruffle/toigo_skirt_with_lace_ruffle.mhclo"
+  },
+  {
+   "pack": "skirts01",
+   "name": "Skirt_Full_Long",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2924,
+   "objVerts": 2992,
+   "tags": [],
+   "file": "skirts01/clothes/toigo_long_full_skirt/toigo_long_full_skirt.mhclo"
+  },
+  {
+   "pack": "skirts01",
+   "name": "Tier_Skirt",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 6480,
+   "objVerts": 6552,
+   "tags": [
+    "dress"
+   ],
+   "file": "skirts01/clothes/toigo_tiered_skirt/toigo_tiered_skirt.mhclo"
+  },
+  {
+   "pack": "skirts01",
+   "name": "Tier_Skirt_Mini",
+   "use": "casual",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 5328,
+   "objVerts": 5472,
+   "tags": [],
+   "file": "skirts01/clothes/toigo_tiered_mini_skirt/toigo_tiered_mini_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "asym_skirt3",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1373,
+   "objVerts": 1444,
+   "tags": [],
+   "file": "skirts02/clothes/elvs_asymmetrical_skirt/elvs_asymmetrical_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "JeansSkirt",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 729,
+   "objVerts": 834,
+   "tags": [
+    "female",
+    "skirt",
+    "jeans"
+   ],
+   "file": "skirts02/clothes/punkduck_jeans_skirt/punkduck_jeans_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "low_mini_skirt",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "MTKnife",
+   "origin": "asset repo",
+   "objFaces": 432,
+   "objVerts": 432,
+   "tags": [
+    "female",
+    "skirt"
+   ],
+   "file": "skirts02/clothes/mtknife_low_mini_skirt/mtknife_low_mini_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "miniskirt",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 654,
+   "objVerts": 705,
+   "tags": [
+    "female",
+    "skirt"
+   ],
+   "file": "skirts02/clothes/punkduck_black_mini_skirt/punkduck_black_mini_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "NamFashionSkirt",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 5102,
+   "objVerts": 5444,
+   "tags": [
+    "female",
+    "skirt"
+   ],
+   "file": "skirts02/clothes/punkduck_skirt_native_american_fashion/punkduck_skirt_native_american_fashion.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "Pleated_miniskirt",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "MTKnife",
+   "origin": "asset repo",
+   "objFaces": 3732,
+   "objVerts": 2034,
+   "tags": [
+    "female",
+    "skirt",
+    "miniskirt",
+    "pleated"
+   ],
+   "file": "skirts02/clothes/mtknife_pleated_mini_skirt/mtknife_pleated_mini_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "pleated_skirtelv1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 22973,
+   "objVerts": 11836,
+   "tags": [
+    "skirt",
+    "ladies ware",
+    "pleated",
+    "short skirt",
+    "female"
+   ],
+   "file": "skirts02/clothes/elvs_pleated_plaid_mini_skirt/elvs_pleated_plaid_mini_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "PolkadotSkirt",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 924,
+   "objVerts": 972,
+   "tags": [
+    "female",
+    "skirt",
+    "vintage"
+   ],
+   "file": "skirts02/clothes/punkduck_retro_polka_dot_skirt/punkduck_retro_polka_dot_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "skirt_mini",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "scsouza",
+   "origin": "asset repo",
+   "objFaces": 180,
+   "objVerts": 216,
+   "tags": [
+    "female",
+    "skirt"
+   ],
+   "file": "skirts02/clothes/scsouza_mini_denin_skirt/scsouza_mini_denin_skirt.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "suits03",
+   "name": "elvs_hoodie_dress_sw1",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10784,
+   "objVerts": 5551,
+   "tags": [
+    "female",
+    "casual",
+    "sport",
+    "contemporary",
+    "dress",
+    "hoodie"
+   ],
+   "file": "suits03/clothes/elvs_sporty_tracksuit_hoodie_dress1/elvs_sporty_tracksuit_hoodie_dress1.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "Romper",
+   "use": "casual",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1499,
+   "objVerts": 1577,
+   "tags": [
+    "female",
+    "dress"
+   ],
+   "file": "underwear03/clothes/punkduck_halterneck_romper/punkduck_halterneck_romper.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Bodice_Ruffle_Skirt",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 4420,
+   "objVerts": 4488,
+   "tags": [],
+   "file": "dress01/clothes/toigo_bodice_dress_with_lace_ruffle_skirt/toigo_bodice_dress_with_lace_ruffle_skirt.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Flapper_Dress_1",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "Aethelraed_Unraed",
+   "origin": "asset repo",
+   "objFaces": 6434,
+   "objVerts": 6690,
+   "tags": [
+    "female",
+    "historical",
+    "dress"
+   ],
+   "file": "dress01/clothes/aethelraed_flapper_dress/aethelraed_flapper_dress.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Mycenaean_Tunic",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "WDG",
+   "origin": "asset repo",
+   "objFaces": 1330,
+   "objVerts": 1371,
+   "tags": [],
+   "file": "dress01/clothes/wdg_mycenaean_tunic/wdg_mycenaean_tunic.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "dress02",
+   "name": "babydoll_elvruff1a",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 45701,
+   "objVerts": 22973,
+   "tags": [
+    "dress",
+    "babydoll",
+    "ruffle",
+    "ladies ware",
+    "mini dress"
+   ],
+   "file": "dress02/clothes/elvs_crochet_baby_doll/elvs_crochet_baby_doll.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_fringe_dress1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 6768,
+   "objVerts": 6203,
+   "tags": [
+    "female",
+    "formal",
+    "festive",
+    "vintage",
+    "dress",
+    "fringe club"
+   ],
+   "file": "dress02/clothes/elvs_fringe_hippy_dress/elvs_fringe_hippy_dress.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddess_dress2",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 14873,
+   "objVerts": 7630,
+   "tags": [
+    "female",
+    "fantasy",
+    "play",
+    "vintage",
+    "dress",
+    "goddess"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress2/elvs_goddess_dress2.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddess_dress3",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 63026,
+   "objVerts": 31822,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "dress",
+    "goddess"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress3/elvs_goddess_dress3.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddess_dress4",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 36675,
+   "objVerts": 18578,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "dress",
+    "goddess"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress4/elvs_goddess_dress4.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddess_dress5",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 23275,
+   "objVerts": 11898,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "dress",
+    "goddess"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress5/elvs_goddess_dress5.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddess_dress6",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 28039,
+   "objVerts": 14250,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "dress",
+    "goddess"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress6/elvs_goddess_dress6.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddessdress1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10059,
+   "objVerts": 5335,
+   "tags": [
+    "female",
+    "fantasy",
+    "play",
+    "dress"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress1/elvs_goddess_dress1.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddessdress7",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 13069,
+   "objVerts": 6622,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "dress",
+    "goddess"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress7/elvs_goddess_dress7.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_goddessdress8",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 65094,
+   "objVerts": 32898,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "dress",
+    "goddess"
+   ],
+   "file": "dress02/clothes/elvs_goddess_dress8/elvs_goddess_dress8.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_lady_apron1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 27297,
+   "objVerts": 28698,
+   "tags": [],
+   "file": "dress02/clothes/elvs_ladies_apron/elvs_ladies_apron.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_leather_fringedress1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 11762,
+   "objVerts": 8515,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "dress",
+    "dress"
+   ],
+   "file": "dress02/clothes/elvs_fringe_leather_dress/elvs_fringe_leather_dress.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "elvs_offshoulder_fringedress2_p",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 14733,
+   "objVerts": 13590,
+   "tags": [
+    "unisex",
+    "fantasy",
+    "festive",
+    "contemporary",
+    "dress",
+    "dress"
+   ],
+   "file": "dress02/clothes/elvs_fringe_off_shoulder_dress/elvs_fringe_off_shoulder_dress.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "Ballet_dress_The_Swan",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 2180,
+   "objVerts": 2448,
+   "tags": [
+    "female",
+    "ballet",
+    "work"
+   ],
+   "file": "dress03/clothes/mindfront_ballet_dress_the_swan/mindfront_ballet_dress_the_swan.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "figure_skating_dress",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2137,
+   "objVerts": 2344,
+   "tags": [
+    "female",
+    "sport"
+   ],
+   "file": "dress03/clothes/punkduck_figure_skating_dress/punkduck_figure_skating_dress.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "MedievalDress",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 3926,
+   "objVerts": 4024,
+   "tags": [
+    "female",
+    "dress"
+   ],
+   "file": "dress03/clothes/punkduck_medieval_dress/punkduck_medieval_dress.mhclo"
+  },
+  {
+   "pack": "glasses01",
+   "name": "3dglasses",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "EWS",
+   "origin": "asset repo",
+   "objFaces": 70,
+   "objVerts": 72,
+   "tags": [
+    "glasses",
+    "accessory"
+   ],
+   "file": "glasses01/clothes/ews_3d_glasses/ews_3d_glasses.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "glasses02",
+   "name": "elvs_covid_goggles_uni1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1440,
+   "objVerts": 1450,
+   "tags": [
+    "unisex",
+    "casual",
+    "profession",
+    "contemporary",
+    "extension",
+    "glasses"
+   ],
+   "file": "glasses02/clothes/elvs_covid_goggles1/elvs_covid_goggles1.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "hero-heroine_gloves_1",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 2264,
+   "objVerts": 2268,
+   "tags": [],
+   "file": "gloves01/clothes/culturalibre_hero-heroine_gloves_1/culturalibre_hero-heroine_gloves_1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "gloves01",
+   "name": "hero-heroine_gloves_2",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 7232,
+   "objVerts": 7236,
+   "tags": [
+    "hero",
+    "superhero"
+   ],
+   "file": "gloves01/clothes/culturalibre_hero-heroine_gloves_2/culturalibre_hero-heroine_gloves_2.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "hero-heroine_gloves_3",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 14536,
+   "objVerts": 7272,
+   "tags": [
+    "superhero",
+    "hero"
+   ],
+   "file": "gloves01/clothes/culturalibre_hero-heroine_gloves_3/culturalibre_hero-heroine_gloves_3.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "hero-heroine_gloves_4",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 8272,
+   "objVerts": 8276,
+   "tags": [
+    "hero",
+    "superhero",
+    "gloves"
+   ],
+   "file": "gloves01/clothes/culturalibre_hero-heroine_gloves_4/culturalibre_hero-heroine_gloves_4.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "hero-heroine_gloves_5",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 2606,
+   "objVerts": 2628,
+   "tags": [],
+   "file": "gloves01/clothes/culturalibre_hero-heroine_gloves_5/culturalibre_hero-heroine_gloves_5.mhclo"
+  },
+  {
+   "pack": "hats01",
+   "name": "pillow_man",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "jujube",
+   "origin": "asset repo",
+   "objFaces": 5632,
+   "objVerts": 5665,
+   "tags": [],
+   "file": "hats01/clothes/jujube_bag_on_head/jujube_bag_on_head.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "hats01",
+   "name": "Uncle_Joshi's_hat",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "grinsegold",
+   "origin": "asset repo",
+   "objFaces": 3584,
+   "objVerts": 3588,
+   "tags": [
+    "hats"
+   ],
+   "file": "hats01/clothes/grinsegold_uncle_joshis_hat/grinsegold_uncle_joshis_hat.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "hats01",
+   "name": "xmascap",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "Joel Palmius",
+   "origin": "asset repo",
+   "objFaces": 1008,
+   "objVerts": 1042,
+   "tags": [],
+   "file": "hats01/clothes/joepal_xmas_cap/joepal_xmas_cap.mhclo"
+  },
+  {
+   "pack": "hats02",
+   "name": "casco_templario",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "javherre",
+   "origin": "asset repo",
+   "objFaces": 3210,
+   "objVerts": 3218,
+   "tags": [],
+   "file": "hats02/clothes/javherre_casco_caballero_templario_templar_knight_helmet/javherre_casco_caballero_templario_templar_knight_helmet.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "hats02",
+   "name": "Corinthian_helmet",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "grinsegold",
+   "origin": "asset repo",
+   "objFaces": 148,
+   "objVerts": 166,
+   "tags": [
+    "male",
+    "hats",
+    "u r hacked!"
+   ],
+   "file": "hats02/clothes/grinsegold_corinthian_helmet/grinsegold_corinthian_helmet.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "hats02",
+   "name": "skull_helmet",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 4252,
+   "objVerts": 4254,
+   "tags": [],
+   "file": "hats02/clothes/culturalibre_skull_helmet/culturalibre_skull_helmet.mhclo"
+  },
+  {
+   "pack": "hats02",
+   "name": "warrior_helmet",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1356,
+   "objVerts": 1322,
+   "tags": [],
+   "file": "hats02/clothes/culturalibre_warrior_helmet/culturalibre_warrior_helmet.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "brave_feathers",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 2926,
+   "objVerts": 3418,
+   "tags": [],
+   "file": "hats03/clothes/elvs_basic_brave_feathers1/elvs_basic_brave_feathers1.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "cl_don_quixote_hat",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 2872,
+   "objVerts": 1438,
+   "tags": [
+    "hat"
+   ],
+   "file": "hats03/clothes/culturalibre_cl_don_quixote_hat/culturalibre_cl_don_quixote_hat.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "elv_maidonnet1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1559,
+   "objVerts": 1866,
+   "tags": [],
+   "file": "hats03/clothes/elvs_dirty_lil_maid_bonnet/elvs_dirty_lil_maid_bonnet.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "elvs_santa_hat",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1600,
+   "objVerts": 1634,
+   "tags": [],
+   "file": "hats03/clothes/elvs_santa_hat/elvs_santa_hat.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "witchy_hat1_elv",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1219,
+   "objVerts": 791,
+   "tags": [],
+   "file": "hats03/clothes/elvs_witchy_hallows_hat1/elvs_witchy_hallows_hat1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "hats03",
+   "name": "wizard_hat",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "MaciekG",
+   "origin": "asset repo",
+   "objFaces": 236,
+   "objVerts": 245,
+   "tags": [
+    "hats"
+   ],
+   "file": "hats03/clothes/maciekg_wizard_hat/maciekg_wizard_hat.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "hats04",
+   "name": "helmet_horn",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "MaciekG",
+   "origin": "asset repo",
+   "objFaces": 216,
+   "objVerts": 235,
+   "tags": [
+    "helmets"
+   ],
+   "file": "hats04/clothes/maciekg_horned_helmet/maciekg_horned_helmet.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "hats04",
+   "name": "warrior_helmet_02",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 7131,
+   "objVerts": 3609,
+   "tags": [],
+   "file": "hats04/clothes/culturalibre_warrior_helmet_02/culturalibre_warrior_helmet_02.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "hero_gem",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 96,
+   "objVerts": 98,
+   "tags": [],
+   "file": "jewelry01/clothes/culturalibre_hero_gem/culturalibre_hero_gem.mhclo"
+  },
+  {
+   "pack": "jewelry01",
+   "name": "heroine_lightning_earrings",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 2016,
+   "objVerts": 1128,
+   "tags": [
+    "jewelry",
+    "hero",
+    "superhero"
+   ],
+   "file": "jewelry01/clothes/culturalibre_heroine_lightning_earrings/culturalibre_heroine_lightning_earrings.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "elvs_disco_pant1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 6460,
+   "objVerts": 3267,
+   "tags": [
+    "female",
+    "formal",
+    "festive",
+    "vintage",
+    "pants",
+    "disco"
+   ],
+   "file": "pants02/clothes/elvs_disco_pants_skinny/elvs_disco_pants_skinny.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "elvs_disco_pant_druffles",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 14756,
+   "objVerts": 7435,
+   "tags": [
+    "female",
+    "casual",
+    "festive",
+    "vintage",
+    "pants",
+    "disco"
+   ],
+   "file": "pants02/clothes/elvs_disco_pants_double_ruffles/elvs_disco_pants_double_ruffles.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "elvs_discopant_sruffle1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10290,
+   "objVerts": 5206,
+   "tags": [
+    "female",
+    "casual",
+    "festive",
+    "vintage",
+    "pants",
+    "disco"
+   ],
+   "file": "pants02/clothes/elvs_disco_pants_single_ruffles/elvs_disco_pants_single_ruffles.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "elvs_gored_elephantpant1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 13604,
+   "objVerts": 6879,
+   "tags": [
+    "female",
+    "fantasy",
+    "festive",
+    "vintage",
+    "pants",
+    "disco"
+   ],
+   "file": "pants02/clothes/elvs_gored_elephant_pants/elvs_gored_elephant_pants.mhclo"
+  },
+  {
+   "pack": "shirts01",
+   "name": "Bodice_style_top",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 972,
+   "objVerts": 1017,
+   "tags": [],
+   "file": "shirts01/clothes/toigo_bodice-style_top/toigo_bodice-style_top.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "lace_up_blouse",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2477,
+   "objVerts": 2562,
+   "tags": [
+    "costume",
+    "female",
+    "blouse"
+   ],
+   "file": "shirts02/clothes/punkduck_lace_up_blouse/punkduck_lace_up_blouse.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "elvs_butterflydiscotop1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4860,
+   "objVerts": 2529,
+   "tags": [
+    "female",
+    "formal",
+    "festive",
+    "vintage",
+    "shirt",
+    "disco"
+   ],
+   "file": "shirts03/clothes/elvs_disco_top_1_butterfly/elvs_disco_top_1_butterfly.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "elvs_discotop2",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 5892,
+   "objVerts": 3029,
+   "tags": [
+    "female",
+    "formal",
+    "festive",
+    "vintage",
+    "shirt",
+    "disco"
+   ],
+   "file": "shirts03/clothes/elvs_disco_top2/elvs_disco_top2.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "ruffle_sleeve_peasantblouse",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1294,
+   "objVerts": 1356,
+   "tags": [],
+   "file": "shirts03/clothes/elvs_ruffle_sleeve_peasant_blouse_1/elvs_ruffle_sleeve_peasant_blouse_1.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "floppy_overknee_shoe",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "Cortu",
+   "origin": "asset repo",
+   "objFaces": 1564,
+   "objVerts": 1586,
+   "tags": [],
+   "file": "shoes01/clothes/cortu_floppy_overknee_shoes/cortu_floppy_overknee_shoes.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "gogo_boots",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "scailman",
+   "origin": "asset repo",
+   "objFaces": 5034,
+   "objVerts": 5196,
+   "tags": [],
+   "file": "shoes01/clothes/scailman_gogo_platform_boots/scailman_gogo_platform_boots.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "shoes01",
+   "name": "hero_boots_1",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1444,
+   "objVerts": 1448,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_hero_boots_1/culturalibre_hero_boots_1.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "hero_boots_2",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1156,
+   "objVerts": 1160,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_hero_boots_2/culturalibre_hero_boots_2.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "hero_boots_3",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1156,
+   "objVerts": 1160,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_hero_boots_3/culturalibre_hero_boots_3.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "hero_boots_4",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1156,
+   "objVerts": 1160,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_hero_boots_4/culturalibre_hero_boots_4.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "hero_boots_5",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 5776,
+   "objVerts": 5780,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_hero_boots_5/culturalibre_hero_boots_5.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "heroine_boots_1",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 2052,
+   "objVerts": 2056,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_heroine_boots_1/culturalibre_heroine_boots_1.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "heroine_boots_2",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1360,
+   "objVerts": 1364,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_heroine_boots_2/culturalibre_heroine_boots_2.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "heroine_boots_3",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1360,
+   "objVerts": 1364,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_heroine_boots_3/culturalibre_heroine_boots_3.mhclo"
+  },
+  {
+   "pack": "shoes01",
+   "name": "heroine_boots_4",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 856,
+   "objVerts": 852,
+   "tags": [],
+   "file": "shoes01/clothes/culturalibre_heroine_boots_4/culturalibre_heroine_boots_4.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_basic_elfshoe1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 916,
+   "objVerts": 920,
+   "tags": [],
+   "file": "shoes02/clothes/elvs_basic_felt_elf_shoes/elvs_basic_felt_elf_shoes.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "elvs_zombiekiller_sneakers1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 153938,
+   "objVerts": 77240,
+   "tags": [
+    "female",
+    "casual",
+    "sport",
+    "contemporary",
+    "shoes",
+    "shoe"
+   ],
+   "file": "shoes02/clothes/elvs_zombie_killer_sneakers/elvs_zombie_killer_sneakers.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "Harvey_ShoeSaddle1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "callharvey3d",
+   "origin": "asset repo",
+   "objFaces": 1508,
+   "objVerts": 1556,
+   "tags": [],
+   "file": "shoes02/clothes/callharvey3d_harvey_saddleshoes1/callharvey3d_harvey_saddleshoes1.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "shoes03",
+   "name": "MedievalBoots",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 3442,
+   "objVerts": 3632,
+   "tags": [
+    "female",
+    "boots"
+   ],
+   "file": "shoes03/clothes/punkduck_medieval_boots/punkduck_medieval_boots.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "elvs_disco_mini1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 2600,
+   "objVerts": 1334,
+   "tags": [
+    "female",
+    "formal",
+    "festive",
+    "vintage",
+    "skirt",
+    "disco"
+   ],
+   "file": "skirts02/clothes/elvs_disco_mini_skirt/elvs_disco_mini_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "elvs_disco_pencilskirt1",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4552,
+   "objVerts": 2329,
+   "tags": [
+    "female",
+    "formal",
+    "festive",
+    "vintage",
+    "skirt",
+    "disco"
+   ],
+   "file": "skirts02/clothes/elvs_pencil_skirt/elvs_pencil_skirt.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "Harvey_PSkirt01",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "callharvey3d",
+   "origin": "asset repo",
+   "objFaces": 432,
+   "objVerts": 468,
+   "tags": [],
+   "file": "skirts02/clothes/callharvey3d_harvey_pskirt01/callharvey3d_harvey_pskirt01.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "suits02",
+   "name": "BootsViking",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "RehmanPolanski",
+   "origin": "asset repo",
+   "objFaces": 3160,
+   "objVerts": 3196,
+   "tags": [
+    "boots",
+    "viking"
+   ],
+   "file": "suits02/clothes/rehmanpolanski_viking_boots/rehmanpolanski_viking_boots.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "Cyborg_suit",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "joachip",
+   "origin": "asset repo",
+   "objFaces": 2380,
+   "objVerts": 944,
+   "tags": [
+    "unisex",
+    "fantasy",
+    "profession",
+    "future",
+    "dress"
+   ],
+   "file": "suits02/clothes/joachip_cyborg_suit/joachip_cyborg_suit.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "Glactic_Warrior_02",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "TheGreatEngineer",
+   "origin": "asset repo",
+   "objFaces": 10193,
+   "objVerts": 5290,
+   "tags": [
+    "female",
+    "fantasy",
+    "profession",
+    "future",
+    "dress",
+    "uniform"
+   ],
+   "file": "suits02/clothes/thegreatengineer_galactic_warrior_uniform/thegreatengineer_galactic_warrior_uniform.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "hero_suit_1",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 7730,
+   "objVerts": 7724,
+   "tags": [],
+   "file": "suits02/clothes/culturalibre_hero_suit_1/culturalibre_hero_suit_1.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "hero_suit_2",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 5658,
+   "objVerts": 5652,
+   "tags": [],
+   "file": "suits02/clothes/culturalibre_hero_suit_2/culturalibre_hero_suit_2.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "hero_suit_3",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 14622,
+   "objVerts": 14616,
+   "tags": [],
+   "file": "suits02/clothes/culturalibre_hero_suit_3/culturalibre_hero_suit_3.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "heroine_suit_2",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 7102,
+   "objVerts": 7096,
+   "tags": [],
+   "file": "suits02/clothes/culturalibre_heroine_suit_2/culturalibre_heroine_suit_2.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "MC-BodySuit-2021",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "MatCreator",
+   "origin": "asset repo",
+   "objFaces": 27676,
+   "objVerts": 27871,
+   "tags": [
+    "male",
+    "casual",
+    "leisure",
+    "traditional",
+    "pants",
+    "bodysuit"
+   ],
+   "file": "suits02/clothes/matcreator_mc-bodysuit-2021/matcreator_mc-bodysuit-2021.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "MC-SciFi-Armor_Guardian",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "MatCreator",
+   "origin": "asset repo",
+   "objFaces": 9010,
+   "objVerts": 9014,
+   "tags": [],
+   "file": "suits02/clothes/matcreator_mc-scifi-armor_guardian/matcreator_mc-scifi-armor_guardian.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "MC-SciFi-Armor_Helios",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "MatCreator",
+   "origin": "asset repo",
+   "objFaces": 71234,
+   "objVerts": 71242,
+   "tags": [],
+   "file": "suits02/clothes/matcreator_mc-scifi-armor_helios/matcreator_mc-scifi-armor_helios.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "MC-SciFi-Armor_Jupiter7",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "MatCreator",
+   "origin": "asset repo",
+   "objFaces": 13299,
+   "objVerts": 13315,
+   "tags": [],
+   "file": "suits02/clothes/matcreator_mc-scifi-armor_jupiter7/matcreator_mc-scifi-armor_jupiter7.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "MC-SkinSuit_2022",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "MatCreator",
+   "origin": "asset repo",
+   "objFaces": 9810,
+   "objVerts": 9848,
+   "tags": [
+    "unisex",
+    "fantasy",
+    "profession",
+    "future",
+    "pants",
+    "bodysuit"
+   ],
+   "file": "suits02/clothes/matcreator_mc-skinsuit_2022/matcreator_mc-skinsuit_2022.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "Monks Hood",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "Donitz",
+   "origin": "asset repo",
+   "objFaces": 4504,
+   "objVerts": 4504,
+   "tags": [
+    "male",
+    "casual",
+    "profession",
+    "vintage",
+    "hat",
+    "monk",
+    "robe",
+    "medieval",
+    "fantasy",
+    "hood",
+    "renaissance",
+    "priest",
+    "wizard"
+   ],
+   "file": "suits02/clothes/donitz_monk_robe_hood/donitz_monk_robe_hood.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "Monks Hood Down",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "Donitz",
+   "origin": "asset repo",
+   "objFaces": 4505,
+   "objVerts": 4505,
+   "tags": [
+    "male",
+    "casual",
+    "profession",
+    "vintage",
+    "hat",
+    "monk",
+    "robe",
+    "medieval",
+    "fantasy",
+    "hood",
+    "renaissance",
+    "priest",
+    "wizard"
+   ],
+   "file": "suits02/clothes/donitz_monk_robe_hood_down/donitz_monk_robe_hood_down.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "Monks Hood Off",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "Donitz",
+   "origin": "asset repo",
+   "objFaces": 4527,
+   "objVerts": 4536,
+   "tags": [
+    "male",
+    "fantasy",
+    "profession",
+    "vintage",
+    "hat",
+    "hood",
+    "medieval",
+    "monk",
+    "priest",
+    "renaissance",
+    "robe",
+    "wizard"
+   ],
+   "file": "suits02/clothes/donitz_monk_robe_hood_off/donitz_monk_robe_hood_off.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "Monks Robe",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "Donitz",
+   "origin": "asset repo",
+   "objFaces": 9910,
+   "objVerts": 10233,
+   "tags": [
+    "male",
+    "casual",
+    "profession",
+    "vintage",
+    "dress",
+    "monk",
+    "robe",
+    "medieval",
+    "fantasy",
+    "hood",
+    "renaissance",
+    "priest",
+    "wizard"
+   ],
+   "file": "suits02/clothes/donitz_monk_robe/donitz_monk_robe.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "PantsViking",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "RehmanPolanski",
+   "origin": "asset repo",
+   "objFaces": 1272,
+   "objVerts": 1312,
+   "tags": [
+    "pants",
+    "viking"
+   ],
+   "file": "suits02/clothes/rehmanpolanski_viking_pants/rehmanpolanski_viking_pants.mhclo"
+  },
+  {
+   "pack": "suits02",
+   "name": "TunicViking",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "RehmanPolanski",
+   "origin": "asset repo",
+   "objFaces": 3284,
+   "objVerts": 3346,
+   "tags": [
+    "tunic",
+    "viking"
+   ],
+   "file": "suits02/clothes/rehmanpolanski_viking_tunic/rehmanpolanski_viking_tunic.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "bodysuit",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "TioMegamanX",
+   "origin": "asset repo",
+   "objFaces": 8064,
+   "objVerts": 8081,
+   "tags": [
+    "zero suit"
+   ],
+   "file": "suits03/clothes/tiomegamanx_skintight_body_suit_female/tiomegamanx_skintight_body_suit_female.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "suits03",
+   "name": "F_Ninja",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 14246,
+   "objVerts": 15769,
+   "tags": [
+    "female",
+    "work",
+    "sport"
+   ],
+   "file": "suits03/clothes/mindfront_f_ninja/mindfront_f_ninja.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "mage_robe",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "MaciekG",
+   "origin": "asset repo",
+   "objFaces": 1952,
+   "objVerts": 1993,
+   "tags": [
+    "robe"
+   ],
+   "file": "suits03/clothes/maciekg_wizard_robe/maciekg_wizard_robe.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "suits03",
+   "name": "Mars-Suit",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "grinsegold",
+   "origin": "asset repo",
+   "objFaces": 1685,
+   "objVerts": 1758,
+   "tags": [
+    "uniform/armor"
+   ],
+   "file": "suits03/clothes/grinsegold_mars_suit/grinsegold_mars_suit.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "suits03",
+   "name": "shortbodysuit",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1859,
+   "objVerts": 1914,
+   "tags": [
+    "bodysuit"
+   ],
+   "file": "suits03/clothes/punkduck_short_bodysuit_female/punkduck_short_bodysuit_female.mhclo"
+  },
+  {
+   "pack": "suits04",
+   "name": "hero_suit_4",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 3594,
+   "objVerts": 3652,
+   "tags": [
+    "hero",
+    "comic"
+   ],
+   "file": "suits04/clothes/culturalibre_hero_suit_4/culturalibre_hero_suit_4.mhclo"
+  },
+  {
+   "pack": "suits04",
+   "name": "heroine_suit_5",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 5468,
+   "objVerts": 5464,
+   "tags": [
+    "hero",
+    "comic"
+   ],
+   "file": "suits04/clothes/culturalibre_heroine_suit_5/culturalibre_heroine_suit_5.mhclo"
+  },
+  {
+   "pack": "suits04",
+   "name": "heroine_suit_6",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 7850,
+   "objVerts": 7873,
+   "tags": [
+    "hero",
+    "comic"
+   ],
+   "file": "suits04/clothes/culturalibre_heroine_suit_6/culturalibre_heroine_suit_6.mhclo"
+  },
+  {
+   "pack": "suits04",
+   "name": "heroine_suit_7",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 5938,
+   "objVerts": 5932,
+   "tags": [
+    "hero",
+    "comic"
+   ],
+   "file": "suits04/clothes/culturalibre_heroine_suit_7/culturalibre_heroine_suit_7.mhclo"
+  },
+  {
+   "pack": "suits05",
+   "name": "heroine_suit_1",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 7734,
+   "objVerts": 7728,
+   "tags": [],
+   "file": "suits05/clothes/culturalibre_heroine_suit_1/culturalibre_heroine_suit_1.mhclo"
+  },
+  {
+   "pack": "suits05",
+   "name": "heroine_suit_3",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 4498,
+   "objVerts": 4496,
+   "tags": [],
+   "file": "suits05/clothes/culturalibre_heroine_suit_3/culturalibre_heroine_suit_3.mhclo"
+  },
+  {
+   "pack": "suits05",
+   "name": "heroine_suit_4",
+   "use": "costume",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 11084,
+   "objVerts": 11022,
+   "tags": [
+    "hero",
+    "superhero"
+   ],
+   "file": "suits05/clothes/culturalibre_heroine_suit_4/culturalibre_heroine_suit_4.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "StraplessBodySuit",
+   "use": "costume",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1492,
+   "objVerts": 1547,
+   "tags": [
+    "female",
+    "lingerie"
+   ],
+   "file": "underwear03/clothes/punkduck_female_strapless_bodysuit/punkduck_female_strapless_bodysuit.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Keyhole_Neck",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 8944,
+   "objVerts": 9067,
+   "tags": [],
+   "file": "dress01/clothes/toigo_keyhole_neck_dress/toigo_keyhole_neck_dress.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Long_Fluted_Skirt",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 3216,
+   "objVerts": 3279,
+   "tags": [],
+   "file": "dress01/clothes/toigo_halter_dress_with_fluted_skirt/toigo_halter_dress_with_fluted_skirt.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Midi_Halter",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 2592,
+   "objVerts": 2655,
+   "tags": [],
+   "file": "dress01/clothes/toigo_halter_dress_midi/toigo_halter_dress_midi.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "Dress_Shift",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 6784,
+   "objVerts": 6892,
+   "tags": [],
+   "file": "dress01/clothes/toigo_shift_dress/toigo_shift_dress.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "Coat",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 3700,
+   "objVerts": 3737,
+   "tags": [
+    "female",
+    "coat"
+   ],
+   "file": "dress03/clothes/punkduck_winter_coat/punkduck_winter_coat.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "Cocktaildress",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1703,
+   "objVerts": 1772,
+   "tags": [
+    "female",
+    "dress",
+    "gown"
+   ],
+   "file": "dress03/clothes/punkduck_black_cocktail_dress/punkduck_black_cocktail_dress.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "EveningGown",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2575,
+   "objVerts": 2743,
+   "tags": [
+    "female",
+    "gown"
+   ],
+   "file": "dress03/clothes/punkduck_evening_gown/punkduck_evening_gown.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_01",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1774,
+   "objVerts": 1840,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_01/mindfront_f_dress_01.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_03",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 10952,
+   "objVerts": 11387,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_03/mindfront_f_dress_03.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_04",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1610,
+   "objVerts": 1755,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_04/mindfront_f_dress_04.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_05",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 6426,
+   "objVerts": 6607,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_05/mindfront_f_dress_05.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_06",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 2254,
+   "objVerts": 2383,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_06/mindfront_f_dress_06.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_07",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1804,
+   "objVerts": 1908,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_07/mindfront_f_dress_07.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_08",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 703,
+   "objVerts": 788,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_08/mindfront_f_dress_08.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_09",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 7960,
+   "objVerts": 8079,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_09/mindfront_f_dress_09.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "F_Dress_10",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 2534,
+   "objVerts": 2672,
+   "tags": [
+    "female",
+    "elegant"
+   ],
+   "file": "dress03/clothes/mindfront_f_dress_10/mindfront_f_dress_10.mhclo"
+  },
+  {
+   "pack": "glasses01",
+   "name": "TBM Glasses Frames 01",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "spamrakuen",
+   "origin": "asset repo",
+   "objFaces": 404,
+   "objVerts": 406,
+   "tags": [
+    "unisex",
+    "formal",
+    "contemporary",
+    "glasses"
+   ],
+   "file": "glasses01/clothes/spamrakuen_tbm_glasses_frames_01/spamrakuen_tbm_glasses_frames_01.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "cl_bowler_hat",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 1184,
+   "objVerts": 1186,
+   "tags": [
+    "hat"
+   ],
+   "file": "hats03/clothes/culturalibre_cl_bowler_hat/culturalibre_cl_bowler_hat.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "elvs_charity_veil_m1a_over",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4109,
+   "objVerts": 2147,
+   "tags": [
+    "female",
+    "formal",
+    "traditional",
+    "hat",
+    "veil"
+   ],
+   "file": "hats03/clothes/elvs_charity_veil1/elvs_charity_veil1.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "m_trilby_hat",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 14301,
+   "objVerts": 14924,
+   "tags": [],
+   "file": "hats03/clothes/elvs_male_trilby_hat/elvs_male_trilby_hat.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "tophat1",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 584,
+   "objVerts": 622,
+   "tags": [
+    "hat"
+   ],
+   "file": "hats03/clothes/elvs_tophat1/elvs_tophat1.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "mens_trouser_f_elv1",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1770,
+   "objVerts": 1824,
+   "tags": [
+    "pant",
+    "menswear",
+    "fashion",
+    "traditional",
+    "trouser"
+   ],
+   "file": "pants02/clothes/elvs_male_trouser/elvs_male_trouser.mhclo"
+  },
+  {
+   "pack": "pants02",
+   "name": "mens_trouser_f_elv_chr",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 7242,
+   "objVerts": 7505,
+   "tags": [
+    "pant",
+    "menswear",
+    "fashion",
+    "traditional",
+    "trouser"
+   ],
+   "file": "pants02/clothes/elvs_male_trouser_with_chain/elvs_male_trouser_with_chain.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "mens_shirt_tie_tuck_elv1f",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 2333,
+   "objVerts": 2441,
+   "tags": [
+    "shirt",
+    "menswear",
+    "fashion",
+    "traditional",
+    "tie"
+   ],
+   "file": "shirts02/clothes/elvs_male_shirt_tie_tucked1/elvs_male_shirt_tie_tucked1.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "Shoes_Monk_Strap_female",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 6666,
+   "objVerts": 6904,
+   "tags": [
+    "shoes",
+    "female",
+    "elegant"
+   ],
+   "file": "shoes02/clothes/mindfront_shoes_monk_strap_female/mindfront_shoes_monk_strap_female.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "Shoes_Monk_Strap_male",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 6666,
+   "objVerts": 6904,
+   "tags": [
+    "shoes",
+    "male",
+    "elegant"
+   ],
+   "file": "shoes02/clothes/mindfront_shoes_monk_strap_male/mindfront_shoes_monk_strap_male.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "Shoes_Oxford_female",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 2596,
+   "objVerts": 2770,
+   "tags": [
+    "shoes",
+    "female",
+    "elegant"
+   ],
+   "file": "shoes02/clothes/mindfront_shoes_oxford_female/mindfront_shoes_oxford_female.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "Shoes_Oxford_male",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 2596,
+   "objVerts": 2770,
+   "tags": [
+    "shoes",
+    "male",
+    "elegant"
+   ],
+   "file": "shoes02/clothes/mindfront_shoes_oxford_male/mindfront_shoes_oxford_male.mhclo"
+  },
+  {
+   "pack": "skirts02",
+   "name": "elvs_gored_midiskirt1",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 9837,
+   "objVerts": 5016,
+   "tags": [
+    "female",
+    "formal",
+    "festive",
+    "contemporary",
+    "skirt",
+    "gored"
+   ],
+   "file": "skirts02/clothes/elvs_gored_midi_skirt/elvs_gored_midi_skirt.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Fem_Suit",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 13969,
+   "objVerts": 14396,
+   "tags": [
+    "suit",
+    "female"
+   ],
+   "file": "suits01/clothes/toigo_female_suit/toigo_female_suit.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Fem_Suit2",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 8107,
+   "objVerts": 8509,
+   "tags": [],
+   "file": "suits01/clothes/toigo_female_suit_2/toigo_female_suit_2.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Fem_Suit_Double_Breasted",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 5031,
+   "objVerts": 5393,
+   "tags": [],
+   "file": "suits01/clothes/toigo_female_double-breasted_suit/toigo_female_double-breasted_suit.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Jacket_bowtie_Pants",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 12327,
+   "objVerts": 12849,
+   "tags": [],
+   "file": "suits01/clothes/toigo_suit_with_jacket_and_bowtie/toigo_suit_with_jacket_and_bowtie.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Jacket_Tie_Pants",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 9601,
+   "objVerts": 9980,
+   "tags": [
+    "pants"
+   ],
+   "file": "suits01/clothes/toigo_male_suit_tie_and_jacket/toigo_male_suit_tie_and_jacket.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Suit3",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 8125,
+   "objVerts": 8527,
+   "tags": [],
+   "file": "suits01/clothes/toigo_male_suit_3/toigo_male_suit_3.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Suit_Dinner_Jacket",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 7650,
+   "objVerts": 8069,
+   "tags": [],
+   "file": "suits01/clothes/toigo_suit_with_dinner_jacket/toigo_suit_with_dinner_jacket.mhclo"
+  },
+  {
+   "pack": "suits01",
+   "name": "Suit_Double_Breasted",
+   "use": "formal",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 5031,
+   "objVerts": 5393,
+   "tags": [],
+   "file": "suits01/clothes/toigo_male_double-breasted_suit/toigo_male_double-breasted_suit.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "halterpantsuit4",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10040,
+   "objVerts": 5138,
+   "tags": [
+    "pants suit",
+    "ladiesware",
+    "female",
+    "pant",
+    "halter pant"
+   ],
+   "file": "suits03/clothes/elvs_halter_style_pantsuit1/elvs_halter_style_pantsuit1.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "M_Suit_01",
+   "use": "formal",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 4585,
+   "objVerts": 4883,
+   "tags": [
+    "male",
+    "elegant"
+   ],
+   "file": "suits03/clothes/mindfront_m_suit_01/mindfront_m_suit_01.mhclo"
+  },
+  {
+   "pack": "hats02",
+   "name": "M1Helmet",
+   "use": "military",
+   "licence": "CC0-1.0",
+   "author": "MrGreaterThan",
+   "origin": "asset repo",
+   "objFaces": 36146,
+   "objVerts": 34680,
+   "tags": [
+    "unisex",
+    "profession",
+    "vintage",
+    "helmet",
+    "army",
+    "military",
+    "vietnam",
+    "wwii"
+   ],
+   "file": "hats02/clothes/mrgreaterthan_m1_helmet/mrgreaterthan_m1_helmet.mhclo"
+  },
+  {
+   "pack": "hats02",
+   "name": "motorcyclehelmet",
+   "use": "military",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 22304,
+   "objVerts": 22306,
+   "tags": [],
+   "file": "hats02/clothes/culturalibre_motorcycle_helmet/culturalibre_motorcycle_helmet.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "Patrol_Cap",
+   "use": "military",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 362,
+   "objVerts": 377,
+   "tags": [
+    "hats",
+    "cap"
+   ],
+   "file": "hats03/clothes/mindfront_patrol_cap/mindfront_patrol_cap.mhclo"
+  },
+  {
+   "pack": "hats04",
+   "name": "Helmet_KZ45",
+   "use": "military",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 9498,
+   "objVerts": 9663,
+   "tags": [
+    "hats"
+   ],
+   "file": "hats04/clothes/mindfront_helmet_kz45/mindfront_helmet_kz45.mhclo"
+  },
+  {
+   "pack": "hats04",
+   "name": "Leather_Helmet",
+   "use": "military",
+   "licence": "CC-BY-4.0",
+   "author": "MaciekG",
+   "origin": "asset repo",
+   "objFaces": 464,
+   "objVerts": 495,
+   "tags": [],
+   "file": "hats04/clothes/maciekg_leather_helmet/maciekg_leather_helmet.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "hats04",
+   "name": "M1951-72",
+   "use": "military",
+   "licence": "CC-BY-4.0",
+   "author": "JALdMIC",
+   "origin": "asset repo",
+   "objFaces": 2374,
+   "objVerts": 2374,
+   "tags": [
+    "hats",
+    "helmet",
+    "jaldmic"
+   ],
+   "file": "hats04/clothes/jaldmic_m1951_72/jaldmic_m1951_72.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC-BY"
+  },
+  {
+   "pack": "hats04",
+   "name": "pith_helmet",
+   "use": "military",
+   "licence": "CC-BY-4.0",
+   "author": "DredNicolson",
+   "origin": "asset repo",
+   "objFaces": 2338,
+   "objVerts": 2380,
+   "tags": [
+    "hats"
+   ],
+   "file": "hats04/clothes/drednicolson_pith_helmet/drednicolson_pith_helmet.mhclo"
+  },
+  {
+   "pack": "glasses01",
+   "name": "doc_ock_glasses",
+   "use": "never",
+   "licence": "CC0-1.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 10112,
+   "objVerts": 10114,
+   "tags": [],
+   "file": "glasses01/clothes/culturalibre_doc_ock_glasses/culturalibre_doc_ock_glasses.mhclo",
+   "note": "Marvel character"
+  },
+  {
+   "pack": "hats01",
+   "name": "MAGA-Hat",
+   "use": "never",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 3002,
+   "objVerts": 3102,
+   "tags": [],
+   "file": "hats01/clothes/toigo_maga_hat/toigo_maga_hat.mhclo",
+   "note": "political slogan"
+  },
+  {
+   "pack": "shirts02",
+   "name": "Deathnote",
+   "use": "never",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 12390,
+   "objVerts": 12485,
+   "tags": [
+    "shirt"
+   ],
+   "file": "shirts02/clothes/punkduck_deathnote_t-shirt/punkduck_deathnote_t-shirt.mhclo",
+   "note": "Death Note character"
+  },
+  {
+   "pack": "shoes01",
+   "name": "MJ-Shoes",
+   "use": "never",
+   "licence": "CC0-1.0",
+   "author": "MargaretToigo",
+   "origin": "asset repo",
+   "objFaces": 502,
+   "objVerts": 556,
+   "tags": [],
+   "file": "shoes01/clothes/toigo_mj_cloth_shoes/toigo_mj_cloth_shoes.mhclo",
+   "note": "Michael Jackson's look"
+  },
+  {
+   "pack": "skirts02",
+   "name": "mariaskirt",
+   "use": "never",
+   "licence": "CC-BY-4.0",
+   "author": "sonicteam998",
+   "origin": "asset repo",
+   "objFaces": 924,
+   "objVerts": 972,
+   "tags": [
+    "female",
+    "skirt",
+    "sonic"
+   ],
+   "file": "skirts02/clothes/sonicteam998_maria_skirt/sonicteam998_maria_skirt.mhclo",
+   "note": "tagged as a Sonic character"
+  },
+  {
+   "pack": "suits02",
+   "name": "Rei_Ayanami",
+   "use": "never",
+   "licence": "CC0-1.0",
+   "author": "green_tomato",
+   "origin": "asset repo",
+   "objFaces": 5684,
+   "objVerts": 5698,
+   "tags": [
+    "female",
+    "fantasy",
+    "profession",
+    "future",
+    "dress"
+   ],
+   "file": "suits02/clothes/green_tomato_rei_ayanami/green_tomato_rei_ayanami.mhclo",
+   "note": "Evangelion character"
+  },
+  {
+   "pack": "suits02",
+   "name": "Spider Gwen",
+   "use": "never",
+   "licence": "CC0-1.0",
+   "author": "Slayer227",
+   "origin": "asset repo",
+   "objFaces": 21400,
+   "objVerts": 21398,
+   "tags": [],
+   "file": "suits02/clothes/slayer227_spider-gwen/slayer227_spider-gwen.mhclo",
+   "note": "Marvel character"
+  },
+  {
+   "pack": "suits02",
+   "name": "Yoko_Tsuno",
+   "use": "never",
+   "licence": "CC0-1.0",
+   "author": "green_tomato",
+   "origin": "asset repo",
+   "objFaces": 2674,
+   "objVerts": 2698,
+   "tags": [
+    "female",
+    "space",
+    "future",
+    "dress"
+   ],
+   "file": "suits02/clothes/green_tomato_yoko_tsuno/green_tomato_yoko_tsuno.mhclo",
+   "note": "comic character"
+  },
+  {
+   "pack": "suits04",
+   "name": "chapulin_colorado",
+   "use": "never",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 9107,
+   "objVerts": 9113,
+   "tags": [
+    "hero"
+   ],
+   "file": "suits04/clothes/culturalibre_el_chapulin_colorado/culturalibre_el_chapulin_colorado.mhclo",
+   "note": "El Chapul\u00edn Colorado character"
+  },
+  {
+   "pack": "glasses02",
+   "name": "Sport-Sunglasses",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1436,
+   "objVerts": 1446,
+   "tags": [
+    "glasses",
+    "sport"
+   ],
+   "file": "glasses02/clothes/punkduck_sport-sunglasses/punkduck_sport-sunglasses.mhclo"
+  },
+  {
+   "pack": "gloves01",
+   "name": "mma_gloves",
+   "use": "sport",
+   "licence": "CC0-1.0",
+   "author": "learning",
+   "origin": "asset repo",
+   "objFaces": 2196,
+   "objVerts": 2740,
+   "tags": [],
+   "file": "gloves01/clothes/learning_mma_fighting_gloves/learning_mma_fighting_gloves.mhclo",
+   "fileHeader": "the .mhclo header says AGPL3; the pack page (the licence of record) says CC0"
+  },
+  {
+   "pack": "hats03",
+   "name": "SunVisor",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 406,
+   "objVerts": 414,
+   "tags": [
+    "sport"
+   ],
+   "file": "hats03/clothes/punkduck_sun_visor_sports_visor/punkduck_sun_visor_sports_visor.mhclo"
+  },
+  {
+   "pack": "hats04",
+   "name": "BikeHelmet",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2085,
+   "objVerts": 2131,
+   "tags": [
+    "sport",
+    "triathlon",
+    "helmet"
+   ],
+   "file": "hats04/clothes/punkduck_bicycle_helmet_time_trial_aero_helmet/punkduck_bicycle_helmet_time_trial_aero_helmet.mhclo"
+  },
+  {
+   "pack": "hats04",
+   "name": "riding_helmet",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2678,
+   "objVerts": 2714,
+   "tags": [
+    "riding",
+    "female",
+    "helmet"
+   ],
+   "file": "hats04/clothes/punkduck_riding_helmet/punkduck_riding_helmet.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "elvs_lara_top1",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1288,
+   "objVerts": 680,
+   "tags": [
+    "female",
+    "casual",
+    "sport",
+    "contemporary",
+    "shirt",
+    "sleeveless"
+   ],
+   "file": "shirts03/clothes/elvs_lara_tank1/elvs_lara_tank1.mhclo"
+  },
+  {
+   "pack": "shirts03",
+   "name": "Tank_Top_01",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 836,
+   "objVerts": 903,
+   "tags": [
+    "casual",
+    "sport"
+   ],
+   "file": "shirts03/clothes/mindfront_tank_top_01/mindfront_tank_top_01.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "CyclingShoes",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2366,
+   "objVerts": 2514,
+   "tags": [
+    "shoes",
+    "sport"
+   ],
+   "file": "shoes02/clothes/punkduck_cycling_shoes/punkduck_cycling_shoes.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "martialartshoes",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1396,
+   "objVerts": 1630,
+   "tags": [
+    "shoes",
+    "sport"
+   ],
+   "file": "shoes02/clothes/punkduck_kill_bill_shoes/punkduck_kill_bill_shoes.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "RunningShoes",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1396,
+   "objVerts": 1630,
+   "tags": [
+    "shoes",
+    "sport"
+   ],
+   "file": "shoes02/clothes/punkduck_running_shoes_01/punkduck_running_shoes_01.mhclo"
+  },
+  {
+   "pack": "shoes02",
+   "name": "TennisShoes",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1670,
+   "objVerts": 1946,
+   "tags": [
+    "shoes",
+    "sport"
+   ],
+   "file": "shoes02/clothes/punkduck_tennis_shoes/punkduck_tennis_shoes.mhclo"
+  },
+  {
+   "pack": "shoes03",
+   "name": "riding_boots",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1900,
+   "objVerts": 1946,
+   "tags": [
+    "riding",
+    "female"
+   ],
+   "file": "shoes03/clothes/punkduck_riding_boots/punkduck_riding_boots.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "Diver_Suit",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 5871,
+   "objVerts": 6336,
+   "tags": [
+    "sport",
+    "unsorted"
+   ],
+   "file": "suits03/clothes/punkduck_diver_suit/punkduck_diver_suit.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "elvs_race_suit_female1",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 18809,
+   "objVerts": 9486,
+   "tags": [
+    "female",
+    "sport",
+    "contemporary",
+    "racing",
+    "fire suit"
+   ],
+   "file": "suits03/clothes/elvs_racing_fire_suit_female1/elvs_racing_fire_suit_female1.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "elvs_race_suit_male1",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 25925,
+   "objVerts": 13072,
+   "tags": [
+    "male",
+    "casual",
+    "sport",
+    "contemporary",
+    "racing"
+   ],
+   "file": "suits03/clothes/elvs_racing_fire_suit_male1/elvs_racing_fire_suit_male1.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "Tennisdress",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1334,
+   "objVerts": 1393,
+   "tags": [
+    "sport"
+   ],
+   "file": "suits03/clothes/punkduck_tennis_dress/punkduck_tennis_dress.mhclo"
+  },
+  {
+   "pack": "suits04",
+   "name": "cl_male_sport_suit",
+   "use": "sport",
+   "licence": "CC-BY-4.0",
+   "author": "culturalibre",
+   "origin": "asset repo",
+   "objFaces": 3382,
+   "objVerts": 3374,
+   "tags": [
+    "sport",
+    "male"
+   ],
+   "file": "suits04/clothes/culturalibre_male_sport_suit/culturalibre_male_sport_suit.mhclo"
+  },
+  {
+   "pack": "glasses02",
+   "name": "goggles",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1030,
+   "objVerts": 1034,
+   "tags": [
+    "sport",
+    "swimming",
+    "triathlon"
+   ],
+   "file": "glasses02/clothes/punkduck_goggles/punkduck_goggles.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "swim-cap",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 462,
+   "objVerts": 493,
+   "tags": [
+    "sport",
+    "swimming",
+    "triathlon"
+   ],
+   "file": "hats03/clothes/punkduck_swim_cap/punkduck_swim_cap.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "M_Swimming_trunks_01",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 364,
+   "objVerts": 395,
+   "tags": [
+    "male",
+    "swimwear"
+   ],
+   "file": "pants03/clothes/mindfront_male_swimming_trunks_01/mindfront_male_swimming_trunks_01.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "M_Swimming_trunks_02",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 624,
+   "objVerts": 681,
+   "tags": [
+    "male",
+    "swimwear"
+   ],
+   "file": "pants03/clothes/mindfront_male_swimming_trunks_02/mindfront_male_swimming_trunks_02.mhclo"
+  },
+  {
+   "pack": "pants03",
+   "name": "M_Swimming_trunks_03",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 3478,
+   "objVerts": 3546,
+   "tags": [
+    "male",
+    "swimwear"
+   ],
+   "file": "pants03/clothes/mindfront_male_swimming_trunks_03/mindfront_male_swimming_trunks_03.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "triathlon_suit",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1440,
+   "objVerts": 1535,
+   "tags": [
+    "sport",
+    "triathlon",
+    "bike"
+   ],
+   "file": "suits03/clothes/punkduck_triathlon_suit_female/punkduck_triathlon_suit_female.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "wetsuit",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2501,
+   "objVerts": 2549,
+   "tags": [
+    "sport",
+    "swimming",
+    "triathlon"
+   ],
+   "file": "suits03/clothes/punkduck_wetsuit/punkduck_wetsuit.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "bandbikinibra",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 953,
+   "objVerts": 1050,
+   "tags": [
+    "female",
+    "bikini"
+   ],
+   "file": "underwear02/clothes/punkduck_bandeau_bikini_bra/punkduck_bandeau_bikini_bra.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "bandbikinislip",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 572,
+   "objVerts": 667,
+   "tags": [
+    "female",
+    "bikini"
+   ],
+   "file": "underwear02/clothes/punkduck_bandeau_bikini_slip/punkduck_bandeau_bikini_slip.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "bikinibra2",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2012,
+   "objVerts": 2254,
+   "tags": [
+    "female",
+    "bikini"
+   ],
+   "file": "underwear02/clothes/punkduck_bikini02_bra/punkduck_bikini02_bra.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "bikinislip2",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1054,
+   "objVerts": 1244,
+   "tags": [
+    "female",
+    "bikini"
+   ],
+   "file": "underwear02/clothes/punkduck_bikini02_slip/punkduck_bikini02_slip.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "BrazBikiniBra",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 2148,
+   "objVerts": 2285,
+   "tags": [
+    "female",
+    "bikini",
+    "swimwear"
+   ],
+   "file": "underwear02/clothes/punkduck_brazilian_bikini_bra/punkduck_brazilian_bikini_bra.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "BrazBikiniSlip",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 978,
+   "objVerts": 1113,
+   "tags": [
+    "female",
+    "bikini",
+    "swimwear"
+   ],
+   "file": "underwear02/clothes/punkduck_brazilian_bikini_slip/punkduck_brazilian_bikini_slip.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "F_Bikini_01",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1702,
+   "objVerts": 1847,
+   "tags": [
+    "female",
+    "swimwear"
+   ],
+   "file": "underwear02/clothes/mindfront_bikini_01/mindfront_bikini_01.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "frill-bikini-bottom",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 719,
+   "objVerts": 785,
+   "tags": [
+    "female",
+    "bikini"
+   ],
+   "file": "underwear02/clothes/punkduck_frill_bikini_bottom/punkduck_frill_bikini_bottom.mhclo"
+  },
+  {
+   "pack": "underwear02",
+   "name": "frill-bikini-top",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 712,
+   "objVerts": 772,
+   "tags": [
+    "female",
+    "bikini"
+   ],
+   "file": "underwear02/clothes/punkduck_frill_bikini_top/punkduck_frill_bikini_top.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "all_tiedup_kini1",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 77965,
+   "objVerts": 78400,
+   "tags": [
+    "bathing suit",
+    "bikini",
+    "ladies wear",
+    "summer"
+   ],
+   "file": "underwear03/clothes/elvs_all_tied_up_bikini/elvs_all_tied_up_bikini.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "elv_bandeu_gathered_top1",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 23320,
+   "objVerts": 11859,
+   "tags": [
+    "bandeau",
+    "swimwear",
+    "female",
+    "ladiesware",
+    "gathered"
+   ],
+   "file": "underwear03/clothes/elvs_bandeau_swimwear_top_1/elvs_bandeau_swimwear_top_1.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "elv_microshorts1",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4161,
+   "objVerts": 2208,
+   "tags": [
+    "bandeau",
+    "swimwear",
+    "female",
+    "ladiesware",
+    "gathered"
+   ],
+   "file": "underwear03/clothes/elvs_swimwear_micro_shorts/elvs_swimwear_micro_shorts.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "F_One-piece_Swimsuit_01",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 3338,
+   "objVerts": 3438,
+   "tags": [
+    "female",
+    "swimwear"
+   ],
+   "file": "underwear03/clothes/mindfront_f_one-piece_swimsuit_01/mindfront_f_one-piece_swimsuit_01.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "OnePieceBikini01",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 1437,
+   "objVerts": 1544,
+   "tags": [
+    "female",
+    "bikini"
+   ],
+   "file": "underwear03/clothes/punkduck_one_piece_bikini01/punkduck_one_piece_bikini01.mhclo"
+  },
+  {
+   "pack": "underwear03",
+   "name": "vintagesuit1_50selv",
+   "use": "swim",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 992,
+   "objVerts": 1049,
+   "tags": [
+    "one piece",
+    "vintage",
+    "ladies wear",
+    "summer",
+    "swimwear"
+   ],
+   "file": "underwear03/clothes/elvs_vintage_swimwear1_50s_strapless/elvs_vintage_swimwear1_50s_strapless.mhclo"
+  },
+  {
+   "pack": "dress01",
+   "name": "F_Kimono",
+   "use": "traditional",
+   "licence": "CC0-1.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 3461,
+   "objVerts": 3546,
+   "tags": [
+    "female",
+    "robe",
+    "casual"
+   ],
+   "file": "dress01/clothes/mindfront_kimono/mindfront_kimono.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "sarong_coverup1",
+   "use": "traditional",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 1465,
+   "objVerts": 1573,
+   "tags": [
+    "sarong",
+    "wrap",
+    "ladies wear",
+    "summer",
+    "cover up"
+   ],
+   "file": "dress02/clothes/elvs_sarong_cover_up/elvs_sarong_cover_up.mhclo"
+  },
+  {
+   "pack": "dress02",
+   "name": "westernized_quipoa",
+   "use": "traditional",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 39027,
+   "objVerts": 19301,
+   "tags": [
+    "dress",
+    "asian",
+    "ladies",
+    "fashion"
+   ],
+   "file": "dress02/clothes/elvs_fashion_stylized_qipoa/elvs_fashion_stylized_qipoa.mhclo"
+  },
+  {
+   "pack": "dress03",
+   "name": "Qipao",
+   "use": "traditional",
+   "licence": "CC-BY-4.0",
+   "author": "punkduck",
+   "origin": "asset repo",
+   "objFaces": 3913,
+   "objVerts": 4063,
+   "tags": [
+    "gown"
+   ],
+   "file": "dress03/clothes/punkduck_middle_length_qipao/punkduck_middle_length_qipao.mhclo"
+  },
+  {
+   "pack": "shirts02",
+   "name": "F_Lusekofta",
+   "use": "traditional",
+   "licence": "CC-BY-4.0",
+   "author": "Mindfront",
+   "origin": "asset repo",
+   "objFaces": 1304,
+   "objVerts": 1422,
+   "tags": [
+    "female",
+    "sweater",
+    "cardigan"
+   ],
+   "file": "shirts02/clothes/mindfront_lusekofta/mindfront_lusekofta.mhclo"
+  },
+  {
+   "pack": "hats03",
+   "name": "elvs_unisex_chef_hat1",
+   "use": "work",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 4080,
+   "objVerts": 4125,
+   "tags": [
+    "unisex",
+    "formal",
+    "profession",
+    "traditional",
+    "hat",
+    "toque"
+   ],
+   "file": "hats03/clothes/elvs_unisex_chef_hat_1/elvs_unisex_chef_hat_1.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "elvs_male_mechanics_coverall1a",
+   "use": "work",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 34633,
+   "objVerts": 17890,
+   "tags": [
+    "male",
+    "casual",
+    "profession",
+    "contemporary",
+    "overall"
+   ],
+   "file": "suits03/clothes/elvs_male_coveralls_1/elvs_male_coveralls_1.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "rescueteam-jacket-female",
+   "use": "work",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10806,
+   "objVerts": 11152,
+   "tags": [
+    "jacket",
+    "uniform",
+    "female"
+   ],
+   "file": "suits03/clothes/elvs_emt_uniform_jacket_female/elvs_emt_uniform_jacket_female.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "rescueteam-jacket-male",
+   "use": "work",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 10806,
+   "objVerts": 11152,
+   "tags": [
+    "jacket",
+    "uniform"
+   ],
+   "file": "suits03/clothes/elvs_emt_uniform_jacket_male/elvs_emt_uniform_jacket_male.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "rescueteam-pants-female",
+   "use": "work",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 3854,
+   "objVerts": 4117,
+   "tags": [
+    "female",
+    "pants",
+    "uniform"
+   ],
+   "file": "suits03/clothes/elvs_emt_uniform_pants_female/elvs_emt_uniform_pants_female.mhclo"
+  },
+  {
+   "pack": "suits03",
+   "name": "rescueteam-pants-male",
+   "use": "work",
+   "licence": "CC-BY-4.0",
+   "author": "Elvaerwyn",
+   "origin": "asset repo",
+   "objFaces": 3854,
+   "objVerts": 4117,
+   "tags": [],
+   "file": "suits03/clothes/elvs_emt_uniform_pants_male/elvs_emt_uniform_pants_male.mhclo"
+  }
+ ]
+}

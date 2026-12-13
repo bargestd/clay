@@ -167,7 +167,9 @@ export interface BrowParams {
   density: number;
   /** Shaved slits near the tail. */
   slits: number;
-  /** Relaxed, 0..2: the hairs straightened and brushed up and out, lying flat, as laminated brows are. */
+  /** Relaxed, 0..2: the hairs straightened, as on every other part: they lie sleek along the brow, longer and glossier
+   *  (Adam: no longer brushed up as well, which is `brushUp`; Kobina, 21 Nov 2026: "the relax slider is
+   *  confusing. increasing the value makes the hair stand up rather"). */
   relax: number;
   /** Length of a brow hair (m); 0 leaves the brows painted on the skin only. */
   hairLength: number;
@@ -183,6 +185,28 @@ export interface BrowParams {
   color?: HairColor;
   /** The upper and lower edges, moved by hand. */
   outline?: FaceOutline;
+  // (Adam, Kobina 21 Nov 2026: "the current inner edge is always a vertical ... sometimes it's round, or angled
+  // between -65 deg and 65deg"; "the hair density gets lower as you reach there, giving it a faded out look ... also
+  // needed for the outer edge"; "no setting defines which vertical position on the face the brows sit"; "a height
+  // control for the inner edge". Optional, so Clay's own code and older saves read as before: absent is the default.)
+  /** How far the whole brow sits above (+) or below (−) where the face puts it (m). */
+  raise?: number;
+  /** The inner end's height, as a share of what Thickness gives it (1 as before), easing into the brow by a third of its length. */
+  innerHeight?: number;
+  /**
+   * The inner edge's slant (radians, −65°..65°), turning about its bottom: 0 upright, + its top leaning out toward
+   * the tail (clockwise on the character's left brow seen from the front, mirrored on the right), − leaning in.
+   */
+  innerAngle?: number;
+  /** How round the inner end is, 0 (the slant's straight edge) .. 1 (a half circle). */
+  innerRound?: number;
+  /** How far in from the inner end the hairs thin out to nothing, 0 (a hard stop) .. 1 (half the brow's length). */
+  innerFade?: number;
+  /** The same at the tail. */
+  outerFade?: number;
+  /** (Adam) Brushed up and out and set, as laminated brows are, 0..1: what his Relaxed did to the brows' hairs
+   *  (at 1, his relax 2). */
+  brushUp?: number;
 }
 
 export interface LashParams {
@@ -212,7 +236,7 @@ const NO_BEARD: BeardParams = {
 const NO_MOUSTACHE: MoustacheParams = { length: 0, thickness: 0.85, width: 0.004, droop: 0, gap: 0, density: 0.9, fullness: 0.5, coil: false, curliness: 1, coilSize: 0.003, frizz: 0.5, relax: 0, curl: 0, lift: 0, down: 0, clump: 0 };
 export const DEFAULT_BEARD = NO_BEARD;
 export const DEFAULT_MOUSTACHE = NO_MOUSTACHE;
-export const DEFAULT_BROWS: BrowParams = { thickness: 0.0052, arch: 0.0062, length: 0.046, tilt: 0, spacing: 0.024, tail: 0.0035, density: 0.9, slits: 0, relax: 0, hairLength: 0.007, coil: false, curliness: 1, coilSize: 0.003, frizz: 0.3 };
+export const DEFAULT_BROWS: BrowParams = { thickness: 0.0052, arch: 0.0062, length: 0.046, tilt: 0, spacing: 0.024, tail: 0.0035, density: 0.9, slits: 0, relax: 0, hairLength: 0.007, coil: false, curliness: 1, coilSize: 0.003, frizz: 0.3, raise: 0, innerHeight: 1, innerAngle: 0, innerRound: 0, innerFade: 0, outerFade: 0, brushUp: 0 };
 
 export const DEFAULT_LASHES: LashParams = { length: 0.008, lower: 0.0045, curl: 0.6, density: 0.8 };
 
@@ -328,8 +352,9 @@ export const browPreset = (id: string): BrowParams => clonePart(DEFAULT_BROWS, (
 /**
  * What belongs to the hair itself rather than to a style: whether and how much it curls,
  * how frizzy it is, how far it has been relaxed. A change of style leaves these as they are.
+ * (Adam: and where on the face the brows sit, `raise`, which is the face's.)
  */
-const NATURE = ['coil', 'curliness', 'coilSize', 'frizz', 'relax', 'color'] as const;
+const NATURE = ['coil', 'curliness', 'coilSize', 'frizz', 'relax', 'color', 'raise', 'brushUp'] as const;
 function withNature<T extends object>(style: T, from: object): T {
   const out = { ...style } as Record<string, unknown>, own = from as Record<string, unknown>;
   for (const k of NATURE) {
@@ -595,11 +620,42 @@ function moustacheBottom(m: MoustacheParams, ax: number, half: number): number {
 /** Height (y, m) of an outline line where its sliders put it, before its points move it. */
 /** The middle of the brow and half its thickness, t along it (0 inner end .. 1 tail). */
 function browBand(b: BrowParams, t: number, out: { centre: number; half: number }) {
-  out.centre = L.browY + 0.0015 + b.arch * Math.sin(Math.PI * Math.pow(t, 0.8)) - b.tail * t * t + Math.tan(b.tilt) * (t * b.length);
-  out.half = mix(b.thickness, b.thickness * 0.33, t);
+  out.centre = L.browY + 0.0015 + (b.raise ?? 0) + b.arch * Math.sin(Math.PI * Math.pow(t, 0.8)) - b.tail * t * t + Math.tan(b.tilt) * (t * b.length);
+  // (Adam: the inner end's own height, easing into the brow's by a third of its length)
+  out.half = mix(b.thickness, b.thickness * 0.33, t) * mix(b.innerHeight ?? 1, 1, smoothstep(0, 0.35, t));
   return out;
 }
 const band = { centre: 0, half: 0 };
+
+/** (Adam) the visible inner end's bottom stands this far in from `spacing / 2` (the brow's measure's 0): where
+ *  his inner limit, (|x| − spacing/2) · 0.6 + 2 mm, comes to nothing */
+const BROW_INNER_IN = 0.002 / 0.6;
+
+/**
+ * (Adam) How far in from the brow's inner edge a point is, across the face (m, + inside), the edge's slant and
+ * roundness included. v is the point's height over the brow's lower edge there and h the brow's height there (the
+ * brow's own frame, so a slant cuts the inner end and not the arch); h0 is the inner end's height. Upright and square
+ * this is his (|x| − spacing/2) + 2 mm / 0.6 (his limit, over 0.6). Slanted, the edge turns about its bottom, + its
+ * top out toward the tail; − its top in toward the nose, the bottom stepping out so the top is where the bottom was
+ * (the innermost hair stays where Spacing puts it: the brows never meet). Round, a half circle the brow's height across.
+ */
+export function browInnerIn(b: BrowParams, ax: number, v: number, h: number, h0: number): number {
+  const ta = Math.tan(Math.max(-1.1345, Math.min(1.1345, b.innerAngle ?? 0)));
+  const slant = (ta < 0 ? -h0 * ta : 0) + v * ta;
+  const round = Math.max(0, Math.min(1, b.innerRound ?? 0));
+  const r = Math.max(1e-4, h * 0.5), q = v - r;
+  const arc = r - Math.sqrt(Math.max(r * r - q * q, 0));
+  return ax - (b.spacing * 0.5 - BROW_INNER_IN) - (slant + (arc - slant) * round);
+}
+
+/** (Adam) How much of the brow's density is left at a point this far in from its inner edge and its tail (m):
+ *  each end thins out to nothing over its fade, a share of half the brow's length */
+export function browFade(b: BrowParams, inner: number, tail: number): number {
+  const fi = b.innerFade ?? 0, fo = b.outerFade ?? 0;
+  const k = (f: number, d: number) => (f > 0 ? smoothstep(0, f * 0.5 * b.length, d) : 1);
+  return k(fi, inner) * k(fo, tail);
+}
+const band0 = { centre: 0, half: 0 };
 
 export function faceLineBase(f: FaceConfig, part: FacePart, id: string, p: number): number {
   if (part === 'beard') return id === 'cheek' ? cheekBase(f.beard, p) : neckBase(f.beard, p);
@@ -819,9 +875,14 @@ export function faceHair(f: FaceConfig, x: number, y: number, z: number, out: Fa
       const centre = band.centre + Math.tan(b.tilt) * (ax - inner - tc * b.length);
       const lines = sideLines(b.outline, sx);
       const top = centre + band.half + lineOffset(lines?.browTop, LINE.browTop, tc), bottom = centre - band.half + lineOffset(lines?.browBottom, LINE.browBottom, tc);
-      let d = Math.min(top - y, y - bottom, (ax - inner) * 0.6 + 0.002, inner + b.length - ax);
+      // (Adam: the inner edge slanted or round, about the inner end's own edges; each end's fade thins the hairs)
+      browBand(b, 0, band0);
+      const h0 = 2 * band0.half + lineOffset(lines?.browTop, LINE.browTop, 0) - lineOffset(lines?.browBottom, LINE.browBottom, 0);
+      const dIn = browInnerIn(b, ax, y - bottom, top - bottom, h0);
+      const dTail = inner + b.length - ax;
+      let d = Math.min(top - y, y - bottom, dIn * 0.6, dTail);
       for (let i = 0; i < b.slits; i++) d = Math.min(d, Math.abs(t - (0.78 - i * 0.14)) * b.length - 0.0011);
-      if (take(d / 0.0012, b.hairLength, b.density, 3)) {
+      if (take(d / 0.0012, b.hairLength, b.density * browFade(b, dIn, dTail), 3)) {
         // The skin shader paints the brow under its hairs itself: nothing is painted from the map.
         out.cover = 0;
         const lateral = smoothstep(0.08, 0.35, tc);
@@ -829,8 +890,11 @@ export function faceHair(f: FaceConfig, x: number, y: number, z: number, out: Fa
         // Hairs stand up at the inner end and lie along the brow from there; the upper ones lean
         // down and the lower ones up, to meet along its middle. Relaxed brows are brushed up and out.
         const mid = (top + bottom) * 0.5, halfNow = Math.max(1e-4, (top - bottom) * 0.5);
-        out.dx = sx * mix(0.25, 1, lateral);
-        out.dy = mix(1, -0.12, lateral) + lateral * (0.3 * Math.max(-1, Math.min(1, (mid - y) / halfNow)) + 0.45 * Math.min(2, b.relax));
+        // (Adam: relaxed hairs lie sleek along the brow, the inner ones too, and meet less; brushed up is his
+        // relaxed's lift, a setting of its own)
+        const sleek = Math.min(1, b.relax), up = 2 * Math.min(1, b.brushUp ?? 0);
+        out.dx = sx * mix(mix(0.25, 0.7, sleek), 1, lateral);
+        out.dy = mix(mix(1, 0.35, sleek), -0.12, lateral) + lateral * (0.3 * (1 - 0.6 * sleek) * Math.max(-1, Math.min(1, (mid - y) / halfNow)) + 0.45 * up);
         out.dz = 0;
       }
     }

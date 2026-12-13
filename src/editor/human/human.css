@@ -1,0 +1,276 @@
+/* The Adam window's few additions to the model editor's frame (model.css `mdl-v2`, carsLibrary.css): `chm-` */
+
+/* ---- the top bar: the character's name by the window's; the framings and the lens with the camera's tools */
+.chm-win .mdl-top .chm-save { position: relative; }
+.chm-win .mdl-top .chm-save:disabled { opacity: .45; cursor: default; }
+.chm-win .chm-save-dot { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn, #e3a857); }
+/* Save and its menu (Save, Save as…: Kobina, 24 Nov 2026), one control */
+.chm-win .chm-save-split { display: inline-flex; align-items: stretch; }
+.chm-win .mdl-top .chm-save-split .chm-save { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chm-win .mdl-top .chm-save-more { width: 16px; min-width: 16px; padding: 0; display: grid; place-items: center; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--muted); }
+.chm-win .mdl-top .chm-save-more:hover { color: var(--text); }
+.chm-win .mdl-cam .fmod-tools button { padding: 4px 8px; font-size: 11.5px; }
+.chm-win .mdl-cam .chm-lens { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; margin-left: 4px; }
+.chm-win .veh-options .chm-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+/* (a narrow window: the tool's options give way first (they scroll), the camera's row keeps its size, and nothing in the
+   middle runs over the help and close buttons) */
+.chm-win .mdl-top-m { overflow: hidden; }
+.chm-win .mdl-top-m > .mdl-cam { flex: none; }
+.chm-win .mdl-top-m > .mdl-options { flex: 0 1 auto; min-width: 0; }
+
+/* ---- a find box: in the top bar's options and over the characters */
+.chm-find { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--border); color: var(--muted); }
+.chm-find input { width: 118px; min-width: 0; font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 0; outline: 0; }
+.chm-find:focus-within { border-color: var(--accent); }
+
+/* ---- the view: the toolbox's later modes are off until their phase */
+.chm-win .mdl-toolbox .tool:disabled { opacity: .32; cursor: default; }
+.chm-win .mdl-toolbox .tool:disabled:hover { background: transparent; }
+
+/* ---- the status bar: the hour by the lighting */
+.chm-hour { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chm-hour input[type=range] { width: 84px; accent-color: var(--accent); }
+/* ---- the status bar: the wind (WindControl.tsx): its switch, its speed as a field (a text input's look) opening a
+   drop-up with its slider */
+.chm-wind { display: inline-flex; align-items: center; gap: 4px; }
+.chm-wind .status-tool { display: inline-flex; }
+.chm-wind-check { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 6px 0 4px; border-radius: 5px; color: var(--muted);
+  cursor: pointer; user-select: none; white-space: nowrap; }
+.chm-wind-check:hover { color: var(--text); background: var(--raised); }
+.chm-wind-check.on { color: var(--text); }
+.chm-wind-check.on svg { color: var(--accent); }
+.chm-wind-check input { margin: 0; width: 13px; height: 13px; accent-color: var(--accent); cursor: pointer; }
+.chm-wind-speed { display: inline-flex; align-items: baseline; gap: 3px; height: 20px; min-width: 58px; padding: 0 7px; border: 1px solid var(--border); border-radius: 5px;
+  background: var(--sunken); color: var(--text); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; text-align: left; cursor: text; }
+.chm-wind-speed small { font-size: 10px; color: var(--muted); }
+.chm-wind-speed:hover { border-color: var(--border-strong, var(--muted)); }
+.chm-wind-speed.open, .chm-wind-speed:focus-visible { border-color: var(--accent); outline: none; }
+.chm-wind-speed.off span { color: var(--muted); }
+/* (over Clay's .status-dropup and .status-dropup-body, loaded after these) */
+.status-dropup.chm-wind-pop { width: 260px; }
+.status-dropup-body.chm-wind-body { padding: 10px 11px 9px; }
+.chm-wind-body .rs { margin-bottom: 6px; }
+.chm-wind-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+.chm-wind-foot .chm-link { margin: 0; }
+.chm-wind-foot .chm-link:disabled { opacity: .4; cursor: default; }
+
+/* ---- the status bar: the wet (WetControl.tsx): a button naming it, opening a drop-up with its presets and amounts */
+.chm-wet.status-tool { display: inline-flex; }
+.chm-wet-btn { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px 0 5px; border: 0; border-radius: 5px; background: none;
+  color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.chm-wet-btn:hover, .chm-wet-btn.open { color: var(--text); background: var(--raised); }
+.chm-wet-btn.on { color: var(--text); }
+.chm-wet-btn.on svg { color: var(--accent); }
+.status-dropup.chm-wet-pop { width: 300px; }
+.status-dropup-body.chm-wet-body { padding: 8px 11px 9px; }
+.chm-wet-body .rs { margin-bottom: 6px; }
+.chm-wet-presets { margin: 0 0 8px; }
+.chm-wet-presets button, .chm-wet-dry .chm-seg button { height: 22px; padding: 0 7px; font-size: 11px; }
+.chm-wet-dry { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; font-size: 11px; color: var(--muted); }
+.chm-wet-dry .chm-seg { margin: 0; }
+
+/* ---- the status bar: the dirt and the stains (DirtControl.tsx), the wet's way */
+.status-dropup.chm-dirt-pop { width: 330px; max-height: calc(100vh - 120px); overflow-y: auto; }
+.chm-dirt-sub { margin: 8px 0 5px; font-size: 11px; color: var(--muted); }
+.chm-dirt-soil button i { display: block; width: 18px; height: 12px; border-radius: 3px; }
+
+/* ---- Characters: the model editor's objects' rows, a find box over them and the actions under them */
+.chm-chars { display: flex; flex-direction: column; min-height: 100%; }
+.chm-chars > .chm-find { display: flex; margin: 8px 8px 2px; }
+.chm-chars > .chm-find input { flex: 1; width: auto; }
+.chm-chars > .mdl-objs { flex: 1; }
+.chm-obj { cursor: pointer; }
+.chm-obj-icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; color: var(--muted); }
+.chm-obj.on .chm-obj-icon { color: var(--accent-text, var(--accent)); }
+.chm-none { margin: 6px 10px; }
+.chm-btns { display: flex; gap: 6px; padding: 6px 8px 10px; border-top: 1px solid var(--border); background: var(--panel); position: sticky; bottom: 0; }
+.chm-btns .car-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+
+/* ---- Character: the name, what the bake says, the pins */
+.chm-name { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.chm-name input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.chm-name input:focus { outline: 0; border-color: var(--accent); }
+.chm-facts { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 5px 8px; margin: 10px 0 2px; font-size: 12px; }
+.chm-facts dt { color: var(--muted); }
+.chm-facts dd { margin: 0; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.chm-facts dd span { color: var(--muted); }
+.chm-facts dd.chm-warn { color: var(--warn); }
+.chm-facts code { font-size: 11.5px; color: var(--text); }
+.chm-pins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.chm-pins li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 2px 2px 6px; border-radius: 6px; }
+.chm-pins li:hover { background: rgba(255, 255, 255, .05); }
+.chm-pins li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-pins em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.chm-pins .veh-ghost { width: 22px; height: 22px; }
+.chm-after { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---- Presets: the faces as the model editor's swatches */
+/* the Presets panel's kinds (CompactTabbedView) fill the dock group's body; the pane scrolls inside */
+.chm-preset-tabs { height: 100%; }
+.chm-later { padding: 12px 12px; }
+.chm-later-title { margin: 0 0 4px; font-size: 12px; color: var(--text); }
+.chm-later .hint { margin: 0; font-size: 11px; color: var(--muted); }
+.chm-presets { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 12px; }
+.chm-presets .hint { margin: 2px 4px 0; font-size: 11px; color: var(--muted); }
+.chm-preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.chm-preset { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 4px 5px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--text);
+  font: inherit; font-size: 10.5px; cursor: pointer; min-width: 0; }
+.chm-preset:hover { background: rgba(255, 255, 255, .07); }
+.chm-preset.on { border-color: var(--accent); background: var(--accent-tint-strong); }
+.chm-preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chm-preset img, .chm-preset-wait { display: block; width: 100%; aspect-ratio: 1; border-radius: 7px; background: var(--sunken); object-fit: cover; }
+
+/* ---- Head mode (HeadPanel.tsx) */
+.chm-facts:has(dt:nth-of-type(3)) { grid-template-columns: 96px minmax(0, 1fr); }
+.chm-seg { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+.chm-seg button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; font: inherit; font-size: 12px; color: var(--muted); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.chm-seg button:hover { color: var(--text); }
+.chm-seg button.on { color: var(--accent-text, var(--accent)); border-color: var(--accent); }
+.chm-slots { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 2px; }
+.chm-slot { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.chm-slot select { flex: 1; min-width: 0; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.chm-slot-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-size: 10.5px; font-weight: 600; color: #1b1612; }
+.chm-slot-dot.chm-slot-0, .chm-blend-slot.chm-slot-0 { --slot: #ff9a55; }
+.chm-slot-dot.chm-slot-1, .chm-blend-slot.chm-slot-1 { --slot: #7cc4ff; }
+.chm-slot-dot.chm-slot-2, .chm-blend-slot.chm-slot-2 { --slot: #a6e07a; }
+.chm-slot-dot { background: var(--slot); }
+.chm-region { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 2px 2px 2px 6px; border-radius: 6px; font-size: 12px; }
+.chm-region.on { background: rgba(255, 122, 47, .14); }
+.chm-region-name { color: var(--text); }
+.chm-region-mix { color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-region-mix em { font-style: normal; opacity: .7; }
+.chm-features { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; font-size: 12px; }
+.chm-features li { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.chm-features li.on { background: rgba(255, 122, 47, .14); }
+.chm-feature { flex: 1; min-width: 0; text-align: left; font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 0; padding: 3px 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chm-feature em { font-style: normal; color: var(--muted); }
+.chm-moved { color: var(--accent); margin-left: 4px; }
+.chm-blend-slots { position: absolute; inset: 0; pointer-events: none; }
+.chm-blend-slot { position: absolute; transform: translate(-50%, -50%); width: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.chm-blend-slot img, .chm-blend-slot > span { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 2px solid var(--slot); background: rgba(20, 16, 13, .6); box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
+.chm-blend-slot > span { display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); text-align: center; }
+.chm-blend-slot.empty > span { border-style: dashed; opacity: .7; }
+.chm-blend-slot b { white-space: nowrap; font-size: 11px; font-weight: 500; color: var(--text); text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.chm-blend-slots.dragging .chm-blend-slot img { box-shadow: 0 0 0 3px rgba(255, 255, 255, .15), 0 2px 10px rgba(0, 0, 0, .35); }
+
+/* ---- Expression (Phase 6): the presets' and visemes' buttons; the transport */
+.chm-expr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; margin: 8px 0 4px; }
+.chm-expr-grid.chm-visemes { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.chm-expr-btn { height: 28px; padding: 0 8px; font: inherit; font-size: 12px; color: var(--muted); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chm-expr-btn:hover { color: var(--text); }
+.chm-expr-btn.on { color: var(--accent-text, var(--accent)); border-color: var(--accent); }
+.chm-transport { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.chm-clip-now { font-size: 11px; color: var(--muted); padding: 0 4px; min-width: 56px; }
+
+/* Skin mode (SkinPanel.tsx) */
+.chm-tone { margin: 8px 0 6px; }
+.chm-tone-pad { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); cursor: crosshair; touch-action: none; outline: none; }
+.chm-tone-pad:focus-visible { border-color: var(--accent); }
+.chm-tone-pad canvas { display: block; width: 100%; height: 132px; }
+.chm-tone-mark { position: absolute; width: 12px; height: 12px; margin: -7px 0 0 -7px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.chm-tone-axes { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.chm-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; border: 1px solid rgba(0, 0, 0, 0.35); }
+.chm-swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 4px; }
+.chm-swatches button { width: 22px; height: 22px; padding: 0; border-radius: 5px; border: 1px solid var(--border); cursor: pointer; }
+.chm-swatches button.on { box-shadow: 0 0 0 2px var(--accent); }
+.chm-seed { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; font-size: 12px; color: var(--muted); }
+.chm-seed code { flex: 1; min-width: 0; font-size: 11.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.chm-sampler { margin: 4px 0; }
+.chm-sample-pic { display: block; width: 100%; height: auto; margin: 6px 0; border-radius: 6px; cursor: crosshair; }
+
+/* Hair mode (HairPanel.tsx) */
+.chm-hair-now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: 12px; }
+.chm-hair-now .hint { color: var(--muted); }
+.chm-row-label { margin: 8px 0 0; font-size: 11px; color: var(--muted); }
+.chm-link { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 4px; padding: 2px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
+.chm-link:hover { color: var(--accent, #f07b2a); }
+.chm-swatches button.chm-swatch-hair { color: rgba(255, 255, 255, 0.85); font-size: 11px; line-height: 20px; text-align: center; }
+
+/* Rig, Pose and Anim (PosePanel.tsx) */
+.chm-rom { display: grid; gap: 3px; padding: 4px 0 2px; font-size: 12px; }
+.chm-rom div { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.chm-rom b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.chm-ik { display: grid; gap: 4px; padding: 3px 0 5px; border-bottom: 1px solid var(--border); }
+.chm-ik:last-child { border-bottom: 0; }
+.chm-ik-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text); }
+.chm-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.chm-check input { accent-color: var(--accent); }
+.chm-save-pose { display: flex; gap: 6px; padding: 4px 0; }
+.chm-save-pose input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.chm-save-pose input:focus { outline: 0; border-color: var(--accent); }
+.chm-save-pose button, .chm-saved-pose button { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.chm-save-pose button:disabled { opacity: 0.5; cursor: default; }
+.chm-saved-pose { display: flex; gap: 4px; }
+.chm-saved-pose .chm-saved-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-saved-pose .chm-saved-name:hover, .chm-save-pose button:not(:disabled):hover { border-color: var(--accent); }
+.chm-saved-pose .chm-saved-x { display: inline-flex; align-items: center; padding: 3px 6px; color: var(--muted); }
+
+/* the New dialog (NewCharacter.tsx) */
+.veh-ask.chm-new { width: min(440px, calc(100vw - 32px)); }
+.veh-ask.chm-new h3 { display: flex; align-items: center; gap: 7px; }
+.chm-new-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; margin: 10px 0; font-size: 12px; }
+.chm-new-row > span { color: var(--muted); }
+.chm-new-row input[type='text'] { height: 28px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+.chm-new-row input[type='text']:focus { outline: none; border-color: var(--accent); }
+.chm-new-row .chm-seg { margin: 0; }
+.chm-new-age { align-items: start; }
+.chm-new-age > span { padding-top: 5px; }
+.chm-new-age-in { display: flex; flex-direction: column; gap: 6px; }
+.chm-new-years { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.chm-new-years input { width: 58px; height: 26px; padding: 0 6px; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; }
+.chm-new-note { margin: -4px 0 6px 60px; font-size: 11px; color: var(--muted); }
+.chm-new-tones { margin: 0; }
+.chm-new-tones button { width: 26px; height: 26px; border-radius: 50%; }
+
+/* the hair library: his thumbnails (HairPanel.tsx ThumbGrid, ThumbStrip), transparent PNGs on a light backdrop that
+   both dark and fair hair read on */
+.chm-thumbs { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.chm-thumbs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.chm-thumb { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 3px; font: inherit; font-size: 11px; color: var(--muted);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; min-width: 0; text-align: center; }
+.chm-thumb:hover { color: var(--text); border-color: var(--muted); }
+.chm-thumb.on { color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.chm-thumb img, .chm-thumb-none { display: block; width: 100%; aspect-ratio: 1; border-radius: 5px; object-fit: contain;
+  background: radial-gradient(circle at 50% 38%, #e4e2de, #b8b5b0); }
+.chm-thumb-none { display: grid; place-items: center; font-size: 22px; font-weight: 600; color: #6b6762; }
+.chm-thumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.chm-thumb-strip { display: flex; gap: 5px; overflow-x: auto; padding: 2px 1px 6px; margin: 4px 0; scroll-snap-type: x proximity; }
+.chm-thumb.small { flex: 0 0 64px; scroll-snap-align: start; }
+.chm-thumb.small .chm-thumb-name { font-size: 10px; }
+.chm-dye-pick { display: inline-flex; width: 22px; height: 22px; border-radius: 5px; overflow: hidden; border: 1px dashed var(--border); cursor: pointer; }
+.chm-dye-pick input { width: 30px; height: 30px; margin: -4px; padding: 0; border: 0; cursor: pointer; background: none; }
+
+/* ---- Head › Transform (HeadPanel.tsx): each feature's slider; Nose's shapes and Chin's types */
+.chm-setting { min-width: 0; padding-left: 6px; }
+/* one row each (Kobina, 21 Nov 2026): the name, the slider, its reset; two sides on one row, L's slider and reset, then
+   R's. No gaps but the one after the name; a feature with one side, its slider over both sides' room */
+.chm-features.chm-features-rows { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 2px; }
+.chm-features-rows li { display: grid; grid-template-columns: 68px minmax(0, 1fr) 22px minmax(0, 1fr) 22px; align-items: center; column-gap: 0; padding: 0 1px 0 0; }
+.chm-features-rows li > .chm-feature { padding: 3px 2px 3px 6px; margin-right: 6px; }
+.chm-features-rows li:not(.pair) > .chm-setting { grid-column: 2 / 5; }
+.chm-features-rows .chm-setting { padding: 0; min-width: 0; }
+.chm-features-rows .chm-setting .acc-scrub--dock { margin: 1px 0; }
+.chm-features-rows .chm-setting .scrubby { min-width: 0; }
+.chm-features-rows .chm-setting .chm-param > .chm-icon { display: none; }
+.chm-features-rows .chm-frow-reset { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; }
+.chm-features-rows .chm-frow-reset:disabled { opacity: 0.3; cursor: default; background: transparent; }
+/* the Eye's and the Ear's rows (24 Nov 2026): longer names ("Vertical position", "Upper outwardness") in two lines */
+.chm-side-rows li { grid-template-columns: 88px minmax(0, 1fr) 22px minmax(0, 1fr) 22px; }
+.chm-side-rows li > .chm-feature { white-space: normal; line-height: 1.15; font-size: 11.5px; }
+.chm-expr-grid.chm-face-presets { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); margin: 4px 0 6px; }
+.chm-expr-btn:disabled { opacity: .45; cursor: default; }
+/* Lips: the bite's three buttons, and the lip colour's slider: its path on this skin, no number */
+.chm-expr-grid.chm-face-presets.chm-face-presets-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.chm-lip-strip { position: relative; flex: 1 1 auto; min-width: 0; height: 16px; margin: 4px 0; border-radius: 4px; border: 1px solid var(--border);
+  cursor: pointer; touch-action: none; outline: none; }
+.chm-lip-strip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chm-lip-strip.is-drag { cursor: grabbing; }
+.chm-lip-strip i { position: absolute; top: -4px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: #fff; pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 1px 4px rgba(0, 0, 0, .4); transition: width .1s, margin-left .1s; }
+.chm-lip-strip:hover i, .chm-lip-strip.is-drag i { width: 6px; margin-left: -3px; }
+
+/* ---- the toolbox's Pose tool and its poses (a drop-up: Kobina, 26 Nov 2026), one control; its chevron the editor's
+   cyan, as the undo and redo lists' */
+.chm-win .mdl-toolbox .chm-tool-split { display: inline-flex; align-items: stretch; }
+.chm-win .mdl-toolbox .tool.chm-tool-more { width: 14px; min-width: 14px; padding: 0; margin-left: -1px; display: grid; place-items: center; color: #3fd0ff; }
+.chm-win .mdl-toolbox .tool.chm-tool-more svg { flex: none; }

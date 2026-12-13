@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-straight", "name": "Straight skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"],
+  "params": { "length": "knee", "flare": 0, "slit": "back", "slitHeight": 0.15 },
+  "parts": [{ "kind": "waistband" }],
+  "fabric": "polyhaven:poly_wool_herringbone", "weave": "woven" }

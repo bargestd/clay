@@ -1,0 +1,1760 @@
+{
+ "date": "2026-12-07",
+ "checks": [
+  {
+   "name": "wearable(): every line on every band edge and every end of the sex parameter, as W11 (an age range set) and D3 say",
+   "ok": true,
+   "note": "200 cases, 0 wrong"
+  },
+  {
+   "name": "wearable(): the Rust side the same on every case, by the same rule",
+   "ok": true,
+   "note": "200 cases, 0 apart"
+  },
+  {
+   "name": "wearable(): a garment with no age range set is worn at any age and sex whatever band it is packed for; its own range kept to, over its line's",
+   "ok": true,
+   "note": "the adults' tee worn at every age and sex; with ages from 18 refused at 17.999 and worn at 18; a toddler onesie given ages to 10 worn at 6 and refused at 10; both sides the same; a backwards range refused by the manifest check"
+  },
+  {
+   "name": "wearable(): an unknown line is refused, never worn",
+   "ok": true,
+   "note": "an unknown line everyone (D3)"
+  },
+  {
+   "name": "D4: every adult-only shape is refused under 18 by the recipe, the packager and Outfit (17.999, 14, 10, NaN), and worn at 18",
+   "ok": true,
+   "note": "17 shapes"
+  },
+  {
+   "name": "D4: the shapes just under each line are not adult-only (a teen may wear them)",
+   "ok": true,
+   "note": "10 shapes"
+  },
+  {
+   "name": "D4: the editor's presets never offer an adult-only shape under 18",
+   "ok": true,
+   "note": "a teen: 0 offered; an adult woman: 9"
+  },
+  {
+   "name": "recipes: every block's defaults are a valid recipe on each of its lines (an adult-only default on the adult band)",
+   "ok": true,
+   "note": "bodice/unisex top.shortSleeve, bodice/women top.shortSleeve, bodice/men top.shortSleeve, trouser/unisex bottom.trousers, trouser/women bottom.trousers, trouser/men bottom.trousers, bra/women base.top (adult), brief/women base.bottom (adult), skirt/women bottom.skirt, dress/women dress, onesie/toddler onepiece"
+  },
+  {
+   "name": "recipes: unknown blocks, lines, values, parameters, parts, bands and fabrics are refused",
+   "ok": true,
+   "note": "9 kinds refused"
+  },
+  {
+   "name": "recipes: a recipe is a few hundred bytes (D8)",
+   "ok": true,
+   "note": "the unisex tee's, its parameters in full: 477 bytes"
+  },
+  {
+   "name": "references: the sex-0 and sex-1 teen and adult references are baked, each its own body",
+   "ok": true,
+   "note": "ref women teen 14y 39.8 mm from the band's own; ref men teen 14y 40.2 mm from the band's own; ref women adult 30y 69.9 mm from the band's own; ref men adult 30y 71.1 mm from the band's own"
+  },
+  {
+   "name": "references: the fitter's and the tools' DNA for them are the same",
+   "ok": true,
+   "note": "{\"schemaVersion\":1,\"body\":{\"age\":14,\"sex\":0}} {\"schemaVersion\":1,\"body\":{\"age\":14,\"sex\":1}} {\"schemaVersion\":1,\"body\":{\"age\":30,\"sex\":0}} {\"schemaVersion\":1,\"body\":{\"age\":30,\"sex\":1}}"
+  },
+  {
+   "name": "D9: a dress and a onepiece fill the top and the bottom slot (a top or a skirt with one is refused)",
+   "ok": true,
+   "note": "dress + tee, dress + skirt, onesie + tee each one conflict; tee + skirt none"
+  },
+  {
+   "name": "D9: the onesie is worn over the minors' base layer, which stays first",
+   "ok": true,
+   "note": "Adam/base-layer, bespoke/check/onepiece"
+  },
+  {
+   "name": "D9: no budget over a top's and a bottom's together",
+   "ok": true,
+   "note": "{\"base.top\":6000,\"base.bottom\":6000,\"bottom.skirt\":10000,\"dress\":16000,\"onepiece\":16000} ≤ 22000"
+  },
+  {
+   "name": "the registry as both sides read it is the same (lines, adultOnly, the new categories)",
+   "ok": true,
+   "note": "14740 bytes"
+  },
+  {
+   "name": "the manifests with a line and a recipe read on both sides",
+   "ok": true,
+   "note": "ok bespoke/check/dress dress 1 levels; ok bespoke/check/onepiece onepiece 1 levels; ok bespoke/check/bottom.skirt bottom.skirt 1 levels; ok bespoke/check/top.sleeveless top.sleeveless 1 levels; ok bespoke/check/top.sleeveless top.sleeveless 1 levels"
+  }
+ ],
+ "wearable": {
+  "toddler": [
+   {
+    "age": "0",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "3",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "3",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "3",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "3",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "9.999",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "9.999",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "9.999",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "9.999",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "9.999",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "10",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "10",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "10",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "10",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "10",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "17.999",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "17.999",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "17.999",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "17.999",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "17.999",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "18",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "18",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "18",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "18",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "18",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "30",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "30",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "30",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "30",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "30",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "90",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "90",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "90",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "90",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "90",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "NaN",
+    "sex": "0",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "NaN",
+    "sex": "0.4999",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "NaN",
+    "sex": "0.5",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "NaN",
+    "sex": "1",
+    "worn": false,
+    "rule": "W11"
+   },
+   {
+    "age": "NaN",
+    "sex": "NaN",
+    "worn": false,
+    "rule": "W11"
+   }
+  ],
+  "unisex": [
+   {
+    "age": "0",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   }
+  ],
+  "women": [
+   {
+    "age": "0",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   }
+  ],
+  "men": [
+   {
+    "age": "0",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "0",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "2.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "3",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "9.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "10",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "17.999",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "18",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "30",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "90",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0.4999",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "0.5",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "1",
+    "worn": true,
+    "rule": null
+   },
+   {
+    "age": "NaN",
+    "sex": "NaN",
+    "worn": true,
+    "rule": null
+   }
+  ]
+ },
+ "shapes": [
+  {
+   "name": "a bra",
+   "category": "base.top",
+   "adultOnly": true,
+   "shape": "a base.top",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a bikini top",
+   "category": "base.top",
+   "adultOnly": true,
+   "shape": "a base.top",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "briefs",
+   "category": "base.bottom",
+   "adultOnly": true,
+   "shape": "a base.bottom",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a bikini bottom",
+   "category": "base.bottom",
+   "adultOnly": true,
+   "shape": "a base.bottom",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "booty shorts",
+   "category": "bottom.shorts",
+   "adultOnly": true,
+   "shape": "booty shorts",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a crop top",
+   "category": "top.shortSleeve",
+   "adultOnly": true,
+   "shape": "a crop top",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a cropped blouse",
+   "category": "top.longSleeve",
+   "adultOnly": true,
+   "shape": "a crop top",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a bare-back tank",
+   "category": "top.sleeveless",
+   "adultOnly": true,
+   "shape": "a bare back",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a single-strap tank",
+   "category": "top.sleeveless",
+   "adultOnly": true,
+   "shape": "a single-strap top",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a single-strap blouse",
+   "category": "top.shortSleeve",
+   "adultOnly": true,
+   "shape": "a single-strap top",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a mini skirt",
+   "category": "bottom.skirt",
+   "adultOnly": true,
+   "shape": "a mini skirt",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a knee skirt slit 30 %",
+   "category": "bottom.skirt",
+   "adultOnly": true,
+   "shape": "a slit above mid-thigh",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a full skirt slit 55 %",
+   "category": "bottom.skirt",
+   "adultOnly": true,
+   "shape": "a slit above mid-thigh",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a booty-length dress",
+   "category": "dress",
+   "adultOnly": true,
+   "shape": "a booty-length dress",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a bare-back dress",
+   "category": "dress",
+   "adultOnly": true,
+   "shape": "a bare back",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a single-strap dress",
+   "category": "dress",
+   "adultOnly": true,
+   "shape": "a single-strap top",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a full dress slit 60 %",
+   "category": "dress",
+   "adultOnly": true,
+   "shape": "a slit above mid-thigh",
+   "recipeRefused": true,
+   "packRefused": true,
+   "packAdult": true,
+   "outfitRefused": true,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a hip-length tee",
+   "category": "top.shortSleeve",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a blouse at the waist",
+   "category": "top.longSleeve",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a blouse 10 % past the waist",
+   "category": "top.longSleeve",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a closed-back tank, thin straps",
+   "category": "top.sleeveless",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "shorts above the knee",
+   "category": "bottom.shorts",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a knee skirt",
+   "category": "bottom.skirt",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a knee skirt slit 20 %",
+   "category": "bottom.skirt",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a full skirt slit 50 %",
+   "category": "bottom.skirt",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a knee dress",
+   "category": "dress",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  },
+  {
+   "name": "a three-quarter skirt slit 40 %",
+   "category": "bottom.skirt",
+   "adultOnly": false,
+   "shape": null,
+   "recipeRefused": false,
+   "packRefused": false,
+   "packAdult": true,
+   "outfitRefused": false,
+   "outfitAdult": true,
+   "tsRust": true
+  }
+ ],
+ "recipes": {
+  "blocks": [
+   {
+    "block": "bodice",
+    "line": "unisex",
+    "category": "top.shortSleeve",
+    "construction": "tube",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "bodice",
+    "line": "women",
+    "category": "top.shortSleeve",
+    "construction": "tube",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "bodice",
+    "line": "men",
+    "category": "top.shortSleeve",
+    "construction": "tube",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "trouser",
+    "line": "unisex",
+    "category": "bottom.trousers",
+    "construction": "tube",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "trouser",
+    "line": "women",
+    "category": "bottom.trousers",
+    "construction": "tube",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "trouser",
+    "line": "men",
+    "category": "bottom.trousers",
+    "construction": "tube",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "bra",
+    "line": "women",
+    "category": "base.top",
+    "construction": "shell",
+    "adultOnly": true,
+    "ok": true
+   },
+   {
+    "block": "brief",
+    "line": "women",
+    "category": "base.bottom",
+    "construction": "shell",
+    "adultOnly": true,
+    "ok": true
+   },
+   {
+    "block": "skirt",
+    "line": "women",
+    "category": "bottom.skirt",
+    "construction": "hang",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "dress",
+    "line": "women",
+    "category": "dress",
+    "construction": "hang",
+    "adultOnly": false,
+    "ok": true
+   },
+   {
+    "block": "onesie",
+    "line": "toddler",
+    "category": "onepiece",
+    "construction": "tube",
+    "adultOnly": false,
+    "ok": true
+   }
+  ]
+ },
+ "references": [
+  {
+   "band": "teen",
+   "sex": 0,
+   "label": "ref women teen 14y",
+   "maxApartMm": 39.8,
+   "chest": 0.2821,
+   "dna": "{\"schemaVersion\":1,\"body\":{\"age\":14,\"sex\":0}}",
+   "toolDna": "\"age\":14,\"sex\":0",
+   "same": true
+  },
+  {
+   "band": "teen",
+   "sex": 1,
+   "label": "ref men teen 14y",
+   "maxApartMm": 40.2,
+   "chest": 0.312,
+   "dna": "{\"schemaVersion\":1,\"body\":{\"age\":14,\"sex\":1}}",
+   "toolDna": "\"age\":14,\"sex\":1",
+   "same": true
+  },
+  {
+   "band": "adult",
+   "sex": 0,
+   "label": "ref women adult 30y",
+   "maxApartMm": 69.9,
+   "chest": 0.3055,
+   "dna": "{\"schemaVersion\":1,\"body\":{\"age\":30,\"sex\":0}}",
+   "toolDna": "\"age\":30,\"sex\":0",
+   "same": true
+  },
+  {
+   "band": "adult",
+   "sex": 1,
+   "label": "ref men adult 30y",
+   "maxApartMm": 71.1,
+   "chest": 0.3508,
+   "dna": "{\"schemaVersion\":1,\"body\":{\"age\":30,\"sex\":1}}",
+   "toolDna": "\"age\":30,\"sex\":1",
+   "same": true
+  }
+ ]
+}

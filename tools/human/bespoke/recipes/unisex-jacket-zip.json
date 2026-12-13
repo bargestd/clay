@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "unisex-jacket-zip", "name": "Zip jacket", "line": "unisex", "block": "bodice", "bands": ["child", "teen", "adult"],
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.01, "hem": "hip", "ease": "regular", "cut": "shaped", "layer": "outer", "stiffness": 0.5},
+  "parts": [{"kind": "collar", "style": "mandarin", "stand": 0.042, "standBack": 0.046}, {"kind": "zip"}, {"kind": "pocket", "style": "kangaroo"}, {"kind": "cuffs", "style": "rib"}, {"kind": "hemBand"}],
+  "fabric": "polyhaven:scuba_suede", "weave": "woven", "tints": {"main": [0.75, 0.2, 0.16]} }

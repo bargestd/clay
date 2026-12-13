@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "unisex-tee-long", "name": "Long-sleeved tee", "line": "unisex", "block": "bodice", "bands": ["child", "teen", "adult"], "variantOf": "unisex-tee-crew",
+  "params": {"neck": "crew", "sleeve": "long", "hem": "hip", "ease": "regular", "cut": "shaped", "sleeveEnd": -0.005},
+  "parts": [{"kind": "neckBand"}],
+  "fabric": "polyhaven:jersey_melange", "weave": "knit", "tints": {"main": [0.62,0.63,0.64]} }

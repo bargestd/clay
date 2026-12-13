@@ -1,0 +1,1205 @@
+# Adam at scale: many people from Adam (12-13 Dec 2026)
+
+Kobina, 12 Dec 2026, going to bed: Adam (to be called **Adam**) should scale to 19, 30 and 60 people in the
+street-life playground "which should now mimic the game set up with the wasm and threads"; research what large games do
+(GTA and the like), write it up as an interactive page, find where we fall short, and build it. "Adam should 10x, 50x or
+even 100x the current perf." Later the same night he pasted Google's generic list (GPU compute, a global bone texture,
+VAT, hair cards with Kajiya-Kay, guide-strand interpolation, proxy-mesh cloth, XPBD, SDF collisions, sim culling by
+distance, SoA, zero-allocation loops, wasm SIMD, SharedArrayBuffer, staggered updates): "le't use what's useful here".
+
+## The research
+
+`docs/adam/research/adam-scale/`: four write-ups by research helpers (01 skinning and animation, 02 CPU, data
+and threads, 03 hair, cloth and geometry, 04 WebGPU and the web) and `index.html`, the page for Kobina: the measured
+numbers, a frame calculator by number of people, the ladder, the techniques with what large games do and what it
+measured here, the gaps, and the order of work. Google's list is folded in where it applies; most of it Adam
+already has (hair LOD ladder strands to cards to scalp map, street pack GPU-skinned at 4 influences, live cloth only at
+L0, simulation by distance through the ladder) or it is in the roadmap (bone texture and GPU skinning, SIMD loops).
+
+## What was built (all in Adam's own files: Adam's maths and Kobina's values untouched)
+
+1. **Shared worker pools** (`src/human/pool.ts`, new). Every person used to get a body worker, a clothes worker and a
+   hair worker of its own (and up to four cloth workers at L0), each reading the 40 MB pack again: 19 people made 73 to
+   85 workers. Now a few workers per kind, sized to the cores (`poolSize()`: 4 on the M3 Pro; `?pool=n` overrides, 0
+   turns the pool off), hold everyone, each person a **slot** in one of them. The pack is read once a worker and each
+   slot is a fork of it in wasm (`Human::fork`, the pack shared by `Rc<Pack>`, `#[derive(Clone)]` on the structs it
+   holds; `WardrobeBody::fork`). Body (`worker.ts`), clothes (`wardrobe/runtime/worker.ts`) and hair
+   (`hair/grow.ts`, `hair/runtime.ts` with `RoutedPool`) all pooled. A worker loads light (`light: true`) when warmed.
+   `HumanKit.load` warms all the pool's workers in parallel with the kit's own topology load.
+2. **One queue a slot, the making of someone first** (`src/human/slotQueue.ts`, new). Requests for one person still run
+   in order; across people a worker takes the next request that is not a pose (someone being made), otherwise the oldest
+   pose. Before this a new person's bake waited behind every pose in the worker.
+3. **People made four at a time** in the playground (`HumanKit.makeAtOnce`, the body pool's size), the gait drawn
+   before the making so a seed's crowd is the same however many are made at once (this changed the crowd against runs
+   before 13 Dec). `MAX_WALKERS` 120 so 60 fit; the walkers' ring widens past 30.
+4. **Live cloth workers kept as spares** (`wardrobe/runtime/liveCloth.ts`, `liveWorker.ts` 'drop'). An outfit's cloth
+   workers used to be made when its person stepped into L0 and ended when it stepped out: 149 workers made in a few
+   minutes at 60 people. Now they go back to up to 8 spares, their outfit dropped, and the next outfit takes them. The
+   serials are counted across all outfits, so a late answer from a worker's old outfit is never taken by its new one.
+5. **Timings of each spawn step** on `Human.makeMs` (load, canonical, bake, look, rigAndDress, hair grown and placed;
+   dress load, fit, the fit's worker time, show, shoes and jewels), so the next step is chosen from numbers.
+
+### Checked exact
+
+`tools/human/scale/identity.mjs` records the page's own requests for one person and replays them to a worker of its own and
+to a slot of a pooled worker that also holds a second person (another body baked, posed between each of ours): body
+canonical, bake, rig and 8 poses; the clothes' fit and 8 poses; the hair's init, place, grow, place. **Every float of
+every reply is the same** (`Object.is` on each element). So the pool changes nothing anyone sees; a look check of the
+people themselves is not needed for it, and none was taken.
+
+## Measured (`tools/human/scale/probe.mjs`: street-life, headless Chromium with the game's GPU flags, uncapped, 1280x720, High ladder, seed 7, M3 Pro)
+
+The same crowd at the same levels (L0 1, L1 6, L2 10, L3 2), the same build, the pool off (`?pool=0`) and on:
+
+| 19 people | pool off | pool on |
+|---|---|---|
+| All ready | 84.9 s | 37.9 s |
+| Frame p50 | 10.57 ms | 9.08 ms |
+| Frame p99 | 66.48 ms | 30.04 ms |
+| Worst frame | 95.9 ms | 33.1 ms |
+| Workers made | 73 | 30 |
+| Memory, all threads | 3,085 MB | 1,404 MB |
+| Body worker, a pose | 28.2 ms | 6.5 ms |
+| Clothes worker, a pose | 9.6 ms | 3.6 ms |
+| Draws / triangles | 411 / 3.39 M | 412 / 3.10 M |
+
+30 people, pooled: ready 56 s, p50 12.05, p99 34.7, worst 47.6 ms, 569 draws, 4.85 M triangles, 3.38 MB sent to the GPU
+in 263 calls a frame. 60 people, pooled, before the live cloth spares: all 60 made, ready 215 s, p50 19.2, p99 187,
+worst 205 ms, 1,057 draws, 9.05 M triangles, 149 workers made. After the spares: see below.
+
+### Where a frame goes now
+
+- **The shoes.** One 30-person page, the shoes hidden and shown twice (`--ab`): triangles 5.18 M to 2.14 M (the shoes
+  3.0 M of them, main pass and shadow), p50 11.25 to 9.10 and 11.11 to 7.72 ms, p99 33.5 to 30.1 and 35.0 to 20.9 ms.
+  A pair is 34k (leather shoes) to 192k (cebo) triangles, with no levels, at every distance. **Not changed: Kobina said
+  not to touch the shoe models.** Levels for them need his word.
+- **Posing.** The same page with posing held (`--ab=PAUSE`): p50 12.5/13.5 to 14.8/10.4 ms, p99 47/98 to 34/28 ms.
+  Posing is not the median frame; it is in the stalls.
+- **The stalls** (`slowframes.py` on a 22 s profile at 30 people): single GL calls blocked 50 to 150 ms
+  (bufferSubData 147 ms, uniform1fv 96 ms) waiting on a GPU process backed up with triangles and uploads. On the page:
+  bufferSubData 15%, uniforms 14%, three.js's per-draw work 11%, the rig and IK 12%, GC 3%, message decoding 2.5%.
+- **GPU skinning, measured before building** (`tools/human/scale/tfbench.mjs`, a WebGL2 bench: 60 people, 8 influences, a bone texture,
+  skinned once by transform feedback into the buffers the draws read, then drawn twice): main thread 2.2 to 0.3 ms at
+  20k vertices a person, 4.6 to 0.4 ms at 40k; the GPU pays 1.3 to 3.4 ms when every person is skinned every frame. Sending
+  the CPU-skinned meshes costs the GPU almost nothing on this machine (bytes are nearly free on the M3's shared memory, as
+  the crowd session found). So on the M3 GPU skinning is worth its main-thread time and the stalls, not the bytes; skinned
+  only when a pose arrives (30, 20, 12 Hz by level) its GPU price is about a quarter of that.
+
+## Not done, and why
+
+- Shoe levels: Kobina's word first.
+- GPU skinning in Adam (L2 to L6): designed (`Fitter.skinned(level)` already makes GPU-skinnable garments, the
+  levels carry skin weights, L4+ have the street matrices on the page), not built. The CPU readers of posed positions
+  (shoe press and hide, jewellery, bounds, base layer, far normals, hair fit, the live cloth's body) need the bone
+  palette instead, and normals would become rotated rest normals unless rebuilt on the GPU: a look difference for Kobina
+  to see before it lands.
+- Rig and IK off the page (12% at 30 people), fewer draws a person (about 20), hand-written SIMD in the wasm loops,
+  posting the compiled wasm module to pooled workers.
+- No `Quality` field for the pool size yet: the game's only Adam user is the flagman (off on every preset), which
+  gets the default pool. One goes in when the game spawns an Adam crowd.
+- The rebrand to Adam: the doc uses it; code and paths keep Adam's names until Kobina says how far it goes.
+
+## Tools (tools/human/scale; results go to .cache/human-scale, kept out of git)
+
+`probe.mjs` (--people --level --tag --settle --frames --shot --profile --ab=<mesh regex | PAUSE>), `slowframes.py`
+(slow frames from a .cpuprofile), `identity.mjs` (pooled against own worker, bit for bit), `tfbench.mjs` (skin-once
+against upload). The files as they were before this session: `*.orig` and `wasm-human-orig/` in the session scratchpad
+(/private/tmp/claude-501/s/377065659050/scratchpad/adam/, gone on a reboot).
+
+## After the live cloth spares (60 people, same seed, a run apart)
+
+Workers made 149 -> 19; p99 187 -> 48 ms; worst 205 -> 70 ms; p50 19.2 -> 21.3 ms (levels L0 2, L1 12, L2 16, L3 30
+against L0 1, L1 11, L2 16, L3 32, so not the same frame); ready 215 -> 226 s; all threads 3.8 GB (not reported in the
+run before). 60 people do not yet hold 60 fps on the median frame: 21 ms against 16.7.
+
+```
+Perf: Adam worker pools (body, clothes, hair), making before poses, live cloth spares
+Scales with: people in the playground (19 / 30 / 60); workers fixed at 4 a kind + up to 8 cloth spares
+Frame, before -> after (uncapped interval, one page each, 240 frames after settling, M3 Pro, 1280x720, High ladder):
+  19 people, same crowd and levels: p50 10.57 -> 9.08, p99 66.5 -> 30.0, worst 95.9 -> 33.1 ms
+  60 people (cloth spares only): p99 187 -> 48, worst 205 -> 70 ms, p50 19.2 -> 21.3 (other levels)
+Draws / triangles / memory: 411 -> 412 / 3.39 -> 3.10 M / 3,085 -> 1,404 MB all threads (19 people)
+Main thread: unchanged in kind   Worker: body 28.2 -> 6.5 ms a pose, clothes 9.6 -> 3.6 ms   Download: none
+Per preset: no Quality field yet (the game's only user, the flagman, is off on every preset)
+Bench flight: not run (the change is in Adam's kit; the game's crowd does not use it yet)
+Not measured: other machines; the game page with an Adam crowd
+```
+
+Doc published as a private artifact, "Adam at scale": https://claude.ai/artifact/TRzj15FFnYn5tE3Ceefrid
+
+## 13 Dec, second round: "do everything planned", memory, shoe levels (Kobina's go-ahead)
+
+Kobina: "Use the remesh tool to reduce tri count for everything that can use a reduction (remesh as tris not quads ...
+reduce percentage gradually while checking to ensure shape is kept). Let's try and reduce memory footprint." Then:
+"for the shoes if we can only use only one foot's shoe per shoe, reference and mirror ... wasm wasm wasm" and "one
+shared copy of garment will be great too".
+
+### Memory: what a worker holds, and the shared copies (all in Adam's crate and runtime; answers bit for bit)
+
+- Body worker: a person 15.9 -> 5.3 MB (Rc sharing between forks, earlier this round).
+- Clothes workers, 19 people (seed 7, 4 workers, `tools/human/scale/clothesmem.mjs`, a Node replay of the page's
+  recorded requests, hashed against the run before): **878 -> 596 MB**, every one of 119 answers the same. In order:
+  - the faceless Human and the one with the face share one pack (`Human::fork_for_face`, pack parts in `Arc`):
+    878 -> 702 MB;
+  - one made-ready garment a worker, forked per person (`WardrobeGarment::fork`; garment, binding, skin, own
+    correctives behind `Rc`, copy-on-write in the setters that change them; `fitter.ts ReadyStore`, 16 unworn kept):
+    a fork is 0.1 MB, where a copy was about 200 KB; 702 -> 686 MB;
+  - the skin the street never reads let go once a garment is ready (`WardrobeGarment::lean`: the transfer's dense
+    weights, level 1, level 4 unless the repose fades by it); the authoring body's cage kept once for all garments bound
+    on it (`fit::interned`, about 380 KB a garment): 686 -> 625 MB;
+  - the bundles kept in the one buffer they arrive in (`Pack::load_whole`, `Store::part`): the load's high-water 81 ->
+    48 MB a Human (the 33 MB were copied out bundle by bundle and the hole stayed): 625 -> 622 MB;
+  - the body's constant parts shared between a worker's forks (`WardrobeBody` cage and topology, the BVH's order and
+    triangles, the SDF's and the surface's tables behind `Rc`): 622 -> **596 MB**.
+- Live bytes (the `memcount` feature build, diagnostic only), worker 0 after: load 90 MB, prepare 39 (was 61), warm
+  48 (was 66), fit 9.5, pose 13. What is left is mostly the Human and its pack (45 MB, 33 of it the bundles), the
+  face (5.7), the posers (prepare_pose 10 MB).
+- `cargo test --release`: 169 pass (the pack's parts went `Rc` -> `Arc` so the tests' static packs still compile; in a
+  wasm build without threads they cost the same).
+
+### Shoe levels (tools/human/wardrobe/shoes/lighten.mjs, his remesher's Keep UVs, triangles)
+
+- Each shoe cut in steps (90 %, 80 % ...), each level the last step inside its bounds: distance (L0 0.3/0.03 mm, L1
+  1.5/0.2, L2 4/0.6), and the surface shown inside out no more than as made (+0.05 / 0.25 / 0.25 points of its area).
+- The right is the left mirrored where it is exactly that (13 of 17); airmax, clogs and the police boots have a right of
+  their own (airmax's heel reads NIKE the right way round).
+- Normals: remesh's at hard edges where the shoe as made is split too (spiky sandals' facets); elsewhere the shoe as
+  made's, filtered over the vertex's patch, guided by the cut's own faces (as made, a rim is rounded with bent normals,
+  which a level's long triangles spread over the whole insole: the high heels' L1 crumple). Shaded past 20° off the
+  shoe as made, of the seen surface: high heels L1 11.6 -> 1.8 %, L2 16.3 -> 2.7 %.
+- Look tools: `lookcheck.mjs OUT [model] [--px=N]` (the as-made shoe beside L0/L1/L2 from 13 sides; `--px` draws each
+  view at the size the street does, the shoe N px long, enlarged), `--swaps` and `--seen` measures on the written levels.
+
+- The levels as cut (triangles; the right the left mirrored unless said):
+
+  | shoe | as made | L0 | L1 | L2 |
+  |---|---|---|---|---|
+  | airmax (own right) | 1108 | 664 | 442 | 332 |
+  | canvas-high-tops | 109514 | 38330 | 14237 | 3284 |
+  | cebo | 95953 | 33584 | 8636 | 3837 |
+  | clogs (own right) | 33700 | 16849 | 8762 | 5392 |
+  | flip-flops | 55994 | 8958 | 1400 | 1400 |
+  | high-heels | 7604 | 3422 | 1216 | 456 |
+  | leather-shoes | 34829 | 12190 | 2612 | 1044 |
+  | mary-janes | 2408 | 1613 | 962 | 962 |
+  | pandan-crocs | 2257 | 710 | 710 | 710 |
+  | police-combat-boots (own right) | 23094 | 18474 | 9238 | 9238 |
+  | police-derby-shoes | 37144 | 9657 | 3343 | 2229 |
+  | skate-shoes | 4846 | 4846 | 3876 | 3876 |
+  | slides | 2931 | 1318 | 468 | 380 |
+  | sneakers | 13952 | 11162 | 3627 | 2232 |
+  | spiky-sandals | 1472 | 382 | 336 | 336 |
+  | striped-shoe | 155667 | 17122 | 3112 | 3112 |
+  | suede-sneaker | 80080 | 32032 | 6006 | 1602 |
+
+- Judged at the size each level is drawn (`lookcheck --px=30` for L1, `--px=9` for L2; the ladder's L1 is a shoe of
+  about 9 to 30 px, L2 smaller): all 17 read as made at both sizes but the skate shoes, whose insole sank under the
+  lining at L1 and L2 (a solid black inside where the as-made shows two dark bands). Measured, that is what
+  `seenShare` catches (11.7 and 16.6 % of the surface showing something other than the shoe there; every other level
+  under 0.2 / 2.7 / 4.2 %), so it bounds the search now (`SEEN_BOUNDS` 0.5 / 3 / 6 points): the skate shoes re-cut to
+  L0 as made, L1 and L2 3876 (80 %), their inside as made again at 30 px.
+- Shading past 20° off the shoe as made (`shadecheck`, scratch), L0 / L1 / L2, worst: cebo 3.7 / 7.4 / 11.9 %,
+  flip-flops 1.2 / 10.5 / 10.5, suede-sneaker 0.05 / 3.0 / 11.3, skate-shoes (before the re-cut) 2.8 / 5.4 / 7.3; all
+  others under 4.6 % at L2. At their drawn sizes none of these shows (the sheets above); close up they would, which is
+  why L1 and L2 are never drawn close.
+
+### The rig step: what the street does not read, not made (src/human/rig/controller.ts, spawn.ts)
+
+- Profiled at 60 people (`probe.mjs --profile`, main thread): drawing (three's render, its shadow pass a third of it)
+  is 63 % of the main thread's time, the people's update 15 %, of which Adam's rig step 12 %: the clip's pose (the
+  feet locked to the ground, `solveLimb`, half the step; the limits, `clampPose`, a quarter) and its street matrices.
+- The street made its own street matrices from the rig's pose (with the shoes' heel) and never read the rig's, and an
+  unseen person's whole step went for its root. `HumanRig.update(dt, { street: false, rootOnly })`: the street
+  matrices not made when the caller makes its own; out of view, only the times, weights and root on (the look, which
+  carries its own state, makes it a whole step while used). Checked bit for bit in a Node bench of the rig on the
+  street's walks (scratch `rigbench`, Adam's own code bundled): the street matrices and roots hash the same before and
+  after, in view and with three steps in four out of view.
+- The rig in Rust (planned): not this round. It is Adam's TypeScript rig with the editor's skeleton and Clay's pose
+  maths under it (about 1,500 lines), and a port has to answer the same to the last bit; a measured step is 0.13 ms
+  (Phase 9's bench), 3.4 ms a frame at 60 people.
+
+### Pool size (Quality.humanPool), 30 people, one run each (probe.mjs, this machine: 11 cores)
+
+| workers a kind | ready | median frame | worst | resident, renderer |
+|---|---|---|---|---|
+| 2 | 47 s | 12.5 ms | 71 ms | 5.9 GB |
+| 3 | 31 s | 11.8 ms | 32 ms | 6.5 GB |
+| 4 | 47 s | 14.9 ms | 82 ms | 6.8 GB |
+
+Three is best here, which is High's value (Low 2, Medium 2, High 3, Ultra 4 kept). One run each on a loaded machine:
+not an A/B to quote to the decimal.
+
+### The real memory: the page's own count leaves most of it out
+
+The probe's "all threads" figure (`performance.measureUserAgentSpecificMemory`, the 3.1 -> 1.4 GB in the doc's headline
+of the first round) is what Chrome attributes to JavaScript: it does not count the wasm memories, nor what the
+allocators hold. The renderer process as macOS counts it (`vmmap --summary`, physical footprint, the number Activity
+Monitor shows; `scratchpad vmprobe.sh`), the street-life playground, ladder, seed 7, pool 4, after this round:
+
+| people | page's own count | renderer footprint | its peak | resident | compressed or swapped |
+|---|---|---|---|---|---|
+| 19 | 1.17 GB | 5.1 GB | 5.7 GB | 5.1 GB | 0 |
+| 60 | 2.92 GB | 9.5 GB | 10.3 GB | 4.5 GB | 5.0 GB |
+
+Nearly all of it is in two kinds of region: tag 255 (V8: its heaps and the wasm memories; 3.4 GB at 19, 6.9 at 60)
+and tag 253 (Chrome's PartitionAlloc, where ArrayBuffers live: 1.7 GB at 19, 2.4 at 60). No "before" of these exists
+(the first round measured only the page's own count); the clothes workers' wasm (878 -> 596 MB at 19, the Node
+replay) and the body worker's (15.9 -> 5.3 MB a person) are in tag 255.
+
+#### By Chrome's own allocators (`tools/human/scale/memdump.mjs --gc`, memory-infra, after every thread's garbage collected)
+
+Same playground and settings; the renderer (the page and all its workers) and the GPU process, in MB:
+
+| people | renderer | its ArrayBuffers | Blink buffers | malloc | WebGL | V8 heaps | not named (wasm memories) | GPU process |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1245 | 225 | 381 | 134 | 82 | 41 | 320 | 549 |
+| 19 | 3291 | 985 | 687 | 401 | 198 | 94 | 820 | 1795 |
+| 60 | 8587 | 2904 | 1103 | 541 | 876 | 136 | 2893 | 3364 |
+
+So a person on the street costs about 115 to 130 MB in the renderer and 40 to 70 MB in the GPU process: some 170 MB.
+Of the renderer's share, a person's ArrayBuffers are about 47 MB (the page's own arrays about 14.5 of them, the rest
+in the workers: the hair grow pool about 10 MB a person, the clothes pool 8, the body pool 4, from the page's count by
+thread), the wasm memories about 50 (what no allocator names: V8 maps them itself), Blink's buffers 10, WebGL's client
+side 16, malloc 3. Collecting garbage frees 0.4 GB at 19 people and changes nothing in kind: the memory is held, not
+waiting to be collected.
+
+What the GPU holds that is a person's own, from the page's count at 60: the expression table (`uExprTex`, 2048 x 131
+float texels, 4.3 MB a person, 258 MB in all), the body's attributes (position, normal, aSeal, aSkTile, aSkRidge,
+aExpr: about 1.5 MB), the hair's cards (about 2.4 MB), the scalp map (6 x 256² RGBA, 1.5 MB). ANGLE's Metal buffers for
+what is sent every pose take more than their size (a busy buffer sent again is a new buffer while the GPU still reads
+the old).
+
+#### Each thread's wasm memory (memdump.mjs asks each worker's V8 for its WebAssembly.Memory objects)
+
+At 19 people, pool 4: 1,191 MB in 8 wasm memories, the clothes workers 138, 154, 174 and 160 MB, the body workers 145,
+145, 145 and 128 MB. With one worker a kind: the body worker 76 MB with one person and 145 with five (17 MB a
+person), the clothes worker 83 and 160 (19 a person). The page and the hair workers have none.
+
+The body worker's 17 MB a person, replayed in Node with Adam's own wasm (scratch `bodymem.mjs`: the worker's pack
+load, then each person's set_dna, bake, expressions, pose_expression, bake_levels, bake_street, prepare_pose and
+poses, in the worker's order; it lands on the browser's 145.4 MB for five people exactly): the pack 56 MB once a
+worker, then a person's fork and bake 0.7 MB, **the expression carry 13.3 MB**, the street bake and full rig 2 MB. The
+carry is read out to the page in the same request (the page draws it on the GPU: `uExprTex`) and nothing in the
+worker reads it again: only `pose_expression`, which the bake calls once right after it, and which needs a new carry
+anyway. Kept, each person grew the worker's memory by its own 13 MB, and a wasm memory never gives memory back.
+
+**Fixed in Adam** (`Human::drop_carry`, api.rs; worker.ts calls it once the carry and its rest normals are read out):
+the carry's buffers freed, so each next person's carry is made in the same memory. Fifteen people in one body worker
+(60 people, pool 4): 319.6 -> 132.8 MB. Every answer the same to the last bit with and without it (the replay hashes
+the carry's lists, the normals, tangents and positions, three poses, and every person baked again after the others:
+e350a61c533af301 both ways), and identity.mjs (a pooled slot against a worker of its own, 23 answers) the same.
+
+In the browser after (memdump, one run each, pool 4): the body workers' wasm 564 -> 364 MB at 19 people (145 -> 92 MB
+each, both measured), 531 MB at 60 (133 each; before, by the replay that lands on the browser's 145.4 MB to the tenth,
+4 x 319.6 = 1,278 MB). The renderer's footprint at 60, after garbage collection: 8.59 -> 7.67 GB. A footprint taken
+once is loose by some 0.4 GB (two dumps of one run three seconds apart differ by that, as macOS compresses pages), so
+the wasm sizes are the exact measure here. The frame is untouched (the bake request only); not timed.
+
+The clothes workers, replayed (`clothesmem.mjs --wasm=<memcount build>`, 19 people): each worker the pack 61 MB, the
+garments made ready 45 to 57 MB (45 to 50 kinds, one copy a worker for all its people), then 9 MB a person (its fit,
+its body for the clothes' rig 2, its poses). Held, not left behind: live 137 to 150 MB of 143 to 152.
+
+#### The GPU's share: what the people's textures are (memdump's walk over what the people hold, 19 people)
+
+Textures 762 MB (estimated from sizes, formats and mips), buffers 165 MB. The biggest: the garments' detail atlases
+246 MB (26 atlases, one a garment, shared by its wearers, 9.4 MB each), the shoes' maps 155 MB (30: each shoe and
+look's colour, normal and roughness, 1024², shared), the expression tables 78 MB (one a person), the shoes' and
+garments' other maps 99 MB, the hair atlas 43 MB, the wrinkles 21 MB. The atlases and the shoes' maps are held at
+full size while their wearers are 18 px tall; only the near rungs need their top level.
+
+### The shoes in the street, at every rung (`tools/human/scale/shoeshots.mjs`)
+
+Eight people of seed 7 walking (striped heels, two pairs of skate shoes, clogs, spiky sandals, Air Max, flip-flops,
+suede sneakers), the ladder on, at 1280 x 720, device pixel ratio 2. Each person's feet from the front, back, left,
+right and above at about a metre (the ladder's L0 and L1: the shoe as made, the right drawn as the left mirrored),
+then the person from 7, 14, 25, 45 and 80 m, the feet cropped and enlarged (L0, L1, L2, L3, L4: the shoe's L1 at the
+ladder's L2 and L3, its L2 at L4). 80 shots, no page errors.
+
+- The mirrored right shoes are lit the right way round in every close view (no shoe inside out, no dark or missing
+  faces). Looked at in sheets of all 40 close views, three of them at full size (heels, clogs, sandals): no shoe
+  seen off its foot or sunk into it, though most feet are mid-step, where a gap to the ground is the walk's.
+- The skate shoes' side label reads backwards on the right shoe. As made it does too: a right is drawn as the left
+  mirrored only where, as made, it is the left mirrored with the same UVs (lighten.mjs mirrorsLeft, 99 % of vertices
+  within 0.2 mm), so the model's own right shoe carried the reversed label.
+- At 25, 45 and 80 m the shoes keep their colours and shapes against the 7 m views: the stripes of the heels, the
+  checks of the skate shoes as a grey, the Air Max's orange, the clogs dark; no shoe lost or holed.
+- Not seen: the flip-flops beyond 14 m (another walker stood in front in those crops); the switch between levels
+  while it happens (stills only); the above view of the skate shoes (the camera was inside the walker's swinging arm).
+- Ground shadows under the sandals show streaks (the playground's shadow map, not the shoes).
+
+### Perf, this round (13 Dec 2026)
+
+```
+Perf: Adam's crowd: shoe levels (skate shoes cut again under the seen bound), the rig's street step, the carry let go
+Scales with: people made (the carry: one a person, now one a worker at a time); people on screen (shoes, rig)
+Frame (probe.mjs, uncapped, 1280x720, High ladder, seed 7, pool 4, M3 Pro under other sessions' load, one run each):
+  19 people: p50 7.96 ms, p99 30.1 ms, worst 32.0 ms (tris 2.73 M, 339 draws)
+  60 people: p50 16.55 ms, p99 37.6 ms, worst 50.7 ms (update 3.6 ms, render 10.0 ms, the rigs 3.4 ms)
+  The carry change is in the bake request, not the frame: frame not re-measured for it.
+Memory: body workers' wasm at 19 people 564 -> 364 MB, at 60 ~1,278 -> 531 MB; the page at 60 (Chrome's dump,
+  after gc) 8.59 -> 7.67 GB, one run each, loose by ~0.4 GB
+Main thread: the rig step no longer makes street matrices nobody reads (bit-identical); its saving not timed on a
+  quiet machine (the Node bench is 3-10x slower under load)
+Per preset: Quality.humanPool low 2, medium 2, high 3, ultra 4 (kept; 3 best of 2/3/4 at 30 people here)
+Bench flight: not run (the playground is Adam's; the game's flight has no Adam crowd yet)
+Not measured: the frame on 60 Hz and 120 Hz screens; Low and Medium hardware; the rig's time saved on a quiet machine
+```
+
+## 13 Dec 2026, later: the name, six levels, sharing, Rust
+
+Kobina: "If 8 LODs is too much let's reduce it to 6 or 5. Also at some LODS I believe body can be shared/referenced
+or instanced to save memory. rust/wasm ftom Ts is very important to me. Migrste all we can. New name is Adam no more
+digiman".
+
+### The name
+
+The old names are gone from the code, the docs, the ignore rules and CLAUDE.md. In Kobina's own quoted words the old
+name is written `[Adam]`. Two names were stored in the browser, and both are moved over without losing anything:
+- the reference pictures' IndexedDB store (`digiman-ref-images` to `adam-ref-images`, copied over and checked on first
+  open, then the old one deleted: refImages.ts `moveOldStore`);
+- the Adam dock's panel order (`digiman/...` scopes read as `adam/...`: Panel.tsx `decodeOrders`).
+The ignore rules for Adam's check shots still pointed at `docs/clay-human/phase-*/shots`, a folder renamed to
+`docs/adam`: fixed, so those shots stay out of git. Left as they are: the byte copies of originals kept under
+`tools/human/bespoke/originals-*` (backups, not code).
+
+### Six levels
+
+Of the eight, L3 and L4 drew the same mesh (middle), as did L5 and L6 (far). They only differed in how often they
+posed, their skinning, their jewellery and the shoes' level. Now there is one level per mesh:
+
+| Level | Mesh | Lower part |
+|---|---|---|
+| L0 | editor | none |
+| L1 | close | none |
+| L2 | near | none |
+| L3 | middle | under 60 px: 12 poses a second, street skinning, no jewellery, far shoes |
+| L4 | far | under 18 px: 5 poses a second |
+| L5 | hidden | none |
+
+- **Within a level.** The lower part changes inside the level, with no switch of body. Its line has the same room and
+  the same 0.4 s hold as a level's.
+- **Shoes.** Their level is now part of each level (`Rung.shoe`); `SHOE_LEVEL_AT` is gone.
+- **Caps.** Merged levels add their caps: Low 0/0/4/52/520, Medium 0/2/8/104/800, High 1/6/16/160/1300, Ultra
+  2/8/24/220/1900.
+- **The flagman.** `flagmanFinest` (1, 2) means the same as before.
+- **Checked:** the old and new ladders side by side in Node, on 60 walkers over 4,000 frames, uncapped
+  (scratch lad6/eq.ts). Every person-frame got the same body, pose rate, skinning, jewellery, shadow, shoes and drawn:
+  240,000 checked, 0 different. The first try differed in 8,715, because the lower part had no hold and took no room
+  from below; both fixed.
+- **Frame** (probe.mjs, pool 4, uncapped, one run each, machine loaded):
+
+  | People | Before (eight) | After (six) |
+  |---|---|---|
+  | 60 | p50 15.45, p99 36.95, worst 51.1 | p50 16.92, p99 36.38, worst 37.6 |
+  | 19 | p50 6.51, p99 12.89 | p50 8.24, p99 28.53 |
+
+  The two runs caught the crowd in different places, since walkers move while people are made. At 19, the after run
+  had 6 people at L1 (posed every frame) against 5, and 2.0 M triangles against 1.48 M. The per-frame code is the same
+  by the check above, so these differences are the crowd's, not the change's. A like-for-like frame needs a paused
+  crowd, which the probe cannot set yet.
+
+### Clothes fitted ahead for the levels either side alone (spawn.ts warmAround, fitter.ts hold/restore/keepLevels)
+
+Each person's clothes were fitted at every level up front: on dress, the clothes' worker fitted the four other levels
+(worker.ts 'warm') so that any later switch was a cache hit, and kept every level's garments made ready for good. At 60
+people (replayed: `clothesmem.mjs --rec=<recording> --against=c60base`, the browser's requests recorded at 60, pool 4)
+that warm held 138–160 MB of each worker's 316–334 MB.
+
+- **Now.** A person warms only the levels either side of the one shown: on dress, and again after each switch's fit,
+  for the new level. Levels further away are let go (`keep`); the worker's store and the fits' cache make them again if
+  the person comes back that way. A person never switches two levels at once (ladder.ts), so the next switch is always
+  to a warmed level.
+- **Order.** A warm may now come after a switch's fit. The fitter holds the fit being posed through the warm's own
+  fits (`hold`/`restore`), and the store's eviction passes its garments by.
+- **Checked.** Both recordings replayed in Node against the answers saved before the change: the old requests on the
+  new code, and the requests as the page now asks them (`scratch around.py`: dress warm cut to the neighbours, a warm
+  after every refit). 748 fit and pose answers, 0 differ.
+- **Memory (replay, 60 people, 4 workers).** 1306.5 -> 978.6 MB (-328 MB, -25%); a person 17-18 -> 12-13 MB.
+- **Memory (browser, 60 people on the ladder, pool 4; memdump.mjs --gc).** The clothes workers' wasm 1452.9 ->
+  1073.2 MB (-380 MB, -26%; each worker 342-379 -> 258-274). All wasm 1984 -> 1604 MB. No page errors. Ready
+  119 -> 97 s, but the machine was loaded by two agents compiling Rust during the after run, so the times are not
+  comparable.
+- **Worker time (replay).** The whole recording took 19.6 s before and 27.9 s after, summed over the workers: every
+  switch now asks for one more warm. Mostly cache hits; the rest are the fits the old warm made up front.
+
+### Look check: the six levels and the clothes switches (tools/human/scale/levelshots.mjs)
+
+How it was shot: four people in the playground, the follow camera taking each one out to 2.5, 5, 9, 16, 30, 60, 90,
+150 and 260 m and back again. Each was shot whole at every stop (64 shots, enlarged pixel for pixel, sheets in
+scratch). Levels seen, both ways: L0, L1, L2, L3, L3's lower part, L4.
+
+**Right**
+- Clothes, shoes and body are there at every stop after every switch, out and back, with no missing garment.
+- No clothes from the wrong level on a body.
+- Page errors 0, warnings 0.
+
+**Wrong, and already so before this change** (the fits and poses are the same bit for bit, and the level picked is
+the same every frame):
+- **L3, hair:** a head of twists or braids reads as bald, with a light brown top, at 30-60 px tall. The middle level
+  draws the scalp map only (hair/lod.ts HAIR_AT), and its hair colour hardly shows on the skin.
+- **L2 and L3, a print in the wrong places:** one woman's black tank top with pink side panels shows pink blotches
+  across the front. They are not there at L0 or L1. It looks like the garment's coarser levels' UVs or atlas.
+- **L3, shirt hems:** a shirt's hem over trousers is jagged, a stair step at the hip.
+
+**Not checked**
+- The 260 m stop is past the playground camera's reach, so the frames are empty.
+- L4's lower part (under 18 px) was not reached.
+
+### The body worker's finish in Rust (wasm/accra-human/src/finish.rs, src/human/finishWasm.ts)
+
+The work the body worker does after each pose, ported from TypeScript (finish.ts) to Rust by a helper agent and
+checked here:
+- the placed shoes' press (shoe.ts shoeMaps/pressFeet/footHide and all under them);
+- the base layer's shape (baseLayer.ts shapeOver, BaseLayerShape);
+- the bounds.
+
+How it was made the same, bit for bit:
+- V8's Math.hypot method, reproduced;
+- f32 rounding where TS stores into a Float32Array;
+- Map and Set insertion order;
+- JS min, max and NaN rules.
+
+How it runs:
+- worker.ts runs it by default.
+- `?finish=ts` (SpawnOptions.finishTs, the 'finish' request's `ts`) keeps finish.ts for an A/B.
+- The crate grew by 68.9 KB (1,296,253 -> 1,365,165 bytes).
+
+**Checked**
+- **The agent's replays** (two browser recordings, every pose finished by both): 70,942 poses with 12 shoe models
+  and 58,890 with the other 5 (boots, heels, crocs, slides, derbies, barefoot). 0 differ. Set-ups no recording gave
+  (a layer not outside, a layer with no shoes, shoes with no layer, neither): 320 poses each, 0 differ.
+- **Mine, the repo's own build** (`npm run wasm -- human`), recording 2 at every other pose: 29,444 poses, 0 differ.
+  In-line ms: TS 1.85, Rust 0.83.
+- **Browser, 19 people on the ladder, pool 4.** Workers' own times over 20 s once ready, Rust and TS taken in turn,
+  twice each:
+
+  | | finish p50 | finish p90 | whole pose p50 | poses in 20 s |
+  |---|---|---|---|---|
+  | TS | 2.21 / 2.23 ms | 4.30 / 4.63 | 3.89 / 4.08 ms | 10,916 / 11,156 |
+  | Rust | 1.17 / 1.15 ms | 2.51 / 2.34 | 2.94 / 2.79 ms | 11,485 / 11,582 |
+
+  0 page errors. The finish runs in the body worker, so the main thread's frame does not change. A pose comes back
+  about 1 ms sooner, and each worker has that much more room.
+
+### Each person's rig stepped in Rust (wasm/accra-rig, src/human/rig/wasm.ts)
+
+What was ported, from TypeScript to a new crate, by a helper agent and checked here: Adam's HumanRig.update and all it
+runs each step:
+- clips and retarget, in clips.rs;
+- IK, limits and heel, in ik.rs;
+- the look, in look.rs;
+- the face's visemes;
+- npc/pose.ts and editor/rig/skeleton.ts, in pose.rs.
+
+How it is made the same, bit for bit:
+- sin, cos, atan2, asin and acos are the page's own Math functions, called from wasm. V8's are fdlibm built with
+  fused multiply-adds, so a Rust copy could only match one kind of CPU.
+- They are memoised by the input's bits, which is exact.
+- hypot, round, min and max are V8's own methods, reproduced.
+
+How it runs:
+- One RigBatch per kit (HumanKit.rigBatch). Each person is a slot in it.
+- spawn.ts steps it with `heeled`, so streetMatrices(info.street, withHeel(pose, heel)) is made in the same call.
+- `?rig=ts` (SpawnOptions.rigTs) keeps controller.ts for an A/B.
+- The module is 105 KB. tools/build-wasm.mjs has one line for it: `rig`. The file's other changes belong to other
+  sessions.
+
+Left in TypeScript, once a person or a page: limitsAt, decoding the clips' frames, the controls table, the face's
+channel names, headMatrix and faceTick.
+
+**Checked**
+- **The agent's harness** (TS HumanRig and the Rust rig side by side, every output compared bit for bit each frame:
+  root, street, heeled, pose, face, anim.state): seeds 1, 2, 3 and 11, 96 and 72 people x 2,000 frames, 455,210
+  person-steps, 355 M numbers, 0 differ. Bodies: 72 real ones plus 24 edge cases. Out of view: a root-only step
+  every 4th frame, as spawn.ts does.
+- **Mine, seed 7**, 96 x 2,000: 123,675 person-steps, 96.3 M numbers, 0 differ.
+- **Never reached by the harness:** a few degenerate IK branches (ported line for line but unproved). A NaN dt is
+  not bit-identical.
+- **Node, 60 people**, µs a person-step, TS -> Rust:
+  - seen: 192.6 -> 13.7 (x14);
+  - root only: 54.1 -> 2.5 (x21).
+- **Chrome itself** (rigpage.mjs in scratch): on the street-life page, each of 19 people's own body, limits and heel
+  stance (all 19 had one) and the kit's clips. A TS HumanRig and a slot of the page's Rust batch, stepped side by
+  side with clip changes, visemes, the look and root-only steps. spawn.ts's heeled street matrices, the root and
+  the face compared every step: 22,515 steps, 12.0 M numbers, 0 differ. All 19 of the page's people were on the
+  Rust rig.
+- **Browser, 60 people, ladder, pool 4.** Rust and TS taken in turn, twice each, 480 frames after 8 s.
+  The machine was loaded by other sessions (load average 17 to 18), so the numbers are noisy.
+
+  | | main thread update p50 | the rigs, a frame | frame p50 | errors |
+  |---|---|---|---|---|
+  | TS | 5.28 / 2.94 ms | 2.86 / 1.46 ms | 45.97 / 14.72 ms | 0 |
+  | Rust | 1.02 / 1.05 ms | 0.74 / 0.28 ms | 14.34 / 14.61 ms | 0 |
+
+  The first TS run's frames were slowed by the load (its render 36 ms). Like for like, the second pair shows the
+  update going 2.94 -> 1.05 ms of the 8.3 ms a frame at 120 Hz.
+- **Look, with the Rust finish and the Rust rig** (levelshots.mjs, 4 people, 2.5 m to 260 m and back, 64 shots,
+  0 errors, 0 warnings).
+  - The four 2.5 m shots, looked at full size: every walk's pose is right; shoes are on the feet (high-tops,
+    skate shoes, derbies, flats), shadows meet the soles, and no hand, wrist or foot is bent.
+  - Every level, out and back: clothes and shoes are there at each stop.
+  - The defects noted before are there unchanged (bald-looking hair at L3, the tank top's pink blotches at L2 and
+    L3, jagged hems at L3); no new one.
+
+### What is left on the page's main thread at 60 people (profile, both ports in)
+
+probe.mjs --profile: 60 people, pool 4, 45 s, machine load 11 to 17. The rig's functions (posePerson, turnOf,
+poseMatrices, poseTurns: 2.7 s of 34 s before) are gone from the top 30. Frame p50 13.6 ms, update 1.0 ms, render
+10.8 ms, 958 draw calls.
+
+The rest, biggest first, in ms of the 45 s:
+- **The draws:** uniform uploads (1fv 2,534, 3fv 2,326, Matrix4fv 1,150, 4fv 540, Matrix3fv 420) and
+  renderBufferDirect 2,495, plus three's per-object work (refreshMaterialUniforms, getProgram, getParameters,
+  projectObject). This is the far crowd's draws: about 16 a person. The shared, instanced body at L3 and L4
+  (ADR-0014: Adam's street variants, GPU-skinned from a clip texture) is what takes it away. It needs GPU skinning
+  in Adam's figure, which it does not have.
+- **Geometry sends:** upload 1,520, bufferSubData 1,484, flatten 1,127, copyArray 344 (three).
+- **Adam's own loops left in TypeScript on the page:**
+  - drawPosed (figure.ts) 1,015;
+  - wrinkleField 964: the page's fallback in view.ts wrinkleOf, which runs when the clothes worker's answer has no
+    wrinkle of the right length (live cloth garments, and the poses either side of a level switch). Not yet
+    counted per case;
+  - placed.ts place 398.
+- **Their TypeScript in the workers:** the clothes worker's vertexNormals, toRender and wrinkleField, layerForm and
+  hair. Not profiled here (this profile is the page's thread).
+
+## 13 Dec 2026, later still: "Remaining Ts then gpu skinning"
+
+### The clothes worker's loops in Rust (wasm/accra-human/src/clothrender.rs; fitter.ts, worker.ts)
+
+cloth.ts `vertexNormals` and `toRender`, and look/wrinkleField.ts `wrinkleRest` and `wrinkleField`, ported bit for bit
+(V8's fdlibm `hypot`, JS `Math.min`/`max` NaN and ±0 rules, a read past the end NaN, each store rounded to f32), and
+three's `computeBoundingSphere` with them so the page no longer walks each posed garment for its bounds
+(view.ts place takes the worker's sphere). Fitter.pose runs the pose, the normals and the render copy in one call
+(`WardrobeGarment.pose_render`); the wrinkle rest is a `WrinkleRest` kept a fit. `?clothes=ts` keeps the TypeScript.
+
+Proof (tools/human/scale/clothesmem.mjs):
+- replay of the 60-around recording against its TypeScript answers: 748 answers, 0 differ; 327 garment wrinkles,
+  1,537,404 numbers, 0 differ;
+- `--cross=40` (each slot's last fit posed on 40 recorded poses both ways): 60-around 2,400 poses, 4,360 wrinkles,
+  38,861,640 numbers, 0 differ; clothes-rec-19 273 poses, 507 spheres equal to three's, 507 wrinkles, 8,085,663
+  numbers, 0 differ.
+- time, the order swapped each pose: pose 1.999 → 1.772 ms a person, wrinkles 0.060 → 0.044 ms a garment.
+
+`expressions.ts` shapeWeights' Set and Map now made once per ExprInfo (a WeakMap), not each frame.
+
+### GPU skinning at the street's levels (src/human/gpuSkin.ts; figure.ts, view.ts, shoes/placed.ts, spawn.ts)
+
+At a rung whose skin is the street's (L3's lower part and L4), with no switch on its way, no live cloth and no held
+poses, a person is no longer posed in its workers. Its body, base layer and garments keep their **street rest** in
+their buffers, with the street skin's four bones and weights a vertex (`Topology.skin`, a finger folded into its
+hand; one shared attribute for everyone), and three.js's own skinning moves them by the pose's 18 street matrices,
+written into one 12 × 12 float texture a person (`StreetPalette`, a `THREE.Skeleton` whose `update` does nothing;
+`skinMesh` flips a plain mesh to skinned, detached bind, identity). The worker's pose, the clothes worker's pose and
+the 505 KB of the body's positions and normals each pose are gone at those levels.
+
+What it needs, and where it comes from:
+- **The street rest** (body worker, new `streetRest` request: the street bake's render positions and normals, read
+  where `bake_street` leaves them). The page keeps the body's own rest (the editor's pose), which is not the rest the
+  street matrices move: my first build used it and showed everyone with arms out and feet beside their shoes. Asked
+  once on entering, written into the existing buffers, not kept.
+- **The face's expressions** are added in the body's rest; with the buffers at the street rest, `uPosed` is 1 and
+  `uPoseHead` the head's map from the body's rest to the street rest (`headMatrix` of identity street matrices), so
+  the offsets land where the worker's pose puts them, before the skinning.
+- **The garments' skinned rest** (clothes worker, new `skinned` request: `Fitter.skinned(2)`), once a fit; placed
+  glasses on their one bone.
+- **The shoes** by the street skeleton's feet (`PlacedShoes.placeStreet`: `footMaps`, no press; the feet stay hidden
+  as last pressed). The workers' poses carry them by the full rig's foot, which stands up to 2 cm aside in a run.
+- **Things carried by bones** (jewellery, a held thing) are told each GPU pose with its street matrices.
+- **Programs**: the skinned variants are other programs (the far level's colour a vertex and each garment's maps
+  are each their own): 40 against 23 in the playground. Before a person's first switch at a level and fit, its meshes
+  are compiled skinned with `compileAsync` (parallel compile, polled) and the switch waits until they are ready, so
+  no frame waits on a compile (`HumanKit.drawnBy(renderer, scene, camera)`; the playground calls it). Measured: 0
+  programs made during 900 frames of forced switching.
+- Any worker pose (a switch, a wake, the live cloth) takes everything off the GPU again (drawPosed, place).
+
+`Quality.humanGpuSkin` (true on all four presets), `SpawnOptions.gpuSkin`, `?gpuskin=0|1` in the playground.
+
+Proof of the maths (tools/human/scale/gpuskincheck.mjs, 9 people, 27 recorded poses, the street rest skinned in JS as
+the shader does, against the workers' answers): positions the same to 0.3 µm everywhere (body, clothes, far and
+middle levels). Normals are the rest's turned by the bones, not made again from the posed triangles: body 0.01° /
+3.78° / 144° (p50 / p99 / max), clothes 0.22° / 18.5° / 64°, far level 0.17° / 9.35° / 41°, middle 0.01° / 7.24° /
+72°.
+
+Look (tools: the scratch cmp.mjs; everyone frozen, each view shot skinned on the GPU, then every person posed by the
+workers from the very same street matrices and shot again):
+- the ring: four sides at 9 m, from above at 12 m, low at 0.3 m, and from 30 m where L4 is drawn; 19 people at L4.
+- what differs: edges under a pixel all round; shading on some clothes' faces (a skirt's soft fold highlight is
+  flatter on the GPU, a red shirt's front a touch lighter); shoes 1 to 2 cm from where the workers put them (the
+  street foot, above). At 30 m: 25 pixels over 96 of 3.7 million.
+- nothing broken: no one in a wrong pose, no skin through clothes, no shoe off a foot, no hole.
+- the first build's fault (above) was found by this look, not by the maths proof, which skinned the right rest.
+
+Two faults found after the first look and fixed (both in figure.ts; the first look above was at L4 only):
+- **L3's lower part drew no bodies.** Its middle level's skin program asked for 18 vertex inputs (the four skin
+  attributes on top of the live cloth's four slopes and the rest); a GPU has 16, so the program did not link and
+  nothing was drawn. The live cloth's slopes are left out of the skinned variant (`#ifndef USE_SKINNING`): a person
+  skinned on the GPU has no live cloth, so they weigh 0 there anyway.
+- **The body's skin material had no texture unit left for the bone texture.** It binds sixteen samplers (shadow map,
+  wet, expressions, eight skin maps, wrinkles, scalp map, env map, dfgLUT), the most three gives a program; the bone
+  texture made seventeen, so the last (dfgLUT, the env light's lookup) was not bound, and three warned on every draw
+  (97,847 warnings in one 900-frame run: the console calls alone cost the page 0.75 ms a frame). That one material
+  now reads the 18 street bones as a uniform array (`STREET_BONES_GLSL`, 54 vec4, the street matrices as they come);
+  the others and the shadow pass keep three's bone texture. Checked: every skinned material at L3 and L4 has 16
+  samplers or fewer; no warning in any run since.
+
+A test trap, for whoever compares poses next: the playground moves its walkers itself, apart from `Human.update`;
+freezing `update` and `see` is not enough, hold them too (`p.held`), or a walker moves between the two shots and
+shows as a whole-person difference.
+
+The ring again after both fixes (scratch cmp.mjs: everyone held, each view shot skinned on the GPU, then posed by the
+workers from the same street matrices; difference ×4), both levels:
+- **L3's lower part** (19 people, 18 on the GPU): pixels differing by more than 8 of 255: 3k to 22k a view of 3.7 M
+  (by more than 96: 25 to 377); edges under a pixel, faint shading on clothes, shoe edges.
+- **L4** (19, 18 on the GPU): 5k to 59k over 8 (86 to 2,031 over 96): the same, and flatter shading on some
+  garments seen close (a skirt's soft fold highlight and darker side are lost: the normals turned from the rest, not
+  made again from the posed triangles).
+- nothing broken in either: no one in a wrong pose, no skin through clothes, no shoe off a foot, no hole, shadows the
+  same.
+
+Perf: GPU skinning at the street's levels
+Scales with: the people at L3's lower part and L4 (the ladder's caps); a texture of 2.3 KB and a uniform array of
+  864 B a person, sent once a pose
+Frame, before -> after (`?gpuskin=0` -> `1`, uncapped interval, 900 frames twice each, M3 Pro, 1280 × 720, High,
+  machine load 4 to 7 from other sessions; scratch l3perf.mjs, the camera on the crowd):
+  19 at L3's lower part (14-15 on the GPU): p50 2.57 / 2.61 -> 2.48 / 2.44 ms, p99 4.13 / 4.86 -> 3.45 / 3.48;
+    the render call 2.16 / 2.20 -> 2.10 / 2.05; GPU time 0.47 -> 0.47 (timer queries)
+  19 at L4 (all on the GPU): p50 1.93 -> 1.41 ms, p99 3.58 -> 2.08; render call 1.38 -> 1.06; GPU time 0.58 -> 0.38
+  forced switching (caps 0/0/0/4/200): 4 switches in 900 frames at 2.2 ms each on the page, 0 programs made in the
+    window; a GPU pose 0.02 ms median, 0.8 at the 99th; frames p50 1.61 -> 1.53, worst 6.5 -> 5.6
+Workers a pose a person, at those levels: body 3.4 -> 0 ms, clothes 1.9 -> 0 ms
+Programs: 23-25 -> 39-42 (the skinned variants, made ahead with compileAsync before a person's first switch)
+Heap: noisy run to run (243-411 on, 251-524 off); geometry sent a frame at those levels: 0
+Per preset: Quality.humanGpuSkin true on all four; it costs nothing when off (no texture, no uniform, no program)
+Bench flight: not run (the people are not in the game's flight yet)
+Not measured: other GPUs and browsers (the 16-sampler limit is the common one, so it holds there); the shadow
+  pass's skinned depth program is likely the shoes' own (they are skinned and cast shadows), not proved; the earlier
+  numbers in this section from before the fixes are void (L3's people were not drawn)
+
+Open: the switch's 2.2 ms on the page could go to the body worker (the layer's shape over the street rest is its
+`form` work already).
+
+### The remaining TypeScript: live cloth and hair in Rust, wired (two background agents, proofs re-run by me)
+
+- **Live cloth** (`wasm/accra-live`, 3,780 lines, `src/human/wardrobe/runtime/liveWasm.ts`): live.ts ported bit for
+  bit. The agent's proof replayed a 300 s recording of every message to the 8 cloth workers through live.ts and
+  through the crate: 69,675 requests, 1,008,520,542 floats, 0 differ, and 10 kinds of input the playground never
+  sends, 0 differ. I re-ran its first 12,000 messages on the build `npm run wasm -- live` makes (the same bytes as the
+  proved one): 146,022,840 floats, 0 differ.
+  Wired: liveWorker.ts steps the crate (messages that come before the kernel is loaded wait, in order; if it fails to
+  load, live.ts steps it and says so once); `?live=ts` keeps live.ts (liveCloth.ts `liveClothInTs`). The worker now
+  also works out each live garment's wrinkle field on the frame (clothrender.rs's code) and sends it, so the page no
+  longer works it out for live frames (view.ts placeLive passes it to wrinkleOf). Checked in Chrome against the
+  page's own wrinkleField.ts on the same frames: 952 frames, 13,527,078 numbers, 0 differ.
+  Times in Node (one worker, medians): setup 468-1,102 -> 119-210 ms, a step 4.1-9.6 -> 3.7-8.0 ms (sequential float
+  work V8 already runs near native), a pose 0.67-0.97 -> 0.30-0.47 ms; a wrinkle field 0.31 ms on the page -> 0.24
+  in the worker.
+- **Hair** (`wasm/accra-hair`, ~900 lines, `src/human/hair/fitWasm.ts`): fit.ts SkinIndex and its bind, grow.ts
+  restOf and onTheSkin, place.ts nearAnchors. The agent's proof: every call of a 150 s recording (563 binds, 258
+  restOf, 258 nearAnchors), 269,431,593 numbers, 0 differ; Node's TypeScript checked against the browser's own hashes
+  (4,363, 0 differ). I re-ran the whole proof on the build `npm run wasm -- hair` makes: 0 of 269,431,593 differ.
+  Wired: grow.ts binds by the crate; `?hair=ts` keeps fit.ts (runtime.ts `hairInTs`; an init's `ts`).
+  Times in Node: restOf 201 -> 33 ms, a head's bind and onTheSkin 376 -> 83 ms, a face's 20.7 -> 5.1, nearAnchors
+  10.5 -> 5.3.
+  His hair project (src/hair/vendor) stays his TypeScript, as the rule says; placeHair (4.2 s over 629 recorded
+  placings) is the next piece if wanted. The agent found 212 of 264 grows identical to an earlier grow of the same
+  person (level switches): a cache per person in grow.ts would skip them; not built.
+- In Chrome (threadprof.mjs, 19 people, 20 s, one run each way, so rough: the body workers on the same code moved
+  78.5 -> 60.7 s between the runs): live cloth workers busy 18.3 s -> 11.9 s, hair workers 22.4 -> 15.4 s; no page
+  error either way. Close shots at L0 both ways: hair and live cloth draw the same; a shirt's hem shows the waistband
+  through it in both (there before).
+- tools/build-wasm.mjs builds them (`live`, `hair`; sixteen crates now).
+
+## 13 Dec 2026, last: the shared far body ("yes keep it on, then do the shared far body")
+
+GPU skinning stays on (Quality.humanGpuSkin true on all four presets, as it was). Then Kobina's "at some LODS I
+believe body can be shared/referenced or instances to save memory", at the far level (L4).
+
+### What it is (src/human/farBody.ts; figure.ts, spawn.ts, gpuSkin.ts, worker.ts, farbody.rs)
+
+- **The fit, measured first** (scratch farfit.mjs, 19 people, seed 7): each person's far rest (the 217 vertices the
+  far level draws, on the street rest) against its variant's (ADR-0014's, archetypes.json) scaled about the feet. Scale
+  alone: p95 median 6.5 mm, the worst vertex 21.5 mm (0.44 px at the far level's tallest, 35 px for 1.7 m). Adding
+  Clay's build (the archetypes' shape slopes) gave nothing more, so scale alone.
+- **In Rust** (wasm/accra-human/src/farbody.rs): `far_fit` (least squares scale about the origin, then the median, p95
+  and farthest distance) and `far_normals` (levels.rs own_normals over the far triangles). The body worker's new
+  'farFit' asks: the person's far rest and each variant's (made once a worker, kept), the best by p95, its rest and
+  normals sent back.
+- **Asleep at far**: a person at the far level `humanSharedFar` seconds (settled: no switch, no worker pose, no live
+  cloth, GPU skinned, not wet or dirty) is drawn by a stand-in and lets its own body go:
+  - the stand-in: the variant's far rest, one copy for everyone of that variant (six shapes for the 19), scaled in
+    the vertex stage by its bind matrix (skinMesh takes a bind now), skinned by the person's own street palette (the
+    one its clothes are skinned by: nothing more a pose); its own paint (the far colour at its 217 vertices) and its
+    own far triangles as drawn (the outfit's hides out);
+  - its base layer where the far level draws it (every one of the 19 does: 44 to 67 triangles): the layer's far
+    triangles, Adam's shape's offset from the skin (BaseLayerShape over the street rest, less that rest) laid on the
+    variant's rest, its normals and hem field, drawn with baseLayerMaterial and patchBaseLayer as they are (one
+    material a cut and band). The layer's wet and dirt patches read their tables by vertex id, which a compact mesh
+    cannot give, so a wet or dirty person is not stood in for;
+  - let go: its buffers on the GPU (the figure's geometry, 21,049 render vertices, its levels' and its layer's; the
+    channels shared with others kept, as dropGeometry keeps them); its Human in the body's worker and its fits in the
+    clothes' ('drop');
+  - kept: its arrays on the page (rest, fields, the layer's shape), its expressions' table on the GPU, its clothes
+    (GPU skinned as before), shoes, jewellery, hair (no hair is drawn at L4: checked, 0 of 19), rig.
+  - The face at far is at rest under the stand-in (no expressions): under a tenth of a pixel there.
+- **Woken** when the ladder asks for any other level: its workers loaded and baked again (off the page), then switched
+  as any person is, its buffers sent again at the switch's first draw; the stand-in drawn until that switch is shown.
+- **Reshaped once, on the numbers.** The first build let everything go, the page's arrays and the expressions' table
+  too: a wake then remade them on the main thread (setTopology 7 to 11 ms, setBase 14 to 24 ms, 22 to 39 ms a person,
+  frames up to 23 ms and one 57 ms long task while 19 woke). Keeping the arrays and the table (sending the table back
+  alone cost 15 to 20 ms a person on ANGLE Metal, in whatever frame it went) makes the page's part of a wake nothing.
+- Fixed on the way: bodySkin's shared skin channels (one copy a skin for everyone) were not banked, so one person's
+  geometry disposed freed a GL buffer the others draw with (figure.ts gpuSkin banks them now).
+- `Quality.humanSharedFar` (seconds; 0 never): 2 on all four presets. Needs humanGpuSkin. The playground reads it
+  (`?sharedfar=<s>` over it). The game itself does not spawn Adam's people with these options yet.
+
+### Checks
+
+- Sleep and wake, 19 people at L4 (farcheck): 18 of 19 asleep in 3 s (the 19th out of view, not GPU skinned); six
+  variant shapes; the farthest vertex 11.0 mm (p95 4.1 to 8.4 mm); all woken to L3 and asleep again after; no warning
+  or error.
+- Same pose two ways (tools/human/scale/farcheck.mjs --what=look; the update held so the palette is the same; 12 views:
+  four sides, above, low, four close at 2 m, one below, far): pixels apart by more than 24/255 0.03 % (far) to 0.39 %
+  (close at 2 m, which play never shows at L4), every one a thin line along a silhouette (the variant's shape a few mm
+  off its own). Looked at full size: no holes, no skin through clothes, the base layer where it was, colours the
+  same. Seen in both columns alike: a white triangle at one man's crotch in the 2 m close-up (the far level's own,
+  not the stand-in's). Sheets: .cache/human-scale/far/sheet-0..2.jpg.
+- Woken against never asleep (--what=wake, a control taken after a stay at far; what changes by itself over 6 s left
+  out, a walker's layer at L3): 19 of 19 the same in every body channel but position and normal (the GPU's), the rest,
+  the expressions' table, the index, the layer, the materials, the hair's paint.
+- The stand-in casts no shadow, even in the frames between a nearer level asked and shown (applyStep): the far level
+  casts none, and cast there it built shadow programs of its own on first use.
+
+### Perf (M3 Pro, Chromium uncapped, 1280 x 720 at 2x unless said, playground 19 people, seed 7, pool 4)
+
+- Memory (memdump --gc, 19 and 1 people at L4, sleeping 0 against 2; a far person = (19 - 1) / 18):
+  all processes 2,963 -> 2,810 MB at 19 (-153 MB); a far person 79.6 -> 71.3 MB (-8.4 MB, -10.5 %): renderer 56.5 ->
+  50.4 (the body workers' wasm 795.7 -> 702.3 MB at 19), GPU process 22.5 -> 20.0. The first build (all let go) saved
+  17.5 MB a person (2,988 -> 2,641 MB) but stalled the page 22 to 39 ms a wake.
+- Frames at L4, 19 asleep against none (900 frames x 3 runs each, 1x): median 2.0-2.1 -> 1.5-1.8 ms, 99th 3.2-3.3 ->
+  3.1-3.3 ms; the render's GPU time by timer queries around the render call: median 1.2-1.6 -> 1.0-1.2, 99th 2.4 ->
+  2.4-2.5 ms; draws 143 both. Nothing sent to the GPU a frame either way.
+- Sleeping: frames while 17-19 fell asleep median 2.8-3.1 ms, worst 3.8-4.8 ms, no long task. A sleep 31 ms median in
+  the worker (the first 788 ms: the variants' rests made once a worker).
+- Waking all 19 at once (a level cap changed, the worst case: a camera cut): each wake 57-451 ms in the workers, the
+  page's part nothing; frames while they woke worst 5.6-5.8 ms (farcheck) and, over two later rounds, worst 10.6 /
+  10.9 ms against 10.9 / 12.4 ms never asleep; none over 16.7.
+- **Not fixed, before this change too**: the first switch to L3 after the page loads builds 16 programs on first use
+  (shadow-depth and physical ones the switch's warm (warmGpu, compileAsync) does not make), and the frame waits on
+  them: worst frame 74 / 109 / 91 ms never asleep, 107-148 ms with sleeping (the same 16 programs and one more depth
+  variant; asleep, the shadow ones are first needed at the switch frame instead of the frame the level is asked, so
+  they pile into one frame). Keeping the GPU buffers asleep changed nothing (108-122 ms). The cure for both is the
+  programs made before a first switch, the shadow pass's included.
+
+```
+Perf: the shared far body (Quality.humanSharedFar)
+Scales with: people at the far level settled 2 s (no cap of its own: the ladder's caps); one shape a variant (six)
+Frame, before -> after (uncapped interval, median of 3 x 900 frames, M3 Pro, 1280x720 at 1x, playground, 19 at L4):
+  19 at L4: 2.0-2.1 -> 1.5-1.8 ms p50, 3.2-3.3 -> 3.1-3.3 ms p99
+  19 woken at once (later rounds): worst 10.9 / 12.4 -> 10.6 / 10.9 ms; none over 16.7
+  first switch to L3 after load (cold programs, before too): worst 74-109 -> 107-148 ms  <- told to Kobina
+Draws / triangles / GPU MB / heap MB: 143 -> 143 / 79-82k -> 77-80k / GPU process 22.5 -> 20.0 MB a far person / page held 9.8 MB a person both
+Memory a far person (all processes): 79.6 -> 71.3 MB (-8.4); 19 at L4: 2,963 -> 2,810 MB
+Main thread: a sleep ~0, a wake ~0 (was 22-39 ms in the first build)   Worker: a sleep 31 ms median, a wake 57-451 ms
+Per preset: low 2 s, medium 2 s, high 2 s, ultra 2 s (needs humanGpuSkin, on at all four); 0 = off, costs nothing
+Bench flight: not run (the game does not spawn Adam's people with these options yet)
+Not measured: other GPUs than the M3 Pro; the game itself; 60 people (19 only)
+```
+
+## Programs made before a first switch (13 Dec 2026)
+
+Kobina: "fix the warm-up next and work on the rest of the plan".
+
+The first switch to L3 after load drew with programs nobody had used yet, and three waits on the GPU process at a
+program's first use (the link's log, then its uniforms): worst frames 74-148 ms uncapped, 66.7-83.3 ms at 60 Hz (four
+or five frames lost). What was cold, found by wrapping the GL calls that wait and naming each program's mesh:
+
+- the shadow pass's every program: L4 casts none, and three's compileAsync never makes the shadow pass's depth
+  materials (the body's and its base layer's own, three's own default one set for each garment, shoe and hair piece);
+- the main pass's programs of the level as the switch's first pose draws it, posed on the CPU (at L4 everyone is
+  skinned on the GPU, so the CPU-posed body and garments had not drawn since load).
+
+What is built (Adam: `src/human/warmPrograms.ts`, new; `spawn.ts`, `figure.ts`):
+
+- `ProgramWarmer`, one a kit. `Human.refitAt` asks it for the level coming (`warmLevel`) while its workers fit the
+  clothes and form the body, and the switch is shown only once the warm is over (or after 3 s at most). It compiles
+  stand-ins: meshes drawn by nothing that share each real mesh's geometry and material, skinned as each variant
+  draws it (CPU-posed, and the GPU's palette where the level skins on the GPU). For the shadow pass it sets the depth
+  material as three's shadow pass sets it (`WebGLShadowMap.getDepthMaterial`, three 0.186: the mesh's own
+  `customDepthMaterial`, else a depth material with what the pass copies from the mesh's material: side by
+  `shadowSide`, map, alpha map and test, clipping, displacement), compiled under a 1x1 render target as the pass draws
+  into one (the key's colour space). The body's material at the level comes from `figure.bodyMaterialsAt(level)`,
+  which is applyMaterials' own choice split out (`withParts`), not a copy.
+- Spread over frames: a compile a material, at the frame's start (`warmer.tick()` from `Human.update`, before the
+  frame's draws are sent), until 2 ms of the page are used (one compile at least). Then each program's first use
+  (`getUniforms`, `getAttributes`) once all of them report linked, at a frame's start: a first use waits for all the
+  GPU process was sent before it, so after a frame's draws it waited 4-33 ms and at a frame's start, capped, 0.1-0.3.
+- A program is made once a session (three shares them by key), a material once a way (`done`: the pass, skinned or
+  not, the vertex layout, a depth setting). The first build marked a shared depth stand-in done for its first mesh, a
+  shoe skinned by its own skeleton, and never made the garments' unskinned one: the key now has the skinning and the
+  vertex layout three's key reads.
+- The person's shadow is cast from the frame the level is shown (`shadowNow`), not the frame it is asked: asked and
+  still drawn at L4, it cast with programs not yet made.
+- `SpawnOptions.warmSwitch` (default true), `?warm=0` in the playground: the old way, for the A/B.
+
+### Perf (M3 Pro, Chromium, 1280 x 720 at 2x, playground 19 people, seed 7, pool 4; the first switch of all 19 to L3
+after load, the worst case: one level cap changed)
+
+- At 60 Hz (vsync, what a player sees), warm-up off -> on, interleaved:
+  without the shared far body worst 66.7 / 83.3 -> 16.7 / 16.7 / 16.7 / 16.7 ms; with it (sharedfar 2) 83.3 / 83.3 ->
+  16.7 / 16.7 / 16.7 ms (an earlier build with 8 meshes a compile: one frame of 33.3 ms, no program wait in it).
+  No program waits in a frame with it on.
+- Uncapped: worst 74-148 -> 23-37 ms. Uncapped, any call that waits does so behind a frame already sent (memory note:
+  uncapped runs and waiting GL calls); what is left is the playground's kerb (below) and first uses at 20-30 ms each.
+- The warm's own cost: page time 79-91 ms in all for the 19 first switches, over 220-250 frames; the longest a frame
+  3.0-4.6 ms (one compile making a new program, once a session); after the first switch of a level nothing.
+- Shadow timing, frame by frame through the switch (warmcheck.mjs): with it on, no person shown at L3 without its
+  shadow and none at L4 with one, 0 of ~8,000 person-frames, with and without the shared far body; with it off, the
+  people still drawn at L4 cast from the frame L3 was asked.
+- Look: the crowd at L3 after the switch from the far body's 12 views, on and off (.cache/human-scale/warm/): the same
+  materials and shadows. What the shots also show, both ways, and not from this: L3's garments seen at 2-5 m (the
+  caps held everyone at L3) are coarse (a white top's back open to the skin, faceted hems): L3 is for 35-110 px.
+
+Not made by the warm, left: the playground's kerb's shadow program. three made it in the first frame, before the sun
+was set up (no lights in its key), and keeps it until another caster changes three's one default depth material's
+state; once people's skinned shadows share that material, three makes the kerb's again with the lights, in the frame.
+It is scenery, not a person (the game's warm.ts draws its scenery in every pass at load); 17-23 ms uncapped, no frame
+lost at 60 Hz. Worth knowing for the game: every caster on three's default depth material is keyed again each time
+the pass goes from a skinned caster to an unskinned one.
+
+```
+Perf: programs made before a first switch (warmPrograms.ts; SpawnOptions.warmSwitch, default on)
+Scales with: the materials a level draws that the kit has not made yet (a session's first switch to each level); nothing after
+Frame, before -> after (60 Hz vsync, worst frame of the first switch to L3 of 19 people, M3 Pro, 1280x720 at 2x, playground):
+  never asleep: 66.7 / 83.3 -> 16.7 / 16.7 / 16.7 / 16.7 ms
+  sharedfar 2: 83.3 / 83.3 -> 16.7 / 16.7 / 16.7 ms
+  uncapped: 74-148 -> 23-37 ms
+Draws / triangles / GPU MB / heap MB: unchanged (stand-ins draw nothing; a few depth materials and a 1x1 target)
+Main thread: 79-91 ms in all over 220-250 frames for 19 people's first switches, at most 3.0-4.6 ms a frame; 0 after
+Per preset: the same on all four (people's levels are the ladder's); off (?warm=0) costs nothing
+Bench flight: not run (the game does not spawn Adam's people with these options yet)
+Not measured: 120 Hz (a 4.6 ms frame of the warm's first compile sits in an 8.3 ms frame); other GPUs; without
+KHR_parallel_shader_compile (each first use then waits for its compile, in the warm's frame); the game's scene (each
+compile walks the scene for its lights: there a cost per compile, not measured)
+```
+
+Wrappers (game-forced): `HumanKit.drawnBy(renderer, scene, camera, into)` takes the target the game's main pass draws
+into (its composer's: the program key's colour space), null the canvas.
+
+## Fabric maps shared by everyone who wears them (13 Dec 2026)
+
+Each person's garment view (`src/human/wardrobe/look/view.ts`) loaded its own copy of every fabric map and garment
+map it drew: the same image decoded once a person and sent to the GPU once a person. Now one texture an image for the
+whole kit (`takeMap` / `dropMap`, counted by the views that took it, let go 8 s after the last, so a person made again
+soon does not load it again); a view still draws through clones of its own a repeat, which share the image and its one
+copy on the GPU. A clone made the image count as changed in three (its `copy()`), which sent the image again for each
+new clone; its version is put back after the clone, so each image is sent once.
+
+Found on the way, and fixed: each person's street palette (the GPU skinning's bone texture, made this session) was
+never disposed with its person: 19 textures left on the GPU each time a crowd of 19 at L4 was dropped (traced by every
+GL texture's creation; `Human.dispose` now disposes it).
+
+### Perf (M3 Pro, Chromium, the playground, 19 people, seed 7, pool 4; texmem.mjs groups every texture the people reach by its image and three's sampling key, as three keeps them on the GPU)
+
+- At L2 (near caps): the fabrics' GPU copies 90.3 MB in 91 textures -> 50-56 MB in 51-57; the images held in the page
+  for them 125 -> 35-48 MB; texture sends of 256 px and more 171 -> 154, fabric images sent 74 -> 54 (54 images).
+- At L4 (far caps): fabrics on the GPU 56.2 MB in 68 -> 28.0 MB in 34; images in the page 226 -> 118 MB.
+- Drop and remake (churn.mjs: seed 7, 8, 7 again, 15 s after each crowd is in): three's textures 146 -> 136 -> 146 at
+  L4 (before the palette fix 146 -> 158 -> 187; with per-person maps 167 -> 191 -> 215); at L2 221 -> 221 -> 219.
+- The frame: no change to draws, programs or the frame's work; the saving is at spawn (decodes and sends) and in
+  memory. The page's time in fabric sends over a crowd's spawn 68.7 -> 63.7 ms uncapped (most of it each image's
+  first send, decode included).
+
+### Checked
+
+- Every garment material's maps (image, repeat, offset, rotation, wrap, filters, anisotropy, colour space, flip,
+  mips, channel) the same with per-person maps and shared, for every person in both runs: 19 of 19 at L4 (72 map
+  references), 11 of 11 at L2 (63; the playground's crowd at L2 is not the same from run to run, 8 people differed).
+- Drawn from their images: the crowd held still, a shot, a second shot, then every map on the people sent to the GPU
+  again and a third: 0 pixels changed outside the stats box in the overview and three close views at L2.
+- Shots (.cache/human-scale/share/): fabrics drawn (check shirt, denim, corduroy, prints). Seen in them and in the
+  shots from before this change, not from it: a pink and black top with the grey layer under it through its front,
+  hems cut jagged at L2 seen from 1.6 m (the caps hold everyone at L2 there).
+
+## Maps by level: fabrics, shoes and jewellery drawn from small copies (13 Dec 2026)
+
+The plan's "texture levels by distance". A person 35 to 200 px tall draws its fabrics and shoes through the smallest
+mips of their maps, but the GPU held every map whole: 19 people at L4 held 139 MB of shoe maps (1024 px each) for a
+few pixels of shoe. Now each level draws a copy made small once in the pack (`tools/human/wardrobe/mapLevels.mjs`,
+sips/Lanczos), and the maps a level no longer draws are let go:
+
+- fabrics (`look/view.ts`): L2 the 256 px copy, L3 and L4 the 128 px (`<fabric>/<px>/<kind>.jpg`, 198 entries, 1188
+  copies, 15 + 5 MB on disk); `fabric.mjs` makes them with each new fabric.
+- shoes (`shoes/placed.ts`): shoe level 1 (L2, L3 over 60 px) the 256 px copy, level 2 the 128 px, listed in each
+  shoe.json's `levelMaps` (4.5 MB on disk; clogs and flip-flops have none, their maps are small); `lighten.mjs` makes
+  them. A shoe's materials are made a map level (`takeMaps`/`dropMaps`, counted by its wearers, let go 8 s after the
+  last) and swapped in once their maps are in.
+- jewellery (`jewellery/placed.ts`): L1 and down the 256 px copies of the two packs' nine maps. Found on the way: the
+  five earring pieces and four ring pieces point at the same nine 1024 px maps, but each piece loaded its own, and
+  none was ever let go (19 textures of 1024 px held at L4 after one visit to L2, about 100 MB). Now one texture a
+  file for every piece, counted by the materials that drew it.
+- A level crossed draws what it drew until its own copy is in (no frame without a map, so no program changes); the
+  same maps in each level's materials, so nothing compiles at a switch. A copy that fails to load: the map as made.
+- One switch for all three: `MAP_LEVELS` (`src/human/wardrobe/mapLevels.ts`), the game's `Quality.humanMapLevels`
+  (on at every preset), the playground's `?maplevels=0|1`.
+
+Found and fixed on the way, a leak in three's shadow pass (`src/human/wardrobe/retire.ts`): every caster without a
+depth material of its own is drawn with one depth material three shares, its map set from each caster's material,
+but its map uniform is only set when the material has a map. So it keeps the last garment's map, and a texture Adam
+disposed meanwhile was sent to the GPU again by the next caster drawn without a map (the ground, a kerb) and kept for
+good. The crowd sent from L4 to L2 and back four times held 193, 196, 198, 201 textures at L4 (two or three 256 px
+fabric copies more a round; 8 of 12 sent again by the shadow pass, traced by each upload's draw). Adam's textures
+are now retired, not only disposed: disposed and their version put to 0, which three never sends (a stale uniform
+binds nothing for that draw). After: 191, 191, 191, 191. Every texture Adam drops elsewhere has the same exposure
+(hair, faces, prints): not changed yet.
+
+### Perf (M3 Pro, Chromium, the playground, 19 people, seed 7, pool 4, same build, ?maplevels=0 -> 1)
+
+GPU textures the people reach (texmem.mjs), and the page's time in texture sends of 256 px and more over the crowd's
+coming in:
+
+| level held | GPU, all | shoes | fabrics | sends at spawn |
+|---|---|---|---|---|
+| L2 | 621 -> 528 MB | 117 -> 9 MB | 44 -> 19 MB | 476 -> 245 ms |
+| L3 | 337 -> 192 MB | 128 -> 8.5 MB | 28 -> 2.8 MB | 330 -> 32 ms |
+| L4 | 310 -> 147 MB | 139 -> 2.4 MB | 30 -> 2.8 MB | 306 -> 0 ms |
+
+(The playground's L2 crowd differs from run to run by up to about 30 MB of the total; shoes and fabrics are the
+measure.)
+
+```
+Perf: maps by level (Quality.humanMapLevels, on at every preset; ?maplevels=0|1)
+Scales with: the people near enough for a level, and the fabrics, shoes and jewels they wear; memory per person at
+  L4 about 0.3 MB of shoe and fabric maps instead of 8.9 MB (19 people: 5.2 MB instead of 169 MB)
+Frame (farframes6.mjs: 19 people woken from far and switched to L2, three rounds, off -> on):
+  60 Hz vsync: every frame 16.7 ms in both, no frame over (two runs each)
+  uncapped: median 3.0 -> 3.0 ms; worst 9-12 -> 8-12 ms in rounds 1-2 (round 0, the first wake: 23/40 -> 28/47,
+    one frame, in both); p99 in rounds 1-2 5.9-7.6 -> 7.5-9.7 ms (the small copies sent as people come near: before,
+    the full maps were already on the GPU)
+Draws / triangles: unchanged. GPU MB: the table. Heap: the page's images at L4 125 -> 109 MB
+Main thread: nothing a frame; at a level crossed, the new copies decoded and sent (a 256 px copy about 0.3 ms)
+Bench flight: not run (the game does not spawn Adam's people with these options yet)
+Not measured: 120 Hz; other GPUs; the switch's sends at 120 Hz (8.3 ms frames, p99 uncapped 9.7 ms); ImageBitmap
+  decodes off the main thread (would take the decode out of the send)
+```
+
+### Checked
+
+- The copies against the maps as made (realcheck.mjs: the crowd held at each level's tallest, a shot, then every
+  copy drawn swapped for its full map, the pixels in each person's box over 8 of 255 counted): L1 (jewellery) 0 of
+  19; L2 10 to 14 of 19, 14 pixels at most, 16 off at most; L3 2 to 6, 3 pixels; L4 0. Sheets looked at full size:
+  `.cache/human-scale/lod/r2-pairs.jpg` (L2, 3x, with the difference), `r2-corduroy.jpg` (4x), `r1-heads.jpg`,
+  `r1-earrings.jpg` (5x). The corduroy at 185 px: the full map draws 5 or 6 stripes across the leg that are moiré
+  (114 wales a 0.27 m tile, about 4 to a pixel), the copies draw it smooth; the reason L2's fabrics are 256 px and
+  not 128 (at 128 the L2 count was 32 pixels a person).
+- Switches (switchcheck.mjs, cyclecheck.mjs): the crowd L4 -> L2 -> L4 -> L2, and four rounds; every frame, no garment
+  that drew a fabric map drew none (0 frames); 20 s after each switch back to L4 no person's view holds anything but
+  the 128 px copies; the 1024 px textures left at L4 after a visit to L2 29 -> 2 (the face's), the jewellery's small
+  set kept (nine of 256 px, 3 MB, while hidden).
+- Not checked: L0 (the editor's level; its maps are the maps as made, unchanged); a garment's own maps (`texture()`:
+  none in the test crowd, no copies made for them); the game.
+
+Wrappers: none new. `MAP_LEVELS` is Adam's; the playground sets it from the preset before each spawn.
+
+## GPU skinning at the near levels: L2 and L3's upper part on the full rig (13 Dec 2026)
+
+The plan's next item after the maps by level ("fix the warm-up next and work on the rest of the plan"). Up to now a
+person at L2 (near) or in L3's upper part (60 px and taller) was posed in the workers every pose step: the body
+worker skinned all 21,049 vertices on the full rig with its correctives, pressed the feet into the shoes and shaped
+the base layer; the clothes worker skinned every garment; the page sent all of it to the GPU. Now the GPU does the
+skinning there, as it already did at the street's levels (L3 low, L4), but on the full rig (163 bones, eight a
+vertex) and not the street's 18:
+
+- The body worker's new `bones` request (`Human.pose_bones`, wasm/accra-human api.rs) runs the full rig for the pose
+  (with the shoes' toe turns, `extra`) and sends back only the bones' matrices (163 x 12 floats, 7.8 KB a pose in
+  place of 2 x 252 KB of positions and normals and the garments').
+- `FullPalette` (gpuSkin.ts): the 135 bones the body and its clothes are weighted to (the body's, the root for
+  skirts, the head for glasses) as a uniform array of rows (`uFullBones`, 405 vec4), read by the program under
+  `ADAM_SKIN8` (eight influences: `skinIndex1`/`skinWeight1` beside three's four; `patchSkin8`). The full rig's skin
+  cut to eight a vertex (`Human.full_skin_index/weight`, the editor's 8) is put on the body's levels' geometry, the
+  garments' (`garmentSkin8`, from the clothes worker's skinned rest at level 0) and the glasses' (`rigidSkin8` on the
+  head). Shadows: one shared skin8 depth material a slot count. Needs 3 x 135 + 400 vertex uniform vectors (the M3
+  has 1,024); where the GPU has fewer, `HumanKit.fullSlots` is null and the workers pose as before.
+- The expressions: worked out after the skinning, on the posed body, with the posed head's map as a worker's pose
+  does (`EXPR_SKIN_NORMAL`/`EXPR_SKIN_POSITION` in figure.ts). Worked out before the skinning at first, the lids'
+  seal was made where the lid bones then moved them from (5.6 mm at most) and the eye whites showed greyer: found by
+  showing the eyes' occlusion normal as colour both ways (`nearcheck.mjs --debug=`), fixed, faces now the same to the
+  pixel. The hair is carried with the head on a GPU pose too (`followHair`; it stayed where the last worker's pose put
+  it, unseen at L4 where hair is off).
+- The shoes: the press of the feet into the shoes is made once a fit in the body worker (`restPress`) at the shoes'
+  still pose (the street rest stood in them: the heel's pitch and the toes bent back, heel.ts), in Rust (finish.rs,
+  as a pose's), and taken back to the rest the GPU skins (`Human.unskin_moves`: each moved vertex by the inverse of its
+  eight bones' blend there). The street pose turns no toe, so on any pose the toes stand to the foot as there. At
+  first the press was made at the flat rest on the page: the heels' toes, bent back by the heel, came out over the
+  vamp (seen in `near-feet` shots of the striped pump). It is also off the main thread now.
+- Switching: `gpuNear` in spawn.ts; the body, layer, garments and shoes go onto the full palette when the skinned rest
+  of the fit at level 0, the street rest and the rest press are in, and the programs are made (warmPrograms.ts, the
+  full variant added to warmLevel). Not on the GPU (the workers pose): live cloth, held poses (the hands' grips), a
+  fit refused (a garment weighted to a bone with no slot: none in the playground's crowd).
+- Switch: `Quality.humanGpuSkinNear` (on at every preset), the playground's `?gpuskinnear=0|1`.
+
+Two faults found while timing it, both fixed:
+- **Programs made again mid-run.** three lets a program go when the last material drawn by it is disposed, and a
+  person's garments are new materials at every fit (each level switch), the old ones disposed. With few people of
+  each look, the garments' programs went with the last of them and the next switch made them again in its frame
+  (scratch progwatch.mjs, the middle level's 19, 45 s: 37 programs made again, 42 let go, 6 frames over 16.7 ms, the
+  worst 38 ms, each on a switch; the warm-up's own comment said "made once a session", which three did not keep).
+  Now the warm-up holds every program it makes, and those a switch to the GPU's skinning compiles, once more than
+  three does, never let go, up to 256 a session (`ProgramWarmer.keepOf`/`keep`, warmPrograms.ts; spawn.ts warmGpu).
+  After: 0 made again, 0 let go, no frame over 10 ms in the same 45 s (9 switches).
+- **Garments drawn uncull'd.** On the GPU's skinning the garments were drawn with culling off (their buffers hold
+  the rest, not the pose), so every shadow pass drew them where the workers' path had culled them: 32 more draws a
+  frame at the middle level's 19, 50 at 60 people. Now they are culled by a sphere of their own that no pose takes
+  them out of: the bounds of the pose last drawn on the CPU grown by 0.9 m (`GPU_REACH`, view.ts). The body and the
+  base layer were never culled on either path (figure.ts), unchanged.
+
+Wrappers (the game's): none new. All of it is in Adam (src/human, wasm/accra-human, apps/sandbox, tools/human).
+
+### Perf (street_bench, M3 Pro, headless Chromium with the game's GPU flags, uncapped, 1280x720, the same build with
+`?gpuskinnear=0` and `=1`, two pages each in A B B A order, 3 rounds of 240 frames; both fixes above in)
+
+```
+Perf: Adam's near levels skinned on the GPU (Quality.humanGpuSkinNear)
+Scales with: people at L2 and in L3's upper part (Quality.humanLadder's caps, low/medium/high/ultra: L2 4/8/16/24,
+  L3 52/104/160/220, of whom those 60 px and taller)
+Frame, off -> on (median of the rounds' medians):
+  19 at the near level (qset humanLadder 0/0/200/0/0):   p50 3.73 -> 3.01 ms, p99 8.48 -> 4.54, worst 9.54 -> 5.08
+  19 at the middle level, camera 21 m back (200/200):    p50 3.59 -> 2.96 ms, p99 6.77 -> 4.45, worst 8.89 -> 4.78
+  60 on High's ladder (L0 1-2, L1 6-12, L2 16, L3 31-36): p50 18.12 -> 15.12 ms, p99 52.39 -> 34.81, worst 65 -> 40
+Workers a pose a person: near body 3.59 -> 0.02 ms, clothes 2.29 -> 0; middle 4.03 + 2.45 -> 0.02; at 60 (L0-L1 still
+  on the workers) body 5.69 -> 1.18, clothes 3.91 -> 0.94
+Draws: near 344 -> 338, middle 380 -> 383, 60: 1002 -> 979. Triangles the same within the levels' mix
+Page heap: near 447 -> 373 MB, middle 515 -> 318, 60: 1619 -> 1390
+Programs: 37 -> 56 near, 54 -> 84 middle, 61 -> 96 at 60, made ahead and held; none made during the rounds
+Main thread in the frame: near 3.06 -> 2.65 ms, middle 3.23 -> 2.67, 60: 14.03 -> 12.83
+Per preset: on at all four (the GPUs that lack 805 vertex uniform vectors fall back to the workers by themselves)
+Bench flight: not run (the game does not spawn Adam's people yet)
+Not measured: other GPUs and browsers; a 60 Hz capped run; the GPU's own time apart (the vertex stage's 8 matrix reads)
+```
+Results: docs/perf/2026-12-13-street19-gpunear-ab2.json, -street19-gpunear-mid-ab2.json, -street60-gpunear-ab2.json
+(the first runs, before the two fixes, -gpunear-ab.json and -gpunear-mid-ab.json: 60's p99 did not move then, 48.5 ->
+51.5, the programs made again and the uncull'd garments eating the gain).
+
+### Checked (tools/human/scale/nearcheck.mjs: the same pose drawn by the workers and by the GPU, people held still)
+
+- Positions (`--what=pos`, 12 to 16 people a run, near and middle): the bones the same to the bit on every person;
+  the body p50 0, p99 0.0002 mm away from the feet; the garments 0.0004 mm at most. The feet after the still-pose
+  press: the striped pump's skin that shows p99 6.3 -> 0.03 to 0.15 mm, clogs 3.3 -> 0, high heels 0.4 mm at most,
+  flip-flops and slides 0. Still apart: the skin at the ankle's collar, weighted to the foot and the shin, which the
+  workers press anew every pose as the ankle bends (5 to 21 mm on a few vertices; the cebo shoe the most).
+- Normals: the body's p99 6 to 13 degrees (eight bones blended against the workers' correctives' normals); the
+  garments' differ at folds (the workers make theirs from the posed triangles).
+- Looks (`--what=look`, 3 to 12 people, 14 to 18 views each: eight round, the face and its side at the eyes, hands,
+  feet from four sides, from below, from above), every pair looked at full size with its difference: the faces the
+  same to the pixel after the expressions' fix; hands the same; garment edges shifted a pixel and folds shaded a
+  little rounder on the GPU; the heels' toes in the shoe after the press's fix (before it, out over the vamp); at the
+  ankle collar both ways show small skin slivers at the shoe's edge, in different places (`.cache/human-scale/
+  near-gpu-sheet.jpg`). Seen both ways, not from this change: hair cards standing off one woman's temple, a pale
+  pocket patch on a plaid shirt.
+- Not checked: the game (it does not spawn Adam's people yet); live cloth and held poses (they stay on the workers);
+  a GPU with fewer than 805 vertex uniform vectors (the fallback is the workers, by `fullSlots`).
+- After the garment culling (view.ts GPU_REACH), the look check again (`nearcheck --what=look`, 8 people, near and
+  middle, 52 views each way, `.cache/human-scale/near-cull*`): no garment missing in any of the 104 pairs, people at
+  the frame's edge included; the pixels that differ are the one-pixel hem and seam edges seen before the change (the
+  worst pairs side by side with their difference: `.cache/human-scale/cull-worst.jpg`).
+
+## The hair workers keep their grows (13 Dec 2026, late)
+
+A grow (src/human/hair/grow.ts: his project's TypeScript, ScalpMap.bake, hairField, generateHair, buildStrands) is some
+600 ms of a hair worker under today's load, 2.3 MB at the near level and 5 to 7 MB closer, and a grow is its request's
+alone (style, settings, face, what is shown, the level's detail). Hair is grown only at switches onto levels that draw
+the head's hair (L0 to L2), so the repeats come from people crossing a line and back. Measured without a cache: 233
+grows in 75 s at 60 people walking round the camera on High, about 3 a second.
+
+`growCached` keeps each person's last two grows (a slot's keys) and each scalp map once (refcounted), at most
+Quality.humanHairKeep MB a worker (low 16, medium 32, high 64, ultra 96; `?hairkeep=<MB>` over it); a request asked again
+is answered by a copy. The first form, one newest-first queue for the worker, answered 12% at 48 MB, 46% at 128, 90%
+at 256: too much memory for what it saved, replaced.
+
+Proof (`?hairkeepcheck=1`: every copy grown again and compared byte for byte, all fields but id, ms, keep): the queue
+at 256 MB 300 of 300 the same; the per-person form at 64 MB 122 of 122 the same (hairwatch2-64check: 90 s, 4 workers,
+49 kept, 241 MB in all).
+At 64 MB without the check (hairwatch2-64), from 15 to 90 s: 59 answered, 137 grown, so 30% of the grows asked,
+about 0.24 s of hair worker a second saved and the hair shown some 600 ms sooner on those switches; 38 to 51 kept,
+208 to 245 MB over the 4 workers. Nothing on the page or in a frame.
+Not measured yet: 32 MB (its run's browser did not start in 180 s under the machine's load; to be run again) and 16 MB.
+Tools (scratch): hairwatch.mjs, grownsize.mjs.
+
+## A pair of shoes one draw; the small parts' shadows (13 Dec 2026, late)
+
+Draws at 60 people on High (drawsby60, 30 frames): 1,012, screen 472 and shadow 540; an L3 person 8.6 + 8.6, of which
+body ~1.6, garments ~2.5, jewellery ~1.6 (studs L and R, a bracelet), base layer 0.8, shoes ~2.1 (each side its own
+SkinnedMesh: two draws a pass where a material is shared, never culled).
+
+- Shoes (wardrobe/shoes/placed.ts): one SkinnedMesh a pair, four bones (each side's foot and shin), the pair's
+  geometry made once a model and level (pairOf: the left's vertices then the right's, a material's triangles of both
+  sides together, so one draw a material), culled by a sphere round both feet kept by place(). A boot's own shaft
+  weights over both sides (weigh). Look check: nearcheck --what=look, 8 people, 52 views, against the shots before
+  (`.cache/human-scale/shoepair.jpg`: the feet views side by side; the poses differ a little between runs, the shoes
+  the same). Draws at 8 people at the near level: 155 -> 129, 158 -> 133, 170 -> 142, 154 -> 127.
+  Measured (60 people on High, the playground, `?smallshadows=5` both ways): street_bench's A B B A
+  (docs/perf/2026-12-13-street60-shoepair-ab.json) is no use: five port agents' builds started during it and its
+  pages drifted 2.7 ms apart (draws 993/1009 -> 871/812, p50 14.23 -> 15.05 ms inside that drift). Measured instead in
+  one page, the pairs shown and hidden in 20 alternated blocks of 30 frames (scratch toggleab.mjs, the block pairs'
+  median): each side drawn apart and never culled 275 draws, 1.68 ms of the main thread's render; one draw a pair and
+  culled 135 draws, 1.43 ms; so 0.25 ms saved (the emulation kept one skeleton a pair: the two the old code had cost
+  more). Of the pairs' 1.4 ms, 0.41 ms is three updating each pair's own skeleton and sending its bone texture every
+  frame whatever the pose (the same way, updates on and off): handed to the shoes' port (update at the pose's rate).
+  The `?shoepair=0` switch is out again.
+- The small parts' shadows (ladder.ts SMALL_SHADOWS, Quality.humanSmallShadows, `?smallshadows=<level>`): from the
+  near level on, the base layer (a few mm off the skin: its shadow inside the body's) and the jewellery (a stud is
+  under a texel of the shadow map there) cast none. 5 = all as before.
+  Look check (nearcheck --what=look --toggle=small: the same pose, the small parts casting and then not, 8 people at
+  the near level and 8 at the middle, 52 close views each, 2560 x 1440): pixels apart by more than 40 of 255, 11 in
+  all at the near level (2 views), 38 at the middle (6 views); worst pairs with their difference in
+  `.cache/human-scale/small-near-worst.jpg` and `small-mid-worst.jpg`. The one mark that shows: a bangle's shadow,
+  a faint band on the wrist under it, seen from 2.4 m with the woman 1,400 px tall (`small-near-zoom.jpg`); at the
+  near level's 110 to 200 px it is a seventh of that, under a pixel. Draws in the same views: 125 -> 106, 114 -> 95,
+  134 -> 115 at the near level, 118 -> 94 at the middle (8 people).
+  Cost (60 people on High, one page, cast and not in 20 alternated blocks of 30 frames, the people held): 103 draws,
+  0.79 ms of the main thread's render a frame (the block pairs' median; 1.6 ms by the blocks' medians), all saved.
+
+## Shadow twins: a mesh's shadow in one draw (13 Dec 2026, late)
+
+What each person at L2 and L3 drew into the shadow map, counted (scratch meshprobe.mjs, 60 people on High, 47 of them
+at L2 and L3, `?smallshadows=2`): the bodies 98 draws a frame, 58 of them with no triangles (the face parts' groups:
+figure.ts holds their counts at 0 while the shadow is drawn, but three still makes the call); the garments 106 draws
+for 90 meshes; the shoes 58 for 47 pairs (a call a material); the hair one draw a mesh. Every one of a mesh's draws
+there is the same depth material.
+
+`src/human/shadowTwin.ts` (new, mine): a twin, a child of the mesh, sharing its attributes table and index (nothing
+copied, nothing sent to the GPU again), draws the range of the groups that cast in one call with the mesh's own depth
+material and skin; the mesh then casts none. The body casts its own triangles only (`'first'`), others every group; a
+mesh with a shadow hook of its own other than the body's keeps its draws. Where the groups that cast are not one range
+or their materials would give depth materials that differ (side, alpha test, alpha map, clipping, displacement), the
+mesh casts itself as before, looked at each frame. The twin is drawn only into shadow maps: three culls the screen
+against the renderer's frustum and a shadow map against the light's; a sentinel, first child of the person, never
+casting, is asked only by the screen's cull and keeps that frustum, and the screen's cull comes before the shadow
+maps in a render. The twin's geometry lets go of the shared buffers (without freeing them) when the source's is
+disposed. `Quality.humanShadowTwins` (true on all four presets), `?twins=0|1` in the playground; spawn.ts makes them
+in applyStep after the shadows are set and runs `frame()` in update().
+
+Checked (nearcheck --what=look --toggle=twins: the same pose cast through the twins, then by three's draw a group with
+the twins held off, 8 people at the near level and 8 at the middle, 52 views each at 2560 x 1440): 0 pixels differ
+in all 104 pairs outside the HUD (whose draw count reads 102 with the twins, 121 without, in the same view). 16
+twins for 8 people (each body and one other mesh in more than one group).
+
+Cost (60 people on High, `?smallshadows=2`, one page, the twins casting and held off in 20 alternated blocks of 30
+frames, the people held; the machine at load 60 from the port agents' builds and browsers, the render 20 ms a frame
+against ~10 quiet): 124 draws fewer a frame; the main thread's render 0.66 ms less by the block pairs' median, 0.22 ms
+by the blocks' medians. To time again on a quiet machine.
+
+Wrapper note (Adam's rule): the twin is three's draw bookkeeping round Adam's own meshes and depth materials; it
+changes none of Adam's maths, triangles or materials.
+
+For the game (not wired yet): src/render/lighting's `flag()` sets every mesh's castShadow by its name's prefix when an
+object joins the scene; people brought in will need their twins left as spawn.ts sets them.
+
+## The TypeScript left, ported seven at a time (13 Dec 2026, late)
+
+Kobina: "can you do the ts to rust/wasm ports in parallel to finish early? at least 5 at a time". Seven agents, each
+its own files and crate so no build breaks another's, notes in scratchpad/adam/<area>/NOTES.md:
+hair placing (accra-hair, `?hair=ts`), clothes fitting (accra-human, `?clothes=ts`), jewellery (new accra-jewel,
+`?jewel=ts`), shoes (new accra-shoes, `?shoes=ts`), the figure and base layer (new accra-figure, `?figure=ts`), the
+clothes' look and paint (new accra-look, `?look=ts`), the face and the palettes (accra-rig, `?face=ts`). A shared lock
+(scratchpad/locks/browser) keeps the browser runs that time frames apart.

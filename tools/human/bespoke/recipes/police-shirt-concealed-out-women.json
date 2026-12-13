@@ -1,0 +1,16 @@
+{ "schema": 1, "id": "police-shirt-concealed-out-women", "name": "Police shirt, concealed, worn out, women's", "line": "women", "block": "bodice", "bands": ["adult"], "uniform": "ghana-police",
+  "params": {"neck": "crew", "sleeve": "long", "hem": "hip", "hemShape": "straight", "ease": "regular", "cut": "straight", "worn": "out", "stiffness": 0.9, "hemLength": 0.06, "sleeveEnd": 0.008},
+  "parts": [
+    {"kind": "collar", "style": "point", "open": true, "stand": 0.022, "standBack": 0.027, "point": 0.06, "spread": 0.05, "standButton": false},
+    {"kind": "placket", "buttons": 0},
+    {"kind": "pocket", "side": "L", "size": [0.13, 0.155], "x": 0.122, "tilt": 14, "flap": "side", "flapSize": [0.055, 0.162]},
+    {"kind": "pocket", "side": "R", "size": [0.13, 0.155], "x": 0.122, "tilt": 14, "flap": "side", "flapSize": [0.055, 0.162]},
+    {"kind": "pocket", "side": "L", "at": "lower", "size": [0.14, 0.16], "x": 0.13, "bellows": 0.006, "flap": "straight", "flapSize": [0.146, 0.06]},
+    {"kind": "pocket", "side": "R", "at": "lower", "size": [0.14, 0.16], "x": 0.13, "bellows": 0.006, "flap": "straight", "flapSize": [0.146, 0.06]},
+    {"kind": "epaulettes"},
+    {"kind": "cuffs", "height": 0.06} ],
+  "copy": {"file": "police-shirt-concealed-out.women", "looks": [{"kind": "zip", "tint": [0.03, 0.03, 0.035]}, {"kind": "flag", "fabric": "made:ghana_flag_patch", "pattern": "fabric"}, {"kind": "merrow", "tint": [0.025, 0.025, 0.025]}]},
+  "fabric": "made:ripstop",
+  "cloth": {"weight": 600},
+  "weave": "woven",
+  "tints": {"main": [0.051, 0.106, 0.243]} }

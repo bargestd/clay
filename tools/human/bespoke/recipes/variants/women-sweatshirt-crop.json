@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-sweatshirt-crop", "name": "Cropped sweatshirt", "line": "women", "block": "bodice", "bands": ["teen", "adult"], "variantOf": "women-sweatshirt",
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.01, "hem": "waist", "ease": "regular", "layer": "mid", "stiffness": 0.5},
+  "parts": [{"kind": "neckBand", "width": 0.022},{"kind": "cuffs", "style": "rib"},{"kind": "hemBand"}],
+  "fabric": "polyhaven:jogging_melange", "weave": "knit", "tints": {"main": [0.7,0.72,0.74]} }

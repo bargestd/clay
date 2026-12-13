@@ -1,0 +1,19 @@
+{
+ "bench": "examples/wardrobe_geom_bench.rs",
+ "native": true,
+ "rows": [
+  {"what": "bvh build, hm08 (26,756 triangles)", "ms": 4.5256, "note": "depth 14"},
+  {"what": "bvh refit, hm08", "ms": 0.4102, "note": ""},
+  {"what": "closest, 20,000 points within 5 cm of hm08", "ms": 39.9732, "note": "1.999 µs a query"},
+  {"what": "closest within 2 cm, 20,000 points", "ms": 18.3046, "note": "0.915 µs a query"},
+  {"what": "within 3 cm, 20,000 points", "ms": 187.7795, "note": "9.389 µs a query, 153.8 triangles each"},
+  {"what": "ray, 4 cm, 20,000 rays", "ms": 5.1339, "note": "0.257 µs a ray, 5294 hits"},
+  {"what": "nearest 4 within 8 cm on the cage, 20,000", "ms": 32.9065, "note": "1.645 µs a query (2996 triangles)"},
+  {"what": "sdf build, hm08", "ms": 4.7410, "note": ""},
+  {"what": "signed distance within 2 cm, 20,000 points", "ms": 19.9748, "note": "0.999 µs a query, 3971 inside"},
+  {"what": "inpainting set-up, 20,164 vertices, 30 % known", "ms": 0.3429, "note": "13873 unknowns, 140014 non-zeros"},
+  {"what": "inpainting solve, one bone, tol 1e-8", "ms": 4.3270, "note": "45 iterations, residual 7.9e-9"},
+  {"what": "Dirichlet solve on hm08, 25 % known", "ms": 3.6503, "note": "54 iterations, residual 8.5e-9"},
+  {"what": "kabsch, 10,000 groups of 12 points", "ms": 3.8492, "note": "0.385 µs a group"}
+ ]
+}

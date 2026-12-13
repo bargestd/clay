@@ -1,0 +1,83 @@
+{
+  "tool": "tools/human/wrinkles.py",
+  "uvRect": [
+    0.6574557405710221,
+    0.3068477493524551,
+    0.3526394999027252,
+    0.3526394999027252
+  ],
+  "texels": 678826,
+  "regions": {
+    "forehead": {
+      "min": -1.0,
+      "texels": 8583
+    },
+    "glabella": {
+      "min": -1.0,
+      "texels": 1628
+    },
+    "crowLeft": {
+      "min": -0.967,
+      "texels": 1338
+    },
+    "crowRight": {
+      "min": -0.998,
+      "texels": 1451
+    },
+    "nasolabialLeft": {
+      "min": -1.0,
+      "texels": 4441
+    },
+    "nasolabialRight": {
+      "min": -1.0,
+      "texels": 4442
+    },
+    "bunny": {
+      "min": -0.9,
+      "texels": 1224
+    },
+    "perioral": {
+      "min": -0.7,
+      "texels": 4877
+    },
+    "underEyeLeft": {
+      "min": -0.779,
+      "texels": 3419
+    },
+    "underEyeRight": {
+      "min": -0.779,
+      "texels": 3444
+    },
+    "marionette": {
+      "min": -0.85,
+      "texels": 8800
+    },
+    "cheekLines": {
+      "min": -0.329,
+      "texels": 2131
+    }
+  },
+  "maps": {
+    "atlas": {
+      "file": "wrinkles.png",
+      "size": 2048,
+      "bytes": 580506,
+      "sha256": "c9c2428e708b08053ff5e84e9977c6fe098b887a6870f1497badc8c4c47f1c39",
+      "tiles": {
+        "a": [
+          0.0,
+          0.5
+        ],
+        "b": [
+          0.5,
+          0.5
+        ],
+        "c": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "seconds": 8.4
+}

@@ -1,0 +1,102 @@
+[
+ {
+  "label": "0y",
+  "statureM": 0.4938,
+  "headsTall": 4.01
+ },
+ {
+  "label": "1y",
+  "statureM": 0.7454,
+  "headsTall": 4.318
+ },
+ {
+  "label": "2.5y",
+  "statureM": 0.9119,
+  "headsTall": 4.936
+ },
+ {
+  "label": "6y",
+  "statureM": 1.1526,
+  "headsTall": 5.866
+ },
+ {
+  "label": "11y",
+  "statureM": 1.4417,
+  "headsTall": 6.796
+ },
+ {
+  "label": "15y",
+  "statureM": 1.6487,
+  "headsTall": 7.313
+ },
+ {
+  "label": "30y",
+  "statureM": 1.6745,
+  "headsTall": 7.714
+ },
+ {
+  "label": "60y",
+  "statureM": 1.6538,
+  "headsTall": 7.625
+ },
+ {
+  "label": "90y",
+  "statureM": 1.6161,
+  "headsTall": 7.498
+ },
+ {
+  "label": "short (z -3)",
+  "statureM": 1.4913,
+  "headsTall": 7.168
+ },
+ {
+  "label": "median",
+  "statureM": 1.7125,
+  "headsTall": 7.657
+ },
+ {
+  "label": "tall (z +3)",
+  "statureM": 1.9334,
+  "headsTall": 7.933
+ },
+ {
+  "label": "weight 0",
+  "statureM": 1.7125,
+  "headsTall": 7.657
+ },
+ {
+  "label": "weight 1",
+  "statureM": 1.7125,
+  "headsTall": 7.657
+ },
+ {
+  "label": "muscle 1",
+  "statureM": 1.7125,
+  "headsTall": 7.657
+ },
+ {
+  "label": "body fat 1",
+  "statureM": 1.7125,
+  "headsTall": 7.657
+ },
+ {
+  "label": "heavy (w 1, m 0)",
+  "statureM": 1.7132,
+  "headsTall": 7.554
+ },
+ {
+  "label": "lean (w 0, m 1)",
+  "statureM": 1.7125,
+  "headsTall": 7.657
+ },
+ {
+  "label": "balance +1",
+  "statureM": 1.7125,
+  "headsTall": 7.671
+ },
+ {
+  "label": "breast size +1",
+  "statureM": 1.6308,
+  "headsTall": 7.79
+ }
+]

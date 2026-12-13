@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-beach-shirt", "name": "Beach shirt", "line": "men", "block": "bodice", "bands": ["teen", "adult"],
+  "params": { "neck": "camp", "sleeve": "short", "sleeveLength": 0.08, "hem": "hip", "ease": "loose", "cut": "boxy", "worn": "out", "stiffness": 0.35 },
+  "parts": [{ "kind": "collar", "style": "camp" }, { "kind": "placket", "style": "french" }, { "kind": "pocket", "side": "L" }],
+  "fabric": "polyhaven:fabric_pattern_05", "weave": "woven", "pattern": "fabric" }

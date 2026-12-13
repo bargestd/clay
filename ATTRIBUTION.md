@@ -201,6 +201,517 @@ in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no cr
 | 622829 | "Cold start of old diesel car" by Mullumbimby | freesound.org/people/Mullumbimby/sounds/622829/ | CC0 1.0 |
 | 874840 | "Hyundai Elantra Sport Idle Exhaust Loop Medium" by loganzsound | freesound.org/people/loganzsound/sounds/874840/ | CC0 1.0 |
 
+## Adam's people (`public/data/v1/npc/human`, `garments`, `fabrics`, `shoes`, `jewellery`, `uniforms`)
+
+Adam's own list, merged here when its folders became Clay's (Phase 12, 7 Dec 2026). Every packed file names its
+sources in `public/data/v1/npc/human/human.json`; `node tools/py.mjs tools/human/licences.py` fails when a file or a
+source has no line here. Downloads, their URLs and SHA-256 are in `tools/human/sources.json`. The Wardrobe's importer
+adds a garment's line under Garments (`tools/human/wardrobe/library_files.mjs`).
+
+## Body base mesh and morph targets (`public/data/v1/npc/human/`)
+
+The universal body topology and its macro and regional morph targets are converted by `tools/human/import_makehuman.py`
+from MakeHuman's system assets: the hm08 base mesh with its helper geometry removed (helpers kept in tooling only),
+targets re-quantised into Adam's sparse format, the "race" macro targets averaged into the neutral and never
+shipped on their own. No MakeHuman or MPFB code is used.
+
+| Source id | Source | Licence and credit |
+|---|---|---|
+| `makehuman-repo` | MakeHuman's official repository, github.com/makehumancommunity/makehuman: only `makehuman/data/3dobjs/base.obj`, `makehuman/data/targets/**/*.target` and `makehuman/data/rigs/*`, at the commit in `tools/human/sources.json` (20 Nov 2026) | CC0 1.0 (relicensed 2020, "regardless of how you obtained them"). Credit (not required): MakeHuman Community |
+
+## The face's parts (`face.json`, `face-parts.bin`, `face-parts.htgt`, `face-*.jpg|png`)
+
+The eyes (high-poly), the base teeth, the tongue and the four eyelash sets, with their textures downscaled, from
+MakeHuman's system assets pack, fitted to the body by `tools/human/face.py` the way MakeHuman fits its proxies. Their
+skin weights are MakeHuman's own (`makehuman-repo`, `rigs/default_weights.mhw`).
+
+| Source id | Source | Licence and credit |
+|---|---|---|
+| `makehuman-system-assets` | MakeHuman's system assets pack, files2.makehumancommunity.org/asset_packs/makehuman_system_assets (`makehuman_system_assets_cc0.zip`, downloaded 20 Nov 2026; checksums in `tools/human/sources.json`): `eyes/high-poly`, `eyes/materials/brown_eye.png`, `teeth/teeth_base`, `tongue/tongue01`, `eyelashes/eyelashes01`–`04` | CC0 1.0 (released 2020; © Data Collection AB, Joel Palmius, Jonas Hauquier before the release). Credit (not required): MakeHuman Community |
+
+## Identity prior: GNM's head components (`targets/gnm.htgt`, `rig-joints.htgt`, `face-parts.htgt`)
+
+The face's identity space until the face reference library exists (Phase 4b): the first 113 of GNM's 170 head identity
+components, carried onto hm08 by `tools/human/carry_gnm.py` (ADR-0009). Also used by `tools/human/compare_heads.py`,
+which chose the head topology (ADR-0006). The pack carries GNM's licence and a notice of the changes in
+`LICENSE-GNM.txt`, written by `tools/human/import_makehuman.py` beside the bundle.
+
+| Source id | Source | Licence and credit |
+|---|---|---|
+| `gnm-head-v3` | GNM Head v3, Google (`gnm_head.npz`, huggingface.co/google/gnm-v3, github.com/google/GNM, downloaded 20 Nov 2026) | Apache License 2.0, © Google LLC. The shipped derivative carries the licence text and a notice of changes (`LICENSE-GNM.txt`); the game's credits name it at integration |
+
+## Expressions (`expressions.htgt`, `expressions.json`, `LICENSE-ICT.txt`)
+
+The ARKit 52 expression shapes, wrapped once from ICT-FaceKit Light's face onto hm08's head by
+`tools/human/expressions.py` (ADR-0010): ICT's shape moves carried through a fitted correspondence and filled along
+hm08's surface; no ICT mesh, texture or code is shipped. ICT's licence ships beside them (`LICENSE-ICT.txt`). tongueOut, the look angles and "breathe" are authored here;
+"nostrilFlare" is from MakeHuman's expression units (`makehuman-repo`, CC0).
+
+| Source id | Source | Licence and credit |
+|---|---|---|
+| `ict-facekit-light` | ICT-FaceKit Light, USC Institute for Creative Technologies, github.com/ICT-VGL/ICT-FaceKit (`FaceXModel`: the generic neutral mesh and its blendshapes, at the commit in `tools/human/sources.json`, downloaded 20 Nov 2026) | MIT License, Copyright (c) 2020 USC Institute for Creative Technologies. The licence asks that its notice go with copies or substantial portions; the game's credits carry it at integration. Credit: ICT-FaceKit Light, USC Institute for Creative Technologies, MIT License |
+
+## The lips' line detail (Todor Nikolov's Free Lips Alpha Pack)
+
+The lips' vertical furrows and the vermilion border's transition, baked from the pack's lips05 alphas (the main
+upper and lower alphas, left, middle and right, and the three transition alphas) into the face's skin maps in hm08's
+UV layout by a tool in `tools/human/`. The pack itself (`lips_lite.zip`, its alphas, base model, photos and guides) is
+not shipped. Credit in the game's credits at integration.
+
+| Source id | Source | Licence and credit |
+|---|---|---|
+| `lips-lite-todor-nikolov` | Free Lips Alpha Pack ("lips_lite"), Todor Nikolov, toshicg.gumroad.com (post: artstation.com/artwork/3owgVD), the free version of gum.co/zbrush_lips_alphas; `lips_lite.zip`, checksum in `tools/human/sources.json`, obtained free from the author by Kobina (21 Nov 2026) | No licence terms stated in the pack; used with Kobina's approval. Credit: Todor Nikolov (todornikolov.com, @toshicg), Free Lips Alpha Pack |
+
+## Wrinkle maps (`wrinkles-a.png`, `wrinkles-b.png`, `wrinkles.json`)
+
+Adam's own: drawn by `tools/human/wrinkles.py` from hm08's landmarks on its rest head, in its UV layout. The
+only source of the wrinkles is the base mesh and its UVs (`makehuman-repo` above, CC0 1.0). No scan, photograph or
+third-party map.
+
+The atlas's fourth tile is the muscle definition's relief, carried from a sculpted man onto hm08 by
+`tools/human/definition.py` (ADR-0044). The sculpt itself is not shipped. The veins in it are drawn. Credit in the
+game's credits at integration.
+
+| Source id | Source | Licence and credit |
+|---|---|---|
+| `muscular-man-aaronjolson` | Practice Muscular Man Anatomy Study, AaronJOlson, sketchfab.com/3d-models/practice-muscular-man-anatomy-study-90a65453592b40b6b3e90f0685e5ba7d; the GLB, checksum in `tools/human/sources.json`, downloaded by Kobina (2 Dec 2026) | CC BY 4.0 (stated inside the GLB). Credit: "Practice Muscular Man Anatomy Study" by AaronJOlson (sketchfab.com/aaolson817), CC BY 4.0; changed: its relief alone, carried onto another body |
+
+## First-party (`Adam`, `clay-hair`)
+
+| Source id | Source | Licence and credit |
+|---|---|---|
+| `Adam` | This project's own procedural output, made by its tools from no third-party data (the skin's zones, face mask, detail tiles and subsurface table: `tools/human/skin.py`) | First-party (Kobina) |
+| `clay-hair` | Kobina's hair project as Clay vendors it (`src/hair/vendor`): its reference cranium and its mesh code, read from the linked Clay checkout, never copied into it (the hair's head, `hair/*`: `tools/human/hair_head.mjs`, with hm08 from `makehuman-repo`) | First-party (Kobina) |
+
+## Derived files: the body contract, the street's levels, the crowd's variants
+
+`contract.*` (`tools/human/contract.mjs`), `levels.*` (`tools/human/levels.py`), `archetypes.json` and `identity.bin`
+(`tools/human/archetypes.mjs`) are computed from the files above: the base mesh, its rig and targets (`makehuman-repo`),
+the face's parts (`makehuman-system-assets`) and GNM's head components through the face presets (`gnm-head-v3`). No other
+data goes into them.
+
+## Fabrics (`public/data/v1/npc/fabrics/`)
+
+Bespoke's fabric library (P3.3, `tools/human/bespoke/fabric.mjs`): each a Poly Haven texture from
+`docs/adam/wardrobe/sources/fabrics.json` (a source Kobina approved on 21 Nov 2026), its colour and normal maps
+resized to 512 px and its roughness to 256, drawn at the tile's real size. `fabric_pattern_05.colour` keeps the
+photograph's colours; the rest are greyed to a mean of 0.8 for the garment's tint.
+
+| Fabric | Source | Authors | Licence |
+|---|---|---|---|
+| `bi_stretch` | polyhaven.com/a/bi_stretch | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `book_pattern` | polyhaven.com/a/book_pattern | Rob Tuytel | CC0 1.0 |
+| `cotton_jersey` | polyhaven.com/a/cotton_jersey | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `crepe_georgette` | polyhaven.com/a/crepe_georgette | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `crepe_satin` | polyhaven.com/a/crepe_satin | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `denim_fabric_03` | polyhaven.com/a/denim_fabric_03 | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `denim_fabric_04` | polyhaven.com/a/denim_fabric_04 | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `denim_fabric_05` | polyhaven.com/a/denim_fabric_05 | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `fabric_pattern_05.colour` | polyhaven.com/a/fabric_pattern_05 | Rob Tuytel | CC0 1.0 |
+| `jersey_melange` | polyhaven.com/a/jersey_melange | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `jogging_melange` | polyhaven.com/a/jogging_melange | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `poly_wool_herringbone` | polyhaven.com/a/poly_wool_herringbone | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `rough_linen` | polyhaven.com/a/rough_linen | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `scuba_suede` | polyhaven.com/a/scuba_suede | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `stretch_poplin` | polyhaven.com/a/stretch_poplin | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `terlenka` | polyhaven.com/a/terlenka | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `velour_velvet` | polyhaven.com/a/velour_velvet | Rico Cilliers (processing), colormass (photography) | CC0 1.0 |
+| `hivis_tricot`, `reflective_tape` | made here (`tools/human/bespoke/made.mjs`, 11 Dec 2026) | Adam (generated) | ours, free |
+
+The railway hi-vis vests (`garments/bespoke/adult/railway-hivis-vest*`) are Bespoke recipes. Their colours, roughness
+and tape layout were measured on Kobina's model "High visibilty vest 1" by Issa
+(https://sketchfab.com/3d-models/high-visibilty-vest-1-5a75d007bcb64ad29a326669d67a30dc, CC BY 4.0). None of its
+mesh or textures is shipped. Credited all the same.
+
+The lettering on the Ghana Railway uniform's back (`public/data/v1/npc/uniforms/ghana-railway/back.png`, made by
+`tools/human/wardrobe/uniforms/lettering.py`) is set in Archivo Black (SIL OFL 1.1, from github.com/google/fonts). It is
+rendered into the image; the font itself is not shipped.
+
+### Binary Cloth (not free, not CC0)
+
+Added at Kobina's own risk on 27 Nov 2026 ("Add them anyway"). Each is a paid Fab.com listing by Binary Cloth with no
+licence stated, saved from Fab's 3D viewer to Kobina's drive (`clothing/Fabric`), not bought and downloaded.
+`tools/human/bespoke/binarycloth.mjs` cuts each into a tile at its real size, and `fabric.mjs` makes the library
+entries. Every one is marked `cc0: false` with its `licence` in `fabrics.json` and the library's `index.json`, so a
+list that keeps to free fabrics can leave them out. They are not packed into any garment, and should not be until
+their licence is settled. `BCWPLA2775` is also a Sanrio character print (Hello Kitty).
+
+| Fabric | Name | Source | Author | Licence |
+|---|---|---|---|---|
+| `BCKFLE00662`, `BCKFLE00662.colour` | Striped fleece | Fab.com: FLEECE Seamless Fabric Texture_BCKFLE00662 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKFLE03059` | Fleece, smooth | Fab.com: FLEECE Seamless Fabric Texture_BCKFLE03059 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKFLE03065`, `BCKFLE03065.colour` | Fleece, shadow stripe | Fab.com: FLEECE Seamless Fabric Texture_BCKFLE03065 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKINT03526`, `BCKINT03526.colour` | Interlock, pinstripe | Fab.com: INTERLOCK Seamless Fabric Texture_BCKINT03526 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKJAC00856`, `BCKJAC00856.colour` | Jacquard, wave stripe | Fab.com: JACQUARD Seamless Fabric Texture_BCKJAC00856 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKJAC03245`, `BCKJAC03245.colour` | Jacquard, raised | Fab.com: JACQUARD Seamless Fabric Texture_BCKJAC03245 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKJER00451`, `BCKJER00451.colour` | Jersey, striped | Fab.com: JERSEY Seamless Fabric Texture_BCKJER00451 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKJER00854`, `BCKJER00854.colour` | Jersey, banded | Fab.com: JERSEY Seamless Fabric Texture_BCKJER00854 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKJER02861`, `BCKJER02861.colour` | Floral jersey | Fab.com: JERSEY Seamless Fabric Texture_BCKJER02861 | Binary Cloth | None stated: not free, not CC0 |
+| `BCKRIB00428` | Rib, heathered | Fab.com: RIB Seamless Fabric Texture_BCKRIB00428 | Binary Cloth | None stated: not free, not CC0 |
+| `BCWPLA03794`, `BCWPLA03794.colour` | Floral print | Fab.com: PLAIN Seamless Fabric Texture_BCWPLA03794 | Binary Cloth | None stated: not free, not CC0 |
+| `BCWPLA03795`, `BCWPLA03795.colour` | Bouquet print | Fab.com: PLAIN Seamless Fabric Texture_BCWPLA03795 | Binary Cloth | None stated: not free, not CC0 |
+| `BCWPLA2775`, `BCWPLA2775.colour` | Hello Kitty print | Fab.com: PLAIN Seamless Fabric Texture_BCWPLA2775 | Binary Cloth | None stated: not free, not CC0 |
+| `BCWPLA2781`, `BCWPLA2781.colour` | Leopard print | Fab.com: PLAIN Seamless Fabric Texture_BCWPLA2781 | Binary Cloth | None stated: not free, not CC0 |
+| `BCWPOP02812`, `BCWPOP02812.colour` | Leaf print poplin | Fab.com: POPLIN Seamless Fabric Texture_BCWPOP02812 | Binary Cloth | None stated: not free, not CC0 |
+
+## Placed shoes (`public/data/v1/npc/shoes/`)
+
+The shoe models on Kobina's drive (`clothing/Shoes`), imported unchanged by `tools/human/wardrobe/shoes/import.mjs` (turned, scaled to metres and placed on the feet: their shapes and textures as made). The OBJ rips were bought (catalogue.md); the GLBs are CC-BY-4.0, credited here. Brand shoes lose their branding before release.
+
+| Shoe | Source | Author | Licence |
+|---|---|---|---|
+| `shoes/airmax` (Air-sole trainers, 10 looks) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `shoes/high-heels` (High heels) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/mary-janes` (Mary Janes) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/cebo` (Czech Cebo shoes) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/pandan-crocs` (Pandan clogs) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `shoes/leather-shoes` (Leather shoes) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/slides` (Slide sandals) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/spiky-sandals` (Spiky sandals) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/striped-shoe` (Striped shoes) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/canvas-high-tops` (Canvas high-tops) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `shoes/flip-flops` (Flip-flops) | Kobina's drive | the seller | as bought (Kobina's drive) |
+| `shoes/clogs` (Clogs) | [Sketchfab (Kobina's drive)](https://sketchfab.com/3d-models/croc-2ff0466113604708b) | Faceroblox | CC-BY-4.0 |
+| `shoes/suede-sneaker` (Suede sneaker (scan)) | Sketchfab (Kobina's drive) | grafi | CC-BY-4.0; de-brand before release |
+| `shoes/sneakers` (Sneakers) | Sketchfab (Kobina's drive) | Nelesh_surve | CC-BY-4.0 |
+| `shoes/skate-shoes` (Skate shoes) | Sketchfab (Kobina's drive) | PlatonDebik | CC-BY-4.0; de-brand before release |
+| `shoes/police-combat-boots` (Combat boots (police)) | [Sketchfab, via the Ghana police uniform (Blender)](https://sketchfab.com/3d-models/militarytactical-boots-913105af2174494382d501991a2c2c7a) | Neslihan Çakmak (@neslihancakmak) | CC-BY-4.0 |
+| `shoes/police-derby-shoes` (Derby shoes (police)) | [Sketchfab, via the Ghana police uniform (Blender)](https://sketchfab.com/3d-models/leather-shoes-da863f86820e44d0b6813a4a6344ad7c) | nguyenthiutminh0402 (@nguyenthiutminh0402) | CC-BY-4.0 |
+
+## Jewellery (`public/data/v1/npc/jewellery/`)
+
+The jewellery on Kobina's drive (`clothing/Accesories`), cut out of its packs by `tools/human/wardrobe/jewellery/import.mjs` (each piece's triangles out of the pack's models, turned and scaled into its place on the body, the heaviest made lighter: their shapes and the packs' maps as made). The models were bought (catalogue.md).
+
+| Pieces | Source | Author | Licence |
+|---|---|---|---|
+| `jewellery/slim-band`, `jewellery/rope-band`, `jewellery/wave-band`, `jewellery/round-signet`, `jewellery/beaded-band`, `jewellery/lattice-band`, `jewellery/open-wave` | Delicate rings for woman - classic pack (Kobina's drive) | the seller | as bought (Kobina's drive) |
+| `jewellery/court-band`, `jewellery/fine-band`, `jewellery/flat-band`, `jewellery/bubble-band`, `jewellery/ridged-band` | Pack of rings - Jewellery - by smakologg (Kobina's drive) | the seller | as bought (Kobina's drive) |
+| `jewellery/crown-cocktail`, `jewellery/square-cocktail`, `jewellery/round-cocktail`, `jewellery/emerald-cut` | Rings Pack (Kobina's drive) | the seller | as bought (Kobina's drive) |
+| `jewellery/cushion-solitaire`, `jewellery/pave-band`, `jewellery/tennis-bracelet`, `jewellery/cushion-studs` | Cushion Diamond Jewelry Pack (Kobina's drive) | the seller | as bought (Kobina's drive) |
+| `jewellery/disc-drops`, `jewellery/butterfly-hoops`, `jewellery/butterfly-drops`, `jewellery/wave-drops`, `jewellery/hoops` | Earrings Pack - Low Poly Fashion Accessories (Kobina's drive) | the seller | as bought (Kobina's drive) |
+| `jewellery/bead-ring`, `jewellery/horseshoe`, `jewellery/barbell`, `jewellery/j-curve`, `jewellery/gem-stud` | Piercings (Kobina's drive) | the seller | as bought (Kobina's drive) |
+| `jewellery/cable-chain`, `jewellery/paperclip-chain`, `jewellery/curb-chain`, `jewellery/rope-chain`, `jewellery/snake-chain`, `jewellery/herringbone`, `jewellery/box-chain`, `jewellery/twist-chain`, `jewellery/long-link-chain`, `jewellery/flat-link-chain`, `jewellery/fine-curb`, `jewellery/cuban-link` | Rappers Chains Jewelry Cuban Link - low poly pack (Kobina's drive) | the seller | as bought (Kobina's drive) |
+
+## Garments (`public/data/v1/npc/garments/`)
+
+Each garment packed by the Wardrobe's importer (`tools/human/wardrobe/import.mjs`), its licence as given at import
+(PROMPT I8: the importer refuses a garment without one).
+
+| Garment | Source | Author | Licence |
+|---|---|---|---|
+| `fixture/adult/vest` (Vest (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/tee` (Tee (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/three-quarter` (Three-quarter (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/shirt` (Shirt (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/shorts` (Shorts (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/trousers` (Trousers (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/cap` (Cap (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/glasses` (Glasses (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/shoes` (Shoes (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/jumper` (Jumper (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/adult/jacket` (Jacket (adult)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/vest` (Vest (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/tee` (Tee (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/three-quarter` (Three-quarter (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/shirt` (Shirt (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/shorts` (Shorts (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/trousers` (Trousers (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/cap` (Cap (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/glasses` (Glasses (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/shoes` (Shoes (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/jumper` (Jumper (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/infant/jacket` (Jacket (infant)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/vest` (Vest (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/tee` (Tee (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/three-quarter` (Three-quarter (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/shirt` (Shirt (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/shorts` (Shorts (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/trousers` (Trousers (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/cap` (Cap (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/glasses` (Glasses (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/shoes` (Shoes (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/jumper` (Jumper (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/child/jacket` (Jacket (child)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/vest` (Vest (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/tee` (Tee (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/three-quarter` (Three-quarter (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/shirt` (Shirt (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/shorts` (Shorts (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/trousers` (Trousers (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/cap` (Cap (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/glasses` (Glasses (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/shoes` (Shoes (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/jumper` (Jumper (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `fixture/teen/jacket` (Jacket (teen)) | procedural (tools/human/wardrobe/test_garments.mjs) | Adam | CC0-1.0 |
+| `artist/bucket-hat` (Bucket Hat) | Clay models/ | the seller (catalogue.md) | as bought (Clay's models/, catalogue.md) |
+| `artist/hats-pack-4-model-4` (Hats Pack 4: model_4) | Clay models/ | the seller (catalogue.md) | as bought (Clay's models/, catalogue.md) |
+| `artist/airmax-model-0` (Airmax: model_0) | Clay models/ | the seller (catalogue.md) | as bought (Clay's models/, catalogue.md) |
+| `artist/high-heel-shoes` (High Heel Shoes) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `artist/mh-fishing-hat` (MH fishing hat) | MakeHuman community assets | mindfront | CC-BY-4.0 |
+| `artist/mh-sagerfrog-glasses` (MH Sagerfrog glasses) | MakeHuman community assets | spamrakuen | CC0-1.0 |
+| `artist/mh-oxford` (MH oxford) | MakeHuman community assets | mindfront | CC-BY-4.0 |
+| `artist/mh-sneakers` (MH sneakers) | MakeHuman community assets | culturalibre | CC-BY-4.0 |
+| `artist/cap-5` (Cap 5) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `artist/sunglasses-pack-0` (sunglasses pack: 0) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `bespoke/child/unisex-tee-crew` (Tee, crew neck (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-tee-crew` (Tee, crew neck (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-tee-crew` (Tee, crew neck (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-tee-v` (Tee, V neck (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-tee-v` (Tee, V neck (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-tee-v` (Tee, V neck (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-trousers-loose` (Trousers, loose (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-trousers-loose` (Trousers, loose (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-trousers-loose` (Trousers, loose (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-trousers-tight` (Trousers, tight (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-trousers-tight` (Trousers, tight (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-trousers-tight` (Trousers, tight (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-shorts` (Shorts (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-shorts` (Shorts (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-shorts` (Shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-vest` (Vest (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-vest` (Vest (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-vest` (Vest (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shorts-threequarter` (Three-quarter shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-beach-shirt` (Beach shirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shorts-baggy` (Baggy shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-trousers-tight` (Trousers, tight (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-beach-shirt` (Beach shirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shirt-long` (Shirt, long sleeve (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shirt-long` (Shirt, long sleeve (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shirt-short` (Shirt, short sleeve (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shirt-short` (Shirt, short sleeve (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shorts-baggy` (Baggy shorts (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shorts-beach` (Beach shorts (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shorts-beach` (Beach shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shorts-chino` (Chino shorts (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shorts-chino` (Chino shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shorts-jersey` (Jersey shorts (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shorts-jersey` (Jersey shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shorts-threequarter` (Three-quarter shorts (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-tank` (Tank top (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-tank` (Tank top (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-tee-crew` (Tee, crew neck (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-tee-crew` (Tee, crew neck (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-tee-v` (Tee, V neck (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-tee-v` (Tee, V neck (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-trousers-loose` (Trousers, loose (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-trousers-loose` (Trousers, loose (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-trousers-tight` (Trousers, tight (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-brief` (Briefs (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-bra` (Bra (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-bikini-top` (Bikini top (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-bikini-bottom` (Bikini bottom (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-tee` (T-shirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-tee` (T-shirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-blouse-long` (Long-sleeved blouse (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-blouse-long` (Long-sleeved blouse (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-blouse` (Blouse (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-blouse` (Blouse (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-trousers-tight` (Skinny trousers (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-trousers-tight` (Skinny trousers (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-trousers-loose` (Wide-leg trousers (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-trousers-loose` (Wide-leg trousers (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-tank` (Tank top (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-tank` (Tank top (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-tank-thin` (Strappy top (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-blouse-crop` (Cropped blouse (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-shorts-booty` (Booty shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-blouse-oneshoulder` (One-shoulder blouse (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-tank-one` (One-shoulder tank (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-maxi-slit` (Maxi skirt with a side slit (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-bodycon` (Fitted dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-bodycon` (Fitted dress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-knee` (Knee-length dress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-maxi` (Maxi dress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-mini` (Mini dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-maxi-slit` (Maxi skirt with a side slit (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-knee` (Knee-length dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-midi` (Midi skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-maxi` (Maxi dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-straight` (Straight skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-aline` (A-line skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-midi` (Midi skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-straight` (Straight skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-aline` (A-line skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-mini` (Mini skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/infant/toddler-onesie-short` (Bodysuit, short sleeve (infant)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-maxi` (Maxi skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/infant/toddler-onesie-long` (Bodysuit, long sleeve (infant)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/infant/toddler-romper-short` (Romper, short sleeve (infant)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/infant/toddler-sleepsuit` (Sleepsuit (infant)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-oneshoulder` (One-shoulder dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-maxi` (Maxi skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-polo` (Polo shirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-polo` (Polo shirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-polo` (Polo shirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-polo` (Polo shirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-polo` (Polo shirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-jeans` (Jeans (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-jeans` (Jeans (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-jeans` (Jeans (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-jeans` (Jeans (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-jeans` (Jeans (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-jeans` (Jeans (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-jeans` (Jeans (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-hoodie` (Hoodie (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-hoodie` (Hoodie (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-hoodie` (Hoodie (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-hoodie` (Hoodie (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-hoodie` (Hoodie (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-hoodie` (Hoodie (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-jacket-zip` (Zip jacket (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-jacket-zip` (Zip jacket (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-jacket-zip` (Zip jacket (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-jacket-zip` (Zip jacket (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-sheath` (Sheath dress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-polo` (Polo shirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-hoodie` (Hoodie (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-jacket-zip` (Zip jacket (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-jacket-zip` (Zip jacket (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-jacket-zip` (Zip jacket (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-corduroy` (Corduroy midi skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-midi` (Midi dress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-corduroy` (Corduroy midi skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-sheath` (Sheath dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-denim` (Denim skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-denim` (Denim skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-midi` (Midi dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-flared` (Flared skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-flared` (Flared skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-sun` (Sundress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-sun` (Sundress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-polo` (Polo shirt (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-sweatshirt` (Sweatshirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-sweatshirt` (Sweatshirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-sweatshirt` (Sweatshirt (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-sweatshirt` (Sweatshirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-sweatshirt` (Sweatshirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-sweatshirt` (Sweatshirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-sweatshirt` (Sweatshirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-trousers-cargo` (Cargo trousers (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-trousers-cord` (Corduroy trousers (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-jacket-fleece` (Fleece jacket (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-joggers` (Joggers (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-shorts-denim` (Denim shorts (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-jacket-fleece` (Fleece jacket (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-joggers` (Joggers (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-trousers-cargo` (Cargo trousers (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-trousers-cord` (Corduroy trousers (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-jacket-fleece` (Fleece jacket (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-joggers` (Joggers (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-shorts-denim` (Denim shorts (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-polo-long` (Long-sleeved polo (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shirt-denim` (Denim shirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shirt-linen` (Linen shirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-tee-long` (Long-sleeved tee (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-blouse-satin` (Satin blouse (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-sweatshirt-crop` (Cropped sweatshirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/child/unisex-tee-long` (Long-sleeved tee (child)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-polo-long` (Long-sleeved polo (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shirt-denim` (Denim shirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shirt-linen` (Linen shirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/unisex-tee-long` (Long-sleeved tee (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-blouse-satin` (Satin blouse (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-sweatshirt-crop` (Cropped sweatshirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-highwaist` (High-waisted A-line skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-velvet` (Velvet midi skirt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-empire` (Empire-waist sundress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-highwaist` (High-waisted A-line skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-skirt-velvet` (Velvet midi skirt (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-empire` (Empire-waist sundress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-dropwaist` (Drop-waist dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-dropwaist` (Drop-waist dress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-cinched` (Cinched satin midi dress (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-cinched` (Cinched satin midi dress (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-bodycon-white` (Bodycon mini skirt, white (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-tee-yoke-teal` (Tee, teal yoke (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-sweatshirt-jacquard` (Sweatshirt, teal jacquard (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Jacquard knit, geometric (sketchfab:sf_jacquard_teal): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/adult/men-sweatshirt-jacquard` (Sweatshirt, teal jacquard (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Jacquard knit, geometric (sketchfab:sf_jacquard_teal): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/teen/men-sweatshirt-mint` (Sweatshirt, mint (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-sweatshirt-mint` (Sweatshirt, mint (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shirt-retro` (Retro shirt, watercolour stripe (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Watercolour stripe (sketchfab:sf_watercolour_stripe): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/adult/men-shirt-retro` (Retro shirt, watercolour stripe (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Watercolour stripe (sketchfab:sf_watercolour_stripe): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/teen/men-tee-yoke-orange` (Tee, orange yoke (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-tee-yoke-orange` (Tee, orange yoke (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-tank-sporty-aqua` (Sporty tank, aqua panels (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-tank-brush` (Tank top, brushstroke print (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Brushstroke print (sketchfab:sf_brush_print): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/teen/women-dress-bodycon-full` (Bodycon dress, full length (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-dress-bodycon-hip` (Bodycon dress, hip length (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-dress-bodycon-knee` (Bodycon dress, knee length (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-jacket-bomber` (Bomber jacket (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-jacket-bomber` (Bomber jacket (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-polo-diagonal` (Polo shirt, diagonal blocks (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-polo-diagonal` (Polo shirt, diagonal blocks (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-tank-sporty` (Sporty tank, mesh (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-tank-sporty` (Sporty tank, mesh (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-bodycon-leather` (Bodycon mini skirt, leather (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Leather, smooth (sketchfab:sf_leather_red): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/adult/women-dress-bodycon-full` (Bodycon dress, full length (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-sweatshirt-bands-green` (Sweatshirt, green and mint bands (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-sweatshirt-bands-green` (Sweatshirt, green and mint bands (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-shirt-check` (Shirt, check dobby (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Check dobby (sketchfab:sf_check_dobby): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/adult/women-dress-bodycon-knee` (Bodycon dress, knee length (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-shirt-check` (Shirt, check dobby (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Check dobby (sketchfab:sf_check_dobby): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/teen/men-sweatshirt-bands-red` (Sweatshirt, red, white and navy (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/women-tank-sporty-pink` (Sporty tank, pink panels (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/men-sweatshirt-bands-red` (Sweatshirt, red, white and navy (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/teen/men-tee-tiedye` (Tee, tie-dye (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Tie-dye (sketchfab:sf_tie_dye): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/teen/men-beach-shirt-ginkgo` (Beach shirt, ginkgo print (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Ginkgo leaf print (sketchfab:sf_ginkgo_print): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/adult/men-tee-tiedye` (Tee, tie-dye (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Tie-dye (sketchfab:sf_tie_dye): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/adult/men-beach-shirt-ginkgo` (Beach shirt, ginkgo print (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Ginkgo leaf print (sketchfab:sf_ginkgo_print): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/teen/women-tank-yoga` (Yoga tank, thin straps (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-skirt-polka` (Mini skirt, polka dot (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Polka dot (sketchfab:sf_polka_dot): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/teen/men-tee-yoke-teal` (Tee, teal yoke (teen)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-tank-brush` (Tank top, brushstroke print (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 (its shape); its fabric NOT free: Brushstroke print (sketchfab:sf_brush_print): None stated: a Sketchfab model's textures (not Kobina's), saved from Sketchfab's viewer to Kobina's drive (clothing/Apparel). Not free, not CC0. Added, and the replicas made from them packed, at Kobina's own risk (27 Nov 2026). |
+| `bespoke/adult/women-tank-sporty-aqua` (Sporty tank, aqua panels (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-tank-sporty-pink` (Sporty tank, pink panels (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/women-tank-yoga` (Yoga tank, thin straps (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-field` (Police trousers, field (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-office` (Police trousers, office (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd` (Police shirt, GD (field) (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd-office-out` (Police shirt, GD (office), worn out (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-buttoned` (Police shirt, buttoned (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-concealed` (Police shirt, concealed (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd-office` (Police shirt, GD (office) (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-buttoned-out` (Police shirt, buttoned, worn out (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-concealed-out` (Police shirt, concealed, worn out (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd-out` (Police shirt, GD (field), worn out (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-field-plain` (Police trousers, field, no belt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-office-plain` (Police trousers, office, no belt (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `uniform/ghana-police/beret` (Police beret) | Ghana police uniform (Blender, made for Adam) | Adam | CC0-1.0 |
+| `artist/mh-sagerfrog-glasses-02` (MH Sagerfrog glasses 02) | MakeHuman community assets | spamrakuen | CC0-1.0 |
+| `artist/mh-sagerfrog-glasses-04` (MH Sagerfrog glasses 04) | MakeHuman community assets | spamrakuen | CC0-1.0 |
+| `artist/mh-tbm-frames` (MH TBM frames) | MakeHuman community assets | spamrakuen | CC0-1.0 |
+| `artist/mh-round-leopard-glasses` (MH round leopard glasses) | MakeHuman community assets | MargaretToigo | CC0-1.0 |
+| `artist/mh-opticals` (MH opticals) | MakeHuman community assets | kwnet_at | CC0-1.0 |
+| `artist/mh-library-glasses` (MH library glasses) | MakeHuman community assets | frankyaye | CC0-1.0 |
+| `artist/mh-3d-glasses` (MH 3D glasses) | MakeHuman community assets | EWS | CC0-1.0 |
+| `artist/mh-ladies-sunglasses` (MH ladies sunglasses) | MakeHuman community assets | Elvaerwyn | CC-BY-4.0 |
+| `artist/mh-covid-goggles` (MH covid goggles) | MakeHuman community assets | Elvaerwyn | CC-BY-4.0 |
+| `artist/mh-sport-sunglasses` (MH sport sunglasses) | MakeHuman community assets | punkduck | CC-BY-4.0 |
+| `artist/mh-modern-glasses` (MH modern glasses) | MakeHuman community assets | punkduck | CC-BY-4.0 |
+| `artist/sunglasses-pack-black` (sunglasses pack: black) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `artist/sunglasses-pack-blue` (sunglasses pack: blue) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `artist/mh-sagerfrog-glasses-03` (MH Sagerfrog glasses 03) | MakeHuman community assets | spamrakuen | CC0-1.0 |
+| `artist/sunglasses-pack-green-round` (sunglasses pack: green round) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `artist/sunglasses-pack-pink-round` (sunglasses pack: pink round) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `artist/sunglasses-pack-gold-aviator` (sunglasses pack: gold aviator) | Kobina's drive | the seller | as bought (Kobina's drive); de-brand before release |
+| `bespoke/adult/unisex-undershirt-crew` (Undershirt, round neck (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/unisex-undershirt-v` (Undershirt, V neck (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd-office-out-women` (Police shirt, GD (office), worn out, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd-office-women` (Police shirt, GD (office), women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd-out-women` (Police shirt, GD (field), worn out, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-concealed-women` (Police shirt, concealed, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-office-plain-women` (Police trousers, office, no belt, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-concealed-out-women` (Police shirt, concealed, worn out, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-buttoned-out-women` (Police shirt, buttoned, worn out, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-field-women` (Police trousers, field, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-office-women` (Police trousers, office, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-buttoned-women` (Police shirt, buttoned, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-shirt-gd-women` (Police shirt, GD (field), women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/police-trousers-field-plain-women` (Police trousers, field, no belt, women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/railway-hivis-vest` (Hi-vis vest (railway) (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+| `bespoke/adult/railway-hivis-vest-women` (Hi-vis vest (railway), women's (adult)) | Bespoke (src/human/wardrobe/bespoke) | Adam | CC0-1.0 |
+
 ## Software in the shipped game
 
 | Package | Licence |

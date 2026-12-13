@@ -1,0 +1,154 @@
+{
+ "about": "Clay as Adam last saw it (npm run check-clay). Written by the tool; a change is reported at the next run.",
+ "clayRoot": "/Users/kobina/WebstormProjects/accra-above-1-files",
+ "commit": "4fb2ecadb866247579c42b11b731ca0ec94a89c2",
+ "branch": "main",
+ "uncommitted": {
+  "files": 43,
+  "diffSha256": "ba1557db7d90be932d69411924247d7afaa75c2519c920000ed8cf5d4ff103d0",
+  "untrackedSha256": "9e600ba5eeb46a2641d08848020c6425f92ff4b5cefcf6c486f068b9ca5e644f"
+ },
+ "npm": {
+  "@xyflow/react": "12.12.0",
+  "earcut": "3.2.4",
+  "lucide-react": "1.16.0",
+  "n8ao": "2.0.1",
+  "postprocessing": "6.39.5",
+  "react": "19.2.6",
+  "react-dom": "19.2.6",
+  "three": "0.186.1",
+  "zustand": "5.0.13",
+  "@types/react": "19.2.15",
+  "@types/react-dom": "19.2.3",
+  "@types/three": "0.186.0",
+  "playwright": "1.65.2",
+  "typescript": "7.0.2",
+  "vite": "8.3.3"
+ },
+ "lockfiles": {
+  "package-lock.json": "54b93e76fb1d4d76",
+  "pipeline/uv.lock": "8c321e6d5908b43a",
+  "wasm/accra-audio/Cargo.lock": "28ecc7967c5dfa15",
+  "wasm/accra-gen/Cargo.lock": "706eb42863778e1b",
+  "wasm/accra-grass/Cargo.lock": "fca426f639de7000",
+  "wasm/accra-map/Cargo.lock": "2b814a2b7fdee5f5",
+  "wasm/accra-phys/Cargo.lock": "2cf10c6758d082a0",
+  "wasm/accra-sim/Cargo.lock": "e5080029e568c1b3",
+  "wasm/accra-veg/Cargo.lock": "b799903a478198af",
+  "wasm/accra-vis/Cargo.lock": "dac3fe1ed72a88e2",
+  "wasm/remesh-core/Cargo.lock": "11866e3760134ef6"
+ },
+ "cargoPins": {
+  "bumpalo": "3.20.3",
+  "cfg-if": "1.0.5",
+  "once_cell": "1.21.4",
+  "proc-macro2": "1.0.107",
+  "quote": "1.0.47",
+  "rustversion": "1.0.23",
+  "syn": "3.0.8",
+  "unicode-ident": "1.0.26",
+  "wasm-bindgen": "0.2.129",
+  "wasm-bindgen-macro": "0.2.129",
+  "wasm-bindgen-macro-support": "0.2.129",
+  "wasm-bindgen-shared": "0.2.129"
+ },
+ "mirrored": {
+  "package.json": "0e001157ee08085f",
+  "tsconfig.json": "1fd12932a81b377d",
+  "vite.config.ts": "358335e169db34ab",
+  "index.html": "c61d395f7a81b09a",
+  "CLAUDE.md": "1918ef77ed773d8f",
+  "tools/build-wasm.mjs": "7173de513a6372b0",
+  "tools/lib.mjs": "7aba37e6e11c0b25",
+  "tools/bench.mjs": "f949d2c2feaff214",
+  "tools/npc/lifeprof.mjs": "af7452c898f95546",
+  "tools/npc/poses.json": "ba32a46a17c61c90",
+  ".claude/skills/perf-gate/SKILL.md": "e504c2de3d180b36",
+  ".claude/skills/perf-gate/budgets.json": "ebd37208c267d5ef",
+  ".claude/skills/perf-gate/references/budgets.md": "9a737c9d09c858e6",
+  ".claude/skills/perf-gate/scripts/gate.mjs": "7f44fbcd111368f5",
+  ".claude/skills/perf-measure/SKILL.md": "23add64a3cf65876",
+  ".claude/skills/perf-rust-wasm/SKILL.md": "2775958619b045e2",
+  ".claude/skills/perf-gpu/SKILL.md": "b4c04510650c1327",
+  ".claude/skills/perf-world/SKILL.md": "f35ab2ca8ab5874a",
+  ".claude/skills/look-check/SKILL.md": "bd256c323bffa326",
+  "src/core/quality.ts": "eeeb4c89b7253329",
+  "src/main.ts": "ee6f02b4c9c6c978",
+  "src/npc/materials.ts": "9a2e909bd3349595",
+  "src/npc/assets.ts": "352aa7e1b834d070",
+  "src/npc/life.ts": "a0a58e2f4269b332",
+  "wasm/accra-sim/src/ped.rs": "82fbb6c8d7664dd6",
+  "src/data/worldEdits.ts": "e23c1ccf9fa32919",
+  "src/editor/ui/HumansLibrary.tsx": "857820f47f98e5cb",
+  "src/editor/ui/peopleModes.tsx": "55018b9bcedf6925",
+  "src/editor/model/ModelEditor.tsx": "78b606a0bf7b9139",
+  "src/editor/model/model.css": "e7338027de2441de"
+ },
+ "packs": {
+  "public/data/v1/npc/faces.webp": "4d62ba40649b2c3e",
+  "public/data/v1/npc/faces_n.webp": "f4f8975410935971",
+  "public/data/v1/npc/hair.bin": "42740bff0873768f",
+  "public/data/v1/npc/hair.json": "c1978abce8bf913d",
+  "public/data/v1/npc/hair_atlas.webp": "eb90016b8ae78e55",
+  "public/data/v1/npc/hero-colorblock-1k.webp": "58a3428a21f71321",
+  "public/data/v1/npc/hero-colorblock.webp": "8fb5311b2514a1ea",
+  "public/data/v1/npc/hero-skin-1k.webp": "b0fa89d13966cf41",
+  "public/data/v1/npc/hero-skin-n.webp": "5681b8417fa50df4",
+  "public/data/v1/npc/hero-skin.webp": "c78a3cb656d074a2",
+  "public/data/v1/npc/hero-tiedye-1k.webp": "3bdd803a0381958c",
+  "public/data/v1/npc/hero-tiedye.webp": "49c3deff88fefd58",
+  "public/data/v1/npc/hero-vneck-1k.webp": "74b271ebbe043e1d",
+  "public/data/v1/npc/hero-vneck.webp": "d7dd7ba63c457363",
+  "public/data/v1/npc/hero.json": "7947ca79a76d50d9",
+  "public/data/v1/npc/hero0.bin": "d903cf72c4d25d6d",
+  "public/data/v1/npc/hero1.bin": "b96957da69a75c76",
+  "public/data/v1/npc/moves.bin": "31e80abc6925cf28",
+  "public/data/v1/npc/moves.json": "ca111635dcf4e875",
+  "public/data/v1/npc/people.bin": "457d74f708300a8f",
+  "public/data/v1/npc/people.json": "5a7623f278443475",
+  "public/data/v1/npc/people0.bin": "1a11a23afa4d9532",
+  "public/data/v1/npc/people00.bin": "e90b7f440eb1ec43",
+  "public/data/v1/npc/rage.bin": "76c443a9f9e1eb9d",
+  "public/data/v1/npc/rage.json": "53ab87560e33fca5"
+ },
+ "toolchain": {
+  "node": "v26.5.0",
+  "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
+  "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+  "wasm-bindgen": "wasm-bindgen 0.2.129",
+  "wasm-opt": "wasm-opt version 133",
+  "uv": "uv 0.12.23 (Homebrew 2026-10-03 aarch64-apple-darwin)",
+  "python (Clay pipeline .venv)": "3.12"
+ },
+ "overrides": [
+  {
+   "path": "src/editor/editor.css",
+   "state": "ok"
+  },
+  {
+   "path": "src/editor/ui/CompactTabbedView.tsx",
+   "state": "ok"
+  },
+  {
+   "path": "src/editor/ui/panel/Panel.tsx",
+   "state": "ok"
+  },
+  {
+   "path": "src/editor/vendor/scrubby-slider/scrubby-slider.tsx",
+   "state": "ok"
+  },
+  {
+   "path": "src/editor/vendor/sculptor/ui/controls.tsx",
+   "state": "ok"
+  },
+  {
+   "path": "src/hair/vendor/head/face.ts",
+   "state": "ok"
+  },
+  {
+   "path": "src/hair/vendor/render/headMaterial.ts",
+   "state": "ok"
+  }
+ ],
+ "checked": "2026-12-06T03:10:45.896Z"
+}

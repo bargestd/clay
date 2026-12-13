@@ -1,0 +1,1 @@
+{"schema": 1, "id": "men-tee-tiedye", "name": "Tee, tie-dye", "line": "men", "block": "bodice", "bands": ["teen", "adult"], "variantOf": "men-tee-crew", "params": {"neck": "crew", "sleeve": "short", "hem": "hip", "ease": "regular", "cut": "straight"}, "parts": [{"kind": "neckBand"}], "fabric": "sketchfab:sf_tie_dye", "weave": "knit", "pattern": "fabric"}

@@ -1,0 +1,3048 @@
+{
+  "tool": "tools/human/faces_migration.mjs",
+  "source": "clay/src/npc/faces.ts (FACE_DEFAULTS, read as text)",
+  "status": "proposal: nothing is kept or retired without Kobina's word",
+  "faces": [
+    {
+      "slot": 0,
+      "name": "Clay face 00 (man)",
+      "sex": "man",
+      "picture": "face-00.png",
+      "clay": {
+        "eyeW": 1,
+        "eyeH": 1,
+        "eyeLift": 0,
+        "eyeTone": 0.1,
+        "browThick": 1,
+        "browLift": 0,
+        "browArch": 0,
+        "lipW": 1,
+        "lipH": 1,
+        "lipTint": 0.1,
+        "beard": 1,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 0,
+        "irisColor": [
+          0.225,
+          0.141,
+          0.078
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0,
+        "identityD": 0,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "beard",
+          "value": "Full",
+          "to": "Clay's hair system: its beards and their presets (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.1,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {},
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.225,
+            0.141,
+            0.078
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 00 (man)"
+      }
+    },
+    {
+      "slot": 1,
+      "name": "Clay face 01 (man)",
+      "sex": "man",
+      "picture": "face-01.png",
+      "clay": {
+        "eyeW": 1.06,
+        "eyeH": 1.08,
+        "eyeLift": 0,
+        "eyeTone": 0.3,
+        "browThick": 1.35,
+        "browLift": -0.6,
+        "browArch": 0,
+        "lipW": 1,
+        "lipH": 1,
+        "lipTint": 0,
+        "beard": 0,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 14,
+        "irisColor": [
+          0.275,
+          0.183,
+          0.094
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.58,
+        "identityD": 1.55,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 1.35,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              -0.0006,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              -0.0006,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              -0.0006,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              -0.0006,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              -0.0006,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              -0.0006,
+              0
+            ],
+            "eye-inner-l": [
+              -0.00083,
+              -0.0001,
+              0.00015
+            ],
+            "eye-inner-r": [
+              0.00083,
+              -0.0001,
+              0.00015
+            ],
+            "eye-outer-l": [
+              0.00083,
+              0.0001,
+              -0.00015
+            ],
+            "eye-outer-r": [
+              -0.00083,
+              0.0001,
+              -0.00015
+            ],
+            "lid-lower-l": [
+              0.00005,
+              -0.00056,
+              -0.00015
+            ],
+            "lid-lower-r": [
+              -0.00005,
+              -0.00056,
+              -0.00015
+            ],
+            "lid-upper-l": [
+              -0.00005,
+              0.00056,
+              0.00015
+            ],
+            "lid-upper-r": [
+              0.00005,
+              0.00056,
+              0.00015
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.275,
+            0.183,
+            0.094
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 01 (man)"
+      }
+    },
+    {
+      "slot": 2,
+      "name": "Clay face 02 (man)",
+      "sex": "man",
+      "picture": "face-02.png",
+      "clay": {
+        "eyeW": 1,
+        "eyeH": 1,
+        "eyeLift": 0,
+        "eyeTone": 0.15,
+        "browThick": 1,
+        "browLift": 2,
+        "browArch": 1.5,
+        "lipW": 1.04,
+        "lipH": 1.3,
+        "lipTint": 0.15,
+        "beard": 2,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 10,
+        "irisColor": [
+          0.238,
+          0.152,
+          0.082
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.61,
+        "identityD": 2.94,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "beard",
+          "value": "Goatee",
+          "to": "Clay's hair system: its beards and their presets (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.15,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              0.00201,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              0.00201,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.00352,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.00352,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              0.00201,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              0.00201,
+              0
+            ],
+            "lower-lip": [
+              0,
+              -0.00153,
+              0.00058
+            ],
+            "mouth-corner-l": [
+              0.00099,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00099,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00234,
+              0.00172
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.238,
+            0.152,
+            0.082
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 02 (man)"
+      }
+    },
+    {
+      "slot": 3,
+      "name": "Clay face 03 (man)",
+      "sex": "man",
+      "picture": "face-03.png",
+      "clay": {
+        "eyeW": 0.96,
+        "eyeH": 0.92,
+        "eyeLift": 0,
+        "eyeTone": 0.05,
+        "browThick": 0.8,
+        "browLift": 0,
+        "browArch": 0,
+        "lipW": 1.06,
+        "lipH": 1.1,
+        "lipTint": 0.05,
+        "beard": 3,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 12,
+        "irisColor": [
+          0.213,
+          0.131,
+          0.074
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.49,
+        "identityD": 2.03,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 0.8,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "beard",
+          "value": "Short",
+          "to": "Clay's hair system: its beards and their presets (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.05,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "eye-inner-l": [
+              0.00055,
+              0.00007,
+              -0.0001
+            ],
+            "eye-inner-r": [
+              -0.00055,
+              0.00007,
+              -0.0001
+            ],
+            "eye-outer-l": [
+              -0.00055,
+              -0.00007,
+              0.0001
+            ],
+            "eye-outer-r": [
+              0.00055,
+              -0.00007,
+              0.0001
+            ],
+            "lid-lower-l": [
+              -0.00005,
+              0.00056,
+              0.00015
+            ],
+            "lid-lower-r": [
+              0.00005,
+              0.00056,
+              0.00015
+            ],
+            "lid-upper-l": [
+              0.00005,
+              -0.00056,
+              -0.00015
+            ],
+            "lid-upper-r": [
+              -0.00005,
+              -0.00056,
+              -0.00015
+            ],
+            "lower-lip": [
+              0,
+              -0.00051,
+              0.00019
+            ],
+            "mouth-corner-l": [
+              0.00149,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00149,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00078,
+              0.00057
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.213,
+            0.131,
+            0.074
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 03 (man)"
+      }
+    },
+    {
+      "slot": 4,
+      "name": "Clay face 04 (man)",
+      "sex": "man",
+      "picture": "face-04.png",
+      "clay": {
+        "eyeW": 1.03,
+        "eyeH": 0.95,
+        "eyeLift": 0.5,
+        "eyeTone": 0.2,
+        "browThick": 1.15,
+        "browLift": 1,
+        "browArch": 0.5,
+        "lipW": 0.97,
+        "lipH": 1.15,
+        "lipTint": 0.1,
+        "beard": 0,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 18,
+        "irisColor": [
+          0.25,
+          0.162,
+          0.086
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.49,
+        "identityD": 1.94,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 1.15,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.1,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              0.00101,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              0.00101,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.00151,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.00151,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              0.00101,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              0.00101,
+              0
+            ],
+            "eye-inner-l": [
+              -0.00041,
+              0.00045,
+              0.00007
+            ],
+            "eye-inner-r": [
+              0.00041,
+              0.00045,
+              0.00007
+            ],
+            "eye-outer-l": [
+              0.00041,
+              0.00056,
+              -0.00007
+            ],
+            "eye-outer-r": [
+              -0.00041,
+              0.00056,
+              -0.00007
+            ],
+            "lid-lower-l": [
+              -0.00003,
+              0.00085,
+              0.00009
+            ],
+            "lid-lower-r": [
+              0.00003,
+              0.00085,
+              0.00009
+            ],
+            "lid-upper-l": [
+              0.00003,
+              0.00015,
+              -0.00009
+            ],
+            "lid-upper-r": [
+              -0.00003,
+              0.00015,
+              -0.00009
+            ],
+            "lower-lip": [
+              0,
+              -0.00076,
+              0.00029
+            ],
+            "mouth-corner-l": [
+              -0.00074,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              0.00074,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00117,
+              0.00086
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.25,
+            0.162,
+            0.086
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 04 (man)"
+      }
+    },
+    {
+      "slot": 5,
+      "name": "Clay face 05 (man)",
+      "sex": "man",
+      "picture": "face-05.png",
+      "clay": {
+        "eyeW": 0.94,
+        "eyeH": 0.88,
+        "eyeLift": -0.5,
+        "eyeTone": 0.1,
+        "browThick": 1.2,
+        "browLift": -0.5,
+        "browArch": 1,
+        "lipW": 1.05,
+        "lipH": 0.95,
+        "lipTint": 0,
+        "beard": 3,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 18,
+        "irisColor": [
+          0.225,
+          0.141,
+          0.078
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.52,
+        "identityD": 2.57,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 1.2,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "beard",
+          "value": "Short",
+          "to": "Clay's hair system: its beards and their presets (Phase 8)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              -0.0005,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              -0.0005,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.0005,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.0005,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              -0.0005,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              -0.0005,
+              0
+            ],
+            "eye-inner-l": [
+              0.00083,
+              -0.0004,
+              -0.00015
+            ],
+            "eye-inner-r": [
+              -0.00083,
+              -0.0004,
+              -0.00015
+            ],
+            "eye-outer-l": [
+              -0.00083,
+              -0.00061,
+              0.00015
+            ],
+            "eye-outer-r": [
+              0.00083,
+              -0.00061,
+              0.00015
+            ],
+            "lid-lower-l": [
+              -0.00007,
+              0.00034,
+              0.00023
+            ],
+            "lid-lower-r": [
+              0.00007,
+              0.00034,
+              0.00023
+            ],
+            "lid-upper-l": [
+              0.00007,
+              -0.00135,
+              -0.00023
+            ],
+            "lid-upper-r": [
+              -0.00007,
+              -0.00135,
+              -0.00023
+            ],
+            "lower-lip": [
+              0,
+              0.00026,
+              -0.0001
+            ],
+            "mouth-corner-l": [
+              0.00124,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00124,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              -0.00039,
+              -0.00029
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.225,
+            0.141,
+            0.078
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 05 (man)"
+      }
+    },
+    {
+      "slot": 6,
+      "name": "Clay face 06 (man)",
+      "sex": "man",
+      "picture": "face-06.png",
+      "clay": {
+        "eyeW": 1.08,
+        "eyeH": 1.05,
+        "eyeLift": 0,
+        "eyeTone": 0.4,
+        "browThick": 0.9,
+        "browLift": 1.5,
+        "browArch": 2,
+        "lipW": 1.02,
+        "lipH": 1.2,
+        "lipTint": 0.2,
+        "beard": 2,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 18,
+        "irisColor": [
+          0.3,
+          0.204,
+          0.102
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.89,
+        "identityD": 3.12,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 0.9,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "beard",
+          "value": "Goatee",
+          "to": "Clay's hair system: its beards and their presets (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.2,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              0.00151,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              0.00151,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.00352,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.00352,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              0.00151,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              0.00151,
+              0
+            ],
+            "eye-inner-l": [
+              -0.00111,
+              -0.00014,
+              0.0002
+            ],
+            "eye-inner-r": [
+              0.00111,
+              -0.00014,
+              0.0002
+            ],
+            "eye-outer-l": [
+              0.00111,
+              0.00014,
+              -0.0002
+            ],
+            "eye-outer-r": [
+              -0.00111,
+              0.00014,
+              -0.0002
+            ],
+            "lid-lower-l": [
+              0.00003,
+              -0.00035,
+              -0.00009
+            ],
+            "lid-lower-r": [
+              -0.00003,
+              -0.00035,
+              -0.00009
+            ],
+            "lid-upper-l": [
+              -0.00003,
+              0.00035,
+              0.00009
+            ],
+            "lid-upper-r": [
+              0.00003,
+              0.00035,
+              0.00009
+            ],
+            "lower-lip": [
+              0,
+              -0.00102,
+              0.00039
+            ],
+            "mouth-corner-l": [
+              0.0005,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.0005,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00156,
+              0.00115
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.3,
+            0.204,
+            0.102
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 06 (man)"
+      }
+    },
+    {
+      "slot": 7,
+      "name": "Clay face 07 (man)",
+      "sex": "man",
+      "picture": "face-07.png",
+      "clay": {
+        "eyeW": 0.97,
+        "eyeH": 0.9,
+        "eyeLift": 0,
+        "eyeTone": 0.1,
+        "browThick": 1.3,
+        "browLift": 0,
+        "browArch": 0.5,
+        "lipW": 1.08,
+        "lipH": 1,
+        "lipTint": 0.05,
+        "beard": 1,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 12,
+        "irisColor": [
+          0.225,
+          0.141,
+          0.078
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.57,
+        "identityD": 2.28,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 1.3,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "beard",
+          "value": "Full",
+          "to": "Clay's hair system: its beards and their presets (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.05,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 1,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-mid-l": [
+              0,
+              0.0005,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.0005,
+              0
+            ],
+            "eye-inner-l": [
+              0.00041,
+              0.00005,
+              -0.00007
+            ],
+            "eye-inner-r": [
+              -0.00041,
+              0.00005,
+              -0.00007
+            ],
+            "eye-outer-l": [
+              -0.00041,
+              -0.00005,
+              0.00007
+            ],
+            "eye-outer-r": [
+              0.00041,
+              -0.00005,
+              0.00007
+            ],
+            "lid-lower-l": [
+              -0.00006,
+              0.0007,
+              0.00019
+            ],
+            "lid-lower-r": [
+              0.00006,
+              0.0007,
+              0.00019
+            ],
+            "lid-upper-l": [
+              0.00006,
+              -0.0007,
+              -0.00019
+            ],
+            "lid-upper-r": [
+              -0.00006,
+              -0.0007,
+              -0.00019
+            ],
+            "mouth-corner-l": [
+              0.00198,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00198,
+              0,
+              0
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.225,
+            0.141,
+            0.078
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 07 (man)"
+      }
+    },
+    {
+      "slot": 8,
+      "name": "Clay face 08 (woman)",
+      "sex": "woman",
+      "picture": "face-08.png",
+      "clay": {
+        "eyeW": 1,
+        "eyeH": 1,
+        "eyeLift": 0,
+        "eyeTone": 0.15,
+        "browThick": 1,
+        "browLift": 0,
+        "browArch": 0,
+        "lipW": 1,
+        "lipH": 1,
+        "lipTint": 0.3,
+        "beard": 0,
+        "liner": true,
+        "lashes": true,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 0,
+        "irisColor": [
+          0.238,
+          0.152,
+          0.082
+        ],
+        "eyelashes": "lashes-04",
+        "sculptMissMm": 0,
+        "identityD": 0,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "lipTint",
+          "value": 0.3,
+          "to": "skin and makeup: the lips (Phase 7)"
+        },
+        {
+          "field": "liner",
+          "value": true,
+          "to": "makeup: eyeliner (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {},
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.238,
+            0.152,
+            0.082
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-04"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 08 (woman)"
+      }
+    },
+    {
+      "slot": 9,
+      "name": "Clay face 09 (woman)",
+      "sex": "woman",
+      "picture": "face-09.png",
+      "clay": {
+        "eyeW": 1.07,
+        "eyeH": 1.1,
+        "eyeLift": 0,
+        "eyeTone": 0.3,
+        "browThick": 0.75,
+        "browLift": 0,
+        "browArch": 0,
+        "lipW": 1,
+        "lipH": 1,
+        "lipTint": 0.4,
+        "beard": 0,
+        "liner": true,
+        "lashes": true,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 8,
+        "irisColor": [
+          0.275,
+          0.183,
+          0.094
+        ],
+        "eyelashes": "lashes-04",
+        "sculptMissMm": 0.69,
+        "identityD": 2,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 0.75,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.4,
+          "to": "skin and makeup: the lips (Phase 7)"
+        },
+        {
+          "field": "liner",
+          "value": true,
+          "to": "makeup: eyeliner (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "eye-inner-l": [
+              -0.00106,
+              -0.00014,
+              0.00015
+            ],
+            "eye-inner-r": [
+              0.00106,
+              -0.00014,
+              0.00015
+            ],
+            "eye-outer-l": [
+              0.00106,
+              0.00014,
+              -0.00015
+            ],
+            "eye-outer-r": [
+              -0.00106,
+              0.00014,
+              -0.00015
+            ],
+            "lid-lower-l": [
+              0.00005,
+              -0.0008,
+              -0.00013
+            ],
+            "lid-lower-r": [
+              -0.00005,
+              -0.0008,
+              -0.00013
+            ],
+            "lid-upper-l": [
+              -0.00005,
+              0.0008,
+              0.00013
+            ],
+            "lid-upper-r": [
+              0.00005,
+              0.0008,
+              0.00013
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.275,
+            0.183,
+            0.094
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-04"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 09 (woman)"
+      }
+    },
+    {
+      "slot": 10,
+      "name": "Clay face 10 (woman)",
+      "sex": "woman",
+      "picture": "face-10.png",
+      "clay": {
+        "eyeW": 1,
+        "eyeH": 1,
+        "eyeLift": 0,
+        "eyeTone": 0.1,
+        "browThick": 1,
+        "browLift": 0,
+        "browArch": 0,
+        "lipW": 1.06,
+        "lipH": 1.35,
+        "lipTint": 0.5,
+        "beard": 0,
+        "liner": false,
+        "lashes": true,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 4,
+        "irisColor": [
+          0.225,
+          0.141,
+          0.078
+        ],
+        "eyelashes": "lashes-04",
+        "sculptMissMm": 0.85,
+        "identityD": 2.75,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "lipTint",
+          "value": 0.5,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "lower-lip": [
+              0,
+              -0.00195,
+              0.00071
+            ],
+            "mouth-corner-l": [
+              0.00156,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00156,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00332,
+              0.0022
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.225,
+            0.141,
+            0.078
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-04"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 10 (woman)"
+      }
+    },
+    {
+      "slot": 11,
+      "name": "Clay face 11 (woman)",
+      "sex": "woman",
+      "picture": "face-11.png",
+      "clay": {
+        "eyeW": 0.95,
+        "eyeH": 0.9,
+        "eyeLift": 0,
+        "eyeTone": 0.2,
+        "browThick": 1,
+        "browLift": 2.5,
+        "browArch": 2,
+        "lipW": 0.96,
+        "lipH": 1.1,
+        "lipTint": 0.25,
+        "beard": 0,
+        "liner": true,
+        "lashes": true,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 18,
+        "irisColor": [
+          0.25,
+          0.162,
+          0.086
+        ],
+        "eyelashes": "lashes-04",
+        "sculptMissMm": 0.83,
+        "identityD": 4.12,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "lipTint",
+          "value": 0.25,
+          "to": "skin and makeup: the lips (Phase 7)"
+        },
+        {
+          "field": "liner",
+          "value": true,
+          "to": "makeup: eyeliner (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              0.00278,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              0.00278,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.005,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.005,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              0.00278,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              0.00278,
+              0
+            ],
+            "eye-inner-l": [
+              0.00075,
+              0.0001,
+              -0.00011
+            ],
+            "eye-inner-r": [
+              -0.00075,
+              0.0001,
+              -0.00011
+            ],
+            "eye-outer-l": [
+              -0.00075,
+              -0.0001,
+              0.00011
+            ],
+            "eye-outer-r": [
+              0.00075,
+              -0.0001,
+              0.00011
+            ],
+            "lid-lower-l": [
+              -0.00005,
+              0.0008,
+              0.00013
+            ],
+            "lid-lower-r": [
+              0.00005,
+              0.0008,
+              0.00013
+            ],
+            "lid-upper-l": [
+              0.00005,
+              -0.0008,
+              -0.00013
+            ],
+            "lid-upper-r": [
+              -0.00005,
+              -0.0008,
+              -0.00013
+            ],
+            "lower-lip": [
+              0,
+              -0.00056,
+              0.0002
+            ],
+            "mouth-corner-l": [
+              -0.00104,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              0.00104,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00095,
+              0.00063
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.25,
+            0.162,
+            0.086
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-04"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 11 (woman)"
+      }
+    },
+    {
+      "slot": 12,
+      "name": "Clay face 12 (woman)",
+      "sex": "woman",
+      "picture": "face-12.png",
+      "clay": {
+        "eyeW": 1.04,
+        "eyeH": 1.04,
+        "eyeLift": 0.5,
+        "eyeTone": 0.45,
+        "browThick": 0.9,
+        "browLift": 1,
+        "browArch": 1,
+        "lipW": 1.02,
+        "lipH": 1.2,
+        "lipTint": 0.6,
+        "beard": 0,
+        "liner": true,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 18,
+        "irisColor": [
+          0.313,
+          0.215,
+          0.106
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.5,
+        "identityD": 2.37,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 0.9,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.6,
+          "to": "skin and makeup: the lips (Phase 7)"
+        },
+        {
+          "field": "liner",
+          "value": true,
+          "to": "makeup: eyeliner (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              0.00111,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              0.00111,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.00222,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.00222,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              0.00111,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              0.00111,
+              0
+            ],
+            "eye-inner-l": [
+              -0.0006,
+              0.00047,
+              0.00009
+            ],
+            "eye-inner-r": [
+              0.0006,
+              0.00047,
+              0.00009
+            ],
+            "eye-outer-l": [
+              0.0006,
+              0.00064,
+              -0.00009
+            ],
+            "eye-outer-r": [
+              -0.0006,
+              0.00064,
+              -0.00009
+            ],
+            "lid-lower-l": [
+              0.00002,
+              0.00024,
+              -0.00005
+            ],
+            "lid-lower-r": [
+              -0.00002,
+              0.00024,
+              -0.00005
+            ],
+            "lid-upper-l": [
+              -0.00002,
+              0.00088,
+              0.00005
+            ],
+            "lid-upper-r": [
+              0.00002,
+              0.00088,
+              0.00005
+            ],
+            "lower-lip": [
+              0,
+              -0.00112,
+              0.00041
+            ],
+            "mouth-corner-l": [
+              0.00052,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00052,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.0019,
+              0.00125
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.313,
+            0.215,
+            0.106
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 12 (woman)"
+      }
+    },
+    {
+      "slot": 13,
+      "name": "Clay face 13 (woman)",
+      "sex": "woman",
+      "picture": "face-13.png",
+      "clay": {
+        "eyeW": 0.95,
+        "eyeH": 0.88,
+        "eyeLift": -0.5,
+        "eyeTone": 0.1,
+        "browThick": 0.85,
+        "browLift": -0.5,
+        "browArch": 0.5,
+        "lipW": 1.04,
+        "lipH": 0.95,
+        "lipTint": 0.1,
+        "beard": 0,
+        "liner": false,
+        "lashes": false,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 16,
+        "irisColor": [
+          0.225,
+          0.141,
+          0.078
+        ],
+        "eyelashes": "lashes-01",
+        "sculptMissMm": 0.43,
+        "identityD": 2.46,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 0.85,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.1,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              -0.00056,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              -0.00056,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              -0.00056,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              -0.00056,
+              0
+            ],
+            "eye-inner-l": [
+              0.00075,
+              -0.00045,
+              -0.00011
+            ],
+            "eye-inner-r": [
+              -0.00075,
+              -0.00045,
+              -0.00011
+            ],
+            "eye-outer-l": [
+              -0.00075,
+              -0.00066,
+              0.00011
+            ],
+            "eye-outer-r": [
+              0.00075,
+              -0.00066,
+              0.00011
+            ],
+            "lid-lower-l": [
+              -0.00006,
+              0.0004,
+              0.00016
+            ],
+            "lid-lower-r": [
+              0.00006,
+              0.0004,
+              0.00016
+            ],
+            "lid-upper-l": [
+              0.00006,
+              -0.00152,
+              -0.00016
+            ],
+            "lid-upper-r": [
+              -0.00006,
+              -0.00152,
+              -0.00016
+            ],
+            "lower-lip": [
+              0,
+              0.00028,
+              -0.0001
+            ],
+            "mouth-corner-l": [
+              0.00104,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00104,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              -0.00047,
+              -0.00031
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.225,
+            0.141,
+            0.078
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-01"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 13 (woman)"
+      }
+    },
+    {
+      "slot": 14,
+      "name": "Clay face 14 (woman)",
+      "sex": "woman",
+      "picture": "face-14.png",
+      "clay": {
+        "eyeW": 1.1,
+        "eyeH": 1,
+        "eyeLift": 0,
+        "eyeTone": 0.2,
+        "browThick": 0.8,
+        "browLift": 1.5,
+        "browArch": 1.5,
+        "lipW": 0.98,
+        "lipH": 1.25,
+        "lipTint": 0.7,
+        "beard": 0,
+        "liner": true,
+        "lashes": true,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 14,
+        "irisColor": [
+          0.25,
+          0.162,
+          0.086
+        ],
+        "eyelashes": "lashes-04",
+        "sculptMissMm": 1.06,
+        "identityD": 3.83,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 0.8,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.7,
+          "to": "skin and makeup: the lips (Phase 7)"
+        },
+        {
+          "field": "liner",
+          "value": true,
+          "to": "makeup: eyeliner (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              0.00167,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              0.00167,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.00334,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.00334,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              0.00167,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              0.00167,
+              0
+            ],
+            "eye-inner-l": [
+              -0.00151,
+              -0.0002,
+              0.00022
+            ],
+            "eye-inner-r": [
+              0.00151,
+              -0.0002,
+              0.00022
+            ],
+            "eye-outer-l": [
+              0.00151,
+              0.0002,
+              -0.00022
+            ],
+            "eye-outer-r": [
+              -0.00151,
+              0.0002,
+              -0.00022
+            ],
+            "lower-lip": [
+              0,
+              -0.00139,
+              0.00051
+            ],
+            "mouth-corner-l": [
+              -0.00052,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              0.00052,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00237,
+              0.00157
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.25,
+            0.162,
+            0.086
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-04"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 14 (woman)"
+      }
+    },
+    {
+      "slot": 15,
+      "name": "Clay face 15 (woman)",
+      "sex": "woman",
+      "picture": "face-15.png",
+      "clay": {
+        "eyeW": 0.98,
+        "eyeH": 1.06,
+        "eyeLift": 0,
+        "eyeTone": 0.35,
+        "browThick": 1.1,
+        "browLift": 0.5,
+        "browArch": 0,
+        "lipW": 1.04,
+        "lipH": 1.15,
+        "lipTint": 0.35,
+        "beard": 0,
+        "liner": false,
+        "lashes": true,
+        "shape": "As made",
+        "nose": "As made",
+        "chin": "As made",
+        "mouth": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "mapped": {
+        "sculpt": 18,
+        "irisColor": [
+          0.288,
+          0.194,
+          0.098
+        ],
+        "eyelashes": "lashes-04",
+        "sculptMissMm": 0.38,
+        "identityD": 1.69,
+        "pushed": false,
+        "validator": 0
+      },
+      "waits": [
+        {
+          "field": "browThick",
+          "value": 1.1,
+          "to": "Clay's hair system: the brows' thickness (Phase 8)"
+        },
+        {
+          "field": "lipTint",
+          "value": 0.35,
+          "to": "skin and makeup: the lips (Phase 7)"
+        }
+      ],
+      "dna": {
+        "schemaVersion": 1,
+        "assetBundleVersion": "",
+        "body": {
+          "age": 30,
+          "sex": 0,
+          "height": 0.5,
+          "weight": 0.5,
+          "muscle": 0.5,
+          "bodyFat": 0.5,
+          "proportions": {},
+          "regionalShape": {}
+        },
+        "face": {
+          "presetBlend": [],
+          "regionBlends": {},
+          "sculpt": {
+            "brow-inner-l": [
+              0,
+              0.00056,
+              0
+            ],
+            "brow-inner-r": [
+              0,
+              0.00056,
+              0
+            ],
+            "brow-mid-l": [
+              0,
+              0.00056,
+              0
+            ],
+            "brow-mid-r": [
+              0,
+              0.00056,
+              0
+            ],
+            "brow-outer-l": [
+              0,
+              0.00056,
+              0
+            ],
+            "brow-outer-r": [
+              0,
+              0.00056,
+              0
+            ],
+            "eye-inner-l": [
+              0.0003,
+              0.00004,
+              -0.00004
+            ],
+            "eye-inner-r": [
+              -0.0003,
+              0.00004,
+              -0.00004
+            ],
+            "eye-outer-l": [
+              -0.0003,
+              -0.00004,
+              0.00004
+            ],
+            "eye-outer-r": [
+              0.0003,
+              -0.00004,
+              0.00004
+            ],
+            "lid-lower-l": [
+              0.00003,
+              -0.00048,
+              -0.00008
+            ],
+            "lid-lower-r": [
+              -0.00003,
+              -0.00048,
+              -0.00008
+            ],
+            "lid-upper-l": [
+              -0.00003,
+              0.00048,
+              0.00008
+            ],
+            "lid-upper-r": [
+              0.00003,
+              0.00048,
+              0.00008
+            ],
+            "lower-lip": [
+              0,
+              -0.00084,
+              0.00031
+            ],
+            "mouth-corner-l": [
+              0.00104,
+              0,
+              0
+            ],
+            "mouth-corner-r": [
+              -0.00104,
+              0,
+              0
+            ],
+            "upper-lip": [
+              0,
+              0.00142,
+              0.00094
+            ]
+          },
+          "asymmetry": 0
+        },
+        "skin": {
+          "melanin": 0.5,
+          "pheomelaninRatio": 0.5,
+          "hemoglobin": 0.5,
+          "roughness": 0.5,
+          "ageDetail": 0.5,
+          "freckles": 0,
+          "moles": {
+            "seed": 0,
+            "density": 0
+          },
+          "blemishes": {
+            "seed": 0,
+            "density": 0
+          },
+          "detailMapSet": "default"
+        },
+        "eyes": {
+          "irisColor": [
+            0.288,
+            0.194,
+            0.098
+          ],
+          "irisPattern": "default",
+          "scleraTint": 0,
+          "pupil": 0.5,
+          "limbalRing": 0.5
+        },
+        "mouth": {
+          "teethSet": "default",
+          "teethColor": 0.5,
+          "teethAlignment": 0.5,
+          "tongue": "default"
+        },
+        "nails": {
+          "length": 0
+        },
+        "hair": {
+          "slot": ""
+        },
+        "eyebrows": {
+          "slot": ""
+        },
+        "eyelashes": {
+          "slot": "",
+          "cards": "lashes-04"
+        },
+        "bodyHair": {},
+        "colorFromHair": true,
+        "pins": [],
+        "name": "Clay face 15 (woman)"
+      }
+    }
+  ],
+  "errors": []
+}

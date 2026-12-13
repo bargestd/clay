@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-shirt-linen", "name": "Linen shirt", "line": "men", "block": "bodice", "bands": ["teen", "adult"], "variantOf": "men-shirt-short",
+  "params": {"neck": "crew", "sleeve": "short", "hem": "hip", "hemShape": "straight", "ease": "regular", "cut": "straight", "stiffness": 0.45},
+  "parts": [{"kind": "collar", "style": "point"},{"kind": "placket"}],
+  "fabric": "polyhaven:rough_linen", "weave": "woven", "tints": {"main": [0.82,0.78,0.68]} }

@@ -1,0 +1,25 @@
+[package]
+name = "accra-rig"
+version = "0.1.0"
+edition = "2021"
+description = "Adam's rig step (wasm): HumanRig.update (src/human/rig/controller.ts) and everything it runs per step, bit for bit with the TypeScript, a batch of people a call"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+# selftest: exports that check this crate's copies of V8's Math.hypot and Math.round against the page's own (the
+# harness only; never in the build the game loads: tools/build-wasm.mjs builds without it)
+[features]
+selftest = []
+
+# Clay's release profile (wasm/accra-gen, accra-sim, accra-human; perf-rust-wasm skill): keep it identical
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

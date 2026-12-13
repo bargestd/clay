@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "unisex-polo", "name": "Polo shirt", "line": "unisex", "block": "bodice", "bands": ["child", "teen", "adult"],
+  "params": {"neck": "crew", "sleeve": "short", "hem": "hip", "ease": "regular", "cut": "shaped", "stiffness": 0.4},
+  "parts": [{"kind": "collar", "style": "polo"}, {"kind": "placket", "length": "short"}],
+  "fabric": "polyhaven:waffle_pique_cotton", "fabricScale": 0.24, "weave": "knit", "tints": {"main": [0.2, 0.45, 0.75]} }

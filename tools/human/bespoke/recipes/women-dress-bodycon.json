@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-dress-bodycon", "name": "Fitted dress", "line": "women", "block": "dress", "bands": ["teen", "adult"],
+  "params": { "fit": "tight", "length": "knee", "neck": "scoop", "flare": 0, "slit": "back", "slitHeight": 0.15 },
+  "fabric": "polyhaven:bi_stretch", "weave": "knit",
+  "parts": [ { "kind": "neckBand", "style": "binding" }, { "kind": "armBands" } ] }

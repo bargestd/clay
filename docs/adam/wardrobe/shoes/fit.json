@@ -1,0 +1,1566 @@
+{
+ "airmax": {
+  "14": {
+   "size": 1.1303,
+   "pitch": 5.8,
+   "liftMm": 36.9,
+   "squeeze": 0,
+   "at": [
+    -0.001,
+    0,
+    -0.0648
+   ],
+   "hidden": 4176,
+   "underMm": 0,
+   "toeRoomMm": 8.5,
+   "standInMm": 8.3
+  },
+  "20": {
+   "size": 1.1255,
+   "pitch": 6.1,
+   "liftMm": 38.1,
+   "squeeze": 0,
+   "at": [
+    -0.0008,
+    0,
+    -0.0636
+   ],
+   "hidden": 4177,
+   "underMm": 0,
+   "toeRoomMm": 12.9,
+   "standInMm": 7.8
+  },
+  "30": {
+   "size": 1.1248,
+   "pitch": 6.2,
+   "liftMm": 38.1,
+   "squeeze": 0,
+   "at": [
+    -0.0007,
+    0,
+    -0.0641
+   ],
+   "hidden": 4173,
+   "underMm": 0,
+   "toeRoomMm": 13,
+   "standInMm": 11.7
+  },
+  "45": {
+   "size": 1.125,
+   "pitch": 6.1,
+   "liftMm": 37.7,
+   "squeeze": 0,
+   "at": [
+    -0.0005,
+    0,
+    -0.064
+   ],
+   "hidden": 4171,
+   "underMm": 0,
+   "toeRoomMm": 13.1,
+   "standInMm": 9.8
+  },
+  "65": {
+   "size": 1.1261,
+   "pitch": 5.8,
+   "liftMm": 36.8,
+   "squeeze": 0,
+   "at": [
+    -0.0001,
+    0,
+    -0.0641
+   ],
+   "hidden": 4190,
+   "underMm": 0,
+   "toeRoomMm": 12.6,
+   "standInMm": 5.2
+  },
+  "85": {
+   "size": 1.1281,
+   "pitch": 4.2,
+   "liftMm": 35.4,
+   "squeeze": 0,
+   "at": [
+    0.0005,
+    0,
+    -0.064
+   ],
+   "hidden": 4186,
+   "underMm": 0,
+   "toeRoomMm": 10.9,
+   "standInMm": 1.7
+  }
+ },
+ "high-heels": {
+  "14": {
+   "size": 1.0626,
+   "pitch": 33.1,
+   "liftMm": 74.1,
+   "squeeze": 0.11,
+   "at": [
+    -0.0048,
+    0,
+    -0.107
+   ],
+   "hidden": 3168,
+   "underMm": 4.7,
+   "toeRoomMm": 20.9,
+   "standInMm": 15.4
+  },
+  "20": {
+   "size": 1.0645,
+   "pitch": 34.2,
+   "liftMm": 78.9,
+   "squeeze": 0.07,
+   "at": [
+    -0.0049,
+    0,
+    -0.1109
+   ],
+   "hidden": 2616,
+   "underMm": 0,
+   "toeRoomMm": 26,
+   "standInMm": 11.2
+  },
+  "30": {
+   "size": 1.0572,
+   "pitch": 34.7,
+   "liftMm": 78.8,
+   "squeeze": 0.1,
+   "at": [
+    -0.0058,
+    0,
+    -0.1155
+   ],
+   "hidden": 2544,
+   "underMm": 0,
+   "toeRoomMm": 24.2,
+   "standInMm": 11
+  },
+  "45": {
+   "size": 1.0564,
+   "pitch": 34.8,
+   "liftMm": 78.3,
+   "squeeze": 0.1,
+   "at": [
+    -0.0057,
+    0,
+    -0.1169
+   ],
+   "hidden": 2580,
+   "underMm": 0,
+   "toeRoomMm": 24.1,
+   "standInMm": 10.9
+  },
+  "65": {
+   "size": 1.0563,
+   "pitch": 34.2,
+   "liftMm": 77.1,
+   "squeeze": 0.07,
+   "at": [
+    -0.0053,
+    0,
+    -0.1197
+   ],
+   "hidden": 2832,
+   "underMm": 0,
+   "toeRoomMm": 22.1,
+   "standInMm": 11.4
+  },
+  "85": {
+   "size": 1.055,
+   "pitch": 34.6,
+   "liftMm": 75.8,
+   "squeeze": 0.08,
+   "at": [
+    -0.0051,
+    0,
+    -0.1231
+   ],
+   "hidden": 2986,
+   "underMm": 0,
+   "toeRoomMm": 21.4,
+   "standInMm": 13
+  }
+ },
+ "mary-janes": {
+  "14": {
+   "size": 1.1559,
+   "pitch": 1.9,
+   "liftMm": 18.4,
+   "squeeze": 0,
+   "at": [
+    -0.0014,
+    0,
+    -0.0248
+   ],
+   "hidden": 2939,
+   "underMm": 0.5,
+   "toeRoomMm": 2.1,
+   "standInMm": 7.8
+  },
+  "20": {
+   "size": 1.1534,
+   "pitch": 2.1,
+   "liftMm": 18.9,
+   "squeeze": 0,
+   "at": [
+    -0.0011,
+    0,
+    -0.0247
+   ],
+   "hidden": 2778,
+   "underMm": 0,
+   "toeRoomMm": 6.5,
+   "standInMm": 8
+  },
+  "30": {
+   "size": 1.1498,
+   "pitch": 2.1,
+   "liftMm": 18.7,
+   "squeeze": 0,
+   "at": [
+    -0.0011,
+    0,
+    -0.022
+   ],
+   "hidden": 2678,
+   "underMm": 0,
+   "toeRoomMm": 6.6,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.15,
+   "pitch": 2,
+   "liftMm": 18.3,
+   "squeeze": 0,
+   "at": [
+    -0.0009,
+    0,
+    -0.0217
+   ],
+   "hidden": 2713,
+   "underMm": 0,
+   "toeRoomMm": 6.8,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.153,
+   "pitch": 1.7,
+   "liftMm": 17.5,
+   "squeeze": 0,
+   "at": [
+    -0.0004,
+    0,
+    -0.0231
+   ],
+   "hidden": 2819,
+   "underMm": 0,
+   "toeRoomMm": 6.5,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.1537,
+   "pitch": 1.4,
+   "liftMm": 16.5,
+   "squeeze": 0,
+   "at": [
+    0.0001,
+    0,
+    -0.0222
+   ],
+   "hidden": 2868,
+   "underMm": 0,
+   "toeRoomMm": 6,
+   "standInMm": 1.1
+  }
+ },
+ "cebo": {
+  "14": {
+   "size": 1.0906,
+   "pitch": 10,
+   "liftMm": 47.5,
+   "squeeze": 0.06,
+   "at": [
+    0.0056,
+    0,
+    -0.0901
+   ],
+   "hidden": 4012,
+   "underMm": 0,
+   "toeRoomMm": 4.1,
+   "standInMm": 9
+  },
+  "20": {
+   "size": 1.0794,
+   "pitch": 10,
+   "liftMm": 48.7,
+   "squeeze": 0.06,
+   "at": [
+    0.0057,
+    0,
+    -0.0809
+   ],
+   "hidden": 3944,
+   "underMm": 0,
+   "toeRoomMm": 8,
+   "standInMm": 7.5
+  },
+  "30": {
+   "size": 1.0885,
+   "pitch": 8.7,
+   "liftMm": 45.3,
+   "squeeze": 0.04,
+   "at": [
+    0.0059,
+    0,
+    -0.0844
+   ],
+   "hidden": 3916,
+   "underMm": 0,
+   "toeRoomMm": 8.2,
+   "standInMm": 11.6
+  },
+  "45": {
+   "size": 1.0881,
+   "pitch": 8.6,
+   "liftMm": 44.6,
+   "squeeze": 0.05,
+   "at": [
+    0.0061,
+    0,
+    -0.0836
+   ],
+   "hidden": 3900,
+   "underMm": 0,
+   "toeRoomMm": 8.3,
+   "standInMm": 9.7
+  },
+  "65": {
+   "size": 1.1013,
+   "pitch": 8.2,
+   "liftMm": 43.6,
+   "squeeze": 0.04,
+   "at": [
+    0.0067,
+    0,
+    -0.0954
+   ],
+   "hidden": 3911,
+   "underMm": 0,
+   "toeRoomMm": 7.8,
+   "standInMm": 5.1
+  },
+  "85": {
+   "size": 1.1011,
+   "pitch": 8.1,
+   "liftMm": 42.6,
+   "squeeze": 0.05,
+   "at": [
+    0.0072,
+    0,
+    -0.0951
+   ],
+   "hidden": 3897,
+   "underMm": 0,
+   "toeRoomMm": 7.1,
+   "standInMm": 3
+  }
+ },
+ "pandan-crocs": {
+  "14": {
+   "size": 1.2013,
+   "pitch": 0,
+   "liftMm": 35.7,
+   "squeeze": 0.06,
+   "at": [
+    -0.0114,
+    0,
+    -0.0996
+   ],
+   "hidden": 3410,
+   "underMm": 0,
+   "toeRoomMm": 2.8,
+   "standInMm": 7.8
+  },
+  "20": {
+   "size": 1.1976,
+   "pitch": 0,
+   "liftMm": 33.7,
+   "squeeze": 0.05,
+   "at": [
+    -0.011,
+    0,
+    -0.0974
+   ],
+   "hidden": 3503,
+   "underMm": 0,
+   "toeRoomMm": 7.3,
+   "standInMm": 8.1
+  },
+  "30": {
+   "size": 1.1968,
+   "pitch": 0,
+   "liftMm": 32.1,
+   "squeeze": 0.05,
+   "at": [
+    -0.0109,
+    0,
+    -0.0969
+   ],
+   "hidden": 3466,
+   "underMm": 0,
+   "toeRoomMm": 7.5,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.1969,
+   "pitch": 0,
+   "liftMm": 31.9,
+   "squeeze": 0.05,
+   "at": [
+    -0.0107,
+    0,
+    -0.097
+   ],
+   "hidden": 3482,
+   "underMm": 0,
+   "toeRoomMm": 7.7,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.1976,
+   "pitch": 0,
+   "liftMm": 31.4,
+   "squeeze": 0.12,
+   "at": [
+    -0.0103,
+    0,
+    -0.0974
+   ],
+   "hidden": 3511,
+   "underMm": 0,
+   "toeRoomMm": 7.3,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.1985,
+   "pitch": 0,
+   "liftMm": 30.8,
+   "squeeze": 0.14,
+   "at": [
+    -0.0098,
+    0,
+    -0.0979
+   ],
+   "hidden": 3474,
+   "underMm": 0,
+   "toeRoomMm": 6.7,
+   "standInMm": 1.4
+  }
+ },
+ "leather-shoes": {
+  "14": {
+   "size": 1.2951,
+   "pitch": 5,
+   "liftMm": 40.7,
+   "squeeze": 0.25,
+   "at": [
+    -0.0044,
+    0,
+    -0.0436
+   ],
+   "hidden": 3936,
+   "underMm": 9.8,
+   "toeRoomMm": 24,
+   "standInMm": 8.2
+  },
+  "20": {
+   "size": 1.292,
+   "pitch": 5.3,
+   "liftMm": 42.5,
+   "squeeze": 0.21,
+   "at": [
+    -0.0041,
+    0,
+    -0.0437
+   ],
+   "hidden": 3900,
+   "underMm": 0,
+   "toeRoomMm": 29.2,
+   "standInMm": 7.8
+  },
+  "30": {
+   "size": 1.2907,
+   "pitch": 5.4,
+   "liftMm": 43.7,
+   "squeeze": 0.2,
+   "at": [
+    -0.0041,
+    0,
+    -0.0455
+   ],
+   "hidden": 3880,
+   "underMm": 0,
+   "toeRoomMm": 29.1,
+   "standInMm": 11.7
+  },
+  "45": {
+   "size": 1.2919,
+   "pitch": 4.7,
+   "liftMm": 42.4,
+   "squeeze": 0.21,
+   "at": [
+    -0.0039,
+    0,
+    -0.0442
+   ],
+   "hidden": 3895,
+   "underMm": 0,
+   "toeRoomMm": 29.1,
+   "standInMm": 9.8
+  },
+  "65": {
+   "size": 1.3058,
+   "pitch": 4.5,
+   "liftMm": 40.8,
+   "squeeze": 0.21,
+   "at": [
+    -0.0034,
+    0,
+    -0.0526
+   ],
+   "hidden": 3903,
+   "underMm": 0,
+   "toeRoomMm": 29.3,
+   "standInMm": 5.2
+  },
+  "85": {
+   "size": 1.3087,
+   "pitch": 4.3,
+   "liftMm": 39.9,
+   "squeeze": 0.22,
+   "at": [
+    -0.0029,
+    0,
+    -0.054
+   ],
+   "hidden": 3942,
+   "underMm": 0,
+   "toeRoomMm": 28.5,
+   "standInMm": 1.7
+  }
+ },
+ "slides": {
+  "14": {
+   "size": 1.062,
+   "pitch": 0,
+   "liftMm": 26.1,
+   "squeeze": 0,
+   "at": [
+    0.0032,
+    0,
+    -0.0266
+   ],
+   "hidden": 638,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 7.8
+  },
+  "20": {
+   "size": 1.0591,
+   "pitch": 0,
+   "liftMm": 26.8,
+   "squeeze": 0,
+   "at": [
+    0.0035,
+    0,
+    -0.0253
+   ],
+   "hidden": 428,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 8.1
+  },
+  "30": {
+   "size": 1.0585,
+   "pitch": 0,
+   "liftMm": 26.7,
+   "squeeze": 0,
+   "at": [
+    0.0036,
+    0,
+    -0.0251
+   ],
+   "hidden": 398,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.0586,
+   "pitch": 0,
+   "liftMm": 26.6,
+   "squeeze": 0,
+   "at": [
+    0.0038,
+    0,
+    -0.0251
+   ],
+   "hidden": 400,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.0591,
+   "pitch": 0,
+   "liftMm": 26.4,
+   "squeeze": 0,
+   "at": [
+    0.0042,
+    0,
+    -0.0253
+   ],
+   "hidden": 456,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.0598,
+   "pitch": 0,
+   "liftMm": 26.1,
+   "squeeze": 0,
+   "at": [
+    0.0048,
+    0,
+    -0.0256
+   ],
+   "hidden": 502,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 1.4
+  }
+ },
+ "spiky-sandals": {
+  "14": {
+   "size": 1.062,
+   "pitch": 0,
+   "liftMm": 24.2,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0266
+   ],
+   "hidden": 293,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 7.8
+  },
+  "20": {
+   "size": 1.0591,
+   "pitch": 0,
+   "liftMm": 24.2,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0253
+   ],
+   "hidden": 256,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 8.1
+  },
+  "30": {
+   "size": 1.0585,
+   "pitch": 0,
+   "liftMm": 23.9,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0251
+   ],
+   "hidden": 261,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.0586,
+   "pitch": 0,
+   "liftMm": 23.8,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0251
+   ],
+   "hidden": 260,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.0591,
+   "pitch": 0,
+   "liftMm": 23.6,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0253
+   ],
+   "hidden": 251,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.0598,
+   "pitch": 0,
+   "liftMm": 23.4,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0256
+   ],
+   "hidden": 253,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 1.4
+  }
+ },
+ "striped-shoe": {
+  "14": {
+   "size": 1.1723,
+   "pitch": 45,
+   "liftMm": 109.2,
+   "squeeze": 0,
+   "at": [
+    -0.0013,
+    0,
+    -0.1853
+   ],
+   "hidden": 3686,
+   "underMm": 14.1,
+   "toeRoomMm": 6.1,
+   "standInMm": 19.8
+  },
+  "20": {
+   "size": 1.1712,
+   "pitch": 45,
+   "liftMm": 113.7,
+   "squeeze": 0,
+   "at": [
+    -0.0007,
+    0,
+    -0.1897
+   ],
+   "hidden": 3542,
+   "underMm": 3.6,
+   "toeRoomMm": 6.6,
+   "standInMm": 15.3
+  },
+  "30": {
+   "size": 1.1721,
+   "pitch": 45,
+   "liftMm": 114.5,
+   "squeeze": 0,
+   "at": [
+    -0.0011,
+    0,
+    -0.1934
+   ],
+   "hidden": 3306,
+   "underMm": 0,
+   "toeRoomMm": 5.4,
+   "standInMm": 13.7
+  },
+  "45": {
+   "size": 1.1722,
+   "pitch": 45,
+   "liftMm": 114.2,
+   "squeeze": 0,
+   "at": [
+    -0.0011,
+    0,
+    -0.1948
+   ],
+   "hidden": 3330,
+   "underMm": 0,
+   "toeRoomMm": 5.3,
+   "standInMm": 13.9
+  },
+  "65": {
+   "size": 1.1729,
+   "pitch": 45,
+   "liftMm": 113.1,
+   "squeeze": 0,
+   "at": [
+    -0.0006,
+    0,
+    -0.198
+   ],
+   "hidden": 3380,
+   "underMm": 0,
+   "toeRoomMm": 4.9,
+   "standInMm": 14.7
+  },
+  "85": {
+   "size": 1.1736,
+   "pitch": 45,
+   "liftMm": 111,
+   "squeeze": 0,
+   "at": [
+    -0.0005,
+    0,
+    -0.2017
+   ],
+   "hidden": 3304,
+   "underMm": 0,
+   "toeRoomMm": 4.3,
+   "standInMm": 16.8
+  }
+ },
+ "canvas-high-tops": {
+  "14": {
+   "size": 1.2952,
+   "pitch": 1.4,
+   "liftMm": 33.5,
+   "squeeze": 0,
+   "at": [
+    -0.012,
+    0,
+    -0.0396
+   ],
+   "hidden": 4125,
+   "underMm": 0,
+   "toeRoomMm": 2.1,
+   "standInMm": 7.7
+  },
+  "20": {
+   "size": 1.2931,
+   "pitch": 1.6,
+   "liftMm": 34.6,
+   "squeeze": 0,
+   "at": [
+    -0.0116,
+    0,
+    -0.04
+   ],
+   "hidden": 4060,
+   "underMm": 0,
+   "toeRoomMm": 6.5,
+   "standInMm": 8
+  },
+  "30": {
+   "size": 1.2927,
+   "pitch": 1.7,
+   "liftMm": 34.8,
+   "squeeze": 0,
+   "at": [
+    -0.0116,
+    0,
+    -0.0402
+   ],
+   "hidden": 4017,
+   "underMm": 0,
+   "toeRoomMm": 6.8,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.2929,
+   "pitch": 1.5,
+   "liftMm": 34.5,
+   "squeeze": 0,
+   "at": [
+    -0.0114,
+    0,
+    -0.0399
+   ],
+   "hidden": 4020,
+   "underMm": 0,
+   "toeRoomMm": 6.9,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.2935,
+   "pitch": 1.2,
+   "liftMm": 33.6,
+   "squeeze": 0,
+   "at": [
+    -0.011,
+    0,
+    -0.0391
+   ],
+   "hidden": 4061,
+   "underMm": 0,
+   "toeRoomMm": 6.5,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.2943,
+   "pitch": 0.8,
+   "liftMm": 32.6,
+   "squeeze": 0,
+   "at": [
+    -0.0104,
+    0,
+    -0.0382
+   ],
+   "hidden": 4075,
+   "underMm": 0,
+   "toeRoomMm": 5.9,
+   "standInMm": 1.2
+  }
+ },
+ "flip-flops": {
+  "14": {
+   "size": 1.0605,
+   "pitch": 1.7,
+   "liftMm": 26.5,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0307
+   ],
+   "hidden": 3202,
+   "underMm": 2,
+   "toeRoomMm": null,
+   "standInMm": 7.8
+  },
+  "20": {
+   "size": 1.0577,
+   "pitch": 1.9,
+   "liftMm": 27.4,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0303
+   ],
+   "hidden": 3312,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 8
+  },
+  "30": {
+   "size": 1.0571,
+   "pitch": 1.9,
+   "liftMm": 27.4,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0303
+   ],
+   "hidden": 3326,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.0573,
+   "pitch": 1.8,
+   "liftMm": 27,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0299
+   ],
+   "hidden": 3312,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.0582,
+   "pitch": 1.4,
+   "liftMm": 26,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.029
+   ],
+   "hidden": 3278,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.0591,
+   "pitch": 1,
+   "liftMm": 25.5,
+   "squeeze": 0,
+   "at": [
+    0,
+    0,
+    -0.0282
+   ],
+   "hidden": 3202,
+   "underMm": 0,
+   "toeRoomMm": null,
+   "standInMm": 1.2
+  }
+ },
+ "clogs": {
+  "14": {
+   "size": 1.118,
+   "pitch": 4.8,
+   "liftMm": 33.2,
+   "squeeze": 0,
+   "at": [
+    -0.0016,
+    0,
+    -0.0384
+   ],
+   "hidden": 2704,
+   "underMm": 4.6,
+   "toeRoomMm": 3.7,
+   "standInMm": 8.2
+  },
+  "20": {
+   "size": 1.1138,
+   "pitch": 5,
+   "liftMm": 35.5,
+   "squeeze": 0,
+   "at": [
+    -0.0014,
+    0,
+    -0.0392
+   ],
+   "hidden": 2411,
+   "underMm": 0,
+   "toeRoomMm": 7.5,
+   "standInMm": 7.8
+  },
+  "30": {
+   "size": 1.1137,
+   "pitch": 5.5,
+   "liftMm": 35.2,
+   "squeeze": 0,
+   "at": [
+    -0.0013,
+    0,
+    -0.0393
+   ],
+   "hidden": 2409,
+   "underMm": 0,
+   "toeRoomMm": 8.1,
+   "standInMm": 11.7
+  },
+  "45": {
+   "size": 1.1139,
+   "pitch": 4.7,
+   "liftMm": 34.8,
+   "squeeze": 0,
+   "at": [
+    -0.0011,
+    0,
+    -0.039
+   ],
+   "hidden": 2405,
+   "underMm": 0,
+   "toeRoomMm": 7.7,
+   "standInMm": 9.8
+  },
+  "65": {
+   "size": 1.1157,
+   "pitch": 4.4,
+   "liftMm": 33,
+   "squeeze": 0,
+   "at": [
+    -0.0006,
+    0,
+    -0.0371
+   ],
+   "hidden": 2409,
+   "underMm": 0,
+   "toeRoomMm": 7.9,
+   "standInMm": 5.2
+  },
+  "85": {
+   "size": 1.1165,
+   "pitch": 4.2,
+   "liftMm": 32.9,
+   "squeeze": 0,
+   "at": [
+    -0.0001,
+    0,
+    -0.0369
+   ],
+   "hidden": 2454,
+   "underMm": 0,
+   "toeRoomMm": 7.3,
+   "standInMm": 1.7
+  }
+ },
+ "suede-sneaker": {
+  "14": {
+   "size": 1.1864,
+   "pitch": 2.7,
+   "liftMm": 32.1,
+   "squeeze": 0,
+   "at": [
+    0.0026,
+    0,
+    -0.1145
+   ],
+   "hidden": 4080,
+   "underMm": 0,
+   "toeRoomMm": 6.2,
+   "standInMm": 7.9
+  },
+  "20": {
+   "size": 1.1829,
+   "pitch": 2.9,
+   "liftMm": 32.9,
+   "squeeze": 0,
+   "at": [
+    0.0028,
+    0,
+    -0.114
+   ],
+   "hidden": 4010,
+   "underMm": 0,
+   "toeRoomMm": 10.5,
+   "standInMm": 8
+  },
+  "30": {
+   "size": 1.1822,
+   "pitch": 3,
+   "liftMm": 32.8,
+   "squeeze": 0,
+   "at": [
+    0.0028,
+    0,
+    -0.1141
+   ],
+   "hidden": 3996,
+   "underMm": 0,
+   "toeRoomMm": 10.8,
+   "standInMm": 11.8
+  },
+  "45": {
+   "size": 1.1824,
+   "pitch": 2.8,
+   "liftMm": 32.3,
+   "squeeze": 0,
+   "at": [
+    0.0031,
+    0,
+    -0.1138
+   ],
+   "hidden": 4010,
+   "underMm": 0,
+   "toeRoomMm": 10.9,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.1834,
+   "pitch": 2.5,
+   "liftMm": 31.2,
+   "squeeze": 0,
+   "at": [
+    0.0035,
+    0,
+    -0.1133
+   ],
+   "hidden": 4014,
+   "underMm": 0,
+   "toeRoomMm": 10.5,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.1845,
+   "pitch": 2.1,
+   "liftMm": 29.8,
+   "squeeze": 0,
+   "at": [
+    0.0042,
+    0,
+    -0.1127
+   ],
+   "hidden": 4004,
+   "underMm": 0,
+   "toeRoomMm": 9.9,
+   "standInMm": 1.2
+  }
+ },
+ "sneakers": {
+  "14": {
+   "size": 1.2434,
+   "pitch": 0.3,
+   "liftMm": 40.8,
+   "squeeze": 0.01,
+   "at": [
+    -0.0139,
+    0,
+    -0.0468
+   ],
+   "hidden": 3904,
+   "underMm": 0,
+   "toeRoomMm": 21.2,
+   "standInMm": 7.8
+  },
+  "20": {
+   "size": 1.2447,
+   "pitch": 0.5,
+   "liftMm": 41.9,
+   "squeeze": 0.04,
+   "at": [
+    -0.0133,
+    0,
+    -0.0499
+   ],
+   "hidden": 3790,
+   "underMm": 0,
+   "toeRoomMm": 26.6,
+   "standInMm": 8.1
+  },
+  "30": {
+   "size": 1.2462,
+   "pitch": 0.6,
+   "liftMm": 41.6,
+   "squeeze": 0.04,
+   "at": [
+    -0.0132,
+    0,
+    -0.0517
+   ],
+   "hidden": 3784,
+   "underMm": 0,
+   "toeRoomMm": 27.1,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.2463,
+   "pitch": 0.4,
+   "liftMm": 41.1,
+   "squeeze": 0.03,
+   "at": [
+    -0.013,
+    0,
+    -0.0513
+   ],
+   "hidden": 3792,
+   "underMm": 0,
+   "toeRoomMm": 27.2,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.2468,
+   "pitch": 0.1,
+   "liftMm": 39.9,
+   "squeeze": 0.03,
+   "at": [
+    -0.0127,
+    0,
+    -0.0504
+   ],
+   "hidden": 3788,
+   "underMm": 0,
+   "toeRoomMm": 26.7,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.2484,
+   "pitch": 0,
+   "liftMm": 39.2,
+   "squeeze": 0.03,
+   "at": [
+    -0.0122,
+    0,
+    -0.0511
+   ],
+   "hidden": 3834,
+   "underMm": 0,
+   "toeRoomMm": 25.9,
+   "standInMm": 1.4
+  }
+ },
+ "skate-shoes": {
+  "14": {
+   "size": 1.1886,
+   "pitch": 0.1,
+   "liftMm": 32.1,
+   "squeeze": 0,
+   "at": [
+    -0.003,
+    0,
+    -0.0417
+   ],
+   "hidden": 3714,
+   "underMm": 1.1,
+   "toeRoomMm": 2.1,
+   "standInMm": 7.8
+  },
+  "20": {
+   "size": 1.1922,
+   "pitch": 0.3,
+   "liftMm": 33.3,
+   "squeeze": 0,
+   "at": [
+    -0.0027,
+    0,
+    -0.0468
+   ],
+   "hidden": 3624,
+   "underMm": 0,
+   "toeRoomMm": 6.5,
+   "standInMm": 8.1
+  },
+  "30": {
+   "size": 1.1862,
+   "pitch": 0.4,
+   "liftMm": 33.1,
+   "squeeze": 0,
+   "at": [
+    -0.0026,
+    0,
+    -0.0419
+   ],
+   "hidden": 3602,
+   "underMm": 0,
+   "toeRoomMm": 6.8,
+   "standInMm": 11.9
+  },
+  "45": {
+   "size": 1.1863,
+   "pitch": 0.3,
+   "liftMm": 32.7,
+   "squeeze": 0,
+   "at": [
+    -0.0024,
+    0,
+    -0.0416
+   ],
+   "hidden": 3606,
+   "underMm": 0,
+   "toeRoomMm": 7,
+   "standInMm": 9.9
+  },
+  "65": {
+   "size": 1.1869,
+   "pitch": 0,
+   "liftMm": 31.9,
+   "squeeze": 0,
+   "at": [
+    -0.002,
+    0,
+    -0.0409
+   ],
+   "hidden": 3608,
+   "underMm": 0,
+   "toeRoomMm": 6.6,
+   "standInMm": 5.3
+  },
+  "85": {
+   "size": 1.1918,
+   "pitch": 0,
+   "liftMm": 31.8,
+   "squeeze": 0,
+   "at": [
+    -0.0014,
+    0,
+    -0.0451
+   ],
+   "hidden": 3610,
+   "underMm": 0,
+   "toeRoomMm": 6,
+   "standInMm": 1.4
+  }
+ },
+ "police-combat-boots": {
+  "14": {
+   "size": 1.284,
+   "pitch": 6.2,
+   "liftMm": 50,
+   "squeeze": 0,
+   "at": [
+    -0.0081,
+    0,
+    -0.0802
+   ],
+   "hidden": 4044,
+   "underMm": 0.1,
+   "toeRoomMm": 2.3,
+   "standInMm": 8.4
+  },
+  "20": {
+   "size": 1.2804,
+   "pitch": 6.4,
+   "liftMm": 52,
+   "squeeze": 0,
+   "at": [
+    -0.0078,
+    0,
+    -0.0798
+   ],
+   "hidden": 3856,
+   "underMm": 0,
+   "toeRoomMm": 6.4,
+   "standInMm": 7.7
+  },
+  "30": {
+   "size": 1.2799,
+   "pitch": 6.4,
+   "liftMm": 52.1,
+   "squeeze": 0,
+   "at": [
+    -0.0078,
+    0,
+    -0.0799
+   ],
+   "hidden": 3842,
+   "underMm": 0,
+   "toeRoomMm": 6.5,
+   "standInMm": 11.7
+  },
+  "45": {
+   "size": 1.2797,
+   "pitch": 6.5,
+   "liftMm": 52.1,
+   "squeeze": 0,
+   "at": [
+    -0.0076,
+    0,
+    -0.0801
+   ],
+   "hidden": 3830,
+   "underMm": 0,
+   "toeRoomMm": 6.7,
+   "standInMm": 9.7
+  },
+  "65": {
+   "size": 1.2832,
+   "pitch": 5,
+   "liftMm": 49.8,
+   "squeeze": 0,
+   "at": [
+    -0.0071,
+    0,
+    -0.0768
+   ],
+   "hidden": 3856,
+   "underMm": 0,
+   "toeRoomMm": 6.3,
+   "standInMm": 5.2
+  },
+  "85": {
+   "size": 1.2842,
+   "pitch": 4.8,
+   "liftMm": 48.9,
+   "squeeze": 0,
+   "at": [
+    -0.0065,
+    0,
+    -0.0769
+   ],
+   "hidden": 3890,
+   "underMm": 0,
+   "toeRoomMm": 5.7,
+   "standInMm": 1.9
+  }
+ },
+ "police-derby-shoes": {
+  "14": {
+   "size": 1.1677,
+   "pitch": 8.5,
+   "liftMm": 42,
+   "squeeze": 0.09,
+   "at": [
+    0.0048,
+    0,
+    -0.0546
+   ],
+   "hidden": 3940,
+   "underMm": 1.6,
+   "toeRoomMm": 2.4,
+   "standInMm": 8.7
+  },
+  "20": {
+   "size": 1.1666,
+   "pitch": 8.6,
+   "liftMm": 43.5,
+   "squeeze": 0.08,
+   "at": [
+    0.005,
+    0,
+    -0.0558
+   ],
+   "hidden": 3842,
+   "underMm": 0,
+   "toeRoomMm": 6.4,
+   "standInMm": 7.6
+  },
+  "30": {
+   "size": 1.1703,
+   "pitch": 8.4,
+   "liftMm": 43.1,
+   "squeeze": 0.07,
+   "at": [
+    0.0051,
+    0,
+    -0.0591
+   ],
+   "hidden": 3782,
+   "underMm": 0,
+   "toeRoomMm": 6.4,
+   "standInMm": 11.6
+  },
+  "45": {
+   "size": 1.1692,
+   "pitch": 8.4,
+   "liftMm": 42.8,
+   "squeeze": 0.08,
+   "at": [
+    0.0053,
+    0,
+    -0.0579
+   ],
+   "hidden": 3812,
+   "underMm": 0,
+   "toeRoomMm": 6.6,
+   "standInMm": 9.7
+  },
+  "65": {
+   "size": 1.1698,
+   "pitch": 8.1,
+   "liftMm": 41.5,
+   "squeeze": 0.09,
+   "at": [
+    0.0057,
+    0,
+    -0.0576
+   ],
+   "hidden": 3844,
+   "underMm": 0,
+   "toeRoomMm": 6.1,
+   "standInMm": 5.1
+  },
+  "85": {
+   "size": 1.1698,
+   "pitch": 7.9,
+   "liftMm": 40.8,
+   "squeeze": 0.06,
+   "at": [
+    0.0065,
+    0,
+    -0.0572
+   ],
+   "hidden": 3880,
+   "underMm": 0,
+   "toeRoomMm": 5.4,
+   "standInMm": 3
+  }
+ }
+}

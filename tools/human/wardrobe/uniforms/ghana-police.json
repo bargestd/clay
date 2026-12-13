@@ -1,0 +1,33 @@
+{
+  "//": "The Ghana Police Service's uniform in the Wardrobe's Uniforms tab (Kobina, 28 Nov 2026: \"remake but note that this doesn't have to fit all ages. just adults ... maybe make this a new class of outfits in a new c tab in our wardrobe, so that we can later add other professional apparel\"), from its Blender model (/Volumes/Arx 1T/police-shadas, DETAILS.md: eight outfits, each in Navy and Black, the six with a GD or Concealed top in Camo too). Its shirts and trousers are Bespoke recipes traced from it (tools/human/bespoke/recipes/police-*.json, `uniform`); its shoes the placed shoes (shoes/sources.json police-*); its beret and prints on the drive (`drive`, as made: export_beret.py, prints/render_chest.py). `prints`: the chest's embroidery (GHANA, the crest over POLICE) drawn from the front as the Blender shirt has it (prints/render_chest.py), its two groups brought in from the model's 0.145 m to 0.11 m from the middle, their size kept (prints/compose_chest.py: the mannequin's arms are out, Adam's hang, and their sleeves hid the words' outer letters), its middle `aboveArmpit` over the armpit and `x` across (m, its mannequin's, 180 cm), `width` its print's (the longer side). The flag on the left sleeve is no print: an embroidered patch, part of each shirt as the model has it (Kobina, 29 Nov: \"the ghana flag which is embroided, you printed\"; bespoke/copy.ts). A style's trousers worn under a shirt worn out are the ones without the belt (DETAILS.md: the belt shows only with the top tucked in). `undershirt`: the round neck worn under the open collar (Kobina, 28 Nov: \"in some instances they wear round necks underneath\"; the model's optional GPS_TShirt), a Bespoke recipe in the base layer, in the colourway's cloth (a colour's `under` in place of it: the camo's black, DETAILS.md), each set's `under`, the tab's switch putting it on with the set. tools/human/wardrobe/uniforms/import.mjs makes the tab's list.",
+  "id": "ghana-police",
+  "name": "Ghana Police Service",
+  "kind": "Police",
+  "bands": ["adult"],
+  "drive": "Accesories/Ghana Police",
+  "undershirt": { "recipe": "unisex-undershirt-crew", "name": "Round neck" },
+  "accessories": [
+    { "role": "beret", "id": "uniform/ghana-police/beret", "name": "Police beret", "file": "police-beret.glb", "category": "headwear.hat", "layer": "head",
+      "template": "loose", "up": "+y", "yaw": 0, "pushOut": "none", "unit": 1, "licence": "CC0-1.0", "author": "adam",
+      "source": "Ghana police uniform (Blender, made for Adam)" }
+  ],
+  "prints": {
+    "chest": { "file": "prints/chest-near.png", "side": "front", "width": 0.2859, "x": 0, "aboveArmpit": 0.0279 }
+  },
+  "colours": [
+    { "id": "navy", "name": "Navy", "cloth": [0.051, 0.106, 0.243], "beret": [0.051, 0.106, 0.243] },
+    { "id": "black", "name": "Black", "cloth": [0.078, 0.078, 0.086], "beret": [0.03, 0.03, 0.033] },
+    { "id": "camo", "name": "Camo", "fabric": "camo_ripstop.colour", "beret": [0.03, 0.03, 0.033], "under": [0.03, 0.03, 0.033], "swatch": [0.17, 0.31, 0.78],
+      "only": ["field", "office", "field-out", "office-out", "concealed", "concealed-out"] }
+  ],
+  "styles": [
+    { "id": "field", "name": "Field", "hint": "The General Duty shirt tucked in, the field trousers with cargo pockets and the belt, combat boots", "shirt": "police-shirt-gd", "trousers": "police-trousers-field", "shoes": "shoes/police-combat-boots", "tucked": true },
+    { "id": "office", "name": "Office", "hint": "The General Duty shirt with silver crest buttons, tucked in, straight trousers and the belt, derby shoes", "shirt": "police-shirt-gd-office", "trousers": "police-trousers-office", "shoes": "shoes/police-derby-shoes", "tucked": true },
+    { "id": "field-out", "name": "Field, worn out", "hint": "The General Duty shirt worn out with its lower pockets, the field trousers, combat boots", "shirt": "police-shirt-gd-out", "trousers": "police-trousers-field-plain", "shoes": "shoes/police-combat-boots", "tucked": false },
+    { "id": "office-out", "name": "Office, worn out", "hint": "The General Duty shirt with silver buttons worn out, straight trousers, derby shoes", "shirt": "police-shirt-gd-office-out", "trousers": "police-trousers-office-plain", "shoes": "shoes/police-derby-shoes", "tucked": false },
+    { "id": "buttoned", "name": "Buttoned", "hint": "The buttoned shirt with pleated pockets, tucked in, straight trousers and the belt, derby shoes", "shirt": "police-shirt-buttoned", "trousers": "police-trousers-office", "shoes": "shoes/police-derby-shoes", "tucked": true },
+    { "id": "buttoned-out", "name": "Buttoned, worn out", "hint": "The buttoned shirt worn out with its bellows pockets, straight trousers, derby shoes", "shirt": "police-shirt-buttoned-out", "trousers": "police-trousers-office-plain", "shoes": "shoes/police-derby-shoes", "tucked": false },
+    { "id": "concealed", "name": "Concealed", "hint": "The long-sleeved shirt with a concealed placket and tilted pockets, tucked in, the field trousers and the belt, combat boots", "shirt": "police-shirt-concealed", "trousers": "police-trousers-field", "shoes": "shoes/police-combat-boots", "tucked": true },
+    { "id": "concealed-out", "name": "Concealed, worn out", "hint": "The long-sleeved concealed shirt worn out, the field trousers, combat boots", "shirt": "police-shirt-concealed-out", "trousers": "police-trousers-field-plain", "shoes": "shoes/police-combat-boots", "tucked": false }
+  ]
+}

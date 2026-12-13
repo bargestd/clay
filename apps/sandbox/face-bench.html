@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adam face channels</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg: #f2efe9; --fg: #22201c; --muted: #6b665d; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1d1c1a; --fg: #ece8e0; --muted: #a39d92; } }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #note { position: fixed; left: 12px; top: 8px; color: var(--muted); }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="note">Loading…</div>
+<script type="module" src="./face-bench.ts"></script>
+</body>
+</html>

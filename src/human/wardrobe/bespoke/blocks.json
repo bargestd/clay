@@ -1,0 +1,121 @@
+{
+  "//": "Bespoke's blocks as data (ADR-0029, D2): each block's construction, the lines that may use it, the category its parameters give, each parameter's values (an enum's `is` or a number's range) and default, the defaults a line changes, and the parts it takes. recipe.ts validates a recipe against this; the constructions (tube.ts, shell.ts, hang.ts) read the parameters. Lengths are registry.json adultOnly's drop names. `waistHeight` moves a bottom's waist up or down from its rise (m, an adult's): a trouser's down to 30 cm, worn low and sagged, its crotch dropping with it once the waist passes 10 cm over the crotch's waist rings (parts.ts SAG; a short pair's hem hanging as much lower), a skirt's down to 10 cm. A dress's `waistHeight` moves its seam to the skirt, up 8 cm (an empire waist) or down 10 cm (a dropped one). `waistSize` is a trouser's, a skirt's or a dress's waist's girth over the body's (m, an adult's): 0 as cut (a trouser's snug on the waist), over 0 looser, its ease all round the waist and faded out down to the seat (a dress's 8 cm up and down from its seam), a trouser's up to 20 cm (at 25 the live cloth let its front fall open, nothing holding it up), a skirt's or a dress's 25; under 0 taken in, its ease and then its clearance off until its inside lies on the skin (make.ts waistFit), as far as each block's least goes (a dress's loosest, a straight cut's, let go of what holds it out from the bust). A hang's `drape` (0 to 1) is its rest drape (ADR-0036): 0 the cloth as made, 1 let fall from what holds it up (a skirt's waist, a dress's bodice) under gravity onto the body, its columns laid straight. The lengths (m, an adult's; ADR-0037): `sleeveLength` moves a sleeve's end along the arm from its kind's (shorter or longer, a cap to the wrist); `sleeveWidth` gives a sleeve more ease all down it, `sleeveEnd` more again toward its end (a long sleeve's from the elbow, full at the wrist and gathered into its cuff); `sleeveHem` is how deep a sleeve's hem is turned up, its row sewn that far from its edge (m, an adult's; 0 the cloth's own, a woven's 6 mm, a knit's 1.5 cm; a cuffed sleeve's has its cuff); `legLength` and a bodice's `hemLength` only lengthen a leg or a hem from its length's, never shorten it, so no length is moved into an adult-only one (D4); a hang's `hemLength` (a skirt's, a dress's) moves its hem either way, up 15 cm or down 30, but never lower than a full length's nor higher than its length allows (make.ts HANG_SHORTEST: a knee, three-quarter or full one no higher than above the knee, out of the mini's reach; a mini no higher than the booty fold, a booty one 0.06 of a drop over it). A hang's `fit`: a skirt regular (falling from the hips) or bodycon (skin-tight, coming in to the thighs, hang.ts BODYCON_TAPER); a dress loose, tight (a fitted pencil) or bodycon. A parameter's `when` (another parameter's values) or `part` (a part the recipe has) is where it applies: elsewhere it changes nothing, and the Make section hides it (ADR-0038; checks/params.mjs makes each one where it applies and checks the mesh moves). `with`: the values a choice needs of others to show (a slit, a height above 0), set by the Make section when it is chosen and the others are at their defaults. `affects: \"tuck\"`: it changes how the garment is worn, not its shape. A bodice's `layer` (ADR-0040) is its slot in the stack, the base (an undershirt next to the skin, worn under a shirt: Kobina, 28 Nov, the police \"wear round necks underneath\"), the inner (a tee, a shirt), the mid (a hoodie, a jumper) or the outer (a jacket): a mid or an outer one is made further off the body (make.ts LAYER_CLEAR) and worn over the others. A bodice's `stiffness` (0 to 1, ADR-0042) is its cloth's, for its rest drape as cloth: its bending length 0.8 cm at 0 (a fine jersey or a crepe) to 6 cm at 1 (a heavy canvas), even ratios between (0.3 a jersey's 1.5 cm, 0.5 a shirting's 2.2, 0.75 a denim's 3.6).",
+  "version": 1,
+  "blocks": {
+    "bodice": {
+      "construction": "tube",
+      "lines": ["unisex", "women", "men"],
+      "category": { "param": "sleeve", "map": { "none": "top.sleeveless", "short": "top.shortSleeve", "long": "top.longSleeve" } },
+      "params": {
+        "neck": { "is": ["crew", "v", "scoop", "camp", "oneShoulder"], "default": "crew" },
+        "shoulder": { "is": ["L", "R"], "default": "R", "when": { "neck": ["oneShoulder"] } },
+        "sleeve": { "is": ["none", "short", "long"], "default": "short" },
+        "sleeveLength": { "min": -0.12, "max": 0.15, "default": 0, "when": { "sleeve": ["short", "long"] } },
+        "sleeveWidth": { "min": -0.01, "max": 0.04, "default": 0, "when": { "sleeve": ["short", "long"] } },
+        "sleeveEnd": { "min": -0.01, "max": 0.05, "default": 0, "when": { "sleeve": ["short", "long"] } },
+        "sleeveHem": { "min": 0, "max": 0.019, "default": 0, "when": { "sleeve": ["short", "long"] }, "affects": "look" },
+        "hem": { "is": ["crop", "waist", "pastWaist", "hip"], "default": "hip" },
+        "hemLength": { "min": 0, "max": 0.12, "default": 0 },
+        "hemShape": { "is": ["straight", "curved", "shirttail"], "default": "straight" },
+        "back": { "is": ["closed", "bare"], "default": "closed" },
+        "straps": { "is": ["wide", "thin", "broad"], "default": "wide", "when": { "sleeve": ["none"] } },
+        "armhole": { "is": ["regular", "deep"], "default": "regular" },
+        "cut": { "is": ["straight", "shaped", "boxy"], "default": "straight" },
+        "ease": { "is": ["fitted", "regular", "loose"], "default": "regular" },
+        "worn": { "is": ["in", "out"], "default": "out", "affects": "tuck" },
+        "layer": { "is": ["base", "inner", "mid", "outer"], "default": "inner" },
+        "stiffness": { "min": 0, "max": 1, "default": 0.3 }
+      },
+      "byLine": { "women": { "cut": "shaped" } },
+      "parts": ["collar", "placket", "cuffs", "pocket", "zip", "hood", "hemBand", "drawstring", "neckBand", "armBands", "epaulettes", "turnups", "tape", "hemBinding"]
+    },
+    "trouser": {
+      "construction": "tube",
+      "lines": ["unisex", "women", "men"],
+      "category": { "param": "length", "map": { "booty": "bottom.shorts", "aboveKnee": "bottom.shorts", "knee": "bottom.shorts", "threeQuarter": "bottom.trousers", "full": "bottom.trousers" } },
+      "params": {
+        "length": { "is": ["booty", "aboveKnee", "knee", "threeQuarter", "full"], "default": "full" },
+        "legLength": { "min": 0, "max": 0.25, "default": 0, "when": { "length": ["booty", "aboveKnee", "knee", "threeQuarter"] } },
+        "leg": { "is": ["slim", "straight", "wide"], "default": "straight" },
+        "ease": { "is": ["skinTight", "fitted", "regular", "loose"], "default": "regular" },
+        "rise": { "is": ["low", "mid", "high"], "default": "mid" },
+        "waistHeight": { "min": -0.3, "max": 0.06, "default": 0 },
+        "waistSize": { "min": -0.05, "max": 0.2, "default": 0 },
+        "crotch": { "is": ["regular", "dropped"], "default": "regular" },
+        "waist": { "is": ["band", "elastic"], "default": "band", "part": "waistband" },
+        "vents": { "is": ["none", "side"], "default": "none" }
+      },
+      "parts": ["waistband", "beltLoops", "fly", "pockets", "drawstring", "belt"]
+    },
+    "bra": {
+      "construction": "shell",
+      "lines": ["women"],
+      "category": "base.top",
+      "params": {
+        "style": { "is": ["bra", "bikini"], "default": "bra" },
+        "strap": { "min": 0.006, "max": 0.025, "default": 0.012 }
+      },
+      "parts": ["hook", "ring", "tie"]
+    },
+    "brief": {
+      "construction": "shell",
+      "lines": ["women"],
+      "category": "base.bottom",
+      "params": {
+        "style": { "is": ["brief", "bikini"], "default": "brief" },
+        "rise": { "is": ["low", "mid", "high"], "default": "mid" },
+        "leg": { "is": ["low", "high"], "default": "low" }
+      },
+      "parts": ["tie"]
+    },
+    "skirt": {
+      "construction": "hang",
+      "lines": ["women"],
+      "category": "bottom.skirt",
+      "params": {
+        "fit": { "is": ["regular", "bodycon"], "default": "regular", "with": { "flare": 0 } },
+        "length": { "is": ["mini", "knee", "threeQuarter", "full"], "default": "knee" },
+        "hemLength": { "min": -0.15, "max": 0.3, "default": 0 },
+        "flare": { "min": 0, "max": 1, "default": 0.3 },
+        "slit": { "is": ["none", "left", "right", "front", "back"], "default": "none", "with": { "slitHeight": 0.35 } },
+        "slitHeight": { "min": 0, "max": 0.9, "default": 0, "when": { "slit": ["left", "right", "front", "back"] } },
+        "waistHeight": { "min": -0.1, "max": 0.06, "default": 0 },
+        "waistSize": { "min": -0.08, "max": 0.25, "default": 0 },
+        "drape": { "min": 0, "max": 1, "default": 1, "when": { "fit": ["regular"], "flare": { "above": 0 } } }
+      },
+      "parts": ["waistband", "zip"]
+    },
+    "dress": {
+      "construction": "hang",
+      "lines": ["women"],
+      "category": "dress",
+      "params": {
+        "fit": { "is": ["loose", "tight", "bodycon"], "default": "loose", "with": { "flare": 0 } },
+        "length": { "is": ["booty", "knee", "full"], "default": "knee" },
+        "hemLength": { "min": -0.15, "max": 0.3, "default": 0 },
+        "neck": { "is": ["crew", "v", "scoop", "oneShoulder"], "default": "scoop" },
+        "shoulder": { "is": ["L", "R"], "default": "R", "when": { "neck": ["oneShoulder"] } },
+        "back": { "is": ["closed", "bare"], "default": "closed" },
+        "straps": { "is": ["wide", "thin"], "default": "wide" },
+        "flare": { "min": 0, "max": 1, "default": 0.3 },
+        "slit": { "is": ["none", "left", "right", "front", "back"], "default": "none", "with": { "slitHeight": 0.35 } },
+        "slitHeight": { "min": 0, "max": 0.9, "default": 0, "when": { "slit": ["left", "right", "front", "back"] } },
+        "waistHeight": { "min": -0.1, "max": 0.08, "default": 0 },
+        "waistSize": { "min": -0.13, "max": 0.25, "default": 0 },
+        "drape": { "min": 0, "max": 1, "default": 1, "when": { "fit": ["loose"], "flare": { "above": 0 } } }
+      },
+      "parts": ["zip", "neckBand", "armBands"]
+    },
+    "onesie": {
+      "construction": "tube",
+      "lines": ["toddler"],
+      "category": "onepiece",
+      "params": {
+        "sleeve": { "is": ["short", "long"], "default": "short" },
+        "legs": { "is": ["none", "full"], "default": "none" },
+        "ease": { "is": ["fitted", "regular"], "default": "regular" }
+      },
+      "parts": ["snaps"]
+    }
+  }
+}

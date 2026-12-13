@@ -1,0 +1,28 @@
+[package]
+name = "accra-human"
+version = "0.1.0"
+edition = "2021"
+description = "Adam (wasm): morph evaluation and bakes, joint regression, the measurement solve, the population generator and the Wardrobe's fit, in a worker. Phase 0: the crate and its build only."
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Clay's versions, exactly (wasm/accra-sim/Cargo.toml): every dependency is pinned with = to the version in Clay's
+# lockfiles, and Cargo.lock was seeded from wasm/accra-sim/Cargo.lock; `npm run check-clay` compares every locked
+# version with Clay's. A new crate is Clay's decision (PROMPT.md §2.1): ADR first.
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+# memcount: the live bytes the allocator holds, counted (`allocated_bytes`), for tools/human/scale/clothesmem.mjs's
+# breakdown only; never in the build the game and the playground load (tools/build-wasm.mjs builds without it)
+[features]
+memcount = []
+
+# Clay's release profile (wasm/accra-gen, accra-sim; perf-rust-wasm skill): keep it identical
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

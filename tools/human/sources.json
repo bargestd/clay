@@ -1,0 +1,1078 @@
+{
+ "about": "Record the downloaded third-party sources: where each came from, its licence, its bytes and SHA-256.",
+ "sources": {
+  "makehuman-repo": {
+   "name": "MakeHuman base mesh, targets and default rig (data folders of the official repository only)",
+   "url": "https://github.com/makehumancommunity/makehuman (sparse checkout: makehuman/data/3dobjs/base.obj, makehuman/data/targets/**/*.target, makehuman/data/rigs/*)",
+   "git": "repo",
+   "globs": [
+    "makehuman/data/3dobjs/base.obj",
+    "makehuman/data/targets/**/*.target",
+    "makehuman/data/rigs/*"
+   ],
+   "licence": "CC0 1.0 (the assets; MakeHuman's code is AGPL and is neither checked out nor used)",
+   "licenceUrl": "https://static.makehumancommunity.org/oldsite/faq/what_changed_regarding_the_license_in_2020.html",
+   "credit": "MakeHuman Community (CC0; credit given though not required)",
+   "use": "hm08 base mesh, macro and regional morph targets; helpers in tooling only; the default rig for Phase 3",
+   "approved": "Kobina, 20 Nov 2026 (Phase 0 approval: MakeHuman's CC0 base mesh and targets)",
+   "commit": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+   "files": [
+    {
+     "file": "1284 files",
+     "bytes": 129928694,
+     "sha256": "48d1b841903b793cd65f6884bc680f6e3b9bc7b2d631e7d8ade3d4e271cbf0cd"
+    }
+   ]
+  },
+  "makehuman-system-assets": {
+   "name": "MakeHuman system assets (CC0 pack)",
+   "url": "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+   "page": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://static.makehumancommunity.org/about/license.html",
+   "credit": "MakeHuman Community (CC0; credit given though not required)",
+   "use": "eyes, teeth, tongue, eyebrows, eyelashes (§9, later phases); CC0 clothes for the Wardrobe work. It holds no base mesh or targets (those come from makehuman-repo)",
+   "approved": "Kobina, 20 Nov 2026 (Phase 0 approval)",
+   "files": [
+    {
+     "file": "makehuman_system_assets_cc0.zip",
+     "bytes": 280737770,
+     "sha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107"
+    }
+   ]
+  },
+  "gnm-head-v3": {
+   "name": "Google GNM Head v3 (gnm_head.npz)",
+   "url": "https://huggingface.co/google/gnm-v3/resolve/main/v3_0/gnm_head.npz",
+   "page": "https://github.com/google/GNM",
+   "licence": "Apache-2.0",
+   "licenceUrl": "https://raw.githubusercontent.com/google/GNM/main/LICENSE",
+   "credit": "GNM Head, Google LLC, Apache License 2.0",
+   "use": "head topology comparison (Phase 1); identity prior until the face library exists",
+   "approved": "Kobina, 20 Nov 2026 (Phase 0 approval)",
+   "files": [
+    {
+     "file": "LICENSE",
+     "bytes": 12823,
+     "sha256": "ba12fffb7f905c67daa3e0d9656e8638d3a0d0eee70862ec17da7db429be19f0"
+    },
+    {
+     "file": "README.md",
+     "bytes": 7886,
+     "sha256": "fc8f44a8e96e1023e96c239021f42528c19d12d969760a059c661bcc53997ce1"
+    },
+    {
+     "file": "checksums.sha256",
+     "bytes": 79,
+     "sha256": "773a19578214a81ca4acdebf64e1fe65a36a32ffe7dc59da2ef3bc3634392d96"
+    },
+    {
+     "file": "gnm_head.npz",
+     "bytes": 53328601,
+     "sha256": "61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb"
+    }
+   ]
+  },
+  "muscular-man-aaronjolson": {
+   "name": "Practice Muscular Man Anatomy Study, AaronJOlson (Sketchfab, GLB)",
+   "url": "https://sketchfab.com/3d-models/practice-muscular-man-anatomy-study-90a65453592b40b6b3e90f0685e5ba7d",
+   "page": "https://sketchfab.com/3d-models/practice-muscular-man-anatomy-study-90a65453592b40b6b3e90f0685e5ba7d",
+   "licence": "CC BY 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "credit": "Practice Muscular Man Anatomy Study by AaronJOlson (sketchfab.com/aaolson817), CC BY 4.0; its relief carried onto Adam's body",
+   "use": "the muscle definition's relief (tools/human/definition.py): the mesh itself is not in the pack",
+   "approved": "Kobina, 2 Dec 2026 (downloaded by Kobina for this)",
+   "files": [
+    {
+     "file": "practice_muscular_man_anatomy_study.glb",
+     "bytes": 1683992,
+     "sha256": "45b09c1b344ded7f7a4ccc8e14fae620052deb0626a6ee7c105256112d511faa"
+    }
+   ]
+  },
+  "ict-facekit-light": {
+   "name": "ICT-FaceKit Light: the neutral mesh and its 53 expression shapes (FaceXModel/, the 100 identity modes left out)",
+   "url": "https://github.com/ICT-VGL/ICT-FaceKit (raw files at the commit in download/COMMIT: LICENSE, CREDITS.md, README.md, FaceXModel/ less identity*.obj)",
+   "tree": true,
+   "licence": "MIT (Copyright (c) 2020 USC Institute for Creative Technologies). The Full ICT Face Model is under another USC licence and is not used",
+   "licenceUrl": "https://github.com/ICT-VGL/ICT-FaceKit/blob/master/LICENSE",
+   "credit": "ICT-FaceKit Light, USC Institute for Creative Technologies, MIT License",
+   "use": "the ARKit-named expression shapes, wrapped once onto hm08's head (Phase 6, tools/human/expressions.py)",
+   "approved": "Kobina, 20 Nov 2026 (Phase 0 approval: \"ICT-FaceKit Light (MIT, 417 MB) waits for Phase 6\")",
+   "commit": "da5f95a607f5e6b37755b38d3385d7f2853732e5",
+   "files": [
+    {
+     "file": "65 files",
+     "bytes": 148856169,
+     "sha256": "01175e5f6797c5d3f626ab92ef23df539dee72cac5c1e6fc5a01b24737c5c1f8"
+    }
+   ]
+  },
+  "lips-lite-todor-nikolov": {
+   "name": "Free Lips Alpha Pack (lips_lite), Todor Nikolov (toshicg)",
+   "url": "https://toshicg.gumroad.com (the free lite pack; the full pack is https://gum.co/zbrush_lips_alphas)",
+   "page": "https://www.artstation.com/artwork/3owgVD",
+   "licence": "Free download from the author's Gumroad, obtained by Kobina from the author; the pack states no licence terms (yo_read_this.pdf)",
+   "licenceUrl": "https://todornikolov.com/",
+   "credit": "Todor Nikolov, https://todornikolov.com/ (twitter @toshicg): Free Lips Alpha Pack",
+   "use": "the lips' line detail: lips05 main alphas (upper and lower, L, Mid, R) and transition alphas (tr1-3), baked into the face's skin maps",
+   "approved": "Kobina, 21 Nov 2026 (\"I got the lips_lite pack from the owner for free on gumroad. use it\")",
+   "files": [
+    {
+     "file": "lips_lite.zip",
+     "bytes": 25369218,
+     "sha256": "7ad7fc23eb197183da7bd7291c5884bf0d04a5b61101f2e6c2f02f7eaced7cad"
+    }
+   ]
+  },
+  "makehuman-clothes-cc0": {
+   "name": "MakeHuman clothing asset packs released as CC0 (17 zips: shirts01, pants01, shoes01, underwear01/04, suits01/02/05, skirts01, dress01, gloves01, glasses01, hats01/02, jewelry01, clothes_materials01, system_clothes_materials01)",
+   "url": "https://files.makehumancommunity.org/asset_packs/<pack>/<pack>_cc0.zip",
+   "page": "https://static.makehumancommunity.org/assets/assetpacks/index.html",
+   "licence": "CC0 1.0 (each pack page lists every asset's licence and author)",
+   "licenceUrl": "https://static.makehumancommunity.org/about/license.html",
+   "credit": "MakeHuman Community asset authors, per asset (CC0; credit given though not required)",
+   "use": "Wardrobe garments, shoes and accessories (bound to the reference bodies, graded per age band) and their materials",
+   "approved": "Kobina, 21 Nov 2026 (\"May I download MakeHuman's free clothing packs ...? Yes\")",
+   "files": [
+    {
+     "file": "clothes_materials01_cc0.zip",
+     "bytes": 98124273,
+     "sha256": "7d3287390af01e444236606db374c5200a70ad0502e49280117d645e049991ae"
+    },
+    {
+     "file": "dress01_cc0.zip",
+     "bytes": 46598791,
+     "sha256": "f49ba54a3c93acd3c3307cc5a96cfc65daf8abfed9212a7e580791d821c9e93a"
+    },
+    {
+     "file": "glasses01_cc0.zip",
+     "bytes": 5782729,
+     "sha256": "f215c58e09e31b7ee568c814067cb47704cee6da1f6fc01cffb8e9fca37bafdd"
+    },
+    {
+     "file": "gloves01_cc0.zip",
+     "bytes": 3192691,
+     "sha256": "ecdaee1d02749d17352791d415cb622a883350cc8a4b90eda3725aef35d9afb2"
+    },
+    {
+     "file": "hats01_cc0.zip",
+     "bytes": 6636192,
+     "sha256": "97b70d7bd90e74ee87a49faeb7c4a1b2762b311902974db575851daaae05b50e"
+    },
+    {
+     "file": "hats02_cc0.zip",
+     "bytes": 24018546,
+     "sha256": "838b9b51ba31d27f21198ad4506eb9b23e1c03eb246fe68f26da99e26b40e1aa"
+    },
+    {
+     "file": "jewelry01_cc0.zip",
+     "bytes": 10748516,
+     "sha256": "46673f27a65f4b9756a823313d487a220a04dd366df704dc3bd4eeba3fc6cb40"
+    },
+    {
+     "file": "pants01_cc0.zip",
+     "bytes": 21908723,
+     "sha256": "e4e0ec60db34f279be291a83cfd7b342a7c5cf09bb7676682a5f39f4f6ac4ad9"
+    },
+    {
+     "file": "shirts01_cc0.zip",
+     "bytes": 24479483,
+     "sha256": "a5a723b0e84a109bb190fcfeac7f1de4138d875da3e30fe5b3340eac9f38bcd3"
+    },
+    {
+     "file": "shoes01_cc0.zip",
+     "bytes": 82953569,
+     "sha256": "ded3f70428505eabbf1f6d7b5f61196a7366ef20757103d276ad0ed336c35ada"
+    },
+    {
+     "file": "skirts01_cc0.zip",
+     "bytes": 29554534,
+     "sha256": "293fa0c15e28e8dcea8dfff20cae31aa4b0d1268a6e6ba0a53a92ebb0f36c882"
+    },
+    {
+     "file": "suits01_cc0.zip",
+     "bytes": 42624017,
+     "sha256": "2b1d8676f3863b188e9eea98c1d8f234543d54c440e791d92b819f8ee1861f19"
+    },
+    {
+     "file": "suits02_cc0.zip",
+     "bytes": 192511027,
+     "sha256": "437f4d7ab92b698c1fb1047e7d62b22c11f195b2473e936118661dc8e6b7eb7a"
+    },
+    {
+     "file": "suits05_cc0.zip",
+     "bytes": 1309332,
+     "sha256": "4c377179b108a8600d74685d390a7b1d088a86ad77f518d03ca2f134d4256631"
+    },
+    {
+     "file": "system_clothes_materials01_cc0.zip",
+     "bytes": 48153166,
+     "sha256": "d99fdd8d393b46c545ad40ac6f1304c43dd47e215300e0021d740124b5cd05f5"
+    },
+    {
+     "file": "underwear01_cc0.zip",
+     "bytes": 60561755,
+     "sha256": "8c3b51cf18d26ea096cb92b79a7a379d1a00273ef029b5779715486180fd47d5"
+    },
+    {
+     "file": "underwear04_cc0.zip",
+     "bytes": 5619580,
+     "sha256": "ea033122a9e43fb145760f7c399d2c8632a281d4ece948d5685c58301aef142c"
+    }
+   ]
+  },
+  "makehuman-clothes-ccby": {
+   "name": "MakeHuman clothing asset packs released as CC-BY (17 zips: shirts02/03, pants02/03, shoes02/03, underwear02/03, suits03/04, skirts02, dress02/03, glasses02, hats03/04, jewelry02; underwear02's zip is named _cc0, but its pack page lists all 28 assets as CC-BY, and the page is the licence of record)",
+   "url": "https://files.makehumancommunity.org/asset_packs/<pack>/<pack>_ccby.zip (some packs end _cc-by.zip)",
+   "page": "https://static.makehumancommunity.org/assets/assetpacks/index.html",
+   "licence": "CC BY 4.0 (per asset; each pack page and each .mhclo names the author)",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "credit": "Per asset: \"<asset> by <author>, MakeHuman asset repository, CC BY 4.0\" in ATTRIBUTION.md for every asset that is packed",
+   "use": "Wardrobe garments, shoes and accessories, as the CC0 packs",
+   "approved": "Kobina, 21 Nov 2026 (\"May I download MakeHuman's free clothing packs ...? Yes\")",
+   "files": [
+    {
+     "file": "dress02_cc-by.zip",
+     "bytes": 153083646,
+     "sha256": "981f8b91d640415e7658ad700e987ecf28d5eb4e7337c02b715211ea483071b7"
+    },
+    {
+     "file": "dress03_cc-by.zip",
+     "bytes": 486395821,
+     "sha256": "d35487edda8347ac8d0250207007c18056d7aaac404e91946bf9cf1399f2bcd8"
+    },
+    {
+     "file": "glasses02_ccby.zip",
+     "bytes": 3301552,
+     "sha256": "0db9680c53ba604f8f37915e678377bb30b6d6839f168d3d8a9a0539715ebb7a"
+    },
+    {
+     "file": "hats03_cc-by.zip",
+     "bytes": 76001637,
+     "sha256": "2702d58fa04e57235881551c45adcda36a6eafde8043c2695375bc0b4b79f550"
+    },
+    {
+     "file": "hats04_cc-by.zip",
+     "bytes": 17907587,
+     "sha256": "7badd55ce80df6ed2528cc9c95bd2843ee5721b33eca15bf503c120ecbfbe2dc"
+    },
+    {
+     "file": "jewelry02_cc-by.zip",
+     "bytes": 46689940,
+     "sha256": "b5c842d40b4783dc2ae08890d78e70fc8422a22f2bd9c522835a5d9aeb438e3b"
+    },
+    {
+     "file": "pants02_ccby.zip",
+     "bytes": 131847848,
+     "sha256": "9dbcd65e03ab100977079b6960e91c334bed92e948aeda5423f11997a133904a"
+    },
+    {
+     "file": "pants03_ccby.zip",
+     "bytes": 48825857,
+     "sha256": "8753f0cd79a9987a6f490ec5621a4a392df90647ca504fa2c1a500f9c3c2f26a"
+    },
+    {
+     "file": "shirts02_ccby.zip",
+     "bytes": 175395076,
+     "sha256": "d711ca9f73212de855257ac08422e1e0ccb802e5231315c2a360d0fcfea5033e"
+    },
+    {
+     "file": "shirts03_ccby.zip",
+     "bytes": 71659687,
+     "sha256": "b3ff3596723dbc87cb07389895da760b667cf413f2c67869ccb0cdfb82a79a8a"
+    },
+    {
+     "file": "shoes02_ccby.zip",
+     "bytes": 105745850,
+     "sha256": "1b544d87dd8b3d3a9c8317e4f059be456491be979cbc9984fc53f403046f5061"
+    },
+    {
+     "file": "shoes03_ccby.zip",
+     "bytes": 50300350,
+     "sha256": "7818b43a520a90bb0286aaa1e137ddb9bbe59640c3edbdf4d9d849064ec2761b"
+    },
+    {
+     "file": "skirts02_cc-by.zip",
+     "bytes": 55608660,
+     "sha256": "20958a4669d88efc8295e2a4f5c97677f97ca47607478ee99e1a141525cff5b3"
+    },
+    {
+     "file": "suits03_cc-by.zip",
+     "bytes": 105317876,
+     "sha256": "74ace28794d27186a3f3ee26058f16906fe3c46f9f7e35a9ac7f622cd5e821eb"
+    },
+    {
+     "file": "suits04_cc-by.zip",
+     "bytes": 2187391,
+     "sha256": "dc69d8c6e7e47ab269dc21ad7a240772d0fd622a722465eaf5e7a0f5195f8ba4"
+    },
+    {
+     "file": "underwear02_cc0.zip",
+     "bytes": 105440890,
+     "sha256": "4ee841470047da9bca63a99af7f1e7c16bae7248b2904b2e0618985f3f50ef8e"
+    },
+    {
+     "file": "underwear03_cc-by.zip",
+     "bytes": 39976527,
+     "sha256": "2dfe0594808d0d296649c613d764bb1192c3a59f6c78f6f58ace32aa966c59f6"
+    }
+   ]
+  },
+  "polyhaven-fabrics": {
+   "name": "Poly Haven textures in the fabric and leather categories (42; dirty_carpet left out): 2K JPG diffuse, OpenGL normal, roughness, AO and displacement, and each asset's info.json (authors, real size in mm)",
+   "url": "https://api.polyhaven.com/assets?t=textures&c=fabric (and c=leather); files from dl.polyhaven.org",
+   "page": "https://polyhaven.com/textures/fabric",
+   "tree": true,
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://polyhaven.com/license",
+   "credit": "Poly Haven (polyhaven.com), per asset's authors in its info.json (CC0; credit given though not required)",
+   "use": "tiling fabric and leather materials at real-world scale for Wardrobe garments",
+   "approved": "Kobina, 21 Nov 2026 (\"... and the free Poly Haven and ambientCG fabrics? Yes\")",
+   "commit": "",
+   "files": [
+    {
+     "file": "256 files",
+     "bytes": 661695764,
+     "sha256": "e2707579e5e07f9129e2d1485a3cf929816e03dcffcf73efc6a782d776013a2d"
+    }
+   ]
+  },
+  "ambientcg-fabrics": {
+   "name": "ambientCG Materials in the Fabric and Leather categories (2K-JPG zips) and the API listing (listing.json: tags and real size in cm)",
+   "url": "https://ambientcg.com/api/v2/full_json?category=Fabric&type=Material (and Leather); https://ambientcg.com/get?file=<id>_2K-JPG.zip",
+   "page": "https://ambientcg.com/list?category=Fabric",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "credit": "ambientCG (ambientcg.com) (CC0; credit given though not required)",
+   "use": "tiling fabric and leather materials at real-world scale for Wardrobe garments",
+   "approved": "Kobina, 21 Nov 2026 (\"... and the free Poly Haven and ambientCG fabrics? Yes\")",
+   "files": [
+    {
+     "file": "Fabric001_2K-JPG.zip",
+     "bytes": 24111542,
+     "sha256": "198f8748b73e3e910c7e62945732142e97a3f314eaa14bbad2cad610626c9657"
+    },
+    {
+     "file": "Fabric002_2K-JPG.zip",
+     "bytes": 26523745,
+     "sha256": "e298c467a66991945b34dffc76915d51c29956279b8a69f5959f6204391c3adf"
+    },
+    {
+     "file": "Fabric003_2K-JPG.zip",
+     "bytes": 19752084,
+     "sha256": "25d0f97f47a4a517bd604864c39268ba67275b3bcfa497c383fb9fad18890cf1"
+    },
+    {
+     "file": "Fabric004_2K-JPG.zip",
+     "bytes": 6278724,
+     "sha256": "3ffdf20e88d13efd41bcee85ec3fa0fb9b2efee9a39849320c296e427a9234b2"
+    },
+    {
+     "file": "Fabric005_2K-JPG.zip",
+     "bytes": 35888961,
+     "sha256": "80cfeee11741fb42bfd1d0aa61c4f5d1de8b177b13c5d0ee99d2fea97a3a3a19"
+    },
+    {
+     "file": "Fabric006_2K-JPG.zip",
+     "bytes": 39482430,
+     "sha256": "154db91b5042b59e399266054006fcbc3b326cc4033cc5e5806088f7125b4637"
+    },
+    {
+     "file": "Fabric007_2K-JPG.zip",
+     "bytes": 26360243,
+     "sha256": "8b6738ecc0132284d7d99e221f4e0fa1d5d85f739436095347fdef6af53a09b3"
+    },
+    {
+     "file": "Fabric008_2K-JPG.zip",
+     "bytes": 24943081,
+     "sha256": "57c6e5a6503afb48374563a93bf5fc070fe4a8c1b516e6fe9fc5fc2d73d1fbc9"
+    },
+    {
+     "file": "Fabric009_2K-JPG.zip",
+     "bytes": 23693099,
+     "sha256": "e3710a48d7d30f6a4653d1384a275b19ac2930277b01b94dada29d9cf19a8204"
+    },
+    {
+     "file": "Fabric010_2K-JPG.zip",
+     "bytes": 19035414,
+     "sha256": "e3bac608159c9b537a2db2bda78e14e12b5e7bf12c8b6a300a7796bbeeddbc9f"
+    },
+    {
+     "file": "Fabric011_2K-JPG.zip",
+     "bytes": 19377852,
+     "sha256": "438c4ff2804a58fd56b94689f0b7912826cac8a07de46005f0f2904c15a8ae3b"
+    },
+    {
+     "file": "Fabric012_2K-JPG.zip",
+     "bytes": 21283854,
+     "sha256": "1730afd75b2cfef9d0675d4661a24c0ffd144c85a1e00431af214d35544da974"
+    },
+    {
+     "file": "Fabric013_2K-JPG.zip",
+     "bytes": 20975763,
+     "sha256": "8d1283aaae34a42ec9285cbdee8d990faa1e0af4265043bd08520c0e01a01760"
+    },
+    {
+     "file": "Fabric014_2K-JPG.zip",
+     "bytes": 11371970,
+     "sha256": "157c3caaaf31ee5f880af81455e4dd9c2ace2cc7f0f426c64a0cb8fbbe962058"
+    },
+    {
+     "file": "Fabric015_2K-JPG.zip",
+     "bytes": 13673078,
+     "sha256": "31239c852e0a8dbea0db5451f2a040242cf17ff609af0672db90b25548cd962c"
+    },
+    {
+     "file": "Fabric016_2K-JPG.zip",
+     "bytes": 25250967,
+     "sha256": "258c4060fcb12e4de44cacff09ce6c177869ee7ee91a31e76fc1fec51444f718"
+    },
+    {
+     "file": "Fabric017_2K-JPG.zip",
+     "bytes": 26826743,
+     "sha256": "fdf29dfc5082057e8d1d940c09287e50d52b6b9ea45cb25fe6f60998f9198ac5"
+    },
+    {
+     "file": "Fabric018_2K-JPG.zip",
+     "bytes": 21404361,
+     "sha256": "d242845ad532151644e7dfb5593d8ac4b92b93f3d3b67ed4f2c853a5dcbc3f19"
+    },
+    {
+     "file": "Fabric019_2K-JPG.zip",
+     "bytes": 23217018,
+     "sha256": "ff8419fc6a304ee26ffd9d3e4245d58b36ad83afbfebdfb43f5d857889d635ec"
+    },
+    {
+     "file": "Fabric020_2K-JPG.zip",
+     "bytes": 25687383,
+     "sha256": "44fe1b3d45a569b9bce720cd3823652b0640c1aefc2b940954e86400a64b77bd"
+    },
+    {
+     "file": "Fabric021_2K-JPG.zip",
+     "bytes": 23526862,
+     "sha256": "cf4a5ca6dfe0ecc5cc84677e40534e068eed1e6e611bda18b49431071c8a8dda"
+    },
+    {
+     "file": "Fabric022_2K-JPG.zip",
+     "bytes": 30246025,
+     "sha256": "6ad5a65a460710aa8167a7725d51fde66179a446aa5b546c3f3e65344283bf6f"
+    },
+    {
+     "file": "Fabric023_2K-JPG.zip",
+     "bytes": 31784452,
+     "sha256": "48e56288c001ff26dc6067a8547d47c032f63dda1b63e8ecf02ab16e6854aaeb"
+    },
+    {
+     "file": "Fabric024_2K-JPG.zip",
+     "bytes": 33944467,
+     "sha256": "92fde7048240e40fa55e14df5a5ac8feac191ee0ec2b3faa35fa83a1b31107b6"
+    },
+    {
+     "file": "Fabric025_2K-JPG.zip",
+     "bytes": 28797845,
+     "sha256": "0728d0569d2f4578d82461a664c08e7efaad23654a75b0eee776b523e6ee0689"
+    },
+    {
+     "file": "Fabric026_2K-JPG.zip",
+     "bytes": 27483409,
+     "sha256": "d25e9cdd1727d0343375f46bf6307d2c06fe35f4eae7697f73c4c724bf5950d4"
+    },
+    {
+     "file": "Fabric027_2K-JPG.zip",
+     "bytes": 29325892,
+     "sha256": "50235ffee8e8cc603d38be36e62b01b97b06ccc472aa5d7f802734696c5e9c14"
+    },
+    {
+     "file": "Fabric028_2K-JPG.zip",
+     "bytes": 29506092,
+     "sha256": "be3c5a8a3431548a7321fdd0cd2ce2b2aebb888a5a85e593310d2fde37392f53"
+    },
+    {
+     "file": "Fabric029_2K-JPG.zip",
+     "bytes": 29786979,
+     "sha256": "24db8a20cf67bf63153e83ea7f13eae5e472cd97ef054c7e18b0d09c7f86bb75"
+    },
+    {
+     "file": "Fabric030_2K-JPG.zip",
+     "bytes": 38032768,
+     "sha256": "7fc77fde6203911713a2fa41fa54f41f400c2670f7f7a3f4d57567dfdbf733e8"
+    },
+    {
+     "file": "Fabric031_2K-JPG.zip",
+     "bytes": 32527172,
+     "sha256": "64c3fb14fea6b25262f850b835e1ca390f3df77150b56e3e45da16c8ee6482f9"
+    },
+    {
+     "file": "Fabric032_2K-JPG.zip",
+     "bytes": 27979546,
+     "sha256": "9c7a278beffe59a20433bc181f4879910df5d10ab0ce65c7bba3bbf5a43343d0"
+    },
+    {
+     "file": "Fabric033_2K-JPG.zip",
+     "bytes": 28266005,
+     "sha256": "3cd030726d6a996d886ee5047c25474fc892f2ea4a39c71a64f282673f7ee45b"
+    },
+    {
+     "file": "Fabric034_2K-JPG.zip",
+     "bytes": 31422580,
+     "sha256": "d1c34ced545c3f3a2c77cd4f67888bf8509bdb690edf60bcb47e6cbc1c960baf"
+    },
+    {
+     "file": "Fabric035_2K-JPG.zip",
+     "bytes": 36478201,
+     "sha256": "b6f9d6537496f0794757da99ced6260000aec61af8a49c0f8410dc08e8daf9b8"
+    },
+    {
+     "file": "Fabric036_2K-JPG.zip",
+     "bytes": 33928892,
+     "sha256": "e7dd89a2bbaa89dd8868493141751230a2feb8d879ba867e4824b5cf871d3112"
+    },
+    {
+     "file": "Fabric037_2K-JPG.zip",
+     "bytes": 33565406,
+     "sha256": "156feaf51ea56993f952f931e2f8a607d93f5019ed205b6d39b2c31fdcbc1bbd"
+    },
+    {
+     "file": "Fabric038_2K-JPG.zip",
+     "bytes": 36979875,
+     "sha256": "23b5652b20ef530e139f80fb808650e158330f5c2d94f4021a43a59a7898d2cc"
+    },
+    {
+     "file": "Fabric039_2K-JPG.zip",
+     "bytes": 35386719,
+     "sha256": "723286728dd1c229260541f92a90b6b124e1c0bfdac117a90713d93d4dd9ef5e"
+    },
+    {
+     "file": "Fabric040_2K-JPG.zip",
+     "bytes": 34277416,
+     "sha256": "40288823ccd16ece253cc16a9a608e22316b65857fb122e94ff84e6c0931f997"
+    },
+    {
+     "file": "Fabric041_2K-JPG.zip",
+     "bytes": 35940661,
+     "sha256": "47fb094e8f2af6ede28fcb7730c25d1c7d3d441adfd3e21459d3d0e7a53affef"
+    },
+    {
+     "file": "Fabric042_2K-JPG.zip",
+     "bytes": 35250714,
+     "sha256": "a1ee5610c3863bac81d90609d20466117d7817581385945739a823f440d65ae3"
+    },
+    {
+     "file": "Fabric043_2K-JPG.zip",
+     "bytes": 35290500,
+     "sha256": "38082b84cb59c563e51626a7c30b25dd244ee549f80f48ba35162a1a0233ed8a"
+    },
+    {
+     "file": "Fabric044_2K-JPG.zip",
+     "bytes": 27418271,
+     "sha256": "625340c9b30dbfb8ca2895e1b8d6975c780168cae92b0970ca2ea26bb733ad5c"
+    },
+    {
+     "file": "Fabric045_2K-JPG.zip",
+     "bytes": 31537279,
+     "sha256": "e6ca2d15806601a0f9199981dd3c3efe80519ecd9d806910b2b0ab3a8320e770"
+    },
+    {
+     "file": "Fabric046_2K-JPG.zip",
+     "bytes": 26196672,
+     "sha256": "6102666374452f560481b4d3b5243c0a1741fdc1a3743fbe334069e169b50509"
+    },
+    {
+     "file": "Fabric047_2K-JPG.zip",
+     "bytes": 24531293,
+     "sha256": "1c87e5a3fe9e17705ce37c0216fb0de17e3c546dc17be4e8c83dc6656d2015f2"
+    },
+    {
+     "file": "Fabric048_2K-JPG.zip",
+     "bytes": 23656554,
+     "sha256": "01ab981cdcc096cfcd506bbbff39410a37c7e788ee9480d691429f13aa64873a"
+    },
+    {
+     "file": "Fabric049_2K-JPG.zip",
+     "bytes": 23870410,
+     "sha256": "2e90d6aecea467a6d88bc30af4e4384395b83dfd7dc16ffe2ab72663dea3f21e"
+    },
+    {
+     "file": "Fabric050_2K-JPG.zip",
+     "bytes": 35018759,
+     "sha256": "6ae7c7f710fdb3b4748bc522956624e431f2eb7657d8102670a6e973eb244442"
+    },
+    {
+     "file": "Fabric051_2K-JPG.zip",
+     "bytes": 33044242,
+     "sha256": "33cc696c9b141454b114a7dbd10e5788b7d67f37231543bacd8f1f48fd796a6c"
+    },
+    {
+     "file": "Fabric052_2K-JPG.zip",
+     "bytes": 34369610,
+     "sha256": "ebb10aeb9ec45d18189d903279969eddfcf3839a8893cfbf796515cd42bbdd41"
+    },
+    {
+     "file": "Fabric053_2K-JPG.zip",
+     "bytes": 34582221,
+     "sha256": "1ee49420cd8d15befc437f90697786f06e9383c29129c3eca64262bf6fb0a834"
+    },
+    {
+     "file": "Fabric054_2K-JPG.zip",
+     "bytes": 33099239,
+     "sha256": "2f44c3d34cc90dd4afbe90ca3e3ee46e0b3dba5528e903675104108282768648"
+    },
+    {
+     "file": "Fabric055_2K-JPG.zip",
+     "bytes": 28592769,
+     "sha256": "f8c4750b6c5df320bf015b2da7ed55b9fc3eae049ad5cd850a94d67729536240"
+    },
+    {
+     "file": "Fabric056_2K-JPG.zip",
+     "bytes": 28785181,
+     "sha256": "c6b8af6f5b2a0f05cc5d454913b037c5d6ce60708be46c6d729f70496ceb1b17"
+    },
+    {
+     "file": "Fabric057_2K-JPG.zip",
+     "bytes": 33766879,
+     "sha256": "19b882d4cb6716629dd99ee6e893439403d1ee49c67ddb007903a4ab3c4647f2"
+    },
+    {
+     "file": "Fabric058_2K-JPG.zip",
+     "bytes": 35598025,
+     "sha256": "be6c6bc759e5902ce10c938f7727b2598a05561ca4e84d4eb62c819abfde08ea"
+    },
+    {
+     "file": "Fabric059_2K-JPG.zip",
+     "bytes": 33377986,
+     "sha256": "11da930208fc331ac06f52dd8b3e82ac2c7bd5954c1c88ed057e3c2b9b575d61"
+    },
+    {
+     "file": "Fabric060_2K-JPG.zip",
+     "bytes": 31948822,
+     "sha256": "e4ca705844f23acb78d7c51ff0a3a2aa171d658d0e97bc47447d4f6f1c63366a"
+    },
+    {
+     "file": "Fabric061_2K-JPG.zip",
+     "bytes": 33405191,
+     "sha256": "27b729c1bafa7c47f5f89dea8ca43d6107156acd437c1439a30d28e9de0013c2"
+    },
+    {
+     "file": "Fabric062_2K-JPG.zip",
+     "bytes": 31585078,
+     "sha256": "af2f1e0db747b69a2c9a3916b6d4b0187c89c7e557fc7f056ab4714a2ae140e5"
+    },
+    {
+     "file": "Fabric063_2K-JPG.zip",
+     "bytes": 33153803,
+     "sha256": "3b8287ca8e4e9029f84edb189a5ff6d66bda1639ec2eb05257b6141e0c9b070c"
+    },
+    {
+     "file": "Fabric064_2K-JPG.zip",
+     "bytes": 33352559,
+     "sha256": "92e683be5af24b77b150aa38069d7020e796465f411b604db6559d8f0e2c2905"
+    },
+    {
+     "file": "Fabric065_2K-JPG.zip",
+     "bytes": 31753885,
+     "sha256": "8bf092099355c4a10453e9ed7dc296ae564ba04417bc350002fc9429b6100cf3"
+    },
+    {
+     "file": "Fabric066_2K-JPG.zip",
+     "bytes": 35769326,
+     "sha256": "7af520fce64a91a7c0eeb89a6b4e02d0c57da8c886a44ec2b5d8624eb4688be6"
+    },
+    {
+     "file": "Fabric067_2K-JPG.zip",
+     "bytes": 27694314,
+     "sha256": "765836e3e2516708cff52799604747a97fe0b804e7c7cdf1fe2e62be1deefe3d"
+    },
+    {
+     "file": "Fabric068_2K-JPG.zip",
+     "bytes": 30184158,
+     "sha256": "e5136357e1723c1e60e54be4e64eb644760ac303041f789df234f72b3bfe0525"
+    },
+    {
+     "file": "Fabric069_2K-JPG.zip",
+     "bytes": 33777925,
+     "sha256": "2b8cf27a9d3e2e1a1c485a83e7f671265a36394d30ec1e68cecff667f0ff4afe"
+    },
+    {
+     "file": "Fabric070_2K-JPG.zip",
+     "bytes": 30959624,
+     "sha256": "151834cf14ef73c7b9fd817ba080f15b1de3e710b83d62bc6c5176156ad5e35b"
+    },
+    {
+     "file": "Fabric071_2K-JPG.zip",
+     "bytes": 29111859,
+     "sha256": "c163b7d6af77293ff41422b8b8cc54612ce2cc3c56cfcbc657130fb6375c5014"
+    },
+    {
+     "file": "Fabric072_2K-JPG.zip",
+     "bytes": 35094460,
+     "sha256": "f66bd2d201701df5da004558db70a0c7896f59f11568f0f26042ea30880323c2"
+    },
+    {
+     "file": "Fabric073_2K-JPG.zip",
+     "bytes": 32776137,
+     "sha256": "2d02aa0b5cb63c7bb5b0ddebe54576a1ed67d8772f3b148c3ca1ea9265e9ba00"
+    },
+    {
+     "file": "Fabric074_2K-JPG.zip",
+     "bytes": 29415868,
+     "sha256": "be3f565d2daea90f6e13491bd7f78cca107c77d41b38e5ed4ff79d7a5dc99374"
+    },
+    {
+     "file": "Fabric075_2K-JPG.zip",
+     "bytes": 29008724,
+     "sha256": "8d95b7c23ace4a7284d9e243055382d19070708c9413b5b0b2fe996e8a74be78"
+    },
+    {
+     "file": "Fabric076_2K-JPG.zip",
+     "bytes": 29237594,
+     "sha256": "adc31d39f4ada893468d5c0ca355ac60d29df3d7b10a6d72f60a0042fb02ce03"
+    },
+    {
+     "file": "Fabric077_2K-JPG.zip",
+     "bytes": 33291229,
+     "sha256": "ea5114459059ed591aa43af2d475389f6be220252156c4ed642b440cedb5bbd5"
+    },
+    {
+     "file": "Fabric078_2K-JPG.zip",
+     "bytes": 35533589,
+     "sha256": "de03ed54126acb6651da5a274dae13c55c5fa86d4bdf05d119cb7ccad988b2e1"
+    },
+    {
+     "file": "Fabric079_2K-JPG.zip",
+     "bytes": 27253588,
+     "sha256": "4a6940ab46cdfd8edecec2a2ecb52d1bc86f913ff33a2b4dd2b1e94ae7dced33"
+    },
+    {
+     "file": "Fabric080_2K-JPG.zip",
+     "bytes": 14013781,
+     "sha256": "b3339de91b4754abbb483a2c0d07372e0b2189662b2ca6936fb034d91303f64a"
+    },
+    {
+     "file": "Fabric081A_2K-JPG.zip",
+     "bytes": 28807590,
+     "sha256": "1b16695a9d461acd2ea761debd841b67c8dcf36294c2f8b84a232900fdcc84ba"
+    },
+    {
+     "file": "Fabric081B_2K-JPG.zip",
+     "bytes": 23851369,
+     "sha256": "e1db528b138e8336ba6f5ddcb74bd49a3bfd9db3b46a8af5dbc20afb9b091900"
+    },
+    {
+     "file": "Fabric081C_2K-JPG.zip",
+     "bytes": 21429478,
+     "sha256": "19662b7e9dbf4f098f5f0957f1cb03bb0532db2c72e4076408ad6b35a105eeea"
+    },
+    {
+     "file": "Fabric082A_2K-JPG.zip",
+     "bytes": 26530617,
+     "sha256": "7c8347e092066673e72281d4605e3cb2ec9860d785c03285dbab2bb05740e3c5"
+    },
+    {
+     "file": "Fabric082B_2K-JPG.zip",
+     "bytes": 28950370,
+     "sha256": "accf10b57a59d6dd8951aee45f4b1f50e4603d0ba357493e9c59671589c8c472"
+    },
+    {
+     "file": "Fabric082C_2K-JPG.zip",
+     "bytes": 14317284,
+     "sha256": "7615117665c3b66e7e13920d303a34384db482ffa8e8a52f6835e88682da574b"
+    },
+    {
+     "file": "Fabric083_2K-JPG.zip",
+     "bytes": 22664621,
+     "sha256": "c51eafb630bc9a2d5ec1f1b0a24929182239868046b3dd284c5d8be8f153ee9b"
+    },
+    {
+     "file": "Fabric084_2K-JPG.zip",
+     "bytes": 31661150,
+     "sha256": "619cfd4c183f66711f890d1d96d3240ef4a0197a35651e0515e39465cff38a60"
+    },
+    {
+     "file": "Fabric085_2K-JPG.zip",
+     "bytes": 32434671,
+     "sha256": "8a77034f0539d10297925879d433791db927a8cb2d2494e1f20e312235807bb8"
+    },
+    {
+     "file": "Fabric086_2K-JPG.zip",
+     "bytes": 23893364,
+     "sha256": "9d49cc8711f1cabb15e39d6a9fb200f43f65b0312bf7a15e5f98883e5f6f7c0f"
+    },
+    {
+     "file": "Leather001_2K-JPG.zip",
+     "bytes": 21071985,
+     "sha256": "b0ec2811c09cde3aac464ef0d12597662141ac7479f3eaa8bca1327c1f3e3abd"
+    },
+    {
+     "file": "Leather002_2K-JPG.zip",
+     "bytes": 24296739,
+     "sha256": "13f501f5ef1788ef601d2196123e2ef08f1e72a8392bf5ac4e7b6167fb9889cf"
+    },
+    {
+     "file": "Leather003_2K-JPG.zip",
+     "bytes": 27553763,
+     "sha256": "d8e6afa814cb46e0a0d4677d27b95d306ec543813218687e16f88871479c2650"
+    },
+    {
+     "file": "Leather004_2K-JPG.zip",
+     "bytes": 24425995,
+     "sha256": "31d42f76eb3467b855ade0ff01ed1aae5d928ae590c3d6b81292c15c27279b80"
+    },
+    {
+     "file": "Leather005_2K-JPG.zip",
+     "bytes": 26270049,
+     "sha256": "261663ca20ddbcdcf8baa299f73032fd8a36cb2399d5673875325e1180e964d0"
+    },
+    {
+     "file": "Leather006_2K-JPG.zip",
+     "bytes": 28481803,
+     "sha256": "df056582372d749b4d711671c40f0057c12abccb6cd4a3e8c83d8a70462252a7"
+    },
+    {
+     "file": "Leather007_2K-JPG.zip",
+     "bytes": 24421235,
+     "sha256": "91ff8ac6e63115eb84f813173b1b7fd9c6721ea25eff3f612cb2c99fc34ec49f"
+    },
+    {
+     "file": "Leather008_2K-JPG.zip",
+     "bytes": 27974224,
+     "sha256": "b43d2e3592907f6120c636d097566b77774464141689adaff163f056def7af33"
+    },
+    {
+     "file": "Leather009_2K-JPG.zip",
+     "bytes": 16934182,
+     "sha256": "5dd9b01e4e721acdd91a108723edc00914642f9485e3211fbeae51bc01b6a02d"
+    },
+    {
+     "file": "Leather010_2K-JPG.zip",
+     "bytes": 23952379,
+     "sha256": "59dffef95d48f45510dbe5fd5fe79221e5c6ebdd53eeaf6684eb2aa4f4f2e6b6"
+    },
+    {
+     "file": "Leather011_2K-JPG.zip",
+     "bytes": 18612864,
+     "sha256": "c61346f350d1a862475dcbc4b2d31dc46113f6bce9f56eeff159beef07378641"
+    },
+    {
+     "file": "Leather012_2K-JPG.zip",
+     "bytes": 19582702,
+     "sha256": "96180597e18e9f76c1d72e92d3288b645e99f9c13bc129fa1f02487e5f322d41"
+    },
+    {
+     "file": "Leather013_2K-JPG.zip",
+     "bytes": 21404866,
+     "sha256": "62a4ea23e84851690662e46b02ceff54de2e4a4365b607ae63edadcc393ec9ac"
+    },
+    {
+     "file": "Leather014_2K-JPG.zip",
+     "bytes": 25796305,
+     "sha256": "d97df76af26ae3f3390e44040988e5b82424c91eb3605ddecedba6e4d6172619"
+    },
+    {
+     "file": "Leather015_2K-JPG.zip",
+     "bytes": 24273362,
+     "sha256": "a4a594699540794d1a09b9468a18380a536fdefca8ac7fa043f1c4fbc50e2c7d"
+    },
+    {
+     "file": "Leather016_2K-JPG.zip",
+     "bytes": 26142681,
+     "sha256": "ae310f82d992ffa4e560b79da3f3122d78087966b04b22935d157d9a7208ac08"
+    },
+    {
+     "file": "Leather017_2K-JPG.zip",
+     "bytes": 26630591,
+     "sha256": "afaf14d1467dfadbf19dae4f68908ae572e2b69f1160957d946508b1b0dae5d1"
+    },
+    {
+     "file": "Leather018_2K-JPG.zip",
+     "bytes": 25547837,
+     "sha256": "46cc7ad2e28c3fd3165027e34feb1c07a93a2f824f5be7c9caa9f546b8b41d54"
+    },
+    {
+     "file": "Leather019_2K-JPG.zip",
+     "bytes": 26018342,
+     "sha256": "a438d1a26a0e611f65a5565c9c61fcbda13f0b2b3cbe0ffacd61be86383b5335"
+    },
+    {
+     "file": "Leather020_2K-JPG.zip",
+     "bytes": 26808731,
+     "sha256": "1ca16d8c1a8043e5fb5c218bdd803fd6b96a53b1a961dab4c528a0f661819445"
+    },
+    {
+     "file": "Leather021_2K-JPG.zip",
+     "bytes": 24814479,
+     "sha256": "a3c779a21d5a3fe5a0dfcc18159cea9c9cc974760228b92131da5fb1863b7e30"
+    },
+    {
+     "file": "Leather022_2K-JPG.zip",
+     "bytes": 23838474,
+     "sha256": "31b451c3233673a82e33b9360c32c04fb8f580612f9b5e07a908bea4a7938415"
+    },
+    {
+     "file": "Leather023_2K-JPG.zip",
+     "bytes": 26704851,
+     "sha256": "61e2dddea518bcdbf77c989b77516bc18f34058b74792133ba88b4b131298184"
+    },
+    {
+     "file": "Leather024_2K-JPG.zip",
+     "bytes": 23879363,
+     "sha256": "42499fe7d768333e758ac7c8a87aad71fde3f64edda586f48c50241c58c5105e"
+    },
+    {
+     "file": "Leather025_2K-JPG.zip",
+     "bytes": 22442704,
+     "sha256": "5983cdb0ebfde6286e3b06e4147651a3cdaae16e671453ebc52c92e6eb62bb6b"
+    },
+    {
+     "file": "Leather026_2K-JPG.zip",
+     "bytes": 24017175,
+     "sha256": "681d26d63912c849151266a087290a41c2fc5e95789c2cd6669f36c45d70efa6"
+    },
+    {
+     "file": "Leather027_2K-JPG.zip",
+     "bytes": 23001174,
+     "sha256": "2ea8a15d2789d4346d63e706db213f6eac67fa5fad2edbbedaa1f8ff2c828904"
+    },
+    {
+     "file": "Leather028_2K-JPG.zip",
+     "bytes": 29282836,
+     "sha256": "c98699e941d2c9cdbabd2351b0bd218d6cce72d3b7fd7d4f0d3e0b82aeaed9f4"
+    },
+    {
+     "file": "Leather029_2K-JPG.zip",
+     "bytes": 29208763,
+     "sha256": "950acd3d810c7e90b2e27aa0007ae1d505f82b672aec5b1ec88011dc5a951947"
+    },
+    {
+     "file": "Leather030_2K-JPG.zip",
+     "bytes": 29531483,
+     "sha256": "4060fd715c5afac0ddebf4675f9e2fd02fd53592d00731fbe214f6367eeeafd6"
+    },
+    {
+     "file": "Leather031_2K-JPG.zip",
+     "bytes": 26364740,
+     "sha256": "67c7130bf70599c3459c33a1435f5a1fad1480ca327fa2ba6d14a38470006124"
+    },
+    {
+     "file": "Leather032_2K-JPG.zip",
+     "bytes": 26138914,
+     "sha256": "55fb7e280edd13046740c73fa231a35485e31d8c466f0781ae3cbc25baa2e30b"
+    },
+    {
+     "file": "Leather033A_2K-JPG.zip",
+     "bytes": 26493325,
+     "sha256": "6a0ada0d38e08b80f98f5310c444732485970c3e0b98801b7d5a58deb6fdbaa0"
+    },
+    {
+     "file": "Leather033B_2K-JPG.zip",
+     "bytes": 27742767,
+     "sha256": "9a1a56236e2457d8daf969f1f187e90c50f38508ab14bedba3c8a3c10cbb4cc9"
+    },
+    {
+     "file": "Leather033C_2K-JPG.zip",
+     "bytes": 30265537,
+     "sha256": "358d9d5700717766ecfb28dd4a7c278190ea2c93763c8713f8dfad947f1b98fa"
+    },
+    {
+     "file": "Leather034A_2K-JPG.zip",
+     "bytes": 28443080,
+     "sha256": "5b0b75d6b12b10a48d1b75f5dfd2af9026ad0d13846dc335347f991df9806260"
+    },
+    {
+     "file": "Leather034B_2K-JPG.zip",
+     "bytes": 28397378,
+     "sha256": "505c03d854564205aa4ca3dc3ea71513fe8cea08fb67aae7d58fed383eb4333f"
+    },
+    {
+     "file": "Leather034C_2K-JPG.zip",
+     "bytes": 27304848,
+     "sha256": "95f858d63014e16d2445de8aefb1047dd6fd285f3167070cf6c2b7a25b29bc24"
+    },
+    {
+     "file": "Leather034D_2K-JPG.zip",
+     "bytes": 26494731,
+     "sha256": "c18b6c4e9416d8dd09b6fb2a5650c436acf3d154ca0c967af1279baf515f8427"
+    },
+    {
+     "file": "Leather035A_2K-JPG.zip",
+     "bytes": 29444130,
+     "sha256": "c963e144e79167558330729c6a168fa53a7148bd033314694b0823331602438e"
+    },
+    {
+     "file": "Leather035B_2K-JPG.zip",
+     "bytes": 29371637,
+     "sha256": "dcba60d224c7d2b130e9d8f5fa4572ba3a10fde64668af9a54e19f05cb7512ae"
+    },
+    {
+     "file": "Leather035C_2K-JPG.zip",
+     "bytes": 28300106,
+     "sha256": "4564913b4aa6b763c323522e0ba13c88647d14305977f858a8599cf2d1e438f1"
+    },
+    {
+     "file": "Leather035D_2K-JPG.zip",
+     "bytes": 27331819,
+     "sha256": "2b037cf0a380568733d7bd31835c055d377e105b441d6d77f754e5e8afaa6b73"
+    },
+    {
+     "file": "Leather036A_2K-JPG.zip",
+     "bytes": 31763021,
+     "sha256": "2e7f5d06601120bdf7d10b4e0c28ff9b8f293465ac7fb05da30258392bf48750"
+    },
+    {
+     "file": "Leather036B_2K-JPG.zip",
+     "bytes": 31599460,
+     "sha256": "5a7e69882f8f7c3c859cb04b6c2b97ca8e4d188496d672ff74d61597af71dc0c"
+    },
+    {
+     "file": "Leather036C_2K-JPG.zip",
+     "bytes": 30453529,
+     "sha256": "be20af55d91e191c93f2fbbe725bedbcb45073f6e1be7db91b4164cd28a7329a"
+    },
+    {
+     "file": "Leather036D_2K-JPG.zip",
+     "bytes": 29277218,
+     "sha256": "7cbc9eea60729bd81c5ce1c65de3ff9916d00010cf0ad0241f0c6e42a4983083"
+    },
+    {
+     "file": "Leather037_2K-JPG.zip",
+     "bytes": 21182522,
+     "sha256": "edfefef45891df244eee88d392e30bf70e797b77898926f00ea7cde7b88e1c14"
+    },
+    {
+     "file": "Leather038_2K-JPG.zip",
+     "bytes": 25846302,
+     "sha256": "839601ca19c499d1b0745cbfe1cd678b6747ec44217cbebffe6cf404980513be"
+    },
+    {
+     "file": "Leather039_2K-JPG.zip",
+     "bytes": 29492289,
+     "sha256": "650efcd50b06d1671005e809c16c767059417505b4416a197e490dda9c420364"
+    },
+    {
+     "file": "listing.json",
+     "bytes": 44233,
+     "sha256": "66d10b283ea83d84997e3785c9c6c09899a3ca606d15b5cdc17e246008ead693"
+    }
+   ]
+  },
+  "binarycloth-fabrics": {
+   "name": "Binary Cloth's fabric swatches (15 of the 29 SKUs on Kobina's drive, clothing/Fabric, that have their colour, normal and roughness maps), each cut into a tile by tools/human/bespoke/binarycloth.mjs: download/<SKU>/<SKU>_{diff,nor_gl,rough}_tile.jpg; the drive's originals are what Fab's 3D viewer saved (model_0.obj and its 4096 px maps)",
+   "url": "Fab.com listings \"<KIND> Seamless Fabric Texture_<SKU>\" by Binary Cloth (paid, about GBP 4.57 each); saved from the listings' 3D viewer, not downloaded as bought",
+   "page": "https://www.fab.com (Binary Cloth's listings)",
+   "tree": true,
+   "licence": "NONE STATED. Not free, not CC0: paid listings with no licence given, saved from the viewer",
+   "licenceUrl": "",
+   "credit": "Binary Cloth (via Fab.com), per SKU in ATTRIBUTION.md",
+   "use": "tiling fabrics at real scale in the editor's fabric library (the picker, Make), each marked cc0: false",
+   "approved": "Kobina, 27 Nov 2026, at their own risk (\"Add them anyway\", asked whether to add paid Binary Cloth listings with no licence)",
+   "commit": "",
+   "files": [
+    {
+     "file": "45 files",
+     "bytes": 17444590,
+     "sha256": "b5647c54bf3cd3c589078e6d421472591b0056b43e73ae574e95bc81176f429f"
+    }
+   ]
+  }
+ }
+}

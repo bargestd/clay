@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "toddler-onesie-long", "name": "Bodysuit, long sleeve", "line": "toddler", "block": "onesie", "bands": ["infant"],
+  "params": { "sleeve": "long", "legs": "none", "ease": "regular" },
+  "parts": [{ "kind": "snaps" }],
+  "fabric": "polyhaven:jersey_melange", "weave": "knit" }

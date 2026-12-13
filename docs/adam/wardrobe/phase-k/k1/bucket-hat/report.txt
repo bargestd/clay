@@ -1,0 +1,35 @@
+Bucket Hat (artist/bucket-hat): headwear.hat, adult: FAIL
+
+  info: the near level cut across its UV seams: 358 triangles held by them, 280 without (its target 280)
+  info: the near level kept at 280 triangles (99 % of the editor level's area): cut to 228 it kept 33 %, a part folded away
+  info: the middle level cut across its UV seams: 358 triangles held by them, 264 without (its target 265)
+  info: the middle level kept at 264 triangles (85 % of the editor level's area): cut to 228 it kept 33 %, a part folded away
+  info: the far level cut across its UV seams: 358 triangles held by them, 258 without (its target 258)
+  info: the far level kept at 258 triangles (73 % of the editor level's area): cut to 228 it kept 33 %, a part folded away
+  error: strain: 1.12 % of the area past 0.5 on elderly 80y M
+  warn: strain: 4.90 % of the area past 0.25 on elderly 80y M
+
+the file: obj, 1843 vertices, 4612 triangles, 1 materials, UVs
+the frame: cm (×0.01), as the file is
+the cloth: 1537 vertices, 2973 triangles, 6 pieces; 95 open edges, 0 non-manifold, 1639 degenerate and 0 repeated triangles dropped
+aligned: scaled ×0.98 (its depth ×1.48 more) by its opening to the head's width and depth at the hat line (its wall never wraps the head there), its crown ×1.60 deeper to bring the opening down to it, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 11 mm onto the crown
+openings: rim; rigid groups: brim (rigid, 429), part.1 (rigid, 34)
+
+levels:
+  editor    2973 triangles,   1843 render vertices, 348 KB
+  close     1784 triangles,   1184 render vertices, 208 KB
+  near       280 triangles,    170 render vertices, 59 KB
+  middle     264 triangles,    162 render vertices, 57 KB
+  far        258 triangles,    159 render vertices, 57 KB
+
+fits:
+  adult thin F       strain fail 0.04 %, warn 0.8 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×0.994
+  adult thin M       strain fail 0.04 %, warn 0.6 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×1.055
+  adult average F    strain fail 0.04 %, warn 0.8 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×0.994
+  adult average M    strain fail 0.04 %, warn 0.6 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×1.055
+  adult heavy F      strain fail 0.29 %, warn 2.2 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×0.994
+  adult heavy M      strain fail 0.16 %, warn 0.9 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×1.054
+  adult muscular F   strain fail 0.04 %, warn 0.8 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×0.994
+  adult muscular M   strain fail 0.04 %, warn 0.4 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×1.055
+  elderly 80y F      strain fail 0.05 %, warn 4.3 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×0.966
+  elderly 80y M      strain fail 1.12 %, warn 4.9 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.00 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %, arms up 170 0.00 %, arms forward 0.00 %, crossed arms 0.00 %, sitting 0.00 %; rigid 0 mm; brim ×1.043

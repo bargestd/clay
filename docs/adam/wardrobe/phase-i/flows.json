@@ -1,0 +1,91 @@
+{
+ "date": "2026-11-22",
+ "steps": [
+  {
+   "name": "the Wardrobe tab opens in the bottom-left dock",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "the OBJ and its textures are read",
+   "ok": true,
+   "note": "model_0.obj · OBJ, 1,843 vertices, 4,612 triangles, 1 material"
+  },
+  {
+   "name": "detect: a hat, its rim, its brim rigid; moved with its own front kept",
+   "ok": true,
+   "note": "moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then raised 21 mm onto the crown"
+  },
+  {
+   "name": "compute: five levels",
+   "ok": true,
+   "note": "2,973 triangles · 361 KB; 1,784 triangles · 207 KB; 384 triangles · 84 KB; 384 triangles · 83 KB; 384 triangles · 83 KB"
+  },
+  {
+   "name": "try on: the QA passes on the adult targets, its grid drawn",
+   "ok": true,
+   "note": "PASS\n· 6 bodies in 0.4 s; 10 pictures"
+  },
+  {
+   "name": "package: into the library and its index",
+   "ok": true,
+   "note": "public/data/v1/npc/garments/imported/bucket-hat-flow-test"
+  },
+  {
+   "name": "the browser's levels are the tool's, byte for byte",
+   "ok": true,
+   "note": "artist/bucket-hat (tools/human/wardrobe/library.mjs) against the package"
+  },
+  {
+   "name": "wear: the hat on the character",
+   "ok": true,
+   "note": "imported/bucket-hat-flow-test"
+  },
+  {
+   "name": "the casual preset dresses the adult",
+   "ok": true,
+   "note": "A T-shirt, jeans or trousers, shoes: MH basic tee, MH classic jeans, Shoes (adult): artist/mh-basic-tee, artist/mh-classic-jeans, fixture/adult/shoes"
+  },
+  {
+   "name": "colours: three on the tee, each its own",
+   "ok": true,
+   "note": "{\"count\":3,\"trim\":[0.7529411764705882,0.2235294117647059,0.16862745098039217],\"limbs\":[0.12156862745098039,0.3058823529411765,0.5490196078431373]}"
+  },
+  {
+   "name": "a print on the tee's front",
+   "ok": true,
+   "note": "{\"image\":\"print:star\",\"side\":\"front\",\"x\":0,\"y\":0,\"size\":0.16,\"turn\":0,\"opacity\":1,\"tint\":[1,1,1]}"
+  },
+  {
+   "name": "the hem's width dragged in the picture",
+   "ok": true,
+   "note": "RingGizmo: width 125 %"
+  },
+  {
+   "name": "the smart preset: the shirt tucked (Q7)",
+   "ok": true,
+   "note": "A long-sleeved shirt tucked in, trousers, shoes: MH shirt and tie, Trousers (adult), Shoes (adult)"
+  },
+  {
+   "name": "the strain overlay drawn on the garments",
+   "ok": true,
+   "note": "the garments drawn by their strain"
+  },
+  {
+   "name": "a child is dressed from the child's garments",
+   "ok": true,
+   "note": "fixture/child/tee, fixture/child/trousers, fixture/child/shoes"
+  },
+  {
+   "name": "the T pose: the garments follow the body",
+   "ok": true,
+   "note": "the tee's vertices moved up to 108 mm"
+  },
+  {
+   "name": "no page errors, no failed requests",
+   "ok": true,
+   "note": ""
+  }
+ ],
+ "errors": []
+}

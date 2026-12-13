@@ -1,0 +1,52 @@
+/* Hair mode's panel (HairPanel.tsx): the library (its find box, the sexes and sections folding), the hairline's
+   picks, the brows' slit side. The thumbnails themselves and the segmented buttons are human.css's. */
+
+/* ---- the library: find box, then each sex (a heading of its own) and its sections, each folding */
+.chm-lib { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; }
+.chm-lib-find { display: flex; width: auto; }
+.chm-lib-find input { flex: 1; width: auto; }
+.chm-lib-find input::-webkit-search-cancel-button { display: none; }
+.chm-lib-clear { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; padding: 0; border: 0; border-radius: 4px;
+  color: var(--muted); background: transparent; cursor: pointer; }
+.chm-lib-clear:hover { color: var(--text); background: var(--border); }
+.chm-lib-found { font-size: 11px; color: var(--muted); }
+.chm-lib-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 10px; margin: 2px 0;
+  border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; color: var(--muted); }
+.chm-lib-empty b { color: var(--text); font-weight: 600; }
+.chm-lib-empty button { height: 24px; padding: 0 9px; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken);
+  border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.chm-lib-empty button:hover { border-color: var(--accent); }
+
+.chm-lib-sex { display: flex; flex-direction: column; gap: 4px; }
+.chm-lib-sex + .chm-lib-sex { margin-top: 6px; }
+.chm-lib-sec { display: flex; flex-direction: column; gap: 4px; padding-left: 8px; }
+.chm-lib-head { display: flex; align-items: center; gap: 5px; width: 100%; min-height: 22px; padding: 2px 4px; font: inherit; font-size: 11px;
+  color: var(--muted); text-align: left; background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
+.chm-lib-head:hover:not(:disabled) { color: var(--text); background: var(--sunken); }
+.chm-lib-head:disabled { cursor: default; }
+.chm-lib-head:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; }
+.chm-lib-head.top { min-height: 26px; padding: 3px 6px; font-size: 12px; font-weight: 600; color: var(--text);
+  background: var(--sunken); border: 1px solid var(--border); }
+.chm-lib-head.top:hover:not(:disabled) { border-color: var(--muted); }
+.chm-lib-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-lib-count { font-size: 10px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chm-lib-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.chm-lib-sex > .chm-thumbs-grid { padding-left: 8px; }
+
+/* ---- the hairline's presets as picks: a drawn head each, its hair above its line, the brows for scale */
+.chm-hl { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
+.chm-hl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 4px; }
+.chm-hl-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 4px 3px 3px; font: inherit; font-size: 10px;
+  line-height: 1.25; color: var(--muted); background: var(--sunken); border: 1px solid var(--border); border-radius: 7px; cursor: pointer; }
+.chm-hl-pick:hover { color: var(--text); border-color: var(--muted); }
+.chm-hl-pick.on { color: var(--text); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.chm-hl-pick svg { display: block; width: 100%; height: auto; border-radius: 4px; background: #3a3532; }
+.chm-hl-pick span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-align: center; min-height: 2.5em; }
+.chm-hl-pick .skin { fill: #c49a7c; }
+.chm-hl-pick .hair { fill: #2e2622; }
+.chm-hl-pick .brow { fill: none; stroke: #2e2622; stroke-width: 3.4; stroke-linecap: round; }
+
+/* ---- the brows' slit side */
+.chm-hair-side-hint { margin: 2px 0 4px; font-size: 11px; color: var(--muted); }
+.chm-seg button:disabled { opacity: .45; cursor: default; }
+.chm-seg button:disabled:hover { color: var(--muted); }

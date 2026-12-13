@@ -1,0 +1,204 @@
+/* tslint:disable */
+/* eslint-disable */
+
+/**
+ * a body at its rest in base order (a bake's), the frames found on it
+ */
+export class JewelBody {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * placeFrame at a place (`spot` frame.rs SPOT_*, `finger` 0 thumb .. 4 little): 0, its frame in `frame_out` (o,
+     * x, y, z, has radius, radius, has surface, surface); else why not (frame.rs E_* | the slot)
+     */
+    frame(st: JewelStatics, spot: number, right: boolean, finger: number): number;
+    /**
+     * the last frame found (FRAME_LEN numbers)
+     */
+    frame_out(): Float64Array;
+    /**
+     * placed.ts bodyOf: the rest in the render order (`rest`, `rn`) put in base order (`src` each render vertex's base
+     * vertex; each base vertex its first render vertex's), `n` base vertices
+     */
+    static from_render(rest: Float32Array, rn: Float32Array, src: Uint32Array, n: number): JewelBody;
+    /**
+     * a body already in base order
+     */
+    constructor(pos: Float32Array, nrm: Float32Array);
+    /**
+     * the normals in base order (a copy)
+     */
+    nrm(): Float32Array;
+    /**
+     * the positions in base order (a copy)
+     */
+    pos(): Float32Array;
+}
+
+/**
+ * the skin a chain rests on (jewel.ts chainSkin), and its rests found (chainRest)
+ */
+export class JewelChainSkin {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * TriIndex.closest(p, bary, rings) on this skin: the triangle (its first-corner index, −1 none) and the
+     * barycentrics (the proof's: closest checked against the TypeScript's on its own)
+     */
+    closest(x: number, y: number, z: number, rings: number): Float64Array;
+    /**
+     * `keep` the regions kept (scalp, face, neck, torso, upperArm.L, upperArm.R: their indices), `oy` the neck's
+     * height
+     */
+    constructor(pos: Float32Array, tri: Uint32Array, labels: Uint8Array, keep: Int32Array, oy: number);
+    /**
+     * chainRest: `pts` the chain's points, `frame` the neck's frame (FRAME_LEN), `params` its placement's piece
+     * (PARAMS_LEN), `tol` how far its links may go into the skin; its move (3), tilt and size
+     */
+    rest(pts: Float32Array, frame: Float64Array, params: Float64Array, tol: number): Float64Array;
+}
+
+/**
+ * placed.ts place(): each piece where its bone has it in a pose, `M` its placement, carried by its street bone's map
+ * from the rest (shoe.ts boneMap: street ∘ fromRest). Its pieces and the rest's maps are kept; a pose is written into
+ * its staging (`street_ptr`), then `place` writes each piece's matrix (16 numbers, by columns) at its slot in `out_ptr`
+ */
+export class JewelPoser {
+    free(): void;
+    [Symbol.dispose](): void;
+    clear(): void;
+    /**
+     * `street_len` a pose's numbers (48 bones × 12)
+     */
+    constructor(street_len: number);
+    /**
+     * a slot emptied
+     */
+    off(slot: number): void;
+    /**
+     * where the matrices are read (16 f64s a slot)
+     */
+    out_ptr(): number;
+    /**
+     * each piece's matrix in the pose staged (mul(boneMap(street, fromRest, bone), M)); the slots written
+     */
+    place(): number;
+    /**
+     * the body's maps from its rest (the rig's fromRest)
+     */
+    set_from_rest(from_rest: Float32Array): void;
+    /**
+     * a piece at a slot: its placement and its street bone
+     */
+    set_piece(slot: number, m: Float64Array, bone: number): void;
+    street_len(): number;
+    /**
+     * where a pose is written (street_len f32s)
+     */
+    street_ptr(): number;
+}
+
+/**
+ * what the frames are found from that is the body pack's (once a pack): each base vertex's region, the base mesh,
+ * its triangles, the ears' vertices; the contract's sockets, the face's landmarks, the regions' indices and the neck's
+ * base, by slot (frame.rs SOCKETS, FACES, REGIONS)
+ */
+export class JewelStatics {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(labels: Uint8Array, base: Float32Array, tri: Uint32Array, ears: Uint32Array);
+    /**
+     * a face landmark's base vertex
+     */
+    set_face(slot: number, vertex: number): void;
+    /**
+     * the neck's base (landmarks.neckBase): its triangle and barycentrics
+     */
+    set_neck_base(t0: number, t1: number, t2: number, b0: number, b1: number, b2: number): void;
+    /**
+     * the regions' indices: neck, hand.L, hand.R, forearm.L, forearm.R (−1: none)
+     */
+    set_regions(r: Int32Array): void;
+    /**
+     * a socket (SocketDef: its vertices and weights, its triangle, its rest's turn)
+     */
+    set_socket(slot: number, verts: Uint32Array, w: Float64Array, t0: number, t1: number, t2: number, qx: number, qy: number, qz: number, qw: number): void;
+}
+
+/**
+ * jewel.ts chainPoints
+ */
+export function jewel_chain_points(pos: Float32Array): Float32Array;
+
+/**
+ * placed.ts statics' ears: the base vertices whose byte in face-parts.bin's regions is `k`
+ */
+export function jewel_ears(bytes: Uint8Array, k: number): Uint32Array;
+
+/**
+ * jewel.ts placement: `frame` a place's frame (FRAME_LEN numbers, as JewelBody gives it), `params` the piece's
+ * (place.rs PARAMS_LEN); the 4 × 4 matrix by columns
+ */
+export function jewel_placement(frame: Float64Array, params: Float64Array): Float64Array;
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_jewelbody_free: (a: number, b: number) => void;
+    readonly __wbg_jewelchainskin_free: (a: number, b: number) => void;
+    readonly __wbg_jewelposer_free: (a: number, b: number) => void;
+    readonly __wbg_jewelstatics_free: (a: number, b: number) => void;
+    readonly jewel_chain_points: (a: number, b: number) => [number, number];
+    readonly jewel_ears: (a: number, b: number, c: number) => [number, number];
+    readonly jewel_placement: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly jewelbody_frame: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly jewelbody_frame_out: (a: number) => [number, number];
+    readonly jewelbody_from_render: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly jewelbody_new: (a: number, b: number, c: number, d: number) => number;
+    readonly jewelbody_nrm: (a: number) => [number, number];
+    readonly jewelbody_pos: (a: number) => [number, number];
+    readonly jewelchainskin_closest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly jewelchainskin_rest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly jewelposer_clear: (a: number) => void;
+    readonly jewelposer_new: (a: number) => number;
+    readonly jewelposer_off: (a: number, b: number) => void;
+    readonly jewelposer_out_ptr: (a: number) => number;
+    readonly jewelposer_place: (a: number) => number;
+    readonly jewelposer_set_from_rest: (a: number, b: number, c: number) => void;
+    readonly jewelposer_set_piece: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly jewelposer_street_len: (a: number) => number;
+    readonly jewelposer_street_ptr: (a: number) => number;
+    readonly jewelstatics_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly jewelstatics_set_face: (a: number, b: number, c: number) => void;
+    readonly jewelstatics_set_neck_base: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly jewelstatics_set_regions: (a: number, b: number, c: number) => void;
+    readonly jewelstatics_set_socket: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

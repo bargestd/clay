@@ -1,0 +1,95 @@
+{
+ "date": "2026-11-20",
+ "machine": "Apple M3 Pro, 11 cores; Node 26.5.0 (V8 14.6.202.34-node.24), a worker thread",
+ "dnas": 400,
+ "levels": [
+  {
+   "name": "close",
+   "vertices": 14477,
+   "triangles": 23675,
+   "uv": true,
+   "influences": 4,
+   "fold": false
+  },
+  {
+   "name": "near",
+   "vertices": 4365,
+   "triangles": 6720,
+   "uv": true,
+   "influences": 4,
+   "fold": true
+  },
+  {
+   "name": "middle",
+   "vertices": 1057,
+   "triangles": 1560,
+   "uv": true,
+   "influences": 2,
+   "fold": true
+  },
+  {
+   "name": "far",
+   "vertices": 217,
+   "triangles": 430,
+   "uv": false,
+   "influences": 1,
+   "fold": true
+  }
+ ],
+ "workerMs": {
+  "p50": 2.72,
+  "p95": 8.44,
+  "max": 33.7
+ },
+ "gatherMs": {
+  "p50": 0.154,
+  "p95": 0.684
+ },
+ "streetBakeAloneMs": {
+  "p50": 2.5,
+  "samples": 8
+ },
+ "budgetMs": 50,
+ "checks": [
+  {
+   "name": "the pack has the four levels",
+   "ok": true,
+   "note": "close, near, middle, far"
+  },
+  {
+   "name": "close: 23675 triangles with one lash set",
+   "ok": true,
+   "note": "budget 15000-25000"
+  },
+  {
+   "name": "near: 6720 triangles with one lash set",
+   "ok": true,
+   "note": "budget 0-7000"
+  },
+  {
+   "name": "middle: 1560 triangles with one lash set",
+   "ok": true,
+   "note": "budget 0-1600"
+  },
+  {
+   "name": "far: 430 triangles with one lash set",
+   "ok": true,
+   "note": "budget 0-450"
+  },
+  {
+   "name": "the far level has no UVs (colour per vertex)",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "each level vertex is the bake's own",
+   "ok": true,
+   "note": "0 m apart at worst"
+  },
+  {
+   "name": "the same DNA gives the same levels",
+   "ok": true,
+   "note": ""
+  }
+ ]
+}

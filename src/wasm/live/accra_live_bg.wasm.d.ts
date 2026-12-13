@@ -1,0 +1,38 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_liveoutfit_free: (a: number, b: number) => void;
+export const liveoutfit_add_garment: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number) => void;
+export const liveoutfit_add_none: (a: number) => void;
+export const liveoutfit_asleep: (a: number) => number;
+export const liveoutfit_asleep_only: (a: number) => number;
+export const liveoutfit_buf_a: (a: number, b: number) => number;
+export const liveoutfit_buf_b: (a: number, b: number) => number;
+export const liveoutfit_calm: (a: number, b: number) => number;
+export const liveoutfit_carried: (a: number, b: number) => [number, number];
+export const liveoutfit_carried_share: (a: number, b: number) => number;
+export const liveoutfit_free_count: (a: number, b: number) => number;
+export const liveoutfit_garments: (a: number) => number;
+export const liveoutfit_has: (a: number, b: number) => number;
+export const liveoutfit_layers: (a: number) => void;
+export const liveoutfit_moved: (a: number, b: number) => number;
+export const liveoutfit_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+export const liveoutfit_out_nrm_ptr: (a: number) => number;
+export const liveoutfit_out_pos_ptr: (a: number) => number;
+export const liveoutfit_quiet: (a: number, b: number) => number;
+export const liveoutfit_render: (a: number, b: number, c: number) => void;
+export const liveoutfit_reset: (a: number) => void;
+export const liveoutfit_set_body: (a: number) => void;
+export const liveoutfit_set_guide: (a: number, b: number) => void;
+export const liveoutfit_set_only: (a: number, b: number, c: number) => void;
+export const liveoutfit_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+export const liveoutfit_step_only: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+export const liveoutfit_tune: (a: number, b: number, c: number, d: number, e: number) => void;
+export const liveoutfit_wrinkle: (a: number, b: number) => number;
+export const liveoutfit_wrinkle_len: (a: number) => number;
+export const liveoutfit_wrinkle_most: (a: number) => number;
+export const liveoutfit_wrinkle_ptr: (a: number) => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_start: () => void;

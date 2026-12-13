@@ -805,6 +805,133 @@ export interface Quality {
    *  rig's, retargeted (one more texel a bone and frame read for them). 0 = none: nothing loaded beyond the pack's
    *  extra 0.34 MB of clip translations */
   peopleOwn: number;
+  /** Adam's people (Adam/: Kobina, 6 Dec 2026, "all NPCs and characters should now come from
+   *  [Adam]", "clothing MUST be [Adam] clothing", "we need to implement streaming and optimistic windowing"): how many
+   *  outfits the street holds at once, its slots, in place of the built and Sketchfab people (`peopleBuilt`, `peopleOwn`
+   *  then load nothing). Every outfit Adam's street packer made from the Wardrobe and the police's uniforms (361 on
+   *  6 Dec 2026, a body in an outfit each: tools/npc/people/adam.py) is in files of its own; the page keeps this many
+   *  in, by age, sex and service (src/npc/outfits.ts ORDER: the grown first, one police slot, the older, children,
+   *  teens), and turns one over every 8 s once nobody wears it (the next fetched first, so no one is seen to change).
+   *  A slot is one draw a level in view and one cast shadow (`lifeShadows` 2), like a variant's, so the draws are this
+   *  times the levels in view whatever the Wardrobe holds; a person 5,725 to 7,061 / 1,576 to 1,611 / 434 to 450
+   *  triangles at the near, middle and far levels (as packed 6 Dec 2026). Memory: room for the largest outfit at each
+   *  level a slot (0.25 MB a slot with the near level, 0.06 MB without). Download: the window's outfits at load (0.2 to
+   *  0.25 MB each with the near level, 0.05 MB without), then one outfit each turn. Capped at 16 (layout MAX_VARIANT). 0 = none: the built and Sketchfab people as before, Adam's
+   *  files not fetched */
+  humanPeople: number;
+  /** Adam's LOD 0 drawn where the near level is (Kobina, 6 Dec 2026: "LOD 0 at near as is been made in [Adam]"):
+   *  the body at its editor-close level (23,700 triangles) with the garments as Adam fits them, 22,800 to 26,100
+   *  triangles a person in place of the near level's 5,900 to 6,500 (as packed 6 Dec 2026), each vertex's place on its
+   *  fabric 8 bytes more (`humanCloth` draws the fabric). Only where the near level is (`lifeDetail` 2 and up: within
+   *  13 m on High, 20 m on Ultra); one draw a slot, as the near level was. Memory: room for the largest close level a
+   *  slot (about 0.6 MB a slot against 0.25); download: an outfit's close file (0.75 to 0.95 MB) where its near one
+   *  was (0.2 to 0.25 MB). 0 = the near level as packed */
+  humanClose: number;
+  /** Adam's sixteen face presets (MakeHuman's faces, Adam's face library) on the street's people, two of them
+   *  blended a person by who they are (src/npc/materials.ts): a table of each body's face vertices' moves and normals'
+   *  changes (57,000 rows of 32 half-float texels, 14.0 MB of GPU memory and download, every body's), read in the vertex
+   *  shader of the close, near and middle levels: four fetches a face vertex (5,700 of a close level's 15,000, a few
+   *  hundred at the middle level), none elsewhere. 0 = every body's face as it was made (they all looked alike) */
+  humanFaces: number;
+  /** Adam's fabrics (the clothes' scans: colour, roughness, normal; Adam's fabric library) on the close level's
+   *  garments, through the anti-tiling sampler (src/render/antiTile.ts) at each garment's own scale: 1 = 256 x 256 a
+   *  fabric, 2 = 512 x 512 (the scans as made); the layers are the fabrics the Wardrobe's street outfits wear. A cloth
+   *  pixel within the fade's `cloth` reach: one to three fetches of colour and of normal (two where two hex cells meet)
+   *  and one of the mean; a frame from the UVs' change across the pixel. Memory: the layers with their mips (about 0.45
+   *  MB a fabric at 1, 1.8 MB at 2). Only where `humanClose` draws the close level. 0 = the garments in the person's
+   *  colours alone */
+  humanCloth: number;
+  /** Adam's six levels (src/human/ladder.ts; Kobina, 7 Dec 2026: "8 LODs which get shown by distance from
+   *  camera"; 13 Dec 2026: "If 8 LODs is too much let's reduce it to 6 or 5": one level a body mesh, the two pairs
+   *  that shared one made one level each, their caps added): the most people at each of the levels L0 … L4 (L5, under
+   *  8 px tall, is not drawn), the tallest on the screen first, the rest a level down. L0 is Adam's editor person
+   *  (strands, live cloth: a body worker, a clothes worker and up to four cloth workers, 25 to 47 ms p99 a frame with
+   *  live cloth, so the nearest one or two only); L1 the close level (cards, skinned clothes, posed each frame); L2 to
+   *  L4 pose 30, 20 (12 under 60 px) and 8 (5 under 18 px) times a second, their shadows and jewellery dropped on the
+   *  way. For now every level is an Adam person of its own (the
+   *  page's crowd, HumanKit.spawn): the caps from L2 down are the instanced crowd's to come and hold no one past the
+   *  page's few dozen. Measured (tools/human/street_bench.mjs, 19 people, 1280x720, High, uncapped, M3 Pro:
+   *  docs/perf/2026-12-07-street19-ladder-edge.json, -ladder-45.json): from 45 m 2.95 ms a frame median, 9.75 p99,
+   *  against 8.64 and 19.8 with everyone at near; at the plaza's edge 7.08 median against 8.02 (near) and 12.1 (close),
+   *  but 83 ms p99 against 19.9: each switch of a body's level was ~50 to 100 ms of Adam's work on the page (the
+   *  outfit's base layer built again, the hair placed at the level), and walkers cross the lines. Since 8 Dec both are
+   *  made in the person's workers ahead of the switch (spawn.ts switchThere, layerForm.ts) and one switch lands a frame:
+   *  2 to 5 ms a switch on the page, the edge's p99 72 > 32 ms, from 45 m 6.8 > 5.0 (-switch-ab-edge.json,
+   *  -switch-ba-edge.json, -switch-ab-45.json). All 0 = off: every person at the level it was made at */
+  humanLadder: readonly number[];
+  /** Adam's people at the levels whose skin is the street's (the far level, src/human/ladder.ts) skinned on the GPU
+   *  (src/human/gpuSkin.ts, 13 Dec 2026): the body, its base layer and its clothes keep their street rest in their
+   *  buffers and three.js's skinning moves them by the pose's 18 street matrices, one 12 x 12 float texture a person
+   *  (2.3 KB a pose); their workers pose nothing there but a switch's pose. Before, each pose at that level was a round
+   *  trip to two workers and 505 KB of the body's positions and normals sent to the GPU, besides the clothes'. The
+   *  positions the workers' to 0.3 um (tools/human/scale/gpuskincheck.mjs); the normals the rest's turned by the bones,
+   *  not made again from the posed triangles (the far level's 0.17 deg apart at the median vertex, 9 at the 99th).
+   *  Costs the vertex stage 4 matrix reads a vertex at the far level (430 triangles a person). false: posed in the
+   *  workers at every level */
+  humanGpuSkin: boolean;
+  /** Adam's near levels skinned on the GPU too (src/human/gpuSkin.ts FullPalette, 13 Dec 2026): at the near level and
+   *  the middle level's upper part, whose skin is the full rig's (163 bones, 8 a vertex), the body, its layer and its
+   *  clothes keep their street rest in their buffers and the vertex stage moves them by the pose's full-rig matrices
+   *  (the 135 that carry weight: the body's, the root for skirts, the head for glasses; 6.5 KB a pose); the body's
+   *  worker makes the matrices alone and the clothes' worker
+   *  nothing. Before, each pose there was the full rig's skinning and normals in the body's worker, the clothes' in
+   *  theirs, and 505 KB of the body's positions and normals sent to the GPU besides the clothes'. Positions the workers'
+   *  to 0.4 um (gpuskincheck.mjs --skin=full); normals the rest's turned (body p99 3.9 deg, clothes p99 19 deg at the
+   *  folds). Expressions worked out on the posed body after the skinning; the shoes' press made at their still pose in
+   *  the body's worker (`restPress`). Needs humanGpuSkin and 3 x 135 + 400 vertex uniform vectors (else posed in the
+   *  workers). Costs (street_bench, M3 Pro, 1280x720 uncapped, same build off and on, 13 Dec 2026, docs/perf
+   *  *-gpunear-*ab2.json): the middle level's 19, frame p50 3.59 -> 2.96 ms, p99 6.77 -> 4.45; 60 on High's ladder,
+   *  p50 18.1 -> 15.1, p99 52.4 -> 34.8; the workers' pose there 6.5 ms a person -> 0.02; the page 197-229 MB less; draws
+   *  +3 (garments culled by a grown sphere, view.ts GPU_REACH); the vertex stage 8 matrix reads a vertex (the body's from
+   *  a uniform array, the rest from the palette's bone texture, 9 KB a person). false: posed in the workers there */
+  humanGpuSkinNear: boolean;
+  /** Adam's shared far body (src/human/farBody.ts, 13 Dec 2026; Kobina: "at some LODS I believe body can be
+   *  shared/referenced or instances to save memory"): a person at the far level this many seconds is drawn by its
+   *  variant's far body (one copy a variant, scaled about the feet in the vertex stage: the farthest vertex 21.5 mm
+   *  from its own over the playground's 19, 0.44 px at the level's tallest) and lets its own full-size body go: its
+   *  21,049-vertex buffers on the GPU, its Human in the body's worker and its fits in the clothes'. Coming nearer its
+   *  workers are loaded and baked again before its switch, and its buffers are sent again at the switch's first draw.
+   *  Costs the far level nothing a pose (the stand-in is skinned by the person's own palette); a sleep or a wake is
+   *  worker work. Needs humanGpuSkin. 0: never */
+  humanSharedFar: number;
+  /** Adam's maps by level (src/human/wardrobe/mapLevels.ts, 13 Dec 2026): a person's fabrics, shoes and jewellery
+   *  drawn from copies made small in the pack (256 px, 128 px) where they cover a few pixels, the maps as made let go
+   *  when no one near draws them (playground, 19 people, 13 Dec 2026, off -> on): at L4 the people's GPU textures
+   *  310 -> 147 MB (shoes 139 -> 2.4, fabrics 30 -> 2.8) and their maps sent as they came 306 -> 0 ms of the page's
+   *  time; at L3 337 -> 192 MB; at L2 621 -> 528 MB (shoes 117 -> 9, fabrics 44 -> 19). The screen: not a pixel of a
+   *  person more than 8 of 255 off at L1, L3 and L4, at L2 14 pixels at most (mapLevels.mjs's lodcheck); a level
+   *  crossed draws what it drew till its copy is in. Nothing a frame; a person coming near sends its small copies
+   *  (uncapped p99 while 19 switch 6-8 -> 8-10 ms, none over 16.7 at 60 Hz). Off: every map as made */
+  humanMapLevels: boolean;
+  /** Adam's hair workers keep the grows they made (src/human/hair/grow.ts growCached, 13 Dec 2026), at most this many
+   *  MB each: a grow is its request's alone (style, settings, face, what is shown, the level's detail), and a person
+   *  crossing the line of a level that draws the head's hair (L0-L2) and back asks one again. Each person's last two
+   *  kept, its scalp map once; asked again, answered by a copy, proved the same to the byte (?hairkeepcheck=1: 122 of
+   *  122). A grow is some 600 ms of a hair worker (his project's TypeScript), 2.3 MB at the near level, 5 to 7 MB
+   *  closer. Playground, 60 people walking round the camera on High, 75 s, 4 hair workers: 64 MB answers 30% of the
+   *  grows asked (the shared newest-first queue it replaced: 12% at 48 MB, 46% at 128, 90% at 256). Costs the hair
+   *  workers' memory up to this, nothing on the page or a frame. 0: every grow made */
+  humanHairKeep: number;
+  /** the first of Adam's levels (src/human/ladder.ts: 0 editor, 1 close, 2 near, 3 middle) whose small parts cast no
+   *  shadow (ladder.ts SMALL_SHADOWS, 13 Dec 2026): the base layer (on the skin, a few mm off it, so its shadow falls
+   *  inside the body's) and the jewellery (under a texel of the shadow map at these heights). A draw a part a person
+   *  saved in the shadow pass: at 60 people on High (the playground) 103 draws, 0.79 ms of the main thread a frame
+   *  (in one page, cast and not in alternated blocks); in close views 2.4 m away at most a bangle's faint shadow on
+   *  the wrist differs, under a pixel at these levels' heights. 5: all cast, as before */
+  humanSmallShadows: number;
+  /** Adam's meshes drawn into the shadow map in one call each (src/human/shadowTwin.ts, 13 Dec 2026): three draws a
+   *  mesh a call a group there, all with one depth material (the body's face parts too, with no triangles: its shadow
+   *  hides them). A twin sharing the mesh's buffers draws the groups that cast in one call, the same triangles with the
+   *  same depth material, so the same shadow (0 pixels differ in 104 close views); nothing copied or sent again, a
+   *  twin's node and a few property reads a frame. At 60 people on High (the playground) 124 draws fewer a frame,
+   *  0.2 to 0.7 ms of the main thread (measured on a loaded machine). On every preset: it only takes draws away.
+   *  false: three's draws as before */
+  humanShadowTwins: boolean;
+  /** Adam's workers a kind (src/human/pool.ts: the body's bake and poses, the clothes' fit, the hair's grow and
+   *  placing; a crowd's people share them, each a slot): more make people faster, each costs its memory whether it
+   *  holds anyone or not. 0: each person its own three workers (the editor's way). Measured 13 Dec 2026 at 60 people
+   *  (tools/human/scale/probe.mjs, M3 Pro): see docs/worklog/adam-scale-session.md */
+  humanPool: number;
   /** within this many metres of the camera the Sketchfab people are drawn at a close level: Loop-subdivided once
    *  (tools/npc/people/lowpoly.py loop: every triangle in four, the body, clothes and beards smoothed; 16,700 to 26,100
    *  triangles a person as packed 19 Nov 2026, against the near level's 4,650 to 7,000), from its own file (1.9 MB, fetched only where this is above 0). It scales with the
@@ -1150,7 +1277,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, wireMesh: 0, gullyDepth: 1, drainCover: 0, fractureBodies: 6, fractureRubble: 8, fractureRough: 0, crackMin: 0.0006, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 0, fade: 0.75, antiTile: 1, concrete: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, powerNear: 0, trains: 1500, trainNear: 150, drains: 250, stormDrains: 700, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: false,
-    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, playerModel: 1, heroSweat: 1, heroPools: 0, heroCloth: 1, faceShapes: 1, hairCards: 8, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, humanPeople: 8, humanClose: 0, humanFaces: 0, humanCloth: 0, humanLadder: [0, 0, 4, 52, 520], humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 16, humanSmallShadows: 2, humanShadowTwins: true, humanPool: 2, lifeClose: 0, playerModel: 1, heroSweat: 1, heroPools: 0, heroCloth: 1, faceShapes: 1, hairCards: 8, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8,
     minimap: 1, minimapHz: 30, bigMap: 1,
@@ -1169,7 +1296,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, rampSigns: true, busShelters: 0, gates: 0, gateFar: 0, gateDetail: 0, wallStyles: 0, wallPiers: 0, wallSpikes: 0, plainWalls: 0, wireMesh: 0, gullyDepth: 1, drainCover: 0, fractureBodies: 12, fractureRubble: 16, fractureRough: 0.06, crackMin: 0.0003, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, groundDetail: 1, fade: 0.9, antiTile: 1, concrete: 0, flags: 0, flagTex: 256, fountains: 0, riverLife: 0, riverLifeCap: 0, riverFish: 0, riverTrash: 0, riverTrashLod: 0, riverTrashJump: 0, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, powerNear: 0, trains: 2500, trainNear: 250, drains: 400, stormDrains: 1100, stormRiver: 0, stormTrash: 0, stormTrashSteps: 0, stormTrashHz: 0, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
-    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, playerModel: 1, heroSweat: 2, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, humanPeople: 12, humanClose: 0, humanFaces: 1, humanCloth: 0, humanLadder: [0, 2, 8, 104, 800], humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 32, humanSmallShadows: 2, humanShadowTwins: true, humanPool: 2, lifeClose: 0, playerModel: 1, heroSweat: 2, heroPools: 0, heroCloth: 1, faceShapes: 2, hairCards: 15, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeFingers: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 50, lifeHeadlightMax: 4, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12,
     minimap: 1.5, minimapHz: 60, bigMap: 1,
@@ -1188,7 +1315,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
     roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, rampSigns: true, busShelters: 150, gates: 120, gateFar: 300, gateDetail: 40, wallStyles: 1, wallPiers: 1, wallSpikes: 60, plainWalls: 0, wireMesh: 300, gullyDepth: 1, drainCover: 1, fractureBodies: 20, fractureRubble: 24, fractureRough: 0.04, crackMin: 0.00015, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, groundDetail: 2, fade: 1, antiTile: 1, concrete: 1, flags: 1, flagTex: 512, fountains: 1, riverLife: 180, riverLifeCap: 10000, riverFish: 300, riverTrash: 1, riverTrashLod: 4, riverTrashJump: 0.5, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, powerNear: 110, trains: 4000, trainNear: 450, drains: 700, stormDrains: 1800, stormRiver: 1, stormTrash: 600, stormTrashSteps: 2, stormTrashHz: 30, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1200, grassBladeR: 350, grassCover: 4, grassPlants: 30, grassPress: 64, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
-    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 25, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, humanFaces: 1, humanCloth: 1, humanLadder: [1, 6, 16, 160, 1300], humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 64, humanSmallShadows: 2, humanShadowTwins: true, humanPool: 3, lifeClose: 5, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 25, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16,
     minimap: 2, minimapHz: 0, bigMap: 1,
@@ -1207,7 +1334,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
     roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, rampSigns: true, busShelters: 250, gates: 200, gateFar: 450, gateDetail: 70, wallStyles: 1, wallPiers: 1, wallSpikes: 90, plainWalls: 0, wireMesh: 450, gullyDepth: 1, drainCover: 1, fractureBodies: 28, fractureRubble: 32, fractureRough: 0.03, crackMin: 0, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, groundDetail: 2, fade: 1.2, antiTile: 1, concrete: 1, flags: 1.4, flagTex: 768, fountains: 1, riverLife: 300, riverLifeCap: 20000, riverFish: 600, riverTrash: 1, riverTrashLod: 3, riverTrashJump: 0.25, bridgePaths: true, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, powerNear: 160, trains: 6000, trainNear: 700, drains: 1000, stormDrains: 2600, stormRiver: 1, stormTrash: 900, stormTrashSteps: 3, stormTrashHz: 60, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassCanopy: 2, grassBlades: 1600, grassBladeR: 800, grassCover: 6, grassPlants: 40, grassPress: 128, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
-    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 35, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
+    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, humanPeople: 16, humanClose: 1, humanFaces: 1, humanCloth: 2, humanLadder: [2, 8, 24, 220, 1900], humanGpuSkin: true, humanGpuSkinNear: true, humanSharedFar: 2, humanMapLevels: true, humanHairKeep: 96, humanSmallShadows: 2, humanShadowTwins: true, humanPool: 4, lifeClose: 7, playerModel: 2, heroSweat: 2, heroPools: 8, heroCloth: 1, faceShapes: 2, hairCards: 35, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeFingers: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24,
     minimap: 2, minimapHz: 0, bigMap: 1.5,

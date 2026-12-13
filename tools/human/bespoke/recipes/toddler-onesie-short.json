@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "toddler-onesie-short", "name": "Bodysuit, short sleeve", "line": "toddler", "block": "onesie", "bands": ["infant"],
+  "params": { "sleeve": "short", "legs": "none", "ease": "regular" },
+  "parts": [{ "kind": "snaps" }],
+  "fabric": "polyhaven:cotton_jersey", "weave": "knit" }

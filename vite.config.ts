@@ -4,6 +4,7 @@ import { worldEdits } from './tools/vite.world.ts';
 import { gameGraphs } from './tools/vite.graphs.ts';
 import { hairTool } from './tools/vite.hair.ts';
 import { roadLive } from './tools/vite.roadlive.ts';
+import { adam } from './tools/vite.adam.ts';
 
 const root = new URL('.', import.meta.url).pathname;
 
@@ -27,7 +28,8 @@ export default defineConfig({
   // (and the street's hair: his hair editor on the street's heads, and the bake: tools/vite.hair.ts)
   // (and the live road preview: a road edit laid out by the bake's own roads stage before Save, tools/vite.roadlive.ts;
   // its Python server starts with the first edit, one a machine)
-  plugins: [cityEdits(root), worldEdits(root), gameGraphs(root), hairTool(root), roadLive(root), editorFlag()],
+  // (and Adam's Wardrobe saves, its packs and libraries in public/data/v1/npc: tools/vite.adam.ts)
+  plugins: [cityEdits(root), worldEdits(root), gameGraphs(root), hairTool(root), roadLive(root), adam(), editorFlag()],
   resolve: {
     preserveSymlinks: true,
     // the world editor's vendored UI (src/editor/vendor/sculptor, copied from flight-sim's src/sculptor) imports itself
@@ -44,6 +46,11 @@ export default defineConfig({
     fs: { strict: false },
     // packs and rasters are served raw; we decompress them ourselves in workers
     headers: { 'Cache-Control': 'no-store', ...ISOLATE },
+    // Adam's caches, sources, docs and packing tools are large (gigabytes) and never imported by a page; the old
+    // Adam/ folder keeps only its git history and its sessions' worktrees
+    watch: {
+      ignored: ['**/clay-human/**', '**/.cache/**', '**/docs/adam/**', '**/tools/human/**', '**/wasm/**/target/**'],
+    },
   },
   preview: { headers: ISOLATE },
 });

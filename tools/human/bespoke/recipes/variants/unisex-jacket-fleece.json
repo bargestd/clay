@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "unisex-jacket-fleece", "name": "Fleece jacket", "line": "unisex", "block": "bodice", "bands": ["child", "teen", "adult"], "variantOf": "unisex-jacket-zip",
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.01, "hem": "hip", "ease": "regular", "cut": "shaped", "layer": "outer", "stiffness": 0.5},
+  "parts": [{"kind": "collar", "style": "mandarin", "stand": 0.042, "standBack": 0.046},{"kind": "zip"},{"kind": "pocket", "style": "kangaroo"},{"kind": "cuffs", "style": "rib"},{"kind": "hemBand"}],
+  "fabric": "polyhaven:polar_fleece", "weave": "knit", "tints": {"main": [0.16,0.32,0.24]} }

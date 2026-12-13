@@ -1,0 +1,394 @@
+{
+  "tool": "tools/human/face_bench.mjs",
+  "page": "apps/sandbox/face-bench.html",
+  "what": "Adam's street face channels (src/human/streetFace.ts): N baked bodies (the default DNA, LOD 0, every vertex with the channels), all within the radii, the chunk compiled off, blink, talk, both, interleaved over rounds; GPU ms per frame (the median of the rounds' medians) from timer queries; at 1280x720 and at 160x90 (vertex-bound); noiseMs is the spread of 'off' over its rounds",
+  "browser": "installed chromium-1248 in place of Playwright's chromium-1243",
+  "frames": 180,
+  "rounds": 3,
+  "runs": [
+    {
+      "people": 256,
+      "frames": 180,
+      "rounds": 3,
+      "radius": 1000,
+      "proof": {
+        "seed": 12570609,
+        "blinkAt": 2.66,
+        "talkAt": 4.28,
+        "restAt": 1
+      },
+      "vertices": 21049,
+      "triangles": 6849536,
+      "channelsMs": 2.63,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "variant": "off",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.838,
+            "p90": 3.025,
+            "rounds": [
+              2.946,
+              2.838,
+              2.838
+            ]
+          },
+          "wallMs": {
+            "p50": 0.105,
+            "p90": 0.265
+          }
+        },
+        {
+          "variant": "blink",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.918,
+            "p90": 3.033,
+            "rounds": [
+              2.919,
+              2.918,
+              2.885
+            ]
+          },
+          "wallMs": {
+            "p50": 0.07,
+            "p90": 0.165
+          }
+        },
+        {
+          "variant": "talk",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.886,
+            "p90": 2.991,
+            "rounds": [
+              2.903,
+              2.886,
+              2.791
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.215
+          }
+        },
+        {
+          "variant": "both",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.901,
+            "p90": 3.027,
+            "rounds": [
+              2.912,
+              2.901,
+              2.813
+            ]
+          },
+          "wallMs": {
+            "p50": 0.085,
+            "p90": 0.175
+          }
+        }
+      ],
+      "view": "1280x720",
+      "offMs": 2.838,
+      "noiseMs": 0.108,
+      "addedMs": {
+        "blink": 0.08,
+        "talk": 0.048,
+        "both": 0.063
+      },
+      "addedMsPer100People": {
+        "blink": 0.031,
+        "talk": 0.019,
+        "both": 0.025
+      }
+    },
+    {
+      "people": 256,
+      "frames": 180,
+      "rounds": 3,
+      "radius": 1000,
+      "proof": {
+        "seed": 12570609,
+        "blinkAt": 2.66,
+        "talkAt": 4.28,
+        "restAt": 1
+      },
+      "vertices": 21049,
+      "triangles": 6849536,
+      "channelsMs": 2.52,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "variant": "off",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.413,
+            "p90": 2.453,
+            "rounds": [
+              2.413,
+              2.334,
+              2.421
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.19
+          }
+        },
+        {
+          "variant": "blink",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.431,
+            "p90": 2.469,
+            "rounds": [
+              2.426,
+              2.431,
+              2.432
+            ]
+          },
+          "wallMs": {
+            "p50": 0.07,
+            "p90": 0.155
+          }
+        },
+        {
+          "variant": "talk",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.42,
+            "p90": 2.446,
+            "rounds": [
+              2.415,
+              2.422,
+              2.42
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.255
+          }
+        },
+        {
+          "variant": "both",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 2.432,
+            "p90": 2.47,
+            "rounds": [
+              2.425,
+              2.432,
+              2.432
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.18
+          }
+        }
+      ],
+      "view": "160x90",
+      "offMs": 2.413,
+      "noiseMs": 0.087,
+      "addedMs": {
+        "blink": 0.018,
+        "talk": 0.007,
+        "both": 0.019
+      },
+      "addedMsPer100People": {
+        "blink": 0.007,
+        "talk": 0.003,
+        "both": 0.007
+      }
+    },
+    {
+      "people": 1024,
+      "frames": 180,
+      "rounds": 3,
+      "radius": 1000,
+      "proof": {
+        "seed": 12570609,
+        "blinkAt": 2.66,
+        "talkAt": 4.28,
+        "restAt": 1
+      },
+      "vertices": 21049,
+      "triangles": 27398144,
+      "channelsMs": 1.92,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "variant": "off",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 9.305,
+            "p90": 12.234,
+            "rounds": [
+              9.305
+            ]
+          },
+          "wallMs": {
+            "p50": 0.075,
+            "p90": 0.1
+          }
+        },
+        {
+          "variant": "blink",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 9.562,
+            "p90": 12.991,
+            "rounds": [
+              9.562
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.155
+          }
+        },
+        {
+          "variant": "talk",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 9.402,
+            "p90": 10.621,
+            "rounds": [
+              9.402
+            ]
+          },
+          "wallMs": {
+            "p50": 0.075,
+            "p90": 0.09
+          }
+        },
+        {
+          "variant": "both",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 9.296,
+            "p90": 9.359,
+            "rounds": [
+              9.296
+            ]
+          },
+          "wallMs": {
+            "p50": 0.085,
+            "p90": 0.155
+          }
+        }
+      ],
+      "view": "1280x720",
+      "offMs": 9.305,
+      "noiseMs": 0,
+      "addedMs": {
+        "blink": 0.257,
+        "talk": 0.097,
+        "both": -0.009
+      },
+      "addedMsPer100People": {
+        "blink": 0.025,
+        "talk": 0.009,
+        "both": -0.001
+      }
+    },
+    {
+      "people": 1024,
+      "frames": 180,
+      "rounds": 3,
+      "radius": 1000,
+      "proof": {
+        "seed": 12570609,
+        "blinkAt": 2.66,
+        "talkAt": 4.28,
+        "restAt": 1
+      },
+      "vertices": 21049,
+      "triangles": 27398144,
+      "channelsMs": 2.04,
+      "timer": true,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+      "rows": [
+        {
+          "variant": "off",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 8.443,
+            "p90": 8.452,
+            "rounds": [
+              8.443
+            ]
+          },
+          "wallMs": {
+            "p50": 0.085,
+            "p90": 0.125
+          }
+        },
+        {
+          "variant": "blink",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 8.44,
+            "p90": 8.454,
+            "rounds": [
+              8.44
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.13
+          }
+        },
+        {
+          "variant": "talk",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 8.749,
+            "p90": 14.564,
+            "rounds": [
+              8.749
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.095
+          }
+        },
+        {
+          "variant": "both",
+          "frames": 540,
+          "gpuMs": {
+            "p50": 8.446,
+            "p90": 8.466,
+            "rounds": [
+              8.446
+            ]
+          },
+          "wallMs": {
+            "p50": 0.08,
+            "p90": 0.11
+          }
+        }
+      ],
+      "view": "160x90",
+      "offMs": 8.443,
+      "noiseMs": 0,
+      "addedMs": {
+        "blink": -0.003,
+        "talk": 0.306,
+        "both": 0.003
+      },
+      "addedMsPer100People": {
+        "blink": 0,
+        "talk": 0.03,
+        "both": 0
+      }
+    }
+  ]
+}

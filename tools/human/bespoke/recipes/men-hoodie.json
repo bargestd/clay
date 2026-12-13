@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-hoodie", "name": "Hoodie", "line": "men", "block": "bodice", "bands": ["teen", "adult"],
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.008, "hem": "hip", "ease": "regular", "cut": "straight", "layer": "mid", "stiffness": 0.5},
+  "parts": [{"kind": "hood"}, {"kind": "drawstring"}, {"kind": "pocket", "style": "kangaroo"}, {"kind": "cuffs", "style": "rib"}, {"kind": "hemBand"}],
+  "fabric": "polyhaven:knitted_fleece", "weave": "knit", "tints": {"main": [0.42, 0.43, 0.45]} }

@@ -1,0 +1,13 @@
+{ "schema": 1, "id": "police-trousers-office-plain-women", "name": "Police trousers, office, no belt, women's", "line": "women", "block": "trouser", "bands": ["adult"], "uniform": "ghana-police",
+  "params": {"length": "full", "leg": "straight", "ease": "regular", "rise": "mid", "waistHeight": -0.022, "waist": "band"},
+  "parts": [
+    {"kind": "waistband"},
+    {"kind": "beltLoops", "style": "tab", "count": 7},
+    {"kind": "fly", "end": "tab"},
+    {"kind": "pockets", "style": "slant"},
+    {"kind": "pockets", "style": "back"} ],
+  "copy": {"file": "police-trousers-office-plain.women", "looks": [{"kind": "belt", "tint": [0.025, 0.025, 0.028], "fabric": "made:webbing"}]},
+  "fabric": "made:ripstop",
+  "cloth": {"stiffness": 0.95, "weight": 650},
+  "weave": "woven",
+  "tints": {"main": [0.051, 0.106, 0.243]} }

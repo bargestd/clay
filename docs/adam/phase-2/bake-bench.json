@@ -1,0 +1,83 @@
+{
+ "date": "2026-11-20",
+ "machine": "Apple M3 Pro, 11 cores; Node 26.5.0 (V8 14.6.202.34-node.24), a worker thread",
+ "wasmKB": 250.34,
+ "topology": {
+  "vertices": 14517,
+  "triangles": 26756,
+  "targets": 1156
+ },
+ "loadMs": 125.86,
+ "coldFirstBakeMs": {
+  "worker": 4.65,
+  "roundTrip": 4.84
+ },
+ "dnas": 10000,
+ "hashMismatches": 0,
+ "workerMs": {
+  "p50": 1.91,
+  "p95": 2.26,
+  "p99": 2.84,
+  "max": 26.43,
+  "maxAt": 2013,
+  "over10": 1
+ },
+ "roundTripMs": {
+  "p50": 1.94,
+  "p95": 2.32,
+  "max": 26.6
+ },
+ "nativeMs": {
+  "p50": 1.63,
+  "p95": 1.89,
+  "max": 6.95
+ },
+ "budgetMs": 50,
+ "checks": [
+  {
+   "name": "10000 DNAs bake to the native hash",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "a DNA of another version is refused, and nothing changes",
+   "ok": true,
+   "note": "another schemaVersion: migrate first"
+  },
+  {
+   "name": "the binary form comes back as the canonical DNA",
+   "ok": true,
+   "note": "183 B binary, 1517 B JSON"
+  },
+  {
+   "name": "a bake from the binary form is the same body, exactly",
+   "ok": true,
+   "note": "0.00e+0 m apart"
+  },
+  {
+   "name": "height measured matches the reported stature",
+   "ok": true,
+   "note": "165.40 cm"
+  },
+  {
+   "name": "the solve reaches the DNA's pins",
+   "ok": true,
+   "note": "worst 0.001028 %, 2 iterations, 4 values changed"
+  },
+  {
+   "name": "an affected set comes back by name",
+   "ok": true,
+   "note": "4 targets"
+  },
+  {
+   "name": "an unknown parameter is an error, not a crash",
+   "ok": true,
+   "note": "affected: no parameter body.nothing"
+  },
+  {
+   "name": "the worker carries on after an error",
+   "ok": true,
+   "note": ""
+  }
+ ]
+}

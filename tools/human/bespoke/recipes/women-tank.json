@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-tank", "name": "Tank top", "line": "women", "block": "bodice", "bands": ["teen", "adult"],
+  "params": { "neck": "scoop", "sleeve": "none", "hem": "hip", "ease": "fitted", "armhole": "deep", "straps": "wide", "back": "closed" },
+  "fabric": "polyhaven:jersey_melange", "weave": "knit",
+  "parts": [ { "kind": "neckBand", "style": "binding" }, { "kind": "armBands" } ] }

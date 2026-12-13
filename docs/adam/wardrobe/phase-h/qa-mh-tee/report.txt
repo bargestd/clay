@@ -1,0 +1,24 @@
+mh tee (test/mh-tee): top.shortSleeve, adult: WARN
+
+  warn: strain: 5.66 % of the area past 0.25 on elderly 80y F
+
+the file: obj, 1391 vertices, 2700 triangles, 1 materials, UVs
+the frame: dm (×0.1), placed on the reference by its .mhclo (MakeHuman's binding to hm08, our base)
+the cloth: 1391 vertices, 2700 triangles, 1 pieces; 86 open edges, 0 non-manifold, 0 degenerate and 0 repeated triangles dropped
+aligned: placed on the reference by its .mhclo: not moved
+openings: neck, sleeve.L, sleeve.R, hem; rigid groups: none
+
+levels:
+  editor    2700 triangles,   1553 render vertices, 405 KB
+  close     1620 triangles,    988 render vertices, 247 KB
+  near       846 triangles,    563 render vertices, 111 KB
+  middle     219 triangles,    186 render vertices, 60 KB
+  far         90 triangles,     97 render vertices, 48 KB
+
+fits:
+  adult average F    strain fail 0.35 %, warn 2.2 %; inside at rest 0.00 %, street 0.00 %; poses arms up 1.01 %, elbows 0.07 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm
+  adult average M    strain fail 0.17 %, warn 1.4 %; inside at rest 0.00 %, street 0.22 %; poses arms up 1.01 %, elbows 0.14 %, squat 0.22 %, sprint 0.22 %; rigid 0 mm
+  adult thin F       strain fail 0.38 %, warn 4.1 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.72 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm
+  adult heavy M      strain fail 0.42 %, warn 2.6 %; inside at rest 0.00 %, street 0.14 %; poses arms up 1.08 %, elbows 0.07 %, squat 0.14 %, sprint 0.14 %; rigid 0 mm
+  adult muscular M   strain fail 0.37 %, warn 3.7 %; inside at rest 0.00 %, street 0.00 %; poses arms up 1.15 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm
+  elderly 80y F      strain fail 0.47 %, warn 5.7 %; inside at rest 0.00 %, street 0.00 %; poses arms up 0.79 %, elbows 0.00 %, squat 0.00 %, sprint 0.00 %; rigid 0 mm

@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-shorts-denim", "name": "Denim shorts", "line": "women", "block": "trouser", "bands": ["teen", "adult"], "variantOf": "women-jeans",
+  "params": {"length": "aboveKnee", "leg": "slim", "ease": "fitted", "rise": "high", "waist": "band"},
+  "parts": [{"kind": "waistband"},{"kind": "beltLoops"},{"kind": "fly"},{"kind": "pockets", "style": "jeans"},{"kind": "pockets", "style": "back"}],
+  "fabric": "polyhaven:denim_fabric_06", "weave": "stretch", "tints": {"main": [0.22,0.3,0.45]} }

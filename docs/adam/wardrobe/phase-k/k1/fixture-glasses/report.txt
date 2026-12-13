@@ -1,0 +1,28 @@
+glasses (fixture/adult/glasses): eyewear, adult: WARN
+
+  warn: the file has no UVs: its materials are plain colours
+
+the file: glb, 110 vertices, 176 triangles, 3 materials
+the frame: m (×1), as the file is
+the cloth: 110 vertices, 176 triangles, 11 pieces; 0 open edges, 0 non-manifold, 0 degenerate and 0 repeated triangles dropped
+aligned: scaled ×0.98 to the head's width at the temples, the front centred on the nose bridge; the landmark solver places it from there
+openings: none; rigid groups: front (rigid, 90), temple.L (rigid, 10), temple.R (rigid, 10)
+
+levels:
+  editor     176 triangles,    110 render vertices, 11 KB
+  close      106 triangles,     75 render vertices, 8 KB
+  near       106 triangles,     75 render vertices, 5 KB
+  middle      88 triangles,     66 render vertices, 4 KB
+  far         88 triangles,     66 render vertices, 4 KB
+
+fits:
+  adult thin F       scale 0.979; tips 0, 0 mm off; front 7.03 mm, temples 3.57 mm off the head
+  adult thin M       scale 1.022; tips 0, 0 mm off; front 4.34 mm, temples 3.66 mm off the head
+  adult average F    scale 0.979; tips 0, 0 mm off; front 7.03 mm, temples 3.57 mm off the head
+  adult average M    scale 1.022; tips 0, 0 mm off; front 4.34 mm, temples 3.66 mm off the head
+  adult heavy F      scale 0.979; tips 0, 0 mm off; front 7.03 mm, temples 3.57 mm off the head
+  adult heavy M      scale 1.022; tips 0, 0 mm off; front 4.34 mm, temples 3.66 mm off the head
+  adult muscular F   scale 0.979; tips 0, 0 mm off; front 7.03 mm, temples 3.57 mm off the head
+  adult muscular M   scale 1.022; tips 0, 0 mm off; front 4.35 mm, temples 3.66 mm off the head
+  elderly 80y F      scale 0.94; tips 0, 0 mm off; front 7.38 mm, temples 3.5 mm off the head
+  elderly 80y M      scale 1.009; tips 0, 0 mm off; front 4.08 mm, temples 3.65 mm off the head

@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-shorts-threequarter", "name": "Three-quarter shorts", "line": "men", "block": "trouser", "bands": ["teen", "adult"],
+  "params": { "length": "threeQuarter", "leg": "straight", "ease": "regular", "rise": "mid", "waist": "elastic" },
+  "parts": [{ "kind": "waistband" }, { "kind": "drawstring" }],
+  "fabric": "polyhaven:jogging_melange", "weave": "knit" }

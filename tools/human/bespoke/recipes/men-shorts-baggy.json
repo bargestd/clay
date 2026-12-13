@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-shorts-baggy", "name": "Baggy shorts", "line": "men", "block": "trouser", "bands": ["teen", "adult"],
+  "params": { "length": "aboveKnee", "leg": "wide", "ease": "loose", "rise": "low", "crotch": "dropped", "waist": "band" },
+  "parts": [{ "kind": "waistband" }, { "kind": "beltLoops" }, { "kind": "fly" }, { "kind": "pockets", "style": "back" }, { "kind": "pockets", "style": "cargo" }],
+  "fabric": "polyhaven:denim_fabric_04", "weave": "woven" }

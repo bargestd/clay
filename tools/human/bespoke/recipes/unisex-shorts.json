@@ -1,0 +1,2 @@
+{ "schema": 1, "id": "unisex-shorts", "name": "Shorts", "line": "unisex", "block": "trouser", "bands": ["child", "teen", "adult"],
+  "params": { "length": "knee", "leg": "straight", "ease": "regular", "rise": "mid" } }

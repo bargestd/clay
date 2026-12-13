@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "unisex-hoodie", "name": "Hoodie", "line": "unisex", "block": "bodice", "bands": ["child", "teen", "adult"],
+  "params": {"neck": "crew", "sleeve": "long", "sleeveEnd": -0.008, "hem": "hip", "ease": "regular", "cut": "shaped", "layer": "mid", "stiffness": 0.5},
+  "parts": [{"kind": "hood"}, {"kind": "pocket", "style": "kangaroo"}, {"kind": "cuffs", "style": "rib"}, {"kind": "hemBand"}],
+  "fabric": "polyhaven:knitted_fleece", "weave": "knit", "tints": {"main": [0.2, 0.42, 0.3]} }

@@ -1,0 +1,44 @@
+{
+ "milestone": "smoke-sandbox",
+ "date": "2026-11-20",
+ "qset": "",
+ "uncapped": true,
+ "target": "sandbox",
+ "browser": "installed chromium-1248 in place of Playwright's chromium-1243",
+ "clayRoot": "/Users/kobina/WebstormProjects/accra-above-1-files",
+ "preset": "high",
+ "street": {
+  "poses": [
+   "kerb"
+  ],
+  "rounds": [
+   [
+    {
+     "pose": "kerb",
+     "on": 10.5,
+     "off": 9.23,
+     "p99on": 12.655,
+     "p99off": 12.955,
+     "callsOn": 465,
+     "callsOff": 417,
+     "trisOn": 3754374,
+     "trisOff": 3042831,
+     "cpuOn": 10.118,
+     "cpuOff": 9.107,
+     "gpuMB": 573.7,
+     "life": {
+      "people": 285,
+      "drawn": 318,
+      "draws": 47,
+      "gpuMB": 70.85,
+      "downloadMB": 53.7,
+      "stepMs": 0.981,
+      "frameMs": 0.0056,
+      "snapMs": 0.019
+     }
+    }
+   ]
+  ],
+  "errors": []
+ }
+}

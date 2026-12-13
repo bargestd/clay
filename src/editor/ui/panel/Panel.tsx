@@ -1,12 +1,33 @@
 // Draws a pane from its items (items.ts): panel groups as Clay's bands (collapsible), sections as Clay's sections,
 // inner sections as headings, and each field as Clay's control for it (a drag one undo step: HistorySlider; a switch,
 // a choice, a colour one step each, opened by the item's own onChange as the module wants it).
-import type { ReactNode } from 'react';
+//
+// ACCRA (Kobina, 26 Nov 2026: "make it possible reorder panel groups and persist user settings. the grip should only
+// show when you hover over the panel group head"): where a list of items has two bands or more, the user puts them in
+// an order of their own. A grip at the head's far left, before the title, faint until the head is hovered, drags
+// it (a line where it will land; the pane scrolls when the pointer nears its top or bottom edge); Alt+↑/↓ on a
+// focused head moves it a place; a double click on the grip puts the list back in the pane's own order. The bands move
+// between the places bands have in the list: the other items (a note, a row of buttons) stay where the pane puts them.
+//
+// The order is the user's, kept in the editor's preferences (this machine's: @sculptor/state/preferences) under a
+// scope: the one the pane stands in (PanelOrderScope, and a tab view's pane a part of it, CompactTabbedView.tsx), with
+// its `orderKey` if it has one, and the band's key for the lists inside a band. A pane in no scope keeps its order under
+// the set of its bands' keys. A scope's order is merged with the bands a pane has now (mergeOrder): a band the pane
+// adds since is put where the pane puts it, beside the band before it, and a band not showing now keeps its place for
+// when it is back. Every pane is reorderable as it was written; `reorder={false}` keeps one in its own order.
+//
+// Each band's open or shut is kept the same way, across reloads (Kobina, 26 Nov 2026: "panel groups should persist
+// collapsed/expanded state across page reloads"): PanelGroup's `stateKey`, the band's scope and its key (controls.tsx
+// keeps it, and only where it is set otherwise than the pane opens it).
+import { createContext, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { create } from 'zustand';
 import { Btn, Check, CollapsibleCard, Color, Divider, InfoCard, PanelGroup, Section, Select, Toggle } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { HistoryTextField } from '@sculptor/ui/HistoryTextField';
+import { Icon } from '@sculptor/ui/icons';
+import { browserPreferenceStore, readPreference, writePreference } from '@sculptor/state/preferences';
 import { ScrubField, fitsScrub } from '../ScrubField';
-import type { Item, Items } from './items';
+import type { GroupItem, Item, Items } from './items';
 
 /** each item's key among its siblings: its own, else its kind and name, made unique (a key stays the same while
  *  its item's value changes: the control keeps its state, a drag in particular) */
@@ -28,14 +49,219 @@ function keyed(items: Items): [string, Item][] {
  *  (display: contents), so the field lays out as it would alone, and the label marked as having one */
 const Tip = ({ text, children }: { text?: string; children: ReactNode }) => (text ? <div className="tip" title={text}>{children}</div> : <>{children}</>);
 
-function Node({ it }: { it: Item }): ReactNode {
+// ------------------------------------------------------------------ the bands' order: the user's, kept
+type Orders = Record<string, string[]>;
+const ORDERS_KEY = 'panel-group-order';
+const prefs = browserPreferenceStore();
+const decodeOrders = (raw: unknown): Orders | null => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: Orders = {};
+  for (const [k, v] of Object.entries(raw)) if (Array.isArray(v)) out[k] = [...new Set(v.filter((x): x is string => typeof x === 'string'))];
+  // (Adam's dock tab's scopes, kept under its old name before 13 Dec 2026: taken under its own, saved so at the next
+  // change; one already kept under the new name wins)
+  const OLD = 'digiman/';
+  for (const k of Object.keys(out)) if (k.startsWith(OLD)) { const n = 'adam/' + k.slice(OLD.length); out[n] ??= out[k]; delete out[k]; }
+  return out;
+};
+/** every scope's order, as the preferences keep it */
+const useOrders = create<Orders>(() => readPreference(prefs, ORDERS_KEY, decodeOrders) ?? {});
+
+/** a scope's order kept (null: the scope back to its panes' own order) */
+export function setPanelGroupOrder(scope: string, keys: readonly string[] | null): void {
+  const all = { ...useOrders.getState() };
+  if (keys) all[scope] = [...keys]; else delete all[scope];
+  useOrders.setState(all, true);
+  writePreference(prefs, ORDERS_KEY, all);
+}
+
+/** `first`, then each of `then`'s keys that it lacks, put in after the nearest key before it in `then` that is in by
+ *  then (at the front when none is). A kept order over the bands a pane has now: a new band where the pane puts it,
+ *  beside the band before it. A new order over the kept one: the bands not showing now kept where they were */
+export function mergeOrder(first: readonly string[], then: readonly string[]): string[] {
+  const out = [...first], has = new Set(out);
+  then.forEach((k, i) => {
+    if (has.has(k)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const p = out.indexOf(then[j]);
+      if (p >= 0) { at = p + 1; break; }
+    }
+    out.splice(at, 0, k);
+    has.add(k);
+  });
+  return out;
+}
+
+const OrderScope = createContext<string | null>(null);
+
+/** the scope the panes inside keep their bands' order under: `name`, under the scope it stands in if there is one
+ *  (Adam's dock tab: "adam/hair") */
+export function PanelOrderScope({ name, children }: { name: string; children: ReactNode }) {
+  const parent = useContext(OrderScope);
+  return <OrderScope.Provider value={parent ? `${parent}/${name}` : name}>{children}</OrderScope.Provider>;
+}
+
+/** a part of the scope it stands in (a tab view's pane, by its tab's id; the lists inside a band, by its key); where
+ *  it stands in none, nothing */
+export function PanelOrderPart({ name, children }: { name: string; children: ReactNode }) {
+  const parent = useContext(OrderScope);
+  return parent ? <OrderScope.Provider value={`${parent}/${name}`}>{children}</OrderScope.Provider> : <>{children}</>;
+}
+
+/** the nearest box above `el` that scrolls up and down */
+function scrollerOf(el: Element | undefined): HTMLElement | null {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+/** the pane scrolled while a dragged band's pointer is this near its top or bottom edge, at up to this many pixels a
+ *  frame */
+const EDGE = 36, EDGE_SPEED = 14;
+
+interface Drag { key: string; at: number; y: number; scroller: HTMLElement | null; raf: number }
+
+/**
+ * A list of items, its bands in their order. Always this component, whether or not the list has bands to move (the
+ * items keep their place in React's tree when a band comes or goes, and with it their state). `own` is a pane's
+ * `orderKey`.
+ */
+function List({ items, own, reorder }: { items: Items; own?: string; reorder: boolean }) {
+  const list = keyed(items);
+  const bands = list.filter(([, it]) => it.type === 'group').map(([k]) => k);
+  const movable = reorder && bands.length > 1;
+  const parent = useContext(OrderScope);
+  const scope = own ? (parent ? `${parent}/${own}` : own) : parent ?? `bands:${[...bands].sort().join('|')}`;
+  const kept = useOrders((s) => (movable ? s[scope] : undefined));
+  const order = kept ? (() => { const on = new Set(bands); return mergeOrder(kept, bands).filter((k) => on.has(k)); })() : bands;
+  const [drag, setDrag] = useState<{ key: string; at: number } | null>(null);
+  const els = useRef(new Map<string, HTMLElement>());
+  const dragRef = useRef<Drag | null>(null);
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  // (a head moved by its keys has its focus back: the band's element may have been moved in the page, which blurs it)
+  const focusAfter = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const k = focusAfter.current;
+    if (!k) return;
+    focusAfter.current = null;
+    els.current.get(k)?.querySelector<HTMLElement>(':scope > .panel-group-label')?.focus();
+  });
+
+  /** the place among the bands the pointer is at: before the first whose middle is below it */
+  const placeAt = (y: number): number => {
+    const o = orderRef.current;
+    for (let i = 0; i < o.length; i++) {
+      const r = els.current.get(o[i])?.getBoundingClientRect();
+      if (r && y < r.top + r.height / 2) return i;
+    }
+    return o.length;
+  };
+  const keep = (next: string[]) => setPanelGroupOrder(scope, mergeOrder(next, useOrders.getState()[scope] ?? orderRef.current));
+  const finish = (commit: boolean) => {
+    const d = dragRef.current;
+    if (!d) return;
+    dragRef.current = null;
+    cancelAnimationFrame(d.raf);
+    setDrag(null);
+    const o = orderRef.current, from = o.indexOf(d.key);
+    if (!commit || from < 0 || d.at === from || d.at === from + 1) return;
+    const next = o.filter((k) => k !== d.key);
+    next.splice(d.at > from ? d.at - 1 : d.at, 0, d.key);
+    keep(next);
+  };
+  const moveTo = (d: Drag) => {
+    const at = placeAt(d.y);
+    if (at !== d.at) { d.at = at; setDrag({ key: d.key, at }); }
+  };
+  const down = (e: ReactPointerEvent<HTMLSpanElement>, key: string) => {
+    if (e.button !== 0 || dragRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* (a pointer already gone: the drag ends at its next event) */ }
+    const d: Drag = { key, at: orderRef.current.indexOf(key), y: e.clientY, scroller: scrollerOf(els.current.get(key)), raf: 0 };
+    dragRef.current = d;
+    setDrag({ key, at: d.at });
+    // the pane scrolled while the pointer is near its edge, and the place found again as it scrolls
+    const tick = () => {
+      const s = d.scroller;
+      if (s) {
+        const r = s.getBoundingClientRect();
+        const v = d.y < r.top + EDGE ? -Math.min(EDGE_SPEED, Math.ceil(((r.top + EDGE - d.y) / EDGE) * EDGE_SPEED))
+          : d.y > r.bottom - EDGE ? Math.min(EDGE_SPEED, Math.ceil(((d.y - (r.bottom - EDGE)) / EDGE) * EDGE_SPEED)) : 0;
+        if (v) {
+          const was = s.scrollTop;
+          s.scrollTop += v;
+          if (s.scrollTop !== was) moveTo(d);
+        }
+      }
+      d.raf = requestAnimationFrame(tick);
+    };
+    d.raf = requestAnimationFrame(tick);
+  };
+  const move = (e: ReactPointerEvent<HTMLSpanElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    d.y = e.clientY;
+    moveTo(d);
+  };
+  const headKey = (e: ReactKeyboardEvent<HTMLButtonElement>, key: string) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const o = orderRef.current, from = o.indexOf(key), to = from + (e.key === 'ArrowUp' ? -1 : 1);
+    if (from < 0 || to < 0 || to >= o.length) return;
+    const next = [...o];
+    next.splice(from, 1);
+    next.splice(to, 0, key);
+    focusAfter.current = key;
+    keep(next);
+  };
+
+  const from = drag ? order.indexOf(drag.key) : -1;
+  const line = drag && drag.at !== from && drag.at !== from + 1 ? drag.at : -1;
+  const dropLine = <div key="panel-group-drop" className="panel-group-drop" aria-hidden="true" />;
+  const byKey = new Map(list);
+  const out: ReactNode[] = [];
+  let b = 0;
+  for (const [k, it] of list) {
+    if (it.type !== 'group') { out.push(one(k, it)); continue; }
+    const at = b++, key = order[at], band = byKey.get(key) as GroupItem;
+    if (line === at) out.push(dropLine);
+    out.push(
+      <PanelGroup key={key} kind={band.tone ?? 'selection'} title={band.title} defaultOpen={band.open} hue={band.hue} stateKey={`${scope}/${key}`}
+        className={movable ? `panel-group-movable${drag?.key === key ? ' panel-group-dragging' : ''}` : undefined}
+        grip={movable ? (
+          <span className="panel-group-grip-at">
+            <span className="panel-group-grip" title="Drag to move this group (Alt+↑/↓ on its head). Double-click: every group here back in its own order"
+              ref={(el) => { const g = el?.closest<HTMLElement>('.panel-group'); if (g) els.current.set(key, g); }}
+              onPointerDown={(e) => down(e, key)} onPointerMove={move} onPointerUp={() => finish(true)} onPointerCancel={() => finish(false)}
+              onLostPointerCapture={() => finish(false)} onDoubleClick={() => setPanelGroupOrder(scope, null)}>
+              <Icon name="grip" size={10} strokeWidth={2.5} />
+            </span>
+          </span>
+        ) : undefined}
+        onHeadKeyDown={movable ? (e) => headKey(e, key) : undefined}>
+        <PanelOrderPart name={key}><List items={band.items} reorder={reorder} /></PanelOrderPart>
+      </PanelGroup>,
+    );
+    if (line === order.length && at === order.length - 1) out.push(dropLine);
+  }
+  return <>{out}</>;
+}
+
+function Node({ it, k }: { it: Item; k: string }): ReactNode {
+  // (a band's open or shut is kept under the scope it stands in, where there is one)
+  const scope = useContext(OrderScope);
   switch (it.type) {
     case 'group':
-      return <PanelGroup kind={it.tone ?? 'selection'} title={it.title} defaultOpen={it.open} hue={it.hue}><PanelItems items={it.items} /></PanelGroup>;
+      // (a band among a section's items where it has no other, or an inner section's; a list's own bands are List's)
+      return <PanelGroup kind={it.tone ?? 'selection'} title={it.title} defaultOpen={it.open} hue={it.hue} stateKey={scope ? `${scope}/${k}` : undefined}><PanelOrderPart name={k}><List items={it.items} reorder /></PanelOrderPart></PanelGroup>;
     case 'section':
       return it.card
-        ? <CollapsibleCard title={it.title} defaultOpen={it.open} wide={it.wide}>{renderItems(it.items)}</CollapsibleCard>
-        : <Section title={it.title} defaultOpen={it.open} wide={it.wide} tip={it.hint}>{renderItems(it.items)}</Section>;
+        ? <CollapsibleCard title={it.title} defaultOpen={it.open} wide={it.wide}>{sectionItems(it.items, k)}</CollapsibleCard>
+        : <Section title={it.title} defaultOpen={it.open} wide={it.wide} tip={it.hint}>{sectionItems(it.items, k)}</Section>;
     case 'sub':
       return <><div className="panel-sub">{it.title}</div>{renderItems(it.items)}</>;
     case 'slider': {
@@ -73,19 +299,32 @@ function Node({ it }: { it: Item }): ReactNode {
   }
 }
 
-/**
- * The items as children of a section or a band. A note becomes Clay's InfoCard element itself, a direct child, so a
- * section lifts it to a glyph on its title row (controls.tsx partitionHints reaches through fragments only).
- */
+/** one item, keyed. A note becomes Clay's InfoCard element itself, a direct child, so a section lifts it to a glyph on
+ *  its title row (controls.tsx partitionHints reaches through fragments only) */
+const one = (k: string, it: Item): ReactNode => (it.type === 'note' && !it.inline ? <InfoCard key={k} tone={it.tone}>{it.text}</InfoCard> : <Node key={k} k={k} it={it} />);
+
+/** The items as children of a section: as written, each a direct child (see `one`). */
 function renderItems(items: Items): ReactNode[] {
-  return keyed(items).map(([k, it]) => (it.type === 'note' && !it.inline ? <InfoCard key={k} tone={it.tone}>{it.text}</InfoCard> : <Node key={k} it={it} />));
+  return keyed(items).map(([k, it]) => one(k, it));
 }
 
-function PanelItems({ items }: { items: Items }) {
-  return <>{renderItems(items)}</>;
+/** A section's items: as written (renderItems), unless they hold two bands or more (Adam's Garment tab: a layer's
+ *  garments); then the notes the section lifts to its title row come first, and the rest are a List, its bands in
+ *  their order (a note inside an inner section of such a list stays in its row). Its bands' order and open or shut
+ *  are kept under the section's key (`sk`), a part of the scope (two sections' bands of one key are apart) */
+const isLifted = (it: Item | false | null | undefined | 0 | ''): boolean => !!it && it.type === 'note' && !it.inline;
+function sectionItems(items: Items, sk: string): ReactNode[] {
+  const list = keyed(items);
+  if (list.filter(([, it]) => it.type === 'group').length < 2) {
+    return list.map(([k, it]) => (it.type === 'group' ? <PanelOrderPart key={k} name={sk}>{one(k, it)}</PanelOrderPart> : one(k, it)));
+  }
+  return [...list.filter(([, it]) => isLifted(it)).map(([k, it]) => one(k, it)),
+    <PanelOrderPart key="panel-group-list" name={sk}><List items={items.filter((it) => !isLifted(it))} reorder /></PanelOrderPart>];
 }
 
-/** a pane: its items in Clay's panel body */
-export function Panel({ items, body = false }: { items: Items; body?: boolean }) {
-  return body ? <div className="panel-body">{renderItems(items)}</div> : <>{renderItems(items)}</>;
+/** a pane: its items in Clay's panel body. ACCRA: its bands in the user's order (above); `orderKey` names the pane
+ *  within the scope it stands in (its own scope where there is none), `reorder={false}` keeps its own order */
+export function Panel({ items, body = false, orderKey, reorder = true }: { items: Items; body?: boolean; orderKey?: string; reorder?: boolean }) {
+  const list = <List items={items} own={orderKey} reorder={reorder} />;
+  return body ? <div className="panel-body">{list}</div> : list;
 }

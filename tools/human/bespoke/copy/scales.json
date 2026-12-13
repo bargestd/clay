@@ -1,0 +1,14 @@
+{
+ "police-shirt-gd": 0.885,
+ "police-shirt-gd-office": 0.828,
+ "police-shirt-gd-out": 0.794,
+ "police-shirt-gd-office-out": 0.726,
+ "police-shirt-buttoned": 1.003,
+ "police-shirt-buttoned-out": 0.84,
+ "police-shirt-concealed": 0.961,
+ "police-shirt-concealed-out": 0.812,
+ "police-trousers-field": 0.553,
+ "police-trousers-field-plain": 0.99,
+ "police-trousers-office": 0.518,
+ "police-trousers-office-plain": 1.036
+}

@@ -1,0 +1,756 @@
+{
+ "date": "2026-12-11",
+ "combos": [
+  {
+   "variant": "woman",
+   "kind": "rail_flagman",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-blouse",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-trousers-loose",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/railway-hivis-vest-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2058,
+     0.1993
+    ],
+    "lift": 0.0425,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5916,
+     "vertices": 3872,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2880,
+     "garmentTriangles": 2076,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-blouse −372",
+      "bespoke/adult/women-trousers-loose −120"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse",
+      "bespoke/adult/women-trousers-loose",
+      "bespoke/adult/railway-hivis-vest-women",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 453
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse",
+      "bespoke/adult/women-trousers-loose",
+      "bespoke/adult/railway-hivis-vest-women",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 122
+    }
+   },
+   "file": "woman.rail_flagman.bin",
+   "bytes": 280460,
+   "ms": 2836,
+   "rail": true,
+   "classColours": {
+    "TOP": [
+     0.046,
+     0.22,
+     0.51
+    ],
+    "BOTTOM": [
+     0.088,
+     0.123,
+     0.164
+    ],
+    "OUTER": [
+     0.81,
+     0.875,
+     0.006
+    ],
+    "ACC": [
+     0.49,
+     0.49,
+     0.485
+    ]
+   },
+   "look": {
+    "SHOES": "leather"
+   }
+  },
+  {
+   "variant": "woman",
+   "kind": "rail_platform",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/women-blouse-long",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/women-trousers-loose",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/railway-hivis-vest-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2058,
+     0.1993
+    ],
+    "lift": 0.0425,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5722,
+     "vertices": 3808,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3459,
+     "garmentTriangles": 2461,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/women-blouse-long −579",
+      "bespoke/adult/women-trousers-loose −120"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse-long",
+      "bespoke/adult/women-trousers-loose",
+      "bespoke/adult/railway-hivis-vest-women",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 496
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/women-blouse-long",
+      "bespoke/adult/women-trousers-loose",
+      "bespoke/adult/railway-hivis-vest-women",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 139
+    }
+   },
+   "file": "woman.rail_platform.bin",
+   "bytes": 275828,
+   "ms": 2066,
+   "rail": true,
+   "classColours": {
+    "TOP": [
+     0.046,
+     0.22,
+     0.51
+    ],
+    "BOTTOM": [
+     0.088,
+     0.123,
+     0.164
+    ],
+    "OUTER": [
+     0.81,
+     0.875,
+     0.006
+    ],
+    "ACC": [
+     0.49,
+     0.49,
+     0.485
+    ]
+   },
+   "look": {
+    "SHOES": "leather"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "rail_flagman",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-short",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/railway-hivis-vest",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2034,
+     0.2
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5885,
+     "vertices": 3870,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3020,
+     "garmentTriangles": 2185,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-short −540",
+      "bespoke/adult/men-trousers-loose −67"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-short",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 453
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-short",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 119
+    }
+   },
+   "file": "man-1.rail_flagman.bin",
+   "bytes": 280056,
+   "ms": 2506,
+   "rail": true,
+   "classColours": {
+    "TOP": [
+     0.046,
+     0.22,
+     0.51
+    ],
+    "BOTTOM": [
+     0.088,
+     0.123,
+     0.164
+    ],
+    "OUTER": [
+     0.81,
+     0.875,
+     0.006
+    ],
+    "ACC": [
+     0.49,
+     0.49,
+     0.485
+    ]
+   },
+   "look": {
+    "SHOES": "leather"
+   }
+  },
+  {
+   "variant": "man-1",
+   "kind": "rail_platform",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/railway-hivis-vest",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2034,
+     0.2
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5663,
+     "vertices": 3768,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3556,
+     "garmentTriangles": 2499,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −766",
+      "bespoke/adult/men-trousers-loose −87"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 490
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 135
+    }
+   },
+   "file": "man-1.rail_platform.bin",
+   "bytes": 273716,
+   "ms": 2053,
+   "rail": true,
+   "classColours": {
+    "TOP": [
+     0.046,
+     0.22,
+     0.51
+    ],
+    "BOTTOM": [
+     0.088,
+     0.123,
+     0.164
+    ],
+    "OUTER": [
+     0.81,
+     0.875,
+     0.006
+    ],
+    "ACC": [
+     0.49,
+     0.49,
+     0.485
+    ]
+   },
+   "look": {
+    "SHOES": "leather"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "rail_flagman",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-short",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/railway-hivis-vest",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2153,
+     0.2115
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5915,
+     "vertices": 3898,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2971,
+     "garmentTriangles": 2166,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-short −555",
+      "bespoke/adult/men-trousers-loose −71"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-short",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 452
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-short",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 119
+    }
+   },
+   "file": "man-2.rail_flagman.bin",
+   "bytes": 281424,
+   "ms": 1705,
+   "rail": true,
+   "classColours": {
+    "TOP": [
+     0.046,
+     0.22,
+     0.51
+    ],
+    "BOTTOM": [
+     0.088,
+     0.123,
+     0.164
+    ],
+    "OUTER": [
+     0.81,
+     0.875,
+     0.006
+    ],
+    "ACC": [
+     0.49,
+     0.49,
+     0.485
+    ]
+   },
+   "look": {
+    "SHOES": "leather"
+   }
+  },
+  {
+   "variant": "man-2",
+   "kind": "rail_platform",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/men-shirt-long",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/men-trousers-loose",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/railway-hivis-vest",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2153,
+     0.2115
+    ],
+    "lift": 0.044,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 5681,
+     "vertices": 3785,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3526,
+     "garmentTriangles": 2487,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/men-shirt-long −774",
+      "bespoke/adult/men-trousers-loose −91"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 488
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/men-shirt-long",
+      "bespoke/adult/men-trousers-loose",
+      "bespoke/adult/railway-hivis-vest",
+      "fixture/adult/shoes"
+     ],
+     "pushed": 135
+    }
+   },
+   "file": "man-2.rail_platform.bin",
+   "bytes": 274552,
+   "ms": 1745,
+   "rail": true,
+   "classColours": {
+    "TOP": [
+     0.046,
+     0.22,
+     0.51
+    ],
+    "BOTTOM": [
+     0.088,
+     0.123,
+     0.164
+    ],
+    "OUTER": [
+     0.81,
+     0.875,
+     0.006
+    ],
+    "ACC": [
+     0.49,
+     0.49,
+     0.485
+    ]
+   },
+   "look": {
+    "SHOES": "leather"
+   }
+  }
+ ],
+ "shares": {
+  "m": {
+   "packed": [
+    "tee_jeans",
+    "tee_chinos",
+    "polo",
+    "tee_shorts",
+    "office",
+    "beach_shirt",
+    "suit"
+   ],
+   "packedShare": 89,
+   "notPacked": [
+    "kaftan (6 %)",
+    "print_shirt (3 %)",
+    "smock (2 %)"
+   ]
+  },
+  "f": {
+   "packed": [
+    "top_jeans",
+    "top_trousers",
+    "top_skirt",
+    "dress"
+   ],
+   "packedShare": 78,
+   "notPacked": [
+    "print_dress (8 %)",
+    "kaba (7 %)",
+    "print_top (4 %)"
+   ]
+  }
+ },
+ "ms": 13416,
+ "overBudget": [],
+ "middlePainted": [
+  "woman/rail_flagman: bespoke/adult/women-blouse, bespoke/adult/women-trousers-loose, bespoke/adult/railway-hivis-vest-women, fixture/adult/shoes",
+  "woman/rail_platform: bespoke/adult/women-blouse-long, bespoke/adult/women-trousers-loose, bespoke/adult/railway-hivis-vest-women, fixture/adult/shoes",
+  "man-1/rail_flagman: bespoke/adult/men-shirt-short, bespoke/adult/men-trousers-loose, bespoke/adult/railway-hivis-vest, fixture/adult/shoes",
+  "man-1/rail_platform: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, bespoke/adult/railway-hivis-vest, fixture/adult/shoes",
+  "man-2/rail_flagman: bespoke/adult/men-shirt-short, bespoke/adult/men-trousers-loose, bespoke/adult/railway-hivis-vest, fixture/adult/shoes",
+  "man-2/rail_platform: bespoke/adult/men-shirt-long, bespoke/adult/men-trousers-loose, bespoke/adult/railway-hivis-vest, fixture/adult/shoes"
+ ]
+}

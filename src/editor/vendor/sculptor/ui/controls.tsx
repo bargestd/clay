@@ -1,10 +1,11 @@
 /** Small reusable, dependency-free control widgets used across all panels. */
 import { Children, cloneElement, Fragment, isValidElement, useEffect, useId, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import RangeSlider from './RangeSlider';
 import { HintChip, type HintTone } from './Hint';
 import { Icon } from './icons';
 import { ScrubField, fitsScrub } from '../../../ui/ScrubField'; // ACCRA: Kobina's scrub field for small ranges
+import { browserPreferenceStore, readPreference, writePreference } from '../state/preferences';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -232,37 +233,92 @@ export function setPanelGroupsOpen(root: Element, open: boolean): void {
   for (const f of bandListeners) f(root, open);
 }
 
+/** ACCRA: Ctrl/⌘+Shift++ (open every band) or Ctrl/⌘+Shift+− (shut them), whichever the key is, else null: the keys
+ *  setPanelGroupsOpen answers (the Properties pane's, and Adam's dock tabs'; Kobina, 26 Nov 2026). Shift+= is +
+ *  and Shift+− is _ on most layouts, so the key's place counts as well as its character */
+export function panelGroupsKey(e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; code: string; key: string }): boolean | null {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return null;
+  return e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+' || e.key === '=' ? true
+    : e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-' || e.key === '_' ? false : null;
+}
+
+/** ACCRA: the bands' open or shut kept across reloads (Kobina, 26 Nov 2026: "panel groups should persist
+ *  collapsed/expanded state across page reloads"), in the editor's preferences (this machine's), by each band's
+ *  `stateKey`. Only a band set otherwise than its pane opens it is kept (a click on its head, or the Ctrl/⌘+Shift keys),
+ *  so a band left as it was follows its pane's default, and a pane changing its default sets nothing down */
+const OPEN_KEY = 'panel-group-open';
+const openPrefs = browserPreferenceStore();
+let openKept: Record<string, boolean> | null = null;
+const keptOpens = (): Record<string, boolean> => (openKept ??= readPreference(openPrefs, OPEN_KEY, (raw) =>
+  raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? Object.fromEntries(Object.entries(raw).filter(([, v]) => typeof v === 'boolean')) as Record<string, boolean> : null) ?? {});
+function keepOpen(key: string, open: boolean, byDefault: boolean): void {
+  const all = keptOpens();
+  if (open === byDefault ? !(key in all) : all[key] === open) return;
+  if (open === byDefault) delete all[key]; else all[key] = open;
+  writePreference(openPrefs, OPEN_KEY, all);
+}
+
 export function PanelGroup({
   kind,
   title,
   children,
   defaultOpen,
   hue,
+  grip,
+  className,
+  onHeadKeyDown,
+  stateKey,
 }: {
   /** ACCRA: `plain`, a band of its own subject (neither adding to the world nor the selection) */
   kind: 'create' | 'selection' | 'plain';
   /** Defaults to the band's own name; a selection band should pass what is selected. */
   title?: string;
   children: ReactNode;
-  /** ACCRA: open on first render (default open); the band then keeps its own flag, as a Section does */
+  /** ACCRA: open on first render (default open), unless its `stateKey` has the user's kept; the band then keeps its
+   *  own flag, as a Section does */
   defaultOpen?: boolean;
   /** ACCRA: a colour of its own for its head and tint (a CSS colour) */
   hue?: string;
+  /** ACCRA: a handle to drag the band by, at its head's far left before the title, faint until the head is hovered
+   *  (a pane's bands put in the user's order: src/editor/ui/panel/Panel.tsx; Kobina, 26 Nov 2026). It is not inside
+   *  the head's button (a control inside a button is neither valid nor its own), and none leaves the band as it was */
+  grip?: ReactNode;
+  /** ACCRA: classes of the band's own besides its kind's (the reordering's: being dragged) */
+  className?: string;
+  /** ACCRA: the head's keys besides its click (the reordering's Alt+↑/↓) */
+  onHeadKeyDown?: (e: ReactKeyboardEvent<HTMLButtonElement>) => void;
+  /** ACCRA: where the band's open or shut is kept across reloads (above: Panel.tsx gives each band its pane's scope and
+   *  its key); none, it starts as `defaultOpen` every time */
+  stateKey?: string;
 }) {
   // ACCRA: the band collapses as a section does (Kobina, 18 Oct 2026): its label is the button, with a cyan chevron at
   // its right end (as the undo and redo lists have), down while open
-  const [open, setOpen] = useState(defaultOpen ?? true);
+  const byDefault = defaultOpen ?? true;
+  const [open, setOpen] = useState(() => (stateKey !== undefined ? keptOpens()[stateKey] : undefined) ?? byDefault);
   const ref = useRef<HTMLDivElement>(null);
+  // (the user's setting kept as it is made, by the key and the default the band has then)
+  const now = useRef({ stateKey, byDefault });
+  now.current = { stateKey, byDefault };
+  const put = (v: boolean) => {
+    setOpen(v);
+    const { stateKey: k, byDefault: d } = now.current;
+    if (k !== undefined) keepOpen(k, v, d);
+  };
+  const putRef = useRef(put);
+  putRef.current = put;
   useEffect(() => {
-    const f = (root: Element, v: boolean) => { if (ref.current && root.contains(ref.current)) setOpen(v); };
+    // (a band in a pane that is not showing, a tab view's kept pane, is left as it is: the keys are for what is seen)
+    const f = (root: Element, v: boolean) => { if (ref.current && root.contains(ref.current) && !ref.current.closest('[hidden]')) putRef.current(v); };
     bandListeners.add(f);
     return () => { bandListeners.delete(f); };
   }, []);
   const name = title ?? (kind === 'create' ? 'Add to scene' : kind === 'plain' ? '' : 'Selected');
   return (
-    <div ref={ref} className={`panel-group panel-group-${kind}${hue ? ' panel-group-hued' : ''}${open ? '' : ' panel-group-collapsed'}`}
+    <div ref={ref} className={`panel-group panel-group-${kind}${hue ? ' panel-group-hued' : ''}${open ? '' : ' panel-group-collapsed'}${className ? ` ${className}` : ''}`}
       style={hue ? ({ '--group-hue': hue } as CSSProperties) : undefined}>
-      <button type="button" className="panel-group-label" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      {grip}
+      <button type="button" className="panel-group-label" onClick={() => put(!open)} onKeyDown={onHeadKeyDown} aria-expanded={open}>
         <span className="panel-group-name">{name}</span>
         <Icon name="chevronDown" size={12} strokeWidth={2.5} className="panel-group-chev" />
       </button>

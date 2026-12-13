@@ -1,0 +1,173 @@
+/* The Wardrobe tab (WardrobePanel.tsx, ImporterPanel.tsx): the window's own tokens (human.css), nothing of its own colour
+   but the QA's verdicts and the strain's warnings. */
+.chm-wd-status { display: flex; align-items: center; gap: 6px; margin: 6px 0 4px; font-size: 12px; color: var(--muted); }
+.chm-wd-status.bad { color: var(--warn); }
+.chm-wd-lock { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 6px 8px; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; }
+/* the Outfit's layers (ADR-0041): a row a layer, skin outwards, collapsible (all closed at first), picked by a press
+   anywhere on it; closed, its head says what is worn; open, its garments' comboboxes. The picked row tinted with the
+   accent and outlined in it (Kobina, 25 Nov: not "the ugly thick left border") */
+.chm-wd-layers { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 8px; }
+.chm-wd-layers .chm-wd-lock { margin: 0; min-height: 28px; box-sizing: border-box; padding: 4px 8px; }
+.chm-wd-layer {
+  display: flex; flex-direction: column; border-radius: 6px; cursor: pointer;
+  background: var(--panel-2, #2c2c2c); border: 1px solid var(--border, #3c3c3c);
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.chm-wd-layer:hover { border-color: var(--border-strong, #555555); }
+.chm-wd-layer.on {
+  background: color-mix(in srgb, var(--accent, #ff7a1a) 9%, var(--panel-2, #2c2c2c));
+  border-color: color-mix(in srgb, var(--accent, #ff7a1a) 60%, transparent);
+}
+.chm-wd-layer-head {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 0 8px 0 6px; margin: 0; box-sizing: border-box;
+  background: none; border: none; border-radius: 6px; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.chm-wd-layer-head b { flex: none; font-weight: 600; }
+.chm-wd-layer-head span { flex: 1; min-width: 0; text-align: right; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-wd-layer-chev { flex: none; color: var(--muted); transform: rotate(-90deg); transition: transform 0.12s ease; }
+.chm-wd-layer.open .chm-wd-layer-chev { transform: none; }
+.chm-wd-layer.on .chm-wd-layer-head b, .chm-wd-layer.on .chm-wd-layer-chev { color: var(--accent-text, #ff9147); }
+.chm-wd-layer-head:focus-visible { outline: 1px solid var(--accent, #ff7a1a); outline-offset: -1px; }
+.chm-wd-layer-body { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 7px 24px; }
+.chm-wd-pick { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; margin: 0; font-size: 11.5px; color: var(--muted); }
+.chm-wd-pick > .cbx:only-child { grid-column: 1 / -1; }
+.chm-wd-pick select, .chm-wd-form select, .chm-wd-form input:not([type]), .chm-wd-form input[type='text'], .chm-wd-paint-tools select {
+  min-width: 0; height: 26px; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px;
+}
+.chm-wd-tints { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
+.chm-wd-tint { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+.chm-wd-tint input[type='color'] { width: 24px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.chm-wd-overlays { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.chm-wd-bad { color: var(--warn); font-weight: 600; }
+
+/* the importer */
+.chm-wd-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0; padding: 12px 10px; text-align: center; font-size: 12px; color: var(--muted);
+  border: 1px dashed var(--border); border-radius: 8px; background: var(--sunken); }
+.chm-wd-drop.over { border-color: var(--accent); color: var(--text); }
+.chm-wd-drop p { margin: 0; }
+.chm-wd-form { display: flex; flex-direction: column; gap: 5px; margin: 4px 0; }
+.chm-wd-form > label { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.chm-wd-form .hint { margin: -2px 0 2px 72px; font-size: 11px; color: var(--muted); }
+.chm-wd-bands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.chm-wd-bands > span { width: 64px; }
+.chm-wd-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text); cursor: pointer; }
+.chm-wd-go { margin: 6px 0; }
+.chm-wd-paint { margin: 6px 0; }
+.chm-wd-paint-view { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 8px; border: 1px solid var(--border); touch-action: none; }
+.chm-wd-paint-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.chm-wd-paint-tools .tool { width: auto; padding: 0 7px; gap: 4px; display: inline-flex; align-items: center; }
+.chm-wd-tl { font-size: 11.5px; }
+.chm-wd-radius { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.chm-wd-radius input { width: 80px; }
+.chm-wd-qa { margin: 4px 0; }
+.chm-wd-verdict { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 5px 8px; border-radius: 6px; font-size: 12px; background: var(--sunken); border: 1px solid var(--border); }
+.chm-wd-verdict.pass b { color: #4caf6e; }
+.chm-wd-verdict.warn b { color: #d9a531; }
+.chm-wd-verdict.fail b { color: var(--warn); }
+.chm-wd-issues { margin: 4px 0 6px; padding-left: 18px; font-size: 11.5px; color: var(--muted); }
+.chm-wd-issues li.error { color: var(--warn); }
+.chm-wd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin: 6px 0; }
+.chm-wd-grid figure { margin: 0; }
+.chm-wd-grid img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); }
+.chm-wd-grid figcaption { margin-top: 2px; font-size: 10.5px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chm-wd-fits { width: 100%; border-collapse: collapse; font-size: 11px; color: var(--text); }
+.chm-wd-fits th, .chm-wd-fits td { padding: 2px 4px; text-align: left; border-bottom: 1px solid var(--border); }
+.chm-wd-fits th { color: var(--muted); font-weight: 500; }
+.chm-wd-pack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.chm-wd-presets { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.chm-wd-preset { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; font: inherit; text-align: left; color: var(--text);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 7px; cursor: pointer; }
+.chm-wd-preset span { font-size: 11px; color: var(--muted); }
+.chm-wd-preset.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.chm-wd-preset:disabled { opacity: 0.55; cursor: default; }
+
+/* a worn garment's sections (WardrobePanel's wornSections): an opening's fields, a pair's sides, the colours and print */
+.chm-wd-ring { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
+.chm-wd-side { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border); }
+.chm-wd-side .panel-sub { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.chm-wd-ring-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 4px; }
+.chm-link.on { color: var(--accent-text, var(--accent)); }
+.chm-wd-colours, .chm-wd-art { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 4px; }
+.chm-wd-colours .chm-seg button { min-width: 28px; justify-content: center; }
+.chm-wd-prints { display: flex; flex-wrap: wrap; gap: 4px; }
+.chm-wd-prints button, .chm-wd-upload { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; font: inherit; font-size: 11.5px; color: var(--muted);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.chm-wd-prints button:hover, .chm-wd-upload:hover { color: var(--text); }
+.chm-wd-prints button.on, .chm-wd-upload.on { color: var(--accent-text, var(--accent)); border-color: var(--accent); }
+.chm-wd-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.chm-wd-upload input { display: none; }
+/* the Garment tab's Outfit settings (GarmentPanel.tsx): a read-out's name and value apart, the value at the right */
+.chm-gt-settings .kv { gap: 12px; }
+.chm-gt-settings .kv > span { flex: none; }
+.chm-gt-settings .kv > b { min-width: 0; text-align: right; overflow-wrap: anywhere; font-weight: 500; }
+/* its layers (ADR-0041, amended): a section a layer, its title a heading of its own rather than Clay's muted capitals
+   (Kobina, 25 Nov: "sections for layers (not muted labels)"), the picked layer's in the accent's text colour as its row
+   in the Wardrobe is; a rule between layers; in each, a plain band a garment holding its sections */
+.chm-gt-settings .chm-gt-layer { grid-column: 1 / -1; }
+.chm-gt-layer + .chm-gt-layer { border-top: 1px solid var(--border); padding-top: 10px; }
+.chm-gt-layer > .section { margin-bottom: 10px; }
+.chm-gt-layer > .section > .section-head { margin-bottom: 8px; }
+.chm-gt-layer > .section > .section-head > .section-title {
+  gap: 7px; font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text-strong);
+}
+.chm-gt-layer > .section > .section-head > .section-title .section-caret { font-size: 10px; color: var(--muted); }
+.chm-gt-layer.on > .section > .section-head > .section-title,
+.chm-gt-layer.on > .section > .section-head > .section-title .section-caret { color: var(--accent-text, var(--accent)); }
+.chm-gt-layer > .section > .section-content > .panel-group:last-child { margin-bottom: 4px; }
+
+/* the fabric picker (FabricPicker.tsx): the fabric in use, and its library's swatches by group, three a row, each 6 cm
+   of the cloth at its real scale in its own colours (Kobina, 27 Nov) */
+.chm-fab { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.chm-fab-cur {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px 4px 4px; box-sizing: border-box; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--text); text-align: left; background: var(--sunken); border: 1px solid var(--border); border-radius: 6px;
+}
+.chm-fab-cur:hover { border-color: var(--border-strong, #555555); }
+.chm-fab-cur .chm-fab-swatch { width: 28px; height: 28px; pointer-events: none; }
+.chm-fab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chm-fab-more { flex: none; font-size: 11px; color: var(--accent-text, #ff9147); }
+.chm-fab-swatch {
+  display: block; flex: none; width: 40px; height: 40px; padding: 0; cursor: pointer; border-radius: 5px;
+  border: 1px solid var(--border); background-repeat: repeat; background-blend-mode: multiply;
+}
+.chm-fab-swatch:hover { border-color: var(--border-strong, #777777); }
+.chm-fab-swatch.on { outline: 2px solid var(--accent, #ff7a1a); outline-offset: 1px; }
+.chm-fab-swatch.none { cursor: default; }
+.chm-fab-list { display: flex; flex-direction: column; gap: 6px; max-height: 460px; overflow-y: auto; padding: 2px 2px 4px; }
+.chm-fab-find { height: 26px; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; }
+.chm-fab-plain { align-self: flex-start; height: 24px; padding: 0 8px; font: inherit; font-size: 11.5px; color: var(--text); background: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.chm-fab-plain.on { border-color: var(--accent, #ff7a1a); }
+.chm-fab-colours { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 2px; }
+.chm-fab-colours-head { font-size: 11px; font-weight: 600; color: var(--muted); }
+.chm-fab-head { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+.chm-fab-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.chm-fab-cell { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
+.chm-fab-cell .chm-fab-swatch { width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }
+.chm-fab-cell span { width: 100%; font-size: 10.5px; line-height: 1.2; color: var(--muted); text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* a part's own look in Make: its colour and its fabric under its settings */
+.chm-wd-partlook { display: grid; gap: 6px; margin: 2px 0 8px 12px; }
+
+/* a garment's picture in the Outfit's and Make's pickers (thumbs.tsx), in the combobox's square: drawn once a garment,
+   kept; faint while it is drawn, the wardrobe's icon where none can be */
+.chm-thumb { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* (on a mid grey, so a black garment reads as well as a white one) */
+img.chm-thumb { background: radial-gradient(circle at 50% 38%, #7a7a77 0%, #575755 75%); }
+.chm-thumb.wait { background: var(--raised, #3f3f3f); animation: chm-thumb-wait 1.1s ease-in-out infinite alternate; }
+.chm-thumb.none { display: flex; align-items: center; justify-content: center; color: var(--muted, #8f8f8d); opacity: 0.55; }
+@keyframes chm-thumb-wait { from { opacity: 0.15; } to { opacity: 0.45; } }
+
+/* the outfit at a new age (AgeNotice.tsx): under the age slider at the picture's left, clear of the face, for a while */
+.chm-wd-agenote {
+  position: absolute; top: calc(var(--chm-age-under, 78px) + 6px); left: 12px; z-index: 6;
+  width: max-content; max-width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 7px 10px 8px;
+  border: 1px solid var(--glass-line, rgba(255, 255, 255, 0.09)); border-radius: 8px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  font-size: 12px; line-height: 1.4; color: var(--text); cursor: default;
+}
+.chm-wd-agenote-head { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.chm-wd-agenote-head b { flex: 1; font-weight: 600; }
+.chm-wd-agenote-head button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; margin: -2px -4px -2px 0; border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.chm-wd-agenote-head button:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.chm-wd-agenote p { margin: 2px 0 0; }
+.chm-wd-agenote p.warn { color: var(--warn, #e8b04a); }
+.chm-wd-agenote p.tip { color: var(--muted); font-size: 11px; }

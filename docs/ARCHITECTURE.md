@@ -515,6 +515,12 @@ RenderPass (MRT colour, normal, velocity) → **AO** (N8AO or GTAO) → **Clouds
   - Lagoon, wetland, channel (flow along the waterway direction) and reservoir variants.
 - **Vegetation (M8):** instanced species meshes near, billboards or octahedral impostors far (A/B), vertex wind, and harmattan/rainy tint.
 - **Traffic (M9):** simulated in a worker near the camera, instanced vehicles with LODs, and shader-animated light flows on far major roads.
+- **People:** Adam (`adam/`, Adam) is the single source of truth for every human character and every part
+  of one (Kobina, 6 Dec 2026: "clay human is the single source of truth for all things game human characters. Point
+  blank!"). The game draws them from Adam's packs with Adam's own code imported as it is, adding only its
+  skinning from the simulation's snapshot, instancing, levels, streaming and `Quality` fields round it; nothing of a
+  person's look or behaviour is re-implemented in the game. The rule in full: `CLAUDE.md`, "Adam is the single
+  source of truth for people".
 
 ### 8.8 Quality presets (starting values, tuned by benchmark data)
 

@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "men-tank", "name": "Tank top", "line": "men", "block": "bodice", "bands": ["teen", "adult"],
+  "params": { "neck": "scoop", "sleeve": "none", "hem": "hip", "ease": "regular", "cut": "straight", "armhole": "deep", "straps": "wide" },
+  "fabric": "polyhaven:jersey_melange", "weave": "knit",
+  "parts": [ { "kind": "neckBand", "style": "binding" }, { "kind": "armBands" } ] }

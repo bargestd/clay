@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-dress-knee", "name": "Knee-length dress", "line": "women", "block": "dress", "bands": ["teen", "adult"],
+  "params": { "fit": "loose", "length": "knee", "neck": "scoop", "flare": 0.3 },
+  "fabric": "polyhaven:cotton_jersey", "weave": "knit",
+  "parts": [ { "kind": "neckBand", "style": "binding" }, { "kind": "armBands" } ] }

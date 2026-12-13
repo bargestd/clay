@@ -1,0 +1,1259 @@
+{
+ "date": "2026-12-07",
+ "checks": [
+  {
+   "name": "the registries: TypeScript and the crate read the same registry.json",
+   "ok": true,
+   "note": "13 categories, 4 fit templates, 4 bands"
+  },
+  {
+   "name": "the registries name every category, template, band and level the types do",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "the bands as data are the crate's: half-open, the reference body inside its own band",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "every landmark, region and bone the registry names is in the body contract and the street rig",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "HGLD v1: lod.ts writes, the crate reads and writes the same bytes, lod.ts reads them back",
+   "ok": true,
+   "note": "5 levels, 563780 bytes at 4000 vertices"
+  },
+  {
+   "name": "the binding is at most 64 bytes a vertex (§13.1)",
+   "ok": true,
+   "note": "62 bytes at K = 4"
+  },
+  {
+   "name": "a broken level is refused by both sides",
+   "ok": true,
+   "note": "cut short, not HGLD, version 2, an index past the vertices, a rigid group past the manifest's, an anchor past the cage, a length that is not the header's"
+  },
+  {
+   "name": "the quantisation: lod.ts and the crate give the same integers and scales",
+   "ok": true,
+   "note": "3000 vertices at K = 4, ties included"
+  },
+  {
+   "name": "the decoded binding is within half a step, and the anchor weights sum to 65535",
+   "ok": true,
+   "note": "offset ±0.69 µm (step 1.37), detail ±0.046 µm, barycentrics ±7.6e-6"
+  },
+  {
+   "name": "a good manifest of every category passes both sides",
+   "ok": true,
+   "note": "13 categories"
+  },
+  {
+   "name": "each broken manifest gets its code, and the crate refuses those it reads",
+   "ok": true,
+   "note": "31 cases, 11 also refused by the crate"
+  },
+  {
+   "name": "the outfit: slots, age ranges (W11), conflicts, tucks, tints and the minors' base layer (W12)",
+   "ok": true,
+   "note": "19 cases"
+  },
+  {
+   "name": "the contract's Outfit helper and the validator agree on the base layer",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "name": "the cage is read on both sides with the same counts, for this base mesh",
+   "ok": true,
+   "note": "1500 vertices, 2996 triangles over 13380 base vertices"
+  },
+  {
+   "name": "the cage is a manifold: no edge on more than two triangles",
+   "ok": true,
+   "note": "4494 edges, closed"
+  },
+  {
+   "name": "the cage follows every body: the skin stays within 1 cm of the cage (p99) and 2 cm (max)",
+   "ok": true,
+   "note": "60 bodies; worst p99 7.82 mm, max 15.11 mm (sliding along it up to 25.96 mm)"
+  },
+  {
+   "name": "no cage triangle is a sliver on any body (every angle at least 5°)",
+   "ok": true,
+   "note": "smallest angle 5.53°, 0 triangles under 5° on the worst body"
+  }
+ ],
+ "numbers": {
+  "bindingBytesPerVertex": 62,
+  "quantisation": {
+   "offsetScale": 0.0000013732158095081104,
+   "detailScale": 9.154781110964905e-8,
+   "offsetErrorM": 6.873160600662231e-7,
+   "detailErrorM": 4.575122147798538e-8,
+   "baryError": 0.000007629510946571827,
+   "weightError": 0.00001990795135498047
+  },
+  "cage": {
+   "vertices": 1500,
+   "triangles": 2996,
+   "openEdges": 0,
+   "rest": {
+    "mean": 1.61,
+    "p95": 4.64,
+    "max": 11.61
+   },
+   "worstOff": {
+    "p99": 7.82,
+    "max": 15.11
+   },
+   "worstSlideMm": 25.96,
+   "worstAngleDeg": 5.53,
+   "bodies": [
+    {
+     "label": "ref infant 1y",
+     "group": 0,
+     "heightM": 0.751,
+     "offMm": {
+      "mean": 1.11,
+      "p95": 3.17,
+      "p99": 4.6,
+      "max": 8.09
+     },
+     "slideMm": {
+      "mean": 1.67,
+      "p95": 4.13,
+      "p99": 6.97,
+      "max": 11.39
+     },
+     "minAngleDeg": 7.14,
+     "under5Deg": 0
+    },
+    {
+     "label": "ref child 6y",
+     "group": 0,
+     "heightM": 1.156,
+     "offMm": {
+      "mean": 1.24,
+      "p95": 3.55,
+      "p99": 5.29,
+      "max": 9.01
+     },
+     "slideMm": {
+      "mean": 1.67,
+      "p95": 4.21,
+      "p99": 5.99,
+      "max": 13.96
+     },
+     "minAngleDeg": 7.68,
+     "under5Deg": 0
+    },
+    {
+     "label": "ref teen 14y",
+     "group": 0,
+     "heightM": 1.608,
+     "offMm": {
+      "mean": 1.5,
+      "p95": 4.34,
+      "p99": 7.03,
+      "max": 10.55
+     },
+     "slideMm": {
+      "mean": 2.04,
+      "p95": 5.08,
+      "p99": 7.81,
+      "max": 18.31
+     },
+     "minAngleDeg": 8.05,
+     "under5Deg": 0
+    },
+    {
+     "label": "ref adult 30y",
+     "group": 0,
+     "heightM": 1.696,
+     "offMm": {
+      "mean": 1.56,
+      "p95": 4.52,
+      "p99": 7.12,
+      "max": 11.32
+     },
+     "slideMm": {
+      "mean": 2.15,
+      "p95": 5.45,
+      "p99": 8.17,
+      "max": 18.02
+     },
+     "minAngleDeg": 8.16,
+     "under5Deg": 0
+    },
+    {
+     "label": "ref women teen 14y",
+     "group": 0,
+     "heightM": 1.581,
+     "offMm": {
+      "mean": 1.51,
+      "p95": 4.31,
+      "p99": 6.84,
+      "max": 10.19
+     },
+     "slideMm": {
+      "mean": 2.14,
+      "p95": 5.52,
+      "p99": 8.23,
+      "max": 18.82
+     },
+     "minAngleDeg": 8.26,
+     "under5Deg": 0
+    },
+    {
+     "label": "ref women adult 30y",
+     "group": 0,
+     "heightM": 1.634,
+     "offMm": {
+      "mean": 1.54,
+      "p95": 4.38,
+      "p99": 7,
+      "max": 10.35
+     },
+     "slideMm": {
+      "mean": 2.24,
+      "p95": 6.02,
+      "p99": 8.67,
+      "max": 16.64
+     },
+     "minAngleDeg": 8.52,
+     "under5Deg": 0
+    },
+    {
+     "label": "ref men teen 14y",
+     "group": 0,
+     "heightM": 1.636,
+     "offMm": {
+      "mean": 1.56,
+      "p95": 4.55,
+      "p99": 7.25,
+      "max": 10.9
+     },
+     "slideMm": {
+      "mean": 2.13,
+      "p95": 5.44,
+      "p99": 8.26,
+      "max": 17.86
+     },
+     "minAngleDeg": 8.03,
+     "under5Deg": 0
+    },
+    {
+     "label": "ref men adult 30y",
+     "group": 0,
+     "heightM": 1.761,
+     "offMm": {
+      "mean": 1.7,
+      "p95": 4.89,
+      "p99": 7.74,
+      "max": 12.29
+     },
+     "slideMm": {
+      "mean": 2.34,
+      "p95": 5.93,
+      "p99": 9.08,
+      "max": 21.13
+     },
+     "minAngleDeg": 7.49,
+     "under5Deg": 0
+    },
+    {
+     "label": "infant 1y",
+     "group": 1,
+     "heightM": 0.751,
+     "offMm": {
+      "mean": 1.11,
+      "p95": 3.17,
+      "p99": 4.6,
+      "max": 8.09
+     },
+     "slideMm": {
+      "mean": 1.67,
+      "p95": 4.13,
+      "p99": 6.97,
+      "max": 11.39
+     },
+     "minAngleDeg": 7.14,
+     "under5Deg": 0
+    },
+    {
+     "label": "child 6y",
+     "group": 1,
+     "heightM": 1.156,
+     "offMm": {
+      "mean": 1.24,
+      "p95": 3.55,
+      "p99": 5.29,
+      "max": 9.01
+     },
+     "slideMm": {
+      "mean": 1.67,
+      "p95": 4.21,
+      "p99": 5.99,
+      "max": 13.96
+     },
+     "minAngleDeg": 7.68,
+     "under5Deg": 0
+    },
+    {
+     "label": "teen 14y F",
+     "group": 1,
+     "heightM": 1.581,
+     "offMm": {
+      "mean": 1.51,
+      "p95": 4.31,
+      "p99": 6.84,
+      "max": 10.19
+     },
+     "slideMm": {
+      "mean": 2.14,
+      "p95": 5.52,
+      "p99": 8.23,
+      "max": 18.82
+     },
+     "minAngleDeg": 8.26,
+     "under5Deg": 0
+    },
+    {
+     "label": "teen 14y M",
+     "group": 1,
+     "heightM": 1.636,
+     "offMm": {
+      "mean": 1.56,
+      "p95": 4.55,
+      "p99": 7.25,
+      "max": 10.9
+     },
+     "slideMm": {
+      "mean": 2.13,
+      "p95": 5.44,
+      "p99": 8.26,
+      "max": 17.86
+     },
+     "minAngleDeg": 8.03,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult thin F",
+     "group": 1,
+     "heightM": 1.634,
+     "offMm": {
+      "mean": 1.56,
+      "p95": 4.47,
+      "p99": 7.12,
+      "max": 15.11
+     },
+     "slideMm": {
+      "mean": 2.27,
+      "p95": 6.03,
+      "p99": 8.83,
+      "max": 21.33
+     },
+     "minAngleDeg": 7.14,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult average F",
+     "group": 1,
+     "heightM": 1.634,
+     "offMm": {
+      "mean": 1.54,
+      "p95": 4.38,
+      "p99": 7,
+      "max": 10.35
+     },
+     "slideMm": {
+      "mean": 2.24,
+      "p95": 6.02,
+      "p99": 8.67,
+      "max": 16.64
+     },
+     "minAngleDeg": 8.52,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult heavy F",
+     "group": 1,
+     "heightM": 1.634,
+     "offMm": {
+      "mean": 1.6,
+      "p95": 4.53,
+      "p99": 7.12,
+      "max": 10.35
+     },
+     "slideMm": {
+      "mean": 2.35,
+      "p95": 6.25,
+      "p99": 8.95,
+      "max": 19.51
+     },
+     "minAngleDeg": 8.52,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult muscular F",
+     "group": 1,
+     "heightM": 1.634,
+     "offMm": {
+      "mean": 1.59,
+      "p95": 4.51,
+      "p99": 7.05,
+      "max": 11.06
+     },
+     "slideMm": {
+      "mean": 2.3,
+      "p95": 6.06,
+      "p99": 8.94,
+      "max": 17.3
+     },
+     "minAngleDeg": 8.38,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult thin M",
+     "group": 1,
+     "heightM": 1.761,
+     "offMm": {
+      "mean": 1.7,
+      "p95": 4.89,
+      "p99": 7.74,
+      "max": 12.29
+     },
+     "slideMm": {
+      "mean": 2.35,
+      "p95": 5.97,
+      "p99": 8.97,
+      "max": 20.14
+     },
+     "minAngleDeg": 6.91,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult average M",
+     "group": 1,
+     "heightM": 1.761,
+     "offMm": {
+      "mean": 1.7,
+      "p95": 4.89,
+      "p99": 7.74,
+      "max": 12.29
+     },
+     "slideMm": {
+      "mean": 2.34,
+      "p95": 5.93,
+      "p99": 9.08,
+      "max": 21.13
+     },
+     "minAngleDeg": 7.49,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult heavy M",
+     "group": 1,
+     "heightM": 1.761,
+     "offMm": {
+      "mean": 1.76,
+      "p95": 5.05,
+      "p99": 7.81,
+      "max": 12.29
+     },
+     "slideMm": {
+      "mean": 2.44,
+      "p95": 6.12,
+      "p99": 9.4,
+      "max": 25.02
+     },
+     "minAngleDeg": 5.53,
+     "under5Deg": 0
+    },
+    {
+     "label": "adult muscular M",
+     "group": 1,
+     "heightM": 1.761,
+     "offMm": {
+      "mean": 1.79,
+      "p95": 5.07,
+      "p99": 7.82,
+      "max": 12.29
+     },
+     "slideMm": {
+      "mean": 2.46,
+      "p95": 6.16,
+      "p99": 9.1,
+      "max": 19.64
+     },
+     "minAngleDeg": 7.5,
+     "under5Deg": 0
+    },
+    {
+     "label": "elderly 80y F",
+     "group": 1,
+     "heightM": 1.587,
+     "offMm": {
+      "mean": 1.52,
+      "p95": 4.36,
+      "p99": 7.03,
+      "max": 10.49
+     },
+     "slideMm": {
+      "mean": 2.2,
+      "p95": 5.71,
+      "p99": 8.52,
+      "max": 16.9
+     },
+     "minAngleDeg": 8.18,
+     "under5Deg": 0
+    },
+    {
+     "label": "elderly 80y M",
+     "group": 1,
+     "heightM": 1.716,
+     "offMm": {
+      "mean": 1.63,
+      "p95": 4.63,
+      "p99": 7.28,
+      "max": 11.55
+     },
+     "slideMm": {
+      "mean": 2.28,
+      "p95": 5.9,
+      "p99": 8.91,
+      "max": 24.53
+     },
+     "minAngleDeg": 7.62,
+     "under5Deg": 0
+    },
+    {
+     "label": "1y F",
+     "group": 2,
+     "heightM": 0.741,
+     "offMm": {
+      "mean": 1.08,
+      "p95": 3.08,
+      "p99": 4.44,
+      "max": 7.88
+     },
+     "slideMm": {
+      "mean": 1.61,
+      "p95": 3.99,
+      "p99": 6.69,
+      "max": 10.93
+     },
+     "minAngleDeg": 7.21,
+     "under5Deg": 0
+    },
+    {
+     "label": "2.5y F",
+     "group": 2,
+     "heightM": 0.911,
+     "offMm": {
+      "mean": 1.15,
+      "p95": 3.31,
+      "p99": 4.7,
+      "max": 8.39
+     },
+     "slideMm": {
+      "mean": 1.62,
+      "p95": 4.04,
+      "p99": 6.39,
+      "max": 11.5
+     },
+     "minAngleDeg": 7.4,
+     "under5Deg": 0
+    },
+    {
+     "label": "6y F",
+     "group": 2,
+     "heightM": 1.152,
+     "offMm": {
+      "mean": 1.25,
+      "p95": 3.55,
+      "p99": 5.14,
+      "max": 8.86
+     },
+     "slideMm": {
+      "mean": 1.71,
+      "p95": 4.3,
+      "p99": 6.14,
+      "max": 15.12
+     },
+     "minAngleDeg": 7.74,
+     "under5Deg": 0
+    },
+    {
+     "label": "11y F",
+     "group": 2,
+     "heightM": 1.449,
+     "offMm": {
+      "mean": 1.44,
+      "p95": 4.08,
+      "p99": 6.38,
+      "max": 9.67
+     },
+     "slideMm": {
+      "mean": 2.02,
+      "p95": 5.08,
+      "p99": 7.57,
+      "max": 19.59
+     },
+     "minAngleDeg": 8.07,
+     "under5Deg": 0
+    },
+    {
+     "label": "15y F",
+     "group": 2,
+     "heightM": 1.625,
+     "offMm": {
+      "mean": 1.54,
+      "p95": 4.4,
+      "p99": 7.03,
+      "max": 10.43
+     },
+     "slideMm": {
+      "mean": 2.19,
+      "p95": 5.7,
+      "p99": 8.46,
+      "max": 18.34
+     },
+     "minAngleDeg": 8.32,
+     "under5Deg": 0
+    },
+    {
+     "label": "30y F",
+     "group": 2,
+     "heightM": 1.634,
+     "offMm": {
+      "mean": 1.54,
+      "p95": 4.38,
+      "p99": 7,
+      "max": 10.35
+     },
+     "slideMm": {
+      "mean": 2.24,
+      "p95": 6.02,
+      "p99": 8.67,
+      "max": 16.64
+     },
+     "minAngleDeg": 8.52,
+     "under5Deg": 0
+    },
+    {
+     "label": "60y F",
+     "group": 2,
+     "heightM": 1.613,
+     "offMm": {
+      "mean": 1.51,
+      "p95": 4.37,
+      "p99": 6.98,
+      "max": 10.34
+     },
+     "slideMm": {
+      "mean": 2.19,
+      "p95": 5.79,
+      "p99": 8.48,
+      "max": 16.7
+     },
+     "minAngleDeg": 8.35,
+     "under5Deg": 0
+    },
+    {
+     "label": "90y F",
+     "group": 2,
+     "heightM": 1.575,
+     "offMm": {
+      "mean": 1.54,
+      "p95": 4.4,
+      "p99": 7.1,
+      "max": 10.66
+     },
+     "slideMm": {
+      "mean": 2.23,
+      "p95": 5.77,
+      "p99": 8.55,
+      "max": 17.07
+     },
+     "minAngleDeg": 7.23,
+     "under5Deg": 0
+    },
+    {
+     "label": "1y M",
+     "group": 3,
+     "heightM": 0.761,
+     "offMm": {
+      "mean": 1.14,
+      "p95": 3.26,
+      "p99": 4.73,
+      "max": 8.3
+     },
+     "slideMm": {
+      "mean": 1.73,
+      "p95": 4.29,
+      "p99": 7.19,
+      "max": 11.87
+     },
+     "minAngleDeg": 5.99,
+     "under5Deg": 0
+    },
+    {
+     "label": "2.5y M",
+     "group": 3,
+     "heightM": 0.921,
+     "offMm": {
+      "mean": 1.18,
+      "p95": 3.42,
+      "p99": 4.86,
+      "max": 8.71
+     },
+     "slideMm": {
+      "mean": 1.68,
+      "p95": 4.18,
+      "p99": 6.73,
+      "max": 11.04
+     },
+     "minAngleDeg": 7.35,
+     "under5Deg": 0
+    },
+    {
+     "label": "6y M",
+     "group": 3,
+     "heightM": 1.161,
+     "offMm": {
+      "mean": 1.26,
+      "p95": 3.6,
+      "p99": 5.42,
+      "max": 9.15
+     },
+     "slideMm": {
+      "mean": 1.69,
+      "p95": 4.27,
+      "p99": 6.15,
+      "max": 12.81
+     },
+     "minAngleDeg": 7.68,
+     "under5Deg": 0
+    },
+    {
+     "label": "11y M",
+     "group": 3,
+     "heightM": 1.436,
+     "offMm": {
+      "mean": 1.41,
+      "p95": 4.03,
+      "p99": 6.45,
+      "max": 9.94
+     },
+     "slideMm": {
+      "mean": 1.91,
+      "p95": 4.83,
+      "p99": 7.27,
+      "max": 14.98
+     },
+     "minAngleDeg": 7.93,
+     "under5Deg": 0
+    },
+    {
+     "label": "15y M",
+     "group": 3,
+     "heightM": 1.702,
+     "offMm": {
+      "mean": 1.63,
+      "p95": 4.72,
+      "p99": 7.41,
+      "max": 11.47
+     },
+     "slideMm": {
+      "mean": 2.22,
+      "p95": 5.67,
+      "p99": 8.61,
+      "max": 18.97
+     },
+     "minAngleDeg": 8.06,
+     "under5Deg": 0
+    },
+    {
+     "label": "30y M",
+     "group": 3,
+     "heightM": 1.761,
+     "offMm": {
+      "mean": 1.7,
+      "p95": 4.89,
+      "p99": 7.74,
+      "max": 12.29
+     },
+     "slideMm": {
+      "mean": 2.34,
+      "p95": 5.93,
+      "p99": 9.08,
+      "max": 21.13
+     },
+     "minAngleDeg": 7.49,
+     "under5Deg": 0
+    },
+    {
+     "label": "60y M",
+     "group": 3,
+     "heightM": 1.74,
+     "offMm": {
+      "mean": 1.64,
+      "p95": 4.74,
+      "p99": 7.39,
+      "max": 11.61
+     },
+     "slideMm": {
+      "mean": 2.27,
+      "p95": 5.81,
+      "p99": 8.85,
+      "max": 22.31
+     },
+     "minAngleDeg": 7.64,
+     "under5Deg": 0
+    },
+    {
+     "label": "90y M",
+     "group": 3,
+     "heightM": 1.703,
+     "offMm": {
+      "mean": 1.64,
+      "p95": 4.62,
+      "p99": 7.2,
+      "max": 11.53
+     },
+     "slideMm": {
+      "mean": 2.31,
+      "p95": 6.02,
+      "p99": 9.12,
+      "max": 25.96
+     },
+     "minAngleDeg": 7.09,
+     "under5Deg": 0
+    },
+    {
+     "label": "infant 1y thin",
+     "group": 4,
+     "heightM": 0.751,
+     "offMm": {
+      "mean": 1.1,
+      "p95": 3.16,
+      "p99": 4.6,
+      "max": 8.09
+     },
+     "slideMm": {
+      "mean": 1.66,
+      "p95": 4.1,
+      "p99": 6.96,
+      "max": 11.39
+     },
+     "minAngleDeg": 7.14,
+     "under5Deg": 0
+    },
+    {
+     "label": "infant 1y heavy",
+     "group": 4,
+     "heightM": 0.751,
+     "offMm": {
+      "mean": 1.14,
+      "p95": 3.24,
+      "p99": 4.61,
+      "max": 8.09
+     },
+     "slideMm": {
+      "mean": 1.72,
+      "p95": 4.21,
+      "p99": 7.02,
+      "max": 11.92
+     },
+     "minAngleDeg": 6.3,
+     "under5Deg": 0
+    },
+    {
+     "label": "infant 6m",
+     "group": 4,
+     "heightM": 0.624,
+     "offMm": {
+      "mean": 0.96,
+      "p95": 2.74,
+      "p99": 3.97,
+      "max": 6.98
+     },
+     "slideMm": {
+      "mean": 1.47,
+      "p95": 3.65,
+      "p99": 6.19,
+      "max": 10.2
+     },
+     "minAngleDeg": 7.08,
+     "under5Deg": 0
+    },
+    {
+     "label": "infant 2.5y",
+     "group": 4,
+     "heightM": 0.916,
+     "offMm": {
+      "mean": 1.16,
+      "p95": 3.36,
+      "p99": 4.76,
+      "max": 8.55
+     },
+     "slideMm": {
+      "mean": 1.65,
+      "p95": 4.1,
+      "p99": 6.58,
+      "max": 11.28
+     },
+     "minAngleDeg": 7.37,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 14y 0",
+     "group": 5,
+     "heightM": 1.581,
+     "offMm": {
+      "mean": 1.51,
+      "p95": 4.31,
+      "p99": 6.84,
+      "max": 10.19
+     },
+     "slideMm": {
+      "mean": 2.14,
+      "p95": 5.52,
+      "p99": 8.23,
+      "max": 18.82
+     },
+     "minAngleDeg": 8.26,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 14y 0.5",
+     "group": 5,
+     "heightM": 1.608,
+     "offMm": {
+      "mean": 1.5,
+      "p95": 4.34,
+      "p99": 7.03,
+      "max": 10.55
+     },
+     "slideMm": {
+      "mean": 2.04,
+      "p95": 5.08,
+      "p99": 7.81,
+      "max": 18.31
+     },
+     "minAngleDeg": 8.05,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 14y 1",
+     "group": 5,
+     "heightM": 1.636,
+     "offMm": {
+      "mean": 1.56,
+      "p95": 4.55,
+      "p99": 7.25,
+      "max": 10.9
+     },
+     "slideMm": {
+      "mean": 2.13,
+      "p95": 5.44,
+      "p99": 8.26,
+      "max": 17.86
+     },
+     "minAngleDeg": 8.03,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 20y 0",
+     "group": 5,
+     "heightM": 1.63,
+     "offMm": {
+      "mean": 1.53,
+      "p95": 4.39,
+      "p99": 7.03,
+      "max": 10.38
+     },
+     "slideMm": {
+      "mean": 2.21,
+      "p95": 5.87,
+      "p99": 8.5,
+      "max": 16.51
+     },
+     "minAngleDeg": 8.44,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 20y 0.5",
+     "group": 5,
+     "heightM": 1.68,
+     "offMm": {
+      "mean": 1.55,
+      "p95": 4.5,
+      "p99": 7.14,
+      "max": 11.15
+     },
+     "slideMm": {
+      "mean": 2.12,
+      "p95": 5.37,
+      "p99": 8.09,
+      "max": 18.26
+     },
+     "minAngleDeg": 8.13,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 20y 1",
+     "group": 5,
+     "heightM": 1.732,
+     "offMm": {
+      "mean": 1.66,
+      "p95": 4.79,
+      "p99": 7.57,
+      "max": 11.93
+     },
+     "slideMm": {
+      "mean": 2.28,
+      "p95": 5.77,
+      "p99": 8.81,
+      "max": 20.05
+     },
+     "minAngleDeg": 7.89,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 30y 0",
+     "group": 5,
+     "heightM": 1.634,
+     "offMm": {
+      "mean": 1.54,
+      "p95": 4.38,
+      "p99": 7,
+      "max": 10.35
+     },
+     "slideMm": {
+      "mean": 2.24,
+      "p95": 6.02,
+      "p99": 8.67,
+      "max": 16.64
+     },
+     "minAngleDeg": 8.52,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 30y 0.5",
+     "group": 5,
+     "heightM": 1.696,
+     "offMm": {
+      "mean": 1.56,
+      "p95": 4.52,
+      "p99": 7.12,
+      "max": 11.32
+     },
+     "slideMm": {
+      "mean": 2.15,
+      "p95": 5.45,
+      "p99": 8.17,
+      "max": 18.02
+     },
+     "minAngleDeg": 8.16,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 30y 1",
+     "group": 5,
+     "heightM": 1.761,
+     "offMm": {
+      "mean": 1.7,
+      "p95": 4.89,
+      "p99": 7.74,
+      "max": 12.29
+     },
+     "slideMm": {
+      "mean": 2.34,
+      "p95": 5.93,
+      "p99": 9.08,
+      "max": 21.13
+     },
+     "minAngleDeg": 7.49,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 45y 0",
+     "group": 5,
+     "heightM": 1.627,
+     "offMm": {
+      "mean": 1.52,
+      "p95": 4.37,
+      "p99": 6.99,
+      "max": 10.36
+     },
+     "slideMm": {
+      "mean": 2.22,
+      "p95": 5.91,
+      "p99": 8.56,
+      "max": 16.66
+     },
+     "minAngleDeg": 8.46,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 45y 0.5",
+     "group": 5,
+     "heightM": 1.69,
+     "offMm": {
+      "mean": 1.55,
+      "p95": 4.49,
+      "p99": 7.13,
+      "max": 11.19
+     },
+     "slideMm": {
+      "mean": 2.13,
+      "p95": 5.41,
+      "p99": 8.12,
+      "max": 18.3
+     },
+     "minAngleDeg": 8.12,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 45y 1",
+     "group": 5,
+     "heightM": 1.755,
+     "offMm": {
+      "mean": 1.67,
+      "p95": 4.83,
+      "p99": 7.58,
+      "max": 12.02
+     },
+     "slideMm": {
+      "mean": 2.3,
+      "p95": 5.86,
+      "p99": 8.93,
+      "max": 21.45
+     },
+     "minAngleDeg": 7.55,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 65y 0",
+     "group": 5,
+     "heightM": 1.606,
+     "offMm": {
+      "mean": 1.51,
+      "p95": 4.36,
+      "p99": 6.98,
+      "max": 10.33
+     },
+     "slideMm": {
+      "mean": 2.19,
+      "p95": 5.74,
+      "p99": 8.5,
+      "max": 16.73
+     },
+     "minAngleDeg": 8.31,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 65y 0.5",
+     "group": 5,
+     "heightM": 1.669,
+     "offMm": {
+      "mean": 1.52,
+      "p95": 4.42,
+      "p99": 6.99,
+      "max": 10.84
+     },
+     "slideMm": {
+      "mean": 2.1,
+      "p95": 5.3,
+      "p99": 7.97,
+      "max": 19.22
+     },
+     "minAngleDeg": 8.04,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 65y 1",
+     "group": 5,
+     "heightM": 1.734,
+     "offMm": {
+      "mean": 1.64,
+      "p95": 4.73,
+      "p99": 7.34,
+      "max": 11.59
+     },
+     "slideMm": {
+      "mean": 2.26,
+      "p95": 5.8,
+      "p99": 8.86,
+      "max": 22.77
+     },
+     "minAngleDeg": 7.64,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 85y 0",
+     "group": 5,
+     "heightM": 1.581,
+     "offMm": {
+      "mean": 1.53,
+      "p95": 4.38,
+      "p99": 7.09,
+      "max": 10.57
+     },
+     "slideMm": {
+      "mean": 2.22,
+      "p95": 5.72,
+      "p99": 8.54,
+      "max": 16.98
+     },
+     "minAngleDeg": 7.78,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 85y 0.5",
+     "group": 5,
+     "heightM": 1.644,
+     "offMm": {
+      "mean": 1.52,
+      "p95": 4.37,
+      "p99": 6.92,
+      "max": 10.64
+     },
+     "slideMm": {
+      "mean": 2.11,
+      "p95": 5.34,
+      "p99": 8.01,
+      "max": 20.78
+     },
+     "minAngleDeg": 7.95,
+     "under5Deg": 0
+    },
+    {
+     "label": "stop 85y 1",
+     "group": 5,
+     "heightM": 1.709,
+     "offMm": {
+      "mean": 1.64,
+      "p95": 4.6,
+      "p99": 7.2,
+      "max": 11.54
+     },
+     "slideMm": {
+      "mean": 2.29,
+      "p95": 5.91,
+      "p99": 8.98,
+      "max": 25.22
+     },
+     "minAngleDeg": 7.61,
+     "under5Deg": 0
+    }
+   ]
+  }
+ }
+}

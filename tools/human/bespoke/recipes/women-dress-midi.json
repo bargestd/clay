@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-dress-midi", "name": "Midi dress", "line": "women", "block": "dress", "bands": ["teen", "adult"],
+  "params": {"fit": "loose", "length": "knee", "hemLength": 0.15, "neck": "v", "flare": 0.35},
+  "parts": [{"kind": "zip"}],
+  "fabric": "polyhaven:crepe_georgette", "weave": "woven", "tints": {"main": [0.18, 0.36, 0.5]} }

@@ -1,0 +1,4 @@
+{ "schema": 1, "id": "women-skirt-highwaist", "name": "High-waisted A-line skirt", "line": "women", "block": "skirt", "bands": ["teen", "adult"], "variantOf": "women-skirt-aline",
+  "params": {"length": "knee", "flare": 0.35, "waistHeight": 0.05, "waistSize": -0.04},
+  "parts": [{"kind": "waistband"},{"kind": "zip"}],
+  "fabric": "polyhaven:poly_wool_herringbone", "weave": "woven", "tints": {"main": [0.62,0.48,0.32]} }

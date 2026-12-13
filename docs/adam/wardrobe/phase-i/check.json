@@ -1,0 +1,889 @@
+{
+ "date": "2026-11-22",
+ "checks": [
+  {
+   "name": "I1: the library's index is version 1 and every garment's manifest and editor level read back",
+   "ok": true,
+   "note": "69 garments (25 artist, 44 fixture); none unreadable"
+  },
+  {
+   "name": "I1: every artist garment has its licence and source, and its line in ATTRIBUTION.md",
+   "ok": true,
+   "note": "25 artist garments; 0 without a licence, 0 not in ATTRIBUTION.md"
+  },
+  {
+   "name": "I1: the presets are casual, then smart, then the outdoors' (casual → formal → traditional; none traditional)",
+   "ok": true,
+   "note": "casual, smart, outdoors"
+  },
+  {
+   "name": "I1: the adult's casual is a tee, a bottom and shoes; the smart a tucked shirt, trousers that aren't cargo or jeans, shoes that aren't heels or trainers",
+   "ok": true,
+   "note": "casual: MH basic tee, MH classic jeans, Shoes (adult); smart: MH shirt and tie (tucked), Trousers (adult), Shoes (adult)"
+  },
+  {
+   "name": "I1: a child is dressed from the child's garments only",
+   "ok": true,
+   "note": "Tee (child), Trousers (child), Shoes (child)"
+  },
+  {
+   "name": "I2: the fixtures' outfit on the face-loaded characters: penetration at rest within §14 (≤ 0.5 %) against the body drawn",
+   "ok": true,
+   "note": "the worst 0.03 % over 3 characters"
+  },
+  {
+   "name": "I2: the face moves the body (the neck and the shoulders), and the fit over the body with it goes no deeper into the body drawn than the fit without it",
+   "ok": true,
+   "note": "the face moves the base up to 18.3 mm; 9 garment fits less inside with it, 0 more (none)"
+  },
+  {
+   "name": "I2: the smart preset's shirt is tucked (Q7) and fitted tucked",
+   "ok": true,
+   "note": "3 tucked fits"
+  },
+  {
+   "name": "I2: posed at the street's rest, each garment is its fit reposed (the worker's pose follows the body; the shoes bent at the balls for their stance, J5)",
+   "ok": true,
+   "note": "0.00 mm at the most; the shoes' bend at the balls 13.2 mm at the most (a pitch of 11.9° and 11.9°)"
+  },
+  {
+   "name": "I2: the fixtures posed by the worker over the QA's range of motion: penetration within §14 (≤ 2 %) but for Phase D's open bends",
+   "ok": true,
+   "note": "arms up 1.49 %, elbows 0.28 %, squat 2.25 %, sprint 0.24 %; over: fixture/adult/trousers squat 2.25 % (Phase D's open bend)"
+  },
+  {
+   "name": "I3: on a child (6 y) the base layer is put back and an adult's tee is not worn (W11, W12)",
+   "ok": true,
+   "note": "fixture/adult/tee is made for adult, not child (W11); the base layer on"
+  },
+  {
+   "name": "I3: under 18 the base slot holds the base layer alone, and the base layer nowhere else",
+   "ok": true,
+   "note": "fixture/child/tee is worn on inner, not base; the built-in base layer is worn in the base slot; under 18 the base layer is always worn: it was put back (W12)"
+  },
+  {
+   "name": "I3: an adult has no base layer put on",
+   "ok": true,
+   "note": "0 items"
+  },
+  {
+   "name": "I3: under 18 the garments go over the base layer as drawn: within §14 (≤ 0.5 %) against its shape",
+   "ok": true,
+   "note": "the worst 0.00 % (fitted over the bare skin, 4.66 % inside the base layer); the layer lifts the skin up to 16 mm"
+  },
+  {
+   "name": "I3: over 18 there is no base layer to go over",
+   "ok": true,
+   "note": "none"
+  },
+  {
+   "name": "I4: the hats are imported unturned (their file's front) and no worse in the QA than Phase H's",
+   "ok": true,
+   "note": "Bucket Hat: warn (Phase H: warn), turned 0°; Hats Pack 4: model_4: warn (Phase H: warn), turned 0°"
+  }
+ ],
+ "i1": {
+  "library": {
+   "version": 1,
+   "garments": 69,
+   "byOrigin": {
+    "artist": 25,
+    "fixture": 44
+   },
+   "byBand": {
+    "adult": 36,
+    "child": 11,
+    "infant": 11,
+    "teen": 11
+   },
+   "byQa": {
+    "fail": 30,
+    "warn": 38,
+    "pass": 1
+   },
+   "unreadable": []
+  },
+  "attribution": {
+   "artist": 25,
+   "unlicensed": [],
+   "unlisted": []
+  },
+  "presets": {
+   "infant": [
+    {
+     "id": "casual",
+     "items": [
+      {
+       "id": "fixture/infant/tee",
+       "name": "Tee (infant)",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "fixture/infant/trousers",
+       "name": "Trousers (infant)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/infant/shoes",
+       "name": "Shoes (infant)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "smart",
+     "items": [
+      {
+       "id": "fixture/infant/shirt",
+       "name": "Shirt (infant)",
+       "slot": "inner",
+       "tucked": true
+      },
+      {
+       "id": "fixture/infant/trousers",
+       "name": "Trousers (infant)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/infant/shoes",
+       "name": "Shoes (infant)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "outdoors",
+     "items": [
+      {
+       "id": "fixture/infant/tee",
+       "name": "Tee (infant)",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "fixture/infant/shorts",
+       "name": "Shorts (infant)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/infant/shoes",
+       "name": "Shoes (infant)",
+       "slot": "feet"
+      },
+      {
+       "id": "fixture/infant/cap",
+       "name": "Cap (infant)",
+       "slot": "head"
+      },
+      {
+       "id": "fixture/infant/glasses",
+       "name": "Glasses (infant)",
+       "slot": "face"
+      }
+     ]
+    }
+   ],
+   "child": [
+    {
+     "id": "casual",
+     "items": [
+      {
+       "id": "fixture/child/tee",
+       "name": "Tee (child)",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "fixture/child/trousers",
+       "name": "Trousers (child)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/child/shoes",
+       "name": "Shoes (child)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "smart",
+     "items": [
+      {
+       "id": "fixture/child/shirt",
+       "name": "Shirt (child)",
+       "slot": "inner",
+       "tucked": true
+      },
+      {
+       "id": "fixture/child/trousers",
+       "name": "Trousers (child)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/child/shoes",
+       "name": "Shoes (child)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "outdoors",
+     "items": [
+      {
+       "id": "fixture/child/tee",
+       "name": "Tee (child)",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "fixture/child/trousers",
+       "name": "Trousers (child)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/child/shoes",
+       "name": "Shoes (child)",
+       "slot": "feet"
+      },
+      {
+       "id": "fixture/child/cap",
+       "name": "Cap (child)",
+       "slot": "head"
+      },
+      {
+       "id": "fixture/child/glasses",
+       "name": "Glasses (child)",
+       "slot": "face"
+      }
+     ]
+    }
+   ],
+   "teen": [
+    {
+     "id": "casual",
+     "items": [
+      {
+       "id": "fixture/teen/tee",
+       "name": "Tee (teen)",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "fixture/teen/trousers",
+       "name": "Trousers (teen)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/teen/shoes",
+       "name": "Shoes (teen)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "smart",
+     "items": [
+      {
+       "id": "fixture/teen/shirt",
+       "name": "Shirt (teen)",
+       "slot": "inner",
+       "tucked": true
+      },
+      {
+       "id": "fixture/teen/trousers",
+       "name": "Trousers (teen)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/teen/shoes",
+       "name": "Shoes (teen)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "outdoors",
+     "items": [
+      {
+       "id": "fixture/teen/tee",
+       "name": "Tee (teen)",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "fixture/teen/shorts",
+       "name": "Shorts (teen)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/teen/shoes",
+       "name": "Shoes (teen)",
+       "slot": "feet"
+      },
+      {
+       "id": "fixture/teen/cap",
+       "name": "Cap (teen)",
+       "slot": "head"
+      },
+      {
+       "id": "fixture/teen/glasses",
+       "name": "Glasses (teen)",
+       "slot": "face"
+      }
+     ]
+    }
+   ],
+   "adult": [
+    {
+     "id": "casual",
+     "items": [
+      {
+       "id": "artist/mh-basic-tee",
+       "name": "MH basic tee",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "artist/mh-classic-jeans",
+       "name": "MH classic jeans",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/adult/shoes",
+       "name": "Shoes (adult)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "smart",
+     "items": [
+      {
+       "id": "artist/mh-shirt-and-tie",
+       "name": "MH shirt and tie",
+       "slot": "inner",
+       "tucked": true
+      },
+      {
+       "id": "fixture/adult/trousers",
+       "name": "Trousers (adult)",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/adult/shoes",
+       "name": "Shoes (adult)",
+       "slot": "feet"
+      }
+     ]
+    },
+    {
+     "id": "outdoors",
+     "items": [
+      {
+       "id": "artist/mh-basic-tee",
+       "name": "MH basic tee",
+       "slot": "inner",
+       "tucked": false
+      },
+      {
+       "id": "artist/cargo-shorts",
+       "name": "cargo shorts",
+       "slot": "inner"
+      },
+      {
+       "id": "fixture/adult/shoes",
+       "name": "Shoes (adult)",
+       "slot": "feet"
+      },
+      {
+       "id": "artist/mh-fishing-hat",
+       "name": "MH fishing hat",
+       "slot": "head"
+      },
+      {
+       "id": "artist/mh-sagerfrog-glasses",
+       "name": "MH Sagerfrog glasses",
+       "slot": "face"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "i2": {
+  "fits": [
+   {
+    "outfit": "fixtures (tee, trousers, shoes)",
+    "character": "the editor's 30 y, the editor's face",
+    "ms": 173,
+    "faceMoveMm": 17.4,
+    "garments": [
+     {
+      "id": "fixture/adult/tee",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0514,
+      "strainFailTriangles": 0,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "fixtures (tee, trousers, shoes)",
+    "character": "heavy man, the editor's face",
+    "ms": 49,
+    "faceMoveMm": 18.3,
+    "garments": [
+     {
+      "id": "fixture/adult/tee",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0334,
+      "strainFailTriangles": 0.0073,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0.0003,
+      "insideFitOnNoFace": 0.0003,
+      "strainFailTriangles": 0.0153,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0137,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "fixtures (tee, trousers, shoes)",
+    "character": "thin woman, the editor's face",
+    "ms": 47,
+    "faceMoveMm": 16.5,
+    "garments": [
+     {
+      "id": "fixture/adult/tee",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0213,
+      "strainFailTriangles": 0.0057,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0112,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0183,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "casual preset",
+    "character": "the editor's 30 y, the editor's face",
+    "ms": 78,
+    "faceMoveMm": 17.4,
+    "garments": [
+     {
+      "id": "artist/mh-basic-tee",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0259,
+      "strainFailTriangles": 0.0178,
+      "tucked": false
+     },
+     {
+      "id": "artist/mh-classic-jeans",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0116,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "casual preset",
+    "character": "heavy man, the editor's face",
+    "ms": 33,
+    "faceMoveMm": 18.3,
+    "garments": [
+     {
+      "id": "artist/mh-basic-tee",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0324,
+      "strainFailTriangles": 0.0652,
+      "tucked": false
+     },
+     {
+      "id": "artist/mh-classic-jeans",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.015,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0277,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "casual preset",
+    "character": "thin woman, the editor's face",
+    "ms": 34,
+    "faceMoveMm": 16.5,
+    "garments": [
+     {
+      "id": "artist/mh-basic-tee",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0158,
+      "strainFailTriangles": 0.073,
+      "tucked": false
+     },
+     {
+      "id": "artist/mh-classic-jeans",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0203,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0265,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "smart preset",
+    "character": "the editor's 30 y, the editor's face",
+    "ms": 126,
+    "faceMoveMm": 17.4,
+    "garments": [
+     {
+      "id": "artist/mh-shirt-and-tie",
+      "inside": 0,
+      "insideFitOnNoFace": 0.018,
+      "strainFailTriangles": 0.0054,
+      "tucked": true
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0019,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "smart preset",
+    "character": "heavy man, the editor's face",
+    "ms": 44,
+    "faceMoveMm": 18.3,
+    "garments": [
+     {
+      "id": "artist/mh-shirt-and-tie",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0156,
+      "strainFailTriangles": 0.0414,
+      "tucked": true
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0.0003,
+      "insideFitOnNoFace": 0.0003,
+      "strainFailTriangles": 0.0154,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0137,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   },
+   {
+    "outfit": "smart preset",
+    "character": "thin woman, the editor's face",
+    "ms": 44,
+    "faceMoveMm": 16.5,
+    "garments": [
+     {
+      "id": "artist/mh-shirt-and-tie",
+      "inside": 0,
+      "insideFitOnNoFace": 0.0123,
+      "strainFailTriangles": 0.0206,
+      "tucked": true
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0118,
+      "tucked": false
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0,
+      "insideFitOnNoFace": 0,
+      "strainFailTriangles": 0.0183,
+      "tucked": false
+     }
+    ],
+    "issues": []
+   }
+  ],
+  "restPosedOffMm": 0,
+  "ballBendMm": 13.17,
+  "poses": [
+   {
+    "pose": "arms up",
+    "garments": [
+     {
+      "id": "fixture/adult/tee",
+      "inside": 0.0149
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0
+     }
+    ]
+   },
+   {
+    "pose": "elbows",
+    "garments": [
+     {
+      "id": "fixture/adult/tee",
+      "inside": 0.0028
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0
+     }
+    ]
+   },
+   {
+    "pose": "squat",
+    "garments": [
+     {
+      "id": "fixture/adult/tee",
+      "inside": 0.0006
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0.0225
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0
+     }
+    ]
+   },
+   {
+    "pose": "sprint",
+    "garments": [
+     {
+      "id": "fixture/adult/tee",
+      "inside": 0.0006
+     },
+     {
+      "id": "fixture/adult/trousers",
+      "inside": 0.0024
+     },
+     {
+      "id": "fixture/adult/shoes",
+      "inside": 0
+     }
+    ]
+   }
+  ],
+  "romOver": [
+   {
+    "id": "fixture/adult/trousers",
+    "inside": 0.0225,
+    "pose": "squat",
+    "known": "Phase D's open bend"
+   }
+  ]
+ },
+ "i3": {
+  "adultTeeOnChild": {
+   "issues": [
+    {
+     "code": "band",
+     "item": 0,
+     "message": "fixture/adult/tee is made for adult, not child (W11)"
+    },
+    {
+     "code": "base-locked",
+     "item": -1,
+     "message": "under 18 the base layer is always worn: it was put back (W12)"
+    }
+   ],
+   "worn": [
+    {
+     "slot": "base",
+     "garment": "Adam/base-layer"
+    }
+   ]
+  },
+  "baseSlot": [
+   {
+    "code": "slot",
+    "item": 0,
+    "message": "fixture/child/tee is worn on inner, not base"
+   },
+   {
+    "code": "slot",
+    "item": 1,
+    "message": "the built-in base layer is worn in the base slot"
+   },
+   {
+    "code": "base-locked",
+    "item": -1,
+    "message": "under 18 the base layer is always worn: it was put back (W12)"
+   }
+  ],
+  "overLayer": [
+   {
+    "character": "child 6 y, the editor's face",
+    "items": [
+     "fixture/child/tee",
+     "fixture/child/trousers",
+     "fixture/child/shoes"
+    ],
+    "layerLiftMm": 11.3,
+    "garments": [
+     {
+      "id": "fixture/child/tee",
+      "insideLayer": 0,
+      "insideLayerFitOnSkin": 0.02
+     },
+     {
+      "id": "fixture/child/trousers",
+      "insideLayer": 0,
+      "insideLayerFitOnSkin": 0.0089
+     },
+     {
+      "id": "fixture/child/shoes",
+      "insideLayer": 0,
+      "insideLayerFitOnSkin": 0
+     }
+    ]
+   },
+   {
+    "character": "teen 14 y, the editor's face",
+    "items": [
+     "fixture/teen/tee",
+     "fixture/teen/trousers",
+     "fixture/teen/shoes"
+    ],
+    "layerLiftMm": 16,
+    "garments": [
+     {
+      "id": "fixture/teen/tee",
+      "insideLayer": 0,
+      "insideLayerFitOnSkin": 0.0466
+     },
+     {
+      "id": "fixture/teen/trousers",
+      "insideLayer": 0,
+      "insideLayerFitOnSkin": 0.023
+     },
+     {
+      "id": "fixture/teen/shoes",
+      "insideLayer": 0,
+      "insideLayerFitOnSkin": 0
+     }
+    ]
+   }
+  ]
+ },
+ "i4": {
+  "hats": [
+   {
+    "name": "Bucket Hat",
+    "status": "warn",
+    "yawDeg": 0,
+    "note": "scaled ×0.98 (its depth ×1.48 more) by its opening to the head's width and depth at the hat line (its wall never wraps the head there), its crown ×1.60 deeper to bring the opening down to it, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 11 mm onto the crown",
+    "issues": [
+     "strain: 4.25 % of the area past 0.25 on elderly 80y F"
+    ],
+    "ms": 2332
+   },
+   {
+    "name": "Hats Pack 4: model_4",
+    "status": "warn",
+    "yawDeg": 0,
+    "note": "scaled ×0.55 (its depth ×1.10 more) to the head's girth at the hat line, moved (a hat keeps the file's front) by a trimmed ICP onto the regions pushed out by the garment's clearance, then lowered 18 mm onto the crown",
+    "issues": [
+     "strain: 0.60 % of the area past 0.25 on elderly 80y F"
+    ],
+    "ms": 1723
+   }
+  ]
+ },
+ "timing": {
+  "setupMs": 207,
+  "fitMsWorst": 173
+ }
+}

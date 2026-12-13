@@ -1,0 +1,2370 @@
+{
+ "date": "2026-12-06",
+ "combos": [
+  {
+   "variant": "woman",
+   "kind": "police_field",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-women",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1979,
+     0.1975
+    ],
+    "lift": 0.0416,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6128,
+     "vertices": 3927,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3016,
+     "garmentTriangles": 2424,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-gd-women −160"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-women",
+      "bespoke/adult/police-trousers-field-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 458
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-women",
+      "bespoke/adult/police-trousers-field-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 123
+    }
+   },
+   "file": "woman.police_field.bin",
+   "bytes": 284988,
+   "ms": 1341,
+   "police": true
+  },
+  {
+   "variant": "woman",
+   "kind": "police_office",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-office-women",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2021,
+     0.2014
+    ],
+    "lift": 0.042,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6360,
+     "vertices": 4038,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3104,
+     "garmentTriangles": 2744,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-gd-office-women −160"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-women",
+      "bespoke/adult/police-trousers-office-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 463
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-women",
+      "bespoke/adult/police-trousers-office-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "woman.police_office.bin",
+   "bytes": 291768,
+   "ms": 1001,
+   "police": true
+  },
+  {
+   "variant": "woman",
+   "kind": "police_field_out",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-out-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-plain-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1979,
+     0.1975
+    ],
+    "lift": 0.0416,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6151,
+     "vertices": 3944,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2899,
+     "garmentTriangles": 2330,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-field-plain-women −134"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-out-women",
+      "bespoke/adult/police-trousers-field-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 460
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-out-women",
+      "bespoke/adult/police-trousers-field-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 123
+    }
+   },
+   "file": "woman.police_field_out.bin",
+   "bytes": 285872,
+   "ms": 1742,
+   "police": true
+  },
+  {
+   "variant": "woman",
+   "kind": "police_office_out",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-office-out-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-plain-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2081,
+     0.2008
+    ],
+    "lift": 0.0425,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6359,
+     "vertices": 4046,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 2973,
+     "garmentTriangles": 2612,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-office-plain-women −172"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-out-women",
+      "bespoke/adult/police-trousers-office-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 463
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-out-women",
+      "bespoke/adult/police-trousers-office-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 126
+    }
+   },
+   "file": "woman.police_office_out.bin",
+   "bytes": 292044,
+   "ms": 1650,
+   "police": true
+  },
+  {
+   "variant": "woman",
+   "kind": "police_buttoned",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-buttoned-women",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2021,
+     0.2014
+    ],
+    "lift": 0.042,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6362,
+     "vertices": 4040,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3102,
+     "garmentTriangles": 2744,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-buttoned-women −160"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-women",
+      "bespoke/adult/police-trousers-office-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 463
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-women",
+      "bespoke/adult/police-trousers-office-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "woman.police_buttoned.bin",
+   "bytes": 291860,
+   "ms": 760,
+   "police": true
+  },
+  {
+   "variant": "woman",
+   "kind": "police_buttoned_out",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-buttoned-out-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-plain-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2081,
+     0.2008
+    ],
+    "lift": 0.0425,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6325,
+     "vertices": 4029,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3007,
+     "garmentTriangles": 2612,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-office-plain-women −172"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-out-women",
+      "bespoke/adult/police-trousers-office-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 463
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-out-women",
+      "bespoke/adult/police-trousers-office-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 126
+    }
+   },
+   "file": "woman.police_buttoned_out.bin",
+   "bytes": 291028,
+   "ms": 1604,
+   "police": true
+  },
+  {
+   "variant": "woman",
+   "kind": "police_concealed",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-concealed-women",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1979,
+     0.1975
+    ],
+    "lift": 0.0416,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6108,
+     "vertices": 3925,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3468,
+     "garmentTriangles": 2856,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-concealed-women −240"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-women",
+      "bespoke/adult/police-trousers-field-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 504
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-women",
+      "bespoke/adult/police-trousers-field-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 141
+    }
+   },
+   "file": "woman.police_concealed.bin",
+   "bytes": 284680,
+   "ms": 863,
+   "police": true
+  },
+  {
+   "variant": "woman",
+   "kind": "police_concealed_out",
+   "sex": "f",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-concealed-out-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-plain-women",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1979,
+     0.1975
+    ],
+    "lift": 0.0416,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6077,
+     "vertices": 3912,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3339,
+     "garmentTriangles": 2696,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-field-plain-women −144"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-out-women",
+      "bespoke/adult/police-trousers-field-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 516
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-out-women",
+      "bespoke/adult/police-trousers-field-plain-women",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 142
+    }
+   },
+   "file": "woman.police_concealed_out.bin",
+   "bytes": 283832,
+   "ms": 1290,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_field",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1993,
+     0.1988
+    ],
+    "lift": 0.0434,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6193,
+     "vertices": 3968,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3119,
+     "garmentTriangles": 2592,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-gd −88"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 454
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 121
+    }
+   },
+   "file": "man-1.police_field.bin",
+   "bytes": 287240,
+   "ms": 1238,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_office",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-office",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.203,
+     0.1988
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6170,
+     "vertices": 3954,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3126,
+     "garmentTriangles": 2576,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-gd-office −104"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 459
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 122
+    }
+   },
+   "file": "man-1.police_office.bin",
+   "bytes": 286464,
+   "ms": 1116,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_field_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1993,
+     0.1988
+    ],
+    "lift": 0.0434,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6187,
+     "vertices": 3949,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3131,
+     "garmentTriangles": 2598,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-field-plain −146"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1059,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 453
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 120
+    }
+   },
+   "file": "man-1.police_field_out.bin",
+   "bytes": 286564,
+   "ms": 1689,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_office_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-office-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.203,
+     0.2
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6212,
+     "vertices": 3968,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3110,
+     "garmentTriangles": 2602,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-office-plain −94"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 454
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 120
+    }
+   },
+   "file": "man-1.police_office_out.bin",
+   "bytes": 287468,
+   "ms": 1711,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_buttoned",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-buttoned",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.203,
+     0.1988
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6167,
+     "vertices": 3953,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3129,
+     "garmentTriangles": 2576,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-buttoned −104"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 459
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 122
+    }
+   },
+   "file": "man-1.police_buttoned.bin",
+   "bytes": 286396,
+   "ms": 856,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_buttoned_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-buttoned-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.203,
+     0.2
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6207,
+     "vertices": 3966,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3115,
+     "garmentTriangles": 2602,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-office-plain −94"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 454
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 120
+    }
+   },
+   "file": "man-1.police_buttoned_out.bin",
+   "bytes": 287340,
+   "ms": 1532,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_concealed",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-concealed",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1993,
+     0.1988
+    ],
+    "lift": 0.0434,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6170,
+     "vertices": 3961,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3589,
+     "garmentTriangles": 3039,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-concealed −137"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 487
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 135
+    }
+   },
+   "file": "man-1.police_concealed.bin",
+   "bytes": 286720,
+   "ms": 1179,
+   "police": true
+  },
+  {
+   "variant": "man-1",
+   "kind": "police_concealed_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-concealed-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.1993,
+     0.1988
+    ],
+    "lift": 0.0434,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6277,
+     "vertices": 4010,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3557,
+     "garmentTriangles": 3114,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-field-plain −142"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1059,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 482
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 219,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 134
+    }
+   },
+   "file": "man-1.police_concealed_out.bin",
+   "bytes": 289836,
+   "ms": 1632,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_field",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2107,
+     0.2103
+    ],
+    "lift": 0.0435,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6151,
+     "vertices": 3940,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3089,
+     "garmentTriangles": 2520,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-gd −160"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 460
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 124
+    }
+   },
+   "file": "man-2.police_field.bin",
+   "bytes": 285728,
+   "ms": 625,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_office",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-office",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2148,
+     0.2103
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6186,
+     "vertices": 3961,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3100,
+     "garmentTriangles": 2566,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-gd-office −114"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 466
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "man-2.police_office.bin",
+   "bytes": 286848,
+   "ms": 694,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_field_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2107,
+     0.2103
+    ],
+    "lift": 0.0435,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6206,
+     "vertices": 3959,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3108,
+     "garmentTriangles": 2594,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-field-plain −150"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 466
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "man-2.police_field_out.bin",
+   "bytes": 287012,
+   "ms": 1234,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_office_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-gd-office-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2149,
+     0.2116
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6201,
+     "vertices": 3953,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3095,
+     "garmentTriangles": 2576,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-office-plain −120"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 466
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-gd-office-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 126
+    }
+   },
+   "file": "man-2.police_office_out.bin",
+   "bytes": 286740,
+   "ms": 1269,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_buttoned",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-buttoned",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2148,
+     0.2103
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6184,
+     "vertices": 3960,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3102,
+     "garmentTriangles": 2566,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-buttoned −114"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 466
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned",
+      "bespoke/adult/police-trousers-office",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 125
+    }
+   },
+   "file": "man-2.police_buttoned.bin",
+   "bytes": 286780,
+   "ms": 654,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_buttoned_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-buttoned-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-office-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2149,
+     0.2116
+    ],
+    "lift": 0.0437,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6197,
+     "vertices": 3951,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3099,
+     "garmentTriangles": 2576,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-office-plain −120"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 466
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-buttoned-out",
+      "bespoke/adult/police-trousers-office-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 126
+    }
+   },
+   "file": "man-2.police_buttoned_out.bin",
+   "bytes": 286616,
+   "ms": 1198,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_concealed",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-concealed",
+     "tucked": true,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2107,
+     0.2103
+    ],
+    "lift": 0.0435,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6099,
+     "vertices": 3918,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3561,
+     "garmentTriangles": 2940,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-shirt-concealed −236"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1058,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 497
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 218,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed",
+      "bespoke/adult/police-trousers-field",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 138
+    }
+   },
+   "file": "man-2.police_concealed.bin",
+   "bytes": 284316,
+   "ms": 631,
+   "police": true
+  },
+  {
+   "variant": "man-2",
+   "kind": "police_concealed_out",
+   "sex": "m",
+   "band": "adult",
+   "minor": false,
+   "garments": [
+    {
+     "id": "bespoke/adult/police-shirt-concealed-out",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "bespoke/adult/police-trousers-field-plain",
+     "tucked": false,
+     "optional": false
+    },
+    {
+     "id": "fixture/adult/shoes",
+     "tucked": null,
+     "optional": false
+    },
+    {
+     "id": "uniform/ghana-police/beret",
+     "tucked": false,
+     "optional": true
+    }
+   ],
+   "heel": {
+    "pitch": [
+     0.2107,
+     0.2103
+    ],
+    "lift": 0.0435,
+    "shoe": "fixture/adult/shoes"
+   },
+   "levels": {
+    "near": {
+     "mode": "mesh",
+     "triangles": 6278,
+     "vertices": 4009,
+     "budget": 7000,
+     "within": true,
+     "bodyTriangles": 6720,
+     "bodyRemoved": 3552,
+     "garmentTriangles": 3110,
+     "painted": [],
+     "innerRemoved": [
+      "bespoke/adult/police-trousers-field-plain −146"
+     ],
+     "pushed": 0
+    },
+    "middle": {
+     "mode": "paint",
+     "triangles": 1560,
+     "vertices": 1057,
+     "budget": 1600,
+     "within": true,
+     "bodyTriangles": 1560,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 499
+    },
+    "far": {
+     "mode": "paint",
+     "triangles": 430,
+     "vertices": 217,
+     "budget": 450,
+     "within": true,
+     "bodyTriangles": 430,
+     "bodyRemoved": 0,
+     "garmentTriangles": 0,
+     "painted": [
+      "bespoke/adult/police-shirt-concealed-out",
+      "bespoke/adult/police-trousers-field-plain",
+      "fixture/adult/shoes"
+     ],
+     "leftOff": [
+      "uniform/ghana-police/beret"
+     ],
+     "pushed": 140
+    }
+   },
+   "file": "man-2.police_concealed_out.bin",
+   "bytes": 289680,
+   "ms": 1292,
+   "police": true
+  }
+ ],
+ "shares": {
+  "m": {
+   "packed": [
+    "tee_jeans",
+    "tee_chinos",
+    "polo",
+    "tee_shorts",
+    "office",
+    "beach_shirt",
+    "suit"
+   ],
+   "packedShare": 89,
+   "notPacked": [
+    "kaftan (6 %)",
+    "print_shirt (3 %)",
+    "smock (2 %)"
+   ]
+  },
+  "f": {
+   "packed": [
+    "top_jeans",
+    "top_trousers",
+    "top_skirt",
+    "dress"
+   ],
+   "packedShare": 78,
+   "notPacked": [
+    "print_dress (8 %)",
+    "kaba (7 %)",
+    "print_top (4 %)"
+   ]
+  }
+ },
+ "ms": 29698,
+ "overBudget": [],
+ "middlePainted": [
+  "woman/police_field: bespoke/adult/police-shirt-gd-women, bespoke/adult/police-trousers-field-women, fixture/adult/shoes",
+  "woman/police_office: bespoke/adult/police-shirt-gd-office-women, bespoke/adult/police-trousers-office-women, fixture/adult/shoes",
+  "woman/police_field_out: bespoke/adult/police-shirt-gd-out-women, bespoke/adult/police-trousers-field-plain-women, fixture/adult/shoes",
+  "woman/police_office_out: bespoke/adult/police-shirt-gd-office-out-women, bespoke/adult/police-trousers-office-plain-women, fixture/adult/shoes",
+  "woman/police_buttoned: bespoke/adult/police-shirt-buttoned-women, bespoke/adult/police-trousers-office-women, fixture/adult/shoes",
+  "woman/police_buttoned_out: bespoke/adult/police-shirt-buttoned-out-women, bespoke/adult/police-trousers-office-plain-women, fixture/adult/shoes",
+  "woman/police_concealed: bespoke/adult/police-shirt-concealed-women, bespoke/adult/police-trousers-field-women, fixture/adult/shoes",
+  "woman/police_concealed_out: bespoke/adult/police-shirt-concealed-out-women, bespoke/adult/police-trousers-field-plain-women, fixture/adult/shoes",
+  "man-1/police_field: bespoke/adult/police-shirt-gd, bespoke/adult/police-trousers-field, fixture/adult/shoes",
+  "man-1/police_office: bespoke/adult/police-shirt-gd-office, bespoke/adult/police-trousers-office, fixture/adult/shoes",
+  "man-1/police_field_out: bespoke/adult/police-shirt-gd-out, bespoke/adult/police-trousers-field-plain, fixture/adult/shoes",
+  "man-1/police_office_out: bespoke/adult/police-shirt-gd-office-out, bespoke/adult/police-trousers-office-plain, fixture/adult/shoes",
+  "man-1/police_buttoned: bespoke/adult/police-shirt-buttoned, bespoke/adult/police-trousers-office, fixture/adult/shoes",
+  "man-1/police_buttoned_out: bespoke/adult/police-shirt-buttoned-out, bespoke/adult/police-trousers-office-plain, fixture/adult/shoes",
+  "man-1/police_concealed: bespoke/adult/police-shirt-concealed, bespoke/adult/police-trousers-field, fixture/adult/shoes",
+  "man-1/police_concealed_out: bespoke/adult/police-shirt-concealed-out, bespoke/adult/police-trousers-field-plain, fixture/adult/shoes",
+  "man-2/police_field: bespoke/adult/police-shirt-gd, bespoke/adult/police-trousers-field, fixture/adult/shoes",
+  "man-2/police_office: bespoke/adult/police-shirt-gd-office, bespoke/adult/police-trousers-office, fixture/adult/shoes",
+  "man-2/police_field_out: bespoke/adult/police-shirt-gd-out, bespoke/adult/police-trousers-field-plain, fixture/adult/shoes",
+  "man-2/police_office_out: bespoke/adult/police-shirt-gd-office-out, bespoke/adult/police-trousers-office-plain, fixture/adult/shoes",
+  "man-2/police_buttoned: bespoke/adult/police-shirt-buttoned, bespoke/adult/police-trousers-office, fixture/adult/shoes",
+  "man-2/police_buttoned_out: bespoke/adult/police-shirt-buttoned-out, bespoke/adult/police-trousers-office-plain, fixture/adult/shoes",
+  "man-2/police_concealed: bespoke/adult/police-shirt-concealed, bespoke/adult/police-trousers-field, fixture/adult/shoes",
+  "man-2/police_concealed_out: bespoke/adult/police-shirt-concealed-out, bespoke/adult/police-trousers-field-plain, fixture/adult/shoes"
+ ]
+}

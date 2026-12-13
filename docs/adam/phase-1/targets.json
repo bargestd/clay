@@ -1,0 +1,171 @@
+{
+ "base": {
+  "vertices": 13380,
+  "faces": 13378,
+  "quads": 13378,
+  "triangles": 26756,
+  "heightM": 1.6659,
+  "edgeMedianMm": 5.62,
+  "headVertices": 4048,
+  "headEdgeMedianMm": 3.56
+ },
+ "bundles": [
+  {
+   "name": "armslegs",
+   "targets": 140,
+   "bytes": 931028,
+   "gzipBytes": 276880,
+   "movedVertices": 116129
+  },
+  {
+   "name": "asym",
+   "targets": 62,
+   "bytes": 297576,
+   "gzipBytes": 72911,
+   "movedVertices": 37090
+  },
+  {
+   "name": "bodyshapes",
+   "targets": 22,
+   "bytes": 514328,
+   "gzipBytes": 288685,
+   "movedVertices": 64248
+  },
+  {
+   "name": "breast",
+   "targets": 228,
+   "bytes": 654496,
+   "gzipBytes": 222318,
+   "movedVertices": 81444
+  },
+  {
+   "name": "buttocks",
+   "targets": 2,
+   "bytes": 5560,
+   "gzipBytes": 3456,
+   "movedVertices": 688
+  },
+  {
+   "name": "cheek",
+   "targets": 16,
+   "bytes": 14580,
+   "gzipBytes": 6656,
+   "movedVertices": 1793
+  },
+  {
+   "name": "chin",
+   "targets": 15,
+   "bytes": 27468,
+   "gzipBytes": 9557,
+   "movedVertices": 3404
+  },
+  {
+   "name": "ears",
+   "targets": 44,
+   "bytes": 124480,
+   "gzipBytes": 48702,
+   "movedVertices": 15478
+  },
+  {
+   "name": "eyebrows",
+   "targets": 6,
+   "bytes": 16056,
+   "gzipBytes": 5622,
+   "movedVertices": 1994
+  },
+  {
+   "name": "eyes",
+   "targets": 68,
+   "bytes": 104168,
+   "gzipBytes": 33525,
+   "movedVertices": 12902
+  },
+  {
+   "name": "forehead",
+   "targets": 8,
+   "bytes": 12900,
+   "gzipBytes": 4973,
+   "movedVertices": 1597
+  },
+  {
+   "name": "head",
+   "targets": 27,
+   "bytes": 575252,
+   "gzipBytes": 174737,
+   "movedVertices": 71858
+  },
+  {
+   "name": "hip",
+   "targets": 14,
+   "bytes": 120764,
+   "gzipBytes": 22404,
+   "movedVertices": 15071
+  },
+  {
+   "name": "macro",
+   "targets": 332,
+   "bytes": 26740312,
+   "gzipBytes": 19300903,
+   "movedVertices": 3342004
+  },
+  {
+   "name": "measure",
+   "targets": 40,
+   "bytes": 804548,
+   "gzipBytes": 230787,
+   "movedVertices": 100503
+  },
+  {
+   "name": "mouth",
+   "targets": 44,
+   "bytes": 96420,
+   "gzipBytes": 23502,
+   "movedVertices": 11975
+  },
+  {
+   "name": "neck",
+   "targets": 16,
+   "bytes": 120500,
+   "gzipBytes": 30185,
+   "movedVertices": 15033
+  },
+  {
+   "name": "nose",
+   "targets": 42,
+   "bytes": 77520,
+   "gzipBytes": 18387,
+   "movedVertices": 9618
+  },
+  {
+   "name": "pelvis",
+   "targets": 4,
+   "bytes": 5968,
+   "gzipBytes": 3697,
+   "movedVertices": 736
+  },
+  {
+   "name": "stomach",
+   "targets": 8,
+   "bytes": 9856,
+   "gzipBytes": 4990,
+   "movedVertices": 1214
+  },
+  {
+   "name": "torso",
+   "targets": 18,
+   "bytes": 843528,
+   "gzipBytes": 217795,
+   "movedVertices": 105408
+  }
+ ],
+ "totals": {
+  "bytes": 32655992,
+  "gzipBytes": 21442977,
+  "maxErrM": 1.628162480538098e-05,
+  "targets": 1156
+ },
+ "boundMm": 0.05,
+ "budgetGzipMB": 25.0,
+ "raceTargets": 0,
+ "fails": []
+}

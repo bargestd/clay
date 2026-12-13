@@ -1,0 +1,10 @@
+/* a placed shoe's Shoe fit section (ShoeFitPanel.tsx) */
+.chm-shoe-fit { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
+.chm-shoe-fit .panel-sub { margin: 6px 0 1px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.chm-shoe-stops button { min-width: 34px; justify-content: center; }
+.chm-shoe-tools { margin-top: 2px; }
+.chm-shoe-note { font-size: 11px; color: var(--muted); line-height: 1.35; }
+.chm-shoe-note.warn { color: var(--warn, #e8b04a); }
+.chm-shoe-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
+.chm-shoe-actions .chm-link { display: inline-flex; align-items: center; gap: 4px; }
+.chm-shoe-actions .chm-link:disabled { opacity: .45; cursor: default; }

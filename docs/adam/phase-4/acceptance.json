@@ -1,0 +1,88 @@
+{
+  "drag": {
+    "moves": 54,
+    "movesThatChangedNothing": 6,
+    "nextFrame": 54,
+    "worstFramesLate": 0,
+    "eventToDrawMs": {
+      "p50": 13.099999994039536,
+      "p95": 15.944999992847443,
+      "max": 33.96999999880791
+    },
+    "uniformToDrawMs": {
+      "mean": 7.750749999843538
+    },
+    "longTasks": [],
+    "handlerMs": {
+      "p50": 6.719999998807907,
+      "max": 18.769999995827675
+    },
+    "late": [],
+    "liveSetMs": 4.044999986886978,
+    "bakeMs": 1.364999994635582,
+    "weight": [
+      0.5,
+      0.36
+    ],
+    "draft": false
+  },
+  "undo": {
+    "undone": 0.5,
+    "redone": 0.36,
+    "ok": true
+  },
+  "solve": {
+    "asked": 60.784324645996094,
+    "got": 60.79781723022461,
+    "before": 66.7843246459961,
+    "converged": true,
+    "worstPct": 0.000176,
+    "changed": 1
+  },
+  "save": {
+    "file": "data/edits/world.overlay.json",
+    "keys": [
+      "v",
+      "settings"
+    ],
+    "settings": [
+      "humans"
+    ],
+    "characters": [
+      "human-1",
+      "human-2"
+    ],
+    "names": [
+      "Character 1",
+      "Auntie Efua"
+    ],
+    "servedHasHumans": true,
+    "servedKeepsClays": [
+      "cars",
+      "sea",
+      "sky",
+      "hero"
+    ],
+    "bytes": 2009
+  },
+  "bridge": {
+    "seededId": "humans",
+    "seededParent": "life",
+    "seededHas": [
+      "human-9",
+      "undeletable",
+      "icon"
+    ],
+    "savedIds": [
+      "human-1",
+      "human-2"
+    ],
+    "windowsWhileOpen": 2,
+    "windowsAfter": 1,
+    "holds": [
+      "Adam:true",
+      "Adam:false"
+    ]
+  },
+  "errors": []
+}

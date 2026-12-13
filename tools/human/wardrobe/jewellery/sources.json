@@ -1,0 +1,62 @@
+{
+ "//": "The jewellery's sources (tools/human/wardrobe/jewellery/import.mjs): each piece cut out of a pack on Kobina's drive (/Volumes/Arx 1T/clothing/Accesories; every model on the drive was bought, Kobina 21 Nov 2026, catalogue.md section 3). A pack's model_N.obj files are a viewer's draw calls, a material each, so one piece takes its triangles from one or more of them (`parts`: a model and what it is, metal, stone or made with the pack's maps), those whose middle is in `box` (source units), less the long ones that join pieces in some rips (`maxEdge`). `unit` is metres a source unit (a ring's or a bracelet's own is only its picture's: they are sized to the wearer). A piece is turned by `turn` (degrees about x, then y, then z) into its place's frame on the left side (jewel.ts: z out of the skin, or out of the left ear, y up; a chain's x the person's left, z forward); a ring or a bracelet gives its own `axis` (along the finger) and `top` (its face: the back of the hand) instead. `hang` is where it goes through the skin: `top` its highest point less `wire` (m), `face` its outermost less `wire` (a stud's face over the lobe), `post` the back of the setting that holds its stone (it sits on the skin: piece.json's `sit`), `centre` its box's middle, `loop` a chain's top in the middle of its loop. A chain with no `unit` is scaled to a 50 cm loop. The packs' doubles are left out: the other row of the delicate rings (the same seven rings in another metal: the metal is the wearer's pick), the second tennis bracelet, the second earring of each pair (the right ear wears the left's mirrored), the Rings Pack's three copies of its model and its box.",
+ "packs": {
+  "delicate": { "folder": "Delicate rings for woman - classic pack (1)", "name": "Delicate rings for woman - classic pack" },
+  "smakologg": { "folder": "Pack of rings - Jewellery - by smakologg", "name": "Pack of rings - Jewellery - by smakologg" },
+  "ringspack": { "folder": "Rings Pack", "name": "Rings Pack", "maps": { "map": "Rings_Base_color.png", "normalMap": "Rings_Normal_DirectX.png", "roughnessMap": "Rings_Roughness.png", "metalnessMap": "Rings_Metallic.png" }, "directx": true },
+  "cushion": { "folder": "Cushion Diamond Jewelry Pack", "name": "Cushion Diamond Jewelry Pack" },
+  "earrings": { "folder": "Earrings Pack - Low Poly Fashion Accessories (1)", "name": "Earrings Pack - Low Poly Fashion Accessories", "maps": { "map": "earrings_pack_v1_albedo.png", "normalMap": "earrings_pack_v1_normal.png", "roughnessMap": "earrings_pack_v1_roughness.png", "metalnessMap": "earrings_pack_v1_metallic.png", "aoMap": "earrings_pack_v1_AO.png" } },
+  "piercings": { "folder": "Piercings", "name": "Piercings" },
+  "chains": { "folder": "Rappers Chains Jewelry Cuban Link- low poly pack", "name": "Rappers Chains Jewelry Cuban Link - low poly pack" }
+ },
+ "pieces": [
+  { "id": "slim-band", "name": "Slim band", "kind": "ring", "pack": "delicate", "parts": [{ "model": 5, "role": "metal" }], "box": { "lo": [-25, -6, -25], "hi": [25, 8, 25] }, "unit": 0.00045, "axis": "y", "top": "+x", "simplify": 6000 },
+  { "id": "rope-band", "name": "Rope band", "kind": "ring", "pack": "delicate", "parts": [{ "model": 3, "role": "metal" }], "box": { "lo": [-25, -6, -75], "hi": [25, 8, -25] }, "unit": 0.00045, "axis": "y", "top": "+x", "simplify": 8000 },
+  { "id": "wave-band", "name": "Wave band", "kind": "ring", "pack": "delicate", "parts": [{ "model": 5, "role": "metal" }], "box": { "lo": [-25, -6, -125], "hi": [25, 8, -75] }, "unit": 0.00045, "axis": "y", "top": "+x", "simplify": 6000 },
+  { "id": "round-signet", "name": "Round signet", "kind": "ring", "pack": "delicate", "parts": [{ "model": 0, "role": "metal" }, { "model": 5, "role": "metal" }], "box": { "lo": [-25, -6, -175], "hi": [25, 25, -125] }, "unit": 0.00045, "axis": "y", "top": "+x", "simplify": 8000 },
+  { "id": "beaded-band", "name": "Beaded band", "kind": "ring", "pack": "delicate", "parts": [{ "model": 0, "role": "metal" }, { "model": 1, "role": "metal" }, { "model": 4, "role": "metal" }, { "model": 6, "role": "metal" }], "box": { "lo": [-25, -6, -225], "hi": [25, 8, -175] }, "unit": 0.00045, "axis": "y", "top": "+x", "simplify": 10000 },
+  { "id": "lattice-band", "name": "Lattice band", "kind": "ring", "pack": "delicate", "parts": [{ "model": 2, "role": "metal" }, { "model": 4, "role": "metal" }], "box": { "lo": [-25, -6, -275], "hi": [25, 8, -225] }, "unit": 0.00045, "axis": "y", "top": "+x", "simplify": 12000 },
+  { "id": "open-wave", "name": "Open wave ring", "kind": "ring", "pack": "delicate", "parts": [{ "model": 5, "role": "metal" }], "box": { "lo": [-25, -6, -330], "hi": [25, 8, -280] }, "unit": 0.00045, "axis": "y", "top": "-x", "simplify": 6000 },
+
+  { "id": "court-band", "name": "Court band", "kind": "ring", "pack": "smakologg", "parts": [{ "model": 0, "role": "metal" }], "unit": 0.01, "axis": "y", "top": "+z" },
+  { "id": "fine-band", "name": "Fine band", "kind": "ring", "pack": "smakologg", "parts": [{ "model": 1, "role": "metal" }], "unit": 0.01, "axis": "y", "top": "+z" },
+  { "id": "flat-band", "name": "Flat band", "kind": "ring", "pack": "smakologg", "parts": [{ "model": 2, "role": "metal" }], "unit": 0.01, "axis": "y", "top": "+z" },
+  { "id": "bubble-band", "name": "Bubble band", "kind": "ring", "pack": "smakologg", "parts": [{ "model": 3, "role": "metal" }], "unit": 0.01, "axis": "y", "top": "+z" },
+  { "id": "ridged-band", "name": "Ridged band", "kind": "ring", "pack": "smakologg", "parts": [{ "model": 4, "role": "metal" }], "unit": 0.01, "axis": "y", "top": "+z" },
+
+  { "id": "crown-cocktail", "name": "Crown cocktail ring", "kind": "ring", "pack": "ringspack", "parts": [{ "model": 1, "role": "made" }], "box": { "lo": [-1, 0, -1.72], "hi": [1, 2, -1.25] }, "maxEdge": 0.3, "unit": 0.025, "axis": "z", "top": "+y" },
+  { "id": "square-cocktail", "name": "Square cocktail ring", "kind": "ring", "pack": "ringspack", "parts": [{ "model": 1, "role": "made" }], "box": { "lo": [-1, 0, -1.22], "hi": [1, 2, -0.74] }, "maxEdge": 0.3, "unit": 0.025, "axis": "z", "top": "+y" },
+  { "id": "round-cocktail", "name": "Round cocktail ring", "kind": "ring", "pack": "ringspack", "parts": [{ "model": 1, "role": "made" }], "box": { "lo": [-1, 0, -0.72], "hi": [1, 2, -0.24] }, "maxEdge": 0.3, "unit": 0.025, "axis": "z", "top": "+y" },
+  { "id": "emerald-cut", "name": "Emerald-cut ring", "kind": "ring", "pack": "ringspack", "parts": [{ "model": 1, "role": "made" }], "box": { "lo": [-1, 0, -0.22], "hi": [1, 2, 0.3] }, "maxEdge": 0.3, "unit": 0.025, "axis": "z", "top": "+y" },
+
+  { "id": "cushion-solitaire", "name": "Cushion solitaire", "kind": "ring", "pack": "cushion", "parts": [{ "model": 2, "role": "metal" }, { "model": 3, "role": "stone" }], "box": { "lo": [-0.0115, -0.0115, -0.003], "hi": [0.0115, 0.0135, 0.003] }, "unit": 1, "axis": "z", "top": "+y", "simplify": 8000 },
+  { "id": "pave-band", "name": "Pavé band", "kind": "ring", "pack": "cushion", "parts": [{ "model": 2, "role": "metal" }, { "model": 3, "role": "stone" }], "box": { "lo": [-0.0115, -0.0115, -0.009], "hi": [0.0115, 0.0115, -0.007] }, "unit": 1, "axis": "z", "top": "+y", "simplify": 10000 },
+  { "id": "tennis-bracelet", "name": "Tennis bracelet", "kind": "bracelet", "pack": "cushion", "parts": [{ "model": 1, "role": "metal" }, { "model": 3, "role": "stone" }], "box": { "lo": [-0.034, -0.034, -0.064], "hi": [0.034, 0.034, -0.0605] }, "unit": 1, "axis": "z", "top": "+y", "simplify": 16000 },
+  { "id": "cushion-studs", "name": "Cushion studs", "kind": "stud", "pack": "cushion", "parts": [{ "model": 2, "role": "metal" }, { "model": 3, "role": "stone" }], "box": { "lo": [-0.008, -0.004, 0.026], "hi": [-0.0015, 0.009, 0.034] }, "unit": 1, "turn": [90, 0, 0], "hang": "post", "simplify": 6000 },
+
+  { "id": "disc-drops", "name": "Disc drops", "kind": "earring", "pack": "earrings", "parts": [{ "model": 0, "role": "made" }], "box": { "lo": [-63, 0, -21], "hi": [-49, 41, 21] }, "unit": 0.001, "turn": [0, -90, 0], "hang": "top", "wire": 0.0012 },
+  { "id": "butterfly-hoops", "name": "Butterfly hoops", "kind": "earring", "pack": "earrings", "parts": [{ "model": 0, "role": "made" }], "box": { "lo": [-31, 0, -21], "hi": [-21, 41, 21] }, "unit": 0.001, "turn": [0, -90, 0], "hang": "top", "wire": 0.0006 },
+  { "id": "butterfly-drops", "name": "Butterfly drops", "kind": "earring", "pack": "earrings", "parts": [{ "model": 0, "role": "made" }], "box": { "lo": [-8, 0, -21], "hi": [4, 41, 21] }, "unit": 0.001, "turn": [0, -90, 0], "hang": "top", "wire": 0.0008 },
+  { "id": "wave-drops", "name": "Wave drops", "kind": "earring", "pack": "earrings", "parts": [{ "model": 0, "role": "made" }], "box": { "lo": [17, 0, -21], "hi": [24, 41, 21] }, "unit": 0.001, "turn": [0, -90, 0], "hang": "top", "wire": 0.0008 },
+  { "id": "hoops", "name": "Hoops", "kind": "earring", "pack": "earrings", "parts": [{ "model": 0, "role": "made" }], "box": { "lo": [34, 0, -21], "hi": [38, 41, 21] }, "unit": 0.001, "turn": [0, -90, 0], "hang": "top", "wire": 0.001 },
+
+  { "id": "bead-ring", "name": "Bead ring", "kind": "piercing", "wear": ["lobe", "helix", "nostril", "septum", "brow", "lip"], "pack": "piercings", "parts": [{ "model": 0, "role": "metal" }], "unit": 1.773e-5, "hang": "top", "wire": 0.0006 },
+  { "id": "horseshoe", "name": "Horseshoe", "kind": "piercing", "wear": ["septum", "lobe", "helix"], "pack": "piercings", "parts": [{ "model": 2, "role": "metal" }], "unit": 1.773e-5, "hang": "top", "wire": 0.0006 },
+  { "id": "barbell", "name": "Barbell", "kind": "piercing", "wear": ["brow", "navel"], "pack": "piercings", "parts": [{ "model": 3, "role": "metal" }], "unit": 1.773e-5, "hang": "centre" },
+  { "id": "j-curve", "name": "J-curve bar", "kind": "piercing", "wear": ["lobe"], "pack": "piercings", "parts": [{ "model": 4, "role": "metal" }], "unit": 1.773e-5, "hang": "top", "wire": 0.0006 },
+  { "id": "gem-stud", "name": "Gem stud", "kind": "piercing", "wear": ["nostril", "lobe", "helix", "lip"], "pack": "piercings", "parts": [{ "model": 1, "role": "metal" }, { "model": 5, "role": "stone" }], "box": { "lo": [-200, -300, -100], "hi": [200, 300, 400] }, "unit": 1.773e-5, "turn": [-90, 0, 0], "hang": "post" },
+
+  { "id": "cable-chain", "name": "Cable chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 0, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "paperclip-chain", "name": "Paperclip chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 1, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "curb-chain", "name": "Curb chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 2, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "rope-chain", "name": "Rope chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 3, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "snake-chain", "name": "Snake chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 4, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "herringbone", "name": "Herringbone", "kind": "chain", "pack": "chains", "parts": [{ "model": 5, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "box-chain", "name": "Box chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 6, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "twist-chain", "name": "Twist chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 7, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "long-link-chain", "name": "Long link chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 8, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "flat-link-chain", "name": "Flat link chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 9, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "fine-curb", "name": "Fine curb chain", "kind": "chain", "pack": "chains", "parts": [{ "model": 10, "role": "metal" }], "hang": "loop", "simplify": 16000 },
+  { "id": "cuban-link", "name": "Cuban link", "kind": "chain", "pack": "chains", "parts": [{ "model": 11, "role": "metal" }], "hang": "loop", "simplify": 16000 }
+ ]
+}

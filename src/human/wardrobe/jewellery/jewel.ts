@@ -1,0 +1,596 @@
+// The jewellery (Kobina, 28 Nov 2026: "let's add jewellery c tab to wardrobe d tab. there are some in
+// '/Volumes/Arx 1T/clothing/Accesories'").
+//
+// A piece is a model from the drive (tools/human/wardrobe/jewellery/import.mjs: its parts cut out of the pack, its unit
+// to metres, turned into its place's frame, the heaviest made lighter; the shapes as made), worn rigid at a place on
+// the body: a finger, a wrist, an ear lobe, the upper ear, a nostril, the septum, a brow, the lower lip, the navel, the
+// neck. Its place's frame is found on each body (placeFrame: the contract's sockets and landmarks, the face's
+// landmarks, the skin round them) and is carried in a pose by one street bone (a finger's first bone, the forearm, the
+// head, the chest, the spine), as the placed shoes are carried by the foot.
+//
+// A ring or a bracelet is sized to the skin it goes round (its hole to the finger's or the wrist's girth there); an
+// earring or a piercing is worn at its own size; a chain is dropped round the neck until it rests on the shoulders and
+// the chest (chainRest). What the character wears is kept in its DNA's `wardrobe` as one entry (JEWELLERY_ID, as the
+// pants' choice is), so the outfit's own entries and the game's reading of them are not touched.
+//
+// The frames (the place's; a piece is packed in its place's):
+//   - a finger or a wrist: +y along the bone toward the hand's tip, +z the back of the hand (a ring's top, its stone),
+//     origin the middle of the hole, at the ring's station on the finger;
+//   - an ear, the face, the navel: +z out of the skin (an ear's: out of the head), +y up the head (or the body), origin
+//     where the piece goes through;
+//   - the neck: +y up, +z forward, origin the neck's middle at its base.
+//   A right side's frame is its left's mirrored (x turned): its piece drawn mirrored.
+import { quatMul, socketAt, landmarkAt, closestBary, TriIndex, type Quat, type SocketDef, type SurfacePoint } from '../../contract';
+import { apply, invert, m4, mul, type M4, type V3 } from '../shoes/shoe';
+
+export type { M4, V3 };
+export type RGB = [number, number, number];
+
+/** the DNA's wardrobe entry the jewellery is kept in (outfitOf passes it by: it has no slot) */
+export const JEWELLERY_ID = 'Adam/jewellery';
+
+export type JewelKind = 'ring' | 'bracelet' | 'earring' | 'stud' | 'chain' | 'piercing';
+/** where on the body a piece may go */
+export type Spot = 'finger' | 'wrist' | 'lobe' | 'helix' | 'nostril' | 'septum' | 'brow' | 'lip' | 'navel' | 'neck';
+
+export interface JewelMaterial {
+  name: string;
+  /** metal: coloured by the worn piece's metal; stone: by its stone; made: its maps as made */
+  role: 'metal' | 'stone' | 'made';
+  color: RGB;
+  map?: string; normalMap?: string; roughnessMap?: string; metalnessMap?: string; aoMap?: string;
+  roughness: number; metalness: number;
+  /** its normal map's green (−1: DirectX's, turned for three's) */
+  normalY?: number;
+}
+/** a piece as packed (public/data/v1/npc/jewellery/<id>/piece.json; mesh.bin beside it) */
+export interface JewelManifest {
+  version: 1;
+  id: string; name: string; kind: JewelKind; wear: Spot[];
+  /** its pack on the drive, and the licence */
+  source: string; licence: string;
+  materials: JewelMaterial[];
+  /** the triangles by material, in order */
+  groups: { material: number; first: number; count: number }[];
+  vertices: number; triangles: number;
+  /** byte offsets in mesh.bin: positions, normals, UVs (float32), indices (uint32) */
+  at: { pos: number; nrm: number; uv: number; index: number };
+  /** its box in its frame (m) */
+  box: { lo: V3; hi: V3 };
+  /** a ring's or a bracelet's hole: its radius and the band's width along it (m) */
+  hole?: { inner: number; width: number };
+  /** 'surface': its origin is its back, which sits on the skin (a stud's); else where it goes through */
+  sit?: 'surface';
+}
+export interface JewelIndexEntry { id: string; name: string; kind: JewelKind; wear: Spot[]; thumb: string; triangles: number; metal: boolean; stone: boolean }
+export interface JewelIndex { version: 1; pieces: JewelIndexEntry[] }
+export interface JewelMesh { pos: Float32Array; nrm: Float32Array; uv: Float32Array; index: Uint32Array }
+
+export function readJewelMesh(buf: ArrayBuffer, m: JewelManifest): JewelMesh {
+  return {
+    pos: new Float32Array(buf, m.at.pos, 3 * m.vertices), nrm: new Float32Array(buf, m.at.nrm, 3 * m.vertices),
+    uv: new Float32Array(buf, m.at.uv, 2 * m.vertices), index: new Uint32Array(buf, m.at.index, 3 * m.triangles),
+  };
+}
+
+// ---- the places
+export type Side = 'L' | 'R';
+export interface PlaceDef {
+  id: string; title: string;
+  group: 'Ears' | 'Face' | 'Neck' | 'Wrists' | 'Left hand' | 'Right hand' | 'Body';
+  spot: Spot; side: Side | null;
+  /** the street bone that carries it (rig.json street.bones) */
+  bone: string;
+  /** the other side's place (a pair's) */
+  twin?: string;
+}
+const FINGERS = [['thumb', 'Thumb', 'thumb2'], ['index', 'Index', 'index1'], ['middle', 'Middle', 'middle1'], ['ring', 'Ring', 'ring1'], ['little', 'Little', 'pinky1']] as const;
+export const PLACES: readonly PlaceDef[] = [
+  { id: 'lobe.L', title: 'Left lobe', group: 'Ears', spot: 'lobe', side: 'L', bone: 'head', twin: 'lobe.R' },
+  { id: 'lobe.R', title: 'Right lobe', group: 'Ears', spot: 'lobe', side: 'R', bone: 'head', twin: 'lobe.L' },
+  { id: 'helix.L', title: 'Left upper ear', group: 'Ears', spot: 'helix', side: 'L', bone: 'head', twin: 'helix.R' },
+  { id: 'helix.R', title: 'Right upper ear', group: 'Ears', spot: 'helix', side: 'R', bone: 'head', twin: 'helix.L' },
+  { id: 'nostril.L', title: 'Left nostril', group: 'Face', spot: 'nostril', side: 'L', bone: 'head', twin: 'nostril.R' },
+  { id: 'nostril.R', title: 'Right nostril', group: 'Face', spot: 'nostril', side: 'R', bone: 'head', twin: 'nostril.L' },
+  { id: 'septum', title: 'Septum', group: 'Face', spot: 'septum', side: null, bone: 'head' },
+  { id: 'brow.L', title: 'Left brow', group: 'Face', spot: 'brow', side: 'L', bone: 'head', twin: 'brow.R' },
+  { id: 'brow.R', title: 'Right brow', group: 'Face', spot: 'brow', side: 'R', bone: 'head', twin: 'brow.L' },
+  { id: 'lip', title: 'Lower lip', group: 'Face', spot: 'lip', side: null, bone: 'head' },
+  { id: 'neck', title: 'Neck', group: 'Neck', spot: 'neck', side: null, bone: 'chest' },
+  { id: 'wrist.L', title: 'Left wrist', group: 'Wrists', spot: 'wrist', side: 'L', bone: 'forearmL', twin: 'wrist.R' },
+  { id: 'wrist.R', title: 'Right wrist', group: 'Wrists', spot: 'wrist', side: 'R', bone: 'forearmR', twin: 'wrist.L' },
+  ...(['L', 'R'] as const).flatMap((s) => FINGERS.map(([id, title, bone]) => ({
+    id: `${id}.${s}`, title: `${title} finger`, group: s === 'L' ? 'Left hand' as const : 'Right hand' as const, spot: 'finger' as const, side: s, bone: `${bone}${s}`, twin: `${id}.${s === 'L' ? 'R' : 'L'}`,
+  }))),
+  { id: 'navel', title: 'Navel', group: 'Body', spot: 'navel', side: null, bone: 'spine' },
+];
+export const placeOf = (id: string): PlaceDef | undefined => PLACES.find((p) => p.id === id);
+/** the contract's ring socket of a finger place (each finger's first joint; the thumb's second) */
+const RING_SOCKET: Record<string, string> = { thumb: 'ring1', index: 'ring2', middle: 'ring3', ring: 'ring4', little: 'ring5' };
+
+/** the street skeleton's bones in order (rig.json street.bones: Clay's 18, then the fingers, the left's first) */
+export const STREET48 = ['hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
+  'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'prop',
+  ...(['L', 'R'] as const).flatMap((s) => ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => [1, 2, 3].map((j) => `${f}${j}${s}`)))] as const;
+export const streetBone = (name: string): number => STREET48.indexOf(name as (typeof STREET48)[number]);
+
+// ---- what is worn
+export interface WornJewel {
+  place: string; piece: string;
+  /** its metal's and its stones' colours (linear RGB; none: the piece's own) */
+  metal?: RGB; stone?: RGB;
+  /** its size over the fit's (1 as fitted: a ring to its finger, an earring as made) */
+  size?: number;
+  /** moved in its place's frame (m) and turned about its axes (degrees, x then y then z), over the fit */
+  at?: V3; turn?: V3;
+}
+interface Ref { id: string; [k: string]: unknown }
+/** the jewellery a DNA's wardrobe keeps */
+export function jewelleryOf(wardrobe: readonly Ref[] | undefined): WornJewel[] {
+  const e = (wardrobe ?? []).find((r) => r.id === JEWELLERY_ID);
+  const list = Array.isArray(e?.worn) ? (e!.worn as unknown[]) : [];
+  const num3 = (x: unknown): x is V3 => Array.isArray(x) && x.length === 3 && x.every((v) => typeof v === 'number' && Number.isFinite(v));
+  const out: WornJewel[] = [];
+  for (const r of list) {
+    if (!r || typeof r !== 'object') continue;
+    const o = r as Record<string, unknown>;
+    if (typeof o.place !== 'string' || typeof o.piece !== 'string' || !placeOf(o.place) || out.some((w) => w.place === o.place)) continue;
+    const w: WornJewel = { place: o.place, piece: o.piece };
+    if (num3(o.metal)) w.metal = o.metal;
+    if (num3(o.stone)) w.stone = o.stone;
+    if (typeof o.size === 'number' && Number.isFinite(o.size)) w.size = Math.min(3, Math.max(0.3, o.size));
+    if (num3(o.at)) w.at = o.at;
+    if (num3(o.turn)) w.turn = o.turn;
+    out.push(w);
+  }
+  return out;
+}
+/** a DNA's wardrobe with this jewellery in it (its entry dropped when none is worn) */
+export function withJewellery<R extends Ref>(wardrobe: readonly R[] | undefined, worn: readonly WornJewel[]): R[] {
+  const rest = (wardrobe ?? []).filter((r) => r.id !== JEWELLERY_ID);
+  return worn.length ? [...rest, { id: JEWELLERY_ID, worn: worn.map((w) => ({ ...w })) } as unknown as R] : rest;
+}
+
+/** the metals and stones offered (linear RGB, the metals' as physically based renderers give them) */
+export const METALS: readonly { id: string; name: string; rgb: RGB }[] = [
+  { id: 'yellow', name: 'Yellow gold', rgb: [1.0, 0.766, 0.336] },
+  { id: 'white', name: 'White gold', rgb: [0.86, 0.85, 0.82] },
+  { id: 'rose', name: 'Rose gold', rgb: [0.95, 0.62, 0.52] },
+  { id: 'silver', name: 'Silver', rgb: [0.972, 0.96, 0.915] },
+  { id: 'steel', name: 'Steel', rgb: [0.56, 0.57, 0.58] },
+  { id: 'black', name: 'Black', rgb: [0.06, 0.06, 0.065] },
+];
+export const STONES: readonly { id: string; name: string; rgb: RGB }[] = [
+  { id: 'diamond', name: 'Diamond', rgb: [0.92, 0.95, 1.0] },
+  { id: 'ruby', name: 'Ruby', rgb: [0.62, 0.02, 0.06] },
+  { id: 'emerald', name: 'Emerald', rgb: [0.02, 0.42, 0.16] },
+  { id: 'sapphire', name: 'Sapphire', rgb: [0.03, 0.1, 0.55] },
+  { id: 'amethyst', name: 'Amethyst', rgb: [0.35, 0.12, 0.55] },
+  { id: 'onyx', name: 'Onyx', rgb: [0.02, 0.02, 0.025] },
+];
+
+// ---- the body
+/** what the frames are found from: the body at its rest, in base order (the contract's), with what was made on it */
+export interface JewelBody {
+  pos: ArrayLike<number>; nrm: ArrayLike<number>;
+  /** each base vertex's region (BODY_REGIONS' index) */
+  labels: ArrayLike<number>;
+  /** the regions' order */
+  regions: readonly string[];
+  /** the base body (the sockets' turns are from it) */
+  base: ArrayLike<number>;
+  sockets: Record<string, SocketDef>;
+  landmarks: Record<string, SurfacePoint>;
+  /** the face's landmarks: a base vertex each (face.json) */
+  face: Record<string, number>;
+  /** the ears' base vertices (face.json's region 'ears', both sides) */
+  ears: ArrayLike<number>;
+  /** the base mesh's triangles (base vertex ids) */
+  tri: ArrayLike<number>;
+  /** the skin a chain rests on (any order: the editor's render vertices, the tools' base) */
+  skin: { pos: ArrayLike<number>; tri: ArrayLike<number> };
+}
+export interface PlaceFrame {
+  o: V3; x: V3; y: V3; z: V3;
+  /** a right side's (x turned): the piece drawn mirrored */
+  mirror: boolean;
+  /** the street bone that carries it */
+  bone: number;
+  /** a finger's or the wrist's skin: its radius about y at o (m) */
+  radius?: number;
+  /** a pierced place's: how far the skin's outer face is along z from o (m) */
+  surface?: number;
+}
+
+const sub = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sc = (a: ArrayLike<number>, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: ArrayLike<number>, b: ArrayLike<number>): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a: ArrayLike<number>) => Math.hypot(a[0], a[1], a[2]);
+const unit = (a: ArrayLike<number>): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+/** `a` made square to the unit `n` */
+const flat = (a: ArrayLike<number>, n: ArrayLike<number>): V3 => unit(sub(a, sc(n, dot(a, n))));
+const vtx = (P: ArrayLike<number>, v: number): V3 => [P[3 * v], P[3 * v + 1], P[3 * v + 2]];
+
+/** a quaternion's turn of a vector */
+function turnBy(q: Quat, v: ArrayLike<number>): V3 {
+  const [x, y, z, w] = q, u: V3 = [x, y, z], t = sc(cross(u, v), 2);
+  return add(add(v, sc(t, w)), cross(u, t));
+}
+const conj = (q: Quat): Quat => [-q[0], -q[1], -q[2], q[3]];
+
+/** a socket on this body: its place, the turn from the base body to this one, and its bone's own axes there */
+function socket(b: JewelBody, name: string): { o: V3; turn: Quat; bone: Quat } {
+  const s = b.sockets[name];
+  if (!s) throw new Error(`the contract has no socket ${name}`);
+  const at = socketAt(s, b.base, b.pos);
+  return { o: at.pos, turn: quatMul(at.quat, conj(s.rest.quat)), bone: at.quat };
+}
+
+/** the frame at a place on this body (`b` at its rest) */
+export function placeFrame(b: JewelBody, place: PlaceDef): PlaceFrame {
+  const bone = streetBone(place.bone), right = place.side === 'R', s = right ? -1 : 1;
+  if (bone < 0) throw new Error(`no street bone ${place.bone}`);
+  const head = () => socket(b, 'head').turn;
+  // (x from y and z: the left's right-handed, the right's mirrored)
+  const frame = (o: V3, y: V3, z: V3, surface?: number): PlaceFrame => {
+    const zz = unit(z), yy = flat(y, zz), x = cross(yy, zz);
+    return { o, x: right ? sc(x, -1) : x, y: yy, z: zz, mirror: right, bone, ...(surface !== undefined ? { surface } : {}) };
+  };
+  const faceAt = (id: string): { p: V3; n: V3 } => {
+    const v = b.face[id];
+    if (v === undefined) throw new Error(`the face has no landmark ${id}`);
+    return { p: vtx(b.pos, v), n: unit(vtx(b.nrm, v)) };
+  };
+  const lr = right ? 'r' : 'l';
+  switch (place.spot) {
+    case 'finger': case 'wrist': return limbFrame(b, place, bone);
+    case 'lobe': case 'helix': return earFrame(b, place.spot, right, head(), frame);
+    case 'nostril': {
+      const t = head(), f = faceAt(`nose-wing-${lr}`);
+      return frame(add(f.p, sc(f.n, -0.0008)), turnBy(t, [0, 1, 0]), f.n, 0.0008);
+    }
+    case 'septum': {
+      // (the columella's soft part: a third of the way from where the nose meets the lip to its tip, a little up
+      // from its underside)
+      const t = head(), up = turnBy(t, [0, 1, 0]), fwd = turnBy(t, [0, 0, 1]), a = faceAt('subnasale'), c = faceAt('nose-tip');
+      return frame(add(add(a.p, sc(sub(c.p, a.p), 0.3)), sc(up, 0.0012)), up, fwd);
+    }
+    case 'brow': {
+      // (two thirds of the way from the brow's middle to its outer end)
+      const t = head(), a = faceAt(`brow-mid-${lr}`), c = faceAt(`brow-outer-${lr}`);
+      const p = add(sc(a.p, 1 / 3), sc(c.p, 2 / 3)), n = unit(add(sc(a.n, 1 / 3), sc(c.n, 2 / 3)));
+      return frame(add(p, sc(n, -0.002)), turnBy(t, [0, 1, 0]), n, 0.002);
+    }
+    case 'lip': {
+      const t = head(), f = faceAt('lower-lip'), up = turnBy(t, [0, 1, 0]);
+      return frame(add(add(f.p, sc(up, -0.003)), sc(f.n, -0.0025)), up, f.n, 0.0025);
+    }
+    case 'navel': {
+      // (the navel's middle, between its top rim and the dip under it; the rim's own normal looks down into the
+      // navel: the body's forward instead (the belly is about flat there))
+      const back = socket(b, 'back').turn, fwd = turnBy(back, [0, 0, 1]);
+      const mid = sc(add(vtx(b.pos, NAVEL), vtx(b.pos, NAVEL_DIP)), 0.5);
+      return frame(add(mid, sc(fwd, -0.002)), turnBy(back, [0, 1, 0]), fwd, 0.002);
+    }
+    case 'neck': {
+      // (the middle of the neck's skin from 1 to 4 cm over the front of its base (its bone is at its back), level
+      // with that front)
+      const base = landmarkAt(b.landmarks.neckBase, b.pos), t = socket(b, 'back').turn, up = turnBy(t, [0, 1, 0]);
+      const neck = b.regions.indexOf('neck');
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let v = 0; v < b.labels.length; v++) {
+        if (b.labels[v] !== neck) continue;
+        const p = vtx(b.pos, v), h = dot(sub(p, base), up);
+        if (h < 0.01 || h > 0.04) continue;
+        x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]);
+      }
+      const n = socket(b, 'neck').o;
+      const o: V3 = Number.isFinite(x0) ? [(x0 + x1) / 2, base[1], (z0 + z1) / 2] : [n[0], base[1], n[2]];
+      // (its radius: half its least width across, a centimetre at a time from 2 to 8 cm over its base (lower down the
+      // region runs out onto the shoulders))
+      const across = turnBy(t, [1, 0, 0]), lo = [1, 1, 1, 1, 1, 1].map(() => Infinity), hi = lo.map(() => -Infinity);
+      for (let v = 0; v < b.labels.length; v++) {
+        if (b.labels[v] !== neck) continue;
+        const p = vtx(b.pos, v), k = Math.floor(dot(sub(p, base), up) / 0.01) - 2;
+        if (k < 0 || k > 5) continue;
+        const a = dot(p, across);
+        lo[k] = Math.min(lo[k], a); hi[k] = Math.max(hi[k], a);
+      }
+      const widths = lo.map((a, k) => hi[k] - a).filter((w) => w > 0.03);
+      return { ...frame(o, up, turnBy(t, [0, 0, 1])), radius: widths.length ? Math.min(...widths) / 2 : NECK_RADIUS };
+    }
+  }
+}
+/** where the line p + t·d meets the triangle abc (its t), or null (Möller and Trumbore's) */
+function rayHit(p: V3, d: V3, a: V3, b: V3, c: V3): number | null {
+  const e1 = sub(b, a), e2 = sub(c, a), h = cross(d, e2), det = dot(e1, h);
+  if (Math.abs(det) < 1e-12) return null;
+  const f = 1 / det, s = sub(p, a), u = f * dot(s, h);
+  if (u < 0 || u > 1) return null;
+  const q = cross(s, e1), v = f * dot(d, q);
+  if (v < 0 || u + v > 1) return null;
+  return f * dot(e2, q);
+}
+
+/** the navel's top rim on the base mesh, and its dip 9 mm under it */
+export const NAVEL = 4116, NAVEL_DIP = 4121;
+
+/** an ear's place: z out of the ear's own plane (its vertices' least spread, outward), y up the head in it; o in the
+ *  middle of the ear's thickness where it is pierced (the lobe's: 5.5 mm up from its lowest point; the upper ear's:
+ *  4 mm under the rim's top), and how far its outer face is */
+function earFrame(b: JewelBody, spot: 'lobe' | 'helix', right: boolean, t: Quat, frame: (o: V3, y: V3, z: V3, surface?: number) => PlaceFrame): PlaceFrame {
+  const s = right ? -1 : 1, up = turnBy(t, [0, 1, 0]), out = turnBy(t, [s, 0, 0]), mid = socket(b, 'head').o;
+  // (the region has a few strays by the eyes and at the feet: the ear is its points within 7 cm of the lobe)
+  const lobe = vtx(b.pos, b.face[`ear-lobe-${right ? 'r' : 'l'}`]), ear: V3[] = [];
+  for (let i = 0; i < b.ears.length; i++) { const p = vtx(b.pos, b.ears[i]); if (dot(sub(p, mid), out) > 0 && len(sub(p, lobe)) < 0.07) ear.push(p); }
+  if (ear.length < 12) throw new Error('the body has no ear on that side');
+  // (the ear's plane: the covariance's least way, by its two greatest found by powers)
+  const m = sc(ear.reduce((a, p) => add(a, p), [0, 0, 0] as V3), 1 / ear.length);
+  const C = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (const p of ear) { const d = sub(p, m); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[3 * i + j] += d[i] * d[j]; }
+  const Cv = (v: V3): V3 => [C[0] * v[0] + C[1] * v[1] + C[2] * v[2], C[3] * v[0] + C[4] * v[1] + C[5] * v[2], C[6] * v[0] + C[7] * v[1] + C[8] * v[2]];
+  let e1: V3 = up, e2: V3 = turnBy(t, [0, 0, 1]);
+  for (let i = 0; i < 40; i++) e1 = unit(Cv(e1));
+  for (let i = 0; i < 40; i++) { e2 = Cv(e2); e2 = flat(e2, e1); }
+  let n = unit(cross(e1, e2));
+  if (dot(n, out) < 0) n = sc(n, -1);
+  const y = flat(up, n);
+  let p0: V3;
+  if (spot === 'lobe') p0 = add(lobe, sc(y, 0.0055));
+  else {
+    // (the rim's top: the highest of the ear's points whose skin faces up (the region takes in some of the scalp
+    // round the ear, which faces out))
+    let top: V3 | null = null;
+    for (let i = 0; i < b.ears.length; i++) {
+      const v = b.ears[i], p = vtx(b.pos, v);
+      if (dot(sub(p, mid), out) <= 0 || len(sub(p, lobe)) >= 0.07 || dot(unit(vtx(b.nrm, v)), y) < 0.6) continue;
+      if (!top || dot(p, y) > dot(top, y)) top = p;
+    }
+    p0 = add(top ?? ear[0], sc(y, -0.004));
+  }
+  // (its outer face there: the outermost the line through p0 along n meets the ear's skin within 8 mm of p0; its
+  // thickness from the next it meets, or else a lobe's or a rim's, 3.6 mm and 3 mm: the line often meets one face)
+  const inEar = new Set(Array.from(b.ears));
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < b.tri.length; k += 3) {
+    const i = b.tri[k], j = b.tri[k + 1], l = b.tri[k + 2];
+    if (!inEar.has(i) || !inEar.has(j) || !inEar.has(l)) continue;
+    const t = rayHit(p0, n, vtx(b.pos, i), vtx(b.pos, j), vtx(b.pos, l));
+    if (t !== null && Math.abs(t) < 0.008) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
+  }
+  if (!Number.isFinite(hi)) hi = 0;
+  const half = hi - lo > 0.0012 && hi - lo < 0.008 ? (hi - lo) / 2 : spot === 'lobe' ? 0.0018 : 0.0015;
+  return frame(add(p0, sc(n, hi - half)), y, n, half);
+}
+
+/** a finger's or a wrist's frame: its socket's bone axis, the back of the hand, and the skin's middle and radius at
+ *  the ring's station (a ring's: a quarter of the way down the finger from its first joint; a bracelet's: the wrist) */
+function limbFrame(b: JewelBody, place: PlaceDef, bone: number): PlaceFrame {
+  const side = place.side!, right = side === 'R';
+  const hand = b.regions.indexOf(`hand.${side}`), forearm = b.regions.indexOf(`forearm.${side}`);
+  const sk = (n: string) => socket(b, `${n}.${side}`);
+  // (the back of the hand: across the knuckles from the little finger to the index, crossed with the fingers' way;
+  // the hand's bulk at the knuckles is on the palm's side)
+  const ix = sk('ring2'), li = sk('ring5'), across = unit(sub(ix.o, li.o)), along = unit(turnBy(ix.bone, [0, 1, 0]));
+  let back = unit(right ? cross(along, across) : cross(across, along));
+  {
+    const mid = sc(add(ix.o, li.o), 0.5);
+    let m = 0, k = 0;
+    for (let v = 0; v < b.labels.length; v++) {
+      if (b.labels[v] !== hand) continue;
+      const r = sub(vtx(b.pos, v), mid);
+      if (Math.abs(dot(r, along)) > 0.012) continue;
+      m += dot(r, back); k++;
+    }
+    if (k && m > 0) back = sc(back, -1);
+  }
+  const spacing = len(sub(sk('ring3').o, sk('ring4').o));
+  const fr = (o: V3, y: V3, z: V3, radius: number): PlaceFrame => {
+    const zz = flat(z, y), x = cross(y, zz);
+    return { o, x: right ? sc(x, -1) : x, y, z: zz, mirror: right, bone, radius };
+  };
+  if (place.spot === 'wrist') {
+    const w = sk('wrist'), y = unit(turnBy(w.bone, [0, 1, 0]));
+    const sec = section(b, [hand, forearm], w.o, y, 0.004, 0.06);
+    return fr(add(w.o, sec.shift), y, back, sec.radius);
+  }
+  const f = FINGERS.find(([id]) => place.id.startsWith(`${id}.`))!;
+  const s = sk(RING_SOCKET[f[0]]), y = unit(turnBy(s.bone, [0, 1, 0]));
+  // (the finger's skin: the hand's vertices in a tube about its axis, as wide as about half the fingers' spacing)
+  const cut = f[0] === 'thumb' ? 0.75 * spacing : 0.55 * spacing;
+  let lf = 0;
+  for (let v = 0; v < b.labels.length; v++) {
+    if (b.labels[v] !== hand) continue;
+    const r = sub(vtx(b.pos, v), s.o), t = dot(r, y);
+    if (t > 0 && t < 0.14 && len(sub(r, sc(y, t))) < cut) lf = Math.max(lf, t);
+  }
+  const at = add(s.o, sc(y, (f[0] === 'thumb' ? 0.3 : 0.27) * lf));
+  const sec = section(b, [hand], at, y, 0.0025, cut);
+  return fr(add(at, sec.shift), y, back, sec.radius);
+}
+
+/** the skin of `regions` in a slab `half` thick about the plane through `o` square to `y`, within `cut` of the axis:
+ *  its middle (as a move from o, square to y) and its radius about that middle (the most, less a stray 5 %) */
+function section(b: JewelBody, regions: number[], o: V3, y: V3, half: number, cut: number): { shift: V3; radius: number } {
+  const pts: V3[] = [];
+  for (let v = 0; v < b.labels.length; v++) {
+    if (!regions.includes(b.labels[v] as number)) continue;
+    const r = sub(vtx(b.pos, v), o), t = dot(r, y);
+    if (Math.abs(t) > half) continue;
+    const q = sub(r, sc(y, t));
+    if (len(q) < cut) pts.push(q);
+  }
+  if (pts.length < 4) return { shift: [0, 0, 0], radius: cut * 0.6 };
+  // (its own skin: the nearest point to the middle in each of 16 ways round it, so the next finger's skin, further
+  // off, is left out; the middle the box of those, found again twice)
+  const u = flat(Math.abs(y[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], y), w = cross(y, u);
+  let cu = 0, cw = 0, own: [number, number][] = [];
+  for (let it = 0; it < 3; it++) {
+    const near: ([number, number, number] | null)[] = new Array(16).fill(null);
+    for (const q of pts) {
+      const a = dot(q, u) - cu, c = dot(q, w) - cw, d = Math.hypot(a, c);
+      const k = Math.min(15, Math.floor(((Math.atan2(c, a) + Math.PI) / (2 * Math.PI)) * 16));
+      if (!near[k] || d < near[k]![2]) near[k] = [a + cu, c + cw, d];
+    }
+    own = near.filter((x): x is [number, number, number] => !!x).map(([a, c]) => [a, c]);
+    if (own.length < 3) break;
+    let u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+    for (const [a, c] of own) { u0 = Math.min(u0, a); u1 = Math.max(u1, a); w0 = Math.min(w0, c); w1 = Math.max(w1, c); }
+    cu = (u0 + u1) / 2; cw = (w0 + w1) / 2;
+  }
+  const shift = add(sc(u, cu), sc(w, cw));
+  return { shift, radius: Math.max(...own.map(([a, c]) => Math.hypot(a - cu, c - cw))) };
+}
+
+// ---- the placement
+/** the gap left between a ring's hole and the finger (m), and a bracelet's and the wrist */
+export const RING_ROOM = 0.0004, BRACELET_ROOM = 0.0025;
+
+/** how a piece sits at a spot before the wearer's own move and turn (degrees x, y, z; m): what the importer's frame
+ *  leaves to the place (a ring through a nostril turned into the plane of the nose's wing) */
+export interface Seat {
+  /** turned about the piece's axes (degrees), then tilted about the place's x (degrees: + brings its +y forward) */
+  turn?: V3; tilt?: number;
+  /** moved in the place's frame (m); `skin`: moved out to the skin's outer face and this far past it */
+  at?: V3; skin?: number;
+  size?: number;
+}
+export const SEAT: Partial<Record<Spot, Partial<Record<string, Seat>>>> = {
+  nostril: { 'bead-ring': { turn: [0, 90, 0], size: 0.8 }, 'gem-stud': { size: 0.6 } },
+  helix: { 'bead-ring': { turn: [0, 90, 0], size: 0.8 }, horseshoe: { turn: [0, 90, 0], size: 0.8 }, 'gem-stud': { size: 0.8 }, 'cushion-studs': { size: 0.7 } },
+  lobe: { 'bead-ring': { turn: [0, 90, 0] }, horseshoe: { turn: [0, 90, 0] }, 'j-curve': { turn: [0, 90, 0] } },
+  // (a lip's ring goes up round the lip's edge from under it)
+  lip: { 'bead-ring': { turn: [0, 90, 180], size: 0.9 }, 'gem-stud': { size: 0.8 } },
+  septum: { 'bead-ring': { turn: [0, 90, 0], tilt: -25, size: 0.9 }, horseshoe: { turn: [0, 90, 0], tilt: -25, size: 0.9 } },
+  brow: { 'bead-ring': { turn: [0, 90, 0], size: 0.8 }, barbell: { size: 0.75, skin: 0.0002 } },
+  // (its lower ball in the navel, the bar up under the skin, its upper ball on the belly)
+  navel: { barbell: { at: [0, 0.0064, 0], skin: -0.0003, size: 0.8 } },
+};
+
+/** the size a piece is drawn at on a frame: a ring's and a bracelet's hole to the skin's radius, else as made */
+export function fittedScale(m: Pick<JewelManifest, 'kind' | 'hole'>, f: PlaceFrame): number {
+  if ((m.kind === 'ring' || m.kind === 'bracelet') && m.hole && f.radius) return (f.radius + (m.kind === 'ring' ? RING_ROOM : BRACELET_ROOM)) / m.hole.inner;
+  return 1;
+}
+
+const RAD = Math.PI / 180;
+function euler(t: ArrayLike<number>): M4 {
+  // (x, then y, then z: R = Rz · Ry · Rx)
+  const [cx, sx, cy, sy, cz, sz] = [Math.cos(t[0] * RAD), Math.sin(t[0] * RAD), Math.cos(t[1] * RAD), Math.sin(t[1] * RAD), Math.cos(t[2] * RAD), Math.sin(t[2] * RAD)];
+  const m = m4();
+  m[0] = cz * cy; m[4] = cz * sy * sx - sz * cx; m[8] = cz * sy * cx + sz * sx;
+  m[1] = sz * cy; m[5] = sz * sy * sx + cz * cx; m[9] = sz * sy * cx - cz * sx;
+  m[2] = -sy; m[6] = cy * sx; m[10] = cy * cx;
+  return m;
+}
+
+/**
+ * The piece's frame to the body's rest: the place's frame, the seat's and the wearer's move and turn, the fitted size
+ * times the wearer's (`extra`: a chain's rest, from chainRest), the right side's mirrored
+ */
+export function placement(f: PlaceFrame, m: Pick<JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<WornJewel, 'size' | 'at' | 'turn'>, spot: Spot, extra?: { at?: V3; tilt?: number; size?: number }): M4 {
+  const seat = SEAT[spot]?.[m.id] ?? {};
+  const F = m4();
+  F.set([...f.x, 0, ...f.y, 0, ...f.z, 0, ...f.o, 1]);
+  const at = add(add(seat.at ?? [0, 0, 0], w.at ?? [0, 0, 0]), extra?.at ?? [0, 0, 0]);
+  // (a stud's back on the skin; a seat's own depth from it)
+  if (m.sit === 'surface') at[2] += f.surface ?? 0;
+  if (seat.skin !== undefined) at[2] += (f.surface ?? 0) + seat.skin;
+  const T = m4(); T[12] = at[0]; T[13] = at[1]; T[14] = at[2];
+  const turn = add(seat.turn ?? [0, 0, 0], w.turn ?? [0, 0, 0]);
+  const k = fittedScale(m, f) * (seat.size ?? 1) * (w.size ?? 1) * (extra?.size ?? 1), S = m4();
+  S[0] = S[5] = S[10] = k;
+  // (a right side's frame has its x turned already: the piece through it is drawn as its mirror, the left's twin)
+  return mul(mul(mul(mul(F, T), euler([(seat.tilt ?? 0) - (extra?.tilt ?? 0), 0, 0])), euler(turn)), S);
+}
+
+/** a placement carried into a pose: the bone's map from the rest (shoes.ts boneMap: street ∘ fromRest) after it */
+export function carried(bone: M4, M: M4): M4 { return mul(bone, M); }
+
+// ---- the chain's rest
+/** a chain's rest: its move in the neck's frame (m), its tilt about the frame's x (degrees: + brings its front up) and
+ *  its size over the size it was made at */
+export interface ChainRest { at: V3; tilt: number; size: number }
+/** the tilts a chain is tried at, and the sizes it grows to when it will not go round the neck at its own */
+export const CHAIN_TILTS = [0, 8, 16, 24], CHAIN_SIZES = [1, 1.1, 1.2, 1.32, 1.45];
+/** the neck's radius the chains are worn at their own size on (the adult women's reference, m): a chain is sized to
+ *  the wearer's neck first, as a longer one is bought for a bigger neck */
+export const NECK_RADIUS = 0.046;
+/**
+ * Where a chain rests round the neck: tilted, slid forward or back and dropped from over the shoulders to the lowest it
+ * can go without its links going into the skin more than `tol`; of those the one whose points are lowest on the whole
+ * (as a chain hangs: down as far as the shoulders and the chest let it); grown only when it will not go round at its
+ * own size. `pts` its points in its frame (m); `place` its placement at a tilt and a size before the move
+ */
+export function chainRest(skin: TriIndex, skinTri: ArrayLike<number>, skinPos: ArrayLike<number>, pts: Float32Array, place: (r: { tilt: number; size: number }) => M4, f: PlaceFrame, tol = 0.0006): ChainRest {
+  const n = pts.length / 3, w = [0, 0, 0], q: V3 = [0, 0, 0];
+  const world = new Float32Array(3 * n);
+  // (whether a point is in the skin, moved by d: the skin's face normal says which side it is)
+  const inside = (d: V3): boolean => {
+    for (let i = 0; i < n; i++) {
+      q[0] = world[3 * i] + d[0]; q[1] = world[3 * i + 1] + d[1]; q[2] = world[3 * i + 2] + d[2];
+      const t = skin.closest(q, w, 2);
+      if (t < 0) continue;
+      const a = 3 * skinTri[t], b = 3 * skinTri[t + 1], c = 3 * skinTri[t + 2];
+      const A = [skinPos[a], skinPos[a + 1], skinPos[a + 2]], B = [skinPos[b], skinPos[b + 1], skinPos[b + 2]], C = [skinPos[c], skinPos[c + 1], skinPos[c + 2]];
+      const p = [w[0] * A[0] + w[1] * B[0] + w[2] * C[0], w[0] * A[1] + w[1] * B[1] + w[2] * C[1], w[0] * A[2] + w[1] * B[2] + w[2] * C[2]];
+      const nn = cross(sub(B, A), sub(C, A)), r = sub(q, p);
+      if (dot(r, nn) < 0 && len(r) > tol) return true;
+    }
+    return false;
+  };
+  const up = f.y, fwd = f.z, own = Math.min(1.5, Math.max(0.6, (f.radius ?? NECK_RADIUS) / NECK_RADIUS));
+  for (const grow of CHAIN_SIZES) {
+    const size = own * grow;
+    let best: ChainRest | null = null, bestY = Infinity;
+    for (const tilt of CHAIN_TILTS) {
+      const M = place({ tilt, size });
+      let meanY = 0;
+      for (let i = 0; i < n; i++) { const p = apply(M, [pts[3 * i], pts[3 * i + 1], pts[3 * i + 2]]); world.set(p, 3 * i); meanY += dot(p, up) / n; }
+      for (let k = -6; k <= 8; k++) {
+        const slide = sc(fwd, k * 0.006);
+        // (from the first height it is free at, from 14 cm over the place, down until it would go in: halved steps)
+        let lo = -0.12, hi = 0.14;
+        while (hi > 0.06 && inside(add(slide, sc(up, hi)))) hi -= 0.02;
+        if (inside(add(slide, sc(up, hi)))) continue;
+        for (let it = 0; it < 14; it++) {
+          const mid = (lo + hi) / 2;
+          if (inside(add(slide, sc(up, mid)))) lo = mid; else hi = mid;
+        }
+        if (meanY + hi < bestY - 1e-5) {
+          bestY = meanY + hi;
+          const d = add(slide, sc(up, hi));
+          best = { at: [dot(d, f.x), dot(d, f.y), dot(d, f.z)], tilt, size };
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return { at: [0, 0, 0], tilt: 0, size: 1 };
+}
+
+/** a chain's points its rest is found by: at most 700 of its own */
+export function chainPoints(pos: ArrayLike<number>): Float32Array {
+  const nv = pos.length / 3, stride = Math.max(1, Math.ceil(nv / 700)), out = new Float32Array(3 * Math.ceil(nv / stride));
+  for (let i = 0, k = 0; i < nv; i += stride, k++) { out[3 * k] = pos[3 * i]; out[3 * k + 1] = pos[3 * i + 1]; out[3 * k + 2] = pos[3 * i + 2]; }
+  return out;
+}
+
+/** the body's skin the chains rest on: the head's, the neck's, the torso's and the upper arms' triangles near the
+ *  neck, indexed (the head's too, so the neck's top is not an open edge a chain over it is taken to be inside) */
+export function chainSkin(b: JewelBody, labelsOf: (v: number) => number, o: V3): { index: TriIndex; tri: ArrayLike<number>; pos: ArrayLike<number> } {
+  const keep = ['scalp', 'face', 'neck', 'torso', 'upperArm.L', 'upperArm.R'].map((r) => b.regions.indexOf(r));
+  const P = b.skin.pos, T = b.skin.tri;
+  const ok = (t: number) => [0, 1, 2].every((k) => keep.includes(labelsOf(T[t + k]))) && Math.abs(P[3 * T[t] + 1] - o[1]) < 0.35;
+  return { index: new TriIndex(P, T, 0.02, ok), tri: T, pos: P };
+}
+
+/** a point's map by a placement, packed (the pictures', the editor's gizmo) */
+export function mapAll(M: M4, pos: ArrayLike<number>): Float32Array {
+  const out = new Float32Array(pos.length);
+  for (let i = 0; i < pos.length / 3; i++) out.set(apply(M, [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]), 3 * i);
+  return out;
+}
+export { apply, invert, mul, closestBary };

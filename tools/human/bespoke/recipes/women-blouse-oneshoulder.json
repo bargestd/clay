@@ -1,0 +1,3 @@
+{ "schema": 1, "id": "women-blouse-oneshoulder", "name": "One-shoulder blouse", "line": "women", "block": "bodice", "bands": ["adult"],
+  "params": { "neck": "oneShoulder", "shoulder": "R", "sleeve": "none", "hem": "waist", "ease": "fitted", "stiffness": 0.18 },
+  "fabric": "polyhaven:crepe_georgette", "weave": "woven" }

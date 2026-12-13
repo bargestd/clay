@@ -1,0 +1,285 @@
+{
+  "//": "The Wardrobe's registries (PROMPT §8, §9, §13.1; A4): categories, fit templates, layers and age bands as data. TypeScript reads this file (registry.ts) and so does Rust (wardrobe/format.rs, include_str!), so both sides agree. Lengths are in metres, angles in degrees. Street bone names are rig.json's street.bones; a garment's skin weights are allowed only on the bones a rule names. tintClasses are the people program's colour classes a tint slot can take (Clay's tools/npc/people/rig.py numbering; W15): the street's palettes colour a slot by its class.",
+  "version": 1,
+  "bands": [
+    { "name": "infant", "from": 0, "to": 3, "reference": 1 },
+    { "name": "child", "from": 3, "to": 10, "reference": 6 },
+    { "name": "teen", "from": 10, "to": 18, "reference": 14 },
+    { "name": "adult", "from": 18, "to": 1000, "reference": 30 }
+  ],
+  "levels": ["editor", "close", "near", "middle", "far"],
+  "tintClasses": { "TOP": 1, "BOTTOM": 2, "SHOES": 3, "OUTER": 5, "ACC": 6, "DARK": 7, "WHITE": 8, "SOLE": 14, "GOLD": 15 },
+  "layers": {
+    "stack": ["base", "inner", "mid", "outer"],
+    "attach": ["feet", "head", "face"],
+    "maxStack": 4
+  },
+  "templates": {
+    "skinTight": { "epsilon": 0.002, "sigma": 0.008, "radius": 0.03, "detail": 0.5, "scaleNormal": false, "inflate": 0, "hideDistance": 0.01, "relax": 2, "midline": 0.03 },
+    "fitted": { "epsilon": 0.003, "sigma": 0.012, "radius": 0.04, "detail": 1, "scaleNormal": false, "inflate": 0, "hideDistance": 0.02, "relax": 2 },
+    "regular": { "epsilon": 0.005, "sigma": 0.02, "radius": 0.05, "detail": 1, "scaleNormal": false, "inflate": 0, "hideDistance": 0.03, "relax": 3 },
+    "loose": { "epsilon": 0.008, "sigma": 0.04, "radius": 0.08, "detail": 1, "scaleNormal": true, "inflate": 0.02, "hideDistance": 0.04, "relax": 3 }
+  },
+  "fit": {
+    "anchors": 4,
+    "smoothIterations": 10,
+    "smoothLambda": 0.5,
+    "resolveRounds": 4,
+    "rigidFalloffRings": 1,
+    "rigidScale": [0.9, 1.1],
+    "headScale": [0.92, 1.08],
+    "strainWarn": 0.25,
+    "strainFail": 0.5,
+    "rigidRmsMax": 0.0005,
+    "penetrationRest": 0.005,
+    "penetrationRom": 0.02,
+    "detailEnergyMin": 0.8
+  },
+  "skinTransfer": { "dMax": 0.05, "thetaMax": 35, "influences": 4, "smoothPasses": 2, "cgTolerance": 1e-8, "cgMaxIterations": 2000 },
+  "hide": { "rays": 3, "coneDeg": 15, "openingMargin": 0.015 },
+  "rigid": { "materialSuffix": "_rigid", "maxComponentVertices": 600, "maxComponentFraction": 0.05 },
+  "correctives": { "dropBelow": 0.0001 },
+  "lines": {
+    "//": "Bespoke D3 (ADR-0029, ADR-0035): who a line is for. bands are the bands a line's garments are made and packed for (the recipes' versions, the QA's bodies); since 7 Dec 2026 they no longer say who may wear one (Kobina: \"unless a piece of clothing has age range set, any human at any age should be able to wear it. resized to fit their body size\"). ages, where a line gives it, is the age range its garments are worn at (half-open, years: from <= age < to): the toddler line's onesies and rompers are for under 3. A garment may set its own ages (garment.json ages), which wins over its line's. A line may give a sex range (sexBelow, sexFrom: half-open), and since ADR-0035 none does: every line on any body, the line the cut (Kobina, 24 Nov 2026). cutFor is the side a line's reference is cut for: the QA tries a packed garment there (a men's shirt cut on sex 1 is strained on a woman's bust), the street dresses that side in it, and the editor makes a line's garment again on a wearer outside it. wearable() in registry.ts and format.rs reads this.",
+    "toddler": { "bands": ["infant"], "ages": { "to": 3 } },
+    "unisex": { "bands": ["child", "teen", "adult"] },
+    "women": { "bands": ["teen", "adult"], "cutFor": { "sexBelow": 0.5 } },
+    "men": { "bands": ["teen", "adult"], "cutFor": { "sexFrom": 0.5 } }
+  },
+  "adultOnly": {
+    "//": "Bespoke D4 (ADR-0029): a garment is adult-only by its shape, never by a flag. These categories always are; a recipe is when its block and a parameter match a shape, or when its slit opens above mid-thigh. drop is a length down the body (0 the waist, 1 the crotch, 2 the knee, 3 the ankle, between them by the landmarks), lengths a length parameter's value on it. A slit's top is the hem's drop less its height (a share of the waist-to-hem length) times that drop. Under 18 the packager refuses an adult-only garment for the band, Outfit refuses it on the body, and the editor never offers it. It adds to W12 and the catalogue's under-18 rules; it never replaces them.",
+    "categories": ["base.top", "base.bottom"],
+    "shapes": [
+      { "name": "a bra or bikini top", "blocks": ["bra"] },
+      { "name": "briefs or a bikini bottom", "blocks": ["brief"] },
+      { "name": "a crop top", "blocks": ["bodice"], "param": "hem", "is": ["crop"] },
+      { "name": "a bare back", "blocks": ["bodice", "dress"], "param": "back", "is": ["bare"] },
+      { "name": "a single-strap top", "blocks": ["bodice", "dress"], "param": "neck", "is": ["oneShoulder"] },
+      { "name": "booty shorts", "blocks": ["trouser"], "param": "length", "is": ["booty"] },
+      { "name": "a mini skirt", "blocks": ["skirt"], "param": "length", "is": ["mini"] },
+      { "name": "a booty-length dress", "blocks": ["dress"], "param": "length", "is": ["booty"] }
+    ],
+    "slit": { "name": "a slit above mid-thigh", "blocks": ["skirt", "dress"], "side": "slit", "height": "slitHeight", "length": "length", "above": 1.5 },
+    "drop": { "waist": 0, "crotch": 1, "bootyFold": 1.12, "midThigh": 1.5, "aboveKnee": 1.8, "knee": 2, "midCalf": 2.5, "ankle": 3 },
+    "lengths": { "booty": "bootyFold", "mini": "midThigh", "aboveKnee": "aboveKnee", "knee": "knee", "threeQuarter": "midCalf", "full": "ankle" }
+  },
+  "categories": {
+    "top.longSleeve": {
+      "part": "top", "layer": "inner", "fit": "wrap", "budget": 12000, "tuckable": true,
+      "binds": ["neck", "torso", "upperArm.L", "upperArm.R", "forearm.L", "forearm.R"],
+      "openings": [
+        { "name": "neck", "at": [["neckBase", 1]], "axis": [[["neckBase", 1.6], ["crotch", -0.6]], [["neckBase", 0.7], ["crotch", 0.3]]] },
+        { "name": "cuff.L", "at": [["wrist.L", 1]], "axis": [[["elbow.L", 1]], [["wrist.L", 1.6], ["elbow.L", -0.6]]] },
+        { "name": "cuff.R", "at": [["wrist.R", 1]], "axis": [[["elbow.R", 1]], [["wrist.R", 1.6], ["elbow.R", -0.6]]] },
+        { "name": "hem", "at": [["waistFront", 0.25], ["waistBack", 0.25], ["waist.L", 0.25], ["waist.R", 0.25]], "axis": [[["neckBase", 0.5], ["crotch", 0.5]], [["crotch", 1.3], ["neckBase", -0.3]]] }
+      ],
+      "rigid": ["button", "zip"],
+      "skin": {
+        "allow": ["hips", "spine", "chest", "neck", "upperArmL", "forearmL", "handL", "upperArmR", "forearmR", "handR"],
+        "zones": [
+          { "regions": ["upperArm.L", "forearm.L"], "allow": ["upperArmL", "forearmL", "handL"], "near": { "at": "shoulderTip.L", "radius": 0.06, "allow": ["chest", "spine"] } },
+          { "regions": ["upperArm.R", "forearm.R"], "allow": ["upperArmR", "forearmR", "handR"], "near": { "at": "shoulderTip.R", "radius": 0.06, "allow": ["chest", "spine"] } }
+        ]
+      },
+      "hide": { "regions": ["torso", "upperArm.L", "upperArm.R", "forearm.L", "forearm.R"] }
+    },
+    "top.shortSleeve": {
+      "part": "top", "layer": "inner", "fit": "wrap", "budget": 12000, "tuckable": true,
+      "binds": ["neck", "torso", "upperArm.L", "upperArm.R"],
+      "openings": [
+        { "name": "neck", "at": [["neckBase", 1]], "axis": [[["neckBase", 1.6], ["crotch", -0.6]], [["neckBase", 0.7], ["crotch", 0.3]]] },
+        { "name": "sleeve.L", "at": [["shoulderTip.L", 0.5], ["elbow.L", 0.5]], "axis": [[["armpit.L", 0.5], ["shoulderTip.L", 0.5]], [["elbow.L", 1.3], ["armpit.L", -0.15], ["shoulderTip.L", -0.15]]] },
+        { "name": "sleeve.R", "at": [["shoulderTip.R", 0.5], ["elbow.R", 0.5]], "axis": [[["armpit.R", 0.5], ["shoulderTip.R", 0.5]], [["elbow.R", 1.3], ["armpit.R", -0.15], ["shoulderTip.R", -0.15]]] },
+        { "name": "hem", "at": [["waistFront", 0.25], ["waistBack", 0.25], ["waist.L", 0.25], ["waist.R", 0.25]], "axis": [[["neckBase", 0.5], ["crotch", 0.5]], [["crotch", 1.3], ["neckBase", -0.3]]] }
+      ],
+      "rigid": ["button"],
+      "skin": {
+        "allow": ["hips", "spine", "chest", "neck", "upperArmL", "upperArmR"],
+        "zones": [
+          { "regions": ["upperArm.L"], "allow": ["upperArmL"], "near": { "at": "shoulderTip.L", "radius": 0.06, "allow": ["chest", "spine"] } },
+          { "regions": ["upperArm.R"], "allow": ["upperArmR"], "near": { "at": "shoulderTip.R", "radius": 0.06, "allow": ["chest", "spine"] } }
+        ]
+      },
+      "hide": { "regions": ["torso", "upperArm.L", "upperArm.R"] }
+    },
+    "top.sleeveless": {
+      "part": "top", "layer": "inner", "fit": "wrap", "budget": 12000, "tuckable": true,
+      "binds": ["neck", "torso"],
+      "openings": [
+        { "name": "neck", "at": [["neckBase", 1]], "axis": [[["neckBase", 1.6], ["crotch", -0.6]], [["neckBase", 0.7], ["crotch", 0.3]]] },
+        { "name": "armhole.L", "at": [["armpit.L", 0.5], ["shoulderTip.L", 0.5]], "axis": [[["armpit.L", 0.7], ["shoulderTip.L", 0.7], ["elbow.L", -0.4]], [["elbow.L", 1]]] },
+        { "name": "armhole.R", "at": [["armpit.R", 0.5], ["shoulderTip.R", 0.5]], "axis": [[["armpit.R", 0.7], ["shoulderTip.R", 0.7], ["elbow.R", -0.4]], [["elbow.R", 1]]] },
+        { "name": "hem", "at": [["waistFront", 0.25], ["waistBack", 0.25], ["waist.L", 0.25], ["waist.R", 0.25]], "axis": [[["neckBase", 0.5], ["crotch", 0.5]], [["crotch", 1.3], ["neckBase", -0.3]]] }
+      ],
+      "rigid": ["button"],
+      "skin": { "allow": ["hips", "spine", "chest", "neck"], "zones": [] },
+      "hide": { "regions": ["torso"], "margin": 0.02 }
+    },
+    "bottom.shorts": {
+      "part": "bottom", "layer": "inner", "fit": "wrap", "budget": 10000, "tuckable": false,
+      "binds": ["torso", "thigh.L", "thigh.R"],
+      "openings": [
+        { "name": "waist", "at": [["waistFront", 0.25], ["waistBack", 0.25], ["waist.L", 0.25], ["waist.R", 0.25]], "axis": [[["neckBase", 0.8], ["crotch", 0.2]], [["crotch", 1.2], ["neckBase", -0.2]]] },
+        { "name": "leg.L", "at": [["hip.L", 0.5], ["knee.L", 0.5]], "axis": [[["hip.L", 0.5], ["crotch", 0.5]], [["knee.L", 1.3], ["hip.L", -0.15], ["crotch", -0.15]]] },
+        { "name": "leg.R", "at": [["hip.R", 0.5], ["knee.R", 0.5]], "axis": [[["hip.R", 0.5], ["crotch", 0.5]], [["knee.R", 1.3], ["hip.R", -0.15], ["crotch", -0.15]]] }
+      ],
+      "rigid": ["button", "buckle"],
+      "sides": true,
+      "waistband": { "opening": "waist", "width": 0.04, "allow": ["hips", "spine"] },
+      "skin": {
+        "allow": ["hips", "spine", "thighL", "shinL", "thighR", "shinR"],
+        "zones": [
+          { "regions": ["thigh.L", "shin.L"], "allow": ["hips", "spine", "thighL", "shinL"] },
+          { "regions": ["thigh.R", "shin.R"], "allow": ["hips", "spine", "thighR", "shinR"] }
+        ]
+      },
+      "hide": { "regions": ["torso", "thigh.L", "thigh.R"] }
+    },
+    "bottom.trousers": {
+      "part": "bottom", "layer": "inner", "fit": "wrap", "budget": 10000, "tuckable": false,
+      "binds": ["torso", "thigh.L", "thigh.R", "shin.L", "shin.R"],
+      "openings": [
+        { "name": "waist", "at": [["waistFront", 0.25], ["waistBack", 0.25], ["waist.L", 0.25], ["waist.R", 0.25]], "axis": [[["neckBase", 0.8], ["crotch", 0.2]], [["crotch", 1.2], ["neckBase", -0.2]]] },
+        { "name": "ankle.L", "at": [["ankle.L", 1]], "axis": [[["knee.L", 1]], [["heel.L", 1]]] },
+        { "name": "ankle.R", "at": [["ankle.R", 1]], "axis": [[["knee.R", 1]], [["heel.R", 1]]] }
+      ],
+      "rigid": ["button", "buckle", "rivet"],
+      "sides": true,
+      "waistband": { "opening": "waist", "width": 0.04, "allow": ["hips", "spine"] },
+      "skin": {
+        "allow": ["hips", "spine", "thighL", "shinL", "footL", "thighR", "shinR", "footR"],
+        "zones": [
+          { "regions": ["thigh.L", "shin.L", "foot.L"], "allow": ["hips", "spine", "thighL", "shinL", "footL"] },
+          { "regions": ["thigh.R", "shin.R", "foot.R"], "allow": ["hips", "spine", "thighR", "shinR", "footR"] }
+        ]
+      },
+      "hide": { "regions": ["torso", "thigh.L", "thigh.R", "shin.L", "shin.R"] }
+    },
+    "headwear.hat": {
+      "part": "hat", "layer": "head", "fit": "wrap", "budget": 4000, "tuckable": false,
+      "binds": ["scalp", "face"],
+      "openings": [{ "name": "rim", "at": [["forehead", 0.5], ["earTop.L", 0.25], ["earTop.R", 0.25]], "axis": [[["crown", 1]], [["neckBase", 1]]] }],
+      "rigid": ["brim", "badge"],
+      "rigidMode": { "brim": "rigidScaled" },
+      "skin": { "allow": ["head"], "zones": [] },
+      "hide": { "regions": ["scalp"], "optional": true }
+    },
+    "eyewear": {
+      "part": "glasses", "layer": "face", "fit": "landmark", "budget": 3000, "tuckable": false,
+      "binds": [],
+      "openings": [],
+      "rigid": ["front", "temple.L", "temple.R"],
+      "skin": { "allow": ["head"], "zones": [] },
+      "hide": { "regions": [] }
+    },
+    "footwear": {
+      "part": "shoes", "layer": "feet", "fit": "wrap", "budget": 8000, "tuckable": false,
+      "binds": ["foot.L", "foot.R", "toes.L", "toes.R"],
+      "openings": [
+        { "name": "collar.L", "at": [["ankle.L", 1]], "axis": [[["knee.L", 1]], [["heel.L", 0.75], ["ball.L", 0.25]]] },
+        { "name": "collar.R", "at": [["ankle.R", 1]], "axis": [[["knee.R", 1]], [["heel.R", 0.75], ["ball.R", 0.25]]] }
+      ],
+      "rigid": ["sole", "heel", "eyelet"],
+      "rigidMode": { "sole": "rigidScaled" },
+      "anchored": ["sole", "heel", "shell"],
+      "pushIgnore": ["toes.L", "toes.R"],
+      "sides": true,
+      "skin": {
+        "allow": ["footL", "shinL", "footR", "shinR"],
+        "zones": [
+          { "regions": ["foot.L", "toes.L", "shin.L"], "allow": ["footL", "shinL"] },
+          { "regions": ["foot.R", "toes.R", "shin.R"], "allow": ["footR", "shinR"] }
+        ]
+      },
+      "hide": { "regions": ["foot.L", "foot.R", "toes.L", "toes.R"] }
+    }
+    ,
+    "base.top": {
+      "part": "top", "layer": "base", "fit": "wrap", "budget": 6000, "tuckable": false,
+      "binds": ["neck", "torso"],
+      "openings": [
+        { "name": "neck", "at": [["neckBase", 1]], "axis": [[["neckBase", 1.6], ["crotch", -0.6]], [["neckBase", 0.7], ["crotch", 0.3]]] },
+        { "name": "armhole.L", "at": [["armpit.L", 0.5], ["shoulderTip.L", 0.5]], "axis": [[["armpit.L", 0.7], ["shoulderTip.L", 0.7], ["elbow.L", -0.4]], [["elbow.L", 1]]] },
+        { "name": "armhole.R", "at": [["armpit.R", 0.5], ["shoulderTip.R", 0.5]], "axis": [[["armpit.R", 0.7], ["shoulderTip.R", 0.7], ["elbow.R", -0.4]], [["elbow.R", 1]]] },
+        { "name": "hem", "at": [["armpit.L", 0.3], ["armpit.R", 0.3], ["waistFront", 0.2], ["waistBack", 0.2]], "axis": [[["neckBase", 0.5], ["crotch", 0.5]], [["crotch", 1.3], ["neckBase", -0.3]]] }
+      ],
+      "rigid": ["hook", "ring"],
+      "skin": { "allow": ["hips", "spine", "chest", "neck"], "zones": [] },
+      "hide": { "regions": ["torso"], "margin": 0.01 }
+    },
+    "base.bottom": {
+      "part": "bottom", "layer": "base", "fit": "wrap", "budget": 6000, "tuckable": false,
+      "binds": ["torso", "thigh.L", "thigh.R"],
+      "openings": [
+        { "name": "waist", "at": [["waistFront", 0.25], ["waistBack", 0.25], ["waist.L", 0.25], ["waist.R", 0.25]], "axis": [[["neckBase", 0.8], ["crotch", 0.2]], [["crotch", 1.2], ["neckBase", -0.2]]] },
+        { "name": "leg.L", "at": [["hip.L", 0.7], ["crotch", 0.3]], "axis": [[["hip.L", 0.5], ["crotch", 0.5]], [["knee.L", 1.3], ["hip.L", -0.15], ["crotch", -0.15]]] },
+        { "name": "leg.R", "at": [["hip.R", 0.7], ["crotch", 0.3]], "axis": [[["hip.R", 0.5], ["crotch", 0.5]], [["knee.R", 1.3], ["hip.R", -0.15], ["crotch", -0.15]]] }
+      ],
+      "rigid": ["ring"],
+      "sides": true,
+      "waistband": { "opening": "waist", "width": 0.015, "allow": ["hips", "spine"] },
+      "skin": {
+        "allow": ["hips", "spine", "thighL", "thighR"],
+        "zones": [
+          { "regions": ["thigh.L"], "allow": ["hips", "spine", "thighL"] },
+          { "regions": ["thigh.R"], "allow": ["hips", "spine", "thighR"] }
+        ]
+      },
+      "hide": { "regions": ["torso", "thigh.L", "thigh.R"], "margin": 0.01 }
+    },
+    "bottom.skirt": {
+      "part": "bottom", "layer": "inner", "fit": "wrap", "budget": 10000, "tuckable": false,
+      "binds": ["torso", "thigh.L", "thigh.R", "shin.L", "shin.R"],
+      "openings": [
+        { "name": "waist", "at": [["waistFront", 0.25], ["waistBack", 0.25], ["waist.L", 0.25], ["waist.R", 0.25]], "axis": [[["neckBase", 0.8], ["crotch", 0.2]], [["crotch", 1.2], ["neckBase", -0.2]]] },
+        { "name": "hem", "at": [["knee.L", 0.5], ["knee.R", 0.5]], "axis": [[["crotch", 1]], [["ankle.L", 0.5], ["ankle.R", 0.5]]] }
+      ],
+      "rigid": ["button", "zip"],
+      "hang": true,
+      "waistband": { "opening": "waist", "width": 0.04, "allow": ["hips", "spine"] },
+      "skin": { "allow": ["hips", "spine", "thighL", "thighR"], "zones": [] },
+      "hide": { "regions": ["torso"] }
+    },
+    "dress": {
+      "part": "top", "fills": ["top", "bottom"], "layer": "inner", "fit": "wrap", "budget": 16000, "tuckable": false,
+      "binds": ["neck", "torso", "thigh.L", "thigh.R", "shin.L", "shin.R"],
+      "openings": [
+        { "name": "neck", "at": [["neckBase", 1]], "axis": [[["neckBase", 1.6], ["crotch", -0.6]], [["neckBase", 0.7], ["crotch", 0.3]]] },
+        { "name": "armhole.L", "at": [["armpit.L", 0.5], ["shoulderTip.L", 0.5]], "axis": [[["armpit.L", 0.7], ["shoulderTip.L", 0.7], ["elbow.L", -0.4]], [["elbow.L", 1]]] },
+        { "name": "armhole.R", "at": [["armpit.R", 0.5], ["shoulderTip.R", 0.5]], "axis": [[["armpit.R", 0.7], ["shoulderTip.R", 0.7], ["elbow.R", -0.4]], [["elbow.R", 1]]] },
+        { "name": "hem", "at": [["knee.L", 0.5], ["knee.R", 0.5]], "axis": [[["crotch", 1]], [["ankle.L", 0.5], ["ankle.R", 0.5]]] }
+      ],
+      "rigid": ["button", "zip"],
+      "hang": true,
+      "skin": { "allow": ["hips", "spine", "chest", "neck", "thighL", "thighR"], "zones": [] },
+      "hide": { "regions": ["torso"], "margin": 0.02 }
+    },
+    "onepiece": {
+      "part": "top", "fills": ["top", "bottom"], "layer": "inner", "fit": "wrap", "budget": 16000, "tuckable": false,
+      "binds": ["neck", "torso", "upperArm.L", "upperArm.R", "forearm.L", "forearm.R", "thigh.L", "thigh.R", "shin.L", "shin.R"],
+      "openings": [
+        { "name": "neck", "at": [["neckBase", 1]], "axis": [[["neckBase", 1.6], ["crotch", -0.6]], [["neckBase", 0.7], ["crotch", 0.3]]] },
+        { "name": "sleeve.L", "at": [["shoulderTip.L", 0.5], ["elbow.L", 0.5]], "axis": [[["armpit.L", 0.5], ["shoulderTip.L", 0.5]], [["elbow.L", 1.3], ["armpit.L", -0.15], ["shoulderTip.L", -0.15]]] },
+        { "name": "sleeve.R", "at": [["shoulderTip.R", 0.5], ["elbow.R", 0.5]], "axis": [[["armpit.R", 0.5], ["shoulderTip.R", 0.5]], [["elbow.R", 1.3], ["armpit.R", -0.15], ["shoulderTip.R", -0.15]]] },
+        { "name": "cuff.L", "at": [["wrist.L", 1]], "axis": [[["elbow.L", 1]], [["wrist.L", 1.6], ["elbow.L", -0.6]]] },
+        { "name": "cuff.R", "at": [["wrist.R", 1]], "axis": [[["elbow.R", 1]], [["wrist.R", 1.6], ["elbow.R", -0.6]]] },
+        { "name": "leg.L", "at": [["hip.L", 0.7], ["crotch", 0.3]], "axis": [[["hip.L", 0.5], ["crotch", 0.5]], [["knee.L", 1.3], ["hip.L", -0.15], ["crotch", -0.15]]] },
+        { "name": "leg.R", "at": [["hip.R", 0.7], ["crotch", 0.3]], "axis": [[["hip.R", 0.5], ["crotch", 0.5]], [["knee.R", 1.3], ["hip.R", -0.15], ["crotch", -0.15]]] },
+        { "name": "ankle.L", "at": [["ankle.L", 1]], "axis": [[["knee.L", 1]], [["heel.L", 1]]] },
+        { "name": "ankle.R", "at": [["ankle.R", 1]], "axis": [[["knee.R", 1]], [["heel.R", 1]]] }
+      ],
+      "rigid": ["snap", "button"],
+      "sides": true,
+      "skin": {
+        "allow": ["hips", "spine", "chest", "neck", "upperArmL", "forearmL", "upperArmR", "forearmR", "thighL", "shinL", "thighR", "shinR"],
+        "zones": [
+          { "regions": ["upperArm.L", "forearm.L"], "allow": ["upperArmL", "forearmL"], "near": { "at": "shoulderTip.L", "radius": 0.04, "allow": ["chest", "spine"] } },
+          { "regions": ["upperArm.R", "forearm.R"], "allow": ["upperArmR", "forearmR"], "near": { "at": "shoulderTip.R", "radius": 0.04, "allow": ["chest", "spine"] } },
+          { "regions": ["thigh.L", "shin.L"], "allow": ["hips", "spine", "thighL", "shinL"] },
+          { "regions": ["thigh.R", "shin.R"], "allow": ["hips", "spine", "thighR", "shinR"] }
+        ]
+      },
+      "hide": { "regions": ["torso", "upperArm.L", "upperArm.R", "forearm.L", "forearm.R", "thigh.L", "thigh.R", "shin.L", "shin.R"] }
+    }
+  }
+}

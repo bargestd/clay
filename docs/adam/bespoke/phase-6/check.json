@@ -1,0 +1,1438 @@
+{
+ "date": "2026-11-26",
+ "checks": [
+  {
+   "name": "P6: every onesie recipe made on the infant reference through compute with its own levels, one piece of cloth (its snaps their own)",
+   "ok": true,
+   "note": "infant/toddler-onesie-long 4 pieces, 3 snaps, infant/toddler-onesie-short 4 pieces, 3 snaps, infant/toddler-romper-short 1 pieces, 0 snaps, infant/toddler-sleepsuit 1 pieces, 0 snaps"
+  },
+  {
+   "name": "P6: the editor level within its category's budget, the close and near within the street's targets",
+   "ok": true,
+   "note": "infant/toddler-onesie-long 6784/16000 3040/4070 968/1444 144/155 128/82, infant/toddler-onesie-short 5056/16000 2080/3034 712/905 112/84 112/41, infant/toddler-romper-short 7680/16000 2816/4608 1192/1809 176/197 144/104, infant/toddler-sleepsuit 9408/16000 3904/5645 1448/2348 224/268 160/145"
+  },
+  {
+   "name": "P6: the toddler line, worn by the infant alone (wearable() at sex 0, 0.5 and 1 on every band); onepiece, inner, filling the top and the bottom",
+   "ok": true,
+   "note": "infant/toddler-onesie-long refused on 9 of 12, infant/toddler-onesie-short refused on 9 of 12, infant/toddler-romper-short refused on 9 of 12, infant/toddler-sleepsuit refused on 9 of 12"
+  },
+  {
+   "name": "P6: packed into the garments (the QA passed), read back the same by both sides, its recipe.json beside it",
+   "ok": true,
+   "note": "4 of 4"
+  },
+  {
+   "name": "P6.1: the bodice and the trouser one tube set (no waist opening), the openings as asked (the neck, short sleeves or cuffs, leg holes or ankles)",
+   "ok": true,
+   "note": "infant/toddler-onesie-long: neck cuff.L cuff.R leg.L leg.R; infant/toddler-onesie-short: neck sleeve.L sleeve.R leg.L leg.R; infant/toddler-romper-short: neck sleeve.L sleeve.R ankle.L ankle.R; infant/toddler-sleepsuit: neck cuff.L cuff.R ankle.L ankle.R"
+  },
+  {
+   "name": "P6.1: a short sleeve ends over the elbow and a long one's cuff at the wrist; legs none hold the leg holes between the crotch and the knee, full legs end at the ankle",
+   "ok": true,
+   "note": "infant/toddler-onesie-long L ok R ok, infant/toddler-onesie-short L ok R ok, infant/toddler-romper-short L ok R ok, infant/toddler-sleepsuit L ok R ok"
+  },
+  {
+   "name": "P6.1: legs none have the snap crotch (three snaps, rigid, under the crotch); full legs none",
+   "ok": true,
+   "note": "infant/toddler-onesie-long snap.1 snap.2 snap.3 under the crotch, infant/toddler-onesie-short snap.1 snap.2 snap.3 under the crotch, infant/toddler-romper-short none, infant/toddler-sleepsuit none"
+  },
+  {
+   "name": "P6.1: a knit from the shared library at its real size",
+   "ok": true,
+   "note": "infant/toddler-onesie-long jersey_melange, infant/toddler-onesie-short cotton_jersey, infant/toddler-romper-short cotton_jersey, infant/toddler-sleepsuit jersey_melange"
+  },
+  {
+   "name": "P6.1: over the base layer: Outfit wears it after the base layer, which stays first; the runtime fits it over the infant's base layer with no more of it inside than the rest gate",
+   "ok": true,
+   "note": "infant/toddler-onesie-long Adam/base-layer > bespoke/infant/toddler-onesie-long, 0.00 % inside; infant/toddler-onesie-short Adam/base-layer > bespoke/infant/toddler-onesie-short, 0.00 % inside; infant/toddler-romper-short Adam/base-layer > bespoke/infant/toddler-romper-short, 0.00 % inside; infant/toddler-sleepsuit Adam/base-layer > bespoke/infant/toddler-sleepsuit, 0.00 % inside"
+  },
+  {
+   "name": "P6.2: §14's gates unchanged on the infant's girth and proportions (1 year, thin and heavy, 6 months, 2.5 years), every row whole (no fixture)",
+   "ok": true,
+   "note": "20 of 20 whole; worst rest 0.00 % (infant 1y), pose 0.85 % (infant/toddler-onesie-long on infant 2.5y), strain 0.45 %, rigid 0.00 mm"
+  },
+  {
+   "name": "ADR-0030: own correctives fitted on every onesie, packed flagged and read back the same",
+   "ok": true,
+   "note": "infant/toddler-onesie-long 27, infant/toddler-onesie-short 25, infant/toddler-romper-short 27, infant/toddler-sleepsuit 29"
+  },
+  {
+   "name": "P6: every mesh closed and manifold, every opening a simple loop of the outer surface with no corner past 45°, no fold",
+   "ok": true,
+   "note": "infant/toddler-onesie-long sharpest 28.5°, fold 156.8°, infant/toddler-onesie-short sharpest 38.2°, fold 153.1°, infant/toddler-romper-short sharpest 38.2°, fold 153.1°, infant/toddler-sleepsuit sharpest 33.6°, fold 156.8°"
+  },
+  {
+   "name": "P6: the look: the fabric at its real size, its detail atlas with the crotch's and the hems' fold regions (the knees' with full legs, the elbows' with long sleeves)",
+   "ok": true,
+   "note": "infant/toddler-onesie-long elbow.L elbow.R crotch.L hem.leg.L crotch.R hem.leg.R waist; infant/toddler-onesie-short crotch.L hem.leg.L crotch.R hem.leg.R waist; infant/toddler-romper-short crotch.L knee.L hem.ankle.L crotch.R knee.R hem.ankle.R waist; infant/toddler-sleepsuit elbow.L elbow.R crotch.L knee.L hem.ankle.L crotch.R knee.R hem.ankle.R waist"
+  }
+ ],
+ "garments": [
+  {
+   "id": "bespoke/infant/toddler-onesie-long",
+   "recipe": "toddler-onesie-long",
+   "params": {
+    "sleeve": "long",
+    "legs": "none",
+    "ease": "regular"
+   },
+   "category": "onepiece",
+   "layer": "inner",
+   "line": "toddler",
+   "status": "warn",
+   "packErr": null,
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 6784,
+     "target": 16000
+    },
+    {
+     "level": "close",
+     "triangles": 3040,
+     "target": 4070
+    },
+    {
+     "level": "near",
+     "triangles": 968,
+     "target": 1444
+    },
+    {
+     "level": "middle",
+     "triangles": 144,
+     "target": 155
+    },
+    {
+     "level": "far",
+     "triangles": 128,
+     "target": 82
+    }
+   ],
+   "passes": 4,
+   "ms": {
+    "make": 2166,
+    "total": 18273
+   },
+   "hems": {
+    "open": 0,
+    "nonManifold": 0,
+    "loops": [
+     {
+      "name": "neck",
+      "n": 32,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 28.5,
+      "yMean": 0.571054644882679,
+      "yMin": 0.5562371611595154,
+      "yMax": 0.579318642616272
+     },
+     {
+      "name": "cuff.L",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 26.9,
+      "yMean": 0.3997903863588969,
+      "yMin": 0.371714323759079,
+      "yMax": 0.42674165964126587
+     },
+     {
+      "name": "cuff.R",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 26.9,
+      "yMean": 0.3997903863588969,
+      "yMin": 0.371714323759079,
+      "yMax": 0.42674165964126587
+     },
+     {
+      "name": "leg.L",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 25.9,
+      "yMean": 0.23344580403396062,
+      "yMin": 0.23333315551280975,
+      "yMax": 0.23346519470214844
+     },
+     {
+      "name": "leg.R",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 25.9,
+      "yMean": 0.23344580403396062,
+      "yMin": 0.23333315551280975,
+      "yMax": 0.23346519470214844
+     }
+    ],
+    "folds": 0,
+    "worstFoldDeg": 156.8
+   },
+   "pieces": 4,
+   "openings": [
+    "neck",
+    "cuff.L",
+    "cuff.R",
+    "leg.L",
+    "leg.R"
+   ],
+   "wantOpen": [
+    "neck",
+    "cuff.L",
+    "cuff.R",
+    "leg.L",
+    "leg.R"
+   ],
+   "ends": [
+    {
+     "side": "L",
+     "arm": 0.0131,
+     "armOk": true,
+     "legY": 0.2334,
+     "legOk": true
+    },
+    {
+     "side": "R",
+     "arm": 0.0131,
+     "armOk": true,
+     "legY": 0.2334,
+     "legOk": true
+    }
+   ],
+   "snaps": {
+    "names": [
+     "snap.1",
+     "snap.2",
+     "snap.3"
+    ],
+    "under": true,
+    "rigid": [
+     "snap.1",
+     "snap.2",
+     "snap.3"
+    ]
+   },
+   "layering": {
+    "order": [
+     "Adam/base-layer",
+     "bespoke/infant/toddler-onesie-long"
+    ],
+    "issues": 1,
+    "insideLayer": 0,
+    "issuesFit": []
+   },
+   "wearable": {
+    "refused": [
+     "child 0",
+     "child 0.5",
+     "child 1",
+     "teen 0",
+     "teen 0.5",
+     "teen 1",
+     "adult 0",
+     "adult 0.5",
+     "adult 1"
+    ],
+    "ok": true
+   },
+   "fills": [
+    "top",
+    "bottom"
+   ],
+   "weave": "knit",
+   "own": {
+    "keys": 27,
+    "flagged": 27,
+    "same": true
+   },
+   "packed": {
+    "recipeBeside": true,
+    "readBack": [],
+    "bytes": {
+     "editor": 948084,
+     "close": 421184,
+     "near": 129488,
+     "middle": 53936,
+     "far": 52176
+    }
+   },
+   "look": {
+    "fabric": {
+     "name": "jersey_melange",
+     "tileM": [
+      0.2906,
+      0.2762
+     ],
+     "uvScale": 1,
+     "indexed": true,
+     "maps": 3,
+     "ok": true
+    },
+    "sized": true,
+    "islands": 8,
+    "unplaced": [],
+    "want": [
+     "crotch.L",
+     "crotch.R",
+     "hem.leg.L",
+     "hem.leg.R",
+     "elbow.L",
+     "elbow.R"
+    ],
+    "regions": [
+     {
+      "name": "elbow.L",
+      "texels": 12864,
+      "slope": 0.447
+     },
+     {
+      "name": "elbow.R",
+      "texels": 12863,
+      "slope": 0.573
+     },
+     {
+      "name": "crotch.L",
+      "texels": 12605,
+      "slope": 0.384
+     },
+     {
+      "name": "hem.leg.L",
+      "texels": 8466,
+      "slope": 1.42
+     },
+     {
+      "name": "crotch.R",
+      "texels": 12605,
+      "slope": 0.416
+     },
+     {
+      "name": "hem.leg.R",
+      "texels": 8468,
+      "slope": 2
+     },
+     {
+      "name": "waist",
+      "texels": 16291,
+      "slope": 0.745
+     }
+    ],
+    "grooves": 44119,
+    "ok": true
+   }
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-short",
+   "recipe": "toddler-onesie-short",
+   "params": {
+    "sleeve": "short",
+    "legs": "none",
+    "ease": "regular"
+   },
+   "category": "onepiece",
+   "layer": "inner",
+   "line": "toddler",
+   "status": "warn",
+   "packErr": null,
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 5056,
+     "target": 16000
+    },
+    {
+     "level": "close",
+     "triangles": 2080,
+     "target": 3034
+    },
+    {
+     "level": "near",
+     "triangles": 712,
+     "target": 905
+    },
+    {
+     "level": "middle",
+     "triangles": 112,
+     "target": 84
+    },
+    {
+     "level": "far",
+     "triangles": 112,
+     "target": 41
+    }
+   ],
+   "passes": 4,
+   "ms": {
+    "make": 1916,
+    "total": 13594
+   },
+   "hems": {
+    "open": 0,
+    "nonManifold": 0,
+    "loops": [
+     {
+      "name": "neck",
+      "n": 32,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 28.5,
+      "yMean": 0.571054644882679,
+      "yMin": 0.5562371611595154,
+      "yMax": 0.579318642616272
+     },
+     {
+      "name": "sleeve.L",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 38.2,
+      "yMean": 0.49934395485454136,
+      "yMin": 0.47473031282424927,
+      "yMax": 0.519852340221405
+     },
+     {
+      "name": "sleeve.R",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 38.2,
+      "yMean": 0.49934395485454136,
+      "yMin": 0.47473031282424927,
+      "yMax": 0.519852340221405
+     },
+     {
+      "name": "leg.L",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 25.9,
+      "yMean": 0.23344580403396062,
+      "yMin": 0.23333315551280975,
+      "yMax": 0.23346519470214844
+     },
+     {
+      "name": "leg.R",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 25.9,
+      "yMean": 0.23344580403396062,
+      "yMin": 0.23333315551280975,
+      "yMax": 0.23346519470214844
+     }
+    ],
+    "folds": 0,
+    "worstFoldDeg": 153.1
+   },
+   "pieces": 4,
+   "openings": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "leg.L",
+    "leg.R"
+   ],
+   "wantOpen": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "leg.L",
+    "leg.R"
+   ],
+   "ends": [
+    {
+     "side": "L",
+     "arm": 0.0671,
+     "armOk": true,
+     "legY": 0.2334,
+     "legOk": true
+    },
+    {
+     "side": "R",
+     "arm": 0.0671,
+     "armOk": true,
+     "legY": 0.2334,
+     "legOk": true
+    }
+   ],
+   "snaps": {
+    "names": [
+     "snap.1",
+     "snap.2",
+     "snap.3"
+    ],
+    "under": true,
+    "rigid": [
+     "snap.1",
+     "snap.2",
+     "snap.3"
+    ]
+   },
+   "layering": {
+    "order": [
+     "Adam/base-layer",
+     "bespoke/infant/toddler-onesie-short"
+    ],
+    "issues": 1,
+    "insideLayer": 0,
+    "issuesFit": []
+   },
+   "wearable": {
+    "refused": [
+     "child 0",
+     "child 0.5",
+     "child 1",
+     "teen 0",
+     "teen 0.5",
+     "teen 1",
+     "adult 0",
+     "adult 0.5",
+     "adult 1"
+    ],
+    "ok": true
+   },
+   "fills": [
+    "top",
+    "bottom"
+   ],
+   "weave": "knit",
+   "own": {
+    "keys": 25,
+    "flagged": 25,
+    "same": true
+   },
+   "packed": {
+    "recipeBeside": true,
+    "readBack": [],
+    "bytes": {
+     "editor": 771828,
+     "close": 328956,
+     "near": 109280,
+     "middle": 50932,
+     "far": 50792
+    }
+   },
+   "look": {
+    "fabric": {
+     "name": "cotton_jersey",
+     "tileM": [
+      0.2636,
+      0.2638
+     ],
+     "uvScale": 1,
+     "indexed": true,
+     "maps": 3,
+     "ok": true
+    },
+    "sized": true,
+    "islands": 8,
+    "unplaced": [],
+    "want": [
+     "crotch.L",
+     "crotch.R",
+     "hem.leg.L",
+     "hem.leg.R"
+    ],
+    "regions": [
+     {
+      "name": "crotch.L",
+      "texels": 12605,
+      "slope": 0.384
+     },
+     {
+      "name": "hem.leg.L",
+      "texels": 8466,
+      "slope": 2
+     },
+     {
+      "name": "crotch.R",
+      "texels": 12605,
+      "slope": 0.416
+     },
+     {
+      "name": "hem.leg.R",
+      "texels": 8468,
+      "slope": 1.451
+     },
+     {
+      "name": "waist",
+      "texels": 16291,
+      "slope": 0.745
+     }
+    ],
+    "grooves": 43059,
+    "ok": true
+   }
+  },
+  {
+   "id": "bespoke/infant/toddler-romper-short",
+   "recipe": "toddler-romper-short",
+   "params": {
+    "sleeve": "short",
+    "legs": "full",
+    "ease": "regular"
+   },
+   "category": "onepiece",
+   "layer": "inner",
+   "line": "toddler",
+   "status": "warn",
+   "packErr": null,
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 7680,
+     "target": 16000
+    },
+    {
+     "level": "close",
+     "triangles": 2816,
+     "target": 4608
+    },
+    {
+     "level": "near",
+     "triangles": 1192,
+     "target": 1809
+    },
+    {
+     "level": "middle",
+     "triangles": 176,
+     "target": 197
+    },
+    {
+     "level": "far",
+     "triangles": 144,
+     "target": 104
+    }
+   ],
+   "passes": 4,
+   "ms": {
+    "make": 1874,
+    "total": 15967
+   },
+   "hems": {
+    "open": 0,
+    "nonManifold": 0,
+    "loops": [
+     {
+      "name": "neck",
+      "n": 32,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 28.5,
+      "yMean": 0.571054644882679,
+      "yMin": 0.5562371611595154,
+      "yMax": 0.579318642616272
+     },
+     {
+      "name": "sleeve.L",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 38.2,
+      "yMean": 0.49934395485454136,
+      "yMin": 0.47473031282424927,
+      "yMax": 0.519852340221405
+     },
+     {
+      "name": "sleeve.R",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 38.2,
+      "yMean": 0.49934395485454136,
+      "yMin": 0.47473031282424927,
+      "yMax": 0.519852340221405
+     },
+     {
+      "name": "ankle.L",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 33.6,
+      "yMean": 0.04982510954141617,
+      "yMin": 0.04982510954141617,
+      "yMax": 0.04982510954141617
+     },
+     {
+      "name": "ankle.R",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 33.6,
+      "yMean": 0.04982510954141617,
+      "yMin": 0.04982510954141617,
+      "yMax": 0.04982510954141617
+     }
+    ],
+    "folds": 0,
+    "worstFoldDeg": 153.1
+   },
+   "pieces": 1,
+   "openings": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "ankle.L",
+    "ankle.R"
+   ],
+   "wantOpen": [
+    "neck",
+    "sleeve.L",
+    "sleeve.R",
+    "ankle.L",
+    "ankle.R"
+   ],
+   "ends": [
+    {
+     "side": "L",
+     "arm": 0.0671,
+     "armOk": true,
+     "legY": 0.0498,
+     "legOk": true
+    },
+    {
+     "side": "R",
+     "arm": 0.0671,
+     "armOk": true,
+     "legY": 0.0498,
+     "legOk": true
+    }
+   ],
+   "snaps": {
+    "names": [],
+    "under": true,
+    "rigid": []
+   },
+   "layering": {
+    "order": [
+     "Adam/base-layer",
+     "bespoke/infant/toddler-romper-short"
+    ],
+    "issues": 1,
+    "insideLayer": 0,
+    "issuesFit": []
+   },
+   "wearable": {
+    "refused": [
+     "child 0",
+     "child 0.5",
+     "child 1",
+     "teen 0",
+     "teen 0.5",
+     "teen 1",
+     "adult 0",
+     "adult 0.5",
+     "adult 1"
+    ],
+    "ok": true
+   },
+   "fills": [
+    "top",
+    "bottom"
+   ],
+   "weave": "knit",
+   "own": {
+    "keys": 27,
+    "flagged": 27,
+    "same": true
+   },
+   "packed": {
+    "recipeBeside": true,
+    "readBack": [],
+    "bytes": {
+     "editor": 1027408,
+     "close": 389776,
+     "near": 149312,
+     "middle": 56460,
+     "far": 53556
+    }
+   },
+   "look": {
+    "fabric": {
+     "name": "cotton_jersey",
+     "tileM": [
+      0.2636,
+      0.2638
+     ],
+     "uvScale": 1,
+     "indexed": true,
+     "maps": 3,
+     "ok": true
+    },
+    "sized": true,
+    "islands": 8,
+    "unplaced": [],
+    "want": [
+     "crotch.L",
+     "crotch.R",
+     "hem.ankle.L",
+     "hem.ankle.R",
+     "knee.L",
+     "knee.R"
+    ],
+    "regions": [
+     {
+      "name": "crotch.L",
+      "texels": 13350,
+      "slope": 0.384
+     },
+     {
+      "name": "knee.L",
+      "texels": 8391,
+      "slope": 0.431
+     },
+     {
+      "name": "hem.ankle.L",
+      "texels": 7945,
+      "slope": 2
+     },
+     {
+      "name": "crotch.R",
+      "texels": 13350,
+      "slope": 0.431
+     },
+     {
+      "name": "knee.R",
+      "texels": 8391,
+      "slope": 0.322
+     },
+     {
+      "name": "hem.ankle.R",
+      "texels": 7942,
+      "slope": 1.153
+     },
+     {
+      "name": "waist",
+      "texels": 16286,
+      "slope": 0.745
+     }
+    ],
+    "grooves": 47269,
+    "ok": true
+   }
+  },
+  {
+   "id": "bespoke/infant/toddler-sleepsuit",
+   "recipe": "toddler-sleepsuit",
+   "params": {
+    "sleeve": "long",
+    "legs": "full",
+    "ease": "regular"
+   },
+   "category": "onepiece",
+   "layer": "inner",
+   "line": "toddler",
+   "status": "warn",
+   "packErr": null,
+   "levels": [
+    {
+     "level": "editor",
+     "triangles": 9408,
+     "target": 16000
+    },
+    {
+     "level": "close",
+     "triangles": 3904,
+     "target": 5645
+    },
+    {
+     "level": "near",
+     "triangles": 1448,
+     "target": 2348
+    },
+    {
+     "level": "middle",
+     "triangles": 224,
+     "target": 268
+    },
+    {
+     "level": "far",
+     "triangles": 160,
+     "target": 145
+    }
+   ],
+   "passes": 4,
+   "ms": {
+    "make": 1964,
+    "total": 18851
+   },
+   "hems": {
+    "open": 0,
+    "nonManifold": 0,
+    "loops": [
+     {
+      "name": "neck",
+      "n": 32,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 28.5,
+      "yMean": 0.571054644882679,
+      "yMin": 0.5562371611595154,
+      "yMax": 0.579318642616272
+     },
+     {
+      "name": "cuff.L",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 26.9,
+      "yMean": 0.3997903863588969,
+      "yMin": 0.371714323759079,
+      "yMax": 0.42674165964126587
+     },
+     {
+      "name": "cuff.R",
+      "n": 18,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 26.9,
+      "yMean": 0.3997903863588969,
+      "yMin": 0.371714323759079,
+      "yMax": 0.42674165964126587
+     },
+     {
+      "name": "ankle.L",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 33.6,
+      "yMean": 0.04982510954141617,
+      "yMin": 0.04982510954141617,
+      "yMax": 0.04982510954141617
+     },
+     {
+      "name": "ankle.R",
+      "n": 28,
+      "simple": true,
+      "onOuter": true,
+      "corners": 0,
+      "sharpestDeg": 33.6,
+      "yMean": 0.04982510954141617,
+      "yMin": 0.04982510954141617,
+      "yMax": 0.04982510954141617
+     }
+    ],
+    "folds": 0,
+    "worstFoldDeg": 156.8
+   },
+   "pieces": 1,
+   "openings": [
+    "neck",
+    "cuff.L",
+    "cuff.R",
+    "ankle.L",
+    "ankle.R"
+   ],
+   "wantOpen": [
+    "neck",
+    "cuff.L",
+    "cuff.R",
+    "ankle.L",
+    "ankle.R"
+   ],
+   "ends": [
+    {
+     "side": "L",
+     "arm": 0.0131,
+     "armOk": true,
+     "legY": 0.0498,
+     "legOk": true
+    },
+    {
+     "side": "R",
+     "arm": 0.0131,
+     "armOk": true,
+     "legY": 0.0498,
+     "legOk": true
+    }
+   ],
+   "snaps": {
+    "names": [],
+    "under": true,
+    "rigid": []
+   },
+   "layering": {
+    "order": [
+     "Adam/base-layer",
+     "bespoke/infant/toddler-sleepsuit"
+    ],
+    "issues": 1,
+    "insideLayer": 0,
+    "issuesFit": []
+   },
+   "wearable": {
+    "refused": [
+     "child 0",
+     "child 0.5",
+     "child 1",
+     "teen 0",
+     "teen 0.5",
+     "teen 1",
+     "adult 0",
+     "adult 0.5",
+     "adult 1"
+    ],
+    "ok": true
+   },
+   "fills": [
+    "top",
+    "bottom"
+   ],
+   "weave": "knit",
+   "own": {
+    "keys": 29,
+    "flagged": 29,
+    "same": true
+   },
+   "packed": {
+    "recipeBeside": true,
+    "readBack": [],
+    "bytes": {
+     "editor": 1203664,
+     "close": 488724,
+     "near": 169520,
+     "middle": 60844,
+     "far": 54940
+    }
+   },
+   "look": {
+    "fabric": {
+     "name": "jersey_melange",
+     "tileM": [
+      0.2906,
+      0.2762
+     ],
+     "uvScale": 1,
+     "indexed": true,
+     "maps": 3,
+     "ok": true
+    },
+    "sized": true,
+    "islands": 8,
+    "unplaced": [],
+    "want": [
+     "crotch.L",
+     "crotch.R",
+     "hem.ankle.L",
+     "hem.ankle.R",
+     "knee.L",
+     "knee.R",
+     "elbow.L",
+     "elbow.R"
+    ],
+    "regions": [
+     {
+      "name": "elbow.L",
+      "texels": 12864,
+      "slope": 0.447
+     },
+     {
+      "name": "elbow.R",
+      "texels": 12863,
+      "slope": 0.573
+     },
+     {
+      "name": "crotch.L",
+      "texels": 13350,
+      "slope": 0.384
+     },
+     {
+      "name": "knee.L",
+      "texels": 8391,
+      "slope": 0.431
+     },
+     {
+      "name": "hem.ankle.L",
+      "texels": 7945,
+      "slope": 1.059
+     },
+     {
+      "name": "crotch.R",
+      "texels": 13350,
+      "slope": 0.431
+     },
+     {
+      "name": "knee.R",
+      "texels": 8391,
+      "slope": 0.322
+     },
+     {
+      "name": "hem.ankle.R",
+      "texels": 7942,
+      "slope": 1.608
+     },
+     {
+      "name": "waist",
+      "texels": 16286,
+      "slope": 0.745
+     }
+    ],
+    "grooves": 48329,
+    "ok": true
+   }
+  }
+ ],
+ "matrix": [
+  {
+   "id": "bespoke/infant/toddler-onesie-long",
+   "band": "infant",
+   "body": "infant 1y",
+   "rest": 0,
+   "street": 0.000884433962264151,
+   "strainFail": 0.000017097076,
+   "rigidMm": 0,
+   "rom": 0.006485849056603774,
+   "poses": {
+    "arms up": 0.002063679245283019,
+    "elbows": 0.006485849056603774,
+    "squat": 0,
+    "sprint": 0.0005896226415094339
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-long",
+   "band": "infant",
+   "body": "infant 1y thin",
+   "rest": 0,
+   "street": 0.0011792452830188679,
+   "strainFail": 0,
+   "rigidMm": 0,
+   "rom": 0.007075471698113208,
+   "poses": {
+    "arms up": 0.0023584905660377358,
+    "elbows": 0.007075471698113208,
+    "squat": 0.000884433962264151,
+    "sprint": 0.00029481132075471697
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-long",
+   "band": "infant",
+   "body": "infant 1y heavy",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0015935298,
+   "rigidMm": 0,
+   "rom": 0.007075471698113208,
+   "poses": {
+    "arms up": 0.0011792452830188679,
+    "elbows": 0.007075471698113208,
+    "squat": 0.001474056603773585,
+    "sprint": 0.005306603773584905
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-long",
+   "band": "infant",
+   "body": "infant 6m",
+   "rest": 0,
+   "street": 0.00029481132075471697,
+   "strainFail": 0.0022118667,
+   "rigidMm": 0,
+   "rom": 0.00294811320754717,
+   "poses": {
+    "arms up": 0.0011792452830188679,
+    "elbows": 0.00294811320754717,
+    "squat": 0,
+    "sprint": 0.0005896226415094339
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-long",
+   "band": "infant",
+   "body": "infant 2.5y",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0025235775,
+   "rigidMm": 0,
+   "rom": 0.008549528301886792,
+   "poses": {
+    "arms up": 0.0011792452830188679,
+    "elbows": 0.008549528301886792,
+    "squat": 0.0023584905660377358,
+    "sprint": 0.00029481132075471697
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-short",
+   "band": "infant",
+   "body": "infant 1y",
+   "rest": 0,
+   "street": 0.0011867088607594937,
+   "strainFail": 0.0013965415,
+   "rigidMm": 0,
+   "rom": 0.005933544303797469,
+   "poses": {
+    "arms up": 0.002768987341772152,
+    "elbows": 0.005933544303797469,
+    "squat": 0,
+    "sprint": 0.0007911392405063291
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-short",
+   "band": "infant",
+   "body": "infant 1y thin",
+   "rest": 0,
+   "street": 0.0015822784810126582,
+   "strainFail": 0.0009746272,
+   "rigidMm": 0,
+   "rom": 0.006329113924050633,
+   "poses": {
+    "arms up": 0.0031645569620253164,
+    "elbows": 0.006329113924050633,
+    "squat": 0.0011867088607594937,
+    "sprint": 0.00039556962025316455
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-short",
+   "band": "infant",
+   "body": "infant 1y heavy",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0037770055,
+   "rigidMm": 0,
+   "rom": 0.007120253164556962,
+   "poses": {
+    "arms up": 0.0023734177215189874,
+    "elbows": 0.0023734177215189874,
+    "squat": 0.001977848101265823,
+    "sprint": 0.007120253164556962
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-short",
+   "band": "infant",
+   "body": "infant 6m",
+   "rest": 0,
+   "street": 0.00039556962025316455,
+   "strainFail": 0.0032885026,
+   "rigidMm": 0,
+   "rom": 0.0023734177215189874,
+   "poses": {
+    "arms up": 0.0011867088607594937,
+    "elbows": 0.0023734177215189874,
+    "squat": 0,
+    "sprint": 0.0007911392405063291
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-onesie-short",
+   "band": "infant",
+   "body": "infant 2.5y",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0044996613,
+   "rigidMm": 0,
+   "rom": 0.004746835443037975,
+   "poses": {
+    "arms up": 0.0023734177215189874,
+    "elbows": 0.004746835443037975,
+    "squat": 0.002768987341772152,
+    "sprint": 0.00039556962025316455
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-romper-short",
+   "band": "infant",
+   "body": "infant 1y",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0009250353,
+   "rigidMm": 0,
+   "rom": 0.003129890453834116,
+   "poses": {
+    "arms up": 0.0010432968179447052,
+    "elbows": 0.003129890453834116,
+    "squat": 0.0005216484089723526,
+    "sprint": 0.0002608242044861763
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-romper-short",
+   "band": "infant",
+   "body": "infant 1y thin",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0006455695,
+   "rigidMm": 0,
+   "rom": 0.003129890453834116,
+   "poses": {
+    "arms up": 0.0010432968179447052,
+    "elbows": 0.003129890453834116,
+    "squat": 0.002347417840375587,
+    "sprint": 0
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-romper-short",
+   "band": "infant",
+   "body": "infant 1y heavy",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.001936433,
+   "rigidMm": 0,
+   "rom": 0.005477308294209703,
+   "poses": {
+    "arms up": 0.001564945226917058,
+    "elbows": 0.001564945226917058,
+    "squat": 0.005477308294209703,
+    "sprint": 0.0005216484089723526
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-romper-short",
+   "band": "infant",
+   "body": "infant 6m",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.002325437,
+   "rigidMm": 0,
+   "rom": 0.001564945226917058,
+   "poses": {
+    "arms up": 0.0005216484089723526,
+    "elbows": 0.0013041210224308817,
+    "squat": 0.001564945226917058,
+    "sprint": 0.0002608242044861763
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-romper-short",
+   "band": "infant",
+   "body": "infant 2.5y",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.00392519,
+   "rigidMm": 0,
+   "rom": 0.0036515388628064684,
+   "poses": {
+    "arms up": 0.001564945226917058,
+    "elbows": 0.003129890453834116,
+    "squat": 0.0036515388628064684,
+    "sprint": 0.0002608242044861763
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-sleepsuit",
+   "band": "infant",
+   "body": "infant 1y",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.000012481979,
+   "rigidMm": 0,
+   "rom": 0.004044274159216688,
+   "poses": {
+    "arms up": 0.0008514261387824606,
+    "elbows": 0.004044274159216688,
+    "squat": 0.0004257130693912303,
+    "sprint": 0.00021285653469561516
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-sleepsuit",
+   "band": "infant",
+   "body": "infant 1y thin",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0,
+   "rigidMm": 0,
+   "rom": 0.004257130693912303,
+   "poses": {
+    "arms up": 0.0008514261387824606,
+    "elbows": 0.004257130693912303,
+    "squat": 0.0019157088122605363,
+    "sprint": 0
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-sleepsuit",
+   "band": "infant",
+   "body": "infant 1y heavy",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0007113645,
+   "rigidMm": 0,
+   "rom": 0.005108556832694764,
+   "poses": {
+    "arms up": 0.0008514261387824606,
+    "elbows": 0.005108556832694764,
+    "squat": 0.004469987228607918,
+    "sprint": 0.0004257130693912303
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-sleepsuit",
+   "band": "infant",
+   "body": "infant 6m",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.0017928501,
+   "rigidMm": 0,
+   "rom": 0.0019157088122605363,
+   "poses": {
+    "arms up": 0.0006385696040868455,
+    "elbows": 0.0019157088122605363,
+    "squat": 0.001277139208173691,
+    "sprint": 0.00021285653469561516
+   },
+   "fails": []
+  },
+  {
+   "id": "bespoke/infant/toddler-sleepsuit",
+   "band": "infant",
+   "body": "infant 2.5y",
+   "rest": 0,
+   "street": 0,
+   "strainFail": 0.002597694,
+   "rigidMm": 0,
+   "rom": 0.006172839506172839,
+   "poses": {
+    "arms up": 0.0008514261387824606,
+    "elbows": 0.006172839506172839,
+    "squat": 0.002979991485738612,
+    "sprint": 0.00021285653469561516
+   },
+   "fails": []
+  }
+ ]
+}
