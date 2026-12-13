@@ -63,9 +63,23 @@ body.model-world .editor.clay .workspace > .viewport-host { position: fixed; lef
 .mdl-hist .hist-row:hover { background: rgba(255, 255, 255, .08); color: var(--text-strong); }
 .mdl-win .hist-pair { position: relative; }
 
-/* ---- the objects' list */
+/* ---- the objects' list, its toolbox (the main editor's Entities': src/editor/vendor/sculptor/ui/hierarchy.css) kept over
+   the rows as they scroll */
+/* what the host draws round the objects (a garment's human): a row of its own, its eye only */
+.mdl-scenery { cursor: default; font-style: italic; opacity: .85; }
+.mdl-scenery-icon { flex: none; opacity: .7; }
+.mdl-objs-tools { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--border); background: var(--panel, var(--sunken)); }
+.mdl-objs-tools .hier-action-group { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.mdl-objs-tools .hier-action-group-end { flex: none; }
+.mdl-objs-tool { width: 24px; height: 24px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--panel-2, rgba(255, 255, 255, .05)); border: 1px solid var(--border); border-radius: 4px; color: var(--text); }
+.mdl-objs-tool:hover:not(:disabled), .mdl-objs-tool.on { background: var(--accent); border-color: var(--accent); color: var(--accent-on, #fff); }
+.mdl-objs-tool.hier-action-danger:hover:not(:disabled) { background: var(--danger, #d9433b); border-color: var(--danger, #d9433b); }
+.mdl-objs-tool:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.mdl-objs-tool:disabled { cursor: not-allowed; opacity: .4; }
 .mdl-objs { display: flex; flex-direction: column; gap: 1px; padding: 4px; }
-.mdl-obj { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border-radius: 7px; font-size: 12px; cursor: default;
+.mdl-obj { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto 20px 22px; align-items: center; gap: 4px; padding: 2px 2px 2px 2px; border-radius: 7px; font-size: 12px; cursor: default;
   border: 1px solid transparent; color: var(--text); }
 .mdl-obj:hover { background: rgba(255, 255, 255, .06); }
 .mdl-obj.active { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -75,6 +89,20 @@ body.model-world .editor.clay .workspace > .viewport-host { position: fixed; lef
 .mdl-obj-n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .mdl-dot { color: var(--accent-text, var(--accent)); font-weight: 600; width: 10px; text-align: center; }
 .mdl-eye { width: 22px; height: 22px; }
+/* (the layers: src/editor/model/layers.ts. A group's row, its members under it a step in; a layer sat on one below, the
+   arrow down at its left, Photoshop's clipping mask's; where a dragged row would go, a line or a frame) */
+.mdl-lead { display: inline-flex; align-items: center; gap: 1px; min-width: 14px; }
+.mdl-member .mdl-lead { padding-left: 16px; }
+.mdl-sit { width: 14px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-text, var(--accent)); }
+.mdl-chev { width: 16px; height: 16px; padding: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.mdl-folder { flex: none; opacity: .8; margin-right: 2px; }
+.mdl-group .mdl-obj-name { font-weight: 600; }
+.mdl-lock { width: 20px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: 0; }
+.mdl-obj:hover .mdl-lock, .mdl-lock:focus-visible { opacity: .55; }
+.mdl-lock.on, .mdl-obj:hover .mdl-lock.on { opacity: 1; color: var(--accent-text, var(--accent)); }
+.mdl-obj.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.mdl-obj.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.mdl-obj.drop-into { outline: 1px dashed var(--accent); outline-offset: -1px; }
 .mdl-name { font: inherit; font-size: 12px; min-width: 0; width: 100%; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--accent); border-radius: 5px; padding: 2px 5px; }
 
 /* ---- materials */
@@ -225,3 +253,24 @@ body.model-world .editor.clay .viewport-host .view-gizmo { top: 12px; bottom: au
 .mdl-gbody .mdl-rm-run { padding: 8px 0 0; display: block; }
 .mdl-gbody .mdl-rm-run .mdl-rm-primary { display: block; width: 100%; height: 34px; font-size: 13px; font-weight: 600; border-radius: 8px; }
 .mdl-gbody .mdl-rm-run .mdl-rm-primary:disabled { opacity: .45; }
+
+/* the Line tool's line in hand: on an axis in its colour (x red, y up blue, z green, as SketchUp's), the point it takes */
+.veh-band.mdl-pen.ax0, .mdl-pen-at.ax0 { stroke: #ff4d4d; }
+.veh-band.mdl-pen.ax1, .mdl-pen-at.ax1 { stroke: #4d8dff; }
+.veh-band.mdl-pen.ax2, .mdl-pen-at.ax2 { stroke: #3fd16b; }
+.mdl-pen-at { fill: none; stroke: #35c8ff; stroke-width: 1.5; }
+.mdl-pen-at.face { stroke: #2f6bff; fill: rgba(47, 107, 255, 0.25); }
+.mdl-pen-at.air { stroke: #fff; stroke-dasharray: 2 2; }
+.mdl-pen-at.ground { stroke: #c8c8c8; }
+
+/* Add a model: the file, the search, the list (ModelEditor.tsx AddModel) */
+.mdl-addm-q { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; padding: 7px 9px; margin-bottom: 8px; border-radius: 9px; border: 1px solid var(--glass-line, var(--border)); background: rgba(0, 0, 0, .25); color: var(--text-strong); }
+.mdl-addm-q:focus { outline: none; border-color: var(--accent); }
+.mdl-addm-list { display: flex; flex-direction: column; gap: 2px; max-height: min(46vh, 380px); overflow: auto; margin-bottom: 12px; }
+.mdl-addm-list button { display: flex; align-items: baseline; gap: 8px; text-align: left; font: inherit; font-size: 12.5px; padding: 6px 9px; border-radius: 8px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.mdl-addm-list button:hover { background: rgba(255, 255, 255, .08); color: var(--text-strong); }
+.mdl-addm-list button b { font-weight: 600; white-space: nowrap; }
+.mdl-addm-list button span { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mdl-addm-busy { color: var(--muted); font-size: 12px; }
+/* edges offset over the surface, as they would drop */
+.veh-snap path.mdl-ride { stroke: #ffd24a; stroke-width: 2; stroke-dasharray: none; fill: none; }

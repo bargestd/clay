@@ -20,7 +20,7 @@
 //     face there already; else the shortest loop through the new line over the editor's lines and the open edges, those
 //     with one face).
 import * as THREE from 'three';
-import { OP, type AddTri, type CarMesh, type GeoOp, type Ref } from './carMesh';
+import { OP, type AddTri, type CarMesh, type GeoOp, type Ref, type ShapeTri } from './carMesh';
 
 export interface Edge {
   a: number; b: number;
@@ -185,8 +185,9 @@ export function refAt(T: Topo, v: number, among?: readonly number[]): Ref | null
   if (k !== undefined) return own(T, k, cornerOf(T, k, v));
   const p = vpos(T, v);
   for (const e of T.vEdges[v]) for (const i of T.edges[e].loose) {
-    const L = T.mesh.loose[i];
-    return p.distanceToSquared(new THREE.Vector3(...L.a)) <= p.distanceToSquared(new THREE.Vector3(...L.b)) ? L.ra : L.rb;
+    const L = T.mesh.loose[i], r = p.distanceToSquared(new THREE.Vector3(...L.a)) <= p.distanceToSquared(new THREE.Vector3(...L.b)) ? L.ra : L.rb;
+    // (a line in the air has no point on a triangle: another line's end there may)
+    if (r) return r;
   }
   return null;
 }
@@ -222,6 +223,22 @@ export function edgeThrough(T: Topo, q: THREE.Vector3, near: readonly number[]):
 }
 
 const add = (tris: AddTri[]): GeoOp[] => (tris.length ? [{ op: OP.ADD, ids: [], tris }] : []);
+/** a face's triangles: on points of triangles where its corners all are (an add), else at their places (a shape), the
+ *  look a point's (-1: `look`'s, a face of lines in an object with no triangles) */
+type Made = AddTri | ShapeTri;
+const addMade = (made: Made[], look?: readonly number[]): GeoOp[] => {
+  const a = made.filter((x): x is AddTri => 'c' in x), sh = made.filter((x): x is ShapeTri => 'p' in x);
+  return [...add(a), ...(sh.length ? [{ op: OP.SHAPE, ids: [], shape: sh, ...(sh.some((x) => x.r[0] < 0) ? { m: [...(look ?? LOOK0)] } : {}) }] : [])];
+};
+/** the look of a face of lines where none is given: material 0, light grey */
+const LOOK0 = [0, 0, 200, 200, 200, 255];
+/** a line between vertices `p` and `q`: on points of triangles where both ends are (an edge), else at their places (a wire) */
+const lineOp = (T: Topo, p: number, q: number): GeoOp => {
+  const rp = refAt(T, p), rq = refAt(T, q);
+  if (rp && rq) return { op: OP.EDGE, ids: [], edges: [[rp, rq]] };
+  const a = vpos(T, p), b = vpos(T, q);
+  return { op: OP.WIRE, ids: [], m: [a.x, a.y, a.z, b.x, b.y, b.z] };
+};
 const del = (ids: number[]): GeoOp[] => (ids.length ? [{ op: OP.DELETE, ids }] : []);
 
 // ---- erasing edges (and vertices: every edge on them)
@@ -251,7 +268,7 @@ export function boundaryLoops(T: Topo, tris: readonly number[]): number[][] | nu
 }
 
 /** a counter-clockwise loop (seen from `n`'s side) cut into triangles (null: it cannot be: it crosses itself) */
-function earClip(T: Topo, loop: readonly number[], n: THREE.Vector3): [number, number, number][] | null {
+export function earClip(T: Topo, loop: readonly number[], n: THREE.Vector3): [number, number, number][] | null {
   if (loop.length < 3) return null;
   const u = Math.abs(n.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
   u.sub(n.clone().multiplyScalar(n.dot(u))).normalize();
@@ -485,15 +502,13 @@ export function overlap2(a: readonly (readonly [number, number])[], b: readonly 
  *  an edge there already, nothing; over a hidden edge, the face parted along it; else a new edge, and a face where it
  *  closes a flat loop. `eye`: the camera in the car's frame (a new face of the editor's lines alone faces it). `face`:
  *  a face was made (the line ends there) */
-export function connect(T: Topo, p: number, q: number, eye: THREE.Vector3): { ops: GeoOp[]; face: boolean } {
+export function connect(T: Topo, p: number, q: number, eye: THREE.Vector3, look?: readonly number[]): { ops: GeoOp[]; face: boolean } {
   if (p < 0 || q < 0 || p === q) return { ops: [], face: false };
-  const rp = refAt(T, p), rq = refAt(T, q);
-  if (!rp || !rq) return { ops: [], face: false };
   const e = T.edgeOf(p, q);
   if (e >= 0) {
     if (!hidden(T, e)) return { ops: [], face: false };
     const f = T.face[T.edges[e].tris[0]], parts = partFace(T, f, e);
-    if (!parts) return { ops: [{ op: OP.EDGE, ids: [], edges: [[rp, rq]] }], face: false };
+    if (!parts) return { ops: [lineOp(T, p, q)], face: false };
     const made: AddTri[] = [];
     parts.forEach((tris, fx) => { for (const k of tris) made.push({ f: fx, c: [own(T, k, 0), own(T, k, 1), own(T, k, 2)] }); });
     return { ops: [...del(T.faces[f].tris.map((k) => T.mesh.id[k])), ...add(made)], face: true };
@@ -502,7 +517,7 @@ export function connect(T: Topo, p: number, q: number, eye: THREE.Vector3): { op
   // common vertex on the opposite side, the triangle is closed with a face"), where the triangle does not lie over a face
   // there already; then the longer loops it closes (SketchUp: a face on each side where both close, flat): p, then a way
   // from q back round to p, over the editor's lines and the open edges. Two faces at most: an edge has two sides
-  const made: AddTri[] = [], drop: number[] = [], used = new Set<number>();
+  const made: Made[] = [], drop: number[] = [], used = new Set<number>();
   let sides = 0;
   for (const r of meeting(T, p, q)) {
     if (sides >= 2) break;
@@ -520,8 +535,8 @@ export function connect(T: Topo, p: number, q: number, eye: THREE.Vector3): { op
     const tris = loopFace(T, [p, ...way.slice(0, -1)], eye, sides, drop);
     if (tris) made.push(...tris);
   }
-  if (made.length) return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...add(made)], face: true };
-  return { ops: [{ op: OP.EDGE, ids: [], edges: [[rp, rq]] }], face: false };
+  if (made.length) return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...addMade(made, look)], face: true };
+  return { ops: [lineOp(T, p, q)], face: false };
 }
 
 /** edges `e1` and `e2`, which meet, closed into a triangle (Kobina, 24 Oct 2026: two edges selected that share a vertex,
@@ -541,7 +556,7 @@ export function closeTriangle(T: Topo, e1: number, e2: number, eye: THREE.Vector
   if (n.lengthSq() < 1e-14) return { why: 'The two edges lie in a line' };
   const drop: number[] = [], tris = loopFace(T, [p, q, r], eye, 0, drop);
   if (!tris) return { why: 'No face fits there' };
-  return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...add(tris)], over: overFace(T, p, q, r) };
+  return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...addMade(tris)], over: overFace(T, p, q, r) };
 }
 
 const other = (T: Topo, e: number, v: number) => (T.edges[e].a === v ? T.edges[e].b : T.edges[e].a);
@@ -617,12 +632,13 @@ export function closeVertices(T: Topo, vs: readonly number[], eye: THREE.Vector3
     const m = nearMiss(T, vs[(i + 1) % 3], vs[(i + 2) % 3]);
     if (m && (m.a === vs[i] || m.b === vs[i])) note = `a corner of it is two vertices ${mm(m.d)} apart: Merge them to join it to the edges ending at the other`;
   }
-  return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...add(tris)], over: overFace(T, p, q, r), ...(note ? { note } : {}) };
+  return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...addMade(tris)], over: overFace(T, p, q, r), ...(note ? { note } : {}) };
 }
 
 /** a face filling `loop` (null: it is not flat within 1.5 mm, or crosses itself), face `f` of its operation; the editor's
- *  lines along it, now its edges, put in `drop` */
-function loopFace(T: Topo, loop: number[], eye: THREE.Vector3, f: number, drop: number[]): AddTri[] | null {
+ *  lines along it, now its edges, put in `drop`. Its corners on points of triangles (an add's), or where one is not
+ *  (the end of a line in the air) at their places, the look the nearest point on a triangle's (a shape's) */
+function loopFace(T: Topo, loop: number[], eye: THREE.Vector3, f: number, drop: number[]): Made[] | null {
   if (loop.length < 3) return null;
   // (its plane by Newell's sum)
   const pts = loop.map((v) => vpos(T, v)), n = new THREE.Vector3(), mid = new THREE.Vector3();
@@ -649,7 +665,23 @@ function loopFace(T: Topo, loop: number[], eye: THREE.Vector3, f: number, drop: 
   const cut = earClip(T, ring, n);
   if (!cut) return null;
   ring.forEach((a, i) => { const x = T.edgeOf(a, ring[(i + 1) % ring.length]); if (x >= 0) drop.push(...T.edges[x].loose); });
-  return cut.map(([a, b, c]) => ({ f, c: [refAt(T, a)!, refAt(T, b)!, refAt(T, c)!] }));
+  const refs = ring.map((v) => refAt(T, v));
+  if (refs.every((r) => r)) {
+    const of = new Map(ring.map((v, i) => [v, refs[i]!]));
+    return cut.map(([a, b, c]) => ({ f, c: [of.get(a)!, of.get(b)!, of.get(c)!] }));
+  }
+  // (the look: a corner's on a triangle, else the nearest vertex's that is on one, else none: -1, the look given)
+  let r: Ref | null = refs.find((x) => x) ?? null;
+  if (!r) {
+    let best = Infinity;
+    for (let v = 0; v < T.nV; v++) {
+      if (!T.vTris[v].length) continue;
+      const d = vpos(T, v).distanceToSquared(mid);
+      if (d < best) { best = d; r = refAt(T, v); }
+    }
+  }
+  const at = (v: number) => [T.vp[v * 3], T.vp[v * 3 + 1], T.vp[v * 3 + 2]];
+  return cut.map(([a, b, c]) => ({ f, r: r ?? [-1, 0, 0], p: [...at(a), ...at(b), ...at(c)] }));
 }
 
 /** the triangles of the faces on vertices `vs` and edges `es` (SketchUp's Select > Connected Faces), by id */

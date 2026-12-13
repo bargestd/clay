@@ -37,13 +37,27 @@ export interface Obj {
   touched: boolean;
   /** made here (not one of the script's) */
   fresh: boolean;
+  /** the layer it sits on (an object's key, or a group's): it keeps to that layer's surface, however either is moved
+   *  or reshaped (src/editor/model/layers.ts) */
+  sit?: string;
+  /** locked: not taken in the picture (a click passes through it); its row in the list still takes it */
+  locked?: boolean;
 }
+
+/** a group of objects, one layer in the list: selected, hidden or seated as one (src/editor/model/layers.ts). Its key
+ *  begins `group:` */
+export interface Group { key: string; name: string; members: readonly string[]; shut?: boolean; /** the layer it sits on, with its members */ sit?: string }
 
 export interface Doc {
   order: readonly string[];
   objs: Readonly<Record<string, Obj>>;
   /** the script's objects taken away (their names in the file) */
   deleted: readonly string[];
+  /** the groups of objects, by key (their members together in `order`) */
+  groups?: Readonly<Record<string, Group>>;
+  /** what the window hosting the editor keeps with the model, undone and done again with it (hosted.ts: the part
+   *  editor's fabrics and stitches, Adam) */
+  meta?: Readonly<Record<string, unknown>>;
 }
 
 /** a building's corners are one vertex within 0.3 mm (a model hundreds of metres across keeps its places to a few
@@ -158,7 +172,7 @@ export function lookOp(ids: readonly number[], slot: number, name: string): GeoO
 export const slotAt = (m: CarMesh, k: number): number => m.pm[m.idx[k * 3] * 2];
 
 // ---- the store
-export type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push' | 'inset' | 'slice' | 'paint' | 'erase' | 'measure' | 'add' | 'arc' | 'spline' | 'follow' | 'sculpt' | 'align' | 'remesh' | 'orbit' | 'pan' | 'zoom';
+export type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'skew' | 'distort' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push' | 'inset' | 'slice' | 'paint' | 'erase' | 'measure' | 'add' | 'arc' | 'spline' | 'follow' | 'sculpt' | 'align' | 'remesh' | 'orbit' | 'pan' | 'zoom';
 export type Pick = 'object' | 'face' | 'triangle' | 'joined' | 'material';
 export type Primitive = 'box' | 'cylinder' | 'cone' | 'sphere' | 'plane' | 'wedge' | 'stairs';
 export type ViewMode = 'finish' | 'objects' | 'plain' | 'normals';
@@ -188,11 +202,22 @@ export interface ToolSettings {
   alignAxis: 0 | 1 | 2;
   /** Remesh: fewer triangles or even quads, the faces wanted as a share of those there, the angle kept sharp, relaxing */
   remesh: { mode: 'tris' | 'quads'; share: number; crease: number; smooth: number };
+  /** the keys: the editor's own, or Blender's edit mode's (src/editor/model/blender.ts) */
+  keys: 'clay' | 'blender';
+  /** proportional editing (Blender's O): on, its reach (m) and how it fades */
+  prop: boolean; propR: number; propFall: 'smooth' | 'sphere' | 'root' | 'linear' | 'sharp' | 'constant';
+  /** what the Offset tool makes of edges offset over the surface when dropped: cut into it, an object of lines, or one
+   *  of the hosting window's own (hosted.ts lineDrops) */
+  rideDrop: string;
+  /** edges rounded (bevel.ts): round (a fillet), bevelled flat, or scalloped; how far back each face is cut (m); the
+   *  segments across a round */
+  bevel: { kind: 'round' | 'chamfer' | 'scallop'; w: number; segs: number };
   zones: Zones;
 }
 
 export interface ModelOpen {
-  kind: 'landmark';
+  /** a landmark's file, or a document another tool lent the editor (src/editor/model/hosted.ts) */
+  kind: 'landmark' | 'host';
   /** the model's id (src/hero/landmarks.gen.ts) and which of its files: the model, its far version, what cars hit */
   id: string; level: 'full' | 'low' | 'col';
   /** the file's stem under landmarks/ */
@@ -230,13 +255,16 @@ type Pick2 = { active: string | null; sel: number[]; vsel: P3[]; esel: [P3, P3][
 
 const TK_KEY = 'accra.model.tk';
 const TK0: ToolSettings = { tool: 'select', pick: 'face', path: 'both', shape: 'rect', segs: 24, sides: 6, prim: 'box', view: 'finish', wire: true, through: false, alone: false,
-  apart: false, grid: 0, look: 'op_render_f0ede4_r75_w25', lib: true, ctl: true, brush: 'draw', radius: 1, strength: 1, falloff: 'soft', sym: 'off', corner: 'sharp', cornerR: 0.5, alignAxis: 1, remesh: { mode: 'tris', share: 0.5, crease: 30, smooth: 2 },
+  apart: false, grid: 0, look: 'op_render_f0ede4_r75_w25', lib: true, ctl: true, brush: 'draw', radius: 1, strength: 1, falloff: 'soft', sym: 'off', corner: 'sharp', cornerR: 0.5, alignAxis: 1, bevel: { kind: 'round', w: 0.02, segs: 4 }, remesh: { mode: 'tris', share: 0.5, crease: 30, smooth: 2 }, keys: 'clay', prop: false, propR: 0.05, propFall: 'smooth', rideDrop: 'cut',
   zones: { tabs: { lt: ['objects'], lb: [], rt: ['edit', 'remesh', 'model'], rb: ['material'] }, on: { lt: 'objects', lb: null, rt: 'edit', rb: 'material' }, wl: 270, wr: 330, sl: 0.6, sr: 0.5 } };
 function tkFrom(): ToolSettings {
   try { return { ...TK0, ...(JSON.parse(localStorage.getItem(TK_KEY) ?? '{}') as Partial<ToolSettings>), tool: 'select' }; } catch { return TK0; }
 }
 
 const NONE: Pick2 = { active: null, sel: [], vsel: [], esel: [], osel: [] };
+/** what every step is passed through before it is taken (the layers' settling: src/editor/model/layers.ts) */
+let beforeCommit: ((prev: Doc, next: Doc) => Doc) | null = null;
+export const setBeforeCommit = (f: ((prev: Doc, next: Doc) => Doc) | null): void => { beforeCommit = f; };
 const LIMIT = 80;
 
 export const useModel = create<ModelState>((set, get) => ({
@@ -250,6 +278,8 @@ export const useModel = create<ModelState>((set, get) => ({
   commit(label, next, keep) {
     const s = get();
     if (!s.doc || next === s.doc) return;
+    // (what sits on another layer settled on it again: src/editor/model/layers.ts)
+    if (beforeCommit) next = beforeCommit(s.doc, next);
     set({ doc: next, past: [...s.past.slice(-LIMIT + 1), { label, doc: s.doc }], future: [], status: label, ...keep });
   },
   undo() {
@@ -280,7 +310,7 @@ export function withObj(doc: Doc, key: string, f: (o: Obj) => Obj | null): Doc {
   const objs = { ...doc.objs };
   if (n) { objs[key] = n; return { ...doc, objs }; }
   delete objs[key];
-  return { order: doc.order.filter((k) => k !== key), objs, deleted: o.fresh || doc.deleted.includes(o.name) ? doc.deleted : [...doc.deleted, o.name] };
+  return { ...doc, order: doc.order.filter((k) => k !== key), objs, deleted: o.fresh || doc.deleted.includes(o.name) ? doc.deleted : [...doc.deleted, o.name] };
 }
 /** `doc` with a new object after the others */
 export const addObj = (doc: Doc, o: Obj): Doc => ({ ...doc, order: [...doc.order, o.key], objs: { ...doc.objs, [o.key]: o } });

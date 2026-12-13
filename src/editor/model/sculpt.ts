@@ -91,6 +91,16 @@ export class Stroke {
     out[0] = uy * wz - uz * wy; out[1] = uz * wx - ux * wz; out[2] = ux * wy - uy * wx;
   }
 
+  /** vertex `v` put at (x, y, z) (the Blender keys' moves and the clean-up tools: src/editor/model/blender.ts) */
+  put(v: number, x: number, y: number, z: number): void {
+    const P = this.vp;
+    if (P[v * 3] === x && P[v * 3 + 1] === y && P[v * 3 + 2] === z) return;
+    P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z;
+    this.touch(v);
+  }
+  /** vertex `v`'s normal as the stroke found it */
+  normal(v: number, out: THREE.Vector3): THREE.Vector3 { return out.set(this.vn[v * 3], this.vn[v * 3 + 1], this.vn[v * 3 + 2]); }
+
   private touch(v: number): void {
     if (!this.moved[v]) { this.moved[v] = 1; this.count++; }
     if (!this.isFresh[v]) { this.isFresh[v] = 1; this.fresh.push(v); }

@@ -14,12 +14,13 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { OP, applyOps, type CarMesh, type GeoOp } from '../carMesh';
 import { coplanar, cornersAt, hidden, vpos, type Topo } from '../carTopo';
-import { makeGizmo } from '../gizmo';
+import { GIZMO_SIZE, makeGizmo } from '../gizmo';
 import { drawOf, freshObj, meshOf, topoOf, type Doc, type Obj, type ViewMode } from './doc';
 import type { Stroke } from './sculpt';
 import { FIN } from '../../gen/landmark';
 import { classOf, lookOf } from './looks';
 import { vertsOfIds } from './ops';
+import { CageGizmo, type CageShape } from './cage';
 
 /** where a model's own coordinates are drawn */
 export interface Placer {
@@ -34,6 +35,9 @@ export interface Placer {
   instances(o: Obj): { matrices: Float32Array; count: number; at: THREE.Vector3 } | null;
   /** the whole model moved in the editor (the game's placement of it): every drawn object's matrix */
   readonly moved: THREE.Matrix4;
+  /** the material an object's draw `c` takes in the Materials view instead of the game's (a garment's fabric on its
+   *  texture coordinates: the part editor's Fabric tab); null: the game's */
+  material?(o: Obj, c: number): THREE.Material | null;
 }
 
 export interface StageView {
@@ -181,6 +185,10 @@ export class ModelStage {
   private readonly edgeLines = new THREE.LineSegments(new THREE.BufferGeometry(), overlayMaterial(false, 0x10141a, 0.9));
   private readonly softLines = new THREE.LineSegments(new THREE.BufferGeometry(), overlayMaterial(false, 0x10141a, 0.22));
   private readonly looseLines = new THREE.LineSegments(new THREE.BufferGeometry(), overlayMaterial(false, 0x35c8ff, 1));
+  /** every other object's lines of the editor's own (Kobina, 30 Nov 2026: lines drawn anywhere, as SketchUp's: they stay
+   *  in sight, whichever object is worked in) */
+  private readonly wires = new THREE.LineSegments(new THREE.BufferGeometry(), overlayMaterial(false, 0x35c8ff, 0.8));
+  private wiresOf: { doc: Doc; active: string | null; alone: boolean } | null = null;
   private readonly dots = new THREE.Points(new THREE.BufferGeometry(), overlayMaterial(true, 0x10141a, 0.95, 5));
   private readonly selDots = new THREE.Points(new THREE.BufferGeometry(), overlayMaterial(true, ORANGE, 1, 10));
   private readonly selLines = new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({ color: ORANGE, linewidth: 3, depthTest: false, transparent: true, toneMapped: false }));
@@ -190,7 +198,7 @@ export class ModelStage {
   private marksWire = false;
   readonly gizmo: TransformControls;
   private readonly proxy = new THREE.Object3D();
-  private gz: (GizmoTarget & { start: THREE.Matrix4; corners?: number[]; v0?: number; v1?: number; pos0?: Float32Array; nrm0?: Int8Array; base?: Map<string, THREE.Matrix4>; frame?: THREE.Matrix4 }) | null = null;
+  private gz: (GizmoTarget & { start: THREE.Matrix4; half?: THREE.Vector3; at0?: THREE.Vector3; sc0?: THREE.Vector3; corners?: number[]; v0?: number; v1?: number; pos0?: Float32Array; nrm0?: Int8Array; base?: Map<string, THREE.Matrix4>; frame?: THREE.Matrix4 }) | null = null;
   onGizmo: ((d: GizmoDone) => void) | null = null;
   /** after a drag: the picture may be of a mesh in hand, to be brought up to the document again */
   onStale: (() => void) | null = null;
@@ -214,7 +222,7 @@ export class ModelStage {
     this.clear.renderOrder = -1000;
     this.clear.onBeforeRender = (r) => { r.clearDepth(); };
     if (v.occlude) this.marks.add(this.clear);
-    for (const m of [this.edgeLines, this.softLines, this.looseLines, this.dots, this.selDots, this.selLines, this.guide]) { m.frustumCulled = false; m.visible = false; this.marks.add(m); }
+    for (const m of [this.edgeLines, this.softLines, this.looseLines, this.wires, this.dots, this.selDots, this.selLines, this.guide]) { m.frustumCulled = false; m.visible = false; this.marks.add(m); }
     this.selDots.material.depthTest = false;
     this.selDots.renderOrder = 20; this.selLines.renderOrder = 19; this.guide.renderOrder = 21;
     this.gizmo = makeGizmo(v.camera, v.dom);
@@ -223,19 +231,20 @@ export class ModelStage {
     helper.visible = false;
     this.marks.add(helper);
     this.gizmo.addEventListener('dragging-changed', (e) => this.dragged(!!(e as unknown as { value: boolean }).value));
-    this.gizmo.addEventListener('objectChange', () => this.movedNow());
+    this.gizmo.addEventListener('objectChange', () => { this.anchorScale(); this.movedNow(); });
     this.gizmo.addEventListener('change', () => v.redraw());
   }
 
   dispose(): void {
     this.detach();
     this.gizmo.dispose();
+    if (this.cageG) { this.marks.remove(this.cageG); this.cageG.free(); this.cageG = null; }
     for (const s of this.shown.values()) this.drop(s);
     this.shown.clear();
     this.v.scene.remove(this.root);
     this.v.overlay.remove(this.marks);
     this.pickTarget.dispose();
-    for (const m of [this.edgeLines, this.softLines, this.looseLines, this.dots, this.selDots, this.guide]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    for (const m of [this.edgeLines, this.softLines, this.looseLines, this.wires, this.dots, this.selDots, this.guide]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     this.selLines.geometry.dispose(); this.selLines.material.dispose();
     this.flat.dispose(); this.normals.dispose(); this.flats.forEach((m) => m.dispose()); this.hlMat.dispose(); this.occMat.dispose();
   }
@@ -254,10 +263,10 @@ export class ModelStage {
   /** the picture brought up to `doc` (objects made again where they changed), with `sel` (ids of the object worked in)
    *  and `osel` (objects whole) lit */
   sync(doc: Doc | null, sel: readonly number[], osel: readonly string[]): void {
-    if (this.gizmo.dragging) return;
+    if (this.gizmo.dragging || this.modalD) return;
     const was = this.doc;
     this.doc = doc;
-    if (!doc) { for (const s of this.shown.values()) this.drop(s); this.shown.clear(); this.hideMarks(); return; }
+    if (!doc) { for (const s of this.shown.values()) this.drop(s); this.shown.clear(); this.hideMarks(); this.wires.visible = false; this.wiresOf = null; return; }
     if (doc !== was) this.placer.begin(doc);
     // (the game's lighting tells its shadow casters as things join and leave its scene: where objects are made again,
     // the stage's group leaves first and joins again after, so the new ones cast and the old ones are forgotten)
@@ -273,7 +282,7 @@ export class ModelStage {
       const on = !o.hidden && (!this.alone || !this.active || k === this.active);
       s.draws.forEach((d, c) => {
         d.visible = on && (d.geometry.index?.count ?? 0) > 0;
-        d.material = this.matOf(mats, c, s!.colour);
+        d.material = (this.view === 'finish' ? this.placer.material?.(o, c) : null) ?? this.matOf(mats, c, s!.colour);
         d.matrix.copy(this.placer.moved);
       });
       for (const i of s.inst) { i.visible = on; i.matrix.copy(this.placer.moved).multiply(_m1.makeTranslation(i.userData.at as THREE.Vector3)); i.material = this.matOf(mats, (i.userData.mat as number) === 1 ? 1 : 0, s.colour); }
@@ -287,6 +296,15 @@ export class ModelStage {
     if (remake) this.v.scene.add(this.root);
     this.baseMarks();
     this.v.redraw();
+  }
+
+  /** every object placed again (a host's placer changed: a garment posed another way); the session's apply draws them */
+  replaceAll(): void {
+    if (this.gizmo.dragging || this.modalD) return;
+    for (const s of this.shown.values()) this.drop(s);
+    this.shown.clear();
+    this.marksOf = null;
+    this.wiresOf = null;
   }
 
   private make(o: Obj, m: CarMesh, n: number): Shown {
@@ -380,7 +398,8 @@ export class ModelStage {
 
   // ---- a brush's stroke shown as it goes (src/editor/model/sculpt.ts): the object's drawn vertices moved, on arrays of
   // the picture's own (the object's mesh is not touched: the stroke lands as a step, or is let go)
-  private sc: { key: string; pos0: Float32Array; lo: number; hi: number; lines: { a: THREE.BufferAttribute; base: Float32Array; verts: number[] }[] } | null = null;
+  // (one held per object: a brush's, or the Blender keys' proportional move, one; Skew and Distort, every object framed)
+  private sc = new Map<string, { pos0: Float32Array; lines: { a: THREE.BufferAttribute; base: Float32Array; verts: number[] }[] }>();
   /** the vertex of the object each of the marks' points is at: the hard edges', the faint edges', the dots' */
   private marksVerts: [number[], number[], number[]] = [[], [], []];
   sculptBegin(key: string): boolean {
@@ -394,11 +413,11 @@ export class ModelStage {
       const a = m.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
       return a && a.count === this.marksVerts[i].length ? { a, base: (a.array as Float32Array).slice(), verts: this.marksVerts[i] } : null;
     }).filter((x): x is NonNullable<typeof x> => !!x) : [];
-    this.sc = { key, pos0: pos.slice(), lo: Infinity, hi: -1, lines };
+    this.sc.set(key, { pos0: pos.slice(), lines });
     return true;
   }
   sculptShow(stroke: Stroke): void {
-    const sc = this.sc, s = sc ? this.shown.get(sc.key) : null;
+    const sc = this.sc.get(stroke.o.key), s = sc ? this.shown.get(stroke.o.key) : null;
     if (!sc || !s) return;
     const P = s.position.array as Float32Array, N = s.normal.array as Int8Array, P0 = sc.pos0;
     let lo = Infinity, hi = -1;
@@ -419,10 +438,10 @@ export class ModelStage {
   }
   /** the stroke done with: the object drawn again from the document (as the step has it, or as it was) */
   sculptEnd(): void {
-    const sc = this.sc, s = sc ? this.shown.get(sc.key) : null;
-    this.sc = null;
+    const keys = [...this.sc.keys()];
+    this.sc.clear();
     this.marksOf = null;
-    if (s) s.ops = [];
+    for (const k of keys) { const s = this.shown.get(k); if (s) s.ops = []; }
   }
 
   /** triangles of the object worked in lit while a brush or a box is over them (the selection's marks put back by `sync`) */
@@ -460,9 +479,34 @@ export class ModelStage {
   /** an edge the marks show and the tools take: not inside a face, and not a face's own triangulation unless the mesh is shown */
   seen(T: Topo, e: number): boolean { return !hidden(T, e) && (this.wire || !this.soft(T, e)); }
 
+  /** the lines of the editor's own of every object shown, but the one worked in where its marks show its own */
+  private wireMarks(mine: boolean): void {
+    const doc = this.doc, active = mine ? this.active : null;
+    if (!doc) { this.wires.visible = false; return; }
+    if (!this.wiresOf || this.wiresOf.doc !== doc || this.wiresOf.active !== active || this.wiresOf.alone !== this.alone) {
+      this.wiresOf = { doc, active, alone: this.alone };
+      const out: number[] = [];
+      for (const k of doc.order) {
+        const o = doc.objs[k], s = this.shown.get(k);
+        if (!o || !s || k === active || o.hidden || o.inst || s.mesh !== meshOf(o) || !s.mesh.loose.some((L) => L.alive) || (this.alone && this.active && k !== this.active)) continue;
+        const T = topoOf(o);
+        for (const e of T.looseEdges) { this.at(s, T, T.edges[e].a, out); this.at(s, T, T.edges[e].b, out); }
+      }
+      this.wires.geometry.dispose();
+      this.wires.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    }
+    this.wires.matrixAutoUpdate = false;
+    this.wires.matrix.copy(this.placer.moved);
+    const u = (this.wires.material as THREE.ShaderMaterial).uniforms;
+    if (u?.uThrough) u.uThrough.value = this.through ? 1 : 0;
+    this.wires.visible = (this.wires.geometry.getAttribute('position')?.count ?? 0) > 0;
+  }
+
   private baseMarks(): void {
     const o = this.active ? this.doc?.objs[this.active] : null, s = o ? this.shown.get(o.key) : null;
-    const want = !!o && !!s && !o.inst && !o.hidden && s.mesh === meshOf(o) && (this.showEdges || this.showDots);
+    // (a locked object worked in, taken by its row: its edges and vertices not shown, as none of them can be taken)
+    const want = !!o && !!s && !o.inst && !o.hidden && !o.locked && s.mesh === meshOf(o) && (this.showEdges || this.showDots);
+    this.wireMarks(want && this.showEdges);
     if (!want) { this.hideMarks(); this.marksOf = null; return; }
     const T = topoOf(o!);
     if (this.marksOf !== T || this.marksWire !== this.wire) {
@@ -499,7 +543,7 @@ export class ModelStage {
   /** the vertices and edges selected in the object worked in, marked large over everything */
   markPath(verts: readonly number[], edges: readonly number[]): void {
     const o = this.active ? this.doc?.objs[this.active] : null, s = o ? this.shown.get(o.key) : null;
-    const T = o && s && s.mesh === meshOf(o) && (verts.length || edges.length) ? topoOf(o) : null;
+    const T = o && s && !o.locked && s.mesh === meshOf(o) && (verts.length || edges.length) ? topoOf(o) : null;
     const dv: number[] = [], dl: number[] = [];
     if (T && s) {
       for (const v of verts) if (v < T.nV) this.at(s, T, v, dv);
@@ -518,13 +562,17 @@ export class ModelStage {
   }
 
   /** lines of the picture's own (a measure, a slice's cut, a shape's plane), in the model's frame of object `key` */
-  guideLines(key: string | null, pts: readonly THREE.Vector3[]): void {
+  /** lines (pairs of points) in object `key`'s model frame; with no key, in the scene's own (the Blender keys' axis);
+   *  in `colour` (cyan where none is given) */
+  guideLines(key: string | null, pts: readonly THREE.Vector3[], colour = 0x35c8ff): void {
     const o = key ? this.doc?.objs[key] : null, out: number[] = [];
     if (o) for (const p of pts) { const q = p.clone().applyMatrix4(this.placer.frame(o, _m1, p)); out.push(q.x, q.y, q.z); }
+    else if (!key) for (const p of pts) out.push(p.x, p.y, p.z);
     this.guide.geometry.dispose();
     this.guide.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    this.guide.material.color.set(colour);
     this.guide.matrixAutoUpdate = false;
-    this.guide.matrix.copy(this.placer.moved);
+    if (o) this.guide.matrix.copy(this.placer.moved); else this.guide.matrix.identity();
     this.guide.visible = out.length > 0;
     this.v.redraw();
   }
@@ -582,6 +630,9 @@ export class ModelStage {
     // (the camera's own view offset, the studio's, kept and put back)
     const view = cam.view?.enabled ? { ...cam.view } : null, ox = view ? view.offsetX : 0, oy = view ? view.offsetY : 0;
     this.pickTarget.setSize(rw, rh);
+    // (a locked object is not drawn for the pick: what is behind it is taken; src/editor/model/session.ts's lock)
+    const locked = [...this.shown.values()].filter((s) => s.pick.visible && this.doc?.objs[s.key]?.locked);
+    for (const s of locked) s.pick.visible = false;
     cam.setViewOffset(w, h, ox + x0, oy + y0, rw, rh);
     const r0 = rd.getRenderTarget(), cc = rd.getClearColor(new THREE.Color()), ca = rd.getClearAlpha(), ac = rd.autoClear;
     rd.setRenderTarget(this.pickTarget);
@@ -589,6 +640,7 @@ export class ModelStage {
     rd.autoClear = true;
     rd.clear();
     rd.render(this.pickScene, cam);
+    for (const s of locked) s.pick.visible = true;
     rd.setRenderTarget(r0);
     rd.setClearColor(cc, ca);
     rd.autoClear = ac;
@@ -653,7 +705,8 @@ export class ModelStage {
   /** what is under (`cx`, `cy`) to snap to in object `key`: a vertex within 10 px, an edge's middle or an edge within 7 */
   snap(cx: number, cy: number, key: string, want: { verts: boolean; edges: boolean; mid: boolean; loose: boolean }): Snap | null {
     const o = this.doc?.objs[key], s = this.shown.get(key);
-    if (!o || !s || s.mesh !== meshOf(o) || o.inst) return null;
+    // (a locked object: none of its vertices, edges or lines taken, nor lit under the pointer)
+    if (!o || !s || s.mesh !== meshOf(o) || o.inst || o.locked) return null;
     const T = topoOf(o), d = drawOf(o), vs = new Set<number>(), es = new Set<number>();
     for (const x of this.under(cx, cy, 12)) {
       if (x.key !== key) continue;
@@ -692,10 +745,47 @@ export class ModelStage {
     return best;
   }
 
+  /** the nearest end (within 10 px) or line (within 7 px; its middle within 7 of it) of the editor's lines of any object
+   *  shown and not locked, under (`cx`, `cy`): lines in the air are on no triangle the pick can find */
+  wireSnap(cx: number, cy: number, mid = true): Snap | null {
+    const doc = this.doc;
+    if (!doc) return null;
+    let bestV: Snap | null = null, bv = 100, bestE: Snap | null = null, be = 49;
+    const q: number[] = [];
+    for (const k of doc.order) {
+      const o = doc.objs[k], s = this.shown.get(k);
+      if (!o || !s || o.hidden || o.locked || o.inst || s.mesh !== meshOf(o) || !s.mesh.loose.some((L) => L.alive) || (this.alone && this.active && k !== this.active)) continue;
+      const T = topoOf(o), at = new Map<number, { x: number; y: number; w: number }>();
+      const scr = (v: number) => {
+        let p = at.get(v);
+        if (!p) { q.length = 0; this.at(s, T, v, q); p = this.screenOfWorld(_v2.set(q[0], q[1], q[2]).applyMatrix4(this.placer.moved)); at.set(v, p); }
+        return p;
+      };
+      for (const e of T.looseEdges) {
+        const E = T.edges[e], a = scr(E.a), b = scr(E.b);
+        for (const [v, p] of [[E.a, a], [E.b, b]] as const) {
+          const dd = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+          if (p.w > 0 && dd < bv) { bv = dd; bestV = { kind: 'vertex', v, pos: vpos(T, v), of: T, key: k }; }
+        }
+        const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+        if (L2 < 1 || a.w <= 0 || b.w <= 0) continue;
+        let t = Math.max(0, Math.min(1, ((cx - a.x) * dx + (cy - a.y) * dy) / L2));
+        const dd = (a.x + dx * t - cx) ** 2 + (a.y + dy * t - cy) ** 2;
+        if (dd >= be) continue;
+        be = dd;
+        const middle = mid && Math.abs(t - 0.5) * Math.sqrt(L2) < 7;
+        if (middle) t = 0.5;
+        const along = middle ? 0.5 : (t / b.w) / ((1 - t) / a.w + t / b.w);
+        bestE = { kind: 'edge', e, s: along, pos: vpos(T, E.a).lerp(vpos(T, E.b), along), mid: middle, of: T, key: k };
+      }
+    }
+    return bestV ?? bestE;
+  }
+
   /** the vertices of object `key`'s triangles seen in a box of the picture, inside it */
   vertsIn(key: string, rect: [number, number, number, number]): number[] {
     const o = this.doc?.objs[key], s = this.shown.get(key);
-    if (!o || !s || s.mesh !== meshOf(o)) return [];
+    if (!o || !s || s.mesh !== meshOf(o) || o.locked) return [];
     const T = topoOf(o), d = drawOf(o), vs = new Set<number>(), q: number[] = [];
     const [x0, x1] = [Math.min(rect[0], rect[2]), Math.max(rect[0], rect[2])], [y0, y1] = [Math.min(rect[1], rect[3]), Math.max(rect[1], rect[3])];
     for (const x of this.under(0, 0, 0, rect)) { if (x.key !== key) continue; const k = d[x.id] ?? -1; if (k >= 0) for (let c = 0; c < 3; c++) vs.add(T.vOf[k * 3 + c]); }
@@ -722,7 +812,7 @@ export class ModelStage {
 
   /** the editor's gizmo on a selection (null: none) */
   attach(mode: 'translate' | 'rotate' | 'scale' | null, target: GizmoTarget | null): void {
-    if (this.gizmo.dragging) return;
+    if (this.gizmo.dragging || this.modalD) return;
     const doc = this.doc;
     if (!mode || !target || !doc) { this.detach(); return; }
     const box = new THREE.Box3(), p = new THREE.Vector3();
@@ -742,7 +832,7 @@ export class ModelStage {
     this.proxy.quaternion.identity();
     this.proxy.scale.set(1, 1, 1);
     this.proxy.updateMatrix();
-    this.gz = { ...target, start: this.proxy.matrix.clone() };
+    this.gz = { ...target, start: this.proxy.matrix.clone(), half: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
     this.gizmo.setMode(mode);
     this.gizmo.showX = this.gizmo.showY = this.gizmo.showZ = true;
     if (this.gizmo.object !== this.proxy) this.gizmo.attach(this.proxy);
@@ -752,7 +842,7 @@ export class ModelStage {
   }
 
   detach(): void {
-    if (this.gizmo.dragging) return;
+    if (this.gizmo.dragging || this.modalD) return;
     this.gizmo.detach();
     this.gizmo.enabled = false;
     this.gizmo.getHelper().visible = false;
@@ -760,12 +850,96 @@ export class ModelStage {
     this.v.redraw();
   }
 
+  /** the gizmo stood aside, still on view but deaf to the pointer (Alt held with Move, Turn or Stretch: a click takes
+   *  the vertex or edge under it, through the handles). The next `attach` brings it back */
+  holdGizmo(): void {
+    if (this.gizmo.dragging || this.modalD) return;
+    this.gizmo.enabled = false;
+    this.gizmo.axis = null;
+    this.v.redraw();
+  }
+
+  /** Skew's and Distort's box (src/editor/model/cage.ts), drawn with the marks as the gizmo is */
+  private cageG: CageGizmo | null = null;
+  cageShow(c: CageShape | null): void {
+    if (!c && !this.cageG?.visible) return;
+    if (!this.cageG) { this.cageG = new CageGizmo((p) => this.gizmoUnit(p)); this.marks.add(this.cageG); }
+    this.cageG.set(c);
+    this.v.redraw();
+  }
+  /** the gizmo's unit at point `p` of the scene, as three's gizmo sizes itself (its size the editor's, GIZMO_SIZE) */
+  private gizmoUnit(p: THREE.Vector3): number {
+    const cam = this.v.camera;
+    return p.distanceTo(cam.getWorldPosition(_v1)) * Math.min(1.9 * Math.tan((Math.PI * cam.fov) / 360) / cam.zoom, 7) * GIZMO_SIZE / 4;
+  }
+
+  /** Stretch about its middle (Alt held), not from the side opposite the handle held */
+  private fromMiddle = false;
+  setFromMiddle(on: boolean): void {
+    if (on === this.fromMiddle) return;
+    this.fromMiddle = on;
+    if (this.gizmo.dragging && this.gizmo.mode === 'scale') { this.anchorScale(); this.movedNow(); this.v.redraw(); }
+  }
+  /** a Stretch handle's drag from one side (Kobina, 30 Nov 2026: "when I drag a gizmo handle the change affects the
+   *  opposite direction as well. that should only be the case when dragging with option/alt held down. the default
+   *  should happen in only one direction"): the side opposite the handle held stays where it was, the gizmo's middle
+   *  going with the side that moves; with Alt, the middle stays. The yellow cube (all three ways) stretches about the
+   *  middle */
+  private anchorScale(): void {
+    const g = this.gz, tc = this.gizmo;
+    if (!g || !tc.dragging || tc.mode !== 'scale' || !g.half || !g.at0 || !g.sc0) return;
+    const p = this.proxy.position.copy(g.at0), axis = tc.axis ?? '';
+    if (this.fromMiddle || !/^[XYZ]{1,2}$/.test(axis)) { this.proxy.updateMatrixWorld(); return; }
+    // (the handle held: on the side of the middle the press was, along each of its ways)
+    const at = (tc as unknown as { pointStart: THREE.Vector3 }).pointStart;
+    for (const ch of axis) {
+      const i = 'XYZ'.indexOf(ch), side = Math.sign(at.getComponent(i)) || 1;
+      p.setComponent(i, p.getComponent(i) + side * g.half.getComponent(i) * (this.proxy.scale.getComponent(i) - g.sc0.getComponent(i)));
+    }
+    this.proxy.updateMatrixWorld();
+  }
+
   /** whether the pointer is on the gizmo (a press there is its drag) */
   get gizmoActive(): boolean { return this.gizmo.enabled && (this.gizmo.axis !== null || this.gizmo.dragging); }
   get dragging(): boolean { return this.gizmo.dragging; }
 
+  // ---- a transform from the keys (the Blender keys' G, R and S: src/editor/model/blender.ts): the gizmo's own drag, its
+  // move given in place of its handles'
+
+  private modalD: THREE.Matrix4 | null = null;
+  /** the selection the gizmo is on (attach first) taken in hand; false where there is none */
+  modalStart(): boolean {
+    if (!this.gz || this.gizmo.dragging || this.modalD) return false;
+    this.modalD = new THREE.Matrix4();
+    this.gizmo.getHelper().visible = false;
+    this.dragged(true);
+    return true;
+  }
+  /** the selection in hand moved by `D` (the scene's frame, from where it was taken) */
+  modalSet(D: THREE.Matrix4): void {
+    if (!this.modalD) return;
+    this.modalD.copy(D);
+    this.movedNow();
+  }
+  /** let go: the move made a step (`commit`), or put back as it was */
+  modalEnd(commit: boolean): void {
+    if (!this.modalD) return;
+    if (!commit) this.modalD.identity();
+    const cb = this.onGizmo;
+    if (!commit) this.onGizmo = null;
+    try { this.dragged(false); } finally { this.onGizmo = cb; this.modalD = null; }
+    this.gizmo.getHelper().visible = this.gizmo.enabled;
+    // (the picture, held while the move was in hand, brought up to the document as the step left it)
+    this.onStale?.();
+    this.v.redraw();
+  }
+  get inModal(): boolean { return !!this.modalD; }
+  /** where the gizmo is (the selection's middle, the scene's frame); null with none */
+  pivot(): THREE.Vector3 | null { return this.gz ? this.proxy.position.clone() : null; }
+
   /** the gizmo's transform since it was taken hold of, in the scene's frame */
   private delta(): THREE.Matrix4 {
+    if (this.modalD) return this.modalD.clone();
     this.proxy.updateMatrix();
     return this.proxy.matrix.clone().multiply(this.gz!.start.clone().invert());
   }
@@ -774,6 +948,8 @@ export class ModelStage {
     const g = this.gz, doc = this.doc;
     if (!g || !doc) return;
     if (on) {
+      g.at0 = this.proxy.position.clone();
+      g.sc0 = this.proxy.scale.clone();
       if (g.kind === 'objects') {
         g.base = new Map();
         for (const k of g.keys) { const s = this.shown.get(k); if (s) g.base.set(k, s.draws[0]?.matrix.clone() ?? new THREE.Matrix4()); }
@@ -830,7 +1006,7 @@ export class ModelStage {
 
   private movedNow(): void {
     const g = this.gz;
-    if (!g || !this.gizmo.dragging) return;
+    if (!g || (!this.gizmo.dragging && !this.modalD)) return;
     const D = this.delta();
     if (g.kind === 'objects') {
       for (const k of g.keys) {

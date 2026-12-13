@@ -6,16 +6,22 @@
 // duplicate, separate and join.
 import * as THREE from 'three';
 import { create } from 'zustand';
-import { OP, type GeoOp } from '../carMesh';
-import { boundaryLoops, closeTriangle, closeVertices, collapse, connect, coplanar, deleteEdges, edgeThrough, edgesOn, facesOn, splitEdgeAt, vpos, type Topo } from '../carTopo';
+import { OP, type GeoOp, type MeshArrays, type Ref } from '../carMesh';
+import { boundaryLoops, closeTriangle, closeVertices, collapse, connect, coplanar, deleteEdges, edgeThrough, edgesOn, facesOn, refAt, splitEdgeAt, vpos, type Topo } from '../carTopo';
 import { imprint, normalOf, planeOf, polygon, pushPull, rayPlane, rectangle, rimOf, standing, toPlane, type Plane } from '../carShapes';
 import { gizmoMode } from '../gizmo';
-import { addObj, addOps, allIds, drawOf, freeName, freshObj, lookOp, meshOf, simulate, slotAt, slotOf, topoOf, useModel, withObj, withOps, type Doc, type Obj, type P3, type Pick, type Tool } from './doc';
-import { labelOf } from './looks';
+import { addObj, addOps, allIds, drawOf, freeName, freshObj, lookOp, meshOf, simulate, slotAt, slotOf, topoOf, useModel, withObj, withOps, type Doc, type Obj, type P3, type Pick, type Tool, type ToolSettings } from './doc';
+import { labelOf, lookOf } from './looks';
 import { boxOf, vertsOfIds, moveOps, flatFace, shapeCorners, mergeFlatOps, chainOf, duplicateObj, duplicateOps, followOps, insetOps, insetRing, join, offsetOutOps, mirrorOps, moved as movedArrays, primitive, separate, sliceOps, PRIMITIVES } from './ops';
 import { applyRemesh, loadTargets } from './remesh';
 import { BRUSHES, Stroke } from './sculpt';
+import { Blender, type ModalMark } from './blender';
+import { Cage, type CageKind, type CageShape } from './cage';
+import { groupOf, isGroup, layerBelow, layerName, layersOfSel, makeGroup, moveLayers, objsOf, renameGroup, shutGroup, sitOf, sitOn, ungroup } from './layers';
 import { NEW_KEY, type GizmoDone, type GizmoTarget, type ModelStage, type Snap, type Surface } from './stage';
+import { cutOps, rideRun, runsOf, surfOf, type Run } from './knife';
+import { bevelOps, BEVEL_NAMES, type BevelOpts } from './bevel';
+import { hostNow } from './hosted';
 
 export type Pt = { x: number; y: number };
 export interface Mods { add: boolean; alt: boolean; shift: boolean }
@@ -27,6 +33,10 @@ export const DRAWS = new Set<Tool>(['line', 'rect', 'circle', 'poly', 'arc', 'sp
 /** tools that show the edges of the object worked in */
 const EDGE_TOOLS = new Set<Tool>(['vsel', 'line', 'rect', 'circle', 'poly', 'arc', 'spline', 'push', 'inset', 'erase', 'slice', 'measure', 'follow']);
 export const PICKS: readonly Pick[] = ['object', 'face', 'triangle', 'joined', 'material'];
+/** Photoshop's Skew and Distort: a frame on the selection (src/editor/model/cage.ts) */
+export const CAGES: ReadonlySet<Tool> = new Set<Tool>(['skew', 'distort']);
+/** what Select vertices and edges (A) takes, in the order of its keys 1 to 3 */
+export const PATHS: readonly ToolSettings['path'][] = ['both', 'verts', 'edges'];
 const SHAPE_NAMES: Partial<Record<Tool, string>> = { rect: 'rectangle', circle: 'ellipse', poly: 'polygon', arc: 'arc', spline: 'spline' };
 
 /** a length as the bars show it: metres to the millimetre, without noughts at the end */
@@ -36,6 +46,17 @@ export const metres = (v: number): string => `${+v.toFixed(3)} m`;
 interface Draft { tool: Tool; key: string; P: Plane; a: THREE.Vector3; from: number; region: number[]; of: Topo | null; more: THREE.Vector3[] }
 export interface PushFace { key: string; of: Topo; tris: number[]; n: THREE.Vector3; at: THREE.Vector3; rim: [THREE.Vector3, THREE.Vector3][]; free: boolean; from: number; sel: boolean; t0: number; p0: Pt }
 interface InsetFace { key: string; of: Topo; tris: number[]; P: Plane; rim: [THREE.Vector3, THREE.Vector3][] }
+/** what a point the Line tool takes is on: an end, a middle or a point of an edge or a line; a face; an axis through the
+ *  line's start; the air (the plane through the start facing the eye); the ground */
+export type PenKind = 'end' | 'mid' | 'edge' | 'face' | 'axis' | 'air' | 'ground';
+/** a point the Line tool takes (Kobina, 30 Nov 2026: "draw arbitrary lines that can be later connected to make triangle
+ *  like in sketchup"): the model's frame; `key` the object it is on (null: on none), `snap` its vertex or edge or line
+ *  there, `surf` its face there, `axis` the axis kept to */
+interface Pen { key: string | null; pos: THREE.Vector3; kind: PenKind; snap?: Snap; surf?: Surface; axis?: number }
+/** an object of lines alone has no triangles */
+const NO_TRIS = (): MeshArrays => ({ pos: new Float32Array(0), nrm: new Int8Array(0), col: new Uint8Array(0), pm: new Uint8Array(0), uv: null, idx: new Uint32Array(0) });
+const AXIS_NAME = ['red', 'blue', 'green'];
+const PEN_TIP: Record<PenKind, string> = { end: '', mid: '', edge: '', face: 'On Face', axis: '', air: 'In the air', ground: 'On the ground' };
 
 /** what the tools show over the picture while they work (the window draws it; nothing of the document) */
 export interface Live {
@@ -46,6 +67,8 @@ export interface Live {
   outline: { key: string; pts: THREE.Vector3[]; first: THREE.Vector3 } | null;
   push: PushFace | null; pushOff: THREE.Vector3 | null;
   inset: { key: string; pts: THREE.Vector3[] } | null;
+  /** edges offset over an object's surface (the Offset tool with edges selected): the copies as they would drop */
+  ride: { key: string; segs: [THREE.Vector3, THREE.Vector3][] } | null;
   measure: { key: string; a: THREE.Vector3; b: THREE.Vector3 | null } | null;
   /** the face a tool would take under the pointer: its rim */
   face: { key: string; rim: [THREE.Vector3, THREE.Vector3][] } | null;
@@ -56,16 +79,26 @@ export interface Live {
   typed: string;
   /** work going on off the page (a remesh): what it is doing ('' when none) */
   working: string;
+  /** a move from the Blender keys in hand (G, R, S): its middle, its words, the proportional reach in pixels */
+  modal: ModalMark | null;
+  /** Alt held with Move or Turn: the pointer takes vertices and edges, as Select vertices and edges (A) does */
+  points: boolean;
+  /** Skew's or Distort's box round the selection (src/editor/model/cage.ts) */
+  cage: CageShape | null;
+  /** the Line tool's line in hand: from its start (null: none yet) to the point the pointer takes, what that point is
+   *  on, the axis it keeps to (-1: none), and its words */
+  pen: { a: { key: string; pos: THREE.Vector3 } | null; b: { key: string; pos: THREE.Vector3 }; kind: PenKind; axis: number; tip: string } | null;
   /** bumped when the camera moves, so the marks are drawn again */
   tick: number;
 }
-const LIVE0: Live = { pointer: null, hover: null, chain: null, outline: null, push: null, pushOff: null, inset: null, measure: null, face: null, marquee: null, brush: null, label: '', typed: '', working: '', tick: 0 };
+const LIVE0: Live = { pointer: null, hover: null, chain: null, outline: null, push: null, pushOff: null, inset: null, ride: null, measure: null, face: null, marquee: null, brush: null, modal: null, points: false, cage: null, pen: null, label: '', typed: '', working: '', tick: 0 };
 export const useLive = create<Live>(() => ({ ...LIVE0 }));
 const live = (p: Partial<Live>) => useLive.setState(p);
 
 const p3 = (v: THREE.Vector3): P3 => [v.x, v.y, v.z];
 const same3 = (a: P3, b: P3) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 6e-5;
 const sameE = (a: [P3, P3], b: [P3, P3]) => (same3(a[0], b[0]) && same3(a[1], b[1])) || (same3(a[0], b[1]) && same3(a[1], b[0]));
+const MAC_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 const plural = (n: number, one = 'triangle') => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
 
 /** how far along the line through `at` facing `n` the ray passes nearest it */
@@ -116,16 +149,28 @@ function typedLength(x: string): number | null {
 }
 
 export class Session {
-  private press: { q: Pt; mods: Mods; draw: boolean; began: boolean; t: number } | null = null;
+  private press: { q: Pt; mods: Mods; draw: boolean; began: boolean; t: number; points?: boolean; cage?: boolean } | null = null;
+  /** Alt held with Move, Turn or Stretch (Kobina, 30 Nov 2026: "just like hovering over edges and vertices with the
+   *  select vertices and edges tool (A) highlights them and makes them available for selection, the move tool, should be
+   *  able to do same when holding down the alt key so that I can both select and move with just the move tool"): the
+   *  vertices and edges shown and taken as A's are (its Both, Vertices or Edges), the gizmo standing aside while it is */
+  private points = false;
   private draft: Draft | null = null;
   private insetFace: InsetFace | null = null;
+  /** edges offset over the surface in hand: the object, its topology then, the runs of edges, where the press was, Alt held */
+  private ride: { key: string; of: Topo; runs: Run[]; at: THREE.Vector3 | null; alt: boolean; d: number } | null = null;
   private painted: { key: string; ops: GeoOp[]; mats: readonly string[] | null; faces: Set<number>; ids: Set<number> } | null = null;
   private held = false;
-  /** the Line tool's points on open ground: closed, they make a face of a new object */
-  private loop: THREE.Vector3[] = [];
+  /** the Line tool's line in hand: its start (it goes on from each point taken, until a face is made, Esc or a double click) */
+  private pen: Pen | null = null;
   /** how far Push/Pull went last (a double click on a face goes as far again) */
   private lastPush = 0;
   private lastShape: { before: Doc; after: Doc; dr: Draft; base: THREE.Vector3[]; label: string; corner: string; r: number } | null = null;
+  /** edges being rounded with the pointer (⌘B): the document before, the runs (how far the pointer is from them), the
+   *  edges by place, how far back now, a picture of it waiting for the next frame */
+  private bev: { key: string; before: Doc; runs: Run[]; esel: [P3, P3][]; w: number; pending: boolean } | null = null;
+  /** the edges rounded last: their settings can still change it (the same undo step) */
+  private lastBevel: { before: Doc; after: Doc; key: string; esel: [P3, P3][]; opt: BevelOpts } | null = null;
   private reshaping = false;
   private followFace: { key: string; of: Topo; tris: number[] } | null = null;
   private stroke: { s: Stroke; key: string; kind: string; last: THREE.Vector3; at0: THREE.Vector3; plane: THREE.Plane; invert: boolean; sym: { axis: 0 | 2; at: number } | null } | null = null;
@@ -134,14 +179,27 @@ export class Session {
   onFrame: (() => void) | null = null;
   /** in the game's view: W, A, D, X and Space fly the camera there, so they are not tools' keys (their buttons are) */
   flyKeys = false;
+  /** the camera along an axis, or home (the window's studio) */
+  onLook: ((key: 'x+' | 'x-' | 'y+' | 'y-' | 'z+' | 'z-' | 'home') => void) | null = null;
+  /** Blender's keys (src/editor/model/blender.ts): G, R, S with axis locks, proportional editing, E, F, M and the rest */
+  readonly blender: Blender;
+  readonly cage: Cage;
 
   constructor(readonly stage: ModelStage) {
+    this.blender = new Blender({
+      stage, gizmoTarget: () => this.gizmoTarget(), selVerts: (o) => this.selVerts(o), apply: () => this.apply(), say: (x) => this.say(x),
+      live: (p) => live(p), del: () => this.del(), duplicate: () => this.duplicate(), selectAll: () => this.selectAll(), selectNone: () => this.selectNone(),
+      invert: () => this.invert(), separate: () => this.separate(), join: () => this.join(), setHidden: (k, h) => this.setHidden(k, h),
+      setTool: (t) => this.setTool(t), mirror: (a, c) => this.mirror(a, c), linkedAt: (q) => this.linkedAt(q), pointer: () => useLive.getState().pointer,
+      look: (k) => this.onLook?.(k), frame: () => this.onFrame?.(),
+    });
+    this.cage = new Cage({ stage, target: () => this.gizmoTarget(), say: (x) => this.say(x), apply: () => this.apply(), live: (c) => this.showCage(c) });
     stage.onGizmo = (d) => this.gizmoDone(d);
     stage.onStale = () => this.apply();
     this.unsub = useModel.subscribe(() => this.apply());
     this.apply();
   }
-  dispose(): void { this.unsub(); this.stage.onGizmo = null; this.stage.onStale = null; useLive.setState({ ...LIVE0 }); }
+  dispose(): void { if (this.bev) { useModel.setState({ doc: this.bev.before }); this.bev = null; } this.cage.end(false); this.blender.cancel(true); this.unsub(); this.stage.onGizmo = null; this.stage.onStale = null; useLive.setState({ ...LIVE0 }); }
 
   private get s() { return useModel.getState(); }
   private obj(key: string | null): Obj | null { return key ? this.s.doc?.objs[key] ?? null : null; }
@@ -151,40 +209,104 @@ export class Session {
 
   /** the picture, the marks and the gizmo brought up to the store */
   apply(): void {
+    // (a move from the keys in hand holds the picture as it has it: it is brought up as the move is kept or put back)
+    if (this.blender?.active) return;
     this.reshape();
+    this.rebevel();
     const s = this.s, st = this.stage, t = s.tk;
     st.active = s.active;
     st.view = t.view; st.wire = t.wire; st.through = t.through; st.alone = t.alone;
-    st.showEdges = t.wire || EDGE_TOOLS.has(t.tool);
-    st.showDots = t.tool === 'vsel';
+    if (this.points && !Session.picksPoints(t.tool)) { this.points = false; live({ points: false }); }
+    st.showEdges = t.wire || EDGE_TOOLS.has(t.tool) || this.points;
+    st.showDots = t.tool === 'vsel' || this.points;
     st.gizmo.translationSnap = t.grid > 0 ? t.grid : null;
     st.gizmo.rotationSnap = t.grid > 0 ? Math.PI / 12 : null;
     st.sync(s.doc, s.sel, s.osel);
     const o = this.obj(s.active);
     if (o && !o.inst && (s.vsel.length || s.esel.length)) { const r = this.resolve(topoOf(o)); st.markPath(r.vs, r.es); } else st.markPath([], []);
     this.refreshGizmo();
+    if (this.points) st.holdGizmo();
+    // (Skew's and Distort's box round the selection as it is now; held as it is while a drag is in hand)
+    if (!this.cage.active) {
+      const c = CAGES.has(t.tool) ? this.cage.shapeOf(t.tool as CageKind, this.gizmoTarget()) : null, was = useLive.getState().cage;
+      if (c || was) this.showCage(c ? { ...c, hot: was?.kind === c.kind ? was.hot : null } : null);
+    }
+  }
+
+  /** Skew's or Distort's box, in the marks and drawn */
+  private showCage(c: CageShape | null): void { live({ cage: c }); this.stage.cageShow(c); }
+  /** the tools Alt turns to vertices and edges: Move and Turn (Stretch's Alt stretches from the middle) */
+  private static picksPoints(tool: Tool): boolean { return tool === 'move' || tool === 'rotate'; }
+  /** the tools whose click selects as Select's does (its picks, 1 to 5) and whose drag turns the view */
+  private static clicks(tool: Tool): boolean { return tool === 'select' || !!gizmoMode(tool) || CAGES.has(tool); }
+  /** Alt held or let go (a key, or the pointer's own word for it): the vertices and edges shown, or put away */
+  private setPoints(on: boolean): void {
+    on = on && Session.picksPoints(this.s.tk.tool) && !this.blender.active && !this.stage.dragging;
+    if (on === this.points) return;
+    this.points = on;
+    live({ points: on, ...(on ? {} : { hover: null }) });
+    this.apply();
+    const q = useLive.getState().pointer;
+    if (on && q) this.hover(q);
+  }
+  /** a key let go */
+  keyUp(e: KeyboardEvent): void {
+    if (e.key === 'Alt') { this.setPoints(false); this.stage.setFromMiddle(false); if (this.cage.active) this.cage.move(null, { alt: false, shift: e.shiftKey }); }
+    if (e.key === 'Shift' && this.cage.active) this.cage.move(null, { alt: e.altKey, shift: false });
+    this.blender.keyUp(e);
   }
 
   private refreshGizmo(): void {
     const s = this.s, mode = gizmoMode(s.tk.tool), st = this.stage;
     if (!mode || !s.doc) { st.attach(null, null); return; }
-    let target: GizmoTarget | null = null;
-    const o = this.obj(s.active);
-    if (s.osel.length) target = { kind: 'objects', keys: s.osel.filter((k) => !s.doc!.objs[k]?.inst) };
-    else if (o && (s.vsel.length || s.esel.length)) { const T = topoOf(o), r = this.resolve(T); target = { kind: 'verts', key: o.key, verts: this.pathVerts(T, r) }; }
-    else if (o && s.sel.length) target = { kind: 'ids', key: o.key, ids: s.sel, apart: s.tk.apart };
-    st.attach(mode, target);
+    st.attach(mode, this.gizmoTarget());
+  }
+  /** the selection as the gizmo (and the Blender keys' moves) take it: whole objects, vertices, or triangles */
+  gizmoTarget(): GizmoTarget | null {
+    const s = this.s, o = this.obj(s.active);
+    if (!s.doc) return null;
+    if (s.osel.length) { const keys = s.osel.filter((k) => !s.doc!.objs[k]?.inst); return keys.length ? { kind: 'objects', keys } : null; }
+    if (o && !o.inst && (s.vsel.length || s.esel.length)) { const T = topoOf(o), r = this.resolve(T), verts = this.pathVerts(T, r); return verts.length ? { kind: 'verts', key: o.key, verts } : null; }
+    if (o && !o.inst && s.sel.length) return { kind: 'ids', key: o.key, ids: s.sel, apart: s.tk.apart };
+    return null;
+  }
+  /** the welded vertices of the selection in object `o` (its vertices and edges, else its triangles') */
+  selVerts(o: Obj): number[] {
+    const s = this.s;
+    if (s.active !== o.key) return [];
+    const T = topoOf(o);
+    if (s.vsel.length || s.esel.length) return this.pathVerts(T, this.resolve(T));
+    return s.sel.length ? vertsOfIds(o, s.sel) : [];
+  }
+  /** everything joined to what is under the pointer, selected (Blender's L) */
+  linkedAt(q: Pt): boolean {
+    const surf = this.stage.surfaceAt(q.x, q.y, 6), o = surf ? this.obj(surf.key) : null, s = this.s;
+    if (!surf || !o || o.inst) return false;
+    const m = meshOf(o), ks = joined(o, surf.k);
+    if (s.tk.tool === 'vsel') {
+      const T = topoOf(o), vs = new Set<number>();
+      for (const k of ks) for (let c = 0; c < 3; c++) vs.add(T.vOf[k * 3 + c]);
+      const add = s.active === o.key;
+      s.select({ active: o.key, vsel: [...(add ? s.vsel : []), ...[...vs].map((v) => p3(vpos(T, v)))], esel: add ? s.esel : [], sel: [], osel: [] });
+    } else {
+      const add = s.active === o.key ? s.sel : [];
+      s.select({ active: o.key, sel: [...new Set([...add, ...ks.map((k) => m.id[k])])], osel: [], vsel: [], esel: [] });
+    }
+    this.say(`${o.name}: everything joined to it selected`);
+    return true;
   }
 
   private gizmoDone(d: GizmoDone): void {
     const s = this.s;
     if (!s.doc) return;
-    const how = s.tk.tool === 'rotate' ? 'turned' : s.tk.tool === 'scale' ? 'stretched' : 'moved';
+    const how = this.blender.how ?? (s.tk.tool === 'rotate' ? 'turned' : s.tk.tool === 'scale' ? 'stretched' : 'moved');
     if (d.kind === 'objects') {
       let doc = s.doc;
       for (const k of d.keys) {
         const m = this.stage.inModel(k, d.m);
-        doc = withObj(doc, k, (o) => withOps(o, [{ op: OP.MOVE, ids: allIds(o), m: rows(m) }, ...(m.determinant() < 0 ? [{ op: OP.TURN, ids: allIds(o) }] : [])]));
+        // (its lines of the editor's own with it: a move of triangles leaves them where they were)
+        const lines = (o: Obj): GeoOp[] => { const pts = meshOf(o).loose.filter((L) => L.alive).flatMap((L) => [...L.a, ...L.b]); return pts.length ? [{ op: OP.VMOVE, ids: [], corners: [], m: rows(m), pts }] : []; };
+        doc = withObj(doc, k, (o) => withOps(o, [{ op: OP.MOVE, ids: allIds(o), m: rows(m) }, ...lines(o), ...(m.determinant() < 0 ? [{ op: OP.TURN, ids: allIds(o) }] : [])]));
       }
       s.commit(`${d.keys.length === 1 ? s.doc.objs[d.keys[0]]?.name ?? 'Object' : `${d.keys.length} objects`} ${how}`, doc);
       return;
@@ -196,7 +318,9 @@ export class Session {
     }
     // (the vertices selected go with the move: they are kept by place)
     const mv = (q: P3): P3 => p3(new THREE.Vector3(...q).applyMatrix4(d.m));
-    addOps(d.key, [{ op: OP.VMOVE, ids: [], corners: d.corners, m: rows(d.m) }], `Vertices ${how}`, { vsel: s.vsel.map(mv), esel: s.esel.map(([a, b]) => [mv(a), mv(b)] as [P3, P3]) });
+    // (and the ends of lines there, those in the air on no corner)
+    const pts = [...s.vsel.flat(), ...s.esel.flatMap(([a, b]) => [...a, ...b])];
+    addOps(d.key, [{ op: OP.VMOVE, ids: [], corners: d.corners, m: rows(d.m), ...(pts.length ? { pts } : {}) }], `Vertices ${how}`, { vsel: s.vsel.map(mv), esel: s.esel.map(([a, b]) => [mv(a), mv(b)] as [P3, P3]) });
   }
 
   // ---- vertices and edges, kept by place and found again in the model as it is
@@ -210,7 +334,7 @@ export class Session {
   private pathVerts(T: Topo, r: { vs: number[]; es: number[] }): number[] { return [...new Set([...r.vs, ...r.es.flatMap((e) => [T.edges[e].a, T.edges[e].b])])]; }
   private snapWant() {
     const t = this.s.tk;
-    return t.tool === 'vsel' ? { verts: t.path !== 'edges', edges: t.path !== 'verts', mid: false, loose: true }
+    return t.tool === 'vsel' || this.points ? { verts: t.path !== 'edges', edges: t.path !== 'verts', mid: false, loose: true }
       : t.tool === 'erase' ? { verts: true, edges: true, mid: false, loose: true } : { verts: true, edges: true, mid: true, loose: false };
   }
 
@@ -218,7 +342,8 @@ export class Session {
   private objectAt(q: Pt, r = 12): { key: string; surf: Surface | null } | null {
     const surf = this.stage.surfaceAt(q.x, q.y, r), s = this.s;
     const key = surf?.key ?? s.active;
-    if (!key || !this.obj(key) || this.obj(key)!.inst) return null;
+    // (the one worked in, locked: a tool does not work in it)
+    if (!key || !this.obj(key) || this.obj(key)!.inst || this.obj(key)!.locked) return null;
     if (key !== s.active) s.select({ active: key, sel: [], vsel: [], esel: [], osel: [] });
     return { key, surf };
   }
@@ -229,7 +354,22 @@ export class Session {
    *  'camera': the drag turns the camera, and a press let go without one is a click (`click`); 'nav': a camera tool's */
   down(q: Pt, mods: Mods): 'take' | 'gizmo' | 'camera' | 'nav' {
     const tool = this.s.tk.tool;
+    // (a move from the keys in hand: a click keeps it)
+    if (this.blender.active) { this.blender.move(q); this.blender.confirm(); return 'take'; }
+    // (edges being rounded with the pointer: a click keeps it)
+    if (this.bev) { this.bevelMove(q); this.finishBevel(true); return 'take'; }
     this.held = mods.add;
+    // (Alt with Move or Turn: a click takes a vertex or an edge, a drag a box of them, as A's do; with Stretch, the
+    // stretch from the middle)
+    if (Session.picksPoints(tool)) this.setPoints(mods.alt);
+    this.stage.setFromMiddle(mods.alt);
+    // (Skew, Distort: a press on a corner or a face of the box takes it; elsewhere, as Move's)
+    if (CAGES.has(tool)) {
+      const c = useLive.getState().cage, hd = c ? this.cage.handleAt(q, c) : null;
+      if (c && hd && this.cage.begin(hd, q, c, mods)) { this.press = { q, mods, draw: false, began: true, t: performance.now(), cage: true }; return 'take'; }
+      return 'camera';
+    }
+    if (this.points) { this.press = { q, mods, draw: false, began: false, t: performance.now(), points: true }; return 'take'; }
     if (this.stage.gizmoActive) return 'gizmo';
     if (tool === 'orbit' || tool === 'pan' || tool === 'zoom') return 'nav';
     if (tool !== 'select' && gizmoMode(tool)) return 'camera';
@@ -242,14 +382,19 @@ export class Session {
 
   move(q: Pt, mods: Mods): void {
     this.held = mods.add;
+    if (this.blender.move(q)) { live({ pointer: q }); return; }
+    if (this.bev) { live({ pointer: q }); this.bevelMove(q); return; }
     const p = this.press, tool = this.s.tk.tool;
     live({ pointer: q });
-    if (this.stage.dragging) return;
+    if (p?.cage) { this.cage.move(q, mods); return; }
+    if (this.stage.dragging) { this.stage.setFromMiddle(mods.alt); return; }
+    if (!p && Session.picksPoints(tool)) this.setPoints(mods.alt);
     if (p && !p.draw && Math.hypot(q.x - p.q.x, q.y - p.q.y) > 4) { live({ marquee: [p.q.x, p.q.y, q.x, q.y] }); return; }
     if (p && tool === 'paint') { this.paintAt(q, false); return; }
     if (tool === 'sculpt' && this.stroke) { this.sculptMove(q); return; }
     // (the eraser with Shift held: whatever it passes over, the button down or not)
     if (tool === 'erase') { if (mods.shift) { this.eraseSweep(q); return; } this.sweep = null; }
+    if (this.ride) this.ride.alt = mods.alt;
     this.hover(q);
   }
 
@@ -258,10 +403,13 @@ export class Session {
     this.press = null;
     this.held = mods.add;
     if (!p) return;
-    if (mq) { live({ marquee: null }); this.boxSelect(mq, p.mods); return; }
+    if (p.cage) { this.cage.move(q, mods); this.cage.end(true); return; }
+    // (Alt is what took the vertices: with it, Shift or Ctrl (⌘) adds one, or takes it out if it was in)
+    const pm: Mods = p.points ? { add: p.mods.add || p.mods.shift, alt: false, shift: false } : p.mods;
+    if (mq) { live({ marquee: null }); this.boxSelect(mq, pm, p.points); return; }
     if (this.painted) { this.endPaint(); return; }
     if (this.stroke) { this.sculptEnd(); return; }
-    if (!p.draw) { if (this.s.tk.tool === 'vsel') this.clickPath(q, p.mods); else this.clickSelect(q, p.mods); return; }
+    if (!p.draw) { if (this.s.tk.tool === 'vsel' || p.points) this.clickPath(q, pm); else this.clickSelect(q, p.mods); return; }
     // (a drawing tool's release after a drag is its next click)
     if (Math.hypot(q.x - p.q.x, q.y - p.q.y) > 6) this.drawAt(q, false, mods);
   }
@@ -274,7 +422,7 @@ export class Session {
     const s = this.s;
     // (a double click closes a spline, and a loop of lines on open ground)
     if (this.draft?.tool === 'spline') { this.finishShape(null); return true; }
-    if (s.tk.tool === 'line' && this.loop.length >= 3) { this.closeLoop(); return true; }
+    if (s.tk.tool === 'line' && this.pen) { this.endPen(); return true; }
     // (SketchUp's: a double click on a face with Push/Pull pulls it as far as the last pull went)
     if (s.tk.tool === 'push' && this.lastPush) {
       const f = this.faceAt(q);
@@ -295,11 +443,18 @@ export class Session {
   /** what the pointer would take, shown before a press */
   private hover(q: Pt): void {
     const tool = this.s.tk.tool, st = this.stage;
-    if (tool === 'vsel' || tool === 'line' || tool === 'erase' || tool === 'measure' || tool === 'slice' || tool === 'align' || SHAPES.has(tool)) {
+    if (CAGES.has(tool)) {
+      const c = useLive.getState().cage, hot = c ? this.cage.handleAt(q, c) : null;
+      if (c && hot !== c.hot) this.showCage({ ...c, hot });
+      return;
+    }
+    if (tool === 'line') { this.penHover(q); return; }
+    if (this.points || tool === 'vsel' || tool === 'erase' || tool === 'measure' || tool === 'slice' || tool === 'align' || SHAPES.has(tool)) {
       const key = this.draft?.key ?? useLive.getState().chain?.key ?? useLive.getState().measure?.key ?? st.surfaceAt(q.x, q.y, 10)?.key ?? this.s.active;
-      const sn = key && this.obj(key) ? st.snap(q.x, q.y, key, this.snapWant()) : null;
+      let sn = key && this.obj(key) ? st.snap(q.x, q.y, key, this.snapWant()) : null;
+      // (lines drawn in the air are on no triangle under the pointer: taken from wherever they are)
+      if ((this.points || tool === 'vsel' || tool === 'erase') && sn?.kind !== 'vertex') sn = st.wireSnap(q.x, q.y, false) ?? sn;
       live({ hover: sn });
-      if (tool === 'line' && this.loop.length) { const p = this.groundAt(q); live({ outline: { key: NEW_KEY, pts: p ? [...this.loop, p] : [...this.loop], first: this.loop[0] } }); }
       if (this.draft) {
         const o = this.outlineOf(this.draft, q, sn);
         live({ outline: o ? { key: this.draft.key, pts: o.pts, first: this.draft.a } : null, label: o?.label ?? '' });
@@ -331,6 +486,8 @@ export class Session {
       return;
     }
     if (tool === 'inset') {
+      if (this.ride) { this.rideShow(q); return; }
+      if (this.rideReady()) { live({ face: null, label: 'press, then move: the edges offset over the surface' }); return; }
       const f = this.insetFace;
       if (f) {
         const o = this.obj(f.key), d = this.insetBy(f, q), ring = o && d !== 0 && topoOf(o) === f.of ? insetRing(o, f.tris, d) : null;
@@ -364,9 +521,19 @@ export class Session {
 
   private clickSelect(q: Pt, mods: Mods): void {
     const s = this.s, surf = this.stage.surfaceAt(q.x, q.y, 3), o = surf ? this.obj(surf.key) : null;
-    if (!surf || !o) { if (!mods.add && !mods.alt) s.select({ sel: [], osel: [], vsel: [], esel: [] }); return; }
+    if (!surf || !o) {
+      // (an object's lines in the air, under the pointer: the object, whole)
+      const w = this.stage.wireSnap(q.x, q.y, false), wo = w ? this.obj(w.key) : null;
+      if (wo) { const osel = this.combine(s.osel, [wo.key], mods); s.select({ osel, active: osel.includes(wo.key) ? wo.key : osel[osel.length - 1] ?? s.active, sel: [], vsel: [], esel: [] }); return; }
+      if (!mods.add && !mods.alt) s.select({ sel: [], osel: [], vsel: [], esel: [] });
+      return;
+    }
     if (s.tk.pick === 'object' || o.inst) {
-      const osel = this.combine(s.osel, [o.key], mods);
+      // (an object of a group (src/editor/model/layers.ts): the whole group; again, with the group taken whole, that one
+      // alone)
+      const g = s.doc ? groupOf(s.doc, o.key) : null, ms = g && s.doc ? objsOf(s.doc, g.key).filter((k) => k === o.key || !s.doc!.objs[k].locked) : [o.key];
+      const whole = !!g && ms.length === s.osel.length && ms.every((k) => s.osel.includes(k)), alone = s.osel.length === 1 && s.osel[0] === o.key;
+      const osel = this.combine(s.osel, g && !whole && !alone ? ms : [o.key], mods);
       s.select({ osel, active: osel.includes(o.key) ? o.key : osel[osel.length - 1] ?? s.active, sel: [], vsel: [], esel: [] });
       return;
     }
@@ -381,11 +548,11 @@ export class Session {
     s.select({ sel, osel: [], vsel: [], esel: [] });
   }
 
-  private boxSelect(rect: [number, number, number, number], mods: Mods): void {
+  private boxSelect(rect: [number, number, number, number], mods: Mods, points = false): void {
     const s = this.s, st = this.stage;
-    if (s.tk.tool === 'vsel') {
-      const o = this.obj(s.active) ?? this.obj(st.under(0, 0, 0, rect)[0]?.key ?? null);
-      if (!o || o.inst) return;
+    if (s.tk.tool === 'vsel' || points) {
+      const a = this.obj(s.active), o = a && !a.locked ? a : this.obj(st.under(0, 0, 0, rect)[0]?.key ?? null);
+      if (!o || o.inst || o.locked) return;
       const T = topoOf(o), inside = new Set(st.vertsIn(o.key, rect)), path = s.tk.path;
       const vs = path === 'edges' ? [] : [...inside].map((v) => p3(vpos(T, v)));
       const es: [P3, P3][] = path === 'verts' ? [] : T.edges.flatMap((E, e): [P3, P3][] => (inside.has(E.a) && inside.has(E.b) && st.seen(T, e) ? [[p3(vpos(T, E.a)), p3(vpos(T, E.b))]] : []));
@@ -412,7 +579,11 @@ export class Session {
   }
 
   private clickPath(q: Pt, mods: Mods): void {
-    const s = this.s, at = this.objectAt(q), o = at ? this.obj(at.key) : null;
+    // (the object of the vertex or edge shown under the pointer, where one is: what is shown is what is taken, not a
+    // piece beside it that the wider look round the pointer finds first)
+    const h = useLive.getState().hover, ho = h ? this.obj(h.key) : null;
+    if (ho && !ho.inst && ho.key !== this.s.active) this.s.select({ active: ho.key, sel: [], vsel: [], esel: [], osel: [] });
+    const s = this.s, at = ho && !ho.inst ? { key: ho.key } : this.objectAt(q), o = at ? this.obj(at.key) : null;
     if (!o) { if (!mods.add && !mods.alt) s.select({ vsel: [], esel: [] }); return; }
     const T = topoOf(o), sn = this.stage.snap(q.x, q.y, o.key, this.snapWant());
     if (!sn) { if (!mods.add && !mods.alt) this.s.select({ vsel: [], esel: [], sel: [] }); return; }
@@ -439,7 +610,12 @@ export class Session {
     }
     if (SHAPES.has(tool)) { if (!this.draft) return pressed && this.startShape(q); this.finishShape(q); return false; }
     if (tool === 'push') { if (!L.push) return pressed && this.startPush(q); this.finishPush(q); return false; }
-    if (tool === 'inset') { if (!this.insetFace) return pressed && this.startInset(q); this.finishInset(q); return false; }
+    if (tool === 'inset') {
+      if (this.ride) { this.finishRide(q); return false; }
+      if (!this.insetFace) return pressed && (this.rideReady() ? this.startRide(q) : this.startInset(q));
+      this.finishInset(q);
+      return false;
+    }
     if (tool === 'measure') { if (pressed || L.measure) this.measureClick(q); return true; }
     if (tool === 'slice') { if (pressed) this.sliceClick(q); return false; }
     if (tool === 'add') { if (pressed) this.addClick(q); return false; }
@@ -451,45 +627,155 @@ export class Session {
     return false;
   }
 
-  /** the line tool's segment from `a` to `b` (SketchUp's): its ends made vertices where they are on edges, then joined */
-  private lineTo(a: Snap, b: Snap): 'face' | 'line' | 'none' {
-    const o = this.obj(a.key);
-    if (!o || a.key !== b.key || a.pos.distanceToSquared(b.pos) < 1e-10) return 'none';
-    let T: Topo = topoOf(o);
-    const extra: GeoOp[] = [];
-    for (const sn of [a, b]) {
-      if (sn.kind !== 'edge' || T.find(sn.pos.x, sn.pos.y, sn.pos.z) >= 0) continue;
-      const T0 = sn.of, E = T0.edges[sn.e], ends = E ? [vpos(T0, E.a), vpos(T0, E.b)] : [];
-      const hit = edgeThrough(T, sn.pos, ends.map((p) => T.find(p.x, p.y, p.z)).filter((x) => x >= 0));
-      if (!hit) continue;
-      extra.push(...splitEdgeAt(T, hit.e, hit.s));
-      T = simulate(o, extra);
+  // ---- the Line tool (SketchUp's): lines from any point to any point, a face where they close a flat loop
+
+  /** the point the Line tool takes at `q`, from the line's start `from` (SketchUp's inferences): an end, a middle or a
+   *  point of an edge of the object under the pointer or of any object's lines; else a point of the face under it; else,
+   *  from a start, along an axis through it (within 8 px of it), or in the air (the plane through the start facing the
+   *  eye; the ground from a point on it); else the ground */
+  private penAt(q: Pt, from: Pen | null): Pen | null {
+    const st = this.stage, want = { verts: true, edges: true, mid: true, loose: true };
+    const near = st.surfaceAt(q.x, q.y, 10), no = near ? this.obj(near.key) : null;
+    const own = near && no && !no.inst ? st.snap(q.x, q.y, near.key, want) : null;
+    const sn = own?.kind === 'vertex' ? own : st.wireSnap(q.x, q.y) ?? own;
+    if (sn) return { key: sn.key, pos: sn.pos.clone(), kind: sn.kind === 'vertex' ? 'end' : sn.mid ? 'mid' : 'edge', snap: sn };
+    const f = st.surfaceAt(q.x, q.y, 0), fo = f ? this.obj(f.key) : null;
+    if (f && fo && !fo.inst) return { key: f.key, pos: f.at.clone(), kind: 'face', surf: f };
+    if (from) {
+      const ax = this.axisAt(q, from);
+      if (ax) return { key: null, pos: ax.pos, kind: 'axis', axis: ax.axis };
+      if (Math.abs(from.pos.y) < 1e-4) { const g = this.groundAt(q); if (g) return { key: null, pos: g, kind: 'ground' }; }
+      const k = from.key ?? NEW_KEY, ray = st.rayIn(q.x, q.y, k, from.pos), n = st.eyeIn(k, from.pos).sub(from.pos).normalize();
+      const den = n.dot(ray.direction), t = Math.abs(den) > 1e-6 ? n.dot(from.pos.clone().sub(ray.origin)) / den : -1;
+      return t > 0 ? { key: null, pos: ray.at(t, new THREE.Vector3()), kind: 'air' } : null;
     }
-    const r = connect(T, T.find(a.pos.x, a.pos.y, a.pos.z), T.find(b.pos.x, b.pos.y, b.pos.z), this.stage.eyeIn(o.key, a.pos));
-    extra.push(...r.ops);
-    if (!extra.length) return 'none';
-    addOps(o.key, extra, `${o.name}: a line drawn${r.face ? ', a face made' : ''}`);
-    return r.face ? 'face' : 'line';
+    // (a first point on nothing: the ground, where the pointer meets it near enough; else the plane through the middle of
+    // what is drawn facing the eye: a garment's editor looks across at it, not down at a floor)
+    const g = this.groundAt(q), mid = this.middle(), eye = st.eyeIn(NEW_KEY);
+    if (g && (!mid || g.distanceTo(eye) <= 3 * mid.distanceTo(eye))) return { key: null, pos: g, kind: 'ground' };
+    if (!mid) return null;
+    const ray = st.rayIn(q.x, q.y, NEW_KEY), n = eye.clone().sub(mid).normalize(), den = n.dot(ray.direction);
+    const t = Math.abs(den) > 1e-6 ? n.dot(mid.clone().sub(ray.origin)) / den : -1;
+    return t > 0 ? { key: null, pos: ray.at(t, new THREE.Vector3()), kind: 'air' } : null;
+  }
+  private mid: { doc: Doc; p: THREE.Vector3 | null } | null = null;
+  /** the middle of what is drawn, in the model's frame (null: nothing) */
+  private middle(): THREE.Vector3 | null {
+    const doc = this.s.doc;
+    if (!doc) return null;
+    if (this.mid?.doc !== doc) {
+      const b = this.stage.bounds();
+      this.mid = { doc, p: b.isEmpty() ? null : b.getCenter(new THREE.Vector3()).applyMatrix4(this.stage.frameOf(NEW_KEY).invert()) };
+    }
+    return this.mid.p?.clone() ?? null;
+  }
+  /** the point along an axis through `from` (x red, y up blue, z green) nearest the pointer, where it is within 8 px of
+   *  the axis in the picture (on the grid's steps where there is one) */
+  private axisAt(q: Pt, from: Pen): { pos: THREE.Vector3; axis: number } | null {
+    const st = this.stage, k = from.key ?? NEW_KEY, a = st.screenOf(k, from.pos), g = this.s.tk.grid;
+    if (a.w <= 0 || Math.hypot(q.x - a.x, q.y - a.y) < 10) return null;
+    const ray = st.rayIn(q.x, q.y, k, from.pos), reach = st.pixelSize(k, from.pos) * 100;
+    let best: { pos: THREE.Vector3; axis: number } | null = null, bd = 8;
+    for (let ax = 0; ax < 3; ax++) {
+      const d = new THREE.Vector3().setComponent(ax, 1), b = st.screenOf(k, from.pos.clone().addScaledVector(d, reach));
+      const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+      // (an axis pointing at the eye is a point in the picture: no line to keep to)
+      if (b.w <= 0 || L < 25) continue;
+      const off = Math.abs((q.x - a.x) * dy - (q.y - a.y) * dx) / L;
+      if (off >= bd) continue;
+      let t = axisT(from.pos, d, ray);
+      if (!Number.isFinite(t)) continue;
+      if (g > 0) t = Math.round(t / g) * g;
+      bd = off;
+      best = { pos: from.pos.clone().addScaledVector(d, t), axis: ax };
+    }
+    return best;
+  }
+  /** the Line tool's marks for the pointer at `q` */
+  private penHover(q: Pt): void {
+    const a = this.pen, b = this.penAt(q, a), L = useLive.getState();
+    if (!b) { live({ hover: null, pen: null }); return; }
+    const len = a ? metres(a.pos.distanceTo(b.pos)) : '';
+    const what = b.kind === 'axis' ? `On ${AXIS_NAME[b.axis ?? 0][0].toUpperCase()}${AXIS_NAME[b.axis ?? 0].slice(1)} Axis` : PEN_TIP[b.kind];
+    const tip = L.typed ? L.typed : [what, len].filter(Boolean).join(' · ');
+    live({ hover: b.snap ?? null, pen: { a: a ? { key: a.key ?? NEW_KEY, pos: a.pos } : null, b: { key: b.key ?? a?.key ?? NEW_KEY, pos: b.pos }, kind: b.kind, axis: b.kind === 'axis' ? b.axis ?? -1 : -1, tip } });
+  }
+  /** the line in hand let go */
+  private endPen(): void {
+    this.pen = null;
+    live({ pen: null, label: '' });
   }
   private lineClick(q: Pt): void {
-    const chain = useLive.getState().chain, at = chain ? { key: chain.key } : this.objectAt(q);
-    const sn = at ? this.stage.snap(q.x, q.y, at.key, this.snapWant()) : null;
-    if (!sn) {
-      // (off the model, or with a loop on open ground in hand: a point on the ground; back at the first, a face)
-      if (chain || (!this.loop.length && this.stage.surfaceAt(q.x, q.y, 6))) { if (!chain) this.say('Line: on the model it goes from vertices and edges (click near one); on open ground it draws a loop that becomes a face'); return; }
-      const p = this.groundAt(q);
-      if (!p) return;
-      const first = this.loop[0] ? this.stage.screenOf(NEW_KEY, this.loop[0]) : null;
-      if (first && this.loop.length >= 3 && Math.hypot(first.x - q.x, first.y - q.y) < 12) { this.closeLoop(); return; }
-      this.loop.push(p);
-      live({ outline: { key: NEW_KEY, pts: [...this.loop], first: this.loop[0] }, label: `${this.loop.length} points: click the first again (or Enter) to close` });
-      return;
+    const b = this.penAt(q, this.pen);
+    if (!b) return;
+    if (!this.pen) { this.pen = b; this.penHover(q); return; }
+    this.penTo(b);
+    this.penHover(q);
+  }
+  /** the line in hand drawn to `b`; it goes on from there (SketchUp's), unless a face was made */
+  private penTo(b: Pen): void {
+    const a = this.pen;
+    if (!a) return;
+    const r = this.drawLine(a, b);
+    if (!r) return;
+    this.pen = r.face ? null : { key: r.key, pos: b.pos.clone(), kind: 'end' };
+    if (r.face) live({ pen: null });
+  }
+  /** the point `p` as a point on a triangle of object `o` (null: it is on none of them) */
+  private refOn(o: Obj, p: Pen, T: Topo): Ref | null {
+    if (p.key !== o.key) return null;
+    if (p.snap?.kind === 'vertex') { const v = T.find(p.pos.x, p.pos.y, p.pos.z); return v >= 0 ? refAt(T, v) : null; }
+    const f = p.surf, m = meshOf(o);
+    if (!f || f.k >= m.idx.length / 3 || m.id[f.k] !== f.id) return null;
+    const P = (c: number) => new THREE.Vector3().fromArray(m.pos, m.idx[f.k * 3 + c] * 3), w = new THREE.Vector3();
+    if (!new THREE.Triangle(P(0), P(1), P(2)).getBarycoord(f.at, w)) return null;
+    return [f.id, w.x, w.y];
+  }
+  /** a line from `a` to `b` (SketchUp's): in the object either is on (the start's first), else in the line's own object
+   *  of lines, made where there is none. Its ends split the edges and lines they are on; between two vertices it is
+   *  joined as the car editor's line is (a face where it closes a flat loop, over lines in the air too); else a line of
+   *  its own, its ends on the object's triangles (an edge) or at places of their own (a wire). Null: nothing drawn */
+  private drawLine(a: Pen, b: Pen): { key: string; face: boolean } | null {
+    const s = this.s;
+    if (!s.doc || a.pos.distanceToSquared(b.pos) < 1e-10) return null;
+    let doc = s.doc, made = '';
+    let key = [a.key, b.key].find((k): k is string => !!k && !!doc.objs[k] && !doc.objs[k].inst && !doc.objs[k].locked) ?? null;
+    if (!key) {
+      key = made = freeName(doc, 'lines');
+      doc = addObj(doc, freshObj(key, key, NO_TRIS(), [s.tk.look]));
     }
-    if (!chain) { live({ chain: sn }); return; }
-    const r = this.lineTo(chain, sn);
-    // (a face made ends the line, as SketchUp's does; else it goes on from this point: found again in the model as it is)
-    const o = this.obj(sn.key), T = o ? topoOf(o) : null, v = T ? T.find(sn.pos.x, sn.pos.y, sn.pos.z) : -1;
-    live({ chain: r === 'face' || !T || v < 0 ? null : { kind: 'vertex', v, pos: sn.pos.clone(), of: T, key: sn.key } });
+    const o = doc.objs[key];
+    let T = topoOf(o);
+    const extra: GeoOp[] = [];
+    // (an end on an edge or a line of the object: split there)
+    for (const p of [a, b]) {
+      const sn = p.snap;
+      if (p.key !== key || sn?.kind !== 'edge' || T.find(p.pos.x, p.pos.y, p.pos.z) >= 0) continue;
+      const T0 = sn.of, E = T0.edges[sn.e], ends = E ? [vpos(T0, E.a), vpos(T0, E.b)] : [];
+      const hit = edgeThrough(T, p.pos, ends.map((x) => T.find(x.x, x.y, x.z)).filter((x) => x >= 0));
+      if (!hit) continue;
+      const H = T.edges[hit.e];
+      if (H.tris.length) extra.push(...splitEdgeAt(T, hit.e, hit.s));
+      else {
+        const x = vpos(T, H.a), y = vpos(T, H.b), q = p.pos;
+        extra.push({ op: OP.UNEDGE, ids: [], drop: [...H.loose] }, { op: OP.WIRE, ids: [], m: [x.x, x.y, x.z, q.x, q.y, q.z, q.x, q.y, q.z, y.x, y.y, y.z] });
+      }
+      T = simulate(o, extra);
+    }
+    const pv = T.find(a.pos.x, a.pos.y, a.pos.z), qv = T.find(b.pos.x, b.pos.y, b.pos.z);
+    let face = false;
+    if (pv >= 0 && qv >= 0) {
+      const c = lookOf(o.mats[0] ?? s.tk.look).rgb, r = connect(T, pv, qv, this.stage.eyeIn(key, a.pos), [0, 0, c[0], c[1], c[2], 255]);
+      extra.push(...r.ops);
+      face = r.face;
+    } else {
+      const ra = this.refOn(o, a, T), rb = this.refOn(o, b, T);
+      extra.push(ra && rb ? { op: OP.EDGE, ids: [], edges: [[ra, rb]] } : { op: OP.WIRE, ids: [], m: [a.pos.x, a.pos.y, a.pos.z, b.pos.x, b.pos.y, b.pos.z] });
+    }
+    // (along an edge there already: nothing to draw; the line goes on from its end)
+    if (!extra.length) return { key, face: false };
+    s.commit(`${o.name}: a line drawn${face ? ', a face made' : ''}${made ? ' (an object of lines of its own)' : ''}`, withObj(doc, key, (x) => withOps(x, extra)), { active: key, sel: [], osel: [], vsel: [], esel: [] });
+    return { key, face };
   }
 
   /** the point of the open ground (the model's own level) under `q`, on the grid */
@@ -510,12 +796,6 @@ export class Session {
     const name = freeName(doc, what.replace(/\s.*$/, ''));
     s.commit(`${/^[aeiou]/.test(what) ? 'An' : 'A'} ${what} drawn on the ground: a new object, ${name} (Push/Pull raises it)`, addObj(doc, freshObj(name, name, arrays, [s.tk.look])), { active: name, osel: [], sel: [], vsel: [], esel: [] });
     return true;
-  }
-  private closeLoop(): void {
-    const pts = this.loop;
-    this.loop = [];
-    live({ outline: null, label: '' });
-    if (pts.length >= 3) this.newFace(pts, 'face');
   }
 
   private onDraft(dr: Draft, q: Pt | null, sn: Snap | null): THREE.Vector3 | null {
@@ -719,6 +999,269 @@ export class Session {
     const r = insetOps(o, f.tris, d);
     if (!r) { this.say(`Offset in ${metres(d)}: the face has no room for it (or has a hole in it)`); return; }
     addOps(o.key, r.ops, `${o.name}: a face's edge offset ${metres(d)} inwards`, { sel: r.inner, vsel: [], esel: [], osel: [] });
+  }
+
+  // ---- edges offset over the surface (Kobina, 3 Dec 2026: "do what we do in offset to selected edges ... they will be
+  // duplicated but only move around (sitting on) the source object. dropping these edges ... now edits the topology or
+  // mesh of the source"): the Offset tool with edges selected. A press takes them; the pointer's distance from them over
+  // the surface (or a figure typed) is how far across their copies go, a few millimetres at a time on the surface; with
+  // Alt they slide with the pointer instead. A click drops them as Options says: cut into the surface (knife.ts), an
+  // object of lines, or the host's own (a garment's stitching)
+
+  private rideReady(): boolean {
+    const s = this.s, o = this.obj(s.active);
+    return !!o && !o.inst && s.esel.length > 0 && !s.sel.length && !s.osel.length;
+  }
+  private startRide(q: Pt): boolean {
+    const o = this.obj(this.s.active);
+    if (!o || o.inst) return false;
+    const T = topoOf(o), es = this.resolve(T).es;
+    if (!es.length) { this.say('Offset: the edges selected are not on the object as it is'); return false; }
+    const runs = runsOf(T, es);
+    this.ride = { key: o.key, of: T, runs, at: this.rideAt(q, o.key, runs), alt: false, d: 0 };
+    live({ typed: '', face: null });
+    this.rideShow(q);
+    return true;
+  }
+  /** the pointer's point on the object's surface (else on the plane of the edges' first point) */
+  private rideAt(q: Pt, key: string, runs: readonly Run[]): THREE.Vector3 | null {
+    const surf = this.stage.surfaceAt(q.x, q.y, 0, key);
+    if (surf) return surf.at.clone();
+    const p0 = runs[0]?.pts[0], n0 = runs[0]?.ns[0];
+    return p0 && n0 ? rayPlane(planeOf(p0, n0), this.stage.rayIn(q.x, q.y, key, p0)) : null;
+  }
+  /** how far across the runs point `p` is, along the surface there (less than none: their right) */
+  private rideBy(runs: readonly Run[], p: THREE.Vector3): number {
+    let best = Infinity, out = 0;
+    const ab = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3(), sd = new THREE.Vector3();
+    for (const R of runs) {
+      const k = R.pts.length, segs = R.closed ? k : Math.max(1, k - 1);
+      for (let i = 0; i < segs; i++) {
+        const j = (i + 1) % k, a = R.pts[i], b = R.pts[j];
+        ab.subVectors(b, a);
+        const L2 = ab.lengthSq(), t = L2 > 1e-14 ? Math.max(0, Math.min(1, v.subVectors(p, a).dot(ab) / L2)) : 0;
+        v.subVectors(p, a).addScaledVector(ab, -t);
+        n.copy(R.ns[i]).lerp(R.ns[j], t).normalize();
+        v.addScaledVector(n, -v.dot(n));
+        const d = v.length();
+        if (d < best) { best = d; out = Math.sign(v.dot(sd.copy(R.side[i]).lerp(R.side[j], t))) * d; }
+      }
+    }
+    const g = this.s.tk.grid;
+    return g > 0 ? Math.round(out / g) * g : Math.round(out * 1000) / 1000;
+  }
+  /** the copies as they are with the pointer at `q` (or a figure typed): their points, how far across, the slide */
+  private rideLines(q: Pt | null, typed?: number): { lines: THREE.Vector3[][]; d: number; slide: THREE.Vector3 | null } {
+    const r = this.ride!, p = q ? this.rideAt(q, r.key, r.runs) : null;
+    let d = 0, slide: THREE.Vector3 | null = null;
+    if (typed !== undefined) d = (r.d < 0 ? -1 : 1) * typed;
+    else if (r.alt) slide = p && r.at ? p.clone().sub(r.at) : null;
+    else d = p ? this.rideBy(r.runs, p) : 0;
+    if (typed === undefined && !r.alt) r.d = d;
+    const S = surfOf(r.of);
+    return { lines: r.runs.map((R) => (slide || d ? rideRun(S, R, d, slide) : R.pts)), d, slide };
+  }
+  private rideShow(q: Pt): void {
+    const r = this.ride!, o = this.obj(r.key);
+    if (!o || topoOf(o) !== r.of) { this.ride = null; live({ ride: null, label: '' }); return; }
+    const { lines, d, slide } = this.rideLines(q);
+    const segs: [THREE.Vector3, THREE.Vector3][] = [];
+    lines.forEach((pts, i) => { const k = pts.length, n = r.runs[i].closed ? k : k - 1; for (let j = 0; j < n; j++) segs.push([pts[j], pts[(j + 1) % k]]); });
+    live({ ride: { key: r.key, segs }, label: slide ? 'slid over the surface (let go of Alt to offset across)' : d ? `offset ${metres(Math.abs(d))} ${d > 0 ? 'left' : 'right'} over the surface · ${this.dropName()}` : 'move off the edges, or type how far' });
+  }
+  private dropName(): string {
+    const k = this.s.tk.rideDrop;
+    return k === 'lines' ? 'drops as lines' : k === 'cut' ? 'cuts into the surface' : `drops as ${hostNow()?.lineDrops?.find((x) => x.id === k)?.label.toLowerCase() ?? 'cut'}`;
+  }
+  private finishRide(q: Pt | null, typed?: number): void {
+    const r = this.ride, o = r ? this.obj(r.key) : null;
+    if (!r || !o) { this.ride = null; live({ ride: null }); return; }
+    const { lines, d, slide } = this.rideLines(q, typed);
+    if (!slide && Math.abs(d) < 1e-3) return;
+    this.ride = null;
+    live({ ride: null, typed: '', label: '' });
+    if (topoOf(o) !== r.of) return;
+    this.dropLines(o, lines.map((pts, i) => ({ pts, closed: r.runs[i].closed })), slide ? 'slid over its surface' : `offset ${metres(Math.abs(d))} over its surface`);
+  }
+  /** an object of lines alone, those given (the model's frame) */
+  private linesObject(doc: Doc, stem: string, L: readonly { pts: readonly THREE.Vector3[]; closed: boolean }[]): { doc: Doc; key: string } {
+    const key = freeName(doc, stem), m: number[] = [];
+    for (const l of L) { const n = l.pts.length, segs = l.closed ? n : n - 1; for (let i = 0; i < segs; i++) { const a = l.pts[i], b = l.pts[(i + 1) % n]; m.push(a.x, a.y, a.z, b.x, b.y, b.z); } }
+    return { doc: withObj(addObj(doc, freshObj(key, key, NO_TRIS(), [this.s.tk.look])), key, (x) => withOps(x, [{ op: OP.WIRE, ids: [], m }])), key };
+  }
+  /** lines over object `o`'s surface dropped as the Offset tool's options say */
+  private dropLines(o: Obj, L: { pts: THREE.Vector3[]; closed: boolean }[], how: string): void {
+    const s = this.s, doc = s.doc, kind = s.tk.rideDrop, n = L.reduce((x, l) => x + l.pts.length - (l.closed ? 0 : 1), 0);
+    if (!doc) return;
+    if (kind === 'lines') {
+      const r = this.linesObject(doc, `${o.name} lines`, L);
+      s.commit(`${o.name}: ${plural(n, 'edge')} ${how}, as lines (Cut lines into cuts them in)`, r.doc, { active: r.key, osel: [r.key], sel: [], vsel: [], esel: [] });
+      return;
+    }
+    const host = kind !== 'cut' ? hostNow()?.lineDrops?.find((x) => x.id === kind) : undefined;
+    if (host) {
+      const r = host.drop(doc, o.key, L.map((l) => ({ pts: l.pts.map(p3), closed: l.closed })));
+      if ('why' in r) { this.say(`${host.label}: ${r.why}`); return; }
+      s.commit(r.label, r.doc, r.osel ? { osel: r.osel, active: r.osel[0] ?? s.active, sel: [], vsel: [], esel: [] } : undefined);
+      return;
+    }
+    const c = cutOps(topoOf(o), L);
+    if ('why' in c) { this.say(`${o.name}: ${c.why}`); return; }
+    const missed = c.missed ? ` (${c.missed === 1 ? 'a stretch' : `${c.missed} stretches`} found no way over it)` : '';
+    if (!c.ops.length) { s.select({ esel: c.edges, vsel: [], sel: [], osel: [] }); this.say(`${o.name}: the lines run along its edges already${missed}`); return; }
+    addOps(o.key, c.ops, `${o.name}: ${plural(n, 'edge')} ${how}, cut into it (${plural(c.crossed)} made again)${missed}`, { esel: c.edges, vsel: [], sel: [], osel: [] });
+  }
+  /** lines cut into an object's surface (Kobina, 3 Dec 2026): objects of lines selected with the one to cut (the lines
+   *  objects taken away), or an object's own lines drawn on it */
+  cutLines(): void {
+    const s = this.s, doc = s.doc;
+    if (!doc) return;
+    const objs = (s.osel.length ? s.osel : s.active ? [s.active] : []).map((k) => this.obj(k)).filter((o): o is Obj => !!o && !o.inst);
+    const alive = (o: Obj) => meshOf(o).loose.map((L, i) => ({ L, i })).filter((x) => x.L.alive);
+    const segs = (o: Obj) => alive(o).map(({ L }) => ({ pts: [new THREE.Vector3(...L.a), new THREE.Vector3(...L.b)], closed: false }));
+    const lineObjs = objs.filter((o) => meshOf(o).idx.length === 0 && alive(o).length), targets = objs.filter((o) => meshOf(o).idx.length > 0);
+    if (lineObjs.length && targets.length === 1) {
+      const t = targets[0], c = cutOps(topoOf(t), lineObjs.flatMap(segs));
+      if ('why' in c) { this.say(`Cut lines into ${t.name}: ${c.why}`); return; }
+      let d2 = withObj(doc, t.key, (x) => withOps(x, c.ops));
+      for (const lo of lineObjs) d2 = withObj(d2, lo.key, () => null);
+      s.commit(`${t.name}: ${lineObjs.length === 1 ? lineObjs[0].name : `${lineObjs.length} objects of lines`} cut into it (${plural(c.crossed)} made again${c.missed ? `, ${c.missed} missed` : ''})`, d2, { active: t.key, osel: [], sel: [], vsel: [], esel: c.edges });
+      return;
+    }
+    const own = objs.length === 1 && targets.length === 1 ? targets[0] : null;
+    const mine = own ? alive(own) : [];
+    if (own && mine.length) {
+      const c = cutOps(topoOf(own), segs(own));
+      if ('why' in c) { this.say(`Cut lines into ${own.name}: ${c.why}`); return; }
+      addOps(own.key, [{ op: OP.UNEDGE, ids: [], drop: mine.map((x) => x.i) }, ...c.ops], `${own.name}: its lines cut into it (${plural(c.crossed)} made again${c.missed ? `, ${c.missed} missed` : ''})`, { osel: [], sel: [], vsel: [], esel: c.edges });
+      return;
+    }
+    this.say('Cut lines into: select an object of lines with the object to cut (Shift-click both), or an object with lines drawn on it');
+  }
+
+  // ---- edges rounded, bevelled or scalloped (Kobina, 3 Dec 2026: "round/bevel/filet/scallop an edge or selected edges
+  // to change the shape there. controllable by amount"): bevel.ts. Round edges (the Edit tab, the right-click menu) does
+  // it by the settings; ⌘B with the pointer: how far the pointer is from the edges over the surface is how far back, the
+  // wheel the segments, a figure typed how far; a click or Enter keeps it, Esc puts it back. The settings changed after
+  // (the kind, how far, the segments) change the one just made, in the same undo step
+
+  /** edges `esel` (by place) of object `key` in `doc` shaped by `opt` */
+  private bevelOn(doc: Doc, key: string, esel: readonly [P3, P3][], opt: BevelOpts): { doc: Doc; label: string; made: number[] } | { why: string } {
+    const o = doc.objs[key];
+    if (!o || o.inst) return { why: 'select edges of an object first' };
+    const es = this.resolve(topoOf(o), [], esel).es;
+    if (!es.length) return { why: 'the edges selected are not on the object as it is' };
+    const r = bevelOps(o, es, opt);
+    if ('why' in r) return r;
+    const how = `${BEVEL_NAMES[opt.kind]} ${metres(opt.w)}${opt.kind !== 'chamfer' ? `, ${opt.segs} segments` : ''}`;
+    const extra = [r.corners ? `${plural(r.corners, 'corner')} of the outline` : '', r.left ? `${r.left} left, with no room` : ''].filter(Boolean).join(', ');
+    return { doc: withObj(doc, key, (x) => withOps(x, r.ops)), label: `${o.name}: ${plural(es.length, 'edge')} ${how}${extra ? ` (${extra})` : ''}`, made: r.made };
+  }
+  /** the edges selected shaped as the settings have it (Round edges) */
+  roundEdges(): void {
+    const s = this.s, o = this.obj(s.active);
+    if (!s.doc || !o || o.inst || !s.esel.length) { this.say('Round edges: select edges first (A, or Alt with Move), then Round edges or ⌘B'); return; }
+    const before = s.doc, esel = s.esel, opt = { ...s.tk.bevel };
+    const r = this.bevelOn(before, o.key, esel, opt);
+    if ('why' in r) { this.say(`Round edges: ${r.why}`); return; }
+    s.commit(r.label, r.doc, { active: o.key, sel: r.made, vsel: [], esel: [], osel: [] });
+    this.lastBevel = { before, after: this.s.doc!, key: o.key, esel, opt };
+  }
+  /** the settings changed with the edges rounded last still the last step: made again with them (the same undo step) */
+  private rebevel(): void {
+    const L = this.lastBevel, s = this.s, b = s.tk.bevel;
+    if (!L || this.reshaping || this.bev || s.doc !== L.after || (b.kind === L.opt.kind && b.w === L.opt.w && b.segs === L.opt.segs)) return;
+    this.reshaping = true;
+    try {
+      const r = this.bevelOn(L.before, L.key, L.esel, { ...b });
+      if ('why' in r) { this.lastBevel = { ...L, opt: { ...b } }; this.say(`Round edges: ${r.why} (left as it was)`); return; }
+      const past = s.past[s.past.length - 1]?.doc === L.before ? s.past.slice(0, -1) : s.past;
+      useModel.setState({ doc: L.before, past });
+      useModel.getState().commit(r.label, r.doc, { sel: r.made });
+      this.lastBevel = { ...L, after: useModel.getState().doc!, opt: { ...b } };
+    } finally { this.reshaping = false; }
+  }
+  /** whether the edges rounded last can still be changed by the settings */
+  get bevelLive(): boolean { return !!this.lastBevel && this.s.doc === this.lastBevel.after; }
+  /** ⌘B: the edges selected rounded with the pointer */
+  startBevel(): void {
+    const s = this.s, o = this.obj(s.active);
+    if (this.bev) return;
+    if (!s.doc || !o || o.inst || !s.esel.length) { this.say('Round edges: select edges first (A, or Alt with Move), then ⌘B'); return; }
+    const T = topoOf(o), es = this.resolve(T).es;
+    if (!es.length) { this.say('Round edges: the edges selected are not on the object as it is'); return; }
+    this.cancelDraw();
+    this.bev = { key: o.key, before: s.doc, runs: runsOf(T, es), esel: s.esel, w: s.tk.bevel.w, pending: false };
+    live({ typed: '' });
+    this.bevelPreview();
+  }
+  private bevelMove(q: Pt): void {
+    const b = this.bev, p = b ? this.rideAt(q, b.key, b.runs) : null;
+    if (!b || !p) return;
+    const d = Math.abs(this.rideBy(b.runs, p));
+    if (d < 1.5e-3 || Math.abs(d - b.w) < 1e-6) return;
+    b.w = d;
+    this.bevelPreview();
+  }
+  /** the wheel while rounding with the pointer: more or fewer segments (true: taken) */
+  bevelWheel(dy: number): boolean {
+    if (!this.bev) return false;
+    const t = this.s.tk.bevel;
+    this.s.setTk({ bevel: { ...t, segs: Math.min(32, Math.max(2, t.segs + (dy < 0 ? 1 : -1))) } });
+    this.bevelPreview();
+    return true;
+  }
+  /** the rounding in hand shown (at the next frame: the pointer moves faster than it is made) */
+  private bevelPreview(): void {
+    const b = this.bev;
+    if (!b || b.pending) return;
+    b.pending = true;
+    requestAnimationFrame(() => {
+      const c = this.bev;
+      if (!c) return;
+      c.pending = false;
+      const opt = { ...this.s.tk.bevel, w: c.w }, r = this.bevelOn(c.before, c.key, c.esel, opt);
+      if ('why' in r) { useModel.setState({ doc: c.before }); live({ label: `${metres(c.w)}: ${r.why}` }); return; }
+      useModel.setState({ doc: r.doc });
+      live({ label: `${BEVEL_NAMES[opt.kind]} ${metres(c.w)}${opt.kind !== 'chamfer' ? ` · ${opt.segs} segments (wheel)` : ''} · move for more or less, or type how far · click or Enter keeps it, Esc puts it back` });
+    });
+  }
+  private finishBevel(keep: boolean, typed?: number): void {
+    const b = this.bev;
+    if (!b) return;
+    this.bev = null;
+    live({ label: '', typed: '' });
+    useModel.setState({ doc: b.before });
+    if (!keep) { this.say('Round edges: put back'); return; }
+    const s = this.s, opt = { ...s.tk.bevel, w: typed ?? b.w };
+    s.setTk({ bevel: opt });
+    const r = this.bevelOn(b.before, b.key, b.esel, opt);
+    if ('why' in r) { this.say(`Round edges: ${r.why}`); return; }
+    s.commit(r.label, r.doc, { active: b.key, sel: r.made, vsel: [], esel: [], osel: [] });
+    this.lastBevel = { before: b.before, after: this.s.doc!, key: b.key, esel: b.esel, opt };
+  }
+
+  /** another model's objects added (Add a model): each a fresh object where it stood in its own model, a group of
+   *  them named after it, selected with Move in hand (false: nothing in it to add) */
+  addModel(name: string, pieces: readonly { name: string; base: MeshArrays; mats: readonly string[]; uvBox?: [number, number, number, number] | null }[]): boolean {
+    const s = this.s;
+    let doc = s.doc;
+    if (!doc) return false;
+    const keys: string[] = [];
+    let tris = 0;
+    for (const p of pieces) {
+      if (!p.base.idx.length) continue;
+      const key = freeName(doc, p.name || name);
+      doc = addObj(doc, { ...freshObj(key, key, p.base, p.mats.length ? p.mats : [s.tk.look]), uvBox: p.uvBox ?? null });
+      keys.push(key);
+      tris += p.base.idx.length / 3;
+    }
+    if (!keys.length) return false;
+    if (keys.length > 1) { const g = makeGroup(doc, keys); if (g) doc = renameGroup(g.doc, g.key, name); }
+    s.commit(`${name} added: ${plural(keys.length, 'object')}, ${plural(tris)} (move it into place)`, doc, { osel: keys, active: keys[0], sel: [], vsel: [], esel: [] });
+    s.setTk({ tool: 'move' });
+    this.onFrame?.();
+    return true;
   }
 
   // ---- follow me: a face carried along a path (SketchUp's)
@@ -1004,9 +1547,12 @@ export class Session {
     } else this.sweep = { from: before, last: after, at: q, n: 1 };
   }
   private eraseClick(q: Pt): void {
-    const at = this.objectAt(q, 8), o = at ? this.obj(at.key) : null;
+    // (the line or vertex shown under the pointer, where one is: a line in the air is on no triangle the pick finds)
+    const h = useLive.getState().hover, ho = h && h.key !== this.s.active ? this.obj(h.key) : null;
+    if (ho && !ho.inst) this.s.select({ active: ho.key, sel: [], vsel: [], esel: [], osel: [] });
+    const at = ho && !ho.inst ? { key: ho.key, surf: null } : this.objectAt(q, 8), o = at ? this.obj(at.key) : null;
     if (!o) return;
-    const T = topoOf(o), sn = this.stage.snap(q.x, q.y, o.key, this.snapWant());
+    const T = topoOf(o), sn0 = this.stage.snap(q.x, q.y, o.key, this.snapWant()), sn = sn0 && sn0.key === o.key ? sn0 : null;
     if (sn) {
       const es = sn.kind === 'vertex' ? edgesOn(T, [sn.v]) : [sn.e], gs = deleteEdges(T, new Set(es));
       if (gs.length) addOps(o.key, gs, `${o.name}: ${sn.kind === 'vertex' ? 'a vertex' : 'an edge'} erased`, { sel: [], vsel: [], esel: [] });
@@ -1105,6 +1651,15 @@ export class Session {
       const made: string[] = [];
       for (const k of s.osel) { const r = duplicateObj(doc, k); if (r) { doc = r.doc; made.push(r.key); } }
       s.commit(`${made.length === 1 ? 'Object' : `${made.length} objects`} duplicated (move the cop${made.length === 1 ? 'y' : 'ies'} off)`, doc, { osel: made, active: made[0] ?? s.active });
+      s.setTk({ tool: 'move' });
+      return;
+    }
+    // (edges: their copies an object of lines of its own, to move off or cut into an object: Kobina, 3 Dec 2026)
+    if (o && !o.inst && s.esel.length && !s.sel.length) {
+      const T = topoOf(o), es = this.resolve(T).es;
+      if (!es.length) return;
+      const r = this.linesObject(s.doc, `${o.name} edges`, runsOf(T, es));
+      s.commit(`${o.name}: ${plural(es.length, 'edge')} duplicated as lines (move them off, or Cut lines into an object)`, r.doc, { osel: [r.key], active: r.key, sel: [], vsel: [], esel: [] });
       s.setTk({ tool: 'move' });
       return;
     }
@@ -1209,6 +1764,100 @@ export class Session {
     if (doc) s.commit(`${s.osel.length} objects joined into ${s.doc.objs[s.osel[0]]?.name}`, doc, { osel: [s.osel[0]], active: s.osel[0], sel: [] });
   }
 
+  // ---- the layers (src/editor/model/layers.ts): objects and groups of them, one sat on another below it
+  /** the layers selected: a group whose every object is selected as one, each other object its own */
+  selLayers(): string[] {
+    const s = this.s;
+    return s.doc ? layersOfSel(s.doc, s.osel.length ? s.osel : s.active ? [s.active] : []) : [];
+  }
+  /** the objects selected made one group (Kobina, 30 Nov 2026: "can also be a group host that can contain a number of
+   *  objects (in which case you can select the entire group and do to all the members an action ...)") */
+  group(): void {
+    const s = this.s, keys = s.osel.length ? s.osel : s.active ? [s.active] : [];
+    if (!s.doc || !keys.length) { this.say('Group: select the objects first (rows, or in the picture with the Object pick)'); return; }
+    const r = makeGroup(s.doc, keys);
+    if (!r) return;
+    const g = r.doc.groups![r.key];
+    s.commit(`${g.name} made: ${g.members.length === 1 ? '1 object' : `${g.members.length} objects`} (a click on one in the picture takes them all; again, that one)`, r.doc, { osel: [...g.members], sel: [] });
+  }
+  /** the groups selected let go of (their objects stay where they are) */
+  ungroup(): void {
+    const s = this.s;
+    if (!s.doc) return;
+    const gs = [...new Set((s.osel.length ? s.osel : s.active ? [s.active] : []).map((k) => groupOf(s.doc!, k)?.key).filter((g): g is string => !!g))];
+    if (!gs.length) { this.say('Ungroup: select a group first'); return; }
+    s.commit(`${gs.map((g) => layerName(s.doc!, g)).join(', ')} ungrouped`, ungroup(s.doc, gs));
+  }
+  renameGroup(key: string, name: string): void {
+    const s = this.s;
+    if (!s.doc) return;
+    const doc = renameGroup(s.doc, key, name);
+    if (doc !== s.doc) s.commit(`${layerName(s.doc, key)} renamed ${name.trim()}`, doc);
+  }
+  /** a group folded in the list or opened (the list's, not an edit: no undo step) */
+  shutGroup(key: string, shut: boolean): void {
+    const s = this.s;
+    if (!s.doc) return;
+    const doc = shutGroup(s.doc, key, shut);
+    if (doc !== s.doc) useModel.setState({ doc, saved: s.saved === s.doc ? doc : s.saved });
+  }
+  /** `layers` (the selected ones) sat on `on`, kept to its surface; `on` null, let go (Kobina, 30 Nov 2026: "you can
+   *  select a layer and choose to make it sit/attached on/to another layer below, in which case it always sticks to the
+   *  surface of the layer, no matter where you move unless you detach it") */
+  sitOn(on: string | null, layers: readonly string[] = this.selLayers()): void {
+    const s = this.s;
+    if (!s.doc || !layers.length) { this.say('Sit: select a layer first'); return; }
+    const was = layers.map((l) => sitOf(s.doc!, l)).find((x) => x) ?? null;
+    const doc = sitOn(s.doc, layers, on);
+    if (doc === s.doc) { this.say(on ? `${layerName(s.doc, layers[0])} cannot sit on ${layerName(s.doc, on)} (it sits on it already, or that sits on it)` : 'Nothing selected sits on a layer'); return; }
+    const who = layers.length === 1 ? layerName(s.doc, layers[0]) : `${layers.length} layers`;
+    s.commit(on ? `${who} ${layers.length === 1 ? 'sits' : 'sit'} on ${layerName(s.doc, on)}: kept to its surface, however either is moved or reshaped` : `${who} let go${was ? ` of ${layerName(s.doc, was)}` : ''}`, doc);
+  }
+  /** the selected objects locked, or unlocked where every one of them is (Kobina, 30 Nov 2026: "object
+   *  locking/unlocking ... that prevents it from being selected on the canvas"): a locked object is not taken by a click
+   *  or a box in the picture (they pass through it), nor by Select all; its row in the list still takes it */
+  lock(on?: boolean, keys: readonly string[] = this.s.osel.length ? this.s.osel : this.s.active ? [this.s.active] : []): void {
+    const s = this.s;
+    if (!s.doc) return;
+    const ks = keys.filter((k) => s.doc!.objs[k]);
+    if (!ks.length) { this.say('Lock: select an object first (its row, or in the picture)'); return; }
+    const to = on ?? !ks.every((k) => s.doc!.objs[k].locked);
+    let doc = s.doc;
+    for (const k of ks) doc = withObj(doc, k, (o) => (!!o.locked === to ? o : to ? { ...o, locked: true } : (({ locked: _, ...x }) => x)(o)));
+    if (doc === s.doc) return;
+    const who = ks.length === 1 ? s.doc.objs[ks[0]].name : `${ks.length} objects`;
+    // (locking the one worked in lets go of its triangles, vertices and edges selected: none of them can be taken now)
+    const drop = to && !!s.active && ks.includes(s.active) ? { sel: [], vsel: [], esel: [] } : undefined;
+    s.commit(to ? `${who} locked: not taken in the picture (a click passes through; the list still takes ${ks.length === 1 ? 'it' : 'them'}; ⇧${MAC_KEY}L unlocks)` : `${who} unlocked`, doc, drop);
+  }
+  /** every object unlocked */
+  unlockAll(): void {
+    const s = this.s;
+    if (!s.doc) return;
+    const ks = s.doc.order.filter((k) => s.doc!.objs[k].locked);
+    if (!ks.length) { this.say('Nothing is locked'); return; }
+    this.lock(false, ks);
+  }
+
+  /** the selected layers sat on the layer under the lowest of them (Photoshop's clipping mask, ⌘⌥G); again, let go */
+  sitBelow(): void {
+    const s = this.s, layers = this.selLayers();
+    if (!s.doc || !layers.length) { this.say('Sit on the layer below: select a layer first'); return; }
+    if (layers.every((l) => sitOf(s.doc!, l))) { this.sitOn(null, layers); return; }
+    const on = layerBelow(s.doc, layers);
+    if (!on) { this.say(`Sit on the layer below: nothing under ${layers.length === 1 ? layerName(s.doc, layers[0]) : 'them'} to sit on (drag a layer under it in the list)`); return; }
+    this.sitOn(on, layers);
+  }
+  /** `layers` moved in the list (before or after `target`, or into the group `target`) */
+  moveLayers(layers: readonly string[], target: string, where: 'before' | 'after' | 'into'): void {
+    const s = this.s;
+    if (!s.doc) return;
+    const doc = moveLayers(s.doc, layers, target, where);
+    if (doc === s.doc) return;
+    const who = layers.length === 1 ? layerName(s.doc, layers[0]) : `${layers.length} layers`;
+    s.commit(`${who} moved ${where === 'into' ? 'into' : where} ${layerName(s.doc, target)}${isGroup(target) && where !== 'into' ? ' (the group)' : ''}`, doc);
+  }
+
   setHidden(keys: readonly string[], hidden: boolean): void {
     const s = this.s;
     if (!s.doc) return;
@@ -1226,17 +1875,18 @@ export class Session {
   }
 
   selectAll(): void {
-    const s = this.s, o = this.obj(s.active);
+    const s = this.s, a = this.obj(s.active), o = a && !a.locked ? a : null;
     if (!s.doc) return;
+    if (!o && a && s.tk.tool === 'vsel') { this.say(`${a.name} is locked: its vertices and edges are not taken (⇧${MAC_KEY}L unlocks it)`); return; }
     if (s.tk.tool === 'vsel' && o) { const T = topoOf(o); s.select({ vsel: Array.from({ length: T.nV }, (_, v) => p3(vpos(T, v))).filter((_, v) => T.vEdges[v].length > 0), esel: [], sel: [] }); return; }
-    if (s.tk.pick === 'object' || !o) s.select({ osel: s.doc.order.filter((k) => !s.doc!.objs[k].hidden), sel: [], vsel: [], esel: [] });
+    if (s.tk.pick === 'object' || !o) s.select({ osel: s.doc.order.filter((k) => !s.doc!.objs[k].hidden && !s.doc!.objs[k].locked), sel: [], vsel: [], esel: [] });
     else s.select({ sel: allIds(o), osel: [], vsel: [], esel: [] });
   }
   selectNone(): void { this.s.select({ sel: [], osel: [], vsel: [], esel: [] }); }
   invert(): void {
-    const s = this.s, o = this.obj(s.active);
+    const s = this.s, a = this.obj(s.active), o = a && !a.locked ? a : null;
     if (!s.doc) return;
-    if (s.osel.length || !o) { s.select({ osel: s.doc.order.filter((k) => !s.osel.includes(k) && !s.doc!.objs[k].hidden) }); return; }
+    if (s.osel.length || !o) { s.select({ osel: s.doc.order.filter((k) => !s.osel.includes(k) && !s.doc!.objs[k].hidden && !s.doc!.objs[k].locked) }); return; }
     const was = new Set(s.sel);
     s.select({ sel: allIds(o).filter((t) => !was.has(t)) });
   }
@@ -1247,12 +1897,15 @@ export class Session {
   }
   /** what a drawing tool has in hand let go; true where there was something */
   cancelDraw(): boolean {
-    const L = useLive.getState(), had = !!(this.draft || this.loop.length || this.insetFace || this.followFace || this.stroke || L.push || L.chain || (L.measure && !L.measure.b));
+    if (this.blender.active) { this.blender.cancel(); return true; }
+    if (this.bev) { this.finishBevel(false); return true; }
+    if (this.cage.active) { this.press = null; this.cage.end(false); return true; }
+    const L = useLive.getState(), had = !!(this.draft || this.pen || this.insetFace || this.ride || this.followFace || this.stroke || L.push || L.chain || (L.measure && !L.measure.b));
     if (this.stroke) { this.stroke = null; this.press = null; this.stage.sculptEnd(); this.apply(); }
     if (this.followFace) { this.followFace = null; this.apply(); }
-    this.draft = null; this.insetFace = null; this.painted = null; this.loop = [];
+    this.draft = null; this.insetFace = null; this.ride = null; this.painted = null; this.pen = null;
     this.stage.guideLines(null, []);
-    live({ chain: null, outline: null, push: null, pushOff: null, inset: null, measure: null, face: null, brush: null, label: '', typed: '', marquee: null });
+    live({ chain: null, outline: null, push: null, pushOff: null, inset: null, ride: null, measure: null, face: null, brush: null, pen: null, label: '', typed: '', marquee: null });
     return had;
   }
 
@@ -1260,8 +1913,9 @@ export class Session {
   private applyTyped(): void {
     const L = useLive.getState(), x = L.typed.trim(), s = this.s;
     live({ typed: '' });
-    // (Enter with nothing typed closes a spline)
+    // (Enter with nothing typed closes a spline, and lets the line in hand go)
     if (!x && this.draft?.tool === 'spline') { this.finishShape(null); return; }
+    if (!x && this.pen) { this.endPen(); return; }
     if (this.draft && this.draft.tool !== 'rect' && /^\d+s$/.test(x)) {
       const round = this.draft.tool !== 'poly', n = Math.min(round ? 96 : 32, Math.max(3, parseInt(x, 10)));
       s.setTk(round ? { segs: n } : { sides: n });
@@ -1269,25 +1923,59 @@ export class Session {
     }
     const nums = x.split(',').map(typedLength).filter((v): v is number => v !== null);
     if (!nums.length) return;
+    // (a line: as long as typed, the way the pointer has it)
+    if (this.pen && !this.draft) {
+      const a = this.pen, b = L.pointer ? this.penAt(L.pointer, a) : null, d = b ? b.pos.clone().sub(a.pos) : null;
+      if (!d || d.lengthSq() < 1e-12) return;
+      const at = a.pos.clone().addScaledVector(d.normalize(), Math.abs(nums[0]));
+      this.penTo({ key: null, pos: at, kind: b!.kind === 'axis' ? 'axis' : 'air' });
+      if (L.pointer) this.penHover(L.pointer);
+      return;
+    }
     if (this.draft) this.finishShape(L.pointer, nums.map(Math.abs));
     else if (L.push) this.finishPush(L.pointer, nums[0]);
     else if (this.insetFace) this.finishInset(L.pointer, nums[0]);
+    else if (this.ride) this.finishRide(L.pointer, nums[0]);
+    else if (this.bev) this.finishBevel(true, Math.abs(nums[0]));
   }
   /** whether a tool has something in hand that takes typed figures */
-  get typing(): boolean { return !!(this.draft || this.insetFace || useLive.getState().push); }
+  get typing(): boolean { return !!(this.draft || this.bev || this.insetFace || this.ride || useLive.getState().push || (this.pen && this.s.tk.tool === 'line')); }
 
   /** a key: true where it was taken */
   key(e: KeyboardEvent): boolean {
     const s = this.s, k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, L = useLive.getState();
     this.held = mod;
     if (!s.doc) return false;
+    // (a move from the Blender keys in hand: every key is its own)
+    if (this.blender.active) return this.blender.key(e);
+    // (edges being rounded with the pointer: Enter keeps it, 4s four segments, a figure how far; every other key waits)
+    if (this.bev) {
+      if (e.key === 'Escape') { this.finishBevel(false); return true; }
+      if (e.key === 'Enter' && !L.typed.trim()) { this.finishBevel(true); return true; }
+      if (e.key === 'Enter' && /^\d+s$/.test(L.typed.trim())) { const b = s.tk.bevel; s.setTk({ bevel: { ...b, segs: Math.min(32, Math.max(2, parseInt(L.typed, 10))) } }); live({ typed: '' }); this.bevelPreview(); return true; }
+      if (mod || !(/^[\d.,\-]$/.test(e.key) || e.key === 'Enter' || e.key === 'Backspace' || /^[smc]$/.test(k))) return true;
+    }
     // figures typed while a shape, a push or an inset is in hand
     if (this.typing && !mod) {
-      if (/^[\d.,\-]$/.test(e.key) || (/^[smc]$/.test(k) && /\d$/.test(L.typed))) { live({ typed: L.typed + e.key }); return true; }
+      // (a unit after the figure: m, cm or mm; s, a count of sides)
+      if (/^[\d.,\-]$/.test(e.key) || (/^[smc]$/.test(k) && /\d$/.test(L.typed)) || (k === 'm' && /\d[cm]$/.test(L.typed))) { live({ typed: L.typed + e.key }); return true; }
       if (e.key === 'Backspace' && L.typed) { live({ typed: L.typed.slice(0, -1) }); return true; }
       if (e.key === 'Enter') { this.applyTyped(); return true; }
     }
-    if (e.key === 'Enter' && this.loop.length >= 3) { this.closeLoop(); return true; }
+    // (Skew's or Distort's drag in hand: Esc puts it back; Alt, about the middle; Shift, straight)
+    if (this.cage.active) {
+      if (e.key === 'Escape') { this.press = null; this.cage.end(false); return true; }
+      if (e.key === 'Alt' || e.key === 'Shift') { this.cage.move(null, { alt: e.altKey || e.key === 'Alt', shift: e.shiftKey || e.key === 'Shift' }); return true; }
+      return true;
+    }
+    // (Alt with Move or Turn: the vertices and edges to take; with a Stretch handle held, the stretch from the middle)
+    if (e.key === 'Alt') { if (this.stage.dragging) { this.stage.setFromMiddle(true); return true; } this.setPoints(true); return this.points; }
+    // (Blender's keys, where they are on: theirs first, the editor's own for the rest; with the editor's own, Blender's
+    // for what they have no key of their own for)
+    // (⇧⌘L: the selection locked, or unlocked where all of it is; ⌥⇧⌘L every object unlocked. ⌘L is Select linked.
+    // Before Blender's keys, whose Ctrl+L takes Shift too)
+    if (mod && e.shiftKey && e.code === 'KeyL') { if (e.altKey) this.unlockAll(); else this.lock(); return true; }
+    if (this.blender.key(e) || this.blender.clayKey(e)) return true;
     if (e.key === 'Escape') {
       if (this.cancelDraw()) return true;
       if (s.sel.length || s.osel.length || s.vsel.length || s.esel.length) { this.selectNone(); return true; }
@@ -1300,16 +1988,40 @@ export class Session {
       if (k === 'y') { s.redo(); return true; }
       if (k === 'a') { this.selectAll(); return true; }
       if (k === 'd') { this.duplicate(); return true; }
-      if (k === 'g') { this.separate(); return true; }
+      // (⌘⌥G: sit on the layer below, or let go: Photoshop's clipping mask. Alt changes the letter, not its key)
+      if (e.code === 'KeyG' && e.altKey) { this.sitBelow(); return true; }
+      // (Kobina, 30 Nov 2026: "ctrl/cmd+g for group pls, ctrl/cmd+u for ungroup"; the selection made an object of its
+      // own, with Shift)
+      if (k === 'g' && e.shiftKey) { this.separate(); return true; }
+      if (k === 'g') { this.group(); return true; }
+      if (k === 'u') { this.ungroup(); return true; }
       if (k === 'j') { this.join(); return true; }
       if (k === 'i') { this.invert(); return true; }
+      if (k === 'b') { this.startBevel(); return true; }
+      return false;
+    }
+    // (1 to 5, the tool in hand's (Kobina, 30 Nov 2026: "only changes modes for select tool (V) if it's the active one or
+    // the select vertices and edges tool (A) if it's the one active"; then "in the case of the move tool. the modes for
+    // the select vertices and edges tool (A) and the select tool (V) should be available"): Select's picks; A's Both,
+    // Vertices, Edges; with Move, Turn or Stretch, whose click takes as Select's does and whose Alt-click as A's does,
+    // 1 to 5 Select's and Alt with 1 to 3 A's. The key's place, not its letter: Alt with a digit types another sign)
+    const n = /^Digit\d$/.test(e.code) ? Number(e.code.slice(5)) : !e.code ? Number(e.key) : NaN;
+    if (n >= 1 && n <= 5 && !e.shiftKey) {
+      const tool = s.tk.tool, mover = Session.picksPoints(tool);
+      if (e.altKey ? mover || tool === 'vsel' : tool === 'vsel') {
+        if (n > PATHS.length) return false;
+        s.setTk({ path: PATHS[n - 1] });
+        return true;
+      }
+      if (!e.altKey && Session.clicks(tool)) { const pick = PICKS[n - 1]; s.setTk({ pick }); if (pick === 'object' && s.active && !s.osel.length && s.sel.length) s.select({ osel: [s.active], sel: [] }); return true; }
       return false;
     }
     if (e.altKey) return false;
     if (this.flyKeys && (k === 'w' || k === 'a' || k === 'd' || k === 'x' || k === ' ')) return false;
-    const pick = PICKS[Number(e.key) - 1];
-    if (pick) { s.setTk({ pick, tool: 'select' }); this.cancelDraw(); if (pick === 'object' && s.active && !s.osel.length && s.sel.length) s.select({ osel: [s.active], sel: [] }); return true; }
     if (k === 'v') { if (s.tk.tool === 'select') s.setTk({ pick: PICKS[(PICKS.indexOf(s.tk.pick) + 1) % PICKS.length] }); else this.setTool('select'); return true; }
+    // (D: Distort; again, Skew; again, Distort)
+    if (k === 'd' && CAGES.has(s.tk.tool) && !e.shiftKey && !this.flyKeys) { this.setTool(s.tk.tool === 'distort' ? 'skew' : 'distort'); return true; }
+    if (k === 'a' && s.tk.tool === 'vsel' && !e.shiftKey) { s.setTk({ path: PATHS[(PATHS.indexOf(s.tk.path) + 1) % PATHS.length] }); return true; }
     if (e.shiftKey) {
       // (Shift and a letter: the shapes beyond the first, and each brush)
       const shape: Record<string, Tool> = { r: 'rect', a: 'arc', s: 'spline' };
@@ -1337,4 +2049,4 @@ export let sliceAxis: 0 | 1 | 2 = 1;
 export const setSliceAxis = (a: 0 | 1 | 2): void => { sliceAxis = a; live({ tick: useLive.getState().tick + 1 }); };
 export const SLICE_NAMES = ['Upright, facing east', 'Level', 'Upright, facing north'];
 
-export const TOOL_KEYS: Record<string, Tool> = { m: 'move', r: 'rotate', s: 'scale', a: 'vsel', l: 'line', c: 'circle', n: 'poly', p: 'push', i: 'inset', k: 'slice', t: 'measure', b: 'paint', e: 'erase', o: 'orbit', h: 'pan', g: 'add', u: 'follow', q: 'sculpt', z: 'zoom', j: 'align', y: 'remesh' };
+export const TOOL_KEYS: Record<string, Tool> = { d: 'distort', m: 'move', r: 'rotate', s: 'scale', a: 'vsel', l: 'line', c: 'circle', n: 'poly', p: 'push', i: 'inset', k: 'slice', t: 'measure', b: 'paint', e: 'erase', o: 'orbit', h: 'pan', g: 'add', u: 'follow', q: 'sculpt', z: 'zoom', j: 'align', y: 'remesh' };

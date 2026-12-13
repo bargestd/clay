@@ -7,9 +7,9 @@
 import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Ray, Vector3, type Quaternion } from 'three';
 import {
-  AppWindow, ArrowUpFromLine, Box, Boxes, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Grid3x3, Hexagon,
+  AppWindow, ArrowUpFromLine, Box, Boxes, Crosshair, LocateFixed, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Grid3x3, Hexagon,
   AlignVerticalJustifyEnd, Check, ArrowBigDownDash, ArrowBigUpDash, ArrowDownToLine, ArrowRightFromLine, ArrowUpToLine, Brush as BrushIcon, FoldVertical, Grid2x2, Hand, Layers, Mountain, MoveUpRight, PaintRoller, RotateCw, Spline, Tent, House, MapPinned, Maximize2, Merge, Minimize2, Package, PaintBucket, Pencil, Route, Ruler, ScanEye, Scissors, Shapes, Slice, SlidersHorizontal, Sparkles, Square, SquareSquare,
-  Trash2, Triangle, Waves, ZoomIn,
+  PersonStanding, Trash2, Triangle, Waves, ZoomIn, PackagePlus, ScissorsLineDashed, ChevronDown, ChevronRight, CornerLeftDown, Folder, FolderOpen, Group as GroupIcon, Ungroup as UngroupIcon, Lock, LockOpen,
 } from 'lucide-react';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { contextMenuSession, openMenuAt } from '@sculptor/ui/ContextMenu';
@@ -22,39 +22,53 @@ import { onFrame } from '../frame';
 import { CAMERA_TOOLS, TRANSFORM_TOOLS, gizmoMode, toolCursor } from '../gizmo';
 import { ARROW as NODE_ARROW, NODE_CURSOR } from '../handleHover';
 import { useHoldGame } from '../hold';
-import { host } from '../host';
+import { host, maybeHost } from '../host';
 import { pointerCursor } from '../pathCursor';
 import { Panel } from '../ui/panel/Panel';
 import { button, buttons, custom, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
 import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from '../ui/ViewGizmo';
 import '../ui/carsLibrary.css';
 import './model.css';
-import { docOf, docTris, isDirty, meshOf, overlayOf, slotAt, trisOf, useModel, type Brush, type Doc, type ModelOpen, type Obj, type Pick, type Tool, type ViewMode, type ZoneId, type Zones } from './doc';
+import { docOf, docTris, isDirty, meshOf, overlayOf, slotAt, trisOf, useModel, type Brush, type Doc, type ModelOpen, type Obj, type Pick, type Tool, type ToolSettings, type ViewMode, type ZoneId, type Zones } from './doc';
 import { readModel, writeOverlay } from './glb';
 import { FINISHES, STARTERS, fromMaterial, labelOf, nameOf, specOf, toMaterial, type LookKind, type LookSpec } from './looks';
 import { LookPanel, type OwnLook } from '../ui/look/LookPanel';
 import { ScrubField } from '../ui/ScrubField';
 import { PRIMITIVES, boxOf } from './ops';
-import { PICKS, SHAPES, SLICE_NAMES, Session, metres, setSliceAxis, sliceAxis, useLive, type Mods, type Pt } from './session';
-import { TARGET_MIN, applyRemesh, defaultTarget, disposeRemesh, mountPreview, previewViewer, runRemesh, saveGlb, saveMaps, saveObj, syncPreview, targetMax, useRemesh } from './remesh';
+import { groupOf, layerBelow, layerName, layersBelow, layersOfSel, objsOf, rowsOf, sitOf, type Row } from './layers';
+import { CAGES, PATHS, PICKS, SHAPES, SLICE_NAMES, Session, metres, setSliceAxis, sliceAxis, useLive, type Mods, type Pt } from './session';
+import { TARGET_MIN, applyRemesh, defaultTarget, disposeRemesh, mountPreview, previewViewer, remeshNow, saveGlb, saveMaps, saveObj, syncPreview, targetMax, useRemesh } from './remesh';
 import { paint } from '../vendor/remesh/exporters';
 import { BRUSHES } from './sculpt';
 import { ModelStage, NEW_KEY } from './stage';
 import { Studio, studioPlacer } from './studio';
 import { WorldPlacer, WorldView, enterWorld, leaveWorld, refreshGame } from './world';
+import { closeHosted, hostNow, saveHosted, type AddedPiece, type ModelHost, type ModelSource, type Scenery } from './hosted';
+import { create } from 'zustand';
 
 registerIcon('model.vsel', (p: { size?: number | string; strokeWidth?: number | string; className?: string }) => (
   <svg width={p.size ?? 16} height={p.size ?? 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={p.strokeWidth ?? 2} strokeLinecap="round" strokeLinejoin="round" className={p.className}>
     <path d={NODE_ARROW} transform="translate(1.5 0.5)" />
   </svg>
 ));
+// (Skew's and Distort's: Photoshop's frame, slanted, and pulled out of true at a corner)
+const quadIcon = (d: string) => (p: { size?: number | string; strokeWidth?: number | string; className?: string }) => (
+  <svg width={p.size ?? 16} height={p.size ?? 16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={p.strokeWidth ?? 2} strokeLinecap="round" strokeLinejoin="round" className={p.className}>
+    <path d={d} />
+  </svg>
+);
+registerIcon('model.skew', quadIcon('M8 5h13l-5 14H3z'));
+registerIcon('model.distort', quadIcon('M4 6l15-3l2 17l-17-3z'));
+// (Round edges: a block with one edge rounded)
+registerIcon('model.bevel', quadIcon('M4 20V4h8a8 8 0 0 1 8 8v8z'));
 for (const [k, v] of Object.entries({
   line: Pencil, rect: Square, circle: Circle, poly: Hexagon, push: ArrowUpFromLine, inset: SquareSquare, slice: Slice, paint: PaintBucket, erase: Eraser, measure: Ruler,
   box: Box, cylinder: Cylinder, cone: Cone, sphere: Globe, plane: Square, wedge: House, stairs: ChartNoAxesColumnIncreasing, mesh: Grid3x3, through: ScanEye, finish: Sparkles,
-  objects: Boxes, plain: Shapes, alone: Focus, help: CircleHelp, copy: Copy, mirror: FlipHorizontal2, split: Scissors, merge: Merge, close: Triangle, delete: Trash2, eye: Eye,
-  eyeOff: EyeOff, window: AppWindow, world: MapPinned, follow: Route, sculpt: BrushIcon, zoom: ZoomIn, edit: SlidersHorizontal, file: Package, home: House,
+  objects: Boxes, human: PersonStanding, plain: Shapes, alone: Focus, scroll: LocateFixed, frame: Crosshair, help: CircleHelp, copy: Copy, mirror: FlipHorizontal2, split: Scissors, merge: Merge, close: Triangle, delete: Trash2, eye: Eye,
+  eyeOff: EyeOff, sit: CornerLeftDown, lock: Lock, unlock: LockOpen, group: GroupIcon, ungroup: UngroupIcon, folder: Folder, folderOpen: FolderOpen, chevR: ChevronRight, chevD: ChevronDown, window: AppWindow, world: MapPinned, follow: Route, sculpt: BrushIcon, zoom: ZoomIn, edit: SlidersHorizontal, file: Package, home: House,
   'b-draw': BrushIcon, 'b-grab': Hand, 'b-smooth': Waves, 'b-flatten': FoldVertical, 'b-inflate': Maximize2, 'b-pinch': Minimize2, 'b-clay': Mountain, 'b-layer': Layers, 'b-crease': Tent,
   'b-fill': ArrowUpToLine, 'b-scrape': ArrowDownToLine, 'b-snake': Spline, 'b-nudge': ArrowRightFromLine, 'b-twist': RotateCw, align: AlignVerticalJustifyEnd, check: Check, 'b-raise': ArrowBigUpDash, 'b-lower': ArrowBigDownDash, arc: Tent, spline: Spline, remesh: Grid2x2, roller: PaintRoller, up: MoveUpRight,
+  addModel: PackagePlus, cutIn: ScissorsLineDashed,
 })) registerIcon(`model.${k}`, v);
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -100,6 +114,7 @@ export function openModel(id: string, where: ModelOpen['where'] = 'window', leve
 }
 
 export function closeModel(): void {
+  if (useModel.getState().open?.kind === 'host') closeHosted();
   useModel.setState({ open: null, loading: null, doc: null, saved: null, past: [], future: [], active: null, sel: [], vsel: [], esel: [], osel: [] });
 }
 
@@ -107,6 +122,7 @@ let saving = false;
 /** the hand edits written beside the Blender scripts and laid over the game's file (the dev server does both) */
 export async function saveModel(): Promise<boolean> {
   const s = useModel.getState(), open = s.open, doc = s.doc;
+  if (open?.kind === 'host') return saveHosted();
   if (!open || !doc || saving) return false;
   if (!import.meta.env.DEV) { s.say('Saving needs the dev server (it writes the model\'s file)'); return false; }
   saving = true;
@@ -138,7 +154,7 @@ if (import.meta.env.DEV) (globalThis as { __modelEditor?: unknown }).__modelEdit
 type T = { id: Tool; icon: string; label: string; hint: string };
 const PATH_TOOLS: T[] = [
   { id: 'vsel', icon: 'model.vsel', label: 'Select Vertices and Edges (A)', hint: 'Click near a vertex or an edge, or drag a box; Move, Turn and Stretch then take them' },
-  { id: 'line', icon: 'model.line', label: 'Line (L)', hint: 'Point to point over vertices and edges: an edge splits its face, a closed loop makes one' },
+  { id: 'line', icon: 'model.line', label: 'Line (L)', hint: 'Lines from any point to any point, as SketchUp\'s: vertices, edges, faces, other lines or the air (along a red, blue or green axis, or type a length). Lines that close a flat loop make a face' },
 ];
 const SHAPE_TOOLS: T[] = [
   { id: 'rect', icon: 'model.rect', label: 'Rectangle (⇧R)', hint: `On a face: cut into it, or standing on it. ${ADD_KEY}: a square` },
@@ -155,6 +171,22 @@ const FACE_TOOLS: T[] = [
   { id: 'follow', icon: 'model.follow', label: 'Follow Me (U)', hint: 'A face carried along a path: click the face, then the face whose edge it goes round (or select the path\'s edges first)' },
   { id: 'slice', icon: 'model.slice', label: 'Slice (K)', hint: 'An edge cut all the way round at the pointer: level, or upright (Tab turns it). The selection only, where there is one' },
 ];
+/** Photoshop's Skew and Distort (Kobina, 30 Nov 2026: "photoshop has transform tools distort and skew. I want those
+ *  tools as well"; "give the distort and skew 3D cuboid-like gizmos that look like clay gizmos"): a box round the
+ *  selection drawn as the gizmos are, whose corners, edges' middles and faces drag (src/editor/model/cage.ts) */
+const CAGE_TOOLS: T[] = [
+  { id: 'distort', icon: 'model.distort', label: 'Distort (D)', hint: 'Drag a yellow corner of the box anywhere, an edge\'s middle (its two corners) or a face\'s square (its four) · Alt: the opposite one the other way · Shift: one way only · drag elsewhere turns the view' },
+  { id: 'skew', icon: 'model.skew', label: 'Skew (D again)', hint: 'The box leans: a yellow corner goes along one of its edges, an edge\'s middle slides along itself, a face\'s square slides the face along itself · Alt: the opposite one the other way · Shift: one way only · drag elsewhere turns the view' },
+];
+/** the right-click menus' Transform, Photoshop's Edit > Transform: the gizmo's three and the frame's two, Distort and
+ *  Skew, which are here and not on the toolbar (Kobina, 30 Nov 2026: "distort and skew should not be in the toolbar but
+ *  in a child menu of the object/part/face triangle etc context menu"; "they should be descendants of transform menu
+ *  item"; and the Objects list's) */
+function transformMenu(on: Tool, pick: (t: Tool) => void): MenuItem {
+  const tools = [...TRANSFORM_TOOLS.filter((x) => x.id !== 'select').map((x) => ({ id: x.id as Tool, label: x.label })), ...CAGE_TOOLS];
+  return { kind: MENU_ITEM.SUBMENU, id: 'transform', label: 'Transform', icon: 'move',
+    items: tools.map((x): MenuItem => ({ kind: MENU_ITEM.RADIO, id: `t-${x.id}`, label: x.label.replace(/ \(([^)]+)\)$/, '  ($1)'), checked: on === x.id, run: () => pick(x.id) })) };
+}
 const FIX_TOOLS: T[] = [
   { id: 'align', icon: 'model.align', label: 'Align (J)', hint: 'The selection brought to one level: its lowest, middle or highest, flat, or the level of a point you click' },
   { id: 'remesh', icon: 'model.remesh', label: 'Remesh (Y)', hint: 'The selection (objects, faces, or the whole model) made again with fewer triangles, or as even quads' },
@@ -165,7 +197,7 @@ const BRUSH_TOOLS: T[] = [
   { id: 'measure', icon: 'model.measure', label: 'Measure (T)', hint: 'Two clicks: how far apart, along the ground and up' },
 ];
 const CAM_TOOLS: T[] = [...CAMERA_TOOLS.map((x) => ({ id: x.id as Tool, icon: x.id as string, label: x.label, hint: '' })), { id: 'zoom', icon: 'zoom', label: 'Zoom Camera (Z): drag up or down', hint: '' }];
-const ALL_TOOLS: T[] = [...TRANSFORM_TOOLS.map((x) => ({ id: x.id as Tool, icon: x.id as string, label: x.label, hint: '' })), ...PATH_TOOLS, ...SHAPE_TOOLS, ...CURVE_TOOLS, ...FACE_TOOLS, ...BRUSH_TOOLS, ...FIX_TOOLS,
+const ALL_TOOLS: T[] = [...TRANSFORM_TOOLS.map((x) => ({ id: x.id as Tool, icon: x.id as string, label: x.label, hint: '' })), ...CAGE_TOOLS, ...PATH_TOOLS, ...SHAPE_TOOLS, ...CURVE_TOOLS, ...FACE_TOOLS, ...BRUSH_TOOLS, ...FIX_TOOLS,
   { id: 'add', icon: 'model.box', label: 'Add a shape (G)', hint: 'A box, a cylinder, a roof… as a new object, where you click' },
   { id: 'sculpt', icon: 'model.sculpt', label: 'Sculpt (Q)', hint: 'Brushes that shape the surface' },
   ...CAM_TOOLS];
@@ -191,14 +223,16 @@ function cursorOf(tool: Tool): string {
   if (tool === 'select' || tool === 'orbit' || tool === 'pan' || tool === 'zoom' || gizmoMode(tool)) return toolCursor(tool);
   // (the Line tool: its pencil alone, drawing from its point at the bottom left. Kobina, 19 Nov 2026)
   if (tool === 'line') return toolCursor('model.line').replace(/\) \d+ \d+,/, ') 3 21,');
-  if (tool === 'rect' || tool === 'circle' || tool === 'poly' || tool === 'push') return pointerCursor(ALL_TOOLS.find((x) => x.id === tool)?.icon ?? 'model.line');
+  // (Distort and Skew: the pointer with their glyph. Kobina, 30 Nov 2026: "the mouse cursors should be the pointer chevron
+  // with small tool icons style")
+  if (tool === 'rect' || tool === 'circle' || tool === 'poly' || tool === 'push' || tool === 'distort' || tool === 'skew') return pointerCursor(ALL_TOOLS.find((x) => x.id === tool)?.icon ?? 'model.line');
   return toolCursor(tool === 'add' ? `model.${useModel.getState().tk.prim}` : ALL_TOOLS.find((x) => x.id === tool)?.icon ?? 'select');
 }
 
 // ---- the window, mounted with the editor's other windows (src/editor/boot.tsx)
 
 export function ModelEditorHost() {
-  const open = useModel((s) => s.open), editing = useEditor((s) => s.editing);
+  const open = useModel((s) => s.open), editing = useEditor((s) => s.editing) || open?.kind === 'host';
   useEffect(() => { if (!editing && open) closeModel(); }, [editing, open]);
   if (!open || !editing) return null;
   return <Guard key={`${open.stem}:${open.where}`}><Editor open={open} /></Guard>;
@@ -228,34 +262,39 @@ function Editor({ open }: { open: ModelOpen }) {
   const box = useRef<HTMLDivElement>(null);
   const [kit, setKit] = useState<{ stage: ModelStage; session: Session; studio: Studio | null } | null>(null);
   const [help, setHelp] = useState(false), [asking, setAsking] = useState<null | (() => void)>(null), [busy, setBusy] = useState(false);
-  const entry = useMemo(() => LANDMARKS.find((l) => l.id === open.id)!, [open.id]);
+  const hosted: ModelHost | null = open.kind === 'host' ? hostNow() : null;
+  const entry = useMemo(() => (open.kind === 'host' ? null : LANDMARKS.find((l) => l.id === open.id) ?? null), [open.kind, open.id]);
+  // (a host's tabs on the rails while its document is in hand; the landmark's Model tab is not one of them)
+  useHostTabs(hosted);
   // (the game is held still under the window, as under every window; a model in its blocks is drawn by the game when
   // the picture changed: host().holdDraw)
-  useHoldGame('model', true);
+  useHoldGame('model', !hosted || !!maybeHost());
 
   // ---- the stage: a studio of the window's own, or the game round the model
   useEffect(() => {
     let studio: Studio | null = null;
-    if (world) { enterWorld(entry); host().holdDraw(600); } else if (box.current) studio = new Studio(box.current); else return;
-    const stage = new ModelStage(studio ?? new WorldView(), studio ? studioPlacer : new WorldPlacer(entry));
+    if (world && entry) { enterWorld(entry); host().holdDraw(600); } else if (box.current) studio = new Studio(box.current); else return;
+    const stage = new ModelStage(studio ?? new WorldView(), studio ? hosted?.placer ?? studioPlacer : new WorldPlacer(entry!));
     const session = new Session(stage);
+    const unmount = studio ? hosted?.mount?.({ studio, stage, session }) : undefined;
     session.flyKeys = world;
-    if (studio) { let n = 0; studio.onDraw = () => { useLive.setState({ tick: ++n }); }; }
+    if (studio) { let n = 0; studio.onDraw = () => { useLive.setState({ tick: ++n }); }; const st = studio; session.onLook = (k) => st.look(k); }
     if (world) worldSession.now = session;
     setKit({ stage, session, studio });
     (globalThis as { __modelStage?: unknown }).__modelStage = { stage, session, studio };
     return () => {
       if (world) { worldSession.now = null; leaveWorld(); }
+      unmount?.();
       session.dispose(); stage.dispose(); studio?.dispose();
       setKit(null);
     };
-  }, [world, entry]);
+  }, [world, entry, hosted]);
 
   // (in the game the marks follow the camera: drawn again each frame while a tool has something to show)
   useEffect(() => {
     if (!world) return;
     let n = 0;
-    return onFrame(() => { const L = useLive.getState(); if (L.hover || L.chain || L.outline || L.push || L.inset || L.measure || L.face) useLive.setState({ tick: ++n }); });
+    return onFrame(() => { const L = useLive.getState(); if (L.hover || L.chain || L.pen || L.outline || L.push || L.inset || L.ride || L.measure || L.face) useLive.setState({ tick: ++n }); });
   }, [world]);
 
   // the camera on the model when it opens (the window's), and the floor grid under it
@@ -266,8 +305,8 @@ function Editor({ open }: { open: ModelOpen }) {
     framed.current = true;
     st.settle();
     kit.stage.sync(doc, [], []);
-    const b = kit.stage.bounds();
-    if (!b.isEmpty()) { st.setGrid(b.getSize(new Vector3()).length() / 2, 0); st.frame(b, true); }
+    const b = hosted?.frame?.() ?? kit.stage.bounds();
+    if (!b.isEmpty()) { st.setGrid(b.getSize(new Vector3()).length() / 2, hosted?.floor ?? 0); st.frame(b, true); }
   }, [kit, doc]);
 
   const frameSel = () => {
@@ -306,14 +345,17 @@ function Editor({ open }: { open: ModelOpen }) {
         if (!((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y' || k === 's'))) { if (!world) e.stopImmediatePropagation(); e.preventDefault(); return; }
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { take(); void save(); return; }
+      if (hosted?.key?.(e)) { take(); return; }
       if (kit?.session.key(e)) { take(); return; }
       if (e.key === '0' && kit?.studio) { take(); kit.studio.home(); return; }
       if (e.key === 'Escape') { take(); tryClose(); return; }
       // (the window covers the editor: none of its keys are for what is under it)
       if (!world) e.stopImmediatePropagation();
     };
+    const onUp = (e: KeyboardEvent) => kit?.session.keyUp(e);
     addEventListener('keydown', onKey, true);
-    return () => removeEventListener('keydown', onKey, true);
+    addEventListener('keyup', onUp, true);
+    return () => { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onUp, true); };
   });
 
   // ---- the pointer in the window (in the game it comes through the editor's own routing: modules/models.tsx)
@@ -326,7 +368,11 @@ function Editor({ open }: { open: ModelOpen }) {
     const hold = () => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a scripted press has no pointer to hold */ } };
     const q = local(e), mods = modsOf(e), d = { cam: null as 'orbit' | 'pan' | 'zoom' | null, click: false, right: e.button === 2, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, mods };
     kit.studio.settle();
-    if (e.button === 2) d.cam = 'orbit';
+    // (a move from the Blender keys in hand: the right button puts it back, as in Blender)
+    if (e.button === 2 && kit.session.blender.active) { kit.session.blender.cancel(); return; }
+    // (the right button turns the view, but with Move and Turn, whose left drag turns it, it moves it across (Kobina,
+    // 30 Nov 2026: "do it for the move and rotate tool only"); the middle moves it across)
+    if (e.button === 2) { const t = useModel.getState().tk.tool; d.cam = t === 'move' || t === 'rotate' ? 'pan' : 'orbit'; }
     else if (e.button === 1) d.cam = 'pan';
     else {
       const r = kit.session.down(q, mods);
@@ -360,6 +406,7 @@ function Editor({ open }: { open: ModelOpen }) {
     const st = kit?.studio;
     if (!st || !kit) return;
     st.settle();
+    if (kit.session.blender.wheel(e.deltaY) || kit.session.bevelWheel(e.deltaY)) return;
     const q = local(e), s = kit.stage.surfaceAt(q.x, q.y);
     st.zoom(Math.exp(e.deltaY * 0.0016), s ? s.at.clone().applyMatrix4(kit.stage.frameOf(s.key, s.at)) : null);
   };
@@ -378,6 +425,7 @@ function Editor({ open }: { open: ModelOpen }) {
     const sub = (id: string, label: string, items: MenuItem[], icon?: string): MenuItem => ({ kind: MENU_ITEM.SUBMENU, id, label, icon, items });
     const path = s.vsel.length || s.esel.length, tri = s.sel.length > 0, objs = s.osel.length > 0, any = tri || objs;
     const sections: MenuSection[] = [];
+    const transform = transformMenu(t.tool, (x) => ss.setTool(x));
     const head = path ? `${s.vsel.length} vertices, ${s.esel.length} edges` : objs ? plural(s.osel.length, 'object') : tri ? `${plural(s.sel.length)}${o ? ` of ${o.name}` : ''}` : 'Nothing selected';
     if (path) {
       const c = ss.closing();
@@ -386,6 +434,10 @@ function Editor({ open }: { open: ModelOpen }) {
         act('merge', 'Merge at their middle', () => ss.mergePath(), { icon: 'model.merge', disabled: s.vsel.length + s.esel.length * 2 < 2 ? 'Select two vertices or an edge' : undefined }),
         act('close', 'Close into a triangle', () => ss.closePath(), { icon: 'model.close', disabled: !c ? 'Select two edges that meet, or three corners' : 'why' in c ? c.why : undefined }),
         act('faces', 'Select their faces', () => ss.facesOfPath()),
+        act('pdup', 'Duplicate as lines', () => ss.duplicate(), { icon: 'model.copy', disabled: s.esel.length ? undefined : 'Select edges' }),
+        act('ride', 'Offset over the surface  (I)', () => ss.setTool('inset'), { icon: 'model.inset', disabled: s.esel.length ? undefined : 'Select edges' }),
+        act('bevel', `Round, bevel or scallop  (${mod('B')})`, () => ss.startBevel(), { icon: 'model.bevel', disabled: s.esel.length ? undefined : 'Select edges' }),
+        transform,
       ] });
     } else {
       const looks = o ? [...new Set(o.mats)].filter(Boolean) : [];
@@ -395,12 +447,14 @@ function Editor({ open }: { open: ModelOpen }) {
           act('mx', 'East to west', () => ss.mirror(0, false)), act('mz', 'North to south', () => ss.mirror(2, false)), act('my', 'Top to bottom', () => ss.mirror(1, false)),
           act('mxc', 'East to west, keeping the original', () => ss.mirror(0, true)), act('mzc', 'North to south, keeping the original', () => ss.mirror(2, true)),
         ], 'model.mirror'),
+        ...(any ? [transform] : []),
         act('flip', 'Flip to face the other way', () => ss.flip(), { disabled: any ? undefined : 'Select something first' }),
         act('back', 'Give them a back (two-sided)', () => ss.twoSided(), { disabled: any ? undefined : 'Select something first' }),
         act('mergeflat', 'Merge into flat faces (fewer triangles)', () => ss.mergeFlat(), { icon: 'model.merge', disabled: any ? undefined : 'Select the triangles of a flat face first' }),
         act('split', 'Split each in four', () => ss.split(), { icon: 'model.split', disabled: any ? undefined : 'Select something first' }),
-        ...(tri ? [act('sep', 'Make it an object of its own', () => ss.separate(), { icon: 'model.objects' })] : []),
+        ...(tri ? [act('sep', `Make it an object of its own  (${mod('G', true)})`, () => ss.separate(), { icon: 'model.objects' })] : []),
         ...(s.osel.length > 1 ? [act('join', 'Join into one object', () => ss.join(), { icon: 'model.merge' })] : []),
+        act('cutin', 'Cut lines into', () => ss.cutLines(), { icon: 'model.cutIn', disabled: objs || o ? undefined : 'Select an object of lines and the object to cut' }),
         ...(objs ? [act('hide', 'Hide', () => ss.setHidden(s.osel, true), { icon: 'model.eyeOff' })] : []),
         act('del', 'Delete', () => ss.del(), { icon: 'model.delete', destructive: true, disabled: any ? undefined : 'Select something first' }),
       ] });
@@ -413,6 +467,19 @@ function Editor({ open }: { open: ModelOpen }) {
       ...PICKS.map((p, i) => radio(`p-${p}`, `A click takes: ${PICK_NAMES[p][0]}  (${i + 1})`, t.pick === p, () => setTk({ pick: p, tool: 'select' }))),
       act('all', `All  (${mod('A')})`, () => ss.selectAll()), act('none', 'None  (Esc)', () => ss.selectNone()), act('inv', `Invert  (${mod('I')})`, () => ss.invert()),
     ])] });
+    // (the Objects list's tools, on what is selected, and what the host draws round the objects)
+    const ot = s.doc ? objTools(s.doc, ss) : null, okeys = s.osel.length ? s.osel.filter((k) => s.doc?.objs[k]) : s.active && s.doc?.objs[s.active] ? [s.active] : [];
+    const none = okeys.length ? undefined : 'Select an object first';
+    if (ot) sections.push({ id: 'objs', items: [sub('objs-m', 'Objects', [
+      act('o-scroll', 'Scroll to it in the list', () => ot.scrollTo(okeys[0]), { icon: 'model.scroll', disabled: none }),
+      act('o-view', 'View  (F)', () => ot.view(okeys), { icon: 'model.frame', disabled: none }),
+      act('o-iso', ot.isolatedOn(okeys) ? 'Show all again' : 'Isolate', () => ot.isolate(okeys), { icon: 'model.alone', disabled: none }),
+      act('o-hide', okeys.length && okeys.every((k) => s.doc!.objs[k].hidden) ? 'Show' : 'Hide', () => ot.hideOrShow(okeys), { icon: 'model.eyeOff', disabled: none }),
+      act('o-all', 'Show all', () => ot.showAll(), { icon: 'model.eye', disabled: ot.nHidden ? undefined : 'Every object is shown' }),
+      act('o-add', 'Add a model…', () => openAddModel(ss), { icon: 'model.addModel' }),
+      ...(hosted?.scenery ?? []).map((x) => chk(`o-sc-${x.id}`, x.label, x.shown(), () => x.show(!x.shown()))),
+      ...(s.doc ? layerItems(s.doc, ss, okeys, ot.withRows) : []),
+    ], 'model.objects')] });
     sections.push({ id: 'view', items: [sub('view-m', 'View', [
       radio('v-f', 'Materials', t.view === 'finish', () => setTk({ view: 'finish' })), radio('v-o', 'Objects in colours', t.view === 'objects', () => setTk({ view: 'objects' })),
       radio('v-p', 'Plain', t.view === 'plain', () => setTk({ view: 'plain' })),
@@ -447,12 +514,34 @@ function Editor({ open }: { open: ModelOpen }) {
   const cursor = cursorOf(tk.tool);
   useEffect(() => {
     if (!world) return;
-    const c = host().canvas, was = c.style.cursor, s = useEditor.getState();
+    const s = useEditor.getState();
     if (tk.tool === 'orbit' || tk.tool === 'pan') s.setCameraMode(tk.tool); else s.setTool('select');
-    // (set with its importance: the editor's own style sheet sets the view's cursor per tool of its own)
+  }, [world, tk.tool, tk.prim]);
+  // (Kobina, 30 Nov 2026: "tools don't show their cursors when active, unless you use them". Each tool's cursor picture
+  // loaded as the window opens: one shown before its picture has loaded shows the fallback until the pointer next moves
+  // or presses. And the cursor kept on the view's canvas itself, with its importance: the game's camera clears the
+  // canvas's cursor at each release, and its editor at each change of its state, so it is put back as the pointer comes
+  // onto the canvas, moves over it or lets go)
+  useEffect(() => {
+    const keep = ALL_TOOLS.map((t) => /url\("([^"]+)"\)/.exec(cursorOf(t.id))?.[1]).filter((u): u is string => !!u).map((u) => { const im = new Image(); im.src = u; return im; });
+    return () => { keep.length = 0; };
+  }, []);
+  const canvas = world ? host().canvas : kit?.studio?.canvas ?? null;
+  useEffect(() => {
+    const c = canvas;
+    if (!c) return;
+    const was = c.style.getPropertyValue('cursor'), wasP = c.style.getPropertyPriority('cursor');
     c.style.setProperty('cursor', cursor, 'important');
-    return () => { c.style.cursor = was; };
-  }, [world, tk.tool, tk.prim, cursor]);
+    const want = c.style.getPropertyValue('cursor');
+    const put = () => { if (c.style.getPropertyValue('cursor') !== want || c.style.getPropertyPriority('cursor') !== 'important') c.style.setProperty('cursor', cursor, 'important'); };
+    for (const t of ['pointerenter', 'pointermove', 'pointerup'] as const) c.addEventListener(t, put);
+    addEventListener('pointerup', put);
+    return () => {
+      for (const t of ['pointerenter', 'pointermove', 'pointerup'] as const) c.removeEventListener(t, put);
+      removeEventListener('pointerup', put);
+      if (world) c.style.setProperty('cursor', was, wasP); else c.style.removeProperty('cursor');
+    };
+  }, [world, canvas, cursor]);
   // (in its blocks: the game's own view laid where the window's view is, and drawn when something in it moved; a slow
   // beat besides, for blocks still arriving)
   useEffect(() => {
@@ -517,17 +606,18 @@ function Editor({ open }: { open: ModelOpen }) {
   useEffect(() => { if (tk.tool === 'remesh' && ss && doc) ss.remeshLoad(); }, [tk.tool, ss, doc, rmSel]);
   useEffect(() => () => disposeRemesh(), []);
   const tabs: Record<string, ReactNode> = {
-    objects: doc && ss ? <Objects doc={doc} ss={ss} /> : null,
+    objects: doc && ss ? <Objects doc={doc} ss={ss} scenery={hosted?.scenery ?? NO_SCENERY} /> : null,
     edit: <EditTab doc={doc} ss={ss} />,
     material: doc && ss ? <MaterialTab doc={doc} ss={ss} /> : null,
     remesh: <RemeshTab ss={ss} />,
-    model: <ModelTab doc={doc} open={open} entry={entry} onLevel={(lv) => switchTo(open.where, lv)} onWhere={(w) => switchTo(w)} />,
+    model: entry ? <ModelTab doc={doc} open={open} entry={entry} onLevel={(lv) => switchTo(open.where, lv)} onWhere={(w) => switchTo(w)} /> : null,
+    ...Object.fromEntries(Object.entries(hosted?.tabs ?? {}).map(([k, t]) => [k, t.render()])),
   };
   const VIEWS: [ViewMode, string, string][] = [
     ['finish', 'textured', world ? 'Textured: its materials, as the game draws them' : 'Textured: its materials (colour, roughness, metal, glass; the finishes\' patterns show in its blocks)'],
     ['plain', 'white', 'Clay: the shape alone, plain'], ['normals', 'normals', 'Normals: coloured by which way its surfaces face'],
   ];
-  const hint = tk.tool === 'select' ? `click selects · ${ADD_KEY}-click adds or takes out · drag a box · right-drag turns the view · wheel zooms` : ALL_TOOLS.find((x) => x.id === tk.tool)?.hint || 'drag turns the view · wheel zooms · F frames the selection';
+  const hint = tk.tool === 'select' ? `click selects · ${ADD_KEY}-click adds or takes out · drag a box · right-drag turns the view · wheel zooms` : tk.tool === 'move' || tk.tool === 'rotate' ? 'drag turns the view · right-drag moves it across · wheel zooms · F frames the selection' : ALL_TOOLS.find((x) => x.id === tk.tool)?.hint || 'drag turns the view · wheel zooms · F frames the selection';
   const nSel = useModel((s) => (s.osel.length ? s.osel.length : s.sel.length + s.vsel.length + s.esel.length)), nPast = useModel((s) => s.past.length);
 
   return (
@@ -535,14 +625,16 @@ function Editor({ open }: { open: ModelOpen }) {
       <header className="mdl-top">
         <div className="mdl-top-l">
           <h2 className="mdl-title"><Icon name="model.objects" size={16} /> {open.title}
-            <span className="mdl-file" title="The file in hand (Model, in the tabs, has its far version and what cars hit)">{open.stem}.glb</span></h2>
+            <span className="mdl-file" title={hosted ? 'The file in hand' : 'The file in hand (Model, in the tabs, has its far version and what cars hit)'}>{hosted ? open.stem : `${open.stem}.glb`}</span></h2>
           <span className="mdl-sep" />
           <button type="button" className={`tool wide ${dirty ? 'tool-active' : ''}`} disabled={!dirty || busy} onClick={() => void save()}
-            title={dirty ? `Save (${mod('S')}): the model's file is written, and the game draws it` : 'Saved: the game has every change'}><Icon name="save" /> {busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
+            title={dirty ? (hosted?.saveHint ? `Save (${mod('S')}): ${hosted.saveHint}` : `Save (${mod('S')}): the model's file is written, and the game draws it`) : 'Saved: every change is kept'}><Icon name="save" /> {busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
           <History />
         </div>
         <div className="mdl-top-m">
           <div className="veh-options mdl-options"><Options ss={ss} /></div>
+          <span className="mdl-sep" />
+          <KeysBar />
           <span className="mdl-sep" />
           <div className="mdl-cam" role="toolbar" aria-label="Camera">
             {CAM_TOOLS.map(toolButton)}
@@ -588,10 +680,10 @@ function Editor({ open }: { open: ModelOpen }) {
       </div>
 
       <footer className="statusbar mdl-foot">
-        <span className="view-modes mdl-where" role="radiogroup" aria-label="Where the model is shown">
+        {!hosted && <span className="view-modes mdl-where" role="radiogroup" aria-label="Where the model is shown">
           <button type="button" role="radio" aria-checked={!world} className={`status-tool-btn status-tool-wide ${!world ? 'on' : ''}`} title="The model alone, in a studio" onClick={() => world && switchTo('window')}><Icon name="model.window" size={13} /><span className="status-tool-label">Studio</span></button>
           <button type="button" role="radio" aria-checked={world} className={`status-tool-btn status-tool-wide ${world ? 'on' : ''}`} title="Where it stands: its blocks of the city round it, drawn by the game's own materials and light" onClick={() => !world && switchTo('world')}><Icon name="model.world" size={13} /><span className="status-tool-label">In the game</span></button>
-        </span>
+        </span>}
         <span className="status-stats">
           {doc && <Count doc={doc} />}
           {doc && <span title="Objects"><Icon name="model.objects" size={13} /> <b>{doc.order.length}</b></span>}
@@ -615,11 +707,12 @@ function Editor({ open }: { open: ModelOpen }) {
       </footer>
 
       {help && <Help world={world} onClose={() => setHelp(false)} />}
+      <AddModel hosted={hosted} />
       {asking && (
         <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) setAsking(null); }}>
           <div className="veh-ask" role="alertdialog" aria-modal="true" aria-label="Changes not saved">
             <h3>Save the changes?</h3>
-            <p>{open.title} has changes that are not saved: the game does not have them yet.</p>
+            <p>{open.title} has changes that are not saved{hosted ? '' : ': the game does not have them yet'}.</p>
             <div className="veh-ask-btns">
               <button type="button" className="veh-ask-main" autoFocus onClick={() => { const then = asking; setAsking(null); void saveModel().then((ok) => { if (ok) then(); }); }}>Save</button>
               <button type="button" onClick={() => { const then = asking; setAsking(null); then(); }}>Leave without saving</button>
@@ -690,10 +783,31 @@ function ToolGroup({ tools, face, on, title, onPick }: { tools: { id: string; ic
 }
 
 // ---- the options of the tool in hand
+// ---- the keys: the editor's own, or Blender's (G, R, S with X, Y, Z; proportional editing with O; E, F, M...)
+const FALLS: [ToolSettings['propFall'], string][] = [['smooth', 'Smooth'], ['sphere', 'Sphere'], ['root', 'Root'], ['linear', 'Linear'], ['sharp', 'Sharp'], ['constant', 'Constant']];
+function KeysBar() {
+  const t = useModel((s) => s.tk), setTk = useModel((s) => s.setTk);
+  // (the reach and the falloff styled as the Options' fields are)
+  return (
+    <div className="veh-options mdl-options" role="group" aria-label="Keys">
+      <div className="fmod-tools veh-path-pick">
+        {(['clay', 'blender'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={t.keys === k} className={t.keys === k ? 'on' : ''}
+          title={k === 'clay' ? `Keys: the editor's own (M, R, S tools, L line...), with Blender's tools on keys of their own: M, R, S again move, turn, stretch with the pointer; Alt+E extrude; Alt+F fill; Alt+M merge; Alt+S fatten; ⇧O proportional; ${mod('L')} linked; ${mod('M')} mirror; Alt+H hide (all in the Help, ?)` : 'Keys: Blender\'s edit mode. G R S move, turn, stretch (then X Y Z to lock, twice for its own axes, Shift for a plane, figures typed); O proportional; E extrude; F fill; M merge; Alt+M by distance; L, Ctrl+L linked; Alt+S fatten; Ctrl+M mirror; H hide'}
+          onClick={() => setTk({ keys: k })}>{k === 'clay' ? 'Clay' : 'Blender'}</button>)}
+        <button type="button" className={t.prop ? 'on' : ''} aria-pressed={t.prop} title={`Proportional editing (${t.keys === 'blender' ? 'O' : '⇧O'}): in a move with the keys (${t.keys === 'blender' ? 'G, R, S' : 'M, R, S again'}), what is round the selection follows, fading over its reach (the wheel while moving)`} onClick={() => setTk({ prop: !t.prop })}>Proportional</button>
+      </div>
+      {t.prop && <label title="How far proportional editing reaches, in mm (the wheel, or Page Up and Down, while moving)"><span>Reach</span>
+        <input type="number" min={1} max={2000} step={1} value={Math.round(t.propR * 1000)} onChange={(e) => { const v = Number(e.target.value); if (v > 0) setTk({ propR: v / 1000 }); }} style={{ width: 52 }} aria-label="Reach (mm)" /></label>}
+      {t.prop && <label title="Falloff: how a move fades over the reach">
+        <select value={t.propFall} onChange={(e) => setTk({ propFall: e.target.value as ToolSettings['propFall'] })} aria-label="Falloff">{FALLS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>}
+    </div>
+  );
+}
+
 function Options({ ss }: { ss: Session | null }) {
   const t = useModel((s) => s.tk), setTk = useModel((s) => s.setTk), L = useLive();
-  // (what Remesh would take changes with the selection)
-  useModel((s) => s.sel.length + s.osel.length * 1e7);
+  // (what Remesh would take changes with the selection, and the Offset tool with edges selected)
+  useModel((s) => s.sel.length + s.osel.length * 1e7 + (s.esel.length ? 0.5 : 0));
   // (and whether a shape just drawn can still be shaped, with the document)
   useModel((s) => s.doc);
   void L.tick;
@@ -702,22 +816,40 @@ function Options({ ss }: { ss: Session | null }) {
       <select value={String(t.grid)} onChange={(e) => setTk({ grid: Number(e.target.value) })} aria-label="Grid">{GRIDS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
   );
   const measure = (what: string) => <span className={`veh-measure ${L.typed ? 'typed' : ''}`} title="The measurement: type one (metres; or 250mm, 30cm) and press Enter">{L.typed || L.label || what}</span>;
-  if (t.tool === 'select') return (
+  // (what a click takes, Select's (1 to 5), and what a click on vertices and edges takes, A's (1 to 3; with Move, Turn
+  // and Stretch, whose click is Select's and whose Alt-click A's, Alt and 1 to 3))
+  const picks = (more: string) => (
     <div className="fmod-tools veh-path-pick" role="radiogroup" aria-label="What a click selects">
-      {PICKS.map((p, k) => <button key={p} type="button" role="radio" aria-checked={t.pick === p} className={t.pick === p ? 'on' : ''} title={`${PICK_NAMES[p][1]} (${k + 1}). V again cycles them.`} onClick={() => setTk({ pick: p })}>{PICK_NAMES[p][0]}</button>)}
+      {PICKS.map((p, k) => <button key={p} type="button" role="radio" aria-checked={t.pick === p} className={t.pick === p ? 'on' : ''} title={`${PICK_NAMES[p][1]} (${k + 1}).${more}`} onClick={() => setTk({ pick: p })}>{PICK_NAMES[p][0]}</button>)}
     </div>
   );
+  const PATH_TIPS: Record<ToolSettings['path'], [string, string]> = { both: ['Both', 'A click takes the vertex or the edge nearest it; a box, the vertices in it'], verts: ['Vertices', 'Vertices only'], edges: ['Edges', 'Edges only (a box: those wholly in it)'] };
+  const paths = (alt: boolean) => (
+    <div className="fmod-tools veh-path-pick" role="radiogroup" aria-label={alt ? 'What an Alt-click selects' : 'What a click selects'}>
+      {alt && <span className="veh-hint" title={`Hold Alt: the vertices and edges shown; a click takes one, a drag a box of them, Shift or ${ADD_KEY} adds. Let go of Alt and the gizmo moves them`}>Alt</span>}
+      {PATHS.map((k, i) => <button key={k} type="button" role="radio" aria-checked={t.path === k} className={t.path === k ? 'on' : ''} title={`${PATH_TIPS[k][1]} (${alt ? 'Alt+' : ''}${i + 1})${alt ? '' : '. A again cycles them.'}`} onClick={() => setTk({ path: k })}>{PATH_TIPS[k][0]}</button>)}
+    </div>
+  );
+  if (t.tool === 'select') return picks(' V again cycles them.');
+  if (CAGES.has(t.tool)) return (<>
+    {picks('')}
+    <span className="veh-hint" title={t.tool === 'skew' ? 'A yellow corner dragged goes along the one of its edges the drag goes most, an edge\'s middle slides the edge along itself, a face\'s square slides the face along itself, the box and the selection leaning; Alt: the opposite one the other way, about the middle; Shift: one way only. Esc puts it back' : 'A yellow corner dragged anywhere (across the view) pulls the box out of true, an edge\'s middle moves its two corners, a face\'s square its four; Alt: the opposite corner, edge or face the other way, about the middle; Shift: one way only. Esc puts it back'}>
+      {t.tool === 'skew' ? 'Drag a corner, an edge or a face along the box · Alt: about the middle · Shift: one way' : 'Drag a corner, an edge or a face · Alt: about the middle · Shift: one way'}</span>
+  </>);
+  if (t.tool === 'scale') return (<>
+    <label title="Off: what joins the faces moved stretches after them (a wall pulled out takes its neighbours' edges with it). On: they come away from what they were joined to"><input type="checkbox" checked={t.apart} onChange={(e) => setTk({ apart: e.target.checked })} /><span>Lift off</span></label>
+    {grid}
+    {picks('')}
+    <span className="veh-hint" title="A handle dragged stretches the selection from the side opposite it, which stays where it is; with Alt held, from the middle, both sides at once. The cube in the middle: every way, from the middle">Alt: from the middle</span>
+  </>);
   if (gizmoMode(t.tool)) return (<>
     <label title="Off: what joins the faces moved stretches after them (a wall pulled out takes its neighbours' edges with it). On: they come away from what they were joined to"><input type="checkbox" checked={t.apart} onChange={(e) => setTk({ apart: e.target.checked })} /><span>Lift off</span></label>
     {grid}
+    {/* (Alt held: A's ways, what it takes now; else Select's, and A's in hand named) */}
+    {L.points ? paths(true) : <>{picks(' Alt and 1 to 3: what an Alt-click takes.')}
+      <span className="veh-hint" title={`Hold Alt: the vertices and edges shown; a click takes one, a drag a box of them, Shift or ${ADD_KEY} adds; Alt+1, 2, 3: both, vertices, edges. Let go of Alt and the gizmo moves them`}>Alt: {PATH_TIPS[t.path][0]}</span></>}
   </>);
-  if (t.tool === 'vsel') return (
-    <div className="fmod-tools veh-path-pick" role="radiogroup" aria-label="What a click selects">
-      {([['both', 'Both', 'A click takes the vertex or the edge nearest it; a box, the vertices in it'], ['verts', 'Vertices', 'Vertices only'], ['edges', 'Edges', 'Edges only (a box: those wholly in it)']] as const).map(([k, name, tip]) => (
-        <button key={k} type="button" role="radio" aria-checked={t.path === k} className={t.path === k ? 'on' : ''} title={tip} onClick={() => setTk({ path: k })}>{name}</button>
-      ))}
-    </div>
-  );
+  if (t.tool === 'vsel') return paths(false);
   if (SHAPES.has(t.tool)) return (<>
     {t.tool !== 'rect' && (
       <ScrubField variant="bar" history={false} label="Sides" value={t.tool === 'poly' ? t.sides : t.segs} min={3} max={t.tool === 'poly' ? 32 : 96} step={1} precision={0}
@@ -734,7 +866,20 @@ function Options({ ss }: { ss: Session | null }) {
     {measure(t.tool === 'poly' ? 'Radius' : t.tool === 'arc' ? 'Its ends, then its bow' : t.tool === 'spline' ? 'Point after point' : 'Sides')}{grid}
   </>);
   if (t.tool === 'push') return <>{measure('Distance')}{grid}</>;
-  if (t.tool === 'inset') return <><span className="veh-hint">In from the edge, or out past it</span>{measure('How far')}{grid}</>;
+  if (t.tool === 'inset') {
+    // (edges selected: offset over the surface, and what the copies are dropped as)
+    const drops = [{ id: 'cut', label: 'Cut into it', hint: 'The copies cut into the surface: its triangles made again along them, the new edges selected' }, { id: 'lines', label: 'Lines', hint: 'The copies an object of lines of their own (Cut lines into cuts them in later)' }, ...(hostNow()?.lineDrops ?? [])];
+    const ride = useModel.getState().esel.length > 0;
+    return <>
+      <span className="veh-hint">{ride ? 'The edges selected: press, then move across them over the surface (Alt: slide them)' : 'In from the edge, or out past it · select edges first to offset them over the surface'}</span>
+      {measure('How far')}
+      <div className="fmod-tools veh-path-pick" role="radiogroup" aria-label="What edges offset over the surface drop as">
+        <span className="veh-hint">Drop as</span>
+        {drops.map((d) => <button key={d.id} type="button" role="radio" aria-checked={t.rideDrop === d.id} className={t.rideDrop === d.id ? 'on' : ''} title={d.hint ?? d.label} onClick={() => setTk({ rideDrop: d.id })}>{d.label}</button>)}
+      </div>
+      {grid}
+    </>;
+  }
   if (t.tool === 'follow') return <span className="veh-hint">Click the face to carry, then the face whose edge it goes round (edges selected first are its path)</span>;
   if (t.tool === 'zoom') return <span className="veh-hint">Drag up to come closer, down to go back</span>;
   if (t.tool === 'align') return (<>
@@ -774,7 +919,7 @@ function Options({ ss }: { ss: Session | null }) {
     )}
     {grid}
   </>);
-  if (t.tool === 'line') return <><span className="veh-hint">Click point after point; Esc ends it</span></>;
+  if (t.tool === 'line') return <><span className="veh-hint">Click point after point, anywhere: lines that close a loop make a face. Type a length and Enter; Esc or a double click ends it</span></>;
   if (t.tool === 'erase') return <span className="veh-hint">Click an edge, a vertex or a face · hold Shift and move: everything in its path</span>;
   return <span className="veh-hint">{t.tool === 'pan' ? 'Drag to move across' : 'Drag to turn the view'}</span>;
 }
@@ -789,8 +934,11 @@ function Marks({ stage }: { stage: ModelStage }) {
   const hover = L.hover && ok(L.hover.key) ? L.hover : null, chain = L.chain && ok(L.chain.key) ? L.chain : null;
   const at = hover ? S(hover.key, hover.pos) : null, from = chain ? S(chain.key, chain.pos) : null, to = at ?? L.pointer;
   const kind = hover ? (hover.kind === 'vertex' ? 'end' : hover.mid ? 'mid' : 'edge') : null;
+  // (the Line tool's line in hand: from its start to the point the pointer takes)
+  const pen = tool === 'line' && L.pen && ok(L.pen.b.key) ? L.pen : null;
+  const pa = pen?.a && ok(pen.a.key) ? S(pen.a.key, pen.a.pos) : null, pb0 = pen ? S(pen.b.key, pen.b.pos) : null, pb = pb0 && pb0.w > 0 ? pb0 : null;
   const name = kind === 'end' ? 'Endpoint' : kind === 'mid' ? 'Midpoint' : kind === 'edge' ? 'On Edge' : '';
-  const select = tool === 'vsel' || tool === 'erase';
+  const select = tool === 'vsel' || tool === 'erase' || L.points;
   const T = hover?.of, hedge = hover?.kind === 'edge' && select && T ? [S(hover.key, new Vector3(T.vp[T.edges[hover.e].a * 3], T.vp[T.edges[hover.e].a * 3 + 1], T.vp[T.edges[hover.e].a * 3 + 2])), S(hover.key, new Vector3(T.vp[T.edges[hover.e].b * 3], T.vp[T.edges[hover.e].b * 3 + 1], T.vp[T.edges[hover.e].b * 3 + 2]))] : null;
   const path = (key: string, segs: [Vector3, Vector3][], by: Vector3 | null) => segs.slice(0, 3000).map(([a, b]) => { const p = S(key, by ? a.clone().add(by) : a), q = S(key, by ? b.clone().add(by) : b); return p.w > 0 && q.w > 0 ? `M${p.x.toFixed(1)},${p.y.toFixed(1)}L${q.x.toFixed(1)},${q.y.toFixed(1)}` : ''; }).join('');
   const face = L.push ?? L.face, off = L.push ? L.pushOff : null;
@@ -817,9 +965,12 @@ function Marks({ stage }: { stage: ModelStage }) {
         {face && posts.length > 0 && <path className="veh-rim-post" d={path(face.key, posts, null)} />}
         {L.outline && ok(L.outline.key) && <polygon className="veh-shape" points={poly(L.outline.key, L.outline.pts)} />}
         {L.inset && ok(L.inset.key) && <polygon className="veh-shape" points={poly(L.inset.key, L.inset.pts)} />}
+        {L.ride && ok(L.ride.key) && <path className="veh-rim mdl-ride" d={path(L.ride.key, L.ride.segs, null)} />}
         {ring && <polygon className="mdl-brush" points={ring} />}
-        {from && to && tool === 'line' && <line className={`veh-band ${at ? '' : 'free'}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />}
-        {from && tool === 'line' && <circle className="veh-snap-from" cx={from.x} cy={from.y} r={4} />}
+        {pa && pb && <line className={`veh-band mdl-pen ${pen!.axis >= 0 ? `ax${pen!.axis}` : at || pen!.kind === 'face' ? '' : 'free'}`} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} />}
+        {pa && <circle className="veh-snap-from" cx={pa.x} cy={pa.y} r={4} />}
+        {pb && !at && <rect className={`mdl-pen-at ${pen!.kind} ${pen!.axis >= 0 ? `ax${pen!.axis}` : ''}`} x={pb.x - 3.5} y={pb.y - 3.5} width={7} height={7} transform={pen!.kind === 'face' ? `rotate(45 ${pb.x} ${pb.y})` : undefined} />}
+        {pb && pen!.tip && <text className="veh-snap-tip" x={pb.x + 12} y={pb.y + (at ? 40 : 22)}>{pen!.tip}</text>}
         {hedge && <line className="veh-snap-edge" x1={hedge[0].x} y1={hedge[0].y} x2={hedge[1].x} y2={hedge[1].y} />}
         {at && select && hover?.kind === 'vertex' && <circle className="veh-snap-vert" cx={at.x} cy={at.y} r={6} />}
         {at && !select && kind === 'edge' && <rect className="veh-snap-on" x={at.x - 4.5} y={at.y - 4.5} width={9} height={9} />}
@@ -828,42 +979,314 @@ function Marks({ stage }: { stage: ModelStage }) {
         {ma && <circle className="veh-snap-from" cx={ma.x} cy={ma.y} r={4} />}
         {mb && <circle className="veh-snap-from" cx={mb.x} cy={mb.y} r={4} />}
         {(L.typed || L.label) && L.pointer && tool !== 'line' && <text className="veh-snap-tip" x={L.pointer.x + 14} y={L.pointer.y + 26}>{L.typed || L.label}</text>}
+        {L.modal && L.pointer && <line x1={L.modal.pivot.x} y1={L.modal.pivot.y} x2={L.pointer.x} y2={L.pointer.y} style={{ stroke: '#fff', strokeWidth: 1, strokeDasharray: '4 4', opacity: 0.85 }} />}
+        {L.modal && <circle cx={L.modal.pivot.x} cy={L.modal.pivot.y} r={3} style={{ fill: '#fff', opacity: 0.9 }} />}
+        {L.modal && L.modal.reach > 2 && <circle cx={L.modal.pivot.x} cy={L.modal.pivot.y} r={L.modal.reach} style={{ fill: 'none', stroke: '#fff', strokeWidth: 1, opacity: 0.7 }} />}
+        {L.modal && L.pointer && <text className="veh-snap-tip" x={L.pointer.x + 14} y={L.pointer.y + 26}>{L.modal.text.split(' · Enter')[0]}</text>}
       </svg>
     </>
   );
 }
 
 // ---- the objects' list
-function Objects({ doc, ss }: { doc: Doc; ss: Session }) {
+/** one button of the Objects list's toolbox (the main editor's Entities': src/editor/vendor/sculptor/ui/Hierarchy.tsx),
+ *  its name and what it does, or why it cannot, in its title */
+// ---- Add a model (Kobina, 3 Dec 2026: "add another model to the model currently being edited"): a .glb file, a
+// landmark, or the host's own (the part editor: other garments' pieces); its objects come in where they stand in their
+// own model, a group of their own, selected, with Move in hand
+const useAddModel = create<{ ss: Session | null }>(() => ({ ss: null }));
+const openAddModel = (ss: Session) => useAddModel.setState({ ss });
+function piecesOfGlb(name: string, buf: ArrayBuffer): { name: string; pieces: AddedPiece[] } {
+  const m = readModel(buf);
+  return { name, pieces: m.objects.filter((o) => !o.inst).map((o) => ({ name: o.name, base: o.mesh, mats: o.mats })) };
+}
+function AddModel({ hosted }: { hosted: ModelHost | null }) {
+  const ss = useAddModel((s) => s.ss), close = () => useAddModel.setState({ ss: null });
+  const [list, setList] = useState<ModelSource[] | null>(null), [q, setQ] = useState(''), [busy, setBusy] = useState(''), [over, setOver] = useState(false);
+  useEffect(() => {
+    if (!ss) return;
+    setList(null); setQ(''); setBusy('');
+    if (hosted?.models) void hosted.models.list().then(setList).catch((e: Error) => { setList([]); setBusy(e.message); });
+    else setList(LANDMARKS.map((l) => ({ id: l.id, label: l.name.split(':')[0], detail: l.file })));
+  }, [ss, hosted]);
+  if (!ss) return null;
+  const add = async (what: string, get: () => Promise<{ name: string; pieces: AddedPiece[] }>) => {
+    setBusy(`Adding ${what}…`);
+    try { const r = await get(); if (ss.addModel(r.name, r.pieces)) close(); else setBusy(`${what}: nothing in it to add`); } catch (e) { setBusy(`${what}: ${(e as Error).message}`); }
+  };
+  const pick = (x: ModelSource) => void add(x.label, async () => {
+    if (hosted?.models) return hosted.models.load(x.id);
+    const l = LANDMARKS.find((y) => y.id === x.id);
+    if (!l) throw new Error('no such model');
+    const res = await fetch(`${host().dataRoot}${l.file}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`${l.file}: ${res.status}`);
+    return piecesOfGlb(x.label, await res.arrayBuffer());
+  });
+  const file = (f: File | undefined) => { if (f) void add(f.name, async () => piecesOfGlb(f.name.replace(/\.glb$/i, ''), await f.arrayBuffer())); };
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = (list ?? []).filter((x) => words.every((w) => `${x.label} ${x.detail ?? ''}`.toLowerCase().includes(w))).slice(0, 300);
+  return (
+    <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+      <div className="veh-ask veh-add mdl-addm" role="dialog" aria-modal="true" aria-label="Add a model">
+        <h3><Icon name="model.addModel" size={16} /> Add a model</h3>
+        <p>Its objects come in where they stand in their own model, grouped, selected, with Move in hand.</p>
+        <label className={`veh-drop ${over ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); file(e.dataTransfer.files[0]); }}>
+          <Icon name="model.file" size={16} /><span>A .glb file: drop it here, or click to choose one</span>
+          <input type="file" accept=".glb,model/gltf-binary" hidden onChange={(e) => file(e.target.files?.[0])} />
+        </label>
+        <input className="mdl-addm-q" type="search" autoFocus placeholder={hosted?.models ? 'Search the pieces' : 'Search the models'} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <div className="mdl-addm-list" role="listbox" aria-label="Models">
+          {list === null ? <span className="veh-hint">Loading…</span> : !shown.length ? <span className="veh-hint">Nothing matches</span>
+            : shown.map((x) => <button key={x.id} type="button" role="option" aria-selected={false} onClick={() => pick(x)}><b>{x.label}</b>{x.detail && <span>{x.detail}</span>}</button>)}
+        </div>
+        {busy && <p className="mdl-addm-busy">{busy}</p>}
+        <div className="veh-ask-btns"><button type="button" onClick={close}>Close</button></div>
+      </div>
+    </div>
+  );
+}
+
+function ObjTool({ icon, label, detail, disabled, danger, on, onClick }: { icon: string; label: string; detail: string; disabled?: string | false; danger?: boolean; on?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`hier-action mdl-objs-tool ${danger ? 'hier-action-danger' : ''} ${on ? 'on' : ''}`} title={`${label}: ${disabled || detail}`} aria-label={label} aria-pressed={on}
+      disabled={!!disabled} onClick={onClick}><Icon name={icon} size={14} /></button>
+  );
+}
+
+// ---- the objects' list (Kobina, 30 Nov 2026: "just like in main clay editor entities list the list container should
+// have a tool box and list items context menu and tools for: 1. scroll to selected object. 2. isolate (which hides all
+// except the one) 3. delete and other relevant tooling"): the toolbox over the rows, a menu on each row
+const NO_SCENERY: Scenery[] = [];
+/** what a host draws round the objects, kept up with as it is shown or hidden from elsewhere */
+function useScenery(list: readonly Scenery[]): void {
+  const [, tick] = useState(0);
+  useEffect(() => { const offs = list.map((x) => x.subscribe(() => tick((n) => n + 1))); return () => offs.forEach((f) => f()); }, [list]);
+}
+
+/** the Objects list's tools on `doc`, for its toolbox and menus and the picture's right-click menu's Objects (Kobina,
+ *  30 Nov 2026: "the isolate and scroll tools in the objects list view should be add to as a submenu in the viewport
+ *  context menu") */
+function objTools(doc: Doc, ss: Session) {
+  const say = (x: string) => useModel.getState().say(x);
+  const isolatedOn = (keys: readonly string[]) => keys.length > 0 && keys.length < doc.order.length && doc.order.every((k) => doc.objs[k].hidden !== keys.includes(k));
+  const nameOf = (keys: readonly string[]) => (keys.length === 1 ? doc.objs[keys[0]]?.name ?? 'Object' : `${keys.length} objects`);
+  /** the list scrolled so the row of `key` is in its middle (the list's own box, not the window's: scrollIntoView
+   *  would move every box round it too) */
+  const scrollTo = (key: string | undefined) => {
+    if (!key) { say('Scroll to selected: select an object first'); return; }
+    const row = document.querySelector<HTMLElement>(`.mdl-objs-box [data-key="${CSS.escape(key)}"]`);
+    if (!row) { say('Scroll to selected: the Objects tab is shut (a click on its tab at the window\'s edge shows it)'); return; }
+    let box: HTMLElement | null = row.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return;
+    const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTop = Math.max(0, top - (box.clientHeight - row.offsetHeight) / 2);
+  };
+  /** `keys` alone shown, every other object hidden; again (they are alone already): every object shown */
+  const isolate = (keys: readonly string[]) => {
+    if (!keys.length) return;
+    if (isolatedOn(keys)) { ss.setHidden(doc.order, false); say(`Every object shown (${doc.order.length})`); return; }
+    ss.setHidden(keys, false);
+    ss.setHidden(doc.order.filter((k) => !keys.includes(k)), true);
+    say(`${nameOf(keys)} alone: the other ${doc.order.length - keys.length} hidden (Isolate again, or Show all, brings them back)`);
+  };
+  const showAll = () => { ss.setHidden(doc.order, false); say(`Every object shown (${doc.order.length})`); };
+  const hideOrShow = (keys: readonly string[]) => { const hide = keys.some((k) => !doc.objs[k].hidden); ss.setHidden(keys, hide); say(`${nameOf(keys)} ${hide ? 'hidden' : 'shown'}`); };
+  /** the rows `keys` as the selection (whole objects), then `run` */
+  const withRows = (keys: readonly string[], run: () => void) => { const a = useModel.getState().active; useModel.getState().select({ osel: [...keys], active: a && keys.includes(a) ? a : keys[0], sel: [], vsel: [], esel: [] }); run(); };
+  const view = (keys: readonly string[]) => { if (keys.some((k) => doc.objs[k].hidden)) ss.setHidden(keys, false); withRows(keys, () => ss.onFrame?.()); };
+  const nHidden = doc.order.filter((k) => doc.objs[k].hidden).length;
+  return { say, isolatedOn, nameOf, scrollTo, isolate, showAll, hideOrShow, withRows, view, nHidden };
+}
+
+/** the layer items of a menu (src/editor/model/layers.ts) on the objects `keys`: Group, Ungroup, Sit on the layer
+ *  below, Sit on (any below), Let go */
+function layerItems(doc: Doc, ss: Session, keys: readonly string[], withRows: (keys: readonly string[], run: () => void) => void): MenuItem[] {
+  const act = (id: string, label: string, run: () => void, x: { icon?: string; disabled?: string; shortcut?: string } = {}): MenuItem => ({ kind: MENU_ITEM.ACTION, id, label, run, ...x });
+  const layers = layersOfSel(doc, keys), below = layers.length ? layerBelow(doc, layers) : null, all = layers.length ? layersBelow(doc, layers) : [];
+  const sits = layers.filter((l) => sitOf(doc, l)), grouped = keys.some((k) => groupOf(doc, k));
+  const locked = keys.length > 0 && keys.every((k) => doc.objs[k]?.locked), nLocked = doc.order.filter((k) => doc.objs[k].locked).length;
+  const none = 'Select a layer first (a row, or one in the picture)';
+  return [
+    act('l-group', 'Group', () => withRows(keys, () => ss.group()), { icon: 'model.group', shortcut: mod('G'), disabled: keys.length ? undefined : none }),
+    ...(grouped ? [act('l-ungroup', 'Ungroup', () => withRows(keys, () => ss.ungroup()), { icon: 'model.ungroup', shortcut: mod('U') })] : []),
+    act('l-sit', below ? `Sit on the layer below: ${layerName(doc, below)}` : 'Sit on the layer below', () => ss.sitOn(below, layers), { icon: 'model.sit', shortcut: `${MAC ? '⌘⌥' : 'Ctrl+Alt+'}G`, disabled: !layers.length ? none : below ? undefined : 'Nothing under it to sit on (drag a layer under it in the list)' }),
+    { kind: MENU_ITEM.SUBMENU, id: 'l-sit-on', label: 'Sit on', icon: 'model.sit', disabled: all.length ? undefined : 'No layer under it to sit on',
+      items: all.map((l) => ({ kind: MENU_ITEM.RADIO, id: `l-on-${l}`, label: layerName(doc, l), checked: layers.length > 0 && layers.every((x) => sitOf(doc, x) === l), run: () => ss.sitOn(l, layers) })) } as MenuItem,
+    ...(sits.length ? [act('l-free', sits.length === 1 && sitOf(doc, sits[0]) ? `Let go of ${layerName(doc, sitOf(doc, sits[0])!)}` : 'Let go (detach)', () => ss.sitOn(null, sits), { icon: 'model.sit' })] : []),
+    act('l-lock', locked ? 'Unlock' : 'Lock (not taken in the picture)', () => ss.lock(!locked, keys), { icon: locked ? 'model.unlock' : 'model.lock', shortcut: mod('L', true), disabled: keys.length ? undefined : none }),
+    ...(nLocked ? [act('l-unlock-all', `Unlock all (${nLocked})`, () => ss.unlockAll(), { icon: 'model.unlock', shortcut: `${MAC ? '⌥⇧⌘' : 'Ctrl+Alt+Shift+'}L` })] : []),
+  ];
+}
+
+function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonly Scenery[] }) {
   const osel = useModel((s) => s.osel), active = useModel((s) => s.active);
-  const [naming, setNaming] = useState<string | null>(null), anchor = useRef<string | null>(null);
-  const click = (k: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
-    const s = useModel.getState();
+  const [naming, setNaming] = useState<string | null>(null), anchor = useRef<string | null>(null), list = useRef<HTMLDivElement>(null);
+  const drag = useRef<string[] | null>(null), [drop, setDrop] = useState<{ key: string; where: 'before' | 'after' | 'into' } | null>(null);
+  useScenery(scenery);
+  const { isolatedOn, nameOf, scrollTo, isolate, showAll, hideOrShow, withRows, view, nHidden } = objTools(doc, ss);
+  const rowList = rowsOf(doc);
+  /** the objects a row stands for: a group's members, or the object */
+  const objsAt = (r: Row) => (r.group ? objsOf(doc, r.key) : [r.key]);
+  const click = (r: Row, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
+    const s = useModel.getState(), mine = objsAt(r);
     let next: string[];
-    // (Ctrl or ⌘ adds a row or takes it out; Shift, the run of rows from the one clicked before)
-    if (e.shiftKey && anchor.current && doc.objs[anchor.current]) { const a = doc.order.indexOf(anchor.current), b = doc.order.indexOf(k); next = doc.order.slice(Math.min(a, b), Math.max(a, b) + 1); }
-    else if (adds(e)) { next = s.osel.includes(k) ? s.osel.filter((x) => x !== k) : [...s.osel, k]; anchor.current = k; }
-    else { next = [k]; anchor.current = k; }
-    s.select({ osel: next, active: k, sel: [], vsel: [], esel: [] });
+    // (Ctrl or ⌘ adds a row or takes it out; Shift, the run of rows from the one clicked before. A group's row takes
+    // every object of it; a member's row, that one alone)
+    if (e.shiftKey && anchor.current && rowList.some((x) => x.key === anchor.current)) {
+      const a = rowList.findIndex((x) => x.key === anchor.current), b = rowList.findIndex((x) => x.key === r.key);
+      next = [...new Set(rowList.slice(Math.min(a, b), Math.max(a, b) + 1).flatMap(objsAt))];
+    } else if (adds(e)) { next = mine.every((k) => s.osel.includes(k)) ? s.osel.filter((x) => !mine.includes(x)) : [...s.osel, ...mine.filter((k) => !s.osel.includes(k))]; anchor.current = r.key; }
+    else { next = mine; anchor.current = r.key; }
+    s.select({ osel: next, active: mine[0] ?? s.active, sel: [], vsel: [], esel: [] });
     if (s.tk.pick !== 'object' && s.tk.tool === 'select') s.setTk({ pick: 'object' });
   };
+  // (what the toolbox works on: the rows selected; where none are, the object worked in for what changes nothing)
+  const rows = osel.filter((k) => doc.objs[k]), shown = rows.length ? rows : active && doc.objs[active] ? [active] : [];
+  const selLayers = layersOfSel(doc, rows), below = selLayers.length ? layerBelow(doc, selLayers) : null, sitting = selLayers.length > 0 && selLayers.every((l) => sitOf(doc, l));
+
+  // (a row's own menu: the row selected first, as the main editor's Entities do, unless it is of the selection)
+  const menu = (r: Row, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const s = useModel.getState(), mine = objsAt(r);
+    if (!mine.every((k) => s.osel.includes(k))) { s.select({ osel: mine, active: mine[0] ?? null, sel: [], vsel: [], esel: [] }); anchor.current = r.key; }
+    const keys = useModel.getState().osel.filter((x) => doc.objs[x]), one = keys.length === 1 || (r.group && mine.length === keys.length);
+    const act = (id: string, label: string, run: () => void, x: { icon?: string; disabled?: string; destructive?: boolean; shortcut?: string } = {}): MenuItem => ({ kind: MENU_ITEM.ACTION, id, label, run, ...x });
+    const hidden = keys.every((x) => doc.objs[x].hidden), alone = isolatedOn(keys);
+    const sections: MenuSection[] = [
+      { id: 'obj', label: r.group && mine.length === keys.length ? layerName(doc, r.key) : keys.length === 1 ? doc.objs[keys[0]].name : nameOf(keys), items: [
+        act('view', 'View', () => view(keys), { icon: 'model.frame', shortcut: 'F' }),
+        act('isolate', alone ? 'Show all again' : 'Isolate', () => isolate(keys), { icon: 'model.alone' }),
+        act('hide', hidden ? 'Show' : 'Hide', () => hideOrShow(keys), { icon: hidden ? 'model.eye' : 'model.eyeOff' }),
+        act('all', 'Show all', showAll, { icon: 'model.eye', disabled: nHidden ? undefined : 'Every object is shown' }),
+      ] },
+      { id: 'layers', label: 'Layers', items: layerItems(doc, ss, keys, withRows) },
+      { id: 'edit', items: [
+        act('rename', 'Rename', () => setNaming(r.key), { disabled: one ? undefined : 'One at a time' }),
+        act('dup', 'Duplicate', () => withRows(keys, () => ss.duplicate()), { icon: 'model.copy', shortcut: mod('D') }),
+        transformMenu(useModel.getState().tk.tool, (x) => ss.setTool(x)),
+        act('join', 'Join into one object', () => withRows(keys, () => ss.join()), { icon: 'model.merge', shortcut: mod('J'), disabled: keys.length > 1 ? undefined : 'Select two objects or more (Ctrl or Shift on the rows)' }),
+        act('del', 'Delete', () => withRows(keys, () => ss.del()), { icon: 'model.delete', shortcut: 'Del', destructive: true }),
+      ] },
+    ];
+    openMenuAt(sections, { x: e.clientX, y: e.clientY }, { pointer: { x: e.clientX, y: e.clientY }, ray: new Ray(), selection: [], tool: 'select', hit: null });
+  };
+
+  // (a row dragged up or down the list: the selected layers where it is one of them, else its own; dropped before or
+  // after a row, or on a group's lower half, into it)
+  const dragStart = (r: Row, e: React.DragEvent) => {
+    const mine = objsAt(r), sel = useModel.getState().osel;
+    drag.current = mine.every((k) => sel.includes(k)) ? layersOfSel(doc, sel) : [r.key];
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', r.key);
+  };
+  const whereOn = (r: Row, e: React.DragEvent): 'before' | 'after' | 'into' => {
+    const b = (e.currentTarget as HTMLElement).getBoundingClientRect(), low = e.clientY > b.top + b.height / 2;
+    return !low ? 'before' : r.group && !doc.groups?.[r.key]?.shut ? 'into' : 'after';
+  };
+  const dragOver = (r: Row, e: React.DragEvent) => {
+    const d = drag.current;
+    if (!d || d.includes(r.key) || d.some((l) => objsOf(doc, l).includes(r.key))) { setDrop(null); return; }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const where = whereOn(r, e);
+    if (drop?.key !== r.key || drop.where !== where) setDrop({ key: r.key, where });
+  };
+  const dropOn = (r: Row, e: React.DragEvent) => {
+    e.preventDefault();
+    const d = drag.current;
+    drag.current = null;
+    setDrop(null);
+    if (d) ss.moveLayers(d, r.key, whereOn(r, e));
+  };
+  const dragEnd = () => { drag.current = null; setDrop(null); };
+
+  const none = 'select an object first (a row, or one in the picture)';
   return (
-    <div className="mdl-objs" role="listbox" aria-multiselectable="true" aria-label="Objects">
-      {doc.order.map((k) => {
-        const o = doc.objs[k], on = osel.includes(k), tris = trisOf(o);
-        return (
-          <div key={k} role="option" aria-selected={on} className={`mdl-obj ${on ? 'on' : ''} ${k === active ? 'active' : ''} ${o.hidden ? 'off' : ''}`} onClick={(e) => click(k, e)} onDoubleClick={() => setNaming(k)}
-            title={`${o.name}${o.inst ? `: one shape drawn ${o.inst.count.toLocaleString()} times (shown; its shape is not edited here yet)` : ''}${o.fresh ? ' · made here' : o.touched ? ' · edited by hand: the Blender script no longer changes it' : ''}`}>
-            <button type="button" className="veh-ghost mdl-eye" aria-label={o.hidden ? 'Show' : 'Hide'} title={o.hidden ? 'Show' : 'Hide (in this editor only)'} onClick={(e) => { e.stopPropagation(); ss.setHidden([k], !o.hidden); }}><Icon name={o.hidden ? 'model.eyeOff' : 'model.eye'} size={14} /></button>
-            {naming === k ? (
-              <input className="mdl-name" autoFocus defaultValue={o.name} onClick={(e) => e.stopPropagation()} onBlur={(e) => { ss.rename(k, e.target.value); setNaming(null); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNaming(null); }} />
-            ) : <span className="mdl-obj-name">{o.name}</span>}
-            {(o.touched || o.fresh) && <span className="mdl-dot" title={o.fresh ? 'Made here' : 'Edited by hand'}>{o.fresh ? '+' : '•'}</span>}
-            <span className="mdl-obj-n">{o.inst ? `${tris.toLocaleString()} × ${o.inst.count.toLocaleString()}` : tris.toLocaleString()}</span>
-          </div>
-        );
-      })}
+    <div className="mdl-objs-box">
+      <div className="hier-actions mdl-objs-tools" role="toolbar" aria-label="Objects">
+        <div className="hier-action-group">
+          <ObjTool icon="model.scroll" label="Scroll to selected" detail={shown.length > 1 ? 'the first of the selected objects shown in the list' : 'the selected object shown in the list'} disabled={!shown.length && none} onClick={() => scrollTo(shown[0])} />
+          <ObjTool icon="model.frame" label="View" detail={`the camera framed on ${shown.length > 1 ? 'them' : 'it'} (F)`} disabled={!shown.length && none} onClick={() => view(shown)} />
+          <ObjTool icon="model.alone" label={isolatedOn(shown) ? 'Isolate: on' : 'Isolate'} on={isolatedOn(shown)} detail={isolatedOn(shown) ? 'every other object is hidden; again, all shown' : `${shown.length > 1 ? 'these' : 'this one'} alone: every other object hidden (again, all shown)`} disabled={!shown.length && none} onClick={() => isolate(shown)} />
+          <ObjTool icon={shown.length && shown.every((k) => doc.objs[k].hidden) ? 'model.eye' : 'model.eyeOff'} label={shown.length && shown.every((k) => doc.objs[k].hidden) ? 'Show' : 'Hide'} detail="in this editor's picture only" disabled={!shown.length && none} onClick={() => hideOrShow(shown)} />
+          <ObjTool icon="model.eye" label="Show all" detail={`the ${nHidden} hidden shown again`} disabled={!nHidden && 'every object is shown'} onClick={showAll} />
+        </div>
+        <div className="hier-action-group hier-action-group-end">
+          <ObjTool icon="model.group" label="Group" detail={`${nameOf(rows)} made one group: a layer of the list, taken and moved as one (a member's row takes that one alone) (${mod('G')}; ${mod('U')} ungroups)`} disabled={!rows.length && 'select the objects first (rows)'} onClick={() => withRows(rows, () => ss.group())} />
+          <ObjTool icon="model.sit" label={sitting ? 'Let go' : 'Sit on the layer below'} on={sitting}
+            detail={sitting ? 'it sits on a layer under it, kept to its surface; a click lets it go' : `kept to the surface of ${below ? layerName(doc, below) : 'the layer under it'}, however either is moved or reshaped (${MAC ? '⌘⌥' : 'Ctrl+Alt+'}G)`}
+            disabled={!selLayers.length ? 'select a layer first (a row)' : !sitting && !below && 'nothing under it to sit on (drag a layer under it)'} onClick={() => (sitting ? ss.sitOn(null, selLayers) : ss.sitOn(below, selLayers))} />
+          <ObjTool icon="model.addModel" label="Add a model" detail="another model's objects added to this one: a .glb file, a landmark, or what the window offers (its pieces)" onClick={() => openAddModel(ss)} />
+          <ObjTool icon="model.copy" label="Duplicate" detail={`a copy of ${nameOf(rows)}, then moved off (${mod('D')})`} disabled={!rows.length && 'select an object first (a row)'} onClick={() => withRows(rows, () => ss.duplicate())} />
+          <ObjTool icon="model.merge" label="Join" detail={`${nameOf(rows)} made one object (${mod('J')})`} disabled={rows.length < 2 && 'select two objects or more (Ctrl or Shift on the rows)'} onClick={() => withRows(rows, () => ss.join())} />
+          <ObjTool icon="model.delete" label="Delete" danger detail={`${nameOf(rows)} taken out of the model (Del; undo brings ${rows.length > 1 ? 'them' : 'it'} back)`} disabled={!rows.length && 'select an object first (a row)'} onClick={() => withRows(rows, () => ss.del())} />
+        </div>
+      </div>
+      <div ref={list} className="mdl-objs" role="listbox" aria-multiselectable="true" aria-label="Objects">
+        {/* (what the host draws round the objects, the garment's human: shown or hidden here, never selected) */}
+        {scenery.map((x) => {
+          const on = x.shown();
+          return (
+            <div key={`scenery:${x.id}`} role="option" aria-selected={false} aria-disabled className={`mdl-obj mdl-scenery ${on ? '' : 'off'}`} title={`${x.label}: ${x.detail}`}
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenuAt([{ id: 'scenery', label: x.label, items: [{ kind: MENU_ITEM.ACTION, id: 'show', label: on ? 'Hide' : 'Show', icon: on ? 'model.eyeOff' : 'model.eye', run: () => x.show(!on) }] }], { x: e.clientX, y: e.clientY }, { pointer: { x: e.clientX, y: e.clientY }, ray: new Ray(), selection: [], tool: 'select', hit: null }); }}>
+              <span className="mdl-lead"><span className="mdl-sit" /><Icon name="model.human" size={13} className="mdl-scenery-icon" /></span>
+              <span className="mdl-obj-name">{x.label}</span>
+              <span />
+              <span />
+              <span />
+              <button type="button" className="veh-ghost mdl-eye" aria-label={on ? `Hide the ${x.label.toLowerCase()}` : `Show the ${x.label.toLowerCase()}`} title={on ? 'Hide' : 'Show'} onClick={() => x.show(!on)}><Icon name={on ? 'model.eye' : 'model.eyeOff'} size={14} /></button>
+            </div>
+          );
+        })}
+        {rowList.map((r) => {
+          const g = r.group ? doc.groups![r.key] : null;
+          if (r.of && doc.groups?.[r.of]?.shut) return null;
+          const mine = objsAt(r), o = g ? null : doc.objs[r.key];
+          const on = mine.length > 0 && mine.every((k) => osel.includes(k));
+          const hidden = mine.length > 0 && mine.every((k) => doc.objs[k].hidden), tris = mine.reduce((n, k) => n + trisOf(doc.objs[k]), 0);
+          const locked = mine.length > 0 && mine.every((k) => doc.objs[k].locked);
+          // (sat on a layer: the arrow down at its left, Photoshop's clipping mask's; a member sat as its group is, the
+          // group's row shows it)
+          const sit = g ? g.sit ?? null : o?.sit && !(r.of && doc.groups?.[r.of]?.sit === o.sit) ? o.sit : null;
+          const title = g ? `${g.name}: a group of ${mine.length} (a click on the row, or on one of them in the picture, takes them all; a member's row, that one alone)`
+            : `${o!.name}${o!.inst ? `: one shape drawn ${o!.inst.count.toLocaleString()} times (shown; its shape is not edited here yet)` : ''}${o!.fresh ? ' · made here' : o!.touched ? ' · edited by hand: the Blender script no longer changes it' : ''}`;
+          const dropCls = drop?.key === r.key ? ` drop-${drop.where}` : '';
+          return (
+            <div key={r.key} data-key={r.key} role="option" aria-selected={on} draggable={naming !== r.key}
+              className={`mdl-obj ${g ? 'mdl-group' : ''} ${r.depth ? 'mdl-member' : ''} ${on ? 'on' : ''} ${!g && r.key === active ? 'active' : ''} ${hidden ? 'off' : ''}${dropCls}`}
+              onClick={(e) => click(r, e)} onDoubleClick={() => setNaming(r.key)} onContextMenu={(e) => menu(r, e)}
+              onDragStart={(e) => dragStart(r, e)} onDragOver={(e) => dragOver(r, e)} onDragLeave={() => drop?.key === r.key && setDrop(null)} onDrop={(e) => dropOn(r, e)} onDragEnd={dragEnd}
+              title={`${title}${sit ? ` · sits on ${layerName(doc, sit)}: kept to its surface` : ''}`}>
+              <span className="mdl-lead">
+                <span className="mdl-sit" title={sit ? `Sits on ${layerName(doc, sit)}: kept to its surface, however either is moved or reshaped (${MAC ? '⌘⌥' : 'Ctrl+Alt+'}G lets it go)` : undefined}>
+                  {sit && <Icon name="model.sit" size={13} />}
+                </span>
+                {g && (
+                  <button type="button" className="veh-ghost mdl-chev" aria-label={g.shut ? 'Open the group' : 'Fold the group'} title={g.shut ? 'Open' : 'Fold'} onClick={(e) => { e.stopPropagation(); ss.shutGroup(r.key, !g.shut); }}>
+                    <Icon name={g.shut ? 'model.chevR' : 'model.chevD'} size={13} />
+                  </button>
+                )}
+                {g && <Icon name={g.shut ? 'model.folder' : 'model.folderOpen'} size={13} className="mdl-folder" />}
+              </span>
+              {naming === r.key ? (
+                <input className="mdl-name" autoFocus defaultValue={g ? g.name : o!.name} onClick={(e) => e.stopPropagation()} onBlur={(e) => { if (g) ss.renameGroup(r.key, e.target.value); else ss.rename(r.key, e.target.value); setNaming(null); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNaming(null); }} />
+              ) : <span className="mdl-obj-name">{g ? g.name : o!.name}</span>}
+              {o && (o.touched || o.fresh) ? <span className="mdl-dot" title={o.fresh ? 'Made here' : 'Edited by hand'}>{o.fresh ? '+' : '•'}</span> : <span />}
+              <span className="mdl-obj-n">{g ? `${mine.length} · ${tris.toLocaleString()}` : o!.inst ? `${tris.toLocaleString()} × ${o!.inst.count.toLocaleString()}` : tris.toLocaleString()}</span>
+              {/* (locked: not taken in the picture; shown while locked, else as the pointer is over the row) */}
+              <button type="button" className={`veh-ghost mdl-lock ${locked ? 'on' : ''}`} aria-label={locked ? 'Unlock' : 'Lock'} aria-pressed={locked}
+                title={locked ? `Locked: a click in the picture passes through ${g ? 'them' : 'it'}; click to unlock (${mod('L', true)})` : `Lock: not taken in the picture (${mod('L', true)})`}
+                onClick={(e) => { e.stopPropagation(); ss.lock(!locked, mine); }}><Icon name={locked ? 'model.lock' : 'model.unlock'} size={13} /></button>
+              {/* (the eye at the far right: Kobina, 30 Nov 2026, "move eyeball in layer list item to far right") */}
+              <button type="button" className="veh-ghost mdl-eye" aria-label={hidden ? 'Show' : 'Hide'} title={hidden ? 'Show' : 'Hide (in this editor only)'} onClick={(e) => { e.stopPropagation(); ss.setHidden(mine, !hidden); }}><Icon name={hidden ? 'model.eyeOff' : 'model.eye'} size={14} /></button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -890,6 +1313,31 @@ function Num({ label, value, min, max, step, unit, hint, onChange }: { label: st
 const TABS: Record<string, { title: string; icon: string }> = {
   objects: { title: 'Objects', icon: 'model.objects' }, edit: { title: 'Edit', icon: 'model.edit' }, material: { title: 'Material', icon: 'model.paint' }, remesh: { title: 'Remesh', icon: 'model.remesh' }, model: { title: 'Model', icon: 'model.file' },
 };
+/** a host's tabs on the rails while its document is in hand (each where it asks to be the first time, the first shown),
+ *  and the landmark's own that say nothing of its document (Model: the landmark's files; Material: a building's
+ *  finishes) taken off; put back as they were when it is let go */
+function useHostTabs(h: ModelHost | null): void {
+  useLayoutEffect(() => {
+    if (!h?.tabs) return;
+    const was = { ...TABS };
+    delete TABS.model; delete TABS.material;
+    for (const [k, t] of Object.entries(h.tabs)) TABS[k] = { title: t.title, icon: t.icon };
+    const s = useModel.getState(), z = soundZones(s.tk.zones), tabs = { ...z.tabs }, on = { ...z.on };
+    for (const [k, zone] of Object.entries(h.zones ?? {})) {
+      if (!TABS[k]) continue;
+      for (const id of ZONE_IDS) tabs[id] = tabs[id].filter((t) => t !== k);
+      tabs[zone] = [...tabs[zone], k];
+      if (!on[zone] || !h.tabs[on[zone]!]) on[zone] = k;
+    }
+    s.setTk({ zones: soundZones({ ...z, tabs, on }) });
+    return () => {
+      for (const k of Object.keys(TABS)) delete TABS[k];
+      Object.assign(TABS, was);
+      const s2 = useModel.getState();
+      s2.setTk({ zones: soundZones(s2.tk.zones) });
+    };
+  }, [h]);
+}
 const TAB_MIME = 'application/x-accra-model-tab';
 const zoneOf = (side: 'l' | 'r', end: 't' | 'b') => `${side}${end}` as ZoneId;
 const ZONE_IDS: ZoneId[] = ['lt', 'lb', 'rt', 'rb'];
@@ -1011,7 +1459,9 @@ function useSelInfo(doc: Doc | null) {
 // ---- Edit: what is selected and what it can become, and the object worked in
 function EditTab({ doc, ss }: { doc: Doc | null; ss: Session | null }) {
   const { info, o, sel, osel } = useSelInfo(doc);
-  const vsel = useModel((s) => s.vsel), esel = useModel((s) => s.esel), setTk = useModel((s) => s.setTk);
+  const vsel = useModel((s) => s.vsel), esel = useModel((s) => s.esel), setTk = useModel((s) => s.setTk), bev = useModel((s) => s.tk.bevel);
+  // (the keys of Blender's tools, by the keys in use: Blender's own, or the editor's)
+  const bl = useModel((s) => s.tk.keys) === 'blender', K = bl ? { fill: 'F', extrude: 'E', byDist: 'Alt+M' } : { fill: 'Alt+F', extrude: 'Alt+E', byDist: 'Alt+⇧M' };
   const minis = (...b: ([string, string, () => void, string?] | false)[]) => custom(`btns-${b.map((x) => (x ? x[0] : '')).join()}`, () => (
     <div className="veh-btns">{b.filter((x): x is [string, string, () => void, string?] => !!x).map(([label, tip, run, icon]) => <button key={label} type="button" className="car-btn" title={tip} onClick={run}>{icon && <Icon name={icon} size={13} />}{label}</button>)}</div>
   ));
@@ -1062,15 +1512,42 @@ function EditTab({ doc, ss }: { doc: Doc | null; ss: Session | null }) {
           ['Merge flat', 'The triangles selected merged where they form flat faces: each face made again with as few triangles as it takes (a flat wall: two)', () => ss.mergeFlat(), 'model.merge']),
         minis(['Mirror E–W', 'Mirrored east to west about its middle', () => ss.mirror(0, false), 'model.mirror'], ['N–S', 'Mirrored north to south', () => ss.mirror(2, false)],
           ['E–W copy', 'A mirrored copy beside it, to the east', () => ss.mirror(0, true)], ['N–S copy', 'A mirrored copy beside it', () => ss.mirror(2, true)]),
-        minis(sel.length > 0 && !osel.length && ['Make an object', `The selection becomes an object of its own (${mod('G')})`, () => ss.separate(), 'model.objects'],
+        minis(sel.length > 0 && !osel.length && ['Make an object', `The selection becomes an object of its own (${mod('G', true)})`, () => ss.separate(), 'model.objects'],
           osel.length > 1 && ['Join', `The objects made one (${mod('J')})`, () => ss.join(), 'model.merge'],
           ['Delete', 'Taken away (Delete)', () => ss.del(), 'model.delete']),
+        minis(['Cut lines into', 'Objects of lines selected with the object to cut (Shift-click both): the lines cut into its surface, the lines objects taken away. Or one object\'s own lines drawn on it', () => ss.cutLines(), 'model.cutIn'],
+          ['Add a model', 'Another model\'s objects added to this one (a file, a landmark, or what the window offers)', () => openAddModel(ss), 'model.addModel']),
       ]),
       (vsel.length > 0 || esel.length > 0) && section('Vertices and edges', [
         row('Selected', `${vsel.length} vertices, ${esel.length} edges`),
         minis(['Erase', 'A vertex takes every edge on it; an edge between flat faces joins them, else the faces go', () => ss.erasePath(), 'model.erase'],
           ['Merge', 'They meet at their middle', () => ss.mergePath(), 'model.merge'], ['Close', 'Two edges that meet, or three corners, closed into a triangle', () => ss.closePath(), 'model.close'],
           ['Their faces', 'The faces on them selected', () => ss.facesOfPath()]),
+        minis(esel.length > 0 && ['Duplicate', `The edges copied as an object of lines, to move off or cut into an object (${mod('D')})`, () => ss.duplicate(), 'model.copy'],
+          esel.length > 0 && ['Offset over surface', 'The Offset tool (I): press, then move: copies of the edges go across the surface; a click drops them (cut into it, as lines, or as its options say)', () => ss.setTool('inset'), 'model.inset'],
+          ['Cut lines in', 'An object\'s own lines cut into it; or objects of lines selected with the object to cut', () => ss.cutLines(), 'model.cutIn']),
+      ]),
+      // (Kobina, 3 Dec 2026: "round/bevel/filet/scallop an edge or selected edges to change the shape there. controllable
+      // by amount")
+      (esel.length > 0 || ss.bevelLive) && section('Round edges', [
+        select('Shape', bev.kind, [{ value: 'round', label: 'Round (a fillet)' }, { value: 'chamfer', label: 'Bevel (flat)' }, { value: 'scallop', label: 'Scallop (scooped)' }],
+          (v) => setTk({ bevel: { ...bev, kind: v as typeof bev.kind } }), { hint: 'Round: an arc meeting both faces smoothly (on an edge going in, it fills the corner). Bevel: flat across. Scallop: scooped out about the edge. An open edge (a cloth\'s outline): its corners shaped so' }),
+        slider('By', bev.w, [0.002, 2, 0.001], (v) => setTk({ bevel: { ...bev, w: v } }), { suffix: ' m', precision: 3, hint: 'How far back from the edge each face is cut, over the surface (an outline\'s corner: along each side)' }),
+        bev.kind !== 'chamfer' && slider('Segments', bev.segs, [2, 32, 1], (n) => setTk({ bevel: { ...bev, segs: Math.round(n) } }), { hint: 'The steps across the round (the wheel, while rounding with the pointer)' }),
+        minis(esel.length > 0 && ['Round them', 'The edges selected shaped as set here', () => ss.roundEdges(), 'model.bevel'],
+          esel.length > 0 && [`With the pointer (${mod('B')})`, 'Move off the edges for more, the wheel for segments, or type how far; a click or Enter keeps it, Esc puts it back', () => ss.startBevel()]),
+        ss.bevelLive && note('Shape, By and Segments change the edges just rounded (the same undo step).', { inline: true }),
+      ]),
+      (vsel.length > 0 || esel.length > 0 || sel.length > 0) && !osel.length && section('Clean up', [
+        minis(['Straighten', 'The run of vertices onto the straight line between its two ends, spaced as they were', () => ss.blender.straighten()],
+          ['Make round', 'Onto the circle that fits them best (a hole, a button, a pocket\'s curve)', () => ss.blender.round()],
+          ['Even out', 'Spaced evenly along the line through them, its shape kept', () => ss.blender.even()]),
+        minis(['Relax', 'The line through them smoothed: kinks and waves taken out, the ends kept', () => ss.blender.relax()],
+          ['Flatten', 'Onto the flat that fits them best', () => ss.blender.flatten()],
+          [`Fill (${K.fill})`, 'Two edges: the face between them. Three corners: a triangle. A ring of edges or vertices: the face across it', () => ss.blender.fill()]),
+        minis([`Extrude (${K.extrude})`, 'The open edges selected drawn out into a strip, then moved', () => { ss.blender.extrude(); }],
+          ['Merge by distance', `Vertices within 1 mm of each other met (${K.byDist})`, () => ss.blender.mergeByDistance(0.001)],
+          ['Grow', `The selection a ring larger (${mod('=')})`, () => ss.blender.grow(1)], ['Shrink', `A ring smaller (${mod('-')})`, () => ss.blender.grow(-1)]),
       ]),
     ], { tone: 'selection', key: 'sel' }),
     o && group(o.name, [
@@ -1116,7 +1593,7 @@ function SlideSeg<V extends string>({ label, value, items, pick }: { label: stri
 function RemeshBar({ ss }: { ss: Session | null }) {
   const r = useRemesh(), stale = !!r.shown && JSON.stringify(r.shown) !== JSON.stringify(r.options);
   return (<>
-    <button type="button" className={`car-btn ${stale ? 'mdl-stale' : ''}`} disabled={!r.stats} title={`Remesh ${r.name} with the settings in the Remesh tab${stale ? ' (they have changed since the result on show)' : ''}`} onClick={runRemesh}>{r.busy && r.mesh ? 'Remesh again' : 'Remesh'}</button>
+    <button type="button" className={`car-btn ${stale ? 'mdl-stale' : ''}`} disabled={!ss || r.busy === 'Reading…'} title={`Remesh ${r.name} with the settings in the Remesh tab${stale ? ' (they have changed since the result on show)' : ''}`} onClick={() => ss && remeshNow(() => ss.remeshLoad())}>{r.busy && r.mesh ? 'Remesh again' : 'Remesh'}</button>
     <button type="button" className="car-btn mdl-ok" disabled={!r.mesh} title="The result put into the model (one undo step): each new face goes to the object, and takes the material, of the old face nearest it" onClick={() => ss?.remeshApply()}><Icon name="model.check" size={13} />Apply to the model</button>
     <label className="switch-row mdl-sw" title="The original beside the result, in a window over the view"><span>Preview</span>
       <button type="button" role="switch" aria-checked={r.preview} className={`sw${r.preview ? ' on' : ''}`} onClick={() => useRemesh.setState({ preview: !r.preview })}><i /></button></label>
@@ -1190,7 +1667,7 @@ function RemeshTab({ ss }: { ss: Session | null }) {
   const tris = o.mode === 'quads' ? o.target * 2 : o.target, max = targetMax();
   const count = (n: number) => setRm({ target: Math.round(Math.min(max, Math.max(TARGET_MIN, n))) });
   const items: Items = [
-    tool !== 'remesh' && note('Take the Remesh tool (Y) to read the selection in: the objects selected, else the faces selected, else the whole model.', { inline: true }),
+    tool !== 'remesh' && note('Remesh works on the objects selected, else the faces selected, else the whole model: press Remesh below (or take the Remesh tool, Y, to see the counts first).', { inline: true }),
     group('Reduce', [gbody('rm-reduce-b', [
       custom('rm-kind', () => (
         <div className="mdl-rm-kind"><span>Kind</span>
@@ -1210,7 +1687,9 @@ function RemeshTab({ ss }: { ss: Session | null }) {
       slider('Hard edges (°)', o.crease, [20, 180, 5], (v) => setRm({ crease: v }), { hint: 'Edges sharper than this stay sharp in the shading (and, for triangles, in the shape). 180: off' }),
       custom('rm-run', () => (
         <div className="mdl-rm-run">
-          <button type="button" className="car-btn mdl-rm-primary" disabled={!st} onClick={runRemesh}>{r.busy && m ? 'Remesh again' : 'Remesh'}</button>
+          {/* (pressed with another tool in hand: the Remesh tool taken, the selection read in, then run) */}
+          <button type="button" className="car-btn mdl-rm-primary" disabled={!ss || r.busy === 'Reading…'} title={tool === 'remesh' ? `Remesh ${r.name || 'the selection'}` : 'Remesh the selection: the objects selected, else the faces selected, else the whole model (the Remesh tool is taken for its preview)'}
+            onClick={() => { if (!ss) return; if (tool !== 'remesh') ss.setTool('remesh'); remeshNow(() => ss.remeshLoad()); }}>{r.busy && m ? 'Remesh again' : 'Remesh'}</button>
           {(r.busy || r.error) && <p className={r.error ? 'mdl-rm-err' : 'mdl-rm-note'}>{r.error || r.busy}</p>}
         </div>
       )),
@@ -1344,10 +1823,10 @@ function Looks({ doc, ss, o, selLook, has }: { doc: Doc; ss: Session; o: Obj | n
 function Help({ world, onClose }: { world: boolean; onClose: () => void }) {
   const HELP: { title: string; icon: string; rows: [string[], ReactNode][] }[] = [
     { title: 'Look around', icon: 'orbit', rows: world ? [
-      [['Drag'], 'With Move, Turn or Stretch: turn the view. With Select: a box'], [['Right-drag', 'Wheel'], 'The editor\'s own: move across, come closer'],
+      [['Drag'], 'With Move, Turn, Stretch, Distort or Skew: turn the view. With Select: a box'], [['Right-drag', 'Wheel'], 'The editor\'s own: move across, come closer'],
       [['O', 'H', 'Z'], 'Orbit, pan and zoom with the left button'], [['F'], 'Fly to the selection'], [['Esc'], 'Let go, then leave'],
     ] : [
-      [['Drag'], 'With Move, Turn or Stretch: turn the view. With Select: a box'], [['Right-drag', 'O'], 'Turn the view, with any tool'], [['Middle-drag', 'H'], 'Move across'], [['Z'], 'Zoom: drag up or down'],
+      [['Drag'], 'With Move, Turn, Stretch, Distort or Skew: turn the view. With Select: a box'], [['Right-drag', 'O'], 'Turn the view (with Move or Turn in hand: move across)'], [['Middle-drag', 'H'], 'Move across'], [['Z'], 'Zoom: drag up or down'],
       [['Wheel'], 'Come closer, towards what is under the pointer'], [['F'], 'The selection (or the model) in view'], [['Esc'], 'Let go, then close'],
     ] },
     { title: 'Where', icon: 'model.world', rows: [
@@ -1357,17 +1836,21 @@ function Help({ world, onClose }: { world: boolean; onClose: () => void }) {
       [['Tabs'], 'Objects, Edit, Material, Model: a click on a tab at the window\'s edge shows or shuts it; drag a tab to another group (top or bottom, either side)'],
     ] },
     { title: 'Selecting', icon: 'select', rows: [
-      [['V'], 'Select. Again: the next pick'], [['1', '2', '3', '4', '5'], 'A click takes an object, a face, a triangle, everything joined, a material'],
+      [['V'], 'Select. Again: the next pick'], [['1', '2', '3', '4', '5'], 'With Select in hand: a click takes an object, a face, a triangle, everything joined, a material. With A in hand (1 2 3): vertices and edges, vertices, edges'],
+      [['Alt'], 'Held with Move or Turn: the vertices and edges shown, a click takes one, a drag a box of them (as A does: its Both, Vertices or Edges), Shift or Ctrl adds; let go, the gizmo moves them'],
+      [['1–5', 'Alt+1–3'], 'With Move or Turn: what a click takes (Select\'s object, face, triangle, joined, material); what an Alt-click takes (A\'s both, vertices, edges). With Stretch, Distort or Skew: 1 to 5 as Select\'s'],
       [[`${ADD_KEY}-click`], 'Add to the selection, or take out of it'], [['Alt-click'], 'Take away'], [['Double click'], 'Everything joined'],
       [[mod('A'), mod('I'), 'Esc'], 'All, invert, none'], [['Right-click'], 'The menu'], [['Objects'], `The list on the left: ${ADD_KEY} adds a row, Shift a run of rows; the eye hides one here; a double click renames`],
     ] },
     { title: 'Moving', icon: 'move', rows: [
       [['M', 'R', 'S'], 'Move, turn, stretch with the gizmo: faces take their corners with them, so what joins them stretches'],
+      [['S', 'Alt'], 'Stretch: a handle stretches from the side opposite it, which stays; with Alt held, from the middle, both sides at once (the cube in the middle: every way)'],
+      [['D', 'again'], 'Distort, then Skew (Photoshop\'s; also in the right-click menu, under Transform): a box round the selection, drawn as the gizmos are. Distort: a yellow corner dragged anywhere, an edge\'s middle (its two corners) or a face\'s square (its four). Skew: a corner goes along one of its edges, an edge\'s middle or a face\'s square slides it along itself. Alt: the opposite one the other way; Shift: one way only; Esc puts it back'],
       [['Lift off'], 'In the options: the faces come away from what they were joined to instead'], [['Grid'], 'Moves and drawings stop on it (1 cm to 1 m); turns, every 15°'],
       [[mod('D')], 'Duplicate: a copy where it is, then moved off'], [['Mirror'], 'East to west, north to south, with or without the original'],
     ] },
     { title: 'Vertices, edges, lines', icon: 'model.vsel', rows: [
-      [['A'], 'Select vertices and edges: click near one, drag a box'], [['L'], 'Line: from point to point over vertices and edges. Across a face it splits it; closing a loop makes a face'],
+      [['A'], 'Select vertices and edges: click near one, drag a box. Again: vertices and edges, vertices, edges (or 1 2 3)'], [['L'], 'Line: from point to point over vertices and edges. Across a face it splits it; closing a loop makes a face'],
       [['Delete'], 'Erase: a vertex takes its edges; an edge between flat faces joins them'], [['Merge', 'Close'], 'Vertices met at their middle; two edges or three corners closed into a triangle'],
       [['W', 'X'], 'Mesh: every triangle\'s edges. See through: those behind too'],
     ] },
@@ -1388,7 +1871,10 @@ function Help({ world, onClose }: { world: boolean; onClose: () => void }) {
     ] },
     { title: 'Making', icon: 'model.box', rows: [
       [['G'], 'Add a shape (hold its button for the list): box, cylinder, cone, ball, plane, roof, steps. A new object where you click, then stretched'],
-      [[mod('G'), mod('J')], 'The selection made an object of its own; objects joined into one'],
+      [[mod('G', true), mod('J')], 'The selection made an object of its own; objects joined into one'],
+      [[mod('G'), mod('U')], 'Group the objects selected (a layer of the Objects list); ungroup'],
+      [[`${MAC ? '⌘⌥' : 'Ctrl+Alt+'}G`], 'Sit on the layer below: kept to its surface, however either is moved or reshaped; again, let go'],
+      [[mod('L', true), `${MAC ? '⌥⇧⌘' : 'Ctrl+Alt+Shift+'}L`], 'Lock the objects selected (a click in the picture passes through them; their rows still take them), or unlock; unlock all'],
       [['B', 'Alt-click'], 'Paint: the material in hand on a face; Alt takes one up'], [['E'], 'Eraser'], [['T'], 'Measure between two points'],
     ] },
     { title: 'Sculpting', icon: 'model.sculpt', rows: [
@@ -1398,6 +1884,31 @@ function Help({ world, onClose }: { world: boolean; onClose: () => void }) {
       [['⇧ + letter'], 'Each brush has a key with Shift (shown in the brushes\' list); Q again takes the next brush; G again the next shape to add'], [['[', ']'], 'The brush smaller, larger'],
       [['More detail'], 'In the options: the triangles split in four. A brush moves vertices; a flat wall has few until it is split'],
       [['Selection'], 'With faces selected the brush moves only those'],
+    ] },
+    { title: 'Blender\'s tools on the editor\'s keys (Clay, the Keys switch at the top)', icon: 'move', rows: [
+      [['M', 'R', 'S', 'again'], 'With Move, Turn or Stretch in hand: the selection moved, turned, stretched with the pointer, no handle (Blender\'s G R S): X Y Z, figures typed, Enter or a click keeps it, Esc puts it back'],
+      [['⇧O', 'Wheel'], 'Proportional editing: what is round the selection follows a move with the keys, fading over its reach'],
+      [['Alt+S'], 'Shrink/Fatten'], [['Alt+E'], 'Extrude: the open edges selected drawn out into a strip, then moved'],
+      [['Alt+F'], 'Fill: two edges into a face, three corners into a triangle, a ring into the face across it'],
+      [['Alt+M', 'Alt+⇧M'], 'Merge at their middle; merge those within 1 mm'], [[mod('L'), 'Alt+L'], 'Everything joined to the selection; to what is under the pointer'],
+      [[mod('B'), 'Wheel'], 'Round, bevel or scallop the edges selected with the pointer (Blender\'s bevel): move off them for more, the wheel for segments, type how far; the Edit tab\'s Round edges sets the shape'],
+      [[mod('='), mod('-')], 'The selection grown, shrunk by a ring'], [['Alt+A'], 'None'], [[mod('M')], 'Mirror: then X, Y or Z'],
+      [['Alt+H', 'Alt+⇧H'], 'Hide the objects selected (none selected: show all); hide the others'],
+      [['Tab'], 'With Select in hand: objects or faces (with Slice: its way)'], [['Num 1 3 7', 'Num 0', 'Num .'], 'From the front, the side, above (Ctrl: the other side); home; the selection framed'],
+    ] },
+    { title: 'Blender keys (the Keys switch at the top)', icon: 'move', rows: [
+      [['G', 'R', 'S'], 'Move, turn, stretch the selection with the pointer, no handle: a click or Enter keeps it, Esc or a right click puts it back'],
+      [['X', 'Y', 'Z'], 'Locked to that axis; twice: the selection\'s own (Z its normal); three times: free. Shift with one: the plane of the other two'],
+      [['2.5', 'cm', 'mm', '-'], 'Type the amount: metres (or 25mm, 2cm), degrees for a turn, times for a stretch; - turns it round. Ctrl: in steps'],
+      [['O', 'Wheel'], 'Proportional editing: what is round the selection follows, fading over its reach (the wheel while moving; the Falloff beside the switch)'],
+      [['Alt+S'], 'Shrink/Fatten: the selection along its normals'], [['E'], 'Extrude: the open edges selected drawn out into a strip, then moved'],
+      [['F'], 'Fill: two edges into a face between them, three corners into a triangle, a ring of edges or vertices into the face across it'],
+      [['M', 'Alt+M'], 'Merge at their middle; merge those within 1 mm'], [['L', mod('L')], 'Everything joined to what is under the pointer; to the selection'],
+      [[mod('B'), 'Wheel'], 'Bevel: round, bevel or scallop the edges selected with the pointer; the wheel for segments, type how far'],
+      [[mod('='), mod('-')], 'The selection grown, shrunk by a ring'], [['A', 'Alt+A', mod('I')], 'All, none, the others'],
+      [['H', 'Alt+H', '⇧H'], 'Hide the objects selected; show all; hide the others'], [['⇧D'], 'Duplicate, then move'], [[mod('M')], 'Mirror: then X, Y or Z'],
+      [['1', '2', '3', 'Tab'], 'Vertices, edges, faces; objects or faces'], [['Num 1 3 7', 'Num 0', 'Num .'], 'From the front, the side, above (Ctrl: the other side); home; the selection framed'],
+      [['Clean up'], 'In the Edit tab: Straighten, Make round, Even out, Relax, Flatten the vertices selected (a crooked edge, a wavy seam)'],
     ] },
     { title: 'Materials', icon: 'model.paint', rows: [
       [['Material'], 'Its tab: the selection\'s, or the one in hand. Its kind, finish, colour, how rough, metallic and worn'],

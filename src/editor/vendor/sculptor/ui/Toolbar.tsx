@@ -22,6 +22,7 @@ import { CAMERA_TOOLS, TRANSFORM_TOOLS } from '../../../gizmo';
 import { host } from '../../../host';
 import { labelParts, MOD } from '../../../toolKeys';
 import ToolTips, { tipAttrs } from '../../../ui/ToolTip';
+import { openAdam } from '../../../human/clay';
 
 // Accra Flight: the transform tools are shared with the vehicles' viewer (src/editor/gizmo.ts)
 const TRANSFORM = TRANSFORM_TOOLS;
@@ -202,6 +203,10 @@ export default function Toolbar() {
         <ToolGroupButton tools={ROAD_GROUP} defaultToolId="road.edit" title="Roads" />
         <ToolGroupButton tools={INFRA_GROUP} defaultToolId="bridge.draw" title="Bridges" />
         {tool('area.draw', 'Name an area: click its corners, Enter or double-click to close it')}
+        {/* Accra Flight: Adam's window, every person and character of the game made there (Kobina, 6 Dec 2026: "add a
+            human tool to the toolbox for bringing up the [Adam] window"); a window, not a tool for the view */}
+        <button className="tool" {...tipAttrs({ name: 'Human', hint: 'Adam: the game\'s people and characters, made and edited in a window of their own' })}
+          onClick={openAdam}><Icon name="chm.human" /></button>
       </div>
 
       <div className="tool-group">

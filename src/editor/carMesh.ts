@@ -39,12 +39,22 @@ import * as THREE from 'three';
 
 // (look and turn are the model editor's, src/editor/model: never made for a car, so the packer does not know them.
 //   look     the triangles on vertices of their own carrying the two bytes given (`m`: the bytes, then a colour's four)
-//   turn     the triangles' corners turned round, their normals left (a mirrored move's triangles facing out again))
-export const OP = { MOVE: 1, DELETE: 2, SPLIT: 3, FLIP: 4, ADD: 5, VMOVE: 6, VSET: 7, EDGE: 8, UNEDGE: 9, BACK: 10, SHAPE: 11, LOOK: 12, TURN: 13, VPUT: 14 } as const;
+//   turn     the triangles' corners turned round, their normals left (a mirrored move's triangles facing out again)
+//   wire     lines of the editor's own at places of their own (`m`: six numbers a line, the model's frame), their ends on
+//            no triangle: drawn in the air, or from a line's end there (Kobina, 30 Nov 2026: "draw arbitrary lines that
+//            can be later connected to make triangle like in sketchup"). And a shape's triangle on point -1 takes the
+//            look given (`m`: two bytes, then a colour's four): a face of lines in an object with no triangles. And a
+//            vmove's or vset's `pts` (three numbers a place): the editor's lines ending there go with it too, as those
+//            ending at a moved corner do (an object moved whole, or the ends of lines in the air moved))
+export const OP = { MOVE: 1, DELETE: 2, SPLIT: 3, FLIP: 4, ADD: 5, VMOVE: 6, VSET: 7, EDGE: 8, UNEDGE: 9, BACK: 10, SHAPE: 11, LOOK: 12, TURN: 13, VPUT: 14, WIRE: 15 } as const;
 /** a point on a triangle: its id and its first two corners' weights (the third's the rest) */
 export type Ref = [number, number, number];
 /** an added triangle: its face within its operation, its three points */
 export interface AddTri { f: number; c: [Ref, Ref, Ref] }
+/** an added triangle's face from this on (to 4095): its corners keep their own points' normals and colours, not made flat
+ *  in one (a cut's pieces, src/editor/model/knife.ts: a line cut into a smooth surface leaves it as smooth). The packer
+ *  makes them flat as any other (tools/npc/carpack.py) */
+export const ADD_SMOOTH = 2048;
 /** a shape's triangle: its face within its operation, the point whose look it takes, its corners' places (nine numbers) */
 export interface ShapeTri { f: number; r: Ref; p: number[] }
 export interface GeoOp {
@@ -56,9 +66,12 @@ export interface GeoOp {
   at?: [number, number, number];
   edges?: [Ref, Ref][];
   drop?: number[];
+  /** vmove, vset: places (three numbers each) whose lines of the editor's own go with the move */
+  pts?: number[];
 }
-/** a line of the editor's own (`edge`): its ends (the car's frame) and the points they were made from */
-export interface Loose { a: [number, number, number]; b: [number, number, number]; ra: Ref; rb: Ref; alive: boolean }
+/** a line of the editor's own (`edge`, `wire`): its ends (the car's frame) and the points they were made from (null: a
+ *  wire's, at a place of its own) */
+export interface Loose { a: [number, number, number]; b: [number, number, number]; ra: Ref | null; rb: Ref | null; alive: boolean }
 
 /** the ids there are once `ops` are done: the source's and those the splits and adds make */
 export const idsAfter = (ops: readonly GeoOp[], nSrc: number): number =>
@@ -232,6 +245,8 @@ export function applyOps(base: MeshArrays, nSrc: number, ops: readonly GeoOp[]):
           // blend across it)
           const pa = pm[d0 * 2], pb = pm[(d0 + 1) * 2], pc = pm[(d0 + 2) * 2], part = pb === pc ? pb : pa;
           for (let c = 0; c < 3; c++) pm[(d0 + c) * 2] = part;
+          // (a cut's piece: its corners as the points they are on)
+          if (x.f >= ADD_SMOOTH) { alive[nIds] = 1; face[nIds++] = gi * 4096 + x.f; continue; }
           // (and flat, in one colour: that corner's. Each corner its own point's normal and colour, a face joining a
           // window's frame, its glass and the cabin drew a gradient across it: Kobina, 7 Nov 2026. The packer does the
           // same: tools/npc/carpack.py apply_ops)
@@ -253,15 +268,21 @@ export function applyOps(base: MeshArrays, nSrc: number, ops: readonly GeoOp[]):
     }
     if (g.op === OP.SHAPE) {
       for (const x of g.shape ?? []) {
-        // (as an add's: a point on an id not yet made leaves the triangle out, its id kept)
-        const ok = x.r[0] >= 0 && x.r[0] < nIds && x.p.length === 9;
+        // (as an add's: a point on an id not yet made leaves the triangle out, its id kept. Point -1: the look given)
+        const own = x.r[0] < 0 && !!g.m && g.m.length >= 6;
+        const ok = (own || (x.r[0] >= 0 && x.r[0] < nIds)) && x.p.length === 9;
         if (ok) {
           const q = x.p;
           n.set((q[4] - q[1]) * (q[8] - q[2]) - (q[5] - q[2]) * (q[7] - q[1]), (q[5] - q[2]) * (q[6] - q[0]) - (q[3] - q[0]) * (q[8] - q[2]), (q[3] - q[0]) * (q[7] - q[1]) - (q[4] - q[1]) * (q[6] - q[0]));
           if (n.lengthSq() > 1e-20) n.normalize().multiplyScalar(127);
           const nx = Math.round(n.x), ny = Math.round(n.y), nz = Math.round(n.z);
           for (let c = 0; c < 3; c++) {
-            point(nv, x.r);
+            if (own) {
+              const m = g.m!;
+              pm[nv * 2] = m[0]; pm[nv * 2 + 1] = m[1];
+              for (let i = 0; i < 4; i++) col[nv * 4 + i] = m[2 + i];
+              if (uv) uv[nv * 2] = uv[nv * 2 + 1] = 0;
+            } else point(nv, x.r);
             pos[nv * 3] = q[c * 3]; pos[nv * 3 + 1] = q[c * 3 + 1]; pos[nv * 3 + 2] = q[c * 3 + 2];
             nrm[nv * 3] = nx; nrm[nv * 3 + 1] = ny; nrm[nv * 3 + 2] = nz;
             tri[nIds * 3 + c] = nv++;
@@ -300,6 +321,7 @@ export function applyOps(base: MeshArrays, nSrc: number, ops: readonly GeoOp[]):
         tri[t * 3 + c] = w;
       }
       // (the editor's lines ending where a moved vertex was go with it)
+      for (let i = 0; i + 2 < (g.pts?.length ?? 0); i += 3) was.push([g.pts![i], g.pts![i + 1], g.pts![i + 2]]);
       for (const L of loose) {
         if (!L.alive) continue;
         for (const e of [L.a, L.b]) {
@@ -315,6 +337,12 @@ export function applyOps(base: MeshArrays, nSrc: number, ops: readonly GeoOp[]):
         if (ra[0] < 0 || ra[0] >= nIds || rb[0] < 0 || rb[0] >= nIds) continue;
         loose.push({ a: placeOf(ra), b: placeOf(rb), ra, rb, alive: true });
       }
+      last = [nv, nv];
+      continue;
+    }
+    if (g.op === OP.WIRE) {
+      const m = g.m ?? [];
+      for (let i = 0; i + 5 < m.length; i += 6) loose.push({ a: [m[i], m[i + 1], m[i + 2]], b: [m[i + 3], m[i + 4], m[i + 5]], ra: null, rb: null, alive: true });
       last = [nv, nv];
       continue;
     }
