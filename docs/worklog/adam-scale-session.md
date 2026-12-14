@@ -1360,3 +1360,75 @@ the worker's messages; rest.ts's queue. Notes: scratchpad/adam/jewel/NOTES.md.
 
 Seen in the shots, not the port's (the TypeScript draws it the same): a herringbone chain over a red zip-up's collar
 stands out from the chest as a stiff loop.
+
+### The face, the head and the palettes (wasm/accra-rig: face.rs, pal.rs, `head` in lib.rs, mul4 in m3.rs; landed in a88f1c3)
+
+What runs in Rust now, each frame, for each person around the rig:
+- **The face** (spawn.ts faceTick with expressions.ts's whole mix: the face asked, the talk and cycle clips, idle
+  life's blinks, glances and breath, the rig's own face, the age's cap and the correctives). The ask goes into the rig
+  kernel once when it changes (WasmHumanRig.faceAsk); then one call a tick (faceStep) writes the weights into the
+  kernel's buffer, and figure.setExpression reads them through a view. The TypeScript made about a dozen objects a
+  tick (spreads, Object.fromEntries, strings, the rig face's object); the Rust path makes none.
+- **The palettes' layouts** (gpuSkin.ts StreetPalette.set and FullPalette.set): pal.rs `Palette` turns the 3 × 4 rows
+  into three's 4 × 4 columns, and the full palette's rows by slot, in one call: one copy in, one copy out.
+- **The head's matrix** (rig/posed.ts headMatrix, three Matrix4 a pose): made in the kernel from the step's heeled
+  matrices, with THREE.Matrix4.multiplyMatrices's sums in its order (`rs.result.head(fromRest)`).
+- `?face=ts` puts all three back in TypeScript; `?palette=ts` the palettes alone (palettesInTs). With `?rig=ts` the
+  face and the head are the TypeScript's anyway.
+- Two remainders by a variable were fmod calls (a software loop in wasm). They are now integer remainders, exact for
+  the integers they take.
+
+Proof, bit for bit (the real spawn.ts faceTick both ways in Node, Math's functions the page's):
+- the playground's ticks, recorded: 19 people, 9,311 ticks, 735,569 weights, 0 differ; 60 people (ladder), 6,585
+  ticks from 41 faces, 520,215 weights, 0 differ. Node's TypeScript against the page's own output: 0 differ.
+- made-up asks on real Rust rigs (lookAt, visemes, presets, unknown and corrective names, every clip, ages 0 to 85
+  and -1, seeds 0 and 0xffffffff): 36,000 ticks and 144,000 ticks, 2,780,484 and 11,245,176 weights, 0 differ.
+  The same run with the Rust twin's seed off by one gives 76,627 differ, so the harness does catch a change.
+- the palettes: 960 street poses from 16 Rust rigs, 552,960 floats, 0 differ; 200 full poses recorded on the page
+  (135 slots), 784,800 floats of the bone texture and rows, 0 differ. The head: 15,360 numbers, 0 differ.
+
+Speed. Node, CPU time, median of 25, recorded inputs:
+
+| Function | TypeScript | Rust | Faster |
+|---|---|---|---|
+| faceTick, a tick | 6.4 to 7.3 µs | 0.93 to 1.04 µs | x7 |
+| FullPalette.set, a pose | 7.0 to 7.7 µs | 1.2 to 1.5 µs | x5 |
+| StreetPalette.set, a pose | 0.23 to 0.27 µs | 0.20 µs | x1.2 |
+| headMatrix, a pose | 0.065 µs | 0.049 µs | x1.3 |
+
+On the page (street_bench, ladder, 1280x720, face=ts then face=rs in the same build, A B B A, loaded machine), the
+people's update a frame:
+- 19 people: 0.62 -> 0.52 ms.
+- 60 people: 1.53 -> 1.57 ms.
+
+Both are inside the drift between two loads of the same case (1.6 to 4 ms in the whole frame). The page records 549
+face ticks a second at 60 people. Times 5.5 µs saved a tick, that is about 3 ms of main thread a second, about
+0.05 ms a frame at 60 fps: too small to show in these runs. That figure is worked out from the counts and the Node
+times, not measured on the page. Results: docs/perf/2026-12-14-street19-face-ab.json, 2026-12-14-street60-face-ab.json.
+The module is 126 KB (124 before the head).
+
+Look check (scratchpad/adam/face/facelook.mjs): eight people held still, then the face, head and palette made again
+the Rust way, the TypeScript way, and the Rust way once more, each time from the same inputs at the same moment. The
+same 19 views were shot each time:
+- near: full palette, faces aimed at the eyes;
+- far: street palette.
+
+Outside the page's ms readout, 70 M pixels a way: 0 differ in both. The weights as drawn (768) and the head in the page
+(128 numbers) also differ in none.
+
+TypeScript left in what this touched, and why:
+- expressions.ts, all of it: the `?face=ts` and `?rig=ts` path; the editor's face (editor/human/expr.ts);
+  controller.ts's visemes; streetFace.ts's and look.ts's blink, used once a bake.
+- seedOf: a string's hash once a spawn. Moving it would mean moving the string's characters across first.
+- FaceNames in rig/wasm.ts: the names to indices, once a kit; the arkit pairs filtered once an ask changes. Glue.
+- The views on the kernel's memory, figure.setExpression and three's arrays: glue. The `turn` arrays that
+  setExpression makes each call are in the figure's file (figure.ts), not touched.
+- headMatrix and the palettes' loops: kept for `?face=ts`, `?palette=ts` and `?rig=ts`. headMatrix is also used by
+  the editor's pose window.
+- One `new THREE.Matrix4` a pose for the head, kept because the matrix is held after the call; it was three before.
+
+Seen in the shots, the same both ways, so not this port's:
+- woman 90 (seed 7): her braids stand off the scalp in black flakes.
+- woman 516 and older-woman-2 562: a pale grey patch between the lips.
+
+Notes: scratchpad/adam/face/NOTES.md.
