@@ -9,7 +9,7 @@ import { chainRestWasm, chainSkinWasm, jewelWasmReady, type JewelChainSkinWasm }
 
 export type RestAsk =
   | { type: 'skin'; key: string; pos: Float32Array; tri: Uint32Array; labels: Uint8Array; regions: string[]; o: J.V3; nrm?: Float32Array; clothes?: { pos: Float32Array; tri: Uint32Array; push?: number }[]; ts?: boolean }
-  | { type: 'rest'; id: number; key: string; pts: Float32Array; f: J.PlaceFrame; m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>; w: Pick<J.WornJewel, 'size' | 'turn'>; ts?: boolean };
+  | { type: 'rest'; id: number; key: string; pts: Float32Array; f: J.PlaceFrame; m: J.PieceOf; w: Pick<J.WornJewel, 'size' | 'turn'>; ts?: boolean };
 /** its rest, and the worker's ms on it (the skin's indexing, when this rest made it, included) */
 export type RestAnswer = { id: number; rest: J.ChainRest; ms: number } | { id: number; error: string };
 

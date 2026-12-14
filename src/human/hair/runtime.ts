@@ -30,6 +30,12 @@ export type HairOrder = Omit<GrowRequest, 'type' | 'id'>;
 /** the wind: his push on the cards at his speed 1 (the length of his (0.004, 0, 0.0025), m), and that speed in metres
  *  a second (a light breeze; the cloth's, liveCloth.ts BREEZE) */
 const HAIR_PUSH = Math.hypot(0.004, 0.0025), BREEZE = 3.5;
+/** the most loose hair trails the head's turn on the shoulders by (radians): his HairSystem's TRAIL_MOST, a quarter turn */
+const TRAIL_MOST = Math.PI / 2;
+/** the hair kept out of the clothes and the body (14 Dec 2026): `push` the cards lie on the clothes as drawn (their
+ *  stand-off, setClothes), `turn` hair on the shoulders stays with them as the head turns (update's uTurn). Off: as
+ *  before (the street playground's ?hairpush=0, ?hairturn=0, for the A/B) */
+export const HAIR_BODY = { push: true, turn: true };
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _a = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3();
 const CROWN_Y = CROWN[1];
 
@@ -181,6 +187,10 @@ export class HumanHair {
    *  speed, and whether the hair answers to it; the wind on the cards and its clock; the view (his debug) */
   private hang = new THREE.Vector3(0, -1, 0);
   private hangVel = new THREE.Vector3();
+  /** how far round loose hair has come after the head's turn on the shoulders, and how fast it is turning (his
+   *  HairSystem turnFollowed, turnSpeed) */
+  private turnFollowed = 0;
+  private turnSpeed = 0;
   gravity = true;
   /** the air on the person, m/s in its own space (the world's one wind, src/core/wind.ts, as the figure turns it in:
    *  figure.ts update); zero, still air */
@@ -198,8 +208,10 @@ export class HumanHair {
   /** the worn hat's inside (G5; the Wardrobe's fit measures it), the head's hair hidden in it and pressed under its rim */
   private hat: HatVolume | null = null;
   /** the worn clothes as fitted at rest (the Wardrobe's fit): the cards that rest on the shoulders, the back and the
-   *  chest rest on them (fit.ts ClothesShell) */
+   *  chest rest on them (fit.ts ClothesShell), each with its push (as told: `clothesIn`, `clothesPush`) */
   private clothes: readonly ShellGarment[] | null = null;
+  private clothesIn: readonly ShellGarment[] | null = null;
+  private clothesPush: number[] | null = null;
   /** the body's hair (body.ts): its own group (shown apart from the head's), the field and the follicles, built once
    *  from the base and the rig; the strands of the order asked for */
   readonly bodyGroup = new THREE.Group();
@@ -377,7 +389,7 @@ export class HumanHair {
     this.placeDirty = 0;
     const m: PlaceRequest = { type: 'place', seq: ++this.placeSeq };
     if (d & 1 && this.renderPos && this.renderPos !== this.sentPos) { m.pos = this.renderPos; this.sentPos = this.renderPos; }
-    if (d & 2) m.clothes = this.clothes ? this.clothes.map((g) => ({ manifest: { category: g.manifest.category }, positions: g.positions, index: g.index, tucked: g.tucked })) : null;
+    if (d & 2) m.clothes = this.clothes ? this.clothes.map((g) => ({ manifest: { category: g.manifest.category }, positions: g.positions, index: g.index, tucked: g.tucked, ...(g.push ? { push: g.push } : {}) })) : null;
     if (d & 4) m.hat = this.hat;
     this.placeWaiting++;
     w.postMessage(m);
@@ -696,9 +708,15 @@ export class HumanHair {
   }
 
   /** the clothes worn (the Wardrobe's fit at rest) or none: the hair placed again, resting on them */
-  setClothes(garments: readonly ShellGarment[] | null): void {
-    if (garments === this.clothes || (!garments?.length && !this.clothes?.length)) return;
-    this.clothes = garments;
+  setClothes<G extends ShellGarment>(garments: readonly G[] | null, pushOf?: (g: G) => number): void {
+    // (each with how far it is drawn standing off its fit: view.ts garmentPush, the level's and the layer's; the cards
+    // lie on it as drawn)
+    const push = garments && pushOf && HAIR_BODY.push ? garments.map(pushOf) : null;
+    if (garments === this.clothesIn && String(push) === String(this.clothesPush)) return;
+    if (!garments?.length && !this.clothes?.length) return;
+    this.clothesIn = garments;
+    this.clothesPush = push;
+    this.clothes = garments && push?.some((x) => x !== 0) ? garments.map((g, i) => ({ manifest: g.manifest, positions: g.positions, index: g.index, tucked: g.tucked, push: push[i] })) : garments;
     if (this.placeThere) { this.placeDirty |= 2; this.schedulePlace(); return; }
     if (this.renderPos) this.fit(this.renderPos);
   }
@@ -898,9 +916,10 @@ export class HumanHair {
   // ---- gravity, wind, the views, shine and dye
 
   /** a frame: "down" follows the head (his spring), the wind's clock runs. `head` the head's turn now (from rest),
-   *  `fitted` its turn when the cards were last fitted (their frame). True while the hair still moves */
-  update(dt: number, head: THREE.Quaternion, fitted: THREE.Quaternion): boolean {
-    const u = this.shared;
+   *  `fitted` its turn when the cards were last fitted (their frame); `turn` how far the head has turned on the
+   *  shoulders since then (radians, + to its left: figure.ts neckYaw). True while the hair still moves */
+  update(dt: number, head: THREE.Quaternion, fitted: THREE.Quaternion, turnNow = 0): boolean {
+    const u = this.shared, turn = HAIR_BODY.turn ? turnNow : 0;
     (u.uHeadRot.value as THREE.Matrix3).setFromMatrix4(_m4.makeRotationFromQuaternion(fitted));
     // the cards hang as the last fit left them: it warped them onto the body as it was then, the shoulders included,
     // so hair that hangs from a tipped head already falls to them. Gravity turns them from there: from where down was
@@ -910,6 +929,12 @@ export class HumanHair {
     const RATE = 9, DAMP = 0.5, step = 1 / 120;
     let left = Math.min(dt, 0.25);
     const h = this.hang, vel = this.hangVel;
+    // (the head's turn on the shoulders, his HairSystem's: hair that rests on them, and hair from the neck, stays with
+    // them, turned back round the neck by the turn in his swing shader (uTurn.x; 14 Dec 2026: the crowd's heads turn
+    // 3.6 degrees on the chest, 7 at the 95th, and the hair that lay on the shoulders went into them with the head);
+    // loose hair follows the turn as a damped spring, his rate and damping, trailing it by uTurn.y. Hair that does not
+    // answer to gravity goes with the head)
+    if (!this.gravity) { this.turnFollowed = turn; this.turnSpeed = 0; }
     while (left > 1e-6) {
       const s = Math.min(step, left);
       left -= s;
@@ -917,8 +942,12 @@ export class HumanHair {
       vel.addScaledVector(_a, s);
       h.addScaledVector(vel, s).normalize();
       vel.addScaledVector(h, -vel.dot(h));
+      this.turnSpeed += ((turn - this.turnFollowed) * RATE * RATE - this.turnSpeed * 2 * DAMP * RATE) * s;
+      this.turnFollowed += this.turnSpeed * s;
     }
-    const moving = h.distanceToSquared(target) > 1e-8 || vel.lengthSq() > 1e-8;
+    if (Math.abs(turn - this.turnFollowed) < 1e-4 && Math.abs(this.turnSpeed) < 1e-3) { this.turnFollowed = turn; this.turnSpeed = 0; }
+    (u.uTurn.value as THREE.Vector2).set(turn, Math.max(-TRAIL_MOST, Math.min(TRAIL_MOST, turn - this.turnFollowed)));
+    const moving = h.distanceToSquared(target) > 1e-8 || vel.lengthSq() > 1e-8 || turn !== this.turnFollowed;
     if (!moving) { h.copy(target); vel.set(0, 0, 0); }
     (u.uHang.value as THREE.Vector3).copy(h);
     const axis = _c.crossVectors(ref, h);

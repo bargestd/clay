@@ -85,6 +85,10 @@ const SAVED = here('tools/human/bespoke/recipes/saved');
 const SHOE_FITS = here('tools/human/wardrobe/shoes/fits'), SHOES = here('public/data/v1/npc/shoes');
 const SHOE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SHOE_STOPS = ['14', '20', '30', '45', '65', '85'];
+/** Kobina's fits of the jewellery (jewel.ts JewelFits: each piece's seat at the spots he fitted it, for everyone), in
+ *  the source and in the pack (the Jewellery tab's Save) */
+const JEWEL_FITS = here('tools/human/wardrobe/jewellery/fits.json'), JEWELS = here('public/data/v1/npc/jewellery');
+const JEWEL_SPOTS = ['finger', 'wrist', 'lobe', 'helix', 'nostril', 'septum', 'brow', 'lip', 'navel', 'neck'];
 const PACK_MS = 10 * 60e3;
 let packing = Promise.resolve();
 /** each save's packing, by its recipe's id: its bands, each band's line as pack.mjs prints it, done or not */
@@ -375,6 +379,29 @@ export function sandboxMiddleware({ headers = SANDBOX_HEADERS, log = () => {}, i
         await writeFile(join(SHOE_FITS, `${fits.model}.json`), text);
         await writeFile(join(SHOES, fits.model, 'fits.json'), text);
         log(`saved the fits of ${fits.model} (${Object.entries(fits.stops).filter(([, f]) => !f.auto).map(([a]) => a).join(', ') || 'none'} by hand)`);
+        res.statusCode = 200; res.end('ok');
+        return;
+      }
+      if (path === '/__jewelfit') {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        const j = await body(req, 2e5);
+        const fits = j.fits, num = (x) => typeof x === 'number' && Number.isFinite(x), v3 = (x) => Array.isArray(x) && x.length === 3 && x.every(num);
+        if (!isObj(fits) || fits.version !== 1 || !isObj(fits.pieces)) throw new Error('not the jewellery\'s fits: { fits: { version 1, pieces } }');
+        const pieces = {};
+        for (const [id, spots] of Object.entries(fits.pieces)) {
+          if (!SHOE_ID.test(id) || !await exists(join(JEWELS, id, 'piece.json'))) throw new Error(`no packed piece ${id}`);
+          if (!isObj(spots)) throw new Error(`${id}'s fits are not by spot`);
+          for (const [spot, f] of Object.entries(spots)) {
+            if (!JEWEL_SPOTS.includes(spot)) throw new Error(`${spot} is not a spot (${JEWEL_SPOTS.join(', ')})`);
+            if (!isObj(f) || Object.keys(f).some((k) => !['at', 'turn', 'tilt', 'size', 'skin'].includes(k)) || (f.at !== undefined && !v3(f.at)) || (f.turn !== undefined && !v3(f.turn))
+              || [f.tilt, f.size, f.skin].some((x) => x !== undefined && !num(x)) || (f.size !== undefined && !(f.size > 0))) throw new Error(`${id}'s fit at ${spot} is not a seat`);
+          }
+          if (Object.keys(spots).length) pieces[id] = spots;
+        }
+        const text = `${JSON.stringify({ version: 1, pieces }, null, 1)}\n`;
+        await writeFile(JEWEL_FITS, text);
+        await writeFile(join(JEWELS, 'fits.json'), text);
+        log(`saved the jewellery's fits (${Object.entries(pieces).map(([id, sp]) => `${id}: ${Object.keys(sp).join(', ')}`).join('; ') || 'none'})`);
         res.statusCode = 200; res.end('ok');
         return;
       }

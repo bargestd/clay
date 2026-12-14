@@ -225,14 +225,22 @@ impl JewelChainSkin {
 /// the slots a person's pieces are posed in (a place's index in jewel.ts PLACES)
 const SLOTS: usize = 32;
 /// placed.ts place(): each piece where its bone has it in a pose, `M` its placement, carried by its street bone's map
-/// from the rest (shoe.ts boneMap: street ∘ fromRest). Its pieces and the rest's maps are kept; a pose is written into
-/// its staging (`street_ptr`), then `place` writes each piece's matrix (16 numbers, by columns) at its slot in `out_ptr`
+/// from the rest (shoe.ts boneMap: street ∘ fromRest), or, where the body is skinned on the full rig and the piece has
+/// a full rig bone (`set_full`), by that bone's skin matrix after the street bone's map from the rest (shoe.ts fullMap:
+/// bones ∘ fromRest; 14 Dec 2026, a ring rode its street finger bone 7 mm, up to 19, off the finger the full rig
+/// skins). Its pieces and the rest's maps are kept; a pose is written into its staging (`street_ptr`, and the full
+/// rig's bones into `bones_ptr`'s), then `place` (or `place_full`) writes each piece's matrix (16 numbers, by columns)
+/// at its slot in `out_ptr`
 #[wasm_bindgen]
 pub struct JewelPoser {
     from_rest: Vec<f32>,
     street: Vec<f32>,
+    /// the full rig's bones of the pose (3 × 4 by rows each, Posed.bones), staged by place_full's caller
+    bones: Vec<f32>,
     m: Vec<m4::M4>,
     bone: Vec<u32>,
+    /// each slot's full rig bone (its place in Posed.bones), -1 none: carried by its street bone
+    full: Vec<i32>,
     on: u32,
     out: Vec<f64>,
 }
@@ -245,8 +253,10 @@ impl JewelPoser {
         JewelPoser {
             from_rest: Vec::new(),
             street: vec![0.0; street_len as usize],
+            bones: Vec::new(),
             m: vec![m4::m4(); SLOTS],
             bone: vec![0; SLOTS],
+            full: vec![-1; SLOTS],
             on: 0,
             out: vec![0.0; 16 * SLOTS],
         }
@@ -265,6 +275,20 @@ impl JewelPoser {
         self.m[s].copy_from_slice(&m[..16]);
         self.bone[s] = bone;
         self.on |= 1 << s;
+    }
+    /// a slot's full rig bone (its place in the pose's bones; -1: none, carried by its street bone)
+    pub fn set_full(&mut self, slot: u32, full: i32) {
+        if let Some(f) = self.full.get_mut(slot as usize) {
+            *f = full;
+        }
+    }
+    /// where the full rig's bones of a pose are written (`len` f32s: the staging grown to it first; read the pointer
+    /// again after, the memory may have moved)
+    pub fn bones_ptr(&mut self, len: u32) -> usize {
+        if self.bones.len() != len as usize {
+            self.bones.resize(len as usize, 0.0);
+        }
+        self.bones.as_mut_ptr() as usize
     }
     /// a slot emptied
     pub fn off(&mut self, slot: u32) {
@@ -293,6 +317,24 @@ impl JewelPoser {
             let s = on.trailing_zeros() as usize;
             on &= on - 1;
             let w = m4::mul(&m4::bone_map(&self.street, &self.from_rest, self.bone[s] as usize), &self.m[s]);
+            self.out[16 * s..16 * s + 16].copy_from_slice(&w);
+        }
+        self.on
+    }
+    /// each piece's matrix in the pose staged with the full rig's bones staged too: a piece with a full rig bone by
+    /// mul(fullMap(bones, full, fromRest, bone), M), the others as `place`; the slots written
+    pub fn place_full(&mut self) -> u32 {
+        let mut on = self.on;
+        while on != 0 {
+            let s = on.trailing_zeros() as usize;
+            on &= on - 1;
+            let (b, f) = (self.bone[s] as usize, self.full[s]);
+            let map = if f >= 0 && 12 * (f as usize + 1) <= self.bones.len() {
+                m4::mul(&m4::from_rows(&self.bones, 12 * f as usize), &m4::from_rows(&self.from_rest, 12 * b))
+            } else {
+                m4::bone_map(&self.street, &self.from_rest, b)
+            };
+            let w = m4::mul(&map, &self.m[s]);
             self.out[16 * s..16 * s + 16].copy_from_slice(&w);
         }
         self.on

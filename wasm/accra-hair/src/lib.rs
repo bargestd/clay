@@ -189,8 +189,9 @@ impl HairPlacing {
     pub fn garments_clear(&mut self) {
         self.p.garments.clear();
     }
-    pub fn garment_add(&mut self, positions: Vec<f32>, index: Vec<u32>, tucked: Vec<u32>, has_tucked: bool) {
-        self.p.garments.push(shell::Garment { positions, index, tucked: if has_tucked { Some(tucked) } else { None } });
+    /// `push`: how far it is drawn standing off where it was fitted (fit.ts ShellGarment.push; 0 none)
+    pub fn garment_add(&mut self, positions: Vec<f32>, index: Vec<u32>, tucked: Vec<u32>, has_tucked: bool, push: f64) {
+        self.p.garments.push(shell::Garment { positions, index, tucked: if has_tucked { Some(tucked) } else { None }, push });
     }
     /// the hat worn (hat.ts HatVolume: `head` its centre, rim centre, rim normal, rows, cols), or none
     pub fn hat_set(&mut self, head: &[f64], radius: &[f32], rim: &[f32]) {

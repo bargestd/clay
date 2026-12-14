@@ -108,8 +108,8 @@ function writeFrame(a: Float64Array, at: number, f: J.PlaceFrame): void {
 }
 /** a piece as the crate's placement takes it (place.rs PARAMS_LEN), at `at`: what jewel.ts placement reads, absent as
  *  its `??` gives it */
-function writePiece(a: Float64Array, at: number, m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): void {
-  const seat = J.SEAT[spot]?.[m.id] ?? {};
+function writePiece(a: Float64Array, at: number, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): void {
+  const seat = J.seatOf(spot, m);
   const v3 = (k: number, v: J.V3 | undefined) => { a[at + k] = v ? v[0] : 0; a[at + k + 1] = v ? v[1] : 0; a[at + k + 2] = v ? v[2] : 0; };
   v3(0, seat.at); v3(3, w.at); v3(6, extra?.at);
   a[at + 9] = m.sit === 'surface' ? 1 : 0;
@@ -124,7 +124,7 @@ const frameNumbers = (f: J.PlaceFrame): Float64Array => { const a = new Float64A
 
 /** jewel.ts placement: the frame and the piece written into the module's staging, the matrix read back (a copy) */
 let placer: glue.JewelPlacer | null = null, staged: Float64Array | null = null;
-export function placementWasm(f: J.PlaceFrame, m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): J.M4 {
+export function placementWasm(f: J.PlaceFrame, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): J.M4 {
   placer ??= new glue.JewelPlacer();
   if (!staged || staged.buffer !== memory!.buffer) staged = new Float64Array(memory!.buffer, placer.ptr(), FRAME_LEN + PARAMS_LEN + 16);
   writeFrame(staged, 0, f);
@@ -151,7 +151,7 @@ export function chainSkinWasm(pos: Float32Array, tri: Uint32Array, labels: Uint8
   return glue.JewelChainSkin.dressed(pos, nrm, tri, labels, keep, o[1], Int32Array.from(J.DRESS_REGIONS.map((r) => regions.indexOf(r))), cp, ct, cv, cn, push, room);
 }
 /** jewel.ts chainRest, with jewel.ts placement at the neck as its `place` */
-export function chainRestWasm(skin: JewelChainSkinWasm, pts: Float32Array, f: J.PlaceFrame, m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'turn'>, tol = 0.0006): J.ChainRest {
+export function chainRestWasm(skin: JewelChainSkinWasm, pts: Float32Array, f: J.PlaceFrame, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'turn'>, tol = 0.0006): J.ChainRest {
   const p = new Float64Array(PARAMS_LEN);
   writePiece(p, 0, m, w, 'neck');
   const r = skin.rest(pts, frameNumbers(f), p, tol);
@@ -168,9 +168,28 @@ export class JewelPoserWasm {
   private out: Float64Array | null = null;
   private rest: Float32Array | null = null;
   constructor(streetLen = J.STREET48.length * 12) { this.p = new glue.JewelPoser(streetLen); this.len = streetLen; }
-  /** a piece at its slot: its placement and its street bone */
-  set(slot: number, M: J.M4, bone: number): void { this.p.set_piece(slot, M, bone); }
+  /** a piece at its slot: its placement and its street bone; `full` its full rig bone (its place in Posed.bones, -1:
+   *  none), which carries it in a pose with the full rig's bones (placeFull) */
+  set(slot: number, M: J.M4, bone: number, full = -1): void { this.p.set_piece(slot, M, bone); this.p.set_full(slot, full); }
   off(slot: number): void { this.p.off(slot); }
+  private bones: Float32Array | null = null;
+  /** place's, with the full rig's bones of the pose (Posed.bones: 3 × 4 by rows each): a piece with a full rig bone
+   *  carried by it (shoe.ts fullMap), the others by their street bones */
+  placeFull(street: Float32Array, bones: Float32Array, fromRest: Float32Array): Float64Array | null {
+    if (street.length !== this.len) return null;
+    if (fromRest !== this.rest) { this.p.set_from_rest(fromRest); this.rest = fromRest; }
+    // (the bones' staging, sized to them: its pointer read after, as growing it may move the memory)
+    const at = this.p.bones_ptr(bones.length), buf = memory!.buffer;
+    if (!this.street || this.street.buffer !== buf || !this.bones || this.bones.byteOffset !== at || this.bones.length !== bones.length) {
+      this.street = new Float32Array(buf, this.p.street_ptr(), this.len);
+      this.out = new Float64Array(buf, this.p.out_ptr(), 16 * 32);
+      this.bones = new Float32Array(buf, at, bones.length);
+    }
+    this.street.set(street);
+    this.bones.set(bones);
+    this.p.place_full();
+    return this.out!;
+  }
   /** the matrices in the pose `street` (16 a slot, by columns), the body's maps from its rest `fromRest`: a view on
    *  the module's memory, good until the next call into it (null: a pose not of the street's 48 bones, left to the
    *  caller) */

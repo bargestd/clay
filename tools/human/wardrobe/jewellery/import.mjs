@@ -24,6 +24,9 @@ import * as L from '../lib.mjs';
 export const DRIVE = '/Volumes/Arx 1T/clothing/Accesories';
 export const OUT = here('public/data/v1/npc/jewellery');
 export const SOURCES = here('tools/human/wardrobe/jewellery/sources.json');
+/** Kobina's fits of the pieces (jewel.ts JewelFits; the window's Jewellery tab saves them here and in the pack through
+ *  tools/sandbox-server.mjs /__jewelfit) */
+export const FITS = here('tools/human/wardrobe/jewellery/fits.json');
 const DOCS = here('docs/adam/wardrobe/jewellery');
 const HEADING = '## Jewellery (`public/data/v1/npc/jewellery/`)';
 /** the spots each kind is worn at, unless a piece lists its own */
@@ -267,6 +270,8 @@ export function writeIndex() {
     return { id: m.id, name: m.name, kind: m.kind, wear: m.wear, thumb: `${m.id}/thumb.png`, triangles: m.triangles, metal: m.materials.some((x) => x.role === 'metal'), stone: m.materials.some((x) => x.role === 'stone') };
   });
   writeFileSync(`${OUT}/index.json`, `${JSON.stringify({ version: 1, pieces }, null, 1)}\n`);
+  // (Kobina's fits, as saved in the Jewellery tab: the source's copy put in the pack with the list)
+  if (existsSync(FITS)) writeFileSync(`${OUT}/fits.json`, readFileSync(FITS, 'utf8'));
   return pieces;
 }
 

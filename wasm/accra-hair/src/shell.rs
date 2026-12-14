@@ -41,16 +41,20 @@ fn cell_of(v: f64) -> Option<i64> {
 }
 
 /// a garment the hair can lie on (fit.ts ShellGarment, its category already found to be one: UNDER_HAIR): its render
-/// places and triangles at rest, its tucked triangles (packed bits)
+/// places and triangles at rest, its tucked triangles (packed bits), how far it is drawn standing off where it was
+/// fitted (m: ShellGarment.push)
 pub struct Garment {
     pub positions: Vec<f32>,
     pub index: Vec<u32>,
     pub tucked: Option<Vec<u32>>,
+    pub push: f64,
 }
 
 /// fit.ts ClothesShell
 pub struct Shell {
     tri: Vec<f32>,
+    /// each triangle's garment's push; None: none pushed
+    push: Option<Vec<f64>>,
     keys: Keys,
     start: Vec<u32>,
     list: Vec<u32>,
@@ -63,8 +67,13 @@ impl Shell {
     /// ClothesShell.of: the shell of `garments` within `bx` ([min x, y, z, max x, y, z]), or None when none covers it
     pub fn of(garments: &[Garment], bx: Option<&[f64; 6]>) -> Option<Shell> {
         let mut out: Vec<f32> = Vec::new();
+        let mut push: Vec<f64> = Vec::new();
+        let mut pushed = false;
         for g in garments {
             let (p, ix) = (&g.positions[..], &g.index[..]);
+            if g.push != 0.0 {
+                pushed = true;
+            }
             // (I.length / 3 triangles, the last partial one's missing corners undefined)
             let nt = ix.len().div_ceil(3);
             for t in 0..nt {
@@ -95,16 +104,17 @@ impl Shell {
                         out.push(at(v, k) as f32);
                     }
                 }
+                push.push(g.push);
             }
         }
         if out.is_empty() {
             None
         } else {
-            Some(Shell::new(out))
+            Some(Shell::new(out, if pushed { Some(push) } else { None }))
         }
     }
 
-    fn new(tri: Vec<f32>) -> Shell {
+    fn new(tri: Vec<f32>, push: Option<Vec<f64>>) -> Shell {
         let triangles = tri.len() / 9;
         // (each triangle's cells; None: a corner not a finite number, the TypeScript's loops run none)
         let boxes = |t: usize| -> Option<([i64; 3], [i64; 3])> {
@@ -156,11 +166,11 @@ impl Shell {
                 }
             }
         }
-        Shell { tri, keys, start, list, stamp: vec![0; triangles], mark: 0, triangles }
+        Shell { tri, push, keys, start, list, stamp: vec![0; triangles], mark: 0, triangles }
     }
 
-    /// ClothesShell.height: the outermost of the clothes along the ray from `p` along `n` (unit), as its distance in
-    /// [lo, hi]; −∞ where the ray meets none
+    /// ClothesShell.height: the outermost of the clothes along the ray from `p` along `n` (unit), as its distance where
+    /// it is drawn (its garment's push past where the ray meets it in [lo, hi]); −∞ where the ray meets none
     pub fn height(&mut self, p: &[f64; 3], n: &[f64; 3], lo: f64, hi: f64) -> f64 {
         self.mark = self.mark.wrapping_add(1);
         if self.mark == u32::MAX {
@@ -220,8 +230,13 @@ impl Shell {
                     continue;
                 }
                 let d2 = (e2x * qx + e2y * qy + e2z * qz) * inv;
-                if d2 >= lo && d2 <= hi && d2 > best {
-                    best = d2;
+                // (drawn its garment's push further out)
+                let h = match &self.push {
+                    Some(pu) => d2 + pu[t],
+                    None => d2,
+                };
+                if d2 >= lo && d2 <= hi && h > best {
+                    best = h;
                 }
             }
         }

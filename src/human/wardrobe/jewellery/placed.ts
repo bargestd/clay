@@ -21,7 +21,7 @@ import { baseTriangles, readBase } from '../../hair/head';
 import type { HumanDNA } from '../../dna.gen';
 import type { RigInfo } from '../../protocol';
 import * as J from './jewel';
-import { boneMap } from '../shoes/shoe';
+import { boneMap, fullMap } from '../shoes/shoe';
 import type { HumanFigure, StagePose } from '../../figure';
 import type { RestAnswer, RestAsk } from './rest';
 import { JewelPoserWasm, bodyFromRender, bodyWasm, earsWasm, jewelWasmReady, placeFrameWasm, placementWasm, type JewelBodyWasm } from './jewelWasm';
@@ -30,6 +30,9 @@ import { JewelPoserWasm, bodyFromRender, bodyWasm, earsWasm, jewelWasmReady, pla
  *  Set before any jewellery is worn */
 let jewelTs = false;
 export function jewelleryInTs(on: boolean): void { jewelTs = on; }
+/** each piece carried by the full rig's bone the skin under it rides, where the body is skinned on the full rig (14 Dec
+ *  2026: jewel.ts fullBoneOf); off: by its street bone, as before (the street playground's ?jewelcarry=street, the A/B) */
+export const JEWEL_CARRY = { full: true };
 
 export const JEWELLERY_URL = '/data/v1/npc/jewellery/';
 
@@ -83,6 +86,24 @@ function statics(PACK_URL: string): Promise<Statics> {
   return staticsLoad;
 }
 
+// ---- Kobina's fits (the pack's fits.json: a piece's at each spot he fitted it, for everyone who wears it; read once)
+const NO_FITS = (): J.JewelFits => ({ version: 1, pieces: {} });
+let fitsLoad: Promise<J.JewelFits> | null = null;
+export function jewelFits(): Promise<J.JewelFits> {
+  fitsLoad ??= fetch(inPack('fits.json')).then(async (r) => {
+    const t = r.ok ? ((await r.json()) as J.JewelFits) : null;
+    return t?.version === 1 && t.pieces ? t : NO_FITS();
+  }).catch(() => NO_FITS());
+  return fitsLoad;
+}
+/** the fits as the window has them now (its Jewellery tab's, as a field is dragged or saved or put back): each piece
+ *  loaded, and those loaded later, placed by them at their next wear */
+export async function putFits(t: J.JewelFits): Promise<void> {
+  const now = await jewelFits();
+  now.pieces = structuredClone(t.pieces);
+  for (const [id, p] of pieces) void p.then((pc) => { pc.m.fit = now.pieces[id]; }, () => {});
+}
+
 // ---- the pieces' models (once each)
 interface Piece { m: J.JewelManifest; mesh: J.JewelMesh; geo: THREE.BufferGeometry; pts: Float32Array | null }
 const pieces = new Map<string, Promise<Piece>>();
@@ -91,9 +112,11 @@ function pieceOf(id: string): Promise<Piece> {
   let p = pieces.get(id);
   if (!p) {
     p = (async () => {
-      const [mr, br] = await Promise.all([fetch(inPack(`${id}/piece.json`)), fetch(inPack(`${id}/mesh.bin`))]);
+      const [mr, br, fits] = await Promise.all([fetch(inPack(`${id}/piece.json`)), fetch(inPack(`${id}/mesh.bin`)), jewelFits()]);
       if (!mr.ok || !br.ok) throw new Error(`the piece ${id}: HTTP ${mr.status}/${br.status}`);
       const m = (await mr.json()) as J.JewelManifest, mesh = J.readJewelMesh(await br.arrayBuffer(), m);
+      // (Kobina's fit over its seats)
+      m.fit = fits.pieces[id];
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(mesh.pos, 3));
       geo.setAttribute('normal', new THREE.BufferAttribute(mesh.nrm, 3));
@@ -211,6 +234,8 @@ const ask = (m: RestAsk) => rester().postMessage(m);
 interface Body {
   key: string; rest: Float32Array;
   jb: J.JewelBody; fromRest: Float32Array;
+  /** the full rig's bones' names (rig.json's order: Posed.bones'), a piece's full rig bone looked up there */
+  bones: readonly string[];
   frames: Map<string, J.PlaceFrame>;
   /** the body in the Rust port's memory while its frames are found (a wear's; let go at its end), null else */
   wasm: JewelBodyWasm | null;
@@ -218,6 +243,8 @@ interface Body {
 /** a piece worn at a place, drawn */
 interface Drawn {
   place: J.PlaceDef; w: J.WornJewel; look: string; pc: Piece; mesh: THREE.Mesh; M: J.M4 | null; bone: number; /** its materials' map level */ lv: number;
+  /** its full rig bone (its place in Posed.bones; -1 none): what carries it where the body is skinned on the full rig */
+  full: number;
   /** its place's index in J.PLACES: its slot in the poser */
   slot: number;
 }
@@ -230,6 +257,8 @@ export class PlacedJewellery {
   private drawn = new Map<string, Drawn>();
   /** the last pose drawn's street (null: the rest; undefined: none seen since the stage was taken) */
   private street: Float32Array | null | undefined = undefined;
+  /** the last pose drawn's full rig bones (Posed.bones; null: none, the body skinned on the street rig) */
+  private bones: Float32Array | null = null;
   private wearSeq = 0;
   /** the map level the pieces are drawn at (setLevel: 0 their maps as made, 1 the small copies) */
   private mapLevel = 0;
@@ -237,7 +266,7 @@ export class PlacedJewellery {
   private readonly rests = new Map<string, Promise<J.ChainRest>>();
   /** each chain's last rest found on a body (a drag's stand-in) */
   private readonly lastRest = new Map<string, J.ChainRest>();
-  private readonly watch = (p: StagePose | null) => { this.street = p?.street ?? null; this.place(); };
+  private readonly watch = (p: StagePose | null) => { this.street = p?.street ?? null; this.bones = p?.bones ?? null; this.place(); };
   /** the per-pose placing in Rust (jewelWasm.ts; made at the first wear, not with jewelleryInTs) */
   private poser: JewelPoserWasm | null = null;
   /** the clothes the chains rest on (setClothes: the outfit's garments at rest, and a key for them); null: the skin */
@@ -327,7 +356,7 @@ export class PlacedJewellery {
           mesh.visible = false;
           mesh.name = `${pc.m.id} @${w.place}`;
           this.group.add(mesh);
-          d = { place, w, look, pc, mesh, M: null, bone: -1, lv, slot: J.PLACES.indexOf(place) };
+          d = { place, w, look, pc, mesh, M: null, bone: -1, lv, slot: J.PLACES.indexOf(place), full: -1 };
           this.drawn.set(w.place, d);
         } else if (d.look !== look) {
           const lv = this.mapLevel, mats = await materialsOf(pc, w, lv);
@@ -340,6 +369,8 @@ export class PlacedJewellery {
         d.w = w;
         const f = this.frameOf(body, place);
         d.bone = f.bone;
+        // (carried by the full rig's bone the skin under it rides, where the body is skinned on the full rig)
+        d.full = JEWEL_CARRY.full ? body.bones.indexOf(J.fullBoneOf(place)) : -1;
         const stand = place.spot === 'neck' && pc.pts && live ? this.standIn(body, f, pc, w) : null;
         if (stand) this.setM(d, placementOf(f, pc.m, w, place.spot, stand));
         else if (place.spot === 'neck' && pc.pts) {
@@ -369,7 +400,7 @@ export class PlacedJewellery {
   /** a piece's placement, and the poser told it */
   private setM(d: Drawn, M: J.M4): void {
     d.M = M;
-    this.poser?.set(d.slot, M, d.bone);
+    this.poser?.set(d.slot, M, d.bone, d.full);
   }
 
   /** the ladder's level (ladder.ts; 0 or less: the editor's and the window's): from 1 on, the made parts drawn by their
@@ -418,23 +449,33 @@ export class PlacedJewellery {
 
   /** each piece where its bone has it in the last pose drawn (at the rest: where it was placed) */
   private place(): void {
-    const body = this.body, street = this.street;
+    const body = this.body, street = this.street, bones = this.bones;
     if (!body) return;
-    // (the Rust port: every piece's matrix in this pose in one call, read through a view)
-    const out = street && this.poser && !jewelTs ? this.poser.place(street, body.fromRest) : null;
+    // (the Rust port: every piece's matrix in this pose in one call, read through a view; with the full rig's bones,
+    // each by its full rig bone)
+    const out = street && this.poser && !jewelTs ? (bones ? this.poser.placeFull(street, bones, body.fromRest) : this.poser.place(street, body.fromRest)) : null;
     for (const d of this.drawn.values()) {
       if (!d.M || street === undefined) { d.mesh.visible = false; continue; }
       if (out || (!jewelTs && !street)) {
         const e = d.mesh.matrix.elements, W = out ?? d.M, o = out ? 16 * d.slot : 0;
         for (let k = 0; k < 16; k++) e[k] = W[o + k];
       } else {
-        const W = street ? J.mul(boneMap(street, body.fromRest, d.bone), d.M) : d.M;
+        const W = street ? J.mul(bones && d.full >= 0 ? fullMap(bones, d.full, body.fromRest, d.bone) : boneMap(street, body.fromRest, d.bone), d.M) : d.M;
         d.mesh.matrix.copy(toM(W));
       }
       d.mesh.matrixWorldNeedsUpdate = true;
       d.mesh.visible = true;
     }
     this.stage?.redraw();
+    this.onPlaced?.();
+  }
+  /** told when the pieces are placed again (the window's fit gizmo follows them) */
+  onPlaced: (() => void) | null = null;
+  /** a piece drawn at a place, as the window's fit gizmo reads it: its mesh (its matrix the pose's), its placement, the
+   *  place's frame, the piece and how it is worn; null: none placed there */
+  drawnAt(place: string): { mesh: THREE.Mesh; M: J.M4; f: J.PlaceFrame; m: J.JewelManifest; w: J.WornJewel } | null {
+    const d = this.drawn.get(place), f = d && this.body?.frames.get(place);
+    return d?.M && f && d.mesh.visible ? { mesh: d.mesh, M: d.M, f, m: d.pc.m, w: d.w } : null;
   }
 
   private frameOf(body: Body, place: J.PlaceDef): J.PlaceFrame {
@@ -453,7 +494,7 @@ export class PlacedJewellery {
     if (this.rests.has(this.restKey(body, pc, w))) return null;
     return this.lastRest.get(`${body.key}|${pc.m.id}`) ?? null;
   }
-  private restKey(body: Body, pc: Piece, w: J.WornJewel): string { return JSON.stringify([body.key, this.clothes?.key ?? '', pc.m.id, w.size ?? 1, w.turn ?? [0, 0, 0]]); }
+  private restKey(body: Body, pc: Piece, w: J.WornJewel): string { return JSON.stringify([body.key, this.clothes?.key ?? '', pc.m.id, w.size ?? 1, w.turn ?? [0, 0, 0], pc.m.fit?.neck ?? null]); }
 
   /** a chain's rest round this body's neck as worn (its size and turn; its move is over the rest), found once */
   private restOf(body: Body, f: J.PlaceFrame, pc: Piece, w: J.WornJewel): Promise<J.ChainRest> {
@@ -469,8 +510,8 @@ export class PlacedJewellery {
       }
       const id = ++restSeq;
       r = new Promise<J.ChainRest>((ok, no) => restWaits.set(id, { ok, no }));
-      const { id: pid, kind, hole, sit } = pc.m;
-      ask({ type: 'rest', id, key: skin, pts: pc.pts!, f, m: { id: pid, kind, hole, sit }, w: { size: w.size, turn: w.turn }, ts: jewelTs });
+      const { id: pid, kind, hole, sit, fit } = pc.m;
+      ask({ type: 'rest', id, key: skin, pts: pc.pts!, f, m: { id: pid, kind, hole, sit, ...(fit?.neck ? { fit: { neck: fit.neck } } : {}) }, w: { size: w.size, turn: w.turn }, ts: jewelTs });
       r.then((x) => this.lastRest.set(`${body.key}|${pc.m.id}`, x), () => this.rests.delete(key));
       if (this.rests.size > 64) this.rests.delete(this.rests.keys().next().value!);
       this.rests.set(key, r);
@@ -507,7 +548,7 @@ export class PlacedJewellery {
         sockets: j.sockets as J.JewelBody['sockets'], landmarks: j.landmarks as J.JewelBody['landmarks'],
         face: s.face, ears: s.ears, tri: s.tri, skin: { pos, tri: s.tri },
       };
-      const body: Body = { key, rest, jb, fromRest: rig.fromRest, frames: new Map(), wasm };
+      const body: Body = { key, rest, jb, fromRest: rig.fromRest, bones: rig.bones, frames: new Map(), wasm };
       // (a body baked since: not this one kept)
       if (this.stage?.clothBody()?.rest.pos === rest) this.body = body;
       return body;

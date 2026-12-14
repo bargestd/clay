@@ -212,6 +212,10 @@ export function restCards(rest: CardRest, cpos: ArrayLike<number>, outPos: Float
 export interface ShellGarment {
   manifest: { category: string };
   positions: Float32Array; index: Uint32Array; tucked: Uint32Array | null;
+  /** how far it is drawn standing off where it was fitted (m: view.ts garmentPush, a level's and a layer's); the cards
+   *  lie on it as drawn (14 Dec 2026: at the middle level a tee drawn 9 mm out over the 3 mm the hair lay on, the hair
+   *  went into it). None: 0 */
+  push?: number;
 }
 /** what the hair can lie on: tops, dresses, one-pieces and the base layer's top (exported for the Rust port's wrapper,
  *  fitWasm.ts PlacingWasm, which hands it only these) */
@@ -224,13 +228,16 @@ const SHELL_CELL = 0.04;
  *  (the Wardrobe's), O(triangles) */
 export class ClothesShell {
   private readonly tri: Float32Array;
+  /** each triangle's garment's push (ShellGarment.push); null: none pushed */
+  private readonly push: Float64Array | null;
   private readonly cells = new Map<number, number[]>();
   private readonly stamp: Uint32Array;
   private mark = 0;
   readonly triangles: number;
 
-  private constructor(tri: Float32Array) {
+  private constructor(tri: Float32Array, push: Float64Array | null) {
     this.tri = tri;
+    this.push = push;
     this.triangles = tri.length / 9;
     this.stamp = new Uint32Array(this.triangles);
     for (let t = 0; t < this.triangles; t++) {
@@ -247,10 +254,12 @@ export class ClothesShell {
   /** the shell of `garments` (those that can be under hair) within `box` ([min x, y, z, max x, y, z], the hair's rest
    *  round the body), or null when none covers it */
   static of(garments: readonly ShellGarment[], box: ArrayLike<number> | null = null): ClothesShell | null {
-    const out: number[] = [];
+    const out: number[] = [], push: number[] = [];
+    let pushed = false;
     for (const g of garments) {
       if (!UNDER_HAIR.test(g.manifest.category)) continue;
-      const P = g.positions, I = g.index, tk = g.tucked;
+      const P = g.positions, I = g.index, tk = g.tucked, gp = g.push ?? 0;
+      if (gp !== 0) pushed = true;
       for (let t = 0; t < I.length / 3; t++) {
         if (tk && (tk[t >> 5] >>> (t & 31)) & 1) continue;
         const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3;
@@ -263,15 +272,16 @@ export class ClothesShell {
           if (off) continue;
         }
         out.push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2]);
+        push.push(gp);
       }
     }
-    return out.length ? new ClothesShell(Float32Array.from(out)) : null;
+    return out.length ? new ClothesShell(Float32Array.from(out), pushed ? Float64Array.from(push) : null) : null;
   }
 
-  /** the outermost of the clothes along the ray from `p` along `n` (unit), as its distance in [lo, hi]; -Infinity
-   *  where the ray meets none */
+  /** the outermost of the clothes along the ray from `p` along `n` (unit), as its distance where it is drawn (its
+   *  garment's push past where the ray meets it in [lo, hi]); -Infinity where the ray meets none */
   height(p: ArrayLike<number>, n: ArrayLike<number>, lo: number, hi: number): number {
-    const T = this.tri, stamp = this.stamp;
+    const T = this.tri, stamp = this.stamp, pu = this.push;
     if (++this.mark === 0xffffffff) { stamp.fill(0); this.mark = 1; }
     const mark = this.mark;
     let best = -Infinity, last = NaN;
@@ -300,7 +310,9 @@ export class ClothesShell {
         const w = (n[0] * qx + n[1] * qy + n[2] * qz) * inv;
         if (w < 0 || u + w > 1) continue;
         const d2 = (e2x * qx + e2y * qy + e2z * qz) * inv;
-        if (d2 >= lo && d2 <= hi && d2 > best) best = d2;
+        // (drawn its garment's push further out)
+        const h = pu ? d2 + pu[t] : d2;
+        if (d2 >= lo && d2 <= hi && h > best) best = h;
       }
     }
     return best;

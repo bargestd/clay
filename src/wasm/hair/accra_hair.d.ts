@@ -88,7 +88,10 @@ export class HairPlacing {
     cards_nrm_ptr(): number;
     cards_pos_ptr(): number;
     cards_tan_ptr(): number;
-    garment_add(positions: Float32Array, index: Uint32Array, tucked: Uint32Array, has_tucked: boolean): void;
+    /**
+     * `push`: how far it is drawn standing off where it was fitted (fit.ts ShellGarment.push; 0 none)
+     */
+    garment_add(positions: Float32Array, index: Uint32Array, tucked: Uint32Array, has_tucked: boolean, push: number): void;
     /**
      * the clothes worn: none, then each that can lie under hair (fit.ts UNDER_HAIR) added
      */
@@ -211,7 +214,7 @@ export interface InitOutput {
     readonly hairplacing_cards_nrm_ptr: (a: number) => number;
     readonly hairplacing_cards_pos_ptr: (a: number) => number;
     readonly hairplacing_cards_tan_ptr: (a: number) => number;
-    readonly hairplacing_garment_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly hairplacing_garment_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly hairplacing_garments_clear: (a: number) => void;
     readonly hairplacing_has_cards: (a: number) => number;
     readonly hairplacing_hat_clear: (a: number) => void;

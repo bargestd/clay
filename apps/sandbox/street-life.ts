@@ -19,13 +19,13 @@ import type { Variant } from '../../src/human/archetypes';
 import type { LibraryGarment } from '../../src/human/wardrobe/look/library';
 import { MAP_LEVELS } from '../../src/human/wardrobe/mapLevels';
 import { METALS, withJewellery, type JewelIndex, type JewelIndexEntry, type JewelKind, type Spot, type WornJewel } from '../../src/human/wardrobe/jewellery/jewel';
-import { inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
+import { JEWEL_CARRY, inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
 import { setWind } from '../../src/core/wind';
 import { getQuality, type PresetName } from '../../src/core/quality';
 import { FACE, HIDDEN_LEVEL, LEVEL_COUNT, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
 import { SHADOW_TWINS } from '../../src/human/shadowTwin';
 import { liveClothInTs } from '../../src/human/wardrobe/runtime/liveCloth';
-import { hairInTs, hairKeep } from '../../src/human/hair/runtime';
+import { HAIR_BODY, hairInTs, hairKeep } from '../../src/human/hair/runtime';
 import { lookInTs } from '../../src/human/wardrobe/look/lookWasm';
 import { palettesInTs } from '../../src/human/gpuSkin';
 import { shoesInTs } from '../../src/human/wardrobe/shoes/shoesWasm';
@@ -96,6 +96,11 @@ if (q.get('facepx') !== null) FACE.px = Number(q.get('facepx'));
 /** ?hairhead=street: the hair carried by the street head's map where the full rig skins the scalp, as before 14 Dec
  *  2026 (src/human/figure.ts HAIR_HEAD), for the A/B */
 HAIR_HEAD.full = q.get('hairhead') !== 'street';
+/** the hair laid on the clothes as drawn and turned back with the shoulders, the jewellery carried by the full rig's
+ *  bones (14 Dec 2026: Kobina's items 5 and 6); ?hairpush=0, ?hairturn=0, ?jewelcarry=street: as before, for the A/B */
+HAIR_BODY.push = q.get('hairpush') !== '0';
+HAIR_BODY.turn = q.get('hairturn') !== '0';
+JEWEL_CARRY.full = q.get('jewelcarry') !== 'street';
 /** ?overclear=0|1|2|3: the clothes fitted over what is under them as before 14 Dec 2026 (0), or with the clearance
  *  from below alone (1), the lines' push-out at every vertex alone (2), or both (3, the default; src/human/spawn.ts
  *  CLEARANCE, wasm wardrobe_set_clearance), for the A/B */

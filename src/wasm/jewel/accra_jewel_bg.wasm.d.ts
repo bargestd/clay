@@ -21,12 +21,15 @@ export const jewelchainskin_rest: (a: number, b: number, c: number, d: number, e
 export const jewelplacer_new: () => number;
 export const jewelplacer_place: (a: number) => void;
 export const jewelplacer_ptr: (a: number) => number;
+export const jewelposer_bones_ptr: (a: number, b: number) => number;
 export const jewelposer_clear: (a: number) => void;
 export const jewelposer_new: (a: number) => number;
 export const jewelposer_off: (a: number, b: number) => void;
 export const jewelposer_out_ptr: (a: number) => number;
 export const jewelposer_place: (a: number) => number;
+export const jewelposer_place_full: (a: number) => number;
 export const jewelposer_set_from_rest: (a: number, b: number, c: number) => void;
+export const jewelposer_set_full: (a: number, b: number, c: number) => void;
 export const jewelposer_set_piece: (a: number, b: number, c: number, d: number, e: number) => void;
 export const jewelposer_street_len: (a: number) => number;
 export const jewelposer_street_ptr: (a: number) => number;

@@ -23,9 +23,10 @@ const CELL: f64 = 0.02;
 /// the most cells the dense grid may have (a body's neck and shoulders take ~30 000); past it, the cells are looked up
 /// by their key in a sorted list
 const GRID_MAX: i64 = 1 << 22;
-/// the tilts a chain is tried at, and the sizes it grows to (jewel.ts CHAIN_TILTS, CHAIN_SIZES)
+/// the tilts a chain is tried at, and the sizes it grows to (jewel.ts CHAIN_TILTS, CHAIN_SIZES: to 2.25 since 14 Dec
+/// 2026, over a coarse level's collar)
 const CHAIN_TILTS: [f64; 4] = [0.0, 8.0, 16.0, 24.0];
-const CHAIN_SIZES: [f64; 5] = [1.0, 1.1, 1.2, 1.32, 1.45];
+const CHAIN_SIZES: [f64; 9] = [1.0, 1.1, 1.2, 1.32, 1.45, 1.6, 1.8, 2.0, 2.25];
 const NECK_RADIUS: f64 = crate::frame::NECK_RADIUS;
 
 /// a cell's coordinates as TriIndex's key gives them back (the identity within ±512 cells, 10 m, of the origin)

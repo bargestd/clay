@@ -44,6 +44,23 @@ import { BONES_GLSL, bodySkin, FullPalette, patchSkin8, putSkin, setSkin8, skinM
 
 // (the hair's frame: scratch for the head's turn now and at the fit)
 const _hp = new THREE.Vector3(), _hs = new THREE.Vector3(), _hqNow = new THREE.Quaternion(), _hqFit = new THREE.Quaternion();
+const _ym = new THREE.Matrix4(), _yc = new THREE.Quaternion(), _yh = new THREE.Quaternion();
+/** the street rig's chest and head (jewel.ts STREET48's order: hips, spine, chest, neck, head, ...) */
+const YAW_CHEST = 2, YAW_HEAD = 4;
+/** how far the head is turned on the shoulders in a pose (radians, + to its left: his head/neck.ts turn, about the
+ *  head's upright), the twist about y of the head's turn under the chest's (each a street bone's map, 3 × 4 by rows);
+ *  0 without one. A pose's few multiplies, nothing a frame */
+function neckYaw(street: Float32Array | null | undefined): number {
+  if (!street || street.length < 12 * (YAW_HEAD + 1)) return 0;
+  const q = (b: number, out: THREE.Quaternion) => {
+    const r = street.subarray(12 * b, 12 * b + 12);
+    _ym.set(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], 0, 0, 0, 1).decompose(_hp, out, _hs);
+    return out;
+  };
+  const d = q(YAW_CHEST, _yc).invert().multiply(q(YAW_HEAD, _yh));
+  const w = d.w < 0 ? -d.w : d.w, y = d.w < 0 ? -d.y : d.y;
+  return 2 * Math.atan2(y, w);
+}
 const _rootQ = new THREE.Quaternion(), _toward = { x: 0, z: 0 };
 
 /** the parts on show: one lash set (or none), the teeth and tongue (not for a baby) */
@@ -798,6 +815,10 @@ export class HumanFigure {
   /** the hair's own pose uniforms (the rest of `expr` shared): the head's map where the hair was last fitted, which the
    *  hair group then carries to where the head is now (setPosed's follow) */
   private readonly hairPose = { uPosed: { value: 0 }, uPoseHead: { value: new THREE.Matrix4() }, uPoseHeadInv: { value: new THREE.Matrix4() } };
+  /** the head's turn on the shoulders (neckYaw) in the pose drawn, and in the pose the hair was last fitted on: the hair
+   *  that rests on the shoulders is turned back by the difference (his uTurn, hair/runtime.ts update) */
+  private headYaw = 0;
+  private hairYawFit = 0;
   /** the body's rest (the last bake's) under a pose, and the head's map at the hair's last fit */
   private restBase: { position: Float32Array; normal: Float32Array } | null = null;
   /** the palette the body and its layer are skinned by on the GPU (gpuSkin): null, posed by the workers */
@@ -1881,6 +1902,7 @@ export class HumanFigure {
     p.bones = bones;
     p.head.copy(head);
     p.hairHead = hairHead;
+    this.headYaw = neckYaw(street);
     // (the expressions worked out on the posed body, as a worker's pose's: the posed head's map, EXPR_SKIN_NORMAL)
     const u = this.expr;
     u.uPoseHead.value.copy(head);
@@ -2119,6 +2141,7 @@ export class HumanFigure {
     const u = this.expr;
     u.uPosed.value = p ? 1 : 0;
     if (p) { u.uPoseHead.value.copy(p.head); u.uPoseHeadInv.value.copy(p.head).invert(); }
+    this.headYaw = neckYaw(p?.street);
     // (a pose its worker finished, a crowd's (finish.ts): its bounds and its layer's shape made there with the setup it
     // names; the shoes took it as pressed. Bounds made before a press done here (the shoes' setup not there yet), or
     // a shape with an older setup, are made here)
@@ -2139,6 +2162,7 @@ export class HumanFigure {
     if (was !== this.posedNow) this.placeFloor();
     const hp = this.hairPose, grp = this.hair.group;
     if (!p || p.hair === 'fit') {
+      this.hairYawFit = this.headYaw;
       hp.uPosed.value = u.uPosed.value;
       hp.uPoseHead.value.copy(u.uPoseHead.value);
       hp.uPoseHeadInv.value.copy(u.uPoseHeadInv.value);
@@ -2628,7 +2652,7 @@ export class HumanFigure {
       const now = this.expr.uPosed.value ? this.expr.uPoseHead.value as THREE.Matrix4 : null, fit = this.hairPose.uPosed.value ? this.hairPose.uPoseHead.value : null;
       if (now) now.decompose(_hp, _hqNow, _hs); else _hqNow.identity();
       if (fit) fit.decompose(_hp, _hqFit, _hs); else _hqFit.identity();
-      if (this.hair.update(dt, _hqNow, _hqFit)) this.needsDraw = true;
+      if (this.hair.update(dt, _hqNow, _hqFit, this.headYaw - this.hairYawFit)) this.needsDraw = true;
     }
     // (drying, at its pace: the levels toward dry with no rain, no water and no work)
     if (this.wetDrying > 0 && this.wet && this.wetSim.step(Math.min(dt, 0.1) * this.wetDrying, { exertion: 0, rain: 0, water: 0 })) { this.applyWet(); this.onWetStep?.(); }

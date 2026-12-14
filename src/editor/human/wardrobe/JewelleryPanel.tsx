@@ -5,8 +5,13 @@
 // its stones, its size and its move and turn over the fit. A pair's places (the ears, the nostrils, the brows, the
 // wrists, the fingers) are set together unless Both sides is off: the right wears the left's mirror. What is worn is
 // the character's (the DNA's wardrobe: one undo step a change); a field's drag shows as it goes and is kept on release.
+// Under them, Fit for everyone: how the piece sits at this spot on everyone who wears it (Kobina, 14 Dec 2026: "rings
+// and jewelry will need a fitting by me maybe to place and size them well"), by its fields or the picture's gizmo,
+// saved for the library (jewellery.ts: Kobina's fits).
 import { useEffect, useRef, useState } from 'react';
+import { RotateCcw, Save, Undo2 } from 'lucide-react';
 import { Icon } from '@sculptor/ui/icons';
+import { TRANSFORM_TOOLS } from '../../gizmo';
 import { Toggle } from '@sculptor/ui/controls';
 import { Panel } from '../../ui/panel/Panel';
 import { custom, note, type Items } from '../../ui/panel/items';
@@ -14,8 +19,9 @@ import * as J from '../../../human/wardrobe/jewellery/jewel';
 import { ParamField } from '../../ui/panel/paramField';
 import { useHuman, type HumanEditor } from '../model';
 import type { WardrobeDriver } from './driver';
-import { jewelIndex, thumbOf, useJewellery } from './jewellery';
+import { JewelGizmo, loadJewelFits, revertJewelFits, saveJewelFits, setJewelFit, jewelIndex, thumbOf, useJewelFit, useJewellery, type JewelTool } from './jewellery';
 import './jewellery.css';
+import './shoes.css';
 
 const GROUPS = ['Ears', 'Face', 'Neck', 'Wrists', 'Left hand', 'Right hand', 'Body'] as const;
 const KIND_TITLES: Record<J.JewelKind, string> = { ring: 'Rings', bracelet: 'Bracelets', earring: 'Earrings', stud: 'Studs', chain: 'Chains', piercing: 'Piercings' };
@@ -96,6 +102,10 @@ export function JewelleryPanel({ editor, driver }: { editor: HumanEditor; driver
           <div id={id} className="chm-wd-layer-body">
             <Pieces offer={offer} value={w?.piece ?? null} onPick={(piece) => pick(p, piece)} />
             {w && e && <Settings place={p} w={w} e={e} set={set} />}
+            {w && e && (
+              <FitFields editor={editor} driver={driver} place={p} piece={w.piece} name={e.name}
+                gizmoAt={p.side === 'R' ? (p.twin && at(p.twin)?.piece === w.piece ? p.twin : null) : p.id} />
+            )}
           </div>
         )}
       </div>
@@ -226,6 +236,110 @@ function Swatches({ label, options, value, onPick }: { label: string; options: r
         <input ref={ref} key={css(value ?? options[0].rgb)} type="color" defaultValue={css(value ?? options[0].rgb)} aria-label={`${label}: another colour`}
           onInput={(e) => onPick(lin(e.currentTarget.value), true)} />
       </label>
+    </div>
+  );
+}
+
+/** what each of the gizmo's tools does to the fit (Clay's transform tools, their names and icons as its toolbar's) */
+const FIT_HINTS: Record<JewelTool, string> = {
+  move: 'The piece moved over its place: its arrows along the piece\'s own axes, its squares two ways at once',
+  rotate: 'The piece turned about its own middle',
+  scale: 'The piece made bigger or smaller (any handle: its size, the same every way)',
+};
+const FIT_TOOLS = TRANSFORM_TOOLS.filter((t): t is typeof t & { id: JewelTool } => t.id in FIT_HINTS)
+  .map((t) => ({ id: t.id, label: t.label.replace(/ \(.\)$/, '').replace('Stretch', 'Size'), hint: FIT_HINTS[t.id] }));
+
+/** the picture's gizmo while a tool is in hand for this place (the stage's panel tool) */
+function FitHandles({ editor, driver, place }: { editor: HumanEditor; driver: WardrobeDriver; place: string | null }) {
+  const tool = useJewelFit((s) => s.tool), on = useJewelFit((s) => s.place);
+  const mine = tool && place && on === place ? tool : null;
+  useEffect(() => {
+    const st = editor.stage;
+    if (!mine || !place || !st) return;
+    const z = new JewelGizmo(st, driver.jewellery, mine, place);
+    st.panelTool = z;
+    return () => { if (st.panelTool === z) st.panelTool = null; z.dispose(); };
+  }, [mine, place, editor, driver]);
+  return null;
+}
+
+/**
+ * Fit for everyone: how this piece sits at this spot on everyone who wears it (its seat: jewel.ts SEAT as coded, with
+ * Kobina's fit over it), its move, turn and size, by the fields or the gizmo; As coded puts this spot's back, As saved
+ * every fit, Save writes them for the library. A pair's places share their fit: the right wears the left's mirror.
+ */
+function FitFields({ editor, driver, place: p, piece, name, gizmoAt }: { editor: HumanEditor; driver: WardrobeDriver; place: J.PlaceDef; piece: string; name: string; gizmoAt: string | null }) {
+  const fits = useJewelFit((s) => s.fits), saved = useJewelFit((s) => s.saved), busy = useJewelFit((s) => s.busy), error = useJewelFit((s) => s.error);
+  const tool = useJewelFit((s) => s.tool), toolAt = useJewelFit((s) => s.place);
+  useEffect(() => { void loadJewelFits(); }, []);
+  // (the gizmo put away with the section)
+  useEffect(() => () => { if (useJewelFit.getState().place === p.id) useJewelFit.setState({ tool: null, place: null }); }, [p.id]);
+  if (!fits) return <div className="chm-jw-settings"><span className="chm-shoe-note">Loading the fits…</span></div>;
+  const spot = p.spot, coded = J.SEAT[spot]?.[piece] ?? {}, own = fits.pieces[piece]?.[spot], seat: J.Seat = { ...coded, ...own };
+  const dirty = JSON.stringify(fits) !== saved;
+  const put = (o: J.Seat, live: boolean) => setJewelFit(driver.jewellery, piece, spot, o, live);
+  /** one of the seat's numbers set: kept as Kobina's, or let go where it is the coded one again */
+  const with1 = (k: 'size' | 'tilt', v: number | undefined): J.Seat => {
+    const o = { ...own };
+    if (v === undefined || Math.abs(v - (coded[k] ?? (k === 'size' ? 1 : 0))) < 1e-9) delete o[k];
+    else o[k] = v;
+    return o;
+  };
+  const with3 = (k: 'at' | 'turn', i: number, v: number): J.Seat => {
+    const a = [...(seat[k] ?? [0, 0, 0])] as J.V3, c = coded[k] ?? [0, 0, 0], o = { ...own };
+    a[i] = v;
+    if (a.every((x, j) => Math.abs(x - c[j]) < 1e-9)) delete o[k];
+    else o[k] = a;
+    return o;
+  };
+  const limb = spot === 'finger' || spot === 'wrist';
+  const MOVES: [string, string][] = limb
+    ? [['Side', 'Moved to the side, across the finger or the arm'], ['Along', 'Moved along the finger (toward its tip) or the arm (toward the hand)'], ['Out', 'Moved out from the back of the finger or the arm']]
+    : [['Across', 'Moved across, toward the body\'s side (mirrored on the right)'], ['Up', 'Moved up'], ['Out', spot === 'neck' ? 'Moved forward' : 'Moved out of the skin']];
+  const TURNS: [string, string][] = limb
+    ? [['Tilt', 'Tilted about the side way'], ['Round', 'Turned round the finger or the arm'], ['Rock', 'Rocked about the out way']]
+    : [['Tilt', 'Tilted about its across'], ['Turn', 'Turned about its up'], ['Spin', 'Spun about its out']];
+  const at = seat.at ?? [0, 0, 0], turn = seat.turn ?? [0, 0, 0], c = { at: coded.at ?? [0, 0, 0], turn: coded.turn ?? [0, 0, 0] };
+  const mine = !!own && Object.keys(own).length > 0;
+  return (
+    <div className="chm-jw-settings chm-shoe-fit">
+      <FitHandles editor={editor} driver={driver} place={gizmoAt} />
+      <div className="panel-sub">Fit for everyone</div>
+      <span className="chm-shoe-note">
+        How {name} sits at the {p.title.toLowerCase().replace(/^(left|right) /, '')} on everyone who wears it{mine ? ' (fitted by hand)' : ' (as coded)'}. The wearer's own size, move and turn above go over it.
+        {p.twin ? ' Both sides share it: the right wears the left\'s mirror.' : ''}
+      </span>
+      <div className="chm-seg chm-shoe-tools" role="group" aria-label="The gizmo in the picture">
+        {FIT_TOOLS.map((t) => {
+          const on = tool === t.id && toolAt === gizmoAt;
+          return (
+            <button key={t.id} type="button" className={on ? 'on' : ''} aria-pressed={on} disabled={!gizmoAt}
+              title={gizmoAt ? t.hint : 'The gizmo stands on the left one: wear the same piece there'}
+              onClick={() => useJewelFit.setState(on ? { tool: null, place: null } : { tool: t.id, place: gizmoAt })}>
+              <Icon name={t.id} size={12} /> {t.label}
+            </button>
+          );
+        })}
+      </div>
+      <ParamField label="Size" value={seat.size ?? 1} def={coded.size ?? 1} min={0.3} max={3} step={0.005} precision={3} suffix="×" inset
+        hint={limb ? 'Its size over the fit to the skin it goes round' : 'Its size over the size it was made at'}
+        onLive={(v) => put(with1('size', v), true)} onCommit={(v) => put(with1('size', v), false)} onReset={() => put(with1('size', undefined), false)} />
+      {MOVES.map(([label, hint], i) => (
+        <ParamField key={`m${i}`} label={label} value={1000 * at[i]} def={1000 * c.at[i]} min={-30} max={30} step={0.1} precision={1} suffix=" mm" inset hint={hint}
+          onLive={(v) => put(with3('at', i, v / 1000), true)} onCommit={(v) => put(with3('at', i, v / 1000), false)} onReset={() => put(with3('at', i, c.at[i]), false)} />
+      ))}
+      {TURNS.map(([label, hint], i) => (
+        <ParamField key={`t${i}`} label={label} value={turn[i]} def={c.turn[i]} min={-180} max={180} step={0.5} precision={1} suffix="°" inset hint={hint}
+          onLive={(v) => put(with3('turn', i, v), true)} onCommit={(v) => put(with3('turn', i, v), false)} onReset={() => put(with3('turn', i, c.turn[i]), false)} />
+      ))}
+      <div className="chm-shoe-actions">
+        <button type="button" className="chm-link" disabled={!mine} title={`${name} at this spot back to its seat as coded`}
+          onClick={() => setJewelFit(driver.jewellery, piece, spot, null, false)}><RotateCcw size={12} /> As coded</button>
+        <button type="button" className="chm-link" disabled={!dirty} title="Every piece's fit back to as saved" onClick={() => revertJewelFits(driver.jewellery)}><Undo2 size={12} /> As saved</button>
+        <button type="button" className="chm-link" disabled={!dirty || busy} title="Every piece's fit written (the jewellery's fits.json, in the pack and in the source)"
+          onClick={() => { void saveJewelFits(); }}><Save size={12} /> {busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
+      </div>
+      {error && <span className="chm-shoe-note warn">{error}</span>}
     </div>
   );
 }

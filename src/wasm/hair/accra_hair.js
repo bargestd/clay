@@ -327,19 +327,21 @@ export class HairPlacing {
         return ret >>> 0;
     }
     /**
+     * `push`: how far it is drawn standing off where it was fitted (fit.ts ShellGarment.push; 0 none)
      * @param {Float32Array} positions
      * @param {Uint32Array} index
      * @param {Uint32Array} tucked
      * @param {boolean} has_tucked
+     * @param {number} push
      */
-    garment_add(positions, index, tucked, has_tucked) {
+    garment_add(positions, index, tucked, has_tucked, push) {
         const ptr0 = passArrayF32ToWasm0(positions, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passArray32ToWasm0(index, wasm.__wbindgen_malloc);
         const len1 = WASM_VECTOR_LEN;
         const ptr2 = passArray32ToWasm0(tucked, wasm.__wbindgen_malloc);
         const len2 = WASM_VECTOR_LEN;
-        wasm.hairplacing_garment_add(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, has_tucked);
+        wasm.hairplacing_garment_add(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, has_tucked, push);
     }
     /**
      * the clothes worn: none, then each that can lie under hair (fit.ts UNDER_HAIR) added

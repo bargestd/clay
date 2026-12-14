@@ -633,9 +633,9 @@ export class Human {
       await figure.baseLayerReady;
       this.startLive(f.garments);
     }
-    // (the hair resting on the clothes as on the skin, then G5: the hair hidden inside the hat's crown and pressed
-    // under its rim)
-    figure.hair.setClothes(f.garments);
+    // (the hair resting on the clothes as on the skin, as they are drawn at the level (their push), then G5: the hair
+    // hidden inside the hat's crown and pressed under its rim)
+    figure.hair.setClothes(f.garments, (g) => garmentPush(level, g));
     figure.hair.setHat(f.hat ? readHatVolume(f.hat) : null);
     dl('dress.show');
     // (J5: the stance the shoes give the poses; a placed shoe's is its fit's)
@@ -840,7 +840,7 @@ export class Human {
       // (the hair placed on the clothes and under the hat only where it is drawn: each placing is a warp of the cards
       // fitted to the head on the page; back at a level that draws it, the clothes fitted there place it)
       if (headDrawnAt(p.to)) {
-        figure.hair.setClothes(f.garments);
+        figure.hair.setClothes(f.garments, (g) => garmentPush(level, g));
         figure.hair.setHat(f.hat ? readHatVolume(f.hat) : null);
       }
     }
@@ -860,6 +860,10 @@ export class Human {
   private applyStep(force = false): void {
     const r = this.step, shadow = this.shadowNow;
     if (this.jewels) {
+      // (shown again: told the clothes shown, as applyForm tells them only where the jewellery is drawn: a level's fit
+      // taken while it was hidden had left a chain at the last level's rest, standing off a coarser collar or sunk in
+      // a finer one. The same clothes as its rest's: nothing found again)
+      if (r.jewels && !this.jewels.group.visible && this.shownFit) { const level = this.garmentLevel(this.form); this.jewels.setClothes(this.shownFit, (g) => garmentPush(level, g)); }
       this.jewels.group.visible = r.jewels;
       // (the jewellery's maps by the rung: their small copies from L1 on)
       this.jewels.setLevel(this.rung);

@@ -87,12 +87,21 @@ export class JewelPlacer {
 
 /**
  * placed.ts place(): each piece where its bone has it in a pose, `M` its placement, carried by its street bone's map
- * from the rest (shoe.ts boneMap: street ∘ fromRest). Its pieces and the rest's maps are kept; a pose is written into
- * its staging (`street_ptr`), then `place` writes each piece's matrix (16 numbers, by columns) at its slot in `out_ptr`
+ * from the rest (shoe.ts boneMap: street ∘ fromRest), or, where the body is skinned on the full rig and the piece has
+ * a full rig bone (`set_full`), by that bone's skin matrix after the street bone's map from the rest (shoe.ts fullMap:
+ * bones ∘ fromRest; 14 Dec 2026, a ring rode its street finger bone 7 mm, up to 19, off the finger the full rig
+ * skins). Its pieces and the rest's maps are kept; a pose is written into its staging (`street_ptr`, and the full
+ * rig's bones into `bones_ptr`'s), then `place` (or `place_full`) writes each piece's matrix (16 numbers, by columns)
+ * at its slot in `out_ptr`
  */
 export class JewelPoser {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * where the full rig's bones of a pose are written (`len` f32s: the staging grown to it first; read the pointer
+     * again after, the memory may have moved)
+     */
+    bones_ptr(len: number): number;
     clear(): void;
     /**
      * `street_len` a pose's numbers (48 bones × 12)
@@ -111,9 +120,18 @@ export class JewelPoser {
      */
     place(): number;
     /**
+     * each piece's matrix in the pose staged with the full rig's bones staged too: a piece with a full rig bone by
+     * mul(fullMap(bones, full, fromRest, bone), M), the others as `place`; the slots written
+     */
+    place_full(): number;
+    /**
      * the body's maps from its rest (the rig's fromRest)
      */
     set_from_rest(from_rest: Float32Array): void;
+    /**
+     * a slot's full rig bone (its place in the pose's bones; -1: none, carried by its street bone)
+     */
+    set_full(slot: number, full: number): void;
     /**
      * a piece at a slot: its placement and its street bone
      */
@@ -181,12 +199,15 @@ export interface InitOutput {
     readonly jewelplacer_new: () => number;
     readonly jewelplacer_place: (a: number) => void;
     readonly jewelplacer_ptr: (a: number) => number;
+    readonly jewelposer_bones_ptr: (a: number, b: number) => number;
     readonly jewelposer_clear: (a: number) => void;
     readonly jewelposer_new: (a: number) => number;
     readonly jewelposer_off: (a: number, b: number) => void;
     readonly jewelposer_out_ptr: (a: number) => number;
     readonly jewelposer_place: (a: number) => number;
+    readonly jewelposer_place_full: (a: number) => number;
     readonly jewelposer_set_from_rest: (a: number, b: number, c: number) => void;
+    readonly jewelposer_set_full: (a: number, b: number, c: number) => void;
     readonly jewelposer_set_piece: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly jewelposer_street_len: (a: number) => number;
     readonly jewelposer_street_ptr: (a: number) => number;

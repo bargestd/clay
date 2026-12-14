@@ -42,7 +42,7 @@ export interface HairPlacingWasm {
   keep_rest(vertex: Uint32Array, bindCount: number, tri: Uint32Array, bary: Float32Array, lift: Float32Array, bvertex: Uint32Array): void;
   set_pos(pos: Float32Array): void;
   garments_clear(): void;
-  garment_add(positions: Float32Array, index: Uint32Array, tucked: Uint32Array, hasTucked: boolean): void;
+  garment_add(positions: Float32Array, index: Uint32Array, tucked: Uint32Array, hasTucked: boolean, push: number): void;
   hat_set(head: Float64Array, radius: Float32Array, rim: Float32Array): void;
   hat_clear(): void;
   place(ctx: HairPlaceCtxWasm): boolean;
@@ -192,7 +192,7 @@ export class PlacingWasm {
     if (m.pos) { w.set_pos(m.pos); this.hasPos = true; }
     if (m.clothes !== undefined) {
       w.garments_clear();
-      for (const g of m.clothes ?? []) if (UNDER_HAIR.test(g.manifest.category)) w.garment_add(g.positions, g.index, g.tucked ?? NO_U32, !!g.tucked);
+      for (const g of m.clothes ?? []) if (UNDER_HAIR.test(g.manifest.category)) w.garment_add(g.positions, g.index, g.tucked ?? NO_U32, !!g.tucked, g.push ?? 0);
     }
     if (m.hat !== undefined) {
       const h = m.hat;

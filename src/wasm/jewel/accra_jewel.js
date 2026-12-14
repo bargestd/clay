@@ -277,8 +277,12 @@ if (Symbol.dispose) JewelPlacer.prototype[Symbol.dispose] = JewelPlacer.prototyp
 
 /**
  * placed.ts place(): each piece where its bone has it in a pose, `M` its placement, carried by its street bone's map
- * from the rest (shoe.ts boneMap: street ∘ fromRest). Its pieces and the rest's maps are kept; a pose is written into
- * its staging (`street_ptr`), then `place` writes each piece's matrix (16 numbers, by columns) at its slot in `out_ptr`
+ * from the rest (shoe.ts boneMap: street ∘ fromRest), or, where the body is skinned on the full rig and the piece has
+ * a full rig bone (`set_full`), by that bone's skin matrix after the street bone's map from the rest (shoe.ts fullMap:
+ * bones ∘ fromRest; 14 Dec 2026, a ring rode its street finger bone 7 mm, up to 19, off the finger the full rig
+ * skins). Its pieces and the rest's maps are kept; a pose is written into its staging (`street_ptr`, and the full
+ * rig's bones into `bones_ptr`'s), then `place` (or `place_full`) writes each piece's matrix (16 numbers, by columns)
+ * at its slot in `out_ptr`
  */
 export class JewelPoser {
     __destroy_into_raw() {
@@ -290,6 +294,16 @@ export class JewelPoser {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_jewelposer_free(ptr, 0);
+    }
+    /**
+     * where the full rig's bones of a pose are written (`len` f32s: the staging grown to it first; read the pointer
+     * again after, the memory may have moved)
+     * @param {number} len
+     * @returns {number}
+     */
+    bones_ptr(len) {
+        const ret = wasm.jewelposer_bones_ptr(this.__wbg_ptr, len);
+        return ret >>> 0;
     }
     clear() {
         wasm.jewelposer_clear(this.__wbg_ptr);
@@ -328,6 +342,15 @@ export class JewelPoser {
         return ret >>> 0;
     }
     /**
+     * each piece's matrix in the pose staged with the full rig's bones staged too: a piece with a full rig bone by
+     * mul(fullMap(bones, full, fromRest, bone), M), the others as `place`; the slots written
+     * @returns {number}
+     */
+    place_full() {
+        const ret = wasm.jewelposer_place_full(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * the body's maps from its rest (the rig's fromRest)
      * @param {Float32Array} from_rest
      */
@@ -335,6 +358,14 @@ export class JewelPoser {
         const ptr0 = passArrayF32ToWasm0(from_rest, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.jewelposer_set_from_rest(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * a slot's full rig bone (its place in the pose's bones; -1: none, carried by its street bone)
+     * @param {number} slot
+     * @param {number} full
+     */
+    set_full(slot, full) {
+        wasm.jewelposer_set_full(this.__wbg_ptr, slot, full);
     }
     /**
      * a piece at a slot: its placement and its street bone

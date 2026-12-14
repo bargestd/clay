@@ -61,7 +61,12 @@ export interface JewelManifest {
   hole?: { inner: number; width: number };
   /** 'surface': its origin is its back, which sits on the skin (a stud's); else where it goes through */
   sit?: 'surface';
+  /** Kobina's fit at each spot it is worn at, for everyone who wears it (the pack's fits.json, put on as the piece is
+   *  loaded; the window's Jewellery tab sets it): over its SEAT there, field by field (seatOf) */
+  fit?: Partial<Record<Spot, Seat>>;
 }
+/** the pieces' fits (the pack's fits.json; tools/sandbox-server.mjs /__jewelfit writes it): a piece's by its id */
+export interface JewelFits { version: 1; pieces: Record<string, Partial<Record<Spot, Seat>>> }
 export interface JewelIndexEntry { id: string; name: string; kind: JewelKind; wear: Spot[]; thumb: string; triangles: number; metal: boolean; stone: boolean }
 export interface JewelIndex { version: 1; pieces: JewelIndexEntry[] }
 export interface JewelMesh { pos: Float32Array; nrm: Float32Array; uv: Float32Array; index: Uint32Array }
@@ -105,6 +110,22 @@ export const PLACES: readonly PlaceDef[] = [
   { id: 'navel', title: 'Navel', group: 'Body', spot: 'navel', side: null, bone: 'spine' },
 ];
 export const placeOf = (id: string): PlaceDef | undefined => PLACES.find((p) => p.id === id);
+/** the full rig's bone (rig.json's name) a place's piece rides where the body is skinned on the full rig: the one the
+ *  skin under it weighs on most, the same on every body measured (14 Dec 2026, tools/human/scale/jewelslide.mjs; on
+ *  its street bone a ring stood 7 mm, up to 19, off the finger the full rig skins, an earring 4 mm off the lobe, a chain
+ *  4 mm off the neck; on these 0, 0.1 and 1.1) */
+export function fullBoneOf(place: PlaceDef): string {
+  const side = place.side ? `.${place.side}` : '';
+  switch (place.spot) {
+    case 'finger': return `finger${FULL_FINGER[place.id.slice(0, place.id.indexOf('.')) as keyof typeof FULL_FINGER]}-2${side}`;
+    case 'wrist': return `lowerarm02${side}`;
+    case 'neck': return 'spine01';
+    case 'navel': return 'spine04';
+    default: return 'head';
+  }
+}
+/** each finger's number in the full rig's names (finger<n>-<joint>) */
+const FULL_FINGER = { thumb: 1, index: 2, middle: 3, ring: 4, little: 5 } as const;
 /** the contract's ring socket of a finger place (each finger's first joint; the thumb's second) */
 const RING_SOCKET: Record<string, string> = { thumb: 'ring1', index: 'ring2', middle: 'ring3', ring: 'ring4', little: 'ring5' };
 
@@ -448,6 +469,9 @@ function section(b: JewelBody, regions: number[], o: V3, y: V3, half: number, cu
 /** the gap left between a ring's hole and the finger (m), and a bracelet's and the wrist */
 export const RING_ROOM = 0.0004, BRACELET_ROOM = 0.0025;
 
+/** what of a piece its placement reads */
+export type PieceOf = Pick<JewelManifest, 'id' | 'kind' | 'hole' | 'sit' | 'fit'>;
+
 /** how a piece sits at a spot before the wearer's own move and turn (degrees x, y, z; m): what the importer's frame
  *  leaves to the place (a ring through a nostril turned into the plane of the nose's wing) */
 export interface Seat {
@@ -468,6 +492,12 @@ export const SEAT: Partial<Record<Spot, Partial<Record<string, Seat>>>> = {
   // (its lower ball in the navel, the bar up under the skin, its upper ball on the belly)
   navel: { barbell: { at: [0, 0.0064, 0], skin: -0.0003, size: 0.8 } },
 };
+
+/** how a piece sits at a spot: its SEAT there, with Kobina's fit over it field by field (JewelManifest.fit) */
+export function seatOf(spot: Spot, m: Pick<JewelManifest, 'id' | 'fit'>): Seat {
+  const own = m.fit?.[spot], seat = SEAT[spot]?.[m.id];
+  return own ? { ...seat, ...own } : seat ?? {};
+}
 
 /** the size a piece is drawn at on a frame: a ring's and a bracelet's hole to the skin's radius, else as made */
 export function fittedScale(m: Pick<JewelManifest, 'kind' | 'hole'>, f: PlaceFrame): number {
@@ -490,8 +520,8 @@ function euler(t: ArrayLike<number>): M4 {
  * The piece's frame to the body's rest: the place's frame, the seat's and the wearer's move and turn, the fitted size
  * times the wearer's (`extra`: a chain's rest, from chainRest), the right side's mirrored
  */
-export function placement(f: PlaceFrame, m: Pick<JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<WornJewel, 'size' | 'at' | 'turn'>, spot: Spot, extra?: { at?: V3; tilt?: number; size?: number }): M4 {
-  const seat = SEAT[spot]?.[m.id] ?? {};
+export function placement(f: PlaceFrame, m: PieceOf, w: Pick<WornJewel, 'size' | 'at' | 'turn'>, spot: Spot, extra?: { at?: V3; tilt?: number; size?: number }): M4 {
+  const seat = seatOf(spot, m);
   const F = m4();
   F.set([...f.x, 0, ...f.y, 0, ...f.z, 0, ...f.o, 1]);
   const at = add(add(seat.at ?? [0, 0, 0], w.at ?? [0, 0, 0]), extra?.at ?? [0, 0, 0]);
@@ -513,8 +543,11 @@ export function carried(bone: M4, M: M4): M4 { return mul(bone, M); }
 /** a chain's rest: its move in the neck's frame (m), its tilt about the frame's x (degrees: + brings its front up) and
  *  its size over the size it was made at */
 export interface ChainRest { at: V3; tilt: number; size: number }
-/** the tilts a chain is tried at, and the sizes it grows to when it will not go round the neck at its own */
-export const CHAIN_TILTS = [0, 8, 16, 24], CHAIN_SIZES = [1, 1.1, 1.2, 1.32, 1.45];
+/** the tilts a chain is tried at, and the sizes it grows to when it will not go round the neck at its own (to 2.25
+ *  since 14 Dec 2026: at the middle level a collar fitted coarse and stood off as drawn, 21 mm over a check shirt, left
+ *  a cuban link no rest up to 1.45, so it was drawn at its default place, floating off the neck; it rests at 2.02. A
+ *  size that finds none costs few tests: a chain not free over the collar is passed over at its first heights) */
+export const CHAIN_TILTS = [0, 8, 16, 24], CHAIN_SIZES = [1, 1.1, 1.2, 1.32, 1.45, 1.6, 1.8, 2, 2.25];
 /** the neck's radius the chains are worn at their own size on (the adult women's reference, m): a chain is sized to
  *  the wearer's neck first, as a longer one is bought for a bigger neck */
 export const NECK_RADIUS = 0.046;
