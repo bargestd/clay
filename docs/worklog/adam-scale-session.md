@@ -1950,11 +1950,14 @@ Two faults; the ankle helper's notes are in the scratch folder (ankle.md), and i
     the press's own; a cebo 222 against 71; another airmax 136 against 0.
   - The fix: each press at rest is drawn with its own hide, set once when it comes (`restHide`). `?shoehide=first` keeps
     the old way. Nothing a frame. TypeScript glue at the stage, nothing to port.
-  - The look (job 20261214T033017, no timing): 12 near people in six shoe kinds, whose two hides differ by 0 to 22
-    triangles a person; 80 collar views (each foot from six sides, above and low), the press's own hide then the walking
-    pose's. No pixel differs by 16/255 or more outside the stats panel. So the mismatch the measure found lies where
-    these views do not reach: the fix is right and costs nothing, but it is not what shows at the collar. The commit
-    says so.
+  - The look (job 20261214T033017, no timing): the two hides differ by 0 to 22 triangles a person over 12 near people.
+    The collar views (each foot from six sides, above and low, the press's own hide then the walking pose's) were made
+    of 5 people only, in four shoe kinds (striped shoes twice, a cebo, flip-flops, sneakers), whose hides differ by 0 to
+    3 triangles; the combat boots' wearer got no collar views, and the people with 7 to 22 (an airmax, flip-flops, a
+    cebo, the boots) were not picked. In those 80 views no pixel differs by 16/255 or more outside the stats panel, which
+    is to be expected with so few triangles apart. So this look says nothing about the people the mismatch hits most.
+    34d2b76's message says "six shoe kinds" and the airmax and boots among them: that is wrong, and is corrected here.
+    The four with the most apart are shot again (job 20261214T041919): pending.
   - Seen in those views: the "above" views' flat brown band is the camera inside the shin (its near plane cutting the
     leg), not a fault; skin in an oxford's throat between the laces and the collar; jagged skin along a heel counter's
     top. Those are the second fault, below.
@@ -2113,8 +2116,12 @@ in `.cache/human-scale/fault-chain/`.
     GPU's alike (most likely older-woman-2 562, a one-shoulder blouse over a bodycon skirt; the mouth job saw a grey
     jagged line across the same top's chest). So 814610f's title says more than is so: the three outfits the probe
     measured are clean, this one is not. Her garments are dumped for the Node probe (job 20261214T041724): pending.
-  - The `?jewel=ts` twin in the page (job 033606) is not usable as an A/B: two page loads differ over the whole frame
-    (noise and the pose's timing). The Node proof (0 floats differ) is the evidence that Rust and TypeScript agree.
+  - The `?jewel=ts` twin in the page (job 033606) is not usable as an A/B. Its placements look 13.6 mm apart (the same
+    turn, the TypeScript one higher and 3.9 mm forward), but the Rust run's info was written after its skin-only
+    "before" shots (shoot.mjs `--both=1` rests the chain on the bare skin again before writing info.json), so it holds the
+    skin rest and the TypeScript run the dressed one: the 13.6 mm is the clothes' lift, not a disagreement. The views
+    differ over the whole frame (sky and ground too) between the two page loads. The Node proof (0 floats differ, five
+    people, four stand-offs) is the evidence that Rust and TypeScript agree.
 
 
 ### 9. The hair keep at 16 MB (Low) and 32 MB (Medium) (4e68afd for Low)
