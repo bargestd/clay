@@ -2429,3 +2429,73 @@ Per preset: nothing landed. The lazy correctives (not made): Low saves every pre
 Bench flight: not run (nothing landed)
 Not measured: other GPUs (a discrete GPU with spare compute might come out differently); the lazy change itself
 ```
+
+## The correctives made when first read (lazy keys, 14 Dec 2026)
+
+The WebGPU kernel's question 1 (above) found that the body worker's `prepare` made the 34 corrective keys' shapes for
+everyone and that only the `corrected` skin reads them, at L0 and L1. The main session asked for the change here.
+
+### What changed
+
+- **api.rs `Human.prepare_rig`:** `prepare_pose` without `make_shapes`: the full rig on the last street bake
+  (`Poser::new`; under 0.64 ms, the kernel bench's `prepare_keys`, which is the rig and the keys' poses, against
+  prepare_pose's 14.4 in the same queued job), the posed buffers made as before.
+- **api.rs `Human.pose`:** in mode 2 (`corrected`), when the poser has fewer shapes than keys, `make_shapes` first.
+  Nothing else reads the shapes in the body worker: `pose` in modes 0, 1 and 3, `pose_bones`, `pose_extra` and
+  `pose_keys` (the readers' weights, which `solve` makes) don't. `make_shapes` takes the poser's finger turns and extra
+  turns off while it works, solves each key's pose from the identity, and puts them back, and a street bake drops the
+  poser, so the shapes depend only on the street rest and the rig, and are the same to the bit whenever they are made.
+  The clothes worker's own Human keeps `prepare_pose` (the wardrobe reads `shapes` and `shapes_of` for the garments'
+  correctives).
+- **worker.ts `prepare`:** `prepare_rig` unless the page says `?lazykeys=0` (then `prepare_pose`, as before).
+- **src/human/lazyKeys.ts:** the switch (7272933, with all of the above). A body worker asks the page on a BroadcastChannel when it starts (as
+  simdPick.ts does for `?simd`); the page side is loaded with client.ts, so every page with Adam's people answers it.
+  On by default. No `Quality` field: the output is the same either way, so there is nothing for a preset to trade.
+- **src/wasm/human, src/wasm/human-scalar:** rebuilt (`npm run wasm -- human`).
+
+The cost moves, it does not vanish, for the people who need it: an L0 or L1 person's first corrected pose after each
+prepare carries the 14 ms the prepare used to. A person stepping up to L1 has that pose a frame or so later than before
+(its prepare had made the shapes already). Everyone else never pays it.
+
+### The proof (tools/human/scale/lazykeysproof.mjs; times nothing)
+
+Recorded body-worker requests (the main session's two recordings of 13 Dec, four pooled workers each) replayed
+through worker.ts as it is, each worker twice in its own thread, once eager (`prepare_pose`) and once lazy
+(`prepare_rig`), on a build with the `simdproof` feature so the shapes themselves can be read (`shapes_bits`). Every
+reply is digested whole but for its timings (each typed array by its bytes), and the shapes are compared at the first
+corrected pose after each prepare:
+
+| Recording | Replies compared | Corrected poses among them | Replies that differ | Shape sets compared | Differ |
+|---|---|---|---|---|---|
+| rec2 (37k poses) | 59,034 | 53,659 | 0 | 6 | 0 |
+| rec (25k poses) | 71,522 | 33,038 | 0 | 14 | 0 |
+| rec2 with `--mix=25` | 63,742 | 53,659 | 0 | 2,354 | 0 |
+
+The recordings were made before the ladder asked for `streetRest` and `bones`, so `--mix=25` slips a `streetRest`
+(the body prepared anew) and a `bones` (the rig alone) for the same person before every 25th pose: 2,354 of each, and a
+fresh set of shapes made lazily at each corrected pose after them. `--break` (the lazy way's first corrected pose after
+each prepare moved 0.1 mm at the hips) is seen and its fields named (`posed.bones`, `posed.finished`, ...), so the
+harness does see a difference when there is one. Equal shapes and equal posed buffers, to the bit, everywhere.
+
+### Measured (the main session's queue)
+
+Queued as `20261214T034913-adam-gpukernel-lazykeys-ab` (7272933 exported, its own port 4335/4336): street_bench at 19 and
+60 people on High's ladder, `lazykeys=0;lazykeys=1` interleaved in order and reverse, then jobprof at 60 people
+A B B A for the body pool's requests by type and their own ms. Its numbers are added here when the main session sends
+them; until then this change is proved, not measured.
+
+TypeScript left in what this touched: lazyKeys.ts is a BroadcastChannel and a query string (browser calls); worker.ts's
+`prepare` is the call into wasm. The proof is a Node tool.
+
+```
+Perf: the body's correctives made at the first corrected pose, not at every prepare (?lazykeys=0|1, on by default)
+Scales with: prepares a second (every streetRest, rig, farFit, bones and pose after a DNA change); the correctives' cost
+  now with the L0/L1 people prepared (0 on Low, 2 on Medium, 7 on High, 10 on Ultra at most)
+Frame (street_bench 19 and 60, High's ladder): queued, not yet measured
+Worker: the correctives' part of a prepare, 14.4 ms (prepare_pose, alone) -> under 0.64 ms (prepare_keys: the rig and
+  the keys' poses), both from the kernel's queued bench, not this build; in the crowd: queued (jobprof A B B A)
+Per preset: the same code on all four; the people it saves on are all but the 0 / 2 / 7 / 10 nearest
+Output: the same to the bit (the proof above)
+Bench flight: not run (Adam's people are not in the flight)
+Not measured yet: everything in the crowd; other hardware
+```
