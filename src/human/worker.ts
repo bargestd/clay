@@ -5,6 +5,7 @@
 import { slotQueue } from './slotQueue';
 import init, { Human, PoseFinish, far_fit as farFitOf, far_normals as farNormalsOf, set_simd } from '../wasm/human/accra_human.js';
 import { followSimd, HUMAN_WASM_URL } from './simdPick';
+import { lazyKeysOn } from './lazyKeys';
 import { PoseFinisher } from './finish';
 import { PoseFinisherWasm } from './finishWasm';
 import { formMemo, formMemoDrop, formTransfer, makeForm, type FormBody, type FormLevel } from './layerForm';
@@ -356,13 +357,15 @@ async function handle(m: HumanRequest & { slot?: number; light?: boolean; module
   }
 }
 
-/** the DNA's street bake and full rig, made unless they are this DNA's already (again: made anew); how long */
+/** the DNA's street bake and full rig, made unless they are this DNA's already (again: made anew); how long. The rig
+ *  alone: its correctives are made by the first corrected pose (lazyKeys.ts; `?lazykeys=0`: here, as before) */
 function prepare(s: Slot, h: Human, dna: DnaInput, again = false): number | undefined {
   const key = typeof dna === 'string' ? dna : null;
   if (!again && key !== null && key === s.prepared) return undefined;
   const t1 = performance.now();
   s.rigHash = h.bake_street() >>> 0;
-  h.prepare_pose();
+  if (lazyKeysOn()) h.prepare_rig();
+  else h.prepare_pose();
   s.prepared = key;
   s.extraOn = false;
   return performance.now() - t1;

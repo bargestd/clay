@@ -1705,6 +1705,33 @@ export class Human {
         }
     }
     /**
+     * `prepare_pose` without its correctives (Adam at scale, 14 Dec 2026): the full rig on the body of the last street
+     * bake, its 34 keys' shapes left to the first `pose` that reads them (mode 2, the `corrected` skin of the ladder's
+     * L0 and L1). Every other pose, `pose_bones` and `pose_extra` read none, and the shapes depend only on this rest
+     * and the rig (a bake drops the poser), so they come out the same to the bit whenever they are made. The rig is
+     * about 0.6 ms of prepare_pose's 14 (the body worker's prepare: worker.ts, `?lazykeys=0` for the old way). The
+     * answer as prepare_pose's ({keys, moved: 0})
+     * @returns {string}
+     */
+    prepare_rig() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.human_prepare_rig(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * set the DNA from the binary form (dna.rs)
      * @param {Uint8Array} bytes
      * @returns {string}

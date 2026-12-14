@@ -149,6 +149,7 @@ export const human_posed_normal_ptr: (a: number) => number;
 export const human_posed_position_ptr: (a: number) => number;
 export const human_position_ptr: (a: number) => number;
 export const human_prepare_pose: (a: number) => [number, number, number, number];
+export const human_prepare_rig: (a: number) => [number, number, number, number];
 export const human_set_dna: (a: number, b: number, c: number) => [number, number];
 export const human_set_dna_binary: (a: number, b: number, c: number) => [number, number];
 export const human_skin_index_ptr: (a: number) => number;

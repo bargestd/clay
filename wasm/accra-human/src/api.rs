@@ -592,6 +592,24 @@ impl Human {
         Ok(out)
     }
 
+    /// `prepare_pose` without its correctives (Adam at scale, 14 Dec 2026): the full rig on the body of the last street
+    /// bake, its 34 keys' shapes left to the first `pose` that reads them (mode 2, the `corrected` skin of the ladder's
+    /// L0 and L1). Every other pose, `pose_bones` and `pose_extra` read none, and the shapes depend only on this rest
+    /// and the rig (a bake drops the poser), so they come out the same to the bit whenever they are made. The rig is
+    /// about 0.6 ms of prepare_pose's 14 (the body worker's prepare: worker.ts, `?lazykeys=0` for the old way). The
+    /// answer as prepare_pose's ({keys, moved: 0})
+    pub fn prepare_rig(&mut self) -> Result<String, String> {
+        let rig = self.rig.as_ref().ok_or("no rig loaded")?;
+        let rest = self.rest.as_ref().ok_or("no street bake yet: bake_street first")?;
+        let p = Poser::new(rig, rest, &self.joints);
+        let out = obj(vec![("keys", num(p.keys.len() as f64)), ("moved", num(0.0))]).to_string();
+        self.poser = Some(p);
+        if self.posed.is_none() {
+            self.posed = Some(Baker::with_topo(&self.pack, self.baker.topo.clone()));
+        }
+        Ok(out)
+    }
+
     /// the full bones' extra turns for the poses after (4 per bone, x y z w in the rest's axes, rig.json's order; empty:
     /// none): ADR-0013
     pub fn pose_extra(&mut self, extra: &[f32]) -> Result<(), String> {
@@ -611,6 +629,10 @@ impl Human {
         let rig = self.rig.as_ref().ok_or("no rig loaded")?;
         let p = self.poser.as_mut().ok_or("no full rig yet: prepare_pose first")?;
         let b = self.posed.as_mut().ok_or("no full rig yet: prepare_pose first")?;
+        // (the correctives made at the first pose that reads them, after prepare_rig: one per key once made)
+        if mode == 2 && p.shapes.len() != p.keys.len() {
+            p.make_shapes(rig, &self.rest_pos);
+        }
         p.set_street(street);
         match mode {
             0 => p.street_lbs(rig, &self.rest_pos, street, &mut b.morphed),

@@ -502,6 +502,15 @@ export class Human {
      */
     prepare_pose(): string;
     /**
+     * `prepare_pose` without its correctives (Adam at scale, 14 Dec 2026): the full rig on the body of the last street
+     * bake, its 34 keys' shapes left to the first `pose` that reads them (mode 2, the `corrected` skin of the ladder's
+     * L0 and L1). Every other pose, `pose_bones` and `pose_extra` read none, and the shapes depend only on this rest
+     * and the rig (a bake drops the poser), so they come out the same to the bit whenever they are made. The rig is
+     * about 0.6 ms of prepare_pose's 14 (the body worker's prepare: worker.ts, `?lazykeys=0` for the old way). The
+     * answer as prepare_pose's ({keys, moved: 0})
+     */
+    prepare_rig(): string;
+    /**
      * set the DNA from the binary form (dna.rs)
      */
     set_dna_binary(bytes: Uint8Array): string;
@@ -1513,6 +1522,7 @@ export interface InitOutput {
     readonly human_posed_position_ptr: (a: number) => number;
     readonly human_position_ptr: (a: number) => number;
     readonly human_prepare_pose: (a: number) => [number, number, number, number];
+    readonly human_prepare_rig: (a: number) => [number, number, number, number];
     readonly human_set_dna: (a: number, b: number, c: number) => [number, number];
     readonly human_set_dna_binary: (a: number, b: number, c: number) => [number, number];
     readonly human_skin_index_ptr: (a: number) => number;

@@ -3,6 +3,8 @@
 // while one request of a lane is in flight, a newer one waits in its place, and any it replaces resolve to null.
 import type { HumanReply, HumanRequest } from './protocol';
 import { WorkerLink, type PoolSeat } from './pool';
+// (the page's `?lazykeys` answered to the body workers: lazyKeys.ts)
+import './lazyKeys';
 
 /** a request without its id (Omit over each member of the union) */
 export type Ask = HumanRequest extends infer R ? (R extends unknown ? Omit<R, 'id'> : never) : never;
