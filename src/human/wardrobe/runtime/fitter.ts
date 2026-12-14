@@ -238,6 +238,9 @@ function footInShoe(covered: Uint32Array, body: Float32Array, shoe: Float32Array
 const WEARERS_MAX = 4;
 /** the most garments kept made ready (bound on their references) at once */
 const READY_MAX = 48;
+/** the fits set aside for switches kept (Fitter.stage): the newest, and the one before it while its first pose is on
+ *  its way */
+const STAGED_MOST = 2;
 /** the stack's order: base, inner, mid, outer, then what attaches */
 const SLOT_ORDER = ['base', 'inner', 'mid', 'outer', 'feet', 'head', 'face'];
 /** the slots a garment of the body's is on (a garment there is fitted over those before it) */
@@ -579,7 +582,7 @@ export class Fitter {
       const now = new Set(prepared);
       for (const [k, q] of this.ready) {
         if (this.ready.size <= READY_MAX) break;
-        if (now.has(q) || this.holding?.includes(q)) continue;
+        if (now.has(q) || this.holding?.includes(q) || this.isStaged(q)) continue;
         this.letGo(k, q);
         this.ready.delete(k);
       }
@@ -985,20 +988,56 @@ export class Fitter {
    *  13 Dec 2026). Never the fit posed now */
   keepLevels(levels: readonly number[]): void {
     const now = new Set(this.last?.prepared ?? []);
+    for (const s of this.staged.values()) for (const q of s.prepared) now.add(q);
     for (const [k, q] of this.ready) {
       if (now.has(q) || levels.includes(q.data.level ?? 0)) continue;
       this.letGo(k, q);
       this.ready.delete(k);
     }
   }
+  /** the fit just made set aside for a switch of the body's level (`id`, the page's), and the one held (hold, before
+   *  that fit) put back as the one posed: the level shown is posed on its own fit while the switch's is made ready
+   *  (spawn.ts refitAt; 14 Dec 2026: until then the person stopped posing for the whole switch and glided, Kobina "the
+   *  char at the current LOD stop the movement anim and glides"). Taken with the switch's first pose (take); the newest
+   *  STAGED_MOST kept */
+  stage(id: number): void {
+    if (this.last) {
+      this.staged.set(id, this.last);
+      for (const k of this.staged.keys()) { if (this.staged.size <= STAGED_MOST) break; this.staged.delete(k); }
+    }
+    this.last = this.held;
+    this.held = null;
+    this.holding = null;
+  }
+  /** a switch's fit set aside (stage) made the one posed, those set aside before it let go; false when it is not here
+   *  (a newer switch's set aside in its place) */
+  take(id: number): boolean {
+    // (taken already and still the one posed: a switch's first pose asked again, its first answer not drawn)
+    if (id === this.takenId && this.last === this.takenFit) return true;
+    const s = this.staged.get(id);
+    if (!s) return false;
+    this.last = this.takenFit = s;
+    this.takenId = id;
+    for (const k of [...this.staged.keys()]) { this.staged.delete(k); if (k === id) break; }
+    return true;
+  }
+  /** a garment of a fit set aside for a switch (never let go: the switch poses it) */
+  private isStaged(q: Prepared): boolean {
+    for (const s of this.staged.values()) if (s.prepared.includes(q)) return true;
+    return false;
+  }
   private held: Fitter['last'] = null;
   private holding: Prepared[] | null = null;
+  private readonly staged = new Map<number, NonNullable<Fitter['last']>>();
+  private takenId = -1;
+  private takenFit: Fitter['last'] = null;
 
   dispose(): void {
     this.layerRs?.free();
     this.layerRs = null;
     for (const [k, p] of this.ready) this.letGo(k, p);
     this.ready.clear();
+    this.staged.clear();
     this.kept.clear();
     this.keptBytes = 0;
   }

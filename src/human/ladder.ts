@@ -127,6 +127,12 @@ const KEEP = UP;
  *  page) started a frame, the tallest on the screen first: the rest wait their turn at the level they have, so a crowd
  *  coming into view does not land in one frame. A change within one body level is free and always taken */
 const BODY_SWITCHES_A_FRAME = 1;
+/** the people whose bodies are on the screen given the levels first, the tallest first, and then those seen by their
+ *  shadow alone, the tallest first (14 Dec 2026: ranked with the rest by their distance, the people just behind and
+ *  beside the camera, whose shadows fall into view, took the few finer levels (High's 1, 6 and 16) from people on the
+ *  screen; Kobina saw a man at L3 filling the view). The caps of the levels that cast (L3: 52 to 220) still hold them
+ *  all, so their shadows stay. Off (street-life's ?shadowrank=0, the A/B): all by their height, as before */
+export const LADDER_RANK = { shadowLast: true };
 
 /** one person as the ladder sees it */
 export interface OnLadder {
@@ -138,6 +144,8 @@ export interface OnLadder {
   readonly ladderLevel: number;
   readonly ladderLow?: boolean;
   readonly inView: boolean;
+  /** in view by its shadow alone (Human.see): its body off the screen */
+  readonly byShadow?: boolean;
   setLevel(level: number, low?: boolean): void;
   /** its height on the screen (drawn px), set by each pick: what its face is ticked by (faceShows) */
   screenPx?: number;
@@ -145,17 +153,22 @@ export interface OnLadder {
 
 const _p = { x: 0, y: 0, z: 0 };
 
+/** the distances the lines keep each level to, taken this many times over: every level's and every lower part's line
+ *  (px) divided by it, so a person keeps each level out to `scale` times as far. 1: the ladder's own (street-life's ?linescale=, Kobina's "the distances for switching seem
+ *  too short", 14 Dec 2026: what longer lines cost, measured before any is chosen) */
+export const LINES = { scale: 1 };
+
 /** whether a person `px` tall is in level `level`'s lower part, from where it is (`low`: in it now, or coming from a
  *  coarser level): the same room either side of the line as the levels' */
 export function lowFor(px: number, level: number, low: boolean): boolean {
   const part = LADDER[level]?.low;
-  return !!part && px < part.under * (low ? UP : DOWN);
+  return !!part && px < (part.under / LINES.scale) * (low ? UP : DOWN);
 }
 
 /** the level its height asks for alone, from the level it is at (the room either side of each line) */
 export function levelForPx(px: number, now: number): number {
   for (let l = 0; l < HIDDEN_LEVEL; l++) {
-    const line = LADDER[l].px * (l < now ? UP : l >= now ? DOWN : 1);
+    const line = (LADDER[l].px / LINES.scale) * (l < now ? UP : l >= now ? DOWN : 1);
     if (px >= line) return l;
   }
   return HIDDEN_LEVEL;
@@ -201,7 +214,8 @@ export class Ladder {
     }
     // (the tallest on the screen first; one holding a capped level keeps its place against one not much taller)
     const px = this.px, keepAt = (i: number) => px[i] * (people[i].ladderLevel < HIDDEN_LEVEL && people[i].ladderLevel <= levelForPx(px[i], people[i].ladderLevel) ? KEEP : 1);
-    this.order.sort((a, b) => keepAt(b) - keepAt(a));
+    const last = LADDER_RANK.shadowLast;
+    this.order.sort((a, b) => (last ? +!!people[a].byShadow - +!!people[b].byShadow : 0) || keepAt(b) - keepAt(a));
     this.counts.fill(0);
     let switches = 0;
     for (const i of this.order) {

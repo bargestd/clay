@@ -19,7 +19,10 @@ export type WardrobeRequest =
    *  the default; 1 the close people's) */
   | { id: number; type: 'fit'; dna: string; items: WearItem[]; level?: number; /** the overlays' measures (the editor's, the default) */ measure?: boolean;
       /** a ring's drag: the garments' hide as made, their rings' change to it made when the drag ends (fitter.ts) */
-      quickHide?: boolean }
+      quickHide?: boolean;
+      /** a switch of the body's level (spawn.ts refitAt, its number): this fit set aside, the one posed kept posed until
+       *  a pose takes it (`take`), so the level shown goes on moving while the switch is made (Fitter.stage) */
+      stage?: number }
   /** the outfit's other garment levels made ready and fitted for the fit cache alone (8 Dec 2026: the street's, ahead
    *  of a switch to them: making a level ready, its garments bound and their skin carried over, took 130 to 220 ms a
    *  level on a quiet machine and over a second with the crowd's workers busy, and the switch waited for it; fitted
@@ -31,7 +34,10 @@ export type WardrobeRequest =
    *  finest levels posed as often as their clothes come) */
   | { id: number; type: 'pose'; street: Float32Array; skin: number; extra?: Float32Array; wrinkles?: Uint8Array;
       /** the render copy, normals and wrinkles made by cloth.ts and wrinkleField.ts in TypeScript, not their Rust port
-       *  (clothrender.rs, the same answer to the byte): the A/B's */ ts?: boolean }
+       *  (clothrender.rs, the same answer to the byte): the A/B's */ ts?: boolean;
+      /** the switch's fit set aside ('fit' `stage`) made the one posed first: the switch's first pose (an error when it
+       *  is not here) */
+      take?: number }
   /** J5: the stance the last fit's shoes give the body (null without shoes) */
   | { id: number; type: 'stance' }
   /** the last fit's garments as skinned meshes (Fitter.skinned: `level` 2 the street skin's 18 bones at 4), for the

@@ -1,6 +1,6 @@
 // node tools/human/street_bench.mjs [--tag=before] [--people=19] [--levels=close,near] [--views=1280x720,640x360]
 //                                   [--rounds=3] [--frames=240] [--base=<url>] [--query=k=v&...]
-//                                   [--variants=finish=1;finish=0] [--camera=x,y,z,tx,ty,tz] [--settle=4000]
+//                                   [--variants=finish=1;finish=0] [--camera=x,y,z,tx,ty,tz] [--settle=4000] [--port=4298]
 // The street-life playground (apps/sandbox/street-life.html) priced as Kobina sees it struggle (7 Dec 2026: "at 19
 // people the machine was struggling"): its people at a level, in headless Chromium with Clay's GPU flags, uncapped
 // (perf-measure: the Browser pane's frame times are capped to the screen, and hidden it draws nothing). Each case is a
@@ -37,9 +37,9 @@ let server = null;
 if (!base) {
   const { createServer } = await import(here('node_modules/vite/dist/node/index.js'));
   process.env.HMR = '0';
-  server = await createServer({ configFile: here('tools/vite.human.config.ts'), configLoader: 'native', logLevel: 'warn', server: { port: 4298, host: '127.0.0.1', strictPort: true, hmr: false } });
+  server = await createServer({ configFile: here('tools/vite.human.config.ts'), configLoader: 'native', logLevel: 'warn', server: { port: Number(opt('port', '4298')), host: '127.0.0.1', strictPort: true, hmr: false } });
   await server.listen();
-  base = 'http://127.0.0.1:4298/';
+  base = `http://127.0.0.1:${opt('port', '4298')}/`;
 }
 
 /** the cases, in order and then in reverse: the empty plaza, then each level at each view */
@@ -88,11 +88,36 @@ try {
     const metric = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
     for (let r = 0; r < rounds; r++) {
       const m0 = await metric(), w0 = Date.now();
-      const got = await page.evaluate(async (n) => {
+      const got = await page.evaluate(async ([n, ladderAt]) => {
         const s = window.__street;
         // (Adam's rig workers, when the page has them (src/human/rigPool.ts): their busy time over the round)
         const rp = s.kit?.rigPool ?? null, p0 = rp?.stats() ?? null;
-        await new Promise((ok) => { let k = 0; const f = () => { if (++k >= n) ok(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        // (each frame, the ladder's picks against each person's height on the screen: the people whose bodies are on
+        // the screen put below the level their height asks for alone (the caps), and the people seen only by their
+        // shadow at the finer levels (L0 to L2); per level, the heights of the people on the screen at it. 14 Dec 2026,
+        // Kobina's L3 man filling the view)
+        // (the ladder's module at the address the page loaded it from (the server's root is apps/sandbox: src is served
+        // by its path on disk): the page's own, with its LINES)
+        const L = await import(ladderAt).catch(() => null);
+        const lad = { frames: 0, onScreen: 0, below: 0, below2: 0, shadowOnly: 0, shadowFine: 0, px: [[], [], [], [], [], []] };
+        const look = () => {
+          lad.frames++;
+          for (const p of s.people) {
+            const h = p.h, l = h.ladderLevel;
+            if (!L || !h.inView || l < 0 || !(h.screenPx > 0)) continue;
+            if (h.byShadow) { lad.shadowOnly++; if (l <= 2) lad.shadowFine++; continue; }
+            const own = L.levelForPx(h.screenPx, L.HIDDEN_LEVEL);
+            lad.onScreen++;
+            if (l > own) lad.below++;
+            if (l > own + 1) lad.below2++;
+            lad.px[l].push(h.screenPx);
+          }
+        };
+        await new Promise((ok) => { let k = 0; const f = () => { look(); if (++k >= n) ok(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        const pq = (xs, p) => { const t = [...xs].sort((a, b) => a - b); return t.length ? Math.round(t[Math.min(t.length - 1, Math.floor(t.length * p))]) : null; };
+        // (`lines`: the scale the page's own ladder module has, so the heights' levels here are its)
+        const ladder = { lines: L?.LINES?.scale ?? null, onScreen: lad.onScreen / lad.frames, below: lad.below / lad.frames, below2: lad.below2 / lad.frames, shadowOnly: lad.shadowOnly / lad.frames, shadowFine: lad.shadowFine / lad.frames,
+          atLevel: lad.px.map((xs) => ({ n: xs.length / lad.frames, p50: pq(xs, 0.5), p90: pq(xs, 0.9), max: xs.length ? Math.round(Math.max(...xs)) : null })) };
         const p1 = rp?.stats() ?? null;
         const take = (a) => a.slice(-Math.min(n, a.length));
         const m = performance.memory;
@@ -101,8 +126,9 @@ try {
           stats: { ...s.street.stats }, seen: s.people.reduce((a, p) => a + (p.h.inView ? 1 : 0), 0), heapMB: m ? m.usedJSHeapSize / 1048576 : null,
           geometries: s.renderer.info.memory.geometries, textures: s.renderer.info.memory.textures, programs: s.renderer.info.programs?.length ?? null,
           rigPool: p0 && p1 ? { workers: p1.workers, busyMsFrame: (p1.busyMs - p0.busyMs) / n, jobs: p1.frames - p0.frames, stepsFrame: (p1.steps - p0.steps) / n, longestMs: p1.longestMs } : null,
+          ladder,
         };
-      }, nFrames);
+      }, [nFrames, `/@fs${here('src/human/ladder.ts')}`]);
       const m1 = await metric(), wall = (Date.now() - w0) / 1000;
       const busy = (k) => r2(((m1[k] - m0[k]) / wall) * 100);
       rs.push({
@@ -114,6 +140,7 @@ try {
         draws: got.stats.calls, tris: got.stats.tris, seen: got.seen, heapMB: got.heapMB && r2(got.heapMB),
         geometries: got.geometries, textures: got.textures, programs: got.programs, levels: got.stats.levels ?? null,
         rigPool: got.rigPool && { ...got.rigPool, busyMsFrame: r2(got.rigPool.busyMsFrame), stepsFrame: r2(got.rigPool.stepsFrame), longestMs: r2(got.rigPool.longestMs) },
+        ladder: { ...got.ladder, onScreen: r2(got.ladder.onScreen), below: r2(got.ladder.below), below2: r2(got.ladder.below2), shadowOnly: r2(got.ladder.shadowOnly), shadowFine: r2(got.ladder.shadowFine), atLevel: got.ladder.atLevel.map((x) => ({ ...x, n: r2(x.n) })) },
       });
     }
     let top = null;
@@ -146,7 +173,7 @@ try {
     const run = { ...c, peopleShown: shown, readyS, workers, top, rounds: rs, taskMsFrame: med('taskMsFrame'), taskBusyPct: med('taskBusyPct'), p50: med('p50'), p99: med('p99'), worst: Math.max(...rs.map((x) => x.worst)), mainMs: med('mainMs'), updateMs: med('updateMs'), renderMs: med('renderMs'), errors: errors.length };
     runs.push(run);
     const l = rs[rs.length - 1];
-    console.log(`${c.people ? `${shown} people at ${c.level}` : 'empty plaza'} ${c.view}${c.variant ? ` [${c.variant}]` : ''}: frame p50 ${run.p50} ms, p99 ${run.p99}, worst ${run.worst}; main thread ${run.mainMs} ms in the frame (update ${run.updateMs}, render ${run.renderMs}), ${run.taskMsFrame} ms a frame in all its tasks (busy ${run.taskBusyPct}%); workers a person: body ${l.bodyMsEach} ms, clothes ${l.clothesMsEach} ms; ${l.seen} in view; ${l.draws} draws, ${(l.tris / 1e6).toFixed(2)} M tris, heap ${l.heapMB} MB, ${workers} workers, ${l.textures} textures, ${l.programs} programs (ready in ${readyS} s)${l.rigPool ? `; rig workers ${l.rigPool.workers}: ${l.rigPool.busyMsFrame} ms busy a frame, ${l.rigPool.stepsFrame} steps a frame, longest job ${l.rigPool.longestMs} ms` : ''}`);
+    console.log(`${c.people ? `${shown} people at ${c.level}` : 'empty plaza'} ${c.view}${c.variant ? ` [${c.variant}]` : ''}: frame p50 ${run.p50} ms, p99 ${run.p99}, worst ${run.worst}; main thread ${run.mainMs} ms in the frame (update ${run.updateMs}, render ${run.renderMs}), ${run.taskMsFrame} ms a frame in all its tasks (busy ${run.taskBusyPct}%); workers a person: body ${l.bodyMsEach} ms, clothes ${l.clothesMsEach} ms; ${l.seen} in view; ${l.draws} draws, ${(l.tris / 1e6).toFixed(2)} M tris, heap ${l.heapMB} MB, ${workers} workers, ${l.textures} textures, ${l.programs} programs (ready in ${readyS} s)${l.rigPool ? `; rig workers ${l.rigPool.workers}: ${l.rigPool.busyMsFrame} ms busy a frame, ${l.rigPool.stepsFrame} steps a frame, longest job ${l.rigPool.longestMs} ms` : ''}${l.ladder.onScreen ? `; ladder: ${l.ladder.onScreen} on the screen a frame, ${l.ladder.below} below their height's level (${l.ladder.below2} two or more), ${l.ladder.shadowOnly} seen by the shadow alone (${l.ladder.shadowFine} of them at L0-L2), tallest a level ${l.ladder.atLevel.slice(0, 5).map((x, i) => `L${i} ${x.max ?? '-'}`).join(' ')} px` : ''}`);
     await page.close();
   }
 } finally {

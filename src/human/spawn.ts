@@ -71,7 +71,7 @@ import type { WardrobeReply, WearItem } from './wardrobe/runtime/protocol';
 import type { FittedGarment, SkinnedGarment } from './wardrobe/runtime/fitter';
 import { FullPalette, StreetPalette, bodySkin8, fullSlots, isSkinned, setSkin8, skinMesh, type GpuPalette } from './gpuSkin';
 import { FAR_FIT_MOST, FarBodies, FarStandIn } from './farBody';
-import { ProgramWarmer, type WarmDrawer, type WarmMesh, type WarmVariant } from './warmPrograms';
+import { ProgramWarmer, type WarmDrawer, type WarmInfo, type WarmMesh, type WarmVariant } from './warmPrograms';
 import type { ItemLook } from './wardrobe/look/view';
 import { Held, type Hand, type HoldOptions } from './held';
 import { WorkerPool, poolSize } from './pool';
@@ -179,7 +179,28 @@ interface Reform {
    *  what it was made against (figure.ts formStamp), and the key its shape is finished with (given at the pose that
    *  shows it) */
   form: { seq: number; f: LayerForm; stamp: unknown[]; key: number | null } | null;
+  /** its number (Human.reformTicket): its fit set aside under it in the clothes' worker (`staged`), taken by its first
+   *  pose */
+  ticket: number; staged: boolean;
+  /** when each part of it ended (performance.now(), ms): Human.switchLog */
+  at: SwitchAt;
 }
+/** a switch's parts' ends (ms, performance.now()): asked by the ladder, a switch's pose under way waited for, the fit,
+ *  the layer, the programs, its first pose asked; and the fit's own time in its worker (ms) and the body level shown */
+interface SwitchAt { from: BodyLevel; asked: number; waited: number; fitted: number; fitWorker: number; formed: number; warmed: number; posed: number; warmInfo?: WarmInfo }
+/** a switch of a body's level timed (Human.switchLog), ms from the one part's end to the next: `wait` a switch's pose
+ *  under way, `fit` the clothes' worker's answer (`fitWorker` of it its own time, the rest its turn behind the others'
+ *  work), `form` the base layer in the body's worker, `warm` the programs made ahead, `next` till its first pose was
+ *  asked (the level shown posed meanwhile), `pose` that pose (the workers, then the frame's turn, formSlot), `apply` the
+ *  page's own time showing it (the main thread's, in one frame), `total` the ladder's ask to shown */
+export interface SwitchTimes { from: BodyLevel; to: BodyLevel; wait: number; fit: number; fitWorker: number; form: number; warm: number; next: number; pose: number; apply: number; total: number; warmInfo?: WarmInfo }
+/** the switches each person keeps timed (Human.switchLog), the oldest let go */
+const SWITCH_LOG = 32;
+/** the level shown posed through a switch of the body's level, on its own fit (14 Dec 2026). Off (street-life's
+ *  ?switchpose=0, the A/B): as before, no pose asked from the switch's start to its first pose, the person carried on
+ *  standing still in its last one. `soon`: a switch made ready posed at the next frame, not at its level's next pose
+ *  (27 ms at the median, 97 at the 90th percentile, sweeping 40 people; ?switchsoon=0: at the level's rate) */
+export const SWITCH_POSE = { on: true, soon: true };
 
 /** what the camera sees, for a crowd's culling (Human.see): made once a frame by crowdView. `light` the way the sun's
  *  light goes (unit, world), for the shadows of people out of view that fall into it; null: no shadows */
@@ -438,12 +459,25 @@ export class Human {
   private low = false;
   private readonly fixed: Rung;
   private get step(): Rung { return this.rung < 0 ? this.fixed : (this.low ? LADDER_LOW : LADDER)[this.rung]; }
-  /** a switch of the body's level: its fit under way (no pose asked meanwhile, so none lands on the wrong fit), then
-   *  the level and its fit waiting for the next pose; the latest asked wins */
+  /** a switch of the body's level: its fit under way, then the level and its fit waiting for the next pose; the latest
+   *  asked wins. The level shown is posed meanwhile, on its own skinning (`skinShown`) and its own fit, which the clothes'
+   *  worker keeps posed until the switch's first pose takes the new one (Fitter.stage). 14 Dec 2026: no pose was asked
+   *  meanwhile (so none landed on the wrong fit), and a walker stood still in its last pose while carried on: Kobina,
+   *  "while it's about to happen the char at the current LOD stop the movement anim and glides" */
   private reforming = false;
   private reformTicket = 0;
   private pendingForm: Reform | null = null;
   private posedWaiters: (() => void)[] = [];
+  /** a switch's first pose under way (a switch after it waits for it: its layer is made against the body it shows) */
+  private swapping = false;
+  /** the skinning the level shown was last posed with (kept through a switch until its first pose) */
+  private skinShown: Skin | null = null;
+  /** its last switches of the body's level, timed (SwitchTimes), the newest last */
+  readonly switchLog: SwitchTimes[] = [];
+  /** the poses drawn on the GPU or by a stand-in (with the figure's own: posesShown) */
+  private gpuShown = 0;
+  /** the poses drawn of it so far, any way: one that does not change while it walks stands still in its last pose */
+  get posesShown(): number { return this.figure.poseNumber + this.gpuShown; }
   /** the outfit as fitted (what a switch fits again): the worker's items, their looks, whether all are the library's */
   private items: WearItem[] = [];
   private looks: ItemLook[] = [];
@@ -723,21 +757,26 @@ export class Human {
   /** the outfit fitted again at body level `to` in the clothes' worker, kept for the next pose (pendingForm) */
   private async refitAt(to: BodyLevel): Promise<void> {
     const ticket = ++this.reformTicket;
+    const at: SwitchAt = { from: this.form, asked: performance.now(), waited: 0, fitted: 0, fitWorker: 0, formed: 0, warmed: 0, posed: 0 };
     this.reforming = true;
     this.pendingForm = null;
-    // (a pose under way first: its clothes are of the fit before)
-    while (this.posing) await new Promise<void>((done) => this.posedWaiters.push(done));
+    // (a switch's first pose under way first: this one's layer is made against the body that shows. Not any pose: the
+    // level shown goes on being posed on the fit before, which the clothes' worker keeps posed, `stage`)
+    const staged = SWITCH_POSE.on;
+    while (staged ? this.swapping : this.posing) await new Promise<void>((done) => this.posedWaiters.push(done));
     if (ticket !== this.reformTicket || this.dead) return;
-    const warm = this.warmLevel(to);
+    at.waited = performance.now();
+    const warm = this.warmLevel(to, at);
     let fit: Reform['fit'] = null;
     const c = this.clothes;
     if (c && this.items.length) {
       const level = this.garmentLevel(to);
       try {
         const dnaText = JSON.stringify({ ...this.dna, wardrobe: undefined });
-        const r = await c.ask({ type: 'fit', dna: dnaText, items: this.items, ...(level ? { level } : {}), measure: false });
+        const r = await c.ask({ type: 'fit', dna: dnaText, items: this.items, ...(level ? { level } : {}), measure: false, ...(staged ? { stage: ticket } : {}) });
         if (ticket !== this.reformTicket || this.dead) return;
         fit = { f: expectReply(r, 'fit'), level };
+        at.fitWorker = fit.f.ms;
         // (the levels round the new one made ready after it, the ones further let go)
         if (this.rung >= 0 && this.libraryFit && this.garmentLevel(LADDER[this.rung].body) === level) this.warmAround(c, dnaText);
       } catch (e) {
@@ -748,12 +787,15 @@ export class Human {
         return;
       }
     }
+    at.fitted = performance.now();
     const form = this.switchThere && this.finishThere ? await this.formAt(to, fit) : null;
     if (ticket !== this.reformTicket || this.dead) return;
+    at.formed = performance.now();
     // (its programs ready before it is shown: none made on the frame it shows, warmLevel)
     await warm;
     if (ticket !== this.reformTicket || this.dead) return;
-    this.pendingForm = { to, fit, form };
+    at.warmed = performance.now();
+    this.pendingForm = { to, fit, form, ticket, staged, at };
     this.reforming = false;
   }
 
@@ -761,7 +803,7 @@ export class Human {
    *  that level draws it posed on the CPU (the switch's pose is the workers'), and where the level skins on the GPU
    *  the meshes that skinning draws; and their shadows where it casts. A material done before is not asked again, a
    *  program made for anyone is found ready: a person's first switch to a level asks, the rest nothing */
-  private warmLevel(to: BodyLevel): Promise<void> {
+  private warmLevel(to: BodyLevel, at?: SwitchAt): Promise<void> {
     const d = this.kit.drawer;
     const rungs = LADDER.filter((r) => r.body === to && r.drawn);
     if (!d || !rungs.length || !this.warmOn) return Promise.resolve();
@@ -785,7 +827,7 @@ export class Human {
     const variants: WarmVariant[] = [{ meshes: all, palette: null, depth: shadow }];
     if (street && gpu.length) variants.push({ meshes: gpu, palette: this.palette ?? (this.kit.warmPalette ??= new StreetPalette()), depth: shadow });
     if (near && gpu.length) variants.push({ meshes: gpu, palette: this.full ?? (this.kit.warmFull ??= new FullPalette(slots!)), depth: shadow, skin8: slots!.n });
-    return this.kit.warmer.warm(d, variants, (ms) => { this.ms.warm = ms; });
+    return this.kit.warmer.warm(d, variants, (ms, w) => { this.ms.warm = ms; if (at) at.warmInfo = w; });
   }
 
   /** the outfit's cover and hide as the switch's fit leaves them (null: no fit, the outfit as it is) */
@@ -810,7 +852,7 @@ export class Human {
 
   /** a switch shown (the first pose at its fit landed): the body's level, the hair at it, the fit, the live cloth */
   private applyForm(p: Reform): void {
-    const { figure } = this;
+    const { figure } = this, t0 = performance.now();
     this.form = p.to;
     // (woken: its own body drawn from this switch on, the stand-in gone)
     if (this.farStand && !this.asleep && !this.rousing) this.dropStand();
@@ -845,6 +887,11 @@ export class Human {
       }
     }
     this.applyStep(true);
+    // (its times kept: what a switch waits on)
+    const a = p.at, t1 = performance.now(), log = this.switchLog;
+    log.push({ from: a.from, to: p.to, wait: a.waited - a.asked, fit: a.fitted - a.waited, fitWorker: a.fitWorker, form: a.formed - a.fitted, warm: a.warmed - a.formed,
+      next: a.posed - a.warmed, pose: t0 - a.posed, apply: t1 - t0, total: t1 - a.asked, warmInfo: a.warmInfo });
+    if (log.length > SWITCH_LOG) log.shift();
   }
 
   /** whether the person casts now: as the level of the body shown does (a switch of the body's level on its way: the
@@ -1009,15 +1056,16 @@ export class Human {
       o.updateWorldMatrix(true, false);
       const c = this.middle.center.set(0, 0.95, 0).applyMatrix4(o.matrixWorld);
       seen = view.frustum.intersectsSphere(this.middle);
+      this.shadowSeen = false;
       const l = view.light;
       if (!seen && l && l.y < -0.05) {
         // (its shadow: from the middle along the light to the ground under the head, a sphere round that way)
         const len = Math.min(SHADOW_REACH, (c.y + 1) / -l.y);
         this.shade.center.copy(c).addScaledVector(l, len / 2);
         this.shade.radius = REACH + len / 2;
-        seen = view.frustum.intersectsSphere(this.shade);
+        seen = this.shadowSeen = view.frustum.intersectsSphere(this.shade);
       }
-    }
+    } else this.shadowSeen = false;
     if (seen !== this.seen) {
       this.seen = seen;
       this.waking = seen;
@@ -1027,6 +1075,9 @@ export class Human {
   }
   /** in view (see), or no culling asked */
   get inView(): boolean { return this.seen; }
+  /** in view by its shadow alone (see): its body off the screen, its shadow on it (the ladder ranks it after the rest) */
+  get byShadow(): boolean { return this.shadowSeen; }
+  private shadowSeen = false;
   /** made, or back in view, and not drawn until a pose lands: a page that holds time still poses it once (update(0)) */
   get waitingToShow(): boolean { return this.made && !this.dead && this.waking; }
 
@@ -1061,7 +1112,7 @@ export class Human {
     }
     if (away) {
       if (++this.rigSkip < UNSEEN_RIG_EVERY) { this.ms.rig = took ? performance.now() - t0 : 0; return; }
-    } else if (r.poseHz > 0 && (this.posing || this.reforming || (this.rigOwed < 1 / r.poseHz && !this.waking))) {
+    } else if (r.poseHz > 0 && (this.posing || (this.reforming && (this.waking || !SWITCH_POSE.on)) || (this.rigOwed < 1 / r.poseHz && !this.waking && !(this.pendingForm && SWITCH_POSE.soon)))) {
       if (!took) this.carryRoot(dt);
       this.ms.rig = took ? performance.now() - t0 : 0;
       return;
@@ -1130,13 +1181,18 @@ export class Human {
   /** what a step leads to (the page's rig's at once, a pooled rig's the frame after: takePooled): the pose drawn, on
    *  the GPU or asked of the workers. `out` the TypeScript rig's step (its pose), null for the Rust rigs */
   private afterStep(dt: number, r: Rung, rs: WasmHumanRig | PooledHumanRig | null, out: { readonly pose: Parameters<typeof withHeel>[0] } | null, info: RigInfo): void {
-    if (this.posing || this.reforming) return;
+    // (one coming back into view with a switch on its way: not drawn till the switch is shown, so not posed before)
+    if (this.posing || (this.reforming && (this.waking || !SWITCH_POSE.on))) return;
     this.posing = true;
     const waking = this.waking;
     // (a switch of the body's level, fitted: shown with this pose)
     const swap = this.pendingForm;
     this.pendingForm = null;
-    const skin = r.skin;
+    if (swap) { this.swapping = true; swap.at.posed = performance.now(); }
+    // (a switch on its way, not yet shown: the level shown posed as it was, on its own skinning (the GPU's where it
+    // was); the switch's first pose with the new level's)
+    const skin = swap || this.form === this.formAsked || !this.skinShown ? r.skin : this.skinShown;
+    this.skinShown = skin;
     // (drawn by its far stand-in, no switch on its way: the palette its stand-in and its clothes are skinned by, the
     // shoes by the street's feet; nothing asked of a worker, its own body let go)
     if (this.farStand && !swap) {
@@ -1144,6 +1200,7 @@ export class Human {
       const street = rs ? rs.result.heeled : streetMatrices(info.street, withHeel(out!.pose, this.heel));
       if (rs instanceof PooledHumanRig) this.palette!.setLaid(rs.laid, street); else this.palette!.set(street);
       this.shoes?.placeStreet(street);
+      this.gpuShown++;
       this.posing = false;
       this.ms.body = this.ms.clothes = 0;
       if (waking && this.seen && r.drawn) { this.waking = false; this.object.visible = true; }
@@ -1195,7 +1252,7 @@ export class Human {
     // body drawn meanwhile, so every pose showed the body a frame or more ahead of its clothes, the skin through them
     // where it moves fastest, the arms; most at the finest level, whose clothes take longest)
     // (with the squeeze for the clothes' wrinkles worked out there, not on the page: view.ts wrinkleMask)
-    const clothesAsk = this.clothes && this.view ? this.clothes.latest('pose', { type: 'pose', street, skin: SKINS.indexOf(skin), extra, wrinkles: this.view.wrinkleMask() ?? undefined, ts: this.clothesTs || undefined }) : null;
+    const clothesAsk = this.clothes && this.view ? this.clothes.latest('pose', { type: 'pose', street, skin: SKINS.indexOf(skin), extra, wrinkles: this.view.wrinkleMask() ?? undefined, ts: this.clothesTs || undefined, ...(swap?.fit && swap.staged ? { take: swap.ticket } : {}) }) : null;
     void this.body.latest('pose', { type: 'pose', dna: this.text, street, skin, extra }).then((x) => {
       if (!x || this.dead) { if (swap && !this.dead && !this.pendingForm && !this.reforming) this.pendingForm = swap; return false; }
       const { posed } = expect(x, 'pose');
@@ -1219,9 +1276,14 @@ export class Human {
       // (and a switch of its body's level asked meanwhile shown first: one come back into view far finer than it went is
       // not shown at its old level close up)
       if (posed && waking && this.waking && this.seen && this.step.drawn && this.form === this.formAsked && !this.reforming && !this.pendingForm) { this.waking = false; this.object.visible = true; }
-    }).catch((e: unknown) => console.warn(`${this.dna.name ?? 'a person'}: ${e instanceof Error ? e.message : String(e)}`))
-      .finally(() => {
+    }).catch((e: unknown) => {
+      console.warn(`${this.dna.name ?? 'a person'}: ${e instanceof Error ? e.message : String(e)}`);
+      // (a switch whose first pose failed (its fit set aside no longer there): fitted again, not left at the level before
+      // with another asked, which the ladder asks only once)
+      if (swap && !this.dead && this.form !== this.formAsked && !this.reforming && !this.pendingForm) void this.refitAt(this.formAsked);
+    }).finally(() => {
         this.posing = false;
+        this.swapping = false;
         const w = this.posedWaiters;
         if (w.length) { this.posedWaiters = []; for (const done of w) done(); }
       });
@@ -1247,6 +1309,7 @@ export class Human {
     } else if (laid) pal.setLaid(laid, street); else pal.set(street);
     this.figure.gpuPosed(street, head);
     this.shoes?.placeStreet(street);
+    this.gpuShown++;
     return true;
   }
   /** at a level whose skin is the full rig's, skinned on the GPU by its matrices (gpuSkin.ts FullPalette) when it can
@@ -1274,6 +1337,7 @@ export class Human {
     if (sh && sh.pressVersion !== this.restPressed && this.restPressIn()) fg.editGpuRest((pos) => { this.restPressed = sh.pressRest(pos, this.restPress); if (this.restPressed < 0) this.restPressed = sh.pressVersion; });
     fg.gpuPosed(street, head, bones, hairHead);
     sh?.placeStreet(street, bones);
+    this.gpuShown++;
     return true;
   }
   /** what the body and the shown fit need to go on a palette of this kind: the garments' skinned rest at its level, the

@@ -32,7 +32,9 @@ const garments = new Map<string, Promise<GarmentData>>();
 let base: { packUrl: string; h: js.Human; hr: js.Human; W: js.WardrobeBody; R: js.WardrobeRig; contract: ContractJson; n: number; field: Float32Array; iso: number; offset: number } | null = null;
 /** a person's fit: its Fitter, and its last fit's garments as fitted (render positions, UVs, index) and their triangles'
  *  rest for the wrinkles, made at the first pose that asks */
-interface Slot { fitter: Fitter; fitRest: FitRest[]; own: js.Human[]; W: js.WardrobeBody }
+interface Slot { fitter: Fitter; fitRest: FitRest[]; own: js.Human[]; W: js.WardrobeBody;
+  /** the rests of the fits set aside for switches ('fit' `stage`), by the switch's number: made the slot's at the take */
+  stagedRest: Map<number, FitRest[]> }
 /** a fitted garment's rest for its wrinkles: wrinkleField.ts's (`rest`, the A/B's) or its Rust port's (`rs`), made at
  *  its first pose asking */
 interface FitRest { positions: Float32Array; uvs: Float32Array; index: ArrayLike<number>; rest: WrinkleRest | null; rs: js.WrinkleRest | null }
@@ -122,7 +124,7 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
     if (old) { freeRests(old); old.fitter.dispose(); for (const x of old.own) x.free(); old.W.free(); }
     const h = b.h.fork(), hr = b.hr.fork(), W = b.W.fork();
     const fitter = new Fitter(js, h, W, b.R, b.contract, b.n, B.head, hr, { field: b.field, iso: b.iso, offset: b.offset }, store, tsMode);
-    slots.set(id, { fitter, fitRest: [], own: [h, hr], W });
+    slots.set(id, { fitter, fitRest: [], own: [h, hr], W, stagedRest: new Map() });
     garmentsUrl = new URL(m.garmentsUrl, self.location.href).href;
     post({ id: m.id, type: 'load', ms: performance.now() - t0 });
     return;
@@ -132,18 +134,30 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
   const fitter = sl.fitter;
   if (m.type === 'fit') {
     const data = await Promise.all(m.items.map((it) => garment(it.id, m.level ?? 0)));
-    const r = fitter.fit(m.dna, m.items.map((it, i) => ({ garment: data[i], slot: it.slot, tucked: it.tucked, rings: it.rings })), { measure: m.measure ?? true, quickHide: m.quickHide ?? false });
+    // (a switch's fit: the one posed held through it, and it set aside for the switch's first pose, Fitter.stage)
+    const stage = m.stage;
+    if (stage !== undefined) fitter.hold();
+    let r: ReturnType<typeof fitter.fit>;
+    try {
+      r = fitter.fit(m.dna, m.items.map((it, i) => ({ garment: data[i], slot: it.slot, tucked: it.tucked, rings: it.rings })), { measure: m.measure ?? true, quickHide: m.quickHide ?? false });
+    } catch (e) { if (stage !== undefined) fitter.restore(); throw e; }
     const t: Transferable[] = [r.hidden.buffer];
     // (the strain and the distance are the cache's (J1): sent as copies, as the level's own arrays are, the index, the
     // uvs, the rigid groups and the tuck; the positions and normals are this fit's own, transferred)
     const garmentsOut = r.garments.map((g) => ({ ...g, strain: g.strain.slice(), distance: g.distance.slice() }));
     // (kept for the wrinkles: the positions are sent)
-    freeRests(sl);
-    sl.fitRest = r.garments.map((g) => ({ positions: g.positions.slice(), uvs: g.uvs, index: g.index, rest: null, rs: null }));
+    const rests: FitRest[] = r.garments.map((g) => ({ positions: g.positions.slice(), uvs: g.uvs, index: g.index, rest: null, rs: null }));
     for (const g of garmentsOut) t.push(g.positions.buffer, g.normals.buffer, g.strain.buffer, g.distance.buffer);
     // (the hat's inside for the hair: one that can't be had leaves the hair as grown, not the fit unanswered; K4)
     let hat: ReturnType<typeof fitter.hatVolume> = null;
     try { hat = fitter.hatVolume(); } catch (e) { r.issues.push(`the hat's inside for the hair: ${e instanceof Error ? e.message : String(e)}`); }
+    if (stage === undefined) { freeRests(sl); sl.fitRest = rests; }
+    else {
+      fitter.stage(stage);
+      // (as the fitter keeps them: the newest two; a rest set aside is never posed before its take, so has no Rust rest)
+      sl.stagedRest.set(stage, rests);
+      for (const k of sl.stagedRest.keys()) { if (sl.stagedRest.size <= 2) break; sl.stagedRest.delete(k); }
+    }
     post({ id: m.id, type: 'fit', garments: garmentsOut, hidden: r.hidden, issues: r.issues, ms: r.ms, fitted: r.fitted, reused: r.reused, hat }, t);
     return;
   }
@@ -183,6 +197,16 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
     return;
   }
   if (m.type === 'pose') {
+    // (a switch's first pose: its fit set aside made the one posed, with its rests for the wrinkles)
+    if (m.take !== undefined) {
+      if (!fitter.take(m.take)) throw new Error(`the switch's fit ${m.take} is not here (a newer one set aside in its place)`);
+      const rests = sl.stagedRest.get(m.take);
+      if (rests) {
+        freeRests(sl);
+        sl.fitRest = rests;
+        for (const k of [...sl.stagedRest.keys()]) { sl.stagedRest.delete(k); if (k === m.take) break; }
+      }
+    }
     const g: PosedGarment[] = fitter.pose(m.street, m.skin, m.extra, m.ts);
     const t: Transferable[] = g.flatMap((x) => [x.positions.buffer, x.normals.buffer]);
     if (m.wrinkles) g.forEach((x, i) => {

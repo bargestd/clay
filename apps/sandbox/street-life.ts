@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { HumanKit, crowdView, CLEARANCE, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
+import { HumanKit, crowdView, CLEARANCE, SWITCH_POSE, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
 import { DNA_DEFAULT, type HumanDNA } from '../../src/human/dna.gen';
 import type { BodyLevel } from '../../src/human/hair/lod';
 import type { Variant } from '../../src/human/archetypes';
@@ -22,7 +22,8 @@ import { METALS, withJewellery, type JewelIndex, type JewelIndexEntry, type Jewe
 import { JEWEL_CARRY, inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
 import { setWind } from '../../src/core/wind';
 import { getQuality, type PresetName } from '../../src/core/quality';
-import { FACE, HIDDEN_LEVEL, LEVEL_COUNT, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
+import { FACE, HIDDEN_LEVEL, LADDER_RANK, LEVEL_COUNT, LINES, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
+import { WARM } from '../../src/human/warmPrograms';
 import { SHADOW_TWINS } from '../../src/human/shadowTwin';
 import { liveClothInTs } from '../../src/human/wardrobe/runtime/liveCloth';
 import { HAIR_BODY, hairInTs, hairKeep } from '../../src/human/hair/runtime';
@@ -113,6 +114,18 @@ const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfa
 // hair, to show the check sees it)
 const rigPoolOf = (): number => q.get('rigpool') ? Number(q.get('rigpool')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanRigPool;
 const RIG_POOL_CHECK = q.get('rigpoolcheck') === 'break' ? 'break' as const : q.get('rigpoolcheck') === '1' ? 'on' as const : null;
+// (?switchpose=0: a person switching its body's level stands still in its last pose till the switch is shown, as before
+// 14 Dec 2026, spawn.ts SWITCH_POSE: the A/B)
+if (q.get('switchpose') === '0') SWITCH_POSE.on = false;
+if (q.get('switchsoon') === '0') SWITCH_POSE.soon = false;
+// (?shadowrank=0: the people seen by their shadow alone ranked for the levels with the rest by their height, as before
+// 14 Dec 2026, ladder.ts LADDER_RANK: the A/B)
+if (q.get('shadowrank') === '0') LADDER_RANK.shadowLast = false;
+// (?linescale=<k>: every level's line divided by k, each level kept out to k times as far: ladder.ts LINES)
+if (q.get('linescale')) LINES.scale = Number(q.get('linescale')) || 1;
+// (?warmfast=0: a switch's programs first used one a frame, every one its look draws with, as before 14 Dec 2026:
+// warmPrograms.ts WARM, the A/B)
+if (q.get('warmfast') === '0') WARM.fast = false;
 /** the people's maps by level (src/human/wardrobe/mapLevels.ts), as the preset's Quality.humanMapLevels has it;
  *  ?maplevels=0|1 over it, for the A/B. Set as each person is made */
 const mapLevelsOn = (): boolean => q.get('maplevels') ? q.get('maplevels') === '1' : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanMapLevels;

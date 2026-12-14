@@ -58,6 +58,10 @@ export interface WarmVariant {
   skin8?: number;
 }
 
+/** what a warm waited on (14 Dec 2026, timing a switch): its time behind the warms asked before it (ms) and how many
+ *  were, its compiles, the programs they drew with, the first uses it made, and the frames it took a share of */
+export interface WarmInfo { queuedMs: number; ahead: number; steps: number; programs: number; uses: number; pumps: number }
+
 /** WebGLShadowMap's shadowSide (three 0.186) */
 const SHADOW_SIDE: Record<number, THREE.Side> = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
 
@@ -81,6 +85,8 @@ export class ProgramWarmer {
   private readonly done = new WeakMap<THREE.Material, Set<string>>();
   /** the programs held once more than three holds them, so they stay made for the session (`keep`) */
   private readonly kept = new Set<Program>();
+  /** the programs whose first use a warm has made (WARM.fast: not made again, nor waited a frame for) */
+  private readonly used = new WeakSet<Program>();
   /** how many programs are held for the session */
   get keptPrograms(): number { return this.kept.size; }
   /** the programs `mats` are drawn by (each way three has made them in) held for the session: called once they are
@@ -104,15 +110,17 @@ export class ProgramWarmer {
   private readonly group = new THREE.Group();
   private readonly pool: THREE.Mesh[] = [];
   /** the work waiting, run a little a frame (`pump`) */
-  private readonly jobs: { d: WarmDrawer; steps: Step[]; programs: Set<Program>; until: number; done: () => void; ms: number; report: (ms: number) => void }[] = [];
+  private readonly jobs: { d: WarmDrawer; steps: Step[]; programs: Set<Program>; until: number; done: () => void; ms: number; report: (ms: number, info: WarmInfo) => void; asked: number; info: WarmInfo }[] = [];
   private pumping = false;
   private lastPump = -1e9;
+  /** the pump a job's share was last counted in (WarmInfo.pumps) */
+  private pumpOf = -1;
 
   /** the programs `variants` draw with, asked of the GPU over the next frames (no more than BUDGET_MS of the page's
    *  time a frame), each used once it is linked (its first use, a wait on the GPU, in a quiet moment rather than the
    *  switch's busy frame); resolved once all are, or after `mostMs` (the switch is never held longer). `report`: the
    *  page's time the warm took (ms), told when it is over */
-  warm(d: WarmDrawer, variants: WarmVariant[], report: (ms: number) => void = () => {}, mostMs = 3000): Promise<void> {
+  warm(d: WarmDrawer, variants: WarmVariant[], report: (ms: number, info: WarmInfo) => void = () => {}, mostMs = 3000): Promise<void> {
     const steps: Step[] = [];
     // (main pass: a stand-in a material, skinned as its variant draws it: a group's material makes the program it
     // would drawn alone, the groups no part of a program's key. A compile each, so a frame's share stops after one
@@ -154,9 +162,10 @@ export class ProgramWarmer {
     }
     if (rounds.length) this.target ??= new THREE.WebGLRenderTarget(1, 1);
     for (const r of rounds) for (const e of r) steps.push({ into: this.target, list: [e] });
-    if (!steps.length) { report(0); return Promise.resolve(); }
+    if (!steps.length) { report(0, { queuedMs: 0, ahead: 0, steps: 0, programs: 0, uses: 0, pumps: 0 }); return Promise.resolve(); }
     return new Promise<void>((done) => {
-      this.jobs.push({ d, steps, programs: new Set(), until: performance.now() + mostMs, done, ms: 0, report });
+      const info: WarmInfo = { queuedMs: -1, ahead: this.jobs.length, steps: steps.length, programs: 0, uses: 0, pumps: 0 };
+      this.jobs.push({ d, steps, programs: new Set(), until: performance.now() + mostMs, done, ms: 0, report, asked: performance.now(), info });
       this.schedule();
     });
   }
@@ -180,22 +189,32 @@ export class ProgramWarmer {
     this.lastPump = t0;
     while (this.jobs.length && performance.now() - t0 < BUDGET_MS) {
       const j = this.jobs[0], t = performance.now();
-      if (j.steps.length) this.compile(j.d, j.steps.shift()!, j.programs);
+      if (j.info.queuedMs < 0) j.info.queuedMs = t - j.asked;
+      if (j.info.pumps === 0 || this.pumpOf !== t0) { j.info.pumps++; this.pumpOf = t0; }
+      if (j.steps.length) { this.compile(j.d, j.steps.shift()!, j.programs); j.info.programs = j.programs.size; }
       else if (this.linked(j.programs)) {
         // (each one's first use: three checks the link's log and reads its uniforms and attributes, waits on the GPU
         // process, which answers them after all it was sent before: so only once every program asked for is linked,
         // none of the GPU's compiling ahead of them, and one a frame. 0.1 to 0.2 ms each, the queue quiet, ANGLE Metal,
         // 13 Dec 2026; 5 to 19 ms in a busy frame while the others still linked, measured uncapped, which inflates every
         // wait on the GPU process: capped at 60 Hz no frame of the warm went over 16.7 ms)
-        const p = j.programs.values().next().value!;
-        p.getUniforms();
-        p.getAttributes();
-        j.programs.delete(p);
+        // (WARM.fast: as many as the frame's share holds, not one a frame: a program used before answers at once, and
+        // one that waits on the GPU spends the share. 14 Dec 2026: a switch waited a frame for each program its look
+        // draws with, used or not, the people's switches one after another: 1.0 s a switch at the median, 3.0 s, the
+        // most a warm is waited for, at the 90th percentile, sweeping 40 people in and out)
+        do {
+          const p = j.programs.values().next().value!;
+          p.getUniforms();
+          p.getAttributes();
+          j.programs.delete(p);
+          this.used.add(p);
+          j.info.uses++;
+        } while (WARM.fast && j.programs.size && performance.now() - t0 < BUDGET_MS);
       }
       j.ms += performance.now() - t;
       if (!j.steps.length && (!j.programs.size || performance.now() > j.until)) {
         this.jobs.shift();
-        j.report(j.ms);
+        j.report(j.ms, j.info);
         j.done();
         continue;
       }
@@ -233,7 +252,7 @@ export class ProgramWarmer {
     try {
       for (const x of r.compile(g, d.camera, d.scene)) {
         const progs = (r.properties.get(x) as { programs?: Map<string, Program> }).programs;
-        if (progs) for (const q of progs.values()) { out.add(q); this.keep(q); }
+        if (progs) for (const q of progs.values()) { if (!WARM.fast || !this.used.has(q)) out.add(q); this.keep(q); }
       }
     } finally {
       if (step.into !== was) r.setRenderTarget(was, wasFace, wasLevel);
@@ -295,6 +314,11 @@ export class ProgramWarmer {
   }
 }
 
+/** `fast`: first uses as many as a frame's share holds, and none made again (14 Dec 2026); off (street-life's
+ *  ?warmfast=0, the A/B): one a frame, every program a warm's materials draw with. (Every warm given a share of the
+ *  frame together, not the first asked alone, was tried with it the same day and gained nothing: with `fast` no warm
+ *  waits behind another, 0 to 1 ahead, so it was taken out) */
+export const WARM = { fast: true };
 /** the page's time the warm takes a frame at most (ms; one compile at least: a compile also walks the scene for its
  *  lights), the least time between two of its turns (ms: one a frame at 120 Hz), and the time after which it runs
  *  with no frame asking (ms) */
