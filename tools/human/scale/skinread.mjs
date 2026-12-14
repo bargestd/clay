@@ -3,11 +3,11 @@
 // or 8 influences, on meshes of V vertices drawn as points outside the clip box, so the vertex work is all there is. Amplified: N meshes, each drawn R times a frame, so a frame holds N * R * V vertices and the difference
 // between two cases is far over the frame-to-frame noise. Uncapped frame intervals, median of F frames after 30, each
 // case in ABBA rounds; the result is ms a million vertices for each case and a million vertices an influence.
-// node skinread.mjs [--meshes=60] [--verts=50000] [--reps=4] [--frames=120] [--rounds=3]
+// node skinread.mjs [--meshes=60] [--verts=50000] [--reps=16] [--frames=120] [--rounds=3]
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const { launchGpuBrowser } = await import(ROOT + 'tools/human/lib.mjs');
 const argv = process.argv.slice(2), opt = (k, d) => argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
-const N = Number(opt('meshes', '60')), V = Number(opt('verts', '50000')), R = Number(opt('reps', '4')), F = Number(opt('frames', '180')), ROUNDS = Number(opt('rounds', '4'));
+const N = Number(opt('meshes', '60')), V = Number(opt('verts', '50000')), R = Number(opt('reps', '16')), F = Number(opt('frames', '180')), ROUNDS = Number(opt('rounds', '4'));
 const browser = await launchGpuBrowser({ uncapped: true });
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
@@ -74,17 +74,19 @@ try {
       gl.clear(gl.COLOR_BUFFER_BIT);
       for (let m = 0; m < N; m++) { gl.uniform3f(P.at, ((m % 10) - 4.5) * 0.1, Math.floor(m / 10) * 0.05 - 0.15, 0); for (let r = 0; r < R; r++) gl.drawArrays(gl.POINTS, 0, V); }
     };
+    // (the interval read by performance.now() in the callback: the callback's own timestamp is the frame's begin time,
+    // which Chromium snaps when frames are uncapped (14 Dec 2026: an empty frame read 0 ms, the rest 1.2 ms steps))
     const frame = () => new Promise((ok) => requestAnimationFrame(ok));
     const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
     const run = async (k) => {
       let last = 0; const ts = [];
-      for (let f = 0; f < 60 + F; f++) { const t = await frame(); draw(k); if (f >= 60) ts.push(t - last); last = t; }
+      for (let f = 0; f < 60 + F; f++) { await frame(); const t = performance.now(); draw(k); if (f >= 60) ts.push(t - last); last = t; }
       return med(ts.slice(1));
     };
     // (each program used once first: nothing compiles inside a timed block)
     for (const k of [1, 2, 4, 8]) { draw(k); await frame(); }
     const res = { 1: [], 2: [], 4: [], 8: [] }, empty = [];
-    const none = async () => { let last = 0; const ts = []; for (let f = 0; f < 30 + F; f++) { const t = await frame(); gl.clear(gl.COLOR_BUFFER_BIT); if (f >= 30) ts.push(t - last); last = t; } return med(ts.slice(1)); };
+    const none = async () => { let last = 0; const ts = []; for (let f = 0; f < 30 + F; f++) { await frame(); const t = performance.now(); gl.clear(gl.COLOR_BUFFER_BIT); if (f >= 30) ts.push(t - last); last = t; } return med(ts.slice(1)); };
     for (let r = 0; r < ROUNDS; r++) {
       const order = r & 1 ? [8, 4, 2, 1] : [1, 2, 4, 8];
       empty.push(await none());
