@@ -102,9 +102,10 @@ export const FACE_MOVE: Readonly<Record<BodyLevel, { idle: number; mouth: number
   far: { idle: 5.38, mouth: 9.97 },
 };
 /** the least move on the screen (px) a face is ticked for (street-life's ?facepx=; 0: by the level's own `face`, the
- *  ladder before 14 Dec 2026). 0 until the rule's cost and look check are in (queued 14 Dec 2026: it ticks more faces
- *  than the levels did, the middle level's tall ones); then 0.5, half a pixel */
-export const FACE = { px: 0 };
+ *  ladder before 14 Dec 2026). Half a pixel since 14 Dec 2026: it ticks the middle level's tall faces the levels held
+ *  (60 people on High: 18.1 faces a frame against 12.3; the main thread +0.06 ms by the alternated blocks' pairs, in
+ *  the noise; the heads drawn as with every face made, where the levels' rule left their eyes stale) */
+export const FACE = { px: 0.5 };
 /** whether a face `px` tall on the screen at body level `body` is ticked: its largest move (`mouth` moving, or idle life
  *  alone) at least FACE.px, with the levels' room either side of the line (`on`: ticked now) */
 export function faceShows(px: number, body: BodyLevel, mouth: boolean, on: boolean): boolean {
