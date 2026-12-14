@@ -1195,6 +1195,29 @@ changes none of Adam's maths, triangles or materials.
 For the game (not wired yet): src/render/lighting's `flag()` sets every mesh's castShadow by its name's prefix when an
 object joins the scene; people brought in will need their twins left as spawn.ts sets them.
 
+Draws left, with twins on (scratch meshprobe, 47 people held at L1 to L3, High, both passes counted a frame):
+
+| Pass | Body | Garments | Shoes | Layer | Jewellery | Hair | Twins | All | Empty |
+|---|---|---|---|---|---|---|---|---|---|
+| Screen | 106 | 123 | 55 | 43 | 35 | 12 | | 373 | 0 |
+| Shadow | | 45 | 39 | 3 | | 19 | 98 | 204 | 0 |
+
+No empty draws are left in either pass. The screen pass needs each group apart (its own material), so the next cut there
+is drawing fewer things, not merging groups: jewellery too small to see at L3 (a look question for Kobina), and one
+mesh a person for the middle level (plan item 1). In the shadow pass, the next cut is one shadow mesh a person
+(body and garments together, about 90 draws fewer): it needs the merge loop in Rust and is not built.
+
+## Committed (13 Dec 2026, late)
+
+Kobina: "start tracking and commiting the changes pls". Adam went into git for the first time as a88f1c3 on main
+(1,071 files, built in a temp index so that no other session's work went in). The shared files carry only Adam's
+hunks: quality.ts's human* fields, build-wasm.mjs's eight crates, launch.json's two servers, .gitignore, ATTRIBUTION.md.
+Left out: the .orig backups, docs/adam's check shots and renders. On its own, the commit's garment part editor
+(src/editor/human/partedit, src/editor/model/hosted.ts) did not type-check: it needs the model editor's tools made for
+the garments (29 Nov to 3 Dec). On Kobina's "Yes, commit them" those went in as 9c93820 (15 files: layers, knife,
+bevel, cage, blender, remesh, session, stage, doc, ModelEditor, model.css, sculpt, carMesh, carTopo, Toolbar), and
+the tree type-checks from git alone, 0 errors. Each port below is committed by itself once it is proved and benched.
+
 ## The TypeScript left, ported seven at a time (13 Dec 2026, late)
 
 Kobina: "can you do the ts to rust/wasm ports in parallel to finish early? at least 5 at a time". Seven agents, each
@@ -1203,3 +1226,33 @@ hair placing (accra-hair, `?hair=ts`), clothes fitting (accra-human, `?clothes=t
 `?jewel=ts`), shoes (new accra-shoes, `?shoes=ts`), the figure and base layer (new accra-figure, `?figure=ts`), the
 clothes' look and paint (new accra-look, `?look=ts`), the face and the palettes (accra-rig, `?face=ts`). A shared lock
 (scratchpad/locks/browser) keeps the browser runs that time frames apart.
+
+### Hair placing and grow's loops (wasm/accra-hair: place.rs, warp.rs, turns.rs, shell.rs, hat.rs, grow.rs; landed in a88f1c3)
+
+The hair worker's placing (place.ts basePlaces, placeHair, rootSphere; fit.ts's warp, turns, bounds, RootKeep, clothes
+shell; hat.ts's column to hatOverHair) and grow.ts's own loops (toHead, ringsOf, overRoots, scalpHash, the two
+smoothing passes, trimAtSlits) run in Rust; keepGrown, placeNow and takePlace are one call each into `PlacingWasm`
+(fitWasm.ts), the person's state kept in the module. `?hair=ts` runs the TypeScript.
+
+Proof: grow.ts's real functions replayed over 629 recorded placings, 320,284,533 numbers, 0 differ (the 3,948 hashes
+the browser gave at recording too); again with made-up hats on 3 in 4 (640,570,482 numbers, 0 differ); grow's loops
+recorded fresh in the playground (34,802,974 numbers, 0 differ) and every face set cut at made-up slits (66,316 hairs,
+0 differ). Shots of 17 people alone from three sides, Rust against TypeScript, two loads each: 75 of 78 pairs the same
+to the byte; the other 3 are one person whose top draws as a flat dark-blue shape in some loads either way (a clothes
+fault that comes and goes, not the hair: open below).
+
+Node, median of 5 over the 629 placings: whole placing 6,847 -> 3,792 ms (warpCards only 1.3x: 27 f64 divisions a
+vertex that bit-exactness keeps); new HeadWarp 500 -> 152; overRoots 1,331 -> 210 ms; init 15.5 -> 1.3 ms;
+scalpHash, smoothing, trimAtSlits a tie within the noise (load 37 to 61), kept Rust. takePlace is the one TypeScript
+win (1.7 -> 9 ms over 629: the module copies positions and clothes, about 0.014 ms a placing; the placing reads that
+copy, so it stays). Chrome, 60 people, pool 4, A B A B, 20 s: the hair workers' busy time 62.1 s -> 45.9 s (median),
+26% less (with the earlier Rust also off under `?hair=ts`).
+
+TypeScript left: fitWasm.ts's hand-over (copies, messages); the TypeScript bodies kept for `?hair=ts`; cardsOf,
+faceStrandsOf, strandsOf, ownBrows, frontZ and grow's hairField loop (each calls his vendor code an element; ported when
+his functions are, on our side); init's readBase, baseTriangles, normals, placeCtx, scalpCandidates (once a worker:
+can be Rust, not done); runtime.ts's page-side fit for the editor's person; hat.ts readHatVolume, applyHat,
+hatDirection. Notes: scratchpad/adam/hairplace/NOTES.md.
+
+Open from it: one person's top (key f32ecf1c at 2.00, 7.92 in street-life, seed 7) sometimes drawn as a flat dark-blue
+shape with the skin over it, in some loads and not others, with either hair path.
