@@ -2172,6 +2172,30 @@ Kobina's order, 14 Dec 03:22: no session measures; the main Adam session runs ea
   each run both ways in alternating order, every number compared again.
 - `20261214T032225-adam-simd-quant-upload`: the quantised pose upload. Done, below.
 
+**The browser A/B** (`20261214T033024-adam-simd-browser-ab60`, run by the queue 04:00 to 04:04 UTC, load 7.6 at the
+start and 11.5 at the end): one street-life page, 60 people, pool 4, the ladder, on an export of f98c120. SIMD was
+switched live; 12 pairs of 8-second blocks, alternated on/off then off/on. The page was ready in 24 s, loaded the SIMD
+module (`{"human":1}`, probe valid), and had **0 errors** on the page and in its workers. Each worker job's ms, off →
+on, with how many of the 12 pairs had it lower with SIMD on:
+
+| Job (worker) | Uses the SIMD loops | ms a job, off → on | Lower with SIMD in |
+|---|---|---|---|
+| body.streetRest | yes (street skinning, bake finish) | 30.43 → 26.72 (−12%) | 12 of 12 pairs |
+| clothes.pose | yes (the garments' blend) | 3.50 → 2.96 (−16%) | 12 of 12 |
+| clothes.warm | yes, in part | 36.64 → 34.22 (−7%) | 6 of 12: noise |
+| clothes.fit | no | 3.61 → 3.79 | 6 of 12: noise (0.66 to 7.30 ms across blocks) |
+| body.bones | no | 0.032 → 0.030 | 9 of 12 |
+| live.frame | no: the live worker runs accra-live, which does not follow `?simd` | 11.35 → 9.99 (−12%) | 9 of 12 |
+
+How to read it: the two jobs built on the SIMD loops got cheaper in every pair, by 12% and 16%. Jobs that do not run
+them moved too (live.frame −12% in 9 of 12 pairs, body.bones −6%). On this loaded machine, when the body and clothes
+workers finish sooner, the other workers get the cores sooner. So part of the 12 to 16% is the machine being less
+busy, not the loops alone. The Node A/B on the shipping build gives the loops' own number. The frame: p50 12.43 →
+12.38 ms, unchanged. The page's frame is spent on the main thread and the GPU, not in these workers. The p99 went
+55.9 → 50.4 ms, but p99 over 8-second blocks on this machine is too noisy to claim. Against 16.7 ms (60 Hz) and 8.3 ms
+(120 Hz): this page at 60 people stays at 12.4 ms either way. What SIMD buys is workers that are free sooner, so
+people get their next pose or level sooner.
+
 Numbers I took before the order, kept because they are measured, not because they settle it. In Node, on the proof
 build (no LTO), each pose run both ways in alternating order, machine load 50 to 100:
 - a pose: 29.27 → 24.11 ms (−18%; mode 1 29.40 → 24.69, mode 2 29.12 → 23.44);
@@ -2234,8 +2258,8 @@ hardware, where bandwidth is dearer, was not measured.
 ### Look
 
 The output is the same to the bit with the SIMD paths on or off, and in the scalar build, so nothing on the screen can
-change. No look check was shot, for that reason. Whether the page and its workers start cleanly with the landed code
-is checked in the queued browser job, not yet run.
+change. No look check was shot, for that reason. The queue's browser job loaded the landed code (an export of
+f98c120) at 60 people: the SIMD module was fetched, and there were 0 errors on the page and in its workers.
 
 ### For the other sessions
 
@@ -2249,7 +2273,10 @@ is checked in the queued browser job, not yet run.
 Perf: accra-human's hottest loops in wasm SIMD (the bake's finish, the three skinnings, the clothes' blend)
 Scales with: vertices baked and skinned a second in the body and clothes workers (people on the ladder × their
   levels); nothing new per frame on the main thread
-Frame, before -> after: not measured yet (queued: 20261214T033024-adam-simd-browser-ab60)
+Frame, before -> after (the queue's browser A/B, street-life 60 people, 12 pairs of 8 s blocks, M3 Pro, 1280x720):
+  p50 12.43 -> 12.38 ms (unchanged); p99 55.9 -> 50.4 ms (noise at this block length)
+Worker jobs, same run: body.streetRest 30.43 -> 26.72 ms (12 of 12 pairs lower), clothes.pose 3.50 -> 2.96 ms (12 of
+  12); untouched jobs also moved (live.frame -12%, 9 of 12), so part of it is a less busy machine
 Draws / triangles / GPU MB / heap MB: unchanged (the same output to the bit; no new buffers)
 Main thread: unchanged (one 31-byte validate at load)
 Worker (Node, proof build without LTO, taken before the queue rule, load 50-100): a pose 29.27 -> 24.11 ms,
@@ -2260,7 +2287,7 @@ Per preset: the same on all four (a code path with identical output, not a quali
 Bench flight: not run (Adam's people are not on it); the street A/B is queued
 Quantised pose upload (queue, 13 people): 6.26 -> 3.13 MB a frame saved ~0.08 ms a frame for 0.318 ms a pose of
   quantising: not landed
-Not measured: the shipping build's speed in Node and in Chrome (both queued); a browser without wasm SIMD (the scalar
+Not measured: the shipping build's speed in Node (queued); a browser without wasm SIMD (the scalar
   module is proved in Node only); other hardware
 ```
 
