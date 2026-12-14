@@ -4457,3 +4457,74 @@ The earlier `tearab` (held) is superseded by `tearkob`; `holdcost` by `untanglec
 
 TypeScript left: the switch's glue only (spawn.ts `UNTANGLE` and the two 'load' asks, protocol.ts, worker.ts's one
 call, street-life.ts's query). The finding, the fill, the planes and the counting are Rust.
+
+### Handover: session adam-open-items (Kobina hands the work to another account, 14 Dec 2026, 15:55 UTC)
+
+**Committed (none pushed).** Items 3 and 4, the street levels made again by Kobina's remesh: 97104cf, 01b92ac (a hunk
+placement fix), 87f0c2d. The leg hold and the correctives' strain limit: e3bae33. The untangle, kept off the legs:
+989c03f. This worklog: 50d29ae and this section. Earlier items of the same session (ankle 34d2b76 and 9675da6, pocket
+814610f, chain 4dcd3fc, faces 0ab609f, hair slide 2baa2e5, worklogs a163d9b and 383f181) are in the notes file below.
+
+**Uncommitted of mine: nothing in the repo.** The garment data the remesh made (all 240 garments' street levels) is
+live in `public/data` and not in git, as before. The old levels stay readable by `?remesh=0` until Kobina says yes.
+
+**The queue** (`/private/tmp/claude-501/s/377065659050/scratchpad/measure/`), stopped for the pause:
+
+- `tearlook` ran, 15:22 UTC, exit 0, 1372 shots in `scratchpad/tear/look-on` (every skirt and dress at L1, walk 2/8 and
+  idle, 14 views each). It shows the hold (e3bae33) **without** the untangle. Not yet looked at full size: one sheet
+  only (the polka skirt and the maxi, walk 2/8). In it the maxi carries dark diagonal stripes across the fabric in
+  every view, strongest from below (`p8-walk2-under4.png`); not examined: shadow acne, the fabric's wrinkle map, or the
+  folds themselves.
+- `tearab` is held: superseded by `tearkob`; drop it. `holdcost` was dropped (in `dropped/`).
+- Pending, not run, written for port 4586 with `&walk=old` on every page (the new walker crashed the playground at
+  HEAD): `tearkob` (Kobina's two women at his framings, L1, untangle / hold alone / before both, and the maxi woman at
+  L0 and L1 side by side), `tearring` (every skirt and dress at L1 with the untangle, walk, walkOld and idle, 14
+  views), `untanglecost` (Node Fitter pose and fit, off against on, L1 and L0; the street page at 40 people at close,
+  `?untangle=0` against the default), `tearL2` (Kobina's two at L2). Their reply lines say where the shots go
+  (`scratchpad/tear/kob-*`, `kpair-*`, `ring-new`, `kobL2-*`).
+
+**Next steps for the tears**, in order:
+
+1. Run `tearkob` and `tearring`, and look at every shot at full size (the look-check skill): Kobina's framings first
+   (the polka skirt close from the front, standing and walking, hands down; the maxi from behind at the shins). Write
+   down every fault; compare with his pictures (`/private/tmp/claude-501/s/377065659050/scratchpad/kobina/14dec-tears/`,
+   4.webp, 5.webp, 6.webp; PNG copies in `scratchpad/tear/kob/`). Nothing here has been seen in the game yet: the
+   numbers above are offline only.
+2. Run `untanglecost` and report the pose's added ms at L1 and L0 and the page's frame at close. If the pose costs too
+   much for High's 8 people at L1: the turned test runs on every triangle each pose (each vertex's blended rotation,
+   then each triangle); cheaper forms are the test on the hang's triangles only below the waist, or once every few
+   frames with the region kept.
+3. Decide the street levels (L2 to L4, skinned on the GPU, not untangled; numbers above). On Low and Medium the nearest
+   people are L2. Two ways: a gentler lap ramp in hang.rs for the levels from 2 up (FRONT_REACH larger; the price is the
+   thighs through the skirt's front at near, where there is no hold), or posing L2's skirts on the CPU with the
+   untangle (L2 is 165 to 430 triangles a garment). `tearL2` shows whether the folds are seen. Kobina's call.
+4. The long hems' back at the shins in walkHurry (L0 up to 143 turned, L1 62): the bones turn it, not a fold the
+   untangle sees (the hem follows only the thighs and the back shin kicks up behind it). A share of the shins for a
+   long hem's back below the knee in hang.rs is the likely cure; untried.
+5. The full-length bodycon dress (a tube narrower than a stride) and the maxi-slit's edges: the garment, not the
+   skinning; Kobina's to decide (a slit, a wider hem, or a shorter step for the walkers in it).
+
+**The far faults** (items 3 and 4, open, from `remesh-look7`): the far hood crumples, straps stand off at far, 1 px
+specks, the polo's collar teeth at middle, the teen hoodie at 69 %, the collar's skin over the shoes' walls (ankle
+item), and the grey of a skirt through a hoodie over it (714, 717: fit the outer garment over the inner's surface, in
+Rust, once a fit; written down, not built).
+
+**Open questions for Kobina**: the street levels' folds (step 3); the old remesh levels kept behind `?remesh=0` until
+his yes; the full-length bodycon.
+
+**Scratch a successor needs** (copied, with the census results, to the side-session notes folder
+`~/Library/Application Support/Claude/side-session-notes/local_b5c14091-2c03-49eb-8b5e-2f0daa8c88e8/adam-open-items-tools/`,
+because the scratchpad can be cleared; the scripts name scratch paths inside them, which a successor must change):
+
+- `fold.mjs`: turned triangles per garment, level, clip (`--dna --who --levels --skin --hold --rut --clips --n --byclip
+  --hist --dump --out`; `--skin=0` for L2 and up; `--us=rings,rounds,sweeps,grow` sets the untangle's shape).
+- `crowd.mjs`: skin and layers through the cloth (`--dna --part --level --clips --n --hold --rut --out`).
+- `census2.sh`, `census-sum.mjs`, `bodycen.sh`: the census above and its sums. `census/`: the results (`cen-before`,
+  `cen-hold`, `cen-new`, `cen-street`, `bc-hold`, `bc-new`).
+- `tearlook.mjs`: the look driver (`--dna --set=kob|ring --rung --poses --q --pair --out --port`).
+- `fitbench-untangle.mjs`: the cost bench the queue job runs.
+- `plotfold.py` (a dump's turned triangles drawn front and side), `untangle-trial.mjs` (the JS trial the Rust came
+  from), crowds `hang-all.json` (147), `hang-look.json` (49), `hang-look-top.json` (the skirts with a top),
+  `two.json`, `kob-two.json`, `kobina1.json`.
+- `commit/`: the hunk committer (`commit2.sh`, `stage_hunks.py`: my hunks of a shared file, the tree type-checked).
+- The shared notes file `adam-open-items.md` in the same folder has the session's whole history.
