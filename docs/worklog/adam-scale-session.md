@@ -3789,6 +3789,64 @@ close it, at the cost of skinning the ring's vertices.
 - JewelleryPanel.tsx: the Size hint's words.
 - hair/runtime.ts: the strand pictures' load failure named in the warning; the browser's loader, glue.
 
+### Handover: session adam-gpukernel's work (14 Dec 2026, Kobina hands the work to another account)
+
+Session local_dab7f635 (queue name adam-gpukernel), started by the Adam performance session. Its sections in this
+file: the WebGPU kernel (plan item 5), the correctives made when first read, jewellery and hair (Kobina's items 5 and
+6), and the ring above.
+
+**Committed** (on main, nothing pushed):
+- cfe170b, 844d964: the WebGPU kernel's bench and its worklog. Not landed (the decision is in its section).
+- 7272933, 2484f2f, 012cfaf: the correctives made at the first corrected pose (`?lazykeys=0|1`, on), the proof, the
+  queue's numbers (the speed table's rows on it: 78c503e, c515d9b, 709cf4e).
+- 85a725b, e57e56b, 231ed7c: jewellery worn, fitted and draped; hair kept out of the clothes and the body.
+- 62bcd08, 91d5ec9, 752ec07: the ring at the base of the finger; the hair's failed picture named in its warning; the
+  worklog.
+- This handover.
+
+**Uncommitted:** nothing of this session's. The working tree's placed.ts has another session's PictureLoader lines
+(3 in, 1 out), left as they are. The tools that are not in git live in this session's scratch folder
+(`/private/tmp/claude-501/s/623739398480/scratchpad/jw/`, gone at a reboot): `ringproof.mjs` (the ring's TypeScript
+against the Rust, bit for bit), `ringship.mjs` (the skin through the band and the gap round it, flat and curled),
+`look/ringlook.mjs` (the in-game ring look, 456 shots a tree), `turnab.mjs` (the GPU A/B, `--part=ring`),
+`chainproof.mjs`, `drapecheck.mjs`, `chaintime.mjs`, and `mycommit.sh` (adamcommit.sh that refuses only type errors HEAD
+does not have). Bring ringship and ringlook into `tools/human/wardrobe/jewellery/` before taking up open item 1. In
+git: jewelslide.mjs, look.mjs, gpukernel.mjs, jobprof.mjs, lazykeysproof.mjs.
+
+**Open**, most visible first:
+1. **A ring in a closed fist sinks into the palm crease**: thin bands up to 0.8 mm, wide signets on short fingers 9 to
+   12 mm at the full grip (ringship curled, the middle of the gap 0.36 mm at 45 degrees and 0.34 at 92). The ring is
+   rigid on the finger's first bone and the crease's skin follows the palm. The fix proposed, waiting for Kobina's
+   word: the band's palm side skinned with the skin's own weights there, so it gives with the fold. Not built, not
+   priced.
+2. **Person 22's twists go flat from near to middle** (L2 to L3; switchlook3, in the switch section above). The middle
+   level draws no hair cards (`HAIR_AT.middle`: the scalp's paint, the twists' footprint with skin between them and no
+   height), so twists, braids and long hair read flat or bald there (woman 88's braids too, in the items 5 and 6
+   look). It needs a middle-level hair form with height; not designed or priced, and it is the hair owner's to decide
+   with Kobina.
+3. **Hair through the clothes at near**: patches left at 12 mm, low on long hair (woman 23's braids). The suspect, not
+   checked: the gravity swing moving the cards' ends after the fit (no page switch for it yet). The near level's
+   coarse cards (his LOD 3) show shards, spikes and a flecked scalp with or without clothes. Item 6 is reduced at
+   near, not fixed.
+4. The thumb's ring is about 1 mm loose on the palm side.
+5. Adam's grip pose shows skin flaps at the thumb's web and the fist's creases (in the before tree too, not the
+   ring's): for whoever owns the poses.
+6. A chain's rest takes about 145 ms in the worker, past the 50 ms a job may take (as before this work). Fewer drops
+   (the slides coarse to fine, fewer halvings), or a person's rest kept across levels.
+7. The chain's gizmo in the fitting window stands at the chain's own origin: at a large size that is up at the chin,
+   off the links.
+8. TypeScript listed for a port: a crowd-wide Rust hair update (the turn and gravity springs in one call), with
+   figure.ts `neckYaw` moved into the Rust pose finish.
+9. The WebGPU kernel: nothing left to land. The lazy correctives took the job's cost away without the GPU. Its bench
+   stays (apps/sandbox/gpu-kernel.html; accra-human's `gpukernel` feature, off in the shipped module), worth running
+   again only on a discrete GPU with compute to spare. Not measured: the lazy correctives on other hardware, and a
+   crowd while it is being made.
+
+**Next, in order:** Kobina's word on item 1, then built and checked with ringship (curled) and ringlook (close, the hand
+curled, the palm side and between the fingers); item 3's swing checked with a switch; item 6; item 8's port. Item 2 goes
+to the hair's owner. Measuring, as it was: one job at a time through the main session's queue, no timing from a side
+session, no pictures in git, each session committing only its own lines.
+
 ## No one walks through anyone in the street playground (Kobina, 14 Dec 2026)
 
 Kobina, through the main session: "also people walk through other people". On the street playground
