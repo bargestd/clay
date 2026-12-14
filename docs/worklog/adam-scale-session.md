@@ -1649,3 +1649,106 @@ editor's, autoFit runs the rig's TypeScript on every step); the three.js objects
 both ways and with the old skeleton (not this port): skin shows through cebo's toe and instep and at the high heels'
 vamp, and toes past the flip-flops' straps. Note: finish.rs is compiled into accra-shoes, so a change to it means
 `npm run wasm -- shoes` too. Notes: scratchpad/adam/shoes/NOTES.md.
+
+## The rigs stepped in workers (14 Dec 2026, night)
+
+Plan item 2 of "Adam at scale", for Kobina's "the main thread for WebGL only" and "a pretty fast crowd system". Up to
+now each person's rig (wasm/accra-rig: the clips' blend, the feet's IK, the limits, the look, the face's mix, the
+head's map, the street palette's layout) was stepped on the page's main thread, in Rust, every step its level asked
+for. Now a pool of workers steps them, the same kernel on the same clips, and the page reads the answers a frame later.
+
+- `src/human/rig/poolMem.ts` (new): the memory the page and the workers share (SharedArrayBuffer): a control block
+  (posted, done, the calls' count, the face's shapes), the calls as f64 numbers `[code, slot, ...]` (`Op`, up to
+  2^15 a frame), the answers per slot (root, head's matrix, both layers' state and the made flag in f64; the heeled
+  street matrices, the street palette's rows and the face's weights in f32) and a step number per slot.
+- `src/human/rigWorker.ts` (new): its own `RigBatch` and `Palette` (18 bones) built from the clips and the
+  expressions the page sends once; each frame it waits (`Atomics.waitAsync`) on the posted count, makes the calls in
+  the page's order, writes each stepped person's answer and then its step number, and counts its busy time.
+- `src/human/rigPool.ts` (new): the page's side. `PooledHumanRig` is a rig like `WasmHumanRig` (both extend
+  `RigCalls`, rig/wasm.ts, committed alone first in 8c23820): its kernel calls are written as numbers in place of
+  made; `step` and `done` write a step; `take()` reads the answer when its step number has come. A microtask after the
+  frame's code posts the frame's calls to each worker and wakes it. A new person goes to the worker with the fewest.
+- `spawn.ts`: `HumanKit.load({ rigPool, rigPoolCheck })` makes the pool (null where the page cannot share memory, not
+  cross-origin isolated, or with 0); `make()` gives a person a pooled rig first; `update` asks a step (`askPooled`)
+  and takes the last answer (`takePooled`), carrying the root on at its rate between (`carryRoot`, as between a
+  level's poses), then does with it what it did with a step's answer before (`afterStep`, the old code taken out
+  whole). The street palette takes the worker's rows as they are (`StreetPalette.setLaid`, gpuSkin.ts): the layout
+  in pal.rs is done in the worker too.
+- Switch: `Quality.humanRigPool` (the workers' count), the playground's `?rigpool=N` (0: on the page as before).
+  `?rigpoolcheck=1`: every person has a twin stepped by the page's own batch from the same calls, every number of
+  every answer compared with `Object.is` (`kit.rigPool.check`); `=break` puts the twin's 50th step's dt off by 2^-30,
+  to show the check sees a difference.
+
+Wrappers (the game's): none. All of it is in Adam (src/human, apps/sandbox, tools/human); the kernel is unchanged.
+
+### Proved
+
+- **The same numbers, worker and page** (the playground, moving, `?rigpoolcheck=1`, cross-origin isolated, 0 page
+  errors): 19 people, 20 s: all 19 rigs pooled, 21,969 steps, 20,514,743 numbers compared, 0 differ. 60 people, 30 s:
+  all 60 pooled, 107,116 steps, 90,225,582 numbers, 0 differ.
+- **The check sees a difference** (`?rigpoolcheck=break`, 19 people): 15,750 steps, 2,176 numbers differ, the first
+  `root[2]` 1.21190213550678 on the page against 1.2119021355045811 in the worker, at step 50.
+- **?rigpool=0 is the rig as before** (rig/wasm.ts split into `RigNames` and `RigCalls` for the two ways a rig runs):
+  HEAD's wasm.ts against the new, in Node, the same seeded calls to both (bodies, clips, IK, grips, looks, faces,
+  visemes, heels, removes): seeds 1 and 7, 24 people x 3000 frames each, 144,000 steps, 79,784,217 numbers, 0 differ;
+  a broken control (one step's dt x (1 + 2^-30)) 942 differ. Committed alone as 8c23820.
+- **The picture the same** (scratch lookcmp.mjs: the crowd held still, every person drawn from the pool's answer, from
+  its page twin's, and from the pool's again; 39 views each: top, four obliques, eight round at the middle distance,
+  eight at the eye, three people close from four sides, a face, the feet):
+  - 19 people, the default cloth (L0 1 on the workers, L1 4, L2 11 and L3 3 on the GPU): 26 of 39 views 0 pixels
+    differ; in the other 13 one person's clothes only (a navy top and khaki trousers, at L0, the live cloth stepped on
+    the wall clock), as much between the pool and the pool again (12,903 px) as between the pool and the page
+    (10,980 px).
+  - 19 people, `cloth=skinned` (no live cloth): 39 of 39 views 0 pixels differ, both ways.
+  - 60 people (drawn: L0 1 and L1 6 on the workers, L2 16 on the workers and the GPU, L3 16 on the GPU, L3 low 14 on
+    the workers and the street palette; 53 in view): the check alongside, 20,944 steps, 17,914,498 numbers, 0 differ.
+    In each of the 39 views the pool against the page differs by no more than the pool against the pool again
+    (697,755 px against 805,229 in all). The worst six pairs looked at full size with their differences in red
+    (p0_ring3, p1_ring1, p1_feet, eye_4, p0_face, p2_ring3): every differing pixel is on one woman, the L0 person with
+    live cloth, and the same in both pairs. Everyone else is the same to the pixel, the street palette's people (the
+    worker's rows, `setLaid`) included.
+  - Looked at full size (the pool's sheets, 19 and 60): everyone posed, feet on the ground, shadows down, faces drawn.
+    Seen both ways, so not from this change: a small tear at the back of a navy shirt's collar (19). The far people
+    seen close at 60 are grey, faceted boxes: the compare holds each person at the level the playground's camera gave
+    it (`ladder.pick` held), so its ring's camera comes close to far levels. The harness's doing, not the game's.
+- **No jump from the frame's lag** (scratch jumps.mjs, 60 people moving, each walker's travel a frame against its own
+  usual step, pool 1 and 0): on the measuring queue (it runs a browser for many minutes; two tries of mine ended on a
+  page load past 30 s at load 135).
+
+### Perf
+
+The A/B is Kobina's measuring queue's (14 Dec 2026: the sessions stop measuring; the main Adam session runs every
+measurement, one at a time): street_bench, 19 and 60 people on High's ladder, `rigpool=0;rigpool=1`, A B B A, three
+rounds of 240 frames a page (jobs `20261214T031028-adam-rig-pool-street19`, `20261214T032010-adam-rig-pool-street60`).
+Its numbers go here when they are in, and the presets' values with them.
+
+What was taken before that order, not to be read as the result:
+- A first street_bench at 19 people (M3 Pro, headless Chromium uncapped, 1280x720, High; load 48 at the start, 115 at
+  the end), cut off by a 30 s page load on its fourth page, so A B B only: the people's update on the main thread
+  (who is seen, the ladder's pick, each person's update and walk) 1.04 ms a frame with the rigs on the page, 0.48 and
+  0.45 ms with one rig worker; that worker busy 1.0 and 4.0 ms a frame for 8.7 and 4.8 steps a frame (its busy time
+  counts the time the machine took it off the core). The frame
+  itself (p50 27.3, then 17.0 and 26.6 ms) moved with the load, not the change.
+- The kernel's CPU time a step in Node (scratch stepbench.mjs, `process.cpuUsage`, 60 people every frame; wall time
+  meant nothing at that load): what the page did a step (the step and the face) 42 to 50 µs; what the worker does
+  (the step, the face, the head, the palette, the state copied out) about 50 µs.
+
+### The TypeScript left, and why
+
+- rigPool.ts: the calls written as numbers and the answers read (a few numbers a person a frame into typed arrays, the
+  hand-over itself), the workers made and woken (Worker, Atomics: browser calls), the twin check (a test's glue).
+- rigWorker.ts: the calls read and passed to the kernel's methods one by one, the answers copied out of the kernel's
+  views (the hand-over); the wait and the count (Atomics, performance.now).
+- spawn.ts: when a person steps and with what (its level, out of view, a switch): orchestration, as before.
+- rig/wasm.ts `RigNames`: the clips', channels' and visemes' names to ids, once a kit (strings, Maps; nothing a frame).
+
+### For the other sessions
+
+- `src/rail/flagmen.ts` (the railways session's, untracked) loads the kit with `pool: this.q.humanPool`; add
+  `rigPool: this.q.humanRigPool` there for its flagman's rig to step in the workers. Left for its owner.
+
+### Not checked
+
+- The game itself (it spawns Adam's people only as the flagman, off on every preset).
+- Other browsers; a page that is not cross-origin isolated (falls back to the page by `canShareRigs`, not run).
+- A capped 60 or 120 Hz run.
