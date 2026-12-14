@@ -1971,7 +1971,14 @@ Two faults; the ankle helper's notes are in the scratch folder (ankle.md), and i
     cebo, the boots) were not picked. In those 80 views no pixel differs by 16/255 or more outside the stats panel, which
     is to be expected with so few triangles apart. So this look says nothing about the people the mismatch hits most.
     34d2b76's message says "six shoe kinds" and the airmax and boots among them: that is wrong, and is corrected here.
-    The four with the most apart are shot again (job 20261214T041919): pending.
+    The ones with the most apart, shot again (job 20261214T041919, `.cache/human-scale/fault-ankle/resthide2/`): the
+    `--wear` shoes land on whoever is first in the page's order, which moves from run to run, so of the four named only
+    man-1 990 (cebo, 10 triangles apart) was there and shot; older-man 278 came out in the combat boots, 0 apart, so no
+    views; man-1 540 and man-1 832 were not in that crowd. His 32 collar views (each foot from six sides, above and low,
+    rest then walk; sheets `resthide2-990-L.jpg`, `-R.jpg` in my scratchpad): each pair alike, no sliver at the collar's
+    edge in either. Both show the second fault (skin cutting jagged notches into the shoe's walls at the collar, specks
+    on the toe), below. The three most apart in that crowd in their own shoes (man-1 168 suede sneaker 13, man-1 300
+    airmax 11, man-1 659 airmax 9) are queued by name, no `--wear` (job 20261214T044243): pending.
   - Seen in those views: the "above" views' flat brown band is the camera inside the shin (its near plane cutting the
     leg), not a fault; skin in an oxford's throat between the laces and the collar; jagged skin along a heel counter's
     top. Those are the second fault, below.
@@ -2028,7 +2035,7 @@ The hair helper's notes are in the scratch folder (hair.md); the sheets are in `
   - The cause confirmed (job 20261214T032715, no timing; one fresh worker pose each, the cranium's skin against each
     map): with the street head's map the skin is 0.98 (long locs), 2.6 (box braids) and 1.87 mm (cornrows) off at the
     median, p99 2.37 / 3.44 / 2.55; with the full rig's head's map 0 mm at the median, p99 2.28 / 1.15 / 0.94.
-  - The fix, built and not yet committed (waiting for its look): Human.pose_hair_head (api.rs) makes the full rig's head bone's matrix of the last
+  - The fix (2baa2e5): Human.pose_hair_head (api.rs) makes the full rig's head bone's matrix of the last
     pose after the street head's map from the rest, both found once when the rig loads (rig.rs Rig.hair_head). The
     body worker sends it with every full-rig pose and with the GPU path's bones (Posed.hairHead, 12 floats); the figure
     carries the hair by it (StagePose.hairHead, followHair) and keeps the street head for the expressions. The street
@@ -2037,8 +2044,28 @@ The hair helper's notes are in the scratch folder (hair.md); the sheets are in `
     12 bodies and 60 random street poses each, after pose_bones and after a whole pose: 1,440 checks, the largest
     difference 3e-8 (floats against doubles); street_from_rest, rewritten round the same helper, the same bits as the
     build before it on all 12 bodies.
-  - Cost: a 3 × 4 by 3 × 4 product in the worker a pose and 48 bytes sent; nothing a frame on the page.
-  - Its look (job 20261214T040927-adam-open-items-hairfix-look, three women at near, 15 views each, the fix on the workers' and the GPU's paths and the street head as before): pending.
+  - Cost: a 3 × 4 by 3 × 4 product in the worker a pose, 48 bytes sent, and one Matrix4 a pose on the page (as the
+    street head's beside it; the pose holds both, so no shared scratch). Not timed.
+  - Its look (job 20261214T040927-adam-open-items-hairfix-look, three women at near, 57 poses each, 15 views, the fix
+    on the workers' path and the GPU's, and the street head as before; `.cache/human-scale/fault-hair/fix/`):
+    - The map the hair rides against the full head's: 1.7e-9 to 1.3e-8 with the fix on both paths (5.5e-4 to 7.9e-3
+      before).
+    - The cranium's skin (the top 15 cm) to the hair's map, p10 / p50 / p90 / p99 mm: woman 516 (box braids) 7.95 /
+      7.95 / 7.95 / 8.19 before, 0 / 0 / 0 / 5.29 after; woman 88 (long locs) 2.28 / 2.28 / 2.28 / 2.62 before, 0 / 0 /
+      0 / 1.74 after; older-woman-1 910 (cornrows) 0.78 / 0.78 / 0.78 / 1.21 before, 0 / 0 / 0 / 1.14 after.
+    - The 1% tail is skin a rigid hair group cannot follow (the top 15 cm takes in the brows, the lids and the temples,
+      which the face's own bones move). Not traced vertex by vertex: a Node try failed to line the posed vertices up
+      with the weights file's order.
+    - The shots, side by side (before, workers' fix, GPU fix; six views each): woman 516's box braids, whose scalp cards
+      were half buried before, cover the head in every view after; woman 88's and 910's move a hair's width; the
+      workers' path and the GPU's alike; no card off the scalp in any view.
+  - ```
+    Perf: the hair carried by the full rig's head (2baa2e5)
+    Scales with: the people posed on the full rig (L2, L3's upper part), the ladder's caps a preset
+    Per pose: one 3 × 4 product in the body worker, 48 bytes sent, one Matrix4 on the page; nothing a frame otherwise
+    Frame, before -> after: not timed
+    Not measured: the frame (one small product a pose is under what the queue can see); other hardware
+    ```
 
 ### 6. Grey between the lips: written down for Kobina
 
@@ -2129,7 +2156,14 @@ in `.cache/human-scale/fault-chain/`.
     shows a grey skirt through a red top's lower back in large patches with the push in, on the workers' path and the
     GPU's alike (most likely older-woman-2 562, a one-shoulder blouse over a bodycon skirt; the mouth job saw a grey
     jagged line across the same top's chest). So 814610f's title says more than is so: the three outfits the probe
-    measured are clean, this one is not. Her garments are dumped for the Node probe (job 20261214T041724): pending.
+    measured are clean, this one is not.
+  - Not 562 (job 20261214T041724, her garments dumped at near and middle for the Node probe): her bodycon skirt never
+    comes through her one-shoulder blouse, 0 of 103 points at near and 0 of 21 at middle, at rest and posed, even with no
+    push. In the crowd shot she is the woman at the left in a one-shoulder top over a tan skirt, clean. The fault is on
+    the woman at the right, in a maroon long-sleeved top over a long grey skirt. The four women the list for seed 7 names
+    (88, 562, 516, 74) do not wear that, and the chain job's 74 is in a blue sleeveless dress with long grey hair, so the
+    list I took her from does not match that page. A job (20261214T044130) lists the near check's own crowd with each
+    person's garments and place on the screen, then dumps the skirt and dress wearers' garments for the probe: pending.
   - The `?jewel=ts` twin in the page (job 033606) is not usable as an A/B. Its placements look 13.6 mm apart (the same
     turn, the TypeScript one higher and 3.9 mm forward), but the Rust run's info was written after its skin-only
     "before" shots (shoot.mjs `--both=1` rests the chain on the bare skin again before writing info.json), so it holds the
@@ -2183,10 +2217,11 @@ pairs' median; 107 draws fewer (about 5 µs a draw). They are on for every prese
   height set by laces and facing edges); two candidates tried in Node, neither better on every shoe. The GPU path's
   collar skin, half foot and half shin, drifts 5 to 22 mm against the rigid shoe as the ankle bends.
 - Hair (5, 8a): his LOD 3 stand-ins at near (the flakes, the temple cards), Kobina's choice of the three options. The
-  slide on the scalp: fixed in the working tree, its look pending.
+  slide on the scalp: fixed (2baa2e5), looked at on three women on both paths.
 - Lips (6): the near level's cut and its missing teeth and tongue, Kobina's choice (the packs must be rebuilt).
 - Pocket (8b): clean on the three outfits measured, but a skirt still comes through a red top's lower back at near on
-  another woman (most likely the one-shoulder blouse over the bodycon skirt); its probe is pending.
+  another woman (a maroon long-sleeved top over a long grey skirt; not 562, whose skirt is clean); who she is and her
+  garments' probe are pending (job 20261214T044130).
 - Chain (7): it rests on the clothes now, but stays rigid on the chest bone, and at the middle level a collar over about
   18 mm out leaves it no rest (its default place).
 - Seen in passing and not looked into: the plaid shirt shows skin through holes at both shoulders (close); a grey jagged
