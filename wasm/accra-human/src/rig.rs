@@ -71,6 +71,8 @@ pub struct Rig {
     pub worst_cut: f32,
     /// the body's vertices; the weights past them are the face's parts' (extend)
     pub body_n: usize,
+    /// the full rig's head bone and the street rig's, found once (Human.pose_hair_head); none: either missing
+    pub hair_head: Option<(usize, usize)>,
 }
 
 /// a body's street skeleton: joints as baked (`at`), each bone's turn into the street rest (3 × 3 by rows), the
@@ -276,7 +278,9 @@ impl Rig {
             skin_w: Vec::new(),
             worst_cut: 0.0,
             body_n: n,
+            hair_head: None,
         };
+        rig.hair_head = rig.bones.iter().position(|b| b.name == "head").zip(rig.street_names.iter().position(|s| s == "head"));
         rig.fold();
         Ok(rig)
     }

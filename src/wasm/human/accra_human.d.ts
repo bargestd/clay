@@ -481,6 +481,15 @@ export class Human {
      */
     pose_extra(extra: Float32Array): void;
     /**
+     * the map the hair rides at a level the full rig skins (Adam's open items, 14 Dec 2026): the last pose's full-rig
+     * head bone's skin matrix after the street head's map from the body's rest (street_from_rest's), 3 × 4 by rows,
+     * the body's rest to the pose. The scalp follows the full rig's head, and that stands a few mm from the street rig's
+     * (pose.rs splits the neck's and the spine's turns over more bones, each placed from its own joints): carried by the
+     * street head's map, as before, the hair slid 1.5 to 6 mm on the scalp. Empty before a pose, without a rig or a
+     * street bake
+     */
+    pose_hair_head(): Float32Array;
+    /**
      * the correctives' weights at the last pose (one per key), and the keys' names (JSON)
      */
     pose_keys(): string;
@@ -1517,6 +1526,7 @@ export interface InitOutput {
     readonly human_pose_bones_ptr: (a: number) => number;
     readonly human_pose_expression: (a: number, b: number, c: number) => [number, number, number];
     readonly human_pose_extra: (a: number, b: number, c: number) => [number, number];
+    readonly human_pose_hair_head: (a: number) => [number, number];
     readonly human_pose_keys: (a: number) => [number, number];
     readonly human_posed_normal_ptr: (a: number) => number;
     readonly human_posed_position_ptr: (a: number) => number;

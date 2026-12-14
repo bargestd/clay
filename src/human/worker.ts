@@ -311,8 +311,8 @@ async function handle(m: HumanRequest & { slot?: number; light?: boolean; module
       if (m.extra?.length) { h.pose_extra(m.extra); s.extraOn = true; }
       else if (s.extraOn) { h.pose_extra(new Float32Array(0)); s.extraOn = false; }
       h.pose_bones(m.street);
-      const bones = f32(h.pose_bones_ptr(), 12 * P.fullBones.length);
-      post({ id: m.id, type: 'bones', report, bones, ms: performance.now() - t0 }, [bones.buffer]);
+      const bones = f32(h.pose_bones_ptr(), 12 * P.fullBones.length), hairHead = h.pose_hair_head();
+      post({ id: m.id, type: 'bones', report, bones, hairHead, ms: performance.now() - t0 }, [bones.buffer, hairHead.buffer]);
       break;
     }
     case 'restPress': {
@@ -348,10 +348,12 @@ async function handle(m: HumanRequest & { slot?: number; light?: boolean; module
       // left the pose in the same memory, only the pressed skin copied out; finish.ts given copies, for the A/B)
       const rs = fr.asked && fr instanceof PoseFinisherWasm ? fr.finishFrom(n, h.posed_position_ptr(), h.posed_normal_ptr(), h.pose_bones_ptr(), nb, m.street) : null;
       const posed: Posed = { hash, position: rs ? rs.position : f32(h.posed_position_ptr(), 3 * n), normal: f32(h.posed_normal_ptr(), 3 * n), bones: f32(h.pose_bones_ptr(), nb), ms: 0, prepareMs };
+      // (the hair's own map where the full rig skins the scalp: its head, not the street's)
+      if ((m.skin ?? 'corrected') !== 'street') posed.hairHead = h.pose_hair_head();
       const fin = rs ? (posed.finished = rs.finished) : fr.asked ? (posed.finished = fr.finish(posed.position, posed.normal, m.street, posed.bones)) : null;
       posed.ms = performance.now() - t0;
       const sh = fin?.shape, more = sh ? [sh.pos.buffer, sh.nrm.buffer, ...(sh.outPos ? [sh.outPos.buffer, sh.outNrm!.buffer] : [])] : [];
-      post({ id: m.id, type: 'pose', report, posed }, [posed.position.buffer, posed.normal.buffer, posed.bones.buffer, ...more, ...(fin?.shoeHide ? [fin.shoeHide.buffer] : [])]);
+      post({ id: m.id, type: 'pose', report, posed }, [posed.position.buffer, posed.normal.buffer, posed.bones.buffer, ...(posed.hairHead ? [posed.hairHead.buffer] : []), ...more, ...(fin?.shoeHide ? [fin.shoeHide.buffer] : [])]);
       break;
     }
   }

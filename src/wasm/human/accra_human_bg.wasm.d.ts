@@ -144,6 +144,7 @@ export const human_pose_bones: (a: number, b: number, c: number) => [number, num
 export const human_pose_bones_ptr: (a: number) => number;
 export const human_pose_expression: (a: number, b: number, c: number) => [number, number, number];
 export const human_pose_extra: (a: number, b: number, c: number) => [number, number];
+export const human_pose_hair_head: (a: number) => [number, number];
 export const human_pose_keys: (a: number) => [number, number];
 export const human_posed_normal_ptr: (a: number) => number;
 export const human_posed_position_ptr: (a: number) => number;

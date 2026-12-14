@@ -30,6 +30,7 @@ import { lookInTs } from '../../src/human/wardrobe/look/lookWasm';
 import { palettesInTs } from '../../src/human/gpuSkin';
 import { shoesInTs } from '../../src/human/wardrobe/shoes/shoesWasm';
 import { figureInTs } from '../../src/human/figureWasm';
+import { HAIR_HEAD } from '../../src/human/figure';
 
 const q = new URLSearchParams(location.search);
 /** ?finish=0: each pose finished on the page (the shoes' press, the layer's shape, the bounds) and not in the body's
@@ -92,6 +93,9 @@ const twinsSet = (): void => { SHADOW_TWINS.on = q.get('twins') ? q.get('twins')
 /** ?facepx=<px>: a person's face ticked while its move on screen is at least this many pixels and held below
  *  (src/human/ladder.ts FACE, faceShows); 0: the ladder's per-level face, as before */
 if (q.get('facepx') !== null) FACE.px = Number(q.get('facepx'));
+/** ?hairhead=street: the hair carried by the street head's map where the full rig skins the scalp, as before 14 Dec
+ *  2026 (src/human/figure.ts HAIR_HEAD), for the A/B */
+HAIR_HEAD.full = q.get('hairhead') !== 'street';
 const hairKeepSet = (): void => hairKeep(q.get('hairkeep') ? Number(q.get('hairkeep')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanHairKeep, q.get('hairkeepcheck') === '1');
 const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfar')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanSharedFar;
 // (?rigpool=<n>: Adam's rig workers, the people's rigs stepped there, not on the page (src/human/rigPool.ts); 0 on the

@@ -161,6 +161,10 @@ export interface Face extends FaceAsk { idle: boolean }
 
 /** a pose held for its cloth longer than this (ms) is drawn anyway (the window's driver's) */
 const HELD_MS = 250;
+/** a 3 × 4 map by rows, as the workers send one (Posed.hairHead), as a three.js matrix; none sent or empty: undefined */
+function rows34(a: Float32Array | undefined): THREE.Matrix4 | undefined {
+  return a && a.length >= 12 ? new THREE.Matrix4().set(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], 0, 0, 0, 1) : undefined;
+}
 
 /** a fit's answer (the wardrobe worker's) */
 type Fit = Extract<WardrobeReply, { type: 'fit' }>;
@@ -1169,7 +1173,7 @@ export class Human {
       void this.body.latest('pose', { type: 'bones', dna: this.text, street, extra }).then((x) => {
         if (!x || this.dead) return;
         const r = expect(x, 'bones');
-        if (this.nearPosed(street, head, r.bones)) { this.ms.body = r.ms; this.ms.clothes = 0; }
+        if (this.nearPosed(street, head, r.bones, rows34(r.hairHead))) { this.ms.body = r.ms; this.ms.clothes = 0; }
       }).catch((e: unknown) => console.warn(`${this.dna.name ?? 'a person'}: ${e instanceof Error ? e.message : String(e)}`))
         .finally(() => {
           this.posing = false;
@@ -1191,7 +1195,7 @@ export class Human {
       // (a switch without clothes: shown with the body's pose; with them, with the clothes' (poseClothes). One whose layer
       // was made in the body worker shows the body in this pose with the switch too: the pose brings that layer's shape,
       // and it waits its frame's turn, formSlot)
-      const pose: StagePose = { position: posed.position, normal: posed.normal, head, hair: 'follow', street, bones: posed.bones, finished: posed.finished };
+      const pose: StagePose = { position: posed.position, normal: posed.normal, head, hairHead: rows34(posed.hairHead), hair: 'follow', street, bones: posed.bones, finished: posed.finished };
       const show = (): Promise<boolean> | boolean => {
         if (this.dead) return false;
         if (swap && !swap.fit) this.applyForm(swap);
@@ -1251,7 +1255,7 @@ export class Human {
   /** a pose's full-rig matrices (the body's worker's) drawn: the body and its clothes put on the full palette first
    *  when they are not on it (false when they cannot be: the workers pose the next), the shoes pressed again into the
    *  rest when their press changed, placed on the pose's feet */
-  private nearPosed(street: Float32Array, head: THREE.Matrix4, bones: Float32Array): boolean {
+  private nearPosed(street: Float32Array, head: THREE.Matrix4, bones: Float32Array, hairHead?: THREE.Matrix4): boolean {
     const slots = this.kit.fullSlots;
     if (!slots) return false;
     const pal = (this.full ??= new FullPalette(slots)), fg = this.figure;
@@ -1260,7 +1264,7 @@ export class Human {
     // (another fit's press: put in once it comes, the last one kept till then)
     const sh = this.shoes;
     if (sh && sh.pressVersion !== this.restPressed && this.restPressIn()) fg.editGpuRest((pos) => { this.restPressed = sh.pressRest(pos, this.restPress); if (this.restPressed < 0) this.restPressed = sh.pressVersion; });
-    fg.gpuPosed(street, head, bones);
+    fg.gpuPosed(street, head, bones, hairHead);
     sh?.placeStreet(street, bones);
     return true;
   }

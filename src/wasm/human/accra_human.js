@@ -1642,6 +1642,21 @@ export class Human {
         }
     }
     /**
+     * the map the hair rides at a level the full rig skins (Adam's open items, 14 Dec 2026): the last pose's full-rig
+     * head bone's skin matrix after the street head's map from the body's rest (street_from_rest's), 3 × 4 by rows,
+     * the body's rest to the pose. The scalp follows the full rig's head, and that stands a few mm from the street rig's
+     * (pose.rs splits the neck's and the spine's turns over more bones, each placed from its own joints): carried by the
+     * street head's map, as before, the hair slid 1.5 to 6 mm on the scalp. Empty before a pose, without a rig or a
+     * street bake
+     * @returns {Float32Array}
+     */
+    pose_hair_head() {
+        const ret = wasm.human_pose_hair_head(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * the correctives' weights at the last pose (one per key), and the keys' names (JSON)
      * @returns {string}
      */

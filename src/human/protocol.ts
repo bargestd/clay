@@ -101,6 +101,9 @@ export interface Posed {
   normal: Float32Array;
   /** the full rig's bones' skin matrices: 12 per bone (3 × 4 by rows, street rest to pose; RigInfo.bones' order) */
   bones: Float32Array;
+  /** the map the hair rides when the full rig skins it (Human.pose_hair_head: the full rig's head after the street
+   *  head's map from the rest; 3 × 4 by rows, the body's rest to the pose); absent at the street's skin */
+  hairHead?: Float32Array;
   /** in the worker, the full rig's making included when it happened (prepareMs) */
   ms: number;
   prepareMs?: number;
@@ -320,7 +323,7 @@ export type HumanReply =
   | { id: number; type: 'canonical'; report: DnaReport; dna: string }
   | { id: number; type: 'pose'; report: DnaReport; posed: Posed }
   /** 12 a full bone (3 × 4 by rows, street rest to pose, rig.json's order) */
-  | { id: number; type: 'bones'; report: DnaReport; bones: Float32Array; ms: number }
+  | { id: number; type: 'bones'; report: DnaReport; bones: Float32Array; hairHead: Float32Array; ms: number }
   /** the render vertices the press moved, their moves in the rest (3 each), and the hide made at the still pose (null:
    *  none) */
   | { id: number; type: 'restPress'; report: DnaReport; moved: Uint32Array; moves: Float32Array; hide: Uint32Array | null; ms: number }

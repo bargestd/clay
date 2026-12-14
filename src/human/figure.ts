@@ -53,6 +53,9 @@ export type Look = 'skin' | 'clay' | 'normal';
 /** a pose as the stage draws it (setPosed): the worker's posed skin, the head's map from the rest, the hair's way */
 export interface StagePose {
   position: Float32Array; normal: Float32Array; head: THREE.Matrix4; hair: 'fit' | 'follow';
+  /** the map the hair rides where the full rig skins the scalp (Posed.hairHead: the full rig's head, not the street's
+   *  `head`); absent: `head` */
+  hairHead?: THREE.Matrix4;
   /** the street pose's matrices (48 bones, 3×4 rows) it was posed by: the placed shoes carried by the feet */
   street?: Float32Array;
   /** the full rig's bones' matrices in it (Posed.bones): the placed shoes' feet and shins as the skin has them */
@@ -291,8 +294,10 @@ vec3 chmExpr(vec3 p, inout vec3 n) {
 // (the live cloth's slopes left out of the GPU's skinning variant (gpuSkin.ts): a person skinned there has no live
 // cloth, so they weigh 0, and the middle level's program would otherwise ask for 18 of the 16 vertex inputs a GPU has,
 // and not be drawn)
-/** the identity, never written (followHair's head at the fit when none was posed) */
-const IDENTITY4 = new THREE.Matrix4();
+/** the hair carried by the full rig's head where the full rig skins the scalp (StagePose.hairHead; Adam's open items,
+ *  14 Dec 2026: by the street head's map it slid 1.5 to 6 mm on the scalp, its cards into the skin on one side and off
+ *  it on the other); false: by the street head's, as before (street-life's ?hairhead=street, for the A/B) */
+export const HAIR_HEAD = { full: true };
 const EXPR_NORMAL = `
 #ifndef USE_SKINNING
 \t{ vec3 chmQ = chmExpr(position + uUp * liveUp + uDown * liveDown, objectNormal); }
@@ -1857,10 +1862,12 @@ export class HumanFigure {
   /** the layer version the GPU's layer was shaped for (its shape over the rest made again when it changes) */
   private gpuLayer = -1;
   private readonly gpuPose: StagePose = { position: new Float32Array(0), normal: new Float32Array(0), head: new THREE.Matrix4(), hair: 'follow' };
+  /** the inverse of the map the hair rode when it was last fitted (the identity: fitted at the rest) */
+  private readonly hairAt = new THREE.Matrix4();
   /** a pose drawn by the GPU's skinning (its palette written by the person): the things carried by its bones told
    *  (the jewellery and a held thing read its street matrices alone), the layer shaped again over the rest if it
    *  changed meanwhile */
-  gpuPosed(street: Float32Array, head: THREE.Matrix4, bones?: Float32Array): void {
+  gpuPosed(street: Float32Array, head: THREE.Matrix4, bones?: Float32Array, hairHead?: THREE.Matrix4): void {
     if (!this.gpu) return;
     // (the full palette's matrices for the skin's material, as its texture has them for the others)
     if (this.gpu instanceof FullPalette) this.fullBones.value.set(this.gpu.rows);
@@ -1873,13 +1880,14 @@ export class HumanFigure {
     p.street = street;
     p.bones = bones;
     p.head.copy(head);
+    p.hairHead = hairHead;
     // (the expressions worked out on the posed body, as a worker's pose's: the posed head's map, EXPR_SKIN_NORMAL)
     const u = this.expr;
     u.uPoseHead.value.copy(head);
     u.uPoseHeadInv.value.copy(head).invert();
     // (the hair carried with the head, as drawPosed carries it. 13 Dec 2026: on the GPU it was left where the last
     // worker's pose put it, unseen at the far level)
-    this.followHair(head);
+    this.followHair(hairHead && HAIR_HEAD.full ? hairHead : head);
     for (const f of this.posedWatchers) f(p);
     this.needsDraw = true;
   }
@@ -2134,20 +2142,20 @@ export class HumanFigure {
       hp.uPosed.value = u.uPosed.value;
       hp.uPoseHead.value.copy(u.uPoseHead.value);
       hp.uPoseHeadInv.value.copy(u.uPoseHeadInv.value);
+      if (p) this.hairAt.copy(p.hairHead && HAIR_HEAD.full ? p.hairHead : p.head).invert(); else this.hairAt.identity();
       grp.matrixAutoUpdate = true;
       grp.matrix.identity();
       grp.position.set(0, 0, 0); grp.quaternion.identity(); grp.scale.set(1, 1, 1);
       this.hair.bodyGroup.visible = this.bodyHairOn;
       if (this.hairFits) this.hair.fit(g.attributes.position.array as Float32Array);
-    } else this.followHair(p.head);
+    } else this.followHair(p.hairHead && HAIR_HEAD.full ? p.hairHead : p.head);
     this.needsDraw = true;
   }
-  /** the hair fitted where the head was at the last fit: carried from there to `head` (the posed head's map) */
+  /** the hair fitted where the head was at the last fit: carried from there to `head` (the map it rides now) */
   private followHair(head: THREE.Matrix4): void {
-    const hp = this.hairPose, grp = this.hair.group;
-    const at = hp.uPosed.value ? hp.uPoseHeadInv.value : IDENTITY4;
+    const grp = this.hair.group;
     grp.matrixAutoUpdate = false;
-    grp.matrix.copy(head).multiply(at);
+    grp.matrix.copy(head).multiply(this.hairAt);
     grp.matrixWorldNeedsUpdate = true;
     this.hair.bodyGroup.visible = false;
   }
