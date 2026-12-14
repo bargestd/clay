@@ -45,6 +45,9 @@ function init(m: Init): void {
   // (the street palette's layout, as gpuSkin.ts StreetPalette lays it out on the page: its first 18 bones in order)
   pal = new Palette(Uint16Array.from({ length: 18 }, (_, i) => i), STREET);
   Atomics.store(ctrl, C_FACE, batch.faceNames ? 1 : 0);
+  // (the page waits on this word (rigPool.ts make): woken, not left to its 60 s timeout; 14 Dec 2026, the queue's A/B
+  // found every page with the workers ready 60 s later than without)
+  Atomics.notify(ctrl, C_FACE);
   void loop();
 }
 
