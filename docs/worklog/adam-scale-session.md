@@ -2609,10 +2609,41 @@ harness does see a difference when there is one. Equal shapes and equal posed bu
 
 ### Measured (the main session's queue)
 
-Queued as `20261214T034913-adam-gpukernel-lazykeys-ab` (7272933 exported, its own port 4335/4336): street_bench at 19 and
-60 people on High's ladder, `lazykeys=0;lazykeys=1` interleaved in order and reverse, then jobprof at 60 people
-A B B A for the body pool's requests by type and their own ms. Its numbers are added here when the main session sends
-them; until then this change is proved, not measured.
+Job `20261214T034913-adam-gpukernel-lazykeys-ab` (7272933 exported, its own ports 4335/4336; run 04:22 to 04:31 UTC,
+load 6.0 at the start, 15.6 at most, 13.7 at the end). Results: the job's log in the queue's `done/`, the files in my
+scratch `lk/results/`.
+
+The body workers' requests over 20 s, 30 s after 60 people on High's ladder were made (jobprof, `pool=4`, A B B A; the
+workers' own ms, as each reply gives it):
+
+| Run | lazykeys | streetRest: a call (calls, ms in all) | pose: a call (calls) | the body pool's own ms in all | body cores (sampled) | ready |
+|---|---|---|---|---|---|---|
+| 1 | 0 | 31.12 ms (112, 3,486) | 3.36 ms (9,062) | 34,383 | 1.06 | 20.8 s |
+| 2 | 1 | 4.22 ms (102, 430) | 3.10 ms (8,603) | 27,515 | 1.11 | 20.4 s |
+| 3 | 1 | 4.31 ms (107, 461) | 3.19 ms (8,106) | 26,664 | 1.07 | 18.4 s |
+| 4 | 0 | 24.82 ms (122, 3,028) | 3.05 ms (8,053) | 28,003 | 1.21 | 19.6 s |
+
+A street rest is 6 to 7 times cheaper (about 28 ms to 4.3 ms a call, 2.8 s less in 20 s), and its answer no longer
+waits 25 to 30 ms for shapes nobody reads. A pose costs the same a call both ways (3.05 to 3.36 ms eager, 3.10 to
+3.19 lazy): no sign of the shapes' making moving into the poses in numbers that show, as expected when few people
+prepared anew step up to L0 or L1 right after. The body pool's whole time is within the runs' spread (1.135 cores
+eager, 1.09 lazy by the sampler, -4%; its own ms summed 31.2 s against 27.1 s, the eager runs 34.4 and 28.0 s apart),
+because poses, not prepares, are most of it at a steady 60 people (9,000 a 20 s). The sampler's inclusive time
+under `Human.pose` read 9.4 and 11.5 s eager, 12.4 and 12.0 s lazy: noisier than the replies' own ms, which do not
+rise.
+
+The frame (street_bench, High's ladder, 1280 x 720, two pages a variant, interleaved in order and reverse; ms):
+
+| People | lazykeys | p50 | p99 | worst | main thread | page drift |
+|---|---|---|---|---|---|---|
+| 19 | 0 | 7.63 | 24.92 | 151.33 | 6.38 | 0.46 |
+| 19 | 1 | 7.90 | 48.58 | 87.66 | 6.70 | 0.24 |
+| 60 | 0 | 11.05 | 31.02 | 118.32 | 9.68 | 1.40 |
+| 60 | 1 | 10.35 | 23.61 | 147.07 | 9.28 | 0.37 |
+
+No measurable change to the frame: the work saved is in the workers, and the two pages of one variant differ by more
+than the variants do (60 eager: 1.4 ms apart at p50; the 19-person lazy p99 is one page's 62.0 against the other's
+35.1). People ready in 9.0 to 10.2 s at 19 and 17.8 to 20.6 s at 60, both ways.
 
 TypeScript left in what this touched: lazyKeys.ts is a BroadcastChannel and a query string (browser calls); worker.ts's
 `prepare` is the call into wasm. The proof is a Node tool.
@@ -2621,11 +2652,14 @@ TypeScript left in what this touched: lazyKeys.ts is a BroadcastChannel and a qu
 Perf: the body's correctives made at the first corrected pose, not at every prepare (?lazykeys=0|1, on by default)
 Scales with: prepares a second (every streetRest, rig, farFit, bones and pose after a DNA change); the correctives' cost
   now with the L0/L1 people prepared (0 on Low, 2 on Medium, 7 on High, 10 on Ultra at most)
-Frame (street_bench 19 and 60, High's ladder): queued, not yet measured
-Worker: the correctives' part of a prepare, 14.4 ms (prepare_pose, alone) -> under 0.64 ms (prepare_keys: the rig and
-  the keys' poses), both from the kernel's queued bench, not this build; in the crowd: queued (jobprof A B B A)
+Frame, eager -> lazy (street_bench, High's ladder, 1280 x 720, median of 2 pages x 3 rounds x 240 frames, M3 Pro,
+  the main session's queue, load 6 to 16):
+  19 people: p50 7.63 -> 7.90 ms, p99 24.92 -> 48.58 (one page's 62.0), main thread 6.38 -> 6.70: within the pages' drift
+  60 people: p50 11.05 -> 10.35 ms, p99 31.02 -> 23.61, main thread 9.68 -> 9.28: within the pages' drift (1.4 ms)
+Worker: a streetRest 31.1 / 24.8 -> 4.2 / 4.3 ms (A B B A, 60 people); a pose 3.36 / 3.05 -> 3.10 / 3.19 ms; the body
+  pool 1.135 -> 1.09 cores (-4%, inside the spread)
 Per preset: the same code on all four; the people it saves on are all but the 0 / 2 / 7 / 10 nearest
 Output: the same to the bit (the proof above)
 Bench flight: not run (Adam's people are not in the flight)
-Not measured yet: everything in the crowd; other hardware
+Not measured: other hardware; a crowd while it is being made (the jobprof window is steady, 30 s after ready)
 ```
