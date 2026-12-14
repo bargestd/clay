@@ -1,0 +1,38 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_farcrowd_free: (a: number, b: number) => void;
+export const farcrowd_add_person: (a: number) => number;
+export const farcrowd_add_row: (a: number, b: number, c: number, d: number, e: number) => number;
+export const farcrowd_counts_ptr: (a: number, b: number) => number;
+export const farcrowd_draws: (a: number, b: number) => number;
+export const farcrowd_drop_person: (a: number, b: number) => void;
+export const farcrowd_drop_row: (a: number, b: number, c: number) => void;
+export const farcrowd_frame: (a: number) => number;
+export const farcrowd_give_index: (a: number, b: number, c: number, d: number) => void;
+export const farcrowd_give_verts: (a: number, b: number, c: number, d: number) => void;
+export const farcrowd_ids_len: (a: number, b: number) => number;
+export const farcrowd_ids_ptr: (a: number, b: number) => number;
+export const farcrowd_kind: (a: number, b: number, c: number, d: number, e: number) => void;
+export const farcrowd_levels_ptr: (a: number) => number;
+export const farcrowd_mats_len: (a: number, b: number) => number;
+export const farcrowd_mats_ptr: (a: number, b: number) => number;
+export const farcrowd_mips: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+export const farcrowd_new: (a: number, b: number) => number;
+export const farcrowd_places_ptr: (a: number) => number;
+export const farcrowd_rebase16: (a: number, b: number, c: number, d: number) => number;
+export const farcrowd_rebase32: (a: number, b: number, c: number, d: number) => number;
+export const farcrowd_rows_hi: (a: number, b: number) => number;
+export const farcrowd_scratch_ptr: (a: number) => number;
+export const farcrowd_seen_ptr: (a: number) => number;
+export const farcrowd_starts_ptr: (a: number, b: number) => number;
+export const farcrowd_take_index: (a: number, b: number, c: number) => number;
+export const farcrowd_take_verts: (a: number, b: number, c: number) => number;
+export const farcrowd_used_index: (a: number, b: number) => number;
+export const farcrowd_used_rows: (a: number, b: number) => number;
+export const farcrowd_used_verts: (a: number, b: number) => number;
+export const layer_rest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_start: () => void;
