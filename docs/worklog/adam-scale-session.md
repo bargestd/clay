@@ -4219,3 +4219,241 @@ tree, and never push.
 `humanLineScale` as street-life's `linesOf` does, or Ultra's flagmen keep x1 lines; the trade-offs above (tall people
 two levels under 2 to 7 s a minute against HEAD's 0.5, def20's far standers at L1 still changing 9 times a minute;
 `?capbelow=1.12` is the alternative).
+
+## Skirts and dresses held off the legs at L0 and L1 (Kobina, 14 Dec 2026)
+
+Kobina: "for LOD1 people there're seems o be a tear through their garments for some garments", and of a woman whose
+level flips between L0 and L1: "the legs tear through her dress when live cloth is off". At L1 (and at L0 with live
+cloth off) the clothes are skinned on the CPU in the clothes worker (`Fitter.pose`, `WardrobeGarment::pose`, skin 2:
+the correctives on). The flipping is the ladder's (the rig-pool session has it); the tears are the skinned hang's.
+
+### Which garments, which clips (Node, untimed)
+
+`scratchpad/tear/crowd.mjs`: each person fitted by the worker's own `Fitter` and wasm at a level, posed by
+`Fitter.pose` through the street's clips at 8 frames each, each visible body vertex cast inward along its normal against
+the garments: a garment triangle facing the same way met within 30 mm means the skin stands outside the cloth there.
+Every dress and skirt (49 hang garments, adult and teen) on a thin, an average and a heavy body, 147 people:
+
+- **88 of 147 people** had skin through the cloth by more than 5 mm in some frame (the clips' worst frames summed:
+  5261 points). Walks only, never standing: walk, walkF, walkBrisk, walkHurry, walkStroll, walkFQuick, walkPhone;
+  walkOld much less; idle, idleShift, talk and the rest pose clean but for two garments.
+- The shins far more than the thighs, and the back of the calf in a stride: up to 172 points of the right shin 30 mm out
+  (the cast's reach) on Kobina's green maxi woman.
+- Worst: the maxi dresses and skirts, the maxi-slit skirt, the bodycon skirts, the full-length bodycon dress.
+
+### Why
+
+1. **The hang's own correctives are junk** (ADR-0030, from the pack, `set_own_correctives`). For "knee L 90" the maxi
+   dress's hem vertex 3295 moves 510 mm while its neighbour 59 mm away moves 108 mm: the steepest edge's two moves
+   differed by 17 times its length. In a stride the hem's triangles were stretched from 59 mm to half a metre and lay
+   across the calf, every corner outside it, so the calf showed through the middle. They come from the import's per-key
+   fits (pipeline.ts ownCorrectives) despite its smoothing.
+2. **Below the hip line the hang is weighted only to the root and the thighs** (hang.rs), nothing below the knee. Without
+   the correctives (skin 1) it is worse: the calf swings back through cloth that follows the thigh.
+3. **8b's clearance does not reach L1**: it is for the near, middle and far levels only (fit_under, level 2 and up).
+   That answers the question whether it applied; the clearance is against the garment under, not the legs, and would
+   not have helped here.
+
+### What changed (Rust, `wasm/accra-human/src/wardrobe/skin/hold.rs`, committed e3bae33)
+
+For a hang (a garment with `hang_share`) at the editor and close levels only, on behind one switch:
+
+1. **The own correctives strain-limited, once, as a garment level is made ready** (`hold::limit` in
+   `set_own_correctives`): no edge's two moves may differ by more than half the edge's length. A worklist of vertices;
+   an edge over it has its two ends met halfway (the shape's sum kept), at most 400 visits a vertex. A shape within the
+   limit is left bit for bit. The maxi dress: 33 of 34 limited, the steepest edge 17 -> 0.50 of its length.
+2. **The hold, built at the repose** (`hold::build`): each hang vertex below the hip line takes the closest point of the
+   skin of each leg (thigh and shin of a side) within 25 cm, in the fitted rest, kept as a body triangle and its
+   barycentrics, with the vertex's rest distance off it (2 mm at most) as the gap to keep.
+3. **Applied after each skinned pose** (`hold::apply`, skin 0, 1 and the editor's 4): against the body as posed
+   (`Human::posed_body`, the same pose's), a vertex nearer the skin than its gap and within 20 cm of the point sideways
+   is pushed out along the face's normal. Not where both legs push it opposite ways (between the knees), nor where the
+   push would be deeper than 12 cm (past the leg, not into it). The push is spread over three rings of the cloth round
+   it at 0.6 a ring, so a hem pushed off a calf takes its neighbours along and turns no triangle over. Scratch kept on
+   the garment: no allocation a pose.
+4. **The switch**: `wardrobe_set_leg_hold` (wasm, off by default so the Node tools are as they were), set by the clothes
+   worker at 'load' from `legHold` (spawn.ts `LEG_HOLD`, on), the street playground's `?leghold=0` for the A/B.
+   `wardrobe_set_leg_hold_shape(reach, side, gap)` for trials.
+
+The remeshed street levels (near, middle, far) are untouched: the limit and the hold run below level 2 only.
+
+### Before and after (Node, untimed, L1 skin 2)
+
+| | before | after |
+|---|---|---|
+| people of 147 with skin through by more than 5 mm | 88 | 39 |
+| the clips' worst frames, points over 5 mm, summed | 5261 | 2941 |
+| the same without the full-length bodycon | 2405 | 557 |
+| Kobina's maxi woman: walk / walkF / walkBrisk / walkHurry / walkStroll / walkFQuick / walkPhone | 16 / 18 / 9 / 20 / 14 / 13 / 10 | 2 / 0 / 3 / 1 / 0 / 1 / 0 |
+| her deepest: right shin, left shin | 172 pts at 30 mm, 128 at 29.7 | 10 pts at 8.9 mm, 3 at 7.1 |
+| at rest, the hold's move | | 0.00 mm (every garment but the full bodycon) |
+
+Tried and left: the hold alone at 8 cm reach (nothing moved), the hold alone at 25 cm (walk 6, walkHurry 5: the
+stretched triangles' corners lay too far off the calf), the strain limit at 0.2, 0.3 and 1.0 of an edge (0.5 best), a
+tube push round each leg bone with the limit (`legtube.mjs`: maxi skirt walk / walkF / walkHurry 7 / 14 / 19 against
+the hold's 10 / 3 / 4, the sheath and the white bodycon in walkOld 5 and 10 against 0 and 4).
+
+### What is still wrong
+
+- **The full-length bodycon dress** (adult and teen, every body): the shins show through at L0 too, live and skinned. A
+  tube from hip to ankle narrower than a stride; standing, its back runs straight from calf to calf through both calves
+  (the cross-section). The garment against the walk, not the skinning: it needs a slit or a wider hem in Bespoke, or
+  the walkers in it a shorter step. Left for Kobina.
+- **The maxi-slit skirt**: about half gone (sums 116 -> 80); what is left is the slit's edges crumpling round the shin
+  as the leg comes out through the slit.
+- **Arms and hands into the skirt's sides** in the walks, and some lower garments through the upper at L1 (the layer
+  cast): not the legs, not changed here.
+- **The import's junk own correctives** are made by the pipeline (`ownCorrectives`): baking the limit there would make
+  the load-time limit free. Not done (the packs are Bespoke's).
+- **L2 and below**: the legs through the skirts at near are the street rig's, untouched here.
+
+### Look check and cost
+
+Queued in the measurement queue: `adam-open-items-tearlook` (every dress and skirt at L1 in a stride and standing, 14
+views each: 8 round at the hips, 4 low round the shins, 2 from below between the legs), `adam-open-items-tearab` (seven
+of them with `?leghold=0`, and Kobina's woman at L0 and L1 side by side, with and without), `adam-open-items-holdcost`
+(Node: a garment level made ready, the fit and first pose, a pose, off on on off; the page at close, `?leghold=0`
+against the default). `tearlook` ran (14 Dec, 15:22 UTC, 1372 shots); `holdcost` and `tearab` were held (the
+playground crashed at HEAD with the new walker) and are superseded by the next section's jobs.
+
+TypeScript left: the switch's glue only (spawn.ts `LEG_HOLD` and the two 'load' asks, protocol.ts, worker.ts's one call,
+street-life.ts's query); the hold, the limit and the pose are Rust.
+
+## Skirts and dresses untangled after their skinning at L0 and L1 (Kobina, 14 Dec 2026, afternoon)
+
+Kobina, with four pictures (a green maxi dress from behind, the slit and hem at the back of the shins broken into
+jagged shards; a red polka mini skirt from the front, its front panel folded over itself with a flap and jagged holes):
+"my biggest gripe is with the clothes tearing it's so consistent". Both women were at L1 (the polka skirt drawn with
+4224 triangles; its L2 has 165). His pictures were taken at 13:46 UTC, before the hold above was built (14:29).
+
+### The cause (Node, untimed)
+
+`scratchpad/tear/fold.mjs` counts the drawn triangles whose posed normal points away from their fitted rest normal
+(turned over: their back faces show), per garment, level and clip, the worst frame of each clip. Slivers under 4 mm
+high (a hem's edge band) are not counted.
+
+- **The polka skirt's lap.** The hang's rule (hang.rs) puts the cloth below the hip line on the pelvis and the two
+  thighs, the lap all on the thighs 35% of the way to the knee. Skinned linearly, a thigh turns that cloth about the hip
+  joint, and each stride lifts the cloth below the crotch line above the cloth over it: the front's middle line at
+  walk 5/8, rest 0.699 m posed at 0.740 while rest 0.744 posed at 0.737; cowering, rest 0.68 at 0.64 while 0.74 at
+  0.53. The band between folds through itself, front and middle, 0.72 to 0.77 m up. The own correctives about double
+  it (skin 1 against skin 2, walkF 17 and 43).
+- **The maxi dress's back hem** at the shins: 80 turned with skin 1, 163 to 214 with skin 2. The own correctives'
+  steps (limited since e3bae33) and a hem that follows only the thighs.
+- Clips: walking about 40 of 4224 on the polka skirt, walkOld, run, jog and cower 180 to 310; standing 0 to 14.
+
+### What changed (Rust, `wasm/accra-human/src/wardrobe/skin/untangle.rs`)
+
+At the editor and close levels (skinned on the CPU in the clothes worker), after the skinning and the hold off the
+legs, for a hang:
+
+1. **Turned, against the bones' own turn.** A triangle is turned when its posed normal points away from its rest normal
+   turned by its corners' skinning (each corner's weights' rotations, the 3 x 3s of the pose's matrices): a fold made
+   by the weights' change across it or by the correctives, not a bend its bones make (a lap along a raised thigh is not
+   turned). Every triangle of the garment is looked at but slivers.
+2. **The region**: the turned triangles' corners and two rings round them.
+3. **The fill**: the cloth's displacement off its rest as the root (the pelvis) carries it, filled in from the region's
+   edge by 20 Gauss-Seidel sweeps (each vertex the mean of its neighbours), so the patch takes its rest shape carried
+   between the moves at its edge.
+4. **Kept off the legs** (a projected Gauss-Seidel): with the hold on, each vertex filled is kept off its legs' skin
+   planes as the hold keeps it (`hold::planes`, `hold::keep`: the same reach, side, depth and gap; two legs pushing
+   apart leave it). Without this the fill laid the lap through raised thighs: skin through the cloth by more than 5 mm
+   went from 2941 points to 9452 at L1 (walkOld 465 to 4755).
+5. **Again**: the triangles round the region looked at again; any still turned add their corners and two rings, and the
+   whole region one ring more, 3 rounds at most.
+6. **The switch**: `wardrobe_set_untangle` (wasm, off by default so the tools are as they were), set by the clothes
+   worker at 'load' from `untangle` (spawn.ts `UNTANGLE`, on), the street playground's `?untangle=0` for the A/B;
+   `wardrobe_set_untangle_shape(rings, rounds, sweeps, grow)` for trials. Scratch kept on the garment: nothing is
+   allocated a pose once the first has sized it.
+
+Tried and left: filling the blended matrices instead of the displacement (worse), the untangle before the hold (the
+hold's pushes folded the lap again: polka walkOld 88, cower 153), rings 2 to 3, rounds 3 to 6, sweeps 20 to 40 (no
+better), the region grown by nothing after the first round (mixed: the maxi's walk 50 against 60, cower 65 against
+51), the fill without the legs' planes (skin through at L1 2941 -> 9452, as above).
+
+### Before and after (Node, untimed; 147 people: every skirt and dress, adult and teen, thin, average, heavy)
+
+`fold.mjs` (turned triangles, the worst frame of each of 8 clips: walk, walkF, walkBrisk, walkHurry, walkOld, idle,
+idleShift, talk, 8 frames each) and `crowd.mjs` (skin through the cloth by more than 5 mm), every person at L0 and L1
+with skin 2 (the correctives on), as the clothes worker poses them.
+
+| summed over the 147 people | before | the hold (e3bae33) | the hold and the untangle |
+|---|---|---|---|
+| turned triangles, L0 and L1 | 140363 | 114045 | 8529 |
+| the same, L1 walk / walkOld / idle | 5872 / 36883 / 870 | 2823 / 29376 / 783 | 1148 / 2764 / 783 |
+| skin through, L1: points (people) | 5261 (88) | 2941 (39) | 1675 (30) |
+| skin through, L0: points (people) | | 1436 (31) | 349 (13) |
+
+What the standing clips count is unchanged by the untangle: the dresses' armholes and upper backs, 1.1 to 1.3 m up
+(arms down from the rest pose), not the hang; the skirts show none standing.
+
+Kobina's two at L1, before -> after: the polka skirt walk 37 -> 6, walkF 43 -> 2, walkOld 213 -> 10, run 183 -> 33,
+cower 290 -> 21, idle 0 -> 0; his maxi walk 113 -> 12, walkF 151 -> 11, walkOld 421 -> 19, run 466 -> 39, cower 490 ->
+56, idle 9 -> 5. Skin through for both, walk / walkF / walkOld / walkHurry: as with the hold alone (0 to 3 points).
+
+Per garment, turned triangles summed over its people (the worst frame of each clip's worst; L2 to L4 skin 0, the
+street rig, not untangled):
+
+| garment | people | L1 before | L1 hold | L1 untangled | L0 before | L0 untangled | L2 | L3 | L4 |
+|---|---|---|---|---|---|---|---|---|---|
+| dress-maxi | 6 | 2405 | 1787 | 210 | 6187 | 390 | 246 | 130 | 68 |
+| dress-bodycon | 8 | 2212 | 1946 | 226 | 6873 | 270 | 354 | 191 | 126 |
+| dress-bodycon-full | 6 | 2104 | 1761 | 383 | 5579 | 591 | 369 | 210 | 106 |
+| skirt-maxi | 6 | 2038 | 1477 | 220 | 3921 | 465 | 254 | 89 | 27 |
+| dress-empire | 6 | 1773 | 1334 | 100 | 6536 | 277 | 350 | 162 | 33 |
+| skirt-corduroy | 6 | 1652 | 1021 | 50 | 3878 | 91 | 236 | 149 | 21 |
+| skirt-midi | 6 | 1620 | 1125 | 51 | 3957 | 84 | 235 | 105 | 22 |
+| dress-sheath | 6 | 1616 | 1499 | 164 | 4947 | 229 | 262 | 152 | 56 |
+| dress-midi | 6 | 1579 | 1128 | 103 | 4705 | 217 | 314 | 130 | 74 |
+| dress-knee | 6 | 1546 | 1085 | 122 | 5097 | 229 | 299 | 138 | 53 |
+| dress-dropwaist | 6 | 1453 | 1007 | 120 | 5568 | 264 | 350 | 206 | 33 |
+| dress-bodycon-knee | 6 | 1413 | 1359 | 345 | 4052 | 386 | 363 | 198 | 74 |
+| skirt-aline | 6 | 1364 | 904 | 70 | 2932 | 115 | 210 | 133 | 44 |
+| dress-cinched | 6 | 1361 | 1036 | 97 | 4221 | 184 | 298 | 212 | 70 |
+| dress-sun | 6 | 1189 | 871 | 74 | 4529 | 198 | 307 | 191 | 103 |
+| skirt-denim | 6 | 1170 | 1016 | 104 | 2477 | 152 | 263 | 79 | 41 |
+| skirt-highwaist | 6 | 1114 | 633 | 62 | 2415 | 101 | 189 | 92 | 51 |
+| skirt-flared | 6 | 1078 | 560 | 16 | 2556 | 33 | 245 | 170 | 49 |
+| skirt-straight | 6 | 1074 | 978 | 156 | 2526 | 172 | 179 | 87 | 38 |
+| skirt-maxi-slit | 6 | 1070 | 853 | 107 | 2533 | 197 | 228 | 102 | 49 |
+| skirt-bodycon-leather | 3 | 981 | 1012 | 21 | 2200 | 47 | 192 | 75 | 47 |
+| skirt-bodycon-white | 3 | 981 | 1012 | 21 | 2200 | 47 | 192 | 75 | 47 |
+| dress-bodycon-hip | 3 | 828 | 850 | 171 | 1899 | 104 | 137 | 57 | 12 |
+| skirt-velvet | 6 | 828 | 604 | 53 | 3422 | 81 | 277 | 173 | 17 |
+| dress-oneshoulder | 3 | 719 | 642 | 48 | 3104 | 95 | 128 | 98 | 17 |
+| skirt-polka | 3 | 636 | 643 | 29 | 1487 | 133 | 126 | 69 | 22 |
+| skirt-mini | 3 | 578 | 688 | 29 | 1171 | 109 | 119 | 80 | 11 |
+| dress-mini | 3 | 501 | 545 | 43 | 2508 | 73 | 80 | 47 | 22 |
+
+What is left at L0 and L1, by the worst: the long skirts' and maxi dresses' back hem at the shins in walkHurry (L0 up
+to 143, 18 to 30 cm up at the back: the untangle's own test finds nothing turned there, so the bones turn it: the hem
+follows only the thighs, and the back leg's shin kicks up behind it), the full-length bodycon dress everywhere (a tube
+narrower than a stride, as above), the bodycon-knee's upper back in walkOld (1.0 to 1.25 m up).
+
+### The street levels (L2 to L4, skinned on the GPU): counted, not fixed
+
+The near, middle and far levels are skinned on the GPU from the street rest (the 18-bone rig, no correctives), so the
+untangle cannot run there. They fold the same way: at L2 (367 triangles a garment on average) the worst frame of a
+person turns 17 in a walk and 46 in walkOld, summed over the 149 people walk 2538, walkOld 6802; L3 1455 and 3599; L4
+552 and 1333 (the polka skirt at L2: 16 of 165 in walk, 43 in walkOld, the front 0.6 to 0.7 m up). On Low (humanLadder
+[0, 0, 4, ...]) and Medium ([0, 2, 8, ...]) the nearest people are L2, so there the folds are seen close. A look at
+L2 is queued (`tearL2`). The cure there is in the weights (a gentler lap ramp for the street levels only, against the
+thighs through the skirt's front at near) or in posing L2's skirts on the CPU; not done here.
+
+### Look check and cost
+
+Queued in the measurement queue (not yet run when this was written):
+
+- `tearkob`: Kobina's two women at his own framings (the polka skirt close from the front and three quarters, hands in
+  view; the maxi from behind at 2.4 m and low at the shins; from below), standing (idle, idleShift) and walking (walk
+  2/8 and 5/8, walkOld 6/8), at L1: the untangle (default), the hold alone (`?untangle=0`), before both
+  (`?untangle=0&leghold=0`); and the maxi woman at L0 and L1 side by side, new against before.
+- `tearring`: every skirt and dress (49, the skirts with a top) at L1, walking, bent and standing, 14 views each.
+- `tearL2`: Kobina's two at L2, his framings and the hips ring.
+- `untanglecost`: Node, the clothes worker's Fitter (a pose at 16 frames of walk and 8 of walkOld, the fit with its
+  first pose, off on on off) at L1 and L0; the page at 40 people all at close, `?untangle=0` against the default.
+
+The earlier `tearab` (held) is superseded by `tearkob`; `holdcost` by `untanglecost`.
+
+TypeScript left: the switch's glue only (spawn.ts `UNTANGLE` and the two 'load' asks, protocol.ts, worker.ts's one
+call, street-life.ts's query). The finding, the fill, the planes and the counting are Rust.
