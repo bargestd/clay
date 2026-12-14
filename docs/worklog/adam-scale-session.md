@@ -1711,18 +1711,82 @@ Wrappers (the game's): none. All of it is in Adam (src/human, apps/sandbox, tool
     Seen both ways, so not from this change: a small tear at the back of a navy shirt's collar (19). The far people
     seen close at 60 are grey, faceted boxes: the compare holds each person at the level the playground's camera gave
     it (`ladder.pick` held), so its ring's camera comes close to far levels. The harness's doing, not the game's.
-- **No jump from the frame's lag** (scratch jumps.mjs, 60 people moving, each walker's travel a frame against its own
-  usual step, pool 1 and 0): on the measuring queue (it runs a browser for many minutes; two tries of mine ended on a
-  page load past 30 s at load 135).
+- **No jump from the frame's lag** (scratch jumps.mjs through the measuring queue, job
+  20261214T032046-adam-rig-pool-jumps60: 60 people moving, 900 frames, each walker's travel a frame against its own
+  usual step; a jump is over 2.5 times it and over 3 cm): with the workers 32,377 walker frames, 0 jumps, the largest step 1.37 times the walker's
+  usual; on the page 33,595, 0 jumps, 1.39 times. Nobody drawn before a pose of it landed, either way; 0 page errors.
 
-### Perf
+### Perf (from the measuring queue, 14 Dec 2026: the sessions stop measuring; the main Adam session runs every
+measurement, one at a time)
 
-The A/B is Kobina's measuring queue's (14 Dec 2026: the sessions stop measuring; the main Adam session runs every
-measurement, one at a time): street_bench, 19 and 60 people on High's ladder, `rigpool=0;rigpool=1`, A B B A, three
-rounds of 240 frames a page (jobs `20261214T031028-adam-rig-pool-street19`, `20261214T032010-adam-rig-pool-street60`).
-Its numbers go here when they are in, and the presets' values with them.
+street_bench through the queue's runner (M3 Pro, headless Chromium with the game's GPU flags, uncapped, 1280x720,
+High's ladder, seed 7), the same build with `?rigpool=0` and `=1`, pages A B B A, three rounds of 240 frames a page.
 
-What was taken before that order, not to be read as the result:
+**19 people** (job 20261214T031028-adam-rig-pool-street19, load 36 at the start, 18 at the end;
+docs/perf/2026-12-14-street19-street19-rigpool.json):
+
+| a page | rigpool=0 | rigpool=1 | rigpool=1 | rigpool=0 |
+|---|---|---|---|---|
+| people's update on the main thread (ms a frame) | 0.63 | 0.32 | 0.31 | 0.52 |
+| main thread in the frame | 10.29 | 6.16 | 7.85 | 7.09 |
+| main thread, all its tasks | 14.92 | 7.96 | 9.01 | 11.87 |
+| frame p50 / p99 / worst | 11.91 / 34.99 / 227.7 | 7.33 / 24.07 / 44.4 | 9.03 / 27.92 / 259.1 | 8.13 / 65.26 / 185.8 |
+| rig worker busy, steps (a frame) | | 0.40 ms, 9.1 | 0.32 ms, 9.2 | |
+
+- The people's update halves, on both pairs: 0.57 -> 0.32 ms a frame (averaged), the rig's step and face gone from
+  the page. The worker's busy time is about what left the page (0.3 to 0.4 ms for 9 steps a frame).
+- The frame and the main thread's other tasks moved more than that (p50 10.02 -> 8.18 ms, all tasks 13.4 -> 8.49), but
+  the two pages of one case are 3.8 and 1.7 ms apart: read those as noise round a small gain, not as the gain.
+- Ready: 80.9 and 70.0 s with the workers against 14.8 and 9.2 s without. The worker stored the word that says its
+  batch is made without waking the page, so the page's wait on it ran to its 60 s timeout before the kit loaded. Fixed
+  in ac5af78 (`Atomics.notify` after the store); the answers and the frames after ready are not touched by it.
+
+**60 people** (job 20261214T032010-adam-rig-pool-street60, load 16 at the start, 14 at the end;
+docs/perf/2026-12-14-street60-street60-rigpool.json):
+
+| a page | rigpool=0 | rigpool=1 | rigpool=1 | rigpool=0 |
+|---|---|---|---|---|
+| people's update on the main thread (ms a frame) | 1.40 | 0.92 | 0.89 | 1.36 |
+| main thread in the frame | 9.83 | 9.10 | 10.05 | 9.01 |
+| main thread, all its tasks | 11.62 | 11.29 | 11.90 | 10.51 |
+| frame p50 / p99 / worst | 10.81 / 28.7 / 32.9 | 10.45 / 31.64 / 45.1 | 11.36 / 17.13 / 33.1 | 10.04 / 26.35 / 33.6 |
+| ready (s) | 22.2 | 24.5 | 19.8 | 22.9 |
+| rig worker busy, steps (a frame) | | 0.48 ms, 15.1 | 0.51 ms, 17.2 | |
+
+- The people's update: 1.38 -> 0.91 ms a frame (averaged), the same on both pairs.
+- The frame does not move outside its noise: p50 10.43 -> 10.91 ms, the two pages of a case 0.77 and 0.91 ms apart,
+  the pages in order 10.81, 10.45, 11.36, 10.04 (no side ahead on both pairs). The main thread in the frame 9.42 ->
+  9.57 ms the same way (9.83, 9.10, 10.05, 9.01). At 60 people on High the frame here is the render's (8 ms); the
+  rigs were about half a millisecond of it.
+- Triangles a frame differ page to page on both sides (60: 2.14, 3.51, 1.94, 2.11 M; 19: 1.94, 1.70, 2.99, 2.98 M):
+  they follow the levels the ladder holds when the rounds are taken, and the pool changes no geometry and no answer.
+- Ready: these pages loaded after ac5af78 (the job began 03:26:09, the fix was saved 03:26:43, the first page with
+  the workers loaded after the empty plaza and the first page without, over 30 s in), 24.5 and 19.8 s against 22.2 and
+  22.9 s: the 60 s is gone.
+
+```
+Perf: Adam's rigs stepped in workers (Quality.humanRigPool)
+Scales with: the people stepped a frame (their levels' rates; High's ladder caps L0 1, L1 6, L2 16, L3 160, L4 1300)
+Frame, rigpool 0 -> 1 (street_bench, median of 3 rounds x 240 frames, the two pages of each averaged, M3 Pro,
+  headless Chromium uncapped, 1280x720, High):
+  19 people: p50 10.02 -> 8.18 ms, p99 50.13 -> 26.00, worst 227.7 -> 259.1 (the pages of a case 3.8 / 1.7 ms apart)
+  60 people: p50 10.43 -> 10.91 ms, p99 27.53 -> 24.39, worst 33.6 -> 45.1 (the pages of a case 0.8 / 0.9 ms apart)
+Draws / triangles / heap: the same within the pages' spread (60: 608, 630 -> 604, 575 draws)
+Main thread: the people's update 0.57 -> 0.32 ms a frame at 19, 1.38 -> 0.91 at 60
+Worker: one, 0.32 to 0.51 ms busy a frame for 9 to 17 steps (longest frame's job 3 to 7 ms)
+Memory: a worker's clips' frames 1.9 MB and the kernel (128 KB of wasm); download: none (the same wasm and clips)
+Per preset: 1 on every preset (measured on High only)
+Bench flight: not run (the game does not spawn Adam's people yet)
+Not measured: Low, Medium and Ultra; other machines and browsers; a capped 60 or 120 Hz run; two workers
+```
+
+The presets: 1 on every preset. On High the pool takes 0.25 ms (19 people) to 0.47 ms (60) a frame off the main
+thread, which is what Kobina asked for, and the frame is the same within what can be seen at this load. One worker is
+busy half a millisecond a frame at 60 people, so one is enough for several times that crowd; a second was not
+measured. On Low and Medium it is unmeasured: the same work leaves the page, and a page that cannot share memory falls
+back to the rigs on the page by itself.
+
+Taken before the queue, not to be read as the result:
 - A first street_bench at 19 people (M3 Pro, headless Chromium uncapped, 1280x720, High; load 48 at the start, 115 at
   the end), cut off by a 30 s page load on its fourth page, so A B B only: the people's update on the main thread
   (who is seen, the ladder's pick, each person's update and walk) 1.04 ms a frame with the rigs on the page, 0.48 and
