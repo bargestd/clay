@@ -101,8 +101,8 @@ try {
     // (over its level's own pose interval and two frames: a stretch standing still that the level's rate does not explain)
     const over = got.gaps.filter((g) => g[0] > (g[3] > 0 ? 1000 / g[3] : 0) + 2 * (q(fr, 0.5) || 16.7) + 100);
     const sum = (xs) => xs.reduce((a, b) => a + b, 0);
-    const parts = ['wait', 'fit', 'fitWorker', 'form', 'warm', 'next', 'pose', 'apply', 'total'];
-    const sw = Object.fromEntries(parts.map((k) => [k, stats(got.switches.map((x) => x[k]))]));
+    const parts = ['wait', 'fit', 'fitWorker', 'form', 'warm', 'next', 'away', 'nextSeen', 'pose', 'apply', 'total'];
+    const sw = Object.fromEntries(parts.map((k) => [k, stats(got.switches.map((x) => x[k]).filter((v) => typeof v === 'number'))]));
     // (what the programs' warm waited on, where the page records it (warmPrograms.ts WarmInfo): its time behind the
     // other people's warms, how many were ahead, its compiles, programs, first uses and frames)
     const wi = got.switches.map((x) => x.warmInfo).filter(Boolean);
@@ -115,7 +115,7 @@ try {
       raw: { switches: got.switches },
     };
     runs.push(run);
-    console.log(`${variant || '(none)'}: ready ${run.readyS} s; frame p50 ${run.frame.p50} ms, p99 ${run.frame.p99}, worst ${run.frame.worst}; between poses while carried: ${run.still.all.n} stretches, p99 ${run.still.all.p99} ms, max ${run.still.all.max}; in a switch ${run.still.inSwitch.n}, p50 ${run.still.inSwitch.p50}, p99 ${run.still.inSwitch.p99}, max ${run.still.inSwitch.max}; over the level's rate ${run.still.over} (${run.still.overInSwitch} in a switch, ${run.still.overMs} ms in all); switches ${run.switches.n}: total p50 ${sw.total.p50} p90 ${sw.total.p90} max ${sw.total.max}; fit ${sw.fit.p50}/${sw.fit.p90} (its worker ${sw.fitWorker.p50}/${sw.fitWorker.p90}), form ${sw.form.p50}/${sw.form.p90}, warm ${sw.warm.p50}/${sw.warm.p90}, next ${sw.next.p50}/${sw.next.p90}, pose ${sw.pose.p50}/${sw.pose.p90}, apply ${sw.apply.p50}/${sw.apply.p90} max ${sw.apply.max}${wi.length ? `; the warm (p50/p90): behind others ${warmOn.queuedMs.p50}/${warmOn.queuedMs.p90} ms with ${warmOn.ahead.p50}/${warmOn.ahead.p90} ahead, compiles ${warmOn.steps.p50}/${warmOn.steps.p90}, programs ${warmOn.programs.p50}/${warmOn.programs.p90}, first uses ${warmOn.uses.p50}/${warmOn.uses.p90}, frames ${warmOn.pumps.p50}/${warmOn.pumps.p90}` : ''}; errors ${errors.length}${errors.length ? `: ${errors.slice(0, 2).join(' | ')}` : ''}`);
+    console.log(`${variant || '(none)'}: ready ${run.readyS} s; frame p50 ${run.frame.p50} ms, p99 ${run.frame.p99}, worst ${run.frame.worst}; between poses while carried: ${run.still.all.n} stretches, p99 ${run.still.all.p99} ms, max ${run.still.all.max}; in a switch ${run.still.inSwitch.n}, p50 ${run.still.inSwitch.p50}, p99 ${run.still.inSwitch.p99}, max ${run.still.inSwitch.max}; over the level's rate ${run.still.over} (${run.still.overInSwitch} in a switch, ${run.still.overMs} ms in all); switches ${run.switches.n}: total p50 ${sw.total.p50} p90 ${sw.total.p90} max ${sw.total.max}; fit ${sw.fit.p50}/${sw.fit.p90} (its worker ${sw.fitWorker.p50}/${sw.fitWorker.p90}), form ${sw.form.p50}/${sw.form.p90}, warm ${sw.warm.p50}/${sw.warm.p90}, next ${sw.next.p50}/${sw.next.p90}${sw.nextSeen.n ? ` (in view ${sw.nextSeen.p50}/${sw.nextSeen.p90} max ${sw.nextSeen.max}; out of view max ${sw.away.max})` : ''}, pose ${sw.pose.p50}/${sw.pose.p90}, apply ${sw.apply.p50}/${sw.apply.p90} max ${sw.apply.max}${wi.length ? `; the warm (p50/p90): behind others ${warmOn.queuedMs.p50}/${warmOn.queuedMs.p90} ms with ${warmOn.ahead.p50}/${warmOn.ahead.p90} ahead, compiles ${warmOn.steps.p50}/${warmOn.steps.p90}, programs ${warmOn.programs.p50}/${warmOn.programs.p90}, first uses ${warmOn.uses.p50}/${warmOn.uses.p90}, frames ${warmOn.pumps.p50}/${warmOn.pumps.p90}` : ''}; errors ${errors.length}${errors.length ? `: ${errors.slice(0, 2).join(' | ')}` : ''}`);
     await page.close();
   }
 } finally {

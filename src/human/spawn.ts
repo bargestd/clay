@@ -187,19 +187,24 @@ interface Reform {
 }
 /** a switch's parts' ends (ms, performance.now()): asked by the ladder, a switch's pose under way waited for, the fit,
  *  the layer, the programs, its first pose asked; and the fit's own time in its worker (ms) and the body level shown */
-interface SwitchAt { from: BodyLevel; asked: number; waited: number; fitted: number; fitWorker: number; formed: number; warmed: number; posed: number; warmInfo?: WarmInfo }
+interface SwitchAt { from: BodyLevel; asked: number; waited: number; fitted: number; fitWorker: number; formed: number; warmed: number; posed: number; warmInfo?: WarmInfo;
+  /** the time it was ready and its person out of view (ms): not posed, so its first pose waited for it to be seen */
+  away: number }
 /** a switch of a body's level timed (Human.switchLog), ms from the one part's end to the next: `wait` a switch's pose
  *  under way, `fit` the clothes' worker's answer (`fitWorker` of it its own time, the rest its turn behind the others'
  *  work), `form` the base layer in the body's worker, `warm` the programs made ahead, `next` till its first pose was
  *  asked (the level shown posed meanwhile), `pose` that pose (the workers, then the frame's turn, formSlot), `apply` the
  *  page's own time showing it (the main thread's, in one frame), `total` the ladder's ask to shown */
-export interface SwitchTimes { from: BodyLevel; to: BodyLevel; wait: number; fit: number; fitWorker: number; form: number; warm: number; next: number; pose: number; apply: number; total: number; warmInfo?: WarmInfo }
+export interface SwitchTimes { from: BodyLevel; to: BodyLevel; wait: number; fit: number; fitWorker: number; form: number; warm: number; next: number; pose: number; apply: number; total: number; warmInfo?: WarmInfo;
+  /** of `next`, the time its person was out of view (not posed), and the rest, in view */
+  away: number; nextSeen: number }
 /** the switches each person keeps timed (Human.switchLog), the oldest let go */
 const SWITCH_LOG = 32;
 /** the level shown posed through a switch of the body's level, on its own fit (14 Dec 2026). Off (street-life's
  *  ?switchpose=0, the A/B): as before, no pose asked from the switch's start to its first pose, the person carried on
  *  standing still in its last one. `soon`: a switch made ready posed at the next frame, not at its level's next pose
- *  (27 ms at the median, 97 at the 90th percentile, sweeping 40 people; ?switchsoon=0: at the level's rate) */
+ *  (27 ms at the median, 97 at the 90th percentile, sweeping 40 people; ?switchsoon=0: at the level's rate). A switch's
+ *  first pose put ahead of the other people's poses in the workers was tried (14 Dec 2026): a tie at best, taken out */
 export const SWITCH_POSE = { on: true, soon: true };
 
 /** what the camera sees, for a crowd's culling (Human.see): made once a frame by crowdView. `light` the way the sun's
@@ -757,7 +762,7 @@ export class Human {
   /** the outfit fitted again at body level `to` in the clothes' worker, kept for the next pose (pendingForm) */
   private async refitAt(to: BodyLevel): Promise<void> {
     const ticket = ++this.reformTicket;
-    const at: SwitchAt = { from: this.form, asked: performance.now(), waited: 0, fitted: 0, fitWorker: 0, formed: 0, warmed: 0, posed: 0 };
+    const at: SwitchAt = { from: this.form, asked: performance.now(), waited: 0, fitted: 0, fitWorker: 0, formed: 0, warmed: 0, posed: 0, away: 0 };
     this.reforming = true;
     this.pendingForm = null;
     // (a switch's first pose under way first: this one's layer is made against the body that shows. Not any pose: the
@@ -890,7 +895,7 @@ export class Human {
     // (its times kept: what a switch waits on)
     const a = p.at, t1 = performance.now(), log = this.switchLog;
     log.push({ from: a.from, to: p.to, wait: a.waited - a.asked, fit: a.fitted - a.waited, fitWorker: a.fitWorker, form: a.formed - a.fitted, warm: a.warmed - a.formed,
-      next: a.posed - a.warmed, pose: t0 - a.posed, apply: t1 - t0, total: t1 - a.asked, warmInfo: a.warmInfo });
+      next: a.posed - a.warmed, pose: t0 - a.posed, apply: t1 - t0, total: t1 - a.asked, warmInfo: a.warmInfo, away: a.away, nextSeen: Math.max(0, a.posed - a.warmed - a.away) });
     if (log.length > SWITCH_LOG) log.shift();
   }
 
@@ -1097,6 +1102,7 @@ export class Human {
     // posed at once, not at its level's next pose)
     const r = this.step, away = (!this.seen || !r.drawn) && !this.live;
     this.rigOwed += dt;
+    if (away && this.pendingForm) this.pendingForm.at.away += dt * 1000;
     // (a rig in Adam's rig workers, rigPool.ts: its step asked last frame taken now, and what it leads to done, as the
     // page's rig's is at once below; a step not yet answered: the root carried on meanwhile, nothing asked)
     const pooled = rig instanceof PooledHumanRig ? rig : null;

@@ -3047,3 +3047,16 @@ Persons 2 and 35's short curls read the same at both levels. Hair is Adam's and 
 
 Rates in the shots, poses a shot: close 7 to 8, near 2.4, middle 1.2: in the table's order (every frame, 30, 20 a
 second). A level's rate is met at whole frames (`rigOwed` taken whole), so 20 a second at 60 frames is 15 to 20.
+
+### A switch's first pose ahead of the others' poses: tried, taken out (14 Dec 2026, 07:43 UTC)
+
+With the switch made in about 60 ms, its first pose (through the body's and the clothes' workers, behind the other
+people's poses) was what it waited on in view. Marked `first`, it went with the making of someone in the workers' lanes
+(slotQueue.ts). `switch_bench`, 40 people, A B B A, load 3.4 to 8.1: switch p90 192 / 248 ms in line, 261 / 280 first;
+the first pose p90 122 / 140 against 156 / 162; the poses' gaps in a switch p99 250 / 300 against 317 / 383. A tie at
+best (twin pages differ as much): putting one pose ahead puts the others' behind. Taken out.
+
+Kept (5406700's switch log): each switch's wait for its first pose split into the time its person was out of view
+(`away`, not posed, so not shown) and the rest (`nextSeen`). In view the wait was 20 to 22 ms at the median and 26 to 27
+at the 90th percentile on every page, at most 139 to 678 ms; every long one (6.5 and 8.0 s) was out of view. The long
+switches are people the camera turned from, and a person comes back into view at its new level, posed first.
