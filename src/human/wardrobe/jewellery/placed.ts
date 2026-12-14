@@ -8,8 +8,8 @@
 // size, a chain at its rest round the neck, found in rest.ts off the main thread), and carried in a pose
 // by its street bone (the figure's posedWatchers: each pose drawn). What is worn is the DNA's (jewelleryOf: its
 // wardrobe's JEWELLERY_ID entry); the window's Jewellery tab (src/editor/human/wardrobe/JewelleryPanel.tsx) edits it.
-// The maths (the frames, the placements, the body in base order, the ears, a chain's points and rest, the per-pose
-// placing) is the Rust port's (wasm/accra-jewel through jewelWasm.ts, the same numbers to the bit; 13 Dec 2026);
+// The maths (the frames, the placements, the body in base order, the ears, a chain's rest, the per-pose placing) is
+// the Rust port's (wasm/accra-jewel through jewelWasm.ts, the same numbers to the bit; 13 Dec 2026);
 // jewelleryInTs(true) (the street-life playground's ?jewel=ts) keeps jewel.ts's and this file's own, for the A/B.
 import * as THREE from 'three';
 import { retireTexture } from '../retire';
@@ -22,7 +22,7 @@ import * as J from './jewel';
 import { boneMap } from '../shoes/shoe';
 import type { HumanFigure, StagePose } from '../../figure';
 import type { RestAnswer, RestAsk } from './rest';
-import { JewelPoserWasm, bodyFromRender, bodyWasm, chainPointsWasm, earsWasm, jewelWasmReady, placeFrameWasm, placementWasm, type JewelBodyWasm } from './jewelWasm';
+import { JewelPoserWasm, bodyFromRender, bodyWasm, earsWasm, jewelWasmReady, placeFrameWasm, placementWasm, type JewelBodyWasm } from './jewelWasm';
 
 /** the TypeScript's maths (jewel.ts, this file's loops), not the Rust port's: for the A/B (the playground's ?jewel=ts).
  *  Set before any jewellery is worn */
@@ -99,10 +99,8 @@ function pieceOf(id: string): Promise<Piece> {
       geo.setIndex(new THREE.BufferAttribute(mesh.index, 1));
       for (const g of m.groups) geo.addGroup(3 * g.first, 3 * g.count, g.material);
       geo.computeBoundingSphere();
-      if (m.kind !== 'chain') return { m, mesh, geo, pts: null };
-      if (jewelTs) return { m, mesh, geo, pts: J.chainPoints(mesh.pos) };
-      await jewelWasmReady();
-      return { m, mesh, geo, pts: chainPointsWasm(mesh.pos) };
+      // (a chain's points: jewel.ts's in both ways, faster than the copy into the module: 4 against 11 µs a piece)
+      return { m, mesh, geo, pts: m.kind === 'chain' ? J.chainPoints(mesh.pos) : null };
     })();
     p.catch(() => pieces.delete(id));
     pieces.set(id, p);

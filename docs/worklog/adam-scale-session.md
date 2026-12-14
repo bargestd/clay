@@ -1256,3 +1256,107 @@ hatDirection. Notes: scratchpad/adam/hairplace/NOTES.md.
 
 Open from it: one person's top (key f32ecf1c at 2.00, 7.92 in street-life, seed 7) sometimes drawn as a flat dark-blue
 shape with the skin over it, in some loads and not others, with either hair path.
+
+### The figure and the base layer (new wasm/accra-figure: form.rs, normals.rs, skin.rs, misc.rs, js.rs; figureWasm.ts)
+
+What runs in Rust now, `?figure=ts` (street-life.ts; the body worker follows the page) running the TypeScript:
+- A level switch's form (layerForm.ts makeForm, in the body worker): one call into a `FormKernel` kept with the hems
+  (FormMemo), the body sent once a body and the levels once a set. The field, the layer's triangles, the pants' rays
+  against the outfit, the pants' cover, the editor's hide, the level's layer and hem and the fill all happen inside it.
+  Called on their own (the page's), pantsHits, hiddenVerts, fillCover and hideAtLevel run in it too.
+- baseLayer.ts fieldAt and hemField; skin.ts uvIslands, islandFrames and ridgeLayout (a spawn's).
+- figure.ts: the far level's normals each pose (`FarNormalsRs`, holding only the far level's own vertices in runs, 217
+  of 21,049); the layer's shape on the page (spawns, GPU-skinned people, a pose whose worker shape is stale) by
+  accra-human's own PoseFinish, the clothes crate's, called and not copied (figureWasm.ts shapeLayerRs, four kept, the
+  least used given over); the body hair's cover field, the cloth parts, the skin's tile identity, the channel bank's
+  "all zero" and "the same" tests, the teeth's vertex list, the eyes' lists and spread, the level's and the layer's runs.
+
+Proof, the same answer to the bit:
+- makeForm: 278 forms recorded in the playground replayed through the body worker's code, each third also varied 13
+  ways (levels, outfits, cuts, hides): 2,085 forms, 0 differ, and each inner function on its own 0 differ (fieldAt and
+  layerTris 2,085 each, pantsHits 1,529, pantsCover 3,058, buildLayer and baseLayerIndices 2,085 each, hiddenVerts
+  1,946, hemField and levelLayer 1,705 each, hideAtLevel 3,632, fillCover 2,028).
+- The page's: 160 recorded street poses over 24 bodies, 15 functions, 0 differ (far normals 160, the layer's shape
+  109, cover field 480, islandFrames and ridgeLayout 24 each, the rest as many).
+- In Chrome itself, on the live people of the playground (6 people walked out through the levels): 13 checks, 0
+  differ (makeForm 240 at four levels, the layer's shape 60, far normals 60, pantsHits 60, uvIslands, islandFrames and
+  ridgeLayout 60 each, the eyes 180, the runs 115, cover field 60, cloth parts 60).
+- Shots of the same 6 people at 2.5, 9, 30, 90 and 260 m, Rust and `?figure=ts`: the same people, clothes, skin, hair
+  and levels both ways. The walk is at another moment in each load, so the pictures cannot be compared byte for byte.
+  Nothing wrong showed in one way that was not in the other. At the middle level (30 m) a hem or two looks ragged in
+  both, which is the clothes' level, not this port.
+
+Node, medians, ms (machine load 27 to 43 throughout):
+- makeForm, a switch: 9.78 -> 5.05 the first for a body, 8.30 -> 3.81 after (24 forms, 5 rounds).
+- Each pose on the page: far normals 0.159 -> 0.008; the layer's shape 1.94 -> 0.88 (the first shape for a new
+  layer, its making included, 2.42 -> 1.35).
+- Each spawn: ridgeLayout 11.6 -> 4.75, islandFrames 1.91 -> 0.84, uvIslands 0.69 -> 0.45, tile identity 0.53 ->
+  0.043, the teeth's list 1.30 -> 0.05, all-zero 0.36 -> 0.039, same 0.063 -> 0.015, cloth parts 0.039 -> 0.017,
+  cover field 0.042 -> 0.023, eye lists 0.109 -> 0.028, eye spread 0.035 -> 0.025, level runs 0.045 -> 0.028, layer
+  runs 0.058 -> 0.031.
+- accra_figure_bg.wasm 130 KB (each body worker and the page). The page also instantiates accra-human, from the
+  module spawn.ts already compiles for the workers, for the layer's shape.
+
+Kept in TypeScript because it measured faster, the Rust twin kept for the A/B:
+- Called on their own on the page (makeForm runs them in Rust): layerTris 0.12 against 0.32, baseLayerIndices 0.33
+  against 0.76, buildLayer 0.55 against 1.19, pantsCover 0.04 against 0.16, levelLayer 0.16 against 0.32, maskTris
+  0.10 against 0.11, pantsField 0.05 against 0.10. Copying the body's index in costs more than one pass over it.
+- hideLayer 0.003 against 0.007; eyeSpread with the drag's slopes (trackEyes) 0.041 against 0.047; the far parts'
+  own() and gathers 0.0085 against 0.010 and 0.0043 against 0.012.
+- liftPants, measure, marks and levels.ts farColours: a tie or a split between two Node runs. Chrome decides (below).
+
+TypeScript left in these files and why: three.js geometry, attributes, uniforms, updateRanges and the GPU sends
+(sendLayer, sendRuns); figureWasm.ts's hand-over (copies through views, the slot pool); covers() (a few runs);
+setExprCarry, setExpression and applyWrinkles (uniform writes and fills of a few dozen values); the channel bank's
+lookups; the TypeScript twins under `?figure=ts` and until a crate is in; BaseLayerShape and shapeOver as the
+fallback; rayHits on its own (Rust inside pantsHits). Not done, though they could be Rust: the editor-only loops
+(pickBody, nearestRest, setRigWeights, garmentHiddenIndex, eyesMiddle), a click or an edit each.
+
+Notes and the proof and bench scripts: scratchpad/adam/figure/ (NOTES.md, formproof.mjs, formbench.mjs,
+pageproof.mjs, smallbench.mjs, partbench2.mjs, browserproof.mjs, browserbench.mjs).
+
+### Jewellery (new wasm/accra-jewel: frame.rs, place.rs, chain.rs, m4.rs, js.rs; the first port landed in a88f1c3, the skips and the staging after it)
+
+jewel.ts placeFrame (the ear, limb and neck frames, the sections, the ray hits; contract.ts socketAt and landmarkAt),
+placement, chainSkin and chainRest (contract.ts TriIndex and closestBary on our side), and placed.ts's own loops (the
+body put in base order, the ears' vertices, the per-pose placing) run in Rust, through the thin hand-over
+`jewelWasm.ts`. The pack's part of a body goes into the module once (`JewelStatics`), a bake's body once a wear
+(`JewelBody`, freed when its frames are found), a placement through a staging with nothing made a call
+(`JewelPlacer`), a person's pieces into a `JewelPoser` that places all of them in one call a pose, the pose written
+into its memory and the matrices read through a view. rest.ts's worker indexes the skin once a bake and finds each
+chain's rest there; its answers carry their ms. `?jewel=ts` (placed.ts jewelleryInTs, passed to the worker in each
+message) runs the TypeScript.
+
+Exact by the rules the other crates use: Math.sin, cos and atan2 the page's own (imported), V8's hypot, JavaScript's
+min and max, `|| 1`, no fused steps. Three skips keep the answers the same while doing less: the section asks libm's
+atan2 (in the module) which of its 16 ways round a point is, and the page's only within 1e-9 of a way's edge (a
+wrist's section was slower than the TypeScript before, all those calls out of the module); TriIndex.closest skips a
+triangle met already in the same search and one whose box is further than the best so far by more than rounding could
+make up; chainRest's `inside` asks first of the point that was in the skin last time (it only says whether any is).
+
+Proof (Node, the TypeScript and the Rust on inputs recorded in the playground, Object.is on every number): seeds 7 and
+11, 29 bodies: the body in base order 29, the ears 6, placeFrame 696 (every place on every body) and 64 found by the
+port in Chrome, the 5 refusals in the same words, placement 27,310 (every piece at every place, four ways worn) and 50
+from the page, TriIndex.closest 56,000 points (2 and 8 rings), chainRest 14 worn chains (and the first port's 18
+rests in the bench against the skips': the same), the per-pose placing 512: 0 differ. In the page itself: everyone's jewellery placed by the Rust, then found again by the TypeScript
+in the same held page: the meshes' matrices 24 of 24 and 33 of 33 the same, and close shots of every piece (two runs,
+24 and 33 pieces) the same to the pixel; a page with `?jewel=ts` places everything with no error.
+
+Bench, Node, interleaved, medians (load 27 to 35 from the other agents, so the times are long and the ratios are the
+figure): a chain's rest 9,888 -> 681 ms (14.5x; fastest 474 -> 42), the first port 2,681 (the skips made it 3.9x
+faster, the same rests); the chain's skin indexed 21.6 -> 9.8 ms; a wear's frames 4.36 -> 0.45 ms (9.7x; wrist 3.1x,
+finger 4.9x, lobe 10.5x, helix 14x, neck 3.9x); a placement 4.3 -> 0.8 µs; the body in base order 15.3 -> 0.37 ms; a
+person's pose placed 13 -> 0.2 µs; the ears 34 -> 17 µs. Chrome, the street-life playground, 19 people, pages A B B A: the
+rest worker's time a chain 3,634 -> 285 ms (median of 10 and 14 chains; 12.8x); on the page, a worn place's frame 285
+-> 46 µs, a placement 2.2 -> 0.45 µs, the body in base order 863 -> 58 µs a body, a person's pieces in a pose 3.0 ->
+0.19 µs (14 people, 34 pieces).
+
+TypeScript left: jewel.ts whole, for `?jewel=ts` and for tools/human/wardrobe/jewellery/look.mjs (the pictures, in
+Node); chainPoints (a stride through a piece's vertices once a piece: 4 µs in TypeScript, 6 to 11 in the module with
+its copy in, so it stays); jewelleryOf and withJewellery (the DNA's wardrobe, objects), the tables (PLACES, SEAT,
+METALS, STONES) and the lookups by name (placeOf, streetBone, SEAT[spot][id]) that the hand-over turns into slots and
+numbers; readJewelMesh (views over the fetched bytes); placed.ts's three.js meshes, materials and maps, fetches,
+the worker's messages; rest.ts's queue. Notes: scratchpad/adam/jewel/NOTES.md.
+
+Seen in the shots, not the port's (the TypeScript draws it the same): a herringbone chain over a red zip-up's collar
+stands out from the chest as a stiff loop.

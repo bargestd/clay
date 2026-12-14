@@ -4,9 +4,10 @@
 //! - jewel.ts placeFrame (earFrame, limbFrame, section, rayHit; contract.ts socketAt, landmarkAt): frame.rs, through
 //!   JewelStatics (the pack's, once) and JewelBody (a bake's rest in base order; placed.ts bodyOf's remap from the
 //!   render order is its `from_render`);
-//! - jewel.ts placement (euler, fittedScale): place.rs, `jewel_placement`;
+//! - jewel.ts placement (euler, fittedScale): place.rs, JewelPlacer (its frame and piece written into its staging, the
+//!   matrix read back from there: nothing made a call);
 //! - jewel.ts chainSkin and chainRest (contract.ts TriIndex, closestBary): chain.rs, JewelChainSkin, in rest.ts's
-//!   worker; chainPoints: `jewel_chain_points`;
+//!   worker;
 //! - placed.ts's per-pose placing (each piece's bone map from the rest to the pose, times its placement): JewelPoser,
 //!   one call a pose, the pose written into its staging and the matrices read through views;
 //! - placed.ts statics' ears (face-parts.bin's region bytes): `jewel_ears`.
@@ -133,22 +134,35 @@ impl JewelBody {
     }
 }
 
-/// jewel.ts placement: `frame` a place's frame (FRAME_LEN numbers, as JewelBody gives it), `params` the piece's
-/// (place.rs PARAMS_LEN); the 4 × 4 matrix by columns
+/// jewel.ts placement, through a staging of its own (one a thread): a place's frame (FRAME_LEN numbers, as JewelBody
+/// gives it) written at 0, the piece's (place.rs PARAMS_LEN) after it, `place` writes the 4 × 4 matrix by columns
+/// after those
 #[wasm_bindgen]
-pub fn jewel_placement(frame: &[f64], params: &[f64]) -> Vec<f64> {
-    if frame.len() < place::FRAME_LEN || params.len() < place::PARAMS_LEN {
-        return vec![f64::NAN; 16];
-    }
-    place::placement(&place::F::read(frame), params).to_vec()
+pub struct JewelPlacer {
+    buf: Vec<f64>,
 }
 
-/// jewel.ts chainPoints
 #[wasm_bindgen]
-pub fn jewel_chain_points(pos: &[f32]) -> Vec<f32> {
-    let mut out = Vec::new();
-    chain::chain_points(pos, &mut out);
-    out
+impl JewelPlacer {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> JewelPlacer {
+        JewelPlacer { buf: vec![0.0; place::FRAME_LEN + place::PARAMS_LEN + 16] }
+    }
+    /// where the staging is (FRAME_LEN + PARAMS_LEN + 16 f64s)
+    pub fn ptr(&mut self) -> usize {
+        self.buf.as_mut_ptr() as usize
+    }
+    pub fn place(&mut self) {
+        let (fl, pl) = (place::FRAME_LEN, place::PARAMS_LEN);
+        let m = place::placement(&place::F::read(&self.buf[..fl]), &self.buf[fl..fl + pl]);
+        self.buf[fl + pl..fl + pl + 16].copy_from_slice(&m);
+    }
+}
+
+impl Default for JewelPlacer {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// placed.ts statics' ears: the base vertices whose byte in face-parts.bin's regions is `k`
@@ -188,7 +202,7 @@ impl JewelChainSkin {
     }
     /// TriIndex.closest(p, bary, rings) on this skin: the triangle (its first-corner index, −1 none) and the
     /// barycentrics (the proof's: closest checked against the TypeScript's on its own)
-    pub fn closest(&self, x: f64, y: f64, z: f64, rings: i32) -> Vec<f64> {
+    pub fn closest(&mut self, x: f64, y: f64, z: f64, rings: i32) -> Vec<f64> {
         let mut w = [0.0; 3];
         let t = self.s.closest_probe(&[x, y, z], &mut w, rings as i64);
         vec![t as f64, w[0], w[1], w[2]]

@@ -1,7 +1,8 @@
 // The jewellery's maths in Rust (wasm/accra-jewel; Kobina, 13 Dec 2026: "if anthing can be come rust/wasm it must
 // become rust/wasm"), the same answers to the bit as jewel.ts and placed.ts's own (checked over the street-life
-// playground's bodies, pieces and poses): placeFrame, placement, chainSkin and chainRest, chainPoints, placed.ts's body
-// in base order, its ears and its per-pose placing. This is the thin hand-over: what jewel.ts reads by name (the
+// playground's bodies, pieces and poses): placeFrame, placement, chainSkin and chainRest, placed.ts's body in base
+// order, its ears and its per-pose placing. (chainPoints stays jewel.ts's: a stride through a piece's vertices once a
+// piece, faster in TypeScript than the copy into the module, 4 against 11 µs.) This is the thin hand-over: what jewel.ts reads by name (the
 // contract's sockets, the face's landmarks, the regions, a seat) is handed by slot and as numbers, and the answers are
 // read back into jewel.ts's own types. placed.ts and rest.ts call it; ?jewel=ts (placed.ts jewelleryInTs) keeps the
 // TypeScript, for the A/B.
@@ -98,36 +99,39 @@ export function placeFrameWasm(b: J.JewelBody, place: J.PlaceDef, body?: JewelBo
   }
 }
 
-/** a frame as the crate takes it (place.rs FRAME_LEN) */
-function frameNumbers(f: J.PlaceFrame): Float64Array {
-  const a = new Float64Array(16);
-  a.set(f.o, 0); a.set(f.x, 3); a.set(f.y, 6); a.set(f.z, 9);
-  if (f.radius !== undefined) { a[12] = 1; a[13] = f.radius; }
-  if (f.surface !== undefined) { a[14] = 1; a[15] = f.surface; }
-  return a;
+/** a frame as the crate takes it (place.rs FRAME_LEN: o, x, y, z, has radius, radius, has surface, surface), at `at` */
+const FRAME_LEN = 16, PARAMS_LEN = 26;
+function writeFrame(a: Float64Array, at: number, f: J.PlaceFrame): void {
+  for (let k = 0; k < 3; k++) { a[at + k] = f.o[k]; a[at + 3 + k] = f.x[k]; a[at + 6 + k] = f.y[k]; a[at + 9 + k] = f.z[k]; }
+  a[at + 12] = f.radius !== undefined ? 1 : 0; a[at + 13] = f.radius ?? 0;
+  a[at + 14] = f.surface !== undefined ? 1 : 0; a[at + 15] = f.surface ?? 0;
 }
-/** a piece as the crate's placement takes it (place.rs PARAMS_LEN): what jewel.ts placement reads, absent as its
- *  `??` gives it */
-function pieceNumbers(m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): Float64Array {
-  const seat = J.SEAT[spot]?.[m.id] ?? {}, p = new Float64Array(26), zero: J.V3 = [0, 0, 0];
-  p.set(seat.at ?? zero, 0); p.set(w.at ?? zero, 3); p.set(extra?.at ?? zero, 6);
-  p[9] = m.sit === 'surface' ? 1 : 0;
-  if (seat.skin !== undefined) { p[10] = 1; p[11] = seat.skin; }
-  p.set(seat.turn ?? zero, 12); p.set(w.turn ?? zero, 15);
-  p[18] = seat.tilt ?? 0; p[19] = extra?.tilt ?? 0;
-  p[20] = seat.size ?? 1; p[21] = w.size ?? 1; p[22] = extra?.size ?? 1;
-  p[23] = m.kind === 'ring' ? 1 : m.kind === 'bracelet' ? 2 : 0;
-  if (m.hole) { p[24] = 1; p[25] = m.hole.inner; }
-  return p;
+/** a piece as the crate's placement takes it (place.rs PARAMS_LEN), at `at`: what jewel.ts placement reads, absent as
+ *  its `??` gives it */
+function writePiece(a: Float64Array, at: number, m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): void {
+  const seat = J.SEAT[spot]?.[m.id] ?? {};
+  const v3 = (k: number, v: J.V3 | undefined) => { a[at + k] = v ? v[0] : 0; a[at + k + 1] = v ? v[1] : 0; a[at + k + 2] = v ? v[2] : 0; };
+  v3(0, seat.at); v3(3, w.at); v3(6, extra?.at);
+  a[at + 9] = m.sit === 'surface' ? 1 : 0;
+  a[at + 10] = seat.skin !== undefined ? 1 : 0; a[at + 11] = seat.skin ?? 0;
+  v3(12, seat.turn); v3(15, w.turn);
+  a[at + 18] = seat.tilt ?? 0; a[at + 19] = extra?.tilt ?? 0;
+  a[at + 20] = seat.size ?? 1; a[at + 21] = w.size ?? 1; a[at + 22] = extra?.size ?? 1;
+  a[at + 23] = m.kind === 'ring' ? 1 : m.kind === 'bracelet' ? 2 : 0;
+  a[at + 24] = m.hole ? 1 : 0; a[at + 25] = m.hole ? m.hole.inner : 0;
 }
+const frameNumbers = (f: J.PlaceFrame): Float64Array => { const a = new Float64Array(FRAME_LEN); writeFrame(a, 0, f); return a; };
 
-/** jewel.ts placement */
+/** jewel.ts placement: the frame and the piece written into the module's staging, the matrix read back (a copy) */
+let placer: glue.JewelPlacer | null = null, staged: Float64Array | null = null;
 export function placementWasm(f: J.PlaceFrame, m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): J.M4 {
-  return glue.jewel_placement(frameNumbers(f), pieceNumbers(m, w, spot, extra));
+  placer ??= new glue.JewelPlacer();
+  if (!staged || staged.buffer !== memory!.buffer) staged = new Float64Array(memory!.buffer, placer.ptr(), FRAME_LEN + PARAMS_LEN + 16);
+  writeFrame(staged, 0, f);
+  writePiece(staged, FRAME_LEN, m, w, spot, extra);
+  placer.place();
+  return staged.slice(FRAME_LEN + PARAMS_LEN, FRAME_LEN + PARAMS_LEN + 16);
 }
-
-/** jewel.ts chainPoints */
-export const chainPointsWasm = (pos: ArrayLike<number>): Float32Array => glue.jewel_chain_points(f32(pos));
 
 /** placed.ts statics' ears: the base vertices whose region byte is `k` */
 export const earsWasm = (bytes: Uint8Array, k: number): Uint32Array => glue.jewel_ears(bytes, k);
@@ -138,7 +142,9 @@ export function chainSkinWasm(pos: Float32Array, tri: Uint32Array, labels: Uint8
 }
 /** jewel.ts chainRest, with jewel.ts placement at the neck as its `place` */
 export function chainRestWasm(skin: JewelChainSkinWasm, pts: Float32Array, f: J.PlaceFrame, m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'turn'>, tol = 0.0006): J.ChainRest {
-  const r = skin.rest(pts, frameNumbers(f), pieceNumbers(m, w, 'neck'), tol);
+  const p = new Float64Array(PARAMS_LEN);
+  writePiece(p, 0, m, w, 'neck');
+  const r = skin.rest(pts, frameNumbers(f), p, tol);
   return { at: [r[0], r[1], r[2]], tilt: r[3], size: r[4] };
 }
 

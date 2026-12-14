@@ -3,8 +3,8 @@
 //!
 //! - **sin, cos, atan2 are the page's own** (imported from `Math`): V8's are C (fdlibm) compiled per CPU, so no one
 //!   Rust copy matches V8 on every machine; the import is the same function the TypeScript calls. The placement's turns
-//!   (6 a turn, 2 turns a placement) and a ring's or a bracelet's section (16 ways round, a few hundred points) call
-//!   them: a few thousand calls a body at most.
+//!   call them (6 a turn, 2 turns a placement); a ring's or a bracelet's section asks only which of 16 ways round each
+//!   point is (`way16`), found by libm's atan2 in the module and by the page's only where the two could disagree.
 //! - **hypot** is V8's builtin (builtins/math.tq MathHypot: the largest magnitude taken out, a compensated sum of the
 //!   squares, the root times the largest), in plain IEEE steps (copied from accra-rig's jsmath.rs: 10^7 inputs, 0
 //!   differ); `sqrt(x² + y² + z²)` differs from it in about a third of cases.
@@ -50,6 +50,21 @@ pub fn atan2(y: f64, x: f64) -> f64 {
 
 /// Math.PI
 pub const PI: f64 = std::f64::consts::PI;
+
+/// `Math.min(15, Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * 16))`: which of 16 ways round (x, y)
+/// is in (jewel.ts section). Found by this module's own atan2 (libm's, compiled in: no call out of the module, which
+/// cost more than the rest of a wrist's section) wherever its sixteenths are more than 1e-9 from a whole number: the
+/// page's atan2 and libm's are each within a couple of ulps of the true angle (about 1e-15 in sixteenths), so the floor
+/// is the same; nearer a whole number, and for NaN, by the page's own, so the way is the TypeScript's everywhere
+#[inline]
+pub fn way16(y: f64, x: f64) -> f64 {
+    let f = ((y.atan2(x) + PI) / (2.0 * PI)) * 16.0;
+    let fl = f.floor();
+    if f - fl > 1e-9 && fl + 1.0 - f > 1e-9 {
+        return min(15.0, fl);
+    }
+    min(15.0, (((atan2(y, x) + PI) / (2.0 * PI)) * 16.0).floor())
+}
 
 /// Math.hypot over 1 to 4 numbers (V8's MathHypot)
 #[inline]

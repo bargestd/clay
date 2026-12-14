@@ -507,7 +507,7 @@ impl<'a> Body<'a> {
                 let a = dot(q, &u) - cu;
                 let c = dot(q, &w) - cw;
                 let d = js::hypot2(a, c);
-                let kf = js::min(15.0, (((js::atan2(c, a) + js::PI) / (2.0 * js::PI)) * 16.0).floor());
+                let kf = js::way16(c, a);
                 // (NaN: the TypeScript's near[NaN], a key the filter never reads)
                 if !(kf >= 0.0) {
                     continue;

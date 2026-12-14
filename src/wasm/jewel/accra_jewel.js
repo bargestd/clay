@@ -178,6 +178,42 @@ export class JewelChainSkin {
 if (Symbol.dispose) JewelChainSkin.prototype[Symbol.dispose] = JewelChainSkin.prototype.free;
 
 /**
+ * jewel.ts placement, through a staging of its own (one a thread): a place's frame (FRAME_LEN numbers, as JewelBody
+ * gives it) written at 0, the piece's (place.rs PARAMS_LEN) after it, `place` writes the 4 × 4 matrix by columns
+ * after those
+ */
+export class JewelPlacer {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        JewelPlacerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_jewelplacer_free(ptr, 0);
+    }
+    constructor() {
+        const ret = wasm.jewelplacer_new();
+        this.__wbg_ptr = ret;
+        JewelPlacerFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    place() {
+        wasm.jewelplacer_place(this.__wbg_ptr);
+    }
+    /**
+     * where the staging is (FRAME_LEN + PARAMS_LEN + 16 f64s)
+     * @returns {number}
+     */
+    ptr() {
+        const ret = wasm.jewelplacer_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) JewelPlacer.prototype[Symbol.dispose] = JewelPlacer.prototype.free;
+
+/**
  * placed.ts place(): each piece where its bone has it in a pose, `M` its placement, carried by its street bone's map
  * from the rest (shoe.ts boneMap: street ∘ fromRest). Its pieces and the rest's maps are kept; a pose is written into
  * its staging (`street_ptr`), then `place` writes each piece's matrix (16 numbers, by columns) at its slot in `out_ptr`
@@ -356,20 +392,6 @@ export class JewelStatics {
 if (Symbol.dispose) JewelStatics.prototype[Symbol.dispose] = JewelStatics.prototype.free;
 
 /**
- * jewel.ts chainPoints
- * @param {Float32Array} pos
- * @returns {Float32Array}
- */
-export function jewel_chain_points(pos) {
-    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.jewel_chain_points(ptr0, len0);
-    var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v2;
-}
-
-/**
  * placed.ts statics' ears: the base vertices whose byte in face-parts.bin's regions is `k`
  * @param {Uint8Array} bytes
  * @param {number} k
@@ -382,24 +404,6 @@ export function jewel_ears(bytes, k) {
     var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v2;
-}
-
-/**
- * jewel.ts placement: `frame` a place's frame (FRAME_LEN numbers, as JewelBody gives it), `params` the piece's
- * (place.rs PARAMS_LEN); the 4 × 4 matrix by columns
- * @param {Float64Array} frame
- * @param {Float64Array} params
- * @returns {Float64Array}
- */
-export function jewel_placement(frame, params) {
-    const ptr0 = passArrayF64ToWasm0(frame, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(params, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.jewel_placement(ptr0, len0, ptr1, len1);
-    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v3;
 }
 function __wbg_get_imports() {
     const import0 = {
@@ -441,6 +445,9 @@ const JewelBodyFinalization = (typeof FinalizationRegistry === 'undefined')
 const JewelChainSkinFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_jewelchainskin_free(ptr, 1));
+const JewelPlacerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_jewelplacer_free(ptr, 1));
 const JewelPoserFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_jewelposer_free(ptr, 1));

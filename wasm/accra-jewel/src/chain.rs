@@ -7,6 +7,13 @@
 //! sort: two flat arrays), each cell's list in the same order; every cell is first put in the key's own form (its
 //! coordinates as the key gives them back), so two cells the key makes one are one here too, and a cell asked of
 //! outside the grid is an empty one, as a key the Map lacks.
+//!
+//! What closest skips, without changing what it finds (the same triangle and barycentrics to the bit): a triangle met
+//! again in another cell of the same search (its distance was weighed the first time; the best only falls, and a
+//! triangle as near as the best does not take its place), and a triangle whose box is further than the best found so
+//! far by more than rounding could make up (1e-9 of it and 1e-14 m², where the closest point's rounding is ~1e-16 m:
+//! its closest point is in its box, the barycentrics all in [0, 1]). And `inside` asks first of the point that was in
+//! the skin last time: it only says whether any point is in, which the order cannot change.
 use crate::js;
 use crate::m4::{add, apply, cross, dot, len, sc, sub, V3};
 use crate::place::{placement, F, P_EXTRA_AT, P_EXTRA_SIZE, P_EXTRA_TILT};
@@ -84,6 +91,10 @@ pub struct ChainSkin {
     /// each kept triangle's corners (f64, as the TypeScript reads them) and its first-corner index in `tri`
     corners: Vec<[f64; 9]>,
     first: Vec<u32>,
+    /// each kept triangle's box (lowest x y z, highest x y z), and the search that last met it
+    boxes: Vec<[f64; 6]>,
+    met: Vec<u32>,
+    search: u32,
     /// the grid: its lowest cell, its size, and each cell's kept triangles (CSR: `start` a cell + 1, `list` slots)
     lo: [i64; 3],
     dim: [i64; 3],
@@ -91,8 +102,9 @@ pub struct ChainSkin {
     list: Vec<u32>,
     /// past GRID_MAX: each cell's key, sorted (then by slot), its slot at the same place in `list`
     keys: Vec<i64>,
-    /// scratch: the chain's points placed
+    /// scratch: the chain's points placed, and the last of them found in the skin
     world: Vec<f32>,
+    last_in: usize,
 }
 
 impl ChainSkin {
@@ -103,6 +115,7 @@ impl ChainSkin {
         let p = |i: usize| js::at32(pos, i);
         let mut corners = Vec::new();
         let mut first = Vec::new();
+        let mut fboxes: Vec<[f64; 6]> = Vec::new();
         let mut boxes: Vec<[i64; 6]> = Vec::new();
         let mut t = 0usize;
         while t < tri.len() {
@@ -116,7 +129,12 @@ impl ChainSkin {
                     lo[k] = (js::min3(p(a + k), p(b + k), p(c + k)) / CELL).floor() as i64;
                     hi[k] = (js::max3(p(a + k), p(b + k), p(c + k)) / CELL).floor() as i64;
                 }
-                corners.push([p(a), p(a + 1), p(a + 2), p(b), p(b + 1), p(b + 2), p(c), p(c + 1), p(c + 2)]);
+                let cs = [p(a), p(a + 1), p(a + 2), p(b), p(b + 1), p(b + 2), p(c), p(c + 1), p(c + 2)];
+                // (NaN corners: a NaN box, which no test skips)
+                let lo3 = |k: usize| if cs[k].is_nan() || cs[k + 3].is_nan() || cs[k + 6].is_nan() { f64::NAN } else { cs[k].min(cs[k + 3]).min(cs[k + 6]) };
+                let hi3 = |k: usize| if cs[k].is_nan() || cs[k + 3].is_nan() || cs[k + 6].is_nan() { f64::NAN } else { cs[k].max(cs[k + 3]).max(cs[k + 6]) };
+                fboxes.push([lo3(0), lo3(1), lo3(2), hi3(0), hi3(1), hi3(2)]);
+                corners.push(cs);
                 first.push(t as u32);
                 boxes.push([lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]]);
             }
@@ -140,17 +158,22 @@ impl ChainSkin {
             lo = [lo[0].min(i), lo[1].min(j), lo[2].min(k)];
             hi = [hi[0].max(i), hi[1].max(j), hi[2].max(k)];
         }
+        let nk = corners.len();
         let mut s = ChainSkin {
             pos: pos.to_vec(),
             tri: tri.to_vec(),
             corners,
             first,
+            boxes: fboxes,
+            met: vec![0; nk],
+            search: 0,
             lo: [0; 3],
             dim: [0; 3],
             start: vec![0],
             list: Vec::new(),
             keys: Vec::new(),
             world: Vec::new(),
+            last_in: 0,
         };
         if cells.is_empty() {
             return s;
@@ -187,30 +210,37 @@ impl ChainSkin {
         s
     }
 
-    /// a cell's kept triangles' slots (none: an empty slice)
+    /// a cell's kept triangles' slots: where they are in `list` (none: an empty range)
     #[inline(always)]
-    fn cell(&self, i: i64, j: i64, k: i64) -> &[u32] {
+    fn cell(&self, i: i64, j: i64, k: i64) -> (usize, usize) {
         let (i, j, k) = canon(i, j, k);
         if !self.keys.is_empty() {
             let key = ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512);
             let a = self.keys.partition_point(|&x| x < key);
             let b = self.keys.partition_point(|&x| x <= key);
-            return &self.list[a..b];
+            return (a, b);
         }
         let (x, y, z) = (i - self.lo[0], j - self.lo[1], k - self.lo[2]);
         if x < 0 || y < 0 || z < 0 || x >= self.dim[0] || y >= self.dim[1] || z >= self.dim[2] {
-            return &[];
+            return (0, 0);
         }
         let c = ((x * self.dim[1] + y) * self.dim[2] + z) as usize;
-        &self.list[self.start[c] as usize..self.start[c + 1] as usize]
+        (self.start[c] as usize, self.start[c + 1] as usize)
     }
     /// TriIndex.closest(p, bary, rings): the closest kept triangle to p (its first-corner index; −1 none within
     /// `rings` cells) and the barycentrics there
-    fn closest(&self, p: &V3, bary: &mut [f64; 3], rings: i64) -> i64 {
+    fn closest(&mut self, p: &V3, bary: &mut [f64; 3], rings: i64) -> i64 {
         if !(p[0].is_finite() && p[1].is_finite() && p[2].is_finite()) {
             // (NaN: the TypeScript's loops never run; ±∞ never meets a body)
             return -1;
         }
+        // (this search's mark on the triangles it meets; every mark cleared when the count comes round)
+        self.search = self.search.wrapping_add(1);
+        if self.search == 0 {
+            self.met.fill(0);
+            self.search = 1;
+        }
+        let mark = self.search;
         let ci = (p[0] / CELL).floor() as i64;
         let cj = (p[1] / CELL).floor() as i64;
         let ck = (p[2] / CELL).floor() as i64;
@@ -225,8 +255,21 @@ impl ChainSkin {
                         if (i - ci).abs().max((j - cj).abs()).max((k - ck).abs()) < ring {
                             continue;
                         }
-                        for &slot in self.cell(i, j, k) {
-                            let c = &self.corners[slot as usize];
+                        let (from, to) = self.cell(i, j, k);
+                        for at in from..to {
+                            let slot = self.list[at] as usize;
+                            if self.met[slot] == mark {
+                                continue;
+                            }
+                            self.met[slot] = mark;
+                            let bx = &self.boxes[slot];
+                            let gx = (bx[0] - p[0]).max(p[0] - bx[3]).max(0.0);
+                            let gy = (bx[1] - p[1]).max(p[1] - bx[4]).max(0.0);
+                            let gz = (bx[2] - p[2]).max(p[2] - bx[5]).max(0.0);
+                            if gx * gx + gy * gy + gz * gz > best * (1.0 + 1e-9) + 1e-14 {
+                                continue;
+                            }
+                            let c = &self.corners[slot];
                             let a: V3 = [c[0], c[1], c[2]];
                             let b: V3 = [c[3], c[4], c[5]];
                             let d: V3 = [c[6], c[7], c[8]];
@@ -237,7 +280,7 @@ impl ChainSkin {
                             let dd = x * x + y * y + z * z;
                             if dd < best {
                                 best = dd;
-                                best_t = self.first[slot as usize] as i64;
+                                best_t = self.first[slot] as i64;
                                 *bary = w;
                             }
                         }
@@ -254,22 +297,24 @@ impl ChainSkin {
     }
 
     /// closest, for the proof
-    pub fn closest_probe(&self, p: &V3, bary: &mut [f64; 3], rings: i64) -> i64 {
+    pub fn closest_probe(&mut self, p: &V3, bary: &mut [f64; 3], rings: i64) -> i64 {
         self.closest(p, bary, rings)
     }
 
     /// chainRest's `inside`: whether a point of the chain placed (`world`) is in the skin, moved by d
-    fn inside(&self, n: usize, d: &V3, tol: f64) -> bool {
-        let sp = &self.pos;
-        let st = &self.tri;
+    fn inside(&mut self, n: usize, d: &V3, tol: f64) -> bool {
         let mut w = [0.0f64; 3];
-        for i in 0..n {
+        let first = if self.last_in < n { self.last_in } else { 0 };
+        for step in 0..n {
+            let i = if first + step < n { first + step } else { first + step - n };
             let q: V3 = [self.world[3 * i] as f64 + d[0], self.world[3 * i + 1] as f64 + d[1], self.world[3 * i + 2] as f64 + d[2]];
             let t = self.closest(&q, &mut w, 2);
             if t < 0 {
                 continue;
             }
             let t = t as usize;
+            let sp = &self.pos;
+            let st = &self.tri;
             let (a, b, c) = (3 * st[t] as usize, 3 * st[t + 1] as usize, 3 * st[t + 2] as usize);
             let aa: V3 = [sp[a] as f64, sp[a + 1] as f64, sp[a + 2] as f64];
             let bb: V3 = [sp[b] as f64, sp[b + 1] as f64, sp[b + 2] as f64];
@@ -282,6 +327,7 @@ impl ChainSkin {
             let nn = cross(&sub(&bb, &aa), &sub(&cc, &aa));
             let r = sub(&q, &p);
             if dot(&r, &nn) < 0.0 && len(&r) > tol {
+                self.last_in = i;
                 return true;
             }
         }
@@ -295,6 +341,7 @@ impl ChainSkin {
         let n = pts.len() / 3;
         self.world.clear();
         self.world.resize(3 * n, 0.0);
+        self.last_in = 0;
         let mut pp = [0.0f64; crate::place::PARAMS_LEN];
         pp.copy_from_slice(&params[..crate::place::PARAMS_LEN]);
         pp[P_EXTRA_AT] = 0.0;
@@ -352,23 +399,5 @@ impl ChainSkin {
             }
         }
         ([0.0, 0.0, 0.0], 0.0, 1.0)
-    }
-}
-
-/// jewel.ts chainPoints: a chain's points its rest is found by, at most 700 of its own
-pub fn chain_points(pos: &[f32], out: &mut Vec<f32>) {
-    let nv = pos.len() / 3;
-    let stride = 1.max(nv.div_ceil(700));
-    let m = nv.div_ceil(stride);
-    out.clear();
-    out.resize(3 * m, 0.0);
-    let mut k = 0;
-    let mut i = 0;
-    while i < nv {
-        out[3 * k] = pos[3 * i];
-        out[3 * k + 1] = pos[3 * i + 1];
-        out[3 * k + 2] = pos[3 * i + 2];
-        i += stride;
-        k += 1;
     }
 }

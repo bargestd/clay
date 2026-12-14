@@ -59,6 +59,22 @@ export class JewelChainSkin {
 }
 
 /**
+ * jewel.ts placement, through a staging of its own (one a thread): a place's frame (FRAME_LEN numbers, as JewelBody
+ * gives it) written at 0, the piece's (place.rs PARAMS_LEN) after it, `place` writes the 4 × 4 matrix by columns
+ * after those
+ */
+export class JewelPlacer {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor();
+    place(): void;
+    /**
+     * where the staging is (FRAME_LEN + PARAMS_LEN + 16 f64s)
+     */
+    ptr(): number;
+}
+
+/**
  * placed.ts place(): each piece where its bone has it in a pose, `M` its placement, carried by its street bone's map
  * from the rest (shoe.ts boneMap: street ∘ fromRest). Its pieces and the rest's maps are kept; a pose is written into
  * its staging (`street_ptr`), then `place` writes each piece's matrix (16 numbers, by columns) at its slot in `out_ptr`
@@ -126,20 +142,9 @@ export class JewelStatics {
 }
 
 /**
- * jewel.ts chainPoints
- */
-export function jewel_chain_points(pos: Float32Array): Float32Array;
-
-/**
  * placed.ts statics' ears: the base vertices whose byte in face-parts.bin's regions is `k`
  */
 export function jewel_ears(bytes: Uint8Array, k: number): Uint32Array;
-
-/**
- * jewel.ts placement: `frame` a place's frame (FRAME_LEN numbers, as JewelBody gives it), `params` the piece's
- * (place.rs PARAMS_LEN); the 4 × 4 matrix by columns
- */
-export function jewel_placement(frame: Float64Array, params: Float64Array): Float64Array;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -147,11 +152,10 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_jewelbody_free: (a: number, b: number) => void;
     readonly __wbg_jewelchainskin_free: (a: number, b: number) => void;
+    readonly __wbg_jewelplacer_free: (a: number, b: number) => void;
     readonly __wbg_jewelposer_free: (a: number, b: number) => void;
     readonly __wbg_jewelstatics_free: (a: number, b: number) => void;
-    readonly jewel_chain_points: (a: number, b: number) => [number, number];
     readonly jewel_ears: (a: number, b: number, c: number) => [number, number];
-    readonly jewel_placement: (a: number, b: number, c: number, d: number) => [number, number];
     readonly jewelbody_frame: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly jewelbody_frame_out: (a: number) => [number, number];
     readonly jewelbody_from_render: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
@@ -161,6 +165,9 @@ export interface InitOutput {
     readonly jewelchainskin_closest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
     readonly jewelchainskin_rest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly jewelplacer_new: () => number;
+    readonly jewelplacer_place: (a: number) => void;
+    readonly jewelplacer_ptr: (a: number) => number;
     readonly jewelposer_clear: (a: number) => void;
     readonly jewelposer_new: (a: number) => number;
     readonly jewelposer_off: (a: number, b: number) => void;
