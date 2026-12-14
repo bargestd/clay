@@ -2195,3 +2195,169 @@ Quantised pose upload (queue, 13 people): 6.26 -> 3.13 MB a frame saved ~0.08 ms
 Not measured: the shipping build's speed in Node and in Chrome (both queued); a browser without wasm SIMD (the scalar
   module is proved in Node only); other hardware
 ```
+
+## The WebGPU kernel: the correctives' skinning on a worker's own device (plan item 5, 14 Dec 2026)
+
+The plan's item 5: find the one job of Adam's workers where WebGPU compute would win most, prototype it in a worker on
+a device of its own, time it against the wasm on the same inputs with the frame's own GPU work alongside, and land it
+only if it clearly wins. The game draws with WebGL2, whose buffers a WebGPU device cannot share, and the frame loop
+never reads back from a GPU, so a kernel can only pay as an offload inside a worker: inputs written to its own device,
+the answer read back with `mapAsync` and handed on as the workers' answers are.
+
+### Which job (tools/human/scale/jobprof.mjs)
+
+`jobprof.mjs` runs the street-life playground with N people, traces every thread in Chrome, sorts the threads into
+the page and each pool by the files they run, and counts each pool's requests and answers by type in the window
+(a wrapper round `Worker` on the page). 60 people, `pool=4`, High, seed 7, 20 s sampled; the machine was under heavy
+load from other sessions throughout (load average 65 to 120 on 12 cores), so the milliseconds are inflated several
+times and only the shares are meant.
+
+| Window | hair | clothes | body | live | page |
+|---|---|---|---|---|---|
+| spawning (8 s after the 60 were ready) | 5.09 cores | 4.20 | 2.27 | 0.88 | 0.54 |
+| steady (60 s after) | 3.28 | 1.70 | 1.97 | 1.88 | 0.28 |
+
+Steady, by request (the workers' own ms, inflated by the load): `body.pose` 3,242 a 20 s at 8.7 ms, `clothes.pose`
+3,242 at 8.3 ms, `body.streetRest` 106 at 90 ms, `clothes.warm` 138 at 71 ms, `live.frame` 389 at 24 ms, `hair.grow`
+50 (60.5 s of grow, mostly Kobina's vendored HairSystem: `applyScalp` 35.6 s, `setStyle` 33.9 s, the scalp map's bake
+16.6 s). In the body pool, `prepare` (bake_street then prepare_pose) is 8.6 s of 39.4 s, of which `prepare_pose`
+7.2 s: the 34 corrective keys, every one of the 21,049 render vertices skinned twice a key.
+
+The candidates the plan named, and why the correctives were tried first:
+- **Live cloth** (wasm/accra-live): 0.5 to 1.9 cores, but its step is a sequential Gauss-Seidel solve over each
+  garment (a vertex's correction feeds the next's), so a GPU version is a different solver (Jacobi or graph-coloured),
+  not this one; the cloth would move differently. Not a port.
+- **Clothes fit at a level switch** (clothfit.rs bind, transfer_skin): searches, votes and ties per garment vertex,
+  branchy and serial in parts; the Rust is already the port. Not a clean kernel.
+- **Hair grow** (the biggest at both windows): mostly Kobina's vendored TypeScript (src/hair/vendor), which stays
+  byte-identical; its loops go to Rust on our side first (the Rust rule), and the scalp field per texel is the
+  style's whole field (settings, braids, scalp outline), a re-implementation in WGSL, not a kernel.
+- **The body's bake** (morphs over 21,049 vertices): 2 to 6 ms a person, once a spawn.
+- **The correctives** (`make_shapes`, pose.rs): 34 keys x 21,049 vertices x 8 bones, the same few lines each, Adam's
+  own Rust, about 40 ms a job on an idle core (Node, below) and 70 to 90 ms in the loaded workers. The one data
+  parallel job of any size. Tried.
+
+### Question 1 before any kernel: who reads the correctives
+
+`prepare_pose` is `Poser::new` (the full rig on the street bake) and `make_shapes` (the 34 keys' correctives: every
+vertex skinned twice a key). The worker runs it in `prepare` for `rig`, `farFit` (and each variant), `streetRest`,
+`bones`, `restPress` and `pose`. Only one thing reads the correctives: `Human.pose` in mode 2, `corrected`
+(`lbs(.., correct = true, ..)`), which the ladder asks for at L0 (`editor`) and L1 (`close`) only. L2 and L3's
+upper part pose `full` (mode 1, no correctives), L3's lower part and L4 `street`, GPU-skinned people ask `bones`
+(`pose_bones`, no skinning at all), `restPress` poses `full`, and `streetRest`/`farFit` read only the street bake's
+positions. So the correctives are needed for at most humanLadder's L0 + L1 people: none on Low ([0, 0, ...]), 2 on
+Medium, 7 on High, 10 on Ultra; and in the steady 60-person window above, every one of the 106 `streetRest` jobs made
+all 34 keys' shapes (7.2 s of the body pool's 39.4 s) for people who were going onto the GPU's skinning.
+
+In Node (the kernel's build of the crate, called directly; taken at 03:10 before the queue, load 75 to 108, so the
+ratio is what is meant): `prepare_pose` 40.0 ms at best (p50 88.7, 24 runs), its first half alone (`prepare_keys`
+below: the full rig and the 34 keys' poses, no skinning) 0.69 ms at best (p50 1.39). The skinning is 98% of the job.
+
+### The kernel (apps/sandbox/gpukernel; wasm/accra-human src/pose_keys.rs, src/api_keys.rs)
+
+- **Rust's half.** `Human.prepare_keys` makes the full rig on the street bake (`Poser::new`) and poses each key's bones
+  (`Poser::make_keys`: make_shapes' key loop head, copied, make_shapes itself untouched), and leaves the poser where
+  prepare_pose leaves it but with no shapes. `keys_bones` gives each key's bones as 20 floats (matrix rows,
+  translation, and the dual quaternion made by `matq`/`qmul` as `dqs` makes it), `keys_strength` the keys'
+  strengths, `keys_skin` the skin the keys blend (8 bones and weights a vertex, short ones padded with their first
+  bone at no weight, which adds nothing to either blend and keeps dqs' sign reference). `set_key_shapes` takes the
+  kernel's entries back, sorts each key's by vertex as make_shapes lists them, and gives the poser its shapes. Both
+  new files are children of pose.rs and api.rs by `#[path]` (one hook line each), so the poser's own code is not
+  touched.
+- **The GPU's half** (keysKernel.ts, WGSL): one invocation a (vertex, key), 329 x 34 workgroups of 64; linear
+  blending, dual-quaternion blending, their difference, the 0.1 mm cut, the blended turn's inverse by inv3's
+  cofactors and the key's strength, each written as make_shapes writes it (checked term by term). A vertex that moves
+  takes a slot by an atomic counter and writes its key, vertex and offset (5 words). The skin goes up once a worker;
+  each job sends the street rest (252 KB, read in place from the wasm's memory), the keys' bones (443 KB) and reads
+  back the count and about 12,400 entries (248 KB) by `mapAsync`, handed to Rust straight from the mapped range.
+- **The device**: the worker's own (`requestAdapter({ powerPreference: 'high-performance' })`), null where WebGPU is
+  missing, in which case the CPU makes them.
+
+The floor under any such job (floor.worker.ts: a trivial pass, copy, mapAsync, copy out; bench page alone, 60 reps,
+under the lock at 02:22 before the queue, load 72 to 102): the device 170 ms to open; warm round trips p50 1.1 ms at
+4 B, 1.1 ms at 64 KB, 1.5 ms at 252 KB, 1.8 ms at 860 KB, 3.2 ms at 4 MB, p90 5 to 8 ms (the load).
+
+### Timed (the main session's queue, job 20261214T032144-adam-gpukernel-keys-alone; bench page alone, load 9)
+
+6 DNAs, 24 reps, the two ways alternated each rep (CPU first on even reps, GPU first on odd), the Rust way on the
+shipped src/wasm/human as of 28ef742 (its skinnings in SIMD), the GPU way's Rust half on the kernel's build (`.cache/gpukernel/human`, the same crate plus
+the two files, built without LTO):
+
+| | first | p50 | p90 | max |
+|---|---|---|---|---|
+| Rust prepare_pose | 17.61 ms | 14.37 ms | 14.55 ms | 14.61 ms |
+| GPU, in all | 6.82 ms (+ 177.5 ms to open the device) | 2.51 ms | 2.65 ms | 2.71 ms |
+| of which Rust's half (prepare_keys and the inputs) | 0.92 | 0.64 | 0.68 | |
+| writing the buffers | 1.99 | 0.20 | 0.22 | |
+| the GPU and the read-back (the worker idle) | 3.27 | 1.44 | 1.58 | |
+| set_key_shapes | 0.65 | 0.21 | 0.23 | |
+
+The worker's own time a job: 1.05 ms against 14.37 (14x less); the job's wall time 2.51 ms against 14.37 (5.7x).
+
+The shapes, both ways, per DNA: 12,306 to 12,362 entries in common, worst difference on them 0.00065 to 0.00093 mm;
+one DNA (4) with 2 entries the CPU keeps and the GPU does not, each 0.10024 mm: vertices on make_shapes' cut
+(|dw|² < 1e-8 m², 0.1 mm), where the GPU's fused multiply-adds round to the other side (WGSL has no switch for
+them). So not bit for bit: the largest difference is the cut itself, 0.1 mm at a key fully on, and under 0.001 mm
+everywhere else.
+
+### Beside the frame (queue job 20261214T032145-adam-gpukernel-keys-p60; load 8 at the start, 12 at the end)
+
+street-life, 60 people (`level=ladder`, `pool=4`, seed 7, the crowd's own 60 DNAs), then a fifth worker making one
+person's correctives every 100 ms (about 10 jobs a second, twice the steady crowd's 5 `streetRest` a second) by Rust,
+by the kernel, or not at all: blocks none, cpu, gpu, gpu, cpu, none, 3 rounds, 240 frames each after 30 let pass; the
+frame interval, and the frame's own GPU time by a timer query round its one render. Medians of each way's 6 blocks:
+
+| | frame p50 | p90 | p99 | worst | frame's GPU p50 | GPU p90 | the job | jobs |
+|---|---|---|---|---|---|---|---|---|
+| no job | 12.57 ms | 15.95 | 30.72 | 34.59 | 12.24 | 14.37 | | 0 |
+| Rust | 12.87 | 18.54 | 49.78 | 127.32 | 13.43 | 17.30 | 23.08 | 189 |
+| GPU kernel | 12.74 | 21.15 | 59.49 | 100.13 | 14.72 | 24.83 | 3.79 | 209 |
+
+The blocks are noisy (one way's GPU p50 ranges 9 to 18 ms between blocks), but the frame's p90 rose in every one of
+the GPU's six blocks (16.2 to 33.7 ms, against 14.9 to 16.6 with no job; Rust's 15.5 to 29.9). At 60 people on High the
+frame is the GPU's (12.2 of 12.6 ms), so the kernel's dispatches come out of it. Inside the crowd the bench gave Rust
+19.1 ms p50 against the kernel's 3.0 (cold 9.5, the device 25 ms to open); the shapes as above (3 of 12 DNAs with an
+entry or two on one side only, each at the 0.1 mm cut; the rest under 0.001 mm).
+
+### Decision: not landed
+
+The kernel wins the worker's time (23 ms -> 3.8 ms a job, the worker itself busy about 1 ms of it) and loses the frame:
+the GPU it uses is the frame's limit with a crowd, and the frame's p90 and p99 were worse beside it than beside the
+Rust job. And question 1 decides it before that: the job it speeds up is 98% work nobody reads. The correctives are
+read by `pose` in `corrected` mode only, at L0 and L1 (0 people on Low, 2 on Medium, 7 on High, 10 on Ultra); every
+other `prepare` (`streetRest`, `bones`, `rig`, `farFit`, `restPress`, the `full` and `street` poses) needs only the
+rig, which is 0.64 ms of the 14.4. Making the 34 keys' shapes only when a `corrected` pose first needs them takes
+about 13.7 ms off nearly every `prepare` on every preset, with nothing on the GPU, the same bits (the same make_shapes,
+run later) and no WebGPU. That is the change to make; it is not made here (a change to the body worker and api.rs,
+outside this item), and is offered to the main session.
+
+What is kept, none of it in the game: the bench (apps/sandbox/gpu-kernel.html, gpukernel/: floor.worker.ts,
+keys.worker.ts, keysKernel.ts), its driver tools/human/scale/gpukernel.mjs, the job profiler jobprof.mjs, and the two
+Rust files behind accra-human's new `gpukernel` feature (`#[cfg(feature = "gpukernel")]` on their one hook line each in
+api.rs and pose.rs), so the shipped module has none of it. `prepare_keys` is the rig-only half the lazy change needs.
+No Quality field and no `?gpukernel` switch: nothing landed to switch.
+
+TypeScript left in what this touched: keysKernel.ts and the two workers are WebGPU calls, buffers and messages (what
+wasm cannot do); the de-interleave of the kernel's entries and the shapes' sort are in Rust (set_key_shapes). The
+bench's shape comparison (keys.worker.ts `compare`) is TypeScript: a check over two outputs, not game code.
+
+For the other sessions: my two lines in api.rs and pose.rs are the `#[cfg(feature = "gpukernel")]` hooks; leave them
+or move them with the files. Building the kernel's module: the header of gpukernel.mjs.
+
+```
+Perf: the body's correctives (prepare_pose's 34 keys) as a WebGPU compute kernel in a worker (plan item 5): NOT LANDED
+Scales with: people prepared a second (5 a second at 60 people steady; every streetRest, rig, farFit, bones, pose
+  after a level or DNA change); the kernel: 34 x 21,049 invocations a job
+Frame, no job -> Rust job -> GPU job (60 people, High ladder, pool 4, 1280 x 720, median of 6 blocks x 240 frames,
+  the main session's queue, load 8 to 12):
+  p50 12.57 -> 12.87 -> 12.74 ms, p90 15.95 -> 18.54 -> 21.15, p99 30.72 -> 49.78 -> 59.49
+  the frame's GPU time p50 12.24 -> 13.43 -> 14.72 ms, p90 14.37 -> 17.30 -> 24.83
+Worker: a job 14.37 ms (Rust, alone) -> 2.51 ms (GPU, of which ~1.05 ms the worker's own); in the crowd 19.1 -> 3.0
+GPU memory (had it landed): ~4.6 MB a body worker (skin 1.35 MB, entries 1.3 MB twice, rest and bones 0.7 MB), a
+  device a worker (25 to 177 ms to open)
+Shapes: not bit for bit; the largest difference 0.1 mm (entries on make_shapes' 0.1 mm cut), 0.001 mm elsewhere
+Per preset: nothing landed. The lazy correctives (not made): Low saves every prepare's 13.7 ms (no L0/L1), Medium,
+  High and Ultra all but their 2 / 7 / 10 nearest people's
+Bench flight: not run (nothing landed)
+Not measured: other GPUs (a discrete GPU with spare compute might come out differently); the lazy change itself
+```
