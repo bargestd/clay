@@ -1932,9 +1932,23 @@ CPU with all its influences, then with its K heaviest renormalised, as the shade
   crowd). A cut that is under half a pixel at a level's own heights is 5 to 20 times that on the capped people.
 
 So no cut by level is safe as the levels stand. A cut by height on the screen, the way the faces now go, is the form
-that would be. What an influence costs the GPU a vertex is queued (skinread.mjs, 20261214T032509: 1, 2, 4 and 8
-influences on points clipped, so the vertex work is all there is). The shoes' 4 reads against the 1 they carry are the
-first place to spend it; the shoes are their own session's.
+that would be.
+
+What an influence costs the GPU a vertex (skinread.mjs, queue job 20261214T034901 after a first run whose frames were
+snapped to 1.2 ms steps; 48 M vertices a frame on points clipped, so the vertex work is all there is; four rounds each,
+load 8 to 10):
+
+| Influences read | ms a frame | ms a million vertices |
+|---|---|---|
+| 1 | 10.3 | 0.215 |
+| 2 | 10.2 | 0.213 |
+| 4 | 10.3 | 0.215 |
+| 8 | 15.5 | 0.323 |
+
+On this M3 reading 1, 2 or 4 costs the same; only 8 costs more, about 0.11 ms a million vertices. So the shoes' 4 reads
+against the 1 they carry cost nothing to cut (0 of 529k vertices' worth), and the 8-influence reads (about 120k
+vertices a frame at 60 people on High) cost about 0.013 ms. Nothing here is worth a cut or its look risk; item 2 is
+closed with nothing changed. Not measured: other GPUs (a phone's or an integrated one may price the reads otherwise).
 
 ### 3. Skin slivers at the shoe's ankle collar
 
@@ -2165,9 +2179,6 @@ pairs' median; 107 draws fewer (about 5 µs a draw). They are on for every prese
 
 ### What is still wrong
 
-- Skin (2): the shoes read 4 influences where they carry 1, on 529k vertices a frame at 60 people on High. No cut by
-  level is safe while the caps put tall people in the low levels; a cut by height on the screen is the form that would
-  be. What an influence costs the GPU a vertex is queued again (skinread2: the first run's numbers were snapped to 1.2 ms steps).
 - Ankle (3): the skin over the shoes' walls at the collar shows on both paths (the throat's push limit and the press
   height set by laces and facing edges); two candidates tried in Node, neither better on every shoe. The GPU path's
   collar skin, half foot and half shin, drifts 5 to 22 mm against the rigid shoe as the ankle bends.
