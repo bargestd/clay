@@ -164,6 +164,9 @@ function hairFilesOf(root: string): Promise<HairFiles> {
       t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.generateMipmaps = true;
       return t;
+    }, (e: unknown) => {
+      // (the loader rejects with the picture's bare error event, logged as "[object Event]": named here)
+      throw new Error(`${url.href}: the picture did not load (${e instanceof Event ? `${e.type} event` : String(e)})`);
     });
     const atlas = await Promise.all([tex(MASK_URL), tex(FLOW_URL)]) as [THREE.Texture, THREE.Texture];
     let body: { field: BodyHairField; pool: FolliclePool } | null = null;
