@@ -1358,7 +1358,8 @@ Proof (Node, the TypeScript and the Rust on inputs recorded in the playground, O
 11, 29 bodies: the body in base order 29, the ears 6, placeFrame 696 (every place on every body) and 64 found by the
 port in Chrome, the 5 refusals in the same words, placement 27,310 (every piece at every place, four ways worn) and 50
 from the page, TriIndex.closest 56,000 points (2 and 8 rings), chainRest 14 worn chains (and the first port's 18
-rests in the bench against the skips': the same), the per-pose placing 512: 0 differ. In the page itself: everyone's jewellery placed by the Rust, then found again by the TypeScript
+rests in the bench against the skips': the same), every chain on every body of seed 7 (210 rests), the per-pose
+placing 512: 0 differ. In the page itself: everyone's jewellery placed by the Rust, then found again by the TypeScript
 in the same held page: the meshes' matrices 24 of 24 and 33 of 33 the same, and close shots of every piece (two runs,
 24 and 33 pieces) the same to the pixel; a page with `?jewel=ts` places everything with no error.
 
@@ -1489,7 +1490,13 @@ Node, the two ways in turns, median of 5 after a warm-up, µs a call TypeScript 
 - skin8Of, a garment: 32 -> 24 (1.4x; 1.1x, 1.6x); the body once: 2.0 -> 1.6 ms (1.3x; 2.3x, 1.6x)
 rigidSkin8 (a placed thing on one bone) was ported and measured 0.53 to 0.82x as fast (a fill of one value is all it
 does, and the copy out costs more): taken back out of the crate, kept in TypeScript with that note in gpuSkin.ts.
-In Chrome (`--page`, the view's methods timed on the page, A B A B): waiting for the browser lock when this was written; below when in.
+In Chrome (`--page`: the view's methods timed by the page's clock, street-life at the close level, 8 people, all on
+live cloth there, a fresh page a round, A B A B, median of 2, µs a call TypeScript -> Rust): over 15 s of walking,
+place 48.1 -> 17.4 (2.8x, 11,136 calls), placeLive 97.9 -> 36.6 (2.7x, 5,568 calls), setPosed 0.7 -> 0.6; so the
+view's main-thread time for the 8 (placeLive, which holds their place calls) went from 36 to 14 ms a second (0.30 to
+0.11 ms a frame at 120). At their dressing: show 4,413 -> 1,879 (2.3x), detailOf 389 -> 109 (3.6x), applyWrinkles
+1,291 -> 384 (3.4x); indexOf with nothing tucked 8.1 against 10.0 and 6.9 in the two Rust rounds (a tie at 8 calls;
+kept Rust).
 
 TypeScript left: view.ts's three.js work (attributes, needsUpdate, the sphere object, materials, meshes, the GPU skin's
 setup) and lookWasm.ts's hand-over (views on the module's memory, one copy in and out a call, the atan2 loop); the
