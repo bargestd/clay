@@ -63,8 +63,8 @@ crowd stood differently in the two runs: then L0 2, L1 4, L2 10, L3 3; now L0 1,
 
 | | Count |
 |---|---|
-| Changes made | 31 |
-| Helped | 25 |
+| Changes made | 33 |
+| Helped | 27 |
 | Tied (inside the noise, or no speed aim) | 2 (the face in Rust on the page, six levels) |
 | Helped, with a cost elsewhere that was kept for what it buys | 3 (clothes fitted only either side: −26 % memory, +42 % worker time; hair keeping its grows: −30 % grows, +208 to 245 MB; maps by level: −97 % memory, p99 +27 %) |
 | Measured worse at first, then fixed | 1 (the shared far body's first switch, fixed by programs made ahead; it is counted under "helped") |
@@ -105,6 +105,7 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | Shared far body | p50, all at L4 | 19 | 2.0 to 2.1 ms | 1.5 to 1.8 ms | −0.2 to −0.6 ms | −10 to −29 % | 1.1 to 1.4× | helped |
 | | p99, all at L4 | 19 | 3.2 to 3.3 ms | 3.1 to 3.3 ms | 0 | 0 % | | tie |
 | | worst, the first switch to L3 | 19 | 74 to 109 ms | 107 to 148 ms | +33 to +39 ms | +36 to +45 % | | hurt, then fixed by programs made ahead |
+| The shoes' skeleton written once a pose, not by three every frame | the page's render a frame | 60 | | | −0.27 ms | | | helped (load 45 to 64; 46 of 56 held shots apart by 1 to 13 edge pixels of 576,000) |
 | A pair of shoes in one draw | the page's render for the shoes | 60 | 1.68 ms | 1.43 ms | −0.25 ms | −15 % | 1.17× | helped |
 | Clothes' look in Rust | the garment view on the page | 8 close | 0.30 ms a frame | 0.11 ms a frame | −0.19 ms | −63 % | 2.7× | helped |
 | | show | 8 close | 4.4 ms | 1.9 ms | −2.5 ms | −57 % | 2.3× | helped |
@@ -113,6 +114,13 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | | far normals, a pose | street | 0.175 ms | 0.005 ms | −0.17 ms | −97 % | 35× | helped |
 | Jewellery in Rust | a worn place's frame on the page | 19 | 285 µs | 46 µs | −239 µs | −84 % | 6.2× | helped |
 | | the body in base order | 19 | 863 µs | 58 µs | −805 µs | −93 % | 14.9× | helped |
+| Shoes in Rust | placing a pose by the full rig (Node, load 30 to 40) | | 2.48 µs | 0.28 µs | −2.20 µs | −89 % | 8.9× | helped (0 of 60.6 million values differ; 56 of 56 shots identical) |
+| | standing a fit (Node) | | 1.036 ms | 0.119 ms | −0.917 ms | −89 % | 8.7× | helped |
+| | placing a pose by the street (Node) | | 2.68 µs | 0.51 µs | −2.17 µs | −81 % | 5.3× | helped |
+| | measuring the body (Node) | | 0.752 ms | 0.226 ms | −0.526 ms | −70 % | 3.3× | helped |
+| | a page press, 21,049 vertices (Node) | | 0.73 ms | 0.46 ms | −0.27 ms | −37 % | 1.6× | helped |
+| | a pair's geometry (Node) | | 0.358 ms | 0.244 ms | −0.114 ms | −32 % | 1.5× | helped |
+| | mirroring a shoe's sides (Node) | | 0.131 ms | 0.102 ms | −0.029 ms | −22 % | 1.3× | helped |
 | Face, head and palettes in Rust | faceTick, a tick (Node) | | 6.4 to 7.3 µs | 0.93 to 1.04 µs | about −5.9 µs | −85 % | 7× | helped |
 | | the people's update on the page | 19 | 0.62 ms | 0.52 ms | −0.10 ms | −16 % | | tie (inside the run-to-run drift) |
 | | same | 60 | 1.53 ms | 1.57 ms | +0.04 ms | +3 % | | tie (worked out: about 0.05 ms a frame, too small to see) |
