@@ -2038,3 +2038,147 @@ number (20261214T032510).
   check.
 - Lips (6): the near level's cut and its missing teeth and tongue, Kobina's choice (the packs must be rebuilt).
 - 3, 7 and 8b: below, when their helpers report.
+
+## Adam's hottest loops in wasm SIMD (14 Dec 2026, night; plan item 4)
+
+By the SIMD side session of the Adam at scale session. Commits: **28ef742** (the SIMD loops, their proof tool, the
+new SIMD build), **f98c120** (a scalar build for a browser without wasm SIMD, picked at load; `?simd=0` for the A/B),
+**be7a380** (the proof tool made to load the build under proof even where the worker picks its own module).
+
+### What the profile put on top
+
+A profile at 60 people (street-life, pool 4, the ladder; Chrome's profiler on a machine at load 100 to 178, so a
+ranking, not costs). Seconds of each function's own time over the same recording:
+- the body worker, busy 30% of the time: Baker::finish 4.59 s, Layer::limit 3.27, matq 2.23, Poser::dqs 2.08,
+  alloc_zeroed 1.82;
+- the clothes worker, busy 51%: Walk::anchors 5.47, Surface::closest 3.50, Csr::mul 3.01, Baker::finish 2.86,
+  Poser::lbs 2.15;
+- the hair worker, busy 67%: mostly the vendored hair code; the page: mostly WebGL calls.
+
+### What changed
+
+Hand-written wasm `simd128` twins (`core::arch::wasm32`) for the loops that work four numbers at a time:
+- `bake_simd.rs`: the bake's finish: face normals, each corner's sum, the tangents. The pose's hash stays scalar,
+  because it is one chain where each step needs the one before.
+- `pose_simd.rs`: the poser's three skinnings (linear blend, dual quaternion, the street rig's). Each bone's matrix is
+  held as four columns, so moving a vertex by one bone is three multiplies and three adds on four lanes.
+- `wardrobe/skin/blend_simd.rs`: a garment's blend by its weights, in the clothes worker.
+- `simd.rs`: the helpers (loads and stores of three floats, cross and dot products, the affine step), and the switch:
+  `set_simd(on)`, on by default. `simd_built()` says whether the module has the SIMD paths.
+
+The bits stay the same because each lane does exactly what the scalar code does, in the same order:
+`((a·x + b·y) + c·z) + d`, with no fused multiply-add (wasm has none outside relaxed SIMD, which is not used).
+Three-wide sums carry −0.0 in the fourth lane (x + −0.0 is x, even for −0.0), and sums across lanes are taken left to
+right. The scalar code stays beside each twin and runs when the switch is off, and in the scalar build.
+
+Loading: `src/human/simdPick.ts` validates a 31-byte module that uses SIMD. Where it is valid (every current major
+browser) the SIMD build loads. Where not (Safari before 16.4, for one), `src/wasm/human-scalar`'s module loads: the
+same source built without `simd128`, through the same glue. `tools/build-wasm.mjs human` now builds both and stops if
+the two glues ever differ. `?simd=0` on the page turns the SIMD paths off in every body and clothes worker. Each worker
+asks the page on a BroadcastChannel once it has started, and `setSimd` changes it live.
+
+### Proved (recorded inputs; every number compared bit for bit, SIMD off against on)
+
+- Body worker (`tools/human/scale/simdproof.mjs`, the recording in the main session's `adam/finishport/rec.jsonl`,
+  workers 0 to 3, every 4th request): 17,734 poses (9,519 in skinning mode 1, 8,215 in mode 2) and 20 preparations
+  with their correctives, 2,275,390,750 numbers, **0 differ**. This used a proof build: the same source with
+  `--features simdproof` (which adds `shapes_bits`, to read the correctives), no LTO and 16 codegen units. Neither
+  changes how floats are computed.
+- Clothes worker (`clothesmem.mjs --simd=0 --save=simd-off`, then `--against=simd-off`; 60 people's recording): 748
+  answers, **0 differ**. The scalar build against the SIMD build: 748, **0 differ**.
+- The shipping build (the one committed): 150 poses and 5 preparations, 0 differ.
+- The harness sees a difference when there is one. A build with two sums taken in another order
+  (`--features simdbreak`: the affine step and the three-wide dot product) differs in 405 of 405 body answers (pose
+  hash, positions, normals, correctives) and in 180 of 748 clothes answers. Through `--pkg`, after be7a380's fix, it
+  differs in 155 of 155.
+- The scalar module has no SIMD instruction (wasm-dis: 0 v128 operations; the SIMD build has 7,718, most of them the
+  compiler's own, as before). Its JS glue and its .d.ts are byte-identical to the SIMD build's.
+
+### Perf
+
+Kobina's order, 14 Dec 03:22: no session measures; the main Adam session runs each job from its queue. Queued:
+- `20261214T033024-adam-simd-browser-ab60`: one street-life page, 60 people, switched live, 12 blocks of 8 s alternated
+  (on/off, then off/on): each worker job's ms, the frame's p50 and p99. Also the smoke test of the landed code: errors
+  on the page and in the workers, and which module each fetch took. It runs on an export of f98c120.
+- `20261214T033025-adam-simd-node-ab`: the shipping build in Node on the body worker's recorded poses and preparations,
+  each run both ways in alternating order, every number compared again.
+- `20261214T032225-adam-simd-quant-upload`: the quantised pose upload (below).
+
+Numbers I took before the order, kept because they are measured, not because they settle it. In Node, on the proof
+build (no LTO), each pose run both ways in alternating order, machine load 50 to 100:
+- a pose: 29.27 → 24.11 ms (−18%; mode 1 29.40 → 24.69, mode 2 29.12 → 23.44);
+- a preparation: 303.16 → 234.81 ms (−23%).
+In plain words: these are worker milliseconds, not frame milliseconds. The frame's 8.3 ms (120 Hz) and 16.7 ms
+(60 Hz) are not spent here. What changes is how soon a worker is free for the next person, so more people move up
+the ladder sooner. The page does no SIMD work of accra-human's (its PoseFinish has no SIMD twin), so the main thread
+is unchanged.
+
+### Quantised pose data: not landed
+
+`quant/upload.mjs` in my scratch: WebGL2, 13 people × 21,049 vertices, each person's positions and normals sent each
+frame as f32 (6.26 MB a frame), as int16×4 + int8×4 (3.13 MB), as int16×4 + int16×4 (4.18 MB), and as interleaved f32
+in one call. Two runs I took before the order, loaded machine: frame interval 1.4, 1.0 to 1.3 (noisy), 1.5 and 1.4 ms.
+The upload calls took 1.1 to 1.4 ms in every form. Halving the bytes did not shorten the upload on this M3 (as the
+ANGLE note found: bytes are nearly free, calls are not), and quantising in the worker costs about 0.2 ms a pose. So
+nothing was landed. The queued run settles it. A form that wins would also need Adam's shader to read it, which is
+made in Adam.
+
+### Not done this pass, and why
+
+- Walk::anchors and Surface::closest (the clothes worker's top two): a walk over the cage's triangles by a heap, and a
+  BVH query. Both are branches and pointer chasing, with no four numbers side by side to work on. Their SIMD form is a
+  four-wide BVH (four boxes tested at once): a change of the tree's layout, where the closest point must stay the
+  same, ties included. That is a pass of its own.
+- Csr::mul: each row a short sum in order over scattered columns. Four rows at once means gathers, which wasm SIMD
+  does not have, and each row's order kept. No gain without a new layout.
+- Layer::limit: double precision sums over a varying number of neighbours, gathered, behind a test per vertex. Two
+  lanes at most, and the gathers cost what the lanes save.
+- matq and the correctives' work in a preparation: plan item 5 (the adam-webgpu session) moves the correctives' keys to
+  the GPU. Their per-vertex dual quaternion skinning is in SIMD meanwhile.
+- The other Adam crates (accra-rig, accra-figure, accra-look, accra-shoes, accra-jewel and the rest) were already built
+  with `simd128` (the compiler's own vectorising) and have no scalar build. A browser without wasm SIMD fails them as
+  it did before this change. Only accra-human has the fallback.
+
+### The TypeScript left in what this touched, and why
+
+- `simdPick.ts`: `WebAssembly.validate`, the modules' URLs, the BroadcastChannel. These are browser calls: there is
+  nothing for wasm to compute there.
+- The lines in `worker.ts`, `wardrobe/runtime/worker.ts` and `figureWasm.ts`: starting the module and following the
+  switch. Glue.
+- `spawn.ts` was not touched (it holds another session's uncommitted lines). It still compiles the SIMD build for the
+  kit's workers. On a browser without SIMD that compile fails and is caught, and each worker then starts from the
+  scalar module itself: one compile per worker instead of one for all. Follow-up: take `HUMAN_WASM_URL` from
+  simdPick.ts there.
+- The editor's garment importer worker loads the SIMD build only (dev only).
+- `simdproof.mjs` and `clothesmem.mjs`: Node harnesses that compare numbers. Proof tools, not game code.
+
+### Look
+
+The output is the same to the bit with the SIMD paths on or off, and in the scalar build, so nothing on the screen can
+change. No look check was shot, for that reason. Whether the page and its workers start cleanly with the landed code
+is checked in the queued browser job, not yet run.
+
+### For the other sessions
+
+- A new hot loop in accra-human with a SIMD twin: behind `crate::simd::on()`, with the scalar kept. Prove it with
+  `simdproof.mjs --pkg=<a build with --features simdproof>`, and show that a `simdbreak` build differs.
+- `npm run wasm -- human` now writes `src/wasm/human` and `src/wasm/human-scalar`. Commit both together.
+- adam-webgpu: my hooks are the first lines of `Poser::lbs` (before the blend loop), `dqs` and `street_lbs`. Your
+  `pose_keys`/`api_keys` lines in pose.rs and api.rs were left as they are in the working copy.
+
+```
+Perf: accra-human's hottest loops in wasm SIMD (the bake's finish, the three skinnings, the clothes' blend)
+Scales with: vertices baked and skinned a second in the body and clothes workers (people on the ladder × their
+  levels); nothing new per frame on the main thread
+Frame, before -> after: not measured yet (queued: 20261214T033024-adam-simd-browser-ab60)
+Draws / triangles / GPU MB / heap MB: unchanged (the same output to the bit; no new buffers)
+Main thread: unchanged (one 31-byte validate at load)
+Worker (Node, proof build without LTO, taken before the queue rule, load 50-100): a pose 29.27 -> 24.11 ms,
+  a preparation 303.16 -> 234.81 ms
+Download: accra_human_bg.wasm 1,531,339 -> 1,539,783 bytes (+8.4 KB); the scalar module (1,516,939 bytes) only
+  where wasm has no SIMD
+Per preset: the same on all four (a code path with identical output, not a quality value); ?simd=0 turns it off
+Bench flight: not run (Adam's people are not on it); the street A/B is queued
+Not measured: the shipping build's speed in Node and in Chrome (both queued); a browser without wasm SIMD (the scalar
+  module is proved in Node only); other hardware
+```
