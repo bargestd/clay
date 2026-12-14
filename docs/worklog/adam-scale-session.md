@@ -1510,3 +1510,66 @@ garments stand until a frame in a pose is in: held, 3 of 3 loads show the top wh
 and below, and after four steps the cloth's frames take over as before. The window's own driver
 (src/editor/human/wardrobe/driver.ts) has the same line and is left: its stage stands at rest, where such a frame is
 right.
+
+### Clothes fitting (wasm/accra-human: clothfit.rs; landed in a88f1c3, two helpers given back to TypeScript after it)
+
+The clothes worker's fitting runs in Rust: cloth.ts's clothOf, ringsOf with its Dijkstra, seatsOf (the union-find and
+the box grid's add and near), waistOf, level, seat, stiffen, placeRings and applyRings (eigenSym3, the ring affines),
+toRender and the normals; fitter.ts's make, the ring step of fit, fitOne's fit under the stack with level, seat and
+stiffen in the same call, skinned, hatVolume, measureStance's sides, soles and footwear, levelAnchors and the
+glasses' carried; overLayer through finish.rs's PoseFinish (the base layer's Rust twin, called, not copied); heel.ts
+shellScales; footInShoe; readLod's checks and the worker's scan of the base triangles. A garment level is one
+`ClothFit` in the module, made at make and kept in the ReadyStore beside its garment, freed with it. `?clothes=ts`
+runs the TypeScript: spawn.ts sends `ts` on the clothes worker's 'load', and the store keys the two ways apart.
+Exact by the rules the other crates use: f64 throughout with f32 at the stores, V8's hypot, JavaScript's min, max and
+round with their NaN and -0, reads past the end as NaN, V8's sort for the three-way orders, Dijkstra's heap ties in
+the same order; Math.sin, cos and atan2 the page's own, imported (Rust's atan2 differed in the last bit on 3,683 of
+5,000,000 inputs).
+
+Proof, every number the fit gives compared both ways on recorded inputs (tools/human/scale/clothesmem.mjs's
+recordings replayed through two Fitters, one each way, in one Node; scratch fitcheck.mjs):
+- The recordings hold no shoes, hats or glasses and no edited rings, so each run also fits them again with those
+  added, at every level 0 to 4 (fit, hat volume, skinned 0 to 2, stance, the street's hide and a level's, the pose
+  both ways). The only throws were the same message both ways (hide at a level in a pooled worker, which keeps no
+  levels).
+- 19 people: 390 garment levels made (cloth, loops, rings, seats, waist), 580 layers' level, seat, stiffen and rings,
+  6,946 answers (5,320 of them from 380 added fits, all fitted: 80 in shoes, 80 in glasses, 190 with their rings
+  edited, 70 hat volumes, 80 stances), 264,216,936 numbers, 0 differ. Another run: 375,454,419 numbers, 0 differ.
+- 60 people: 455 levels, 7,993 answers, 120,801,911 numbers, 0 differ. 60 walked around, with 1,800 added fits: 695
+  levels, 2,073 layers, 31,735 answers, 1,203,261,248 numbers, 0 differ.
+- After the two helpers went back to TypeScript: 19 people again with 190 added fits, 3,806 answers, 138,615,864
+  numbers, 0 differ.
+- In Chrome (street-life, port 4351, 5 people each spawned twice, held still, at the editor, close, near, middle and
+  far levels): the fit shown the same to the bit for all 5; with the cloth skinned (live cloth runs on the wall
+  clock), 32.5 million numbers of the drawn meshes the same, the one difference the base layer's hair attribute of
+  one person (the hair's, not the clothes'); the garments drawn alone 0 pixels differ in 20 of 20 views; the whole
+  person 10 pixels over 20 views (0 in 15), outside the clothes. No page or worker error.
+
+Node, ms, the two ways in turn on the same inputs (machine load about 40 throughout, so the ratios hold better than
+the times): a garment level made 268.7 -> 70.1 (in it clothOf 3.79 -> 0.11, the rings 21.2 -> 3.17, the seats 37.9
+-> 5.40, the waist 2.42 -> 1.07); a person's fit 353 -> 167; level, seat and stiffen as fitted 3.40 -> 0.96; rings
+and their render 1.05 -> 0.46; skinned 12.8 -> 5.2 (asked again, 8.1 -> 2.1); overLayer 0.36 -> 0.12; footInShoe
+0.055 -> 0.043; shellScales 0.048 -> 0.033; readLod 0.023 -> 0.017. A tie: fitOne 19.3 and 19.5 (its fit under is
+Rust both ways), the pose (Rust both ways), the hat 0.131 and 0.124, the hide 168 and 160.
+
+Kept in TypeScript because the Rust was slower (copying in costs more than the loop), the twins kept in the crate:
+hash53 for the fit keys 1.26 against 1.82 µs; the hide's ring edit 2.2 against 4.1 µs; the stance's floor 7.8
+against 12.9 µs; the hide masks' OR 5 against 12 µs and their union 8 against 25 µs.
+
+Chrome (threadprof, 60 people, pool 4, 20 s, A B A B): not usable yet. The tool names a thread by the file it runs
+most, and with the fitting in Rust the clothes workers and the body workers both run mostly accra_human_bg.wasm, so
+their busy times come out as one; the four runs' totals also differed twofold run to run (85 to 165 s of all threads).
+A scratch copy that tells the clothes threads by the files they run (scratchpad/adam/clothesfit/threadprof-threads.mjs)
+waits on the browser lock; its numbers go here when they are in. In the TypeScript runs the clothes worker's own
+TypeScript was at least 4.5 and 13.4 s of the 20 (seatsOf, near, dijkstra, vertexNormals, add, clothOf first); in
+the Rust runs what is left of it is 0.9 and 1.4 s, the messages and the hand-over.
+
+TypeScript left and why: the worker's messages, the ReadyStore and its caches; the JSON the Rust is handed (openings,
+landmarks, manifest); the cache keys (hash53 and the ring edits' strings); the places and edits objects built for a
+fit; the loops turned back into JavaScript arrays (for the JSON and their undefined ends); the filters over rigid
+groups and correctives (a few dozen entries); the morphs' slicing in skinnedRs; the five helpers above; the whole
+TypeScript path for `?clothes=ts`; lod.ts's own loops for its other callers. The module grew 1,364 -> 1,495 KB.
+
+Not checked: other browsers and machines; the live cloth at the editor and close levels mesh for mesh (it runs on the
+wall clock, so two loads differ either way); street_bench (the main session's). Notes, the proof and the bench:
+scratchpad/adam/clothesfit/ (NOTES.md, fitcheck.mjs, shotcheck.mjs, atan2check.mjs, threadprof-threads.mjs).
