@@ -214,9 +214,19 @@ export function flagged(flags: Uint8Array, f: number): Uint32Array;
 export function gather3(r: Uint32Array, a: Float32Array): Float32Array;
 
 /**
+ * figure.ts eyesMiddle's loop: x, y, z
+ */
+export function group_middle(pos: Float32Array, idx: Uint32Array, start: number, count: number): Float64Array;
+
+/**
  * baseLayer.ts hemField
  */
 export function hem_field(field: Float32Array, pos: Float32Array, index: Uint32Array, body_tris: number, iso: number, reach: number): Float32Array;
+
+/**
+ * figure.ts garmentHiddenIndex's loop
+ */
+export function hidden_index(m: Uint32Array, f: Uint32Array, tris: number): Uint32Array;
 
 /**
  * layerForm.ts hiddenVerts
@@ -271,6 +281,11 @@ export function mask_tris(a: Uint32Array, m: Uint32Array, body_tris: number): vo
  */
 export function measure(p: Float32Array): Float64Array;
 
+/**
+ * figure.ts nearestRest's loop
+ */
+export function nearest(pos: Float32Array, n: number, x: number, y: number, z: number): number;
+
 export function pants_cover(hits: Float32Array, t: Uint32Array, ix: Uint32Array, pos: Float32Array, trim: boolean, lift?: Float32Array | null): Cover;
 
 /**
@@ -284,11 +299,22 @@ export function pants_field(f: Float32Array, base: Float32Array, iso: number, to
 export function pants_hits(cover: RayMeshes, t: Uint32Array, pos: Float32Array, nrm: Float32Array, ix: Uint32Array): Float32Array;
 
 /**
+ * figure.ts pickBody's search (the editor's hover and click): the nearest triangle the ray meets, its first index, or
+ * -1. `section`: triangles wholly at x > 0 skipped
+ */
+export function pick_body(pos: Float32Array, idx: Uint32Array, tris: number, section: boolean, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): number;
+
+/**
  * baseLayer.ts rayHits over meshes
  */
 export function ray_hits(pts: Float32Array, nrm: Float32Array, meshes: RayMeshes, reach: number, cell: number): Float32Array;
 
 export function ridge_layout(comp: Int32Array, index: Uint32Array, tris: number, pos: Float32Array, nrm: Float32Array, out: Float32Array): Ridges;
+
+/**
+ * figure.ts setRigWeights's loop: indices then weights, 4 a vertex each
+ */
+export function rig_weights(index: Uint8Array, weight: Float32Array, n: number, k: number): Float32Array;
 
 /**
  * figure.ts layerRunsNow over marks (`most`: u32::MAX for no bound): [start, count] pairs; [u32::MAX] past `most`
@@ -377,11 +403,13 @@ export interface InitOutput {
     readonly formkernel_take_outer: (a: number) => [number, number];
     readonly formkernel_take_skin: (a: number) => [number, number];
     readonly gather3: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly group_middle: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly hem_field: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly hid_has_cover: (a: number) => number;
     readonly hid_has_hid: (a: number) => number;
     readonly hid_take_cover: (a: number) => [number, number];
     readonly hid_take_hid: (a: number) => [number, number];
+    readonly hidden_index: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly hidden_verts: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly hide_at_level: (a: number, b: number, c: number, d: number, e: number, f: any, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => number;
     readonly hide_layer: (a: number, b: number, c: number, d: number) => [number, number];
@@ -396,11 +424,13 @@ export interface InitOutput {
     readonly marks: (a: number, b: number, c: number) => [number, number];
     readonly mask_tris: (a: number, b: number, c: any, d: number, e: number, f: number) => void;
     readonly measure: (a: number, b: number) => [number, number];
+    readonly nearest: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly own_ok: (a: number) => number;
     readonly own_take: (a: number) => [number, number];
     readonly pants_cover: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly pants_field: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly pants_hits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly pick_body: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly ray_hits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly raymeshes_add: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly raymeshes_clear: (a: number) => void;
@@ -409,6 +439,7 @@ export interface InitOutput {
     readonly ridge_layout: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: any) => number;
     readonly ridges_bits: (a: number) => number;
     readonly ridges_uniforms: (a: number) => [number, number];
+    readonly rig_weights: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly runs_marked: (a: number, b: number, c: number) => [number, number];
     readonly same_f32: (a: number, b: number, c: number, d: number) => number;
     readonly same_u32: (a: number, b: number, c: number, d: number) => number;

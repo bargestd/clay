@@ -659,6 +659,65 @@ export function sameArray(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
   return sameArrayTs(a, b);
 }
 
+/** the editor's loops (Adam's window: a hover, a click, a pick), in Rust (accra-figure editor.rs) where that measured
+ *  faster: pickBody's search 0.89 -> 0.48 ms, the hidden index 0.082 -> 0.050, the rig's weights 0.53 -> 0.15. The
+ *  TypeScript twins (the same to the bit) run before the crate is in and under `?figure=ts`; nearestRest's loop (0.038
+ *  against 0.044, the rest copied in for one pass) and eyesMiddle's (0.021 against 0.022) stay in TypeScript.
+ *  pickBody's search: the first index of the body's triangle (of its first `tris` indices) the ray meets nearest its
+ *  origin, or -1; `section` skips a triangle wholly at x > 0 */
+export function pickTriTs(pos: Float32Array, idx: ArrayLike<number>, tris: number, section: boolean, ray: THREE.Ray): number {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), hit = new THREE.Vector3();
+  let best = Infinity, bestTri = -1;
+  const at = (v: THREE.Vector3, i: number) => v.set(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
+  for (let t = 0; t < tris; t += 3) {
+    at(a, idx[t]); at(b, idx[t + 1]); at(c, idx[t + 2]);
+    if (section && a.x > 0 && b.x > 0 && c.x > 0) continue;
+    const p = ray.intersectTriangle(a, b, c, true, hit);
+    if (p) { const d = p.distanceToSquared(ray.origin); if (d < best) { best = d; bestTri = t; } }
+  }
+  return bestTri;
+}
+export function pickTri(pos: Float32Array, idx: ArrayLike<number>, tris: number, section: boolean, ray: THREE.Ray): number {
+  const rs = figureRs();
+  if (!rs || !(idx instanceof Uint32Array)) return pickTriTs(pos, idx, tris, section, ray);
+  const o = ray.origin, d = ray.direction;
+  return rs.pick_body(pos, idx.subarray(0, tris), tris, section, o.x, o.y, o.z, d.x, d.y, d.z);
+}
+/** nearestRest's loop: the vertex of the first `n` nearest `p` (-1: none) */
+export function nearestTs(pos: ArrayLike<number>, n: number, p: readonly number[]): number {
+  let best = -1, bd = Infinity;
+  for (let v = 0; v < n; v++) { const x = pos[3 * v] - p[0], y = pos[3 * v + 1] - p[1], z = pos[3 * v + 2] - p[2], q = x * x + y * y + z * z; if (q < bd) { bd = q; best = v; } }
+  return best;
+}
+/** garmentHiddenIndex's loop: the corners of each triangle whose bit is set, of the first `tris` */
+export function hiddenIndex(m: Uint32Array, f: Uint32Array, tris: number): Uint32Array {
+  const rs = figureRs();
+  return rs ? rs.hidden_index(m, f, Math.ceil(tris)) : hiddenIndexTs(m, f, tris);
+}
+export function hiddenIndexTs(m: Uint32Array, f: Uint32Array, tris: number): Uint32Array {
+  const out: number[] = [];
+  for (let t = 0, n = Math.min(tris, m.length * 32); t < n; t++) if ((m[t >>> 5] >>> (t & 31)) & 1) out.push(f[3 * t], f[3 * t + 1], f[3 * t + 2]);
+  return Uint32Array.from(out);
+}
+/** setRigWeights's loop: the first four of each vertex's `k` influences (the street skin has four) */
+export function rigWeights(index: Uint8Array, weight: Float32Array, n: number, k: number): { si: Float32Array; sw: Float32Array } {
+  const rs = figureRs();
+  if (!rs) return rigWeightsTs(index, weight, n, k);
+  const o = rs.rig_weights(index, weight, n, k);
+  return { si: o.subarray(0, 4 * n), sw: o.subarray(4 * n) };
+}
+export function rigWeightsTs(index: Uint8Array, weight: Float32Array, n: number, k: number): { si: Float32Array; sw: Float32Array } {
+  const si = new Float32Array(4 * n), sw = new Float32Array(4 * n);
+  for (let v = 0; v < n; v++) for (let j = 0; j < Math.min(4, k); j++) { si[4 * v + j] = index[k * v + j]; sw[4 * v + j] = weight[k * v + j]; }
+  return { si, sw };
+}
+/** eyesMiddle's loop: the mean of the corners of a group's indices */
+export function groupMiddleTs(P: Float32Array, idx: ArrayLike<number>, start: number, count: number): THREE.Vector3 {
+  const c = new THREE.Vector3();
+  for (let i = start; i < start + count; i++) { c.x += P[3 * idx[i]]; c.y += P[3 * idx[i] + 1]; c.z += P[3 * idx[i] + 2]; }
+  return c.divideScalar(Math.max(1, count));
+}
+
 let figureCount = 0;
 /** a carry's eyeballs' vertices by their flags (1 the left, 2 the right), or null without both */
 export function eyeListsTs(flags: ArrayLike<number>): [Uint32Array, Uint32Array] | null {
@@ -1095,9 +1154,7 @@ export class HumanFigure {
     const r = this.restBase;
     if (!r) return -1;
     const d = this.baseData, n = d ? Math.min(d.src.length, r.position.length / 3) : r.position.length / 3;
-    let best = -1, bd = Infinity;
-    for (let v = 0; v < n; v++) { const x = r.position[3 * v] - p[0], y = r.position[3 * v + 1] - p[1], z = r.position[3 * v + 2] - p[2], q = x * x + y * y + z * z; if (q < bd) { bd = q; best = v; } }
-    return best;
+    return nearestTs(r.position, n, p);
   }
 
   /** the live slopes and the expressions into a material's vertex stage (Clay's onBeforeCompile way); one program
@@ -1912,16 +1969,10 @@ export class HumanFigure {
     const g = this.geo;
     if (!g || !this.body.visible) return null;
     const pos = g.attributes.position.array as Float32Array, idx = this.fullIndex ?? (g.index!.array as Uint32Array);
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), hit = new THREE.Vector3();
-    let best = Infinity, bestTri = -1;
-    const at = (v: THREE.Vector3, i: number) => v.set(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
-    for (let t = 0; t < this.bodyTris; t += 3) {
-      at(a, idx[t]); at(b, idx[t + 1]); at(c, idx[t + 2]);
-      if (this._section && a.x > 0 && b.x > 0 && c.x > 0) continue;
-      const p = ray.intersectTriangle(a, b, c, true, hit);
-      if (p) { const d = p.distanceToSquared(ray.origin); if (d < best) { best = d; bestTri = t; } }
-    }
+    const bestTri = pickTri(pos, idx, this.bodyTris, !!this._section, ray);
     if (bestTri < 0) return null;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const at = (v: THREE.Vector3, i: number) => v.set(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
     at(a, idx[bestTri]); at(b, idx[bestTri + 1]); at(c, idx[bestTri + 2]);
     const point = ray.intersectTriangle(a, b, c, true, new THREE.Vector3())!;
     const ds = [a, b, c].map((v) => v.distanceToSquared(point));
@@ -2155,9 +2206,8 @@ export class HumanFigure {
     if (!this.rigW || this.rigW.of !== g || this.rigW.skin !== skin.index) {
       if (this.rigW) { this.body.remove(this.rigW.mesh); this.rigW.geo.dispose(); }
       const n = g.attributes.position.count, k = Math.max(1, Math.round(skin.index.length / n));
-      const si = new Float32Array(4 * n), sw = new Float32Array(4 * n);
       // (the first four of a vertex's influences: the street skin has four)
-      for (let v = 0; v < n; v++) for (let j = 0; j < Math.min(4, k); j++) { si[4 * v + j] = skin.index[k * v + j]; sw[4 * v + j] = skin.weight[k * v + j]; }
+      const { si, sw } = rigWeights(skin.index, skin.weight, n, k);
       const geo = new THREE.BufferGeometry();
       for (const [name, a] of Object.entries(g.attributes)) geo.setAttribute(name, a);
       geo.setAttribute('aSI', new THREE.BufferAttribute(si, 4));
@@ -2496,10 +2546,8 @@ export class HumanFigure {
   protected eyesMiddle(): THREE.Vector3 | null {
     const g = this.geo, k = this.parts.findIndex((p) => p.kind === 'eyes');
     if (!g || k < 0 || !g.index || !g.groups[k + 1]) return null;
-    const gr = g.groups[k + 1], idx = g.index.array, P = g.attributes.position.array as Float32Array;
-    const c = new THREE.Vector3();
-    for (let i = gr.start; i < gr.start + gr.count; i++) { c.x += P[3 * idx[i]]; c.y += P[3 * idx[i] + 1]; c.z += P[3 * idx[i] + 2]; }
-    return c.divideScalar(Math.max(1, gr.count));
+    const gr = g.groups[k + 1];
+    return groupMiddleTs(g.attributes.position.array as Float32Array, g.index.array, gr.start, gr.count);
   }
 
   get look(): Look { return this._look; }
@@ -2532,9 +2580,7 @@ export class HumanFigure {
   garmentHiddenIndex(): Uint32Array | null {
     const m = this.garmentHide, f = this.fullIndex;
     if (!m || !f || this.hideLevel !== 'editor') return null;
-    const out: number[] = [];
-    for (let t = 0, n = Math.min(this.bodyTris / 3, m.length * 32); t < n; t++) if ((m[t >>> 5] >>> (t & 31)) & 1) out.push(f[3 * t], f[3 * t + 1], f[3 * t + 2]);
-    return Uint32Array.from(out);
+    return hiddenIndex(m, f, this.bodyTris / 3);
   }
   /** the topology: every triangle's edges over the look */
   get wireOn(): boolean { return this.wire.visible; }

@@ -16,6 +16,7 @@
 
 use wasm_bindgen::prelude::*;
 
+pub mod editor;
 pub mod form;
 pub mod js;
 pub mod misc;
@@ -555,4 +556,31 @@ pub fn field_at(src: &[u32], f: &[f32], vertices: u32) -> Vec<f32> {
 #[wasm_bindgen]
 pub fn pants_field(f: &[f32], base: &[f32], iso: f64, top: f64, ramp: f64) -> Vec<f32> {
     misc::pants_field(f, base, iso, top, ramp)
+}
+
+/// figure.ts pickBody's search (the editor's hover and click): the nearest triangle the ray meets, its first index, or
+/// -1. `section`: triangles wholly at x > 0 skipped
+#[wasm_bindgen]
+pub fn pick_body(pos: &[f32], idx: &[u32], tris: u32, section: bool, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64) -> i32 {
+    editor::pick_body(pos, idx, tris as usize, section, [ox, oy, oz], [dx, dy, dz])
+}
+/// figure.ts nearestRest's loop
+#[wasm_bindgen]
+pub fn nearest(pos: &[f32], n: u32, x: f64, y: f64, z: f64) -> i32 {
+    editor::nearest(pos, n as usize, [x, y, z])
+}
+/// figure.ts garmentHiddenIndex's loop
+#[wasm_bindgen]
+pub fn hidden_index(m: &[u32], f: &[u32], tris: u32) -> Vec<u32> {
+    editor::hidden_index(m, f, tris as usize)
+}
+/// figure.ts setRigWeights's loop: indices then weights, 4 a vertex each
+#[wasm_bindgen]
+pub fn rig_weights(index: &[u8], weight: &[f32], n: u32, k: u32) -> Vec<f32> {
+    editor::rig_weights(index, weight, n as usize, k as usize)
+}
+/// figure.ts eyesMiddle's loop: x, y, z
+#[wasm_bindgen]
+pub fn group_middle(pos: &[f32], idx: &[u32], start: u32, count: u32) -> Vec<f64> {
+    editor::group_middle(pos, idx, start as usize, count as usize).to_vec()
 }

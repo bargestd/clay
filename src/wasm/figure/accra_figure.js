@@ -949,6 +949,25 @@ export function gather3(r, a) {
 }
 
 /**
+ * figure.ts eyesMiddle's loop: x, y, z
+ * @param {Float32Array} pos
+ * @param {Uint32Array} idx
+ * @param {number} start
+ * @param {number} count
+ * @returns {Float64Array}
+ */
+export function group_middle(pos, idx, start, count) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.group_middle(ptr0, len0, ptr1, len1, start, count);
+    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v3;
+}
+
+/**
  * baseLayer.ts hemField
  * @param {Float32Array} field
  * @param {Float32Array} pos
@@ -969,6 +988,24 @@ export function hem_field(field, pos, index, body_tris, iso, reach) {
     var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v4;
+}
+
+/**
+ * figure.ts garmentHiddenIndex's loop
+ * @param {Uint32Array} m
+ * @param {Uint32Array} f
+ * @param {number} tris
+ * @returns {Uint32Array}
+ */
+export function hidden_index(m, f, tris) {
+    const ptr0 = passArray32ToWasm0(m, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(f, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.hidden_index(ptr0, len0, ptr1, len1, tris);
+    var v3 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
 }
 
 /**
@@ -1186,6 +1223,22 @@ export function measure(p) {
 }
 
 /**
+ * figure.ts nearestRest's loop
+ * @param {Float32Array} pos
+ * @param {number} n
+ * @param {number} x
+ * @param {number} y
+ * @param {number} z
+ * @returns {number}
+ */
+export function nearest(pos, n, x, y, z) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.nearest(ptr0, len0, n, x, y, z);
+    return ret;
+}
+
+/**
  * @param {Float32Array} hits
  * @param {Uint32Array} t
  * @param {Uint32Array} ix
@@ -1255,6 +1308,30 @@ export function pants_hits(cover, t, pos, nrm, ix) {
 }
 
 /**
+ * figure.ts pickBody's search (the editor's hover and click): the nearest triangle the ray meets, its first index, or
+ * -1. `section`: triangles wholly at x > 0 skipped
+ * @param {Float32Array} pos
+ * @param {Uint32Array} idx
+ * @param {number} tris
+ * @param {boolean} section
+ * @param {number} ox
+ * @param {number} oy
+ * @param {number} oz
+ * @param {number} dx
+ * @param {number} dy
+ * @param {number} dz
+ * @returns {number}
+ */
+export function pick_body(pos, idx, tris, section, ox, oy, oz, dx, dy, dz) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.pick_body(ptr0, len0, ptr1, len1, tris, section, ox, oy, oz, dx, dy, dz);
+    return ret;
+}
+
+/**
  * baseLayer.ts rayHits over meshes
  * @param {Float32Array} pts
  * @param {Float32Array} nrm
@@ -1297,6 +1374,25 @@ export function ridge_layout(comp, index, tris, pos, nrm, out) {
     var len4 = WASM_VECTOR_LEN;
     const ret = wasm.ridge_layout(ptr0, len0, ptr1, len1, tris, ptr2, len2, ptr3, len3, ptr4, len4, out);
     return Ridges.__wrap(ret);
+}
+
+/**
+ * figure.ts setRigWeights's loop: indices then weights, 4 a vertex each
+ * @param {Uint8Array} index
+ * @param {Float32Array} weight
+ * @param {number} n
+ * @param {number} k
+ * @returns {Float32Array}
+ */
+export function rig_weights(index, weight, n, k) {
+    const ptr0 = passArray8ToWasm0(index, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(weight, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.rig_weights(ptr0, len0, ptr1, len1, n, k);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
 }
 
 /**
