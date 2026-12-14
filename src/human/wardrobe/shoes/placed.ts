@@ -153,6 +153,8 @@ const loader = new THREE.TextureLoader();
 const REGION = (name: string) => BODY_REGIONS.indexOf(name as (typeof BODY_REGIONS)[number]);
 /** the regions the Rust finds the feet and legs by (shoesWasm.ts bodyWasm): foot, toes, shin, left then right */
 const REGION_IDS = Int32Array.from(['foot.L', 'toes.L', 'shin.L', 'foot.R', 'toes.R', 'shin.R'], REGION);
+/** `?shoehide=first`: the GPU's press at rest drawn with the fit's first pose's hide, as before 14 Dec 2026 (pressRest) */
+const FIRST_HIDE = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shoehide') === 'first';
 /** a pair's skeleton is not updated by three each frame (13 Dec 2026, the main session: a texture upload a pair a
  *  frame, 0.41 ms of the page's frame at 60 people): place() writes its bone matrices at the pose's rate */
 const NO_UPDATE = (): void => {};
@@ -443,7 +445,10 @@ export class PlacedShoes {
    *  'restPress'), which the bones carry to the pose's place: exactly for the skin the foot and its toes carry, as the
    *  street pose turns no toe. The skin it moved is kept as it was, and put back first when it is pressed again
    *  (another fit) or taken off (`made` null); not put back into a rest just put in the buffers (`fresh`). The hide
-   *  made with it when the fit's is still to make. Its version (`made`'s); -1 none */
+   *  made with it drawn with it, once each press put in. Its version (`made`'s); -1 none.
+   *  (14 Dec 2026: the hide was the fit's first pose's, often a worker's walking pose drawn before this press came in:
+   *  the GPU drew its still pose's press with another pose's hide, skin hidden where it stood out of the shoe and
+   *  drawn where it went into it, at the collar and the throat; `?shoehide=first` keeps that, for an A/B) */
   pressRest(pos: Float32Array, made: RestPress | null, fresh = false): number {
     const was = this.restRaw;
     if (was && !fresh) for (let i = 0; i < was.v.length; i++) pos.set(was.p.subarray(3 * i, 3 * i + 3), 3 * was.v[i]);
@@ -456,11 +461,13 @@ export class PlacedShoes {
       pos[o] += d[3 * i]; pos[o + 1] += d[3 * i + 1]; pos[o + 2] += d[3 * i + 2];
     }
     this.restRaw = { v, p };
-    if (made.hide && this.hideStale) { this.hideStale = false; this.stage?.setShoeHide(made.hide); }
+    if (made.hide && (this.hideStale || (made.hide !== this.restHide && !FIRST_HIDE))) { this.hideStale = false; this.restHide = made.hide; this.stage?.setShoeHide(made.hide); }
     return made.version;
   }
   /** the skin pressRest moved, as it was (its vertices and their places) */
   private restRaw: { v: Uint32Array; p: Float32Array } | null = null;
+  /** the hide of the press at rest drawn now (pressRest), or null */
+  private restHide: Uint32Array | null = null;
 
   /** what the press needs as plain data (shoe.ts ShoePress: a person's body worker presses its poses with it), null
    *  with none worn or stood; its version is pressVersion */
