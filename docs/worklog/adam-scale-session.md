@@ -1978,7 +1978,18 @@ Two faults; the ankle helper's notes are in the scratch folder (ankle.md), and i
     rest then walk; sheets `resthide2-990-L.jpg`, `-R.jpg` in my scratchpad): each pair alike, no sliver at the collar's
     edge in either. Both show the second fault (skin cutting jagged notches into the shoe's walls at the collar, specks
     on the toe), below. The three most apart in that crowd in their own shoes (man-1 168 suede sneaker 13, man-1 300
-    airmax 11, man-1 659 airmax 9) are queued by name, no `--wear` (job 20261214T044243): pending.
+    airmax 11, man-1 659 airmax 9) were queued by name (job 20261214T044243), but none of them was there: without
+    `--wear` the seed-7 page holds another twelve. The three most apart in that crowd, in their own shoes (job
+    20261214T044515, `.cache/human-scale/fault-ankle/resthide4/`): older-woman-1 910 airmax, older-man 317 skate shoes,
+    man-2 446 cebo, 32 collar views each (10, 10 and 9 triangles apart in that run; 10, 15 and 18 in the one before:
+    the count moves with the walk's phase). Each rest and walk pair, cropped below the stats panel and compared in
+    ffmpeg: 0 pixels differ by 16/255 or more in all 48 pairs (two different views of the same person give an average
+    difference of 120/255, so the count works). Looked at too: no sliver at the collar's edge in any. So the two hides
+    draw the same: the mismatch 34d2b76 fixed was real in the data and invisible on the four people it hits most. The
+    slivers a viewer sees there are the second fault, below: skin through the cebo's welt at the toe (446), specks
+    through the slip-on's upper beside its elastic gusset (317), the jagged notches at 990's collar. In 910's view from
+    above, thin skin-coloured lines run out of the shoe's opening, the same in both hides; the camera is inside the shin
+    there (see below), so it is likely its near plane, not proved.
   - Seen in those views: the "above" views' flat brown band is the camera inside the shin (its near plane cutting the
     leg), not a fault; skin in an oxford's throat between the laces and the collar; jagged skin along a heel counter's
     top. Those are the second fault, below.
@@ -2162,8 +2173,30 @@ in `.cache/human-scale/fault-chain/`.
     push. In the crowd shot she is the woman at the left in a one-shoulder top over a tan skirt, clean. The fault is on
     the woman at the right, in a maroon long-sleeved top over a long grey skirt. The four women the list for seed 7 names
     (88, 562, 516, 74) do not wear that, and the chain job's 74 is in a blue sleeveless dress with long grey hair, so the
-    list I took her from does not match that page. A job (20261214T044130) lists the near check's own crowd with each
-    person's garments and place on the screen, then dumps the skirt and dress wearers' garments for the probe: pending.
+    list I took her from does not match that page.
+  - Who she is (job 20261214T044130 listed the near check's own crowd and where each stands in its view; their DNA
+    saved, garments in `dna.wardrobe`): woman 714, `women-hoodie` over `women-skirt-midi`, two puffs, beside man-1 752
+    in a bomber jacket, jersey shorts and sneakers, at 0.80 across the view, where the shot has them.
+  - Her garments in the Node probe (job 20261214T044515; points of the skirt outside the hoodie's drawn triangles, how
+    many and how deep, with the hoodie stood off that much more than the skirt):
+
+    | Who, level | +0 mm | +8 mm | +12 mm | +18 mm | +25 mm |
+    |---|---|---|---|---|---|
+    | woman 714 near, rest | 16/84, to 19.6 mm | 4/84, 11.6 | 3/84, 7.6 | 2/84, 1.7 | 0/84 |
+    | woman 714 near, posed | 16/84, 19.8 | 4/84, 11.9 | 4/84, 7.9 | 2/84, 1.9 | 0/84 |
+    | woman 714 middle, posed | 7/24, 11.8 | 3/24, 26.2 | 3/24, 22.3 | 1/24, 16.6 | 1/24, 9.9 |
+    | woman 717 (hoodie over a maxi skirt) near, posed | 15/96, 20.5 | 6/96, 12.5 | 4/96, 8.5 | 2/96, 2.6 | 0/96 |
+    | woman 717 middle, rest | 2/20, 29.7 | 2/20, 20.8 | 2/20, 16.4 | 4/20, 29.3 | 5/20, 22.5 |
+    | woman 283 (polo over a flared skirt) near | 6/80, 4.5 | 0/80 | 0 | 0 | 0 |
+
+    The layer push 8b put in is 8 mm at near and 6 mm at middle (view.ts LAYER_PUSH). It clears the polo over the
+    flared skirt, as it cleared the three outfits before. It does not clear a hoodie over a skirt: at near 4 of 84
+    points stay out by up to 12 mm, and only 25 mm clears them; at middle some never clear. Pushing every garment fitted
+    over another 25 mm out would make every such top stand off and leave the chains no rest (over 18 mm a cuban link
+    finds none), so the push is not the way. The hoodie's hem is fitted to the body where the skirt's waistband stands
+    out from it: the fix belongs in the fit, an outer garment fitted over the inner one's surface where it covers it
+    (in Rust with the clothes' loops, once a fit). Not built: it changes how every layered outfit sits, so it is
+    written down for Kobina and the main session.
   - The `?jewel=ts` twin in the page (job 033606) is not usable as an A/B. Its placements look 13.6 mm apart (the same
     turn, the TypeScript one higher and 3.9 mm forward), but the Rust run's info was written after its skin-only
     "before" shots (shoot.mjs `--both=1` rests the chain on the bare skin again before writing info.json), so it holds the
@@ -2213,15 +2246,18 @@ pairs' median; 107 draws fewer (about 5 µs a draw). They are on for every prese
 
 ### What is still wrong
 
+- Ankle (3), the first fault: the two hides draw the same (0 pixels apart by 16/255 in 48 collar pairs on the three
+  people most apart, and 990's 32 views alike); 34d2b76 keeps the data right and changes nothing visible.
 - Ankle (3): the skin over the shoes' walls at the collar shows on both paths (the throat's push limit and the press
   height set by laces and facing edges); two candidates tried in Node, neither better on every shoe. The GPU path's
   collar skin, half foot and half shin, drifts 5 to 22 mm against the rigid shoe as the ankle bends.
 - Hair (5, 8a): his LOD 3 stand-ins at near (the flakes, the temple cards), Kobina's choice of the three options. The
   slide on the scalp: fixed (2baa2e5), looked at on three women on both paths.
 - Lips (6): the near level's cut and its missing teeth and tongue, Kobina's choice (the packs must be rebuilt).
-- Pocket (8b): clean on the three outfits measured, but a skirt still comes through a red top's lower back at near on
-  another woman (a maroon long-sleeved top over a long grey skirt; not 562, whose skirt is clean); who she is and her
-  garments' probe are pending (job 20261214T044130).
+- Pocket (8b): clean on the four outfits measured (a polo over a flared skirt the fourth), but a skirt still comes
+  through a hoodie's lower back at near on woman 714 (a hoodie over a midi skirt) and woman 717 (a hoodie over a
+  maxi skirt): at near up to 12 mm of skirt out through the hoodie past the 8 mm push, at middle more; only 25 mm would
+  clear them, too much for the chains and the look. The fix is a fit of the outer garment over the inner's surface; not built.
 - Chain (7): it rests on the clothes now, but stays rigid on the chest bone, and at the middle level a collar over about
   18 mm out leaves it no rest (its default place).
 - Seen in passing and not looked into: the plaid shirt shows skin through holes at both shoulders (close); a grey jagged
