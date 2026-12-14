@@ -3060,3 +3060,32 @@ Kept (5406700's switch log): each switch's wait for its first pose split into th
 (`away`, not posed, so not shown) and the rest (`nextSeen`). In view the wait was 20 to 22 ms at the median and 26 to 27
 at the 90th percentile on every page, at most 139 to 678 ms; every long one (6.5 and 8.0 s) was out of view. The long
 switches are people the camera turned from, and a person comes back into view at its new level, posed first.
+
+### High's middle steps, and the proposal per preset (Kobina's item 1; 14 Dec 2026, about 07:50 UTC)
+
+As the table before, load 5 to 13.6, twin pages within 0.8 ms: caps 1/8/20 and lines ×1.2 on High.
+
+| view | variant | frame p50 / p99 | main | tris | levels | below |
+|---|---|---|---|---|---|---|
+| the plaza's edge | High as it is (1/6/16, ×1) | 12.08 / 34.58 | 10.38 | 3.1 to 3.4 M | L0 1, L1 6, L2 16, L3 37 | 14.3 to 14.8 of about 45 |
+| the plaza's edge | caps 1/8/20 | 13.24 / 54.13 | 11.51 | 3.3 to 3.4 M | L0 1, L1 8, L2 20, L3 31 | 2.6 to 2.9 |
+| the plaza's edge | caps 1/8/20, lines ×1.2 | 13.88 / 58.82 | 12.20 | 3.3 to 3.4 M | L0 1, L1 8, L2 20, L3 31 | 15.6 to 17.0 (capped) |
+| 20 m | High as it is | 7.71 / 9.87 | 7.31 | 1.5 M | L2 8, L3 52 | 0 |
+| 20 m | lines ×1.2 | 8.59 / 12.17 | 8.09 | 1.8 to 2.1 M | L2 16, L3 44 | 0.2 |
+| 20 m | both | 8.50 / 12.54 | 8.06 | 1.8 to 2.0 M | L2 13, L3 47 | 0 |
+
+Workers stay small in all of them (the body's 0.02 to 0.94 ms a person's pose, the clothes' 0 to 0.92, the rig pool
+0.2 to 0.9 ms a frame busy). The cost is the page's: the main thread and the draws.
+
+The proposal, for Kobina to choose (nothing changed by default; numbers above are 60 people, the playground's worst
+case, not the bench flight, which has not been run with any of them):
+- Ultra: lines ×1.5 (`humanLineScale` 1.5) with its own caps (2/8/24): +0.7 ms at 45 m, +3.3 at 20 m, the edge about
+  +5 ms at most; within Ultra's 14 / 16.7.
+- High: caps 1/8/20 (from 1/6/16): the people below their level in a crowd 14.5 to 2.7, +1.2 ms p50 and a longer p99
+  (34.6 to 54.1); lines ×1.2 only if he wants people finer from 20 m too, +0.8 to 0.9 ms. High is already over its
+  120 Hz gate at 20 m with 60 people (7.7 / 9.9); the 60 Hz floor holds every way (8.5 / 12.5).
+- Medium and Low: as they are (not measured with these changes).
+The edge's p99 (34 to 59 ms with every variant, the current one too) is 60 people within a few metres at High; it is a
+crowd-size limit to look at on its own, not this choice's.
+If he picks, the line scale becomes a `Quality` field (`humanLineScale`, one value a preset) and the caps go into
+`humanLadder`; the playground's `?linescale=` stays for A/B.
