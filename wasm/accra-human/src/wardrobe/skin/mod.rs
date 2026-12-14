@@ -31,6 +31,7 @@ pub mod correctives;
 pub mod hang;
 pub mod hold;
 pub mod untangle;
+pub mod shell;
 #[cfg(test)]
 mod tests;
 

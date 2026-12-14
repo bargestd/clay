@@ -1052,6 +1052,12 @@ export class WardrobeGarment {
      */
     shape_sole(group: number, side: number, reference: string, target: string): Float32Array;
     /**
+     * the inner face's vertices bound to the outer face on the current body (skin::shell: repose's), and how many the
+     * last pose placed
+     */
+    shell_bound(): number;
+    shell_placed(): number;
+    /**
      * a level's weights (0 full at 8, 1 full at 4, 2 street at 4, 3 the repose's): bones (full-rig ids for 0–1,
      * street ids for 2–3), `influences` a vertex, heaviest first
      */
@@ -1531,6 +1537,17 @@ export function wardrobe_set_leg_hold(on: number): void;
 export function wardrobe_set_leg_hold_shape(reach: number, side: number, gap: number): void;
 
 /**
+ * SHELL, this instance's reposes and poses from now (the clothes worker's 'load')
+ */
+export function wardrobe_set_shell(on: number): void;
+
+/**
+ * The shell's reach (skin::shell): 1 only the hang's own vertices bound (as made), 0 every vertex (the trials'). Read
+ * at each repose
+ */
+export function wardrobe_set_shell_scope(on: number): void;
+
+/**
  * UNTANGLE, this instance's reposes and poses from now (the clothes worker's 'load')
  */
 export function wardrobe_set_untangle(on: number): void;
@@ -1804,6 +1821,8 @@ export interface InitOutput {
     readonly wardrobe_set_clearance: (a: number) => void;
     readonly wardrobe_set_leg_hold: (a: number) => void;
     readonly wardrobe_set_leg_hold_shape: (a: number, b: number, c: number) => void;
+    readonly wardrobe_set_shell: (a: number) => void;
+    readonly wardrobe_set_shell_scope: (a: number) => void;
     readonly wardrobe_set_untangle: (a: number) => void;
     readonly wardrobe_set_untangle_shape: (a: number, b: number, c: number, d: number) => void;
     readonly wardrobe_shape_distance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
@@ -1884,6 +1903,8 @@ export interface InitOutput {
     readonly wardrobegarment_shape_brim: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wardrobegarment_shape_shell: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly wardrobegarment_shape_sole: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly wardrobegarment_shell_bound: (a: number) => number;
+    readonly wardrobegarment_shell_placed: (a: number) => number;
     readonly wardrobegarment_skin_bones: (a: number, b: number) => [number, number];
     readonly wardrobegarment_skin_dense: (a: number) => [number, number];
     readonly wardrobegarment_skin_dense_bones: (a: number) => [number, number];

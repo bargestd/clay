@@ -108,6 +108,8 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
     js.wardrobe_set_leg_hold(m.legHold === false ? 0 : 1);
     // (a hang's folds untangled after its skinning at the same levels: on unless the street asked otherwise)
     js.wardrobe_set_untangle(m.untangle === false ? 0 : 1);
+    // (then a hang's inner face carried by its outer face at the same levels: on unless the street asked otherwise)
+    js.wardrobe_set_shell(m.shell === false ? 0 : 1);
     remeshOff = m.remesh === false;
     if (!base || base.packUrl !== m.packUrl) {
       const p = await fetchPack(m.packUrl);

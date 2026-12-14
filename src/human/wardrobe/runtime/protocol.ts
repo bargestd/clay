@@ -18,7 +18,9 @@ export type WardrobeRequest =
       /** false: a hang's skirt posed without its hold off the legs at the editor and close levels (wasm
        *  wardrobe_set_leg_hold; the street's `?leghold=0`, spawn.ts LEG_HOLD); on when none is sent */ legHold?: boolean;
       /** false: a hang's folds left as its skinning makes them at the editor and close levels (wasm
-       *  wardrobe_set_untangle; the street's `?untangle=0`, spawn.ts UNTANGLE); on when none is sent */ untangle?: boolean }
+       *  wardrobe_set_untangle; the street's `?untangle=0`, spawn.ts UNTANGLE); on when none is sent */ untangle?: boolean;
+      /** false: a hang's inner face posed on its own, not carried by its outer face, at the editor and close levels
+       *  (wasm wardrobe_set_shell; the street's `?shell=0`, spawn.ts SHELL); on when none is sent */ shell?: boolean }
   /** a pooled person gone (Adam's pool, src/human/pool.ts): its slot's fit freed */
   | { id: number; type: 'drop' }
   /** §11's fitOutfit: the outfit on the body of `dna` (its canonical JSON text), at a garment level (0 the editor's,

@@ -130,6 +130,13 @@ pub fn wardrobe_set_leg_hold(on: u32) {
     LEG_HOLD.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// The shell's reach (skin::shell): 1 only the hang's own vertices bound (as made), 0 every vertex (the trials'). Read
+/// at each repose
+#[wasm_bindgen]
+pub fn wardrobe_set_shell_scope(on: u32) {
+    skin::shell::set_scope(on != 0);
+}
+
 /// A hang's folds untangled after its skinning at the editor and close levels (skin::untangle; Kobina, 14 Dec 2026: "my
 /// biggest gripe is with the clothes tearing it's so consistent"): 1 on, 0 as before it. Off unless the clothes worker
 /// sets it (the street's `?untangle=0`), so the tools' poses are as they were
@@ -139,6 +146,18 @@ static UNTANGLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::ne
 #[wasm_bindgen]
 pub fn wardrobe_set_untangle(on: u32) {
     UNTANGLE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A hang's inner face carried by its outer face after the skinning, the hold and the untangle, at the editor and close
+/// levels (skin::shell: the shell's two faces, skinned, held and untangled each on its own, crossed in a stride and
+/// showed as shards; Kobina, 14 Dec 2026, "my biggest gripe is with the clothes tearing"): 1 on, 0 as before it. Off
+/// unless the clothes worker sets it (the street's `?shell=0`), so the tools' poses are as they were
+static SHELL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// SHELL, this instance's reposes and poses from now (the clothes worker's 'load')
+#[wasm_bindgen]
+pub fn wardrobe_set_shell(on: u32) {
+    SHELL.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// the untangle's rings, rounds, sweeps and growth (skin::untangle RINGS, ROUNDS, SWEEPS, GROW), for the tools' trials
@@ -389,6 +408,8 @@ pub struct WardrobeGarment {
     /// each vertex's share of the hang's rule (empty for any other garment); its drape (ADR-0034), made at the first
     /// drape_step, the run under way, and the drapes recorded for the keys' fit
     hang_share: Vec<f32>,
+    /// each cloth vertex under the shell's cut about the waist (1) or over it (0): skin::shell::below_waist
+    shell_below: Vec<f32>,
     drape: Option<drape::Drape>,
     drape_run: Option<drape::Run>,
     drape_fit: Option<DrapeFit>,
@@ -413,6 +434,10 @@ pub struct WardrobeGarment {
     untangle: skin::untangle::Untangle,
     untangled: (u32, u32),
     root_bone: u16,
+    /// a hang's inner face bound to its outer face (repose's, at the editor and close levels with SHELL on;
+    /// skin::shell), and how many vertices the last pose placed by it
+    shell: skin::shell::Shell,
+    shelled: u32,
 }
 
 impl WardrobeGarment {
@@ -489,6 +514,7 @@ impl WardrobeGarment {
             hang_slit: Default::default(),
             hung: 0,
             hang_share: Vec::new(),
+            shell_below: Vec::new(),
             drape: None,
             drape_run: None,
             drape_fit: None,
@@ -503,6 +529,8 @@ impl WardrobeGarment {
             untangle: Default::default(),
             untangled: (0, 0),
             root_bone: u16::MAX,
+            shell: Default::default(),
+            shelled: 0,
         })
     }
 
@@ -850,11 +878,13 @@ impl WardrobeGarment {
         // its poses do, not the skin under each vertex)
         self.hung = 0;
         self.hang_share.clear();
+        self.shell_below.clear();
         self.drape = None;
         self.drape_run = None;
         self.drape_fit = None;
         if spec.hang {
             self.hang_share = skin::hang::shares(&self.g.rest, &lm)?;
+            self.shell_below = skin::shell::below_waist(&self.g.rest, &lm)?;
             self.hung = skin::hang::apply(&self.g.rest, &rig.w, &lm, &mut dense, self.hang_slit)?;
             self.root_bone = rig.w.bones.iter().position(|b| b == "root").map_or(u16::MAX, |i| i as u16);
             skin::hang::apply(&self.g.rest, &rig.w, &lm, &mut raw, self.hang_slit)?;
@@ -953,6 +983,12 @@ impl WardrobeGarment {
         // (a hang's folds untangled after its skinning, at the same levels: skin::untangle)
         self.untangle = if UNTANGLE.load(std::sync::atomic::Ordering::Relaxed) != 0 && self.level < 2 && !self.hang_share.is_empty() && self.root_bone != u16::MAX {
             skin::untangle::build(&self.street, &self.g.tris)
+        } else {
+            Default::default()
+        };
+        // (a hang's inner face bound to its outer face, at the same levels: skin::shell)
+        self.shell = if SHELL.load(std::sync::atomic::Ordering::Relaxed) != 0 && self.level < 2 && !self.hang_share.is_empty() {
+            skin::shell::build(&self.street, &self.g.tris, &self.shell_below)
         } else {
             Default::default()
         };
@@ -1808,6 +1844,12 @@ impl WardrobeGarment {
                     let (w, root) = (&s.levels[which as usize], self.root_bone as usize);
                     skin::untangle::apply(&mut self.untangle, w, &mats, root, &self.street, &self.g.adj, keep, &mut out)
                 };
+                // (then its inner face put back under its outer face at the shell's thickness: skin::shell)
+                self.shelled = if self.shell.is_empty() || SHELL.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                    0
+                } else {
+                    skin::shell::apply(&mut self.shell, &mut out)
+                };
             }
             2 => {
                 if street.len() < 12 * skin::STREET {
@@ -1832,6 +1874,14 @@ impl WardrobeGarment {
     /// the last pose's turned before it and after it
     pub fn untangle_triangles(&self) -> u32 {
         self.untangle.len() as u32
+    }
+    /// the inner face's vertices bound to the outer face on the current body (skin::shell: repose's), and how many the
+    /// last pose placed
+    pub fn shell_bound(&self) -> u32 {
+        self.shell.len() as u32
+    }
+    pub fn shell_placed(&self) -> u32 {
+        self.shelled
     }
     pub fn untangled(&self) -> Vec<u32> {
         vec![self.untangled.0, self.untangled.1]

@@ -3434,6 +3434,22 @@ export class WardrobeGarment {
         return v3;
     }
     /**
+     * the inner face's vertices bound to the outer face on the current body (skin::shell: repose's), and how many the
+     * last pose placed
+     * @returns {number}
+     */
+    shell_bound() {
+        const ret = wasm.wardrobegarment_shell_bound(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    shell_placed() {
+        const ret = wasm.wardrobegarment_shell_placed(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * a level's weights (0 full at 8, 1 full at 4, 2 street at 4, 3 the repose's): bones (full-rig ids for 0–1,
      * street ids for 2–3), `influences` a vertex, heaviest first
      * @param {number} which
@@ -5016,6 +5032,23 @@ export function wardrobe_set_leg_hold(on) {
  */
 export function wardrobe_set_leg_hold_shape(reach, side, gap) {
     wasm.wardrobe_set_leg_hold_shape(reach, side, gap);
+}
+
+/**
+ * SHELL, this instance's reposes and poses from now (the clothes worker's 'load')
+ * @param {number} on
+ */
+export function wardrobe_set_shell(on) {
+    wasm.wardrobe_set_shell(on);
+}
+
+/**
+ * The shell's reach (skin::shell): 1 only the hang's own vertices bound (as made), 0 every vertex (the trials'). Read
+ * at each repose
+ * @param {number} on
+ */
+export function wardrobe_set_shell_scope(on) {
+    wasm.wardrobe_set_shell_scope(on);
 }
 
 /**
