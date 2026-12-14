@@ -81,6 +81,8 @@ pub struct Hold {
     pub w: Vec<[f32; 3]>,
     /// how far off the plane it is kept (m)
     pub gap: Vec<f32>,
+    /// each cloth vertex's first hold (an index into the above; u32::MAX none): the untangle's planes (planes)
+    first: Vec<u32>,
     /// apply's scratch, kept between poses (each cloth vertex's move and whether it has one; the vertices moved)
     disp: Vec<f32>,
     set: Vec<u8>,
@@ -88,6 +90,17 @@ pub struct Hold {
 }
 
 impl Hold {
+    /// a hold made by hand (the tests): one entry a vertex, `n` cloth vertices
+    #[cfg(test)]
+    pub(crate) fn by_hand(v: Vec<u32>, tri: Vec<[u32; 3]>, w: Vec<[f32; 3]>, gap: Vec<f32>, n: usize) -> Hold {
+        let mut first = vec![u32::MAX; n];
+        for (i, &x) in v.iter().enumerate() {
+            if first[x as usize] == u32::MAX {
+                first[x as usize] = i as u32;
+            }
+        }
+        Hold { v, tri, w, gap, first, ..Default::default() }
+    }
     pub fn is_empty(&self) -> bool {
         self.v.is_empty()
     }
@@ -123,6 +136,12 @@ pub fn build(fitted: &[f32], street: &[f32], share: &[f32], body: &[f32], skin: 
             }
             let n = scale(n, 1.0 / l2.sqrt());
             let d0 = dot(sub(ps, bary(a, b, c, q.bary)), n);
+            if h.first.len() < fitted.len() / 3 {
+                h.first = vec![u32::MAX; fitted.len() / 3];
+            }
+            if h.first[v] == u32::MAX {
+                h.first[v] = h.v.len() as u32;
+            }
             h.v.push(v as u32);
             h.tri.push(t);
             h.w.push(q.bary);
@@ -130,6 +149,57 @@ pub fn build(fitted: &[f32], street: &[f32], share: &[f32], body: &[f32], skin: 
         }
     }
     h
+}
+
+/// a held vertex's planes on the body as posed in `body`: each its leg's skin point, the skin's normal there and the
+/// gap kept (as apply keeps them), into `out`; returns how many (0 for a vertex not held). The untangle keeps the cloth
+/// it smooths off them (keep), so a fold spread out is not laid through a thigh
+pub fn planes(h: &Hold, body: &[f32], v: usize, out: &mut [(V3, V3, f32); 2]) -> usize {
+    let Some(&i) = h.first.get(v) else { return 0 };
+    if i == u32::MAX {
+        return 0;
+    }
+    let nb = body.len() / 3;
+    let mut n = 0;
+    let mut k = i as usize;
+    while k < h.v.len() && h.v[k] as usize == v && n < 2 {
+        let t = h.tri[k];
+        if t.iter().all(|&c| (c as usize) < nb) {
+            let (a, b, c) = (get(body, t[0] as usize), get(body, t[1] as usize), get(body, t[2] as usize));
+            let nr = cross(sub(b, a), sub(c, a));
+            let l2 = len2(nr);
+            if l2 >= 1e-16 {
+                out[n] = (bary(a, b, c, h.w[k]), scale(nr, 1.0 / l2.sqrt()), h.gap[k]);
+                n += 1;
+            }
+        }
+        k += 1;
+    }
+    n
+}
+
+/// `p` kept off its `planes` (planes' out, `n` of them) as apply would push it, without the spreading: a plane is kept
+/// only within the hold's SIDE of its point along it and DEEP through it, and two pushes more than OPPOSED apart are
+/// both left
+#[inline]
+pub fn keep(planes: &[(V3, V3, f32); 2], n: usize, p: V3) -> V3 {
+    let side = shape()[1];
+    let mut push = [[0f32; 3]; 2];
+    let mut wants = 0;
+    for j in 0..n {
+        let (q, nr, g) = planes[j];
+        let off = sub(p, q);
+        let d = dot(off, nr);
+        if d >= g || g - d > DEEP || len2(off) - d * d > side * side {
+            continue;
+        }
+        push[j] = scale(nr, g - d);
+        wants |= 1 << j;
+    }
+    if wants == 3 && dot(planes[0].1, planes[1].1) < OPPOSED {
+        return p;
+    }
+    add(add(p, push[0]), push[1])
 }
 
 /// the holds applied to the posed cloth `pos` (3 a vertex), the body posed in `body` (base vertices first, the same
@@ -430,4 +500,18 @@ mod tests {
         assert_eq!(apply(&mut h, &body, &Adjacency::of(1, &[]), &mut pos), 0);
         assert_eq!(pos[2], 0.0005);
     }
+
+    /// keep pushes a vertex through its plane out to the gap, leaves one outside, and leaves one both legs push apart
+    #[test]
+    fn keep_pushes_out_to_the_gap_once() {
+        let up = ([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.002);
+        let down = ([0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0.002);
+        let p = keep(&[up, up], 1, [0.01, 0.0, -0.01]);
+        assert!((p[2] - 0.002).abs() < 1e-6 && p[0] == 0.01, "{p:?}");
+        assert_eq!(keep(&[up, up], 1, [0.0, 0.0, 0.01]), [0.0, 0.0, 0.01]);
+        assert_eq!(keep(&[up, down], 2, [0.0, 0.0, 0.001]), [0.0, 0.0, 0.001]);
+        // (deeper than DEEP: past the leg, left)
+        assert_eq!(keep(&[up, up], 1, [0.0, 0.0, -0.2]), [0.0, 0.0, -0.2]);
+    }
+
 }

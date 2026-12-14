@@ -229,6 +229,8 @@ export const wardrobe_seen_from_outside: (a: number, b: number, c: number, d: nu
 export const wardrobe_set_clearance: (a: number) => void;
 export const wardrobe_set_leg_hold: (a: number) => void;
 export const wardrobe_set_leg_hold_shape: (a: number, b: number, c: number) => void;
+export const wardrobe_set_untangle: (a: number) => void;
+export const wardrobe_set_untangle_shape: (a: number, b: number, c: number, d: number) => void;
 export const wardrobe_shape_distance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
 export const wardrobe_shell_scales: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const wardrobe_sides: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -319,6 +321,8 @@ export const wardrobegarment_strains_at: (a: number, b: number, c: number, d: nu
 export const wardrobegarment_street_rest: (a: number) => [number, number];
 export const wardrobegarment_transfer_skin: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const wardrobegarment_tucked_under: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+export const wardrobegarment_untangle_triangles: (a: number) => number;
+export const wardrobegarment_untangled: (a: number) => [number, number];
 export const wardrobelevelcloth_groups: (a: number) => [number, number];
 export const wardrobelevelcloth_indices: (a: number) => [number, number];
 export const wardrobelevelcloth_loop_lens: (a: number) => [number, number];

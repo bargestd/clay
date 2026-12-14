@@ -30,6 +30,7 @@ pub mod contact;
 pub mod correctives;
 pub mod hang;
 pub mod hold;
+pub mod untangle;
 #[cfg(test)]
 mod tests;
 

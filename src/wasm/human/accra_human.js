@@ -3611,6 +3611,24 @@ export class WardrobeGarment {
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v3;
     }
+    /**
+     * the triangles the untangle looks at on the current body (a hang's all but slivers; skin::untangle: repose's), and
+     * the last pose's turned before it and after it
+     * @returns {number}
+     */
+    untangle_triangles() {
+        const ret = wasm.wardrobegarment_untangle_triangles(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    untangled() {
+        const ret = wasm.wardrobegarment_untangled(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
 }
 if (Symbol.dispose) WardrobeGarment.prototype[Symbol.dispose] = WardrobeGarment.prototype.free;
 
@@ -5001,6 +5019,25 @@ export function wardrobe_set_leg_hold_shape(reach, side, gap) {
 }
 
 /**
+ * UNTANGLE, this instance's reposes and poses from now (the clothes worker's 'load')
+ * @param {number} on
+ */
+export function wardrobe_set_untangle(on) {
+    wasm.wardrobe_set_untangle(on);
+}
+
+/**
+ * the untangle's rings, rounds, sweeps and growth (skin::untangle RINGS, ROUNDS, SWEEPS, GROW), for the tools' trials
+ * @param {number} rings
+ * @param {number} rounds
+ * @param {number} sweeps
+ * @param {number} grow
+ */
+export function wardrobe_set_untangle_shape(rings, rounds, sweeps, grow) {
+    wasm.wardrobe_set_untangle_shape(rings, rounds, sweeps, grow);
+}
+
+/**
  * How far one surface strays from another (Adam at scale, items 3 and 4, 14 Dec 2026: a garment's street levels made by
  * Kobina's remesh from its editor level's outer surface, a step at a time, each step's shape measured both ways):
  * every vertex of `a` and the middle of each of its triangles (`a_idx`; empty: its vertices alone), each one's distance
@@ -5485,7 +5522,13 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
-async function __wbg_init(module_or_path) {
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
     if (wasm !== undefined) return wasm;
 
 

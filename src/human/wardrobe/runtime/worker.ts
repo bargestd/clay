@@ -106,6 +106,8 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
     // (a hang's hold off the legs at the editor and close levels, this worker's reposes and poses from now: on unless
     // the street asked otherwise; 14 Dec 2026)
     js.wardrobe_set_leg_hold(m.legHold === false ? 0 : 1);
+    // (a hang's folds untangled after its skinning at the same levels: on unless the street asked otherwise)
+    js.wardrobe_set_untangle(m.untangle === false ? 0 : 1);
     remeshOff = m.remesh === false;
     if (!base || base.packUrl !== m.packUrl) {
       const p = await fetchPack(m.packUrl);

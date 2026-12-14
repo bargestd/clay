@@ -16,7 +16,9 @@ export type WardrobeRequest =
       /** false: the garments' street levels as they were before the remesh made them again (each level's `was`; the
        *  street's `?remesh=0`, spawn.ts REMESH) */ remesh?: boolean;
       /** false: a hang's skirt posed without its hold off the legs at the editor and close levels (wasm
-       *  wardrobe_set_leg_hold; the street's `?leghold=0`, spawn.ts LEG_HOLD); on when none is sent */ legHold?: boolean }
+       *  wardrobe_set_leg_hold; the street's `?leghold=0`, spawn.ts LEG_HOLD); on when none is sent */ legHold?: boolean;
+      /** false: a hang's folds left as its skinning makes them at the editor and close levels (wasm
+       *  wardrobe_set_untangle; the street's `?untangle=0`, spawn.ts UNTANGLE); on when none is sent */ untangle?: boolean }
   /** a pooled person gone (Adam's pool, src/human/pool.ts): its slot's fit freed */
   | { id: number; type: 'drop' }
   /** §11's fitOutfit: the outfit on the body of `dna` (its canonical JSON text), at a garment level (0 the editor's,

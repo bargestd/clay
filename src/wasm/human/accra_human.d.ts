@@ -1100,6 +1100,12 @@ export class WardrobeGarment {
      * there, serves every body). Not kept: set_tucked
      */
     tucked_under(body: WardrobeBody, pos: Float32Array, bottom_covered: Uint32Array): Uint32Array;
+    /**
+     * the triangles the untangle looks at on the current body (a hang's all but slivers; skin::untangle: repose's), and
+     * the last pose's turned before it and after it
+     */
+    untangle_triangles(): number;
+    untangled(): Uint32Array;
 }
 
 /**
@@ -1525,6 +1531,16 @@ export function wardrobe_set_leg_hold(on: number): void;
 export function wardrobe_set_leg_hold_shape(reach: number, side: number, gap: number): void;
 
 /**
+ * UNTANGLE, this instance's reposes and poses from now (the clothes worker's 'load')
+ */
+export function wardrobe_set_untangle(on: number): void;
+
+/**
+ * the untangle's rings, rounds, sweeps and growth (skin::untangle RINGS, ROUNDS, SWEEPS, GROW), for the tools' trials
+ */
+export function wardrobe_set_untangle_shape(rings: number, rounds: number, sweeps: number, grow: number): void;
+
+/**
  * How far one surface strays from another (Adam at scale, items 3 and 4, 14 Dec 2026: a garment's street levels made by
  * Kobina's remesh from its editor level's outer surface, a step at a time, each step's shape measured both ways):
  * every vertex of `a` and the middle of each of its triangles (`a_idx`; empty: its vertices alone), each one's distance
@@ -1788,6 +1804,8 @@ export interface InitOutput {
     readonly wardrobe_set_clearance: (a: number) => void;
     readonly wardrobe_set_leg_hold: (a: number) => void;
     readonly wardrobe_set_leg_hold_shape: (a: number, b: number, c: number) => void;
+    readonly wardrobe_set_untangle: (a: number) => void;
+    readonly wardrobe_set_untangle_shape: (a: number, b: number, c: number, d: number) => void;
     readonly wardrobe_shape_distance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly wardrobe_shell_scales: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly wardrobe_sides: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -1878,6 +1896,8 @@ export interface InitOutput {
     readonly wardrobegarment_street_rest: (a: number) => [number, number];
     readonly wardrobegarment_transfer_skin: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly wardrobegarment_tucked_under: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly wardrobegarment_untangle_triangles: (a: number) => number;
+    readonly wardrobegarment_untangled: (a: number) => [number, number];
     readonly wardrobelevelcloth_groups: (a: number) => [number, number];
     readonly wardrobelevelcloth_indices: (a: number) => [number, number];
     readonly wardrobelevelcloth_loop_lens: (a: number) => [number, number];

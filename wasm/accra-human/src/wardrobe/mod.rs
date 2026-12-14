@@ -130,6 +130,23 @@ pub fn wardrobe_set_leg_hold(on: u32) {
     LEG_HOLD.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// A hang's folds untangled after its skinning at the editor and close levels (skin::untangle; Kobina, 14 Dec 2026: "my
+/// biggest gripe is with the clothes tearing it's so consistent"): 1 on, 0 as before it. Off unless the clothes worker
+/// sets it (the street's `?untangle=0`), so the tools' poses are as they were
+static UNTANGLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// UNTANGLE, this instance's reposes and poses from now (the clothes worker's 'load')
+#[wasm_bindgen]
+pub fn wardrobe_set_untangle(on: u32) {
+    UNTANGLE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the untangle's rings, rounds, sweeps and growth (skin::untangle RINGS, ROUNDS, SWEEPS, GROW), for the tools' trials
+#[wasm_bindgen]
+pub fn wardrobe_set_untangle_shape(rings: u32, rounds: u32, sweeps: u32, grow: u32) {
+    skin::untangle::set_shape(rings as usize, rounds as usize, sweeps as usize, grow as usize);
+}
+
 /// the hold's reach, side and gap (m: skin::hold REACH, SIDE, GAP), for the tools' trials
 #[wasm_bindgen]
 pub fn wardrobe_set_leg_hold_shape(reach: f32, side: f32, gap: f32) {
@@ -390,6 +407,12 @@ pub struct WardrobeGarment {
     held: u32,
     /// how many of its own correctives the last set_own_correctives limited (skin::hold limit)
     steeped: u32,
+    /// a hang's untangle after its skinning (repose's, at the editor and close levels with UNTANGLE on;
+    /// skin::untangle), the last pose's hang triangles turned before it and after, and the rig's root bone (the hang's
+    /// frame; u16::MAX none)
+    untangle: skin::untangle::Untangle,
+    untangled: (u32, u32),
+    root_bone: u16,
 }
 
 impl WardrobeGarment {
@@ -477,6 +500,9 @@ impl WardrobeGarment {
             hold: Default::default(),
             held: 0,
             steeped: 0,
+            untangle: Default::default(),
+            untangled: (0, 0),
+            root_bone: u16::MAX,
         })
     }
 
@@ -830,6 +856,7 @@ impl WardrobeGarment {
         if spec.hang {
             self.hang_share = skin::hang::shares(&self.g.rest, &lm)?;
             self.hung = skin::hang::apply(&self.g.rest, &rig.w, &lm, &mut dense, self.hang_slit)?;
+            self.root_bone = rig.w.bones.iter().position(|b| b == "root").map_or(u16::MAX, |i| i as u16);
             skin::hang::apply(&self.g.rest, &rig.w, &lm, &mut raw, self.hang_slit)?;
         }
         self.toes_locked = if self.toe_stiffness > 0.0 { skin::toe_lock(&mut dense, &rig.w, self.toe_stiffness) } else { 0 };
@@ -920,6 +947,12 @@ impl WardrobeGarment {
             let nb = 3 * human.rig().map_or(0, |r| r.body_n);
             let body_rest = human.street_rest();
             skin::hold::build(fitted, &self.street, &self.hang_share, &body_rest[..nb.min(body_rest.len())], &body.skin)
+        } else {
+            Default::default()
+        };
+        // (a hang's folds untangled after its skinning, at the same levels: skin::untangle)
+        self.untangle = if UNTANGLE.load(std::sync::atomic::Ordering::Relaxed) != 0 && self.level < 2 && !self.hang_share.is_empty() && self.root_bone != u16::MAX {
+            skin::untangle::build(&self.street, &self.g.tris)
         } else {
             Default::default()
         };
@@ -1765,6 +1798,16 @@ impl WardrobeGarment {
                 } else {
                     skin::hold::apply(&mut self.hold, human.posed_body(), &self.g.adj, &mut out)
                 };
+                // (then its folds untangled, in the pelvis's frame, the hold's pushes with the skinning's, the cloth it
+                // moves kept off the legs as the hold keeps it: skin::untangle)
+                self.untangled = if self.untangle.is_empty() || UNTANGLE.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                    (0, 0)
+                } else {
+                    let held = !self.hold.is_empty() && LEG_HOLD.load(std::sync::atomic::Ordering::Relaxed) != 0;
+                    let keep = if held { Some((&self.hold, human.posed_body())) } else { None };
+                    let (w, root) = (&s.levels[which as usize], self.root_bone as usize);
+                    skin::untangle::apply(&mut self.untangle, w, &mats, root, &self.street, &self.g.adj, keep, &mut out)
+                };
             }
             2 => {
                 if street.len() < 12 * skin::STREET {
@@ -1784,6 +1827,14 @@ impl WardrobeGarment {
     }
     pub fn leg_held(&self) -> u32 {
         self.held
+    }
+    /// the triangles the untangle looks at on the current body (a hang's all but slivers; skin::untangle: repose's), and
+    /// the last pose's turned before it and after it
+    pub fn untangle_triangles(&self) -> u32 {
+        self.untangle.len() as u32
+    }
+    pub fn untangled(&self) -> Vec<u32> {
+        vec![self.untangled.0, self.untangled.1]
     }
     /// how many of its own correctives the last set_own_correctives limited (skin::hold limit), and the steepest edge
     /// of them as they are now (the check's: a move apart over its edge's length)

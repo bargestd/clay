@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { HumanKit, crowdView, CLEARANCE, REMESH, LEG_HOLD, SWITCH_POSE, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
+import { HumanKit, crowdView, CLEARANCE, REMESH, LEG_HOLD, UNTANGLE, SWITCH_POSE, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
 import { DNA_DEFAULT, type HumanDNA } from '../../src/human/dna.gen';
 import type { BodyLevel } from '../../src/human/hair/lod';
 import type { Variant } from '../../src/human/archetypes';
@@ -122,6 +122,9 @@ REMESH.on = q.get('remesh') !== '0';
 /** ?leghold=0: a hang's skirt posed without its hold off the legs at the editor and close levels (src/human/spawn.ts
  *  LEG_HOLD, wasm wardrobe skin::hold), for the A/B */
 LEG_HOLD.on = q.get('leghold') !== '0';
+/** ?untangle=0: a hang's folds left as its skinning makes them at the editor and close levels (src/human/spawn.ts
+ *  UNTANGLE, wasm wardrobe skin::untangle), for the A/B */
+UNTANGLE.on = q.get('untangle') !== '0';
 /** ?levelpush=a,b,c and ?layerpush=a,b,c (mm, near, middle, far): the garments' two stand-offs (view.ts LEVEL_PUSH,
  *  LAYER_PUSH) for the A/B of the remeshed levels */
 const pushMm = (k: string): number[] | undefined => (q.get(k) ? q.get(k)!.split(',').map((x) => Number(x) / 1000) : undefined);
