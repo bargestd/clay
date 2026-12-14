@@ -91,6 +91,12 @@ const smallShadowsSet = (): void => { SMALL_SHADOWS.below = q.get('smallshadows'
 const twinsSet = (): void => { SHADOW_TWINS.on = q.get('twins') ? q.get('twins') === '1' : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanShadowTwins; };
 const hairKeepSet = (): void => hairKeep(q.get('hairkeep') ? Number(q.get('hairkeep')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanHairKeep, q.get('hairkeepcheck') === '1');
 const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfar')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanSharedFar;
+// (?rigpool=<n>: Adam's rig workers, the people's rigs stepped there, not on the page (src/human/rigPool.ts); 0 on the
+// page, as before 14 Dec 2026; the preset's Quality.humanRigPool when not given. ?rigpoolcheck=1: each person stepped on
+// the page too and every answer compared (window.__street.kit.rigPool.check); =break: one of the page's steps put off by a
+// hair, to show the check sees it)
+const rigPoolOf = (): number => q.get('rigpool') ? Number(q.get('rigpool')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanRigPool;
+const RIG_POOL_CHECK = q.get('rigpoolcheck') === 'break' ? 'break' as const : q.get('rigpoolcheck') === '1' ? 'on' as const : null;
 /** the people's maps by level (src/human/wardrobe/mapLevels.ts), as the preset's Quality.humanMapLevels has it;
  *  ?maplevels=0|1 over it, for the A/B. Set as each person is made */
 const mapLevelsOn = (): boolean => q.get('maplevels') ? q.get('maplevels') === '1' : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanMapLevels;
@@ -575,7 +581,7 @@ async function main(): Promise<void> {
   note.textContent = 'Loading the kit (the topology, the garments, the clips)…';
   // (?pool=<n>: the most workers the bodies, and the clothes, share (Adam's pool, src/human/pool.ts); ?pool=0 each
   // person its own workers, as before 13 Dec 2026, for the A/B)
-  const kit = await HumanKit.load(q.has('pool') ? { pool: Number(q.get('pool')) } : {});
+  const kit = await HumanKit.load({ ...(q.has('pool') ? { pool: Number(q.get('pool')) } : {}), rigPool: RIG_TS ? 0 : rigPoolOf(), rigPoolCheck: RIG_POOL_CHECK });
   const arch = await fetch(new URL('archetypes.json', kit.packUrl)).then((r) => r.json() as Promise<{ variants: Variant[] }>);
   variants = arch.variants;
   pieces = await fetch(inPack('index.json')).then((r) => (r.ok ? (r.json() as Promise<JewelIndex>) : { version: 1 as const, pieces: [] })).then((x) => x.pieces);

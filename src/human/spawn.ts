@@ -58,6 +58,7 @@ import { wind } from '../core/wind';
 import type { LiveFrame } from './wardrobe/look/view';
 import { HumanRig, type PlayOpts, type StepOpts } from './rig/controller';
 import { loadRig, RigBatch, WasmHumanRig, type WasmStepOpts } from './rig/wasm';
+import { PooledHumanRig, RigPool } from './rigPool';
 import { loadClips, type Clips } from './rig/clips';
 import { limitsAt } from './rig/limits';
 import { extraQuats } from './rig/full';
@@ -88,6 +89,12 @@ export interface KitOptions {
   /** Adam's pool (pool.ts): the most workers the crowd's bodies share, and as many for their clothes (default
    *  poolSize(): a third of the cores each); 0: each person its own workers, as before 13 Dec 2026 */
   pool?: number;
+  /** Adam's rig workers (rigPool.ts, the game's Quality.humanRigPool): the people's rigs stepped in this many workers,
+   *  not on the page (the same answers to the bit, a frame later); 0 (the default), or a page that cannot share memory
+   *  with its workers: on the page. `rigPoolCheck`: every person stepped on the page too and each answer compared
+   *  ('break': one step of the page's put off by a hair, to show the check sees it) */
+  rigPool?: number;
+  rigPoolCheck?: 'on' | 'break' | null;
 }
 
 export interface SpawnOptions {
@@ -255,6 +262,9 @@ export class HumanKit {
   }
   private fullSlotsNow: ReturnType<typeof fullSlots> | null | undefined = undefined;
 
+  /** Adam's rig workers (rigPool.ts; KitOptions.rigPool): the people's rigs stepped there, not on the page; null: on
+   *  the page (a RigBatch) */
+  rigPool: RigPool | null = null;
   private rigLoad: Promise<RigBatch> | null = null;
   /** the people's rigs in Rust (wasm/accra-rig: Adam's rig step ported bit for bit; Kobina, 13 Dec 2026, "rust/wasm
    *  from TS is very important to me"): one batch a kit, its clips and the face's channels sent once, each person a
@@ -293,7 +303,10 @@ export class HumanKit {
         bodyPool?.warm({ type: 'load', url: packUrl, light: true, module }), clothesPool?.warm({ type: 'load', packUrl, garmentsUrl, module }), loadLook(),
         // (the figure's loops' wasm, accra-figure, and the page's instance of this one for the layer's shape: figureWasm.ts)
         loadFigure(), loadLayerShapes(module)]);
-      return new HumanKit(packUrl, garmentsUrl, expect(r, 'load').topology, library, clips, bodyPool, clothesPool);
+      const kit = new HumanKit(packUrl, garmentsUrl, expect(r, 'load').topology, library, clips, bodyPool, clothesPool);
+      // (the rigs' workers given the clips and the expressions: rigPool.ts)
+      kit.rigPool = await RigPool.make(o.rigPool ?? 0, clips, kit.topology.expressions, o.rigPoolCheck ?? null);
+      return kit;
     } finally { c.terminate(); }
   }
 
@@ -320,13 +333,13 @@ export class Human {
   /** the stature its bake has (crown to sole, m): its height on the screen for the ladder */
   statureM = 1.7;
   /** the rig's controller: play clips, set a held pose, IK goals, the look (rig/controller.ts) */
-  rig: HumanRig | WasmHumanRig | null = null;
+  rig: HumanRig | WasmHumanRig | PooledHumanRig | null = null;
   /** the stance the Rust rig's `heeled` matrices were last given (undefined: none yet) */
   private rigHeel: HeelStance | null | undefined = undefined;
   private readonly rigTs: boolean;
   /** SpawnOptions.faceTs, and the rig its face was last asked of (faceTick: the ask sent to the kernel when it changes) */
   private readonly faceTs: boolean;
-  private faceSent: WasmHumanRig | null = null;
+  private faceSent: WasmHumanRig | PooledHumanRig | null = null;
   private readonly clothesTs: boolean;
   /** the GPU's skinning at the street's levels (SpawnOptions.gpuSkin) and its palette, made when first wanted */
   private readonly gpuOn: boolean;
@@ -533,7 +546,9 @@ export class Human {
       this.info = info;
       const limits = limitsAt(dna.body.age, dna.body.sex);
       if (this.dead) return;
-      this.rig = batch ? batch.add(info.street, limits, kit.topology.expressions) : new HumanRig(info.street, kit.clips, limits, kit.topology.expressions);
+      // (in the rig workers when the kit has them, rigPool.ts: not with the TypeScript's rig or face, ?rig=ts, ?face=ts)
+      const pooled = batch && !this.faceTs ? kit.rigPool?.add(info.street, limits, kit.topology.expressions) ?? null : null;
+      this.rig = pooled ?? (batch ? batch.add(info.street, limits, kit.topology.expressions) : new HumanRig(info.street, kit.clips, limits, kit.topology.expressions));
     });
     await Promise.all([rig, this.dress()]);
     lap('rigAndDress');
@@ -991,17 +1006,35 @@ export class Human {
     // posed at once, not at its level's next pose)
     const r = this.step, away = (!this.seen || !r.drawn) && !this.live;
     this.rigOwed += dt;
+    // (a rig in Adam's rig workers, rigPool.ts: its step asked last frame taken now, and what it leads to done, as the
+    // page's rig's is at once below; a step not yet answered: the root carried on meanwhile, nothing asked)
+    const pooled = rig instanceof PooledHumanRig ? rig : null;
+    let took = false;
+    if (pooled?.pending) {
+      if (!pooled.answered) {
+        if (!away) this.carryRoot(dt);
+        this.ms.rig = performance.now() - t0;
+        return;
+      }
+      this.takePooled(pooled, dt);
+      took = true;
+    }
     if (away) {
-      if (++this.rigSkip < UNSEEN_RIG_EVERY) { this.ms.rig = 0; return; }
+      if (++this.rigSkip < UNSEEN_RIG_EVERY) { this.ms.rig = took ? performance.now() - t0 : 0; return; }
     } else if (r.poseHz > 0 && (this.posing || this.reforming || (this.rigOwed < 1 / r.poseHz && !this.waking))) {
-      const root = this.root, k = this.rootRate;
-      root[0] += k[0] * dt; root[1] += k[1] * dt; root[2] += k[2] * dt;
-      this.ms.rig = 0;
+      if (!took) this.carryRoot(dt);
+      this.ms.rig = took ? performance.now() - t0 : 0;
       return;
     }
     this.rigSkip = 0;
     const step = this.rigOwed;
     this.rigOwed = 0;
+    if (pooled) {
+      this.askPooled(pooled, step, away, r, info);
+      if (!took && !away) this.carryRoot(dt);
+      this.ms.rig = performance.now() - t0;
+      return;
+    }
     // (its street matrices made below, with the heel; out of view, its root alone read)
     const rs = rig instanceof WasmHumanRig ? rig : null;
     if (rs && this.heel !== this.rigHeel) { rs.setStreetHeel(this.heel); this.rigHeel = this.heel; }
@@ -1015,6 +1048,48 @@ export class Human {
     // (the Rust rig's face read in its kernel: no object made of it here)
     if (r.face) this.faceTick(rs ?? out.face);
     this.ms.rig = performance.now() - t0;
+    this.afterStep(dt, r, rs, out, info);
+  }
+
+  /** the root carried on at its last rate for `dt` s (a frame with no step, or a pooled step not yet answered) */
+  private carryRoot(dt: number): void {
+    const root = this.root, k = this.rootRate;
+    root[0] += k[0] * dt; root[1] += k[1] * dt; root[2] += k[2] * dt;
+  }
+  /** what a pooled step was asked as (askPooled): out of view, its rung, its time */
+  private pooledAway = false;
+  private pooledRung: Rung | null = null;
+  private pooledDt = 0;
+  /** a step asked of a rig worker (rigPool.ts) as update steps the page's rig: the shoes' stance first when it changed,
+   *  the step, the face asked when it changed, its answer (the face's weights made in the worker at the person's time,
+   *  the head's map from the rest) */
+  private askPooled(rig: PooledHumanRig, step: number, away: boolean, r: Rung, info: RigInfo): void {
+    if (this.heel !== this.rigHeel) { rig.setStreetHeel(this.heel); this.rigHeel = this.heel; }
+    rig.step(step, away ? STEP_AWAY_RS : STEP_SEEN_RS, away ? null : info.fromRest);
+    this.t += step;
+    const face = !away && r.face;
+    if (face && (this.faceDirty || this.faceSent !== rig) && rig.faceAsk(this.faceAsk, this.seed, this.faceClipT0)) { this.faceDirty = false; this.faceSent = rig; }
+    rig.done(face, this.t, this.dnaNow.body.age);
+    this.pooledAway = away;
+    this.pooledRung = r;
+    this.pooledDt = step;
+  }
+  /** a pooled step's answer taken (the frame after it was asked): the root (carried on for the time since), its face's
+   *  weights to the figure, then what the step leads to (afterStep), as update does with the page's rig's at once */
+  private takePooled(rig: PooledHumanRig, dt: number): void {
+    const made = rig.take(), root = this.root, at = rig.result.root, step = this.pooledDt, k = this.rootRate;
+    if (step > 0 && at[2] >= this.rootAt[2]) for (let i = 0; i < 3; i++) k[i] = (at[i] - this.rootAt[i]) / step;
+    for (let i = 0; i < 3; i++) this.rootAt[i] = at[i];
+    // (out of view, nothing more, as the page's step does: no face, no pose)
+    if (this.pooledAway) { for (let i = 0; i < 3; i++) root[i] = at[i]; return; }
+    for (let i = 0; i < 3; i++) root[i] = at[i] + k[i] * this.rigOwed;
+    if (made) this.figure.setExpression(rig.faceWeights);
+    if (this.info) this.afterStep(dt, this.pooledRung!, rig, null, this.info);
+  }
+
+  /** what a step leads to (the page's rig's at once, a pooled rig's the frame after: takePooled): the pose drawn, on
+   *  the GPU or asked of the workers. `out` the TypeScript rig's step (its pose), null for the Rust rigs */
+  private afterStep(dt: number, r: Rung, rs: WasmHumanRig | PooledHumanRig | null, out: { readonly pose: Parameters<typeof withHeel>[0] } | null, info: RigInfo): void {
     if (this.posing || this.reforming) return;
     this.posing = true;
     const waking = this.waking;
@@ -1026,8 +1101,8 @@ export class Human {
     // shoes by the street's feet; nothing asked of a worker, its own body let go)
     if (this.farStand && !swap) {
       // (the rig's own buffer, not a copy: the palette and the shoes read it now and keep nothing of it)
-      const street = rs ? rs.result.heeled : streetMatrices(info.street, withHeel(out.pose, this.heel));
-      this.palette!.set(street);
+      const street = rs ? rs.result.heeled : streetMatrices(info.street, withHeel(out!.pose, this.heel));
+      if (rs instanceof PooledHumanRig) this.palette!.setLaid(rs.laid, street); else this.palette!.set(street);
       this.shoes?.placeStreet(street);
       this.posing = false;
       this.ms.body = this.ms.clothes = 0;
@@ -1052,10 +1127,10 @@ export class Human {
     // (Rust: made in the step, read out of its buffer: a copy, as it is sent to the workers and the buffer is the next
     // step's; the head's map from the rest made there too, rig/posed.ts headMatrix of the same matrices, bit for bit:
     // ?face=ts here)
-    const street = rs ? rs.result.heeled.slice() : streetMatrices(info.street, withHeel(out.pose, this.heel)), extra = this.extra;
+    const street = rs ? rs.result.heeled.slice() : streetMatrices(info.street, withHeel(out!.pose, this.heel)), extra = this.extra!;
     const head = rs && !this.faceTs ? new THREE.Matrix4().fromArray(rs.result.head(info.fromRest)) : headMatrix(street, info.fromRest);
     // (at a street level, no switch on its way: skinned on the GPU, the workers asked for nothing)
-    if (!swap && !waking && this.gpuPose(skin, street, head)) {
+    if (!swap && !waking && this.gpuPose(skin, street, head, rs instanceof PooledHumanRig ? rs.laid : null)) {
       this.posing = false;
       this.ms.body = this.ms.clothes = 0;
       return;
@@ -1122,13 +1197,14 @@ export class Human {
    *  poses held, the shown fit's garments' skinned rest in (asked for here when not). The body, its layer and its
    *  clothes then keep their street rest and the palette carries them; the shoes are placed by the street's feet. False:
    *  the pose goes to the workers, and the next pose they draw takes everything off the GPU again */
-  private gpuPose(skin: Skin, street: Float32Array, head: THREE.Matrix4): boolean {
+  private gpuPose(skin: Skin, street: Float32Array, head: THREE.Matrix4, laid: Float32Array | null = null): boolean {
     if (!this.gpuOn || skin !== 'street' || this.live || this.figure.holdingPoses) return false;
     const pal = (this.palette ??= new StreetPalette());
+    // (`laid`: the palette's rows as a rig worker laid them out, rigPool.ts; the same floats as set makes of `street`)
     if (this.figure.gpuPalette !== pal) {
-      pal.set(street);
+      if (laid) pal.setLaid(laid, street); else pal.set(street);
       if (!this.toPalette(pal)) return false;
-    } else pal.set(street);
+    } else if (laid) pal.setLaid(laid, street); else pal.set(street);
     this.figure.gpuPosed(street, head);
     this.shoes?.placeStreet(street);
     return true;
@@ -1431,7 +1507,7 @@ export class Human {
 
   dispose(): void {
     this.dead = true;
-    if (this.rig instanceof WasmHumanRig) this.rig.free();
+    if (this.rig instanceof WasmHumanRig || this.rig instanceof PooledHumanRig) this.rig.free();
     this.rig = null;
     this.object.removeFromParent();
     this.live?.dispose();

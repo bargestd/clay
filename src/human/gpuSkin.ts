@@ -97,6 +97,14 @@ export class StreetPalette extends THREE.Skeleton {
     this.computeBoneTexture();
   }
   override update(): void {}
+  /** a pose's texture rows as a rig worker laid them out (rigPool.ts: pal.rs `street` there, the same floats as `set`
+   *  makes here of `m`, its street matrices), copied in as they are; with ?palette=ts laid out here from `m` */
+  setLaid(rows: Float32Array, m: Float32Array): void {
+    if (palTs) { this.set(m); return; }
+    this.boneMatrices!.set(rows);
+    this.boneTexture!.needsUpdate = true;
+    this.version++;
+  }
   /** the street matrices of a pose (12 a bone, the first 18 read) into the texture */
   set(m: Float32Array): void {
     const b = this.boneMatrices!, k = streetKernel(m.length);

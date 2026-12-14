@@ -65,7 +65,8 @@ try {
     });
     const url = `${base}street-life.html?panel=0&people=${c.people}&level=${c.level}&seed=7&sounds=0${extra}${c.variant ? `&${c.variant}` : ''}`;
     const t0 = Date.now();
-    await page.goto(url);
+    // (a loaded machine can take minutes to load the page: playwright's 30 s ended a round of four pages, 14 Dec 2026)
+    await page.goto(url, { timeout: 900000 });
     await page.waitForFunction((n) => {
       const s = window.__street;
       return s && s.state.ready && s.people.length >= n;
@@ -89,13 +90,17 @@ try {
       const m0 = await metric(), w0 = Date.now();
       const got = await page.evaluate(async (n) => {
         const s = window.__street;
+        // (Adam's rig workers, when the page has them (src/human/rigPool.ts): their busy time over the round)
+        const rp = s.kit?.rigPool ?? null, p0 = rp?.stats() ?? null;
         await new Promise((ok) => { let k = 0; const f = () => { if (++k >= n) ok(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        const p1 = rp?.stats() ?? null;
         const take = (a) => a.slice(-Math.min(n, a.length));
         const m = performance.memory;
         return {
           frames: take(s.frames), update: take(s.cpuLog.update), render: take(s.cpuLog.render),
           stats: { ...s.street.stats }, seen: s.people.reduce((a, p) => a + (p.h.inView ? 1 : 0), 0), heapMB: m ? m.usedJSHeapSize / 1048576 : null,
           geometries: s.renderer.info.memory.geometries, textures: s.renderer.info.memory.textures, programs: s.renderer.info.programs?.length ?? null,
+          rigPool: p0 && p1 ? { workers: p1.workers, busyMsFrame: (p1.busyMs - p0.busyMs) / n, jobs: p1.frames - p0.frames, stepsFrame: (p1.steps - p0.steps) / n, longestMs: p1.longestMs } : null,
         };
       }, nFrames);
       const m1 = await metric(), wall = (Date.now() - w0) / 1000;
@@ -108,6 +113,7 @@ try {
         rigMs: r2(got.stats.rig), bodyMsEach: r2(got.stats.body), clothesMsEach: r2(got.stats.clothes),
         draws: got.stats.calls, tris: got.stats.tris, seen: got.seen, heapMB: got.heapMB && r2(got.heapMB),
         geometries: got.geometries, textures: got.textures, programs: got.programs, levels: got.stats.levels ?? null,
+        rigPool: got.rigPool && { ...got.rigPool, busyMsFrame: r2(got.rigPool.busyMsFrame), stepsFrame: r2(got.rigPool.stepsFrame), longestMs: r2(got.rigPool.longestMs) },
       });
     }
     let top = null;
@@ -140,7 +146,7 @@ try {
     const run = { ...c, peopleShown: shown, readyS, workers, top, rounds: rs, taskMsFrame: med('taskMsFrame'), taskBusyPct: med('taskBusyPct'), p50: med('p50'), p99: med('p99'), worst: Math.max(...rs.map((x) => x.worst)), mainMs: med('mainMs'), updateMs: med('updateMs'), renderMs: med('renderMs'), errors: errors.length };
     runs.push(run);
     const l = rs[rs.length - 1];
-    console.log(`${c.people ? `${shown} people at ${c.level}` : 'empty plaza'} ${c.view}${c.variant ? ` [${c.variant}]` : ''}: frame p50 ${run.p50} ms, p99 ${run.p99}, worst ${run.worst}; main thread ${run.mainMs} ms in the frame (update ${run.updateMs}, render ${run.renderMs}), ${run.taskMsFrame} ms a frame in all its tasks (busy ${run.taskBusyPct}%); workers a person: body ${l.bodyMsEach} ms, clothes ${l.clothesMsEach} ms; ${l.seen} in view; ${l.draws} draws, ${(l.tris / 1e6).toFixed(2)} M tris, heap ${l.heapMB} MB, ${workers} workers, ${l.textures} textures, ${l.programs} programs (ready in ${readyS} s)`);
+    console.log(`${c.people ? `${shown} people at ${c.level}` : 'empty plaza'} ${c.view}${c.variant ? ` [${c.variant}]` : ''}: frame p50 ${run.p50} ms, p99 ${run.p99}, worst ${run.worst}; main thread ${run.mainMs} ms in the frame (update ${run.updateMs}, render ${run.renderMs}), ${run.taskMsFrame} ms a frame in all its tasks (busy ${run.taskBusyPct}%); workers a person: body ${l.bodyMsEach} ms, clothes ${l.clothesMsEach} ms; ${l.seen} in view; ${l.draws} draws, ${(l.tris / 1e6).toFixed(2)} M tris, heap ${l.heapMB} MB, ${workers} workers, ${l.textures} textures, ${l.programs} programs (ready in ${readyS} s)${l.rigPool ? `; rig workers ${l.rigPool.workers}: ${l.rigPool.busyMsFrame} ms busy a frame, ${l.rigPool.stepsFrame} steps a frame, longest job ${l.rigPool.longestMs} ms` : ''}`);
     await page.close();
   }
 } finally {
