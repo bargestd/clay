@@ -191,7 +191,7 @@ function Settings({ place: p, w, e, set }: { place: J.PlaceDef; w: J.WornJewel; 
       )}
       {!e.metal && !e.stone && <p className="chm-jw-own-note">Worn in its own colours, as made (its maps')</p>}
       <ParamField label="Size" value={w.size ?? 1} def={1} min={0.5} max={2} step={0.01} precision={2} suffix="×" inset
-        hint={ring ? 'Its size over the fit (1: sized to the skin it goes round)' : 'Its size over the size it was made at'}
+        hint={p.spot === 'finger' ? 'The band made bigger or smaller (1: as made); its hole always goes round the finger' : ring ? 'Its size over the fit (1: sized to the skin it goes round)' : 'Its size over the size it was made at'}
         onLive={(v) => set(p, '', { size: v }, true)} onCommit={(v) => set(p, `Size of the ${p.title.toLowerCase()}'s`, { size: Math.abs(v - 1) < 1e-6 ? undefined : v })}
         onReset={() => set(p, `Size of the ${p.title.toLowerCase()}'s`, { size: undefined })} />
       {moves.map(([i, label, hint]) => (

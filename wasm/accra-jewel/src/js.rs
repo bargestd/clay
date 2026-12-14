@@ -66,6 +66,18 @@ pub fn way16(y: f64, x: f64) -> f64 {
     min(15.0, (((atan2(y, x) + PI) / (2.0 * PI)) * 16.0).floor())
 }
 
+/// `Math.min(n - 1, Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * n))`: which of `n` ways round (x, y)
+/// is in (jewel.ts wayOf, a ring's hole), as `way16`: libm's atan2 away from a whole number, the page's near one
+#[inline]
+pub fn way_n(y: f64, x: f64, n: f64) -> f64 {
+    let f = ((y.atan2(x) + PI) / (2.0 * PI)) * n;
+    let fl = f.floor();
+    if f - fl > 1e-9 && fl + 1.0 - f > 1e-9 {
+        return min(n - 1.0, fl);
+    }
+    min(n - 1.0, (((atan2(y, x) + PI) / (2.0 * PI)) * n).floor())
+}
+
 /// Math.hypot over 1 to 4 numbers (V8's MathHypot)
 #[inline]
 pub fn hypot(xs: &[f64]) -> f64 {

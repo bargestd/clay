@@ -24,7 +24,7 @@ import * as J from './jewel';
 import { boneMap, fullMap } from '../shoes/shoe';
 import type { HumanFigure, StagePose } from '../../figure';
 import type { RestAnswer, RestAsk } from './rest';
-import { DRAPE_PARTS, JewelPoserWasm, bodyFromRender, bodyWasm, earsWasm, jewelWasmReady, placeFrameWasm, placementWasm, type JewelBodyWasm } from './jewelWasm';
+import { DRAPE_PARTS, JewelPoserWasm, bodyFromRender, bodyWasm, earsWasm, jewelWasmReady, placeFrameWasm, placementGrowWasm, placementWasm, type JewelBodyWasm } from './jewelWasm';
 
 /** the TypeScript's maths (jewel.ts, this file's loops), not the Rust port's: for the A/B (the playground's ?jewel=ts).
  *  Set before any jewellery is worn */
@@ -58,6 +58,31 @@ const drapeKey = (): string => 'jewel-drape-1';
 function drapeOn(mats: readonly THREE.Material[], drape: THREE.IUniform | null): void {
   if (!drape) return;
   for (const m of mats) { m.userData.drape = drape; m.onBeforeCompile = drapeCompile; m.customProgramCacheKey = drapeKey; }
+}
+/** a ring's hole grown to its finger (14 Dec 2026: Kobina, "scale is down so it circles the finger not exist around
+ *  it"; jewel.ts ringGrow): each vertex moved out from the ring's own axis (its y) by the grow at its way round, between
+ *  two of the HOLE_WAYS ways (from -pi, x toward z), so the band keeps its own thickness and its stone its size. Its
+ *  cost: an atan and two reads a ring vertex, in its main pass and its shadow's */
+const RING_PARS = /* glsl */ `uniform float uRingGrow[${J.HOLE_WAYS}];`;
+const RING_MAIN = /* glsl */ `{
+  float ringL = length(transformed.xz);
+  if (ringL > 1e-7) {
+    float ringU = (atan(transformed.z, transformed.x) + PI) * ${(J.HOLE_WAYS / (2 * Math.PI)).toFixed(9)} - 0.5;
+    float ringF = floor(ringU);
+    int ring0 = int(mod(ringF, ${J.HOLE_WAYS}.0)), ring1 = int(mod(ringF + 1.0, ${J.HOLE_WAYS}.0));
+    transformed.xz += transformed.xz * (mix(uRingGrow[ring0], uRingGrow[ring1], ringU - ringF) / ringL);
+  }
+}`;
+/** a ring's material (its main pass's, its shadow's depth) with its hole grown: one program for every ring, each
+ *  material its own grows (userData.ringGrow, the piece's Drawn.ring) */
+function ringCompile(this: THREE.Material, sh: THREE.WebGLProgramParametersWithUniforms): void {
+  sh.uniforms.uRingGrow = this.userData.ringGrow as THREE.IUniform;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RING_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${RING_MAIN}`);
+}
+const ringKey = (): string => 'jewel-ring-1';
+function ringOn(mats: readonly THREE.Material[], grow: THREE.IUniform | null): void {
+  if (!grow) return;
+  for (const m of mats) { m.userData.ringGrow = grow; m.onBeforeCompile = ringCompile; m.customProgramCacheKey = ringKey; }
 }
 
 export const JEWELLERY_URL = '/data/v1/npc/jewellery/';
@@ -275,6 +300,9 @@ interface Drawn {
   slot: number;
   /** a chain's drape (JEWEL_DRAPE): its parts' moves, the uniform its materials and its shadow's depth read; null: none */
   drape: THREE.IUniform<Float32Array> | null;
+  /** a ring's hole grown to its finger (jewel.ts ringGrow, each way round): the uniform its materials and its shadow's
+   *  depth read; null: not a ring */
+  ring: THREE.IUniform<Float32Array> | null;
 }
 
 export class PlacedJewellery {
@@ -387,18 +415,27 @@ export class PlacedJewellery {
             drapeOn([depth], drape);
             mesh.customDepthMaterial = depth;
           }
+          // (a ring: its materials and its shadow's depth grow its hole to the finger, as made till it is placed)
+          const ring = pc.m.kind === 'ring' && pc.m.hole ? { value: new Float32Array(J.HOLE_WAYS) } : null;
+          if (ring) {
+            ringOn(mesh.material as THREE.Material[], ring);
+            const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+            ringOn([depth], ring);
+            mesh.customDepthMaterial = depth;
+          }
           mesh.matrixAutoUpdate = false;
           mesh.castShadow = this.shadows;
           mesh.visible = false;
           mesh.name = `${pc.m.id} @${w.place}`;
           this.group.add(mesh);
-          d = { place, w, look, pc, mesh, M: null, bone: -1, lv, slot: J.PLACES.indexOf(place), full: -1, drape };
+          d = { place, w, look, pc, mesh, M: null, bone: -1, lv, slot: J.PLACES.indexOf(place), full: -1, drape, ring };
           this.drawn.set(w.place, d);
         } else if (d.look !== look) {
           const lv = this.mapLevel, mats = await materialsOf(pc, w, lv);
           if (seq !== this.wearSeq) { disposeList(mats); return; }
           disposeMats(d.mesh);
           drapeOn(mats, d.drape);
+          ringOn(mats, d.ring);
           d.mesh.material = mats;
           d.look = look;
           d.lv = lv;
@@ -419,7 +456,11 @@ export class PlacedJewellery {
             this.drapeTo(dd, rest);
             this.place();
           }, (e: unknown) => this.set({ error: msg(e) })));
-        } else this.setM(d, placementOf(f, pc.m, w, place.spot));
+        } else {
+          const p = placeOf(f, pc.m, w, place.spot);
+          this.setM(d, p.M);
+          if (d.ring) d.ring.value.set(p.grow ?? ZERO_GROW);
+        }
       }
       // (the body's copy in the Rust port's memory let go once its frames are found: found again from jb if another
       // place is worn later)
@@ -468,6 +509,7 @@ export class PlacedJewellery {
         if (this.drawn.get(k) !== d || d.lv === lv || this.mapLevel !== lv) { disposeList(mats); return; }
         disposeMats(d.mesh);
         drapeOn(mats, d.drape);
+        ringOn(mats, d.ring);
         d.mesh.material = mats;
         d.lv = lv;
         this.stage?.redraw();
@@ -628,6 +670,11 @@ function clothesKey(g: ClothesAtRest): string {
 function placementOf(f: J.PlaceFrame, m: J.JewelManifest, w: J.WornJewel, spot: J.Spot, extra?: J.ChainRest): J.M4 {
   return jewelTs ? J.placement(f, m, w, spot, extra) : placementWasm(f, m, w, spot, extra);
 }
+/** jewel.ts placement and ringGrow, or their Rust port's (one call): the matrix and a ring's grows (null: not a ring) */
+function placeOf(f: J.PlaceFrame, m: J.JewelManifest, w: J.WornJewel, spot: J.Spot): { M: J.M4; grow: Float64Array | null } {
+  return jewelTs ? { M: J.placement(f, m, w, spot), grow: J.ringGrow(f, m, w, spot) } : placementGrowWasm(f, m, w, spot);
+}
+const ZERO_GROW = new Float64Array(J.HOLE_WAYS);
 
 function disposeMats(mesh: THREE.Mesh): void {
   disposeList(Array.isArray(mesh.material) ? mesh.material : [mesh.material]);

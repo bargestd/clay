@@ -56,12 +56,28 @@ export function worn(jb, w, cache = {}) {
     extra = J.chainRest(cache.skin.index, cache.skin.tri, cache.skin.pos, J.chainPoints(mesh.pos), (r) => J.placement(f, m, w, place.spot, r), f);
   }
   const M = J.placement(f, m, w, place.spot, extra);
+  // (a ring's hole grown to its finger, as placed.ts's vertex shader does: each vertex out from its axis by the grow at
+  // its way round)
+  const g = J.ringGrow(f, m, w, place.spot, extra);
+  const pos = g ? grown(mesh.pos, g) : mesh.pos;
   const color = new Uint8Array(3 * m.triangles);
   for (const g of m.groups) {
     const role = m.materials[g.material].role, c = role === 'stone' ? STONE : role === 'made' ? MADE : METAL;
     for (let t = g.first; t < g.first + g.count; t++) color.set(c, 3 * t);
   }
-  return { mesh: { pos: J.mapAll(M, mesh.pos), tri: mesh.index, color }, f, M, extra };
+  return { mesh: { pos: J.mapAll(M, pos), tri: mesh.index, color }, f, M, extra };
+}
+/** placed.ts RING_MAIN on the piece's own vertices */
+function grown(P, g) {
+  const n = g.length, out = Float32Array.from(P);
+  for (let v = 0; v < P.length / 3; v++) {
+    const x = P[3 * v], z = P[3 * v + 2], l = Math.hypot(x, z);
+    if (l <= 1e-7) continue;
+    const u = ((Math.atan2(z, x) + Math.PI) * n) / (2 * Math.PI) - 0.5, f = Math.floor(u), k0 = ((f % n) + n) % n, k1 = (k0 + 1) % n;
+    const d = (g[k0] * (1 - (u - f)) + g[k1] * (u - f)) / l;
+    out[3 * v] = x + x * d; out[3 * v + 2] = z + z * d;
+  }
+  return out;
 }
 
 /** a tile looking at `o` from `d` (a unit direction toward the viewer), `h` m high */

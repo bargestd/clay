@@ -22,6 +22,10 @@ export class JewelBody {
      */
     static from_render(rest: Float32Array, rn: Float32Array, src: Uint32Array, n: number): JewelBody;
     /**
+     * the last frame's hole, a finger's (HOLE_PLANES × HOLE_WAYS; none: empty)
+     */
+    hole_out(): Float64Array;
+    /**
      * a body already in base order
      */
     constructor(pos: Float32Array, nrm: Float32Array);
@@ -78,15 +82,20 @@ export class JewelChainSkin {
 /**
  * jewel.ts placement, through a staging of its own (one a thread): a place's frame (FRAME_LEN numbers, as JewelBody
  * gives it) written at 0, the piece's (place.rs PARAMS_LEN) after it, `place` writes the 4 × 4 matrix by columns
- * after those
+ * after those, then a ring's grow each way round (jewel.ts ringGrow, HOLE_WAYS; 0 for any other piece). A ring's
+ * frame's hole goes in a staging of its own (`hole_ptr`: 1 if there is one, then HOLE_PLANES × HOLE_WAYS)
  */
 export class JewelPlacer {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * where the hole's staging is (1 + HOLE_PLANES × HOLE_WAYS f64s)
+     */
+    hole_ptr(): number;
     constructor();
     place(): void;
     /**
-     * where the staging is (FRAME_LEN + PARAMS_LEN + 16 f64s)
+     * where the staging is (FRAME_LEN + PARAMS_LEN + 16 + HOLE_WAYS f64s)
      */
     ptr(): number;
 }
@@ -194,6 +203,7 @@ export interface InitOutput {
     readonly jewelbody_frame: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly jewelbody_frame_out: (a: number) => [number, number];
     readonly jewelbody_from_render: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly jewelbody_hole_out: (a: number) => [number, number];
     readonly jewelbody_new: (a: number, b: number, c: number, d: number) => number;
     readonly jewelbody_nrm: (a: number) => [number, number];
     readonly jewelbody_pos: (a: number) => [number, number];
@@ -203,6 +213,7 @@ export interface InitOutput {
     readonly jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
     readonly jewelchainskin_pos: (a: number) => [number, number];
     readonly jewelchainskin_rest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly jewelplacer_hole_ptr: (a: number) => number;
     readonly jewelplacer_new: () => number;
     readonly jewelplacer_place: (a: number) => void;
     readonly jewelplacer_ptr: (a: number) => number;

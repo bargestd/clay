@@ -64,6 +64,16 @@ export class JewelBody {
         return JewelBody.__wrap(ret);
     }
     /**
+     * the last frame's hole, a finger's (HOLE_PLANES × HOLE_WAYS; none: empty)
+     * @returns {Float64Array}
+     */
+    hole_out() {
+        const ret = wasm.jewelbody_hole_out(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
      * a body already in base order
      * @param {Float32Array} pos
      * @param {Float32Array} nrm
@@ -264,7 +274,8 @@ if (Symbol.dispose) JewelChainSkin.prototype[Symbol.dispose] = JewelChainSkin.pr
 /**
  * jewel.ts placement, through a staging of its own (one a thread): a place's frame (FRAME_LEN numbers, as JewelBody
  * gives it) written at 0, the piece's (place.rs PARAMS_LEN) after it, `place` writes the 4 × 4 matrix by columns
- * after those
+ * after those, then a ring's grow each way round (jewel.ts ringGrow, HOLE_WAYS; 0 for any other piece). A ring's
+ * frame's hole goes in a staging of its own (`hole_ptr`: 1 if there is one, then HOLE_PLANES × HOLE_WAYS)
  */
 export class JewelPlacer {
     __destroy_into_raw() {
@@ -277,6 +288,14 @@ export class JewelPlacer {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_jewelplacer_free(ptr, 0);
     }
+    /**
+     * where the hole's staging is (1 + HOLE_PLANES × HOLE_WAYS f64s)
+     * @returns {number}
+     */
+    hole_ptr() {
+        const ret = wasm.jewelplacer_hole_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
     constructor() {
         const ret = wasm.jewelplacer_new();
         this.__wbg_ptr = ret;
@@ -287,7 +306,7 @@ export class JewelPlacer {
         wasm.jewelplacer_place(this.__wbg_ptr);
     }
     /**
-     * where the staging is (FRAME_LEN + PARAMS_LEN + 16 f64s)
+     * where the staging is (FRAME_LEN + PARAMS_LEN + 16 + HOLE_WAYS f64s)
      * @returns {number}
      */
     ptr() {

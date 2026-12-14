@@ -50,9 +50,7 @@ impl JewelStatics {
     }
     /// the regions' indices: neck, hand.L, hand.R, forearm.L, forearm.R (−1: none)
     pub fn set_regions(&mut self, r: &[i32]) {
-        for (k, &x) in r.iter().take(frame::REGIONS).enumerate() {
-            self.s.regions[k] = x;
-        }
+        self.s.set_regions(r);
     }
     /// the neck's base (landmarks.neckBase): its triangle and barycentrics
     pub fn set_neck_base(&mut self, t0: u32, t1: u32, t2: u32, b0: f64, b1: f64, b2: f64) {
@@ -67,6 +65,7 @@ pub struct JewelBody {
     nrm: Vec<f32>,
     scratch: Vec<m4::V3>,
     out: Vec<f64>,
+    hole: Vec<f64>,
 }
 
 #[wasm_bindgen]
@@ -74,7 +73,7 @@ impl JewelBody {
     /// a body already in base order
     #[wasm_bindgen(constructor)]
     pub fn new(pos: &[f32], nrm: &[f32]) -> JewelBody {
-        JewelBody { pos: pos.to_vec(), nrm: nrm.to_vec(), scratch: Vec::new(), out: vec![0.0; place::FRAME_LEN] }
+        JewelBody { pos: pos.to_vec(), nrm: nrm.to_vec(), scratch: Vec::new(), out: vec![0.0; place::FRAME_LEN], hole: Vec::new() }
     }
     /// placed.ts bodyOf: the rest in the render order (`rest`, `rn`) put in base order (`src` each render vertex's base
     /// vertex; each base vertex its first render vertex's), `n` base vertices
@@ -95,7 +94,7 @@ impl JewelBody {
                 nrm[3 * b..3 * b + 3].copy_from_slice(&rn[3 * v..3 * v + 3]);
             }
         }
-        JewelBody { pos, nrm, scratch: Vec::new(), out: vec![0.0; place::FRAME_LEN] }
+        JewelBody { pos, nrm, scratch: Vec::new(), out: vec![0.0; place::FRAME_LEN], hole: Vec::new() }
     }
     /// the positions in base order (a copy)
     pub fn pos(&self) -> Vec<f32> {
@@ -123,6 +122,10 @@ impl JewelBody {
                 o[13] = f.radius.unwrap_or(0.0);
                 o[14] = if f.surface.is_some() { 1.0 } else { 0.0 };
                 o[15] = f.surface.unwrap_or(0.0);
+                self.hole.clear();
+                if let Some(h) = &f.hole {
+                    self.hole.extend_from_slice(h);
+                }
                 0
             }
             Err(e) => e,
@@ -132,30 +135,47 @@ impl JewelBody {
     pub fn frame_out(&self) -> Vec<f64> {
         self.out.clone()
     }
+    /// the last frame's hole, a finger's (HOLE_PLANES × HOLE_WAYS; none: empty)
+    pub fn hole_out(&self) -> Vec<f64> {
+        self.hole.clone()
+    }
 }
 
 /// jewel.ts placement, through a staging of its own (one a thread): a place's frame (FRAME_LEN numbers, as JewelBody
 /// gives it) written at 0, the piece's (place.rs PARAMS_LEN) after it, `place` writes the 4 × 4 matrix by columns
-/// after those
+/// after those, then a ring's grow each way round (jewel.ts ringGrow, HOLE_WAYS; 0 for any other piece). A ring's
+/// frame's hole goes in a staging of its own (`hole_ptr`: 1 if there is one, then HOLE_PLANES × HOLE_WAYS)
 #[wasm_bindgen]
 pub struct JewelPlacer {
     buf: Vec<f64>,
+    hole: Vec<f64>,
 }
 
 #[wasm_bindgen]
 impl JewelPlacer {
     #[wasm_bindgen(constructor)]
     pub fn new() -> JewelPlacer {
-        JewelPlacer { buf: vec![0.0; place::FRAME_LEN + place::PARAMS_LEN + 16] }
+        JewelPlacer {
+            buf: vec![0.0; place::FRAME_LEN + place::PARAMS_LEN + 16 + frame::HOLE_WAYS],
+            hole: vec![0.0; 1 + frame::HOLE_PLANES * frame::HOLE_WAYS],
+        }
     }
-    /// where the staging is (FRAME_LEN + PARAMS_LEN + 16 f64s)
+    /// where the staging is (FRAME_LEN + PARAMS_LEN + 16 + HOLE_WAYS f64s)
     pub fn ptr(&mut self) -> usize {
         self.buf.as_mut_ptr() as usize
     }
+    /// where the hole's staging is (1 + HOLE_PLANES × HOLE_WAYS f64s)
+    pub fn hole_ptr(&mut self) -> usize {
+        self.hole.as_mut_ptr() as usize
+    }
     pub fn place(&mut self) {
         let (fl, pl) = (place::FRAME_LEN, place::PARAMS_LEN);
-        let m = place::placement(&place::F::read(&self.buf[..fl]), &self.buf[fl..fl + pl]);
+        let f = place::F::read(&self.buf[..fl]);
+        let m = place::placement(&f, &self.buf[fl..fl + pl]);
         self.buf[fl + pl..fl + pl + 16].copy_from_slice(&m);
+        let hole = if self.hole[0] != 0.0 { Some(&self.hole[1..]) } else { None };
+        let g = place::grow(&f, &self.buf[fl..fl + pl], hole);
+        self.buf[fl + pl + 16..fl + pl + 16 + frame::HOLE_WAYS].copy_from_slice(&g);
     }
 }
 

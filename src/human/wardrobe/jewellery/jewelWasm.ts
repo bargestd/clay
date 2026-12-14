@@ -93,6 +93,8 @@ export function placeFrameWasm(b: J.JewelBody, place: J.PlaceDef, body?: JewelBo
     const f: J.PlaceFrame = { o: [o[0], o[1], o[2]], x: [o[3], o[4], o[5]], y: [o[6], o[7], o[8]], z: [o[9], o[10], o[11]], mirror: right, bone };
     if (o[12]) f.radius = o[13];
     if (o[14]) f.surface = o[15];
+    const hole = w.hole_out();
+    if (hole.length) f.hole = hole;
     return f;
   } finally {
     if (!body) w.free();
@@ -100,7 +102,7 @@ export function placeFrameWasm(b: J.JewelBody, place: J.PlaceDef, body?: JewelBo
 }
 
 /** a frame as the crate takes it (place.rs FRAME_LEN: o, x, y, z, has radius, radius, has surface, surface), at `at` */
-const FRAME_LEN = 16, PARAMS_LEN = 26;
+const FRAME_LEN = 16, PARAMS_LEN = 27;
 function writeFrame(a: Float64Array, at: number, f: J.PlaceFrame): void {
   for (let k = 0; k < 3; k++) { a[at + k] = f.o[k]; a[at + 3 + k] = f.x[k]; a[at + 6 + k] = f.y[k]; a[at + 9 + k] = f.z[k]; }
   a[at + 12] = f.radius !== undefined ? 1 : 0; a[at + 13] = f.radius ?? 0;
@@ -118,19 +120,36 @@ function writePiece(a: Float64Array, at: number, m: J.PieceOf, w: Pick<J.WornJew
   a[at + 18] = seat.tilt ?? 0; a[at + 19] = extra?.tilt ?? 0;
   a[at + 20] = seat.size ?? 1; a[at + 21] = w.size ?? 1; a[at + 22] = extra?.size ?? 1;
   a[at + 23] = m.kind === 'ring' ? 1 : m.kind === 'bracelet' ? 2 : 0;
-  a[at + 24] = m.hole ? 1 : 0; a[at + 25] = m.hole ? m.hole.inner : 0;
+  a[at + 24] = m.hole ? 1 : 0; a[at + 25] = m.hole ? m.hole.inner : 0; a[at + 26] = m.hole ? m.hole.width : 0;
 }
 const frameNumbers = (f: J.PlaceFrame): Float64Array => { const a = new Float64Array(FRAME_LEN); writeFrame(a, 0, f); return a; };
 
-/** jewel.ts placement: the frame and the piece written into the module's staging, the matrix read back (a copy) */
-let placer: glue.JewelPlacer | null = null, staged: Float64Array | null = null;
-export function placementWasm(f: J.PlaceFrame, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): J.M4 {
+/** jewel.ts placement and ringGrow: the frame (with a finger's hole) and the piece written into the module's staging,
+ *  the matrix (a copy) and the ring's grow each way round read back */
+let placer: glue.JewelPlacer | null = null, staged: Float64Array | null = null, holeStaged: Float64Array | null = null;
+const HOLE_LEN = J.HOLE_PLANES * J.HOLE_WAYS;
+function stagePlace(f: J.PlaceFrame, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): Float64Array {
   placer ??= new glue.JewelPlacer();
-  if (!staged || staged.buffer !== memory!.buffer) staged = new Float64Array(memory!.buffer, placer.ptr(), FRAME_LEN + PARAMS_LEN + 16);
+  if (!staged || staged.buffer !== memory!.buffer) {
+    staged = new Float64Array(memory!.buffer, placer.ptr(), FRAME_LEN + PARAMS_LEN + 16 + J.HOLE_WAYS);
+    holeStaged = new Float64Array(memory!.buffer, placer.hole_ptr(), 1 + HOLE_LEN);
+  }
   writeFrame(staged, 0, f);
   writePiece(staged, FRAME_LEN, m, w, spot, extra);
+  // (a finger's hole, read only for a ring)
+  const hole = m.kind === 'ring' && f.hole?.length === HOLE_LEN ? f.hole : null;
+  holeStaged![0] = hole ? 1 : 0;
+  if (hole) holeStaged!.set(hole, 1);
   placer.place();
-  return staged.slice(FRAME_LEN + PARAMS_LEN, FRAME_LEN + PARAMS_LEN + 16);
+  return staged;
+}
+export function placementWasm(f: J.PlaceFrame, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): J.M4 {
+  return stagePlace(f, m, w, spot, extra).slice(FRAME_LEN + PARAMS_LEN, FRAME_LEN + PARAMS_LEN + 16);
+}
+/** both at once: the matrix (a copy) and a ring's grow each way round (jewel.ts ringGrow; not a ring or no hole: null) */
+export function placementGrowWasm(f: J.PlaceFrame, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'at' | 'turn'>, spot: J.Spot, extra?: { at?: J.V3; tilt?: number; size?: number }): { M: J.M4; grow: Float64Array | null } {
+  const s = stagePlace(f, m, w, spot, extra), g = FRAME_LEN + PARAMS_LEN + 16;
+  return { M: s.slice(FRAME_LEN + PARAMS_LEN, g), grow: m.kind === 'ring' && m.hole ? s.slice(g, g + J.HOLE_WAYS) : null };
 }
 
 /** placed.ts statics' ears: the base vertices whose region byte is `k` */

@@ -10,6 +10,7 @@ export const jewel_ears: (a: number, b: number, c: number) => [number, number];
 export const jewelbody_frame: (a: number, b: number, c: number, d: number, e: number) => number;
 export const jewelbody_frame_out: (a: number) => [number, number];
 export const jewelbody_from_render: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+export const jewelbody_hole_out: (a: number) => [number, number];
 export const jewelbody_new: (a: number, b: number, c: number, d: number) => number;
 export const jewelbody_nrm: (a: number) => [number, number];
 export const jewelbody_pos: (a: number) => [number, number];
@@ -19,6 +20,7 @@ export const jewelchainskin_dressed: (a: number, b: number, c: number, d: number
 export const jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
 export const jewelchainskin_pos: (a: number) => [number, number];
 export const jewelchainskin_rest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const jewelplacer_hole_ptr: (a: number) => number;
 export const jewelplacer_new: () => number;
 export const jewelplacer_place: (a: number) => void;
 export const jewelplacer_ptr: (a: number) => number;
