@@ -63,8 +63,8 @@ crowd stood differently in the two runs: then L0 2, L1 4, L2 10, L3 3; now L0 1,
 
 | | Count |
 |---|---|
-| Changes made | 37 |
-| Helped | 30 |
+| Changes made | 38 |
+| Helped | 31 |
 | Tied (inside the noise, or no speed aim) | 3 (the face in Rust on the page, six levels, faces ticked by their height on the screen) |
 | Helped, with a cost elsewhere that was kept for what it buys | 3 (clothes fitted only either side: −26 % memory, +42 % worker time; hair keeping its grows: −30 % grows, +208 to 245 MB; maps by level: −97 % memory, p99 +27 %) |
 | Measured worse at first, then fixed | 1 (the shared far body's first switch, fixed by programs made ahead; it is counted under "helped") |
@@ -183,6 +183,9 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | | the body's street rest a job (Chrome) | 60 | 30.43 ms | 26.72 ms | −3.71 ms | −12 % | 1.14× | helped |
 | | live cloth a frame's job (Chrome) | 60 | 11.35 ms | 9.99 ms | −1.36 ms | −12 % | 1.14× | helped |
 | | the page's median frame (Chrome) | 60 | 12.43 ms | 12.38 ms | −0.05 ms | 0 % | | tie: the frame is the page's and the GPU's |
+| The body's correctives made only when a near pose first needs them (7272933, `?lazykeys=0` for the A/B; the same bits on 194,298 replies) | the body's street rest a call (jobprof, A B B A) | 60 | 27.97 ms | 4.27 ms | −23.70 ms | −85 % | 6.6× | helped |
+| | the body workers' cores in all | 60 | 1.135 | 1.09 | −0.045 | −4 % | | tie: the first corrected pose builds them instead |
+| | the page's median frame (street_bench, two pages each) | 60 | 11.05 ms | 10.35 ms | −0.70 ms | | | tie: the eager pages drifted 1.4 ms apart |
 
 ### Memory
 
@@ -265,7 +268,7 @@ Built, measured and not landed (14 Dec, through the measurement queue):
 
 The kernel's session found the bigger saving on the way: only the two closest levels ever read the correctives
 (none on Low, 2 people on Medium, 7 on High, 10 on Ultra), so building them only when a pose first needs them would
-save about 13.7 of the job's 14.4 ms on every preset, with no GPU. That change is being made.
+save about 13.7 of the job's 14.4 ms on every preset, with no GPU. That change landed in 7272933: the street rest call went from about 28 ms to 4.3 ms (the workers table).
 
 What still costs most at 60 people, measured: the long frames (p99 34 to 53 ms; worst up to 305 ms). Their causes
 are measured in the long-frames hand-over:
