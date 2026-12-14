@@ -1592,3 +1592,60 @@ TypeScript path for `?clothes=ts`; lod.ts's own loops for its other callers. The
 Not checked: other browsers and machines; the live cloth at the editor and close levels mesh for mesh (it runs on the
 wall clock, so two loads differ either way); street_bench (the main session's). Notes, the proof and the bench:
 scratchpad/adam/clothesfit/ (NOTES.md, fitcheck.mjs, shotcheck.mjs, atan2check.mjs, threadprof-threads.mjs).
+
+### Placed shoes (new wasm/accra-shoes: fit.rs, foot.rs, m4.rs, js.rs, lib.rs; landed in a88f1c3)
+
+The placed shoes' maths runs in Rust on the page (shoesWasm.ts is the glue, placed.ts calls it): the body's feet and
+legs found by their regions with K0 and the two foot frames (bodyOf, once a bake), the fit stood (stand, once a fit:
+the stancer over the heel, easeAcross, the placements, B, the squeeze, the ankles, the shaft's weights and deep flags),
+a boot's own weights a level (weigh), the pair's geometry a level (pairOf's index by material, the four bones and
+weights a vertex, three's bounding sphere), a side read mirrored (mirrorGeo), and each pose's maps (shoeMaps: one call
+into a kit that keeps the body and the fit, read through a view, nothing allocated a pose; it was about ten
+Float64Arrays a pose). A pose the page presses itself (the Adam window, `?finish=0`) is pressed by accra-human's own
+finish.rs, compiled into accra-shoes by `#[path]` (not copied, not edited) and driven by finishWasm.ts's
+PoseFinisherWasm as the body workers drive it, so the page does not load accra-human's 1.4 MB module. `?shoes=ts` in
+the playground runs the TypeScript (bodyTs and standTs in placed.ts are its twins; shoe.ts is unchanged but for
+stanceRaw/restStreet split out of stanceStreet and an optional mirror argument on readShoeMesh/readShoeLevels).
+The module is 143 KB.
+
+Proof: 19 wearers recorded in the playground (`?finish=0`, level near; the 3 of the crowd and one person for each of
+the 16 placed models, ages 17, 30, 38, 43), 152 poses with their full-rig bones and the skin before the press.
+PlacedShoes itself run in Node both ways on them: the body, the fit stood, the pairs' geometries at three levels, the
+sides and levels as read, each pose placed by the full rig and by the street alone and pressed on the page three ways
+(bones, street, rest), and 60 edited fits a wearer (auto on, pitch 0/25/34, moved across, narrowed and widened: the
+crowd's own fits never ease, these do, 104 by a move and 283 by a move and a widening) stood and placed: 27,085 typed
+arrays (60,563,172 values) and 42,581 numbers, 0 differ. The page's own placing (Rust) matched Node's TypeScript on all
+152 poses. Shots of 8 wearers (two boots, heels, flip-flops, mary-janes, clogs, cebo, skate shoes) from 7 sides each,
+held still, Rust then the TypeScript on the same poses in one page: 56 of 56 the same to the byte.
+
+Node, the steps again and again over the 19 (TypeScript -> Rust, the least loaded of four alternated pairs, load 30
+to 40 from the other agents; every pair had Rust ahead): bodyOf 0.752 -> 0.226 ms; stand 1.036 -> 0.119 ms; a pair's
+geometry 0.358 -> 0.244 ms; a shoe's sides mirrored 0.131 -> 0.102 ms; a pose placed by the street 2.68 -> 0.51 us, by
+the full rig 2.48 -> 0.28 us; a pose pressed on the page (21,049 vertices) 0.73 -> 0.46 ms. No TypeScript kept.
+On the page (Chrome uncapped, 60 people at the ladder's
+levels, Rust): 6.1 us a call into placeStreet and drawn, about 9 calls a frame, 0.06 ms of a frame in all. The page
+A/B against `?shoes=ts` was not taken: at a machine load of 85 to 108 the 30-person page was not ready in 15 minutes.
+
+The pair's skeleton (the main session's change, not a port): three updated each pair's Skeleton every frame it was
+drawn (its four matrices and a bone-texture upload), whether or not the pose had changed. Its update is now none, and
+place() writes the four matrices and marks the texture once a pose (20 to 30 Hz at L2/L3). The person's root is
+placed in the world (the mesh is not at identity), so the bind is detached (bindMatrix the identity): the shader takes
+the bones' own matrices and the model matrix adds the world, as before, and a person who only moves along needs no
+upload. Shots, held still, three's update and the attached bind put back against the new way: 4 of 56 the same to the
+byte, 46 apart by 1 to 13 pixels of 576,000 (edge pixels: the old way's meshWorld^-1 x meshWorld in floats); walkers
+followed mid-stride, the shoes on the feet. Its number (Chrome uncapped, 1280 x
+720, 60 people at the ladder's levels, all 60 shod, 8 alternated blocks of 240 frames with three's update back on and
+off, machine load 45 to 64): the page's render clock, where three ran the updates and the uploads, 0.27 ms a frame
+less with it off (median of the block pairs); the main session had measured 0.41 ms. The whole main thread and the
+frame interval swung by more than that between blocks at that load (6 and 8 ms), so 0.27 ms is the number kept.
+
+TypeScript left in the shoes: the hand-over in shoesWasm.ts; the TypeScript bodies kept for `?shoes=ts` (bodyTs,
+standTs, pairOf, weigh's loop, place's, shoe.ts's maths, which the clothes worker's finish.ts and the editor also use);
+fitAt/lerpFit and stanceOf (a fit is a JSON object, a few numbers); the rig's streetMatrices, withHeel and restPose,
+which stand and bodyOf hand to the Rust (other ports' code); pairOf's three attribute copies (typed-array set: a native
+copy); drawn's gather of the legs' skin and pressRest/restoreLegsIn's scatter (a few thousand of the skin's vertices:
+in Rust the whole skin would be copied in first, 63,000 floats, more than the gather); autoFit and toeJoints (the
+editor's, autoFit runs the rig's TypeScript on every step); the three.js objects. Open, seen in the shots and the same
+both ways and with the old skeleton (not this port): skin shows through cebo's toe and instep and at the high heels'
+vamp, and toes past the flip-flops' straps. Note: finish.rs is compiled into accra-shoes, so a change to it means
+`npm run wasm -- shoes` too. Notes: scratchpad/adam/shoes/NOTES.md.
