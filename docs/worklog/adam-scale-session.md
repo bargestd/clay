@@ -3644,14 +3644,16 @@ and 11.5 at the end, other work on the machine rising through the run), medians 
 - Near: a tie (+0.19 against a drift of 1.4 between the old's two pages). The first page run's −3.1 ms at near (taken
   on the levels before the layers were left out) did not repeat: `remesh-cost2` read −0.57, this run +0.19, both
   within their drift.
-- Middle: −0.91, and `remesh-cost2` read −0.87 (p99 15.68 → 13.31 then, 16.82 → 13.64 now), with a drift of 0.1 both
-  times: the one gain that repeats. Its cause is not pinned: the new middle levels have more triangles, not fewer; the
+- Middle: −0.91 here (drift 0.09 and 0.14), −0.87 in `remesh-cost2` (p99 15.68 → 13.31 then, 16.82 → 13.64 now) and
+  −1.26 in the first run: the one gain that repeats, in all three runs. Its cause is not pinned: the new middle levels have more triangles, not fewer; the
   main thread's render share falls 0.4 ms, while the draws a person in view do not fall (14.7 and 14.9 old, 16.4 and 14.2 new).
 - Far: a tie (−0.13 against drifts of 0.8 and 1.3); the old's p99 is raised by one page's hitch (31.52).
 - Draws and triangles move with who is in view on each page (35 to 40 people) more than with the garments: per person
   in view, draws 12.3 to 13.6 at far old and new alike, triangles 42 to 46 thousand at far and 43 to 50 thousand at
   middle in both (the body, hair and shoes are most of them; the garments' own change at middle, a few hundred
-  triangles an outfit, is about 1 % of them).
+  triangles an outfit, is about 1 % of them). At near the new pages drew fewer (2.32 and 2.30 M against 2.64 and
+  3.11 M; 59 to 61 thousand a person in view against 70 to 80), more than the garments' own change (a few hundred an
+  outfit) can make; not pinned, and not seen in the frame.
 - The worker's clothes time a person reads 1.8 to 2.5 ms in both, as the fit's own Node run says (a tie).
 
 ### TypeScript left in what this touched
