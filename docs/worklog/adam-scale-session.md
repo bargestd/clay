@@ -1752,3 +1752,225 @@ What was taken before that order, not to be read as the result:
 - The game itself (it spawns Adam's people only as the flagman, off on every preset).
 - Other browsers; a page that is not cross-origin isolated (falls back to the page by `canShareRigs`, not run).
 - A capped 60 or 120 Hz run.
+
+## The open items of Adam at scale (14 Dec 2026, night)
+
+A side session ("Adam: open items, cheaper far faces and skin, look faults"), working alone while Kobina slept: the plan's
+open items, each fixed and proved or written down with its reason. Four helpers looked for the look faults' causes. The
+machine was loaded all night (load 50 to 150: the other Adam sessions' builds and browsers). From 03:25 Kobina's order
+held: no session times anything or opens a browser; every measurement and look run is a job in the main session's
+queue. So what was not measured before then is queued, and its numbers come after this section.
+
+Commits: 4e68afd (the hair keep off on Low), ad3196e (faces by their height on the screen, off until checked), 09722cf
+(skin influences by level: the tools and the findings).
+
+### 1. Faces held by their height on the screen, not by level (ad3196e, off)
+
+Asked: past the near level, stop a person's face tick, weights upload and expression texture where its move is under
+half a pixel. That is already so, but by level and not by size. The ladder's middle and far rungs have `face: false`: no
+face tick, no weights made, no expression texture written. The near level and up tick every pose.
+
+Measured first (tools/human/scale/facemoves.mjs, `.cache/human-scale/facemoves.json`): each level's largest face move
+against Neutral, over the vertices it draws, seed 7's eight people, in mm a metre of stature:
+
+| Level | idle life (blink at 1, breath) | a moving mouth (each viseme and preset at 1) | half a pixel at |
+|---|---|---|---|
+| close | 15.36 | 15.36 | 33 px / 33 px |
+| near | 11.03 | 15.31 | 45 / 33 |
+| middle | 6.12 | 13.11 | 82 / 38 |
+| far | 5.38 | 9.97 | 93 / 50 |
+
+(jawOpen alone 45 mm; a saccade's 1.8 degrees 0.7 mm; the eyes are not drawn at far.)
+
+The middle level is 35 to 110 px tall by its own range. So a talking middle-level face above 38 px tall, and an idle one
+above 82 px, moves more than half a pixel while held. The caps also take people down a level whatever their height. With
+60 people on High walking round the camera, the middle level's lower part held people 154 to 1,392 px tall (249 at the
+median, 1,952 samples over 60 s). There a held face missed 1.5 px blinks and 3 px visemes. The far level (8 to 35 px)
+is under every line.
+
+Built (Adam's own code; only the switch that decides whether a face is ticked, as the rig-pool session asked):
+- `src/human/ladder.ts`: FACE_MOVE (the table above), FACE.px, and faceShows(px, level, mouth, on), with the ladder's
+  own room either side of the line (UP 1.12, DOWN 0.9). The ladder's pick sets each person's `screenPx`.
+- `src/human/spawn.ts` faceTicked(r): on the ladder, a face is ticked while its largest move (a moving mouth's, or idle
+  life's alone) is FACE.px or more at the person's height on the screen. The far stand-in is never ticked. Off the
+  ladder, or with FACE.px 0, the rung's `face` decides as before. Called where `update` ticks the face and in the rig
+  pool's `askPooled`.
+- `apps/sandbox/street-life.ts`: `?facepx=<px>` (0: the levels' rule, as before), and FACE on `window.__street`.
+
+So the rule ticks more faces, not fewer. In the 60-person crowd on High, the levels tick 25 faces (L0 1, L1 7, L2 17).
+The rule ticks all 60: every one of the 35 middle-level people is above its line. Because the rule costs more, FACE.px
+is committed at 0, which is the levels' rule and changes nothing. It goes to 0.5 when the queued look check and cost
+say so. There is no Quality field: half a pixel is a rule of the look, the same on every preset. `?facepx=` is the
+A/B.
+
+The upload: three.js sends a material's array uniforms at every draw, changed or not (it keeps no cache for arrays).
+So a held face's 96 weights, its eyes' matrices and its seal are sent anyway. What sending them costs is queued
+(toggleab `--part=expruni`: the uniforms skipped in the context, the same page).
+
+Queued, 20261214T032507-adam-open-items-facelook and -facecost:
+- facelook.mjs: one held page, the rule's faces against every face made, and the levels' rule against the half-pixel
+  rule, with the same bodies, hair hidden by Adam's own switch. Crowd view and close face views, pixel-compared, sheets
+  in `.cache/human-scale/face-look/`.
+- toggleab `--part=face` and `--part=expruni`.
+
+```
+Perf: faces ticked by their height on the screen (FACE.px)
+Scales with: the people at the middle level above the line (High's cap 160; 35 of 60 in the playground crowd)
+Frame, before -> after: queued (toggleab --part=face, 60 people, High, alternated blocks of 30 frames)
+Draws / triangles / GPU MB: unchanged (the face is drawn the same; only whether its weights are made changes)
+Main thread: queued   Worker: in the rig pool's workers when it is on, the same count
+Per preset: 0 on all (committed off) until the look check and cost are in; then 0.5 on all
+Bench flight: not run (people are not on the flight)
+Not measured: everything above marked queued; other machines
+```
+
+### 2. Skin influences by level (09722cf, nothing changed)
+
+What the GPU skinning reads, by kind and level, at 60 people on High (tools/human/scale/vtxinv.mjs: each drawn mesh's
+skinning program and its index and weight buffers in one frame; vertices counted once for the screen and once more
+where the mesh casts):
+
+| Kind | Level | Reads | Vertices drawn + cast | Influences carried a vertex (mean) |
+|---|---|---|---|---|
+| shoes | L1 / L2 / L3 lower | 4 from the bone texture | 135k / 102k / 291k | 1.00 / 1.17 / 1.02 |
+| body | L2 and L3 upper, full rig | 8 (ADAM_SKIN8) | 47k | 2.44 |
+| garments | L1 to L3, full rig | 8 | 26k | 5.6 to 6.2 |
+| body, other, layer | L3 lower, street rig | 4 | 54k | 1.47 |
+| garments | L3 lower, street rig | 4 | 8k | 3.5 |
+| body, garments | L1, L2 by the workers | none (posed in Rust, sent) | 210k | |
+| hair, jewellery | all | none (placed, not skinned) | 870k, 527k | |
+
+All the people's vertices a frame, screen and shadow: hair 870k, shoes 529k, jewellery 527k, other 334k, body 204k,
+garments 144k, layer 13k: 2.6 million. The 8-influence reads are some 120k vertices. The shoes read 4 on 529k, where
+nearly every vertex carries one.
+
+What the look needs (tools/human/scale/skincut.mjs, `.cache/human-scale/skincut-*.json`): every person skinned on the
+CPU with all its influences, then with its K heaviest renormalised, as the shader would with fewer read.
+- Near data (8 carried), read as 4: the body's p99 1.03 mm a metre of stature, its largest 4.47, which is 1.0 px at the
+  near level's tallest uncapped (224 px). Garments' largest 5.8 (1.3 px). Reading 2 or 1 is worse.
+- Street data (4 carried), read as 2 at the middle level: the body's largest 7.15 mm/m (0.48 px at 67 px). Read as 1 at
+  the far level (the ADR's cut, levels.rs INFLUENCES): the body's p99 0.43 px, largest 0.70 px at 35 px; garments
+  5.29 px.
+- The caps put people of any height in the lower levels (154 to 1,392 px in the middle level's lower part of the same
+  crowd). A cut that is under half a pixel at a level's own heights is 5 to 20 times that on the capped people.
+
+So no cut by level is safe as the levels stand. A cut by height on the screen, the way the faces now go, is the form
+that would be. What an influence costs the GPU a vertex is queued (skinread.mjs, 20261214T032509: 1, 2, 4 and 8
+influences on points clipped, so the vertex work is all there is). The shoes' 4 reads against the 1 they carry are the
+first place to spend it; the shoes are their own session's.
+
+### 3. Skin slivers at the shoe's ankle collar
+
+(The ankle helper's finding follows when it reports.)
+
+### 4. The flat dark-blue top (f32ecf1c at 2.00, 7.92, seed 7)
+
+Already found and fixed by the clothes' look port in 0b0a187. The live cloth's first frame, taken before any pose was
+sent, was its made rest drawn over the walking body; a frame in no pose is no longer drawn. Checked there: in three
+loads out of three the top is whole from every side.
+
+### 5 and 8a. Braids off the scalp in black flakes; hair cards off a woman's temple: written down for Kobina
+
+The hair helper's notes are in the scratch folder (hair.md); the sheets are in `.cache/human-scale/fault-hair/`.
+
+- The cause is his hair project's LOD 3, which Adam's near level grows by design (ADR-0012; `hair/lod.ts` hairOrderAt
+  grows `lod: max(o.lod, 3)` for 'street', so HAIR_AT.near.lod 2 is never read).
+  - His LOD 3 stand-ins are 3.16 times as wide as at LOD 0 (standIn.ts STAND_IN_SHARE[3], about 24 mm) and twisted up to
+    ±0.45 rad, so one edge sits about 5 mm into the skin and the other 5 mm off it: these are the black flakes.
+  - At LOD 3 cornrows are one flat ribbon a row (braids.ts), and long locs are three-sided prisms 2.1 times their girth
+    (locs.ts).
+- Adam places them where his own head has them, to the millimetre. The cornrow stand-ins measure −5.2 / −3.0 / 1.2 /
+  5.1 / 8.0 mm off the skin (p1 / p10 / p50 / p90 / p99) against −4.8 / −3.2 / 0.8 / 4.7 / 6.5 on his head.
+- Not from Adam's other parts:
+  - The same with `?gpuskinnear=0` and with `?hair=ts`.
+  - The same in his own viewer at LOD 3.
+  - LOD 2 and LOD 0 are clean.
+- Options for Kobina, none taken:
+  1. Near grows his LOD 2: a one-line change in lod.ts, 2.7 to 4.9 times the near hair's triangles (cornrows 1,426 to
+     6,920; about +60 to 90k triangles at 16 near people, in the hair pass and its shadow; the frame cost is to be
+     queued if he wants it).
+  2. He changes LOD 3's stand-ins in his project.
+  3. Leave it: at the near level's own sizes a flake is 1 to 3 px; it shows when a cap pushes a close person to L2.
+- Found on the way, and Adam's own: posed, the near hair slides 1.5 to 6 mm on the scalp.
+  - The hair is carried by the street rig's head (spawn.ts, posed.ts headMatrix), but at the levels skinned by the full
+    rig the scalp follows the full rig's head. pose.rs splits the neck's and the spine's turns over more bones, so the
+    full rig's head stands a few mm elsewhere.
+  - The gap is one translation for the whole cranium: 2.33, 5.85 and 1.49 mm on three women.
+  - The fix (not built): carry the hair by bones[full.head] × fromRest[street head], made in api.rs beside pose_bones
+    and sent with the bones. That is 12 floats a pose and nothing on the page.
+  - A no-timing check of the cause is queued (20261214T032715-adam-open-items-hair-headslide). The fix is to be built
+    after it, with its look check as a queue job.
+
+### 6. Grey between the lips: written down for Kobina
+
+The mouth helper's notes are in the scratch folder (mouth.md); the sheets are in `.cache/human-scale/fault-mouth/`.
+The fault is the near level (L2), every person, not the face code.
+
+- **Closed mouth.**
+  - tools/human/levels.py keeps 22 of the lip seal's 146 vertices at near (close keeps 91). That leaves 64 triangles at
+    the lips against 218 at close.
+  - The lower lip's top becomes one wide triangle whose corners carry the editor's normals, pointing up at the crest.
+    Only the far level makes its own normals (OWN_NORMALS), and NMIN 0.3 allows up to about 72° between a triangle and
+    its corners' normals.
+  - So a 2 to 3 mm band facing the camera is lit like a flat top: the pale strip. The kept columns of the two lips do
+    not meet, so the seal cannot shut the slit: the slivers at the corners and the gap seen from below.
+  - Proof: the level's own normals put on the 15 worst vertices in the page took the strip away.
+- **Open mouth.** The near level has no teeth and no tongue (levels.py PART_LEVELS), and nothing darkens the mouth's
+  lining: only the teeth and tongue get the depth darkening (eyes.ts patchMouth). So the inside reads flat pale grey.
+- **Why it is seen full size:** Low's caps put the nearest people at L2 at any size, and Medium's put all but the
+  nearest two there.
+- **Ruled out:** the face code (the same weights shut the lips at L0 and L1), GPU skinning (the same with CPU skin) and
+  the materials.
+- **Not fixed tonight.** Every fix of the closed mouth changes levels.bin's near body. Each garment's hide mask is baked
+  by body triangle index, so the whole wardrobe would have to be re-imported, and the packs are shared and in use. The
+  open mouth's fixes are a draw-call trade (teeth and tongue at near: up to +8 draws on Low, +16 Medium, +32 High, +48
+  Ultra) or a change to every level's mouth.
+- **Options, cheapest first:**
+  1. Near keeps the seal band and uses its own normals at the lips, then the packs are rebuilt.
+  2. Teeth and tongue kept at near, or the lining darkened by the existing uTtMouth.
+  3. More L1 people on Medium.
+- One look job is queued (20261214T032638-adam-open-items-mouth-lips-l2-twins: twins on and off, and L1).
+
+### 7 and 8b. A stiff chain; a pale pocket patch
+
+(The chain helper's fix and its look check follow when it reports.) The cause of the chain: its rest is found against
+the bare body's skin only (placed.ts bodyOf; jewel.ts / chain.rs chainSkin). It hugs the neck under the collar, and its
+rigid front, sized to the bare neck, cuts out through the shirt: the stiff loop.
+
+### 9. The hair keep at 16 MB (Low) and 32 MB (Medium) (4e68afd for Low)
+
+The near, middle and far levels grow the same cards (`hair/lod.ts` hairOrderAt). So a person asks for its hair again
+only on a switch to or from L0 or L1, and Low draws neither. Low's crowd of 60 (tools/human/scale/hairwatch.mjs, the
+crowd's own seconds counted, `--sim`):
+- keep 16 MB: 60 grows at the start, then none in 98 s, no copy ever used, 57.6 MB held over the four workers;
+- keep 0: the same 60, then none in 97 s.
+
+So Low's keep is 0 now (4e68afd), and the workers give the 58 MB back. Medium (32 against 0) and High (16 against 32)
+are queued (20261214T032511, -032512).
+
+```
+Perf: Quality.humanHairKeep on Low, 16 -> 0
+Scales with: nothing per frame; the hair workers' memory (up to the keep a worker)
+Frame: unchanged (no grow asked after the start either way; nothing on the page)
+Worker memory: 57.6 MB -> 0 on Low's crowd of 60
+Per preset: low 0 (was 16), medium 32 (queued: 32 against 0), high 64 (queued: 16 against 32), ultra 64
+Not measured: Medium and High (queued)
+```
+
+### 10. The shadow twins again
+
+Taken before the order (03:00, under the lock, load 48 to 90, 60 people on High with small shadows, alternated blocks
+in one page). The twins save 120 draws. Render medians 25.795 ms with them against 27.360 without (−1.565 ms). But the
+median of the block pairs' differences is only −0.22 ms, and at that load the frame was 26 ms. Queued again for a clean
+number (20261214T032510).
+
+### What is still wrong
+
+- Faces: the rule is built and off. Its look and cost are queued; until they are in, the middle level's tall faces
+  stay held as before.
+- Skin: the shoes read 4 influences where they carry 1. The GPU cost an influence is queued; a cut by height on the
+  screen is the form that would be safe.
+- Hair (5, 8a): his LOD 3 at near, Kobina's choice. The head slide is Adam's own and is to be fixed after its queued
+  check.
+- Lips (6): the near level's cut and its missing teeth and tongue, Kobina's choice (the packs must be rebuilt).
+- 3, 7 and 8b: below, when their helpers report.
