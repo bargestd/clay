@@ -2859,3 +2859,142 @@ Not measured: the page's own fit times (only Node's); other hardware.
 - fitter.ts: `X.set_level`.
 
 All of it is glue. The two steps are Rust.
+
+## A switch of the body's level, and the ladder's lines and caps (14 Dec 2026, early morning)
+
+Kobina, relayed: "1. the distanced for switching seem too short; 2. switching takes a while and while it's about the
+happen the char at the current LOD stop the movement anim and glides". His second picture: a man labelled L3 filling the
+view.
+
+### Why a person glided
+
+A switch of a person's body level (`Human.refitAt`) fits the outfit again at the new level in the clothes' worker. That
+fit becomes the worker's posed fit (`Fitter.fit` sets `last`). So that no pose would land on the wrong fit, `update()`
+stepped no rig and `afterStep()` asked no pose from the switch's start until its first pose was shown, through the fit,
+the layer in the body's worker and the programs made ahead. The root was still carried on at its last rate
+(`carryRoot`), so a walker slid along in its last pose for the whole switch. At L0 and L1 (poses every frame) the rig
+stepped but `afterStep` returned at once, with the same result. Every person and every level did this, the rig pool
+on or off.
+
+### The fix
+
+- **The clothes' worker sets a switch's fit aside** (`Fitter.stage`, `worker.ts` 'fit' with `stage`). The fit is made
+  with the one posed held through it, as the 'warm' fits already were. It is kept under the switch's number, and the
+  fit posed before is put back. The switch's first pose takes it (`'pose'` with `take`, `Fitter.take`). The newest two
+  are kept, and are never let go while set aside. A take asked again is harmless.
+- **The level shown keeps posing through the switch**, on its own fit and its own skinning (`skinShown`: the GPU's
+  street or full palette where it was on one; the new level's skinning only from the switch's first pose).
+  `update()` and `afterStep()` no longer stop for a switch, except for a person coming back into view, which is not
+  drawn until its switch is shown.
+- A switch waits only for another switch's first pose under way (`swapping`), not for any pose.
+- A switch whose first pose fails is fitted again, not left at the old level with another one asked.
+- Each switch is timed (`Human.switchLog`, `SwitchTimes`): the fit (and its worker's own time), the layer, the
+  programs, the wait for its first pose, that pose, and the page's own time showing it. Each person counts the poses it
+  draws (`posesShown`).
+- `?switchpose=0` (`SWITCH_POSE`): as before, for the A/B.
+
+TypeScript left: all of it is orchestration across the workers (which fit is posed, when a pose is asked) and the
+page's switch bookkeeping. Nothing loops over vertices or people.
+
+### The ladder: people seen by their shadow alone
+
+`Human.see` counts a person as in view when its body is out of the frustum but its shadow falls into view. The ladder
+ranked those people with the rest by their height on the screen, from their distance. So the people just behind and
+beside the camera, the nearest, took the few finer slots (High: L0 1, L1 6, L2 16) from the people on the screen. Now
+they are ranked after everyone whose body is on the screen (`LADDER_RANK`, `Human.byShadow`). The levels that cast
+(L3: 52 to 220 a preset) still hold them all, so their shadows stay. `?shadowrank=0` gives the old ranking.
+
+### What the lines mean in metres
+
+A person of 1.7 m, `d = 1.7 × H / (2 tan(fov / 2) × px)`, H the drawn height:
+
+| where | px | playground (39.6°, H 1700: Kobina's screen at DPR 2) | game (62°, H 1964) | headless bench (39.6°, H 720) |
+|---|---|---|---|---|
+| L0 to L1 | 400 | 10 m | 6.9 m | 4.3 m |
+| L1 to L2 | 200 | 20 m | 14 m | 8.5 m |
+| L2 to L3 | 110 | 36 m | 25 m | 15 m |
+| L3's upper part to its lower | 60 | 67 m | 46 m | 28 m |
+| L3 to L4 | 35 | 115 m | 79 m | 49 m |
+| L4's upper part to its lower | 18 | 223 m | 154 m | 94 m |
+| L4 to hidden | 8 | 500 m | 347 m | 213 m |
+
+(The heights are estimates of his windows, not measured. Each line has 12 % room above and 10 % below it.)
+
+So with few people the lines keep a person fine well out. In a crowd the caps decide: on High the 24th nearest person
+is at L3 at any distance.
+
+### Measured: the glide (14 Dec 2026, 05:52 to 05:56 UTC)
+
+`tools/human/switch_bench.mjs --people=40 --pages=2 --seconds=40 --variants='switchpose=1;switchpose=0'`: the street
+playground at 40 people on High's ladder, the camera swept along the plaza's axis from 2.5 to 70 m and back (log-even,
+a period of 20 s), pages A B B A of one snapshot (HEAD 383f181 plus the working tree), headless Chromium, 1280×720,
+capped at 60 Hz, M3 Pro, load 3 to 8. For every person in view and drawn, the stretches between two poses drawn
+(`posesShown`) while it was carried on 2 cm or more; "over" is a stretch longer than its level's own pose interval plus
+two frames plus 100 ms.
+
+| | before (switchpose=0), two pages | after (switchpose=1), two pages |
+|---|---|---|
+| stretches standing still, all: p99 / longest | 2,866 / 6,266 ms; 3,050 / 8,883 ms | 200 / 367 ms; 183 / 567 ms |
+| of them in a switch: count, p50 / p99 | 327, 1,367 / 5,716 ms; 314, 1,383 / 6,066 ms | 5,855, 50 / 217 ms; 5,374, 50 / 217 ms |
+| "over": count (in a switch), time in all | 272 (218), 535 s; 260 (208), 518 s | 88 (52), 20 s; 94 (40), 22 s |
+| out of a switch: p99 / longest | 183 / 333 ms; 183 / 283 ms | 183 / 367 ms; 183 / 333 ms |
+| frame p50 / p99 / worst | 16.7 / 83.3 / 167; 16.7 / 83.3 / 217 ms | 16.7 / 83.3 / 150; 16.7 / 100 / 167 ms |
+| switches (finer, coarser): total p50 | 369 (170, 135): 1,128, 1,574 ms; 369: 1,172, 1,479 ms | 368 (166, 143): 709, 1,139 ms; 371 (163, 137): 282, 1,332 ms |
+| errors | 0, 0 | 0, 0 |
+
+So a person no longer stands still through a switch: the time spent standing still while carried, unexplained by its
+level's rate, went from 518 to 535 s a page to 20 to 22 s, and what is left is the same out of a switch as in one (the
+frame's own hitches: p99 83 to 100 ms on this loaded machine, with or without the fix). The frames did not change.
+
+What a switch waits on (after, p50 / p90 ms, both pages): the fit 7.5 to 8.4 / 53 to 73 (its worker's own time 0.1 /
+0.4: the rest is its turn behind the other people's work); the layer 3.3 to 4.5 / 19 to 51; **the programs' warm 759 to
+1,030 / 2,991 to 3,012** (3,000 is the most it is waited for); till its first pose is asked 21 to 27 / 77 to 98; that
+pose 11 to 17 / 93 to 94; the page's own time showing it 0.9 / 2.1 (most 12). The warm is nearly all of it. The few
+switches of 4 to 9 s are people the sweep took out of view after their warm (`next` 2 to 7 s): a person out of view is
+not posed, so its switch shows when it is seen again.
+
+The look (`switchlook.mjs`, three walkers caught as a switch starts, a shot every 90 ms for 1.6 s; the poses drawn
+counted at each shot): before, one walker drew pose 187 in all eighteen shots, another 321 in the first nine, another
+184 in two then on; after, the poses went on through the switch in all three (238, 251, 261 ... 343 while switching).
+
+### The switch made fast: the programs' warm (14 Dec 2026, 06:03 to 06:30 UTC)
+
+The warm (`ProgramWarmer.warm`, warmPrograms.ts) waits on shader programs only: no pictures, no hair, no timer. It
+compiles a stand-in a material the new level draws with (main pass and shadow), waits until the GPU process reports all
+its programs linked, then makes each one's first use. The warms were one queue: the first asked, alone, a frame's
+2 ms share; the next waited for it. Each warm was small (p50 2 to 3 compiles, 3 to 4 programs, 1 first use, 2 frames),
+but a first use was made one a frame for every program its look draws with, used or not, and a warm waiting on the
+GPU's linking held all the others: a switch sat behind 13 to 16 others' warms, 1.0 to 1.6 s at the median.
+
+`WARM.fast` (`?warmfast=0` the old way): a program first used by a warm is never first used again, and first uses go as
+many a frame as the 2 ms share holds. After the first few switches every program has been used, so a warm is done in
+its first frame and nobody queues (0 to 1 ahead, 0.1 ms). `SWITCH_POSE.soon` (`?switchsoon=0`): a switch made ready is
+posed at the next frame, not at its level's next pose.
+
+`switch_bench`, as above, the switch's parts (p50 / p90, ms):
+
+| run | pages | the warm behind others | warm | total | in a switch, gaps p50 / p99 |
+|---|---|---|---|---|---|
+| speed, both off (load 11, then 4) | 2 | 1,582 / 2,984; 1,032 / 2,983 | 1,418 / 2,960; 1,097 / 3,006 | 2,027 / 3,468; 1,216 / 3,108 | 83 / 833; 50 / 183 |
+| speed, warmfast (load 11 to 25) | 2 | 0.1 / 1.8; 0.1 / 2.4 | 0 / 0 | 164 / 689; 296 / 1,934 | 83 / 983; 67 / 1,450 |
+| speed, both on (load 11 to 25) | 2 | 0.1 / 4.8; 0.1 / 4.4 | 0 / 0 | 189 / 1,031; 72 / 786 | 83 / 1,000; 67 / 1,200 |
+| together run, both on (load 5 to 9) | 4 | 0.1 / 1 | 0 / 0 | 58 to 62 / 198 to 254 | 50 to 67 / 300 to 383 |
+
+`next` (ready to its first pose asked) with `soon`: 19.5 to 21 / 28 to 59 ms against 32 / 90 to 119 without it, every
+page of the loaded run. The longest switches left (0.4 to 6.4 s) are a slow fit or first pose behind the other people's
+work in the workers (fit p90 49 to 73 ms, its worker's own time 0 to 1), or a person the sweep took out of view between
+its warm and its first pose (`next` 6.2 s on one; no person in view stood still longer than 600 ms on that page).
+
+Every warm given a share of the frame at once (`together`, the first asked not alone) was tried the same day: a tie
+(p50 58 / 58 against 62 / 59, p90 230 / 237 against 254 / 198), since with `fast` nothing waits behind another. Taken
+out.
+
+### Committed, and what is still open
+
+5406700: the glide fix, the fast warm, `soon`, the shadow ranking, the switch log and `switch_bench`, `street_bench`'s
+ladder part. Open, queued: the quiet A/B of both off against both on (the pose gaps inside a switch: p99 183 ms off on
+a quiet page, 300 to 383 on at load 5 to 9: the switch's first pose goes through the workers behind the other people's
+work, and switches come faster now, 518 to 548 in 40 s against 315 to 380); the ladder with the line scale fixed
+(the first run multiplied the lines, so its x1.5 rows measured shorter distances); the look at L2 to L3 switches with
+each shot marked in view or not (the look so far: L1 and L2 switches at 320 to 460 px, the walk carried straight through,
+the garments whole at both levels; person 17's count that stood at 279 was a walker off the screen's left edge).
