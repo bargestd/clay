@@ -38,10 +38,13 @@ const TRAIL_MOST = Math.PI / 2;
  *  before (the street playground's ?hairpush=0, ?hairturn=0, for the A/B) */
 export const HAIR_BODY = { push: true, turn: true };
 /** the body levels at which the hair answers the head's turn on the shoulders (HAIR_BODY.turn): its cost is his swing
- *  shader's turned field walked at every card vertex below the neck while the head is turned (14 Dec 2026, the street
- *  playground on High, the crowd held, 24 block pairs of GPU timer queries: +0.24 ms a frame with 17 people's cards
- *  turned, +0.66 ms with 23). The look showed it at close (hair on the shoulder going into it with the turn off) and
- *  nothing at near (the street's coarse cards: the same with it off), so it is kept where it shows. The street
+ *  shader's turned field walked at every card vertex below the neck while the head is turned, so it is paid per turned
+ *  person's hair draw, by its vertices (14 Dec 2026, the street playground on High, 60 people, the crowd held, each
+ *  level's turn flipped alone on one page, 24 block pairs of GPU timer queries: the 7 close people's, 275k card
+ *  triangles, +0.27 and +0.35 ms a frame; the 16 near people's, 42k to 46k, +0.07 and -0.09, nothing to measure). The
+ *  look showed it at close (hair on the shoulder going into it with the turn off) and nothing at near (the street's
+ *  coarse cards: the same with it off), so it is kept where it shows; the gate saves near's small share, under the
+ *  noise. The cost is capped by the close people a preset allows (humanLadder: 0 / 2 / 7 / 10). The street
  *  playground's ?hairturnat=near turns it on at near too, for the A/B */
 export const HAIR_TURN_AT: Record<BodyLevel, boolean> = { editor: true, close: true, near: false, middle: false, far: false };
 /** how much further (m) the cards lie off the clothes at each of the garments' levels (GARMENT_LEVELS' order: editor,

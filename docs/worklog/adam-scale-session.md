@@ -3089,3 +3089,266 @@ The edge's p99 (34 to 59 ms with every variant, the current one too) is 60 peopl
 crowd-size limit to look at on its own, not this choice's.
 If he picks, the line scale becomes a `Quality` field (`humanLineScale`, one value a preset) and the caps go into
 `humanLadder`; the playground's `?linescale=` stays for A/B.
+
+## Jewellery worn and fitted, hair kept out of the clothes and the body (Kobina's items 5 and 6, 14 Dec 2026)
+
+Kobina, on the street playground: "rings and jewelry will need a fitting by me maybe to place and size them well. rings
+aren't being worn. chains kindof hang not sitting on the wearers body or cloths" and "hair goes though the clothing and
+body". Session local_dab7f635 (adam-gpukernel), after the main session's go. Commits: 85a725b (rings and the other pieces carried by the full rig's bones, the chain's larger sizes, the fit for everyone, the hair laid on the clothes as drawn and turned with the shoulders), e57e56b (the chain's drape, the hair 12 mm further off the clothes at near, the turn kept to close) and the worklog's commit (with the turn gate's comment put right by turnlevels).
+
+### Rings not worn: each piece rode the street skeleton over a body skinned by the full rig
+
+Every piece was carried by its place's street bone (placed.ts `place`, `boneMap`). Wherever the ladder draws jewellery
+(L0 to L3) the body is skinned by the full rig, whose bones stand millimetres from the street's. The hair's slide off
+the scalp (2baa2e5) had the same cause. `tools/human/scale/jewelslide.mjs` (Node, times nothing) poses 8 crowd bodies
+through 2,469 of the crowd's recorded poses (rec2.jsonl) and compares the middle of the skin band under each piece
+with where each map carries it:
+
+| Piece | By the street bone (before): p50 / p95 / max mm | By the full rig's bone (now): p50 / max mm |
+|---|---|---|
+| ring (thumb, index, middle, ring, little) | 6.7-7.3 / 12.5-13.7 / 19.2 | 0 / 0 (finger1-2 … finger5-2) |
+| bracelet | 6.9-7.6 / 11.9-13.7 / 18.5 | 0.5 / 2.0 (lowerarm02) |
+| earring (lobe) | 3.9-4.0 / 6.5 / 11.2 | 0.1 / 0.15 (head) |
+| chain | 4.2 / 6.7 / 12.1 | 1.1 / 2.6 (spine01) |
+| navel | 9.2 / 16.1 / 20.8 | 2.4 / 5.1 (spine04) |
+
+A ring has 0.4 mm of room on its finger: at 7 mm it is off the finger or sunk in it.
+
+**What changed:**
+- `jewel.ts fullBoneOf(place)`: the full rig bone each place's band weighs on most (the probe's pick, checked per body).
+- placed.ts finds that bone's index in the body's rig once a wear (`Drawn.full`) and carries the piece by
+  `bones[full]·fromRest[street bone]` (shoe.ts `fullMap`, as the shoes and the hair) wherever the pose has the full
+  rig's bones (`StagePose.bones`); the street map where it has none.
+- The Rust: `accra-jewel` JewelPoser `set_full`, `bones_ptr`, `place_full` (lib.rs); `jewelWasm.ts placeFull`.
+- Switch: the street's `?jewelcarry=street` carries by the street bone as before (`JEWEL_CARRY` in placed.ts).
+
+**Proved** (`jewelslide.mjs --proof`, 8 bodies, 300 poses each): 2,469 poses, 27,159 placings by a full rig bone,
+869,088 numbers of the Rust's `place` and `placeFull` against placed.ts's TypeScript, 0 differ.
+
+### Chains hanging off: no rest found over the middle level's thicker clothes
+
+Over man-1 168's check shirt at the middle level's own fit, with the drawn stand-off (view.ts `garmentPush`), the
+cuban link found a rest only at its largest size (1.45 × its own). With 6 mm more it found none and fell back to the
+default place, off the body: Kobina's picture. `CHAIN_SIZES` (jewel.ts and chain.rs alike) now runs on to 1.6, 1.8, 2.0 and 2.25.
+
+- **Proved** (scratch `jw/chainproof.mjs`, the open-items session's dumps: 5 people, close, near and middle, +0, +6 and
+  +12 mm): 27 rests, TypeScript = Rust in all to the bit, none without a rest. Man-1 168 at middle +6 now rests at
+  size 2.02.
+- spawn.ts `applyStep`: a person whose jewellery comes back on show is told the clothes as drawn at its level now.
+  Before, it kept the rest of the level it last showed them at.
+
+### Kobina's fit, per piece, for everyone who wears it
+
+The window's Jewellery tab had Size, Move and Turn per character (the DNA's `WornJewel`). Kobina's fit is per piece
+and spot, for everyone. It is `jewel.ts SEAT`'s fields (at, turn, tilt, size, skin), laid over SEAT field by field
+(`seatOf`).
+
+- **The data:** `fits.json` in the jewellery pack (`public/data/v1/npc/jewellery/`, copied by import.mjs from the
+  source copy `tools/human/wardrobe/jewellery/fits.json`). Empty now: `{"version": 1, "pieces": {}}`.
+- **Where it is read:** placed.ts loads it once with the pieces. `placement` (TS) and `writePiece` (the Rust's glue)
+  both take `seatOf`, so place.rs is unchanged and the two agree to the bit. The chain's rest worker is handed the seat
+  (rest.ts), and its cache key carries it. Read at a wear: nothing a frame.
+- **The window** (src/editor/human/wardrobe/JewelleryPanel.tsx, jewellery.ts): each worn place's row has "Fit for
+  everyone", in the Shoe fit section's style:
+  - Move / Turn / Size tools on Clay's gizmo (`makeGizmo`, as ShoeGizmo);
+  - Size (0.3 to 3 ×), three moves in mm (side, along, out on a finger or wrist; across, up, out elsewhere), three
+    turns in degrees;
+  - "As coded" (drops the fit at that spot), "As saved" and Save.
+  - A fit is per spot, so both sides take it. The gizmo sits on the left one: the right side's frame is mirrored and
+    its drag would turn the wrong way. A piece worn on the right alone is fitted with the fields.
+- **Save:** POST `/__jewelfit` (tools/sandbox-server.mjs) checks every piece id, spot and field and writes both copies.
+- **Selection:** one place at a time, no multi-select, so the Ctrl/⌘ rule has nothing to apply to.
+- **Driven in the window** (jewelfitwindow2, human.html from a snapshot, a real pointer): the chain worn, the Wardrobe
+  opened by its rail button, Jewellery, the Neck row's Fit for everyone; Size dragged 1.113 → 2.594 × (the fit 2.33 ×
+  the wearer's own 1.113); the Move gizmo on the chain; Save wrote `{"cuban-link":{"neck":{"size":2.33}}}` to the
+  source and the pack alike; As coded put it back at 1.113 and Save wrote `{"pieces":{}}`; the ring's fit and its
+  Turn gizmo round the slim band on the ring finger. The pack's fits.json put back byte for byte. All 9 steps ok.
+- **Open:** the chain's gizmo stands at its own origin, the loop's top on the neck's axis: at a large size that is up
+  at the chin, off the links.
+
+### Hair through the clothes: the cards lay on the garment as fitted, not as drawn
+
+fit.ts `restCards` lays a card 3 mm (CLOTH_GAP) over each garment as fitted. The drawn garment stands off by view.ts
+`garmentPush`: near 4 mm, middle 9 mm, far 20 mm, and 8 / 6 / 20 mm more for each garment under it. So the hair lay 1
+to 12 mm under the drawn cloth at near and middle. The chain had the same fault (4dcd3fc).
+
+- **What changed:** each garment's push is handed to the hair's clothes shell (`ShellGarment.push`, fit.ts
+  `ClothesShell`, and its Rust twin accra-hair `shell.rs`), which lays it over the clothes' height there.
+  `hair.setClothes(garments, pushOf)` sends it through grow.ts's 'place' message to `PlacingWasm.garment_add`. spawn.ts
+  passes `garmentPush(level, g)` at dress and at each level switch. The window passes none: its levels draw no push.
+- **Switch:** `?hairpush=0` (`HAIR_BODY.push` in runtime.ts).
+- **Proved** (scratch `hp/hairpush.mjs`, the parent's recorded crowd replayed through the TypeScript and the Rust,
+  plain, with hats, and pushed): 1,887 placings, 960,855,015 numbers, 0 differ. Without a push the bytes are as before
+  (3,948 browser hashes, 0 differ). Pushed: 556 garments, 3,922,594 card vertices rested against 3,807,843 plain.
+
+### Hair through the body: the head turns on the shoulders, the hair did not answer
+
+In the crowd's recorded poses the head turns on the chest by a yaw of 3.6° (median; 7.8° the most), a pitch of −3 to
+−16° and a roll of 2° (7.6° the most). The hair is fitted at rest and carried by the head, so hair lying on the
+shoulders turned with the head, into them.
+
+Kobina's swing shader (vendor render/swing.ts, unchanged) already answers to this with `uTurn`:
+- hair on the shoulders and from the neck stays with them, turned back round the neck by the turn;
+- loose hair follows the turn on his spring (HairSystem.ts `swingTo`).
+
+Adam's runtime.ts `update` had ported his gravity spring, but never set `uTurn`. Now:
+- figure.ts `neckYaw` reads the head's yaw on the chest from each street pose (chest⁻¹·head, about up), and the yaw the
+  hair was fitted at;
+- runtime.ts `update` takes their difference and runs his spring (rate 9, damping 0.5, 1/120 s steps, trail held to a
+  quarter turn).
+- **Switch:** `?hairturn=0` (`HAIR_BODY.turn`).
+- **Not covered:** pitch and roll. His model has no nod or tilt on the shoulders.
+- **Its cost** (turndrapeab2: scratch `jw/turnab.mjs`, the street playground on High's ladder, seed 7, the crowd held
+  where it stands so every block draws the same people (draws and triangles equal on and off), 24 pairs of 40-frame
+  blocks, HAIR_BODY.turn flipped in the page, each frame's GPU time by timer queries round every render):
+
+  | People (by level editor/close/near/middle) | Cards turned, on / off | GPU a frame, on − off (median of pairs) | Main-thread render, on / off |
+  |---|---|---|---|
+  | 19 (1/6/10/2) | 17 / 0 | +0.244 ms | 8.000 / 7.785 ms |
+  | 60 (1/6/16/37) | 23 / 0 (45 / 22 counted: 22 middle people's uniforms kept from before, no cards drawn) | +0.656 ms | 12.790 / 12.320 ms |
+
+  The turn showed only at close (the hair look: with it off the hair on the shoulder goes in at close; at near the
+  same either way). **Kept where it shows:** runtime.ts `HAIR_TURN_AT` (editor and close; near, middle, far off),
+  figure.ts hands the hair no turn at the others. `?hairturnat=near` for the A/B. Committed e57e56b.
+- **Where the cost is:** per draw of each turned person's hair. His swing shader (vendor render/swing.ts `neckPlace`)
+  walks NECK_STEPS samples of the turned field at every card vertex below the neck while that person's uTurn is not
+  zero; nothing is paid for a person whose uTurn is zero, and nothing on the body or the skin (no other shader of ours
+  reads uTurn). So it follows the people turned and their cards' vertices: the close level's cards (his LOD 0) are many
+  times the near level's (the street's LOD 3).
+- **The gate's saving:** turngate (load 2.7 then 9): 60 gated +0.44 ms, 60 not gated +0.41, 19 gated
+  +0.54 (turndrapeab2's 19 not gated: +0.24). Its count of people "turned" took in people whose hair is not drawn (a
+  hidden person's update does not run, so its uniform keeps its last value): 16 / 9 were 7 live (the 1 + 6 at the
+  ladder's first two levels) and 9 stale. turnlevels then priced each level's share on one page (60 people, the turn
+  on, one level's flipped alone, 24 pairs of 40-frame blocks, load 3 then 9 to 10, draws and triangles the same on
+  and off in every part):
+
+  | Flipped | People turned, on → off (cards' triangles) | GPU a frame, on − off (median of pairs), twice |
+  |---|---|---|
+  | near alone (what the gate takes away) | near 16 + close 6 + editor 1 → close 6 + editor 1 (310k → 269k; 342k → 296k) | +0.073, −0.094 ms |
+  | close and editor (what it keeps) | close 6 + editor 1 → none (280k; 275k → 0) | +0.265, +0.346 ms |
+
+  So the turn's whole cost is the close people's: about 0.3 ms of GPU (and about 0.25 ms of main-thread render) for 7
+  people, about 0.04 ms a person, capped by the close people a preset allows (humanLadder: Low 0, Medium 2, High 7,
+  Ultra 10; so about 0, 0.1, 0.3 and 0.4 ms, worked out from 0.04 ms a person, measured on High's ladder alone). Near's cards are a sixth of close's, and their turn measured nothing:
+  **the gate saves nothing measurable.** It stays because the turn did not show at near (hairgaplook), so near loses
+  nothing by it; runtime.ts's comment says so now. The earlier "+0.66 ms with 23" (turndrapeab2) was the same cost
+  in a noisier run: near's 16 add nothing to it.
+
+### Chains still standing off the chest after the first look: draped
+
+The first look (jewelhairlook: four people, close, near and middle, 405 shots each way) showed the rings worn and the
+chain's back on the collar, but its front 1 to 8 cm off the chest, before and after. A rigid loop made for a flat
+chest cannot lie on a sloping one: wider tilts in its rest did not help (scratch `jw/chaintilt.mjs`: man-1 168's front
+gap, median 26 mm at close, 40 mm at middle, p90 81 mm).
+
+- **The drape** (wasm/accra-jewel chain.rs `chain_drape`, JewelChainSkin `drape`): after the rest, the chain is cut
+  into 32 parts by the angle round its own axis (the loop goes once round it). Each part moves toward the nearest point
+  of the dressed skin from its middle (the TriIndex, 5 rings of 2 cm), in 2 mm steps up to 10 cm, until any of its
+  points would go in by more than the rest's 0.6 mm, then 8 halvings, then 1 mm back (between two parts' middles the
+  moves are mixed, and the skin bends away there). Empty parts take their neighbours' moves. The moves go back into the
+  chain's own frame (the inverse of its placement's 3×3).
+- **Where it runs:** in the rest's worker, after the rest (rest.ts, `drape: true` in the ask; ChainRest.drape). Nothing
+  a frame on the CPU.
+- **The vertex shader** (placed.ts `DRAPE_MAIN`): the vertex's angle picks its two parts, and their moves are mixed
+  (a uniform of 32 vec3 a chain). One program for every chain (`jewel-drape-1`), its shadow's depth the same patch
+  (a MeshDepthMaterial of its own). Warmed with the person's other programs (spawn.ts warmLevel walks the figure,
+  the jewellery's group under it).
+- **Switch:** `?jeweldrape=0` (`JEWEL_DRAPE.on`): drawn whole at its rest, as before.
+- **Checked in Node** (scratch `jw/drapecheck.mjs`, times nothing: the open-items session's dumps, 9 chains at close,
+  near and middle, each point moved as the shader moves it): the front's median gap to what it rests on 17.7 → 5.0 mm
+  (the median over chains), its p90 26.7 → 8.6 mm, the back's 8.8 → 4.4 mm; points more than 1 mm in: 4 → 14 of
+  5,807 (none more than 3 mm but man-1 168 at middle, below).
+- **Looked at** (drapelook, the remeshed clothes: man-1 168, woman 88, woman 23 and older-woman-2 74 at close, near and
+  middle, eight views round the neck, above and below, draped and whole; 288 shots): whole, the chain's sides stand
+  off the shoulder into the air (man-1 168 at every level, the older woman at near and middle: seen from the side, a
+  loop hanging beside the neck); draped, they lie along the collar and the neck and the front on the shirt. The
+  women's fine chains on a vest or a tee lie the same both ways, draped a little nearer. No link seen through the
+  cloth in the crops at full size.
+- **Its cost in the worker** (drapenode: scratch `jw/chaintime.mjs --drape=0|1`, the 9 dumps' rests each 20 times,
+  A B B A, load 3.9): a rest 144.3 ms alone (the median of the two runs), 146.3 ms with its drape: +1.6 ms (+1.1%), +4
+  ms at the most. Once a rest (a wear, a level's clothes), in the jewellery's worker; nothing a frame.
+- **Its cost on the GPU** (turndrapeab2, as for the hair's turn below: each draped chain's materials and shadow depth
+  swapped for plain copies between blocks): 60 people, 25 chains worn, 13 drawn: GPU 18.675 / 18.672 ms, the pairs'
+  median +0.104 ms (about ±0.5); 19 people, 7 drawn: +0.033 ms (about ±0.7). Main-thread render the same. Inside the
+  pairs' spread: nothing measurable.
+- **Over the rule, from before:** the rest alone is about 145 ms a chain, past the 50 ms a worker job may take
+  (.claude/rules/perf-cpu.md). It was so before this work (the old sizes timed the same, jewelhairnode). Listed as a
+  follow-up: fewer drops (the slides coarse to fine, the halvings fewer) or the rest kept a person across levels.
+- **Seen, not the chain's:** man-1 168's close shirt shows skin through it at the shoulder seam (both ways); at the
+  middle level the women's hair is gone (HAIR_AT: the scalp's paint alone), so woman 88's long braids at near are a
+  bald head at middle.
+- **Not fixed (before the remesh):** man-1 168's check shirt at the middle level is dressed 46 mm off his chest, so the chain's rest is
+  14 cm up at 1.83 × its size, and 7 of its points stand more than 3 mm inside the dressed skin there, whole and draped
+  alike.
+
+### Hair through the clothes at near: patches
+
+At near the hair below the collar had been inside the shirt; with the push it lies on the shirt, but in broken
+patches: the near level's coarse cards (LOD 3) over a coarse tee drawn 12 mm out (4 + 8 for the layer under it), with
+3 mm between them at the cards' corners and their middles nearer. `HAIR_CLOTH_GAP` (runtime.ts, a gap a garment level
+over CLOTH_GAP; spawn.ts passes `hairOnClothes(level, garmentPush(level, g))`), `?hairgap=near,middle,far` (m) for the
+A/B.
+
+- **Looked at** (hairgaplook: woman 88, woman 23 and older-woman-2 74, close and near, seven views round the head each,
+  at 0, 4, 8 and 12 mm and with the turn off; 210 shots, the remeshed near clothes): the patches on the back fewer at
+  each step and fewest at 12 mm, a few still low on the shoulder blade of woman 23's long braids. Close the same at
+  every gap (its gap is 0: the control). Turn off: at close the hair on the shoulder goes into it (the turn's use
+  seen); at near no change. **Near: 12 mm** (`HAIR_CLOTH_GAP[2]`); middle and far draw no cards.
+- **Still wrong:** the patches left at 12 mm, low on long hair; the swing (gravity) moving the cards' ends after the
+  fit is the suspect, not checked (no page switch for it).
+
+### The chain at chin height at the middle level (Kobina's picture): the old middle tee
+
+Before the remesh the middle levels were coarse: man-1 168's check shirt had 110 vertices, 144 triangles (near 856 /
+1,408), its shoulders rising like a roof to 60 mm above the neck's base (near 34 mm). Between 40 and 60 mm up the
+dressed skin reached 143 to 181 mm out to the sides; the body 72 to 84 (scratch `jw/neckshape.mjs`). The chain could
+rest only on that roof's peak: at 1.83 × its size, up the neck to the jaw at the sides (the first look's shots), and
+in the white tee hidden in the collar's box at the chin (the open-items session's spin2-was, p1 above). The jewellery
+followed the shirt as drawn. With the open-items session's remeshed levels (live since about 07:00), the same tee and
+chain at middle (spin2-new, eight sides and above): the chain round the neck, its front on the tee, its back at the
+collar's line. Nothing changed in the chain for it.
+
+### Looked at, measured (the main session's queue)
+
+All through the main session's queue, one job at a time; the shots stay out of git.
+
+- **jewelhairnode** (Node): a pose's jewellery placed by the full rig's bone +123 ns against the street bone's; the
+  hair's placing with the push +0.2 %. Nothing a frame on the main thread either way.
+- **jewelhaircost** (street_bench at 19 and 60 people, three variants interleaved): could not tell. Each page drew
+  another crowd, and twin pages drifted 1 to 3 ms apart. That is why the turn and the drape were priced on one page
+  with the crowd held (turndrapeab2, turngate, turnlevels).
+- **jewelfitwindow2**: the fit for everyone driven in the window, all 9 steps ok (above).
+- **jewelhairlook, drapelook, hairgaplook** (above): 405, 288 and 210 shots.
+- **drapenode**: the drape +1.6 ms on a rest of 144 ms, in the worker.
+- **turndrapeab2**: the drape on the GPU +0.10 ms at 60 people, +0.03 at 19 (inside the noise); the turn as above.
+- **turngate**: the gate priced against no gate at load 9, which could not tell them apart. Its look on tree4 (the
+  code of e57e56b): woman 88, woman 23 and older-woman-2 74 at close and near, seven views round the head each
+  (42 shots, sheets look/final/sheet-*-{close,near}.jpg):
+  - close: the hair on the shoulders and the back over the clothes, mostly; woman 23's braids cut by the shirt in a
+    few places on the back and the shoulder, a few thin stray cards, one braid kinked off the right shoulder; the older
+    woman's ends meet the tank top's collar at the back.
+  - near: fewer patches than before, not none. Woman 23: the shirt through the hair at the shoulders in patches, a
+    flecked scalp (the coarse cards), thin stray lines. Woman 88: black card shards on the bare shoulder and back, a
+    spike off the right shoulder, a flecked scalp.
+- **turnlevels**: the turn's cost by level (above).
+
+**Item 6 is reduced, not fixed, at near.** What is left is the near level's coarse cards (his LOD 3 for the street):
+their shards, spikes and flecks show with the clothes or without. The middle level has no hair cards (HAIR_AT: the
+scalp's paint), so long hair is gone there.
+
+### TypeScript left in what this touched
+
+- placed.ts: finding the full bone's index (an `indexOf` over 163 names once a wear), the fits table's load, and the
+  hand-over to the Rust. The TS `fullMap` fallback is kept for `?jewel=ts`, the A/B.
+- The fitting tool (jewellery.ts, JewelleryPanel.tsx): UI and the gizmo's drag (a few matrices a pointer move). That is
+  browser glue.
+- runtime.ts `setClothes`: a map over the person's garments at a dress or level switch.
+- runtime.ts `update`: the turn spring, a few scalar operations a person a frame. It belongs with the gravity spring
+  beside it, which is TypeScript too. A crowd-wide Rust hair update (every person's two springs in one call) is the
+  port, listed as a follow-up.
+- placed.ts's drape: the shader text, a uniform of 96 numbers set once a rest (`drapeTo`), the materials patched at
+  their making. Glue; the drape's loops are the Rust's (chain.rs), its per-vertex work the shader's.
+- figure.ts: `HAIR_TURN_AT[this.level]`, a lookup a person a frame, beside the hair's update call.
+- rest.ts / jewelWasm.ts: the ask and the answer's copy (96 numbers) for the drape.
+- figure.ts `neckYaw`: two 3×4 → quaternion decompositions a person a pose. It moves into the Rust pose finish (which
+  has both bones) with the hair's update.
