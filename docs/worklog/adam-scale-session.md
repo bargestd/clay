@@ -1925,7 +1925,37 @@ first place to spend it; the shoes are their own session's.
 
 ### 3. Skin slivers at the shoe's ankle collar
 
-(The ankle helper's finding follows when it reports.)
+Two faults; the ankle helper's notes are in the scratch folder (ankle.md), and its shots are in
+`.cache/human-scale/fault-ankle/`.
+
+- **The GPU path drew one pose's press with another pose's hide.** Fixed in the working tree, not committed until its
+  look check comes back.
+  - `src/human/wardrobe/shoes/placed.ts` pressRest set the foot's hide once a fit, from whichever came first. For a
+    person drawn by the workers before the GPU, that was a walking pose's hide, drawn with the still pose's press.
+  - Skin hidden in the walk but outside the shoe at rest left holes into the shoe. Skin hidden at rest but not in the
+    walk came through it.
+  - Measured in the page before 03:21, hidden skin outside the shoe: an airmax 408 mm² with that hide against 132 with
+    the press's own; a cebo 222 against 71; another airmax 136 against 0.
+  - The fix: each press at rest is drawn with its own hide, set once when it comes (`restHide`). `?shoehide=first` keeps
+    the old way. Nothing a frame. TypeScript glue at the stage, nothing to port.
+  - Look job queued (20261214T033017-adam-open-items-ankle-resthide): six shoe kinds' collars from all round, both
+    hides, the same pose.
+- **Skin over the shoe on both paths: not fixed.**
+  - What shows: the cebo's facing seam, between its laces and V-notches at the collar's front, and a 0.5 to 5 mm band
+    out of the high heels' inner wall.
+  - With the body hidden the shoe is whole there, so the slivers are skin.
+  - Found: the throat's extra push (shoe.ts footHide `deeper`, finish.rs foot_hide) stops at its 12 mm limit on
+    vertices joined to shin skin 135 to 156 mm up. The press's height in each cell (import.mjs hideMaps) is set by the
+    shoe's highest triangle, laces and facing edges included.
+  - Two changes were tried in copies, in a Node probe that times nothing, and neither is better everywhere:
+    - a 30 mm push limit: the cebo worse;
+    - the press under the lowest closed top of the 3 × 3 cells round: the mary-janes 930 to 522 mm² and the heels
+      1,831 to 1,532, but the airmax 1,309 to 1,701.
+  - Next: the probe on a street person's eased fit and a walking pose. The winner goes into shoe.ts and finish.rs alike,
+    bit for bit.
+- Also left: on the GPU path, collar skin weighted half to the foot and half to the shin drifts 5 to 22 mm against the
+  rigid shoe as the ankle bends. That comes from pressing once at the still pose, the GPU path's no-work-a-frame trade.
+
 
 ### 4. The flat dark-blue top (f32ecf1c at 2.00, 7.92, seed 7)
 
@@ -1997,9 +2027,44 @@ The fault is the near level (L2), every person, not the face code.
 
 ### 7 and 8b. A stiff chain; a pale pocket patch
 
-(The chain helper's fix and its look check follow when it reports.) The cause of the chain: its rest is found against
-the bare body's skin only (placed.ts bodyOf; jewel.ts / chain.rs chainSkin). It hugs the neck under the collar, and its
-rigid front, sized to the bare neck, cuts out through the shirt: the stiff loop.
+Both fixed in Adam's code, built and proved in Node, but not committed: their look checks were stopped by the 03:21
+order and are queued. The chain helper's notes are in the scratch folder (chain-pocket.md); the shots go to
+`.cache/human-scale/fault-chain/`.
+
+- **The stiff chain (seed 7, 19-crowd #8, older-man 278: a herringbone over a polo, not a zip-up).**
+  - Cause: the chain's rest was found against the bare body's skin only (placed.ts bodyOf, jewel.ts / chain.rs
+    chainSkin). It hugged the neck under the collar, and its rigid front, sized to the bare neck, cut out through the
+    shirt.
+  - Fix: jewel.ts dressedSkin and its Rust twin chain.rs dress move the neck's, torso's and upper arms' skin out along
+    its normal past the garments over it, plus each garment's stand-off as drawn and 2 mm. The rest is found on that
+    skin as before; without clothes, the skin is used as it was. The jewels are told the fit's garments (spawn.ts,
+    driver.ts), and rests are keyed by the clothes too.
+  - Also fixed: the one rest worker kept only the last person's skin, so another person's next rest failed with "no
+    skin for this body".
+  - Proved (Node, five people's dumps, four stand-offs):
+    - the dressed skins of TypeScript and Rust differ by 0 floats, and the rests are the same to every number;
+    - with no clothes, the rests are the same as before the change.
+  - At close, the herringbone rises 14 mm and the cuban link 29 mm.
+  - Still wrong:
+    - the chain stays rigid on the chest bone;
+    - at the middle level, a collar over about 18 mm out leaves the chain no rest, so it falls back to its default place.
+  - Cost: the rest worker only, once per body, clothes and level. Its 'skin' message now carries about 1 MB.
+- **The pale pocket patch (seed 7, 12-crowd #7, man-1 168).**
+  - It is not a pocket: the grey chino shorts come through the untucked plaid shirt at the near and middle levels.
+    Woman 516 (a skirt under a tank) and woman 88 (trousers under a tank) have the same.
+  - Cause: every garment stood off the body by the same amount (view.ts LEVEL_PUSH), so a coarse top cut up to 6 to
+    8 mm into the bottom under it.
+  - Fix:
+    - fitter.ts writes each garment's `under` (the body garments fitted before it);
+    - view.ts gives each its own stand-off, LEVEL_PUSH + LAYER_PUSH × under, with LAYER_PUSH near 8 mm, middle 6 mm,
+      far 20 mm (not measured).
+    - Kobina's LEVEL_PUSH is unchanged; the editor and close levels are unchanged.
+  - Cost: a uniform value set at a fit or a level switch, the same program, nothing a frame.
+  - Not checked: whether tops look fuller at near; a 2 cm fold on woman 88 in one held pose at middle.
+- Five look jobs queued (20261214T033604 to -033608: the herringbone before and after, the other chain wearers, the
+  `?jewel=ts` twin, the pocket at near and middle both ways, the near check that found it). When they pass, the pocket
+  is committed first and the chain after it: the chain's spawn.ts uses view.ts garmentPush.
+
 
 ### 9. The hair keep at 16 MB (Low) and 32 MB (Medium) (4e68afd for Low)
 
@@ -2037,7 +2102,10 @@ number (20261214T032510).
 - Hair (5, 8a): his LOD 3 at near, Kobina's choice. The head slide is Adam's own and is to be fixed after its queued
   check.
 - Lips (6): the near level's cut and its missing teeth and tongue, Kobina's choice (the packs must be rebuilt).
-- 3, 7 and 8b: below, when their helpers report.
+- Ankle (3): the press and hide mismatch is fixed, not committed, look job queued; the skin over the shoe on both
+  paths is not fixed, and two candidates were tried without a clear winner.
+- Chain and pocket (7, 8b): fixed, not committed, five look jobs queued. The chain is still rigid on the chest, and
+  still gets no rest at the middle level over a high collar.
 
 ## Adam's hottest loops in wasm SIMD (14 Dec 2026, night; plan item 4)
 
