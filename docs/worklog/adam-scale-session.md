@@ -1316,6 +1316,14 @@ all-zero 0.48 -> 0.04; cover field 0.055 -> 0.025; cloth parts 0.040 -> 0.015; e
 on: liftPants 0.065 -> 0.060, farColours 0.070 -> 0.055, measure 0.120 both ways (all three moved to Rust: the
 TypeScript is not faster); marks 0.005 against 0.010 and hideLayer 0.010 against 0.015 (both kept in TypeScript).
 
+Chrome, the playground with 60 people, pool 4, threadprof 20 s, pages A B B A (Rust, `?figure=ts`, `?figure=ts`,
+Rust; the first Rust page before liftPants, measure and farColours moved): the figure's own code in the body workers
+(self time, all 8 threads) 734 and 961 ms with the TypeScript, 255 and 379 ms with the Rust, 63% less; on the page
+the base layer's shape (BaseLayerShape's limit, apply, edgeDistance: 363 and 170 ms) gone from the list (each of
+accra-human's functions there under its 80th entry, 26 ms). The workers' and the page's whole busy times swing by
+twice that between pages of the same kind (the 60 people still loading), so they say nothing about this port. The
+tool's frame list came back empty on all four pages (0 frames), so there are no frame times from it.
+
 Kept in TypeScript because it measured faster, the Rust twin kept for the A/B:
 - Called on their own on the page (makeForm runs them in Rust): layerTris 0.12 against 0.32, baseLayerIndices 0.33
   against 0.76, buildLayer 0.55 against 1.19, pantsCover 0.04 against 0.16, levelLayer 0.16 against 0.32, maskTris

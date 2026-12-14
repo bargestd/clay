@@ -10,6 +10,7 @@
 import { hairBaseColor } from '../hair/vendor/hair/color';
 import type { HairColor } from '../hair/vendor/hair/style';
 import type { LevelTopology } from './protocol';
+import { figureRs } from './figureWasm';
 
 export const LEVEL_NAMES = ['close', 'near', 'middle', 'far'] as const;
 export type LevelName = (typeof LEVEL_NAMES)[number];
@@ -55,6 +56,17 @@ export interface FarLook {
  *  `labels` each base vertex's region (contract.ts BODY_REGIONS: 0 the scalp, 1 the face); a part's vertices (past the
  *  labels) take the skin's */
 export function farColours(src: Uint32Array, labels: Uint8Array, look: FarLook, out: Float32Array = new Float32Array(3 * src.length)): Float32Array {
+  // (the loop in Rust, accra-figure misc.rs far_colours, the same to the bit: 0.070 -> 0.055 ms in Chrome; the tones
+  // made here; with the base layer's colour, before the crate is in and under `?figure=ts`, the TypeScript below)
+  const rs = look.layer ? null : figureRs();
+  if (rs) {
+    out.set(rs.far_colours(src, labels, Float64Array.from(look.body.map(lin)), Float64Array.from(look.face.map(lin)),
+      look.hair ? Float64Array.from(scalpRgb(look.hair)) : new Float64Array(0), Math.min(out.length, 3 * src.length)));
+    return out;
+  }
+  return farColoursTs(src, labels, look, out);
+}
+export function farColoursTs(src: Uint32Array, labels: Uint8Array, look: FarLook, out: Float32Array = new Float32Array(3 * src.length)): Float32Array {
   const body = look.body.map(lin), face = look.face.map(lin), hair = look.hair ? scalpRgb(look.hair) : null;
   for (let r = 0; r < src.length; r++) {
     const v = src[r], label = v < labels.length ? labels[v] : 255;

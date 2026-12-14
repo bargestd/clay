@@ -531,9 +531,12 @@ function eyeSpread(v: Uint32Array, p: Float32Array, su: Float32Array | null, sd:
 // each one's TypeScript (`...Ts`) before that and under `?figure=ts`, and where the bench found the TypeScript faster
 // (its copies across cost more than the loop: said at each)
 
-/** the pants' surface off the skin a pants' triangle (liftPants). Kept in TypeScript: its Rust twin (misc.rs
- *  lift_pants) measured slower, 0.20 ms against 0.17, its copies in (the skin, the layer's shape, the index: 1.2 MB)
- *  dearer than this loop over a few thousand triangles */
+/** the pants' surface off the skin a pants' triangle (liftPants), each pose: in Rust (misc.rs lift_pants), 0.065 ->
+ *  0.060 ms in Chrome (in Node a split, 0.17 against 0.20 and 0.066 against 0.058) */
+export function liftPants(t: Uint32Array, ix: Uint32Array, L: Float32Array, p: Float32Array, n: Float32Array): Float32Array {
+  const rs = figureRs();
+  return rs ? rs.lift_pants(t, ix, L, p, n) : liftPantsTs(t, ix, L, p, n);
+}
 export function liftPantsTs(t: Uint32Array, ix: Uint32Array, L: Float32Array, p: Float32Array, n: Float32Array): Float32Array {
   return Float32Array.from(t, (k) => {
     let most = 0;
@@ -542,7 +545,8 @@ export function liftPantsTs(t: Uint32Array, ix: Uint32Array, L: Float32Array, p:
   });
 }
 /** the layer's index as made (`full`) into `a`, each triangle the outfit hides all round (`hid`) collapsed. Kept in
- *  TypeScript: misc.rs hide_layer measured 0.030 ms against 0.009 (three arrays across for a loop of 4,000) */
+ *  TypeScript: misc.rs hide_layer measured 0.030 ms against 0.009 in Node, 0.015 against 0.010 in Chrome (three arrays
+ *  across for a loop of 4,000) */
 export function hideLayerTs(a: Uint32Array, full: Uint32Array, hid: Uint8Array | null): void {
   a.set(full);
   if (hid) for (let i = 0; i < a.length; i += 3) if (hid[a[i]] && hid[a[i + 1]] && hid[a[i + 2]]) a[i + 1] = a[i + 2] = a[i];
@@ -561,9 +565,15 @@ export function coverField(hid: Uint8Array, src: Uint32Array, layer: Float32Arra
   const rs = figureRs();
   return rs ? rs.cover_body_hair(hid, src, layer ?? undefined, len) : coverFieldTs(hid, src, layer, len);
 }
-/** the body's height, neck, a hand and the feet's spread, for the framings (measure). Kept in TypeScript: misc.rs
- *  measure measured 0.27 ms against 0.25 (the skin copied in, 252 KB, for three passes over it), once a bake */
+/** the body's height, neck, a hand and the feet's spread, for the framings (measure), once a bake: in Rust (misc.rs
+ *  measure), a tie in Chrome (0.120 ms both ways; in Node 0.25 against 0.27, then 0.113 both) */
 export interface FigureBounds { height: number; neckY: number; hand: THREE.Vector3; feetW: number }
+export function measure(p: Float32Array): FigureBounds {
+  const rs = figureRs();
+  if (!rs) return measureTs(p);
+  const m = rs.measure(p);
+  return { height: m[0], neckY: m[1], hand: new THREE.Vector3(m[2], m[3], m[4]), feetW: m[5] };
+}
 export function measureTs(p: Float32Array): FigureBounds {
   let top = 0;
   for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]);
@@ -620,7 +630,7 @@ export function tileIdentity(vertices: number): Float32Array {
   return rs ? rs.tile_identity(vertices) : tileIdentityTs(vertices);
 }
 /** a 1 at each render vertex an index reaches (n of them). Kept in TypeScript: misc.rs marks measured 0.016 ms against
- *  0.010 */
+ *  0.010 in Node, 0.010 against 0.005 in Chrome */
 export function marksTs(ix: ArrayLike<number>, n: number): Uint8Array {
   const m = new Uint8Array(n);
   for (let i = 0; i < ix.length; i++) m[ix[i]] = 1;
@@ -1399,7 +1409,7 @@ export class HumanFigure {
     const p = g.attributes.position.array as Float32Array, n = g.attributes.normal.array as Float32Array;
     const t = this.baseTris, ix = this.fullIndex, L = lg.attributes.position.array as Float32Array;
     if (this.builtPants && !this.builtCut && t && ix) {
-      this.pantsLift = liftPantsTs(t, ix, L, p, n);
+      this.pantsLift = liftPants(t, ix, L, p, n);
     }
   }
 
@@ -2537,7 +2547,7 @@ export class HumanFigure {
 
   /** the body's height, neck, a hand and the feet's spread, for the framings */
   private measure(p: Float32Array): void {
-    this.bounds = measureTs(p);
+    this.bounds = measure(p);
     // (the lights aim at the body's middle, and their shadow's box is sized by its height: a child's or an adult's)
     this.placeLights();
   }
