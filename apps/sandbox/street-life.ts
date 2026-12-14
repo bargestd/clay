@@ -29,6 +29,7 @@ import { hairInTs, hairKeep } from '../../src/human/hair/runtime';
 import { lookInTs } from '../../src/human/wardrobe/look/lookWasm';
 import { palettesInTs } from '../../src/human/gpuSkin';
 import { shoesInTs } from '../../src/human/wardrobe/shoes/shoesWasm';
+import { figureInTs } from '../../src/human/figureWasm';
 
 const q = new URLSearchParams(location.search);
 /** ?finish=0: each pose finished on the page (the shoes' press, the layer's shape, the bounds) and not in the body's
@@ -66,6 +67,11 @@ jewelleryInTs(q.get('jewel') === 'ts');
  *  the page's press) by shoe.ts and placed.ts's own TypeScript, not their Rust port (wasm/accra-shoes, the same numbers
  *  to the bit), for the A/B */
 shoesInTs(q.get('shoes') === 'ts');
+/** ?figure=ts: the figure's loops (the base layer's form at a switch, here and in the body's workers, its shape on the
+ *  page, the far level's normals and colours, the skin's islands, frames and ridges, the measures) by figure.ts,
+ *  skin.ts, baseLayer.ts and layerForm.ts's own TypeScript, not their Rust port (wasm/accra-figure, and accra-human's
+ *  own shape; the same numbers to the bit), for the A/B */
+figureInTs(q.get('figure') === 'ts');
 /** the far level skinned on the GPU (src/human/gpuSkin.ts), as the preset's Quality.humanGpuSkin has it; ?gpuskin=0|1
  *  over it, for the A/B */
 const gpuSkinOn = (): boolean => q.get('gpuskin') ? q.get('gpuskin') === '1' : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanGpuSkin;

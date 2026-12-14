@@ -9,9 +9,12 @@
 // bumps as a stretched cloth does (it is not painted on: no anatomy reads through it), with that shape's own normals.
 // The material cuts it at the field's iso line, with a darker band at the hem.
 //
-// fieldAt, baseLayerIndices and hemField run in Rust once it is in (wasm/accra-figure form.rs, figureWasm.ts; the
-// same answer to the bit), their `...Ts` twins before that and under `?figure=ts`. BaseLayerShape's twin is accra-human's
-// finish.rs Layer (the body worker's PoseFinish; the figure's own shape on the page, layerShapeRs).
+// fieldAt and hemField run in Rust once it is in (wasm/accra-figure form.rs, figureWasm.ts; the same answer to the
+// bit), their `...Ts` twins before that and under `?figure=ts`. baseLayerIndices stays in TypeScript called on its
+// own (its Rust twin measured slower, the index copied across dearer than the loop) and runs in Rust inside makeForm's
+// kernel; pantsField's loop, once a person, stays in TypeScript (the same reason). BaseLayerShape's twin is
+// accra-human's finish.rs Layer (the body worker's PoseFinish; the figure's own shape on the page, figureWasm.ts
+// shapeLayerRs).
 import * as THREE from 'three';
 import { landmarkAt, loadContract, renderTopology, type BodyContract } from './contract';
 import { figureRs } from './figureWasm';
@@ -36,8 +39,12 @@ export const PANTS = { rise: 0.55, ramp: 0.3 };
 export function pantsField(c: BodyContract, base: Float32Array): Float32Array {
   const L = c.json.landmarks, yC = landmarkAt(L.crotch, base)[1];
   const yW = (landmarkAt(L['waist.L'], base)[1] + landmarkAt(L['waist.R'], base)[1]) / 2, top = yC + PANTS.rise * (yW - yC);
-  const f = c.baseLayer, iso = c.json.baseLayer.iso, out = new Float32Array(f.length);
-  for (let v = 0; v < f.length; v++) out[v] = Math.min(f[v], Math.max(0, iso + (top - base[3 * v + 1]) / PANTS.ramp));
+  // (the loop stays in TypeScript: misc.rs pants_field measured 0.10 ms against 0.05, once a person)
+  return pantsFieldTs(c.baseLayer, base, c.json.baseLayer.iso, top, PANTS.ramp);
+}
+export function pantsFieldTs(f: Float32Array, base: Float32Array, iso: number, top: number, ramp: number): Float32Array {
+  const out = new Float32Array(f.length);
+  for (let v = 0; v < f.length; v++) out[v] = Math.min(f[v], Math.max(0, iso + (top - base[3 * v + 1]) / ramp));
   return out;
 }
 
@@ -127,12 +134,9 @@ export function fieldAtTs(src: Uint32Array, f: Float32Array, vertices: number): 
 /** the layer's triangles (the body's, the first `bodyTris` indices, that the field reaches) and the skin's index with
  *  the triangles wholly under it made empty (a hide mask: all three corners the first) */
 export function baseLayerIndices(index: Uint32Array, bodyTris: number, field: Float32Array, iso: number, inside = 0.7): { layer: Uint32Array; skin: Uint32Array; exposed: Uint8Array } {
-  const rs = figureRs();
-  if (!rs) return baseLayerIndicesTs(index, bodyTris, field, iso, inside);
-  const b = rs.base_layer_indices(index, bodyTris, field, iso, inside);
-  const r = { layer: b.take_layer(), skin: b.take_skin(), exposed: b.take_exposed() };
-  b.free();
-  return r;
+  // (on its own it stays in TypeScript: form.rs base_layer_indices measured 0.76 ms against 0.33, the index copied in
+  // and the skin's copied out for one pass; makeForm's kernel runs it in Rust with the index held)
+  return baseLayerIndicesTs(index, bodyTris, field, iso, inside);
 }
 export function baseLayerIndicesTs(index: Uint32Array, bodyTris: number, field: Float32Array, iso: number, inside = 0.7): { layer: Uint32Array; skin: Uint32Array; exposed: Uint8Array } {
   const layer: number[] = [], skin = index.slice(), exposed = new Uint8Array(field.length);

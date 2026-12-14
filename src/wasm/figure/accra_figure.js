@@ -166,6 +166,7 @@ export class FarNormals {
         return this;
     }
     /**
+     * the packed positions (written by the page) and normals (read), `len` floats each
      * @returns {number}
      */
     p_ptr() {
@@ -173,7 +174,7 @@ export class FarNormals {
         return ret >>> 0;
     }
     /**
-     * the runs, in floats: start, count a run
+     * the runs, in floats: start, count and the start in the packed arrays, a run
      * @returns {Uint32Array}
      */
     runs() {
@@ -1206,6 +1207,26 @@ export function pants_cover(hits, t, ix, pos, trim, lift) {
     var len4 = WASM_VECTOR_LEN;
     const ret = wasm.pants_cover(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, trim, ptr4, len4);
     return Cover.__wrap(ret);
+}
+
+/**
+ * baseLayer.ts pantsField's loop
+ * @param {Float32Array} f
+ * @param {Float32Array} base
+ * @param {number} iso
+ * @param {number} top
+ * @param {number} ramp
+ * @returns {Float32Array}
+ */
+export function pants_field(f, base, iso, top, ramp) {
+    const ptr0 = passArrayF32ToWasm0(f, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(base, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.pants_field(ptr0, len0, ptr1, len1, iso, top, ramp);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
 }
 
 /**

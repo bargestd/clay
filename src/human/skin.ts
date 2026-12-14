@@ -39,8 +39,12 @@
 // and the subsurface table once per direct light: 7 with one light; the face's masks inside the face's boxes (8);
 // moles, blemishes and age spots one each while on; the wrinkles' three maps once more each (the groove's depth) inside
 // the face's rect while any line shows. (The cost note: they scale with the skin's pixels on screen.)
+import { retireTexture } from './wardrobe/retire';
 import * as THREE from 'three';
 import type { HumanLips, HumanSkin, MakeupLayerName } from './dna.gen';
+// (uvIslands, islandFrames and ridgeLayout in Rust once its kernel is in: wasm/accra-figure skin.rs, figureWasm.ts, the
+// same answers to the bit; their `...Ts` twins before that and under `?figure=ts`)
+import { figureRs } from './figureWasm';
 
 /** skin.json (tools/human/skin.py) */
 export interface SkinJson {
@@ -152,7 +156,7 @@ export function shared<T extends THREE.Texture>(t: T): T {
 }
 /** a person's texture disposed, unless every person shares it */
 export function disposeOwn(t: THREE.Texture | null | undefined): void {
-  if (t && !SHARED.has(t)) t.dispose();
+  if (t && !SHARED.has(t)) retireTexture(t);
 }
 
 /** the pack's skin as loaded once a page and shared by every person of the pack (Kobina, 7 Dec 2026: "baking
@@ -640,6 +644,11 @@ export const PORE_TILE = 0.25;
  *  scaled so its determinant is the island's own area in metres over its area in UV. An island with no upright
  *  triangles (or whose average cancels) takes the plain scale. `comp` from uvIslands */
 export function islandFrames(comp: Int32Array, index: Uint32Array | Uint16Array, tris: number, pos: Float32Array, uv: Float32Array, out: Float32Array): void {
+  const rs = figureRs();
+  if (rs && index instanceof Uint32Array) rs.island_frames(comp, index, tris, pos, uv, out);
+  else islandFramesTs(comp, index, tris, pos, uv, out);
+}
+export function islandFramesTs(comp: Int32Array, index: Uint32Array | Uint16Array, tris: number, pos: Float32Array, uv: Float32Array, out: Float32Array): void {
   const n = comp.length, a3 = new Float64Array(n), a2 = new Float64Array(n), m = new Float64Array(5 * n);
   for (let t = 0; t < tris; t += 3) {
     const i = index[t], j = index[t + 1], k = index[t + 2], c = comp[i];
@@ -704,6 +713,17 @@ const RIDGED = new WeakSet<Int32Array>();
  *  creases (circles through three points each, placed as fractions of the palm) and the wrist's. Returns whether it
  *  wrote (once); an island it cannot read stays smooth */
 export function ridgeLayout(u: SkinUniforms, comp: Int32Array, index: ArrayLike<number>, tris: number, pos: ArrayLike<number>, nrm: ArrayLike<number>, out: Float32Array): boolean {
+  const rs = figureRs();
+  if (!rs || !(index instanceof Uint32Array) || !(pos instanceof Float32Array) || !(nrm instanceof Float32Array)) return ridgeLayoutTs(u, comp, index, tris, pos, nrm, out);
+  if (RIDGED.has(comp)) return false;
+  RIDGED.add(comp);
+  const r = rs.ridge_layout(comp, index, tris, pos, nrm, out), bits = r.bits(), uni = r.uniforms();
+  r.free();
+  // (a hand's landmarks, each hand the kernel could read: handPrint's 16 uniforms)
+  for (let h = 0; h < 2; h++) if (bits & (1 << h)) for (let k = 0; k < RIDGE_BLOCK; k++) { const i = h * RIDGE_BLOCK + k; u.uSkRg.value[i].set(uni[4 * i], uni[4 * i + 1], uni[4 * i + 2], uni[4 * i + 3]); }
+  return true;
+}
+export function ridgeLayoutTs(u: SkinUniforms, comp: Int32Array, index: ArrayLike<number>, tris: number, pos: ArrayLike<number>, nrm: ArrayLike<number>, out: Float32Array): boolean {
   if (RIDGED.has(comp)) return false;
   RIDGED.add(comp);
   out.fill(0);
@@ -924,6 +944,10 @@ function handPrint(uni: THREE.Vector4[], b: number, region: number, vs: number[]
 
 /** each render vertex's UV island: connected over the body's triangles (render vertices are split at UV seams) */
 export function uvIslands(n: number, index: Uint32Array | Uint16Array, tris: number): Int32Array {
+  const rs = figureRs();
+  return rs && index instanceof Uint32Array ? rs.uv_islands(n, index, tris) : uvIslandsTs(n, index, tris);
+}
+export function uvIslandsTs(n: number, index: Uint32Array | Uint16Array, tris: number): Int32Array {
   const parent = new Int32Array(n).map((_, i) => i);
   const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   for (let t = 0; t < tris; t += 3) {

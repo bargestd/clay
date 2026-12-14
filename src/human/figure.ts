@@ -38,6 +38,7 @@ import { DirtPrograms, DirtSim, bodyDirtOrders, dirtUniforms, packDirt, patchClo
 import { WetSim, bodyWetOrders, bodyWetTexture, isWet, patchClothWet, patchSkinWet, setWetUniform, wetUniform, type WetLevels, type WetSurface } from './wet';
 import { BaseLayerShape, LAYER_BAND, baseLayerMaterial, hemField, baseLayerUniforms, loadBaseLayer, patchBaseLayer, shapeOver, type BaseLayerData, type LayerShapeSetup } from './baseLayer';
 import { buildLayer, hiddenVerts, hideAtLevel, levelLayer, maskTris, pantsCover, pantsHits, type CoverGarment, type FormAsk, type FormBody, type LayerForm } from './layerForm';
+import { FarNormalsRs, figureRs, figureTs, shapeLayerDrop, shapeLayerRs } from './figureWasm';
 import type { HumanBody, HumanEyes, HumanLips, HumanMouth, HumanSkin } from './dna.gen';
 import { BONES_GLSL, bodySkin, FullPalette, patchSkin8, putSkin, setSkin8, skinMesh, STREET_BONES, type GpuPalette, type Skin8 } from './gpuSkin';
 
@@ -68,11 +69,6 @@ export interface StagePose {
  *  one draws any more goes */
 const channelBank = new Map<string, WeakRef<THREE.BufferAttribute>[]>();
 const banked = new WeakSet<THREE.BufferAttribute>();
-const sameArray = (a: ArrayLike<number>, b: ArrayLike<number>) => {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-};
 function bankedChannel(name: string, itemSize: number, count: number, data: Float32Array | null): THREE.BufferAttribute {
   const key = `${name}|${itemSize}|${count}`;
   const list = channelBank.get(key) ?? [];
@@ -82,7 +78,7 @@ function bankedChannel(name: string, itemSize: number, count: number, data: Floa
     const a = list[i].deref();
     if (!a) { list.splice(i, 1); continue; }
     const arr = a.array as Float32Array;
-    if (zero ? arr.every((x) => x === 0) : sameArray(arr, data!)) return a;
+    if (zero ? allZero(arr) : sameArray(arr, data!)) return a;
   }
   const a = new THREE.BufferAttribute(zero ? new Float32Array(itemSize * count) : data!, itemSize);
   banked.add(a);
@@ -143,6 +139,17 @@ const LEVEL_RUNS_MOST = 16;
 /** the runs of a level's vertices (its triangles' corners, `full`) in the floats of a 3-wide attribute of `n`
  *  vertices, gaps of 8 vertices or fewer closed (as the layer's: layerRunsNow); null past LEVEL_RUNS_MOST */
 function levelRunsOf(full: Uint32Array, n: number): Run[] | null {
+  const rs = figureRs();
+  return rs ? runsFrom(rs.level_runs(full, n, LEVEL_RUNS_MOST)) : levelRunsOfTs(full, n);
+}
+/** accra-figure's runs ([start, count] pairs; [u32 max]: past the bound) as Runs */
+function runsFrom(r: Uint32Array): Run[] | null {
+  if (r.length === 1 && r[0] === 0xffffffff) return null;
+  const runs: Run[] = [];
+  for (let i = 0; i < r.length; i += 2) runs.push({ start: r[i], count: r[i + 1] });
+  return runs;
+}
+export function levelRunsOfTs(full: Uint32Array, n: number): Run[] | null {
   const used = new Uint8Array(n);
   for (let i = 0; i < full.length; i++) used[full[i]] = 1;
   const runs: Run[] = [];
@@ -156,7 +163,19 @@ function levelRunsOf(full: Uint32Array, n: number): Run[] | null {
   }
   return runs;
 }
-/** every run of `b` inside one of `a`'s */
+/** the runs of the marked vertices (layerRunsNow's), no bound */
+export function layerRunsTs(m: Uint8Array): Run[] {
+  const runs: Run[] = [];
+  for (let v = 0; v < m.length;) {
+    if (!m[v]) { v++; continue; }
+    let last = v;
+    for (let u = v + 1; u < m.length && u - last <= 9; u++) if (m[u]) last = u;
+    runs.push({ start: 3 * v, count: 3 * (last - v + 1) });
+    v = last + 1;
+  }
+  return runs;
+}
+/** every run of `b` inside one of `a`'s (two or three runs each: kept in TypeScript, nothing to carry across) */
 function covers(a: readonly Run[], b: readonly Run[]): boolean {
   if (a === b) return true;
   for (let i = 0; i < b.length; i++) {
@@ -507,6 +526,166 @@ function eyeSpread(v: Uint32Array, p: Float32Array, su: Float32Array | null, sd:
   return 0;
 }
 
+// ---- the figure's own loops in Rust (Kobina, 13 Dec 2026: "if anthing can be come rust/wasm it must become
+// rust/wasm"): accra-figure's misc.rs and normals.rs (figureWasm.ts), the same answer to the bit, once the kernel is in;
+// each one's TypeScript (`...Ts`) before that and under `?figure=ts`, and where the bench found the TypeScript faster
+// (its copies across cost more than the loop: said at each)
+
+/** the pants' surface off the skin a pants' triangle (liftPants). Kept in TypeScript: its Rust twin (misc.rs
+ *  lift_pants) measured slower, 0.20 ms against 0.17, its copies in (the skin, the layer's shape, the index: 1.2 MB)
+ *  dearer than this loop over a few thousand triangles */
+export function liftPantsTs(t: Uint32Array, ix: Uint32Array, L: Float32Array, p: Float32Array, n: Float32Array): Float32Array {
+  return Float32Array.from(t, (k) => {
+    let most = 0;
+    for (let a = 0; a < 3; a++) { const v = 3 * ix[3 * k + a]; most = Math.max(most, (L[v] - p[v]) * n[v] + (L[v + 1] - p[v + 1]) * n[v + 1] + (L[v + 2] - p[v + 2]) * n[v + 2]); }
+    return most;
+  });
+}
+/** the layer's index as made (`full`) into `a`, each triangle the outfit hides all round (`hid`) collapsed. Kept in
+ *  TypeScript: misc.rs hide_layer measured 0.030 ms against 0.009 (three arrays across for a loop of 4,000) */
+export function hideLayerTs(a: Uint32Array, full: Uint32Array, hid: Uint8Array | null): void {
+  a.set(full);
+  if (hid) for (let i = 0; i < a.length; i += 3) if (hid[a[i]] && hid[a[i + 1]] && hid[a[i + 2]]) a[i + 1] = a[i + 2] = a[i];
+}
+/** the body hair's cover field (coverBodyHair): the layer's (or 0s, `len` of them) with every base vertex whose every
+ *  render vertex the outfit hides set to 1 */
+export function coverFieldTs(hid: Uint8Array, src: Uint32Array, layer: Float32Array | null, len: number): Float32Array {
+  const out = layer ? layer.slice() : new Float32Array(len);
+  // (a base vertex is covered if every render vertex of it is: the seams' copies all)
+  const open = new Uint8Array(out.length);
+  for (let v = 0; v < Math.min(hid.length, src.length); v++) if (!hid[v]) open[src[v]] = 1;
+  for (let b = 0; b < out.length; b++) if (!open[b]) out[b] = 1;
+  return out;
+}
+export function coverField(hid: Uint8Array, src: Uint32Array, layer: Float32Array | null, len: number): Float32Array {
+  const rs = figureRs();
+  return rs ? rs.cover_body_hair(hid, src, layer ?? undefined, len) : coverFieldTs(hid, src, layer, len);
+}
+/** the body's height, neck, a hand and the feet's spread, for the framings (measure). Kept in TypeScript: misc.rs
+ *  measure measured 0.27 ms against 0.25 (the skin copied in, 252 KB, for three passes over it), once a bake */
+export interface FigureBounds { height: number; neckY: number; hand: THREE.Vector3; feetW: number }
+export function measureTs(p: Float32Array): FigureBounds {
+  let top = 0;
+  for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]);
+  const H = Math.max(top, 0.3);
+  // the neck: the narrowest slice below the head's widest (the narrowest anywhere near the top took a baby's crown)
+  const bins = 60, lo = 0.55 * H, hi = 0.99 * H, width = new Float32Array(bins);
+  let hx = 0, handN = 0;
+  const hand = new THREE.Vector3();
+  let maxX = 0;
+  for (let i = 0; i < p.length; i += 3) maxX = Math.max(maxX, p[i]);
+  let feet = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2];
+    if (y > lo && y < hi && Math.abs(x) < 0.12 * H) {
+      const b = Math.min(bins - 1, Math.floor(((y - lo) / (hi - lo)) * bins));
+      width[b] = Math.max(width[b], Math.abs(x));
+    }
+    if (x > maxX - 0.09 * H) { hand.x += x; hand.y += y; hand.z += z; handN++; }
+    if (y < 0.06 * H) feet = Math.max(feet, Math.abs(x));
+    hx = Math.max(hx, x);
+  }
+  // (down from the crown: the head's widest, then the narrowest before the shoulders, 1.3 times the head's width)
+  let head = bins - 1, b = bins - 1;
+  for (; b >= 0; b--) { if (width[b] >= width[head]) head = b; else if (width[b] < 0.9 * width[head]) break; }
+  let best = head;
+  for (b = head; b >= 0; b--) { if (width[b] > 1.3 * width[head]) break; if (width[b] > 0 && width[b] < width[best]) best = b; }
+  return { height: H, neckY: lo + ((best + 0.5) / bins) * (hi - lo), hand: handN ? hand.divideScalar(handN) : new THREE.Vector3(hx, 0.5 * H, 0), feetW: 2 * feet };
+}
+/** the far level's own normals over the positions (area-weighted over its triangles, as levels.rs own_normals) */
+export function farNormalsTs(p: Float32Array, ix: Uint32Array, n: Float32Array): void {
+  n.fill(0);
+  for (let t = 0; t < ix.length; t += 3) {
+    const i = 3 * ix[t], j = 3 * ix[t + 1], k = 3 * ix[t + 2];
+    const ux = p[j] - p[i], uy = p[j + 1] - p[i + 1], uz = p[j + 2] - p[i + 2], vx = p[k] - p[i], vy = p[k + 1] - p[i + 1], vz = p[k + 2] - p[i + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const c of [i, j, k]) { n[c] += nx; n[c + 1] += ny; n[c + 2] += nz; }
+  }
+  for (let c = 0; c < n.length; c += 3) { const l = Math.hypot(n[c], n[c + 1], n[c + 2]); if (l > 0) { n[c] /= l; n[c + 1] /= l; n[c + 2] /= l; } }
+}
+/** the far level's kernels, one a level's triangles (made once: the far level's index is its own a person) */
+const farNormalsOf = new WeakMap<Uint32Array, FarNormalsRs>();
+export function farNormalsIn(p: Float32Array, ix: Uint32Array, n: Float32Array): void {
+  if (!figureRs()) { farNormalsTs(p, ix, n); return; }
+  let k = farNormalsOf.get(ix);
+  if (!k || k.vertices !== p.length / 3) farNormalsOf.set(ix, (k = new FarNormalsRs(ix, p.length / 3)));
+  k.make(p, n);
+}
+/** the identity frame a vertex (1, 0, 0, 1: aSkTile's before a bake) */
+export function tileIdentityTs(vertices: number): Float32Array {
+  return new Float32Array(4 * vertices).map((_, i) => (i % 4 === 0 || i % 4 === 3 ? 1 : 0));
+}
+export function tileIdentity(vertices: number): Float32Array {
+  const rs = figureRs();
+  return rs ? rs.tile_identity(vertices) : tileIdentityTs(vertices);
+}
+/** a 1 at each render vertex an index reaches (n of them). Kept in TypeScript: misc.rs marks measured 0.016 ms against
+ *  0.010 */
+export function marksTs(ix: ArrayLike<number>, n: number): Uint8Array {
+  const m = new Uint8Array(n);
+  for (let i = 0; i < ix.length; i++) m[ix[i]] = 1;
+  return m;
+}
+/** each render vertex's region (the contract's labels of its base vertex; 255 none: clothBody) */
+export function clothPartsTs(src: Uint32Array, L: Uint8Array, n: number): Uint8Array {
+  const part = new Uint8Array(n).fill(255);
+  for (let v = 0; v < Math.min(n, src.length); v++) { const b = src[v]; if (b < L.length) part[v] = L[b]; }
+  return part;
+}
+export function clothParts(src: Uint32Array, L: Uint8Array, n: number): Uint8Array {
+  const rs = figureRs();
+  return rs ? rs.cloth_parts(src, L, n) : clothPartsTs(src, L, n);
+}
+/** an index's vertices, each once, in the order first met (a Set's) */
+export const uniqueInOrderTs = (ix: Uint32Array) => new Uint32Array(new Set(ix));
+export function uniqueInOrder(ix: Uint32Array, n: number): Uint32Array {
+  const rs = figureRs();
+  return rs ? rs.unique_in_order(ix, n) : uniqueInOrderTs(ix);
+}
+/** whether every float is 0, and whether two arrays are the same (the channel bank's) */
+export const allZeroTs = (a: Float32Array) => a.every((x) => x === 0);
+export const allZero = (a: Float32Array) => { const rs = figureRs(); return rs ? rs.all_zero(a) : allZeroTs(a); };
+export const sameArrayTs = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+/** two arrays of a kind the same (`===` element for element) */
+export function sameArray(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  const rs = figureRs();
+  if (!rs || a.length !== b.length) return sameArrayTs(a, b);
+  if (a instanceof Float32Array && b instanceof Float32Array) return rs.same_f32(a, b);
+  if (a instanceof Uint32Array && b instanceof Uint32Array) return rs.same_u32(a, b);
+  return sameArrayTs(a, b);
+}
+
+let figureCount = 0;
+/** a carry's eyeballs' vertices by their flags (1 the left, 2 the right), or null without both */
+export function eyeListsTs(flags: ArrayLike<number>): [Uint32Array, Uint32Array] | null {
+  const n = [0, 0];
+  for (let i = 0; i < flags.length; i++) if (flags[i] === 1 || flags[i] === 2) n[flags[i] - 1]++;
+  if (!n[0] || !n[1]) return null;
+  const v: [Uint32Array, Uint32Array] = [new Uint32Array(n[0]), new Uint32Array(n[1])], k = [0, 0];
+  for (let i = 0; i < flags.length; i++) if (flags[i] === 1 || flags[i] === 2) v[flags[i] - 1][k[flags[i] - 1]++] = i;
+  return v;
+}
+export function eyeLists(flags: ArrayLike<number>): [Uint32Array, Uint32Array] | null {
+  const rs = figureRs();
+  if (!rs || !(flags instanceof Uint8Array)) return eyeListsTs(flags);
+  const v: [Uint32Array, Uint32Array] = [rs.flagged(flags, 1), rs.flagged(flags, 2)];
+  return v[0].length && v[1].length ? v : null;
+}
+/** eyeSpread at rest with no slopes (a carry's: eyeCarry), in Rust. With the drag's slopes (trackEyes) it stays in
+ *  TypeScript: misc.rs eye_spread measured 0.047 ms against 0.041 there, the two slopes' arrays copied in */
+function eyeSpreadAt(v: Uint32Array, p: Float32Array, m: THREE.Vector3): number {
+  const rs = figureRs();
+  if (!rs) return eyeSpread(v, p, null, null, 0, 0, m);
+  const r = rs.eye_spread(v, p, undefined, undefined, 0, 0);
+  m.set(r[1], r[2], r[3]);
+  return r[0];
+}
+export { eyeSpread as eyeSpreadTs };
+
 export class HumanFigure {
   /** the person's meshes (the body, the base layer, the wireframe, the garments, the hair): put it in a scene */
   readonly root = new THREE.Group();
@@ -661,6 +840,8 @@ export class HumanFigure {
   private pantsLift: Float32Array | null = null;
   private baseSkin: Uint32Array | null = null;
   private baseShape: BaseLayerShape | null = null;
+  /** this person's number for the page's layer shapes in Rust (figureWasm.ts shapeLayerRs) */
+  private readonly shapeId = ++figureCount;
   private readonly baseU = baseLayerUniforms();
   private readonly baseMat: THREE.MeshPhysicalMaterial;
   private readonly baseDepth: THREE.MeshDepthMaterial;
@@ -1023,8 +1204,7 @@ export class HumanFigure {
     // (not disposed: the old layer's shared attributes were the old body's, gone with it)
     this.baseMesh.geometry = lg;
     this.baseGeo = lg;
-    this.baseLayerVerts = new Uint8Array(g.attributes.position.count);
-    for (const v of layer) this.baseLayerVerts[v] = 1;
+    this.baseLayerVerts = marksTs(layer, g.attributes.position.count);
     this.baseOuter = [];
     this.baseHem = null;
     // (a form's shape is the switch's pose's, finished in the worker; but a pose held for the live cloth is drawn later)
@@ -1052,10 +1232,15 @@ export class HumanFigure {
   private shapeBaseLayer(): void {
     const g = this.geo, lg = this.baseGeo, d = this.baseData, a = this.baseShapeArgs;
     if (!g || !d || !a || !lg?.attributes.position) return;
-    const s = (this.baseShape ??= new BaseLayerShape(d, a.layer, g.attributes.position.count, a.field, a.exposed));
     const o = this.baseOutside, out = o ? { pos: o.position.array as Float32Array, nrm: o.normal.array as Float32Array } : undefined;
-    shapeOver(s, g.attributes.position.array as Float32Array, g.attributes.normal.array as Float32Array,
-      lg.attributes.position.array as Float32Array, lg.attributes.normal.array as Float32Array, d.contract.json.baseLayer.offset, out, this.baseOuter);
+    const pos = g.attributes.position.array as Float32Array, nrm = g.attributes.normal.array as Float32Array, offset = d.contract.json.baseLayer.offset;
+    const lp = lg.attributes.position.array as Float32Array, ln = lg.attributes.normal.array as Float32Array;
+    // (in Rust, accra-human's own twin of the shape, figureWasm.ts shapeLayerRs; the TypeScript's where that is not)
+    if (!shapeLayerRs(this.shapeId, a, () => ({ src: d.src, layer: a.layer, field: a.field, exposed: a.exposed, offset, outer: this.baseOuter, outside: !!out }),
+      this.baseOuter.length, offset, pos, nrm, lp, ln, out, this.layerRunsNow())) {
+      const s = (this.baseShape ??= new BaseLayerShape(d, a.layer, g.attributes.position.count, a.field, a.exposed));
+      shapeOver(s, pos, nrm, lp, ln, offset, out, this.baseOuter);
+    }
     this.sendLayer(lg.attributes.position as THREE.BufferAttribute, lg.attributes.normal as THREE.BufferAttribute);
     if (o) this.sendLayer(o.position, o.normal);
     this.liftPants();
@@ -1082,14 +1267,8 @@ export class HumanFigure {
     const m = this.baseLayerVerts;
     if (!m) return null;
     if (m === this.layerRunsOf && this.baseOuter.length === this.layerRunsAt) return this.layerRuns;
-    const runs: { start: number; count: number }[] = [];
-    for (let v = 0; v < m.length;) {
-      if (!m[v]) { v++; continue; }
-      let last = v;
-      for (let u = v + 1; u < m.length && u - last <= 9; u++) if (m[u]) last = u;
-      runs.push({ start: 3 * v, count: 3 * (last - v + 1) });
-      v = last + 1;
-    }
+    const rs = figureRs();
+    const runs = rs ? runsFrom(rs.runs_marked(m, 0xffffffff))! : layerRunsTs(m);
     this.layerRunsOf = m;
     this.layerRunsAt = this.baseOuter.length;
     return (this.layerRuns = runs);
@@ -1163,11 +1342,7 @@ export class HumanFigure {
     const p = g.attributes.position.array as Float32Array, n = g.attributes.normal.array as Float32Array;
     const t = this.baseTris, ix = this.fullIndex, L = lg.attributes.position.array as Float32Array;
     if (this.builtPants && !this.builtCut && t && ix) {
-      this.pantsLift = Float32Array.from(t, (k) => {
-        let most = 0;
-        for (let a = 0; a < 3; a++) { const v = 3 * ix[3 * k + a]; most = Math.max(most, (L[v] - p[v]) * n[v] + (L[v + 1] - p[v + 1]) * n[v + 1] + (L[v + 2] - p[v + 2]) * n[v + 2]); }
-        return most;
-      });
+      this.pantsLift = liftPantsTs(t, ix, L, p, n);
     }
   }
 
@@ -1283,9 +1458,7 @@ export class HumanFigure {
     if (!geo?.index) return;
     let full = this.layerFull.get(geo);
     if (!full) { full = (geo.index.array as Uint32Array).slice(); this.layerFull.set(geo, full); }
-    const a = geo.index.array as Uint32Array;
-    a.set(full);
-    if (hid) for (let i = 0; i < a.length; i += 3) if (hid[a[i]] && hid[a[i + 1]] && hid[a[i + 2]]) a[i + 1] = a[i + 2] = a[i];
+    hideLayerTs(geo.index.array as Uint32Array, full, hid);
     geo.index.needsUpdate = true;
   }
   private readonly layerFull = new WeakMap<THREE.BufferGeometry, Uint32Array>();
@@ -1308,13 +1481,9 @@ export class HumanFigure {
     const layer = layerOn && d ? (this.builtPants ? d.pants : d.contract.baseLayer) : null;
     const hid = this.hiddenVerts() ?? this.levelCover;
     if (!hid || !d) { this.hair.setBodyCover(layer); this.coverWas = null; return; }
-    const out = layer ? layer.slice() : new Float32Array(d.contract.labels.length);
-    // (a base vertex is covered if every render vertex of it is: the seams' copies all)
-    const open = new Uint8Array(out.length);
-    for (let v = 0; v < Math.min(hid.length, d.src.length); v++) if (!hid[v]) open[d.src[v]] = 1;
-    for (let b = 0; b < out.length; b++) if (!open[b]) out[b] = 1;
+    const out = coverField(hid, d.src, layer, d.contract.labels.length);
     const was = this.coverWas;
-    if (was && was.length === out.length && was.every((x, i) => x === out[i])) return;
+    if (was && sameArray(was, out)) return;
     this.coverWas = out;
     this.hair.setBodyCover(out);
   }
@@ -1423,7 +1592,7 @@ export class HumanFigure {
     g.setAttribute('aExpr', attr(2));
     g.setAttribute('aEye', bankedChannel('aEye', 1, vertices, null));
     g.setAttribute('aSeal', attr(3));
-    g.setAttribute('aSkTile', new THREE.BufferAttribute(new Float32Array(4 * vertices).map((_, i) => (i % 4 === 0 || i % 4 === 3 ? 1 : 0)), 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aSkTile', new THREE.BufferAttribute(tileIdentity(vertices), 4).setUsage(THREE.DynamicDrawUsage));
     // (the palms' and soles' print: skin.ts ridgeLayout, once from the first bake)
     g.setAttribute('aSkRidge', new THREE.BufferAttribute(new Float32Array(4 * vertices), 4));
     // (the hair's paint: each vertex's rest place on the hair's head, the combing there, his edits; hair/runtime.ts)
@@ -1460,7 +1629,7 @@ export class HumanFigure {
     }
     this.islands = t.uv ? uvIslands(vertices, index, this.bodyTris) : null;
     const ti = this.parts.findIndex((p) => p.kind === 'teeth');
-    this.teethVerts = ti >= 0 && t.groups ? new Uint32Array(new Set(index.subarray(t.groups[2 * (ti + 1)], t.groups[2 * (ti + 1)] + t.groups[2 * (ti + 1) + 1]))) : new Uint32Array(0);
+    this.teethVerts = ti >= 0 && t.groups ? uniqueInOrder(index.subarray(t.groups[2 * (ti + 1)], t.groups[2 * (ti + 1)] + t.groups[2 * (ti + 1) + 1]), vertices) : new Uint32Array(0);
     this.applyMaterials();
     if (this.geo) dropGeometry(this.geo);
     this.geo = g;
@@ -1503,7 +1672,7 @@ export class HumanFigure {
       if (lf) { this.baseHem = new THREE.BufferAttribute(lf.hem, 1); this.hemRest = rest; }
       else if (!this.baseHem) {
         const ix = this.fullIndex, tris = this.bodyTris;
-        const made = this.hemMade.find((h) => h.rest === rest && h.ix === ix && h.tris === tris && h.iso === iso && h.field.length === field.length && h.field.every((x, i) => x === field[i]));
+        const made = this.hemMade.find((h) => h.rest === rest && h.ix === ix && h.tris === tris && h.iso === iso && sameArray(h.field, field));
         if (made) this.baseHem = made.hem;
         else {
           this.baseHem = new THREE.BufferAttribute(hemField(field, rest, ix, tris, iso), 1);
@@ -1652,15 +1821,8 @@ export class HumanFigure {
   private farNormals(): void {
     const g = this.geo, e = this.levelGeos.get('far');
     if (!g || !e || this.level !== 'far') return;
-    const p = g.attributes.position.array as Float32Array, a = e.geo.attributes.normal, n = a.array as Float32Array, ix = e.full;
-    n.fill(0);
-    for (let t = 0; t < ix.length; t += 3) {
-      const i = 3 * ix[t], j = 3 * ix[t + 1], k = 3 * ix[t + 2];
-      const ux = p[j] - p[i], uy = p[j + 1] - p[i + 1], uz = p[j + 2] - p[i + 2], vx = p[k] - p[i], vy = p[k + 1] - p[i + 1], vz = p[k + 2] - p[i + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      for (const c of [i, j, k]) { n[c] += nx; n[c + 1] += ny; n[c + 2] += nz; }
-    }
-    for (let c = 0; c < n.length; c += 3) { const l = Math.hypot(n[c], n[c + 1], n[c + 2]); if (l > 0) { n[c] /= l; n[c + 1] /= l; n[c + 2] /= l; } }
+    const a = e.geo.attributes.normal;
+    farNormalsIn(g.attributes.position.array as Float32Array, e.full, a.array as Float32Array);
     a.needsUpdate = true;
   }
 
@@ -1952,9 +2114,7 @@ export class HumanFigure {
     const d = this.baseData, n = r.position.length / 3;
     let part: Uint8Array | null = null;
     if (d) {
-      part = new Uint8Array(n).fill(255);
-      const L = d.contract.labels;
-      for (let v = 0; v < Math.min(n, d.src.length); v++) { const b = d.src[v]; if (b < L.length) part[v] = L[b]; }
+      part = clothParts(d.src, d.contract.labels, n);
     }
     return {
       rest: { pos: r.position, nrm: r.normal },
@@ -2104,6 +2264,8 @@ export class HumanFigure {
       cover: fit ? (fit.cover?.length ? fit.cover.map((g) => ({ positions: g.positions, index: g.index })) : null) : this.pantsCover?.map((g) => ({ positions: g.positions, index: g.index })) ?? null,
       trim: fit ? fit.trim : this.pantsTrim, lift: this.pantsLift,
       hide: fit ? fit.hide : this.garmentHide, hideLevel: fit ? fit.hideLevel : this.hideLevel, shoeHide: this.shoeHide,
+      // (the page's `?figure=ts` carried to the body worker: its makeForm the TypeScript's too)
+      ...(figureTs() ? { ts: true } : {}),
     };
   }
   /** what a form was made against besides its ask (taken only if still so): the layer wanted and built, the bake, the
@@ -2209,15 +2371,12 @@ export class HumanFigure {
   private eyeCarry(flags: ArrayLike<number>): void {
     const g = this.geo;
     if (!g) return;
-    const n = [0, 0];
-    for (let i = 0; i < flags.length; i++) if (flags[i] === 1 || flags[i] === 2) n[flags[i] - 1]++;
-    if (!n[0] || !n[1]) { this.eyeVerts = null; return; }
-    const v: [Uint32Array, Uint32Array] = [new Uint32Array(n[0]), new Uint32Array(n[1])], k = [0, 0];
-    for (let i = 0; i < flags.length; i++) if (flags[i] === 1 || flags[i] === 2) v[flags[i] - 1][k[flags[i] - 1]++] = i;
+    const v = eyeLists(flags);
+    if (!v) { this.eyeVerts = null; return; }
     this.eyeVerts = v;
     const p = g.attributes.position.array as Float32Array, R = this.eyeRef;
     for (let s = 0; s < 2; s++) {
-      R.r[s] = eyeSpread(v[s], p, null, null, 0, 0, R.m[s]);
+      R.r[s] = eyeSpreadAt(v[s], p, R.m[s]);
       R.c[s].copy(this.expr.uEyeC.value[s]);
       this.expr.uEyeK.value[s] = 1;
     }
@@ -2328,32 +2487,7 @@ export class HumanFigure {
 
   /** the body's height, neck, a hand and the feet's spread, for the framings */
   private measure(p: Float32Array): void {
-    let top = 0;
-    for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]);
-    const H = Math.max(top, 0.3);
-    // the neck: the narrowest slice below the head's widest (the narrowest anywhere near the top took a baby's crown)
-    const bins = 60, lo = 0.55 * H, hi = 0.99 * H, width = new Float32Array(bins);
-    let hx = 0, handN = 0;
-    const hand = new THREE.Vector3();
-    let maxX = 0;
-    for (let i = 0; i < p.length; i += 3) maxX = Math.max(maxX, p[i]);
-    let feet = 0;
-    for (let i = 0; i < p.length; i += 3) {
-      const x = p[i], y = p[i + 1], z = p[i + 2];
-      if (y > lo && y < hi && Math.abs(x) < 0.12 * H) {
-        const b = Math.min(bins - 1, Math.floor(((y - lo) / (hi - lo)) * bins));
-        width[b] = Math.max(width[b], Math.abs(x));
-      }
-      if (x > maxX - 0.09 * H) { hand.x += x; hand.y += y; hand.z += z; handN++; }
-      if (y < 0.06 * H) feet = Math.max(feet, Math.abs(x));
-      hx = Math.max(hx, x);
-    }
-    // (down from the crown: the head's widest, then the narrowest before the shoulders, 1.3 times the head's width)
-    let head = bins - 1, b = bins - 1;
-    for (; b >= 0; b--) { if (width[b] >= width[head]) head = b; else if (width[b] < 0.9 * width[head]) break; }
-    let best = head;
-    for (b = head; b >= 0; b--) { if (width[b] > 1.3 * width[head]) break; if (width[b] > 0 && width[b] < width[best]) best = b; }
-    this.bounds = { height: H, neckY: lo + ((best + 0.5) / bins) * (hi - lo), hand: handN ? hand.divideScalar(handN) : new THREE.Vector3(hx, 0.5 * H, 0), feetW: 2 * feet };
+    this.bounds = measureTs(p);
     // (the lights aim at the body's middle, and their shadow's box is sized by its height: a child's or an adult's)
     this.placeLights();
   }
@@ -2553,6 +2687,7 @@ export class HumanFigure {
 
   dispose(): void {
     this.disposeRigWeights();
+    shapeLayerDrop(this.shapeId);
     this.hair.dispose();
     if (this.geo) dropGeometry(this.geo);
     for (const m of [this.skinMat, this.clayMat, this.normalMat, this.wireMat, this.depthMat, this.hidden, this.baseMat, this.baseDepth, ...this.partMats]) m.dispose();

@@ -86,6 +86,7 @@ export const measure: (a: number, b: number) => [number, number];
 export const own_ok: (a: number) => number;
 export const own_take: (a: number) => [number, number];
 export const pants_cover: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+export const pants_field: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const pants_hits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
 export const ray_hits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
 export const raymeshes_add: (a: number, b: number, c: number, d: number, e: number) => void;

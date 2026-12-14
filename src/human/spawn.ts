@@ -76,6 +76,7 @@ import { Held, type Hand, type HoldOptions } from './held';
 import { WorkerPool, poolSize } from './pool';
 import { setHairPool } from './hair/runtime';
 import { loadLook } from './wardrobe/look/lookWasm';
+import { loadFigure, loadLayerShapes } from './figureWasm';
 import type { HumanReply } from './protocol';
 
 /** the pack the window reads (model.ts PACK_URL) and Clay's people pack, whose clips the window's Anim mode plays */
@@ -289,7 +290,9 @@ export class HumanKit {
       // (and every pooled worker made and given the pack now, in parallel, so no person waits on a pack read)
       // (the garment view's loops' wasm too, before anyone is dressed: accra-look, lookWasm.ts)
       const [r, library, clips] = await Promise.all([c.ask({ type: 'load', url: packUrl, module }), loadLibrary(garmentsUrl), loadClips(o.peopleUrl ?? PEOPLE_PACK_URL),
-        bodyPool?.warm({ type: 'load', url: packUrl, light: true, module }), clothesPool?.warm({ type: 'load', packUrl, garmentsUrl, module }), loadLook()]);
+        bodyPool?.warm({ type: 'load', url: packUrl, light: true, module }), clothesPool?.warm({ type: 'load', packUrl, garmentsUrl, module }), loadLook(),
+        // (the figure's loops' wasm, accra-figure, and the page's instance of this one for the layer's shape: figureWasm.ts)
+        loadFigure(), loadLayerShapes(module)]);
       return new HumanKit(packUrl, garmentsUrl, expect(r, 'load').topology, library, clips, bodyPool, clothesPool);
     } finally { c.terminate(); }
   }

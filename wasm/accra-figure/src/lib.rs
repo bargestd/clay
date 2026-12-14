@@ -551,3 +551,8 @@ pub fn same_u8(a: &[u8], b: &[u8]) -> bool {
 pub fn field_at(src: &[u32], f: &[f32], vertices: u32) -> Vec<f32> {
     form::field_at(src, f, vertices as usize)
 }
+/// baseLayer.ts pantsField's loop
+#[wasm_bindgen]
+pub fn pants_field(f: &[f32], base: &[f32], iso: f64, top: f64, ramp: f64) -> Vec<f32> {
+    misc::pants_field(f, base, iso, top, ramp)
+}

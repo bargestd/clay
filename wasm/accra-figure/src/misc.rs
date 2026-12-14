@@ -373,3 +373,12 @@ pub fn same_bits<T: Copy + Eq>(a: &[T], b: &[T]) -> bool {
     }
     true
 }
+
+/// baseLayer.ts pantsField's loop: the pants' field a base vertex, the contract's field (`f`) cut off above `top`
+pub fn pants_field(f: &[f32], base: &[f32], iso: f64, top: f64, ramp: f64) -> Vec<f32> {
+    let mut out = vec![0f32; f.len()];
+    for v in 0..f.len() {
+        out[v] = jmin(f[v] as f64, jmax(0.0, iso + (top - at32(base, 3 * v + 1)) / ramp)) as f32;
+    }
+    out
+}

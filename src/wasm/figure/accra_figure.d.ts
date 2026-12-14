@@ -39,9 +39,12 @@ export class FarNormals {
     make(): void;
     n_ptr(): number;
     constructor(ix: Uint32Array, vertices: number);
+    /**
+     * the packed positions (written by the page) and normals (read), `len` floats each
+     */
     p_ptr(): number;
     /**
-     * the runs, in floats: start, count a run
+     * the runs, in floats: start, count and the start in the packed arrays, a run
      */
     runs(): Uint32Array;
 }
@@ -271,6 +274,11 @@ export function measure(p: Float32Array): Float64Array;
 export function pants_cover(hits: Float32Array, t: Uint32Array, ix: Uint32Array, pos: Float32Array, trim: boolean, lift?: Float32Array | null): Cover;
 
 /**
+ * baseLayer.ts pantsField's loop
+ */
+export function pants_field(f: Float32Array, base: Float32Array, iso: number, top: number, ramp: number): Float32Array;
+
+/**
  * layerForm.ts pantsHits
  */
 export function pants_hits(cover: RayMeshes, t: Uint32Array, pos: Float32Array, nrm: Float32Array, ix: Uint32Array): Float32Array;
@@ -391,6 +399,7 @@ export interface InitOutput {
     readonly own_ok: (a: number) => number;
     readonly own_take: (a: number) => [number, number];
     readonly pants_cover: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly pants_field: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly pants_hits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly ray_hits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly raymeshes_add: (a: number, b: number, c: number, d: number, e: number) => void;

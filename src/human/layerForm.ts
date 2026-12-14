@@ -7,9 +7,11 @@
 // the worker run these same functions; makeForm does in one go what setLevel, setPantsCover and setGarmentHide leave.
 //
 // In Rust (wasm/accra-figure form.rs, figureWasm.ts; Kobina, 13 Dec 2026: "if anthing can be come rust/wasm it must
-// become rust/wasm"): each function here runs the kernel once it is in, its TypeScript (the `...Ts` twin, the same
-// answer to the bit) before that and under `?figure=ts`; makeForm runs the whole switch in one call on a FormKernel
-// kept with the hems (FormMemo), the body sent once.
+// become rust/wasm"): makeForm runs the whole switch in one call on a FormKernel kept with the hems (FormMemo), the
+// body sent once (2.2 times the TypeScript's speed); called on their own, pantsHits, hiddenVerts, fillCover and
+// hideAtLevel run in the kernel too. Each one's TypeScript (the `...Ts` twin, the same answer to the bit) runs before
+// the kernel is in and under `?figure=ts`, and where it measured faster on its own (said at each: the body's index
+// copied across costs more than one pass over it).
 import { baseLayerIndicesTs, fieldAtTs, hemFieldTs, rayHits, type LayerShapeSetup } from './baseLayer';
 import { FormKernel, figureRs, groupsFlat, levelNo } from './figureWasm';
 import type { BodyLevel } from './hair/lod';
@@ -29,8 +31,9 @@ export interface CoverGarment { positions: Float32Array; index: Uint32Array }
 /** the triangles (of the body's, the first `bodyTris` indices) the field reaches, by number: the pants' own, which the
  *  cover's rays are cast from */
 export function layerTris(field: Float32Array, ix: Uint32Array, bodyTris: number, iso: number): Uint32Array {
-  const rs = figureRs();
-  return rs ? rs.layer_tris(field, ix, bodyTris, iso) : layerTrisTs(field, ix, bodyTris, iso);
+  // (called on its own, the page's, it stays in TypeScript: its Rust twin, which makeForm's kernel runs with the index
+  // held, measured 0.32 ms against 0.12 here, the index copied across for one pass over it)
+  return layerTrisTs(field, ix, bodyTris, iso);
 }
 export function layerTrisTs(field: Float32Array, ix: Uint32Array, bodyTris: number, iso: number): Uint32Array {
   const tris: number[] = [];
@@ -43,12 +46,10 @@ export function layerTrisTs(field: Float32Array, ix: Uint32Array, bodyTris: numb
  *  layer's and the skin's indices */
 export interface LayerBuilt { field: Float32Array; baseTris: Uint32Array; layer: Uint32Array; skin: Uint32Array; exposed: Uint8Array }
 export function buildLayer(src: Uint32Array, base: Float32Array, vertices: number, ix: Uint32Array, bodyTris: number, iso: number, cut: Uint8Array | null): LayerBuilt {
-  const rs = figureRs();
-  if (!rs) return buildLayerTs(src, base, vertices, ix, bodyTris, iso, cut);
-  const b = rs.build_layer(src, base, vertices, ix, bodyTris, iso, cut ?? undefined);
-  const r = { field: b.take_field(), baseTris: b.take_base_tris(), layer: b.take_layer(), skin: b.take_skin(), exposed: b.take_exposed() };
-  b.free();
-  return r;
+  // (on its own, the page's figure.ts buildBaseLayer before a switch's form, it stays in TypeScript: form.rs
+  // build_layer measured 1.19 ms against 0.55, the index copied in and five arrays out for two passes; makeForm's
+  // kernel runs it in Rust with the index held)
+  return buildLayerTs(src, base, vertices, ix, bodyTris, iso, cut);
 }
 export function buildLayerTs(src: Uint32Array, base: Float32Array, vertices: number, ix: Uint32Array, bodyTris: number, iso: number, cut: Uint8Array | null): LayerBuilt {
   const field = fieldAtTs(src, base, vertices);
@@ -86,13 +87,9 @@ export function pantsHitsTs(cover: CoverGarment[], t: Uint32Array, rest: RestBod
  *  vertices cut away (null: none). `hits` pantsHits's (null: no cover), `lift` the pants' own surface off the skin a
  *  triangle (figure.ts liftPants; null: 6 mm) */
 export function pantsCover(hits: Float32Array | null, t: Uint32Array | null, ix: Uint32Array | null, r: RestBody | null, trim: boolean, lift: Float32Array | null): { hidden: boolean; cut: Uint8Array | null } {
-  const rs = figureRs();
-  if (!rs) return pantsCoverTs(hits, t, ix, r, trim, lift);
-  if (!hits || !t || !ix || !r) return { hidden: false, cut: null };
-  const c = rs.pants_cover(hits, t, ix, r.position, trim, lift ?? undefined);
-  const out = { hidden: c.hidden(), cut: c.has_cut() ? c.take_cut() : null };
-  c.free();
-  return out;
+  // (on its own, the page's coverPants, it stays in TypeScript: form.rs pants_cover measured 0.16 ms against 0.04, the
+  // index and the rest copied in for a loop over the pants' thousand triangles; makeForm's kernel runs it in Rust)
+  return pantsCoverTs(hits, t, ix, r, trim, lift);
 }
 export function pantsCoverTs(hits: Float32Array | null, t: Uint32Array | null, ix: Uint32Array | null, r: RestBody | null, trim: boolean, lift: Float32Array | null): { hidden: boolean; cut: Uint8Array | null } {
   let hidden = false, cut: Uint8Array | null = null;
@@ -126,6 +123,8 @@ export function pantsCoverTs(hits: Float32Array | null, t: Uint32Array | null, i
 
 /** packed triangle masks (a bit a triangle of the body's) laid on an index: a hidden triangle's corners all its first */
 export function maskTris(a: Uint32Array, masks: readonly (Uint32Array | null)[], bodyTris: number): void {
+  // (on its own, the page's applyBaseLayer, it stays in TypeScript: form.rs mask_tris measured 0.11 ms against 0.10,
+  // the level's index across and back; makeForm's kernel runs it in Rust)
   maskTrisTs(a, masks, bodyTris);
 }
 export function maskTrisTs(a: Uint32Array, masks: readonly (Uint32Array | null)[], bodyTris: number): void {
@@ -230,13 +229,9 @@ export function hideAtLevelTs(level: BodyLevel, groups: LevelTopology['groups'] 
  *  and each of its corners past the editor's layer (`verts` 1 at a vertex of it) marked 2 and added to `outer`: set on
  *  the skin by the offset, so the triangle is whole and the shader's cut at the iso is the hem */
 export function levelLayer(full: Uint32Array, body: number, hem: Float32Array, iso: number, verts: Uint8Array, outer: number[]): { skin: Uint32Array; layer: Uint32Array; more: boolean } {
-  const rs = figureRs();
-  if (!rs) return levelLayerTs(full, body, hem, iso, verts, outer);
-  const r = rs.level_layer(full, body, hem, iso, verts);
-  const out = { skin: r.take_skin(), layer: r.take_layer() }, more = r.take_outer();
-  r.free();
-  for (let i = 0; i < more.length; i++) outer.push(more[i]);
-  return { ...out, more: more.length > 0 };
+  // (on its own, the page's levelGeometry, it stays in TypeScript: form.rs level_layer measured 0.32 ms against 0.16,
+  // four arrays across for one pass over a level's triangles; makeForm's kernel runs it in Rust)
+  return levelLayerTs(full, body, hem, iso, verts, outer);
 }
 export function levelLayerTs(full: Uint32Array, body: number, hem: Float32Array, iso: number, verts: Uint8Array, outer: number[]): { skin: Uint32Array; layer: Uint32Array; more: boolean } {
   const r = baseLayerIndicesTs(full, body, hem, iso);

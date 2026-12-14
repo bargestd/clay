@@ -6,7 +6,8 @@ import { slotQueue } from './slotQueue';
 import init, { Human, PoseFinish, far_fit as farFitOf, far_normals as farNormalsOf } from '../wasm/human/accra_human.js';
 import { PoseFinisher } from './finish';
 import { PoseFinisherWasm } from './finishWasm';
-import { formMemo, formTransfer, makeForm, type FormBody, type FormLevel } from './layerForm';
+import { formMemo, formMemoDrop, formTransfer, makeForm, type FormBody, type FormLevel } from './layerForm';
+import { loadFigure } from './figureWasm';
 import { renderIndex } from './levels';
 import type { LayerShapeSetup } from './baseLayer';
 import { fetchPack } from './pack';
@@ -123,6 +124,7 @@ async function handle(m: HumanRequest & { slot?: number; light?: boolean; module
     const s = slots.get(id);
     if (s?.human && s.human !== packHuman) s.human.free();
     if (s?.finisher instanceof PoseFinisherWasm) s.finisher.dispose();
+    if (s) formMemoDrop(s.formHems);
     slots.delete(id);
     post({ id: m.id, type: 'drop' });
     return;
@@ -132,6 +134,7 @@ async function handle(m: HumanRequest & { slot?: number; light?: boolean; module
     // (the pack read once a worker; a slot loading the same pack again is a fork of it, its topology not sent again
     // when the asker says it has it (`light`))
     let topo: Awaited<ReturnType<typeof loadPack>> | null = null;
+    void loadFigure();
     if (!packHuman || packUrl !== m.url || !m.light) topo = await loadPack(m.url);
     const old = slots.get(id);
     if (old?.human && old.human !== packHuman) old.human.free();
@@ -156,7 +159,9 @@ async function handle(m: HumanRequest & { slot?: number; light?: boolean; module
     return;
   }
   if (m.type === 'form') {
-    if (m.body) { s.formBody = m.body; s.formHems = formMemo(); }
+    // (the form's kernel in Rust, figureWasm.ts: in at the first form, fetched while the pack was read)
+    await loadFigure();
+    if (m.body) { formMemoDrop(s.formHems); s.formBody = m.body; s.formHems = formMemo(); }
     if (!s.formBody) throw new Error("no body for the form: send it with the first 'form'");
     const f = makeForm(s.formBody, m.ask, P.formLevels, s.formHems), st = f.setup;
     // (the setup kept here, its own arrays: the form's go to the page)
