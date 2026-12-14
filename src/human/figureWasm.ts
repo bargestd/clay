@@ -4,6 +4,7 @@
 // TypeScript runs, the same answer to the bit), and the calls that need more than one crossing (the body worker's
 // makeForm over a FormKernel kept a person, the far level's normals over views).
 import init, { initSync, FarNormals, FormKernel } from '../wasm/figure/accra_figure.js';
+import { HUMAN_WASM_URL } from './simdPick';
 import * as F from '../wasm/figure/accra_figure.js';
 import { BODY_LEVELS, type BodyLevel } from './hair/lod';
 import type { LevelTopology } from './protocol';
@@ -88,7 +89,7 @@ export function loadLayerShapes(module?: WebAssembly.Module): Promise<void> {
   return (humanLoading ??= (async () => {
     try {
       const H = await import('../wasm/human/accra_human.js');
-      const out = await H.default(module ? { module_or_path: module } : undefined);
+      const out = await H.default({ module_or_path: module ?? HUMAN_WASM_URL });
       human = { H: H as unknown as HumanGlue, memory: out.memory };
     } catch (e) {
       console.warn('accra-human on the page: the layer shaped by the TypeScript', e);

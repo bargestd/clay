@@ -8,6 +8,7 @@
 // built again), the garments' levels one cache for all.
 import { slotQueue } from '../../slotQueue';
 import init, * as js from '../../../wasm/human/accra_human.js';
+import { followSimd, HUMAN_WASM_URL } from '../../simdPick';
 import { fetchPack } from '../../pack';
 import { readContractBin, type ContractJson } from '../../contract';
 import { readLod } from '../format/lod';
@@ -20,9 +21,11 @@ import type { PosedGarment, WardrobeReply, WardrobeRequest } from './protocol';
 /** the garment levels by number (HGLD's `level`, GarmentLevel) */
 const GARMENT_LEVELS: GarmentLevel[] = ['editor', 'close', 'near', 'middle', 'far'];
 /** the wasm started once: from the module the kit compiled and sent with 'load' (one compile for every pooled worker,
- *  Adam 13 Dec 2026), or fetched and compiled here when none comes */
+ *  Adam 13 Dec 2026), or fetched and compiled here when none comes (the SIMD build or the scalar one, simdPick.ts); the
+ *  page's `?simd` followed once it has started */
 let ready: ReturnType<typeof init> | null = null;
-const start = (module?: WebAssembly.Module) => (ready ??= module ? init({ module_or_path: module }) : init());
+const start = (module?: WebAssembly.Module) =>
+  (ready ??= followSimd(module ? init({ module_or_path: module }) : init({ module_or_path: HUMAN_WASM_URL }), js.set_simd));
 let garmentsUrl = '';
 const garments = new Map<string, Promise<GarmentData>>();
 /** the worker's own, read once (the first 'load'): the pack's two Humans, the body, the rig, the contract */

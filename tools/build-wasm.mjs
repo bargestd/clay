@@ -25,7 +25,7 @@
 //                                       islands, frames and ridges, the figure's per-vertex loops
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -42,6 +42,9 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);
+/** built a second time without simd128, beside the SIMD build (`<out>-scalar`), for a browser whose wasm has no SIMD
+ *  (src/human/simdPick.ts picks at load; Adam at scale, plan item 4, 14 Dec 2026) */
+const SCALAR = new Set(['human']);
 
 for (const key of want.length ? want : Object.keys(CRATES)) {
   const [dir, pkg, name, raw] = CRATES[key];
@@ -58,4 +61,20 @@ for (const key of want.length ? want : Object.keys(CRATES)) {
   const bg = join(out, raw ? `${name}.wasm` : `${name}_bg.wasm`);
   run(`nice -n 10 wasm-opt -O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals ${bg} -o ${bg}`);
   console.log(`${bg.split("/").pop()}: ${(statSync(bg).size / 1024).toFixed(0)} KB`);
+  if (SCALAR.has(key)) {
+    // the same source (each hand-written SIMD loop has its scalar twin, the same bits), in a target folder of its own;
+    // only the module is kept: its glue must be the SIMD build's, which both load through
+    const target = join(crate, 'target/scalar'), tmp = join(target, 'bindgen'), sout = `${out}-scalar`;
+    run(`nice -n 10 cargo build --release --lib --target wasm32-unknown-unknown -j ${process.env.WASM_JOBS || 6}`, {
+      cwd: crate, env: { ...process.env, RUSTFLAGS: '', CARGO_TARGET_DIR: target },
+    });
+    run(`wasm-bindgen --target web --out-dir ${tmp} ${join(target, `wasm32-unknown-unknown/release/${name}.wasm`)}`);
+    if (readFileSync(join(tmp, `${name}.js`), 'utf8') !== readFileSync(join(out, `${name}.js`), 'utf8'))
+      throw new Error(`${key}: the scalar build's glue differs from the SIMD build's`);
+    mkdirSync(sout, { recursive: true });
+    const sbg = join(sout, `${name}_bg.wasm`);
+    copyFileSync(join(tmp, `${name}_bg.wasm`), sbg);
+    run(`nice -n 10 wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals ${sbg} -o ${sbg}`);
+    console.log(`${name}_bg.wasm, scalar: ${(statSync(sbg).size / 1024).toFixed(0)} KB`);
+  }
 }

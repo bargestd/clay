@@ -3,7 +3,8 @@
 // the Human's own buffers (allocated once), and copies them out of wasm memory to hand over (transferred; the
 // worker's own stay for the next bake). Requests run one at a time, in the order sent (protocol.ts).
 import { slotQueue } from './slotQueue';
-import init, { Human, PoseFinish, far_fit as farFitOf, far_normals as farNormalsOf } from '../wasm/human/accra_human.js';
+import init, { Human, PoseFinish, far_fit as farFitOf, far_normals as farNormalsOf, set_simd } from '../wasm/human/accra_human.js';
+import { followSimd, HUMAN_WASM_URL } from './simdPick';
 import { PoseFinisher } from './finish';
 import { PoseFinisherWasm } from './finishWasm';
 import { formMemo, formMemoDrop, formTransfer, makeForm, type FormBody, type FormLevel } from './layerForm';
@@ -15,9 +16,11 @@ import { SKINS } from './protocol';
 import type { DnaInput, DnaRefused, DnaReport, ExprCarry, HumanReply, HumanRequest, LevelBake, LevelTopology, Posed, Topology } from './protocol';
 
 /** the wasm started once: from the module the kit compiled and sent with 'load' (one compile for every pooled worker,
- *  Adam 13 Dec 2026), or fetched and compiled here when none comes */
+ *  Adam 13 Dec 2026), or fetched and compiled here when none comes (the SIMD build or the scalar one, simdPick.ts); the
+ *  page's `?simd` followed once it has started */
 let ready: ReturnType<typeof init> | null = null;
-const start = (module?: WebAssembly.Module) => (ready ??= module ? init({ module_or_path: module }) : init());
+const start = (module?: WebAssembly.Module) =>
+  (ready ??= followSimd(module ? init({ module_or_path: module }) : init({ module_or_path: HUMAN_WASM_URL }), set_simd));
 let memory: WebAssembly.Memory | null = null;
 /** the pack's Human, read once (the first 'load'): every slot's is forked from it */
 let packHuman: Human | null = null;
