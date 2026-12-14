@@ -184,7 +184,7 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | | live cloth a frame's job (Chrome) | 60 | 11.35 ms | 9.99 ms | −1.36 ms | −12 % | 1.14× | helped |
 | | the page's median frame (Chrome) | 60 | 12.43 ms | 12.38 ms | −0.05 ms | 0 % | | tie: the frame is the page's and the GPU's |
 | The body's correctives made only when a near pose first needs them (7272933, `?lazykeys=0` for the A/B; the same bits on 194,298 replies) | the body's street rest a call (jobprof, A B B A) | 60 | 27.97 ms | 4.27 ms | −23.70 ms | −85 % | 6.6× | helped |
-| | the body workers' cores in all | 60 | 1.135 | 1.09 | −0.045 | −4 % | | tie: the first corrected pose builds them instead |
+| | the body workers' cores in all | 60 | 1.135 | 1.09 | −0.045 | −4 % | | tie: a pose costs the same either way (3.36/3.05 ms eager, 3.10/3.19 lazy); at a steady 60 the pool's time is mostly its 9,000 poses in 20 s |
 | | the page's median frame (street_bench, two pages each) | 60 | 11.05 ms | 10.35 ms | −0.70 ms | | | tie: the eager pages drifted 1.4 ms apart |
 
 ### Memory
