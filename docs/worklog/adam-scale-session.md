@@ -3933,3 +3933,52 @@ nothing there. At HEAD alone nothing else started accra-crowd, so HEAD's playgro
   rigs' `play` and `setSpeed`, the clips' data). Glue that wasm cannot do.
 - street-life.ts `walk()`: the old walking, kept only for `?walk=old`.
 - tools/human/walk_sim.mjs, walk_look.mjs: offline tools, not the game.
+
+### Handover (14 Dec 2026, about 15:30 UTC; Kobina is handing the work to another account)
+
+Done and committed by this session, never pushed: plan item 4's SIMD (28ef742 … 5d697d8, its own section above), then
+CrowdWalk (fcdecd6), its worklog (3fbac19), the crash fix (5b0dcbb), the smoke mode (c304049), the crash's worklog
+(0d948eb) and d30f758 (another session's lines that 0d948eb took, put back out of HEAD; they are uncommitted in the
+working copy, as before).
+
+**Where things stand**
+
+- **CrowdWalk** is the playground's default (`?walk=rust`). It is proved offline (0 pairs under 0.6 m at 19, 40 and
+  60 people; TypeScript and Rust identical bit for bit). It has not been looked at in the page and its main-thread cost
+  has not been measured.
+- **The crash fix (5b0dcbb)** is proved in Node only (`tools/human/crowd_init_race.mjs`: old glue two instances and the
+  trap, patched glue one instance and no trap). It is **not yet proved in a browser**.
+- **Other crates' glue.** `initOnce` is in `tools/build-wasm.mjs`, so each crate's glue gets it only when that crate is
+  next built. Until then any wasm-bindgen module that two callers start on one page can make two instances and trap the
+  same way. Only `src/wasm/crowd` is patched now. Rebuilding a crate, or running `initOnce` on its glue (the code is in
+  the tool), fixes it; check each glue for `__wbg_init_once`.
+- **SIMD and the quantised upload.** Nothing unfinished. The SIMD is landed and measured. The quantised upload was
+  measured and not landed (four forms within 0.1 ms; int16/int8 saved about 0.08 ms a frame and cost 0.318 ms a pose to
+  quantise). Open, not mine: `src/human/spawn.ts` could take `HUMAN_WASM_URL` from `simdPick.ts`, so a browser without
+  wasm SIMD compiles one module, not two.
+
+**The three held jobs** (in the main session's queue, `measure/held/`; all mine, none run):
+
+- `20261214T151204-adam-simd-walksmoke`: the browser proof of 5b0dcbb, `walk_look.mjs --smoke` at c304049, 20, 40
+  and 60 people at street_bench's three cameras, on a working-copy snapshot (where it crashed) twice round and on HEAD
+  once. Each page's errors must be 0 and `accra_crowd_bg.wasm` fetched once.
+- `20261214T142311-adam-simd-walklook`: the look check at c304049, `?walk=old` at 40 and `?walk=rust` at 40 and 60 for
+  70 s: overlaps counted in the page, and strips of head-on meetings, overtakes, and walkers passing a stander and a pair.
+  Shots go to the scratch folder `walk/look1`, never git.
+- `20261214T142322-adam-simd-walktime`: the walking's main-thread ms a frame at 60 people, old against Rust against
+  TypeScript, uncapped, and `walk_sim.mjs --bench 7`.
+
+They load the playground from a tree that may have moved on. Check that their commit (c304049) is still what you want
+before putting them back.
+
+**Next steps, in order**
+
+1. Run walksmoke. If any page has an error, or fetched the module twice, the fix is not complete. Look first at what
+   else starts `accra_crowd.js` on the page.
+2. Run walklook. Look at every shot at full size by the look-check skill: people inside each other, sliding feet when
+   the clip is slowed, idles that pop, walkers wedged beside the pairs. Then list what is wrong. Only then call it done,
+   and send Kobina the strips.
+3. Run walktime and write the perf-gate report in the CrowdWalk section above (its Perf block says "not measured yet").
+4. Rebuild, or run `initOnce` on, every other crate's glue that more than one caller starts on one page.
+5. Kobina's call, not started: whether the game's walkers (`wasm/accra-sim`) get CrowdWalk's hard rule. Today they can
+   pass through each other (see "The game's walkers" above).
