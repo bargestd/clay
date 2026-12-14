@@ -220,6 +220,7 @@ export const wardrobe_or_masks: (a: number, b: number, c: any, d: number, e: num
 export const wardrobe_quantise_binding: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
 export const wardrobe_reduce: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const wardrobe_registry_canonical: () => [number, number];
+export const wardrobe_set_clearance: (a: number) => void;
 export const wardrobe_shell_scales: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const wardrobe_sides: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const wardrobe_street_pose: (a: number, b: number, c: number) => [number, number, number, number];
@@ -282,6 +283,7 @@ export const wardrobegarment_set_anchored: (a: number, b: number, c: number) => 
 export const wardrobegarment_set_correctives: (a: number, b: number) => void;
 export const wardrobegarment_set_detail_strength: (a: number, b: number) => void;
 export const wardrobegarment_set_hang_slit: (a: number, b: number, c: number) => void;
+export const wardrobegarment_set_level: (a: number, b: number) => void;
 export const wardrobegarment_set_openings: (a: number, b: number, c: number) => [number, number];
 export const wardrobegarment_set_own_correctives: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
 export const wardrobegarment_set_render: (a: number, b: number, c: number, d: number, e: number) => void;

@@ -33,6 +33,16 @@
 //!   (the outfit's order). The top's triangles over skin the bottom's body hide mask hides (Phase F's, its margin from
 //!   the waist included) are hidden, and left off the stack, so the bottom fits over the top's visible part and not
 //!   round a skirt no one sees. The strip under the waistband stays drawn.
+//! - **The clearance from below (Adam at scale, item 8b, 14 Dec 2026).** The field holds the lower garments' vertices,
+//!   not their faces, and the push-outs move the upper garment's vertices, not its faces: on the street's coarse levels
+//!   (a skirt of 184 vertices at near, 24 at middle) a hoodie's back stood 17 mm inside a skirt triangle whose corners
+//!   fill no cell under it, and its own triangles' chords cut 5 to 12 mm inside the skirt's waistband between corners
+//!   each clear; the skirt showed through. So after the push-outs the lines' push-out runs at every vertex too, each by
+//!   its own need (`push_out_lines_by`, no relaxation), and `clear_below` measures the other way, from each drawn lower
+//!   vertex along its own line, moving the garment's crossing triangles out past it with their lining. Over the near
+//!   crowd's twelve outfits at the near and middle levels, 92 lower vertices through and 87 upper vertices inside
+//!   became 6 and 0, none over 2.6 mm (worklog). Both run from the near level down (WardrobeGarment::set_level): the
+//!   editor's and the close level's cloth is fine enough for the field. `wardrobe_set_clearance` turns either off.
 //! - **The measure (E4, and the need).** An upper garment's clearance over what is below: from each upper vertex's
 //!   closest skin point of its own region, along the skin's normal, the upper vertex's height less the outermost
 //!   crossing on that line, within REACH past it, by a lower triangle of its own region (a sleeve hanging by the
@@ -399,6 +409,58 @@ pub struct Part {
     pub regions: Vec<u32>,
     pub any: u32,
     pub bvh: std::cell::OnceCell<Bvh>,
+    /// its drawn vertices (each once, a corner of a drawn triangle) and each one's region, and their lines out of the
+    /// skin (one a drawn vertex), each made when a garment over it first asks for its region (clear_below: a line is a
+    /// closest point on the skin, and a garment over this one asks only for the regions it covers: a tank over
+    /// trousers, none of the legs')
+    pub verts: Vec<u32>,
+    pub vregion: Vec<u8>,
+    pub lines: std::cell::RefCell<Vec<LineSlot>>,
+}
+
+/// a drawn vertex's line as far as it is known: not asked for yet, none (its skin past LINE_REACH), or made
+#[derive(Clone, Copy, Debug, Default)]
+pub enum LineSlot {
+    #[default]
+    Unasked,
+    None,
+    Made(Line),
+}
+
+/// a lower garment's vertex on its line out of the skin (clear_below): the skin point, the skin's normal there, the
+/// vertex's height along it, and its region
+#[derive(Clone, Copy, Debug)]
+pub struct Line {
+    pub q: V3,
+    pub n: V3,
+    pub h: f32,
+    pub region: u8,
+}
+
+impl Part {
+    /// the lines out of the skin of its own region (`line_from`; none past LINE_REACH) of the drawn vertices in the
+    /// regions `want` names (a bit a region), added to `out`; each made the first time it is asked for
+    pub fn lines_in(&self, skin: &Surface, want: u32, out: &mut Vec<Line>) {
+        let mut slots = self.lines.borrow_mut();
+        if slots.len() != self.verts.len() {
+            slots.resize(self.verts.len(), LineSlot::Unasked);
+        }
+        let mut start = u32::MAX;
+        for ((&v, &r), slot) in self.verts.iter().zip(&self.vregion).zip(slots.iter_mut()) {
+            if want >> r & 1 == 0 {
+                continue;
+            }
+            if let LineSlot::Unasked = slot {
+                *slot = match line_from(skin, get(&self.pos, v as usize), r, &mut start, true) {
+                    Some((q, n, h)) => LineSlot::Made(Line { q, n, h, region: r }),
+                    None => LineSlot::None,
+                };
+            }
+            if let LineSlot::Made(l) = slot {
+                out.push(*l);
+            }
+        }
+    }
 }
 
 /// What is worn so far, garment by garment
@@ -411,6 +473,7 @@ impl Below {
     /// a garment put on: its positions, its triangles but those `hidden` hides (packed; empty, none), its regions
     pub fn add(&mut self, pos: &[f32], tris: &[[u32; 3]], region: &[u8], hidden: &[u32]) {
         let mut p = Part { pos: pos.to_vec(), ..Default::default() };
+        let mut drawn = vec![false; region.len()];
         for (t, tr) in tris.iter().enumerate() {
             if hidden.get(t / 32).is_some_and(|w| w >> (t % 32) & 1 == 1) {
                 continue;
@@ -419,6 +482,13 @@ impl Below {
             let m = tr.iter().fold(0u32, |m, &v| m | 1 << region[v as usize]);
             p.regions.push(m);
             p.any |= m;
+            for &v in tr {
+                drawn[v as usize] = true;
+            }
+        }
+        for (v, _) in drawn.iter().enumerate().filter(|(_, &d)| d) {
+            p.verts.push(v as u32);
+            p.vregion.push(region[v]);
         }
         self.parts.push(p);
     }
@@ -470,6 +540,13 @@ pub fn seam(b: &Binding, topo: &CageTopo, region: &[u8]) -> Vec<bool> {
 /// untucked hem over the thighs measured from the belly was drawn 5 cm in to the trousers' fly)
 #[allow(clippy::too_many_arguments)]
 pub fn push_out_lines(skin: &Surface, below: &Below, pos: &mut [f32], region: &[u8], adj: &Adjacency, gap: f32, skip: &[bool], only: &[bool], near: &mut [u32], hang: &[f32]) -> PushStats {
+    push_out_lines_by(skin, below, pos, region, adj, gap, skip, only, near, hang, PUSH_PASSES)
+}
+
+/// push_out_lines with its moves relaxed over the garment `passes` times (0: each vertex by its own need alone: the
+/// stack's fit at every vertex but the seams' after them, clear_below's companion)
+#[allow(clippy::too_many_arguments)]
+pub fn push_out_lines_by(skin: &Surface, below: &Below, pos: &mut [f32], region: &[u8], adj: &Adjacency, gap: f32, skip: &[bool], only: &[bool], near: &mut [u32], hang: &[f32], passes: u32) -> PushStats {
     let mut st = PushStats::default();
     if below.parts.is_empty() {
         return st;
@@ -494,7 +571,7 @@ pub fn push_out_lines(skin: &Surface, below: &Below, pos: &mut [f32], region: &[
         if need.iter().all(|&x| x == 0.0) {
             break;
         }
-        let f = spread(&need, adj, PUSH_PASSES);
+        let f = spread(&need, adj, passes);
         for v in 0..n {
             now[v] = need[v] > 0.0;
         }
@@ -526,6 +603,109 @@ pub fn push_out_lines(skin: &Surface, below: &Below, pos: &mut [f32], region: &[
 pub struct PushStats {
     pub pushed: u32,
     pub most: f32,
+}
+
+/// how far apart two crossings of one line may be and still be one cloth (m): a garment's outside and its lining (2
+/// to 3 mm at the close and near levels) and a pocket or a placket sewn over them
+pub const CLOTH_GAP: f32 = 0.008;
+/// how far past a crossing the rest of its cloth is looked for (m): its shells and what is sewn on them
+pub const CLOTH_REACH: f32 = 0.03;
+
+/// The clearance from below (Adam at scale, item 8b, 14 Dec 2026): rounds of each drawn vertex of what is worn under
+/// the garment, on its own line out of the skin (its region's, `Part::lines_in`), met by the garment's triangles inside
+/// it: there the garment is under the cloth it goes over. The field and the push-outs measure from the garment's own
+/// vertices, so they miss two cases the coarse levels are made of: a lower vertex standing out through the middle of
+/// one of its triangles (corners each clear, its face a chord inside the skirt's waistband: woman 714's hoodie, 5 mm
+/// at near, 12 at middle), and its vertices inside a lower triangle whose own vertices are too few to fill the field's
+/// cells (her hoodie's back, 17 mm into a skirt of 184 vertices). The first crossing found is moved out to `gap` past
+/// the lower vertex, and the crossings beyond it that are its own cloth (within CLOTH_GAP of each other: its lining,
+/// its outside, a pocket over them) with it, by the same, so the shells keep their thickness: each crossing's
+/// triangle moves its corners along the line by their share of it (the least move that carries the crossing so far),
+/// a corner by the most it is asked (not relaxed over the garment: see below). A crossing counts
+/// on a triangle of the lower vertex's region only (`region_masks` of `region`): at a seam the line meets the body's
+/// other part's cloth (a sleeve by the torso), not the cloth over it. The triangles `hidden` hides (a tucked top's,
+/// packed) and the vertices `skip` marks stay. Every line is measured again each round (a move can carry a triangle
+/// into a line that met nothing). The lines are made once a lower garment, shared by every garment over it
+#[allow(clippy::too_many_arguments)]
+pub fn clear_below(skin: &Surface, below: &Below, pos: &mut [f32], tris: &[[u32; 3]], hidden: &[u32], region: &[u8], gap: f32, skip: &[bool]) -> PushStats {
+    let mut st = PushStats::default();
+    if below.parts.is_empty() || tris.is_empty() {
+        return st;
+    }
+    let n = pos.len() / 3;
+    let masks = region_masks(tris, region);
+    let shown = |t: u32| hidden.get(t as usize / 32).is_none_or(|w| w >> (t % 32) & 1 == 0);
+    // (only the lines of the regions the garment's drawn triangles cover: a line of another meets none of them)
+    let covers = masks.iter().enumerate().filter(|&(t, _)| shown(t as u32)).fold(0u32, |m, (_, &x)| m | x);
+    let mut lines = Vec::new();
+    for p in &below.parts {
+        p.lines_in(skin, covers, &mut lines);
+    }
+    if lines.is_empty() {
+        return st;
+    }
+    let mut bvh = Bvh::new(pos, tris);
+    let (mut need, mut dir, mut moved) = (vec![0.0f32; n], vec![[0.0f32; 3]; n], vec![false; n]);
+    let mut hits = Vec::new();
+    for round in 0..PUSH_ROUNDS {
+        if round > 0 {
+            bvh.refit(pos);
+        }
+        need.fill(0.0);
+        dir.fill([0.0; 3]);
+        let mut met = false;
+        for ln in &lines {
+            let reach = ln.h + gap;
+            if reach <= 0.0 {
+                continue;
+            }
+            bvh.ray_all(ln.q, ln.n, reach + CLOTH_REACH, &mut hits);
+            let ok = |x: &&crate::wardrobe::geom::bvh::Hit| shown(x.tri) && masks[x.tri as usize] >> ln.region & 1 == 1;
+            let mut cloth = hits.iter().filter(ok);
+            let Some(first) = cloth.next() else { continue };
+            if first.t >= reach {
+                continue;
+            }
+            met = true;
+            let d = reach - first.t;
+            let mut last = first.t;
+            for x in std::iter::once(first).chain(cloth) {
+                if x.t - last > CLOTH_GAP {
+                    break;
+                }
+                last = x.t;
+                let tr = tris[x.tri as usize];
+                let w2: f32 = tr.iter().zip(&x.bary).filter(|(&v, _)| skip.get(v as usize) != Some(&true)).map(|(_, &w)| w * w).sum();
+                if w2 <= 1e-6 {
+                    continue;
+                }
+                for (&v, &w) in tr.iter().zip(&x.bary) {
+                    let v = v as usize;
+                    if skip.get(v) == Some(&true) || w <= 0.0 {
+                        continue;
+                    }
+                    let m = d * w / w2;
+                    need[v] = need[v].max(m);
+                    dir[v] = mad(dir[v], ln.n, m);
+                }
+            }
+        }
+        if !met {
+            break;
+        }
+        // (each corner by its own most, not relaxed over the garment: on a coarse level, the push-outs' three passes
+        // carried a 20 mm need across whole panels, 717's hoodie hem 44 mm past what cleared her skirt)
+        for v in 0..n {
+            if need[v] <= 0.0 || skip.get(v) == Some(&true) || len2(dir[v]) == 0.0 {
+                continue;
+            }
+            set(pos, v, mad(get(pos, v), normalize(dir[v]), need[v]));
+            moved[v] = true;
+            st.most = st.most.max(need[v]);
+        }
+    }
+    st.pushed = moved.iter().filter(|&&m| m).count() as u32;
+    st
 }
 
 /// the push-out (E2): rounds of each vertex still within `gap` of what `field` holds moved out along its main anchor's

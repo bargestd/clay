@@ -161,6 +161,10 @@ export interface Face extends FaceAsk { idle: boolean }
 
 /** a pose held for its cloth longer than this (ms) is drawn anyway (the window's driver's) */
 const HELD_MS = 250;
+/** the stack's fit over the coarse levels in the clothes workers (wasm wardrobe_set_clearance's bits: 1 the clearance
+ *  from below, 2 the lines at every vertex; Adam at scale, item 8b, 14 Dec 2026): both, unless the street's ?overclear=
+ *  asks otherwise, for the A/B. Sent with each clothes 'load' */
+export const CLEARANCE = { mode: 3 };
 /** a 3 × 4 map by rows, as the workers send one (Posed.hairHead), as a three.js matrix; none sent or empty: undefined */
 function rows34(a: Float32Array | undefined): THREE.Matrix4 | undefined {
   return a && a.length >= 12 ? new THREE.Matrix4().set(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], 0, 0, 0, 1) : undefined;
@@ -600,7 +604,7 @@ export class Human {
     let td = performance.now();
     const dl = (k: string) => { const t = performance.now(); this.makeMs[k] = (this.makeMs[k] ?? 0) + t - td; td = t; };
     // (?clothes=ts: the slot's fits made by the TypeScript, not the Rust: the clothes' worker reads it on 'load')
-    expectReply(await c.ask({ type: 'load', packUrl: kit.packUrl, garmentsUrl: kit.garmentsUrl, ...(this.clothesTs ? { ts: true } : {}) }), 'load');
+    expectReply(await c.ask({ type: 'load', packUrl: kit.packUrl, garmentsUrl: kit.garmentsUrl, clearance: CLEARANCE.mode, ...(this.clothesTs ? { ts: true } : {}) }), 'load');
     dl('dress.load');
     // (the garments' level is the body's, each garment's own level of it; the window's driver levelFor)
     const level = this.garmentLevel(this.form), dnaText = JSON.stringify({ ...dna, wardrobe: undefined });
@@ -1416,7 +1420,7 @@ export class Human {
     const { kit } = this;
     try {
       expect(await this.body.ask({ type: 'load', url: kit.packUrl, light: !!kit.bodyPool }), 'load');
-      const clothesLoad = this.clothes ? this.clothes.ask({ type: 'load', packUrl: kit.packUrl, garmentsUrl: kit.garmentsUrl, ...(this.clothesTs ? { ts: true } : {}) }) : null;
+      const clothesLoad = this.clothes ? this.clothes.ask({ type: 'load', packUrl: kit.packUrl, garmentsUrl: kit.garmentsUrl, clearance: CLEARANCE.mode, ...(this.clothesTs ? { ts: true } : {}) }) : null;
       const r = await this.body.ask({ type: 'bake', dna: this.text, expr: true });
       if (r.type === 'refused') throw new Error(`the DNA was refused: ${r.report.refused}`);
       expect(r, 'bake');

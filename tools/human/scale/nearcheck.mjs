@@ -11,6 +11,9 @@
 //                 each shoe's collar close from six sides, above and low)
 //   [--toggle=small]  (look: the small parts' shadows on, then off, the same pose: ladder.ts SMALL_SHADOWS)
 //   [--toggle=twins]  (look: the shadows cast through twins, then by three's draw a group: src/human/shadowTwin.ts)
+//   [--toggle=once]   (look: the pose as the page drew it, shot once, nothing changed: for an A/B across two runs)
+//   [--extra=&overclear=0]  (the page's address gets it: a switch read at load, compared across two runs)
+//   (--only takes a|b|c: the views whose id has any of them)
 import { mkdirSync, writeFileSync } from 'node:fs';
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const argv = process.argv.slice(2);
@@ -29,7 +32,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.log('pageerror', String(e)));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log(m.type(), m.text().slice(0, 300)); });
-  await page.goto(`http://127.0.0.1:${port}/street-life.html?panel=0&people=${people}&seed=7&sounds=0&pool=4&sharedfar=0&gpuskinnear=1&qset=humanLadder:${ladder}`, { timeout: 300000 });
+  await page.goto(`http://127.0.0.1:${port}/street-life.html?panel=0&people=${people}&seed=7&sounds=0&pool=4&sharedfar=0&gpuskinnear=1&qset=humanLadder:${ladder}${opt('extra', '')}`, { timeout: 300000 });
   for (;;) { const ok = await page.evaluate((n) => { const s = window.__street; return s && s.state.ready && s.people.length >= n; }, people).catch(() => false); if (ok) break; await page.waitForTimeout(300); }
   // (the middle level's upper part is for one 60 to 110 px tall on the screen (ladder.ts): the camera stood back till
   // the crowd is about 80 px tall, and the ladder held once they are in, so the views can come close)
@@ -321,7 +324,7 @@ async function look(page) {
   // (--only=<text>: the views whose id has it; --shadows=0: drawn with no shadows, to tell a shadow's difference)
   for (const v of views.filter((x) => x.who)) console.log(v.id.replace('-who', ''), v.who);
   views.splice(0, views.length, ...views.filter((x) => !x.who));
-  const only = opt('only', ''); if (only) views.splice(0, views.length, ...views.filter((v) => v.id.includes(only)));
+  const only = opt('only', ''); if (only) views.splice(0, views.length, ...views.filter((v) => only.split('|').some((o) => v.id.includes(o))));
   if (opt('shadows', '1') === '0') await page.evaluate(() => { window.__street.scene.traverse((o) => { if (o.isLight) o.castShadow = false; }); });
   // (--debug=<glsl>: the eyes' fragment ends by showing it, a vec3, to find what differs between the two ways)
   const dbg = opt('debug', '');
@@ -342,6 +345,12 @@ async function look(page) {
       await page.screenshot({ path: OUT + `${level}-${v.id}-${suffix}.png`, timeout: 300000 });
     }
   };
+  // (--toggle=once: the pose as the page drew it, shot once)
+  if (opt('toggle', '') === 'once') {
+    await shoot('as');
+    writeFileSync(OUT + `${level}-views.json`, JSON.stringify(views));
+    return;
+  }
   // (--toggle=small: the same pose with the small parts casting shadows (the base layer, the jewellery: ladder.ts
   // SMALL_SHADOWS) and then without, nothing else changed between the two)
   if (opt('toggle', '') === 'small') {

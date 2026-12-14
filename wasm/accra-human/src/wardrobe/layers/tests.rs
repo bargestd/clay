@@ -305,3 +305,32 @@ fn a_hem_hanging_over_regions_it_does_not_bind_hangs_where_it_fits() {
         assert!(moved <= most + 0.002, "a hung vertex moved {moved} m, the lift {most} m");
     }
 }
+
+/// Adam at scale, item 8b (14 Dec 2026): the clearance from below carries a garment made inside the one under it out
+/// past every drawn vertex of it, its two sides together (the shells keep their thickness), and leaves a garment
+/// already clear where it is
+#[test]
+fn the_clearance_from_below_clears_every_lower_vertex_and_keeps_the_cloth_whole() {
+    let w = world();
+    let (lg, lb) = garment(&w, torso(&w), &["torso"], 0.010, 0.002, "regular");
+    let mut below = Below::default();
+    below.add(&lg.rest, &lg.tris, &lb.region, &[]);
+    let (ug, ub) = garment(&w, torso(&w), &["torso"], 0.006, 0.003, "regular");
+    let mut pos = ug.rest.clone();
+    let st = clear_below(&w.skin, &below, &mut pos, &ug.tris, &[], &ub.region, PUSH_GAP, &[]);
+    assert!(st.pushed as usize > pos.len() / 3 / 2, "{st:?}");
+    // nothing left for it to do
+    let again = clear_below(&w.skin, &below, &mut pos.clone(), &ug.tris, &[], &ub.region, PUSH_GAP, &[]);
+    assert!(again.most < 0.0005, "{again:?}");
+    // the two sides (sheets' order: the inner side's vertices, then the outer's, one for one) still about 3 mm apart
+    let half = pos.len() / 6;
+    let apart: Vec<f32> = (0..half).map(|v| len2(sub(get(&pos, v + half), get(&pos, v))).sqrt()).collect();
+    let kept = apart.iter().filter(|&&d| (d - 0.003).abs() < 0.0015).count();
+    assert!(kept as f32 > 0.95 * half as f32, "{kept} of {half} sides 1.5 to 4.5 mm apart");
+    // one already clear stays as it is
+    let (cg, cb) = garment(&w, torso(&w), &["torso"], 0.016, 0.003, "regular");
+    let mut clear = cg.rest.clone();
+    let none = clear_below(&w.skin, &below, &mut clear, &cg.tris, &[], &cb.region, PUSH_GAP, &[]);
+    assert_eq!(none.pushed, 0);
+    assert_eq!(clear, cg.rest);
+}

@@ -92,6 +92,9 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
   }
   if (m.type === 'load') {
     tsMode = !!m.ts;
+    // (the stack's fit over the coarse levels, this worker's fits from now: both on unless the street asked otherwise;
+    // Adam at scale, item 8b, 14 Dec 2026)
+    js.wardrobe_set_clearance(m.clearance ?? 3);
     if (!base || base.packUrl !== m.packUrl) {
       const p = await fetchPack(m.packUrl);
       const folder = new URL(m.packUrl, self.location.href);

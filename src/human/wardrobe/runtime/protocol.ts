@@ -10,7 +10,9 @@ export interface WearItem { id: string; slot: string; tucked?: boolean; rings?: 
 export type WardrobeRequest =
   /** the pack (the Human, the body, the rig, the contract) and where the garments are */
   | { id: number; type: 'load'; packUrl: string; garmentsUrl: string; /** Adam's wasm compiled once by the kit */ module?: WebAssembly.Module;
-      /** `?clothes=ts`: the slot's fitting in TypeScript (fitter.ts's `ts`), as before its Rust port */ ts?: boolean }
+      /** `?clothes=ts`: the slot's fitting in TypeScript (fitter.ts's `ts`), as before its Rust port */ ts?: boolean;
+      /** the stack's fit over the coarse levels (wasm wardrobe_set_clearance's bits: 1 the clearance from below, 2 the
+       *  lines at every vertex; 3, both, when none is sent; the street's `?overclear=`, spawn.ts CLEARANCE) */ clearance?: number }
   /** a pooled person gone (Adam's pool, src/human/pool.ts): its slot's fit freed */
   | { id: number; type: 'drop' }
   /** §11's fitOutfit: the outfit on the body of `dna` (its canonical JSON text), at a garment level (0 the editor's,

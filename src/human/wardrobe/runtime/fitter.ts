@@ -443,6 +443,7 @@ export class Fitter {
       } else {
         const scaled = Uint8Array.from(m.rigidGroups.filter((r) => r.mode === 'rigidScaled').map((r) => r.id));
         const X = C.garment(scaled, Uint32Array.from(loops.flatMap((o) => o.loop) as number[]), m.category, m.fitTemplate);
+        X.set_level(g.level ?? 0);  // (the stack's fit over the coarse levels runs near to far: Adam at scale, 14 Dec 2026)
         if (loops.length) X.set_openings(JSON.stringify(loops));
         if (m.category === 'footwear') {
           X.set_anchored(Uint8Array.from(m.rigidGroups.filter((r) => (spec.anchored ?? []).some((a) => r.name.startsWith(a))).map((r) => r.id)));
@@ -510,6 +511,7 @@ export class Fitter {
     } else {
       const scaled = Uint8Array.from(m.rigidGroups.filter((r) => r.mode === 'rigidScaled').map((r) => r.id));
       const X = new js.WardrobeGarment(cloth.pos, cloth.tri, cloth.group, scaled, Uint32Array.from(loops.flatMap((o) => o.loop)), m.category, m.fitTemplate);
+      X.set_level(g.level ?? 0);
       if (loops.length) X.set_openings(JSON.stringify(loops));
       if (m.category === 'footwear') {
         X.set_anchored(Uint8Array.from(m.rigidGroups.filter((r) => (spec.anchored ?? []).some((a) => r.name.startsWith(a))).map((r) => r.id)));

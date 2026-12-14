@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { HumanKit, crowdView, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
+import { HumanKit, crowdView, CLEARANCE, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
 import { DNA_DEFAULT, type HumanDNA } from '../../src/human/dna.gen';
 import type { BodyLevel } from '../../src/human/hair/lod';
 import type { Variant } from '../../src/human/archetypes';
@@ -96,6 +96,10 @@ if (q.get('facepx') !== null) FACE.px = Number(q.get('facepx'));
 /** ?hairhead=street: the hair carried by the street head's map where the full rig skins the scalp, as before 14 Dec
  *  2026 (src/human/figure.ts HAIR_HEAD), for the A/B */
 HAIR_HEAD.full = q.get('hairhead') !== 'street';
+/** ?overclear=0|1|2|3: the clothes fitted over what is under them as before 14 Dec 2026 (0), or with the clearance
+ *  from below alone (1), the lines' push-out at every vertex alone (2), or both (3, the default; src/human/spawn.ts
+ *  CLEARANCE, wasm wardrobe_set_clearance), for the A/B */
+CLEARANCE.mode = q.get('overclear') ? Number(q.get('overclear')) : 3;
 const hairKeepSet = (): void => hairKeep(q.get('hairkeep') ? Number(q.get('hairkeep')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanHairKeep, q.get('hairkeepcheck') === '1');
 const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfar')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanSharedFar;
 // (?rigpool=<n>: Adam's rig workers, the people's rigs stepped there, not on the page (src/human/rigPool.ts); 0 on the

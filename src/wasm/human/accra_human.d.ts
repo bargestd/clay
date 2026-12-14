@@ -975,6 +975,12 @@ export class WardrobeGarment {
      */
     set_hang_slit(at: number, top: number): void;
     /**
+     * the garment level this is (the fitter's, as it makes it ready: 0 the editor's .. 4 far). The stack's fit over the
+     * coarse levels (CLEARANCE) runs from the near level down: the editor and close levels' cloth is fine enough for
+     * the push-outs alone, and at the editor's the two would cost an outfit of four 126 ms, not 38
+     */
+    set_level(level: number): void;
+    /**
      * G1–G2: the opening loops by name, as JSON [{"name": ..., "loop": [vertex ids]}, ...] (the manifest's, or what
      * `wardrobe_openings` matched); the waistband's band is taken from its opening
      */
@@ -1357,6 +1363,11 @@ export function wardrobe_reduce(pos: Float32Array, indices: Uint32Array, uv: Flo
 export function wardrobe_registry_canonical(): string;
 
 /**
+ * CLEARANCE's bits, this instance's fits from now (the clothes worker's 'load': the street's `?overclear=0|1|2|3`)
+ */
+export function wardrobe_set_clearance(mode: number): void;
+
+/**
  * heel.ts shellScales: a shell's scales on a target foot, across and upright (each ball its landmark, or empty)
  */
 export function wardrobe_shell_scales(ref_pos: Float32Array, ref_ball: Float64Array, pos: Float32Array, ball: Float64Array): Float64Array;
@@ -1602,6 +1613,7 @@ export interface InitOutput {
     readonly wardrobe_quantise_binding: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly wardrobe_reduce: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly wardrobe_registry_canonical: () => [number, number];
+    readonly wardrobe_set_clearance: (a: number) => void;
     readonly wardrobe_shell_scales: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly wardrobe_sides: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly wardrobe_street_pose: (a: number, b: number, c: number) => [number, number, number, number];
@@ -1664,6 +1676,7 @@ export interface InitOutput {
     readonly wardrobegarment_set_correctives: (a: number, b: number) => void;
     readonly wardrobegarment_set_detail_strength: (a: number, b: number) => void;
     readonly wardrobegarment_set_hang_slit: (a: number, b: number, c: number) => void;
+    readonly wardrobegarment_set_level: (a: number, b: number) => void;
     readonly wardrobegarment_set_openings: (a: number, b: number, c: number) => [number, number];
     readonly wardrobegarment_set_own_correctives: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly wardrobegarment_set_render: (a: number, b: number, c: number, d: number, e: number) => void;

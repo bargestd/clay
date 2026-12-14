@@ -33,7 +33,7 @@ pub mod skin;
 
 /// The fit generator's version: part of the fitted-mesh cache key, hash(DNA, garment id + version, layer stack, level,
 /// GEN_VERSION) (W14). Bump it whenever a change to this module changes a fitted vertex.
-pub const GEN_VERSION: u32 = 0;
+pub const GEN_VERSION: u32 = 1;
 
 /// The age bands a garment declares (W11, PROMPT §5), in this order everywhere (the manifest's `ageBands`, the
 /// reference bodies, the authoring guide).
@@ -106,6 +106,17 @@ pub fn wardrobe_key_turns(human: &crate::Human) -> Result<String, String> {
         out.push(format!("[[{:?},[{},{},{}],{}]]", name, a[0], a[1], a[2], k.angle.to_degrees()));
     }
     Ok(format!("[{}]", out.join(",")))
+}
+
+/// The stack's fit over the coarse levels (layers' "clearance from below"; Adam at scale, item 8b, 14 Dec 2026): bit 1
+/// the clearance from below (layers::clear_below), bit 2 the lines' push-out at every vertex, not the seams' alone. 3,
+/// both, by default; 0 fits as before them (the street's ?overclear=0). At the near, middle and far levels only
+static CLEARANCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(3);
+
+/// CLEARANCE's bits, this instance's fits from now (the clothes worker's 'load': the street's `?overclear=0|1|2|3`)
+#[wasm_bindgen]
+pub fn wardrobe_set_clearance(mode: u32) {
+    CLEARANCE.store(mode, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// GEN_VERSION, for the worker and the Node tools
@@ -354,6 +365,8 @@ pub struct WardrobeGarment {
     cnrm: Vec<f32>,
     rpos: Vec<f32>,
     rnrm: Vec<f32>,
+    /// the garment level this is (0 the editor's, 1 close, 2 near, 3 middle, 4 far: the worker's GARMENT_LEVELS; set_level)
+    level: u8,
 }
 
 impl WardrobeGarment {
@@ -437,6 +450,7 @@ impl WardrobeGarment {
             cnrm: Vec::new(),
             rpos: Vec::new(),
             rnrm: Vec::new(),
+            level: 0,
         })
     }
 
@@ -539,8 +553,23 @@ impl WardrobeGarment {
             self.pushed = layers::push_out(&stack.field, &b.binding, &body.topo, &at, &mut self.out, &self.g.adj, layers::PUSH_GAP, &self.tuck_skip, &hang);
             let seam = layers::seam(&b.binding, &body.topo, &b.region);
             self.near.resize(self.g.vertices(), u32::MAX);
+            // (the coarse levels' two, near to far (set_level): a body garment's, not a shoe's, a hat's or glasses',
+            // which sit by the body's own parts. Adam at scale, item 8b, 14 Dec 2026)
+            let mode = if self.level >= 2 { CLEARANCE.load(std::sync::atomic::Ordering::Relaxed) } else { 0 };
+            let clothes = !(self.category == "footwear" || self.category == "eyewear" || self.category.starts_with("headwear"));
             let s = layers::push_out_lines(&body.skin, &stack.below, &mut self.out, &b.region, &self.g.adj, layers::PUSH_GAP, &self.tuck_skip, &seam, &mut self.near, &hang);
             self.pushed = layers::PushStats { pushed: self.pushed.pushed + s.pushed, most: self.pushed.most.max(s.most) };
+            if mode & 2 == 2 && clothes {
+                // (the lines at every other vertex, each by its own need: layers' "clearance from below")
+                let rest: Vec<bool> = seam.iter().map(|&x| !x).collect();
+                let s = layers::push_out_lines_by(&body.skin, &stack.below, &mut self.out, &b.region, &self.g.adj, layers::PUSH_GAP, &self.tuck_skip, &rest, &mut self.near, &hang, 0);
+                self.pushed = layers::PushStats { pushed: self.pushed.pushed + s.pushed, most: self.pushed.most.max(s.most) };
+            }
+            // (the clearance from below, last: measured from the cloth under it, its own vertices)
+            if mode & 1 == 1 && clothes {
+                let c = layers::clear_below(&body.skin, &stack.below, &mut self.out, &self.g.tris, &self.tuck, &b.region, layers::PUSH_GAP, &self.tuck_skip);
+                self.pushed = layers::PushStats { pushed: self.pushed.pushed + c.pushed, most: self.pushed.most.max(c.most) };
+            }
         } else {
             self.stats = fit::fit(&self.g, b, &body.cage, &body.topo, &body.pos, skin, &mut self.out, &mut self.sc);
         }
@@ -1571,6 +1600,13 @@ impl WardrobeGarment {
     /// top's height on the reference)
     pub fn set_hang_slit(&mut self, at: u8, top: f32) {
         self.hang_slit = skin::hang::Slit { at, top };
+    }
+
+    /// the garment level this is (the fitter's, as it makes it ready: 0 the editor's .. 4 far). The stack's fit over the
+    /// coarse levels (CLEARANCE) runs from the near level down: the editor and close levels' cloth is fine enough for
+    /// the push-outs alone, and at the editor's the two would cost an outfit of four 126 ms, not 38
+    pub fn set_level(&mut self, level: u8) {
+        self.level = level;
     }
 
     /// G3: a shoe's toe stiffness for the next transfer_skin (0 free, 1 locked: the toe bones' weight moved onto the foot)

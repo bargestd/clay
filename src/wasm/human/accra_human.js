@@ -3226,6 +3226,15 @@ export class WardrobeGarment {
         wasm.wardrobegarment_set_hang_slit(this.__wbg_ptr, at, top);
     }
     /**
+     * the garment level this is (the fitter's, as it makes it ready: 0 the editor's .. 4 far). The stack's fit over the
+     * coarse levels (CLEARANCE) runs from the near level down: the editor and close levels' cloth is fine enough for
+     * the push-outs alone, and at the editor's the two would cost an outfit of four 126 ms, not 38
+     * @param {number} level
+     */
+    set_level(level) {
+        wasm.wardrobegarment_set_level(this.__wbg_ptr, level);
+    }
+    /**
      * G1–G2: the opening loops by name, as JSON [{"name": ..., "loop": [vertex ids]}, ...] (the manifest's, or what
      * `wardrobe_openings` matched); the waistband's band is taken from its opening
      * @param {string} json
@@ -4486,6 +4495,14 @@ export function wardrobe_registry_canonical() {
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
+}
+
+/**
+ * CLEARANCE's bits, this instance's fits from now (the clothes worker's 'load': the street's `?overclear=0|1|2|3`)
+ * @param {number} mode
+ */
+export function wardrobe_set_clearance(mode) {
+    wasm.wardrobe_set_clearance(mode);
 }
 
 /**
