@@ -32,6 +32,11 @@ use crate::rig::{Rig, StreetRest, INFLUENCES, STREET, STREET_ALL};
 #[path = "pose_simd.rs"]
 mod pose_simd;
 
+// the correctives' keys for the WebGPU kernel's bench only (pose_keys.rs; Adam at scale, plan item 5; not landed)
+#[cfg(feature = "gpukernel")]
+#[path = "pose_keys.rs"]
+mod pose_keys;
+
 pub type Quat = [f32; 4]; // x, y, z, w
 pub type M3 = [f32; 9]; // by rows
 

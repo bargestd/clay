@@ -24,6 +24,9 @@ memcount = []
 simdbreak = []
 # simdproof: Human::shapes_bits (src/api_simd.rs), for the proof's builds only
 simdproof = []
+# gpukernel: Human::prepare_keys and the kernel's inputs (src/api_keys.rs, src/pose_keys.rs), for the WebGPU kernel's
+# bench only (apps/sandbox/gpukernel, tools/human/scale/gpukernel.mjs): not landed, never in a build the game loads
+gpukernel = []
 
 # Clay's release profile (wasm/accra-gen, accra-sim; perf-rust-wasm skill): keep it identical
 [profile.release]

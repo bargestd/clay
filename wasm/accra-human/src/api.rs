@@ -27,6 +27,11 @@ use crate::schema::{self, Issue, Refusal, FACE_REGIONS};
 use crate::solve;
 use crate::space::FaceSpace;
 
+// prepare_pose in two halves, for the WebGPU kernel's bench only (api_keys.rs; Adam at scale, plan item 5; not landed)
+#[cfg(feature = "gpukernel")]
+#[path = "api_keys.rs"]
+mod api_keys;
+
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct Human {
