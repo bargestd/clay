@@ -2102,7 +2102,7 @@ Kobina's order, 14 Dec 03:22: no session measures; the main Adam session runs ea
   on the page and in the workers, and which module each fetch took. It runs on an export of f98c120.
 - `20261214T033025-adam-simd-node-ab`: the shipping build in Node on the body worker's recorded poses and preparations,
   each run both ways in alternating order, every number compared again.
-- `20261214T032225-adam-simd-quant-upload`: the quantised pose upload (below).
+- `20261214T032225-adam-simd-quant-upload`: the quantised pose upload. Done, below.
 
 Numbers I took before the order, kept because they are measured, not because they settle it. In Node, on the proof
 build (no LTO), each pose run both ways in alternating order, machine load 50 to 100:
@@ -2116,12 +2116,23 @@ is unchanged.
 ### Quantised pose data: not landed
 
 `quant/upload.mjs` in my scratch: WebGL2, 13 people × 21,049 vertices, each person's positions and normals sent each
-frame as f32 (6.26 MB a frame), as int16×4 + int8×4 (3.13 MB), as int16×4 + int16×4 (4.18 MB), and as interleaved f32
-in one call. Two runs I took before the order, loaded machine: frame interval 1.4, 1.0 to 1.3 (noisy), 1.5 and 1.4 ms.
-The upload calls took 1.1 to 1.4 ms in every form. Halving the bytes did not shorten the upload on this M3 (as the
-ANGLE note found: bytes are nearly free, calls are not), and quantising in the worker costs about 0.2 ms a pose. So
-nothing was landed. The queued run settles it. A form that wins would also need Adam's shader to read it, which is
-made in Adam.
+frame in four forms. The queue's run (`20261214T032225-adam-simd-quant-upload`, 03:32 UTC, load 11 at the start and 8.5
+at the end; 24 blocks a form, alternated; log in the main session's `measure/done/`, JSON in my scratch's
+`quant/upload-job.json`):
+
+| Form | Bytes a frame | Frame interval (median of the blocks) | Upload calls | Blocks: min / mean / max |
+|---|---|---|---|---|
+| A, f32, two calls (today's) | 6.26 MB | 1.4 ms | 1.3 ms | 0.8 / 1.271 / 1.4 |
+| B, int16×4 + int8×4 | 3.13 MB | 1.3 ms | 1.3 ms | 0.5 / 1.187 / 1.4 |
+| C, int16×4 + int16×4 | 4.18 MB | 1.3 ms | 1.3 ms | 0.7 / 1.267 / 1.5 |
+| D, f32 interleaved, one call | 6.26 MB | 1.3 ms | 1.3 ms | 1.0 / 1.279 / 1.4 |
+
+Quantising costs 0.318 ms a pose. In plain words: all four forms are within 0.1 ms of each other, which is the
+timer's own step. Halving the bytes (B) saved about 0.08 ms a frame on the blocks' mean: under 1% of the 8.3 ms a
+frame has at 120 Hz. Making those bytes would cost 0.318 ms a pose in the worker, about 4 ms a frame of worker time for
+13 people. On this M3 the bytes are nearly free and the calls are not, as the ANGLE note found. So nothing was landed,
+and the pose data stays f32. A smaller form would also need Adam's shader to read it, which is made in Adam. Other
+hardware, where bandwidth is dearer, was not measured.
 
 ### Not done this pass, and why
 
@@ -2179,6 +2190,8 @@ Download: accra_human_bg.wasm 1,531,339 -> 1,539,783 bytes (+8.4 KB); the scalar
   where wasm has no SIMD
 Per preset: the same on all four (a code path with identical output, not a quality value); ?simd=0 turns it off
 Bench flight: not run (Adam's people are not on it); the street A/B is queued
+Quantised pose upload (queue, 13 people): 6.26 -> 3.13 MB a frame saved ~0.08 ms a frame for 0.318 ms a pose of
+  quantising: not landed
 Not measured: the shipping build's speed in Node and in Chrome (both queued); a browser without wasm SIMD (the scalar
   module is proved in Node only); other hardware
 ```
