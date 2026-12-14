@@ -115,8 +115,6 @@ JEWEL_DRAPE.on = q.get('jeweldrape') !== '0';
  *  from below alone (1), the lines' push-out at every vertex alone (2), or both (3, the default; src/human/spawn.ts
  *  CLEARANCE, wasm wardrobe_set_clearance), for the A/B */
 CLEARANCE.mode = q.get('overclear') ? Number(q.get('overclear')) : 3;
-const hairKeepSet = (): void => hairKeep(q.get('hairkeep') ? Number(q.get('hairkeep')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanHairKeep, q.get('hairkeepcheck') === '1');
-const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfar')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanSharedFar;
 /** ?remesh=0: the garments' street levels as they were before Kobina's remesh made them again (src/human/spawn.ts
  *  REMESH, each level's `was` in garment.json), for the A/B */
 REMESH.on = q.get('remesh') !== '0';
@@ -124,6 +122,8 @@ REMESH.on = q.get('remesh') !== '0';
  *  LAYER_PUSH) for the A/B of the remeshed levels */
 const pushMm = (k: string): number[] | undefined => (q.get(k) ? q.get(k)!.split(',').map((x) => Number(x) / 1000) : undefined);
 setGarmentPush(pushMm('levelpush'), pushMm('layerpush'));
+const hairKeepSet = (): void => hairKeep(q.get('hairkeep') ? Number(q.get('hairkeep')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanHairKeep, q.get('hairkeepcheck') === '1');
+const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfar')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanSharedFar;
 // (?rigpool=<n>: Adam's rig workers, the people's rigs stepped there, not on the page (src/human/rigPool.ts); 0 on the
 // page, as before 14 Dec 2026; the preset's Quality.humanRigPool when not given. ?rigpoolcheck=1: each person stepped on
 // the page too and every answer compared (window.__street.kit.rigPool.check); =break: one of the page's steps put off by a

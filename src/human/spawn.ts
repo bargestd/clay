@@ -165,12 +165,12 @@ const HELD_MS = 250;
  *  from below, 2 the lines at every vertex; Adam at scale, item 8b, 14 Dec 2026): both, unless the street's ?overclear=
  *  asks otherwise, for the A/B. Sent with each clothes 'load' */
 export const CLEARANCE = { mode: 3 };
-/** a 3 × 4 map by rows, as the workers send one (Posed.hairHead), as a three.js matrix; none sent or empty: undefined */
-function rows34(a: Float32Array | undefined): THREE.Matrix4 | undefined {
 /** the garments' street levels as Kobina's remesh made them again from their editor levels (Adam at scale, items 3 and
  *  4, 14 Dec 2026; tools/human/wardrobe/remesh_levels.mjs), or as they were (`on` false: the street's ?remesh=0), for
  *  the A/B. Sent with each clothes 'load' */
 export const REMESH = { on: true };
+/** a 3 × 4 map by rows, as the workers send one (Posed.hairHead), as a three.js matrix; none sent or empty: undefined */
+function rows34(a: Float32Array | undefined): THREE.Matrix4 | undefined {
   return a && a.length >= 12 ? new THREE.Matrix4().set(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], 0, 0, 0, 1) : undefined;
 }
 
