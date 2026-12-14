@@ -64,8 +64,10 @@ const netFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   if (url.protocol !== 'file:') return netFetch(input, init);
+  // (the worker starts from simdPick.ts's URL, the checkout's module: the build under proof's instead, with its glue)
+  const own = pkg && /\/src\/wasm\/human(-scalar)?\/accra_human_bg\.wasm$/.test(url.pathname);
   try {
-    const bytes = await readFile(fileURLToPath(url));
+    const bytes = await readFile(own ? `${pkg}/accra_human_bg.wasm` : fileURLToPath(url));
     return new Response(bytes, { headers: { 'Content-Type': url.pathname.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } });
   } catch { return new Response(null, { status: 404 }); }
 };
