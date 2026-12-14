@@ -3982,3 +3982,182 @@ before putting them back.
 4. Rebuild, or run `initOnce` on, every other crate's glue that more than one caller starts on one page.
 5. Kobina's call, not started: whether the game's walkers (`wasm/accra-sim`) get CrowdWalk's hard rule. Today they can
    pass through each other (see "The game's walkers" above).
+
+## The ladder's L0 changing hands under a still camera, item 1's distances, and the pick in Rust (14 Dec 2026)
+
+Kobina: "one character keeps going from LOD 0 to LOD 1 even they're standing still and the camera hasn't moved.
+causing a constant toggle between live cloth and normal map wrinkle (and the legs tear through her dress when live
+cloth is off)". The dress tearing at L1 is the clothes' fault and went to the open-items session; not touched here.
+Item 1 (the switch distances), handed to the coordinator by Kobina ("make the best decision and fix the distance"):
+Ultra's lines x1.5 (`Quality.humanLineScale`, new), High's caps 1/8/20/160/1300 (from 1/6/16), Medium and Low as
+they were.
+
+### The cause, from recordings replayed in Node
+
+The queue's job 20261214T133643 (`ladderrec.mjs`, scratch): the playground on High, the camera held still, 60 s a
+scene, every pick's inputs (camera, each person's place, stature, in view, by its shadow, level) and outputs recorded:
+the playground's own camera with 20, 40 and 60 people (def20/40/60), and a camera 4.5 m from a standing woman with 40
+people walking round (her40). `ladderplay.mjs` replays them. The places, views and shadows do not depend on the levels,
+so any pick can be run on them; the page's own pick, replayed, gives the page's levels exactly (def20: 0 differ from
+2 s on; def40: 4 of 82,880, the start's state). (The job's snapshot took the working tree, so the page itself ran an
+early form of the new rule; the replay runs HEAD's pick on the same inputs.)
+
+HEAD's pick on her40: 66.6 changes into or out of L0 a minute (54.5 of them on people in sight), and she lost hers 5
+times in the minute. High has one L0 seat, and the pick gave it, the frame it happened, to whoever was 1.12 times
+taller on the screen (KEEP); the holder dropped at once. The first: at 0.46 s, to a walker at 1014 px against her
+903. Every L0 holder that lost its seat while its own height still asked for L0 lost it to the cap (her40 21 a minute,
+def60 27); none left by its height falling under the line, and she was in view, and not by her shadow alone, every
+frame (902.6 px throughout). The lines' room (UP 1.12, DOWN 0.9, 0.4 s hold) is not involved and is unchanged.
+
+### The rule (ladder.ts CAP, the same in accra-ladder)
+
+- A person holding the level its own height asks for keeps it against the caps. One asking for that same level takes
+  it only after being twice as tall on the screen for 4 s on end (`CAP.keep` 2, `CAP.takeS` 4).
+- One asking for a finer level, kept from it by that level's holders, takes a seat a level down at once if it is twice
+  as tall as the least holder there (`CAP.below` 2): no one tall sits two levels under its height for a holder's sake.
+- A seat whose holder has left the view, or whose height no longer asks for it, is taken at once, as before.
+- `CAP.takeS` 0 is HEAD's pick exactly (the proof runs it). Street-life's `?captake=`, `?capkeep=`, `?capbelow=`.
+
+Why 4 s and not the 1.5 to 2 s first asked for: the walkers crossing between the camera and her were twice her height
+for up to 3.67 s (16 crossings in the minute, 10 longer than 2 s, 3 longer than 3 s). At 1.5 or 2 s she lost L0 two to
+six times a minute at every ratio tried (1.25 to 3); at 2x she kept it from 3.5 s on.
+
+Why the bound (`CAP.below`): with every level held the same way (keep and take only), people over 800 px on the
+screen sat two or more levels under their height's level 51 to 120 s a minute (summed over people; HEAD 0 to 1.3),
+and an ousted L0 holder dropped to L3. Taking a seat a level down by height alone (1.12) brought that back to HEAD's
+but left still people one level under theirs swapping again (two far standers in her40 11 and 24 times a minute);
+twice as tall at once is between the two.
+
+Replayed on the recorded crowds, a minute each, HEAD's pick on High's old caps 1/6/16 against the new pick on the new
+caps 1/8/20:
+
+| scene | L0 changes a min | of them in sight | her | any level a min | standers' changes, summed | over 800 px, 2+ levels under (s a min) |
+|---|---|---|---|---|---|---|
+| def20 | 44.6 -> 18.2 | 36.5 -> 12.2 | | 121.6 -> 93.2 | 28 -> 24 | 0.0 -> 0.0 |
+| def40 | 48.4 -> 18.1 | 41.3 -> 11.1 | | 414.1 -> 212.6 | 59 -> 12 | 0.4 -> 2.0 |
+| def60 | 74.5 -> 29.0 | 64.1 -> 17.6 | | 644.3 -> 328.9 | 124 -> 5 | 1.3 -> 7.1 |
+| her40 | 66.6 -> 0.0 | 54.5 -> 0.0 | 5 -> 0 | 441.2 -> 221.1 | 29 -> 4 | 0.0 -> 3.2 |
+
+The L0 changes left at the playground's own camera are walkers: into L0 as a seat frees, out of it as they walk out
+of the view (def20 after, a minute: 9.1 in (8.1 walkers, 1 a stander), 6.1 out by walking out of the view, 3 by the
+cap to someone over twice as tall for 4 s).
+
+Still people under a still camera still change where a walker twice their height wants a finer level and their seat
+is the least one there (def20's two far standers at 318 and 322 px, L1 to L2 and back, 9 times a minute each; HEAD's
+pick on the same caps 13 and 11). People over 800 px two levels under their height's level: 2 to 7 s a minute in 40
+and 60 people (HEAD 0.5), the price of the holders' seats; `?capbelow=1.12` takes it back to HEAD's.
+
+### The pick in Rust (wasm/accra-ladder)
+
+A crate of its own (accra-crowd's glue keeps one instance per module, and farBatch.ts instantiates accra-crowd), 34 KB,
+built by `tools/build-wasm.mjs` (`ladder`). One call a frame: the page writes 7 numbers a person into its memory
+(place, stature, level, flags), `pick` sorts and seats them, writes each one's height on the screen back and lists the
+changes (person, level and lower part), which the page hands to each Human in the pick's order. The people's state
+(since, press, seat) lives in Rust; the views over its memory are made once and again only when it grows; nothing is
+allocated in `pick`. `?ladder=ts` runs the TypeScript (the A/B).
+
+Proof (`ladderplay.mjs proof`, Node, times nothing): the TypeScript and the Rust, each on its own levels, every frame
+of the four recordings (CAP as set, CAP 1.25/1.5 s/1.12, CAP off) and 24 seeded random crowds (17 to 178 people, lines
+x1 and x1.5, shadows ranked last or not, levels set from outside now and then, CAP on and off): every level, lower part,
+height on the screen (the same bits: the TypeScript's `Math.hypot` became `Math.sqrt` of the sum, which the Rust
+matches), change, count, and the state at the end, the same. A 2% wrong `keep` or `below` fed to the Rust alone is
+caught.
+
+### Measured
+
+**Old against new, from 20 m** (the queue's job 20261214T141520, street_bench, 60 people, one snapshot, pages A B C D
+D C B A, 5 rounds of 240 frames a page; old = `?captake=0&ladder=ts`, High's caps 1/6/16, lines x1; the walkers
+stepped by CrowdWalk, fcdecd6's default), ms, both pages averaged:
+
+| Variant | p50 / p99 / worst | Main thread | Level changes a minute | Below their height's level |
+|---|---|---|---|---|
+| High old | 7.72 / 10.82 / 43.0 | 7.33 | 77.9 | 0 |
+| High new | 7.81 / 11.18 / 30.8 | 7.42 | 62.0 | 0 |
+| Ultra old | 7.50 / 10.20 / 46.0 | 7.19 | 60.8 | 0 |
+| Ultra new | 10.09 / 15.64 / 48.5 | 9.40 | 89.1 | 12.5 |
+
+The twin pages drifted 0.36 / 0.57 ms on High, 0.14 / 0.30 on Ultra. No one went into or out of L0 from 20 m. High's
+new side is a tie (+0.09 ms p50, inside the drift) with a fifth fewer level changes: the caps do not bind at 20 m.
+Ultra's lines x1.5 cost +2.6 ms p50 and +5.4 p99 here (laddercaps3's estimate was +3.3), inside Ultra's 14 / 16.7, and
+12.5 people now sit below their height's level: the longer lines meet the same caps. The edge and 45 m parts died in
+CrowdWalk ("memory access out of bounds" in add/step, not this work), so they are run again with `&walk=old` on every
+page (20261214T150542; the 20 m numbers above walked by CrowdWalk, the edge's and 45 m's by the walk before it, the same
+on both sides of each pair).
+
+**Not measured yet** (work paused by Kobina, 14 Dec 2026 15:1x): the edge and 45 m old against new, and the look.
+Their jobs are written and held in the queue's `held/` (see the handover below). The one edge page that ran before the
+crash, old High only: p50 12.31, p99 34.6, worst 104.4 ms, 41 on screen, 12.5 below their height's level, 414 level
+changes a minute, 55.7 into or out of L0 a minute. No new side to set against it.
+
+**µs a pick** (the queue's job 20261214T135314, `ladderplay.mjs bench`, Node, 14:22Z at load 4.3, the committed rule):
+the TypeScript and accra-ladder each replaying a recording on its own levels, the glue's packing and the setLevel
+calls included, 10 blocks each in alternation after one to warm, median (p99): 20 people 1.47 (3.2) against 0.58
+(2.6), 40 people 3.25 (4.1) against 1.19 (1.8), 60 people 5.09 (6.4) against 1.75 (2.5). The Rust is 2.5 to 2.9 times
+as fast, every block (TypeScript 1.3 to 2.3, 3.2 to 3.3, 4.9 to 5.2; Rust 0.5 to 1.0, 1.1 to 1.2, 1.7 to 1.8): 3.3 µs
+a frame saved at 60 people. The TypeScript stays behind `?ladder=ts` only.
+
+### TypeScript left in what this touched
+
+- ladder.ts `pickTs`: the `?ladder=ts` A/B and the proof's twin; the game runs accra-ladder. `pickRs`: writing the
+  people's numbers into the Rust's memory and the changes back into each Human (`setLevel`, three.js objects). Glue.
+- ladder.ts `Ladder.pick`: the camera's tangent and the dispatch. Glue.
+- street-life.ts: the query switches and `linesOf` (the preset's `humanLineScale` into `LINES.scale`). Glue.
+
+### Handover (14 Dec 2026, work paused by Kobina for another account)
+
+**Committed** (main, never pushed): the rule, accra-ladder and item 1's distances in 26c8ef2 (`src/human/ladder.ts`
+CAP and `pickRs`, `wasm/accra-ladder`, `src/wasm/ladder/*`, the `ladder` entry in `tools/build-wasm.mjs`, the
+`?captake/?capkeep/?capbelow/?ladder=ts` switches and `linesOf` in `apps/sandbox/street-life.ts`,
+`Quality.humanLineScale` and High's caps 1/8/20/160/1300 in `src/core/quality.ts`, `tools/human/street_bench.mjs`'s
+level changes a minute); the level switches and their pricing before it (5406700, bea96f8, and the worklog's
+008ad52, 70ee631, c0a3543, 22b12fb); this section. **Uncommitted of mine in the repo: nothing.** The other
+sessions' uncommitted lines in street-life.ts, quality.ts, build-wasm.mjs and this worklog are theirs and were left as
+they were.
+
+**Scratch** (`/private/tmp/claude-501/s/705226106435/scratchpad/rig/ladder/`, copied for safety to the shared notes
+folder,
+`~/Library/Application Support/Claude/side-session-notes/local_b5c14091-2c03-49eb-8b5e-2f0daa8c88e8/adam-rig-pool-ladder/`):
+`ladderrec.mjs` (records a page's picks: copied into a snapshot's `tools/human/` by the jobs), `ladderplay.mjs` (check,
+trace, sweep, standers, bench, proof; it imports `ladder.head.ts`, HEAD's ladder.ts before 26c8ef2, from its own
+folder), `runs.mjs` (walkers' runs over k times her height), `rec1/` (def20, def40, def60, her40: the recordings
+every number above was replayed from).
+
+**Held in the queue** (`/private/tmp/claude-501/s/377065659050/scratchpad/measure/held/`), both with `&walk=old` on
+every page (fcdecd6's CrowdWalk crashed the first run with "memory access out of bounds" in add/step; the old walk is
+the same on both sides of each pair):
+
+- `20261214T150542-adam-rig-pool-ladderab2.sh` (port 4432): the edge and 45 m, old High (`captake=0&ladder=ts`, caps
+  1/6/16, lines x1) against new High, old Ultra (lines x1) against new Ultra (x1.5), 60 people, A B C D D C B A, 5
+  rounds of 240 frames. Its snapshot will also hold e3bae33 (the skirts held off the legs, on by default) on both
+  sides, so its frames are not to be set against the 20 m run's.
+- `20261214T150543-adam-rig-pool-ladderlook2.sh` (port 4433): her40, her40b, her40u, def40 recorded 60 s each into
+  `rec2/`, then shots (5 a scene) of old and new at the playground's camera, 20 m and 45 m into `look2/`. It reads
+  `ladderrec.mjs` from the scratch folder above (or the copy in the notes folder).
+
+**What they must show, and what follows from each:**
+
+1. **High at the edge, p99 against laddercaps4's 54.1 ms** (old pick, caps 1/8/20) and the old side's 34.6 (old pick,
+   1/6/16). If the new rule on 1/8/20 does not bring the edge's p99 back near the old side's, say so plainly with the
+   numbers: Kobina is to be told. The choices then are High's caps back to 1/6/16 with the new rule (the toggle fix
+   does not need 1/8/20), or a middle step such as 1/8/16, each A/B'd the same way.
+2. **Ultra at 45 m and the edge**: x1.5 cost +2.6 ms p50 and +5.4 ms p99 at 20 m, p99 15.64 against the 16.7 gate,
+   with 12.5 people below their height's level. If the edge or 45 m puts Ultra's p99 over 16.7, or the people below
+   their level climb, A/B x1.25 against x1.5 (`?linescale=1.25`, the same three cameras), then set
+   `humanLineScale.ultra` and write its measured cost into the field's comment (it still quotes laddercaps3's +3.3 ms
+   estimate).
+3. **The look job's recordings**: her level changes in her40, her40b and her40u must be 0 (the task's own test). Then
+   L0/L1 changes a minute, before (HEAD's pick replayed: `node ladderplay.mjs trace rec2 her40 ...`) and after (the
+   page), for the report.
+4. **The look check** of `look2/`, by the look-check skill: every shot at full size, old against new at the new
+   distances, every defect written down. No picture goes into git.
+
+**Next steps, in order:** release the two held jobs (the coordinator's queue runs them; never take the browser lock or
+time anything outside it); fill the edge, 45 m and look results into this section; decide High's caps and Ultra's
+lines from them, telling Kobina any regression with the numbers; commit only your own hunks with a type-checked staged
+tree, and never push.
+
+**Open, not mine to fix here:** the dress tearing at L1 (the open-items session; e3bae33 holds skirts off the legs);
+`src/rail/flagmen.ts` (untracked, another session's) makes its own Ladder and should set `LINES.scale` from
+`humanLineScale` as street-life's `linesOf` does, or Ultra's flagmen keep x1 lines; the trade-offs above (tall people
+two levels under 2 to 7 s a minute against HEAD's 0.5, def20's far standers at L1 still changing 9 times a minute;
+`?capbelow=1.12` is the alternative).
