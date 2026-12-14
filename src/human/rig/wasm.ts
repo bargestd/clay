@@ -45,12 +45,12 @@ export function rigWasm(): InitOutput | null { return wasm; }
 export interface WasmStepOpts { readonly street?: boolean; readonly rootOnly?: boolean; readonly heeled?: boolean }
 const WHOLE: WasmStepOpts = {};
 const F_STEP = 1, F_ROOT_ONLY = 2, F_STREET = 4, F_HEELED = 8;
-const flagsOf = (o: WasmStepOpts) => F_STEP | (o.rootOnly ? F_ROOT_ONLY : 0) | (o.street !== false ? F_STREET : 0) | (o.heeled ? F_HEELED : 0);
+export const flagsOf = (o: WasmStepOpts) => F_STEP | (o.rootOnly ? F_ROOT_ONLY : 0) | (o.street !== false ? F_STREET : 0) | (o.heeled ? F_HEELED : 0);
 
 /** the face's channels the look writes, in the kernel's order (accra-rig look.rs) */
 const LOOK = ['eyeLookInLeft', 'eyeLookOutLeft', 'eyeLookUpLeft', 'eyeLookDownLeft', 'eyeLookInRight', 'eyeLookOutRight', 'eyeLookUpRight', 'eyeLookDownRight',
   'eyeBlinkLeft', 'eyeBlinkRight'];
-const STREET = 48 * 12;
+export const STREET = 48 * 12;
 /** the head's matrix in a street pose (B.head's 12 floats) */
 const HEAD12 = B.head * 12;
 /** expressions.ts TALK_SOUNDS (face.rs reads them as visemes, in this order) */
@@ -58,9 +58,11 @@ const TALK_SOUNDS = ['PP', 'FF', 'TH', 'DD', 'kk', 'CH', 'SS', 'nn', 'RR', 'aa',
 /** idle life's names (face.rs IDLE_N's order): the blinks, the breath, then the looks (In, Out, Up, Down) left and right */
 const LOOKS8 = ['eyeLookInLeft', 'eyeLookOutLeft', 'eyeLookUpLeft', 'eyeLookDownLeft', 'eyeLookInRight', 'eyeLookOutRight', 'eyeLookUpRight', 'eyeLookDownRight'];
 const IDLE = ['eyeBlinkLeft', 'eyeBlinkRight', 'breathe', 'nostrilFlare', ...LOOKS8];
+/** the most shapes a face holds in the kernel (face.rs SMAX): a manifest with more keeps the TypeScript's face */
+export const FACE_SHAPES_MAX = 128;
 /** a face's names as indices for face.rs (once a batch): a name's shape is its last in the manifest (shapeWeights'
  *  lookup), none when that is a corrective's (an asked weight of a corrective is dropped) */
-class FaceNames {
+export class FaceNames {
   readonly at = new Map<string, number>();
   readonly preset = new Map<string, number>();
   readonly viseme = new Map<string, number>();
@@ -105,7 +107,7 @@ const mirror = (b: Bone): Bone => (b.endsWith('L') ? (`${b.slice(0, -1)}R` as Bo
 const CONTROL_ID = new Map(CONTROLS.map((c, i) => [c.key, i]));
 
 /** CONTROLS as the kernel reads them (accra-rig pose.rs Controls::read) */
-function controlsTable(): Float64Array {
+export function controlsTable(): Float64Array {
   const d: number[] = [CONTROLS.length];
   for (const c of CONTROLS) {
     const joints = c.joints ?? [], fingers = c.fingers ?? [], per = c.per ?? [1, 1, 1];
@@ -117,7 +119,7 @@ function controlsTable(): Float64Array {
   return new Float64Array(d);
 }
 /** a body's limits, 7 numbers a bone (has, x, y, z ranges); none: empty */
-function limitsTable(l: Limits | null): Float64Array {
+export function limitsTable(l: Limits | null): Float64Array {
   if (!l) return new Float64Array(0);
   const d = new Float64Array(BONES.length * 7);
   BONES.forEach((n, b) => {
@@ -127,13 +129,85 @@ function limitsTable(l: Limits | null): Float64Array {
   return d;
 }
 
-export class RigBatch {
-  readonly kernel: Kernel;
-  /** the face's channels by name, and their names by id */
+/** the names a batch's people are asked by, made indices as the kernel knows them: the face's channels (the look's
+ *  first, then the visemes' weights, then any an expression names), the clips, the visemes and the face's names. A
+ *  RigBatch's; and the rig workers' pool's (rigPool.ts), which makes the same ones in the same order on the page so a
+ *  call there sends the same numbers its worker's batch would have been given */
+export class RigNames {
   private channelId = new Map<string, number>();
   readonly channels: string[] = [];
   private clipId = new Map<string, number>();
   private visemeId = new Map<string, number>();
+  /** the expressions' names as indices (null: the faces are the TypeScript's, Human.faceTick's) */
+  faceNames: FaceNames | null = null;
+  /** told of each channel the face's names give a shape (the kernel's face_channel) */
+  onChannel: ((id: number, shape: number) => void) | null = null;
+  constructor(readonly clips: Clips | null, readonly info: ExprInfo | null) {
+    for (const n of LOOK) this.channel(n);
+    if (clips) clips.clips.forEach((c, i) => { if (!this.clipId.has(c.name)) this.clipId.set(c.name, i); });
+  }
+  /** the visemes' table for the kernel (set_visemes), their weights' channels named in order */
+  visemes(info: ExprInfo): Float64Array {
+    const d: number[] = [0];
+    for (const [name, w] of Object.entries(info.visemes)) {
+      this.visemeId.set(name, d[0]++);
+      const e = Object.entries(w);
+      d.push(e.length);
+      for (const [k, v] of e) d.push(this.channel(k), v);
+    }
+    return new Float64Array(d);
+  }
+  /** the face's names taken (the kernel took their tables): every channel named so far given its shape */
+  setFace(names: FaceNames): void {
+    this.faceNames = names;
+    this.channels.forEach((n, i) => this.onChannel?.(i, names.ask(n)));
+  }
+  /** a face channel's id (a new name, a new id) */
+  channel(name: string): number {
+    let i = this.channelId.get(name);
+    if (i === undefined) {
+      i = this.channels.length; this.channelId.set(name, i); this.channels.push(name);
+      if (this.faceNames) this.onChannel?.(i, this.faceNames.ask(name));
+    }
+    return i;
+  }
+  clipIndex(clip: string | ClipInfo): number {
+    const i = typeof clip === 'string' ? this.clipId.get(clip) : this.clips ? (this.clips.clips.indexOf(clip) >= 0 ? this.clips.clips.indexOf(clip) : this.clipId.get(clip.name)) : undefined;
+    if (i === undefined) throw new Error(`anim: no clip ${String(typeof clip === 'string' ? clip : clip.name)}`);
+    return i;
+  }
+  visemeIndex(name: string): number { return this.visemeId.get(name) ?? -1; }
+}
+
+/** the clips' frames as the kernel takes them (set_clips): each clip's row, length, stride and loop, every row's 18
+ *  matrices made by Adam's own `clips.frame` (a pure turn), the rig's rest */
+export function clipTables(clips: Clips): { info: Float64Array; frames: Float32Array } {
+  const info = new Float64Array(clips.clips.length * 4);
+  let rows = 0;
+  clips.clips.forEach((c, i) => {
+    info.set([c.row, c.len, c.stride, c.kind === 'loop' ? 1 : 0], i * 4);
+    rows = Math.max(rows, c.row + c.len);
+  });
+  // (each frame as clips.ts makes it: Adam's own frame(), read from the pack and made a pure turn)
+  const frames = new Float32Array(rows * 216);
+  for (const c of clips.clips) for (let f = 0; f < c.len; f++) clips.frame(c, f, frames.subarray((c.row + f) * 216, (c.row + f + 1) * 216));
+  return { info, frames };
+}
+/** clips made from their frames (clipTables'), for a worker that has no pack: `frame` reads them back as they were
+ *  made (the same floats), `poseAt` is not there */
+export function clipsOfFrames(clips: ClipInfo[], rest: Float32Array, fps: number, frames: Float32Array): Clips {
+  return {
+    clips, rest, fps,
+    frame: (c, f, out = new Float32Array(216)) => { const r = c.row + Math.max(0, Math.min(c.len - 1, f)); out.set(frames.subarray(r * 216, (r + 1) * 216)); return out; },
+    poseAt: () => { throw new Error('clips: poseAt is not kept in a rig worker'); },
+  };
+}
+
+export class RigBatch {
+  readonly kernel: Kernel;
+  /** the names the people are asked by (the face's channels, the clips, the visemes, the face's names) */
+  readonly names: RigNames;
+  get channels(): string[] { return this.names.channels; }
   /** the slots in use, and one past the highest */
   readonly rigs: (WasmHumanRig | null)[] = [];
   private top = 0;
@@ -148,7 +222,7 @@ export class RigBatch {
    *  the TypeScript's, Human.faceTick's) */
   fw = new Float32Array(0);
   fwStride = 0;
-  readonly faceNames: FaceNames | null = null;
+  get faceNames(): FaceNames | null { return this.names.faceNames; }
   /** the views' version: a person's own views made again when it changes */
   viewsMade = 0;
   /** the last head matrix made (StepResult.head: THREE.Matrix4's 16 elements) */
@@ -158,54 +232,25 @@ export class RigBatch {
   constructor(readonly clips: Clips | null, readonly info: ExprInfo | null, capacity = 64) {
     if (!wasm) throw new Error('rig: loadRig() first');
     this.kernel = new Kernel(controlsTable(), new Uint32Array(['headNod', 'headTurn', 'fingersCurlL', 'thumbCurlL', 'fingersCurlR', 'thumbCurlR'].map((k) => CONTROL_ID.get(k)!)), capacity);
-    for (const n of LOOK) this.channel(n);
+    const names = (this.names = new RigNames(clips, info));
+    names.onChannel = (i, shape) => this.kernel.face_channel(i, shape);
     if (clips) {
-      const info = new Float64Array(clips.clips.length * 4);
-      let rows = 0;
-      clips.clips.forEach((c, i) => {
-        info.set([c.row, c.len, c.stride, c.kind === 'loop' ? 1 : 0], i * 4);
-        rows = Math.max(rows, c.row + c.len);
-        if (!this.clipId.has(c.name)) this.clipId.set(c.name, i);
-      });
-      // (each frame as clips.ts makes it: Adam's own frame(), read from the pack and made a pure turn)
-      const frames = new Float32Array(rows * 216);
-      for (const c of clips.clips) for (let f = 0; f < c.len; f++) clips.frame(c, f, frames.subarray((c.row + f) * 216, (c.row + f + 1) * 216));
-      this.kernel.set_clips(info, frames, Float64Array.from(clips.rest));
+      const t = clipTables(clips);
+      this.kernel.set_clips(t.info, t.frames, Float64Array.from(clips.rest));
     }
     if (info) {
-      const d: number[] = [0];
-      for (const [name, w] of Object.entries(info.visemes)) {
-        this.visemeId.set(name, d[0]++);
-        const e = Object.entries(w);
-        d.push(e.length);
-        for (const [k, v] of e) d.push(this.channel(k), v);
-      }
-      this.kernel.set_visemes(new Float64Array(d));
-      const names = new FaceNames(info);
-      if (this.kernel.face_info(...names.tables())) {
-        this.faceNames = names;
-        this.channels.forEach((n, i) => this.kernel.face_channel(i, names.ask(n)));
-      }
+      this.kernel.set_visemes(names.visemes(info));
+      const face = new FaceNames(info);
+      if (this.kernel.face_info(...face.tables())) names.setFace(face);
     }
     this.faceStride = this.kernel.face_stride();
     this.fwStride = this.kernel.fw_stride();
     this.views(true);
   }
   /** a face channel's id (a new name, a new id) */
-  channel(name: string): number {
-    let i = this.channelId.get(name);
-    if (i === undefined) {
-      i = this.channels.length; this.channelId.set(name, i); this.channels.push(name);
-      if (this.faceNames) this.kernel.face_channel(i, this.faceNames.ask(name));
-    }
-    return i;
-  }
-  clipIndex(clip: string | ClipInfo): number {
-    const i = typeof clip === 'string' ? this.clipId.get(clip) : this.clips ? (this.clips.clips.indexOf(clip) >= 0 ? this.clips.clips.indexOf(clip) : this.clipId.get(clip.name)) : undefined;
-    if (i === undefined) throw new Error(`anim: no clip ${String(typeof clip === 'string' ? clip : clip.name)}`);
-    return i;
-  }
-  visemeIndex(name: string): number { return this.visemeId.get(name) ?? -1; }
+  channel(name: string): number { return this.names.channel(name); }
+  clipIndex(clip: string | ClipInfo): number { return this.names.clipIndex(clip); }
+  visemeIndex(name: string): number { return this.names.visemeIndex(name); }
   /** the views on the kernel's buffers, made again when its memory grew or its buffers moved */
   views(force = false): void {
     const mem = wasm!.memory.buffer;
@@ -303,13 +348,23 @@ export class StepResult {
   }
 }
 
-/** one person's rig in a batch: HumanRig's API */
-export class WasmHumanRig {
-  readonly result: StepResult;
-  constructor(readonly batch: RigBatch, readonly slot: number) { this.result = new StepResult(this); }
-  private get k(): Kernel { return this.batch.kernel; }
-  /** its street matrices (HumanRig.street) */
-  get street(): Float32Array { this.batch.views(); return this.batch.street.subarray(this.slot * STREET, (this.slot + 1) * STREET); }
+/** what a person's calls ask of the kernel (accra_rig Rig's own methods, by slot): a RigBatch's kernel on the page, or
+ *  the rig workers' pool's record of them (rigPool.ts), replayed on its worker's kernel with the same numbers */
+export type RigKernelCalls = Pick<Kernel, 'set_body' | 'play' | 'stop' | 'seek' | 'set_speed' | 'set_base' | 'set_ik' | 'set_heel' | 'set_grip' | 'look_at'
+  | 'set_expression' | 'play_visemes' | 'set_street_heel' | 'face_ask'>;
+/** a layer's clip as anim.state answers it */
+export interface AnimState { clip: string; t: number; w: number }
+
+/** HumanRig's API as calls on a kernel (the numbers each call sends, made here once for both ways a rig runs: in a
+ *  page's batch, WasmHumanRig; in a rig worker, rigPool.ts PooledHumanRig) */
+export abstract class RigCalls {
+  constructor(readonly slot: number) {}
+  /** the kernel the calls go to */
+  protected abstract get k(): RigKernelCalls;
+  /** the names they are made indices by */
+  protected abstract get names(): RigNames;
+  /** a layer's clip, its time and weight now (null: none) */
+  protected abstract stateOf(layer: number): AnimState | null;
 
   /** a new body (its street joints) or age (its limits) */
   setBody(rest: ArrayLike<number>, limits: Limits | null): void { this.k.set_body(this.slot, Float64Array.from(rest), limitsTable(limits)); }
@@ -338,14 +393,11 @@ export class WasmHumanRig {
 
   readonly anim = {
     play: (clip: string | ClipInfo, o: PlayOpts = {}) => {
-      if (!this.batch.clips) throw new Error(`anim: no clip ${String(typeof clip === 'string' ? clip : clip.name)}`);
-      this.k.play(this.slot, this.batch.clipIndex(clip), o.layer ?? 0, o.speed ?? 1, o.blendIn ?? 0.2, o.footLock ?? true);
+      if (!this.names.clips) throw new Error(`anim: no clip ${String(typeof clip === 'string' ? clip : clip.name)}`);
+      this.k.play(this.slot, this.names.clipIndex(clip), o.layer ?? 0, o.speed ?? 1, o.blendIn ?? 0.2, o.footLock ?? true);
     },
     stop: (layer = 0, blendOut = 0.2) => { this.k.stop(this.slot, layer, blendOut); },
-    state: (layer = 0) => {
-      const v = new Float64Array(wasm!.memory.buffer, this.k.state(this.slot, layer), 3);
-      return v[0] < 0 ? null : { clip: this.batch.clips!.clips[v[0]].name, t: v[1], w: v[2] };
-    },
+    state: (layer = 0): AnimState | null => this.stateOf(layer),
     seek: (t: number, layer = 0) => { this.k.seek(this.slot, t, layer); },
     setSpeed: (s: number, layer = 0) => { this.k.set_speed(this.slot, s, layer); },
   };
@@ -353,13 +405,13 @@ export class WasmHumanRig {
   readonly face = {
     setExpression: (w: Weights) => {
       const d: number[] = [];
-      for (const [k, v] of Object.entries(w)) d.push(this.batch.channel(k), v);
+      for (const [k, v] of Object.entries(w)) d.push(this.names.channel(k), v);
       this.k.set_expression(this.slot, new Float64Array(d));
     },
     playViseme: (sequence: VisemeKey[] | string[]) => {
       const keys = typeof sequence[0] === 'string' ? (sequence as string[]).map((v, i) => ({ viseme: v, at: i * 0.11 } as VisemeKey)) : (sequence as VisemeKey[]);
       const d = new Float64Array(keys.length * 4);
-      keys.forEach((k, i) => d.set([this.batch.visemeIndex(k.viseme), k.at, k.dur ?? 0.12, k.strength ?? 1], i * 4));
+      keys.forEach((k, i) => d.set([this.names.visemeIndex(k.viseme), k.at, k.dur ?? 0.12, k.strength ?? 1], i * 4));
       this.k.play_visemes(this.slot, d);
     },
   };
@@ -370,7 +422,7 @@ export class WasmHumanRig {
   /** the face asked of it (spawn.ts Human.setFace's), its idle life's seed and its clip's start (s): the asked weights
    *  made in the kernel now. False when the faces are not the kernel's (the batch has no expressions, or too many) */
   faceAsk(f: FaceAsk & { idle: boolean }, seed: number, clipT0: number): boolean {
-    const names = this.batch.faceNames;
+    const names = this.names.faceNames;
     if (!names) return false;
     const d: number[] = [];
     for (const [k, v] of Object.entries(f.arkit)) { const s = names.ask(k); if (s >= 0) d.push(s, v); }
@@ -379,6 +431,21 @@ export class WasmHumanRig {
     this.k.face_ask(this.slot, preset, f.intensity, viseme, f.strength, f.clip === 'none' ? 0 : f.clip === 'cycle' ? 1 : f.clip === 'talk' ? 2 : 3, !!f.idle, seed >>> 0, clipT0, new Float64Array(d));
     return true;
   }
+}
+
+/** one person's rig in a batch: HumanRig's API */
+export class WasmHumanRig extends RigCalls {
+  readonly result: StepResult;
+  constructor(readonly batch: RigBatch, slot: number) { super(slot); this.result = new StepResult(this); }
+  protected get k(): Kernel { return this.batch.kernel; }
+  protected get names(): RigNames { return this.batch.names; }
+  protected stateOf(layer: number): AnimState | null {
+    const v = new Float64Array(wasm!.memory.buffer, this.k.state(this.slot, layer), 3);
+    return v[0] < 0 ? null : { clip: this.batch.clips!.clips[v[0]].name, t: v[1], w: v[2] };
+  }
+  /** its street matrices (HumanRig.street) */
+  get street(): Float32Array { this.batch.views(); return this.batch.street.subarray(this.slot * STREET, (this.slot + 1) * STREET); }
+
   /** the face a frame (Human.faceTick) at the person's time `t` (s) and age (years), the rig's face from its last whole
    *  step over it: true when its weights were made (faceWeights), false when nothing moves and nothing was asked since */
   faceStep(t: number, age: number): boolean { return this.k.face_step(this.slot, t, age) === 1; }
