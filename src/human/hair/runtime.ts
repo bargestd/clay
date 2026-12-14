@@ -19,6 +19,7 @@ import { headFieldTexture } from '../../hair/vendor/render/swing';
 import { supportLost } from '../../hair/vendor/hair/swing';
 import type { GrowRequest, Grown, HairPlaced, HairReply, PlaceRequest } from './protocol';
 import type { HatVolume } from './hat';
+import type { BodyLevel } from './lod';
 
 // his strand atlas (2048 square: hair_mask R alpha, G root to tip, B a strand's number; hair_flow RG the strand's
 // direction in the card, B occlusion), read where it is in Clay: an asset URL, not a copy (a build takes it into ours)
@@ -36,6 +37,23 @@ const TRAIL_MOST = Math.PI / 2;
  *  stand-off, setClothes), `turn` hair on the shoulders stays with them as the head turns (update's uTurn). Off: as
  *  before (the street playground's ?hairpush=0, ?hairturn=0, for the A/B) */
 export const HAIR_BODY = { push: true, turn: true };
+/** the body levels at which the hair answers the head's turn on the shoulders (HAIR_BODY.turn): its cost is his swing
+ *  shader's turned field walked at every card vertex below the neck while the head is turned (14 Dec 2026, the street
+ *  playground on High, the crowd held, 24 block pairs of GPU timer queries: +0.24 ms a frame with 17 people's cards
+ *  turned, +0.66 ms with 23). The look showed it at close (hair on the shoulder going into it with the turn off) and
+ *  nothing at near (the street's coarse cards: the same with it off), so it is kept where it shows. The street
+ *  playground's ?hairturnat=near turns it on at near too, for the A/B */
+export const HAIR_TURN_AT: Record<BodyLevel, boolean> = { editor: true, close: true, near: false, middle: false, far: false };
+/** how much further (m) the cards lie off the clothes at each of the garments' levels (GARMENT_LEVELS' order: editor,
+ *  close, near, middle, far) than the gap the fit leaves (fit.ts CLOTH_GAP, 3 mm): a coarse level's cards are broad
+ *  quads a few centimetres a side, laid on a coarse cloth drawn standing off its fit (view.ts garmentPush), and the
+ *  few millimetres either is off between its corners brought them through the cloth in patches (14 Dec 2026, the near
+ *  level's look). Near 12 mm: the look of three long-haired women at 0, 4, 8 and 12 mm (jw hairgaplook, the remeshed
+ *  near clothes) had the patches on the back fewest at 12. Middle and far draw no cards (HAIR_AT: the scalp's paint).
+ *  The street playground's ?hairgap=near,middle,far (m) sets it for the A/B */
+export const HAIR_CLOTH_GAP = [0, 0, 0.012, 0, 0];
+/** the cards' stand-off over a garment drawn `push` off its fit, at a garments' level: what setClothes' pushOf gives */
+export const hairOnClothes = (level: number, push: number): number => push + (HAIR_CLOTH_GAP[level] ?? 0);
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _a = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3();
 const CROWN_Y = CROWN[1];
 

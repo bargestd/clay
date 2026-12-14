@@ -14,6 +14,7 @@ export const jewelbody_new: (a: number, b: number, c: number, d: number) => numb
 export const jewelbody_nrm: (a: number) => [number, number];
 export const jewelbody_pos: (a: number) => [number, number];
 export const jewelchainskin_closest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const jewelchainskin_drape: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const jewelchainskin_dressed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number) => number;
 export const jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
 export const jewelchainskin_pos: (a: number) => [number, number];

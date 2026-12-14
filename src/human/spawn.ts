@@ -75,7 +75,7 @@ import { ProgramWarmer, type WarmDrawer, type WarmInfo, type WarmMesh, type Warm
 import type { ItemLook } from './wardrobe/look/view';
 import { Held, type Hand, type HoldOptions } from './held';
 import { WorkerPool, poolSize } from './pool';
-import { setHairPool } from './hair/runtime';
+import { hairOnClothes, setHairPool } from './hair/runtime';
 import { loadLook } from './wardrobe/look/lookWasm';
 import { loadFigure, loadLayerShapes } from './figureWasm';
 import type { HumanReply } from './protocol';
@@ -674,7 +674,7 @@ export class Human {
     }
     // (the hair resting on the clothes as on the skin, as they are drawn at the level (their push), then G5: the hair
     // hidden inside the hat's crown and pressed under its rim)
-    figure.hair.setClothes(f.garments, (g) => garmentPush(level, g));
+    figure.hair.setClothes(f.garments, (g) => hairOnClothes(level, garmentPush(level, g)));
     figure.hair.setHat(f.hat ? readHatVolume(f.hat) : null);
     dl('dress.show');
     // (J5: the stance the shoes give the poses; a placed shoe's is its fit's)
@@ -887,7 +887,7 @@ export class Human {
       // (the hair placed on the clothes and under the hat only where it is drawn: each placing is a warp of the cards
       // fitted to the head on the page; back at a level that draws it, the clothes fitted there place it)
       if (headDrawnAt(p.to)) {
-        figure.hair.setClothes(f.garments, (g) => garmentPush(level, g));
+        figure.hair.setClothes(f.garments, (g) => hairOnClothes(level, garmentPush(level, g)));
         figure.hair.setHat(f.hat ? readHatVolume(f.hat) : null);
       }
     }

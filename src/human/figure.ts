@@ -29,7 +29,7 @@ import { applySkin, disposeOwn, disposeSkinTemplates, islandFrames, loadSkin, pa
 import { farColours, renderIndex } from './levels';
 import type { HairColor } from '../hair/vendor/hair/style';
 import { applyEyes, applyMouth, eyesUniforms, mouthFront, mouthUniforms, patchEyes, patchMouth } from './eyes';
-import { HumanHair, type HairOrder } from './hair/runtime';
+import { HAIR_TURN_AT, HumanHair, type HairOrder } from './hair/runtime';
 import { wind, windToward } from '../core/wind';
 import type { BodyHairOrder } from './hair/body';
 import { faceDrawnAt, headDrawnAt, type BodyLevel } from './hair/lod';
@@ -2652,7 +2652,8 @@ export class HumanFigure {
       const now = this.expr.uPosed.value ? this.expr.uPoseHead.value as THREE.Matrix4 : null, fit = this.hairPose.uPosed.value ? this.hairPose.uPoseHead.value : null;
       if (now) now.decompose(_hp, _hqNow, _hs); else _hqNow.identity();
       if (fit) fit.decompose(_hp, _hqFit, _hs); else _hqFit.identity();
-      if (this.hair.update(dt, _hqNow, _hqFit, this.headYaw - this.hairYawFit)) this.needsDraw = true;
+      // (the head's turn on the shoulders, at the levels whose hair shows it: HAIR_TURN_AT)
+      if (this.hair.update(dt, _hqNow, _hqFit, HAIR_TURN_AT[this.level] ? this.headYaw - this.hairYawFit : 0)) this.needsDraw = true;
     }
     // (drying, at its pace: the levels toward dry with no rain, no water and no work)
     if (this.wetDrying > 0 && this.wet && this.wetSim.step(Math.min(dt, 0.1) * this.wetDrying, { exertion: 0, rain: 0, water: 0 })) { this.applyWet(); this.onWetStep?.(); }

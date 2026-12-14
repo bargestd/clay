@@ -47,6 +47,12 @@ export class JewelChainSkin {
      */
     closest(x: number, y: number, z: number, rings: number): Float64Array;
     /**
+     * the chain draped over the skin at its rest (chain.rs chain_drape): `params` its placement's piece with the
+     * rest's move, tilt and size in the extra's places; each of its DRAPE_PARTS parts' move in the chain's own frame
+     * (3 each), then each part's distance moved (m)
+     */
+    drape(pts: Float32Array, frame: Float64Array, params: Float64Array, tol: number): Float64Array;
+    /**
      * the skin with the clothes over it (jewel.ts dressedSkin, then chainSkin on it): `nrm` the skin's normals,
      * `dress` the regions dressed (neck, torso, upperArm.L, upperArm.R: their indices), the garments' positions and
      * triangles packed one after another with each one's count of floats and of indices and its stand-off where drawn,
@@ -192,6 +198,7 @@ export interface InitOutput {
     readonly jewelbody_nrm: (a: number) => [number, number];
     readonly jewelbody_pos: (a: number) => [number, number];
     readonly jewelchainskin_closest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly jewelchainskin_drape: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly jewelchainskin_dressed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number) => number;
     readonly jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
     readonly jewelchainskin_pos: (a: number) => [number, number];

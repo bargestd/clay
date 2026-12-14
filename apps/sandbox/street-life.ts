@@ -19,14 +19,14 @@ import type { Variant } from '../../src/human/archetypes';
 import type { LibraryGarment } from '../../src/human/wardrobe/look/library';
 import { MAP_LEVELS } from '../../src/human/wardrobe/mapLevels';
 import { METALS, withJewellery, type JewelIndex, type JewelIndexEntry, type JewelKind, type Spot, type WornJewel } from '../../src/human/wardrobe/jewellery/jewel';
-import { JEWEL_CARRY, inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
+import { JEWEL_CARRY, JEWEL_DRAPE, inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
 import { setWind } from '../../src/core/wind';
 import { getQuality, type PresetName } from '../../src/core/quality';
 import { FACE, HIDDEN_LEVEL, LADDER_RANK, LEVEL_COUNT, LINES, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
 import { WARM } from '../../src/human/warmPrograms';
 import { SHADOW_TWINS } from '../../src/human/shadowTwin';
 import { liveClothInTs } from '../../src/human/wardrobe/runtime/liveCloth';
-import { HAIR_BODY, hairInTs, hairKeep } from '../../src/human/hair/runtime';
+import { HAIR_BODY, HAIR_CLOTH_GAP, HAIR_TURN_AT, hairInTs, hairKeep } from '../../src/human/hair/runtime';
 import { lookInTs } from '../../src/human/wardrobe/look/lookWasm';
 import { palettesInTs } from '../../src/human/gpuSkin';
 import { shoesInTs } from '../../src/human/wardrobe/shoes/shoesWasm';
@@ -101,7 +101,15 @@ HAIR_HEAD.full = q.get('hairhead') !== 'street';
  *  bones (14 Dec 2026: Kobina's items 5 and 6); ?hairpush=0, ?hairturn=0, ?jewelcarry=street: as before, for the A/B */
 HAIR_BODY.push = q.get('hairpush') !== '0';
 HAIR_BODY.turn = q.get('hairturn') !== '0';
+/** ?hairturnat=near: the hair answers the head's turn at near too, not only at close (runtime.ts HAIR_TURN_AT), for the A/B */
+if (q.get('hairturnat') === 'near') HAIR_TURN_AT.near = true;
+/** ?hairgap=near,middle,far (m): how much further the cards lie off the clothes at those levels (src/human/hair/runtime.ts
+ *  HAIR_CLOTH_GAP), for the A/B */
+q.get('hairgap')?.split(',').forEach((x, i) => { if (x !== '' && Number.isFinite(Number(x))) HAIR_CLOTH_GAP[2 + i] = Number(x); });
 JEWEL_CARRY.full = q.get('jewelcarry') !== 'street';
+/** ?jeweldrape=0: a chain drawn whole at its rest, not draped over the chest and the clothes (src/human/wardrobe/jewellery/
+ *  placed.ts JEWEL_DRAPE), for the A/B */
+JEWEL_DRAPE.on = q.get('jeweldrape') !== '0';
 /** ?overclear=0|1|2|3: the clothes fitted over what is under them as before 14 Dec 2026 (0), or with the clearance
  *  from below alone (1), the lines' push-out at every vertex alone (2), or both (3, the default; src/human/spawn.ts
  *  CLEARANCE, wasm wardrobe_set_clearance), for the A/B */

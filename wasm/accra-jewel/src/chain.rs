@@ -564,4 +564,185 @@ impl ChainSkin {
         }
         ([0.0, 0.0, 0.0], 0.0, 1.0)
     }
+
+    /// whether any of the points `idx` of the chain placed (`world`) is in the skin, moved by d (inside's test, on a
+    /// part of the chain)
+    fn inside_of(&mut self, idx: &[u32], d: &V3, tol: f64) -> bool {
+        let mut w = [0.0f64; 3];
+        for &i in idx {
+            let i = i as usize;
+            let q: V3 = [self.world[3 * i] as f64 + d[0], self.world[3 * i + 1] as f64 + d[1], self.world[3 * i + 2] as f64 + d[2]];
+            let t = self.closest(&q, &mut w, 2);
+            if t < 0 {
+                continue;
+            }
+            let (p, nn) = self.on_tri(t as usize, &w);
+            let r = sub(&q, &p);
+            if dot(&r, &nn) < 0.0 && len(&r) > tol {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// the point at barycentrics `w` of the skin's triangle `t` (its first corner's index) and the triangle's normal
+    /// (not unit)
+    fn on_tri(&self, t: usize, w: &[f64; 3]) -> (V3, V3) {
+        let sp = &self.pos;
+        let st = &self.tri;
+        let (a, b, c) = (3 * st[t] as usize, 3 * st[t + 1] as usize, 3 * st[t + 2] as usize);
+        let aa: V3 = [sp[a] as f64, sp[a + 1] as f64, sp[a + 2] as f64];
+        let bb: V3 = [sp[b] as f64, sp[b + 1] as f64, sp[b + 2] as f64];
+        let cc: V3 = [sp[c] as f64, sp[c + 1] as f64, sp[c + 2] as f64];
+        let p: V3 = [
+            w[0] * aa[0] + w[1] * bb[0] + w[2] * cc[0],
+            w[0] * aa[1] + w[1] * bb[1] + w[2] * cc[1],
+            w[0] * aa[2] + w[1] * bb[2] + w[2] * cc[2],
+        ];
+        (p, cross(&sub(&bb, &aa), &sub(&cc, &aa)))
+    }
+
+    /// The chain draped over what it rests on (14 Dec 2026, Kobina: "chains kindof hang not sitting on the wearers body
+    /// or cloths"). The rest moves the chain whole, so its loop keeps the shape it was made in, and the front of it, made
+    /// to hang down a flat chest, stood 1 to 8 cm off a chest that slopes out under it. Here the chain at its rest
+    /// (`params`: its placement's piece with the rest's move, tilt and size) is cut into DRAPE_PARTS parts by the angle
+    /// round its own y (its loop goes once round it), and each part is moved straight toward the nearest point of the
+    /// skin it rests on (dressed: over the clothes as drawn) until one of its points would go in more than `tol`: a part
+    /// that lies on the shoulders or a collar already does not move, a part hanging free comes down onto the chest. The
+    /// moves, in the chain's own frame (its mesh's: the vertex shader adds them, each vertex the two parts' round it by
+    /// its angle, jewellery/placed.ts), then each part's distance moved (m)
+    pub fn chain_drape(&mut self, pts: &[f32], f: &F, params: &[f64], tol: f64) -> Vec<f64> {
+        let n = pts.len() / 3;
+        let m = placement(f, params);
+        self.world.clear();
+        self.world.resize(3 * n, 0.0);
+        let mut parts: Vec<Vec<u32>> = vec![Vec::new(); DRAPE_PARTS];
+        let mut mid = [[0.0f64; 3]; DRAPE_PARTS];
+        for i in 0..n {
+            let (x, y, z) = (pts[3 * i] as f64, pts[3 * i + 1] as f64, pts[3 * i + 2] as f64);
+            let p = apply(&m, x, y, z);
+            self.world[3 * i] = p[0] as f32;
+            self.world[3 * i + 1] = p[1] as f32;
+            self.world[3 * i + 2] = p[2] as f32;
+            let k = part_of(x, z);
+            parts[k].push(i as u32);
+            for c in 0..3 {
+                mid[k][c] += p[c];
+            }
+        }
+        let mut moved = [[0.0f64; 3]; DRAPE_PARTS];
+        let mut dist = [0.0f64; DRAPE_PARTS];
+        let mut w = [0.0f64; 3];
+        for k in 0..DRAPE_PARTS {
+            let idx = std::mem::take(&mut parts[k]);
+            if idx.is_empty() {
+                continue;
+            }
+            let c = sc(&mid[k], 1.0 / idx.len() as f64);
+            // (toward the nearest of the skin within reach of the part's middle; none: it stays)
+            let t = self.closest(&c, &mut w, DRAPE_RINGS);
+            if t >= 0 {
+                let (p, _) = self.on_tri(t as usize, &w);
+                let to = sub(&p, &c);
+                let l = len(&to);
+                if l > 1e-6 && !self.inside_of(&idx, &[0.0; 3], tol) {
+                    let d = sc(&to, 1.0 / l);
+                    // (out from the part's place in steps till one of its points would go in, then halved steps)
+                    let (mut lo, mut hi) = (0.0f64, f64::NAN);
+                    let mut s = DRAPE_STEP;
+                    while s <= DRAPE_REACH + 1e-9 {
+                        if self.inside_of(&idx, &sc(&d, s), tol) {
+                            hi = s;
+                            break;
+                        }
+                        lo = s;
+                        s += DRAPE_STEP;
+                    }
+                    if !hi.is_nan() {
+                        for _ in 0..8 {
+                            let h = (lo + hi) / 2.0;
+                            if self.inside_of(&idx, &sc(&d, h), tol) {
+                                hi = h;
+                            } else {
+                                lo = h;
+                            }
+                        }
+                    }
+                    // (a millimetre short of touching: between two parts' middles the shader mixes their moves, and a
+                    // link there would go in by what the skin bends away between them)
+                    let lo = (lo - DRAPE_BACK).max(0.0);
+                    moved[k] = sc(&d, lo);
+                    dist[k] = lo;
+                }
+            }
+            parts[k] = idx;
+        }
+        // (a part with none of the chain's points: its neighbours' move between them, round the loop)
+        let has: Vec<usize> = (0..DRAPE_PARTS).filter(|&k| !parts[k].is_empty()).collect();
+        if has.len() > 1 {
+            for k in 0..DRAPE_PARTS {
+                if !parts[k].is_empty() {
+                    continue;
+                }
+                let next = *has.iter().find(|&&j| j > k).unwrap_or(&has[0]);
+                let prev = *has.iter().rev().find(|&&j| j < k).unwrap_or(&has[has.len() - 1]);
+                let span = (next + DRAPE_PARTS - prev) % DRAPE_PARTS;
+                let t = ((k + DRAPE_PARTS - prev) % DRAPE_PARTS) as f64 / span.max(1) as f64;
+                for c in 0..3 {
+                    moved[k][c] = moved[prev][c] * (1.0 - t) + moved[next][c] * t;
+                }
+            }
+        }
+        // (into the chain's own frame: the placement's linear part undone)
+        let inv = inverse3(&m);
+        let mut out = vec![0.0f64; 4 * DRAPE_PARTS];
+        for k in 0..DRAPE_PARTS {
+            let v = moved[k];
+            for r in 0..3 {
+                out[3 * k + r] = inv[r] * v[0] + inv[3 + r] * v[1] + inv[6 + r] * v[2];
+            }
+            out[3 * DRAPE_PARTS + k] = dist[k];
+        }
+        out
+    }
+}
+
+/// the parts a chain is draped by (its angle round its own y cut evenly), how far a part's middle looks for the skin
+/// it comes down onto (TriIndex rings of 2 cm), the most a part moves, its first steps and how far short of touching
+/// it stops (m)
+pub const DRAPE_PARTS: usize = 32;
+const DRAPE_RINGS: i64 = 5;
+const DRAPE_REACH: f64 = 0.1;
+const DRAPE_STEP: f64 = 0.002;
+const DRAPE_BACK: f64 = 0.001;
+
+/// the part a point of the chain is in, by its angle round the chain's own y (atan2(x, z), from −π): the vertex
+/// shader's (jewellery/placed.ts DRAPE_MAIN) with each part's move at its middle
+#[inline]
+fn part_of(x: f64, z: f64) -> usize {
+    let a = x.atan2(z);
+    let k = ((a + js::PI) / (2.0 * js::PI) * DRAPE_PARTS as f64).floor();
+    if k.is_nan() || k < 0.0 {
+        0
+    } else {
+        (k as usize).min(DRAPE_PARTS - 1)
+    }
+}
+
+/// the inverse of a placement's linear part (3 × 3 by columns, from the 4 × 4's): the adjugate over the determinant
+fn inverse3(m: &[f64; 16]) -> [f64; 9] {
+    let (a, b, c) = (m[0], m[4], m[8]);
+    let (d, e, f) = (m[1], m[5], m[9]);
+    let (g, h, i) = (m[2], m[6], m[10]);
+    let co = [e * i - f * h, -(d * i - f * g), d * h - e * g];
+    let det = a * co[0] + b * co[1] + c * co[2];
+    if det.abs() < 1e-30 {
+        return [0.0; 9];
+    }
+    let k = 1.0 / det;
+    // (rows of the inverse: r0 = (ei−fh, ch−bi, bf−ce), r1 = (fg−di, ai−cg, cd−af), r2 = (dh−eg, bg−ah, ae−bd); by columns)
+    let r0 = [co[0], c * h - b * i, b * f - c * e];
+    let r1 = [co[1], a * i - c * g, c * d - a * f];
+    let r2 = [co[2], b * g - a * h, a * e - b * d];
+    [r0[0] * k, r1[0] * k, r2[0] * k, r0[1] * k, r1[1] * k, r2[1] * k, r0[2] * k, r1[2] * k, r2[2] * k]
 }

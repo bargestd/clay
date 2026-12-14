@@ -213,6 +213,15 @@ impl JewelChainSkin {
         let (at, tilt, size) = self.s.chain_rest(pts, &place::F::read(frame), params, tol);
         vec![at[0], at[1], at[2], tilt, size]
     }
+    /// the chain draped over the skin at its rest (chain.rs chain_drape): `params` its placement's piece with the
+    /// rest's move, tilt and size in the extra's places; each of its DRAPE_PARTS parts' move in the chain's own frame
+    /// (3 each), then each part's distance moved (m)
+    pub fn drape(&mut self, pts: &[f32], frame: &[f64], params: &[f64], tol: f64) -> Vec<f64> {
+        if frame.len() < place::FRAME_LEN || params.len() < place::PARAMS_LEN {
+            return vec![0.0; 4 * chain::DRAPE_PARTS];
+        }
+        self.s.chain_drape(pts, &place::F::read(frame), &params[..place::PARAMS_LEN], tol)
+    }
     /// TriIndex.closest(p, bary, rings) on this skin: the triangle (its first-corner index, −1 none) and the
     /// barycentrics (the proof's: closest checked against the TypeScript's on its own)
     pub fn closest(&mut self, x: f64, y: f64, z: f64, rings: i32) -> Vec<f64> {

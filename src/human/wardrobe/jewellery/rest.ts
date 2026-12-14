@@ -5,11 +5,11 @@
 // playground's ?jewel=ts) by jewel.ts's own, for the A/B. A body told with its clothes (the outfit's garments at rest:
 // placed.ts setClothes) has its chains rest on them (jewel.ts dressedSkin, both ways; 14 Dec 2026).
 import * as J from './jewel';
-import { chainRestWasm, chainSkinWasm, jewelWasmReady, type JewelChainSkinWasm } from './jewelWasm';
+import { chainDrapeWasm, chainRestWasm, chainSkinWasm, jewelWasmReady, type JewelChainSkinWasm } from './jewelWasm';
 
 export type RestAsk =
   | { type: 'skin'; key: string; pos: Float32Array; tri: Uint32Array; labels: Uint8Array; regions: string[]; o: J.V3; nrm?: Float32Array; clothes?: { pos: Float32Array; tri: Uint32Array; push?: number }[]; ts?: boolean }
-  | { type: 'rest'; id: number; key: string; pts: Float32Array; f: J.PlaceFrame; m: J.PieceOf; w: Pick<J.WornJewel, 'size' | 'turn'>; ts?: boolean };
+  | { type: 'rest'; id: number; key: string; pts: Float32Array; f: J.PlaceFrame; m: J.PieceOf; w: Pick<J.WornJewel, 'size' | 'turn'>; ts?: boolean; drape?: boolean };
 /** its rest, and the worker's ms on it (the skin's indexing, when this rest made it, included) */
 export type RestAnswer = { id: number; rest: J.ChainRest; ms: number } | { id: number; error: string };
 
@@ -29,7 +29,7 @@ async function answer(m: RestAsk): Promise<void> {
   try {
     if (!told || told.key !== m.key) throw new Error('the chain rest: no skin for this body');
     // (the module set up first, once a worker: not a rest's time)
-    if (!m.ts) await jewelWasmReady();
+    if (!m.ts || m.drape) await jewelWasmReady();
     const t = told, t0 = performance.now();
     let rest: J.ChainRest;
     if (m.ts) {
@@ -44,6 +44,11 @@ async function answer(m: RestAsk): Promise<void> {
     } else {
       skinWasm ??= chainSkinWasm(t.pos, t.tri, t.labels, t.regions, t.o, t.nrm, t.clothes);
       rest = chainRestWasm(skinWasm, m.pts, m.f, m.m, m.w);
+    }
+    // (draped over what it rests on, part by part, in the Rust whichever found the rest: placed.ts JEWEL_DRAPE)
+    if (m.drape) {
+      skinWasm ??= chainSkinWasm(t.pos, t.tri, t.labels, t.regions, t.o, t.nrm, t.clothes);
+      rest = { ...rest, drape: chainDrapeWasm(skinWasm, m.pts, m.f, m.m, m.w, rest).move };
     }
     (self as unknown as Worker).postMessage({ id: m.id, rest, ms: performance.now() - t0 } satisfies RestAnswer);
   } catch (err) {

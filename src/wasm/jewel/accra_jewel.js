@@ -137,6 +137,28 @@ export class JewelChainSkin {
         return v1;
     }
     /**
+     * the chain draped over the skin at its rest (chain.rs chain_drape): `params` its placement's piece with the
+     * rest's move, tilt and size in the extra's places; each of its DRAPE_PARTS parts' move in the chain's own frame
+     * (3 each), then each part's distance moved (m)
+     * @param {Float32Array} pts
+     * @param {Float64Array} frame
+     * @param {Float64Array} params
+     * @param {number} tol
+     * @returns {Float64Array}
+     */
+    drape(pts, frame, params, tol) {
+        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(frame, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF64ToWasm0(params, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.jewelchainskin_drape(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, tol);
+        var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v4;
+    }
+    /**
      * the skin with the clothes over it (jewel.ts dressedSkin, then chainSkin on it): `nrm` the skin's normals,
      * `dress` the regions dressed (neck, torso, upperArm.L, upperArm.R: their indices), the garments' positions and
      * triangles packed one after another with each one's count of floats and of indices and its stand-off where drawn,

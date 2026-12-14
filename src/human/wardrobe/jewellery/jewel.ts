@@ -542,7 +542,12 @@ export function carried(bone: M4, M: M4): M4 { return mul(bone, M); }
 // ---- the chain's rest
 /** a chain's rest: its move in the neck's frame (m), its tilt about the frame's x (degrees: + brings its front up) and
  *  its size over the size it was made at */
-export interface ChainRest { at: V3; tilt: number; size: number }
+export interface ChainRest {
+  at: V3; tilt: number; size: number;
+  /** the chain draped over what it rests on (wasm/accra-jewel chain.rs chain_drape, jewelWasm.ts chainDrapeWasm): each
+   *  part's move in the chain's own frame, 3 a part (none: drawn as it rests, whole) */
+  drape?: Float32Array;
+}
 /** the tilts a chain is tried at, and the sizes it grows to when it will not go round the neck at its own (to 2.25
  *  since 14 Dec 2026: at the middle level a collar fitted coarse and stood off as drawn, 21 mm over a check shirt, left
  *  a cuban link no rest up to 1.45, so it was drawn at its default place, floating off the neck; it rests at 2.02. A

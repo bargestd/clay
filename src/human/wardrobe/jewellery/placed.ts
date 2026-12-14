@@ -24,7 +24,7 @@ import * as J from './jewel';
 import { boneMap, fullMap } from '../shoes/shoe';
 import type { HumanFigure, StagePose } from '../../figure';
 import type { RestAnswer, RestAsk } from './rest';
-import { JewelPoserWasm, bodyFromRender, bodyWasm, earsWasm, jewelWasmReady, placeFrameWasm, placementWasm, type JewelBodyWasm } from './jewelWasm';
+import { DRAPE_PARTS, JewelPoserWasm, bodyFromRender, bodyWasm, earsWasm, jewelWasmReady, placeFrameWasm, placementWasm, type JewelBodyWasm } from './jewelWasm';
 
 /** the TypeScript's maths (jewel.ts, this file's loops), not the Rust port's: for the A/B (the playground's ?jewel=ts).
  *  Set before any jewellery is worn */
@@ -33,6 +33,32 @@ export function jewelleryInTs(on: boolean): void { jewelTs = on; }
 /** each piece carried by the full rig's bone the skin under it rides, where the body is skinned on the full rig (14 Dec
  *  2026: jewel.ts fullBoneOf); off: by its street bone, as before (the street playground's ?jewelcarry=street, the A/B) */
 export const JEWEL_CARRY = { full: true };
+/** a chain draped over what it rests on (14 Dec 2026: Kobina, "chains kindof hang not sitting on the wearers body or
+ *  cloths"): its rest found whole, then each of its parts brought onto the skin or the clothes under it (wasm/accra-jewel
+ *  chain.rs chain_drape, in the rest's worker), the vertex shader moving each vertex by the parts' moves round it
+ *  (DRAPE_MAIN). Off: drawn whole at its rest, as before (the street playground's ?jeweldrape=0, the A/B). Set before
+ *  any jewellery is worn */
+export const JEWEL_DRAPE = { on: true };
+/** the drape in the vertex shader: the vertex's angle round the chain's own y (its loop goes once round it) between
+ *  the middles of two of the DRAPE_PARTS parts, their moves mixed by it (chain.rs part_of: part k from −π + 2πk/N) */
+const DRAPE_PARS = /* glsl */ `uniform vec3 uDrape[${DRAPE_PARTS}];`;
+const DRAPE_MAIN = /* glsl */ `{
+  float drapeU = (atan(transformed.x, transformed.z) + PI) * ${(DRAPE_PARTS / (2 * Math.PI)).toFixed(9)} - 0.5;
+  float drapeF = floor(drapeU);
+  int drape0 = int(mod(drapeF, ${DRAPE_PARTS}.0)), drape1 = int(mod(drapeF + 1.0, ${DRAPE_PARTS}.0));
+  transformed += mix(uDrape[drape0], uDrape[drape1], drapeU - drapeF);
+}`;
+/** a chain's material (its main pass's, its shadow's depth) with the drape: one program for every chain (the same
+ *  function and key), each material its own moves (userData.drape, the piece's Drawn.drape) */
+function drapeCompile(this: THREE.Material, sh: THREE.WebGLProgramParametersWithUniforms): void {
+  sh.uniforms.uDrape = this.userData.drape as THREE.IUniform;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${DRAPE_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${DRAPE_MAIN}`);
+}
+const drapeKey = (): string => 'jewel-drape-1';
+function drapeOn(mats: readonly THREE.Material[], drape: THREE.IUniform | null): void {
+  if (!drape) return;
+  for (const m of mats) { m.userData.drape = drape; m.onBeforeCompile = drapeCompile; m.customProgramCacheKey = drapeKey; }
+}
 
 export const JEWELLERY_URL = '/data/v1/npc/jewellery/';
 
@@ -247,6 +273,8 @@ interface Drawn {
   full: number;
   /** its place's index in J.PLACES: its slot in the poser */
   slot: number;
+  /** a chain's drape (JEWEL_DRAPE): its parts' moves, the uniform its materials and its shadow's depth read; null: none */
+  drape: THREE.IUniform<Float32Array> | null;
 }
 
 export class PlacedJewellery {
@@ -351,17 +379,26 @@ export class PlacedJewellery {
         if (!d) {
           const lv = this.mapLevel, mesh = new THREE.Mesh(pc.geo, await materialsOf(pc, w, lv));
           if (seq !== this.wearSeq) { disposeMats(mesh); return; }
+          // (a chain draped: its materials and its shadow's depth read its parts' moves, none till its rest is found)
+          const drape = JEWEL_DRAPE.on && place.spot === 'neck' && pc.pts ? { value: new Float32Array(3 * DRAPE_PARTS) } : null;
+          if (drape) {
+            drapeOn(mesh.material as THREE.Material[], drape);
+            const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+            drapeOn([depth], drape);
+            mesh.customDepthMaterial = depth;
+          }
           mesh.matrixAutoUpdate = false;
           mesh.castShadow = this.shadows;
           mesh.visible = false;
           mesh.name = `${pc.m.id} @${w.place}`;
           this.group.add(mesh);
-          d = { place, w, look, pc, mesh, M: null, bone: -1, lv, slot: J.PLACES.indexOf(place), full: -1 };
+          d = { place, w, look, pc, mesh, M: null, bone: -1, lv, slot: J.PLACES.indexOf(place), full: -1, drape };
           this.drawn.set(w.place, d);
         } else if (d.look !== look) {
           const lv = this.mapLevel, mats = await materialsOf(pc, w, lv);
           if (seq !== this.wearSeq) { disposeList(mats); return; }
           disposeMats(d.mesh);
+          drapeOn(mats, d.drape);
           d.mesh.material = mats;
           d.look = look;
           d.lv = lv;
@@ -372,13 +409,14 @@ export class PlacedJewellery {
         // (carried by the full rig's bone the skin under it rides, where the body is skinned on the full rig)
         d.full = JEWEL_CARRY.full ? body.bones.indexOf(J.fullBoneOf(place)) : -1;
         const stand = place.spot === 'neck' && pc.pts && live ? this.standIn(body, f, pc, w) : null;
-        if (stand) this.setM(d, placementOf(f, pc.m, w, place.spot, stand));
+        if (stand) { this.setM(d, placementOf(f, pc.m, w, place.spot, stand)); this.drapeTo(d, stand); }
         else if (place.spot === 'neck' && pc.pts) {
           // (on the clothes: once they are in, when they are coming)
           const dd = d, b = body, wait = this.clothesWait?.p ?? Promise.resolve();
           chains.push(wait.then(() => (seq === this.wearSeq ? this.restOf(b, f, pc, w) : null)).then((rest) => {
             if (!rest || seq !== this.wearSeq || this.drawn.get(w.place) !== dd) return;
             this.setM(dd, placementOf(f, pc.m, w, place.spot, rest));
+            this.drapeTo(dd, rest);
             this.place();
           }, (e: unknown) => this.set({ error: msg(e) })));
         } else this.setM(d, placementOf(f, pc.m, w, place.spot));
@@ -397,6 +435,12 @@ export class PlacedJewellery {
     }
   }
 
+  /** a chain's parts' moves, from its rest (none: whole) */
+  private drapeTo(d: Drawn, r: J.ChainRest): void {
+    if (!d.drape) return;
+    if (r.drape?.length === d.drape.value.length) d.drape.value.set(r.drape);
+    else d.drape.value.fill(0);
+  }
   /** a piece's placement, and the poser told it */
   private setM(d: Drawn, M: J.M4): void {
     d.M = M;
@@ -423,6 +467,7 @@ export class PlacedJewellery {
         // (put away, made again by a wear, or another level asked meanwhile: these let go)
         if (this.drawn.get(k) !== d || d.lv === lv || this.mapLevel !== lv) { disposeList(mats); return; }
         disposeMats(d.mesh);
+        drapeOn(mats, d.drape);
         d.mesh.material = mats;
         d.lv = lv;
         this.stage?.redraw();
@@ -443,6 +488,7 @@ export class PlacedJewellery {
     if (!d) return;
     this.group.remove(d.mesh);
     disposeMats(d.mesh);
+    d.mesh.customDepthMaterial?.dispose();
     this.poser?.off(d.slot);
     this.drawn.delete(place);
   }
@@ -511,7 +557,7 @@ export class PlacedJewellery {
       const id = ++restSeq;
       r = new Promise<J.ChainRest>((ok, no) => restWaits.set(id, { ok, no }));
       const { id: pid, kind, hole, sit, fit } = pc.m;
-      ask({ type: 'rest', id, key: skin, pts: pc.pts!, f, m: { id: pid, kind, hole, sit, ...(fit?.neck ? { fit: { neck: fit.neck } } : {}) }, w: { size: w.size, turn: w.turn }, ts: jewelTs });
+      ask({ type: 'rest', id, key: skin, pts: pc.pts!, f, m: { id: pid, kind, hole, sit, ...(fit?.neck ? { fit: { neck: fit.neck } } : {}) }, w: { size: w.size, turn: w.turn }, ts: jewelTs, drape: JEWEL_DRAPE.on });
       r.then((x) => this.lastRest.set(`${body.key}|${pc.m.id}`, x), () => this.rests.delete(key));
       if (this.rests.size > 64) this.rests.delete(this.rests.keys().next().value!);
       this.rests.set(key, r);

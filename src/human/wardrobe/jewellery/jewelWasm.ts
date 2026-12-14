@@ -158,6 +158,17 @@ export function chainRestWasm(skin: JewelChainSkinWasm, pts: Float32Array, f: J.
   return { at: [r[0], r[1], r[2]], tilt: r[3], size: r[4] };
 }
 
+/** the parts a chain is draped by (wasm/accra-jewel chain.rs DRAPE_PARTS; placed.ts's shader reads as many) */
+export const DRAPE_PARTS = 32;
+/** a chain draped over the skin at its rest (chain.rs chain_drape): each part's move in the chain's own frame (3 a
+ *  part, what the vertex shader adds) and each part's distance moved (m) */
+export function chainDrapeWasm(skin: JewelChainSkinWasm, pts: Float32Array, f: J.PlaceFrame, m: J.PieceOf, w: Pick<J.WornJewel, 'size' | 'turn'>, rest: J.ChainRest, tol = 0.0006): { move: Float32Array; dist: Float32Array } {
+  const p = new Float64Array(PARAMS_LEN);
+  writePiece(p, 0, m, w, 'neck', rest);
+  const r = skin.drape(pts, frameNumbers(f), p, tol);
+  return { move: Float32Array.from(r.subarray(0, 3 * DRAPE_PARTS)), dist: Float32Array.from(r.subarray(3 * DRAPE_PARTS, 4 * DRAPE_PARTS)) };
+}
+
 /** placed.ts place()'s maths for one person: each piece (by its place's slot in jewel.ts PLACES) carried by its
  *  street bone into a pose, one call a pose, the pose written straight into the module and the matrices read through
  *  a view (nothing made a pose) */
