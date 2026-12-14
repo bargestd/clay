@@ -2734,3 +2734,128 @@ Output: the same to the bit (the proof above)
 Bench flight: not run (Adam's people are not in the flight)
 Not measured: other hardware; a crowd while it is being made (the jobprof window is steady, 30 s after ready)
 ```
+
+
+## An outer garment clears the one under it: the clearance from below (item 8b's rest, 14 Dec 2026)
+
+Kobina's go, through the main session: "Yes, build it here". Commit **56b9953**. The skirt that still came through a hoodie
+on woman 714 and woman 717 at near (the last 8b section) is gone at near and middle, in the page's own fits.
+
+### Why the stack's fit missed it (Node: fitter/repro.mjs runs the street's Fitter and matched the page to the vertex)
+
+The stack's fit sees the cloth under a garment through a field of cells, 4 × 4 a cage triangle, filled from the lower
+garment's *vertices*; the push-outs then move the upper garment's *vertices*. On the street's coarse levels neither is
+enough. Woman 714's midi skirt has 184 vertices at near and 24 at middle. Two faults came from that:
+
+- The hoodie's back at y ≈ 0.92 stood up to 17 mm inside a skirt triangle whose few corners left the cells under it
+  empty.
+- At the skirt's waistband (y ≈ 1.045), the hoodie's triangles cut the skirt between corners that were each clear: a
+  chord, up to 5 mm.
+
+### What changed (wasm/accra-human: src/wardrobe/layers/mod.rs, src/wardrobe/mod.rs)
+
+Two steps after the push-outs in `WardrobeGarment::fit_under`'s stacked branch:
+
+1. **The lines' push-out at every vertex**, not the seams' alone (`push_out_lines_by`, passes 0: each vertex by its own
+   need).
+2. **The clearance from below** (`layers::clear_below`):
+   - Each drawn vertex of each lower garment casts its own skin line outward through the garment's BVH. The lines are
+     made only in the regions the garment over them covers (`Part::lines_in`, each the first time it is asked for: a
+     tank over trousers makes none of the legs'). The fits are byte-identical to making them all, 48 of 48 files.
+   - The first crossing short of that vertex's height + 3 mm is carried out past it, by reach − t, together with the
+     crossings within 8 mm behind it (the lining keeps its thickness).
+   - Each corner moves by d·b/Σb², by the most it is asked for, along its lines.
+   - Every line is measured again each round, for PUSH_ROUNDS rounds. I tried measuring again only the lines that met
+     the garment's cloth in the first round: 15 of the test's 2716 lines meet it only after the first round's moves,
+     and a second pass then still moved 7 mm. Dropped.
+
+Other limits on the two steps:
+
+- **Neither step is relaxed over the garment.** I tried that first. Three passes carried a 20 mm need across whole
+  panels: 717's hoodie hem stood 44 mm past what cleared her skirt.
+
+  | variant (near + middle, 12 outfits) | lower through | upper inside | moved > 5 mm past need |
+  |---|---|---|---|
+  | off | 89, worst 29.7 mm | 87, worst 25.8 | – |
+  | clearance alone, relaxed 3 | 0 | 41, 25.8 | 112 of 331, worst 35.5 |
+  | lines at every vertex alone, relaxed 3 | 76, 29 | 2, 1.4 | 56 of 243, 29.6 |
+  | both, relaxed 3 | 4, 0.5 | 0 | 133 of 406, 44.5 |
+  | **both, neither relaxed (landed)** | **6, 2.6** | **0** | **44 of 226, 34.1** |
+
+  The 34 mm is one place: 717's hoodie hem front at middle, over a maxi skirt of 24 vertices. That is about 2 px on
+  someone 110 px tall.
+- **Body garments only.** Not shoes, hats or glasses, which sit by the body's own parts.
+- **Near, middle and far only.** `WardrobeGarment::set_level` is set by the fitter as it makes a garment ready. At the
+  editor's level the two steps took a four-layer outfit in the Phase E check from 37.7 ms to 126.2 ms. That was outside
+  the queue, so it is not a measurement, but the plain one-garment fit read 2.8 ms both ways. The editor's and close
+  level's cloth is fine enough for the field: close had 3 vertices through, up to 1.4 mm.
+- **GEN_VERSION** goes from 0 to 1.
+- **Switch:** the street's `?overclear=0|1|2|3`: 0 off, 1 the clearance alone, 2 the lines alone, 3 both, the default.
+  It runs through `CLEARANCE` in spawn.ts, the clothes worker's `load` message and wasm `wardrobe_set_clearance`.
+
+### Proved (Node, times nothing)
+
+- **The near crowd's 12 outfits (seed 7) at all four levels, off against on:**
+  - Editor and close: 24 of 24 fits byte-identical.
+  - Near: lower through 80 → 4 (worst 20.4 → 2.6 mm); upper inside 63 → 0.
+  - Middle: 9 → 2 (worst 29.7 → under 0.1 mm); 24 → 0.
+  - The lower garments never move.
+- **The crate's tests:** a new test, `the_clearance_from_below_clears_every_lower_vertex_and_keeps_the_cloth_whole`,
+  and the nine layer tests pass.
+- **Phase E's check** (tools/human/wardrobe/checks/e.mjs, written to the scratch folder): results identical to the
+  switch off (push-out 1097 vertices / 50.9 mm; street rest 1285 / 87.3 mm). The editor level, which it fits, does not
+  run the two steps.
+- **Phase I's check** fails I1 and I2 and stops on a null cloth, the same with the switch off: not this change.
+
+### The page (the main session's queue)
+
+- **Probe** (job 20261214T053523-adam-open-items-overclear-probe; garmdump and layers.mjs): the page's own fits of
+  714, 717 and 283, spawned alone at near and middle. With `?overclear=0` they match the earlier probe exactly (714 near:
+  16 of 84 through, up to 19.6 mm). With the default, at the draw-time push of 8 mm, 0 are through, at rest and posed;
+  with no push, at most 1.4 mm (714 near, posed).
+- **Look** (jobs overclear-look, the crowd, and overclear-look2, one person each; spinlook.mjs: 8 views round the
+  hips, above and below, at near and middle, off against on):
+  - **714 at near:** without it her grey skirt comes through the maroon hoodie's back in large patches; with it the
+    back is whole. The front, sides, above and below are the same both ways.
+  - **717 at near:** the same as 714.
+  - **717 at middle:** off, a grey band across her back and slits at the sides; on, clear but for a sliver at the hem
+    in one side view.
+  - **714 at middle:** better, not done. One grey triangle is left on her back, and a small one at a side.
+  - **752 (sweatshirt over shorts), 516, 88:** the same both ways, nothing through.
+  - The coarse levels' boxy, flared shapes (Kobina's item 3) look the same either way.
+- **Cost** (Node, the 12 outfits, fitbench.mjs: one untimed fit of the person, then off, on, on, off, the cache
+  emptied before each fit, 6 quartets an outfit and level; the median of the paired differences):
+  - The first two jobs were not usable. Cost, at load 9.8, had close, the control, at +26 %. Cost2 had the body set up
+    in each quartet's first fit only, so "on" read 85 % cheaper even at close. Cost3 fixed that with the untimed fit.
+  - Cost3, the clearance as first built: close −0.05 ms (the control), near +1.14 ms an outfit (+59 %), middle +0.20.
+  - The split (overclear-split): the clearance alone near +0.69 ms, the lines at every vertex alone near +0.29 ms. The
+    clearance cost most where nothing needed clearing (88 +1.19 ms), so the cost was its lines and rays.
+  - Cost4, with the lines made by region (landed): close −0.02 ms, **near 1.77 → 2.46 ms an outfit (+0.62, +32 %),
+    middle 0.87 → 0.97 ms (+0.10, +10 %)**.
+
+### Perf
+
+```
+Perf: the clearance from below and the lines at every vertex (WardrobeGarment::fit_under, item 8b)
+Scales with: a refit's garments at near, middle and far: each lower garment's drawn vertices in the regions the one
+  over it covers (rays through that garment's BVH, PUSH_ROUNDS rounds at most), and the upper garment's vertices in
+  the regions worn under it (a closest point on the skin and a ray each). Nothing per frame.
+Frame: no change (it runs in the clothes worker at a fit).
+Worker (Node, the 12 outfits of the near crowd, paired off/on/on/off, 6 quartets, M3 Pro, loaded machine):
+  close 5.94 -> 6.08 ms an outfit, paired median -0.02 (the control: it does not run there)
+  near  1.77 -> 2.46 ms an outfit (+0.62, +32 %)
+  middle 0.87 -> 0.97 ms an outfit (+0.10, +10 %)
+Memory: a lower garment's lines (32 bytes a drawn vertex asked for), kept with the stack's fit.
+Per preset: the same on all (gameplay-free, the picture only); ?overclear=0 turns it off.
+Bench flight: not run (the street's people are not in it).
+Not measured: the page's own fit times (only Node's); other hardware.
+```
+
+### TypeScript left in what this touched
+
+- worker.ts: one `wardrobe_set_clearance` call on `load` (the worker's message).
+- spawn.ts: `CLEARANCE` and the `load` message's field.
+- street-life.ts: reading `?overclear=`.
+- fitter.ts: `X.set_level`.
+
+All of it is glue. The two steps are Rust.
