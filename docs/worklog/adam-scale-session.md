@@ -1571,13 +1571,17 @@ Kept in TypeScript because the Rust was slower (copying in costs more than the l
 hash53 for the fit keys 1.26 against 1.82 µs; the hide's ring edit 2.2 against 4.1 µs; the stance's floor 7.8
 against 12.9 µs; the hide masks' OR 5 against 12 µs and their union 8 against 25 µs.
 
-Chrome (threadprof, 60 people, pool 4, 20 s, A B A B): not usable yet. The tool names a thread by the file it runs
-most, and with the fitting in Rust the clothes workers and the body workers both run mostly accra_human_bg.wasm, so
-their busy times come out as one; the four runs' totals also differed twofold run to run (85 to 165 s of all threads).
-A scratch copy that tells the clothes threads by the files they run (scratchpad/adam/clothesfit/threadprof-threads.mjs)
-waits on the browser lock; its numbers go here when they are in. In the TypeScript runs the clothes worker's own
-TypeScript was at least 4.5 and 13.4 s of the 20 (seatsOf, near, dijkstra, vertexNormals, add, clothOf first); in
-the Rust runs what is left of it is 0.9 and 1.4 s, the messages and the hand-over.
+Chrome (threadprof, 60 people, pool 4, 20 s, Rust and `?clothes=ts` in turn, A B A B): the repo's threadprof names a
+thread by the file it runs most, and with the fitting in Rust the clothes workers and the body workers both run mostly
+accra_human_bg.wasm, so they came out as one; a scratch copy (scratchpad/adam/clothesfit/threadprof-threads.mjs)
+tells the clothes threads by the files they run. The four clothes threads' busy time: Rust 37,969 and 17,504 ms,
+TypeScript 17,057 and 25,943 ms. Those follow how much was being made in the window more than the port: the steps
+that are Rust both ways and run once a garment level is made (transfer_skin and bind) took 2,547 and 1,080 ms in the
+Rust runs and 664 and 1,285 ms in the TypeScript runs. Per ms of those, the clothes threads were busy 14.9 and 16.2
+ms with the Rust, 25.7 and 20.2 with the TypeScript: about a third less, a rough measure and not a clean A/B. In the
+TypeScript runs cloth.ts alone was 4.9 and 9.3 s of the clothes threads' time; in the Rust runs all their TypeScript
+(fitter.ts and worker.ts, the hand-over and the messages) was 1.5 and 0.8 s. The tool counted no frames in these runs,
+so the page's frame times were not measured here.
 
 TypeScript left and why: the worker's messages, the ReadyStore and its caches; the JSON the Rust is handed (openings,
 landmarks, manifest); the cache keys (hash53 and the ring edits' strings); the places and edits objects built for a
