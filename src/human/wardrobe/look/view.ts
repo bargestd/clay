@@ -131,8 +131,10 @@ function patchDirt(mat: THREE.MeshStandardMaterial, u: () => DirtUniforms, progr
 /** how far a level's garments stand off along their normals (m, GARMENT_LEVELS' order): a coarse body's broad
  *  triangles reach from under the cloth to the skin left bare (a far chest's from the waist to the neck: only those
  *  covered all round are hidden) and came through the coarse cloth over them; a centimetre or two is nothing at the
- *  level's distance */
-const LEVEL_PUSH = [0, 0, 0.004, 0.009, 0.02];
+ *  level's distance. The far level's 3 cm since its garments were made again by Kobina's remesh (items 3 and 4, 14 Dec
+ *  2026): they hug the body now, and in a held pose 2 cm left the body through a woman's shorts and a slit in a man's
+ *  trousers, which 3 cm cleared (the extra centimetre a fifth of a pixel at the level's 35 px) */
+const LEVEL_PUSH = [0, 0, 0.004, 0.009, 0.03];
 /** how much further a level's garment stands off for each garment it was fitted over (m, GARMENT_LEVELS' order;
  *  FittedGarment.under): a coarse level's broad triangles cut the chords of the cloth they were fitted over, and the
  *  one under came through them (14 Dec 2026: the chino shorts through an untucked check shirt at the near level, up to
@@ -141,8 +143,15 @@ const LEVEL_PUSH = [0, 0, 0.004, 0.009, 0.02];
  *  third at rest (in one held pose a few of the trousers' points stay out, ~1.5 cm, which 1.2 cm more would not clear
  *  either: a third of a pixel at that level). Kept that low for the chains: a chain rests over its clothes as drawn
  *  (jewel.ts dressedSkin), and over a collar stood 18 mm or more off it a cuban link found no rest at any of its sizes.
- *  The far level's is its own stand-off, not measured (no chains there) */
-const LAYER_PUSH = [0, 0, 0.008, 0.006, 0.02];
+ *  The far level's is its own stand-off (no chains there): 3 cm with the remeshed levels, where a man's jeans'
+ *  waistband showed through his tee at 2 (a sliver of it still at 4) */
+const LAYER_PUSH = [0, 0, 0.008, 0.006, 0.03];
+/** the street's ?levelpush= and ?layerpush= (near, middle, far, m): the two stand-offs set for the A/B of the street
+ *  levels made again by Kobina's remesh (Adam at scale, items 3 and 4, 14 Dec 2026), before anyone is drawn */
+export function setGarmentPush(level?: readonly number[], layer?: readonly number[]): void {
+  level?.forEach((x, i) => { LEVEL_PUSH[2 + i] = x; });
+  layer?.forEach((x, i) => { LAYER_PUSH[2 + i] = x; });
+}
 /** a garment's stand-off at a level: LEVEL_PUSH, and LAYER_PUSH for each garment it was fitted over (m) */
 export const garmentPush = (level: number, g: Pick<FittedGarment, 'under'>): number => (LEVEL_PUSH[level] ?? 0) + (LAYER_PUSH[level] ?? 0) * (g.under ?? 0);
 

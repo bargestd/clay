@@ -1602,6 +1602,16 @@ impl WardrobeGarment {
         self.hang_slit = skin::hang::Slit { at, top };
     }
 
+    /// the two-scale detail's strength for the next bind (§7.3, the fit template's `detail`): a street level made by
+    /// Kobina's remesh (tools/human/wardrobe/remesh_levels.mjs; Adam at scale, items 3 and 4, 14 Dec 2026) is bound
+    /// at 0, its cloth itself to the cage. The detail is the cloth's folds over its smoothed self, and a level of a few
+    /// hundred triangles has no folds: smoothed at the close level's ten steps its broad triangles shrank by 4 cm at
+    /// the median and up to 18 at the far level (the levels cut before the remesh: 9 and 27), and that gap, turned
+    /// with the fitted surface's frames on another body, threw a point of a zip jacket's back hem 16 cm out
+    pub fn set_detail(&mut self, k: f32) {
+        Rc::make_mut(&mut self.g).template.detail = k;
+    }
+
     /// the garment level this is (the fitter's, as it makes it ready: 0 the editor's .. 4 far). The stack's fit over the
     /// coarse levels (CLEARANCE) runs from the near level down: the editor and close levels' cloth is fine enough for
     /// the push-outs alone, and at the editor's the two would cost an outfit of four 126 ms, not 38
@@ -1948,6 +1958,242 @@ pub fn wardrobe_lod_placed(body: &WardrobeBody, level: u8, skeleton: u8, bone: u
     Ok(l.write())
 }
 
+/// Each point's distance (`points`, 3 a point) to a surface (`b_pos`, `b_idx`), m, looked for out to `cap` (a point
+/// with nothing nearer gets `cap`): the outer surface's extras, a hood or collar standing off the main piece (Adam at
+/// scale, items 3 and 4, 14 Dec 2026)
+#[wasm_bindgen]
+pub fn wardrobe_point_distances(points: &[f32], b_pos: &[f32], b_idx: &[u32], cap: f32) -> Vec<f32> {
+    let bvh = geom::bvh::Bvh::new(b_pos, &geom::vec::tris_of(b_idx));
+    (0..points.len() / 3).map(|v| bvh.closest(geom::vec::get(points, v), cap * cap).map_or(cap, |q| q.d2.sqrt())).collect()
+}
+
+/// How far one surface strays from another (Adam at scale, items 3 and 4, 14 Dec 2026: a garment's street levels made by
+/// Kobina's remesh from its editor level's outer surface, a step at a time, each step's shape measured both ways):
+/// every vertex of `a` and the middle of each of its triangles (`a_idx`; empty: its vertices alone), each one's distance
+/// to the surface of `b` (`b_pos`, `b_idx`), looked for out to `cap` (m; a point with nothing nearer counts as `cap`).
+/// [mean, the 99th centile, the most, the points measured], m
+#[wasm_bindgen]
+pub fn wardrobe_shape_distance(a_pos: &[f32], a_idx: &[u32], b_pos: &[f32], b_idx: &[u32], cap: f32) -> Vec<f32> {
+    let bvh = geom::bvh::Bvh::new(b_pos, &geom::vec::tris_of(b_idx));
+    let at = |p: geom::vec::V3| bvh.closest(p, cap * cap).map_or(cap, |q| q.d2.sqrt());
+    let mut d: Vec<f32> = (0..a_pos.len() / 3).map(|v| at(geom::vec::get(a_pos, v))).collect();
+    for t in a_idx.chunks_exact(3) {
+        let (x, y, z) = (geom::vec::get(a_pos, t[0] as usize), geom::vec::get(a_pos, t[1] as usize), geom::vec::get(a_pos, t[2] as usize));
+        d.push(at([(x[0] + y[0] + z[0]) / 3.0, (x[1] + y[1] + z[1]) / 3.0, (x[2] + y[2] + z[2]) / 3.0]));
+    }
+    if d.is_empty() {
+        return vec![0.0; 4];
+    }
+    let n = d.len();
+    let mean = (d.iter().map(|&x| x as f64).sum::<f64>() / n as f64) as f32;
+    let most = d.iter().fold(0.0f32, |m, &x| m.max(x));
+    let k = ((n - 1) as f64 * 0.99) as usize;
+    let (_, p99, _) = d.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
+    vec![mean, *p99, most, n as f32]
+}
+
+/// Which of a garment's triangles can be seen from outside the person (Adam at scale, items 3 and 4, 14 Dec 2026: the
+/// street levels made by Kobina's remesh from the editor level's outer surface take a hood's shell, a collar's top and a
+/// pocket's face along, and leave their linings and undersides): for each triangle `test` names, rays from its middle
+/// in `rays` directions spread over the sphere (both its sides), against the garment's own triangles (`pos`, `idx`) and
+/// the body's (`body_pos`, `body_idx`); a ray that meets nothing within `reach` (m) escapes. Each tested triangle's
+/// escaped rays (at most 255)
+#[wasm_bindgen]
+pub fn wardrobe_seen_from_outside(pos: &[f32], idx: &[u32], test: &[u32], body_pos: &[f32], body_idx: &[u32], rays: u32, reach: f32) -> Vec<u8> {
+    let (tris, body) = (geom::vec::tris_of(idx), geom::vec::tris_of(body_idx));
+    import::outer::seen_counts(pos, &tris, test, body_pos, &body, rays, reach).into_iter().map(|n| n.min(255) as u8).collect()
+}
+
+/// A mesh's pieces turned to face away from the body (import::outer::face_out; Adam at scale, items 3 and 4, 14 Dec
+/// 2026: the remeshed street levels of the skirts whose shell is wound to face the body): `idx` 3 a triangle, returned
+/// with each open piece that faces the body (`body_pos`, `body_idx`) over more of its area than away, and each closed
+/// one wound inward (its signed volume under 0), turned round; the triangles within `near` (m) of the body leave the
+/// vote. The last entry is how many pieces were turned
+#[wasm_bindgen]
+pub fn wardrobe_face_out(pos: &[f32], idx: &[u32], body_pos: &[f32], body_idx: &[u32], near: f32) -> Vec<u32> {
+    let (mut tris, body) = (geom::vec::tris_of(idx), geom::vec::tris_of(body_idx));
+    let turned = import::outer::face_out(pos, &mut tris, body_pos, &body, near);
+    let mut out: Vec<u32> = tris.iter().flatten().copied().collect();
+    out.push(turned);
+    out
+}
+
+/// a mesh's welded loops, flat, and their lengths: `loops` the vertices, `lens` each loop's count
+fn loops_of(loops: &[u32], lens: &[u32], n: usize, what: &str) -> Result<Vec<Vec<u32>>, String> {
+    if lens.iter().map(|&k| k as usize).sum::<usize>() != loops.len() || loops.iter().any(|&v| v as usize >= n) {
+        return Err(format!("{what}: the loops' lengths add up to their vertices, each one of the mesh's"));
+    }
+    let mut at = 0;
+    Ok(lens
+        .iter()
+        .map(|&k| {
+            let l = loops[at..at + k as usize].to_vec();
+            at += k as usize;
+            l
+        })
+        .collect())
+}
+
+/// a mesh's triangles, checked against its vertices
+fn checked_tris(idx: &[u32], n: usize, what: &str) -> Result<Vec<[u32; 3]>, String> {
+    if !idx.len().is_multiple_of(3) || idx.iter().any(|&v| v as usize >= n) {
+        return Err(format!("{what}: three of its vertices a triangle"));
+    }
+    Ok(geom::vec::tris_of(idx))
+}
+
+/// A garment's editor level's outer surface, for its street levels made again by Kobina's remesh (Adam at scale, items
+/// 3 and 4, 14 Dec 2026; import::outer::outer): the main piece (its soft triangles split at the openings, the one
+/// bordering half the openings' edges that lies farthest from the body) and the extras that stand off it and can be
+/// seen from outside (a hood's shell, a collar's top, a pocket's face), the scraps left out
+#[wasm_bindgen]
+pub struct WardrobeOuter {
+    o: import::outer::Outer,
+}
+
+#[wasm_bindgen]
+impl WardrobeOuter {
+    /// `pos`, `idx` the editor level (its render vertices); `rigid` each vertex's rigid group (0 the cloth; empty: all
+    /// cloth); `loops` the openings' loops in its vertices, flat, `lens` each one's count; the body's surface
+    #[wasm_bindgen(constructor)]
+    pub fn new(pos: &[f32], idx: &[u32], rigid: &[u8], loops: &[u32], lens: &[u32], body_pos: &[f32], body_idx: &[u32]) -> Result<WardrobeOuter, String> {
+        let n = pos.len() / 3;
+        let tris = checked_tris(idx, n, "outer")?;
+        let body = checked_tris(body_idx, body_pos.len() / 3, "outer's body")?;
+        if !rigid.is_empty() && rigid.len() != n {
+            return Err("outer: a rigid group a vertex, or none".into());
+        }
+        let openings = loops_of(loops, lens, n, "outer")?;
+        let o = import::outer::outer(pos, &tris, rigid, &openings, body_pos, &body).ok_or("no outer surface: no piece borders half the openings")?;
+        Ok(WardrobeOuter { o })
+    }
+    /// the main piece's triangles
+    pub fn main_tris(&self) -> Vec<u32> {
+        self.o.main.clone()
+    }
+    /// its mean distance off the body, m
+    pub fn off(&self) -> f32 {
+        self.o.off
+    }
+    /// the pieces the soft triangles fell into
+    pub fn pieces(&self) -> u32 {
+        self.o.pieces
+    }
+    /// the extra pieces, the largest first
+    pub fn extras(&self) -> u32 {
+        self.o.extras.len() as u32
+    }
+    /// extra piece `i`'s triangles
+    pub fn extra_tris(&self, i: u32) -> Vec<u32> {
+        self.o.extras.get(i as usize).map_or_else(Vec::new, |x| x.tris.clone())
+    }
+    /// each extra piece's share of the main piece's area, and how far it stands off it (the 99th centile, the most, m)
+    pub fn extra_stats(&self) -> Vec<f64> {
+        self.o.extras.iter().flat_map(|x| [x.share, x.p99 as f64, x.most as f64]).collect()
+    }
+    /// the scraps left out, and their share of the main piece's area together
+    pub fn scraps(&self) -> u32 {
+        self.o.scraps
+    }
+    pub fn scrap_share(&self) -> f64 {
+        self.o.scrap_share
+    }
+}
+
+/// Some of a level's triangles as a mesh for the remesh (import::outer::sub_mesh): `groups` the level's (material, first
+/// triangle, count, three a group), `tris` the triangles wanted. Its positions, UVs, triangles and their materials
+#[wasm_bindgen]
+pub struct WardrobeSubMesh {
+    pos: Vec<f32>,
+    uv: Vec<f32>,
+    tri: Vec<u32>,
+    mat: Vec<u32>,
+}
+
+#[wasm_bindgen]
+impl WardrobeSubMesh {
+    #[wasm_bindgen(constructor)]
+    pub fn new(pos: &[f32], uv: &[f32], idx: &[u32], groups: &[u32], tris: &[u32]) -> Result<WardrobeSubMesh, String> {
+        let n = pos.len() / 3;
+        checked_tris(idx, n, "sub mesh")?;
+        if uv.len() != 2 * n || tris.iter().any(|&t| t as usize >= idx.len() / 3) {
+            return Err("sub mesh: a UV a vertex, and triangles of the level".into());
+        }
+        let (pos, uv, tri, mat) = import::outer::sub_mesh(pos, uv, idx, groups, tris);
+        Ok(WardrobeSubMesh { pos, uv, tri, mat })
+    }
+    pub fn pos(&self) -> Vec<f32> {
+        self.pos.clone()
+    }
+    pub fn uv(&self) -> Vec<f32> {
+        self.uv.clone()
+    }
+    pub fn tri(&self) -> Vec<u32> {
+        self.tri.clone()
+    }
+    pub fn mat(&self) -> Vec<u32> {
+        self.mat.clone()
+    }
+}
+
+/// A remeshed mesh as a street level's cloth (import::outer::level_cloth): welded, its open loops matched to the editor
+/// level's openings (`ed_pos`, `loops` flat and `lens`), its render vertices by material
+#[wasm_bindgen]
+pub struct WardrobeLevelCloth {
+    c: import::outer::LevelCloth,
+}
+
+#[wasm_bindgen]
+impl WardrobeLevelCloth {
+    /// `pos`, `uv` a vertex, `tri`, `mat` a triangle: the remesh's
+    #[wasm_bindgen(constructor)]
+    pub fn new(pos: &[f32], uv: &[f32], tri: &[u32], mat: &[u32], ed_pos: &[f32], loops: &[u32], lens: &[u32]) -> Result<WardrobeLevelCloth, String> {
+        let n = pos.len() / 3;
+        checked_tris(tri, n, "level cloth")?;
+        if uv.len() != 2 * n || mat.len() != tri.len() / 3 {
+            return Err("level cloth: a UV a vertex, a material a triangle".into());
+        }
+        let openings = loops_of(loops, lens, ed_pos.len() / 3, "level cloth's openings")?;
+        Ok(WardrobeLevelCloth { c: import::outer::level_cloth(pos, uv, tri, mat, ed_pos, &openings) })
+    }
+    /// the cloth, welded
+    pub fn pos(&self) -> Vec<f32> {
+        self.c.pos.clone()
+    }
+    pub fn tri(&self) -> Vec<u32> {
+        self.c.tri.clone()
+    }
+    /// each opening found: its index among the editor level's
+    pub fn loop_openings(&self) -> Vec<u32> {
+        self.c.loops.iter().map(|l| l.0).collect()
+    }
+    /// their loops in the cloth's vertices, flat, and each one's count
+    pub fn loops(&self) -> Vec<u32> {
+        self.c.loops.iter().flat_map(|l| l.1.iter().copied()).collect()
+    }
+    pub fn loop_lens(&self) -> Vec<u32> {
+        self.c.loops.iter().map(|l| l.1.len() as u32).collect()
+    }
+    /// the open loops no opening took
+    pub fn unmatched(&self) -> u32 {
+        self.c.unmatched
+    }
+    /// the render vertices: each one's cloth vertex, and its UV
+    pub fn split(&self) -> Vec<u32> {
+        self.c.split.clone()
+    }
+    pub fn uvs(&self) -> Vec<f32> {
+        self.c.uvs.clone()
+    }
+    /// the triangles in the render vertices, by material, and the groups (material, first triangle, count)
+    pub fn indices(&self) -> Vec<u32> {
+        self.c.indices.clone()
+    }
+    pub fn groups(&self) -> Vec<u32> {
+        self.c.groups.iter().flatten().copied().collect()
+    }
+}
+
 /// H5 (ADR-0024): a garment level cut by half-edge collapses on the file's own UVs (import::reduce). `pos` the cloth
 /// (welded), `indices` its triangles, `uv` 2 a corner (3 × triangle + corner; empty: none), `key` a triangle's material
 /// and rigid group (equal where they are), `target` the triangles wanted. Six a triangle kept: its three cloth vertices,
@@ -2151,6 +2397,52 @@ pub fn wardrobe_body_street_rest(human: &crate::Human) -> Result<Vec<f32>, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// seen from outside: a box's outer faces are seen, a sheet inside it is not, and nothing hits itself
+    #[test]
+    fn seen_from_outside_tells_a_shell_from_what_it_covers() {
+        // a closed box (12 triangles) round a small square sheet at its middle
+        let bx: Vec<f32> = vec![-1., -1., -1., 1., -1., -1., 1., 1., -1., -1., 1., -1., -1., -1., 1., 1., -1., 1., 1., 1., 1., -1., 1., 1.];
+        let bi: Vec<u32> = vec![0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 3, 0, 4, 3, 4, 7];
+        let mut pos = bx.clone();
+        pos.extend_from_slice(&[-0.2, 0.0, -0.2, 0.2, 0.0, -0.2, 0.2, 0.0, 0.2, -0.2, 0.0, 0.2]);
+        let mut idx = bi.clone();
+        idx.extend_from_slice(&[8, 10, 9, 8, 11, 10]);
+        let s = wardrobe_seen_from_outside(&pos, &idx, &(0..14).collect::<Vec<u32>>(), &[], &[], 64, 10.0);
+        assert!(s[..12].iter().all(|&x| x > 8), "{s:?}");
+        assert!(s[12..].iter().all(|&x| x == 0), "{s:?}");
+    }
+
+    /// the shape measure: a sheet against itself is 0 everywhere; against itself lifted 2 mm, 2 mm at every point; a
+    /// point past `cap` counts as `cap`
+    #[test]
+    fn the_shape_distance_measures_each_point_to_the_other_surface() {
+        let (n, h) = (9usize, 0.05f32);
+        let sheet = |lift: f32| -> (Vec<f32>, Vec<u32>) {
+            let mut pos = Vec::new();
+            let mut idx = Vec::new();
+            for j in 0..n {
+                for i in 0..n {
+                    pos.extend_from_slice(&[i as f32 * h, lift, j as f32 * h]);
+                }
+            }
+            for j in 0..n - 1 {
+                for i in 0..n - 1 {
+                    let a = (j * n + i) as u32;
+                    idx.extend_from_slice(&[a, a + 1, a + n as u32, a + 1, a + n as u32 + 1, a + n as u32]);
+                }
+            }
+            (pos, idx)
+        };
+        let (p0, i0) = sheet(0.0);
+        let (p1, _) = sheet(0.002);
+        let same = wardrobe_shape_distance(&p0, &i0, &p0, &i0, 0.03);
+        assert!(same[2] < 1e-6 && same[3] as usize == n * n + i0.len() / 3, "{same:?}");
+        let up = wardrobe_shape_distance(&p1, &i0, &p0, &i0, 0.03);
+        assert!((up[0] - 0.002).abs() < 1e-5 && (up[2] - 0.002).abs() < 1e-5 && (up[1] - 0.002).abs() < 1e-5, "{up:?}");
+        let far = wardrobe_shape_distance(&[0.0, 1.0, 0.0], &[], &p0, &i0, 0.03);
+        assert_eq!(far, vec![0.03, 0.03, 0.03, 1.0]);
+    }
 
     #[test]
     fn bands_follow_the_prompt() {

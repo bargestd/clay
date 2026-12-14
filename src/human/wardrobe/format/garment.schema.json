@@ -120,6 +120,14 @@
                 "landmark": { "type": "string", "minLength": 1 }
               }
             }
+          },
+          "detail": {
+            "type": "number", "minimum": 0, "maximum": 1,
+            "description": "the two-scale detail's strength the level is bound at (the fit template's own when none): Kobina's remeshed street levels are bound at 0, their cloth itself to the cage (14 Dec 2026)"
+          },
+          "was": {
+            "type": "object", "required": ["file", "vertexCount", "triangleCount"],
+            "description": "a street level made again by Kobina's remesh from the editor level (tools/human/wardrobe/remesh_levels.mjs, 14 Dec 2026): the level as it was (its file, counts, groups and openings, as above), its file kept beside the new one for the street's ?remesh=0 until the A/B is judged"
           }
         }
       }

@@ -2341,6 +2341,35 @@ const spanOf = (category: Category) => {
   return LEVEL_SPAN[sp.fills?.length ? 'dress' : (sp.part as keyof typeof LEVEL_SPAN)] ?? LEVEL_SPAN.top;
 };
 
+/** A bound garment level made ready on the reference, as compute makes each one: its openings, a shoe's anchored groups
+ *  and toe, the bind, the skin's transfer, a made garment's correctives, its fit over nothing worn and its cages, and
+ *  the repose for the correctives. The fitted positions and the cages, for its file (X.lod). Shared with the street
+ *  levels remade from a pack's own editor level (tools/human/wardrobe/remesh_levels.mjs; Adam at scale, items 3 and 4,
+ *  14 Dec 2026), so a level is made one way. `stage` is told each step as it starts (compute's progress) */
+export function bindLevel(ctx: ImportContext, X: Accra.WardrobeGarment, a: { loops: { name: string; loop: number[] }[]; shoe?: { anchored: Uint8Array; toe: number }; hangSlit?: { at: number; top: number }; made: boolean; lm: string; stage?: (what: string) => void }): { fitted: Float32Array; cages: Float32Array } {
+  if (a.loops.length) X.set_openings(JSON.stringify(a.loops));
+  if (a.shoe) {
+    X.set_anchored(a.shoe.anchored);
+    X.set_toe_stiffness(a.shoe.toe);
+  }
+  ctx.W.set(ctx.ref.pos);
+  a.stage?.('bind');
+  X.bind(ctx.W, true);
+  a.stage?.('skin');
+  if (a.hangSlit) X.set_hang_slit(a.hangSlit.at, a.hangSlit.top);
+  X.transfer_skin(ctx.W, ctx.R, a.lm);
+  // a made garment's correctives: the body's faded to its own by the body's rule where its weights part (ADR-0030)
+  if (a.made) X.set_correctives(CORRECTIVES_MADE);
+  a.stage?.('cages');
+  const stack = new ctx.js.WardrobeStack(ctx.W);
+  let cages: Float32Array, fitted: Float32Array;
+  try { fitted = X.fit_over(ctx.W, stack, true); cages = X.cages(ctx.W); } finally { stack.free(); }
+  // the correctives: the fitted garment reposed on the reference (ctx.H baked there, its street and pose prepared)
+  a.stage?.('correctives');
+  X.repose(ctx.W, ctx.H, fitted);
+  return { fitted, cages };
+}
+
 /** H4–H5: every level cut, bound, skinned, its correctives, cages and hide mask, as HGLD; and the manifest */
 export function compute(cloth: Cloth, d: DetectReport, opts: ImportOptions, ctx: ImportContext, report: Report): Imported {
   const js = ctx.js, category = d.category, spec = categorySpec(category);
@@ -2506,27 +2535,8 @@ export function compute(cloth: Cloth, d: DetectReport, opts: ImportOptions, ctx:
     const scaled = Uint8Array.from(d.rigid.filter((r) => r.mode === 'rigidScaled').map((r) => r.id));
     const X = new js.WardrobeGarment(pos, tri, group, scaled, Uint32Array.from(loops.flatMap((o) => o.loop)), category, opts.template);
     try {
-      if (loops.length) X.set_openings(JSON.stringify(loops));
-      if (category === 'footwear') {
-        const anchored = Uint8Array.from(d.rigid.filter((r) => (spec.anchored ?? []).some((a) => r.name.startsWith(a))).map((r) => r.id));
-        X.set_anchored(anchored);
-        X.set_toe_stiffness(d.heel?.toeStiffness ?? 0.6);
-      }
-      ctx.W.set(ctx.ref.pos);
-      emit('bind', step++, steps, name);
-      X.bind(ctx.W, true);
-      emit('skin', step++, steps, name);
-      if (opts.hangSlit) X.set_hang_slit(opts.hangSlit.at, opts.hangSlit.top);
-      X.transfer_skin(ctx.W, ctx.R, lm);
-      // a made garment's correctives: the body's faded to its own by the body's rule where its weights part (ADR-0030)
-      if (made) X.set_correctives(CORRECTIVES_MADE);
-      emit('cages', step++, steps, name);
-      const stack = new js.WardrobeStack(ctx.W);
-      let cages: Float32Array, fitted: Float32Array;
-      try { fitted = X.fit_over(ctx.W, stack, true); cages = X.cages(ctx.W); } finally { stack.free(); }
-      // the correctives: the fitted garment reposed on the reference (ctx.H baked there, its street and pose prepared)
-      emit('correctives', step++, steps, name);
-      X.repose(ctx.W, ctx.H, fitted);
+      const shoe = category === 'footwear' ? { anchored: Uint8Array.from(d.rigid.filter((r) => (spec.anchored ?? []).some((a) => r.name.startsWith(a))).map((r) => r.id)), toe: d.heel?.toeStiffness ?? 0.6 } : undefined;
+      const { fitted, cages } = bindLevel(ctx, X, { loops, shoe, hangSlit: opts.hangSlit, made: !!made, lm, stage: (what) => emit(what, step++, steps, name) });
       // a made garment's own correctives at the full rig's levels (ADR-0030): pushed off the reference at each key
       if (made && which < 2 && (!opts.preview || opts.own)) (report.own ??= []).push({ level: name, ...ownCorrectives(js, ctx, X, which, !!spec.hang, opts.hangDrape ?? true, fitted, group, bareArmholes(d)) });
       if (li === 0) {

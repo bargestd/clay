@@ -12,12 +12,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { HumanKit, crowdView, CLEARANCE, SWITCH_POSE, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
+import { HumanKit, crowdView, CLEARANCE, REMESH, SWITCH_POSE, type Face, type Human, type SpawnOptions } from '../../src/human/spawn';
 import { DNA_DEFAULT, type HumanDNA } from '../../src/human/dna.gen';
 import type { BodyLevel } from '../../src/human/hair/lod';
 import type { Variant } from '../../src/human/archetypes';
 import type { LibraryGarment } from '../../src/human/wardrobe/look/library';
 import { MAP_LEVELS } from '../../src/human/wardrobe/mapLevels';
+import { setGarmentPush } from '../../src/human/wardrobe/look/view';
 import { METALS, withJewellery, type JewelIndex, type JewelIndexEntry, type JewelKind, type Spot, type WornJewel } from '../../src/human/wardrobe/jewellery/jewel';
 import { JEWEL_CARRY, JEWEL_DRAPE, inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
 import { setWind } from '../../src/core/wind';
@@ -116,6 +117,13 @@ JEWEL_DRAPE.on = q.get('jeweldrape') !== '0';
 CLEARANCE.mode = q.get('overclear') ? Number(q.get('overclear')) : 3;
 const hairKeepSet = (): void => hairKeep(q.get('hairkeep') ? Number(q.get('hairkeep')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanHairKeep, q.get('hairkeepcheck') === '1');
 const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfar')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanSharedFar;
+/** ?remesh=0: the garments' street levels as they were before Kobina's remesh made them again (src/human/spawn.ts
+ *  REMESH, each level's `was` in garment.json), for the A/B */
+REMESH.on = q.get('remesh') !== '0';
+/** ?levelpush=a,b,c and ?layerpush=a,b,c (mm, near, middle, far): the garments' two stand-offs (view.ts LEVEL_PUSH,
+ *  LAYER_PUSH) for the A/B of the remeshed levels */
+const pushMm = (k: string): number[] | undefined => (q.get(k) ? q.get(k)!.split(',').map((x) => Number(x) / 1000) : undefined);
+setGarmentPush(pushMm('levelpush'), pushMm('layerpush'));
 // (?rigpool=<n>: Adam's rig workers, the people's rigs stepped there, not on the page (src/human/rigPool.ts); 0 on the
 // page, as before 14 Dec 2026; the preset's Quality.humanRigPool when not given. ?rigpoolcheck=1: each person stepped on
 // the page too and every answer compared (window.__street.kit.rigPool.check); =break: one of the page's steps put off by a

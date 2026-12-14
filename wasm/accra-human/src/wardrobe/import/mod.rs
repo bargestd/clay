@@ -3,7 +3,10 @@
 //! and `WardrobeGarment::lod`, which writes a level.
 //!
 //!   reduce  H5  a level by half-edge collapses on the file's own UVs
+//!   outer       a garment's street levels made again by Kobina's remesh: the editor level's outer surface, the
+//!               remesh's input and its output as a level's cloth (Adam at scale, items 3 and 4, 14 Dec 2026)
 
+pub mod outer;
 pub mod reduce;
 
 #[cfg(test)]

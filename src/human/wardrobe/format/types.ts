@@ -94,7 +94,15 @@ export interface GarmentManifest {
   /** one per level, editor first; `groups` the level's triangles by material (the importer sorts them so: `first` and
    *  `count` in triangles, one draw each; ADR-0024), none: all of it the first material; `openings` a coarser level's
    *  own, in its render vertices (levelOpenings; read them by openingsAt) */
-  lods: { level: GarmentLevel; file: string; vertexCount: number; triangleCount: number; groups?: { material: number; first: number; count: number }[]; openings?: GarmentManifest['openings'] }[];
+  lods: { level: GarmentLevel; file: string; vertexCount: number; triangleCount: number; groups?: { material: number; first: number; count: number }[]; openings?: GarmentManifest['openings'];
+    /** the two-scale detail's strength this level is bound at (WardrobeGarment.set_detail; the fit template's own
+     *  when none): Kobina's remeshed levels are bound at 0, their cloth itself to the cage (a level of a few hundred
+     *  triangles has no folds, and its smoothed self stood off it by centimetres, which the fit turned on other bodies) */
+    detail?: number;
+    /** a street level made again by Kobina's remesh from the editor level (tools/human/wardrobe/remesh_levels.mjs, 14 Dec
+     *  2026): the level as it was, its file kept beside the new one for the street's ?remesh=0, until the A/B is
+     *  judged */
+    was?: { file: string; vertexCount: number; triangleCount: number; groups?: { material: number; first: number; count: number }[]; openings?: GarmentManifest['openings'] } }[];
   license: { source: string; licence: string; author: string; url?: string };
   /** Bespoke P3.3: the editor level's detail (bespoke/look.ts), an RGBA atlas of its outer surfaces' UV islands */
   detail?: GarmentDetail;
@@ -109,6 +117,13 @@ export function openingsAt(m: GarmentManifest, level: number | GarmentLevel = 0)
   const name = typeof level === 'number' ? GARMENT_LEVELS[level] : level;
   if (!name || name === 'editor') return m.openings;
   return m.lods.find((l) => l.level === name)?.openings ?? [];
+}
+
+/** the two-scale detail's strength a level is bound at (its entry's `detail`: Kobina's remeshed street levels, 0), none
+ *  for the fit template's own */
+export function detailAt(m: GarmentManifest, level: number | GarmentLevel = 0): number | undefined {
+  const name = typeof level === 'number' ? GARMENT_LEVELS[level] : level;
+  return m.lods.find((l) => l.level === name)?.detail;
 }
 
 /** Bespoke P3.3 (look.ts): R the seams (under ½ a groove's shadow, over ½ a thread's cover), G and B the folds' normal

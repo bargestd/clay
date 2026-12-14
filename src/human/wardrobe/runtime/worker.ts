@@ -28,6 +28,12 @@ const start = (module?: WebAssembly.Module) =>
   (ready ??= followSimd(module ? init({ module_or_path: module }) : init({ module_or_path: HUMAN_WASM_URL }), js.set_simd));
 let garmentsUrl = '';
 const garments = new Map<string, Promise<GarmentData>>();
+/** the street's ?remesh=0: the garments' street levels as they were before Kobina's remesh made them again (each
+ *  level's `was`, tools/human/wardrobe/remesh_levels.mjs; Adam at scale, items 3 and 4, 14 Dec 2026), for the A/B */
+let remeshOff = false;
+/** the manifest as the street asked for it: with ?remesh=0 each level made again read as it was (its own file, counts,
+ *  groups and openings), so whatever reads the manifest reads the level drawn */
+const levelsAsAsked = (m: GarmentManifest): GarmentManifest => (remeshOff ? { ...m, lods: m.lods.map((l) => (l.was ? { level: l.level, ...l.was } : l)) } : m);
 /** the worker's own, read once (the first 'load'): the pack's two Humans, the body, the rig, the contract */
 let base: { packUrl: string; h: js.Human; hr: js.Human; W: js.WardrobeBody; R: js.WardrobeRig; contract: ContractJson; n: number; field: Float32Array; iso: number; offset: number } | null = null;
 /** a person's fit: its Fitter, and its last fit's garments as fitted (render positions, UVs, index) and their triangles'
@@ -61,7 +67,7 @@ function garment(id: string, level = 0): Promise<GarmentData> {
       const base = new URL(`${id}/`, garmentsUrl);
       const r = await fetch(new URL('garment.json', base));
       if (!r.ok) throw new Error(`${id}: garment.json: HTTP ${r.status}`);
-      const manifest = (await r.json()) as GarmentManifest;
+      const manifest = levelsAsAsked((await r.json()) as GarmentManifest);
       const l = manifest.lods.find((x) => x.level === GARMENT_LEVELS[level]);
       if (!l) throw new Error(`${id}: no level ${level}`);
       const lr = await fetch(new URL(l.file, base));
@@ -97,6 +103,7 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
     // (the stack's fit over the coarse levels, this worker's fits from now: both on unless the street asked otherwise;
     // Adam at scale, item 8b, 14 Dec 2026)
     js.wardrobe_set_clearance(m.clearance ?? 3);
+    remeshOff = m.remesh === false;
     if (!base || base.packUrl !== m.packUrl) {
       const p = await fetchPack(m.packUrl);
       const folder = new URL(m.packUrl, self.location.href);

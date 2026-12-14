@@ -3352,3 +3352,314 @@ scalp's paint), so long hair is gone there.
 - rest.ts / jewelWasm.ts: the ask and the answer's copy (96 numbers) for the drape.
 - figure.ts `neckYaw`: two 3×4 → quaternion decompositions a person a pose. It moves into the Rust pose finish (which
   has both bones) with the hair's update.
+
+
+## The street levels made again by Kobina's remesh (items 3 and 4, 14 Dec 2026)
+
+Kobina: "clothing is broken mostly on lower LODs the clothing look balloony and unnecessarily bulged. can't we just use
+re-mesher to remesh them?" and "even though clothing is broken on llower LODs like LOD3 footware looks good." His two
+pictures: a green maxi dress at a far level, with spiky shoulders and a cone for a skirt, and a man at L3 in a boxy white
+tee with flared sleeves, the gold chain standing off his neck.
+
+### Why the levels were balloons
+
+Bespoke made each street level on its own, from the recipe, outer surface only, at a spacing of 4 to 18 cm. A tee's
+middle and far levels were 80 and 64 triangles, a box with cones for sleeves: 22 to 25 mm off its editor level on
+average and 64 mm at most. Some skirts were 16-triangle tubes at middle and far. The shoes looked right at L3 because
+their levels were made by his remesher from the full shoe (worklog: "Shoe levels"), a step at a time, the shape checked.
+
+### What changed
+
+The garments' near, middle and far levels are made the way the shoes' are, from each garment's own editor level in the
+live pack (Bespoke's code has moved on since the packs were made, so a repack would not give the same garments):
+
+1. **The editor level's outer surface.** Its soft triangles are split into pieces at the openings' loops. The main piece
+   is the one bordering half the loops' edges or more that lies farthest from the body: the inside and the rim lie
+   under it. Rigid parts (buttons, drawstrings) are left out, as the street levels always left them.
+2. **The extras.** The soft triangles more than 3 mm off the main piece that can be seen from outside the person: 2 of
+   48 rays from the triangle escape past the garment and the body. That takes a hood's shell, a collar's top and a
+   pocket's face along, and leaves their linings and undersides. They are grouped in pieces; a piece under 0.5 % of the
+   main piece's area is a scrap (a zip's teeth: 1.3 % of a jacket in 330 pieces) and left out. A piece seen on a
+   closed part (every edge of it shared by two of its triangles: a hood made as a ring of shell, rim and lining, a hem's
+   band, a pocket's box) takes the part whole, and pieces seen on one part become one: taken by what is seen alone, a
+   hood's edge was ragged where its shell turns into its lining, and the remesh carried that as a crown of flaps at the
+   back of the neck at every street level (717's hoodie, the first look check). A level takes an extra piece only where
+   leaving it out would break that level's bound (a hood at every level), and never a layer: a piece lying within 9 mm
+   of the main surface all over (a hem's rib band, a cuff, a pocket) is left out at every level, the main surface
+   running under it. Then each piece is turned to face away from the body (eight skirts and dresses had the shell
+   wound toward it). Both below, under the look check's faults.
+3. **Taken down by his remesher's Keep UVs** (`reduce.ts reduceKeepUvBy`, crease 40°: UVs, seams, openings and
+   materials kept), a step at a time from the step before: 70 %, 50 %, 35 % ... 0.4 % of the surface. Each step's shape
+   is measured both ways against the surface (Rust `wardrobe_shape_distance`: every vertex and triangle middle of one to
+   the other surface).
+4. **Each level's choice:** the first step at or under its target (the skin it hides, at least 24 triangles, as compute
+   sets it) whose shape is within the level's bound; where that one is past it, the last step within it. The bounds are
+   half a pixel at the 99th centile and one pixel at most, at the level's tallest (ladder.ts, on a person 1.75 m tall):
+   near 4 / 9 mm (200 px), middle 8 / 16 mm (110 px), far 25 / 50 mm (35 px).
+5. **Bound and written by compute's own steps.** `pipeline.ts` now has `bindLevel`, the steps of `compute` from the
+   openings to the repose, moved out unchanged: the tee repacked with `pack.mjs` before and after is byte-identical in
+   every file but the report's timings. Then `X.lod`, with the live level's body hide mask kept as it was, and the
+   openings found as the importer finds them (`levelOpenings`). The remeshed levels are bound with no two-scale
+   detail (`detail: 0` in the level's entry; below).
+
+The level's earlier file stays beside the new one: `garment.json`'s level names the new file
+(`<id>.<level>.remesh.hgld`) and keeps the old entry as `was`. The clothes worker reads `was` with the street's
+`?remesh=0` (spawn.ts `REMESH`, the worker's `load` message). The old `garment.json`s are backed up in
+`.cache/garments-before-remesh/`. When Kobina has judged the A/B, the old files and `was` can go.
+
+`node tools/human/wardrobe/remesh_levels.mjs [<band>/<id> …] [--all] [--check] [--only near,middle,far] [--js]`
+
+### In Rust
+
+The tool's loops over the editor level's triangles are Rust (`wardrobe/import/outer.rs`, wasm `WardrobeOuter`,
+`WardrobeSubMesh`, `WardrobeLevelCloth`; the distances and rays are `wardrobe_shape_distance`,
+`wardrobe_point_distances`, `wardrobe_seen_from_outside`). `--js` runs the JavaScript they were ported from. On all 240
+garments both give the same 720 files (sha1 of each) and the same report, with the closed-part rule (08:31) and again
+with the final rules (09:29, compare.py: 240 identical; no detail, faced out, the layers left out; the facing is Rust alone,
+`wardrobe_face_out`, called both ways). Adam's module, against HEAD's: 1,489 → 1,570 KB scalar, 1,511 → 1,592 KB with
+SIMD (+81 KB: `outer.rs`, the exports, the distances and the facing; the closed parts' walk is 5 KB of it): hash maps
+cost 61 KB, sorts with closures 85 KB; plain sorts of tuples and dense arrays took it to 59. It is an offline tool's code in the game's module: moving the importer's exports to a module of
+their own would take it out of the download.
+
+The bench (the queue's `remesh-port`, 14 Dec 07:42, load 3.4, the 24 adult garments with `--check`, run Rust, JS, JS,
+Rust, sums of 24):
+
+| | Rust (mean of 2) | JS (mean of 2) | |
+|---|---|---|---|
+| the outer surface and its extras | 1,230.6 ms | 2,392.9 ms | 1.94x |
+| the remeshed meshes made a level's cloth | 8.9 ms | 63.2 ms | 7.1x |
+| a garment's whole remesh | 4,057 ms | 5,232.5 ms | 1.29x |
+
+The two runs each way agree to 2 %. The rest of the remesh (about 2.8 s both ways) is his remesher's own wasm and the
+shape distances (Rust) that this port did not touch.
+
+### The levels, before and after (all 240 Bespoke garments)
+
+| level | triangles | render vertices | files | shape (p99, median of garments; most, worst) |
+|---|---|---|---|---|
+| near | 214,188 → 158,014 (−26 %) | 137,162 → 109,146 | 27.76 → 23.75 MB | 3.0 mm; 8.7 mm |
+| middle | 22,910 → 76,435 (×3.3) | 19,013 → 59,375 | 11.24 → 16.69 MB | 6.5 mm; 15.9 mm |
+| far | 15,934 → 28,224 (×1.8) | 14,630 → 25,468 | 10.60 → 12.04 MB | 19.5 mm; 41.5 mm |
+
+The files in all: 49.60 → 52.48 MB (the old files stay beside the new until Kobina's yes, so the pack on disk holds
+both for now). These are the final levels (09:28 run); leaving the thin layers out took near from 166,446 to 158,014
+and middle from 76,860 to 76,435 (the bounds had left them out at far already).
+
+Every opening was found at all 720 levels. 73 levels have loops left over: the rims of extras that are open pieces
+(a polo's collar, a police shirt's epaulettes), not openings. At near 111 garments landed on their target and 129
+took the last step within the bound (a fewer-triangle step broke it). At middle and far every garment took the last
+step within the bound: the targets (the skin hidden, 24 at least) are far below what holds the shape to a pixel.
+
+Kobina's two pictures' garments: the green maxi dress near 528 → 430 triangles, middle 64 → 212, far 64 → 106; the
+white crew tee near 848 → 427, middle 80 → 214, far 64 → 76 (its jeans 1,424 → 1,103, 144 → 284, 80 → 100). The
+middle and far levels were too few triangles to hold a shape (a tee's 80 a box with cones for sleeves); they take more
+now, the near levels fewer.
+
+### Through the body and the garment under it (Node, the 12 near-crowd people, at rest)
+
+The body at a street level standing outside its clothes fitted at that level (`bodypoke.mjs`: each visible body
+triangle's corners and middle, cast inward along the body's normal; a garment's drawn triangle within 3 cm means the
+body is outside it there). Points outside by more than each stand-off:
+
+| level | points | old: 0 / today's push / 20 mm | new: 0 / today's push / 20 mm |
+|---|---|---|---|
+| near (4 mm) | 109,206 | 52 / 0 / 0 (most 3.4 mm) | 8 / 0 / 0 (most 2.4 mm) |
+| middle (9 mm) | 29,277 | 71 / 29 / 10 (most 28.4 mm) | 15 / 2 / 0 (most 15.9 mm) |
+| far (30 mm) | 7,379 | 30 / 1 / 1 (most 21.8 mm) | 108 / 0 / 0 (most 18.9 mm) |
+
+(The new column is the levels as committed: bound with no detail, turned to face out, the thin layers left out.) Middle's 2 are one person
+(516: the one-shoulder tank over the high-waist skirt), there at any stand-off up to 12 mm. At far, 10 points are
+between 12 and 20 mm: the far levels hug the body now, so they need the push more at small values, and none is past
+20 mm.
+
+Thrown points: each garment fitted at middle and far against the same garment fitted at near (`spikes.mjs`, the 12
+people, at rest), a point more than 4 cm off the near fit's surface. Old levels: 33 garments (up to 10.6 cm: 752's
+bomber at far, 446's v-neck tee 6.5 cm at middle and far, 714's skirt 6.5 cm); remeshed and bound as before: 2;
+remeshed and bound with no detail: none.
+
+One garment through the one over it (`chain/layers.mjs` on the 12 people's fits, each level): at rest two points, one
+each: 714's midi skirt through her hoodie at middle (3.9 mm, cleared by middle's 6 mm), 752's jersey shorts through his
+bomber at far (5.8 mm, cleared by far's 30 mm).
+
+### The stand-off
+
+The far level's two stand-offs (view.ts `LEVEL_PUSH`, `LAYER_PUSH`) go from 2 to 3 cm. The levels hug the body now,
+and held in the idle clip's first pose the body and the garment under came through at 2 cm where they did not at
+rest (the probe: five far faults shot at 2, 3 and 4 cm and with the old levels, `?levelpush=`/`?layerpush=`):
+
+| far fault (each found by hiding the scene's meshes in turn) | old levels | 2 cm | 3 cm | 4 cm |
+|---|---|---|---|---|
+| 910: the body through her shorts' seat (a dark triangle) | none | there | gone | gone |
+| 990: a slit in his corduroy trousers | a pale speck | a slit | gone | gone |
+| 446: his jeans' waistband through his tee's back | none | a patch | smaller | a sliver |
+| 283: her pants (the adults' grey base layer) over her skirt's top: the skirt sunk into the hips | none | a band | a band | a band |
+| 717: the hood, crumpled | no hood | crumpled | crumpled | crumpled |
+
+(That table is probe3, 08:38, before the skirts were turned to face out.) At the level's size on the screen (25 px,
+enlarged) the extra centimetre adds nothing to be seen. The final levels at 3 cm (probe7, 09:33, `chain/look7-vs3.jpg`
+against probe3's): 910's triangle and 990's slit gone; 446's patch down to a sliver; **283's band gone**: it was her
+flared skirt, wound to face the hips (below), pushed into them by the stand-off, not her pants; and 717's hood still a
+crumple. The hood is not a stand-off's to clear, and stays open:
+- **717's hood at far.** A hood is a closed ring of shell, rim and lining; taken down to the far level's few dozen
+  triangles (the hoodie's far level is 272), the shell and the lining pass through each other. A fold count (each
+  triangle facing against every fine triangle within 3 mm of it) and a crossing count (the step's own triangles
+  through each other: the fine hoodie already crosses itself where the hood's lining runs under the neckline, 484 of
+  4,196) do not tell it from a good step, so the step choice cannot see it yet. At 25 px it is not seen; larger, it is
+  a lump of a few pixels at the back of the neck. Open.
+
+
+### Two faults the look found under the balloons, fixed at the source
+
+**The levels' two-scale detail.** The fitter binds a garment's cloth by its smoothed self (§7.3: S, the cloth
+smoothed along its normals ten times; D = cloth − S, its folds, carried in S's frames). The ten steps are the close
+level's; on a coarse level each step moves its broad triangles much further, so S shrank inside the cloth, and the fit
+turned that gap with S's frames on another body. The gap, |D|, over every garment the near crowd wears:
+
+| level | old levels: median / p99 / most | remeshed, bound as before | remeshed, bound at 0 |
+|---|---|---|---|
+| close (not remeshed) | 5.1 / 33 / 69 mm | same | same |
+| near | 34 / 140 / 218 mm | 14 / 45 / 55 | 0 |
+| middle | 82 / 215 / 269 mm | 24 / 70 / 102 | 0 |
+| far | 88 / 218 / 269 mm | 39 / 123 / 178 | 0 |
+
+This is what ballooned the old levels: fitted on the near crowd's twelve people at rest, 33 garments had a point more
+than 4 cm off the same garment fitted at near (up to 10.6 cm, 752's bomber at far); the remesh left 2 (910's zip
+jacket's back hem thrown 16.3 cm, 283's flared skirt's hem 6.4 cm), and binding the remeshed levels at 0 leaves none.
+A level of a few hundred triangles has no folds for D to carry, so the remeshed levels are bound with the cloth itself
+on the cage: `WardrobeGarment.set_detail(0)` (Rust), the level's `detail: 0` in garment.json (schema, types), read by
+the street's fitter before its own bind (fitter.ts makeRs and makeTs; the runtime binds again on the reference rather
+than reading HGLD's binding). The old levels (`?remesh=0`) are bound as before.
+
+**Eight skirts and dresses faced the hips.** The flared, A-line and high-waisted skirts (adult and teen), and the
+cinched and sun dresses (teen), are made with the shell wound to face the body and the lining to face out; the
+double-sided cloth hides it at the full levels. Remeshed from the shell alone, their street levels faced the body over
+79 to 100 % of their area, so the shader's stand-off (along the normals) pushed them into the hips: woman 283's waist
+showed more of her skin and pants the larger the stand-off (4/9, 6/12, 8/16 mm at near/middle). The remesh's input
+now has its pieces turned to face out (outer.rs `face_out`, `wardrobe_face_out`): an open piece by the body (its area
+facing away from the body's nearest point against its area facing it), a closed piece (a collar, a band, a pocket, a
+hood's ring, half of which faces the body whichever way it is wound) by its signed volume. It turned the eight skirts'
+shells and one closed part of the women's hoodie (wound inward, -18 cm³), and nothing of the zip jacket.
+
+**Thin closed parts were shards at near; the far hood a crumple.** The ring after those two fixes (seven people, 13
+views each at near, middle, middle's lower part and far, old and new side by side) showed the near level's hem bands
+broken into shards on the bomber, the zip jacket, the sweatshirts and the hoodie, and the hoodie's pocket with spikes;
+at far the hood was a crumple of shell and lining. Each is a closed part (every edge two of its triangles') a few
+millimetres thick: the bomber's rib hem is 720 triangles lying 5.5 mm off the shell at the 99th centile and 6.4 at
+most, just past near's 4 mm, so the bound kept it; reduced with the rest to a quarter, its two sides crossed. The shape
+check cannot see a crossing: it stays within the part's own few millimetres. The rule now (remesh_levels.mjs):
+an extra lying within 9 mm of the main surface all over (`LAYER`: a hem's band, a cuff, a pocket, a placket; the main
+surface runs under it) is a layer over it and left out at every level (at middle and far the bounds had left them out
+already). The bomber's near level went from 909 triangles to 729, the women's hoodie's from 1,315 to 1,048. The next
+ring (look6) showed the bands and pockets gone and the hems clean at near on all four tops. Tried
+with it and taken out: a closed part kept (a hood, a standing collar) taken by its outside alone (the triangles facing
+away from the body's nearest point), for the far hood's crumple. The cut ran ragged through the hood's rim and
+wrinkles, and the hood was torn flaps at near and middle, the far one no better; hoods and collars are kept whole
+again.
+
+**The near and middle stand-offs stay at 4 and 9 mm.** With the skirts facing out, woman 283's waist is clean from
+behind at near and middle at 4 and 9 mm, as at 6 and 12 (`probe5-waist`); larger pushes had made it worse only while the
+skirt faced the hips. The far level's 3 cm stays: at 2 cm a speck through 990's cords and a triangle through 910's
+shorts still showed, gone at 3 (`probe5-20`, `probe5-30`); 446's jeans' waistband through his tee at far is down to a
+sliver at 3 cm (under a pixel at the far level's 35 px).
+
+### The look, level by level (look7: the final levels)
+
+The queue's look job (`spinlook2.mjs`, the street page at :4586, 14 Dec 09:28): seven people, each at near, middle,
+middle's lower half and far, 13 views each (eight round the hips, one from above, four at the level's true size on
+the screen), the old levels (`?remesh=0`, spin2-was) beside the new; sheets `chain/look7-p0..6.jpg` (front, side, back
+old and new) and `chain/look7o-p0..6.jpg` (the other six views, new). Kobina's two pictures' outfits are the first two.
+
+- **714, the green maxi dress (Kobina's first picture).** No shoulder flaps or cone at any level; the bodice and the
+  skirt follow the body as the full dress does, the back clean. The straps: from the side at middle a thin loop off the
+  back of the shoulder, at far a larger one and a tab over the shoulder from the front three-quarter views. That is
+  the far stand-off (3 cm along the normals: a thin strap is lifted off the shoulder by it); the level itself is within
+  12.6 mm of the full dress (17.4 mm at most), and at far's largest (35 px for 1.75 m) 3 cm is about 0.6 px. Old: a
+  flap standing off each shoulder at middle and far (his picture's spikes).
+- **446, the white crew tee and the chain (Kobina's second picture).** The tee hugs at every level (old: boxy, the
+  sleeves flared); the chain lies on the neck at near and middle (old middle: standing off the neck). Far: the sleeves
+  are flat flaps (76 triangles) and the jeans' waistband shows through the back as a sliver (`probe7-30`), under a
+  pixel at far.
+- **717, the hoodie over the maxi skirt with a slit.** Near: the rib hem and the pocket no longer shards, the hood
+  whole and in its place (old levels had no hood at all). Middle: the hood's top a little lumpy from above. Far: the
+  hood is a crumple of shell and lining at the back of the neck (from above a ring round the head), a lump of 2 to
+  3 px at far's largest.
+- **752, the bomber over jersey shorts.** Near: the rib hem clean. Middle: a pale speck at the front hem by the left
+  hip (one pixel at middle); its cause not found yet. The bomber is wide at every level, as the full one is.
+- **910, the zip jacket over bermudas.** Near: the hem clean, the standing collar whole, the chain on the neck at
+  near and middle (old middle: the chain floating off the chest). A pale dot on the chest at middle (the zip's
+  pull, one pixel).
+- **283, the polo over the flared skirt.** Near clean. Middle: small teeth at the polo's hem by the side vents and at
+  the collar's points (old middle had notches at the hem too and no collar). The waist is clean from behind at near
+  and middle (`probe7-waist`), and her pants' band at far is gone (`probe7-30`).
+- **990, the sweatshirt over corduroy trousers.** Near: the rib hem clean (no shards). Middle clean. Far: a pale
+  sliver at the sleeve's end by the hip from the side (the cuff's inside, one pixel); the old far level's pale speck
+  on the seat is gone.
+
+The new levels hug the body where the old ballooned (every top's sleeves and shoulders at middle and far, the dress's
+shoulders, the tee); at their true size on the screen (the `size` views) old and new read alike at far, the new
+slimmer at middle and near.
+
+What is still wrong, all smaller than a pixel or two at the level's size on the screen unless said:
+- 717's hood at far: a crumple of shell and lining (2 to 3 px at far's largest). Taking the hood by its outside alone
+  tore it at near and middle (above); a cut along the rim, not by each triangle's facing, may do it.
+- 714's straps at middle and far stand off the shoulder by the stand-off (under a pixel at far).
+- 446's jeans' waistband through his tee's back at far (under a pixel).
+- 752's pale speck at the bomber's front hem at middle, 910's at the jacket's chest, 990's at the cuff at far: one pixel
+  each, causes not found.
+- 283's polo: small teeth at the hem's side vents and the collar's points at middle.
+- teen/women-hoodie faces out over 69 % of its far level's area (every other level of every garment 70 % or more).
+- Not looked at: the other garments in the game (the look covers 7 outfits, 13 garments; the Node checks cover the
+  facing of all 236 garments with street levels, and thrown points, the body through each level and one garment
+  through another on the 12 near-crowd outfits), posed poke-through beyond the probe's
+  first idle pose, the teen and child bands.
+
+
+### What it costs
+
+The fit (the queue's `remesh-cost3`, 14 Dec 09:34, load 3.0, the final levels; Node, the street's Fitter, the 12
+near-crowd outfits, 6 quartets old new new old an outfit and level, the fit cache emptied before each), ms an outfit:
+
+| level | old | new | new − old, median (quartiles) |
+|---|---|---|---|
+| close (the control: not remeshed) | 5.90 | 5.92 | −0.02 (−0.07 .. 0.03) |
+| near | 1.91 | 1.87 | −0.03 (−0.06 .. 0.00) |
+| middle | 1.41 | 1.37 | −0.03 (−0.05 .. −0.01) |
+| far | 1.02 | 1.00 | −0.01 (−0.03 .. 0.02) |
+
+A tie at every level: the control reads −0.02, the levels −0.01 to −0.03 (the earlier run, before the layers were
+left out, read the same).
+
+The page (the same job, `tools/human/street_bench.mjs`, tag `remesh3`, `docs/perf/2026-12-14-street40-remesh3.json`:
+headless Chromium on ANGLE Metal, uncapped, 1280x720, 40 people all held at one level, `?remesh=0` against
+`?remesh=1`, each case a page loaded in order and again in reverse, 3 rounds x 240 frames a page; load 3.0 at the start
+and 11.5 at the end, other work on the machine rising through the run), medians of the two pages, ms:
+
+| level | p50 old | p50 new | new − old | p99 old → new | main thread's render old → new | drift between the two pages (old, new) |
+|---|---|---|---|---|---|---|
+| empty (control) | 1.92 | | | 2.99 | 1.77 | 0.27 |
+| near | 11.99 | 12.18 | +0.19 | 34.02 → 34.41 | 8.93 → 9.45 | 1.4, 0.49 |
+| middle | 7.48 | 6.57 | −0.91 (−12 %) | 16.82 → 13.64 | 5.56 → 5.14 | 0.09, 0.14 |
+| far | 6.18 | 6.05 | −0.13 | 22.38 → 15.34 | 4.64 → 4.56 | 1.3, 0.8 |
+
+- Near: a tie (+0.19 against a drift of 1.4 between the old's two pages). The first page run's −3.1 ms at near (taken
+  on the levels before the layers were left out) did not repeat: `remesh-cost2` read −0.57, this run +0.19, both
+  within their drift.
+- Middle: −0.91, and `remesh-cost2` read −0.87 (p99 15.68 → 13.31 then, 16.82 → 13.64 now), with a drift of 0.1 both
+  times: the one gain that repeats. Its cause is not pinned: the new middle levels have more triangles, not fewer; the
+  main thread's render share falls 0.4 ms, while the draws a person in view do not fall (14.7 and 14.9 old, 16.4 and 14.2 new).
+- Far: a tie (−0.13 against drifts of 0.8 and 1.3); the old's p99 is raised by one page's hitch (31.52).
+- Draws and triangles move with who is in view on each page (35 to 40 people) more than with the garments: per person
+  in view, draws 12.3 to 13.6 at far old and new alike, triangles 42 to 46 thousand at far and 43 to 50 thousand at
+  middle in both (the body, hair and shoes are most of them; the garments' own change at middle, a few hundred
+  triangles an outfit, is about 1 % of them).
+- The worker's clothes time a person reads 1.8 to 2.5 ms in both, as the fit's own Node run says (a tie).
+
+### TypeScript left in what this touched
+
+- `remesh_levels.mjs`: the driver, offline. It reads and writes files, calls the remesher's reduce (`reduce.ts`, which
+  drives his remesher's own wasm), the binding (`pipeline.ts bindLevel`, which calls the wardrobe's wasm), and packs the
+  results into JSON. Its loops over triangles are Rust; what is left is glue.
+- `pipeline.ts boundaryLoops` (the importer's open-loop walk) is still TypeScript, used by compute; the Rust
+  `open_loops` walks the same way and could replace it in the importer.
+- `worker.ts levelsAsAsked`: maps a manifest's few levels once a garment, glue.
+- `bodypoke.mjs`, `layers.mjs`, `spinlook2.mjs`: scratch probes, not shipped.

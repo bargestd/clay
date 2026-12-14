@@ -12,7 +12,9 @@ export type WardrobeRequest =
   | { id: number; type: 'load'; packUrl: string; garmentsUrl: string; /** Adam's wasm compiled once by the kit */ module?: WebAssembly.Module;
       /** `?clothes=ts`: the slot's fitting in TypeScript (fitter.ts's `ts`), as before its Rust port */ ts?: boolean;
       /** the stack's fit over the coarse levels (wasm wardrobe_set_clearance's bits: 1 the clearance from below, 2 the
-       *  lines at every vertex; 3, both, when none is sent; the street's `?overclear=`, spawn.ts CLEARANCE) */ clearance?: number }
+       *  lines at every vertex; 3, both, when none is sent; the street's `?overclear=`, spawn.ts CLEARANCE) */ clearance?: number;
+      /** false: the garments' street levels as they were before the remesh made them again (each level's `was`; the
+       *  street's `?remesh=0`, spawn.ts REMESH) */ remesh?: boolean }
   /** a pooled person gone (Adam's pool, src/human/pool.ts): its slot's fit freed */
   | { id: number; type: 'drop' }
   /** §11's fitOutfit: the outfit on the body of `dna` (its canonical JSON text), at a garment level (0 the editor's,

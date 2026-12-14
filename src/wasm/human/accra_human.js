@@ -3209,6 +3209,18 @@ export class WardrobeGarment {
         wasm.wardrobegarment_set_correctives(this.__wbg_ptr, how);
     }
     /**
+     * the two-scale detail's strength for the next bind (§7.3, the fit template's `detail`): a street level made by
+     * Kobina's remesh (tools/human/wardrobe/remesh_levels.mjs; Adam at scale, items 3 and 4, 14 Dec 2026) is bound
+     * at 0, its cloth itself to the cage. The detail is the cloth's folds over its smoothed self, and a level of a few
+     * hundred triangles has no folds: smoothed at the close level's ten steps its broad triangles shrank by 4 cm at
+     * the median and up to 18 at the far level (the levels cut before the remesh: 9 and 27), and that gap, turned
+     * with the fitted surface's frames on another body, threw a point of a zip jacket's back hem 16 cm out
+     * @param {number} k
+     */
+    set_detail(k) {
+        wasm.wardrobegarment_set_detail(this.__wbg_ptr, k);
+    }
+    /**
      * the template's detail strength (§7.3), before `bind`: 0 binds the garment itself, the shrink-wrap §7.3 fixes (the
      * check's comparison)
      * @param {number} k
@@ -3571,6 +3583,275 @@ export class WardrobeGarment {
 if (Symbol.dispose) WardrobeGarment.prototype[Symbol.dispose] = WardrobeGarment.prototype.free;
 
 /**
+ * A remeshed mesh as a street level's cloth (import::outer::level_cloth): welded, its open loops matched to the editor
+ * level's openings (`ed_pos`, `loops` flat and `lens`), its render vertices by material
+ */
+export class WardrobeLevelCloth {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WardrobeLevelClothFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wardrobelevelcloth_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    groups() {
+        const ret = wasm.wardrobelevelcloth_groups(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the triangles in the render vertices, by material, and the groups (material, first triangle, count)
+     * @returns {Uint32Array}
+     */
+    indices() {
+        const ret = wasm.wardrobelevelcloth_indices(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    loop_lens() {
+        const ret = wasm.wardrobelevelcloth_loop_lens(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * each opening found: its index among the editor level's
+     * @returns {Uint32Array}
+     */
+    loop_openings() {
+        const ret = wasm.wardrobelevelcloth_loop_openings(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * their loops in the cloth's vertices, flat, and each one's count
+     * @returns {Uint32Array}
+     */
+    loops() {
+        const ret = wasm.wardrobelevelcloth_loops(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * `pos`, `uv` a vertex, `tri`, `mat` a triangle: the remesh's
+     * @param {Float32Array} pos
+     * @param {Float32Array} uv
+     * @param {Uint32Array} tri
+     * @param {Uint32Array} mat
+     * @param {Float32Array} ed_pos
+     * @param {Uint32Array} loops
+     * @param {Uint32Array} lens
+     */
+    constructor(pos, uv, tri, mat, ed_pos, loops, lens) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(uv, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(tri, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(mat, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF32ToWasm0(ed_pos, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray32ToWasm0(loops, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArray32ToWasm0(lens, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ret = wasm.wardrobelevelcloth_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WardrobeLevelClothFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the cloth, welded
+     * @returns {Float32Array}
+     */
+    pos() {
+        const ret = wasm.wardrobelevelcloth_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the render vertices: each one's cloth vertex, and its UV
+     * @returns {Uint32Array}
+     */
+    split() {
+        const ret = wasm.wardrobelevelcloth_split(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    tri() {
+        const ret = wasm.wardrobelevelcloth_tri(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the open loops no opening took
+     * @returns {number}
+     */
+    unmatched() {
+        const ret = wasm.wardrobelevelcloth_unmatched(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    uvs() {
+        const ret = wasm.wardrobelevelcloth_uvs(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) WardrobeLevelCloth.prototype[Symbol.dispose] = WardrobeLevelCloth.prototype.free;
+
+/**
+ * A garment's editor level's outer surface, for its street levels made again by Kobina's remesh (Adam at scale, items
+ * 3 and 4, 14 Dec 2026; import::outer::outer): the main piece (its soft triangles split at the openings, the one
+ * bordering half the openings' edges that lies farthest from the body) and the extras that stand off it and can be
+ * seen from outside (a hood's shell, a collar's top, a pocket's face), the scraps left out
+ */
+export class WardrobeOuter {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WardrobeOuterFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wardrobeouter_free(ptr, 0);
+    }
+    /**
+     * each extra piece's share of the main piece's area, and how far it stands off it (the 99th centile, the most, m)
+     * @returns {Float64Array}
+     */
+    extra_stats() {
+        const ret = wasm.wardrobeouter_extra_stats(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * extra piece `i`'s triangles
+     * @param {number} i
+     * @returns {Uint32Array}
+     */
+    extra_tris(i) {
+        const ret = wasm.wardrobeouter_extra_tris(this.__wbg_ptr, i);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the extra pieces, the largest first
+     * @returns {number}
+     */
+    extras() {
+        const ret = wasm.wardrobeouter_extras(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the main piece's triangles
+     * @returns {Uint32Array}
+     */
+    main_tris() {
+        const ret = wasm.wardrobeouter_main_tris(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * `pos`, `idx` the editor level (its render vertices); `rigid` each vertex's rigid group (0 the cloth; empty: all
+     * cloth); `loops` the openings' loops in its vertices, flat, `lens` each one's count; the body's surface
+     * @param {Float32Array} pos
+     * @param {Uint32Array} idx
+     * @param {Uint8Array} rigid
+     * @param {Uint32Array} loops
+     * @param {Uint32Array} lens
+     * @param {Float32Array} body_pos
+     * @param {Uint32Array} body_idx
+     */
+    constructor(pos, idx, rigid, loops, lens, body_pos, body_idx) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(rigid, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(loops, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray32ToWasm0(lens, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF32ToWasm0(body_pos, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArray32ToWasm0(body_idx, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ret = wasm.wardrobeouter_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WardrobeOuterFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * its mean distance off the body, m
+     * @returns {number}
+     */
+    off() {
+        const ret = wasm.wardrobeouter_off(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the pieces the soft triangles fell into
+     * @returns {number}
+     */
+    pieces() {
+        const ret = wasm.wardrobeouter_pieces(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    scrap_share() {
+        const ret = wasm.wardrobeouter_scrap_share(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the scraps left out, and their share of the main piece's area together
+     * @returns {number}
+     */
+    scraps() {
+        const ret = wasm.wardrobeouter_scraps(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) WardrobeOuter.prototype[Symbol.dispose] = WardrobeOuter.prototype.free;
+
+/**
  * The body's weights on the full rig and its street bones (rig.json, rig-weights.bin): what the skin transfer copies
  */
 export class WardrobeRig {
@@ -3683,6 +3964,86 @@ export class WardrobeStack {
     }
 }
 if (Symbol.dispose) WardrobeStack.prototype[Symbol.dispose] = WardrobeStack.prototype.free;
+
+/**
+ * Some of a level's triangles as a mesh for the remesh (import::outer::sub_mesh): `groups` the level's (material, first
+ * triangle, count, three a group), `tris` the triangles wanted. Its positions, UVs, triangles and their materials
+ */
+export class WardrobeSubMesh {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WardrobeSubMeshFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wardrobesubmesh_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    mat() {
+        const ret = wasm.wardrobesubmesh_mat(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {Float32Array} pos
+     * @param {Float32Array} uv
+     * @param {Uint32Array} idx
+     * @param {Uint32Array} groups
+     * @param {Uint32Array} tris
+     */
+    constructor(pos, uv, idx, groups, tris) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(uv, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(groups, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray32ToWasm0(tris, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ret = wasm.wardrobesubmesh_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WardrobeSubMeshFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    pos() {
+        const ret = wasm.wardrobesubmesh_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    tri() {
+        const ret = wasm.wardrobesubmesh_tri(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    uv() {
+        const ret = wasm.wardrobesubmesh_uv(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) WardrobeSubMesh.prototype[Symbol.dispose] = WardrobeSubMesh.prototype.free;
 
 /**
  * A garment's rest for its wrinkles (wrinkleField.ts WrinkleRest, made once a fit), and its scratch: the clothes
@@ -3923,6 +4284,34 @@ export function wardrobe_cage_summary(bytes) {
     var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v2;
+}
+
+/**
+ * A mesh's pieces turned to face away from the body (import::outer::face_out; Adam at scale, items 3 and 4, 14 Dec
+ * 2026: the remeshed street levels of the skirts whose shell is wound to face the body): `idx` 3 a triangle, returned
+ * with each open piece that faces the body (`body_pos`, `body_idx`) over more of its area than away, and each closed
+ * one wound inward (its signed volume under 0), turned round; the triangles within `near` (m) of the body leave the
+ * vote. The last entry is how many pieces were turned
+ * @param {Float32Array} pos
+ * @param {Uint32Array} idx
+ * @param {Float32Array} body_pos
+ * @param {Uint32Array} body_idx
+ * @param {number} near
+ * @returns {Uint32Array}
+ */
+export function wardrobe_face_out(pos, idx, body_pos, body_idx, near) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF32ToWasm0(body_pos, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray32ToWasm0(body_idx, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ret = wasm.wardrobe_face_out(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, near);
+    var v5 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v5;
 }
 
 /**
@@ -4421,6 +4810,29 @@ export function wardrobe_or_masks(hidden, masks) {
 }
 
 /**
+ * Each point's distance (`points`, 3 a point) to a surface (`b_pos`, `b_idx`), m, looked for out to `cap` (a point
+ * with nothing nearer gets `cap`): the outer surface's extras, a hood or collar standing off the main piece (Adam at
+ * scale, items 3 and 4, 14 Dec 2026)
+ * @param {Float32Array} points
+ * @param {Float32Array} b_pos
+ * @param {Uint32Array} b_idx
+ * @param {number} cap
+ * @returns {Float32Array}
+ */
+export function wardrobe_point_distances(points, b_pos, b_idx, cap) {
+    const ptr0 = passArrayF32ToWasm0(points, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(b_pos, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray32ToWasm0(b_idx, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.wardrobe_point_distances(ptr0, len0, ptr1, len1, ptr2, len2, cap);
+    var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v4;
+}
+
+/**
  * A binding in floats quantised by the Rust side (format::quantise_binding, with its own scales): offsetScale and
  * detailScale as f32, then cageTri u16, bary u16, localOffset i16, anchorWeight u16 and detail i16, little-endian
  * and unpadded. The Phase A check compares it with lod.ts's quantiseBinding on the same floats.
@@ -4498,11 +4910,72 @@ export function wardrobe_registry_canonical() {
 }
 
 /**
+ * Which of a garment's triangles can be seen from outside the person (Adam at scale, items 3 and 4, 14 Dec 2026: the
+ * street levels made by Kobina's remesh from the editor level's outer surface take a hood's shell, a collar's top and a
+ * pocket's face along, and leave their linings and undersides): for each triangle `test` names, rays from its middle
+ * in `rays` directions spread over the sphere (both its sides), against the garment's own triangles (`pos`, `idx`) and
+ * the body's (`body_pos`, `body_idx`); a ray that meets nothing within `reach` (m) escapes. Each tested triangle's
+ * escaped rays (at most 255)
+ * @param {Float32Array} pos
+ * @param {Uint32Array} idx
+ * @param {Uint32Array} test
+ * @param {Float32Array} body_pos
+ * @param {Uint32Array} body_idx
+ * @param {number} rays
+ * @param {number} reach
+ * @returns {Uint8Array}
+ */
+export function wardrobe_seen_from_outside(pos, idx, test, body_pos, body_idx, rays, reach) {
+    const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray32ToWasm0(test, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArrayF32ToWasm0(body_pos, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArray32ToWasm0(body_idx, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    const ret = wasm.wardrobe_seen_from_outside(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, rays, reach);
+    var v6 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v6;
+}
+
+/**
  * CLEARANCE's bits, this instance's fits from now (the clothes worker's 'load': the street's `?overclear=0|1|2|3`)
  * @param {number} mode
  */
 export function wardrobe_set_clearance(mode) {
     wasm.wardrobe_set_clearance(mode);
+}
+
+/**
+ * How far one surface strays from another (Adam at scale, items 3 and 4, 14 Dec 2026: a garment's street levels made by
+ * Kobina's remesh from its editor level's outer surface, a step at a time, each step's shape measured both ways):
+ * every vertex of `a` and the middle of each of its triangles (`a_idx`; empty: its vertices alone), each one's distance
+ * to the surface of `b` (`b_pos`, `b_idx`), looked for out to `cap` (m; a point with nothing nearer counts as `cap`).
+ * [mean, the 99th centile, the most, the points measured], m
+ * @param {Float32Array} a_pos
+ * @param {Uint32Array} a_idx
+ * @param {Float32Array} b_pos
+ * @param {Uint32Array} b_idx
+ * @param {number} cap
+ * @returns {Float32Array}
+ */
+export function wardrobe_shape_distance(a_pos, a_idx, b_pos, b_idx, cap) {
+    const ptr0 = passArrayF32ToWasm0(a_pos, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(a_idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF32ToWasm0(b_pos, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray32ToWasm0(b_idx, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ret = wasm.wardrobe_shape_distance(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, cap);
+    var v5 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v5;
 }
 
 /**
@@ -4660,12 +5133,21 @@ const WardrobeEyewearFinalization = (typeof FinalizationRegistry === 'undefined'
 const WardrobeGarmentFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wardrobegarment_free(ptr, 1));
+const WardrobeLevelClothFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wardrobelevelcloth_free(ptr, 1));
+const WardrobeOuterFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wardrobeouter_free(ptr, 1));
 const WardrobeRigFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wardroberig_free(ptr, 1));
 const WardrobeStackFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wardrobestack_free(ptr, 1));
+const WardrobeSubMeshFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wardrobesubmesh_free(ptr, 1));
 const WrinkleRestFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wrinklerest_free(ptr, 1));

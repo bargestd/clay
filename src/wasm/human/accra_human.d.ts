@@ -965,6 +965,15 @@ export class WardrobeGarment {
      */
     set_correctives(how: number): void;
     /**
+     * the two-scale detail's strength for the next bind (§7.3, the fit template's `detail`): a street level made by
+     * Kobina's remesh (tools/human/wardrobe/remesh_levels.mjs; Adam at scale, items 3 and 4, 14 Dec 2026) is bound
+     * at 0, its cloth itself to the cage. The detail is the cloth's folds over its smoothed self, and a level of a few
+     * hundred triangles has no folds: smoothed at the close level's ten steps its broad triangles shrank by 4 cm at
+     * the median and up to 18 at the far level (the levels cut before the remesh: 9 and 27), and that gap, turned
+     * with the fitted surface's frames on another body, threw a point of a zip jacket's back hem 16 cm out
+     */
+    set_detail(k: number): void;
+    /**
      * the template's detail strength (§7.3), before `bind`: 0 binds the garment itself, the shrink-wrap §7.3 fixes (the
      * check's comparison)
      */
@@ -1082,6 +1091,92 @@ export class WardrobeGarment {
 }
 
 /**
+ * A remeshed mesh as a street level's cloth (import::outer::level_cloth): welded, its open loops matched to the editor
+ * level's openings (`ed_pos`, `loops` flat and `lens`), its render vertices by material
+ */
+export class WardrobeLevelCloth {
+    free(): void;
+    [Symbol.dispose](): void;
+    groups(): Uint32Array;
+    /**
+     * the triangles in the render vertices, by material, and the groups (material, first triangle, count)
+     */
+    indices(): Uint32Array;
+    loop_lens(): Uint32Array;
+    /**
+     * each opening found: its index among the editor level's
+     */
+    loop_openings(): Uint32Array;
+    /**
+     * their loops in the cloth's vertices, flat, and each one's count
+     */
+    loops(): Uint32Array;
+    /**
+     * `pos`, `uv` a vertex, `tri`, `mat` a triangle: the remesh's
+     */
+    constructor(pos: Float32Array, uv: Float32Array, tri: Uint32Array, mat: Uint32Array, ed_pos: Float32Array, loops: Uint32Array, lens: Uint32Array);
+    /**
+     * the cloth, welded
+     */
+    pos(): Float32Array;
+    /**
+     * the render vertices: each one's cloth vertex, and its UV
+     */
+    split(): Uint32Array;
+    tri(): Uint32Array;
+    /**
+     * the open loops no opening took
+     */
+    unmatched(): number;
+    uvs(): Float32Array;
+}
+
+/**
+ * A garment's editor level's outer surface, for its street levels made again by Kobina's remesh (Adam at scale, items
+ * 3 and 4, 14 Dec 2026; import::outer::outer): the main piece (its soft triangles split at the openings, the one
+ * bordering half the openings' edges that lies farthest from the body) and the extras that stand off it and can be
+ * seen from outside (a hood's shell, a collar's top, a pocket's face), the scraps left out
+ */
+export class WardrobeOuter {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * each extra piece's share of the main piece's area, and how far it stands off it (the 99th centile, the most, m)
+     */
+    extra_stats(): Float64Array;
+    /**
+     * extra piece `i`'s triangles
+     */
+    extra_tris(i: number): Uint32Array;
+    /**
+     * the extra pieces, the largest first
+     */
+    extras(): number;
+    /**
+     * the main piece's triangles
+     */
+    main_tris(): Uint32Array;
+    /**
+     * `pos`, `idx` the editor level (its render vertices); `rigid` each vertex's rigid group (0 the cloth; empty: all
+     * cloth); `loops` the openings' loops in its vertices, flat, `lens` each one's count; the body's surface
+     */
+    constructor(pos: Float32Array, idx: Uint32Array, rigid: Uint8Array, loops: Uint32Array, lens: Uint32Array, body_pos: Float32Array, body_idx: Uint32Array);
+    /**
+     * its mean distance off the body, m
+     */
+    off(): number;
+    /**
+     * the pieces the soft triangles fell into
+     */
+    pieces(): number;
+    scrap_share(): number;
+    /**
+     * the scraps left out, and their share of the main piece's area together
+     */
+    scraps(): number;
+}
+
+/**
  * The body's weights on the full rig and its street bones (rig.json, rig-weights.bin): what the skin transfer copies
  */
 export class WardrobeRig {
@@ -1118,6 +1213,20 @@ export class WardrobeStack {
     heights(): Float32Array;
     constructor(body: WardrobeBody);
     worn(): number;
+}
+
+/**
+ * Some of a level's triangles as a mesh for the remesh (import::outer::sub_mesh): `groups` the level's (material, first
+ * triangle, count, three a group), `tris` the triangles wanted. Its positions, UVs, triangles and their materials
+ */
+export class WardrobeSubMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    mat(): Uint32Array;
+    constructor(pos: Float32Array, uv: Float32Array, idx: Uint32Array, groups: Uint32Array, tris: Uint32Array);
+    pos(): Float32Array;
+    tri(): Uint32Array;
+    uv(): Float32Array;
 }
 
 /**
@@ -1212,6 +1321,15 @@ export function wardrobe_body_vertices(w: WardrobeBody): number;
  * The body cage's counts, read by the Rust side: [base vertices, cage vertices, cage triangles, base check]
  */
 export function wardrobe_cage_summary(bytes: Uint8Array): Uint32Array;
+
+/**
+ * A mesh's pieces turned to face away from the body (import::outer::face_out; Adam at scale, items 3 and 4, 14 Dec
+ * 2026: the remeshed street levels of the skirts whose shell is wound to face the body): `idx` 3 a triangle, returned
+ * with each open piece that faces the body (`body_pos`, `body_idx`) over more of its area than away, and each closed
+ * one wound inward (its signed volume under 0), turned round; the triangles within `near` (m) of the body leave the
+ * vote. The last entry is how many pieces were turned
+ */
+export function wardrobe_face_out(pos: Float32Array, idx: Uint32Array, body_pos: Float32Array, body_idx: Uint32Array, near: number): Uint32Array;
 
 /**
  * measureStance's floor: the lowest of the street rest's heights (Math.min over every third from the second)
@@ -1342,6 +1460,13 @@ export function wardrobe_openings(pos: Float32Array, indices: Uint32Array, loops
 export function wardrobe_or_masks(hidden: Uint32Array, masks: Uint32Array): void;
 
 /**
+ * Each point's distance (`points`, 3 a point) to a surface (`b_pos`, `b_idx`), m, looked for out to `cap` (a point
+ * with nothing nearer gets `cap`): the outer surface's extras, a hood or collar standing off the main piece (Adam at
+ * scale, items 3 and 4, 14 Dec 2026)
+ */
+export function wardrobe_point_distances(points: Float32Array, b_pos: Float32Array, b_idx: Uint32Array, cap: number): Float32Array;
+
+/**
  * A binding in floats quantised by the Rust side (format::quantise_binding, with its own scales): offsetScale and
  * detailScale as f32, then cageTri u16, bary u16, localOffset i16, anchorWeight u16 and detail i16, little-endian
  * and unpadded. The Phase A check compares it with lod.ts's quantiseBinding on the same floats.
@@ -1363,9 +1488,28 @@ export function wardrobe_reduce(pos: Float32Array, indices: Uint32Array, uv: Flo
 export function wardrobe_registry_canonical(): string;
 
 /**
+ * Which of a garment's triangles can be seen from outside the person (Adam at scale, items 3 and 4, 14 Dec 2026: the
+ * street levels made by Kobina's remesh from the editor level's outer surface take a hood's shell, a collar's top and a
+ * pocket's face along, and leave their linings and undersides): for each triangle `test` names, rays from its middle
+ * in `rays` directions spread over the sphere (both its sides), against the garment's own triangles (`pos`, `idx`) and
+ * the body's (`body_pos`, `body_idx`); a ray that meets nothing within `reach` (m) escapes. Each tested triangle's
+ * escaped rays (at most 255)
+ */
+export function wardrobe_seen_from_outside(pos: Float32Array, idx: Uint32Array, test: Uint32Array, body_pos: Float32Array, body_idx: Uint32Array, rays: number, reach: number): Uint8Array;
+
+/**
  * CLEARANCE's bits, this instance's fits from now (the clothes worker's 'load': the street's `?overclear=0|1|2|3`)
  */
 export function wardrobe_set_clearance(mode: number): void;
+
+/**
+ * How far one surface strays from another (Adam at scale, items 3 and 4, 14 Dec 2026: a garment's street levels made by
+ * Kobina's remesh from its editor level's outer surface, a step at a time, each step's shape measured both ways):
+ * every vertex of `a` and the middle of each of its triangles (`a_idx`; empty: its vertices alone), each one's distance
+ * to the surface of `b` (`b_pos`, `b_idx`), looked for out to `cap` (m; a point with nothing nearer counts as `cap`).
+ * [mean, the 99th centile, the most, the points measured], m
+ */
+export function wardrobe_shape_distance(a_pos: Float32Array, a_idx: Uint32Array, b_pos: Float32Array, b_idx: Uint32Array, cap: number): Float32Array;
 
 /**
  * heel.ts shellScales: a shell's scales on a target foot, across and upright (each ball its landmark, or empty)
@@ -1402,8 +1546,11 @@ export interface InitOutput {
     readonly __wbg_wardrobebody_free: (a: number, b: number) => void;
     readonly __wbg_wardrobeeyewear_free: (a: number, b: number) => void;
     readonly __wbg_wardrobegarment_free: (a: number, b: number) => void;
+    readonly __wbg_wardrobelevelcloth_free: (a: number, b: number) => void;
+    readonly __wbg_wardrobeouter_free: (a: number, b: number) => void;
     readonly __wbg_wardroberig_free: (a: number, b: number) => void;
     readonly __wbg_wardrobestack_free: (a: number, b: number) => void;
+    readonly __wbg_wardrobesubmesh_free: (a: number, b: number) => void;
     readonly __wbg_wrinklerest_free: (a: number, b: number) => void;
     readonly bespokegrid_deepest_all: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: any) => void;
     readonly bespokegrid_drape: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number, number];
@@ -1589,6 +1736,7 @@ export interface InitOutput {
     readonly wardrobe_body_street_rest: (a: number) => [number, number, number, number];
     readonly wardrobe_body_vertices: (a: number) => number;
     readonly wardrobe_cage_summary: (a: number, b: number) => [number, number, number, number];
+    readonly wardrobe_face_out: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly wardrobe_floor: (a: number, b: number) => number;
     readonly wardrobe_foot_in_shoe: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly wardrobe_footwear: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
@@ -1610,10 +1758,13 @@ export interface InitOutput {
     readonly wardrobe_opening_measure: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly wardrobe_openings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
     readonly wardrobe_or_masks: (a: number, b: number, c: any, d: number, e: number) => void;
+    readonly wardrobe_point_distances: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly wardrobe_quantise_binding: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly wardrobe_reduce: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly wardrobe_registry_canonical: () => [number, number];
+    readonly wardrobe_seen_from_outside: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
     readonly wardrobe_set_clearance: (a: number) => void;
+    readonly wardrobe_shape_distance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly wardrobe_shell_scales: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly wardrobe_sides: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly wardrobe_street_pose: (a: number, b: number, c: number) => [number, number, number, number];
@@ -1674,6 +1825,7 @@ export interface InitOutput {
     readonly wardrobegarment_rigidity_at: (a: number, b: number, c: number) => [number, number, number];
     readonly wardrobegarment_set_anchored: (a: number, b: number, c: number) => void;
     readonly wardrobegarment_set_correctives: (a: number, b: number) => void;
+    readonly wardrobegarment_set_detail: (a: number, b: number) => void;
     readonly wardrobegarment_set_detail_strength: (a: number, b: number) => void;
     readonly wardrobegarment_set_hang_slit: (a: number, b: number, c: number) => void;
     readonly wardrobegarment_set_level: (a: number, b: number) => void;
@@ -1698,6 +1850,26 @@ export interface InitOutput {
     readonly wardrobegarment_street_rest: (a: number) => [number, number];
     readonly wardrobegarment_transfer_skin: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly wardrobegarment_tucked_under: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly wardrobelevelcloth_groups: (a: number) => [number, number];
+    readonly wardrobelevelcloth_indices: (a: number) => [number, number];
+    readonly wardrobelevelcloth_loop_lens: (a: number) => [number, number];
+    readonly wardrobelevelcloth_loop_openings: (a: number) => [number, number];
+    readonly wardrobelevelcloth_loops: (a: number) => [number, number];
+    readonly wardrobelevelcloth_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number];
+    readonly wardrobelevelcloth_pos: (a: number) => [number, number];
+    readonly wardrobelevelcloth_split: (a: number) => [number, number];
+    readonly wardrobelevelcloth_tri: (a: number) => [number, number];
+    readonly wardrobelevelcloth_unmatched: (a: number) => number;
+    readonly wardrobelevelcloth_uvs: (a: number) => [number, number];
+    readonly wardrobeouter_extra_stats: (a: number) => [number, number];
+    readonly wardrobeouter_extra_tris: (a: number, b: number) => [number, number];
+    readonly wardrobeouter_extras: (a: number) => number;
+    readonly wardrobeouter_main_tris: (a: number) => [number, number];
+    readonly wardrobeouter_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number];
+    readonly wardrobeouter_off: (a: number) => number;
+    readonly wardrobeouter_pieces: (a: number) => number;
+    readonly wardrobeouter_scrap_share: (a: number) => number;
+    readonly wardrobeouter_scraps: (a: number) => number;
     readonly wardroberig_bones: (a: number) => number;
     readonly wardroberig_new: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly wardroberig_street_of: (a: number) => [number, number];
@@ -1706,6 +1878,11 @@ export interface InitOutput {
     readonly wardrobestack_heights: (a: number) => [number, number];
     readonly wardrobestack_new: (a: number) => number;
     readonly wardrobestack_worn: (a: number) => number;
+    readonly wardrobesubmesh_mat: (a: number) => [number, number];
+    readonly wardrobesubmesh_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
+    readonly wardrobesubmesh_pos: (a: number) => [number, number];
+    readonly wardrobesubmesh_tri: (a: number) => [number, number];
+    readonly wardrobesubmesh_uv: (a: number) => [number, number];
     readonly wrinklerest_field: (a: number, b: number, c: number) => [number, number];
     readonly wrinklerest_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wrinklerest_uv_scale: (a: number) => number;
