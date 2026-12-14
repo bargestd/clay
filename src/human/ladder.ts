@@ -84,6 +84,33 @@ export const LADDER: readonly Rung[] = [
  *  High). `below` HIDDEN_LEVEL: all as before (the playground's ?smallshadows=5, for the A/B) */
 export const SMALL_SHADOWS = { below: 2 };
 export const LADDER_LOW: readonly Rung[] = LADDER.map((r) => (r.low ? { ...r, poseHz: r.low.poseHz, skin: r.low.skin, jewels: r.low.jewels, shoe: r.low.shoe } : r));
+
+/** the face's largest move, mm a metre of stature, by the body's level drawn and what the face does: idle life (the
+ *  blink at 1 and the breath; a saccade's 1.8 degrees moves the eye 0.7 mm) and a mouth that moves (each viseme and
+ *  each preset at 1), against Neutral, over the vertices the level draws, the largest of seed 7's eight people
+ *  (tools/human/scale/facemoves.mjs, 14 Dec 2026; .cache/human-scale/facemoves.json). A face is ticked (its weights made
+ *  and drawn) while that move is FACE.px or more on the screen, held as it was below: under half a pixel it cannot be
+ *  seen. By the height on the screen, not by level: a crowd's caps take people down a level whatever their height (60
+ *  on High walking round the camera: the middle level's lower part held people 154 to 1,392 px tall, 249 at the
+ *  median, where a held face missed 1.5 px blinks and 3 px visemes). The lines, at 0.5 px: idle 33 / 45 / 82 / 93 px,
+ *  a moving mouth 33 / 33 / 38 / 50 px at the close, near, middle and far levels */
+export const FACE_MOVE: Readonly<Record<BodyLevel, { idle: number; mouth: number }>> = {
+  editor: { idle: 15.36, mouth: 15.36 },
+  close: { idle: 15.36, mouth: 15.36 },
+  near: { idle: 11.03, mouth: 15.31 },
+  middle: { idle: 6.12, mouth: 13.11 },
+  far: { idle: 5.38, mouth: 9.97 },
+};
+/** the least move on the screen (px) a face is ticked for (street-life's ?facepx=; 0: by the level's own `face`, the
+ *  ladder before 14 Dec 2026). 0 until the rule's cost and look check are in (queued 14 Dec 2026: it ticks more faces
+ *  than the levels did, the middle level's tall ones); then 0.5, half a pixel */
+export const FACE = { px: 0 };
+/** whether a face `px` tall on the screen at body level `body` is ticked: its largest move (`mouth` moving, or idle life
+ *  alone) at least FACE.px, with the levels' room either side of the line (`on`: ticked now) */
+export function faceShows(px: number, body: BodyLevel, mouth: boolean, on: boolean): boolean {
+  const m = FACE_MOVE[body], perM = (mouth ? m.mouth : m.idle) / 1000;
+  return px * perM >= FACE.px * (on ? DOWN : UP);
+}
 export const LEVEL_COUNT = LADDER.length;
 /** the last level: not drawn, uncapped */
 export const HIDDEN_LEVEL = LADDER.length - 1;
@@ -111,6 +138,8 @@ export interface OnLadder {
   readonly ladderLow?: boolean;
   readonly inView: boolean;
   setLevel(level: number, low?: boolean): void;
+  /** its height on the screen (drawn px), set by each pick: what its face is ticked by (faceShows) */
+  screenPx?: number;
 }
 
 const _p = { x: 0, y: 0, z: 0 };
@@ -165,6 +194,7 @@ export class Ladder {
       _p.x = m[12] - cx; _p.y = m[13] + 0.5 * p.statureM - cy; _p.z = m[14] - cz;
       const d = Math.max(0.05, Math.hypot(_p.x, _p.y, _p.z));
       this.px[i] = (p.statureM * k) / d;
+      p.screenPx = this.px[i];
       // (one made at a fixed level is not the ladder's)
       if (p.inView && p.ladderLevel >= 0) this.order.push(i);
     }

@@ -22,7 +22,7 @@ import { METALS, withJewellery, type JewelIndex, type JewelIndexEntry, type Jewe
 import { inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
 import { setWind } from '../../src/core/wind';
 import { getQuality, type PresetName } from '../../src/core/quality';
-import { HIDDEN_LEVEL, LEVEL_COUNT, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
+import { FACE, HIDDEN_LEVEL, LEVEL_COUNT, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
 import { SHADOW_TWINS } from '../../src/human/shadowTwin';
 import { liveClothInTs } from '../../src/human/wardrobe/runtime/liveCloth';
 import { hairInTs, hairKeep } from '../../src/human/hair/runtime';
@@ -89,6 +89,9 @@ const smallShadowsSet = (): void => { SMALL_SHADOWS.below = q.get('smallshadows'
 /** ?twins=0|1: Adam's meshes cast through shadow twins (src/human/shadowTwin.ts) or each group drawn, over
  *  Quality.humanShadowTwins */
 const twinsSet = (): void => { SHADOW_TWINS.on = q.get('twins') ? q.get('twins') === '1' : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanShadowTwins; };
+/** ?facepx=<px>: a person's face ticked while its move on screen is at least this many pixels and held below
+ *  (src/human/ladder.ts FACE, faceShows); 0: the ladder's per-level face, as before */
+if (q.get('facepx') !== null) FACE.px = Number(q.get('facepx'));
 const hairKeepSet = (): void => hairKeep(q.get('hairkeep') ? Number(q.get('hairkeep')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanHairKeep, q.get('hairkeepcheck') === '1');
 const sharedFarAfter = (): number => q.get('sharedfar') ? Number(q.get('sharedfar')) : getQuality(new URLSearchParams({ q: S.preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanSharedFar;
 // (?rigpool=<n>: Adam's rig workers, the people's rigs stepped there, not on the page (src/human/rigPool.ts); 0 on the
@@ -852,7 +855,7 @@ export const street = {
   subscribeStats(fn: () => void) { statSubs.add(fn); return () => { statSubs.delete(fn); }; },
   statVersion: () => statVer,
 };
-Object.assign(window, { __street: { state, people, camera, controls, renderer, scene, spawnOne, follow, frames, cpuLog, THREE, street, ladder, get kit() { return kitNow; } } });
+Object.assign(window, { __street: { state, people, camera, controls, renderer, scene, spawnOne, follow, frames, cpuLog, THREE, street, ladder, FACE, get kit() { return kitNow; } } });
 requestAnimationFrame(frame);
 main().catch((e: unknown) => { note.textContent = `failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`; console.error(e); });
 if (PANEL) void import('./street-panel');

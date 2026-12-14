@@ -64,7 +64,7 @@ import { limitsAt } from './rig/limits';
 import { extraQuats } from './rig/full';
 import { headMatrix } from './rig/posed';
 import { askedWeights, cycleWeights, idleWeights, mix, seedOf, shapeWeights, talkWeights, type FaceAsk, type Weights } from './expressions';
-import { HIDDEN_LEVEL, LADDER, LADDER_LOW, SMALL_SHADOWS, type Rung } from './ladder';
+import { FACE, faceShows, HIDDEN_LEVEL, LADDER, LADDER_LOW, SMALL_SHADOWS, type Rung } from './ladder';
 import { SHADOW_TWINS, ShadowTwins } from './shadowTwin';
 import { showHair } from './person';
 import type { WardrobeReply, WearItem } from './wardrobe/runtime/protocol';
@@ -332,6 +332,9 @@ export class Human {
   get ladderLow(): boolean { return this.low; }
   /** the stature its bake has (crown to sole, m): its height on the screen for the ladder */
   statureM = 1.7;
+  /** its height on the screen (drawn px), set by the ladder's pick (ladder.ts OnLadder.screenPx): its face is ticked by
+   *  it (faceTicked) */
+  screenPx = NaN;
   /** the rig's controller: play clips, set a held pose, IK goals, the look (rig/controller.ts) */
   rig: HumanRig | WasmHumanRig | PooledHumanRig | null = null;
   /** the stance the Rust rig's `heeled` matrices were last given (undefined: none yet) */
@@ -925,6 +928,23 @@ export class Human {
   }
   get face(): Readonly<Face> { return this.faceAsk; }
 
+  /** its face ticked now, by its height on the screen (faceTicked; the line's room either side) */
+  private faceOn = true;
+  /** whether its face's weights are made at this step (Adam at scale, 14 Dec 2026): on the ladder, while its face's
+   *  largest move (a moving mouth's, or idle life's alone) is half a pixel or more at its height on the screen
+   *  (ladder.ts faceShows); below, held as last made: no weights made, no eyes turned, no wrinkles or expression
+   *  texture written (three.js still sends a material's array uniforms with each draw, changed or not). By its level's
+   *  `face` when not on the ladder or with ?facepx=0 (FACE.px 0). Drawn by the far stand-in (no face at all there): not
+   *  ticked */
+  private faceTicked(r: Rung): boolean {
+    if (this.rung < 0 || !(FACE.px > 0) || !(this.screenPx >= 0)) return r.face;
+    if (this.farStand) return false;
+    const f = this.faceAsk;
+    let mouth = f.clip !== 'none' || f.preset !== null || f.viseme !== null;
+    if (!mouth) for (const _ in f.arkit) { mouth = true; break; }
+    return (this.faceOn = faceShows(this.screenPx, this.form, mouth, this.faceOn));
+  }
+
   /** the face's weights, as the window's ExprDriver makes them each frame: the asked, the idle life, the rig's face over
    *  them, the age's caps and the always-on seal (expressions.ts shapeWeights). Made again only when something moves.
    *  `rigFace` the rig's face (its last step's), or the Rust rig itself: then made by its kernel (wasm/accra-rig face.rs,
@@ -1046,7 +1066,7 @@ export class Human {
     // (out of view, nothing more: no face, no pose; but the live cloth's people, see)
     if (away) { this.ms.rig = performance.now() - t0; return; }
     // (the Rust rig's face read in its kernel: no object made of it here)
-    if (r.face) this.faceTick(rs ?? out.face);
+    if (this.faceTicked(r)) this.faceTick(rs ?? out.face);
     this.ms.rig = performance.now() - t0;
     this.afterStep(dt, r, rs, out, info);
   }
@@ -1067,7 +1087,7 @@ export class Human {
     if (this.heel !== this.rigHeel) { rig.setStreetHeel(this.heel); this.rigHeel = this.heel; }
     rig.step(step, away ? STEP_AWAY_RS : STEP_SEEN_RS, away ? null : info.fromRest);
     this.t += step;
-    const face = !away && r.face;
+    const face = !away && this.faceTicked(r);
     if (face && (this.faceDirty || this.faceSent !== rig) && rig.faceAsk(this.faceAsk, this.seed, this.faceClipT0)) { this.faceDirty = false; this.faceSent = rig; }
     rig.done(face, this.t, this.dnaNow.body.age);
     this.pooledAway = away;
