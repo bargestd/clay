@@ -2998,3 +2998,35 @@ work, and switches come faster now, 518 to 548 in 40 s against 315 to 380); the 
 (the first run multiplied the lines, so its x1.5 rows measured shorter distances); the look at L2 to L3 switches with
 each shot marked in view or not (the look so far: L1 and L2 switches at 320 to 460 px, the walk carried straight through,
 the garments whole at both levels; person 17's count that stood at 279 was a walker off the screen's left edge).
+
+### The ladder's lines and caps, priced (Kobina's item 1; 14 Dec 2026, 07:03 to 07:16 UTC)
+
+`street_bench --people=60 --levels=ladder`, High, shadow ranking on (5406700), headless Chromium 1280×720 uncapped, M3
+Pro, load 2 then about 10 (twin pages within 0.07 to 0.7 ms, 3.6 for the last edge row); medians of two pages.
+`?linescale=1.5` keeps every level out to 1.5 times as far (the lines divided by it; the first run of 06:15 multiplied
+them, so its ×1.5 rows were shorter distances, set aside). "Below": people on the screen at a coarser level than their
+height alone asks for, an average frame.
+
+| view | variant | frame p50 / p99 | main | tris | levels | below |
+|---|---|---|---|---|---|---|
+| the plaza's edge | caps 1/6/16 (High's), lines ×1 | 12.73 / 78.65 | 11.05 | 2.43 M | L0 1, L1 6, L2 16, L3 37 | 8.0 to 11.0 of 47 |
+| the plaza's edge | caps 2/10/24 | 15.57 / 80.66 | 12.93 | 3.83 M | L0 3, L1 8, L2 30, L3 19 | 0.05 to 0.8 |
+| the plaza's edge | lines ×1.5 | 11.79 / 50.54 | 10.18 | 2.95 M | L0 1, L1 6, L2 16, L3 37 | 36 to 38 of 42 (capped) |
+| the plaza's edge | both | 18.00 / 115.05 | 14.43 | 3.69 M | L0 2, L1 10, L2 24, L3 24 | 11 to 15 |
+| 20 m | lines ×1 | 7.99 / 9.5 | 7.58 | 1.50 M | L2 5, L3 55 | 0 |
+| 20 m | lines ×1.5 | 11.33 / 28.5 | 10.40 | 2.93 M | L1 6, L2 16, L3 38 | 12 to 14 (capped) |
+| 45 m | lines ×1 | 6.13 / 6.9 | 5.89 | 0.54 M | L3 54, L4 6 | 0 |
+| 45 m | lines ×1.5 | 6.85 / 7.88 | 6.55 | 0.87 M | L3 60 | 0 |
+
+So in a crowd the caps decide, not the lines: with High's caps the 24th nearest person on the screen is at L3 whatever
+its height (Kobina's L3 man), and longer lines change nothing at the edge because every finer slot is already taken.
+The longer lines cost where they act: +3.3 ms a frame at 20 m (p99 9.5 to 28.5), +0.7 ms at 45 m. High's caps raised to
+2/10/24 cost +2.8 ms at the edge (+1.9 ms of the main thread, +1.4 M triangles). Every row of the edge is already over
+High's gate (p50 7.0): this is 60 people within a few metres, the playground's worst case, not the bench flight.
+
+What fits where (Kobina's trade; nothing changed by default):
+- Ultra (p50 14 / p99 16.7): its caps are already 2/8/24, close to the 2/10/24 row; lines ×1.5 add 0.7 to 3.3 ms. Fits.
+- High (7.0 / 8.3): neither fits at these crowds; a smaller step (×1.2, caps 1/8/20) is not measured yet.
+- Medium and Low: as they are.
+If he picks, the scale becomes a Quality field (`humanLineScale`, one value a preset) in place of the playground's
+`?linescale=`.
