@@ -1018,3 +1018,8 @@ impl Human {
         self.aff_scale[1]
     }
 }
+
+// the SIMD proof's own read of the correctives (api_simd.rs; feature simdproof, the proof's builds only)
+#[cfg(feature = "simdproof")]
+#[path = "api_simd.rs"]
+mod api_simd;

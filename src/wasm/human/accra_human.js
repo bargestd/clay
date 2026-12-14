@@ -3755,6 +3755,23 @@ export function hash32(x) {
 }
 
 /**
+ * the SIMD paths on (the default) or off (their scalar twins, the same bits): the `?simd=` A/B
+ * @param {boolean} on
+ */
+export function set_simd(on) {
+    wasm.set_simd(on);
+}
+
+/**
+ * this module was built with simd128 (its SIMD paths exist)
+ * @returns {boolean}
+ */
+export function simd_built() {
+    const ret = wasm.simd_built();
+    return ret !== 0;
+}
+
+/**
  * The age band of a body of this age (AgeBand's number: 0 infant .. 3 adult)
  * @param {number} age
  * @returns {number}

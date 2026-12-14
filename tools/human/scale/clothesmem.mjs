@@ -128,6 +128,9 @@ for (const w of workers) {
   const wdir = opt('wasm', '');
   const js = await import((wdir ? `file://${wdir}/accra_human.js` : url('src/wasm/human/accra_human.js')) + `?w=${w}`);
   const wasm = js.initSync({ module: readFileSync(wdir ? `${wdir}/accra_human_bg.wasm` : ROOT + 'src/wasm/human/accra_human_bg.wasm') });
+  // (--simd=0: accra-human's SIMD paths off, their scalar twins: the other side of the SIMD proof, which must answer the
+  // same bit for bit, --save=off then --against=off; Adam at scale, plan item 4, 14 Dec 2026)
+  if (opt('simd', '') === '0') js.set_simd(false);
   const mem = () => wasm.memory.buffer.byteLength;
   /** the live bytes by what made them (the memcount build only) */
   const live = typeof js.allocated_bytes === 'function' ? js.allocated_bytes : null, held = {};

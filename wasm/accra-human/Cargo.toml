@@ -19,6 +19,11 @@ wasm-bindgen = "=0.2.129"
 # breakdown only; never in the build the game and the playground load (tools/build-wasm.mjs builds without it)
 [features]
 memcount = []
+# simdbreak: the SIMD paths' sums taken in another order (src/simd.rs), for the bit-for-bit proof's broken run only;
+# never in a build anything loads
+simdbreak = []
+# simdproof: Human::shapes_bits (src/api_simd.rs), for the proof's builds only
+simdproof = []
 
 # Clay's release profile (wasm/accra-gen, accra-sim; perf-rust-wasm skill): keep it identical
 [profile.release]

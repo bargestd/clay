@@ -43,6 +43,10 @@ use super::geom::laplacian::cotangent;
 use super::geom::vec::*;
 use crate::json::{self, Json};
 
+// the blend in wasm SIMD (blend_simd.rs; Adam at scale, plan item 4)
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+mod blend_simd;
+
 /// the street rig's own bones (Clay's 18); the 30 finger bones after them fold onto their hands
 pub const STREET: usize = 18;
 
@@ -554,6 +558,10 @@ pub fn blend(rest: &[f32], w: &Weights, mats: &[f32], out: &mut Vec<f32>) {
     out.clear();
     out.resize(3 * n, 0.0);
     for v in 0..n {
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    if crate::simd::on() {
+        return blend_simd::blend_simd(rest, w, mats, out);
+    }
         let x = get(rest, v);
         let mut o = [0.0f32; 3];
         for i in v * w.k..v * w.k + w.k {

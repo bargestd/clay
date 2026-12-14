@@ -27,6 +27,11 @@
 
 use crate::rig::{Rig, StreetRest, INFLUENCES, STREET, STREET_ALL};
 
+// the skinning loops in wasm SIMD (pose_simd.rs; Adam at scale, plan item 4)
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[path = "pose_simd.rs"]
+mod pose_simd;
+
 pub type Quat = [f32; 4]; // x, y, z, w
 pub type M3 = [f32; 9]; // by rows
 
@@ -502,6 +507,10 @@ impl Poser {
                 }
             }
         }
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        if crate::simd::on() {
+            return self.lbs_simd(out);
+        }
         for v in 0..self.inf.offsets.len() - 1 {
             let x = [out[3 * v], out[3 * v + 1], out[3 * v + 2]];
             let mut o = [0.0f32; 3];
@@ -515,6 +524,10 @@ impl Poser {
 
     /// dual-quaternion blending on the full rig
     pub fn dqs(&self, _rig: &Rig, rest: &[f32], out: &mut [f32]) {
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        if crate::simd::on() {
+            return self.dqs_simd(rest, out);
+        }
         let dq: Vec<(Quat, Quat)> = self
             .g
             .iter()
@@ -715,6 +728,10 @@ impl Poser {
 
     /// the street's own skinning of the same pose (18 bones, 4 influences: Clay's program), for comparison
     pub fn street_lbs(&self, rig: &Rig, rest: &[f32], m: &[f32], out: &mut [f32]) {
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        if crate::simd::on() {
+            return Self::street_lbs_simd(rig, rest, m, out);
+        }
         for v in 0..rest.len() / 3 {
             let x = [rest[3 * v], rest[3 * v + 1], rest[3 * v + 2]];
             let mut o = [0.0f32; 3];

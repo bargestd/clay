@@ -1143,6 +1143,16 @@ export function far_normals(position: Float32Array, index: Uint32Array): Float32
 export function hash32(x: number): number;
 
 /**
+ * the SIMD paths on (the default) or off (their scalar twins, the same bits): the `?simd=` A/B
+ */
+export function set_simd(on: boolean): void;
+
+/**
+ * this module was built with simd128 (its SIMD paths exist)
+ */
+export function simd_built(): boolean;
+
+/**
  * The age band of a body of this age (AgeBand's number: 0 infant .. 3 adult)
  */
 export function wardrobe_age_band(age: number): number;
@@ -1539,6 +1549,8 @@ export interface InitOutput {
     readonly posefinish_street_len: (a: number) => number;
     readonly posefinish_street_ptr: (a: number) => number;
     readonly posefinish_vertices: (a: number) => number;
+    readonly set_simd: (a: number) => void;
+    readonly simd_built: () => number;
     readonly wardrobe_age_band: (a: number) => number;
     readonly wardrobe_base_layer_required: (a: number) => number;
     readonly wardrobe_body_morphed: (a: number, b: number) => [number, number, number, number];

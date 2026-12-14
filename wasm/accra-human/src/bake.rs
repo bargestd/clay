@@ -27,6 +27,11 @@ use crate::hash32;
 use crate::morph::{self, Weights};
 use crate::pack::{Pack, NO_CORNER};
 
+// the finish in wasm SIMD (bake_simd.rs; Adam at scale, plan item 4)
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+#[path = "bake_simd.rs"]
+mod bake_simd;
+
 #[derive(Clone)]
 pub struct Topology {
     /// per render vertex: its base vertex
@@ -216,6 +221,10 @@ impl Baker {
     }
 
     fn finish_with(&mut self, nacc: &mut Vec<f32>, sacc: &mut Vec<f32>, tacc: &mut Vec<f32>) -> u32 {
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        if crate::simd::on() {
+            return self.finish_simd(nacc, sacc, tacc);
+        }
         let p = &self.morphed;
         let t = &self.topo;
         let (n3, r3) = (p.len(), 3 * t.vertices());

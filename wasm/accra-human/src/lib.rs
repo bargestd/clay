@@ -31,6 +31,7 @@ pub mod pack;
 pub mod pose;
 pub mod rig;
 pub mod schema;
+pub mod simd;
 pub mod solve;
 pub mod space;
 pub mod wardrobe;
