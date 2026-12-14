@@ -67,6 +67,8 @@ interface Drawn {
   reach?: THREE.Sphere;
   /** the fitted rest (the pose comes back to it) */
   rest: { positions: Float32Array; normals: Float32Array };
+  /** its stand-off (the shader's uLevelPush: GarmentView.pushOf) */
+  push: { value: number };
   dots: THREE.Points | null;
   /** the render vertices inside the skin */
   inside: ArrayLike<number>;
@@ -131,6 +133,18 @@ function patchDirt(mat: THREE.MeshStandardMaterial, u: () => DirtUniforms, progr
  *  covered all round are hidden) and came through the coarse cloth over them; a centimetre or two is nothing at the
  *  level's distance */
 const LEVEL_PUSH = [0, 0, 0.004, 0.009, 0.02];
+/** how much further a level's garment stands off for each garment it was fitted over (m, GARMENT_LEVELS' order;
+ *  FittedGarment.under): a coarse level's broad triangles cut the chords of the cloth they were fitted over, and the
+ *  one under came through them (14 Dec 2026: the chino shorts through an untucked check shirt at the near level, up to
+ *  6 mm, and two women's skirt and trousers through their tanks, 6 and 8 mm; at the close level the gap the fit leaves
+ *  holds). At the near level 8 mm cleared all three, at rest and held in a pose; at the middle 6 mm cleared two and the
+ *  third at rest (in one held pose a few of the trousers' points stay out, ~1.5 cm, which 1.2 cm more would not clear
+ *  either: a third of a pixel at that level). Kept that low for the chains: a chain rests over its clothes as drawn
+ *  (jewel.ts dressedSkin), and over a collar stood 18 mm or more off it a cuban link found no rest at any of its sizes.
+ *  The far level's is its own stand-off, not measured (no chains there) */
+const LAYER_PUSH = [0, 0, 0.008, 0.006, 0.02];
+/** a garment's stand-off at a level: LEVEL_PUSH, and LAYER_PUSH for each garment it was fitted over (m) */
+export const garmentPush = (level: number, g: Pick<FittedGarment, 'under'>): number => (LEVEL_PUSH[level] ?? 0) + (LAYER_PUSH[level] ?? 0) * (g.under ?? 0);
 
 /** a garment's material on the full rig's eight bones a vertex when skinned there (gpuSkin.ts patchSkin8, ADAM_SKIN8) */
 function patchSkin8Mat(mat: THREE.MeshStandardMaterial): void {
@@ -263,6 +277,7 @@ export class GarmentView {
       if (had && had.g.positions.length === g.positions.length && had.g.index.length === g.index.length) {
         keep.delete(g.id);
         had.g = g;
+        had.push.value = this.pushOf(g);
         had.rest = { positions: g.positions, normals: g.normals };
         had.zones = null;
         had.wrRest = null;
@@ -471,9 +486,14 @@ export class GarmentView {
    *  level on (they follow the editor level's folds), the made garments' detail atlas and the fabric's relief from the
    *  middle on (a dress there is a band of 64 triangles, a few pixels high) */
   private level = 0;
-  /** the outfit's stand-off at its level (LEVEL_PUSH), every garment's */
-  private push = { value: 0 };
-  setLevel(n: number): void { if (n !== this.level) { this.level = n; this.push.value = LEVEL_PUSH[n] ?? 0; this.restyle(); } }
+  /** a garment's stand-off at the outfit's level (garmentPush) */
+  private pushOf(g: FittedGarment): number { return garmentPush(this.level, g); }
+  setLevel(n: number): void {
+    if (n === this.level) return;
+    this.level = n;
+    for (const d of this.drawn) d.push.value = this.pushOf(d.g);
+    this.restyle();
+  }
   setOverlays(o: Overlays): void { this.over = o; this.restyle(); }
   /** the body's triangles the outfit hides, as the body's own index (the hidden overlay tints them) */
   setHidden(index: Uint32Array | null): void { this.hiddenIndex = index; this.restyle(); }
@@ -514,7 +534,8 @@ export class GarmentView {
     if (!mats.length) mats.push(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85 }));
     const art = artUniforms(), detail = detailUniforms(), wr = wrinkleUniforms();
     const colours = mats.map(() => colourUniforms());
-    mats.forEach((m, k) => { patchArt(m, art); patchDetail(m, detail); patchWrinkles(m, wr); patchColours(m, colours[k]); patchWet(m, () => this.stage.wetCloth); patchDirt(m, () => this.stage.dirtCloth, this.stage.dirtPrograms); patchPush(m, this.push); patchSkin8Mat(m); });
+    const push = { value: this.pushOf(g) };
+    mats.forEach((m, k) => { patchArt(m, art); patchDetail(m, detail); patchWrinkles(m, wr); patchColours(m, colours[k]); patchWet(m, () => this.stage.wetCloth); patchDirt(m, () => this.stage.dirtCloth, this.stage.dirtPrograms); patchPush(m, push); patchSkin8Mat(m); });
     const mesh = new THREE.Mesh(geo, mats);
     // (culled off the picture, as placed: place() bounds it at every pose and live frame. Kobina, 28 Nov 2026: "cull
     // all that needs to be culled": the trousers and the shoes were drawn with the camera on the face)
@@ -530,7 +551,7 @@ export class GarmentView {
     this.stage.garments.add(mesh);
     const rs = lookRs() ? new LookGarment() : null;
     rs?.set_rest(g.positions);
-    const d: Drawn = { g, mesh, geo, mats, rest: { positions: g.positions, normals: g.normals }, dots: null, inside: [], rs, regions: 0, zones: null, art, colours, detail, detailFrom: null, atlasFrom: null, rings: [],
+    const d: Drawn = { g, mesh, geo, mats, rest: { positions: g.positions, normals: g.normals }, push, dots: null, inside: [], rs, regions: 0, zones: null, art, colours, detail, detailFrom: null, atlasFrom: null, rings: [],
       wr, wrRest: null, wrScale: 1, wrinkles: 1, wrZero: true, pinAt: null, pinDots: null, wetStamp: -1, dirtStamp: -1, stainStamp: -1, flip: null };
     this.indexOf(d);
     this.detailOf(d);

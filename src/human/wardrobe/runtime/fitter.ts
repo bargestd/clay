@@ -76,6 +76,10 @@ export interface FittedGarment {
   report: Record<string, unknown> | null;
   /** the level's openings, in its render vertices (openingsAt: a coarser level's own, not the manifest's) */
   openings: GarmentManifest['openings'];
+  /** how many of the outfit's garments it was fitted over (those on the body's slots, base to outer, before it in the
+   *  stack: an untucked top over the bottom 1); 0 for the shoes, a hat, glasses. The view stands a coarse level's
+   *  garment off by it (view.ts LAYER_PUSH) */
+  under?: number;
 }
 /** J2: a fitted garment as a skinned mesh on the character's skeleton (the main character's and the close people's):
  *  its rest is the body's street rest, its bones the full rig's (rig.json `bones`; the human worker's pose gives their
@@ -236,6 +240,8 @@ const WEARERS_MAX = 4;
 const READY_MAX = 48;
 /** the stack's order: base, inner, mid, outer, then what attaches */
 const SLOT_ORDER = ['base', 'inner', 'mid', 'outer', 'feet', 'head', 'face'];
+/** the slots a garment of the body's is on (a garment there is fitted over those before it) */
+const BODY_SLOTS = new Set(['base', 'inner', 'mid', 'outer']);
 
 /** garments made ready once a worker for all the people in it (Adam's pool, 13 Dec 2026): a garment, its binding and its
  *  skin are made on its reference and the same for everyone, so each person's Fitter takes a fork of the worker's
@@ -654,6 +660,7 @@ export class Fitter {
           id: m.id, slot: it.slot, manifest: m, positions: ringed.positions(), normals: ringed.normals(),
           uvs: lod.uvs, rigid: lod.rigidGroup, index: lod.indices, tucked: masks.get(i) ?? null, strain: got.strain, distance: got.distance, places: ringed.places, landmarks: body.lm, report: got.report,
           openings: openingsAt(m, p.data.level ?? 0),
+          under: BODY_SLOTS.has(it.slot) ? order.slice(0, k).filter((j) => BODY_SLOTS.has(items[j].slot)).length : 0,
         };
         // (the masks' ORs stay TypeScript both ways: wardrobe_or_masks was slower, 12 µs a call against 5, the copies in
         // and out dearer than the loop; fitcheck, 13 Dec 2026)
