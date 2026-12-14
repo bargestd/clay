@@ -63,14 +63,15 @@ crowd stood differently in the two runs: then L0 2, L1 4, L2 10, L3 3; now L0 1,
 
 | | Count |
 |---|---|
-| Changes made | 33 |
-| Helped | 27 |
+| Changes made | 35 |
+| Helped | 29 |
 | Tied (inside the noise, or no speed aim) | 2 (the face in Rust on the page, six levels) |
 | Helped, with a cost elsewhere that was kept for what it buys | 3 (clothes fitted only either side: −26 % memory, +42 % worker time; hair keeping its grows: −30 % grows, +208 to 245 MB; maps by level: −97 % memory, p99 +27 %) |
 | Measured worse at first, then fixed | 1 (the shared far body's first switch, fixed by programs made ahead; it is counted under "helped") |
 | Not timed | 1 (the rig's street step: the same answers, its saving never timed) |
 | Rust ports measured slower and given back to TypeScript | 18 functions (listed at the end) |
-| Built but not measured yet (off by default) | 4 (far-crowd batch, rig in the worker pool, pictures decoded off the page, the WebGPU kernel) |
+| Built, measured and not landed | 2 (the WebGPU correctives kernel: its job 6× faster but the frame's slow frames worse beside 60 people; the quantised pose upload: four forms within 0.1 ms) |
+| Built but not measured yet (off by default) | 2 (far-crowd batch, pictures decoded off the page) |
 
 ## Change by change
 
@@ -96,6 +97,11 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | Each rig stepped in Rust | the people's update on the page | 60 | 2.94 ms | 1.05 ms | −1.89 ms | −64 % | 2.8× | helped |
 | | the rigs a frame | 60 | 1.46 ms | 0.28 ms | −1.18 ms | −81 % | 5.2× | helped |
 | | a person's step (Node) | 60 | 192.6 µs | 13.7 µs | −178.9 µs | −93 % | 14× | helped |
+| The rigs stepped in one worker (`Quality.humanRigPool`, on at every preset) | the people's update on the page | 60 | 1.38 ms | 0.91 ms | −0.47 ms | −34 % | 1.5× | helped |
+| | the people's update on the page | 19 | 0.57 ms | 0.32 ms | −0.25 ms | −44 % | 1.8× | helped |
+| | p50 | 60 | 10.43 ms | 10.91 ms | +0.48 ms | +5 % | | tie: the page's render rose 0.35 ms; inside the noise |
+| | p99 | 60 | 27.53 ms | 24.39 ms | −3.14 ms | −11 % | 1.13× | helped |
+| | walkers' jumps from the pose a frame late (60 people, 32 to 34 thousand walker frames) | 60 | 0 | 0 | none | | | helped: no jumps, nobody drawn before a pose |
 | Small parts cast no shadow (base layer, jewellery) | the page's render a frame | 60 | | | −0.79 ms | | | helped (a bangle's shadow on the wrist is gone; under a pixel at the near level) |
 | Shadow twins (a mesh's shadow in one draw) | the page's render a frame | 60 | | | −0.66 ms (−0.22 by the other median) | | | helped; to time again on a quiet machine (load 60) |
 | GPU skinning at the street's levels | p50, all at L4 | 19 | 1.93 ms | 1.41 ms | −0.52 ms | −27 % | 1.37× | helped |
@@ -195,6 +201,7 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | | 19 at L4, all processes | 19 | 2,963 MB | 2,810 MB | −153 MB | −5 % | 1.05× | helped |
 | A leak fixed (each person's bone texture never freed) | three.js textures after dropping and remaking a crowd twice, L4 | 19 | 146 → 158 → 187 | 146 → 136 → 146 | no longer grows | | | helped |
 | Hair workers keep their grows | the 4 hair workers | 60 | 0 | 208 to 245 MB | +208 to +245 MB | | | **cost**, paid for 30 % fewer grows |
+| No hair keep on Low (Low's levels never ask a grow twice) | the hair workers on Low | 60 | 57.6 MB | 0 MB | −57.6 MB | −100 % | | helped (the same grows: none again after the first 60 in 97 to 98 s) |
 
 ### Draws and triangles
 
@@ -238,11 +245,22 @@ All of these are off by default (0 or false on every preset), so the numbers abo
 
 - **The far crowd in four draws** (`Quality.humanFarBatch`): all far people's bodies, layers, garments and shoes in
   one draw each. It has not run in a page yet.
-- **The rig in the worker pool** (`Quality.humanRigPool`): the rig and clip blend off the main thread. Its proof and
-  bench are under way in the adam-rig-pool session.
 - **Pictures decoded off the page** (`Quality.humanPictures`): shoe, jewellery and fabric pictures that held single
   frames for 41 to 95 ms. Not proved yet.
-- **The WebGPU kernel, SIMD and quantised data**: sessions running.
+- **The hottest loops in wasm SIMD** (28ef742, `?simd=0` for the A/B): the same bits as before; its browser and Node
+  A/Bs are in the measurement queue.
+
+Built, measured and not landed (14 Dec, through the measurement queue):
+
+| What | Measure | Without | With | Difference | Why not landed |
+|---|---|---|---|---|---|
+| The body's 34 correctives on the GPU (WebGPU kernel, cfe170b, behind a build feature) | the worker's job, beside 60 people | 23.08 ms (Rust) | 3.79 ms | −19.3 ms (−84 %, 6.1×) | the frame is GPU-bound at 60 people: p90 18.54 → 21.15 ms, p99 49.78 → 59.49 ms against Rust doing the job; and 3 of 12 people differ by up to 0.1 mm |
+| | the job alone | 14.37 ms | 2.51 ms | −11.9 ms (−83 %, 5.7×) | |
+| Quantised pose upload (int16 and int8 in place of f32) | the upload a frame, 13 close people | 6.26 MB, 1.3 to 1.4 ms | 3.13 MB, 1.3 ms | about −0.08 ms | inside the timer's 0.1 ms; the packing costs 0.318 ms a pose in the worker |
+
+The kernel's session found the bigger saving on the way: only the two closest levels ever read the correctives
+(none on Low, 2 people on Medium, 7 on High, 10 on Ultra), so building them only when a pose first needs them would
+save about 13.7 of the job's 14.4 ms on every preset, with no GPU. That change is being made.
 
 What still costs most at 60 people, measured: the long frames (p99 34 to 53 ms; worst up to 305 ms). Their causes
 are measured in the long-frames hand-over:
@@ -254,6 +272,54 @@ are measured in the long-frames hand-over:
 
 ## The fresh same-day A/B
 
-Tonight's starting commit (`a88f1c3`) against HEAD, back to back on one machine, has not been run. The machine was at
-load 50 to 78 from the running sessions, so a run now would measure the load. It will be run once they finish and
-added here.
+The night's starting commit (`a88f1c3`, 13 Dec 23:49) against `be7a380` (14 Dec 03:31, 28 commits later), back to
+back in one queue job each, 14 Dec 03:33 to 03:43. Each build is a code-only export with the same packs; four
+`street_bench` processes in the order start, now, now, start; two pages of the crowd in each, so four pages a build.
+Load 6 to 12. The numbers are the four pages' mean.
+
+`a88f1c3` already holds most of the 13 Dec work (the pools, GPU skinning, the rig in Rust, the six levels), so this
+measures only the night's last stretch: the figure, clothes look and clothes fitting in Rust, the far kernel (off),
+the rig pool (on), SIMD, and Low's hair keep.
+
+### Start against now, 60 people
+
+| Measure | Start | Now | Difference | % | × |
+|---|---|---|---|---|---|
+| Median frame (p50) | 11.36 ms | 9.94 ms | −1.42 ms | −12.5 % | 1.14× faster |
+| 1 frame in 100 (p99) | 36.8 ms | 21.4 ms | −15.4 ms | −42 % | 1.7× |
+| Worst frame (mean of the pages) | 47.1 ms | 43.4 ms | −3.7 ms | −8 % | 1.09× |
+| Page's main thread a frame | 10.16 ms | 8.96 ms | −1.20 ms | −12 % | 1.13× |
+| The people's update on the page | 1.44 ms | 0.86 ms | −0.58 ms | −40 % | 1.7× |
+| Drawing (render) a frame | 8.59 ms | 7.95 ms | −0.64 ms | −7 % | 1.08× |
+| Main thread, all its tasks a frame | 12.49 ms | 10.59 ms | −1.90 ms | −15 % | 1.18× |
+| Body worker, a person | 0.81 ms | 0.62 ms | −0.19 ms | −23 % | 1.3× |
+| Clothes worker, a person | 0.73 ms | 0.66 ms | −0.07 ms | −10 % | 1.1× |
+| Draws | 628 | 621 | −7 | −1 % | |
+| Triangles | 2.66 M | 2.23 M | −0.43 M | −16 % | 1.2× fewer |
+| Page heap | 1,334 MB | 1,295 MB | −39 MB | −3 % | |
+| Ready | 27.4 s | 20.0 s | −7.4 s | −27 % | 1.4× sooner |
+
+### Start against now, 19 people
+
+| Measure | Start | Now | Difference | % | × |
+|---|---|---|---|---|---|
+| Median frame (p50) | 7.52 ms | 7.97 ms | +0.45 ms | +6 % | **worse** |
+| 1 frame in 100 (p99) | 24.6 ms | 37.4 ms | +12.8 ms | +52 % | **worse** (one page 58 ms) |
+| Worst frame (mean of the pages) | 85.8 ms | 127.1 ms | +41.3 ms | +48 % | **worse** |
+| Page's main thread a frame | 6.44 ms | 6.75 ms | +0.31 ms | +5 % | **worse** |
+| The people's update on the page | 0.48 ms | 0.29 ms | −0.19 ms | −39 % | 1.7× |
+| Drawing (render) a frame | 5.88 ms | 6.47 ms | +0.59 ms | +10 % | **worse** |
+| Main thread, all its tasks a frame | 8.35 ms | 9.03 ms | +0.68 ms | +8 % | **worse** |
+| Body worker, a person | 1.40 ms | 1.05 ms | −0.35 ms | −25 % | 1.3× |
+| Clothes worker, a person | 1.19 ms | 0.93 ms | −0.26 ms | −22 % | 1.3× |
+| Draws | 264 | 280 | +16 | +6 % | |
+| Triangles | 2.59 M | 2.84 M | +0.25 M | +10 % | |
+| Page heap | 599 MB | 669 MB | +70 MB | +12 % | |
+| Ready | 11.4 s | 10.2 s | −1.2 s | −11 % | 1.1× sooner |
+
+**In plain words:** with 60 people the night's last stretch made the median frame 1.4 ms faster and the slow frames
+15 ms shorter; the page is ready 7 s sooner. With 19 people it is the other way: the workers and the people's update
+are cheaper, but the page's drawing costs 0.6 ms more a frame and the slow frames are longer. The start's four pages
+spread widely (p50 7.0 to 8.4 ms) and now's are tight (7.8 to 8.2), and now's pages had 18 people in view each
+against 17 or 18 at the start, so part of it may be the scene. Where it comes from is being placed by a queued run
+of four builds at 19 people (the start, `7118f35`, now with the rig pool and SIMD off, and now).
