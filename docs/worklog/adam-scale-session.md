@@ -3788,3 +3788,128 @@ close it, at the cost of skinning the ring's vertices.
 - look.mjs `grown`: the shader's move on the CPU for the offline pictures (a tool, not the game).
 - JewelleryPanel.tsx: the Size hint's words.
 - hair/runtime.ts: the strand pictures' load failure named in the warning; the browser's loader, glue.
+
+## No one walks through anyone in the street playground (Kobina, 14 Dec 2026)
+
+Kobina, through the main session: "also people walk through other people". On the street playground
+(`apps/sandbox/street-life.ts`), two bodies must never be inside each other. A walker with no free way slows its clip,
+stops and idles if it must, goes round standers and pairs, and gives way by a fixed rule so that two never wait on each
+other for ever. No zig-zag: the 8 Dec lessons kept. Done by the SIMD side session (started by local_b5c14091).
+Commit fcdecd6.
+
+### How a walker picks its way (apps/sandbox/crowdWalk.ts, wasm/accra-crowd/src/walk.rs)
+
+Each walker keeps its circle round the playground (its radius, its angle, its direction), and an offset across it
+between 1.5 m and 2.5 m from the middle. Every frame, for each walker:
+
+1. **Who is near.** Everyone within 4 m ahead and 0.6 m behind (4 m behind when it is standing or giving way), as
+   distance along its circle and across it, with their rates.
+2. **The ways.** 17 ways forward (straight on, then 8, 16, 25, 35, 47, 60, 75 and 90 degrees to each side) and 4
+   backward (120 and 150 degrees each side). The backward ways are used only to give way. For each way it works out
+   the free length: how far it can go that way before touching someone (0.6 m between middles, so two bodies of 0.3 m),
+   at most 4 m, and never off its band.
+3. **The cost of each way** (Moussaïd, Helbing and Theraulaz 2011): how far the way leaves it from where it is going
+   (back to its line in 4 m), plus a cost for passing anyone closer than Clear (0.85 m, the panel's), plus a small
+   cost for the left side (it keeps right), plus a cost for turning from the way it took last frame. It takes the
+   cheapest way. The free way is to touching and Clear is only a cost: a free way measured to Clear stopped walkers
+   just outside it, and one that shrank as they came closer let them creep into a pair's gap.
+4. **Its pace.** The free length over 0.8 s of walking, at most its full pace and never under 0.45 of it while it walks,
+   changed by at most 2 a second down and 1 up. Its clip is slowed by the same amount, so the feet stay planted.
+5. **Stop and go.** When the way allows under a quarter of its pace and it is already at its slowest, or under 0.15 m
+   is free, it stops and plays an idle. It walks on once the way has allowed 0.6 of its pace for 0.4 s.
+6. **Giving way.** After a second stood, it gives way if what blocks it is a stander, a held walker or a walker made
+   before it, or anyone at all after 3 s, and there is at least 0.3 m of room. It steps to the side with more room, and
+   takes the way on that side with the most free length (backward if that is all there is) for up to 2 s, or until
+   1.5 m ahead is clear. If that side shuts, it stands again; it never swaps sides.
+7. **The hard rule.** A move is tried whole, then half forward, then only sideways, then only forward, then not at all.
+   No walker is ever left closer than 0.6 m to anyone, nor closer than it was before the move.
+8. **Turning.** Its heading follows the way at 6 a second, and at most 4 radians a second (3.8° a frame at 60 fps).
+   A walker made where someone already is moves round its circle until it has 1.5 m of room, or else to the spot with
+   the most room.
+
+The page's side (`crowdStep` in street-life.ts) works out each walker's pace from its clip (stride over length, at the
+body's height), passes the kernel one row a person (a walker's travel this frame, or a stander's or pair's position),
+makes one call a frame, and reads positions, headings, paces and idle/go switches back through a view on the wasm
+memory. `?walk=rust` (the default), `?walk=ts` (the TypeScript twin) or `?walk=old` (the old `walk()`, kept for the
+A/B). `window.__walkMs` holds the walking's main-thread ms for each of the last 240 frames.
+
+### Before and after (tools/human/walk_sim.mjs)
+
+Offline, 600 s at 60 fps, the crowd that `?people=N` makes (a third standing in pairs), seeds 7 and 11. A pair-frame
+counts one pair in one frame.
+
+| People | Pair-frames under 0.6 m, before | After | Closest before | After |
+|---|---|---|---|---|
+| 19 | 2,916 / 3,273 | 0 / 0 | 13 mm / 20 mm | 600 mm |
+| 40 | 26,354 / 32,403 | 0 / 0 | 3.3 mm / 1.9 mm | 600 mm |
+| 60 | 83,456 / 122,299 | 0 / 0 | 0.6 mm / 0.07 mm | 600 mm |
+
+After, by Rust (the same numbers as the TypeScript's), seeds 7 / 11:
+
+| People | Walkers | Stops a minute | Mean stood (s of 600) | Most stood | Longest at once | Pace of its clip's |
+|---|---|---|---|---|---|---|
+| 19 | 13 | 0.05 / 0.07 | 0.3 / 0.7 | 2.6 / 4.9 | 1.1 / 1.0 | 0.999 / 0.998 |
+| 40 | 28 | 0.14 / 0.47 | 1.2 / 4.8 | 7.0 / 25.8 | 1.6 / 3.9 | 0.996 / 0.985 |
+| 60 | 48 | 0.42 / 0.58 | 4.0 / 6.7 | 26.8 / 48.1 | 2.8 / 12.6 | 0.988 / 0.98 |
+
+- No turn over 3.8° a frame in any run.
+- Jittered frame times (1/120 to 1/30 s, about 750 s each): also 0 under 0.6 m. Stops 0.03 to 0.54 a minute, longest
+  at once 4.8 s, pace 0.98 to 1.0, worst turn 7.6° (on a 1/30 s frame).
+- The walker stood longest at 60 people (seed 11) stood 48 s of the 600 in all, the longest at once 12.6 s.
+
+**TypeScript against Rust, bit for bit** (`walk_sim.mjs --prove 600`): 0 differ out of 102,530,848 numbers. That is
+every walker's 8 outputs, every frame of 600 s, at 19, 40 and 60 people, seeds 7 and 11, at 60 fps and at jittered frame
+times. A run with one walker's travel a billionth off differs in 3,299 numbers from frame 101, so the proof does see a
+difference.
+
+### Not yet measured (queued, not run by this session)
+
+- The look check, queue job `20261214T142311-adam-simd-walklook` (`tools/human/walk_look.mjs --look`):
+  - pages `?walk=old` at 40 people, then `?walk=rust` at 40 and at 60, each for 70 s, with two walkers held as lone
+    standers;
+  - pair-frames under 0.6 m counted from where the page puts everyone;
+  - strips of two meeting head on, an overtake, a walker passing a lone stander and one passing a pair (and, on
+    `old`, two passing through each other), five shots 0.35 s apart from beside and one from above.
+- The main-thread timing, queue job `20261214T142322-adam-simd-walktime` (`walk_look.mjs --time`, then
+  `walk_sim.mjs --bench 7`):
+  - 60 people, uncapped, `old`, `rust` and `ts` pages in the order old, rust, ts, ts, rust, old;
+  - the walking's ms a frame, the people's update ms and the frame;
+  - the step alone in Node, TypeScript against Rust.
+
+```
+Perf: the street playground's walking (CrowdWalk)
+Scales with: walkers x people in the playground (each walker reads every row, an atan2 each), capped by the
+  playground's 120 walkers and 512 slots; not in the game, which has its own crowd (wasm/accra-sim)
+Frame, before -> after: not measured yet (queued: 20261214T142322-adam-simd-walktime)
+Main thread: one wasm call a frame; ms not measured yet   Worker: none   Download: accra-crowd's wasm 31 -> 49 KB
+Per preset: the same on every preset (it decides where people walk, not how they look)
+Bench flight: not run (the playground is not in the game's frame)
+Not measured: the main thread's ms on and off and the look in the page (both queued); other machines
+```
+
+### The game's walkers (wasm/accra-sim): yes, they can pass through each other
+
+Report only, nothing changed. The game's people are kept apart by a soft push, not a hard rule:
+
+- `crowd.rs`: each walker looks 2.4 m ahead and steps aside by up to 0.75 m from anyone in its way (`AHEAD`, `ROOM`,
+  `MOST`, 36-38). Two closer than 0.6 m are eased apart by half the overlap a step (`SPACE`, 171-175). That push is
+  then held to the sidewalk's width across the road and cut to 30% along it (327), and eased at 1.2 m/s (337).
+- `ped.rs` `step_peds` (2211): a walker's place along its path moves on at its pace whoever is ahead (2355-2357), and
+  the same on a crossing (2752-2753). No walker slows, stops or gives way for another walker. Spawns are not tested
+  against anyone (1280-1300).
+- The last count (citylife-session.md 1195, Makola, 25 Oct, crowdcheck: under 0.45 m, 600 people, 300 s): 757 samples
+  inside each other, down from 7,462. It was not counted again after the street-manners work.
+- docs/worklog/physics-engine-session.md 470: "two kinematic walkers pass through each other: keeping people apart is
+  the host's steering".
+
+Bringing CrowdWalk's way-picking and hard rule there is its own task (a grid for neighbours, the sidewalk's band, the
+crossings). Kobina decides whether to do it.
+
+### TypeScript left in what this touched
+
+- crowdWalk.ts `CrowdWalkTs`: the twin of the Rust for `?walk=ts` and for the bit-for-bit proof. The page runs the Rust.
+- crowdWalk.ts `CrowdWalkWasm`, `makeWalkKernel`: the hand-over (views over the wasm memory, made again when it grows).
+- street-life.ts `crowdStep`: filling the rows from the people and putting the results on them (three.js objects, the
+  rigs' `play` and `setSpeed`, the clips' data). Glue that wasm cannot do.
+- street-life.ts `walk()`: the old walking, kept only for `?walk=old`.
+- tools/human/walk_sim.mjs, walk_look.mjs: offline tools, not the game.
