@@ -22,6 +22,7 @@ import { setGarmentPush } from '../../src/human/wardrobe/look/view';
 import { METALS, withJewellery, type JewelIndex, type JewelIndexEntry, type JewelKind, type Spot, type WornJewel } from '../../src/human/wardrobe/jewellery/jewel';
 import { JEWEL_CARRY, JEWEL_DRAPE, inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
 import { setWind } from '../../src/core/wind';
+import { makeWalkKernel, ROW, OUT, WALKER, OTHER, CLIP_STAND, CLIP_GO, type WalkKernel } from './crowdWalk';
 import { getQuality, type PresetName } from '../../src/core/quality';
 import { CAP, FACE, HIDDEN_LEVEL, LADDER_RANK, LADDER_TS, LEVEL_COUNT, LINES, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
 import { WARM } from '../../src/human/warmPrograms';
@@ -338,7 +339,12 @@ function personDna(variants: readonly Variant[], lib: readonly LibraryGarment[],
  *  m, + outward), the way it faces (`heading`, radians about +y), the clip's travel last frame (`lastZ`) and its walk
  *  (`gait`, the clip it goes back to when let go) */
 /** (`latV`: its rate aside now, m/s) */
-interface Walker { h: Human; kind: 'walk'; r: number; a: number; dir: 1 | -1; lastZ: number; off: number; heading: number; held: string | null; gait: string; latV: number }
+/** (`slot`: its slot in the walkers' kernel, -1 none; `sp`: its clip's speed now, 0 standing; `vd`, `vt`, `vSet`: its
+ *  travel and walking time so far, until its pace has been told to the kernel) */
+interface Walker {
+  h: Human; kind: 'walk'; r: number; a: number; dir: 1 | -1; lastZ: number; off: number; heading: number; held: string | null; gait: string; latV: number;
+  slot: number; sp: number; vd: number; vt: number; vSet: boolean;
+}
 /** a stander: the clip on now and its length (s), the one it talks with (null: alone), whether it is talking and for
  *  how many more clips */
 interface Stander { h: Human; kind: 'stand'; clip: string; len: number; mate: Stander | null; talking: boolean; turns: number; held: string | null }
@@ -365,6 +371,68 @@ const AHEAD = 3, SIDE_SPEED = 0.8, TURN_RATE = 6, INNER = 1.5, OUTER = 2.5;
 /** (how fast its rate aside may change, m/s²; how far ahead it looks for one coming the other way, m, the two closing
  *  at twice a walk; how far behind it one beside it still counts, m) */
 const SIDE_ACCEL = 4, AHEAD_MEET = 4, BEHIND = 0.6;
+
+/** ?walk=rust|ts|old: the walkers stepped by CrowdWalk (apps/sandbox/crowdWalk.ts: no two bodies ever closer than
+ *  0.6 m; slowing, stopping, waiting and giving way), in Rust (wasm/accra-crowd's walk.rs, the default) or in its
+ *  TypeScript twin, or by walk() below as before 14 Dec 2026 (Kobina: "also people walk through other people"), for
+ *  the A/B. If the wasm fails to load, walk() */
+const WALK = (['rust', 'ts', 'old'].includes(q.get('walk') ?? '') ? q.get('walk') : 'rust') as 'rust' | 'ts' | 'old';
+/** the kernel's room: walkers, and rows a frame (everyone) */
+const WALK_CAP = 512;
+let walkK: WalkKernel | null = null;
+const walkReady: Promise<void> = WALK === 'old' ? Promise.resolve() : makeWalkKernel(WALK, WALK_CAP)
+  .then((k) => { walkK = k; })
+  .catch((e: unknown) => { console.warn(`walkers' kernel: ${e instanceof Error ? e.message : String(e)}; walk() steps them`); });
+
+/** the walking's main-thread ms the last 240 frames (walk() or crowdStep, the rigs' updates not counted): the A/B's, read
+ *  by tools/human/walk_look.mjs as window.__walkMs */
+const walkMs: number[] = [];
+Object.assign(window, { __walkMs: walkMs });
+
+/** a walk's pace at its clip's full speed (m/s) before its travel shows it: a stride a cycle, the body's legs taken as
+ *  its height over 1.75 m (crowdStep tells the kernel the real one after half a second of walking) */
+function gaitV(name: string, h: Human): number {
+  const k = kitNow, c = k?.clips.clips.find((x) => x.name === name);
+  return k && c ? (c.stride / c.len) * k.clips.fps * (h.statureM / 1.75) : 1.2;
+}
+
+/** the frame's walkers stepped by the kernel, once every rig has moved (their travel is their clip's this frame): the
+ *  rows in the people's order (a walker its slot, travel and whether it is held; anyone else where they stand), one
+ *  step, then each walker put where it says, its clip switched (an idle when it stands, its walk again when it goes) or
+ *  its clip's speed set to its pace (the stride slows with it: the feet stay planted) */
+function crowdStep(dt: number): void {
+  const K = walkK!, rows = K.rows();
+  let n = 0;
+  for (const p of people) {
+    if (n >= WALK_CAP) break;
+    const b = n * ROW;
+    if (p.kind === 'walk' && p.slot >= 0) {
+      const z = p.h.root[2], d = z - p.lastZ;
+      p.lastZ = z;
+      // (its pace at full speed, from its travel over its first half second of walking)
+      if (!p.held && !p.vSet && p.sp > 0 && d >= 0 && d < 1) {
+        p.vd += d; p.vt += dt * p.sp;
+        if (p.vt >= 0.5) { K.setV(p.slot, p.vd / p.vt); p.vSet = true; }
+      }
+      rows[b] = WALKER; rows[b + 1] = p.slot; rows[b + 2] = d; rows[b + 3] = p.held ? 1 : 0;
+    } else {
+      const o = p.h.object.position;
+      rows[b] = OTHER; rows[b + 1] = o.x; rows[b + 2] = o.z; rows[b + 3] = 0;
+    }
+    n++;
+  }
+  K.step(n, dt, S.clear, S.steer);
+  const out = K.out();
+  for (const p of people) {
+    if (p.kind !== 'walk' || p.slot < 0 || p.held) continue;
+    const o = p.slot * OUT, clip = out[o + 4], sp = out[o + 3];
+    p.h.object.position.set(out[o], 0, out[o + 1]);
+    p.h.object.rotation.y = out[o + 2];
+    if (clip === CLIP_STAND) { p.h.play(ALONE[p.slot & 1], { blendIn: 0.35, loop: true }); p.sp = 0; }
+    else if (clip === CLIP_GO) { p.h.play(p.gait, { blendIn: 0.3, speed: sp }); p.sp = sp; }
+    else if (p.sp > 0 && Math.abs(sp - p.sp) > 0.01) { p.h.rig?.anim.setSpeed(sp); p.sp = sp; }
+  }
+}
 
 function clipLen(name: string): number {
   const k = kitNow, c = k?.clips.clips.find((x) => x.name === name);
@@ -429,6 +497,7 @@ function laneCrossed(off: number, to: number): boolean {
  *  side every other frame and zig-zagged 60° a frame, the shake Kobina saw. And it measured "ahead" and "beside" along
  *  a straight line from where it was: on a circle of 10 m one 4 m ahead on the same circle read as 0.8 m inward, so
  *  two meeting each stepped outward, into each other (fc/sim.mjs: 80 close passes a thousand pair-frames, now 11) */
+//  14 Dec 2026: the walk before CrowdWalk, kept for ?walk=old (and for any walker the kernel has no slot for)
 function walk(p: Walker, dt: number): void {
   const z = p.h.root[2], d = z - p.lastZ;
   p.lastZ = z;
@@ -500,6 +569,7 @@ function lastWalker(): Walker | null {
 function drop(p: Person): void {
   const i = people.indexOf(p);
   if (i >= 0) people.splice(i, 1);
+  if (p.kind === 'walk' && p.slot >= 0) { walkK?.remove(p.slot); p.slot = -1; }
   if (sel === p) select(null);
   p.h.dispose();
 }
@@ -547,6 +617,7 @@ async function make(at: [number, number] = [0, 0]): Promise<Human | null> {
 }
 
 async function addWalker(): Promise<boolean> {
+  await walkReady;
   // (its place drawn first: the ladder's level is its height on the screen there)
   // (the ring widens with the crowd, so 60 walkers have room as 19 do; the gait drawn before the person is made, so
   // the seed's crowd is the same however many are made at once)
@@ -556,10 +627,20 @@ async function addWalker(): Promise<boolean> {
   const man = h.dna.body.sex > 0.5;
   const gaits = man ? ['walk', 'walkStroll', 'walkBrisk'] : ['walkF', 'walkFQuick', 'walkStroll'];
   // (facing along the circle: the body walks along its own +Z)
-  const p: Walker = { h, kind: 'walk', r, a, dir, lastZ: 0, off: 0, heading: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir), held: null, gait: '', latV: 0 };
+  const p: Walker = {
+    h, kind: 'walk', r, a, dir, lastZ: 0, off: 0, heading: Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir), held: null, gait: '', latV: 0,
+    slot: -1, sp: 1, vd: 0, vt: 0, vSet: false,
+  };
   p.gait = gaits[Math.min(gaits.length - 1, Math.floor(gaitAt * gaits.length))];
   h.play(p.gait, { blendIn: 0 });
-  place(p);
+  // (the kernel's: on round its circle from there until clear of everyone)
+  p.slot = walkK ? walkK.add(r, a, dir, gaitV(p.gait, h)) : -1;
+  if (p.slot >= 0) {
+    const out = walkK!.out(), o = p.slot * OUT;
+    h.object.position.set(out[o], 0, out[o + 1]);
+    h.object.rotation.y = out[o + 2];
+  } else place(p);
+  p.lastZ = h.root[2];
   people.push(p);
   return true;
 }
@@ -694,7 +775,7 @@ function hold(p: Person, clip: string | null): void {
     p.h.setFace({ clip: 'none' });
   } else {
     p.held = null;
-    if (p.kind === 'walk') { p.h.play(p.gait, { blendIn: 0.3 }); p.lastZ = p.h.root[2]; }
+    if (p.kind === 'walk') { p.h.play(p.gait, { blendIn: 0.3 }); p.lastZ = p.h.root[2]; p.sp = 1; }
     else nextClip(p);
   }
   bump();
@@ -824,12 +905,15 @@ function frame(now: number): void {
   }
   // (held, the ones not yet drawn posed once where they stand: a person is drawn with its first pose, spawn.ts make)
   if (!run) for (const p of people) if (p.h.waitingToShow) p.h.update(0);
+  let wMs = 0;
   if (run) for (const p of people) {
     p.h.update(dt);
-    if (p.held) { if (p.kind === 'walk') p.lastZ = p.h.root[2]; }
-    else if (p.kind === 'walk') walk(p, dt);
+    if (p.held) { if (p.kind === 'walk' && !(walkK && p.slot >= 0)) p.lastZ = p.h.root[2]; }
+    else if (p.kind === 'walk') { if (!walkK || p.slot < 0) { const w0 = performance.now(); walk(p, dt); wMs += performance.now() - w0; } }
     else standOn(p);
   }
+  if (run && walkK) { const w0 = performance.now(); crowdStep(dt); wMs += performance.now() - w0; }
+  if (run) { walkMs.push(wMs); if (walkMs.length > 240) walkMs.shift(); }
   const t1 = performance.now();
   const f = people[follow.i] ?? (S.camera === 'follow' ? sel : null);
   if (f) {

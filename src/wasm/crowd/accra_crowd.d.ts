@@ -1,6 +1,31 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class CrowdWalk {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a walker on a circle of radius `r` at angle `a0`, going `dir` round, at most `v` m/s; its slot, or -1
+     */
+    add(r: number, a0: number, dir: number, v: number): number;
+    cap(): number;
+    /**
+     * room for `cap` walkers (and `cap` rows a frame)
+     */
+    constructor(cap: number);
+    out_ptr(): number;
+    remove(i: number): void;
+    rows_ptr(): number;
+    /**
+     * a walker's pace at its clip's full speed (m/s), as its travel showed it
+     */
+    set_v(i: number, v: number): void;
+    /**
+     * the frame's `n` rows stepped
+     */
+    step(n: number, dt: number, clear: number, steer: boolean): void;
+}
+
 export class FarCrowd {
     free(): void;
     [Symbol.dispose](): void;
@@ -79,7 +104,16 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_crowdwalk_free: (a: number, b: number) => void;
     readonly __wbg_farcrowd_free: (a: number, b: number) => void;
+    readonly crowdwalk_add: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly crowdwalk_cap: (a: number) => number;
+    readonly crowdwalk_new: (a: number) => number;
+    readonly crowdwalk_out_ptr: (a: number) => number;
+    readonly crowdwalk_remove: (a: number, b: number) => void;
+    readonly crowdwalk_rows_ptr: (a: number) => number;
+    readonly crowdwalk_set_v: (a: number, b: number, c: number) => void;
+    readonly crowdwalk_step: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly farcrowd_add_person: (a: number) => number;
     readonly farcrowd_add_row: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly farcrowd_counts_ptr: (a: number, b: number) => number;

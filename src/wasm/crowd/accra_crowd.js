@@ -1,5 +1,86 @@
 /* @ts-self-types="./accra_crowd.d.ts" */
 
+export class CrowdWalk {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        CrowdWalkFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_crowdwalk_free(ptr, 0);
+    }
+    /**
+     * a walker on a circle of radius `r` at angle `a0`, going `dir` round, at most `v` m/s; its slot, or -1
+     * @param {number} r
+     * @param {number} a0
+     * @param {number} dir
+     * @param {number} v
+     * @returns {number}
+     */
+    add(r, a0, dir, v) {
+        const ret = wasm.crowdwalk_add(this.__wbg_ptr, r, a0, dir, v);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    cap() {
+        const ret = wasm.crowdwalk_cap(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * room for `cap` walkers (and `cap` rows a frame)
+     * @param {number} cap
+     */
+    constructor(cap) {
+        const ret = wasm.crowdwalk_new(cap);
+        this.__wbg_ptr = ret;
+        CrowdWalkFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.crowdwalk_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} i
+     */
+    remove(i) {
+        wasm.crowdwalk_remove(this.__wbg_ptr, i);
+    }
+    /**
+     * @returns {number}
+     */
+    rows_ptr() {
+        const ret = wasm.crowdwalk_rows_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a walker's pace at its clip's full speed (m/s), as its travel showed it
+     * @param {number} i
+     * @param {number} v
+     */
+    set_v(i, v) {
+        wasm.crowdwalk_set_v(this.__wbg_ptr, i, v);
+    }
+    /**
+     * the frame's `n` rows stepped
+     * @param {number} n
+     * @param {number} dt
+     * @param {number} clear
+     * @param {boolean} steer
+     */
+    step(n, dt, clear, steer) {
+        wasm.crowdwalk_step(this.__wbg_ptr, n, dt, clear, steer);
+    }
+}
+if (Symbol.dispose) CrowdWalk.prototype[Symbol.dispose] = CrowdWalk.prototype.free;
+
 export class FarCrowd {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -312,6 +393,9 @@ function __wbg_get_imports() {
     };
 }
 
+const CrowdWalkFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_crowdwalk_free(ptr, 1));
 const FarCrowdFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_farcrowd_free(ptr, 1));

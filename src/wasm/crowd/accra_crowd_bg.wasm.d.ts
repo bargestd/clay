@@ -1,7 +1,16 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_crowdwalk_free: (a: number, b: number) => void;
 export const __wbg_farcrowd_free: (a: number, b: number) => void;
+export const crowdwalk_add: (a: number, b: number, c: number, d: number, e: number) => number;
+export const crowdwalk_cap: (a: number) => number;
+export const crowdwalk_new: (a: number) => number;
+export const crowdwalk_out_ptr: (a: number) => number;
+export const crowdwalk_remove: (a: number, b: number) => void;
+export const crowdwalk_rows_ptr: (a: number) => number;
+export const crowdwalk_set_v: (a: number, b: number, c: number) => void;
+export const crowdwalk_step: (a: number, b: number, c: number, d: number, e: number) => void;
 export const farcrowd_add_person: (a: number) => number;
 export const farcrowd_add_row: (a: number, b: number, c: number, d: number, e: number) => number;
 export const farcrowd_counts_ptr: (a: number, b: number) => number;

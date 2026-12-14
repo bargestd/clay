@@ -17,6 +17,9 @@
 //! Nothing here allocates after `kind` but an entry's `rebase` and `mips` (the page's events, not its frames).
 use wasm_bindgen::prelude::*;
 
+/// the street playground's walkers (apps/sandbox/street-life.ts): CrowdWalk
+mod walk;
+
 /// a free list over a buffer's room: blocks (start, length) by start, joined when they touch
 struct Room {
   free: Vec<(u32, u32)>,
