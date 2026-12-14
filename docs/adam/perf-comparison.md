@@ -63,9 +63,9 @@ crowd stood differently in the two runs: then L0 2, L1 4, L2 10, L3 3; now L0 1,
 
 | | Count |
 |---|---|
-| Changes made | 35 |
-| Helped | 29 |
-| Tied (inside the noise, or no speed aim) | 2 (the face in Rust on the page, six levels) |
+| Changes made | 37 |
+| Helped | 30 |
+| Tied (inside the noise, or no speed aim) | 3 (the face in Rust on the page, six levels, faces ticked by their height on the screen) |
 | Helped, with a cost elsewhere that was kept for what it buys | 3 (clothes fitted only either side: −26 % memory, +42 % worker time; hair keeping its grows: −30 % grows, +208 to 245 MB; maps by level: −97 % memory, p99 +27 %) |
 | Measured worse at first, then fixed | 1 (the shared far body's first switch, fixed by programs made ahead; it is counted under "helped") |
 | Not timed | 1 (the rig's street step: the same answers, its saving never timed) |
@@ -103,7 +103,8 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | | p99 | 60 | 27.53 ms | 24.39 ms | −3.14 ms | −11 % | 1.13× | helped |
 | | walkers' jumps from the pose a frame late (60 people, 32 to 34 thousand walker frames) | 60 | 0 | 0 | none | | | helped: no jumps, nobody drawn before a pose |
 | Small parts cast no shadow (base layer, jewellery) | the page's render a frame | 60 | | | −0.79 ms | | | helped (a bangle's shadow on the wrist is gone; under a pixel at the near level) |
-| Shadow twins (a mesh's shadow in one draw) | the page's render a frame | 60 | | | −0.66 ms (−0.22 by the other median) | | | helped; to time again on a quiet machine (load 60) |
+| Shadow twins (a mesh's shadow in one draw) | the page's render a frame (queue, load 8 to 14, 20 block pairs) | 60 | 9.180 ms | 8.635 ms | −0.545 ms (−0.485 by the block pairs' median) | −6 % | 1.06× | helped; 107 fewer draws |
+| Faces ticked by their height on the screen (half a pixel; 0ab609f) | the page's render a frame | 60 | 11.050 ms | 10.895 ms | −0.155 ms (+0.055 by the block pairs' median) | | | tie: 18.1 faces ticked a frame against 12.3, the frame unchanged; a look change (blinks and mouths no longer missed in the middle level) |
 | GPU skinning at the street's levels | p50, all at L4 | 19 | 1.93 ms | 1.41 ms | −0.52 ms | −27 % | 1.37× | helped |
 | | p99, all at L4 | 19 | 3.58 ms | 2.08 ms | −1.50 ms | −42 % | 1.7× | helped |
 | | GPU time, all at L4 | 19 | 0.58 ms | 0.38 ms | −0.20 ms | −34 % | 1.5× | helped |
@@ -176,6 +177,12 @@ Each group is ordered by its biggest gain first. "People" is how many were on th
 | Hair workers keep their grows (64 MB a worker) | grows asked that were answered from the keep | 60 | 0 % | 30 % | 0.24 s of hair worker saved a second; hair shown about 600 ms sooner on those switches | | | helped, for memory (below) |
 | Shared far body | the page's part of a wake | 19 | 22 to 39 ms (first build) | about 0 | −22 to −39 ms | −100 % | gone | helped |
 | Clothes fitted only for the levels either side | the workers' time over the whole recording | 60 | 19.6 s | 27.9 s | +8.3 s | +42 % | | **hurt**: every switch now asks for one more warm, mostly answered from the cache. Kept for the −380 MB |
+| The hottest loops in wasm SIMD (28ef742, f98c120; `?simd=0` for the A/B; the same bits) | a pose in the body worker (Node, shipping build, 8,866 recorded poses) | | 1.512 ms | 1.253 ms | −0.259 ms | −17 % | 1.21× | helped (0 of 1.14 billion numbers differ) |
+| | a person's preparation (Node, 20 recorded) | | 19.94 ms | 16.97 ms | −2.97 ms | −15 % | 1.17× | helped |
+| | clothes posing a job (Chrome, 12 block pairs, one page) | 60 | 3.504 ms | 2.957 ms | −0.547 ms | −16 % | 1.18× | helped (lower in all 12 pairs) |
+| | the body's street rest a job (Chrome) | 60 | 30.43 ms | 26.72 ms | −3.71 ms | −12 % | 1.14× | helped |
+| | live cloth a frame's job (Chrome) | 60 | 11.35 ms | 9.99 ms | −1.36 ms | −12 % | 1.14× | helped |
+| | the page's median frame (Chrome) | 60 | 12.43 ms | 12.38 ms | −0.05 ms | 0 % | | tie: the frame is the page's and the GPU's |
 
 ### Memory
 
@@ -247,8 +254,6 @@ All of these are off by default (0 or false on every preset), so the numbers abo
   one draw each. It has not run in a page yet.
 - **Pictures decoded off the page** (`Quality.humanPictures`): shoe, jewellery and fabric pictures that held single
   frames for 41 to 95 ms. Not proved yet.
-- **The hottest loops in wasm SIMD** (28ef742, `?simd=0` for the A/B): the same bits as before; its browser and Node
-  A/Bs are in the measurement queue.
 
 Built, measured and not landed (14 Dec, through the measurement queue):
 
@@ -301,6 +306,8 @@ the rig pool (on), SIMD, and Low's hair keep.
 
 ### Start against now, 19 people
 
+The first run, as measured. The paragraph after the table shows the difference is the scene, not the code.
+
 | Measure | Start | Now | Difference | % | × |
 |---|---|---|---|---|---|
 | Median frame (p50) | 7.52 ms | 7.97 ms | +0.45 ms | +6 % | **worse** |
@@ -319,7 +326,22 @@ the rig pool (on), SIMD, and Low's hair keep.
 
 **In plain words:** with 60 people the night's last stretch made the median frame 1.4 ms faster and the slow frames
 15 ms shorter; the page is ready 7 s sooner. With 19 people it is the other way: the workers and the people's update
-are cheaper, but the page's drawing costs 0.6 ms more a frame and the slow frames are longer. The start's four pages
-spread widely (p50 7.0 to 8.4 ms) and now's are tight (7.8 to 8.2), and now's pages had 18 people in view each
-against 17 or 18 at the start, so part of it may be the scene. Where it comes from is being placed by a queued run
-of four builds at 19 people (the start, `7118f35`, now with the rig pool and SIMD off, and now).
+are cheaper, but the page's drawing costs 0.6 ms more a frame and the slow frames are longer.
+
+**That 19-person result is the scene, not the code.** A second run of four builds at 19 people (14 Dec 04:13 to 04:21,
+load 4 to 11, A B C D D C B A, four pages each) showed it. Inside one page the median frame of a 240-frame round
+moves from 5.3 to 10.3 ms with how many triangles the crowd puts on screen (1.1 to 3.0 M), and the start's pages
+happened to hold more of the light rounds. Taking only the rounds with 2.6 to 3.0 M triangles on screen, the same
+load, from both runs:
+
+| Build, 19 people, rounds with 2.6 to 3.0 M triangles | Rounds | Median frame | Draws |
+|---|---|---|---|
+| Start (`a88f1c3`) | 8 | 8.93 ms | 255 |
+| Now (`be7a380`) | 12 | 8.20 ms | 277 |
+| Difference | | −0.73 ms (−8 %), 1.09× faster | +22 (+9 %) |
+
+The four builds' page means (all rounds): start 7.69 ms, `7118f35` 8.47 ms, now with the rig pool and SIMD off 8.36 ms,
+now 7.70 ms. The ports between the start and `7118f35` add about 22 draws at 19 people (the figure, the jewellery and
+the clothes' look in Rust, and the fix that stopped a top being drawn at rest over its walk). Which of them adds the
+draws is not pinned; at 60 people the draws did not rise (628 against 621). The rig pool and SIMD together take
+0.66 ms off the median frame at 19 people.
