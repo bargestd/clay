@@ -7,6 +7,8 @@
 //   --what=look   the same pose drawn both ways (the workers', then the GPU's): a ring round each of a few people and
 //                 close views (face, hands, feet, from below), saved as near-<view>-cpu.png / -gpu.png
 //   node tools/human/scale/nearcheck.mjs --what=pos|look [--level=near|middle] [--people=12] [--out=<folder>] [--port=4309]
+//   [--who=cebo|pumps] [--look=k] [--only=collar]  (look: those people, k of them, the views whose id has it: `collar`
+//                 each shoe's collar close from six sides, above and low)
 //   [--toggle=small]  (look: the small parts' shadows on, then off, the same pose: ladder.ts SMALL_SHADOWS)
 //   [--toggle=twins]  (look: the shadows cast through twins, then by three's draw a group: src/human/shadowTwin.ts)
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -27,7 +29,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.log('pageerror', String(e)));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log(m.type(), m.text().slice(0, 300)); });
-  await page.goto(`http://127.0.0.1:${port}/street-life.html?panel=0&people=${people}&seed=7&sounds=0&pool=4&sharedfar=0&gpuskinnear=1&qset=humanLadder:${ladder}`);
+  await page.goto(`http://127.0.0.1:${port}/street-life.html?panel=0&people=${people}&seed=7&sounds=0&pool=4&sharedfar=0&gpuskinnear=1&qset=humanLadder:${ladder}`, { timeout: 300000 });
   for (;;) { const ok = await page.evaluate((n) => { const s = window.__street; return s && s.state.ready && s.people.length >= n; }, people).catch(() => false); if (ok) break; await page.waitForTimeout(300); }
   // (the middle level's upper part is for one 60 to 110 px tall on the screen (ladder.ts): the camera stood back till
   // the crowd is about 80 px tall, and the ladder held once they are in, so the views can come close)
@@ -42,6 +44,30 @@ try {
     const n = await page.evaluate(() => window.__street.people.filter((p) => p.h.object.visible && p.h.figure.gpuPalette?.slots).length);
     if (n >= people || Date.now() - t0 > 60000) { console.log('on the full palette:', n, 'of', people, 'after', ((Date.now() - t0) / 1000).toFixed(1), 's'); break; }
     await page.waitForTimeout(1000);
+  }
+  // (--wear=<who>:<model>,...: the first person whose name or shoes have <who> (or the <who>th in the page's order,
+  // which is not the same from run to run) put in that shoe model's first look, to see kinds the seed did not give (a
+  // boot, a heel); the fit, its press at rest and the workers' setup come in by themselves)
+  const wear = opt('wear', '');
+  if (wear) {
+    console.log('worn:', await page.evaluate(async (wear) => {
+      const idx = await (await fetch('/data/v1/npc/shoes/index.json')).json(), s = window.__street, out = [];
+      for (const w of wear.split(',')) {
+        const [i, model] = w.split(':'), g = idx.shoes.find((x) => x.placed?.model === model);
+        const p = /^\d+$/.test(i) ? s.people[Number(i)] : s.people.find((q) => `${q.h.dna.name} [${q.h.shoes?.shoe?.model ?? ''}]`.includes(i));
+        if (!g || !p?.h.shoes) { out.push(`${w}: no ${g ? 'shoes on that person' : 'such model'}`); continue; }
+        await p.h.shoes.wear(g);
+        out.push(`${p.h.dna.name} ${model}`);
+      }
+      return out.join(', ');
+    }, wear));
+    // (back on the full palette with the new fit's press at rest)
+    const t1 = Date.now();
+    for (;;) {
+      const n = await page.evaluate(() => window.__street.people.filter((p) => p.h.object.visible && p.h.figure.gpuPalette?.slots && (!p.h.shoes || p.h.restPressed === p.h.shoes.pressVersion)).length);
+      if (n >= people || Date.now() - t1 > 60000) { console.log('pressed at rest:', n, 'after', ((Date.now() - t1) / 1000).toFixed(1), 's'); break; }
+      await page.waitForTimeout(1000);
+    }
   }
   await page.waitForTimeout(3000);
   // (held: no more poses, so both ways draw the same one)
@@ -82,7 +108,7 @@ try {
       return { pos, nrm };
     };
   });
-  if (what === 'pos') await pos(page); else await look(page);
+  if (what === 'pos') await pos(page); else if (what === 'collar') await collar(page); else await look(page);
 } finally { await browser.close(); await server.close(); }
 
 async function pos(page) {
@@ -159,6 +185,88 @@ async function pos(page) {
   }
 }
 
+// (--what=collar: the skin at the shoes' edges measured on `--poses=N` poses (the people let walk on a little between
+// them), both ways: drawn skin out through a shoe's side wall at a height the shoe has one (a wall: the shoe out that
+// side by 0.35 of its inside's width or more there, not a tongue or laces across its middle), or past its closed toe
+// or back, 0.3 to 10 mm (a sliver over the shoe: `out`), and skin the hide takes out that is not in the shoe (with
+// 0.5 mm out and 2 mm over its top still in: a gap, `gap`), in mm² of skin, each triangle at 15 points, in the shoe's
+// frame by its hide maps (shoe.ts HIDE_MAPS; a boot's shaft by its weights). The workers' with the hide drawn (the
+// fit's first pose's) and with the pose's own; the GPU's with the hide drawn)
+async function collar(page) {
+  const poses = Number(opt('poses', '4')), all = [];
+  for (let s = 0; s < poses; s++) {
+    if (s) {
+      await page.evaluate(() => { for (const p of window.__street.people) delete p.h.update; });
+      await page.waitForTimeout(500 + 400 * s);
+      await page.evaluate(() => { for (const p of window.__street.people) p.h.update = () => {}; });
+      await page.waitForTimeout(1500);
+    }
+    const r = await page.evaluate(async ([s, root, who]) => {
+      const S = await import(`/@fs${root}src/human/wardrobe/shoes/shoe.ts`), HN = S.HIDE_N, N = HN * HN;
+      const cell = (u, lo, hi) => { const i = Math.floor(((u - lo) / (hi - lo)) * HN); return i < 0 || i >= HN ? -1 : i; };
+      // (how far a point in the shoe's frame is out through its walls at its height, -1 not; and whether it is over the
+      // shoe's top there or out of its walls (in an opening it is neither): the shoe's own units)
+      let along = false;
+      const outOf = (hide, box, m, q) => {
+        along = false;
+        const ix = cell(q[0], box.lo[0], box.hi[0]), iy = cell(q[1], box.lo[1], box.hi[1]), iz = cell(q[2], box.lo[2], box.hi[2]);
+        let d = -1;
+        if (iy >= 0 && iz >= 0) {
+          const px = hide[2 * N + iy * HN + iz], nx = hide[3 * N + iy * HN + iz], st = Math.max(0, Math.min(S.STATIONS - 1, Math.round((q[2] / m.size[2]) * S.STATIONS - 0.5)));
+          const c = m.innerMid[st], wide = Math.max(0, m.innerWidth[st]);
+          if (px > nx && px > c + 0.35 * wide && q[0] > c) d = Math.max(d, q[0] - px);
+          if (px > nx && nx < c - 0.35 * wide && q[0] < c) d = Math.max(d, nx - q[0]);
+        }
+        if (iy >= 0 && ix >= 0) {
+          const pz = hide[4 * N + ix * HN + iy], nz = hide[5 * N + ix * HN + iy];
+          const f = m.front !== null && q[2] > m.front && pz > nz ? q[2] - pz : -1, b = m.back !== null && q[2] < 0.3 * m.size[2] && pz > nz ? nz - q[2] : -1;
+          if (f > d || b > d) along = true;
+          d = Math.max(d, f, b);
+        }
+        return d;
+      };
+      const out = [];
+      for (const p of window.__street.people) {
+        const h = p.h, f = h.figure, pal = f.gpuPalette, pr = h.shoes?.press();
+        if (!pal?.slots || !h.object.visible || !pr || !f.shoeHide || !f.fullIndex) { out.push({ s, name: h.dna.name, shoe: h.shoes?.shoe?.model, skipped: !pal?.slots ? 'not on the full palette' : !h.object.visible ? 'not shown' : !pr ? 'no press' : 'no hide' }); continue; }
+        const gp = f.gpuPose, { W, V } = S.shoeMaps(pr, gp.street, gp.bones), ix = f.fullIndex, nt = ix.length / 3;
+        const gpu = window.__gpuSkin(f.geo, pal).pos, c = await window.__cpuPose(h), cpu = c.posed.position, own = c.posed.finished?.shoeHide ?? null;
+        // (each leg's vertex: its side and its place in the press's lists, for the shaft's weight)
+        const side = new Int8Array(gpu.length / 3).fill(-1), at = new Int32Array(gpu.length / 3);
+        for (let k = 0; k < 2; k++) pr.legs[k].forEach((v, i) => { side[v] = k; at[v] = i; });
+        const inv = [S.invert(W[0]), S.invert(W[1])];
+        const dump = who && `${h.dna.name} [${h.shoes.shoe?.model}]`.includes(who);
+        const measure = (P, mask) => {
+          const o = { out: 0, gap: 0, outMax: 0, pts: dump ? [] : undefined };
+          for (let t = 0; t < nt; t++) {
+            const a = ix[3 * t], b = ix[3 * t + 1], cc = ix[3 * t + 2], k = side[a];
+            if (k < 0 || side[b] !== k || side[cc] !== k) continue;
+            const hid = (mask[t >>> 5] >>> (t & 31)) & 1, hide = pr.sides[k].hide, box = pr.sides[k].data.hide;
+            const A = [P[3 * a], P[3 * a + 1], P[3 * a + 2]], B = [P[3 * b], P[3 * b + 1], P[3 * b + 2]], C = [P[3 * cc], P[3 * cc + 1], P[3 * cc + 2]];
+            const area = 1e6 * 0.5 * Math.hypot((B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) / 15;
+            const ws = pr.shaft ? [pr.shaft.w[k][at[a]], pr.shaft.w[k][at[b]], pr.shaft.w[k][at[cc]]] : null;
+            for (let i = 0; i <= 4; i++) for (let j = 0; i + j <= 4; j++) {
+              const u = i / 4, v = j / 4, w = 1 - u - v, x = [0, 1, 2].map((r) => u * A[r] + v * B[r] + w * C[r]);
+              const sw = ws ? u * ws[0] + v * ws[1] + w * ws[2] : 0, M = sw <= 0 ? inv[k] : S.invert(S.blend(W[k], V[k], Math.min(1, sw)));
+              const q = S.apply(M, x), d = outOf(hide, box, pr.measures, q) * pr.scale * 1000;
+              if (!hid && d > 0.3 && d < 10) { o.out += area; o.outMax = Math.max(o.outMax, d); }
+              if (hid && !S.inside(hide, box, q, 0.0005 / pr.scale, 0.002 / pr.scale)) o.gap += area;
+              // (--dump=<who>: each point counted, in its shoe's box (0 to 1), how far, whether by the front or back)
+              if (o.pts && d > 0.3 && (hid || d < 10) && o.pts.length < 20000) o.pts.push([k, hid, +d.toFixed(2), along ? 1 : 0, ...[0, 1, 2].map((r) => +((q[r] - box.lo[r]) / (box.hi[r] - box.lo[r])).toFixed(3)), t]);
+            }
+          }
+          return o;
+        };
+        out.push({ s, name: h.dna.name, shoe: h.shoes.shoe?.model, gpu: measure(gpu, f.shoeHide), cpu: measure(cpu, f.shoeHide), cpuOwn: own ? measure(cpu, own) : null });
+      }
+      return out;
+    }, [s, ROOT, opt('dump', '')]);
+    all.push(...r);
+    for (const x of r) if (x.skipped) console.log(`pose ${x.s} ${x.name} [${x.shoe}]: skipped, ${x.skipped}`); else console.log(`pose ${x.s} ${x.name} [${x.shoe}]: GPU out ${x.gpu.out.toFixed(1)} mm² (to ${x.gpu.outMax.toFixed(1)} mm) gap ${x.gpu.gap.toFixed(1)}; workers out ${x.cpu.out.toFixed(1)} (to ${x.cpu.outMax.toFixed(1)}) gap ${x.cpu.gap.toFixed(1)}` + (x.cpuOwn ? `; workers, own hide, out ${x.cpuOwn.out.toFixed(1)} gap ${x.cpuOwn.gap.toFixed(1)}` : ''));
+  }
+  writeFileSync(OUT + `collar-${level}.json`, JSON.stringify(all, null, 1));
+}
+
 async function look(page) {
   // (the people nearest the middle, each from round about, close at its face, hands and feet, and from below)
   const views = await page.evaluate(([k, who]) => {
@@ -187,6 +295,23 @@ async function look(page) {
       v.push({ id: `p${i}-feetback`, p: P(-0.9, -0.3, 0.3), t: [at.x, 0.08, at.z] });
       v.push({ id: `p${i}-feetside`, p: P(0.1, 0.6, 0.25), t: [at.x, 0.1, at.z] });
       v.push({ id: `p${i}-feetside2`, p: P(-0.1, -0.6, 0.25), t: [at.x, 0.1, at.z] });
+      // (each shoe's collar close: six round it, from above and from low, aimed at the skin's edge with the shoe, the
+      // feet's vertices on both a hidden and a drawn triangle and 5 cm up or more, skinned here as the GPU does)
+      const pr = p.h.shoes?.press(), m = f.shoeHide, ix = f.fullIndex;
+      if (pr && m && ix) {
+        const hid = new Uint8Array(sk.pos.length / 3), drawn = new Uint8Array(sk.pos.length / 3);
+        for (let t = 0; t < ix.length / 3; t++) { const o = (m[t >>> 5] >>> (t & 31)) & 1 ? hid : drawn; o[ix[3 * t]] = o[ix[3 * t + 1]] = o[ix[3 * t + 2]] = 1; }
+        for (let k2 = 0; k2 < 2; k2++) {
+          const ce = new T.Vector3(); let nc = 0;
+          for (const vx of pr.feet[k2]) if (hid[vx] && drawn[vx] && sk.pos[3 * vx + 1] > 0.05) { ce.x += sk.pos[3 * vx]; ce.y += sk.pos[3 * vx + 1]; ce.z += sk.pos[3 * vx + 2]; nc++; }
+          if (!nc) continue;
+          ce.divideScalar(nc).applyMatrix4(f.body.matrixWorld);
+          const C = (d, s2, y) => [ce.x + fwd.x * d + side.x * s2, y, ce.z + fwd.z * d + side.z * s2], side2 = k2 ? 'R' : 'L';
+          for (let k3 = 0; k3 < 6; k3++) { const a = k3 * Math.PI / 3, d = 0.32; v.push({ id: `p${i}-collar${side2}${k3}`, p: C(d * Math.cos(a), d * Math.sin(a), ce.y + 0.07), t: [ce.x, ce.y, ce.z] }); }
+          v.push({ id: `p${i}-collar${side2}top`, p: C(0.08, 0.03, ce.y + 0.4), t: [ce.x, ce.y - 0.02, ce.z] });
+          v.push({ id: `p${i}-collar${side2}low`, p: C(0.22, (k2 ? -1 : 1) * 0.12, 0.03), t: [ce.x, ce.y, ce.z] });
+        }
+      }
       v.push({ id: `p${i}-below`, p: P(0.7, 0.4, 0.12), t: [at.x, 1.2, at.z] });
       v.push({ id: `p${i}-above`, p: P(0.6, 0.2, 2.9), t: [at.x, 1.0, at.z] });
     });
@@ -214,7 +339,7 @@ async function look(page) {
     for (const v of views) {
       await page.evaluate((v) => { const s = window.__street; s.camera.position.set(...v.p); s.controls.target.set(...v.t); s.camera.lookAt(...v.t); s.controls.update(); }, v);
       await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(ok)))));
-      await page.screenshot({ path: OUT + `${level}-${v.id}-${suffix}.png` });
+      await page.screenshot({ path: OUT + `${level}-${v.id}-${suffix}.png`, timeout: 300000 });
     }
   };
   // (--toggle=small: the same pose with the small parts casting shadows (the base layer, the jewellery: ladder.ts
@@ -242,6 +367,30 @@ async function look(page) {
       }
     });
     await shoot('off');
+    writeFileSync(OUT + `${level}-views.json`, JSON.stringify(views));
+    return;
+  }
+  // (--toggle=resthide: the GPU's pose drawn with the hide made with its press at rest (placed.ts pressRest, as since
+  // 14 Dec 2026), then with the hide the workers make for this pose (what a fit kept when a walking pose was drawn
+  // before the press at rest came in): the triangles the two differ by printed a person)
+  if (opt('toggle', '') === 'resthide') {
+    const set = (which) => page.evaluate(async (which) => {
+      const out = [];
+      for (const p of window.__street.people) {
+        const h = p.h, f = h.figure;
+        if (!f.gpuPalette?.slots || !h.object.visible || !h.restPress?.hide) continue;
+        const own = which === 'rest' ? h.restPress.hide : (await window.__cpuPose(h)).posed.finished?.shoeHide;
+        if (!own) continue;
+        let n = 0; for (let i = 0; i < own.length; i++) { let x = own[i] ^ h.restPress.hide[i]; while (x) { n += x & 1; x >>>= 1; } }
+        f.setShoeHide(own);
+        out.push(`${h.dna.name} [${h.shoes?.shoe?.model}]: ${n} triangles' hide differ`);
+      }
+      return out;
+    }, which);
+    await set('rest');
+    await shoot('rest');
+    for (const l of await set('walk')) console.log(l);
+    await shoot('walk');
     writeFileSync(OUT + `${level}-views.json`, JSON.stringify(views));
     return;
   }
