@@ -2154,7 +2154,8 @@ asks the page on a BroadcastChannel once it has started, and `setSimd` changes i
   changes how floats are computed.
 - Clothes worker (`clothesmem.mjs --simd=0 --save=simd-off`, then `--against=simd-off`; 60 people's recording): 748
   answers, **0 differ**. The scalar build against the SIMD build: 748, **0 differ**.
-- The shipping build (the one committed): 150 poses and 5 preparations, 0 differ.
+- The shipping build (the one committed): 150 poses and 5 preparations, 0 differ; then, in the queue's Node A/B, 8,866
+  poses and 20 preparations' answers, 1,137,073,366 numbers, 0 differ.
 - The harness sees a difference when there is one. A build with two sums taken in another order
   (`--features simdbreak`: the affine step and the three-wide dot product) differs in 405 of 405 body answers (pose
   hash, positions, normals, correctives) and in 180 of 748 clothes answers. Through `--pkg`, after be7a380's fix, it
@@ -2196,10 +2197,25 @@ busy, not the loops alone. The Node A/B on the shipping build gives the loops' o
 (120 Hz): this page at 60 people stays at 12.4 ms either way. What SIMD buys is workers that are free sooner, so
 people get their next pose or level sooner.
 
-Numbers I took before the order, kept because they are measured, not because they settle it. In Node, on the proof
-build (no LTO), each pose run both ways in alternating order, machine load 50 to 100:
-- a pose: 29.27 → 24.11 ms (−18%; mode 1 29.40 → 24.69, mode 2 29.12 → 23.44);
-- a preparation: 303.16 → 234.81 ms (−23%).
+**The Node A/B on the shipping build** (`20261214T033025-adam-simd-node-ab`, run by the queue 04:04:50 to 04:05:02
+UTC, load 10.7 at the start and 10.2 at the end): f98c120's `src/wasm/human` (LTO, wasm-opt) on the body worker's
+recorded requests, workers 0 to 3, every 8th. Each pose and preparation was run both ways in alternating order, and
+every output number compared: 8,866 poses (4,798 in mode 1, 4,068 in mode 2) and 20 preparations, 1,137,073,366
+numbers, **0 differ**. The correctives themselves are read only by the proof build, so they were compared in the
+proof above, not here. Each one's own cost, with nothing else competing for the cores:
+
+| | SIMD off | SIMD on | Change |
+|---|---|---|---|
+| a pose | 1.512 ms | 1.253 ms | −17% |
+| a pose, skinning mode 1 | 1.493 ms | 1.239 ms | −17% |
+| a pose, skinning mode 2 | 1.533 ms | 1.269 ms | −17% |
+| a preparation (a person's correctives) | 19.94 ms | 16.97 ms | −15% |
+
+These match the browser's 12 to 16% on the jobs built on these loops, so most of that was the loops themselves.
+Superseded: the numbers I took in Node before the order (a pose 29.27 → 24.11 ms, a preparation 303.16 → 234.81)
+were on the proof build without LTO, with the CPU starved at load 50 to 100. Their ratio held, but their
+milliseconds are about twenty times the shipping build's and mean nothing about the game.
+
 In plain words: these are worker milliseconds, not frame milliseconds. The frame's 8.3 ms (120 Hz) and 16.7 ms
 (60 Hz) are not spent here. What changes is how soon a worker is free for the next person, so more people move up
 the ladder sooner. The page does no SIMD work of accra-human's (its PoseFinish has no SIMD twin), so the main thread
@@ -2279,16 +2295,16 @@ Worker jobs, same run: body.streetRest 30.43 -> 26.72 ms (12 of 12 pairs lower),
   12); untouched jobs also moved (live.frame -12%, 9 of 12), so part of it is a less busy machine
 Draws / triangles / GPU MB / heap MB: unchanged (the same output to the bit; no new buffers)
 Main thread: unchanged (one 31-byte validate at load)
-Worker (Node, proof build without LTO, taken before the queue rule, load 50-100): a pose 29.27 -> 24.11 ms,
-  a preparation 303.16 -> 234.81 ms
+Worker (the queue's Node A/B on the shipping build, 8,866 recorded poses, alternated): a pose 1.512 -> 1.253 ms
+  (-17%), a preparation 19.94 -> 16.97 ms (-15%)
 Download: accra_human_bg.wasm 1,531,339 -> 1,539,783 bytes (+8.4 KB); the scalar module (1,516,939 bytes) only
   where wasm has no SIMD
 Per preset: the same on all four (a code path with identical output, not a quality value); ?simd=0 turns it off
 Bench flight: not run (Adam's people are not on it); the street A/B is queued
 Quantised pose upload (queue, 13 people): 6.26 -> 3.13 MB a frame saved ~0.08 ms a frame for 0.318 ms a pose of
   quantising: not landed
-Not measured: the shipping build's speed in Node (queued); a browser without wasm SIMD (the scalar
-  module is proved in Node only); other hardware
+Not measured: a browser without wasm SIMD (the scalar module is proved in Node only); other hardware; the street
+  bench at 19 people
 ```
 
 ## The WebGPU kernel: the correctives' skinning on a worker's own device (plan item 5, 14 Dec 2026)
