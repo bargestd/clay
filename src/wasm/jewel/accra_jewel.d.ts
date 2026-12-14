@@ -47,10 +47,21 @@ export class JewelChainSkin {
      */
     closest(x: number, y: number, z: number, rings: number): Float64Array;
     /**
+     * the skin with the clothes over it (jewel.ts dressedSkin, then chainSkin on it): `nrm` the skin's normals,
+     * `dress` the regions dressed (neck, torso, upperArm.L, upperArm.R: their indices), the garments' positions and
+     * triangles packed one after another with each one's count of floats and of indices and its stand-off where drawn,
+     * `room` the room left over the outermost (jewel.ts DRESS_ROOM)
+     */
+    static dressed(pos: Float32Array, nrm: Float32Array, tri: Uint32Array, labels: Uint8Array, keep: Int32Array, oy: number, dress: Int32Array, cloth_pos: Float32Array, cloth_tri: Uint32Array, cloth_verts: Uint32Array, cloth_tris: Uint32Array, cloth_push: Float64Array, room: number): JewelChainSkin;
+    /**
      * `keep` the regions kept (scalp, face, neck, torso, upperArm.L, upperArm.R: their indices), `oy` the neck's
      * height
      */
     constructor(pos: Float32Array, tri: Uint32Array, labels: Uint8Array, keep: Int32Array, oy: number);
+    /**
+     * the skin's positions it rests on (dressed: as moved out over the clothes; the proof's)
+     */
+    pos(): Float32Array;
     /**
      * chainRest: `pts` the chain's points, `frame` the neck's frame (FRAME_LEN), `params` its placement's piece
      * (PARAMS_LEN), `tol` how far its links may go into the skin; its move (3), tilt and size
@@ -163,7 +174,9 @@ export interface InitOutput {
     readonly jewelbody_nrm: (a: number) => [number, number];
     readonly jewelbody_pos: (a: number) => [number, number];
     readonly jewelchainskin_closest: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly jewelchainskin_dressed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number) => number;
     readonly jewelchainskin_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly jewelchainskin_pos: (a: number) => [number, number];
     readonly jewelchainskin_rest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly jewelplacer_new: () => number;
     readonly jewelplacer_place: (a: number) => void;

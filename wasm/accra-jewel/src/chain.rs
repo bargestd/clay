@@ -84,6 +84,164 @@ fn closest_bary(p: &V3, a: &V3, b: &V3, c: &V3) -> [f64; 3] {
     [1.0 - v - w, v, w]
 }
 
+/// jewel.ts DRESS_REACH, DRESS_GAP and its cell (DRESS_ROOM comes as `room`)
+const DRESS_REACH: f64 = 0.12;
+const DRESS_GAP: f64 = 0.03;
+const DRESS_CELL: f64 = 0.02;
+
+/// jewel.ts rayAlong: where the line o + t·d meets the triangle at a, b, c in `p` (its t; NaN: not)
+#[inline(always)]
+fn ray_along(o: &V3, d: &V3, p: &[f32], a: usize, b: usize, c: usize) -> f64 {
+    let at = |i: usize| js::at32(p, i);
+    let (e10, e11, e12) = (at(b) - at(a), at(b + 1) - at(a + 1), at(b + 2) - at(a + 2));
+    let (e20, e21, e22) = (at(c) - at(a), at(c + 1) - at(a + 1), at(c + 2) - at(a + 2));
+    let (h0, h1, h2) = (d[1] * e22 - d[2] * e21, d[2] * e20 - d[0] * e22, d[0] * e21 - d[1] * e20);
+    let det = e10 * h0 + e11 * h1 + e12 * h2;
+    if !(det.abs() >= 1e-12) {
+        return f64::NAN;
+    }
+    let (s0, s1, s2) = (o[0] - at(a), o[1] - at(a + 1), o[2] - at(a + 2));
+    let u = (s0 * h0 + s1 * h1 + s2 * h2) / det;
+    if !(u >= 0.0 && u <= 1.0) {
+        return f64::NAN;
+    }
+    let (q0, q1, q2) = (s1 * e12 - s2 * e11, s2 * e10 - s0 * e12, s0 * e11 - s1 * e10);
+    let w = (d[0] * q0 + d[1] * q1 + d[2] * q2) / det;
+    if !(w >= 0.0 && u + w <= 1.0) {
+        return f64::NAN;
+    }
+    (e20 * q0 + e21 * q1 + e22 * q2) / det
+}
+
+/// jewel.ts dressedSkin: the skin a chain rests on with the clothes over it. `cloth_pos` and `cloth_tri` the garments'
+/// positions and triangles one after another (each garment's triangles its own vertices'), `cloth_verts` and
+/// `cloth_tris` how many floats and indices each has, `cloth_push` how far each stands off where drawn; `keep` the
+/// regions dressed. Each vertex of them within 35 cm of
+/// `oy` moved out along its normal past the garments over it (the first hit within DRESS_GAP of the skin, each next
+/// within DRESS_GAP of the one before, all within DRESS_REACH), `room` past the outermost; the same to the bit
+#[allow(clippy::too_many_arguments)]
+pub fn dress(pos: &[f32], nrm: &[f32], labels: &[u8], keep: &[i32], oy: f64, cloth_pos: &[f32], cloth_tri: &[u32], cloth_verts: &[u32], cloth_tris: &[u32], cloth_push: &[f64], room: f64) -> Vec<f32> {
+    let key = |i: i64, j: i64, k: i64| ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512);
+    // (each garment's floats and indices in the packed arrays)
+    let mut parts: Vec<(&[f32], &[u32])> = Vec::new();
+    let (mut p0, mut t0) = (0usize, 0usize);
+    for g in 0..cloth_verts.len().min(cloth_tris.len()) {
+        let (np, nt) = (cloth_verts[g] as usize, cloth_tris[g] as usize);
+        if p0 + np > cloth_pos.len() || t0 + nt > cloth_tri.len() {
+            break;
+        }
+        parts.push((&cloth_pos[p0..p0 + np], &cloth_tri[t0..t0 + nt]));
+        p0 += np;
+        t0 += nt;
+    }
+    // (the triangles hashed on their boxes' cells, as the TypeScript's Map)
+    let mut grid: std::collections::HashMap<i64, Vec<u32>> = std::collections::HashMap::new();
+    let mut at: Vec<(u32, u32)> = Vec::new();
+    for (g, &(pp, tt)) in parts.iter().enumerate() {
+        let mut t = 0usize;
+        while t + 2 < tt.len() {
+            let (a, b, c) = (3 * tt[t] as usize, 3 * tt[t + 1] as usize, 3 * tt[t + 2] as usize);
+            let s = at.len() as u32;
+            at.push((g as u32, t as u32));
+            let mut lo = [0.0f64; 3];
+            let mut hi = [0.0f64; 3];
+            for k in 0..3 {
+                lo[k] = (js::min3(js::at32(pp, a + k), js::at32(pp, b + k), js::at32(pp, c + k)) / DRESS_CELL).floor();
+                hi[k] = (js::max3(js::at32(pp, a + k), js::at32(pp, b + k), js::at32(pp, c + k)) / DRESS_CELL).floor();
+            }
+            if (lo[0] + lo[1] + lo[2] + hi[0] + hi[1] + hi[2]).is_finite() {
+                for i in lo[0] as i64..=hi[0] as i64 {
+                    for j in lo[1] as i64..=hi[1] as i64 {
+                        for k in lo[2] as i64..=hi[2] as i64 {
+                            grid.entry(key(i, j, k)).or_default().push(s);
+                        }
+                    }
+                }
+            }
+            t += 3;
+        }
+    }
+    let mut out = pos.to_vec();
+    if parts.is_empty() {
+        return out;
+    }
+    let mut met = vec![0u32; at.len()];
+    // (a hit's distance and its garment's push)
+    let mut hits: Vec<(f64, f64)> = Vec::new();
+    let mut mark = 0u32;
+    let mut v = 0usize;
+    while 3 * v + 2 < pos.len() {
+        let here = v;
+        v += 1;
+        let lab = labels.get(here).map_or(i32::MIN, |&l| l as i32);
+        let y = pos[3 * here + 1] as f64;
+        if !keep.contains(&lab) || !((y - oy).abs() < 0.35) {
+            continue;
+        }
+        let n = |k: usize| js::at32(nrm, 3 * here + k);
+        let l = (n(0) * n(0) + n(1) * n(1) + n(2) * n(2)).sqrt();
+        if !(l > 0.0) {
+            continue;
+        }
+        let o: V3 = [pos[3 * here] as f64, y, pos[3 * here + 2] as f64];
+        let d: V3 = [n(0) / l, n(1) / l, n(2) / l];
+        if !(o[0] + o[1] + o[2] + d[0] + d[1] + d[2]).is_finite() {
+            continue;
+        }
+        mark = mark.wrapping_add(1);
+        hits.clear();
+        let mut cell: Option<i64> = None;
+        let mut s = 0.0f64;
+        while s <= DRESS_REACH + 1e-9 {
+            let id = key(
+                ((o[0] + d[0] * s) / DRESS_CELL).floor() as i64,
+                ((o[1] + d[1] * s) / DRESS_CELL).floor() as i64,
+                ((o[2] + d[2] * s) / DRESS_CELL).floor() as i64,
+            );
+            s += DRESS_CELL / 2.0;
+            if cell == Some(id) {
+                continue;
+            }
+            cell = Some(id);
+            let Some(list) = grid.get(&id) else { continue };
+            for &s2 in list {
+                let s2 = s2 as usize;
+                if met[s2] == mark {
+                    continue;
+                }
+                met[s2] = mark;
+                let (g, t) = (at[s2].0 as usize, at[s2].1 as usize);
+                let (pp, tt) = parts[g];
+                let h = ray_along(&o, &d, pp, 3 * tt[t] as usize, 3 * tt[t + 1] as usize, 3 * tt[t + 2] as usize);
+                if h > 0.0 && h <= DRESS_REACH {
+                    hits.push((h, cloth_push.get(g).copied().unwrap_or(0.0)));
+                }
+            }
+        }
+        if hits.is_empty() {
+            continue;
+        }
+        hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let mut last = 0.0f64;
+        let mut top = 0.0f64;
+        let mut over = false;
+        for &(h, push) in &hits {
+            if h - last > DRESS_GAP {
+                break;
+            }
+            last = h;
+            top = js::max(top, h + push);
+            over = true;
+        }
+        if over {
+            for k in 0..3 {
+                out[3 * here + k] = (o[k] + d[k] * (top + room)) as f32;
+            }
+        }
+    }
+    out
+}
+
 /// the skin a chain rests on (jewel.ts chainSkin's TriIndex), and what a rest is found with
 pub struct ChainSkin {
     pos: Vec<f32>,
@@ -294,6 +452,11 @@ impl ChainSkin {
             ring += 1;
         }
         best_t
+    }
+
+    /// the positions the skin was made from
+    pub fn positions(&self) -> &[f32] {
+        &self.pos
     }
 
     /// closest, for the proof

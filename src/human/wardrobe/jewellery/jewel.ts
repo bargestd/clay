@@ -587,6 +587,104 @@ export function chainSkin(b: JewelBody, labelsOf: (v: number) => number, o: V3):
   return { index: new TriIndex(P, T, 0.02, ok), tri: T, pos: P };
 }
 
+// ---- the clothes a chain rests on
+/** a garment of the outfit as a chain rests on it: its render positions and triangles as fitted at the body's rest, and
+ *  how far it stands off them where it is drawn (view.ts garmentPush; m) */
+export interface ChainCloth { pos: ArrayLike<number>; tri: ArrayLike<number>; push?: number }
+/** the skin under the clothes: how far out along a vertex's normal the clothes are looked for (m), the most gap from
+ *  the skin to the first garment over it and from one garment to the next over that (m), and the room a chain is left
+ *  over the outermost (m) */
+export const DRESS_REACH = 0.12, DRESS_GAP = 0.03, DRESS_ROOM = 0.002;
+/** the regions the clothes are looked for over (not the head's: a ray from under the chin meets the chest) */
+export const DRESS_REGIONS = ['neck', 'torso', 'upperArm.L', 'upperArm.R'];
+const DRESS_CELL = 0.02;
+
+/**
+ * The skin a chain rests on with the clothes over it (14 Dec 2026: a herringbone over a red zip-up's collar stood out
+ * from the chest as a stiff loop; it had rested on the skin under the garment, the collar over it and its front come
+ * out through the chest). Each vertex of the `keep` regions within 35 cm of the neck's height (`oy`) moved out along
+ * its normal past the garments over it: of the garments' triangles its normal's line meets within DRESS_REACH, the
+ * first within DRESS_GAP of the skin and each next within DRESS_GAP of the one before (a layer over a layer: a garment
+ * further off, the chest of a shirt seen from the throat, is not over it), and DRESS_ROOM past the outermost. A vertex
+ * no garment is over stays. Each garment's hits are as far out as it is drawn (its `push`), and `room` is left past the
+ * outermost (DRESS_ROOM). Without clothes, `pos` itself. The garments' triangles are hashed on 2 cm cells and the
+ * line walked out half a cell at a time (as baseLayer.ts rayHits), each triangle met once a vertex.
+ */
+export function dressedSkin(pos: ArrayLike<number>, nrm: ArrayLike<number>, labels: ArrayLike<number>, keep: readonly number[], clothes: readonly ChainCloth[], oy: number, room = DRESS_ROOM): ArrayLike<number> {
+  if (!clothes.length) return pos;
+  const key = (i: number, j: number, k: number) => ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512);
+  const grid = new Map<number, number[]>(), at: [number, number][] = [];
+  clothes.forEach((g, gi) => {
+    const P = g.pos, T = g.tri;
+    for (let t = 0; t + 2 < T.length; t += 3) {
+      const a = 3 * T[t], b = 3 * T[t + 1], c = 3 * T[t + 2], s = at.length;
+      at.push([gi, t]);
+      const lo = [0, 0, 0], hi = [0, 0, 0];
+      for (let k = 0; k < 3; k++) { lo[k] = Math.floor(Math.min(P[a + k], P[b + k], P[c + k]) / DRESS_CELL); hi[k] = Math.floor(Math.max(P[a + k], P[b + k], P[c + k]) / DRESS_CELL); }
+      if (!Number.isFinite(lo[0] + lo[1] + lo[2] + hi[0] + hi[1] + hi[2])) continue;
+      for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) {
+        const id = key(i, j, k);
+        let l = grid.get(id);
+        if (!l) grid.set(id, (l = []));
+        l.push(s);
+      }
+    }
+  });
+  const out = Float32Array.from(pos), met = new Uint32Array(at.length), hits: number[] = [];
+  const o = [0, 0, 0], d = [0, 0, 0];
+  let mark = 0;
+  for (let v = 0; 3 * v + 2 < pos.length; v++) {
+    if (!keep.includes(labels[v]) || !(Math.abs(pos[3 * v + 1] - oy) < 0.35)) continue;
+    const l = Math.sqrt(nrm[3 * v] * nrm[3 * v] + nrm[3 * v + 1] * nrm[3 * v + 1] + nrm[3 * v + 2] * nrm[3 * v + 2]);
+    if (!(l > 0)) continue;
+    for (let k = 0; k < 3; k++) { o[k] = pos[3 * v + k]; d[k] = nrm[3 * v + k] / l; }
+    if (!Number.isFinite(o[0] + o[1] + o[2] + d[0] + d[1] + d[2])) continue;
+    mark++;
+    hits.length = 0;
+    let cell = NaN;
+    for (let s = 0; s <= DRESS_REACH + 1e-9; s += DRESS_CELL / 2) {
+      const id = key(Math.floor((o[0] + d[0] * s) / DRESS_CELL), Math.floor((o[1] + d[1] * s) / DRESS_CELL), Math.floor((o[2] + d[2] * s) / DRESS_CELL));
+      if (id === cell) continue;
+      cell = id;
+      const list = grid.get(id);
+      if (!list) continue;
+      for (const s2 of list) {
+        if (met[s2] === mark) continue;
+        met[s2] = mark;
+        const [gi, t] = at[s2], P = clothes[gi].pos, T = clothes[gi].tri;
+        const t0 = rayAlong(o, d, P, 3 * T[t], 3 * T[t + 1], 3 * T[t + 2]);
+        if (t0 > 0 && t0 <= DRESS_REACH) hits.push(t0, clothes[gi].push ?? 0);
+      }
+    }
+    if (!hits.length) continue;
+    // (the hits by their distance: pairs of it and its garment's push, sorted by the first; the same order as the Rust's
+    // stable sort)
+    const by: number[] = [];
+    for (let i = 0; i < hits.length; i += 2) by.push(i);
+    by.sort((a, b) => hits[a] - hits[b]);
+    let last = 0, top = 0, over = false;
+    for (const i of by) { const h = hits[i]; if (h - last > DRESS_GAP) break; last = h; top = Math.max(top, h + hits[i + 1]); over = true; }
+    if (!over) continue;
+    for (let k = 0; k < 3; k++) out[3 * v + k] = o[k] + d[k] * (top + room);
+  }
+  return out;
+}
+/** where the line o + t·d meets the triangle at a, b, c in P (its t; NaN: not; Möller and Trumbore's, either side) */
+function rayAlong(o: ArrayLike<number>, d: ArrayLike<number>, P: ArrayLike<number>, a: number, b: number, c: number): number {
+  const e10 = P[b] - P[a], e11 = P[b + 1] - P[a + 1], e12 = P[b + 2] - P[a + 2];
+  const e20 = P[c] - P[a], e21 = P[c + 1] - P[a + 1], e22 = P[c + 2] - P[a + 2];
+  const h0 = d[1] * e22 - d[2] * e21, h1 = d[2] * e20 - d[0] * e22, h2 = d[0] * e21 - d[1] * e20;
+  const det = e10 * h0 + e11 * h1 + e12 * h2;
+  if (!(Math.abs(det) >= 1e-12)) return NaN;
+  const s0 = o[0] - P[a], s1 = o[1] - P[a + 1], s2 = o[2] - P[a + 2];
+  const u = (s0 * h0 + s1 * h1 + s2 * h2) / det;
+  if (!(u >= 0 && u <= 1)) return NaN;
+  const q0 = s1 * e12 - s2 * e11, q1 = s2 * e10 - s0 * e12, q2 = s0 * e11 - s1 * e10;
+  const w = (d[0] * q0 + d[1] * q1 + d[2] * q2) / det;
+  if (!(w >= 0 && u + w <= 1)) return NaN;
+  return (e20 * q0 + e21 * q1 + e22 * q2) / det;
+}
+
 /** a point's map by a placement, packed (the pictures', the editor's gizmo) */
 export function mapAll(M: M4, pos: ArrayLike<number>): Float32Array {
   const out = new Float32Array(pos.length);

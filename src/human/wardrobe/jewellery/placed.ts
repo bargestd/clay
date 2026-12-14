@@ -11,6 +11,8 @@
 // The maths (the frames, the placements, the body in base order, the ears, a chain's rest, the per-pose placing) is
 // the Rust port's (wasm/accra-jewel through jewelWasm.ts, the same numbers to the bit; 13 Dec 2026);
 // jewelleryInTs(true) (the street-life playground's ?jewel=ts) keeps jewel.ts's and this file's own, for the A/B.
+// A chain rests on the clothes worn (setClothes: the outfit's garments at rest; 14 Dec 2026, a chain over a zip-up's
+// collar had rested on the skin under it and stood out through the chest).
 import * as THREE from 'three';
 import { retireTexture } from '../retire';
 import { MAP_LEVELS } from '../mapLevels';
@@ -187,6 +189,8 @@ async function materialsOf(pc: Piece, w: J.WornJewel, lv: number): Promise<THREE
 
 // ---- the chains' rests, off the main thread
 let restWorker: Worker | null = null, restSeq = 0;
+/** the skin the worker was told last (its key: the body's and its clothes'; one worker for every person) */
+let skinTold = '';
 const restWaits = new Map<number, { ok: (r: J.ChainRest) => void; no: (e: Error) => void }>();
 function rester(): Worker {
   if (!restWorker) {
@@ -208,7 +212,6 @@ interface Body {
   key: string; rest: Float32Array;
   jb: J.JewelBody; fromRest: Float32Array;
   frames: Map<string, J.PlaceFrame>;
-  skinSent: boolean;
   /** the body in the Rust port's memory while its frames are found (a wear's; let go at its end), null else */
   wasm: JewelBodyWasm | null;
 }
@@ -237,6 +240,12 @@ export class PlacedJewellery {
   private readonly watch = (p: StagePose | null) => { this.street = p?.street ?? null; this.place(); };
   /** the per-pose placing in Rust (jewelWasm.ts; made at the first wear, not with jewelleryInTs) */
   private poser: JewelPoserWasm | null = null;
+  /** the clothes the chains rest on (setClothes: the outfit's garments at rest, and a key for them); null: the skin */
+  private clothes: { list: readonly ClothesAtRest[]; push: number[]; key: string } | null = null;
+  /** said to be coming (clothesComing) and not told yet: the chains' rests wait for them */
+  private clothesWait: { p: Promise<void>; ok: () => void } | null = null;
+  /** what the last wear was asked for (undefined: the DNA's), worn again when the clothes change */
+  private lastList: readonly J.WornJewel[] | undefined = undefined;
 
   /** `packUrl`: the body's pack (the contract, the base, the face's landmarks and ears are read from it) */
   constructor(protected readonly wearer: JewelWearer, private readonly packUrl: string) {
@@ -264,11 +273,33 @@ export class PlacedJewellery {
     this.stage = null;
   }
 
+  /** the wearer's clothes are on their way (its fit): a chain's rest waits for them (setClothes), not found first on
+   *  the skin and then again */
+  clothesComing(): void {
+    if (this.clothesWait) return;
+    let ok!: () => void;
+    const p = new Promise<void>((r) => { ok = r; });
+    this.clothesWait = { p, ok };
+  }
+  /** the clothes worn as fitted at the body's rest (the Wardrobe's fit, as the hair is told them; null: none): a chain
+   *  rests on them (jewel.ts dressedSkin), found again when they change (by their sizes and a few of their points: a
+   *  level's fit has its own); `pushOf` how far each stands off where it is drawn (view.ts garmentPush) */
+  setClothes(garments: readonly ClothesAtRest[] | null, pushOf: (g: ClothesAtRest) => number = () => 0): void {
+    const list = (garments ?? []).filter((g) => !g.slot || !NOT_UNDER_CHAIN.has(g.slot)), push = list.map(pushOf);
+    const key = list.map((g, i) => `${push[i]}:${clothesKey(g)}`).join('|');
+    const was = this.clothes?.key ?? '', wait = this.clothesWait;
+    this.clothes = list.length ? { list, push, key } : null;
+    this.clothesWait = null;
+    if (wait) { wait.ok(); return; }
+    if (key !== was && [...this.drawn.values()].some((d) => d.place.spot === 'neck' && d.pc.pts)) void this.wear(this.lastList);
+  }
+
   /** the jewellery the baked DNA wears (or `list`: the panel's, as it is set), placed on its body (the pieces loaded
    *  once, the body measured once a bake); `live`: a field's drag, a chain at its last rest found rather than waiting
    *  for its own */
   async wear(list?: readonly J.WornJewel[], live = false): Promise<void> {
     const dna = this.wearer.baked(), seq = ++this.wearSeq;
+    this.lastList = list;
     const worn = list ?? (dna ? J.jewelleryOf(dna.wardrobe) : []);
     if (!worn.length) { this.clear(); return; }
     this.set({ busy: true, error: '' });
@@ -312,9 +343,10 @@ export class PlacedJewellery {
         const stand = place.spot === 'neck' && pc.pts && live ? this.standIn(body, f, pc, w) : null;
         if (stand) this.setM(d, placementOf(f, pc.m, w, place.spot, stand));
         else if (place.spot === 'neck' && pc.pts) {
-          const dd = d;
-          chains.push(this.restOf(body, f, pc, w).then((rest) => {
-            if (seq !== this.wearSeq || this.drawn.get(w.place) !== dd) return;
+          // (on the clothes: once they are in, when they are coming)
+          const dd = d, b = body, wait = this.clothesWait?.p ?? Promise.resolve();
+          chains.push(wait.then(() => (seq === this.wearSeq ? this.restOf(b, f, pc, w) : null)).then((rest) => {
+            if (!rest || seq !== this.wearSeq || this.drawn.get(w.place) !== dd) return;
             this.setM(dd, placementOf(f, pc.m, w, place.spot, rest));
             this.place();
           }, (e: unknown) => this.set({ error: msg(e) })));
@@ -421,22 +453,24 @@ export class PlacedJewellery {
     if (this.rests.has(this.restKey(body, pc, w))) return null;
     return this.lastRest.get(`${body.key}|${pc.m.id}`) ?? null;
   }
-  private restKey(body: Body, pc: Piece, w: J.WornJewel): string { return JSON.stringify([body.key, pc.m.id, w.size ?? 1, w.turn ?? [0, 0, 0]]); }
+  private restKey(body: Body, pc: Piece, w: J.WornJewel): string { return JSON.stringify([body.key, this.clothes?.key ?? '', pc.m.id, w.size ?? 1, w.turn ?? [0, 0, 0]]); }
 
   /** a chain's rest round this body's neck as worn (its size and turn; its move is over the rest), found once */
   private restOf(body: Body, f: J.PlaceFrame, pc: Piece, w: J.WornJewel): Promise<J.ChainRest> {
     const key = this.restKey(body, pc, w);
     let r = this.rests.get(key);
     if (!r) {
-      if (!body.skinSent) {
-        const jb = body.jb;
-        ask({ type: 'skin', key: body.key, pos: jb.skin.pos as Float32Array, tri: jb.skin.tri as Uint32Array, labels: jb.labels as Uint8Array, regions: [...jb.regions], o: f.o, ts: jewelTs });
-        body.skinSent = true;
+      // (the skin and the clothes on it told again when the worker has another's: it keeps one)
+      const skin = JSON.stringify([body.key, this.clothes?.key ?? '']);
+      if (skinTold !== skin) {
+        const jb = body.jb, cl = this.clothes;
+        ask({ type: 'skin', key: skin, pos: jb.skin.pos as Float32Array, tri: jb.skin.tri as Uint32Array, labels: jb.labels as Uint8Array, regions: [...jb.regions], o: f.o, nrm: jb.nrm as Float32Array, clothes: cl ? cl.list.map((g, i) => ({ pos: g.positions, tri: g.index, push: cl.push[i] })) : [], ts: jewelTs });
+        skinTold = skin;
       }
       const id = ++restSeq;
       r = new Promise<J.ChainRest>((ok, no) => restWaits.set(id, { ok, no }));
       const { id: pid, kind, hole, sit } = pc.m;
-      ask({ type: 'rest', id, key: body.key, pts: pc.pts!, f, m: { id: pid, kind, hole, sit }, w: { size: w.size, turn: w.turn }, ts: jewelTs });
+      ask({ type: 'rest', id, key: skin, pts: pc.pts!, f, m: { id: pid, kind, hole, sit }, w: { size: w.size, turn: w.turn }, ts: jewelTs });
       r.then((x) => this.lastRest.set(`${body.key}|${pc.m.id}`, x), () => this.rests.delete(key));
       if (this.rests.size > 64) this.rests.delete(this.rests.keys().next().value!);
       this.rests.set(key, r);
@@ -473,7 +507,7 @@ export class PlacedJewellery {
         sockets: j.sockets as J.JewelBody['sockets'], landmarks: j.landmarks as J.JewelBody['landmarks'],
         face: s.face, ears: s.ears, tri: s.tri, skin: { pos, tri: s.tri },
       };
-      const body: Body = { key, rest, jb, fromRest: rig.fromRest, frames: new Map(), skinSent: false, wasm };
+      const body: Body = { key, rest, jb, fromRest: rig.fromRest, frames: new Map(), wasm };
       // (a body baked since: not this one kept)
       if (this.stage?.clothBody()?.rest.pos === rest) this.body = body;
       return body;
@@ -484,10 +518,23 @@ export class PlacedJewellery {
 
   dispose(): void {
     this.clear();
+    this.clothesWait?.ok();
+    this.clothesWait = null;
     this.detach();
     this.poser?.dispose();
     this.poser = null;
   }
+}
+
+/** a garment as a chain rests on it: the fit's at the body's rest (FittedGarment's) */
+export interface ClothesAtRest { positions: Float32Array; index: Uint32Array; slot?: string; under?: number }
+/** what a chain does not lie on: the shoes, a hat, glasses */
+const NOT_UNDER_CHAIN = new Set(['feet', 'head', 'face']);
+/** a garment's key: its sizes and eight of its numbers (a fit at another level, or another garment, differs) */
+function clothesKey(g: ClothesAtRest): string {
+  const P = g.positions, n = P.length, at: number[] = [];
+  for (let k = 0; k < 8 && n; k++) at.push(P[Math.floor((k * (n - 1)) / 7)]);
+  return `${n}/${g.index.length}/${at.join(',')}`;
 }
 
 /** jewel.ts placement, or its Rust port's */

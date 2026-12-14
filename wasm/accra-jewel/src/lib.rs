@@ -191,6 +191,19 @@ impl JewelChainSkin {
     pub fn new(pos: &[f32], tri: &[u32], labels: &[u8], keep: &[i32], oy: f64) -> JewelChainSkin {
         JewelChainSkin { s: chain::ChainSkin::new(pos, tri, labels, keep, oy) }
     }
+    /// the skin with the clothes over it (jewel.ts dressedSkin, then chainSkin on it): `nrm` the skin's normals,
+    /// `dress` the regions dressed (neck, torso, upperArm.L, upperArm.R: their indices), the garments' positions and
+    /// triangles packed one after another with each one's count of floats and of indices and its stand-off where drawn,
+    /// `room` the room left over the outermost (jewel.ts DRESS_ROOM)
+    #[allow(clippy::too_many_arguments)]
+    pub fn dressed(pos: &[f32], nrm: &[f32], tri: &[u32], labels: &[u8], keep: &[i32], oy: f64, dress: &[i32], cloth_pos: &[f32], cloth_tri: &[u32], cloth_verts: &[u32], cloth_tris: &[u32], cloth_push: &[f64], room: f64) -> JewelChainSkin {
+        let p = chain::dress(pos, nrm, labels, dress, oy, cloth_pos, cloth_tri, cloth_verts, cloth_tris, cloth_push, room);
+        JewelChainSkin { s: chain::ChainSkin::new(&p, tri, labels, keep, oy) }
+    }
+    /// the skin's positions it rests on (dressed: as moved out over the clothes; the proof's)
+    pub fn pos(&self) -> Vec<f32> {
+        self.s.positions().to_vec()
+    }
     /// chainRest: `pts` the chain's points, `frame` the neck's frame (FRAME_LEN), `params` its placement's piece
     /// (PARAMS_LEN), `tol` how far its links may go into the skin; its move (3), tilt and size
     pub fn rest(&mut self, pts: &[f32], frame: &[f64], params: &[f64], tol: f64) -> Vec<f64> {

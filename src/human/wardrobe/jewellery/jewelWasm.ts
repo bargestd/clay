@@ -136,9 +136,19 @@ export function placementWasm(f: J.PlaceFrame, m: Pick<J.JewelManifest, 'id' | '
 /** placed.ts statics' ears: the base vertices whose region byte is `k` */
 export const earsWasm = (bytes: Uint8Array, k: number): Uint32Array => glue.jewel_ears(bytes, k);
 
-/** jewel.ts chainSkin, from the body's skin as rest.ts is told it (each vertex's region in `labels`) */
-export function chainSkinWasm(pos: Float32Array, tri: Uint32Array, labels: Uint8Array, regions: readonly string[], o: J.V3): JewelChainSkinWasm {
-  return new glue.JewelChainSkin(pos, tri, labels, Int32Array.from(CHAIN_REGIONS.map((r) => regions.indexOf(r))), o[1]);
+/** jewel.ts chainSkin, from the body's skin as rest.ts is told it (each vertex's region in `labels`); with clothes,
+ *  on jewel.ts dressedSkin's skin over them (`nrm` the skin's normals; the garments packed one after another here, a
+ *  copy each: their counts tell them apart) */
+export function chainSkinWasm(pos: Float32Array, tri: Uint32Array, labels: Uint8Array, regions: readonly string[], o: J.V3, nrm?: Float32Array, clothes?: readonly { pos: Float32Array; tri: Uint32Array; push?: number }[], room = J.DRESS_ROOM): JewelChainSkinWasm {
+  const keep = Int32Array.from(CHAIN_REGIONS.map((r) => regions.indexOf(r)));
+  if (!nrm || !clothes?.length) return new glue.JewelChainSkin(pos, tri, labels, keep, o[1]);
+  let np = 0, nt = 0;
+  for (const g of clothes) { np += g.pos.length; nt += g.tri.length; }
+  const cp = new Float32Array(np), ct = new Uint32Array(nt), cv = new Uint32Array(clothes.length), cn = new Uint32Array(clothes.length);
+  np = nt = 0;
+  clothes.forEach((g, k) => { cp.set(g.pos, np); ct.set(g.tri, nt); cv[k] = g.pos.length; cn[k] = g.tri.length; np += g.pos.length; nt += g.tri.length; });
+  const push = Float64Array.from(clothes, (g) => g.push ?? 0);
+  return glue.JewelChainSkin.dressed(pos, nrm, tri, labels, keep, o[1], Int32Array.from(J.DRESS_REGIONS.map((r) => regions.indexOf(r))), cp, ct, cv, cn, push, room);
 }
 /** jewel.ts chainRest, with jewel.ts placement at the neck as its `place` */
 export function chainRestWasm(skin: JewelChainSkinWasm, pts: Float32Array, f: J.PlaceFrame, m: Pick<J.JewelManifest, 'id' | 'kind' | 'hole' | 'sit'>, w: Pick<J.WornJewel, 'size' | 'turn'>, tol = 0.0006): J.ChainRest {

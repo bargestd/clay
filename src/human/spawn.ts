@@ -47,7 +47,7 @@ import { streetMatrices } from './rig/ik';
 import { restPose } from '../editor/rig/skeleton';
 import { GARMENT_LEVELS } from './wardrobe/format/types';
 import { GARMENTS_URL, loadLibrary, outfitOf, type LibraryGarment } from './wardrobe/look/library';
-import { GarmentView } from './wardrobe/look/view';
+import { GarmentView, garmentPush } from './wardrobe/look/view';
 import { PlacedShoes, type RestPress } from './wardrobe/shoes/placed';
 import { PlacedJewellery } from './wardrobe/jewellery/placed';
 import { jewelleryOf } from './wardrobe/jewellery/jewel';
@@ -615,6 +615,8 @@ export class Human {
     view.setLook(figure.look);
     showFit(figure, view, f.garments, f.hidden, looks, level);
     this.shownFit = f.garments;
+    // (a chain resting on the clothes: wearJewels)
+    this.jewels?.setClothes(f.garments, (g) => garmentPush(level, g));
     // (each garment's cloth: its wrinkles drawn, and its live cloth at the editor's and the close levels: the driver's
     // clothAgain and startLive)
     const rows = clothRows(f.garments, { worn, garment: lib, idOf: (g) => g.id });
@@ -819,6 +821,8 @@ export class Human {
       this.stopLive();
       showFit(figure, this.view, f.garments, f.hidden, this.looks, level, taken);
       this.shownFit = f.garments;
+      // (a chain rested again on the level's clothes where the jewellery is drawn)
+      if (this.step.jewels) this.jewels?.setClothes(f.garments, (g) => garmentPush(level, g));
       const worn = this.wornNow;
       if (worn) {
         const rows = clothRows(f.garments, { worn, garment: (id) => this.kit.garment(id), idOf: (g) => g.id });
@@ -883,6 +887,10 @@ export class Human {
     jewels.setLevel(this.rung);
     jewels.castShadows(this.castsSmallNow);
     jewels.attach(this.figure);
+    // (a chain rests on the clothes (14 Dec 2026: over a zip-up's collar it had rested on the skin under it): those
+    // shown, else, with garments being fitted, it waits for them (dress tells it them as they are shown)
+    if (this.shownFit) { const level = this.garmentLevel(this.form); jewels.setClothes(this.shownFit, (g) => garmentPush(level, g)); }
+    else if (this.items.length) jewels.clothesComing();
     await jewels.wear();
     if (jewels.error) console.warn(`${this.dna.name ?? 'a person'}'s jewellery: ${jewels.error}`);
   }

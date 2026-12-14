@@ -105,6 +105,12 @@ if (Symbol.dispose) JewelBody.prototype[Symbol.dispose] = JewelBody.prototype.fr
  * the skin a chain rests on (jewel.ts chainSkin), and its rests found (chainRest)
  */
 export class JewelChainSkin {
+    static __wrap(ptr) {
+        const obj = Object.create(JewelChainSkin.prototype);
+        obj.__wbg_ptr = ptr;
+        JewelChainSkinFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
@@ -131,6 +137,52 @@ export class JewelChainSkin {
         return v1;
     }
     /**
+     * the skin with the clothes over it (jewel.ts dressedSkin, then chainSkin on it): `nrm` the skin's normals,
+     * `dress` the regions dressed (neck, torso, upperArm.L, upperArm.R: their indices), the garments' positions and
+     * triangles packed one after another with each one's count of floats and of indices and its stand-off where drawn,
+     * `room` the room left over the outermost (jewel.ts DRESS_ROOM)
+     * @param {Float32Array} pos
+     * @param {Float32Array} nrm
+     * @param {Uint32Array} tri
+     * @param {Uint8Array} labels
+     * @param {Int32Array} keep
+     * @param {number} oy
+     * @param {Int32Array} dress
+     * @param {Float32Array} cloth_pos
+     * @param {Uint32Array} cloth_tri
+     * @param {Uint32Array} cloth_verts
+     * @param {Uint32Array} cloth_tris
+     * @param {Float64Array} cloth_push
+     * @param {number} room
+     * @returns {JewelChainSkin}
+     */
+    static dressed(pos, nrm, tri, labels, keep, oy, dress, cloth_pos, cloth_tri, cloth_verts, cloth_tris, cloth_push, room) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(nrm, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(tri, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(labels, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray32ToWasm0(keep, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray32ToWasm0(dress, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArrayF32ToWasm0(cloth_pos, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ptr7 = passArray32ToWasm0(cloth_tri, wasm.__wbindgen_malloc);
+        const len7 = WASM_VECTOR_LEN;
+        const ptr8 = passArray32ToWasm0(cloth_verts, wasm.__wbindgen_malloc);
+        const len8 = WASM_VECTOR_LEN;
+        const ptr9 = passArray32ToWasm0(cloth_tris, wasm.__wbindgen_malloc);
+        const len9 = WASM_VECTOR_LEN;
+        const ptr10 = passArrayF64ToWasm0(cloth_push, wasm.__wbindgen_malloc);
+        const len10 = WASM_VECTOR_LEN;
+        const ret = wasm.jewelchainskin_dressed(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, oy, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9, ptr10, len10, room);
+        return JewelChainSkin.__wrap(ret);
+    }
+    /**
      * `keep` the regions kept (scalp, face, neck, torso, upperArm.L, upperArm.R: their indices), `oy` the neck's
      * height
      * @param {Float32Array} pos
@@ -152,6 +204,16 @@ export class JewelChainSkin {
         this.__wbg_ptr = ret;
         JewelChainSkinFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * the skin's positions it rests on (dressed: as moved out over the clothes; the proof's)
+     * @returns {Float32Array}
+     */
+    pos() {
+        const ret = wasm.jewelchainskin_pos(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * chainRest: `pts` the chain's points, `frame` the neck's frame (FRAME_LEN), `params` its placement's piece

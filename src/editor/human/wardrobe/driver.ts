@@ -337,6 +337,7 @@ export class WardrobeDriver {
       this.editor.stage?.setPantsCover(null);
       this.editor.stage?.hair.setClothes(null);
       this.editor.stage?.hair.setHat(null);
+      this.jewellery.setClothes(null);
       this.fitted = false;
       set({ worn: [], places: {}, fitIssues: [], fitting: false, cloth: [] });
       void this.stance(false, key);
@@ -356,6 +357,8 @@ export class WardrobeDriver {
       // under its rim)
       this.editor.stage?.hair.setClothes(f.garments);
       this.editor.stage?.hair.setHat(f.hat ? readHatVolume(f.hat) : null);
+      // (a chain resting on the clothes, as the street's people's: spawn.ts)
+      this.jewellery.setClothes(f.garments);
       this.fitted = true;
       set({ ms: f.ms, fits: get().fits + 1, fitIssues: f.issues, error: '',
         worn: f.garments.map((g) => ({ id: libId(g.id), name: this.garment(wornId(g.id))?.name ?? g.id, slot: g.slot, report: g.report })),
