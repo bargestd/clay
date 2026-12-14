@@ -13,6 +13,13 @@
 //        [--rounds=3] [--frames=240] [--port=4613]
 //     uncapped, the pages in the variants' order and then reversed: the walking's main-thread ms a frame (window.__walkMs:
 //     walk() or crowdStep, the rigs' updates not counted), the people's update ms (cpuLog.update), the frame interval
+//   node --no-turbo-fast-api-calls tools/human/walk_look.mjs --smoke [--people=20,40,60] [--cameras=edge,20m,45m]
+//        [--repeat=2] [--secs=8] [--walk=rust] [--budget=40] [--port=4613]
+//     not a timing: a fresh page for each count and camera (street_bench's: its edge, and from 20 m and 45 m), `repeat`
+//     times, each run `secs` once everyone is made: its uncaught errors, console errors and warnings, whether everyone
+//     was made, how many times accra-crowd's module was fetched (1: one instance; two callers on the glue before its
+//     init was made once a page fetched it twice and could trap, 14 Dec 2026), whether the far crowd (farBatch) was on
+//     the page, and the pairs closer than 0.6 m. No new page after `budget` minutes. Exits 1 on any error
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { here } from '../clay.mjs';
 import { launchGpuBrowser } from './lib.mjs';
@@ -39,6 +46,48 @@ async function open(kind, n) {
   await page.waitForFunction((n) => { const s = window.__street; return s && s.state.ready && s.people.length >= n; }, n, { timeout: 900000, polling: 500 });
   await page.waitForTimeout(3000);
   return { page, errors };
+}
+
+/** street_bench's cameras (--camera: x,y,z looking at tx,ty,tz; the edge its own, the page's) */
+const CAMS = { edge: null, '20m': [0, 1.7, 20, 0, 1.1, 0], '45m': [0, 1.7, 45, 0, 1.1, 0] };
+async function smoke(n, camName, secs, kind) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const pageErrors = [], consoleErrors = [], warnings = [];
+  let crowdFetches = 0, farBatch = false;
+  page.on('pageerror', (e) => pageErrors.push(String(e).slice(0, 400)));
+  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 400)); else if (m.type() === 'warning') warnings.push(m.text().slice(0, 200)); });
+  // (the context's requests: its workers' too)
+  page.context().on('request', (r) => { const u = r.url(); if (u.includes('accra_crowd_bg.wasm')) crowdFetches++; if (u.includes('farBatch')) farBatch = true; });
+  const t0 = Date.now();
+  let ready = true, seen = null;
+  try {
+    await page.goto(`${base}street-life.html?panel=0&people=${n}&seed=7&sounds=0&engineVoices=0&sfxVoices=0&walk=${kind}`, { timeout: 360000 });
+    await page.waitForFunction((n) => { const s = window.__street; return s && s.state.ready && s.people.length >= n; }, n, { timeout: 360000, polling: 500 });
+  } catch { ready = false; }
+  const loadS = Math.round((Date.now() - t0) / 100) / 10;
+  if (ready) {
+    const cam = CAMS[camName];
+    if (cam) await page.evaluate((c) => { const s = window.__street; s.camera.position.set(c[0], c[1], c[2]); s.controls.target.set(c[3], c[4], c[5]); s.controls.update(); }, cam);
+    seen = await page.evaluate((secs) => new Promise((done) => {
+      const s = window.__street, t0 = performance.now();
+      let frames = 0, o6 = 0, min2 = Infinity;
+      const tick = () => {
+        frames++;
+        const P = s.people;
+        for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+          const a = P[i].h.object.position, b = P[j].h.object.position, dx = a.x - b.x, dz = a.z - b.z, d2 = dx * dx + dz * dz;
+          if (d2 < 0.36) o6++;
+          if (d2 < min2) min2 = d2;
+        }
+        if (performance.now() - t0 < secs * 1000) requestAnimationFrame(tick);
+        else done({ frames, under06: o6, closest: Math.sqrt(min2), walkMs: (window.__walkMs ?? []).length > 0 });
+      };
+      requestAnimationFrame(tick);
+    }), secs).catch((e) => ({ failed: String(e).slice(0, 200) }));
+  }
+  const people = await page.evaluate(() => window.__street?.people.length ?? 0).catch(() => -1);
+  await page.close();
+  return { n, camera: camName, kind, ready, loadS, people, crowdFetches, farBatch, ...seen, closest: seen?.closest != null ? r3(seen.closest) : null, pageErrors, consoleErrors, warnings: warnings.length };
 }
 
 async function look(kind, n, secs, out) {
@@ -172,7 +221,22 @@ async function time(kind, n, rounds, frames) {
 }
 
 try {
-  if (timing) {
+  if (argv.includes('--smoke')) {
+    const counts = opt('people', '20,40,60').split(',').map(Number), cams = opt('cameras', 'edge,20m,45m').split(',');
+    const repeat = Number(opt('repeat', '2')), secs = Number(opt('secs', '8')), kind = opt('walk', 'rust'), until = Date.now() + Number(opt('budget', '40')) * 60000;
+    const res = [];
+    let skipped = 0;
+    for (let k = 0; k < repeat; k++) for (const n of counts) for (const c of cams) {
+      if (Date.now() > until) { skipped++; continue; }
+      const r = await smoke(n, c, secs, kind);
+      res.push(r);
+      console.log(JSON.stringify(r));
+    }
+    const sum = (f) => res.reduce((a, r) => a + f(r), 0);
+    const errs = sum((r) => r.pageErrors.length) + sum((r) => r.consoleErrors.length), notReady = res.filter((r) => !r.ready).length;
+    console.log(`smoke: ${res.length} pages (${skipped} skipped for the budget), uncaught errors ${sum((r) => r.pageErrors.length)}, console errors ${sum((r) => r.consoleErrors.length)}, warnings ${sum((r) => r.warnings)}, not ready ${notReady}, accra-crowd fetched ${[...new Set(res.map((r) => r.crowdFetches))].join('/')} times a page, far crowd on ${res.filter((r) => r.farBatch).length} of them, pair-frames under 0.6 m ${sum((r) => r.under06 ?? 0)}`);
+    process.exitCode = errs || notReady ? 1 : 0;
+  } else if (timing) {
     const n = Number(opt('people', '60')), rounds = Number(opt('rounds', '3')), frames = Number(opt('frames', '240'));
     const vs = opt('variants', 'old,rust,ts').split(','), order = [...vs, ...[...vs].reverse()], res = [];
     for (const v of order) { const r = await time(v, n, rounds, frames); res.push(r); console.log(JSON.stringify(r)); }
