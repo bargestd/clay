@@ -3665,3 +3665,126 @@ and 11.5 at the end, other work on the machine rising through the run), medians 
   `open_loops` walks the same way and could replace it in the importer.
 - `worker.ts levelsAsAsked`: maps a manifest's few levels once a garment, glue.
 - `bodypoke.mjs`, `layers.mjs`, `spinlook2.mjs`: scratch probes, not shipped.
+
+
+## The ring at the base of the finger, its hole round the finger (Kobina, 14 Dec 2026)
+
+Kobina, with a picture of a slim gold band on the second knuckle: "move the ring to the topmost part of the finger.
+that's where people wear rings. also scale is down so it circles the finger not exist around it". The main session's
+reading: the coded rest (not one wearer's fit), every ring on every finger of both hands at the base of the finger's
+first bone, just past the knuckle, sized to that wearer's finger there so it hugs at every body size; Kobina's fits
+for everyone (fits.json, none on a finger yet) still go over it. Session local_dab7f635 (adam-gpukernel). Commits:
+62bcd08 (the ring) and 91d5ec9 (the hair's warning).
+
+### Where it sits
+
+The ring's frame is found on the finger's first bone now (finger{n}-1; the thumb's finger1-2), not the second:
+
+- **The web.** The finger's skin where it meets its neighbour: hand vertices within ±30 mm along the finger's axis
+  whose distances to this finger's axis and to the neighbour's are both 0.4 to 0.6 of the axes' spacing and within 0.1
+  of each other. The furthest along the finger over the neighbours (`BESIDE`: the middle finger's index and ring, the
+  ring finger's middle and little, one each for the others).
+- **The near edge** 3 mm past the web (`RING_EDGE`). At 1 mm the finger's flare into the hand stood the hole 1.3 to
+  2 mm off the index finger; at 3 mm 0.3 to 0.5 mm.
+- **The middle** from the hand's true cut 2 mm on (`cutMiddle`: 256 rays from the axis to the triangles the plane
+  cuts, the box middle of the nearest crossings, three rounds). The vertex middle missed by 7 mm on one body's left
+  middle finger (its section took in the neighbours' vertices), which stood a ring 5.6 mm off on that side.
+- **Carried** by finger{n}-1: `jewelslide --proof` (4 bodies, 487 poses): the skin under the band moves with that bone
+  by 0 mm at p50, p95 and max on every finger; by the street bone it moved 6.1 to 6.3 mm at p50, 9.5 to 10.1 at max.
+  Kept at the second bone, a curled finger floated or sank the ring 3 to 8 mm (ringfit).
+
+### Sized to the finger
+
+A ring's hole is the finger's own shape now, not a circle. A circle at the cut's mean let the skin through by 1 to
+3.7 mm on the thumb and the index finger (the finger is not round); a circle at its widest stood 0.7 to 2.7 mm off.
+
+- **The hole** (`holeOf`, frame.rs `hole_of`): 12 planes 1 mm apart from the near edge, 32 ways round in each, each way
+  the furthest of its 8 rays to the skin and its neighbours' (each way the furthest over ±1 way): single rays between
+  ways let the mesh's corners through by 0.2 to 0.9 mm; the sector's furthest by 0.03.
+- **Its grow** (`ringGrow`, place.rs `grow`): each of the ring's 32 ways round its own y, the hole's furthest over the
+  planes the band covers, less the band's own move, as a grow of the hole (in the ring's made size). The band keeps its
+  thickness, width and stone; only its hole changes.
+- **Rigid** (`ringRound`, place.rs `ring_round`): following that outline way by way, the band was the low finger's own
+  polygon (about eight sides at its base) and read as bent wire in the offline look. The outline is made its convex
+  hull, then the hull's smooth form (its mean and its first four turns round the axis), moved out until no way of the
+  hull is outside it. Thin bands' middles off the skin over 6 bodies: the outline 0.27 to 0.59 mm (faceted), two turns
+  (an oval) 0.64 to 1.40, four 0.39 to 1.12, six 0.35 to 1.06; drawn, four is as round as two.
+- **Drawn** by the ring's vertex shader (placed.ts `RING_MAIN`): each vertex moved out from the ring's axis by the grow
+  at its angle, between two of the 32 ways. One program for every ring (`jewel-ring-1`), its shadow's depth the same
+  patch; 32 numbers a ring, set at its placing. The offline look (look.mjs) grows it the same way.
+- **Size** in the window is the band's now (bigger or smaller, the hole still round the finger); a bracelet's is as
+  before.
+
+`ringship.mjs` (Node, times nothing; 6 bodies, the shipped placing and grow, the skin cut at 9 planes over the band,
+128 rays, the shader's own mixing) at the clip's rest, every finger, slim, court, signet and pave bands:
+
+| | p50 | max |
+|---|---|---|
+| skin through the band | none | none (0.03 mm clear at the closest) |
+| room at the band's middle, thin bands | index, ring, little 0.39 to 0.53 mm; middle 0.75 to 0.79; thumb 1.06 to 1.12 | |
+| room at the band's middle, wide bands | 0.50 to 1.61 mm (the thumb's signet) | |
+| room anywhere round the band | | 0.8 to 3.7 mm (the thumb most) |
+
+Curled (the grip: 45/30 and 92/55 degrees, the only curl the game has; Clay's clips have no fingers):
+
+- thin bands up to 0.8 mm through at the palm side where the knuckle's skin folds (the thumb 0.85 at 45; p50 over
+  the rows 0.36 at 45, 0.34 at 92);
+- wide bands reaching toward the middle knuckle on short fingers much more: the little finger's court band 3.3 / 8.5 mm
+  at 45 / 92, its signet 5 to 12, the ring finger's signet 9 at 92, the index's signet 9.8 at 92;
+- in a fist the palm side stands 6 to 13 mm off, inside the fist.
+
+**Proved** (`ringproof.mjs`, 8 bodies, 5 wearers with moves, turns and sizes): 192 frames (33,792 numbers, the holes
+included), 9,400 placings (300,800 numbers) and 9,400 grows (7,200 of them rings, 32 each) of the Rust against the
+TypeScript, 0 differ. `jewelslide --proof`: 5,357 placings by a full rig bone, 171,424 numbers, 0 differ.
+
+### Looked at, measured (the main session's queue)
+
+**In the game** (`look/ringlook.mjs`, the queue's job 20261214T094407, :4593, 09:44-09:49Z): the HEAD before this
+change and the change itself, each in its own copy of the tree, 3 wearers (a man 1.68 m, two women) with rings on
+fingers of both hands (slim, court, ridged, wave, signet, pave, beaded, crown cocktail), at the close and near
+levels, the hand flat and in the grip (92/55 degrees), 12 views a ring round the finger (back, palm, both sides, the
+tip, the knuckle, the palm-side web, four obliques, the whole hand) and the whole person front and back: 456 shots a
+tree. Sheets before above after, one a ring, level and hand.
+
+- **Where**: every ring now sits just past the web on the finger's first bone, on both hands, every finger. Before, it
+  sat on the middle of the first bone or past it, 5 to 25 mm further out.
+- **Size**: every band hugs its finger round the whole way, the palm side and between the fingers included. Before,
+  the bands stood off the fingers by millimetres and, curled, hung off them. No band is through the web or the skin
+  beside it with the hand flat, on any finger, at close or near; the near level's coarser fingers are hugged as well.
+- **Curled**: the band stays on the folded finger; its palm half goes into the crease where the finger folds onto the
+  palm, as a real ring is pressed there. From the palm side, between the curled fingers, a short piece of the band
+  shows in that crease (the index's wave band). Wide signets on short fingers go in deepest (ringship: 9 to 12 mm at
+  92 degrees); not fixed (see below).
+- **The thumb**: from its tip, a gap of about a millimetre on the palm side (ringship: 1.06 to 1.12 mm). It reads as
+  a slightly loose ring; left.
+- **At near**: the rings read in every close view of the hand and are drawn at the near level. In views of the whole
+  person they are a pixel or less, as before.
+- **Not the ring's**: Adam's hand in the grip shows thin flaps of skin at the thumb's web and at the fist's creases,
+  in both trees. The before tree's people had no hair (its copy lacked the hair's strand pictures, and the hair
+  logged "[object Event]"); the hands, which are what was judged, are not affected. That warning now names the
+  picture and the event (91d5ec9).
+
+Views blocked by the wearer's own clothes or legs, or with the camera inside a neighbouring finger, were judged from
+the other views of the same ring.
+
+**Cost** (`turnab.mjs --part=ring`, the queue's job 20261214T094408, :4592, 09:49-09:52Z, High, the hands' rings drawn
+with and without their grow, 24 pairs of 40-frame blocks alternated): 60 people (13 rings shown) GPU -0.07 ms a frame
+(on 18.07, off 18.11), main thread 12.00 / 11.89 ms; 19 people (4 rings shown) -0.10 ms (21.71 / 21.74), load 9.4 by
+then. No cost seen: the same draws and triangles on and off, the grow is a few instructions a vertex of a ring.
+
+**Open, for Kobina**: a curled finger's ring goes into the palm crease (thin bands up to 0.8 mm, wide signets on short
+fingers 9 to 12 mm at the full grip). The ring is rigid on the finger's first bone and the crease's skin follows the
+palm as it folds; making the band give with the skin there (its palm side following the skin's own weights) would
+close it, at the cost of skinning the ring's vertices.
+
+### TypeScript left in what this touched
+
+- placed.ts: the ring's shader text and its patch at the materials' making (as the drape's), the 32 grows copied into
+  the uniform at a placing, `placeOf` choosing the Rust or the TypeScript (`?jewel=ts`). Glue.
+- jewelWasm.ts: the hole's 384 numbers and the piece's hole width written to the Rust's memory, the 16 + 32 numbers
+  read back. The hand-over.
+- jewel.ts: the TypeScript frame, hole and grow are the `?jewel=ts` A/B and the offline tools' (look.mjs, jewelslide);
+  the game runs the Rust.
+- look.mjs `grown`: the shader's move on the CPU for the offline pictures (a tool, not the game).
+- JewelleryPanel.tsx: the Size hint's words.
+- hair/runtime.ts: the strand pictures' load failure named in the warning; the browser's loader, glue.
