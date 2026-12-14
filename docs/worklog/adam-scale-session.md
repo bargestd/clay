@@ -1823,12 +1823,14 @@ A side session ("Adam: open items, cheaper far faces and skin, look faults"), wo
 open items, each fixed and proved or written down with its reason. Four helpers looked for the look faults' causes. The
 machine was loaded all night (load 50 to 150: the other Adam sessions' builds and browsers). From 03:25 Kobina's order
 held: no session times anything or opens a browser; every measurement and look run is a job in the main session's
-queue. So what was not measured before then is queued, and its numbers come after this section.
+queue. So what was not measured before then went through the queue; its results are folded in below.
 
 Commits: 4e68afd (the hair keep off on Low), ad3196e (faces by their height on the screen, off until checked), 09722cf
-(skin influences by level: the tools and the findings).
+(skin influences by level: the tools and the findings), 0ab609f (the faces' rule on, at half a pixel), bee5a69 (the hair
+keep off on Medium), 34d2b76 and 9675da6 (the GPU's press at rest drawn with its own hide; nearcheck's collar views),
+814610f (garments stand off by their layer: the pocket patch), 4dcd3fc (chains rest on the clothes).
 
-### 1. Faces held by their height on the screen, not by level (ad3196e, off)
+### 1. Faces held by their height on the screen, not by level (ad3196e; on at half a pixel, 0ab609f)
 
 Asked: past the near level, stop a person's face tick, weights upload and expression texture where its move is under
 half a pixel. That is already so, but by level and not by size. The ladder's middle and far rungs have `face: false`: no
@@ -1863,29 +1865,40 @@ Built (Adam's own code; only the switch that decides whether a face is ticked, a
 
 So the rule ticks more faces, not fewer. In the 60-person crowd on High, the levels tick 25 faces (L0 1, L1 7, L2 17).
 The rule ticks all 60: every one of the 35 middle-level people is above its line. Because the rule costs more, FACE.px
-is committed at 0, which is the levels' rule and changes nothing. It goes to 0.5 when the queued look check and cost
-say so. There is no Quality field: half a pixel is a rule of the look, the same on every preset. `?facepx=` is the
-A/B.
+was committed at 0 (the levels' rule) until its look and cost came back; both did (below), and it is 0.5 since 0ab609f.
+There is no Quality field: half a pixel is a rule of the look, the same on every preset. `?facepx=` is the A/B (0: the
+levels' rule).
 
 The upload: three.js sends a material's array uniforms at every draw, changed or not (it keeps no cache for arrays).
 So a held face's 96 weights, its eyes' matrices and its seal are sent anyway. What sending them costs is queued
 (toggleab `--part=expruni`: the uniforms skipped in the context, the same page).
 
-Queued, 20261214T032507-adam-open-items-facelook and -facecost:
-- facelook.mjs: one held page, the rule's faces against every face made, and the levels' rule against the half-pixel
-  rule, with the same bodies, hair hidden by Adam's own switch. Crowd view and close face views, pixel-compared, sheets
-  in `.cache/human-scale/face-look/`.
-- toggleab `--part=face` and `--part=expruni`.
+The look (queue job 20261214T032507, facelook.mjs: one held page, the same bodies, hair hidden by Adam's own switch;
+sheets in `.cache/human-scale/face-look/`), looked at full size:
+- The rule against every face made: 0 head pixels changed by 16/255 or more at any level (L0 1 head, L1 5, L2 8, L3
+  21); the face views' face boxes 0 to 5 px, most by 1/255. The crowd view's 884 px are the stats panel's numbers. So
+  the rule draws what making every face draws.
+- The levels' rule against the rule: 5 of 22 middle-level heads changed by 16/255 or more (up to 36/255; 228 to 326 px
+  tall, 3 of them talking), and the middle-level face views 3,919 to 11,041 px of the face box (up to 111/255): the
+  eyes' turn held stale. That is what the levels' rule got wrong and the rule now draws.
+- Not covered: 2 of 8 face views missed their face (one on a chest, one on the grass: the aim did not follow a turned
+  body); hair hidden; one held pose; daylight only.
+
+The cost (job 20261214T032508, toggleab `--part=face`, 60 people on High, alternated blocks of 30 frames in one page,
+load 7.5 to 11): 18.1 faces ticked a frame against 12.3; the main thread's update and render 10.895 ms against 11.050 by
+the blocks' medians, +0.055 ms by the pairs' median: in the noise. Sending the held faces' uniforms (`--part=expruni`):
+8.350 against 8.255 ms, +0.075 by pairs, also noise, so they are left as they are.
 
 ```
-Perf: faces ticked by their height on the screen (FACE.px)
+Perf: faces ticked by their height on the screen (FACE.px 0.5)
 Scales with: the people at the middle level above the line (High's cap 160; 35 of 60 in the playground crowd)
-Frame, before -> after: queued (toggleab --part=face, 60 people, High, alternated blocks of 30 frames)
+Frame, before -> after (main thread's update + render, median of alternated 30-frame blocks, M3 Pro, 1280x720, High,
+  60 people, load 7.5-11): 11.050 -> 10.895 ms by blocks, +0.055 ms by pairs' median: no difference above the noise
 Draws / triangles / GPU MB: unchanged (the face is drawn the same; only whether its weights are made changes)
-Main thread: queued   Worker: in the rig pool's workers when it is on, the same count
-Per preset: 0 on all (committed off) until the look check and cost are in; then 0.5 on all
+Faces ticked a frame: 12.3 -> 18.1   Worker: in the rig pool's workers when it is on, the same count
+Per preset: 0.5 px on all (a rule of the look)
 Bench flight: not run (people are not on the flight)
-Not measured: everything above marked queued; other machines
+Not measured: other machines; Low and Medium (fewer middle-level people above the line than High)
 ```
 
 ### 2. Skin influences by level (09722cf, nothing changed)
@@ -1928,8 +1941,7 @@ first place to spend it; the shoes are their own session's.
 Two faults; the ankle helper's notes are in the scratch folder (ankle.md), and its shots are in
 `.cache/human-scale/fault-ankle/`.
 
-- **The GPU path drew one pose's press with another pose's hide.** Fixed in the working tree, not committed until its
-  look check comes back.
+- **The GPU path drew one pose's press with another pose's hide.** Fixed, 34d2b76 (and nearcheck's views, 9675da6).
   - `src/human/wardrobe/shoes/placed.ts` pressRest set the foot's hide once a fit, from whichever came first. For a
     person drawn by the workers before the GPU, that was a walking pose's hide, drawn with the still pose's press.
   - Skin hidden in the walk but outside the shoe at rest left holes into the shoe. Skin hidden at rest but not in the
@@ -1938,8 +1950,14 @@ Two faults; the ankle helper's notes are in the scratch folder (ankle.md), and i
     the press's own; a cebo 222 against 71; another airmax 136 against 0.
   - The fix: each press at rest is drawn with its own hide, set once when it comes (`restHide`). `?shoehide=first` keeps
     the old way. Nothing a frame. TypeScript glue at the stage, nothing to port.
-  - Look job queued (20261214T033017-adam-open-items-ankle-resthide): six shoe kinds' collars from all round, both
-    hides, the same pose.
+  - The look (job 20261214T033017, no timing): 12 near people in six shoe kinds, whose two hides differ by 0 to 22
+    triangles a person; 80 collar views (each foot from six sides, above and low), the press's own hide then the walking
+    pose's. No pixel differs by 16/255 or more outside the stats panel. So the mismatch the measure found lies where
+    these views do not reach: the fix is right and costs nothing, but it is not what shows at the collar. The commit
+    says so.
+  - Seen in those views: the "above" views' flat brown band is the camera inside the shin (its near plane cutting the
+    leg), not a fault; skin in an oxford's throat between the laces and the collar; jagged skin along a heel counter's
+    top. Those are the second fault, below.
 - **Skin over the shoe on both paths: not fixed.**
   - What shows: the cebo's facing seam, between its laces and V-notches at the collar's front, and a 0.5 to 5 mm band
     out of the high heels' inner wall.
@@ -1990,10 +2008,20 @@ The hair helper's notes are in the scratch folder (hair.md); the sheets are in `
     rig the scalp follows the full rig's head. pose.rs splits the neck's and the spine's turns over more bones, so the
     full rig's head stands a few mm elsewhere.
   - The gap is one translation for the whole cranium: 2.33, 5.85 and 1.49 mm on three women.
-  - The fix (not built): carry the hair by bones[full.head] × fromRest[street head], made in api.rs beside pose_bones
-    and sent with the bones. That is 12 floats a pose and nothing on the page.
-  - A no-timing check of the cause is queued (20261214T032715-adam-open-items-hair-headslide). The fix is to be built
-    after it, with its look check as a queue job.
+  - The cause confirmed (job 20261214T032715, no timing; one fresh worker pose each, the cranium's skin against each
+    map): with the street head's map the skin is 0.98 (long locs), 2.6 (box braids) and 1.87 mm (cornrows) off at the
+    median, p99 2.37 / 3.44 / 2.55; with the full rig's head's map 0 mm at the median, p99 2.28 / 1.15 / 0.94.
+  - The fix, built and not yet committed (waiting for its look): Human.pose_hair_head (api.rs) makes the full rig's head bone's matrix of the last
+    pose after the street head's map from the rest, both found once when the rig loads (rig.rs Rig.hair_head). The
+    body worker sends it with every full-rig pose and with the GPU path's bones (Posed.hairHead, 12 floats); the figure
+    carries the hair by it (StagePose.hairHead, followHair) and keeps the street head for the expressions. The street
+    skin's levels are as before. `?hairhead=street` in the playground keeps the old way (figure.ts HAIR_HEAD).
+  - Proved in Node, timing nothing (tools/human/scale/hairheadproof.mjs): against the formula the check above used, over
+    12 bodies and 60 random street poses each, after pose_bones and after a whole pose: 1,440 checks, the largest
+    difference 3e-8 (floats against doubles); street_from_rest, rewritten round the same helper, the same bits as the
+    build before it on all 12 bodies.
+  - Cost: a 3 × 4 by 3 × 4 product in the worker a pose and 48 bytes sent; nothing a frame on the page.
+  - Its look (job 20261214T040927-adam-open-items-hairfix-look, three women at near, 15 views each, the fix on the workers' and the GPU's paths and the street head as before): pending.
 
 ### 6. Grey between the lips: written down for Kobina
 
@@ -2023,13 +2051,20 @@ The fault is the near level (L2), every person, not the face code.
   1. Near keeps the seal band and uses its own normals at the lips, then the packs are rebuilt.
   2. Teeth and tongue kept at near, or the lining darkened by the existing uTtMouth.
   3. More L1 people on Medium.
-- One look job is queued (20261214T032638-adam-open-items-mouth-lips-l2-twins: twins on and off, and L1).
+- The look (job 20261214T032638, `.cache/human-scale/fault-mouth/`): the shadow twins are ruled out (L2 with them on
+  and off shows the same pale strip on the lower lip, the same slit from below, the same flat pale inside an open
+  mouth); L1 seals the lips and has its teeth and tongue. At the game's sizes the strip and the pale inside read clearly
+  at 1 m and 2 m (the person 3,300 and 1,650 px tall) and faintly at 3 m. On Low the nearest people are L2 at any size,
+  so this is seen.
+- Seen besides at L2, not at L1: hair cards inside an open mouth from below; scalp patches at an afro puff's parting
+  (his LOD 3 hair); a grey jagged line across a white one-shoulder top's chest (not checked: possibly a layer under it,
+  as 8b); the top's strap a coarse flap at the shoulder.
 
-### 7 and 8b. A stiff chain; a pale pocket patch
+### 7 and 8b. A stiff chain; a pale pocket patch (4dcd3fc, 814610f)
 
-Both fixed in Adam's code, built and proved in Node, but not committed: their look checks were stopped by the 03:21
-order and are queued. The chain helper's notes are in the scratch folder (chain-pocket.md); the shots go to
-`.cache/human-scale/fault-chain/`.
+Both fixed in Adam's code, proved in Node, looked at through the queue and committed (the pocket first: the chain's
+spawn.ts uses view.ts garmentPush). The chain helper's notes are in the scratch folder (chain-pocket.md); the shots are
+in `.cache/human-scale/fault-chain/`.
 
 - **The stiff chain (seed 7, 19-crowd #8, older-man 278: a herringbone over a polo, not a zip-up).**
   - Cause: the chain's rest was found against the bare body's skin only (placed.ts bodyOf, jewel.ts / chain.rs
@@ -2061,9 +2096,25 @@ order and are queued. The chain helper's notes are in the scratch folder (chain-
     - Kobina's LEVEL_PUSH is unchanged; the editor and close levels are unchanged.
   - Cost: a uniform value set at a fit or a level switch, the same program, nothing a frame.
   - Not checked: whether tops look fuller at near; a 2 cm fold on woman 88 in one held pose at middle.
-- Five look jobs queued (20261214T033604 to -033608: the herringbone before and after, the other chain wearers, the
-  `?jewel=ts` twin, the pocket at near and middle both ways, the near check that found it). When they pass, the pocket
-  is committed first and the chain after it: the chain's spawn.ts uses view.ts garmentPush.
+- The looks (jobs 20261214T033604 to -033607, no timing; looked at full size):
+  - The herringbone over the polo, close and near, 18 views each, against the same pose rested on the skin alone
+    (`after-p8-pairs.jpg`, `after-p8-near-pairs.jpg`). Before, the chain went into the shirt: its front half under the
+    placket at close, nearly all of it hidden at near. After, it lies on the shirt all round at both levels; at the back
+    it rides on the collar's top.
+  - Four more wearers at close: the cuban link over the plaid shirt (before into it, after on it), two rope chains and a
+    long-link chain over tanks and a V-neck (the same both ways: they already lay on skin). Seen in passing, in the
+    before too: the plaid shirt shows skin through holes at both shoulders.
+  - The pocket, at near and middle, ten views at the hips each, against LEVEL_PUSH alone (`poke-after-*-pairs.jpg`):
+    the before shows the grey shorts and trousers through the plaid shirt and the tanks in patches (up to a hand's
+    size on woman 88's tank); the after shows none, at both levels, on all three. The pink on woman 88's tank is its
+    own side panels (the same with the trousers hidden).
+  - But not every outfit: the near check of the 12-person crowd (job 033608, `nearcheck-after-near/near-all-*.png`)
+    shows a grey skirt through a red top's lower back in large patches with the push in, on the workers' path and the
+    GPU's alike (most likely older-woman-2 562, a one-shoulder blouse over a bodycon skirt; the mouth job saw a grey
+    jagged line across the same top's chest). So 814610f's title says more than is so: the three outfits the probe
+    measured are clean, this one is not. Her garments are dumped for the Node probe (job 20261214T041724): pending.
+  - The `?jewel=ts` twin in the page (job 033606) is not usable as an A/B: two page loads differ over the whole frame
+    (noise and the pose's timing). The Node proof (0 floats differ) is the evidence that Rust and TypeScript agree.
 
 
 ### 9. The hair keep at 16 MB (Low) and 32 MB (Medium) (4e68afd for Low)
@@ -2074,38 +2125,56 @@ crowd's own seconds counted, `--sim`):
 - keep 16 MB: 60 grows at the start, then none in 98 s, no copy ever used, 57.6 MB held over the four workers;
 - keep 0: the same 60, then none in 97 s.
 
-So Low's keep is 0 now (4e68afd), and the workers give the 58 MB back. Medium (32 against 0) and High (16 against 32)
-are queued (20261214T032511, -032512).
+So Low's keep is 0 now (4e68afd), and the workers give the 58 MB back.
+
+Medium and High went through the queue (jobs 20261214T032511 and -032512, hairwatch.mjs, the crowd of 60):
+- Medium, keep 32 MB: 25 of 199 asks answered from the keep (13%), 174 grown, 113 MB held; keep 0: 182 grown. So
+  Medium's keep is 0 too (bee5a69).
+- High, keep 16 MB: 7 of about 341 answered (2%), 48 MB held; 32 MB: 18 of about 335 (5%), 82 MB held; 64 MB answered 30%
+  on 13 Dec. The answered share climbs steeply with the size, so High stays at 64.
+- High asks about 3.7 grows a second (its L0 and L1 caps are 1 and 6): about 1.9 worker-seconds a second, the hair
+  workers half busy. The churn of switches to and from L0 and L1 is the real cost, not the keep. A person's LOD 3 hair
+  is the same from L2 to L4, so holding it while the person is at L0 or L1 would make leaving those levels ask nothing.
+  Not built.
 
 ```
-Perf: Quality.humanHairKeep on Low, 16 -> 0
+Perf: Quality.humanHairKeep on Low 16 -> 0, Medium 32 -> 0
 Scales with: nothing per frame; the hair workers' memory (up to the keep a worker)
-Frame: unchanged (no grow asked after the start either way; nothing on the page)
-Worker memory: 57.6 MB -> 0 on Low's crowd of 60
-Per preset: low 0 (was 16), medium 32 (queued: 32 against 0), high 64 (queued: 16 against 32), ultra 64
-Not measured: Medium and High (queued)
+Frame: unchanged (nothing on the page)
+Worker memory: Low 57.6 MB -> 0; Medium 113 MB -> 0 (13% of its asks answered); High 64 kept (30%)
+Per preset: low 0 (was 16), medium 0 (was 32), high 64, ultra 96
+Not measured: the hair workers' time both ways on one crowd (the two runs' crowds switch at different times)
 ```
 
 ### 10. The shadow twins again
 
 Taken before the order (03:00, under the lock, load 48 to 90, 60 people on High with small shadows, alternated blocks
 in one page). The twins save 120 draws. Render medians 25.795 ms with them against 27.360 without (−1.565 ms). But the
-median of the block pairs' differences is only −0.22 ms, and at that load the frame was 26 ms. Queued again for a clean
-number (20261214T032510).
+median of the block pairs' differences is only −0.22 ms, and at that load the frame was 26 ms.
+
+Again through the queue (job 20261214T032510, load 8.4 to 13.6, 60 people on High with small shadows, alternated
+blocks): render 8.635 ms with the twins against 9.180 without, −0.545 ms by the blocks' medians and −0.485 ms by the
+pairs' median; 107 draws fewer (about 5 µs a draw). They are on for every preset already; nothing changed.
 
 ### What is still wrong
 
-- Faces: the rule is built and off. Its look and cost are queued; until they are in, the middle level's tall faces
-  stay held as before.
-- Skin: the shoes read 4 influences where they carry 1. The GPU cost an influence is queued; a cut by height on the
-  screen is the form that would be safe.
-- Hair (5, 8a): his LOD 3 at near, Kobina's choice. The head slide is Adam's own and is to be fixed after its queued
-  check.
+- Skin (2): the shoes read 4 influences where they carry 1, on 529k vertices a frame at 60 people on High. No cut by
+  level is safe while the caps put tall people in the low levels; a cut by height on the screen is the form that would
+  be. What an influence costs the GPU a vertex is queued again (skinread2: the first run's numbers were snapped to 1.2 ms steps).
+- Ankle (3): the skin over the shoes' walls at the collar shows on both paths (the throat's push limit and the press
+  height set by laces and facing edges); two candidates tried in Node, neither better on every shoe. The GPU path's
+  collar skin, half foot and half shin, drifts 5 to 22 mm against the rigid shoe as the ankle bends.
+- Hair (5, 8a): his LOD 3 stand-ins at near (the flakes, the temple cards), Kobina's choice of the three options. The
+  slide on the scalp: fixed in the working tree, its look pending.
 - Lips (6): the near level's cut and its missing teeth and tongue, Kobina's choice (the packs must be rebuilt).
-- Ankle (3): the press and hide mismatch is fixed, not committed, look job queued; the skin over the shoe on both
-  paths is not fixed, and two candidates were tried without a clear winner.
-- Chain and pocket (7, 8b): fixed, not committed, five look jobs queued. The chain is still rigid on the chest, and
-  still gets no rest at the middle level over a high collar.
+- Pocket (8b): clean on the three outfits measured, but a skirt still comes through a red top's lower back at near on
+  another woman (most likely the one-shoulder blouse over the bodycon skirt); its probe is pending.
+- Chain (7): it rests on the clothes now, but stays rigid on the chest bone, and at the middle level a collar over about
+  18 mm out leaves it no rest (its default place).
+- Seen in passing and not looked into: the plaid shirt shows skin through holes at both shoulders (close); a grey jagged
+  line across a white one-shoulder top's chest at L2; L3 people up to 891 px tall are faceted (the caps, Kobina's).
+- The hair churn on High: about 3.7 grows a second from switches to and from L0 and L1, the hair workers half busy.
+  Holding a person's LOD 3 hair while it is at L0 or L1 would end it; not built.
 
 ## Adam's hottest loops in wasm SIMD (14 Dec 2026, night; plan item 4)
 
