@@ -27,7 +27,7 @@
 //                                       by its height on the screen against the preset's caps, one call a frame
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -48,6 +48,26 @@ const want = process.argv.slice(2).filter((a) => a in CRATES);
 /** built a second time without simd128, beside the SIMD build (`<out>-scalar`), for a browser whose wasm has no SIMD
  *  (src/human/simdPick.ts picks at load; Adam at scale, plan item 4, 14 Dec 2026) */
 const SCALAR = new Set(['human']);
+/** the glue's init made once a page: a second call while the first is still in flight waits for it, and the module is
+ *  instantiated once. wasm-bindgen's own returns early only once one has finished: two callers starting it together
+ *  (the street playground's walkers and the far crowd, both on accra-crowd, 14 Dec 2026) made two instances, the glue
+ *  went on with the second, and an object made in the first trapped ("memory access out of bounds") at its next call */
+const NEEDLE = 'async function __wbg_init(module_or_path) {\n    if (wasm !== undefined) return wasm;';
+function initOnce(glue) {
+  const s = readFileSync(glue, 'utf8');
+  if (s.includes('__wbg_init_once')) return;
+  if (s.split(NEEDLE).length !== 2) throw new Error(`${glue}: wasm-bindgen's init is not as expected; make it once a page by hand`);
+  writeFileSync(glue, s.replace(NEEDLE, [
+    '/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */',
+    'let __wbg_init_once;',
+    'function __wbg_init(module_or_path) {',
+    '    if (wasm !== undefined) return Promise.resolve(wasm);',
+    '    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });',
+    '}',
+    'async function __wbg_init_first(module_or_path) {',
+    '    if (wasm !== undefined) return wasm;',
+  ].join('\n')));
+}
 
 for (const key of want.length ? want : Object.keys(CRATES)) {
   const [dir, pkg, name, raw] = CRATES[key];
@@ -80,4 +100,6 @@ for (const key of want.length ? want : Object.keys(CRATES)) {
     run(`nice -n 10 wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals ${sbg} -o ${sbg}`);
     console.log(`${name}_bg.wasm, scalar: ${(statSync(sbg).size / 1024).toFixed(0)} KB`);
   }
+  // (after the scalar build's glue was compared with this one, unpatched)
+  if (!raw) initOnce(join(out, `${name}.js`));
 }
