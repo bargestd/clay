@@ -177,10 +177,14 @@ if (argv.includes('--page')) {
   process.exit(0);
 }
 
-// ---- the picture both ways (--shots): the playground held from the start (its panel's pause, kept in the page's
-// storage before it loads: everyone drawn at the first pose of the same seed), shot from a ring round the crowd and
-// close to a few, with the Rust, with ?look=ts, and with the Rust again (what the page itself varies by); each pair of
-// pictures compared pixel by pixel. Pictures in .cache/human-scale/look-shots/. No timing: no lock
+// ---- the picture both ways (--shots), in one page, on one pose: the playground held from the start (its panel's
+// pause, kept in the page's storage before it loads) and stepped a few 60ths of a second so the clothes are posed;
+// then every person's garments made again by the TypeScript (?look=ts's path) and given the same pose, shot; made again
+// by the Rust, shot; and the page's own first making shot before both. Shot from a ring round the crowd and close to a
+// few; each pair compared pixel by pixel, and each garment's drawn buffers hashed. (Across two page loads the
+// playground does not dress or order its people the same, so the two ways are compared in the one page.) The other
+// ports' switches can be set to their TypeScript with --query, so only this port differs. Pictures in
+// .cache/human-scale/look-shots/<tag>/. No timing: no lock
 if (argv.includes('--shots')) {
   const people = Number(opt('people', '8')), seed = opt('seed', '7'), port = Number(opt('port', '4392')), level = opt('level', 'close');
   const extra = opt('query', '') ? `&${opt('query', '')}` : '';
@@ -192,33 +196,61 @@ if (argv.includes('--shots')) {
   const server = await createServer({ configFile: ROOT + 'tools/vite.human.config.ts', configLoader: 'native', logLevel: 'warn', server: { port, host: '127.0.0.1', strictPort: true, hmr: false } });
   await server.listen();
   const browser = await launchGpuBrowser({ uncapped: true });
-  const shots = {};
+  const shots = {}, states = {};
   try {
-    for (const way of ['rs', 'ts', 'rs2']) {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
-      page.on('pageerror', (e) => console.log('pageerror', String(e)));
-      page.on('console', (m) => { if (m.type() === 'error') console.log(way, 'console error:', m.text().slice(0, 200)); });
-      await page.addInitScript(() => { localStorage.setItem('clay.streetLife.v1', JSON.stringify({ paused: true, camera: 'free', showLevels: false })); });
-      await page.goto(`http://127.0.0.1:${port}/street-life.html?panel=1&people=${people}&level=${level}&seed=${seed}&sounds=0${way === 'ts' ? '&look=ts' : ''}${extra}`, { timeout: 600000, waitUntil: 'commit' });
-      await page.waitForFunction((n) => { const s = window.__street; return s?.state.ready && s.people.length >= n && s.people.every((p) => !p.h.waitingToShow); }, people, { timeout: 600000, polling: 500 });
-      await page.waitForTimeout(Number(opt('settle', '10000')));
-      // (only the picture: the panel and the notes hidden)
-      await page.evaluate(() => {
-        const c = window.__street.renderer.domElement;
-        for (const e of document.body.querySelectorAll('*')) if (e !== c && !e.contains(c)) e.style.visibility = 'hidden';
-      });
-      const views = await page.evaluate(() => {
-        const s = window.__street, ps = s.people.map((p) => p.h.object.position.clone());
-        const mid = ps.reduce((a, p) => a.add(p), new s.THREE.Vector3()).multiplyScalar(1 / Math.max(1, ps.length));
-        const out = [];
-        for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI; out.push({ name: `ring-${k}`, at: [mid.x + 9 * Math.sin(a), 2.2, mid.z + 9 * Math.cos(a)], look: [mid.x, 1.0, mid.z] }); }
-        for (let i = 0; i < Math.min(4, ps.length); i++) {
-          const p = ps[i];
-          out.push({ name: `close-${i}-front`, at: [p.x, 1.2, p.z + 1.8], look: [p.x, 1.0, p.z] });
-          out.push({ name: `close-${i}-side`, at: [p.x + 1.8, 1.0, p.z], look: [p.x, 0.9, p.z] });
-        }
-        return out;
-      });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+    page.on('pageerror', (e) => console.log('pageerror', String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
+    await page.addInitScript(() => { localStorage.setItem('clay.streetLife.v1', JSON.stringify({ paused: true, camera: 'free', showLevels: false })); });
+    await page.goto(`http://127.0.0.1:${port}/street-life.html?panel=1&people=${people}&level=${level}&seed=${seed}&sounds=0${extra}`, { timeout: 600000, waitUntil: 'commit' });
+    // (each view's last pose kept: GarmentView's setPosed wrapped as soon as the first view is made)
+    await page.waitForFunction(() => {
+      const v = window.__street?.people?.find((p) => p.h?.view)?.h.view;
+      if (!v) return false;
+      const V = Object.getPrototypeOf(v);
+      // (copies: the pose's arrays may be handed on after it is drawn)
+      const cp = (q) => q && { ...q, positions: q.positions.slice(), normals: q.normals.slice(), wrinkle: q.wrinkle?.slice(), sphere: q.sphere?.slice() };
+      if (!V.__keeps) {
+        V.__keeps = true;
+        const f = V.setPosed, g = V.gpuSkin;
+        V.setPosed = function (p) { this.__last = p && p.map(cp); this.__by = 'pose'; return f.call(this, p); };
+        // (and the GPU's skin, the near levels': its last skinned rests and palette, given again after a remaking)
+        V.gpuSkin = function (...a) { const r = g.apply(this, a); if (r && a[0] && a[1]) { this.__skin = a; this.__by = 'skin'; } return r; };
+      }
+      return true;
+    }, null, { timeout: 600000, polling: 20 });
+    await page.waitForFunction((n) => { const s = window.__street; return s?.state.ready && s.people.length >= n && s.people.every((p) => !p.h.waitingToShow); }, people, { timeout: 600000, polling: 500 });
+    await page.waitForTimeout(Number(opt('settle', '10000')));
+    for (let k = 0; k < Number(opt('steps', '4')); k++) { await page.evaluate(() => window.__street.street.step()); await page.waitForTimeout(2500); }
+    await page.evaluate(() => {
+      const c = window.__street.renderer.domElement;
+      for (const e of document.body.querySelectorAll('*')) if (e !== c && !e.contains(c)) e.style.visibility = 'hidden';
+    });
+    const views = await page.evaluate(() => {
+      const s = window.__street, ps = s.people.map((p) => p.h.object.position.clone());
+      const mid = ps.reduce((a, p) => a.add(p), new s.THREE.Vector3()).multiplyScalar(1 / Math.max(1, ps.length));
+      const out = [];
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * 2 * Math.PI; out.push({ name: `ring-${k}`, at: [mid.x + 9 * Math.sin(a), 2.2, mid.z + 9 * Math.cos(a)], look: [mid.x, 1.0, mid.z] }); }
+      for (let i = 0; i < Math.min(4, ps.length); i++) {
+        const p = ps[i];
+        out.push({ name: `close-${i}-front`, at: [p.x, 1.2, p.z + 1.8], look: [p.x, 1.0, p.z] });
+        out.push({ name: `close-${i}-back`, at: [p.x, 1.2, p.z - 1.8], look: [p.x, 1.0, p.z] });
+        out.push({ name: `close-${i}-side`, at: [p.x + 1.8, 1.0, p.z], look: [p.x, 0.9, p.z] });
+        out.push({ name: `close-${i}-below`, at: [p.x + 0.6, 0.25, p.z + 1.2], look: [p.x, 1.1, p.z] });
+      }
+      return out;
+    });
+    const state = () => page.evaluate(() => {
+      const h = (a) => { if (!a) return '-'; const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let x = 2166136261; for (let i = 0; i < u.length; i++) x = Math.imul(x ^ u[i], 16777619) >>> 0; return x.toString(16); };
+      const out = [];
+      for (const p of window.__street.people) for (const d of p.h.view?.drawn ?? []) {
+        const g = d.geo, at = g.attributes, b = g.boundingSphere;
+        out.push({ id: d.g.id, skinned: !!d.mesh.skeleton, rs: !!d.rs, pos: h(at.position.array), nrm: h(at.normal.array), idx: h(g.index.array), blk: h(at.blk?.array), wr: h(at.wrinkle?.array),
+          si1: h(at.skinIndex1?.array), sw1: h(at.skinWeight1?.array), sphere: b ? [b.center.x, b.center.y, b.center.z, b.radius].join(',') : '-', fold: d.detail.foldBlend.value.join(','), uvs: d.wr.wrinkleUvScale.value });
+      }
+      return out;
+    });
+    const shoot = async (way) => {
       for (const v of views) {
         await page.evaluate((v) => new Promise((ok) => {
           const s = window.__street;
@@ -229,11 +261,39 @@ if (argv.includes('--shots')) {
         writeFileSync(`${DIR}${v.name}-${way}.png`, png);
         (shots[v.name] ??= {})[way] = png;
       }
-      await page.close();
-    }
+      states[way] = await state();
+    };
+    await shoot('page');
+    // (the module the page itself loaded: the same URL, so the same instance; checked by its being loaded already)
+    const remake = (ts) => page.evaluate(async ([url, ts]) => {
+      const L = await import(url);
+      // (the page's own instance: its garments' LookGarments are this module's)
+      if (!window.__street.people.some((p) => p.h.view?.drawn.some((d) => d.rs instanceof L.LookGarment || d.rs === null && ts === false)))
+        throw new Error('lookWasm.ts imported here is not the page\'s own instance');
+      L.lookInTs(ts);
+      let n = 0, skinned = 0;
+      for (const p of window.__street.people) {
+        const v = p.h.view;
+        if (!v) continue;
+        const gs = v.drawn.map((d) => d.g), looks = v.looks;
+        v.show([], looks);
+        v.show(gs, looks);
+        // (posed as the page last had it: the workers' pose, or the GPU's skin on its palette)
+        if (v.__last) v.setPosed(v.__last);
+        if (v.__by === 'skin') { v.gpuSkin(...v.__skin); skinned++; }
+        n++;
+      }
+      await new Promise((ok) => setTimeout(ok, 3000));
+      return { n, skinned, rs: L.lookRs() };
+    }, [`/@fs${ROOT}src/human/wardrobe/look/lookWasm.ts`, ts]);
+    console.log('made again by the TypeScript:', JSON.stringify(await remake(true)));
+    await shoot('ts');
+    console.log('made again by the Rust:', JSON.stringify(await remake(false)));
+    await shoot('rs');
+    await page.close();
     // (each pair compared in a page: decoded, pixel by pixel)
-    const page = await browser.newPage();
-    const cmp = async (a, b) => (a.equals(b) ? { px: 0, max: 0 } : page.evaluate(async ([a, b]) => {
+    const cp = await browser.newPage();
+    const cmp = async (a, b) => (a.equals(b) ? { px: 0, max: 0 } : cp.evaluate(async ([a, b]) => {
       const img = async (s) => { const r = await fetch(`data:image/png;base64,${s}`); return createImageBitmap(await r.blob()); };
       const [A, B] = [await img(a), await img(b)];
       const c = new OffscreenCanvas(A.width, A.height), g = c.getContext('2d');
@@ -246,11 +306,17 @@ if (argv.includes('--shots')) {
     console.log(`${Object.keys(shots).length} views, ${people} people at ${level}${extra ? ` (${extra.slice(1)})` : ''}, pictures in ${DIR}:`);
     let diff = 0, base = 0;
     for (const [name, s] of Object.entries(shots)) {
-      const t = await cmp(s.rs, s.ts), r = await cmp(s.rs, s.rs2);
+      const t = await cmp(s.rs, s.ts), r = await cmp(s.page, s.rs);
       diff += t.px; base += r.px;
-      console.log(`  ${name.padEnd(16)} Rust against TS: ${t.px} pixels differ (most ${t.max}/255)   Rust against Rust: ${r.px} (most ${r.max})`);
+      console.log(`  ${name.padEnd(16)} Rust against TS: ${t.px} pixels differ (most ${t.max}/255)   the page's own against the Rust's again: ${r.px} (most ${r.max})`);
     }
-    console.log(diff ? `pictures: ${diff} pixels differ between the two ways (${base} between two Rust loads)` : 'pictures: the same, pixel for pixel');
+    console.log(diff ? `pictures: ${diff} pixels differ between the two ways` : 'pictures: the same, pixel for pixel, both ways');
+    for (const [x, y] of [['rs', 'ts'], ['page', 'rs']]) {
+      const A = states[x], B = states[y];
+      const odd = A.map((a, i) => [a, B[i]]).filter(([a, b]) => JSON.stringify({ ...a, rs: 0 }) !== JSON.stringify({ ...b, rs: 0 }));
+      console.log(`garments' buffers, ${x} against ${y}: ${A.length} garments (${A.filter((a) => a.rs).length} / ${B.filter((b) => b.rs).length} by the Rust), ${odd.length} differ`);
+      for (const [a, b] of odd) console.log(`  ${a.id}: ${Object.keys(a).filter((k) => k !== 'rs' && a[k] !== b?.[k]).map((k) => `${k} ${a[k]} / ${b?.[k]}`).join('; ')}`);
+    }
   } finally { await browser.close(); await server.close(); }
   process.exit(0);
 }

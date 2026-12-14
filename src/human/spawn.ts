@@ -1397,6 +1397,11 @@ export class Human {
    *  frame starts the hold; the window's driver's liveFrame) */
   private liveFrame(f: LiveFrame, n: number): void {
     const st = this.figure;
+    // (a step before any pose was sent to the cloth: its cloth at the rest it was made at. Not drawn: a street person is
+    // drawn posed, the skinned garments kept until a frame in a pose is in. 14 Dec 2026: drawn, a person starting its
+    // cloth showed the top at rest with the walking chest and arms through it until the cloth's next step, and for good
+    // while the street was held: f32ecf1c at (2.00, 7.92), seed 7)
+    if (n <= 0) return;
     this.view?.placeLive(f);
     if (!st.holdingPoses && n > 0) st.holdPoses(true);
     if (st.holdingPoses) this.placeHeld(st.release(n));

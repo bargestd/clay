@@ -1269,7 +1269,11 @@ What runs in Rust now, `?figure=ts` (street-life.ts; the body worker follows the
   of 21,049); the layer's shape on the page (spawns, GPU-skinned people, a pose whose worker shape is stale) by
   accra-human's own PoseFinish, the clothes crate's, called and not copied (figureWasm.ts shapeLayerRs, four kept, the
   least used given over); the body hair's cover field, the cloth parts, the skin's tile identity, the channel bank's
-  "all zero" and "the same" tests, the teeth's vertex list, the eyes' lists and spread, the level's and the layer's runs.
+  "all zero" and "the same" tests, the teeth's vertex list, the eyes' lists and spread, the level's and the layer's runs;
+  the pants' lift off the skin each pose (liftPants) and the body's measures a bake; levels.ts farColours, the far
+  level's paint.
+- The editor's loops (editor.rs): pickBody's search (three 0.186's watertight ray and triangle test over the body's
+  26,756 triangles, at each hover and click in Adam's window), garmentHiddenIndex and setRigWeights's loop.
 
 Proof, the same answer to the bit:
 - makeForm: 278 forms recorded in the playground replayed through the body worker's code, each third also varied 13
@@ -1281,6 +1285,10 @@ Proof, the same answer to the bit:
 - In Chrome itself, on the live people of the playground (6 people walked out through the levels): 13 checks, 0
   differ (makeForm 240 at four levels, the layer's shape 60, far normals 60, pantsHits 60, uvIslands, islandFrames and
   ridgeLayout 60 each, the eyes 180, the runs 115, cover field 60, cloth parts 60).
+- The editor's, on the same 160 poses: 1,920 rays (1,061 of them hits, a third with the editor's cut), 24 hide masks,
+  72 weight sets (short arrays among them): 0 differ; in Chrome, 126 rays at the live people: 0 differ.
+- The three moved after Chrome's bench (below), their dispatch against the TypeScript: measure 160, liftPants 109,
+  farColours 480 (and 160 with the layer's colour, which keeps the TypeScript): 0 differ.
 - Shots of the same 6 people at 2.5, 9, 30, 90 and 260 m, Rust and `?figure=ts`: the same people, clothes, skin, hair
   and levels both ways. The walk is at another moment in each load, so the pictures cannot be compared byte for byte.
   Nothing wrong showed in one way that was not in the other. At the middle level (30 m) a hem or two looks ragged in
@@ -1294,26 +1302,38 @@ Node, medians, ms (machine load 27 to 43 throughout):
   0.043, the teeth's list 1.30 -> 0.05, all-zero 0.36 -> 0.039, same 0.063 -> 0.015, cloth parts 0.039 -> 0.017,
   cover field 0.042 -> 0.023, eye lists 0.109 -> 0.028, eye spread 0.035 -> 0.025, level runs 0.045 -> 0.028, layer
   runs 0.058 -> 0.031.
-- accra_figure_bg.wasm 130 KB (each body worker and the page). The page also instantiates accra-human, from the
-  module spawn.ts already compiles for the workers, for the layer's shape.
+- The editor's: pickBody's search 0.89 -> 0.48, the hidden index 0.082 -> 0.050, the rig's weights 0.53 -> 0.15.
+- accra_figure_bg.wasm 134 KB (each body worker and the page). The page also instantiates accra-human, from the
+  module spawn.ts already compiles for the workers, for the layer's shape: 0.43 ms once in Chrome, and 0.065 ms for
+  each of its four PoseFinish slots (21,049 vertices each, 1.6 MB each in its memory).
+
+Chrome, on the live people of the playground (6 people, 7 rounds, the page's own modules, medians, ms; the clock
+steps by 5 µs here): makeForm the first for a body 4.62 -> 3.24 (near), 4.62 -> 3.11 (middle), 4.48 -> 3.08 (far),
+again 3.00 -> 1.94; the layer's shape a pose 1.81 -> 0.90; far normals a pose 0.175 -> 0.005; pantsHits 2.39 ->
+1.32; ridgeLayout 8.40 -> 4.43, islandFrames 1.65 -> 0.88, uvIslands 0.75 -> 0.47; the teeth's list 2.65 -> 0.22;
+all-zero 0.48 -> 0.04; cover field 0.055 -> 0.025; cloth parts 0.040 -> 0.015; eye lists 0.045 -> 0.025; level runs
+0.085 -> 0.045; pickBody's search 0.65 -> 0.38; the rig's weights 0.26 -> 0.10. And the ones the Node runs split
+on: liftPants 0.065 -> 0.060, farColours 0.070 -> 0.055, measure 0.120 both ways (all three moved to Rust: the
+TypeScript is not faster); marks 0.005 against 0.010 and hideLayer 0.010 against 0.015 (both kept in TypeScript).
 
 Kept in TypeScript because it measured faster, the Rust twin kept for the A/B:
 - Called on their own on the page (makeForm runs them in Rust): layerTris 0.12 against 0.32, baseLayerIndices 0.33
   against 0.76, buildLayer 0.55 against 1.19, pantsCover 0.04 against 0.16, levelLayer 0.16 against 0.32, maskTris
   0.10 against 0.11, pantsField 0.05 against 0.10. Copying the body's index in costs more than one pass over it.
-- hideLayer 0.003 against 0.007; eyeSpread with the drag's slopes (trackEyes) 0.041 against 0.047; the far parts'
-  own() and gathers 0.0085 against 0.010 and 0.0043 against 0.012.
-- liftPants, measure, marks and levels.ts farColours: a tie or a split between two Node runs. Chrome decides (below).
+- hideLayer 0.003 against 0.007 (Chrome 0.010 against 0.015); marks 0.010 against 0.016 (Chrome 0.005 against
+  0.010); eyeSpread with the drag's slopes (trackEyes) 0.041 against 0.047; the far parts' own() and gathers 0.0085
+  against 0.010 and 0.0043 against 0.012; the editor's nearestRest loop 0.038 against 0.044 and eyesMiddle's 0.021
+  against 0.022.
 
 TypeScript left in these files and why: three.js geometry, attributes, uniforms, updateRanges and the GPU sends
 (sendLayer, sendRuns); figureWasm.ts's hand-over (copies through views, the slot pool); covers() (a few runs);
 setExprCarry, setExpression and applyWrinkles (uniform writes and fills of a few dozen values); the channel bank's
 lookups; the TypeScript twins under `?figure=ts` and until a crate is in; BaseLayerShape and shapeOver as the
-fallback; rayHits on its own (Rust inside pantsHits). Not done, though they could be Rust: the editor-only loops
-(pickBody, nearestRest, setRigWeights, garmentHiddenIndex, eyesMiddle), a click or an edit each.
+fallback; rayHits on its own (Rust inside pantsHits); farColours with the base layer's colour (no caller passes it
+today).
 
 Notes and the proof and bench scripts: scratchpad/adam/figure/ (NOTES.md, formproof.mjs, formbench.mjs,
-pageproof.mjs, smallbench.mjs, partbench2.mjs, browserproof.mjs, browserbench.mjs).
+pageproof.mjs, smallbench.mjs, partbench2.mjs, edproof.mjs, keptproof.mjs, browserproof.mjs, browserbench.mjs).
 
 ### Jewellery (new wasm/accra-jewel: frame.rs, place.rs, chain.rs, m4.rs, js.rs; the first port landed in a88f1c3, the skips and the staging after it)
 
@@ -1432,3 +1452,61 @@ Seen in the shots, the same both ways, so not this port's:
 - woman 516 and older-woman-2 562: a pale grey patch between the lips.
 
 Notes: scratchpad/adam/face/NOTES.md.
+
+### The clothes' look on the page (new wasm/accra-look: folds.rs, blocks.rs, wrinkle.rs, fast.rs, mesh.rs, skin.rs, jsmath.rs; lookWasm.ts; landed in a88f1c3)
+
+What runs in Rust now, `?look=ts` (street-life.ts) running the TypeScript: each garment the view draws keeps a
+`LookGarment` in the module (its rest, lowest point and bounds, its fold rings and their rest, its wrinkle rest), and a
+pose, a live frame or a refit is one call (`place`) that works out what was asked of it: the bounding sphere three's
+computeBoundingSphere makes (box by SIMD min and max, which behave as Math.min and Math.max do), detail.ts's fold
+blends (foldRings at a show, setFolds at each pose below level 3), wrinkleField.ts's wrinkleRest and wrinkleField (the
+squeeze, when the clothes worker sent none). Besides: view.ts lowest, the tuck's and the inside's vertex lists
+(indexOf), recolour.ts blockPlaces (the bodice blocks' places; Math.atan2 done in one loop in lookWasm.ts over the
+pairs the module leaves, since a call out to JavaScript a vertex cost more than the loop and Rust's own atan2 is not
+V8's to the bit), and gpuSkin.ts skin8Of (a garment's and the body's eight bones and weights at the near levels). The
+module is 44 KB, loaded with the kit (spawn.ts HumanKit.load).
+
+Proof (tools/human/scale/lookcheck.mjs, Node, the TypeScript as the page calls it against the module on garments
+recorded in the playground at four settings: close, near with `gpuskinnear`, the ladder's 30, the editor's 6; every
+number compared with Object.is): 343 fitted garments, 476 posed, 160 skinned (139 on eight bones, 21 on four) and the
+body's full skin: lowest, sphere at rest, made-up tuck masks, made-up distances, blockPlaces (159 bodices), foldRings,
+setFolds at rest, wrinkleRest's uv scale, sphere at each pose, setFolds at each pose, wrinkleField, skin8Of: 0 differ in
+every one. Not a proof of zeros: the poses bent 612 of 1,228 fold blends past their rest value (the largest 0.847) and
+squeezed up to 0.990. In the page (`--shots`, close, the other ports' switches at their TypeScript so only this port
+differs): the playground held, stepped four 60ths, every person's garments made again by the TypeScript and given the
+same pose, shot, then by the Rust: 24 views (a ring round the crowd and four people close from four sides), 0 pixels
+differ; the 16 garments' drawn buffers (positions, normals, index, blocks, wrinkles, bones, sphere, folds) 0 differ.
+
+Node, the two ways in turns, median of 5 after a warm-up, µs a call TypeScript -> Rust (three runs at load averages
+27 to 43, the ratio of each; absolute times swing with the load, the ratios less):
+- a pose's folds: 8.7 -> 4.1 (2.1x; earlier runs 3.1x, 1.7x)
+- a live frame's sphere and folds: 61.1 -> 16.1 (3.8x; 2.1x, 2.1x)
+- the squeeze where the worker sent none: 405 -> 214 (1.9x; 1.7x, 1.4x)
+- a show's foldRings and rest blends: 349 -> 351 (a tie; 1.8x, 1.8x)
+- blockPlaces: 248 -> 201 (1.2x; 1.45x in its own bench of 154 bodices; 0.74 to 0.84x before atan2 left the module)
+- a show's lowest and sphere: 84 -> 45 (1.9x; 2.9x, 2.2x)
+- wrinkleRest: 1,338 -> 179 (7.5x; 5.6x, 8.7x)
+- skin8Of, a garment: 32 -> 24 (1.4x; 1.1x, 1.6x); the body once: 2.0 -> 1.6 ms (1.3x; 2.3x, 1.6x)
+rigidSkin8 (a placed thing on one bone) was ported and measured 0.53 to 0.82x as fast (a fill of one value is all it
+does, and the copy out costs more): taken back out of the crate, kept in TypeScript with that note in gpuSkin.ts.
+In Chrome (`--page`, the view's methods timed on the page, A B A B): waiting for the browser lock when this was written; below when in.
+
+TypeScript left: view.ts's three.js work (attributes, needsUpdate, the sphere object, materials, meshes, the GPU skin's
+setup) and lookWasm.ts's hand-over (views on the module's memory, one copy in and out a call, the atan2 loop); the
+TypeScript bodies, kept for `?look=ts` (detail.ts, wrinkleField.ts, recolour.ts blockPlacesTs, gpuSkin.ts skin8OfTs);
+rigidSkin8 (faster in TypeScript, above); paint.ts's zonesOf, prints and artFrame and view.ts's paint, paintZones,
+dots, pins and hit (the editor's alone: the street's people carry no tint, art or pins, so they never run there; to be
+ported when the editor's paint is worked on); fabrics.ts and library.ts (lookups, nothing that loops); wrinkles.ts (its
+shader chunk and the maps' loading); garmentSkin, rigidSkin and bodySkin (the street's skin, the palette's port).
+Notes: scratchpad/adam/look/NOTES.md.
+
+The flat dark-blue top (open from the hair placing above): found and fixed, not in the look. The person (f32ecf1c at
+2.00, 7.92, seed 7) stands at L0, where the live cloth draws both garments. Its cloth's first step can come before any
+pose was sent to the cloth (the frame's pose number 0: the cloth at the rest it was made at, arms out), and spawn.ts's
+liveFrame drew it; the body was then posed and the skinned garments of that pose were skipped for the cloth's, so the
+walking chest and arms showed through the top at rest until the cloth's next step, and for good while the street was
+held. Seen in 3 of 3 loads held either way (`?look=ts` too). Now a frame in no pose is not drawn and the skinned
+garments stand until a frame in a pose is in: held, 3 of 3 loads show the top whole from the front, back, both sides
+and below, and after four steps the cloth's frames take over as before. The window's own driver
+(src/editor/human/wardrobe/driver.ts) has the same line and is left: its stage stands at rest, where such a frame is
+right.
