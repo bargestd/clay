@@ -3030,3 +3030,20 @@ What fits where (Kobina's trade; nothing changed by default):
 - Medium and Low: as they are.
 If he picks, the scale becomes a Quality field (`humanLineScale`, one value a preset) in place of the playground's
 `?linescale=`.
+
+### The look through a switch, L2 to L3 and L1 to L2 (switchlook3, 14 Dec 2026, 07:16 UTC)
+
+Six people shot through a switch, 24 shots each (asked 40 ms apart; each screenshot adds its own time), the camera held,
+each shot marked in view: persons 2 and 35 middle to near at 136 to 150 px, 22 near to middle at 134 px, 32 and 12 near
+to close at 336 to 420 px, 8 near to close and back to close at 281 to 396 px. Every person's poses drawn rose in every
+shot, through the switch and after it (8's second switch too), and each switch showed within one shot. The walk carried
+straight through in every crop: no still pose, no slide, the clothes whole at both levels.
+
+Wrong in them: person 22's hair at near to middle. At near its twists stand up black on top of the head; from the first
+shot at middle the head is round and brown with a few dark lines (the scalp map, `HAIR_AT.middle`: the twists' footprint
+painted with the skin between them, and their height gone), at 134 px, about 25 m in the game at its field of view.
+Persons 2 and 35's short curls read the same at both levels. Hair is Adam's and another session's (Kobina's items 3 to
+6); told to the coordinator, not changed here.
+
+Rates in the shots, poses a shot: close 7 to 8, near 2.4, middle 1.2: in the table's order (every frame, 30, 20 a
+second). A level's rate is met at whole frames (`rigOwed` taken whole), so 20 a second at 60 frames is 15 to 20.
