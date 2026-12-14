@@ -1,0 +1,20 @@
+[package]
+name = "accra-ladder"
+version = "0.1.0"
+edition = "2021"
+description = "Adam's ladder's pick on the page (src/human/ladder.ts Ladder.pick, bit for bit): each person's height on the screen, then each one's level against the preset's caps, the holders of a seat kept in it"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+# Clay's release profile (wasm/accra-gen, accra-sim, accra-human, accra-rig; perf-rust-wasm skill): keep it identical
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -23,7 +23,7 @@ import { METALS, withJewellery, type JewelIndex, type JewelIndexEntry, type Jewe
 import { JEWEL_CARRY, JEWEL_DRAPE, inPack, jewelleryInTs } from '../../src/human/wardrobe/jewellery/placed';
 import { setWind } from '../../src/core/wind';
 import { getQuality, type PresetName } from '../../src/core/quality';
-import { FACE, HIDDEN_LEVEL, LADDER_RANK, LEVEL_COUNT, LINES, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
+import { CAP, FACE, HIDDEN_LEVEL, LADDER_RANK, LADDER_TS, LEVEL_COUNT, LINES, Ladder, SMALL_SHADOWS, levelForPx } from '../../src/human/ladder';
 import { WARM } from '../../src/human/warmPrograms';
 import { SHADOW_TWINS } from '../../src/human/shadowTwin';
 import { liveClothInTs } from '../../src/human/wardrobe/runtime/liveCloth';
@@ -137,8 +137,16 @@ if (q.get('switchsoon') === '0') SWITCH_POSE.soon = false;
 // (?shadowrank=0: the people seen by their shadow alone ranked for the levels with the rest by their height, as before
 // 14 Dec 2026, ladder.ts LADDER_RANK: the A/B)
 if (q.get('shadowrank') === '0') LADDER_RANK.shadowLast = false;
-// (?linescale=<k>: every level's line divided by k, each level kept out to k times as far: ladder.ts LINES)
-if (q.get('linescale')) LINES.scale = Number(q.get('linescale')) || 1;
+// (?linescale=<k>: every level's line divided by k, each level kept out to k times as far, in place of the preset's
+// Quality.humanLineScale: ladder.ts LINES, set with the ladder below)
+// (?captake=<s>, ?capkeep=<k>, ?capbelow=<b>: a holder of a seat its height asks for keeps it against the caps until one
+// asking for that level has been k times taller for s seconds, or one asking for a finer level is b times taller,
+// ladder.ts CAP; ?captake=0 the pick before 14 Dec 2026, the A/B. ?ladder=ts: the pick in the TypeScript, not
+// accra-ladder's, the A/B)
+if (q.has('captake')) CAP.takeS = Math.max(0, Number(q.get('captake')) || 0);
+if (q.get('capkeep')) CAP.keep = Number(q.get('capkeep')) || CAP.keep;
+if (q.get('capbelow')) CAP.below = Number(q.get('capbelow')) || CAP.below;
+if (q.get('ladder') === 'ts') LADDER_TS.on = true;
 // (?warmfast=0: a switch's programs first used one a frame, every one its look draws with, as before 14 Dec 2026:
 // warmPrograms.ts WARM, the A/B)
 if (q.get('warmfast') === '0') WARM.fast = false;
@@ -214,6 +222,12 @@ function capsOf(preset: PresetName): readonly number[] {
   return getQuality(new URLSearchParams({ q: preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanLadder;
 }
 const ladder = new Ladder(capsOf(S.preset));
+/** the preset's distances for the levels (Quality.humanLineScale: each level's line divided by it), unless the URL's
+ *  ?linescale= sets them (the A/B) */
+function linesOf(preset: PresetName): number {
+  return q.get('linescale') ? Number(q.get('linescale')) || 1 : getQuality(new URLSearchParams({ q: preset, ...(q.get('qset') ? { qset: q.get('qset')! } : {}) })).humanLineScale;
+}
+LINES.scale = linesOf(S.preset);
 // (the one wind, src/core/wind.ts: still here unless the panel sets it; Kobina, 7 Dec 2026: "turn wind off")
 setWind({ speed: S.wind, from: S.windFrom });
 
@@ -650,7 +664,7 @@ function set(patch: Partial<Settings>): void {
   if (S.seed !== made.seed || S.level !== made.level || S.jewellery !== made.jewellery) gen++;
   if ('walkers' in patch || 'pairs' in patch || 'seed' in patch || 'level' in patch || 'jewellery' in patch) void sync();
   if ('shadows' in patch) sun.castShadow = S.shadows;
-  if ('preset' in patch) ladder.caps = capsOf(S.preset);
+  if ('preset' in patch) { ladder.caps = capsOf(S.preset); LINES.scale = linesOf(S.preset); }
   if ('showLevels' in patch && !S.showLevels) tags.replaceChildren();
   if ('faceLife' in patch) for (const p of people) p.h.setFace({ idle: S.faceLife });
   if ('wind' in patch || 'windFrom' in patch) setWind({ speed: S.wind, from: S.windFrom });

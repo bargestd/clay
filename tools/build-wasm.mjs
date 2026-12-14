@@ -1,4 +1,4 @@
-// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis|lights|human|trees|rig|live|hair|jewel|shoes|look|figure] (name the crate you changed: with none, all eighteen are built
+// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis|lights|human|trees|rig|live|hair|jewel|shoes|look|figure|ladder] (name the crate you changed: with none, all nineteen are built
 // and optimised; WASM_JOBS=n for other than 6 jobs): build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
 //   wasm/accra-gen -> src/wasm/pkg      geometry kernels, loaded by the generation workers
 //   wasm/accra-sim -> src/wasm/sim      street life (vehicles, people, dogs, birds), loaded by the simulation worker
@@ -23,6 +23,8 @@
 //   wasm/accra-figure -> src/wasm/figure Adam's figure (src/human/figureWasm.ts): the base layer's form at a level's
 //                                       switch (the body worker's and the page's), the far level's normals, the skin's
 //                                       islands, frames and ridges, the figure's per-vertex loops
+//   wasm/accra-ladder -> src/wasm/ladder Adam's ladder's pick on the page (src/human/ladder.ts): each person's level
+//                                       by its height on the screen against the preset's caps, one call a frame
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
@@ -39,7 +41,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   jewel: ['wasm/accra-jewel', 'src/wasm/jewel', 'accra_jewel'],
   shoes: ['wasm/accra-shoes', 'src/wasm/shoes', 'accra_shoes'],
   look: ['wasm/accra-look', 'src/wasm/look', 'accra_look'],
-  figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'] };
+  figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'],
+  ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);
 /** built a second time without simd128, beside the SIMD build (`<out>-scalar`), for a browser whose wasm has no SIMD

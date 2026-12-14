@@ -100,10 +100,15 @@ try {
         // by its path on disk): the page's own, with its LINES)
         const L = await import(ladderAt).catch(() => null);
         const lad = { frames: 0, onScreen: 0, below: 0, below2: 0, shadowOnly: 0, shadowFine: 0, px: [[], [], [], [], [], []] };
+        // (and each one's changes of level over the round, any and into or out of L0 (its live cloth changing hands):
+        // Kobina's woman going L0 to L1 and back, 14 Dec 2026)
+        const was = new Map(), turns = { all: 0, l0: 0, t0: performance.now() };
         const look = () => {
           lad.frames++;
           for (const p of s.people) {
-            const h = p.h, l = h.ladderLevel;
+            const h = p.h, l = h.ladderLevel, w = was.get(p);
+            if (w !== undefined && w !== l) { turns.all++; if (w === 0 || l === 0) turns.l0++; }
+            was.set(p, l);
             if (!L || !h.inView || l < 0 || !(h.screenPx > 0)) continue;
             if (h.byShadow) { lad.shadowOnly++; if (l <= 2) lad.shadowFine++; continue; }
             const own = L.levelForPx(h.screenPx, L.HIDDEN_LEVEL);
@@ -116,7 +121,7 @@ try {
         await new Promise((ok) => { let k = 0; const f = () => { look(); if (++k >= n) ok(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
         const pq = (xs, p) => { const t = [...xs].sort((a, b) => a - b); return t.length ? Math.round(t[Math.min(t.length - 1, Math.floor(t.length * p))]) : null; };
         // (`lines`: the scale the page's own ladder module has, so the heights' levels here are its)
-        const ladder = { lines: L?.LINES?.scale ?? null, onScreen: lad.onScreen / lad.frames, below: lad.below / lad.frames, below2: lad.below2 / lad.frames, shadowOnly: lad.shadowOnly / lad.frames, shadowFine: lad.shadowFine / lad.frames,
+        const ladder = { lines: L?.LINES?.scale ?? null, turns: { all: turns.all, l0: turns.l0, s: (performance.now() - turns.t0) / 1000 }, onScreen: lad.onScreen / lad.frames, below: lad.below / lad.frames, below2: lad.below2 / lad.frames, shadowOnly: lad.shadowOnly / lad.frames, shadowFine: lad.shadowFine / lad.frames,
           atLevel: lad.px.map((xs) => ({ n: xs.length / lad.frames, p50: pq(xs, 0.5), p90: pq(xs, 0.9), max: xs.length ? Math.round(Math.max(...xs)) : null })) };
         const p1 = rp?.stats() ?? null;
         const take = (a) => a.slice(-Math.min(n, a.length));
@@ -173,18 +178,24 @@ try {
     const run = { ...c, peopleShown: shown, readyS, workers, top, rounds: rs, taskMsFrame: med('taskMsFrame'), taskBusyPct: med('taskBusyPct'), p50: med('p50'), p99: med('p99'), worst: Math.max(...rs.map((x) => x.worst)), mainMs: med('mainMs'), updateMs: med('updateMs'), renderMs: med('renderMs'), errors: errors.length };
     runs.push(run);
     const l = rs[rs.length - 1];
-    console.log(`${c.people ? `${shown} people at ${c.level}` : 'empty plaza'} ${c.view}${c.variant ? ` [${c.variant}]` : ''}: frame p50 ${run.p50} ms, p99 ${run.p99}, worst ${run.worst}; main thread ${run.mainMs} ms in the frame (update ${run.updateMs}, render ${run.renderMs}), ${run.taskMsFrame} ms a frame in all its tasks (busy ${run.taskBusyPct}%); workers a person: body ${l.bodyMsEach} ms, clothes ${l.clothesMsEach} ms; ${l.seen} in view; ${l.draws} draws, ${(l.tris / 1e6).toFixed(2)} M tris, heap ${l.heapMB} MB, ${workers} workers, ${l.textures} textures, ${l.programs} programs (ready in ${readyS} s)${l.rigPool ? `; rig workers ${l.rigPool.workers}: ${l.rigPool.busyMsFrame} ms busy a frame, ${l.rigPool.stepsFrame} steps a frame, longest job ${l.rigPool.longestMs} ms` : ''}${l.ladder.onScreen ? `; ladder: ${l.ladder.onScreen} on the screen a frame, ${l.ladder.below} below their height's level (${l.ladder.below2} two or more), ${l.ladder.shadowOnly} seen by the shadow alone (${l.ladder.shadowFine} of them at L0-L2), tallest a level ${l.ladder.atLevel.slice(0, 5).map((x, i) => `L${i} ${x.max ?? '-'}`).join(' ')} px` : ''}`);
+    console.log(`${c.people ? `${shown} people at ${c.level}` : 'empty plaza'} ${c.view}${c.variant ? ` [${c.variant}]` : ''}: frame p50 ${run.p50} ms, p99 ${run.p99}, worst ${run.worst}; main thread ${run.mainMs} ms in the frame (update ${run.updateMs}, render ${run.renderMs}), ${run.taskMsFrame} ms a frame in all its tasks (busy ${run.taskBusyPct}%); workers a person: body ${l.bodyMsEach} ms, clothes ${l.clothesMsEach} ms; ${l.seen} in view; ${l.draws} draws, ${(l.tris / 1e6).toFixed(2)} M tris, heap ${l.heapMB} MB, ${workers} workers, ${l.textures} textures, ${l.programs} programs (ready in ${readyS} s)${l.rigPool ? `; rig workers ${l.rigPool.workers}: ${l.rigPool.busyMsFrame} ms busy a frame, ${l.rigPool.stepsFrame} steps a frame, longest job ${l.rigPool.longestMs} ms` : ''}${l.ladder.onScreen ? `; ladder: ${l.ladder.onScreen} on the screen a frame, ${l.ladder.below} below their height's level (${l.ladder.below2} two or more), ${l.ladder.shadowOnly} seen by the shadow alone (${l.ladder.shadowFine} of them at L0-L2), tallest a level ${l.ladder.atLevel.slice(0, 5).map((x, i) => `L${i} ${x.max ?? '-'}`).join(' ')} px; changes a minute ${turnsOf([run]).all}, into or out of L0 ${turnsOf([run]).l0}` : ''}`);
     await page.close();
   }
 } finally {
   await browser.close();
   await server?.close();
 }
+/** the pages' changes of level a minute over all their rounds: any, and into or out of L0 */
+function turnsOf(pages) {
+  let all = 0, l0 = 0, sec = 0;
+  for (const r of pages) for (const x of r.rounds) if (x.ladder?.turns) { all += x.ladder.turns.all; l0 += x.ladder.turns.l0; sec += x.ladder.turns.s; }
+  return { all: sec ? r2((60 * all) / sec) : 0, l0: sec ? r2((60 * l0) / sec) : 0, s: r2(sec) };
+}
 // (each case's two pages, in order and reversed, side by side; their medians and how far apart they were)
 const summary = cases.map((c) => {
   const two = runs.filter((r) => r.people === c.people && r.level === c.level && r.view === c.view && r.variant === c.variant);
   const m = (k) => r2(two.reduce((a, r) => a + r[k], 0) / two.length);
-  return { ...c, p50: m('p50'), p99: m('p99'), worst: Math.max(...two.map((r) => r.worst)), mainMs: m('mainMs'), taskMsFrame: m('taskMsFrame'), taskBusyPct: m('taskBusyPct'), updateMs: m('updateMs'), renderMs: m('renderMs'), driftMs: r2(Math.abs(two[0].p50 - (two[1]?.p50 ?? two[0].p50))), last: two[two.length - 1].rounds.at(-1), workers: two[0].workers };
+  return { ...c, turns: turnsOf(two), below: r2(two.reduce((a, r) => a + r.rounds.reduce((b, x) => b + (x.ladder?.below ?? 0), 0) / r.rounds.length, 0) / two.length), p50: m('p50'), p99: m('p99'), worst: Math.max(...two.map((r) => r.worst)), mainMs: m('mainMs'), taskMsFrame: m('taskMsFrame'), taskBusyPct: m('taskBusyPct'), updateMs: m('updateMs'), renderMs: m('renderMs'), driftMs: r2(Math.abs(two[0].p50 - (two[1]?.p50 ?? two[0].p50))), last: two[two.length - 1].rounds.at(-1), workers: two[0].workers };
 });
 const out = here('docs/perf');
 mkdirSync(out, { recursive: true });
@@ -195,5 +206,5 @@ writeFileSync(file, `${JSON.stringify({
   query: extra, variants, camera: cam, summary, runs,
 }, null, 1)}\n`);
 console.log('\nsummary (the two pages of each case averaged):');
-for (const s of summary) console.log(`  ${s.people ? `${s.people} at ${s.level}` : 'empty'} ${s.view}${s.variant ? ` [${s.variant}]` : ''}: p50 ${s.p50} ms, p99 ${s.p99}, worst ${s.worst}; main ${s.mainMs} in the frame (update ${s.updateMs}, render ${s.renderMs}), ${s.taskMsFrame} in all tasks (busy ${s.taskBusyPct}%); drift between the two pages ${s.driftMs} ms`);
+for (const s of summary) console.log(`  ${s.people ? `${s.people} at ${s.level}` : 'empty'} ${s.view}${s.variant ? ` [${s.variant}]` : ''}: p50 ${s.p50} ms, p99 ${s.p99}, worst ${s.worst}; main ${s.mainMs} in the frame (update ${s.updateMs}, render ${s.renderMs}), ${s.taskMsFrame} in all tasks (busy ${s.taskBusyPct}%); drift between the two pages ${s.driftMs} ms${s.people ? `; below their height's level ${s.below}, level changes a minute ${s.turns.all} (into or out of L0 ${s.turns.l0})` : ''}`);
 console.log(`→ ${file}`);
