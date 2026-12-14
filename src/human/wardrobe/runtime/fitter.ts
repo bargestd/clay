@@ -686,8 +686,9 @@ export class Fitter {
         for (let w = 0; w < hidden.length; w++) hidden[w] |= mask[w];
         continue;
       }
-      if (this.ts) for (let w = 0; w < hidden.length; w++) hidden[w] |= (mask[w] & ~(made[w] & ~as[w])) | (as[w] & ~made[w]);
-      else this.js.wardrobe_hide_edit(hidden, mask, made, as);
+      // (stays TypeScript both ways: wardrobe_hide_edit was slower, 4.1 µs a call against 2.2 on the fits' own masks;
+      // fitcheck, median of 5 rounds, 14 Dec 2026)
+      for (let w = 0; w < hidden.length; w++) hidden[w] |= (mask[w] & ~(made[w] & ~as[w])) | (as[w] & ~made[w]);
     }
     this.last = { prepared, fitted: fittedCloth, reposed: false };
     return { garments: out, hidden, issues, ms: performance.now() - t0, fitted, reused };
@@ -952,9 +953,10 @@ export class Fitter {
     } finally { this.setW(this.current!.body.pos); }
     const pitch = Float32Array.from([heels[0].pitch, heels[1].pitch]);
     X.break_ball(lmJson, side, pitch);
+    // (stays TypeScript both ways: wardrobe_floor was slower, 12.9 µs a call against 7.8, the copy of the body in costing
+    // more than the loop; fitcheck, median of 5 rounds, 14 Dec 2026)
     let floor = Infinity;
-    if (C) floor = js.wardrobe_floor(rest);
-    else for (let v = 1; v < rest.length; v += 3) floor = Math.min(floor, rest[v]);
+    for (let v = 1; v < rest.length; v += 3) floor = Math.min(floor, rest[v]);
     const hp = js.wardrobe_heel_pose(h, pitch, Float32Array.from([...heels[0].ball, ...heels[1].ball]), floor);
     return { pitch: [heels[0].pitch, heels[1].pitch], lift: hp[hp.length - 1], heelHeight: [heels[0].heelHeight, heels[1].heelHeight], ballSole: [heels[0].ballSole, heels[1].ballSole], shoe: p.data.manifest.id };
   }
