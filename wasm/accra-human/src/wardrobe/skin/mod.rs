@@ -29,6 +29,7 @@
 pub mod contact;
 pub mod correctives;
 pub mod hang;
+pub mod hold;
 #[cfg(test)]
 mod tests;
 

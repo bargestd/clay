@@ -179,6 +179,11 @@ impl Human {
     pub fn poser(&self) -> Option<&Poser> {
         self.poser.as_ref()
     }
+    /// the last pose's body (`pose`: the posed buffers' positions as skinned), 3 per morph vertex; empty before one (not
+    /// wasm: a hang's hold off the legs, wardrobe skin::hold)
+    pub fn posed_body(&self) -> &[f32] {
+        self.posed.as_ref().map_or(&[], |b| &b.morphed)
+    }
     /// the last bake's positions, 3 per morph vertex (after bake: the body's rest as morphed; after bake_street: the
     /// street rest; not wasm)
     pub fn morphed(&self) -> &[f32] {

@@ -103,6 +103,9 @@ async function handle(m: WardrobeRequest & { slot?: number; module?: WebAssembly
     // (the stack's fit over the coarse levels, this worker's fits from now: both on unless the street asked otherwise;
     // Adam at scale, item 8b, 14 Dec 2026)
     js.wardrobe_set_clearance(m.clearance ?? 3);
+    // (a hang's hold off the legs at the editor and close levels, this worker's reposes and poses from now: on unless
+    // the street asked otherwise; 14 Dec 2026)
+    js.wardrobe_set_leg_hold(m.legHold === false ? 0 : 1);
     remeshOff = m.remesh === false;
     if (!base || base.packUrl !== m.packUrl) {
       const p = await fetchPack(m.packUrl);

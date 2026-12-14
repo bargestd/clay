@@ -839,6 +839,12 @@ export class WardrobeGarment {
      * correctives 4). The levels the street poses with (0, 2) and reposes with (3) stay as they are
      */
     lean(): void;
+    leg_held(): number;
+    /**
+     * the hang's holds off the legs on the current body (skin::hold: repose's), and how many vertices the last pose
+     * moved by them
+     */
+    leg_holds(): number;
     /**
      * the cage lift the last `fit_over` used (a float a cage vertex)
      */
@@ -888,6 +894,12 @@ export class WardrobeGarment {
      * follows clears what the smoothing leaves inside. Returns the passes
      */
     own_smooth(radius: number, floor: number): number;
+    /**
+     * how many of its own correctives the last set_own_correctives limited (skin::hold limit), and the steepest edge
+     * of them as they are now (the check's: a move apart over its edge's length)
+     */
+    own_steeped(): number;
+    own_steepest(): number;
     /**
      * each vertex of `pos` (a pose of the garment) against `body` as last set (the body in the same pose):
      * skin::contact's classes, 0 clear, 1 inside its own region's skin, 2 inside a linked region's (1 and 2:
@@ -1503,6 +1515,16 @@ export function wardrobe_seen_from_outside(pos: Float32Array, idx: Uint32Array, 
 export function wardrobe_set_clearance(mode: number): void;
 
 /**
+ * LEG_HOLD, this instance's reposes and poses from now (the clothes worker's 'load')
+ */
+export function wardrobe_set_leg_hold(on: number): void;
+
+/**
+ * the hold's reach, side and gap (m: skin::hold REACH, SIDE, GAP), for the tools' trials
+ */
+export function wardrobe_set_leg_hold_shape(reach: number, side: number, gap: number): void;
+
+/**
  * How far one surface strays from another (Adam at scale, items 3 and 4, 14 Dec 2026: a garment's street levels made by
  * Kobina's remesh from its editor level's outer surface, a step at a time, each step's shape measured both ways):
  * every vertex of `a` and the middle of each of its triangles (`a_idx`; empty: its vertices alone), each one's distance
@@ -1764,6 +1786,8 @@ export interface InitOutput {
     readonly wardrobe_registry_canonical: () => [number, number];
     readonly wardrobe_seen_from_outside: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
     readonly wardrobe_set_clearance: (a: number) => void;
+    readonly wardrobe_set_leg_hold: (a: number) => void;
+    readonly wardrobe_set_leg_hold_shape: (a: number, b: number, c: number) => void;
     readonly wardrobe_shape_distance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly wardrobe_shell_scales: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly wardrobe_sides: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -1802,6 +1826,8 @@ export interface InitOutput {
     readonly wardrobegarment_hide_tuned: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly wardrobegarment_layer_street: (a: number, b: number, c: number) => [number, number, number, number];
     readonly wardrobegarment_lean: (a: number) => void;
+    readonly wardrobegarment_leg_held: (a: number) => number;
+    readonly wardrobegarment_leg_holds: (a: number) => number;
     readonly wardrobegarment_lifted: (a: number) => [number, number];
     readonly wardrobegarment_lod: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
     readonly wardrobegarment_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number];
@@ -1810,6 +1836,8 @@ export interface InitOutput {
     readonly wardrobegarment_own_corrective_ids: (a: number, b: number) => [number, number];
     readonly wardrobegarment_own_push: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly wardrobegarment_own_smooth: (a: number, b: number, c: number) => number;
+    readonly wardrobegarment_own_steeped: (a: number) => number;
+    readonly wardrobegarment_own_steepest: (a: number) => number;
     readonly wardrobegarment_penetration_at: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly wardrobegarment_pose: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly wardrobegarment_pose_render: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

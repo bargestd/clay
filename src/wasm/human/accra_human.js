@@ -2824,6 +2824,22 @@ export class WardrobeGarment {
         wasm.wardrobegarment_lean(this.__wbg_ptr);
     }
     /**
+     * @returns {number}
+     */
+    leg_held() {
+        const ret = wasm.wardrobegarment_leg_held(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the hang's holds off the legs on the current body (skin::hold: repose's), and how many vertices the last pose
+     * moved by them
+     * @returns {number}
+     */
+    leg_holds() {
+        const ret = wasm.wardrobegarment_leg_holds(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * the cage lift the last `fit_over` used (a float a cage vertex)
      * @returns {Float32Array}
      */
@@ -2979,6 +2995,22 @@ export class WardrobeGarment {
     own_smooth(radius, floor) {
         const ret = wasm.wardrobegarment_own_smooth(this.__wbg_ptr, radius, floor);
         return ret >>> 0;
+    }
+    /**
+     * how many of its own correctives the last set_own_correctives limited (skin::hold limit), and the steepest edge
+     * of them as they are now (the check's: a move apart over its edge's length)
+     * @returns {number}
+     */
+    own_steeped() {
+        const ret = wasm.wardrobegarment_own_steeped(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    own_steepest() {
+        const ret = wasm.wardrobegarment_own_steepest(this.__wbg_ptr);
+        return ret;
     }
     /**
      * each vertex of `pos` (a pose of the garment) against `body` as last set (the body in the same pose):
@@ -4948,6 +4980,24 @@ export function wardrobe_seen_from_outside(pos, idx, test, body_pos, body_idx, r
  */
 export function wardrobe_set_clearance(mode) {
     wasm.wardrobe_set_clearance(mode);
+}
+
+/**
+ * LEG_HOLD, this instance's reposes and poses from now (the clothes worker's 'load')
+ * @param {number} on
+ */
+export function wardrobe_set_leg_hold(on) {
+    wasm.wardrobe_set_leg_hold(on);
+}
+
+/**
+ * the hold's reach, side and gap (m: skin::hold REACH, SIDE, GAP), for the tools' trials
+ * @param {number} reach
+ * @param {number} side
+ * @param {number} gap
+ */
+export function wardrobe_set_leg_hold_shape(reach, side, gap) {
+    wasm.wardrobe_set_leg_hold_shape(reach, side, gap);
 }
 
 /**

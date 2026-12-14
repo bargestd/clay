@@ -119,6 +119,23 @@ pub fn wardrobe_set_clearance(mode: u32) {
     CLEARANCE.store(mode, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// A hang's hold off the legs at the editor and close levels (skin::hold; Kobina, 14 Dec 2026: "the legs tear through
+/// her dress when live cloth is off"): 1 on, 0 as before it. Off unless the clothes worker sets it (the street's
+/// `?leghold=0`), so the tools' poses (the import's own correctives, the checks) are as they were
+static LEG_HOLD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// LEG_HOLD, this instance's reposes and poses from now (the clothes worker's 'load')
+#[wasm_bindgen]
+pub fn wardrobe_set_leg_hold(on: u32) {
+    LEG_HOLD.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// the hold's reach, side and gap (m: skin::hold REACH, SIDE, GAP), for the tools' trials
+#[wasm_bindgen]
+pub fn wardrobe_set_leg_hold_shape(reach: f32, side: f32, gap: f32) {
+    skin::hold::set_shape(reach, side, gap);
+}
+
 /// GEN_VERSION, for the worker and the Node tools
 #[wasm_bindgen]
 pub fn wardrobe_gen_version() -> u32 {
@@ -367,6 +384,12 @@ pub struct WardrobeGarment {
     rnrm: Vec<f32>,
     /// the garment level this is (0 the editor's, 1 close, 2 near, 3 middle, 4 far: the worker's GARMENT_LEVELS; set_level)
     level: u8,
+    /// a hang's hold off the legs on the current body (repose's, at the editor and close levels with LEG_HOLD on;
+    /// skin::hold), and how many vertices the last pose moved
+    hold: skin::hold::Hold,
+    held: u32,
+    /// how many of its own correctives the last set_own_correctives limited (skin::hold limit)
+    steeped: u32,
 }
 
 impl WardrobeGarment {
@@ -451,6 +474,9 @@ impl WardrobeGarment {
             rpos: Vec::new(),
             rnrm: Vec::new(),
             level: 0,
+            hold: Default::default(),
+            held: 0,
+            steeped: 0,
         })
     }
 
@@ -889,6 +915,14 @@ impl WardrobeGarment {
             _ => Vec::new(),
         };
         self.shapes = Rc::new(skin::correctives::merged(&self.carried, &self.own));
+        // (a hang's hold off the legs, at the levels posed on the CPU: skin::hold)
+        self.hold = if LEG_HOLD.load(std::sync::atomic::Ordering::Relaxed) != 0 && self.level < 2 && !self.hang_share.is_empty() {
+            let nb = 3 * human.rig().map_or(0, |r| r.body_n);
+            let body_rest = human.street_rest();
+            skin::hold::build(fitted, &self.street, &self.hang_share, &body_rest[..nb.min(body_rest.len())], &body.skin)
+        } else {
+            Default::default()
+        };
         // (a hang's drape is made from the street rest: on the next drape_step, from this body's)
         self.drape = None;
         self.drape_run = None;
@@ -954,6 +988,17 @@ impl WardrobeGarment {
             pairs.dedup_by_key(|p| p.0);
             own[k] = add(&own[k], &GarmentShape { idx: pairs.iter().map(|p| p.0).collect(), d: pairs.iter().map(|p| p.1).collect() });
             at += c as usize;
+        }
+        // (a hang's own correctives at the levels posed on the CPU limited to skin::hold STEEP, once: skin::hold)
+        self.steeped = 0;
+        if LEG_HOLD.load(std::sync::atomic::Ordering::Relaxed) != 0 && self.level < 2 && !self.hang_share.is_empty() {
+            let (mut d, mut q) = (Vec::new(), Vec::new());
+            for sh in own.iter_mut() {
+                if let Some((out, _)) = skin::hold::limit(sh, &self.g.rest, &self.g.adj, &mut d, &mut q) {
+                    *sh = out;
+                    self.steeped += 1;
+                }
+            }
         }
         self.own = Rc::new(own);
         self.shapes = Rc::new(merged(&self.carried, &self.own));
@@ -1714,6 +1759,12 @@ impl WardrobeGarment {
                     self.work.clone_from(&self.street);
                 }
                 skin::blend(&self.work, &s.levels[which as usize], &mats, &mut out);
+                // (a hang's hold off the legs, against the body as the same pose put it: skin::hold)
+                self.held = if self.hold.is_empty() || LEG_HOLD.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                    0
+                } else {
+                    skin::hold::apply(&mut self.hold, human.posed_body(), &self.g.adj, &mut out)
+                };
             }
             2 => {
                 if street.len() < 12 * skin::STREET {
@@ -1724,6 +1775,24 @@ impl WardrobeGarment {
             _ => return Err(format!("no level {which}")),
         }
         Ok(out)
+    }
+
+    /// the hang's holds off the legs on the current body (skin::hold: repose's), and how many vertices the last pose
+    /// moved by them
+    pub fn leg_holds(&self) -> u32 {
+        self.hold.len() as u32
+    }
+    pub fn leg_held(&self) -> u32 {
+        self.held
+    }
+    /// how many of its own correctives the last set_own_correctives limited (skin::hold limit), and the steepest edge
+    /// of them as they are now (the check's: a move apart over its edge's length)
+    pub fn own_steeped(&self) -> u32 {
+        self.steeped
+    }
+    pub fn own_steepest(&self) -> f32 {
+        let mut d = Vec::new();
+        self.own.iter().map(|sh| skin::hold::steepest(sh, &self.g.rest, &self.g.adj, &mut d)).fold(0.0, f32::max)
     }
 
     /// the render map (cloth.ts Cloth.of: each render vertex's cloth vertex) and the cloth's triangles (Cloth.tri), for
