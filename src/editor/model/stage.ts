@@ -134,11 +134,22 @@ function overlayMaterial(points: boolean, color: number, opacity: number, size =
 /** one colour, lit from one side: the plain and the objects' views (no lights needed, so the same in the game) */
 function flatMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(0xb9b6b0) } }, side: THREE.DoubleSide,
+    uniforms: { uColor: { value: new THREE.Color(0xb9b6b0) }, uOpacity: { value: 1 } }, side: THREE.DoubleSide,
     vertexShader: 'varying vec3 vN;\nvoid main() { vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 uColor; varying vec3 vN;\nvoid main() {\n  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);\n  float l = 0.42 + 0.5 * max(dot(n, normalize(vec3(0.35, 0.8, 0.55))), 0.0) + 0.12 * max(dot(n, normalize(vec3(-0.6, 0.3, -0.5))), 0.0);\n  gl_FragColor = vec4(uColor * l, 1.0);\n}',
+    fragmentShader: 'uniform vec3 uColor; uniform float uOpacity; varying vec3 vN;\nvoid main() {\n  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);\n  float l = 0.42 + 0.5 * max(dot(n, normalize(vec3(0.35, 0.8, 0.55))), 0.0) + 0.12 * max(dot(n, normalize(vec3(-0.6, 0.3, -0.5))), 0.0);\n  gl_FragColor = vec4(uColor * l, uOpacity);\n}',
   });
 }
+/** the model drawn over the game faded behind it (the game's view, its Game slider under 1): its materials' colours,
+ *  lit as the plain view is, in the overlay after its depth is cleared, so nothing of the city hides it */
+function echoMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uOpacity: { value: 1 } }, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    vertexShader: 'attribute vec4 aCol; varying vec3 vN; varying vec3 vC;\nvoid main() { vC = aCol.rgb; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uOpacity; varying vec3 vN; varying vec3 vC;\nvoid main() {\n  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);\n  float l = 0.5 + 0.45 * max(dot(n, normalize(vec3(0.35, 0.8, 0.55))), 0.0) + 0.1 * max(dot(n, normalize(vec3(-0.6, 0.3, -0.5))), 0.0);\n  gl_FragColor = vec4(vC * l, uOpacity);\n}',
+  });
+}
+/** the backdrop the game fades toward under the model (the window's studio's) */
+const VEIL = 0x2a2d33;
 const OBJECT_COLOURS = [0x6fa8dc, 0xe69138, 0x93c47d, 0xc27ba0, 0xf1c232, 0x76a5af, 0xe06666, 0x8e7cc3, 0xb6d7a8, 0xd5a6bd, 0x9fc5e8, 0xf9cb9c];
 
 /** an object as it is drawn */
@@ -181,6 +192,19 @@ export class ModelStage {
   private readonly flats = OBJECT_COLOURS.map((c) => { const m = flatMaterial(); m.uniforms.uColor.value.set(c); return m; });
   private readonly hlMat = new THREE.MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false });
   private readonly occMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  /** the see-through copies of the materials (an object faded, Kobina 15 Dec 2026): by material, by opacity in 5% steps */
+  private readonly fadedMats = new Map<THREE.Material, Map<number, THREE.Material>>();
+  private readonly echoMat = echoMaterial();
+  /** frees the gizmo's grey handle materials (lockGrey) */
+  private readonly ungrey: () => void;
+  private readonly veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    // (blended, but drawn with the opaque, so before the overlay's depth is cleared and the model drawn again: three
+    // puts what is `transparent` after everything opaque, whatever its order)
+    uniforms: { uColor: { value: new THREE.Color(VEIL) }, uOpacity: { value: 0 } }, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    depthTest: false, depthWrite: false, toneMapped: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uOpacity;\nvoid main() { gl_FragColor = vec4(uColor, uOpacity); }',
+  }));
   // the marks of the object worked in
   private readonly edgeLines = new THREE.LineSegments(new THREE.BufferGeometry(), overlayMaterial(false, 0x10141a, 0.9));
   private readonly softLines = new THREE.LineSegments(new THREE.BufferGeometry(), overlayMaterial(false, 0x10141a, 0.22));
@@ -211,6 +235,9 @@ export class ModelStage {
   showDots = false;
   /** only the object worked in is drawn */
   alone = false;
+  /** each object's opacity (absent: solid), and the game's round the model in the game's view (1: as drawn) */
+  fade: Readonly<Record<string, number>> = {};
+  worldFade = 1;
 
   constructor(readonly v: StageView, readonly placer: Placer) {
     v.scene.add(this.root);
@@ -222,10 +249,14 @@ export class ModelStage {
     this.clear.renderOrder = -1000;
     this.clear.onBeforeRender = (r) => { r.clearDepth(); };
     if (v.occlude) this.marks.add(this.clear);
+    // (the game faded toward the backdrop, under the model drawn again over it: before the depth is cleared)
+    this.veil.frustumCulled = false; this.veil.renderOrder = -1001; this.veil.visible = false;
+    if (v.occlude) this.marks.add(this.veil);
     for (const m of [this.edgeLines, this.softLines, this.looseLines, this.wires, this.dots, this.selDots, this.selLines, this.guide]) { m.frustumCulled = false; m.visible = false; this.marks.add(m); }
     this.selDots.material.depthTest = false;
     this.selDots.renderOrder = 20; this.selLines.renderOrder = 19; this.guide.renderOrder = 21;
     this.gizmo = makeGizmo(v.camera, v.dom);
+    this.ungrey = lockGrey(this.gizmo, () => this.lock);
     this.marks.add(this.proxy);
     const helper = this.gizmo.getHelper();
     helper.visible = false;
@@ -238,6 +269,7 @@ export class ModelStage {
   dispose(): void {
     this.detach();
     this.gizmo.dispose();
+    this.ungrey();
     if (this.cageG) { this.marks.remove(this.cageG); this.cageG.free(); this.cageG = null; }
     for (const s of this.shown.values()) this.drop(s);
     this.shown.clear();
@@ -246,7 +278,9 @@ export class ModelStage {
     this.pickTarget.dispose();
     for (const m of [this.edgeLines, this.softLines, this.looseLines, this.wires, this.dots, this.selDots, this.guide]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     this.selLines.geometry.dispose(); this.selLines.material.dispose();
-    this.flat.dispose(); this.normals.dispose(); this.flats.forEach((m) => m.dispose()); this.hlMat.dispose(); this.occMat.dispose();
+    this.flat.dispose(); this.normals.dispose(); this.flats.forEach((m) => m.dispose()); this.hlMat.dispose(); this.occMat.dispose(); this.echoMat.dispose();
+    for (const by of this.fadedMats.values()) for (const m of by.values()) m.dispose();
+    this.veil.geometry.dispose(); (this.veil.material as THREE.Material).dispose();
   }
 
   private drop(s: Shown): void {
@@ -279,21 +313,31 @@ export class ModelStage {
       let s = this.shown.get(k);
       if (s && (s.ops !== o.ops || s.mats !== o.mats)) { this.drop(s); s = undefined; }
       if (!s) { s = this.make(o, meshOf(o), n); this.shown.set(k, s); }
-      const on = !o.hidden && (!this.alone || !this.active || k === this.active);
+      const on = !o.hidden && (!this.alone || !this.active || k === this.active), a = this.fade[k] ?? 1;
       s.draws.forEach((d, c) => {
         d.visible = on && (d.geometry.index?.count ?? 0) > 0;
-        d.material = (this.view === 'finish' ? this.placer.material?.(o, c) : null) ?? this.matOf(mats, c, s!.colour);
+        d.material = this.faded((this.view === 'finish' ? this.placer.material?.(o, c) : null) ?? this.matOf(mats, c, s!.colour), a);
         d.matrix.copy(this.placer.moved);
       });
-      for (const i of s.inst) { i.visible = on; i.matrix.copy(this.placer.moved).multiply(_m1.makeTranslation(i.userData.at as THREE.Vector3)); i.material = this.matOf(mats, (i.userData.mat as number) === 1 ? 1 : 0, s.colour); }
+      for (const i of s.inst) { i.visible = on; i.matrix.copy(this.placer.moved).multiply(_m1.makeTranslation(i.userData.at as THREE.Vector3)); i.material = this.faded(this.matOf(mats, (i.userData.mat as number) === 1 ? 1 : 0, s.colour), a); }
       s.pick.visible = on && !o.inst;
       s.pick.matrix.copy(this.placer.moved);
-      if (s.occ) { s.occ.visible = on && !o.inst; s.occ.matrix.copy(this.placer.moved); }
+      // (in the overlay: the object's depth under the marks, or, with the game faded, the object drawn again over it; a
+      // faded object hides no marks behind it)
+      if (s.occ) {
+        const echo = this.worldFade < 1;
+        s.occ.visible = on && !o.inst && (echo || a >= 1);
+        s.occ.material = echo ? this.faded(this.echoMat, a) : this.occMat;
+        s.occ.matrix.copy(this.placer.moved);
+      }
       s.hl.matrix.copy(this.placer.moved);
       this.light(s, o, osel.includes(k) ? null : k === this.active ? sel : []);
       s.hl.visible = on && s.hl.geometry.drawRange.count > 0;
     });
     if (remake) this.v.scene.add(this.root);
+    const veil = this.veil.material as THREE.ShaderMaterial;
+    this.veil.visible = this.worldFade < 1;
+    veil.uniforms.uOpacity.value = 1 - this.worldFade;
     this.baseMarks();
     this.v.redraw();
   }
@@ -389,6 +433,25 @@ export class ModelStage {
     index.addUpdateRange(0, Math.max(k, 3));
     index.needsUpdate = true;
     s.hl.geometry.setDrawRange(0, k);
+  }
+
+  /** `m` drawn at opacity `a` (1: `m` itself): a see-through copy, made once for each 5% step */
+  private faded(m: THREE.Material, a: number): THREE.Material {
+    if (a >= 1) return m;
+    const k = Math.max(1, Math.round(a * 20)) / 20;
+    let by = this.fadedMats.get(m);
+    if (!by) this.fadedMats.set(m, (by = new Map()));
+    let f = by.get(k);
+    if (f) return f;
+    try { f = m.clone(); } catch { f = this.flat.clone(); }
+    // (three's copy leaves out the game's own shader changes: they are the same program's)
+    f.onBeforeCompile = m.onBeforeCompile;
+    f.customProgramCacheKey = m.customProgramCacheKey;
+    f.transparent = true; f.opacity = k; f.depthWrite = false;
+    const u = (f as THREE.ShaderMaterial).uniforms;
+    if (u?.uOpacity) u.uOpacity.value = k;
+    by.set(k, f);
+    return f;
   }
 
   /** the material an object's draw `c` takes in the view in hand */
@@ -614,6 +677,10 @@ export class ModelStage {
   screenOf(key: string, p: THREE.Vector3): { x: number; y: number; w: number } {
     return this.screenOfWorld(p.clone().applyMatrix4(this.frameOf(key, p, _m2)));
   }
+  /** how many metres a pixel is at point `p` of the scene */
+  pixelSizeAt(p: THREE.Vector3): number {
+    return (2 * Math.max(1e-3, this.screenOfWorld(p).w) * Math.tan(THREE.MathUtils.degToRad(this.v.camera.fov / 2))) / this.v.size().h;
+  }
   /** how many metres a pixel is at point `p` of object `key` */
   pixelSize(key: string, p: THREE.Vector3): number {
     return (2 * Math.max(1e-3, this.screenOf(key, p).w) * Math.tan(THREE.MathUtils.degToRad(this.v.camera.fov / 2))) / this.v.size().h;
@@ -829,15 +896,55 @@ export class ModelStage {
     }
     if (box.isEmpty()) { this.detach(); return; }
     box.getCenter(this.proxy.position);
+    this.middle0.copy(this.proxy.position);
+    // (Turn about the rotation origin where it was moved: the ring goes with it)
+    this.turning = mode === 'rotate';
+    if (this.turning && this.origin) this.proxy.position.copy(this.origin);
     this.proxy.quaternion.identity();
     this.proxy.scale.set(1, 1, 1);
     this.proxy.updateMatrix();
     this.gz = { ...target, start: this.proxy.matrix.clone(), half: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
     this.gizmo.setMode(mode);
-    this.gizmo.showX = this.gizmo.showY = this.gizmo.showZ = true;
+    this.showAxes();
     if (this.gizmo.object !== this.proxy) this.gizmo.attach(this.proxy);
     this.gizmo.enabled = true;
     this.gizmo.getHelper().visible = true;
+    this.v.redraw();
+  }
+
+  // ---- the axis lock and the rotation origin (Kobina, 15 Dec 2026)
+
+  /** the axis the transforms keep to (0 X, 1 Y, 2 Z; null: none): the gizmo's other handles stay in sight, greyed and
+   *  not taken by a press (Kobina, 15 Dec 2026: "should not be hidden but disabled and grayed out"; lockGrey below) */
+  lock: 0 | 1 | 2 | null = null;
+  private showAxes(): void {
+    const tc = this.gizmo;
+    tc.showX = tc.showY = tc.showZ = true;
+  }
+  setLock(l: 0 | 1 | 2 | null): void {
+    if (l === this.lock) return;
+    this.lock = l;
+    this.v.redraw();
+  }
+  /** the selection's middle as the gizmo last took it (the scene's frame), and whether the gizmo is Turn's */
+  private readonly middle0 = new THREE.Vector3();
+  private turning = false;
+  /** where Turn turns about, moved from the selection's middle by its handle (the scene's frame; null: the middle) */
+  private origin: THREE.Vector3 | null = null;
+  /** the rotation origin (the scene's frame) and whether it was moved; null: Turn's gizmo is not on a selection */
+  rotOrigin(): { at: THREE.Vector3; moved: boolean } | null {
+    if (!this.gz || !this.turning) return null;
+    return { at: this.origin?.clone() ?? this.middle0.clone(), moved: !!this.origin };
+  }
+  /** the rotation origin put at `p` (the scene's frame; null: back to the selection's middle). Turn's ring goes with it */
+  setRotOrigin(p: THREE.Vector3 | null): void {
+    if (this.gizmo.dragging || this.modalD) return;
+    this.origin = p ? p.clone() : null;
+    if (this.gz && this.turning) {
+      this.proxy.position.copy(this.origin ?? this.middle0);
+      this.proxy.updateMatrix();
+      this.gz = { ...this.gz, start: this.proxy.matrix.clone() };
+    }
     this.v.redraw();
   }
 
@@ -1015,6 +1122,7 @@ export class ModelStage {
         const m = D.clone().multiply(b);
         for (const d of s.draws) d.matrix.copy(m);
         s.hl.matrix.copy(m);
+        if (s.occ) s.occ.matrix.copy(m);
         for (const i of s.inst) i.matrix.copy(D).multiply(this.placer.moved).multiply(_m1.makeTranslation(i.userData.at as THREE.Vector3));
       }
       this.v.redraw();
@@ -1047,3 +1155,42 @@ export class ModelStage {
 }
 
 const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _rc = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+
+
+/** Under an axis lock, the gizmo's handles for anything but that axis (the other axes, the planes, the middle, the
+ *  view ring) are drawn grey and their pick shapes are off, so a press can only take the locked axis. three's gizmo
+ *  sets each handle's colour and visibility in its updateMatrixWorld (it can only hide), so this runs after it. The
+ *  grey materials are made once a handle material and kept (editor only) */
+function lockGrey(tc: TransformControls, lock: () => 0 | 1 | 2 | null): () => void {
+  type Handle = THREE.Mesh & { material: THREE.MeshBasicMaterial };
+  type Gz = THREE.Object3D & { mode: string; gizmo: Record<string, THREE.Object3D>; picker: Record<string, THREE.Object3D> };
+  const gz = (tc as unknown as { _gizmo: Gz })._gizmo;
+  const own = new Map<THREE.Object3D, THREE.MeshBasicMaterial>(), greyOf = new Map<THREE.Material, THREE.MeshBasicMaterial>();
+  const grey = (m: THREE.MeshBasicMaterial): THREE.MeshBasicMaterial => {
+    let g = greyOf.get(m);
+    if (!g) {
+      g = m.clone();
+      g.color.setHex(0x6b6f76);
+      g.opacity = Math.min(m.opacity, 0.45);
+      g.transparent = true;
+      greyOf.set(m, g);
+    }
+    return g;
+  };
+  const update = gz.updateMatrixWorld.bind(gz);
+  gz.updateMatrixWorld = (force?: boolean) => {
+    update(force);
+    const l = lock(), name = l === null ? null : 'XYZ'[l];
+    for (const mode of ['translate', 'rotate', 'scale']) {
+      for (const h of gz.gizmo[mode].children as Handle[]) {
+        const off = name !== null && mode === gz.mode && h.name !== name;
+        const was = own.get(h);
+        if (off) {
+          if (!was) { own.set(h, h.material); h.material = grey(h.material); }
+        } else if (was) { h.material = was; own.delete(h); }
+      }
+    }
+    if (name !== null) for (const h of gz.picker[gz.mode].children) if (h.name !== name) h.visible = false;
+  };
+  return () => { for (const g of greyOf.values()) g.dispose(); };
+}

@@ -5,11 +5,11 @@
 // the same toolbox, panels, undo and Save, in the car editor's look (src/editor/ui/carsLibrary.css). What a tool does is
 // src/editor/model/session.ts; what is drawn and picked, stage.ts; the document, doc.ts; the file, glb.ts.
 import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Ray, Vector3, type Quaternion } from 'three';
+import { Box3, Ray, Vector3, type Quaternion } from 'three';
 import {
   AppWindow, ArrowUpFromLine, Box, Boxes, Crosshair, LocateFixed, ChartNoAxesColumnIncreasing, Circle, CircleHelp, Cone, Copy, Cylinder, Eraser, Eye, EyeOff, FlipHorizontal2, Focus, Globe, Grid3x3, Hexagon,
   AlignVerticalJustifyEnd, Check, ArrowBigDownDash, ArrowBigUpDash, ArrowDownToLine, ArrowRightFromLine, ArrowUpToLine, Brush as BrushIcon, FoldVertical, Grid2x2, Hand, Layers, Mountain, MoveUpRight, PaintRoller, RotateCw, Spline, Tent, House, MapPinned, Maximize2, Merge, Minimize2, Package, PaintBucket, Pencil, Route, Ruler, ScanEye, Scissors, Shapes, Slice, SlidersHorizontal, Sparkles, Square, SquareSquare,
-  PersonStanding, Trash2, Triangle, Waves, ZoomIn, PackagePlus, ScissorsLineDashed, ChevronDown, ChevronRight, CornerLeftDown, Folder, FolderOpen, Group as GroupIcon, Ungroup as UngroupIcon, Lock, LockOpen,
+  ArchiveRestore, PersonStanding, Trash2, Triangle, Waves, ZoomIn, PackagePlus, ScissorsLineDashed, ChevronDown, ChevronRight, CornerLeftDown, Folder, FolderOpen, Group as GroupIcon, Ungroup as UngroupIcon, Lock, LockOpen,
 } from 'lucide-react';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
 import { contextMenuSession, openMenuAt } from '@sculptor/ui/ContextMenu';
@@ -25,17 +25,20 @@ import { useHoldGame } from '../hold';
 import { host, maybeHost } from '../host';
 import { pointerCursor } from '../pathCursor';
 import { Panel } from '../ui/panel/Panel';
-import { button, buttons, custom, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
+import { button, buttons, custom, group, note, row, section, select, slider, text, toggle, type Items } from '../ui/panel/items';
 import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from '../ui/ViewGizmo';
 import '../ui/carsLibrary.css';
 import './model.css';
 import { docOf, docTris, isDirty, meshOf, overlayOf, slotAt, trisOf, useModel, type Brush, type Doc, type ModelOpen, type Obj, type Pick, type Tool, type ToolSettings, type ViewMode, type ZoneId, type Zones } from './doc';
-import { readModel, writeOverlay } from './glb';
+import { glbRsReady, readModel, writeOverlay } from './glb';
+import { newModel, openModelFile, saveToAssets } from './assetModel';
+import { holdAsset } from '../modules/placedAssets';
 import { FINISHES, STARTERS, fromMaterial, labelOf, nameOf, specOf, toMaterial, type LookKind, type LookSpec } from './looks';
 import { LookPanel, type OwnLook } from '../ui/look/LookPanel';
 import { ScrubField } from '../ui/ScrubField';
 import { PRIMITIVES, boxOf } from './ops';
 import { groupOf, layerBelow, layerName, layersBelow, layersOfSel, objsOf, rowsOf, sitOf, type Row } from './layers';
+import { SpotPlacer, enterSpot } from './world';
 import { CAGES, PATHS, PICKS, SHAPES, SLICE_NAMES, Session, metres, setSliceAxis, sliceAxis, useLive, type Mods, type Pt } from './session';
 import { TARGET_MIN, applyRemesh, defaultTarget, disposeRemesh, mountPreview, previewViewer, remeshNow, saveGlb, saveMaps, saveObj, syncPreview, targetMax, useRemesh } from './remesh';
 import { paint } from '../vendor/remesh/exporters';
@@ -68,7 +71,7 @@ for (const [k, v] of Object.entries({
   eyeOff: EyeOff, sit: CornerLeftDown, lock: Lock, unlock: LockOpen, group: GroupIcon, ungroup: UngroupIcon, folder: Folder, folderOpen: FolderOpen, chevR: ChevronRight, chevD: ChevronDown, window: AppWindow, world: MapPinned, follow: Route, sculpt: BrushIcon, zoom: ZoomIn, edit: SlidersHorizontal, file: Package, home: House,
   'b-draw': BrushIcon, 'b-grab': Hand, 'b-smooth': Waves, 'b-flatten': FoldVertical, 'b-inflate': Maximize2, 'b-pinch': Minimize2, 'b-clay': Mountain, 'b-layer': Layers, 'b-crease': Tent,
   'b-fill': ArrowUpToLine, 'b-scrape': ArrowDownToLine, 'b-snake': Spline, 'b-nudge': ArrowRightFromLine, 'b-twist': RotateCw, align: AlignVerticalJustifyEnd, check: Check, 'b-raise': ArrowBigUpDash, 'b-lower': ArrowBigDownDash, arc: Tent, spline: Spline, remesh: Grid2x2, roller: PaintRoller, up: MoveUpRight,
-  addModel: PackagePlus, cutIn: ScissorsLineDashed,
+  addModel: PackagePlus, cutIn: ScissorsLineDashed, toAssets: ArchiveRestore, origin: LocateFixed,
 })) registerIcon(`model.${k}`, v);
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -95,22 +98,43 @@ export function openModel(id: string, where: ModelOpen['where'] = 'window', leve
   const l = LANDMARKS.find((x) => x.id === id), file = l ? fileOf(l, level) : null;
   if (!l || !file) { useEditor.getState().setStatus(`${id}: no such model file`); return; }
   const open: ModelOpen = { kind: 'landmark', id, level, stem: stemOf(file), title: l.name.split(':')[0], where };
-  useModel.setState({ open, loading: `Opening ${open.title}…`, doc: null, saved: null, past: [], future: [], active: null, sel: [], vsel: [], esel: [], osel: [], status: '' });
+  useModel.setState({ open, loading: `Opening ${open.title}…`, doc: null, saved: null, past: [], future: [], active: null, sel: [], vsel: [], esel: [], osel: [], fade: {}, status: '' });
   void (async () => {
     try {
       const res = await fetch(`${host().dataRoot}${file}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`${file}: ${res.status}`);
-      const model = readModel(await res.arrayBuffer());
+      const buf = await res.arrayBuffer();
+      await glbRsReady();
+      const model = readModel(buf);
       // (what an earlier session's hand edits hold: the dev server keeps them beside the Blender scripts)
       let meta: { objects?: string[]; deleted?: string[] } = {};
       try { const m = await fetch(`/__model?kind=landmark&id=${open.stem}&root=${dataFolder()}`); if (m.ok) meta = await m.json() as typeof meta; } catch { /* a built editor: no dev server */ }
       if (useModel.getState().open !== open) return;
       const doc = docOf(model, new Set(meta.objects ?? []), meta.deleted ?? []);
-      useModel.setState({ doc, saved: doc, loading: null, tris0: docTris(doc), active: doc.order.find((k) => !doc.objs[k].inst) ?? null, status: `${open.title}: ${doc.order.length} objects, ${docTris(doc).toLocaleString()} triangles` });
+      useModel.setState({ doc, saved: doc, loading: null, tris0: docTris(doc), active: doc.order.find((k) => !doc.objs[k].inst) ?? null, status: `${open.title}: ${doc.order.length} object${doc.order.length === 1 ? '' : 's'}, ${docTris(doc).toLocaleString()} triangles` });
     } catch (e) {
       if (useModel.getState().open === open) useModel.setState({ loading: `It could not be opened: ${(e as Error).message}` });
     }
   })();
+}
+
+/** the box of what a document holds, in its own frame */
+function docBox(doc: Doc): Box3 {
+  const b = new Box3(), p = new Vector3();
+  for (const k of doc.order) { const m = meshOf(doc.objs[k]); for (let v = 0; v < m.pos.length; v += 3) b.expandByPoint(p.set(m.pos[v], m.pos[v + 1], m.pos[v + 2])); }
+  return b;
+}
+
+/** an asset's model shown in the studio or in the game, the document as it is (a new model has no file to read again):
+ *  in the game where it was, else at the ground in the middle of the view */
+function switchAsset(where: ModelOpen['where']): void {
+  const open = useModel.getState().open;
+  if (!open || open.kind !== 'asset' || open.where === where) return;
+  if (where === 'window') { useModel.setState({ open: { ...open, where } }); return; }
+  const h = host(), p = h.pick(viewRect.x + viewRect.w / 2, viewRect.y + viewRect.h / 2);
+  const spot = open.spot ?? (p ? { x: +p.x.toFixed(2), y: +(-p.z).toFixed(2), z: +p.y.toFixed(2), turn: 0, scale: [1, 1, 1] as [number, number, number], place: null, lift: 0 } : null);
+  if (!spot) { useModel.getState().say('In the game: no ground in the middle of the view to stand it on'); return; }
+  useModel.setState({ open: { ...open, where, spot } });
 }
 
 export function closeModel(): void {
@@ -123,11 +147,14 @@ let saving = false;
 export async function saveModel(): Promise<boolean> {
   const s = useModel.getState(), open = s.open, doc = s.doc;
   if (open?.kind === 'host') return saveHosted();
+  // (a model of the asset library: written whole into it: src/editor/model/assetModel.ts)
+  if (open?.kind === 'asset') return saveToAssets();
   if (!open || !doc || saving) return false;
   if (!import.meta.env.DEV) { s.say('Saving needs the dev server (it writes the model\'s file)'); return false; }
   saving = true;
   s.say(`Saving ${open.title}…`);
   try {
+    await glbRsReady();
     const ov = overlayOf(doc), body = writeOverlay(ov.objects);
     const res = await fetch(`/__model?kind=landmark&id=${open.stem}&root=${dataFolder()}`, { method: 'POST', body,
       headers: { 'content-type': 'model/gltf-binary', 'x-model-meta': encodeURIComponent(JSON.stringify({ objects: ov.names, deleted: ov.deleted })) } });
@@ -147,7 +174,7 @@ export async function saveModel(): Promise<boolean> {
 }
 
 // (for scripted checks: the page's own copy of these, which a dynamic import does not always reach)
-if (import.meta.env.DEV) (globalThis as { __modelEditor?: unknown }).__modelEditor = { openModel, closeModel, saveModel, useModel, useLive };
+if (import.meta.env.DEV) (globalThis as { __modelEditor?: unknown }).__modelEditor = { openModel, closeModel, saveModel, useModel, useLive, newModel, openModelFile, saveToAssets };
 
 // ---- the tools' tables
 
@@ -261,9 +288,15 @@ function Editor({ open }: { open: ModelOpen }) {
   const dirty = useModel((s) => isDirty(s)), status = useModel((s) => s.status);
   const box = useRef<HTMLDivElement>(null);
   const [kit, setKit] = useState<{ stage: ModelStage; session: Session; studio: Studio | null } | null>(null);
-  const [help, setHelp] = useState(false), [asking, setAsking] = useState<null | (() => void)>(null), [busy, setBusy] = useState(false);
+  const [help, setHelp] = useState(false), [asking, setAsking] = useState<null | (() => void)>(null), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false);
   const hosted: ModelHost | null = open.kind === 'host' ? hostNow() : null;
-  const entry = useMemo(() => (open.kind === 'host' ? null : LANDMARKS.find((l) => l.id === open.id) ?? null), [open.kind, open.id]);
+  const entry = useMemo(() => (open.kind !== 'landmark' ? null : LANDMARKS.find((l) => l.id === open.id) ?? null), [open.kind, open.id]);
+  // (a model of the asset library in the game: where it stands; the stage made again only when that moves)
+  const spot = open.kind === 'asset' && world ? open.spot ?? null : null;
+  const spotKey = spot ? `${spot.x}|${spot.y}|${spot.z}|${spot.turn}|${spot.scale.join()}|${spot.lift}` : '';
+  // (a placement of it in the game, held out of the game's drawing while its model is drawn in its place here)
+  const placed = spot?.place ?? null;
+  useEffect(() => { if (!placed) return; holdAsset(placed.slice(6), true); return () => holdAsset(placed.slice(6), false); }, [placed]);
   // (a host's tabs on the rails while its document is in hand; the landmark's Model tab is not one of them)
   useHostTabs(hosted);
   // (the game is held still under the window, as under every window; a model in its blocks is drawn by the game when
@@ -273,8 +306,11 @@ function Editor({ open }: { open: ModelOpen }) {
   // ---- the stage: a studio of the window's own, or the game round the model
   useEffect(() => {
     let studio: Studio | null = null;
-    if (world && entry) { enterWorld(entry); host().holdDraw(600); } else if (box.current) studio = new Studio(box.current); else return;
-    const stage = new ModelStage(studio ?? new WorldView(), studio ? hosted?.placer ?? studioPlacer : new WorldPlacer(entry!));
+    const at = world && !entry ? useModel.getState().open?.spot ?? null : null;
+    if (world && entry) { enterWorld(entry); host().holdDraw(600); }
+    else if (world && at) { const d = useModel.getState().doc, b = d ? docBox(d) : null; enterSpot(at.x, at.y, b ? Math.max(20, b.getSize(new Vector3()).length() * 0.6 * Math.max(...at.scale)) : 30); host().holdDraw(600); }
+    else if (box.current && !world) studio = new Studio(box.current); else return;
+    const stage = new ModelStage(studio ?? new WorldView(), studio ? hosted?.placer ?? studioPlacer : entry ? new WorldPlacer(entry) : new SpotPlacer(at!));
     const session = new Session(stage);
     const unmount = studio ? hosted?.mount?.({ studio, stage, session }) : undefined;
     session.flyKeys = world;
@@ -288,13 +324,13 @@ function Editor({ open }: { open: ModelOpen }) {
       session.dispose(); stage.dispose(); studio?.dispose();
       setKit(null);
     };
-  }, [world, entry, hosted]);
+  }, [world, entry, hosted, spotKey]);
 
   // (in the game the marks follow the camera: drawn again each frame while a tool has something to show)
   useEffect(() => {
     if (!world) return;
     let n = 0;
-    return onFrame(() => { const L = useLive.getState(); if (L.hover || L.chain || L.pen || L.outline || L.push || L.inset || L.ride || L.measure || L.face) useLive.setState({ tick: ++n }); });
+    return onFrame(() => { const L = useLive.getState(); if (useModel.getState().tk.tool === 'rotate' || L.hover || L.chain || L.pen || L.outline || L.push || L.inset || L.ride || L.measure || L.face) useLive.setState({ tick: ++n }); });
   }, [world]);
 
   // the camera on the model when it opens (the window's), and the floor grid under it
@@ -307,6 +343,8 @@ function Editor({ open }: { open: ModelOpen }) {
     kit.stage.sync(doc, [], []);
     const b = hosted?.frame?.() ?? kit.stage.bounds();
     if (!b.isEmpty()) { st.setGrid(b.getSize(new Vector3()).length() / 2, hosted?.floor ?? 0); st.frame(b, true); }
+    // (a new model, empty: a floor to draw on, the view on ten metres of it)
+    else { st.setGrid(10, hosted?.floor ?? 0); st.frame(new Box3(new Vector3(-5, 0, -5), new Vector3(5, 2, 5)), true); }
   }, [kit, doc]);
 
   const frameSel = () => {
@@ -476,6 +514,7 @@ function Editor({ open }: { open: ModelOpen }) {
       act('o-iso', ot.isolatedOn(okeys) ? 'Show all again' : 'Isolate', () => ot.isolate(okeys), { icon: 'model.alone', disabled: none }),
       act('o-hide', okeys.length && okeys.every((k) => s.doc!.objs[k].hidden) ? 'Show' : 'Hide', () => ot.hideOrShow(okeys), { icon: 'model.eyeOff', disabled: none }),
       act('o-all', 'Show all', () => ot.showAll(), { icon: 'model.eye', disabled: ot.nHidden ? undefined : 'Every object is shown' }),
+      ...(okeys.length ? [sub('o-fade', 'Opacity', fadeItems(okeys), 'model.through')] : []),
       act('o-add', 'Add a model…', () => openAddModel(ss), { icon: 'model.addModel' }),
       ...(hosted?.scenery ?? []).map((x) => chk(`o-sc-${x.id}`, x.label, x.shown(), () => x.show(!x.shown()))),
       ...(s.doc ? layerItems(s.doc, ss, okeys, ot.withRows) : []),
@@ -594,7 +633,8 @@ function Editor({ open }: { open: ModelOpen }) {
       <Icon name={x.icon} />
     </button>
   );
-  const switchTo = (where: ModelOpen['where'], level = open.level) => leave(() => openModel(open.id, where, level));
+  // (an asset's model goes on as it is, in the studio or in the game: it may have no file yet)
+  const switchTo = (where: ModelOpen['where'], level = open.level) => (open.kind === 'asset' ? switchAsset(where) : leave(() => openModel(open.id, where, level)));
   const zones = tk.zones, setZones = (z: Zones) => setTk({ zones: z });
   // (Remesh in hand: its tab shown, and what it would work on read into the remesher as the selection changes)
   const rmSel = useModel((s) => `${s.active}|${s.sel.length}|${s.sel[0]}|${s.osel.join()}`), rmPreview = useRemesh((r) => r.preview);
@@ -610,7 +650,8 @@ function Editor({ open }: { open: ModelOpen }) {
     edit: <EditTab doc={doc} ss={ss} />,
     material: doc && ss ? <MaterialTab doc={doc} ss={ss} /> : null,
     remesh: <RemeshTab ss={ss} />,
-    model: entry ? <ModelTab doc={doc} open={open} entry={entry} onLevel={(lv) => switchTo(open.where, lv)} onWhere={(w) => switchTo(w)} /> : null,
+    model: entry ? <ModelTab doc={doc} open={open} entry={entry} onLevel={(lv) => switchTo(open.where, lv)} onWhere={(w) => switchTo(w)} onAssets={() => setAdding(true)} />
+      : open.kind === 'asset' ? <AssetTab open={open} onWhere={(w) => switchTo(w)} onSave={() => void save()} /> : null,
     ...Object.fromEntries(Object.entries(hosted?.tabs ?? {}).map(([k, t]) => [k, t.render()])),
   };
   const VIEWS: [ViewMode, string, string][] = [
@@ -630,6 +671,8 @@ function Editor({ open }: { open: ModelOpen }) {
           <button type="button" className={`tool wide ${dirty ? 'tool-active' : ''}`} disabled={!dirty || busy} onClick={() => void save()}
             title={dirty ? (hosted?.saveHint ? `Save (${mod('S')}): ${hosted.saveHint}` : `Save (${mod('S')}): the model's file is written, and the game draws it`) : 'Saved: every change is kept'}><Icon name="save" /> {busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
           <History />
+          {/* (a landmark or a host's document: a copy of it into the asset library; an asset's model is added by Save) */}
+          {open.kind !== 'asset' && <button type="button" className="tool" title="Add to the assets: a copy of the model as it is now, whole, in the asset library (Imported), to place anywhere" aria-label="Add to the assets" disabled={!doc} onClick={() => setAdding(true)}><Icon name="model.toAssets" /></button>}
         </div>
         <div className="mdl-top-m">
           <div className="veh-options mdl-options"><Options ss={ss} /></div>
@@ -655,7 +698,9 @@ function Editor({ open }: { open: ModelOpen }) {
           onPointerLeave={() => { if (!world) ss?.leave(); }} onWheel={wheel} onDoubleClick={(e) => { if (e.target === kit?.studio?.canvas) { kit.studio.settle(); ss?.double(local(e)); } }} onContextMenu={(e) => e.preventDefault()}>
           {loading && <div className="fmod-wait">{loading}</div>}
           {kit && <Marks stage={kit.stage} />}
-          {gizmo && <ViewGizmo driver={gizmo} />}
+          {/* (the view gizmo, the game's own in the game; an Alt-click on a ball locks moves to its axis) */}
+          {(gizmo || world) && <ViewGizmo driver={gizmo ?? undefined} locked={tk.lock} onLock={(a) => ss?.toggleLock(a)} />}
+          {kit && <RotOrigin stage={kit.stage} />}
           {rmPreview && tk.tool === 'remesh' && <RemeshPreview />}
           <div className={`veh-glass veh-toolbar mdl-toolbox ${rmPreview && tk.tool === 'remesh' ? 'mdl-off' : ''}`} role="toolbar" aria-label="Tools" aria-disabled={rmPreview && tk.tool === 'remesh'}
             title={rmPreview && tk.tool === 'remesh' ? 'The tools wait while the remesh preview is open: close it (its ×, the Preview switch, or Esc) to use them' : undefined} onPointerDown={(e) => e.stopPropagation()}>
@@ -693,6 +738,9 @@ function Editor({ open }: { open: ModelOpen }) {
         </span>
         {status && <span className="status-msg" title={status}>{status}</span>}
         <span className="push-right" title={hint}>{hint}</span>
+        {world && <span className="mdl-worldfade" title="The game round the model: faded toward a backdrop, the model drawn over it, so what the city's surfaces hide (under the ground, inside walls) shows. 100%: the game as it is">
+          <ScrubField variant="bar" history={false} label="Game" value={Math.round(tk.worldFade * 100)} min={0} max={100} step={5} precision={0} suffix="%"
+            hint="How much of the game shows round the model (drag, or type)" onChange={(n) => setTk({ worldFade: Math.min(1, Math.max(0, n / 100)) })} /></span>}
         <span className="gamectl" role="toolbar" aria-label="How the polygons are shown">
           <button type="button" className={`status-tool-btn ${tk.wire ? 'on' : ''}`} aria-pressed={tk.wire} title={`Mesh${world ? '' : ' (W)'}: every triangle's edges on the object worked in (off: its faces' edges, while an edge tool is in hand)`} onClick={() => setTk({ wire: !tk.wire })}><Icon name="model.mesh" size={14} /></button>
           <button type="button" className={`status-tool-btn ${tk.through ? 'on' : ''}`} aria-pressed={tk.through} title={`See through${world ? '' : ' (X)'}: edges and vertices behind the faces facing you shown too`} onClick={() => setTk({ through: !tk.through })}><Icon name="model.through" size={14} /></button>
@@ -708,6 +756,7 @@ function Editor({ open }: { open: ModelOpen }) {
 
       {help && <Help world={world} onClose={() => setHelp(false)} />}
       <AddModel hosted={hosted} />
+      {adding && <AddToAssets title={open.title} onClose={() => setAdding(false)} />}
       {asking && (
         <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) setAsking(null); }}>
           <div className="veh-ask" role="alertdialog" aria-modal="true" aria-label="Changes not saved">
@@ -830,6 +879,14 @@ function Options({ ss }: { ss: Session | null }) {
       {PATHS.map((k, i) => <button key={k} type="button" role="radio" aria-checked={t.path === k} className={t.path === k ? 'on' : ''} title={`${PATH_TIPS[k][1]} (${alt ? 'Alt+' : ''}${i + 1})${alt ? '' : '. A again cycles them.'}`} onClick={() => setTk({ path: k })}>{PATH_TIPS[k][0]}</button>)}
     </div>
   );
+  // (the axis lock: Alt+X, Y, Z, or an Alt-click on the view gizmo's ball; Kobina, 15 Dec 2026)
+  const lockPick = (
+    <div className="fmod-tools veh-path-pick mdl-lock-pick" role="radiogroup" aria-label="Axis lock">
+      <span className="veh-hint" title="Lock to one axis: the gizmo shows that axis alone, and the keys' moves, the Line tool and the rotation origin keep to it. Alt+X, Alt+Y, Alt+Z, or Alt-click a ball of the view gizmo, turn it on and off">Lock</span>
+      {(['X', 'Y', 'Z'] as const).map((n, a) => <button key={n} type="button" role="radio" aria-checked={t.lock === a} className={`ax${a} ${t.lock === a ? 'on' : ''}`}
+        title={`${t.lock === a ? 'Locked to' : 'Lock to'} ${n} (${['east-west', 'up and down', 'north-south'][a]}) · Alt+${n}`} onClick={() => ss?.toggleLock(a as 0 | 1 | 2)}>{n}</button>)}
+    </div>
+  );
   if (t.tool === 'select') return picks(' V again cycles them.');
   if (CAGES.has(t.tool)) return (<>
     {picks('')}
@@ -837,12 +894,15 @@ function Options({ ss }: { ss: Session | null }) {
       {t.tool === 'skew' ? 'Drag a corner, an edge or a face along the box · Alt: about the middle · Shift: one way' : 'Drag a corner, an edge or a face · Alt: about the middle · Shift: one way'}</span>
   </>);
   if (t.tool === 'scale') return (<>
+    {lockPick}
     <label title="Off: what joins the faces moved stretches after them (a wall pulled out takes its neighbours' edges with it). On: they come away from what they were joined to"><input type="checkbox" checked={t.apart} onChange={(e) => setTk({ apart: e.target.checked })} /><span>Lift off</span></label>
     {grid}
     {picks('')}
     <span className="veh-hint" title="A handle dragged stretches the selection from the side opposite it, which stays where it is; with Alt held, from the middle, both sides at once. The cube in the middle: every way, from the middle">Alt: from the middle</span>
   </>);
   if (gizmoMode(t.tool)) return (<>
+    {lockPick}
+    {t.tool === 'rotate' && <RotOriginReset ss={ss} />}
     <label title="Off: what joins the faces moved stretches after them (a wall pulled out takes its neighbours' edges with it). On: they come away from what they were joined to"><input type="checkbox" checked={t.apart} onChange={(e) => setTk({ apart: e.target.checked })} /><span>Lift off</span></label>
     {grid}
     {/* (Alt held: A's ways, what it takes now; else Select's, and A's in hand named) */}
@@ -919,12 +979,92 @@ function Options({ ss }: { ss: Session | null }) {
     )}
     {grid}
   </>);
-  if (t.tool === 'line') return <><span className="veh-hint">Click point after point, anywhere: lines that close a loop make a face. Type a length and Enter; Esc or a double click ends it</span></>;
+  if (t.tool === 'line') return <>{lockPick}<span className="veh-hint">Click point after point, anywhere: lines that close a loop make a face. Type a length and Enter; Esc or a double click ends it</span></>;
   if (t.tool === 'erase') return <span className="veh-hint">Click an edge, a vertex or a face · hold Shift and move: everything in its path</span>;
   return <span className="veh-hint">{t.tool === 'pan' ? 'Drag to move across' : 'Drag to turn the view'}</span>;
 }
 
 // ---- the marks over the picture: snaps, the line in hand, a shape's outline, the face a tool takes, the box of a drag
+// ---- the rotation origin (Kobina, 15 Dec 2026: "set the rotation origin by moving (free form or axis locked with
+// cmd/ctrl held) a new rotation origin indicator in the rotation gizmo. if the rotation origin is moved, the rotation
+// handles should move as well to match it. double clicking the rotation origin indicator should reset"): a handle at
+// the middle of Turn's gizmo. Dragged, it moves across the view (on the plane through it facing the eye); with Ctrl or
+// ⌘ held, along the axis the drag goes most along; with the axis lock on, along that axis. The rings go with it, and
+// Turn turns about it until it is double-clicked (back to the selection's middle) or something else is selected
+function RotOrigin({ stage }: { stage: ModelStage }) {
+  const L = useLive(), tool = useModel((s) => s.tk.tool);
+  useModel((s) => s.doc); useModel((s) => s.osel); useModel((s) => s.sel); useModel((s) => s.vsel);
+  void L.tick;
+  const drag = useRef<{ x0: number; y0: number; from: Vector3; id: number } | null>(null);
+  if (tool !== 'rotate') return null;
+  const o = stage.rotOrigin();
+  if (!o) return null;
+  const q = stage.screenOfWorld(o.at);
+  if (q.w <= 0) return null;
+  const local = (e: { clientX: number; clientY: number; currentTarget: Element }) => { const r = e.currentTarget.parentElement!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation(); e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x0: e.clientX, y0: e.clientY, from: o.at.clone(), id: e.pointerId };
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    e.stopPropagation();
+    const t = useModel.getState().tk, p = local(e), ray = stage.ray(p.x, p.y);
+    let axis: 0 | 1 | 2 | null = t.lock;
+    // (Ctrl or ⌘: along the axis whose line in the picture the drag follows most)
+    if (axis === null && (e.ctrlKey || e.metaKey)) {
+      const a = stage.screenOfWorld(d.from), dx = e.clientX - d.x0, dy = e.clientY - d.y0, len = Math.hypot(dx, dy);
+      if (len < 3) return;
+      let best = -1;
+      for (const k of [0, 1, 2] as const) {
+        const b = stage.screenOfWorld(d.from.clone().setComponent(k, d.from.getComponent(k) + stage.pixelSizeAt(d.from) * 60));
+        const ux = b.x - a.x, uy = b.y - a.y, ul = Math.hypot(ux, uy);
+        if (ul < 1) continue;
+        const c = Math.abs((ux * dx + uy * dy) / (ul * len));
+        if (c > best) { best = c; axis = k; }
+      }
+    }
+    const g = t.grid;
+    let at: Vector3 | null = null;
+    if (axis !== null) {
+      // (the point of the axis through where it started nearest the pointer's ray)
+      const dir = new Vector3().setComponent(axis, 1), w = d.from.clone().sub(ray.origin), b = dir.dot(ray.direction), den = 1 - b * b;
+      if (den < 1e-9) return;
+      let k = (b * ray.direction.dot(w) - dir.dot(w)) / den;
+      if (g > 0) k = Math.round(k / g) * g;
+      at = d.from.clone().addScaledVector(dir, k);
+    } else {
+      const n = stage.v.camera.getWorldDirection(new Vector3()), den = n.dot(ray.direction);
+      if (Math.abs(den) < 1e-6) return;
+      const k = n.dot(d.from.clone().sub(ray.origin)) / den;
+      if (k <= 0) return;
+      at = ray.at(k, new Vector3());
+      if (g > 0) at.set(Math.round(at.x / g) * g, Math.round(at.y / g) * g, Math.round(at.z / g) * g);
+    }
+    stage.setRotOrigin(at);
+    useModel.getState().say(`Rotation origin ${axis !== null ? `along ${'XYZ'[axis]} ` : ''}moved ${metres(at.distanceTo(d.from))} · Turn's rings go with it · a double click puts it back at the selection's middle`);
+  };
+  const up = (e: ReactPointerEvent<HTMLDivElement>) => { if (!drag.current) return; e.stopPropagation(); drag.current = null; };
+  return (
+    <div className={`mdl-origin ${o.moved ? 'moved' : ''}`} style={{ left: q.x, top: q.y }} role="button" aria-label="Rotation origin"
+      title={`Rotation origin${o.moved ? ' (moved)' : ''}: drag to move it, Turn's rings with it · ${ADD_KEY} held: along the axis the drag follows · with the axis lock on, along that axis · double-click: back to the selection's middle`}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+      onDoubleClick={(e) => { e.stopPropagation(); stage.setRotOrigin(null); useModel.getState().say('Rotation origin back at the selection\'s middle'); }} />
+  );
+}
+
+/** the options bar's reset of a moved rotation origin */
+function RotOriginReset({ ss }: { ss: Session | null }) {
+  const L = useLive();
+  void L.tick;
+  const o = ss?.stage.rotOrigin();
+  if (!o?.moved) return <span className="veh-hint" title="Drag the handle in the middle of the rings to turn about another point; Ctrl or ⌘ held keeps it to an axis">Origin: middle</span>;
+  return <button type="button" className="car-btn mdl-origin-reset" title="The rotation origin back at the selection's middle (or double-click its handle)" onClick={() => { ss?.stage.setRotOrigin(null); useLive.setState({ tick: useLive.getState().tick + 1 }); }}>Origin: reset</button>;
+}
+
 function Marks({ stage }: { stage: ModelStage }) {
   const L = useLive(), tool = useModel((s) => s.tk.tool), doc = useModel((s) => s.doc);
   void L.tick;
@@ -1020,9 +1160,11 @@ function AddModel({ hosted }: { hosted: ModelHost | null }) {
     if (!l) throw new Error('no such model');
     const res = await fetch(`${host().dataRoot}${l.file}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`${l.file}: ${res.status}`);
-    return piecesOfGlb(x.label, await res.arrayBuffer());
+    const buf = await res.arrayBuffer();
+    await glbRsReady();
+    return piecesOfGlb(x.label, buf);
   });
-  const file = (f: File | undefined) => { if (f) void add(f.name, async () => piecesOfGlb(f.name.replace(/\.glb$/i, ''), await f.arrayBuffer())); };
+  const file = (f: File | undefined) => { if (f) void add(f.name, async () => { const buf = await f.arrayBuffer(); await glbRsReady(); return piecesOfGlb(f.name.replace(/\.glb$/i, ''), buf); }); };
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = (list ?? []).filter((x) => words.every((w) => `${x.label} ${x.detail ?? ''}`.toLowerCase().includes(w))).slice(0, 300);
   return (
@@ -1120,8 +1262,15 @@ function layerItems(doc: Doc, ss: Session, keys: readonly string[], withRows: (k
   ];
 }
 
+/** opacity's steps in the menus */
+const FADES = [1, 0.75, 0.5, 0.25, 0.1];
+const fadeItems = (keys: readonly string[]): MenuItem[] => {
+  const f = useModel.getState().fade, now = keys.length ? Math.min(...keys.map((k) => f[k] ?? 1)) : 1;
+  return FADES.map((a): MenuItem => ({ kind: MENU_ITEM.RADIO, id: `fade-${a}`, label: a === 1 ? 'Solid' : `${Math.round(a * 100)}%`, checked: Math.abs(now - a) < 0.03, run: () => useModel.getState().setFade(keys, a) }));
+};
+
 function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonly Scenery[] }) {
-  const osel = useModel((s) => s.osel), active = useModel((s) => s.active);
+  const osel = useModel((s) => s.osel), active = useModel((s) => s.active), fade = useModel((s) => s.fade), setFade = useModel((s) => s.setFade);
   const [naming, setNaming] = useState<string | null>(null), anchor = useRef<string | null>(null), list = useRef<HTMLDivElement>(null);
   const drag = useRef<string[] | null>(null), [drop, setDrop] = useState<{ key: string; where: 'before' | 'after' | 'into' } | null>(null);
   useScenery(scenery);
@@ -1161,6 +1310,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
         act('isolate', alone ? 'Show all again' : 'Isolate', () => isolate(keys), { icon: 'model.alone' }),
         act('hide', hidden ? 'Show' : 'Hide', () => hideOrShow(keys), { icon: hidden ? 'model.eye' : 'model.eyeOff' }),
         act('all', 'Show all', showAll, { icon: 'model.eye', disabled: nHidden ? undefined : 'Every object is shown' }),
+        { kind: MENU_ITEM.SUBMENU, id: 'fade', label: 'Opacity', icon: 'model.through', items: fadeItems(keys) },
       ] },
       { id: 'layers', label: 'Layers', items: layerItems(doc, ss, keys, withRows) },
       { id: 'edit', items: [
@@ -1225,6 +1375,13 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
           <ObjTool icon="model.delete" label="Delete" danger detail={`${nameOf(rows)} taken out of the model (Del; undo brings ${rows.length > 1 ? 'them' : 'it'} back)`} disabled={!rows.length && 'select an object first (a row)'} onClick={() => withRows(rows, () => ss.del())} />
         </div>
       </div>
+      {/* (the selected objects, or the one worked in, drawn see-through: what is behind or under them shows, nothing hidden) */}
+      <div className="mdl-objs-fade">
+        <ScrubField variant="bar" history={false} label="Opacity" disabled={!shown.length} value={Math.round((shown.length ? Math.min(...shown.map((k) => fade[k] ?? 1)) : 1) * 100)} min={5} max={100} step={5} precision={0} suffix="%"
+          hint={shown.length ? `${nameOf(shown)} drawn see-through, to see what is behind or under ${shown.length > 1 ? 'them' : 'it'} while working (in this editor only; not saved)` : 'Select an object first (a row, or one in the picture)'}
+          onChange={(n) => setFade(shown, n / 100)} />
+        {Object.keys(fade).length > 0 && <button type="button" className="veh-ghost" title="Every object solid again (all at 100%)" onClick={() => setFade(Object.keys(fade), 1)}>Solid</button>}
+      </div>
       <div ref={list} className="mdl-objs" role="listbox" aria-multiselectable="true" aria-label="Objects">
         {/* (what the host draws round the objects, the garment's human: shown or hidden here, never selected) */}
         {scenery.map((x) => {
@@ -1274,7 +1431,7 @@ function Objects({ doc, ss, scenery }: { doc: Doc; ss: Session; scenery: readonl
               {naming === r.key ? (
                 <input className="mdl-name" autoFocus defaultValue={g ? g.name : o!.name} onClick={(e) => e.stopPropagation()} onBlur={(e) => { if (g) ss.renameGroup(r.key, e.target.value); else ss.rename(r.key, e.target.value); setNaming(null); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNaming(null); }} />
-              ) : <span className="mdl-obj-name">{g ? g.name : o!.name}</span>}
+              ) : <span className="mdl-obj-name">{g ? g.name : o!.name}{!g && (fade[r.key] ?? 1) < 1 && <span className="mdl-fade" title="Drawn see-through (Opacity, above)">{Math.round(fade[r.key] * 100)}%</span>}</span>}
               {o && (o.touched || o.fresh) ? <span className="mdl-dot" title={o.fresh ? 'Made here' : 'Edited by hand'}>{o.fresh ? '+' : '•'}</span> : <span />}
               <span className="mdl-obj-n">{g ? `${mine.length} · ${tris.toLocaleString()}` : o!.inst ? `${tris.toLocaleString()} × ${o!.inst.count.toLocaleString()}` : tris.toLocaleString()}</span>
               {/* (locked: not taken in the picture; shown while locked, else as the pointer is over the row) */}
@@ -1733,7 +1890,7 @@ function RemeshTab({ ss }: { ss: Session | null }) {
 }
 
 // ---- Model: the file in hand, where it is shown, what it holds
-function ModelTab({ doc, open, entry, onLevel, onWhere }: { doc: Doc | null; open: ModelOpen; entry: LandmarkEntry; onLevel: (l: ModelOpen['level']) => void; onWhere: (w: ModelOpen['where']) => void }) {
+function ModelTab({ doc, open, entry, onLevel, onWhere, onAssets }: { doc: Doc | null; open: ModelOpen; entry: LandmarkEntry; onLevel: (l: ModelOpen['level']) => void; onWhere: (w: ModelOpen['where']) => void; onAssets: () => void }) {
   const tk = useModel((s) => s.tk), setTk = useModel((s) => s.setTk), tris0 = useModel((s) => s.tris0);
   const now = doc ? docTris(doc) : 0;
   const items: Items = !doc ? [] : [
@@ -1749,10 +1906,54 @@ function ModelTab({ doc, open, entry, onLevel, onWhere }: { doc: Doc | null; ope
         row('Triangles', `${now.toLocaleString()}${now !== tris0 ? ` (${now > tris0 ? '+' : '−'}${Math.abs(now - tris0).toLocaleString()} since it opened)` : ''}`),
         row('By hand', `${doc.order.filter((k) => doc.objs[k].touched).length} object${doc.order.filter((k) => doc.objs[k].touched).length === 1 ? '' : 's'}${doc.deleted.length ? `, ${doc.deleted.length} taken away` : ''}`),
         select('Grid', String(tk.grid), GRIDS.map(([v, n]) => ({ value: String(v), label: n })), (v) => setTk({ grid: Number(v) }), { hint: 'Moves, drawn shapes, pushes and slices stop on a grid of this size' }),
+        button('Add to the assets…', onAssets, { title: 'A copy of the model as it is now, whole, in the asset library (Imported), to place anywhere' }),
       ]),
     ], { tone: 'plain', key: 'model' }),
   ];
   return <Panel body items={items} />;
+}
+
+/** the Model tab of a model of the asset library: its name in the library, where it is shown, Save */
+function AssetTab({ open, onWhere, onSave }: { open: ModelOpen; onWhere: (w: ModelOpen['where']) => void; onSave: () => void }) {
+  const doc = useModel((s) => s.doc), tk = useModel((s) => s.tk), setTk = useModel((s) => s.setTk), dirty = useModel((s) => isDirty(s));
+  const rename = (v: string) => { const o = useModel.getState().open; if (o && v.trim()) useModel.setState({ open: { ...o, title: v.trim() }, saved: null }); };
+  const n = doc ? docTris(doc) : 0;
+  const items: Items = !doc ? [] : [
+    group('Model', [
+      gbody('asset-b', [
+        text('Name', open.title, rename),
+        select('Shown', open.where, [{ value: 'window', label: 'Alone, in a studio' }, { value: 'world', label: 'In the game' }], (v) => onWhere(v as ModelOpen['where']),
+          { hint: open.spot?.place ? 'In the game: where its placement stands (held out of the game while it is in hand)' : 'In the game: at the ground in the middle of the view as it went there, with its blocks round it' }),
+        row('In the assets', open.asset ? `Yes (${open.asset})` : 'Not yet: Save adds it'),
+        ...(open.spot && open.where === 'world' ? [row('Stands at', `${open.spot.x.toFixed(1)} E, ${open.spot.y.toFixed(1)} N, ${open.spot.z.toFixed(1)} m${open.spot.place ? ' (a placement)' : ''}`)] : []),
+        row('Objects', String(doc.order.length)),
+        row('Triangles', n.toLocaleString()),
+        select('Grid', String(tk.grid), GRIDS.map(([v, l]) => ({ value: String(v), label: l })), (v) => setTk({ grid: Number(v) }), { hint: 'Moves, drawn shapes, pushes and slices stop on a grid of this size' }),
+        button(open.asset ? (dirty ? 'Save to the assets' : 'Saved in the assets') : 'Add to the assets', onSave, { title: open.asset ? 'Its file in the library written again' : `Written into the asset library (Imported)${open.where === 'world' && !open.spot?.place ? ', and placed in the game where it stands' : ''}` }),
+      ]),
+    ], { tone: 'plain', key: 'asset' }),
+  ];
+  return <Panel body items={items} />;
+}
+
+/** a copy of the model in hand added to the asset library, under a name */
+function AddToAssets({ title, onClose }: { title: string; onClose: () => void }) {
+  const [name, setName] = useState(title), [busy, setBusy] = useState('');
+  const go = async () => { setBusy('Adding…'); if (await saveToAssets(name)) onClose(); else setBusy(useModel.getState().status); };
+  return (
+    <div className="veh-help-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose(); if (e.key === 'Enter') void go(); }}>
+      <div className="veh-ask" role="dialog" aria-modal="true" aria-label="Add to the assets">
+        <h3><Icon name="model.toAssets" size={16} /> Add to the assets</h3>
+        <p>A copy of the model as it is now, every object, goes into the asset library (Imported), to place anywhere. The model in hand is not changed{useModel.getState().open?.kind === 'landmark' ? ' (its own Save still writes the landmark)' : ''}.</p>
+        <input className="mdl-addm-q" autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Its name in the library" placeholder="Its name in the library" />
+        {busy && <p className="mdl-addm-busy">{busy}</p>}
+        <div className="veh-ask-btns">
+          <button type="button" className="veh-ask-main" disabled={!name.trim() || busy === 'Adding…'} onClick={() => void go()}>Add</button>
+          <button type="button" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function MaterialTab({ doc, ss }: { doc: Doc; ss: Session }) {

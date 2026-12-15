@@ -351,3 +351,128 @@ several objects, and the eraser's pass are all unseen.
   Result (folded), Save (open), Model (last). A group that held one section no longer has it: its fields sit in the
   group itself (`gbody`), in the Remesh tab and in the Edit tab's Sculpt, Align and object groups and the Model tab.
   Seen in the pane; the Edit and Model tabs' groups were not looked at after the change.
+
+## 15 Dec 2026: new models, the assets, opacity, the axis lock, the rotation origin
+
+Kobina's six asks (one message): a new model in the studio or in the game; open a model and add it to the assets; add a
+model to the assets store; the opacity of an object or of the game behind while drawing; an axis lock for every
+transform tool, by Alt/Option-click on a view gizmo ball or Alt/Option + X|Y|Z ("I asked for this feature before, I'm
+not sure how to use this, completed or even if it's been done"); a rotation origin moved by a handle in the Turn gizmo
+(free, or on one axis with Ctrl/⌘), the rings going with it, a double-click putting it back. Mid-way: "in axis locked
+mode, the other handles for the other axes should not be hidden but disabled and grayed out".
+
+What there was before: a lock only for the key-driven moves (Blender's G/R/S or Clay's M/R/S pressed again, then X, Y
+or Z; twice the object's own axis; Shift the plane). The gizmo had none. That is still there, and now starts from the
+lock set here.
+
+Built:
+- **New model** (`src/editor/model/assetModel.ts`, new): Files menu (sculptor Toolbar) and the Assets library's
+  buttons: "New model", "New model in the game" (the spot at the middle of the view; the blocks round it isolated, the
+  camera flown there: `world.ts` `enterSpot`, `SpotPlacer`), "Open a model file…" / "Open a .glb to edit…" (any .glb;
+  its colours, roughness and metalness become the editor's looks; textures are not carried).
+- **Assets**: an asset model's Save writes it whole (`writeOverlay`) to the library through the dev server's
+  `/__asset` (public/edits/assets/<name>.glb, `assetFiles` in the world edits, kept by the main editor's Save). A new
+  model made in the game is placed where it was made (`placeAtOrigin`, its absolute height). Any other model (a
+  landmark, a host's) gets "Add to the assets" in the top bar and the Model tab: a copy under a name, the original not
+  touched. Library: double-click a card, or a placement's right-click "Edit <name> in the game / alone"; in the game
+  the placement is held out of the game's drawing while it is in hand (`holdAsset`). New Asset tab (name, where it
+  stands, counts, Save).
+- **Opacity**: Objects tab Opacity scrub for the selected objects (or the active one), a % badge on faded rows,
+  "Solid" to undo all; row menu and the picture's right-click have an Opacity submenu. In the game, the status bar's
+  "Game" scrub fades the game toward the backdrop (a full-screen veil before the depth clear) and draws the model's
+  hidden parts over it (`echoMaterial`), so what is inside or under the game's buildings shows.
+- **Axis lock**: Alt/Option + X|Y|Z or Alt/Option-click on a view gizmo ball (ringed when on; the view gizmo is shown in
+  the game too); "Lock X Y Z" buttons in the options of Move, Turn, Stretch and Line. Under a lock the gizmo keeps every
+  handle in sight; the others are grey and a press on them goes through to the view (`stage.ts` `lockGrey`, after three's
+  own updateMatrixWorld: grey materials once a handle material, pick shapes off). The keys' moves and the Line pen keep
+  to it too.
+- **Rotation origin**: a dot in the Turn gizmo; drag it (free, on the plane facing the camera; on the lock's axis; with
+  Ctrl/⌘ on the axis nearest the drag), the rings go with it and turns go round it; double-click or "Origin: reset"
+  in the options puts it back; a new selection starts from its middle.
+- Fixes met on the way: a new, empty model has a floor grid and a 10 m view; the studio's framing also checks the box's
+  eight corners (a cube seen from its corner overran the view at the sphere's three quarters); "1 object".
+
+Checked in the pane (accra-model :5291, 1280x800, sounds off): New model (studio) and in the game; box added; Alt+X /
+Alt+Y and Alt-click on the Y ball; grey handles on Move, Turn and Stretch, a press on a grey arrow does not move the
+box, colours back when unlocked; origin dragged free (3.09 m), Ctrl-dragged on Y, turn about it, double-click reset;
+object opacity 55% / 40% (grid seen through); Game 0% / 60% / 100% (a box sunk under a roof shows at 60%, hidden at
+100%); Save of a new model in the game (file 1,764 bytes, one box, placed at the spot with its absolute height, the
+game's instance found there); library card double-click opens it; a .glb opened from file (unsaved, colour kept);
+Jamestown Lighthouse "Add to the assets" as "zz test lighthouse" (3 objects, 9 looks, 0.11 MB; the landmark's files
+unchanged). Test files deleted afterwards; world.json not saved.
+
+Not checked: opening a placed asset "in the game" from its right-click (the held placement then let go); switching an
+asset model between studio and game; Opacity from the row and picture menus; the Line pen under a lock; Blender-key
+moves under a lock; a re-saved asset's placements (they show the change only after a reload: the drawer keeps a model
+by id); instanced objects are not drawn over the faded game; faded objects are still picked (Lock, ⇧⌘L, clicks
+through). No look-check ring: these are editor drawings, seen in the studio and the game only as above.
+
+```
+Perf: model editor features (opacity, game fade, axis lock, rotation origin, assets)
+Scales with: the open model's objects (editor only); nothing in the shipped build (__EDITOR__) or with no model open
+Frame: not measured (one measurement queue; editor-only work). Game fade adds one full-screen veil and one draw a
+  model object while it is under 100%; a faded object's material is one clone per 5% step (one program variant)
+Per preset: no Quality field: editor only, never in the game's frame
+Bench flight: not run (editor only)
+```
+
+TypeScript left in what this touched: `glb.ts` reader and writer (byte packing: could be Rust, not ported in this pass:
+a follow-up), `assetModel.ts` reading a GLB's JSON chunk (JSON.parse is the browser's), `docBox` and `stage.bounds`
+(vertex loops: could be Rust with the model's mesh in wasm), the studio's corner check (eight projections through
+three's camera: glue), `lockGrey` and the origin handle (three.js objects and DOM: must stay TS).
+
+### 15 Dec 2026, later: the GLB reader and writer in Rust (wasm/accra-model)
+
+The TypeScript left from the work above, `glb.ts`, is ported under the Rust rule. A new crate, `wasm/accra-model`
+(`npm run wasm -- model` → `src/wasm/model`, 41 KB), holds what loops:
+- the nodes' world matrices: one call for the whole tree (`worlds`);
+- each object's vertices set in the model's frame, the normals in bytes, the colours, slots, texture coordinates
+  through their box, and the triangles (`GlbFile.object`);
+- the overlay's primitives: vertices welded, set back in the node's own axes, index lists and instances shared by
+  their bytes, the binary chunk and the file (`Overlay`).
+
+`glb.ts` keeps the engine's JSON.parse and JSON.stringify. The file's bytes are the engine's number printing, so the
+JSON stays JS. It also keeps the checks on each accessor (in the same words), the names, and the materials made from
+them. `readModelTs` and `writeOverlayTs` are the TypeScript as it was. It runs until the module loads, if the module
+fails to load, and with `?glb=ts`. The editor starts loading the module when `glb.ts` is imported, and every async open
+and save waits for it.
+
+Proof (`node tools/models/glbrs.mjs`): Rust and TypeScript are the same to the bit on all 79 models, each as it is,
+turned, and turned and scaled unevenly (a sheared world). The comparison covers:
+- the read: every array's bytes and every number;
+- the written file: all objects, every other one, the largest moved, none;
+- each written file read back again.
+
+It also covers files and objects made for what the models never have:
+- Uint8 and Uint32 indices, primitives without indices, points and lines;
+- NaN positions and normals, and a zero normal;
+- a zero scale, which both refuse to write with the same words;
+- a 72,000-vertex primitive written as Uint32;
+- texture coordinates on some primitives of an object only, and instances;
+- a world with no inverse, and an index past its vertices: both throw the same words.
+
+Changing one float by 1e-6 changes the file, so the comparison can fail. `glbcheck.mjs`, which now runs Rust by default
+(`--ts` for the old path), passes all 79 models against the game's own reader. In the editor page (:5291), Rust loads,
+reading and writing three landmarks gives the same bytes both ways, the stadium opens (14 objects, 105,351 triangles),
+and `?glb=ts` gives the TypeScript.
+
+Bench (`glbrs.mjs --bench`: Node 26, median of 7 after a warm-up, niced, load about 2; the 237 files are the 79 models
+in their three forms):
+
+| | TypeScript | Rust | |
+|---|---|---|---|
+| read, every file | 206.9 ms | 172.7 ms | 1.20x |
+| write, every file | 240.0 ms | 136.1 ms | 1.76x |
+| read, the largest (3.7 MB) | 8.3 ms | 3.5 ms | 2.40x |
+| write, the largest | 5.9 ms | 3.2 ms | 1.87x |
+
+Rust is faster in every row, so the TypeScript is kept only for the A/B. The read over every file gains least: the
+JSON parse is the same both ways, and the file is copied into the module and the arrays copied out.
+
+TypeScript left in `glb.ts`, and why: JSON.parse and JSON.stringify (the engine's; the file's bytes are its number
+printing); the per-accessor checks and the node walk (they read the parsed JSON's objects); the names, `nameColour` and
+`materialOf` (string handling into the JSON; `materialOf`'s sRGB pow is V8's, and Rust's libm pow could differ in the
+last bit and change the file). The vertex-free `materialsOf` in assetModel.ts is also left, for the same reason.
+
+Perf: editor only (the model editor's open and save); nothing in the game or the shipped build changes. No Quality
+field, and no game bench (one measurement queue).

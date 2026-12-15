@@ -7,7 +7,7 @@
 // public/edits/assets (`assetFiles`); "Placed assets" in Layers holds them all.
 import * as THREE from 'three';
 import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
-import { MENU_HIT, type MenuContext, type MenuHitCandidate, type MenuProbe, type MenuSection } from '@sculptor/core/contextMenu';
+import { MENU_HIT, MENU_ITEM, type MenuContext, type MenuHitCandidate, type MenuProbe, type MenuSection } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { Btn } from '@sculptor/ui/controls';
@@ -149,6 +149,15 @@ export function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBas
   });
 }
 
+/** placements held out of the game's drawing while the model editor draws their model in their place
+ *  (src/editor/model/assetModel.ts); the world edits keep them as they are */
+const held = new Set<string>();
+export function holdAsset(id: string, on: boolean): void {
+  if (on === held.has(id)) return;
+  if (on) held.add(id); else held.delete(id);
+  flush();
+}
+
 /** the placements to the game (once a frame at most) and into the world edits */
 let queued = false;
 function flush(): void {
@@ -159,7 +168,8 @@ function flush(): void {
     const list = [...placements.values(), ...[...zones.values()].flat()];
     const d = host().worldEdits.data;
     if (list.length) d.assets = list; else delete d.assets;
-    if (list.length || drawer) void drawerReady().then((a) => a.set(list));
+    const drawn = held.size ? list.map((p) => (held.has(p.id) ? { ...p, hidden: true } : p)) : list;
+    if (list.length || drawer) void drawerReady().then((a) => a.set(drawn));
   });
 }
 
@@ -307,6 +317,15 @@ export function assetMenu(ctx: MenuContext): MenuSection[] | null {
     if (def?.kind !== 'gltf' || !def.url) return null;
     target = def.url.startsWith('blob:') ? 'Imported for this session only: there is no file to open' : { url: def.url };
     name = def.name;
+    // (its model in the model editor: where it stands, or alone; src/editor/model/assetModel.ts)
+    if (!def.url.startsWith('blob:') && /\.glb(\?|$)/i.test(def.url)) {
+      const edit = (where: 'world' | 'window') => () => void import('../model/assetModel').then((m) => m.openAssetModel(def.id, where, where === 'world' ? e.id : undefined));
+      return [{ id: 'asset-model', items: [
+        { kind: MENU_ITEM.ACTION, id: 'asset-model-here', label: `Edit ${name} in the game`, icon: 'model.world', run: edit('world') },
+        { kind: MENU_ITEM.ACTION, id: 'asset-model-alone', label: `Edit ${name} alone`, icon: 'model.window', run: edit('window') },
+        blenderItem(target, name),
+      ] }];
+    }
   }
   return [{ id: 'asset-blender', items: [blenderItem(target, name)] }];
 }
@@ -362,9 +381,10 @@ function LibraryCard({ def, on }: { def: AssetDef; on: boolean }) {
   const arm = () => { useTools.getState().set({ assetId: def.id }); armTool('place.asset', 'Place Asset'); };
   return (
     <button type="button" className={`asset-card ${def.kind === 'group' ? 'asset-card-group' : ''} ${on ? 'on' : ''}`} draggable
-      title={`${def.name}${def.ephemeral ? ' — session only, re-import after a reload' : ''} · click to arm, then click the ground; or drag into the view`}
+      title={`${def.name}${def.ephemeral ? ' — session only, re-import after a reload' : ''} · click to arm, then click the ground; or drag into the view${def.kind === 'gltf' && def.url && !def.ephemeral ? ' · double-click to edit it in the model editor' : ''}`}
       onDragStart={(e: DragEvent) => { e.dataTransfer.setData('text/plain', `asset:${def.id}`); e.dataTransfer.effectAllowed = 'copy'; }}
-      onClick={arm}>
+      onClick={arm}
+      onDoubleClick={() => { if (def.kind === 'gltf' && def.url && !def.ephemeral) void import('../model/assetModel').then((m) => m.openAssetModel(def.id, 'window')); }}>
       <span className="asset-icon">{def.icon}</span>
       <span className="asset-name">{def.name}</span>
       {pieces !== undefined && <span className="asset-badge">{pieces} pieces</span>}
@@ -413,6 +433,12 @@ export function AssetLibrary() {
       <Note>{filtered.length} of {all.length} · {n} placed · a group card places a whole arrangement, each piece its own row. Models dropped into src/editor/vendor/sculptor/model-assets/&lt;Category&gt;/ join the library on the next build.</Note>
       <input ref={fileRef} type="file" accept=".glb,.gltf" multiple hidden onChange={(e) => void onImport(e.target.files)} />
       <Btn onClick={() => fileRef.current?.click()}>⤒ Import GLTF / GLB</Btn>
+      {/* (the model editor: a new model, or a file opened and edited before it joins the library) */}
+      <div className="asset-model-btns" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+        <Btn onClick={() => void import('../model/assetModel').then((m) => m.newModel('window'))}>New model</Btn>
+        <Btn onClick={() => void import('../model/assetModel').then((m) => m.newModel('world'))}>New model in the game</Btn>
+        <Btn onClick={() => void import('../model/assetModel').then((m) => m.openModelFile('window'))}>Open a .glb to edit…</Btn>
+      </div>
     </>
   );
 }

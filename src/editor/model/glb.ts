@@ -10,6 +10,11 @@
 // (src/editor/carMesh.ts MeshArrays), so they work here unchanged.
 //
 // Nothing here needs three.js or the page: tools/models/glbcheck.mjs runs both functions in Node over every model.
+//
+// What loops (the nodes' matrices, every vertex, triangle and byte) is Rust, wasm/accra-model (15 Dec 2026, bit for bit:
+// tools/models/glbrs.mjs); the JSON stays the engine's (JSON.parse and JSON.stringify, whose numbers the file's bytes
+// are), and so do the names and the materials made from them. readModelTs and writeOverlayTs are the TypeScript as it
+// was, used until the module is loaded, if it fails to load, and with ?glb=ts for the A/B.
 import type { MeshArrays } from '../carMesh';
 
 /** an object of a model: a glTF node that has a mesh */
@@ -187,6 +192,11 @@ const q127 = (v: number): number => { const r = Math.round(v * 127); return r > 
 /** read a landmark-form GLB. Throws (with a clear message) on what src/gen/landmark.ts throws on. Primitives that are
  *  points or lines are left out. */
 export function readModel(glb: ArrayBuffer): ModelFile {
+  return glbRs ? readModelRs(glb, glbRs) : readModelTs(glb);
+}
+
+/** readModel in TypeScript */
+export function readModelTs(glb: ArrayBuffer): ModelFile {
   const head = new DataView(glb);
   if (glb.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67 || head.getUint32(4, true) !== 2) throw new Error('not a glTF 2 binary');
   const jsonLen = head.getUint32(12, true);
@@ -356,6 +366,11 @@ function materialOf(name: string): GMaterial {
  * distinct name. An object with no triangles is written as a node with no mesh.
  */
 export function writeOverlay(objects: readonly OverlayObject[]): ArrayBuffer {
+  return glbRs ? writeOverlayRs(objects, glbRs) : writeOverlayTs(objects);
+}
+
+/** writeOverlay in TypeScript */
+export function writeOverlayTs(objects: readonly OverlayObject[]): ArrayBuffer {
   const gNodes: GNode[] = [], gMeshes: { name?: string; primitives: GPrimitive[] }[] = [], gMats: GMaterial[] = [], gAcc: GAccessor[] = [], gViews: GView[] = [];
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -530,4 +545,225 @@ export function writeOverlay(objects: readonly OverlayObject[]): ArrayBuffer {
   let at = 28 + jsonLen;
   for (const c of chunks) { out.set(c, at); at += c.length; }
   return out.buffer;
+}
+
+// ---------------------------------------------------------------------------------------------------- in Rust
+
+/** what this reads of accra-model (src/wasm/model/accra_model.js) */
+interface ReadObjectRs {
+  err(): number; take_pos(): Float32Array; take_nrm(): Int8Array; take_col(): Uint8Array; take_pm(): Uint8Array;
+  take_uv(): Uint16Array | undefined; take_idx(): Uint32Array; take_uv_box(): Float64Array | undefined; free(): void;
+}
+interface OverlayRs {
+  add(pos: Float32Array, nrm: Int8Array, uv: Uint16Array | null, pm: Uint8Array, idx: Uint32Array, world: Float64Array, inst: boolean, uvBox: Float64Array | null): Int32Array;
+  instances(t: Float32Array | null, r: Float32Array | null, s: Float32Array | null): Int32Array;
+  bin_size(): number; accessors(): Float64Array; file(json: Uint8Array): Uint8Array; free(): void;
+}
+interface GlbRs {
+  GlbFile: new (bytes: Uint8Array) => { object(world: Float64Array, instanced: boolean, prims: Int32Array): ReadObjectRs; free(): void };
+  Overlay: new () => OverlayRs;
+  worlds(trs: Float64Array, parent: Int32Array): Float64Array;
+}
+let glbRs: GlbRs | null = null;
+let glbLoading: Promise<void> | null = null;
+/** ?glb=ts: the TypeScript reads and writes (the A/B) */
+const GLB_TS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('glb') === 'ts';
+
+/** accra-model loaded (made once; until then, or if it fails, the TypeScript reads and writes, to the same bits).
+ *  `wasm`: the module's bytes, where it cannot be fetched (Node) */
+export function glbRsReady(wasm?: BufferSource): Promise<void> {
+  return (glbLoading ??= (async () => {
+    if (GLB_TS) return;
+    try {
+      const C = await import('../../wasm/model/accra_model.js');
+      await C.default(wasm ? { module_or_path: wasm } : undefined);
+      glbRs = C as unknown as GlbRs;
+    } catch (e) {
+      console.warn(`accra-model: the model's files read and written by the TypeScript (${e instanceof Error ? e.message : String(e)})`);
+    }
+  })());
+}
+/** which reads and writes now: 'rs' or 'ts' */
+export const glbBy = (): 'rs' | 'ts' => (glbRs ? 'rs' : 'ts');
+// (the editor's pages start it as this is imported; Node's tools call it with the bytes)
+if (typeof window !== 'undefined') void glbRsReady();
+
+const PRIM = 9;
+const ACC = 13;
+const TYPES = ['', 'SCALAR', 'VEC2', 'VEC3', 'VEC4'] as const;
+
+/** readModel with the loops in accra-model: the same checks, in the same words, then the numbers */
+function readModelRs(glb: ArrayBuffer, R: GlbRs): ModelFile {
+  const head = new DataView(glb);
+  if (glb.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67 || head.getUint32(4, true) !== 2) throw new Error('not a glTF 2 binary');
+  const jsonLen = head.getUint32(12, true);
+  if (head.getUint32(16, true) !== 0x4e4f534a) throw new Error('glTF: the first chunk is not JSON');
+  if (20 + jsonLen > glb.byteLength) throw new Error('glTF: the file is cut short');
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, jsonLen))) as Gltf;
+  const binAt = 20 + jsonLen + 8;
+  if (binAt > glb.byteLength || head.getUint32(20 + jsonLen + 4, true) !== 0x004e4942) throw new Error('glTF: no binary chunk');
+  for (const e of json.extensionsRequired ?? []) if (e !== INSTANCING) throw new Error(`glTF: extension ${e} is not read here`);
+  if ((json.buffers?.length ?? 0) > 1) throw new Error('glTF: more than one buffer');
+  const nodes = json.nodes ?? [], meshes = json.meshes ?? [], accessors = json.accessors ?? [], views = json.bufferViews ?? [];
+
+  /** an accessor checked as readModelTs's `read` checks it: its byte offset in the file and its element count */
+  const where = (i: number, type: string, float: boolean): { at: number; n: number; bytes: number } => {
+    const a = accessors[i];
+    if (!a || a.sparse || a.bufferView === undefined || a.type !== type) throw new Error(`glTF: accessor ${i} is not a plain ${type}`);
+    const v = views[a.bufferView], size = type === 'SCALAR' ? 1 : type === 'VEC2' ? 2 : type === 'VEC3' ? 3 : 4;
+    if (!v) throw new Error(`glTF: accessor ${i} has no buffer view`);
+    const bytes = a.componentType === 5126 || a.componentType === 5125 ? 4 : a.componentType === 5123 ? 2 : 1;
+    if (float !== (a.componentType === 5126) || (!float && ![5121, 5123, 5125].includes(a.componentType))) throw new Error(`glTF: accessor ${i} has component type ${a.componentType}`);
+    if (v.byteStride && v.byteStride !== size * bytes) throw new Error(`glTF: accessor ${i} is interleaved`);
+    const at = binAt + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), n = a.count * size;
+    if (at % bytes) throw new Error(`glTF: accessor ${i} is not aligned`);
+    if (at + n * bytes > glb.byteLength) throw new Error(`glTF: accessor ${i} runs past the end of the file`);
+    return { at, n, bytes };
+  };
+
+  // the walk (depth first, as readModelTs's), then every node's world matrix in one call
+  const order: { ni: number; nd: GNode; parent: number; path: string[] }[] = [];
+  const walk = (ni: number, parent: number, path: string[]): void => {
+    const nd = nodes[ni];
+    if (!nd) throw new Error(`glTF: no node ${ni}`);
+    if (nd.matrix) throw new Error(`glTF: node ${ni} has a matrix (translation, rotation and scale are read)`);
+    const k = order.length;
+    order.push({ ni, nd, parent, path });
+    if (nd.children?.length) {
+      const below = [nd.name ?? '', ...path];
+      for (const c of nd.children) walk(c, k, below);
+    }
+  };
+  for (const ni of json.scenes?.[json.scene ?? 0]?.nodes ?? []) walk(ni, -1, []);
+  const trs = new Float64Array(order.length * 10), parents = new Int32Array(order.length);
+  order.forEach(({ nd, parent }, k) => {
+    const t = nd.translation, r = nd.rotation, s = nd.scale, o = k * 10;
+    trs[o] = t ? t[0] : 0; trs[o + 1] = t ? t[1] : 0; trs[o + 2] = t ? t[2] : 0;
+    trs[o + 3] = r ? r[0] : 0; trs[o + 4] = r ? r[1] : 0; trs[o + 5] = r ? r[2] : 0; trs[o + 6] = r ? r[3] : 1;
+    trs[o + 7] = s ? s[0] : 1; trs[o + 8] = s ? s[1] : 1; trs[o + 9] = s ? s[2] : 1;
+    parents[k] = parent;
+  });
+  const worlds = R.worlds(trs, parents);
+
+  const objects: ModelObject[] = [], empties: ModelFile['empties'] = [];
+  const named = new Map<string, number>();
+  const file = new R.GlbFile(new Uint8Array(glb));
+  try {
+    order.forEach(({ ni, nd, path }, k) => {
+      const world = worlds.subarray(k * 16, k * 16 + 16);
+      const md = nd.mesh !== undefined ? meshes[nd.mesh] : undefined;
+      if (!md) { empties.push({ name: nd.name ?? '', parent: path.length ? path[0] : null }); return; }
+      for (const p of md.primitives) if (p.mode === 5 || p.mode === 6) throw new Error(`glTF: mesh ${nd.mesh} has a triangle strip or fan`);
+      const drawn = md.primitives.filter((p) => p.mode === undefined || p.mode === 4);
+      const attrs = nd.extensions?.[INSTANCING]?.attributes;
+      const instanced = !!attrs && Object.keys(attrs).length > 0 && drawn.length === md.primitives.length;
+      const prims = new Int32Array(drawn.length * PRIM), mats: string[] = [];
+      drawn.forEach((p, j) => {
+        if (p.attributes.NORMAL === undefined) throw new Error('glTF: a primitive has no normals');
+        const P = where(p.attributes.POSITION, 'VEC3', true), N = where(p.attributes.NORMAL, 'VEC3', true);
+        if (N.n !== P.n) throw new Error('glTF: positions and normals differ in count');
+        const T = p.attributes.TEXCOORD_0 !== undefined ? where(p.attributes.TEXCOORD_0, 'VEC2', true) : null;
+        if (T && T.n !== (P.n / 3) * 2) throw new Error('glTF: positions and texture coordinates differ in count');
+        const I = p.indices !== undefined ? where(p.indices, 'SCALAR', false) : null;
+        const mat = (p.material !== undefined ? json.materials?.[p.material]?.name : undefined) ?? '';
+        let slot = mats.indexOf(mat);
+        if (slot < 0) { slot = mats.length; mats.push(mat); }
+        if (slot > 255) throw new Error(`glTF: node ${ni} (${nd.name ?? ''}) has more than 256 materials`);
+        const rgb = nameColour(mat) ?? [255, 255, 255];
+        prims.set([P.at, P.n / 3, N.at, T ? T.at : -1, I ? I.at : -1, I ? I.n : 0, I ? I.bytes : 0, slot, (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]], j * PRIM);
+      });
+      const out = file.object(world, instanced, prims);
+      try {
+        if (out.err()) throw new Error(`glTF: mesh ${nd.mesh} has an index past its vertices`);
+        const pos = out.take_pos(), nrm = out.take_nrm(), col = out.take_col(), pm = out.take_pm(), uv = out.take_uv() ?? null, idx = out.take_idx();
+        const box = out.take_uv_box();
+        let inst: ModelObject['inst'] = null;
+        if (instanced && attrs) {
+          const copy = (key: string, type: string) => {
+            if (attrs[key] === undefined) return null;
+            const w = where(attrs[key], type, true);
+            return new Float32Array(glb.slice(w.at, w.at + w.n * 4));
+          };
+          inst = { t: copy('TRANSLATION', 'VEC3'), r: copy('ROTATION', 'VEC4'), s: copy('SCALE', 'VEC3'), count: accessors[attrs[Object.keys(attrs)[0]]]?.count ?? 0 };
+        }
+        const raw = nd.name ?? '', seen = (named.get(raw) ?? 0) + 1;
+        named.set(raw, seen);
+        const t = nd.translation, r = nd.rotation, s = nd.scale;
+        objects.push({
+          name: seen > 1 ? `${raw} #${seen}` : raw, meshName: md.name ?? '', path, mesh: { pos, nrm, col, pm, uv, idx }, nSrc: idx.length / 3, mats,
+          uvBox: box ? [box[0], box[1], box[2], box[3]] : null,
+          trs: { t: t ? [t[0], t[1], t[2]] : [0, 0, 0], r: r ? [r[0], r[1], r[2], r[3]] : [0, 0, 0, 1], s: s ? [s[0], s[1], s[2]] : [1, 1, 1] },
+          world: Array.from(world), inst,
+        });
+      } finally { out.free(); }
+    });
+  } finally { file.free(); }
+  return { objects, empties, bytes: glb.byteLength };
+}
+
+/** writeOverlay with the loops in accra-model: the JSON as writeOverlayTs writes it, around its numbers */
+function writeOverlayRs(objects: readonly OverlayObject[], R: GlbRs): ArrayBuffer {
+  const gNodes: GNode[] = [], gMeshes: { name?: string; primitives: GPrimitive[] }[] = [], gMats: GMaterial[] = [];
+  const matIndex = new Map<string, number>();
+  const material = (name: string): number => {
+    let i = matIndex.get(name);
+    if (i === undefined) { i = gMats.length; gMats.push(materialOf(name)); matIndex.set(name, i); }
+    return i;
+  };
+  let anyInst = false;
+  const ov = new R.Overlay();
+  try {
+    for (const o of objects) {
+      const m = o.mesh;
+      const got = ov.add(m.pos, m.nrm, m.uv, m.pm, m.idx, new Float64Array(o.world), !!o.inst, m.uv && o.uvBox ? new Float64Array(o.uvBox) : null);
+      if (got[0] === 1) throw new Error(`model: ${o.name} cannot be written: its place (world matrix) has no inverse`);
+      if (got[0] === 2) throw new Error(`model: ${o.name} has a triangle past its vertices`);
+      const primitives: GPrimitive[] = [];
+      for (let k = 1; k < got.length; k += 5) {
+        const attributes: Record<string, number> = { POSITION: got[k + 1], NORMAL: got[k + 2] };
+        if (got[k + 3] >= 0) attributes.TEXCOORD_0 = got[k + 3];
+        const name = o.mats[got[k]] ?? '';
+        primitives.push({ attributes, indices: got[k + 4], ...(name ? { material: material(name) } : {}) });
+      }
+      const node: GNode = { name: o.name };
+      if (primitives.length) {
+        gMeshes.push({ ...(o.meshName ? { name: o.meshName } : {}), primitives });
+        node.mesh = gMeshes.length - 1;
+        if (o.inst) {
+          const inst = o.inst;
+          const check = (key: string, a: Float32Array | null, per: number) => {
+            if (a && a.length !== inst.count * per) throw new Error(`model: ${o.name}: its instances' ${key.toLowerCase()} is not ${inst.count} long`);
+          };
+          check('TRANSLATION', inst.t, 3); check('ROTATION', inst.r, 4); check('SCALE', inst.s, 3);
+          const at = ov.instances(inst.t, inst.r, inst.s), attributes: Record<string, number> = {};
+          if (at[0] >= 0) attributes.TRANSLATION = at[0];
+          if (at[1] >= 0) attributes.ROTATION = at[1];
+          if (at[2] >= 0) attributes.SCALE = at[2];
+          if (Object.keys(attributes).length) { node.extensions = { [INSTANCING]: { attributes } }; anyInst = true; }
+        }
+      }
+      const { t, r, s } = o.trs;
+      if (t[0] !== 0 || t[1] !== 0 || t[2] !== 0) node.translation = [t[0], t[1], t[2]];
+      if (r[0] !== 0 || r[1] !== 0 || r[2] !== 0 || r[3] !== 1) node.rotation = [r[0], r[1], r[2], r[3]];
+      if (s[0] !== 1 || s[1] !== 1 || s[2] !== 1) node.scale = [s[0], s[1], s[2]];
+      node.extras = { parent: o.parent };
+      gNodes.push(node);
+    }
+    const size = ov.bin_size(), a = ov.accessors(), gAcc: GAccessor[] = [], gViews: GView[] = [];
+    for (let k = 0; k < a.length; k += ACC) {
+      const target = a[k + 2], box = a[k + 6] ? { max: [a[k + 10], a[k + 11], a[k + 12]], min: [a[k + 7], a[k + 8], a[k + 9]] } : null;
+      gViews.push({ buffer: 0, byteLength: a[k + 1], byteOffset: a[k], ...(target ? { target } : {}) });
+      gAcc.push({ bufferView: gViews.length - 1, componentType: a[k + 3], count: a[k + 4], ...(box ?? {}), type: TYPES[a[k + 5]] });
+    }
+    const json: Gltf = { asset: { generator: 'Accra Flight model editor (src/editor/model/glb.ts)', version: '2.0' } };
+    if (anyInst) json.extensionsUsed = [INSTANCING];
+    json.scene = 0;
+    json.scenes = [gNodes.length ? { name: 'Scene', nodes: gNodes.map((_, i) => i) } : { name: 'Scene' }];
+    if (gNodes.length) json.nodes = gNodes;
+    if (gMats.length) json.materials = gMats;
+    if (gMeshes.length) json.meshes = gMeshes;
+    if (gAcc.length) { json.accessors = gAcc; json.bufferViews = gViews; }
+    json.buffers = [{ byteLength: size }];
+    return ov.file(new TextEncoder().encode(JSON.stringify(json))).buffer as ArrayBuffer;
+  } finally { ov.free(); }
 }

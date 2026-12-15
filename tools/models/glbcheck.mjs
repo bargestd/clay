@@ -23,14 +23,19 @@
 // different amount each axis, which with the turns makes a sheared world matrix): the scripts' own nodes only ever
 // stand a little up or down, and the reader, the writer and the merge have to be right for any node.
 //
-//   node tools/models/glbcheck.mjs [name ...] [--dir=public/data/v1/landmarks]
+//   node tools/models/glbcheck.mjs [name ...] [--dir=public/data/v1/landmarks] [--ts]
+//
+// readModel and writeOverlay are wasm/accra-model's (as in the editor); --ts: the TypeScript's (glb.ts readModelTs,
+// writeOverlayTs; tools/models/glbrs.mjs holds the two the same to the bit).
 //
 // One line a file, then a summary; exits 1 if anything failed.
 import { readdirSync, readFileSync } from 'node:fs';
-import { readModel, writeOverlay } from '../../src/editor/model/glb.ts';
+import { glbBy, glbRsReady, readModel, writeOverlay } from '../../src/editor/model/glb.ts';
 import { handEditsOf, mergeOverlay } from './glbmerge.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
+if (!process.argv.includes('--ts')) await glbRsReady(readFileSync(`${ROOT}src/wasm/model/accra_model_bg.wasm`));
+console.log(`the model's files read and written by ${glbBy() === 'rs' ? 'accra-model (Rust)' : 'the TypeScript'}`);
 // (src/gen/landmark.ts as Node cannot take it: a constructor's `readonly` parameter is not a type to strip. The
 // bundler Vite came with, rolldown, turns it into plain JavaScript here, nothing written to disk)
 async function landmark() {

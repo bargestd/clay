@@ -25,6 +25,8 @@
 //                                       islands, frames and ridges, the figure's per-vertex loops
 //   wasm/accra-ladder -> src/wasm/ladder Adam's ladder's pick on the page (src/human/ladder.ts): each person's level
 //                                       by its height on the screen against the preset's caps, one call a frame
+//   wasm/accra-model -> src/wasm/model  the model editor's files (src/editor/model/glb.ts): a GLB's objects read into
+//                                       the editor's arrays, the edited objects written as a GLB (the editor only)
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -42,7 +44,9 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   shoes: ['wasm/accra-shoes', 'src/wasm/shoes', 'accra_shoes'],
   look: ['wasm/accra-look', 'src/wasm/look', 'accra_look'],
   figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'],
-  ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'] };
+  ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
+  // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
+  model: ['wasm/accra-model', 'src/wasm/model', 'accra_model'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);
 /** built a second time without simd128, beside the SIMD build (`<out>-scalar`), for a browser whose wasm has no SIMD

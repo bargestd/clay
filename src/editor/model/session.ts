@@ -56,6 +56,8 @@ interface Pen { key: string | null; pos: THREE.Vector3; kind: PenKind; snap?: Sn
 /** an object of lines alone has no triangles */
 const NO_TRIS = (): MeshArrays => ({ pos: new Float32Array(0), nrm: new Int8Array(0), col: new Uint8Array(0), pm: new Uint8Array(0), uv: null, idx: new Uint32Array(0) });
 const AXIS_NAME = ['red', 'blue', 'green'];
+/** the axis lock's ways, by axis */
+const LOCK_NAME = ['east-west', 'up and down', 'north-south'];
 const PEN_TIP: Record<PenKind, string> = { end: '', mid: '', edge: '', face: 'On Face', axis: '', air: 'In the air', ground: 'On the ground' };
 
 /** what the tools show over the picture while they work (the window draws it; nothing of the document) */
@@ -216,6 +218,11 @@ export class Session {
     const s = this.s, st = this.stage, t = s.tk;
     st.active = s.active;
     st.view = t.view; st.wire = t.wire; st.through = t.through; st.alone = t.alone;
+    st.fade = s.fade; st.worldFade = t.worldFade;
+    st.setLock(t.lock);
+    // (a selection of other things: Turn about its own middle again, the rotation origin let go)
+    const sig = `${s.active}|${s.osel.join()}|${s.sel.length}|${s.sel[0]}|${s.vsel.length}|${s.esel.length}`;
+    if (sig !== this.selSig) { this.selSig = sig; st.setRotOrigin(null); }
     if (this.points && !Session.picksPoints(t.tool)) { this.points = false; live({ points: false }); }
     st.showEdges = t.wire || EDGE_TOOLS.has(t.tool) || this.points;
     st.showDots = t.tool === 'vsel' || this.points;
@@ -236,6 +243,14 @@ export class Session {
   /** Skew's or Distort's box, in the marks and drawn */
   private showCage(c: CageShape | null): void { live({ cage: c }); this.stage.cageShow(c); }
   /** the tools Alt turns to vertices and edges: Move and Turn (Stretch's Alt stretches from the middle) */
+  private selSig = '';
+  /** the axis lock turned on (`a`), or off where it is on that axis already (Alt+X, Y, Z; Alt-click on the view gizmo) */
+  toggleLock(a: 0 | 1 | 2): void {
+    const s = this.s, on = s.tk.lock === a ? null : a;
+    s.setTk({ lock: on });
+    this.say(on === null ? 'Axis lock off' : `Locked to ${'XYZ'[on]} (${LOCK_NAME[on]}): Move, Turn, Stretch, the keys' moves, the Line tool and the rotation origin keep to it · Alt+${'XYZ'[on]} again lets go`);
+    if (this.pen && this.s.tk.tool === 'line') { const q = useLive.getState().pointer; if (q) this.penHover(q); }
+  }
   private static picksPoints(tool: Tool): boolean { return tool === 'move' || tool === 'rotate'; }
   /** the tools whose click selects as Select's does (its picks, 1 to 5) and whose drag turns the view */
   private static clicks(tool: Tool): boolean { return tool === 'select' || !!gizmoMode(tool) || CAGES.has(tool); }
@@ -635,6 +650,17 @@ export class Session {
    *  eye; the ground from a point on it); else the ground */
   private penAt(q: Pt, from: Pen | null): Pen | null {
     const st = this.stage, want = { verts: true, edges: true, mid: true, loose: true };
+    // (the axis lock: the next point is on that axis through the last, where the pointer, or a point it snaps to, comes
+    // nearest it, as SketchUp's arrow keys hold an inference)
+    const lock = this.s.tk.lock;
+    if (from && lock !== null) {
+      const k = from.key ?? NEW_KEY, d = new THREE.Vector3().setComponent(lock, 1), g = this.s.tk.grid;
+      const near = st.surfaceAt(q.x, q.y, 10), sn = near ? st.snap(q.x, q.y, near.key, want) : st.wireSnap(q.x, q.y);
+      let t = sn && sn.key === k ? sn.pos.clone().sub(from.pos).dot(d) : axisT(from.pos, d, st.rayIn(q.x, q.y, k, from.pos));
+      if (!Number.isFinite(t)) return null;
+      if (g > 0) t = Math.round(t / g) * g;
+      return { key: null, pos: from.pos.clone().addScaledVector(d, t), kind: 'axis', axis: lock };
+    }
     const near = st.surfaceAt(q.x, q.y, 10), no = near ? this.obj(near.key) : null;
     const own = near && no && !no.inst ? st.snap(q.x, q.y, near.key, want) : null;
     const sn = own?.kind === 'vertex' ? own : st.wireSnap(q.x, q.y) ?? own;
@@ -1968,6 +1994,8 @@ export class Session {
       if (e.key === 'Alt' || e.key === 'Shift') { this.cage.move(null, { alt: e.altKey || e.key === 'Alt', shift: e.shiftKey || e.key === 'Shift' }); return true; }
       return true;
     }
+    // (Alt+X, Alt+Y, Alt+Z: the axis lock, on or off. By the key's place: Alt with a letter types another sign on a Mac)
+    if (e.altKey && !mod && !e.shiftKey && /^Key[XYZ]$/.test(e.code)) { this.toggleLock('XYZ'.indexOf(e.code[3]) as 0 | 1 | 2); return true; }
     // (Alt with Move or Turn: the vertices and edges to take; with a Stretch handle held, the stretch from the middle)
     if (e.key === 'Alt') { if (this.stage.dragging) { this.stage.setFromMiddle(true); return true; } this.setPoints(true); return this.points; }
     // (Blender's keys, where they are on: theirs first, the editor's own for the rest; with the editor's own, Blender's

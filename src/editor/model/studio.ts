@@ -145,7 +145,22 @@ export class Studio implements StageView {
     const fovX = 2 * Math.atan(Math.tan(fovY / 2) * (room / Math.max(1, this.h)));
     // (a box's sphere is wider than the box is seen: a model fills the room at three quarters of it)
     this.dist = Math.max(0.5, (sph.radius * 0.74) / Math.sin(Math.min(fovX, fovY) / 2));
-    if (home) { this.yaw = 0.7; this.pitch = 0.42; this.home0 = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: this.target.clone() }; }
+    if (home) { this.yaw = 0.7; this.pitch = 0.42; }
+    // (and back until the box's corners are inside the room: a box seen from its corner, a cube most, fills more than
+    // its sphere's three quarters; a new model's first box opened in the studio overran the view, 15 Dec 2026)
+    const p = new THREE.Vector3(), xs = [b.min.x, b.max.x], ys = [b.min.y, b.max.y], zs = [b.min.z, b.max.z];
+    const lim = 0.9 * Math.min(1, room / Math.max(1, this.w));
+    for (let i = 0; i < 6; i++) {
+      this.place();
+      let m = 0;
+      for (const x of xs) for (const y of ys) for (const z of zs) {
+        p.set(x, y, z).project(this.camera);
+        m = Math.max(m, Math.abs(p.x) / lim, Math.abs(p.y) / 0.9);
+      }
+      if (m <= 1.01) break;
+      this.dist *= Math.min(3, m);
+    }
+    if (home) this.home0 = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: this.target.clone() };
     this.redraw();
   }
   home(): void { this.yaw = this.home0.yaw; this.pitch = this.home0.pitch; this.dist = this.home0.dist; this.target.copy(this.home0.target); this.redraw(); }

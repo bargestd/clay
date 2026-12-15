@@ -213,16 +213,32 @@ export interface ToolSettings {
    *  segments across a round */
   bevel: { kind: 'round' | 'chamfer' | 'scallop'; w: number; segs: number };
   zones: Zones;
+  /** an axis lock (Kobina, 15 Dec 2026: "toggle axis lock when using any transform tool"): 0 east-west (X), 1 up (Y), 2
+   *  north-south (Z), null none. Alt+X, Alt+Y, Alt+Z or an Alt-click on the view gizmo's ball turns it on and off. The
+   *  gizmo shows that axis's handles alone; Move, Turn and Stretch with the keys, the Line tool and the rotation origin's
+   *  drag keep to it. Not kept between sessions */
+  lock: 0 | 1 | 2 | null;
+  /** how much of the game round the model shows in the game's view (1: all of it, as drawn; less: the city faded
+   *  toward the backdrop and the model drawn over it, so what is behind or under the city's surfaces shows). Not kept
+   *  between sessions */
+  worldFade: number;
 }
 
 export interface ModelOpen {
-  /** a landmark's file, or a document another tool lent the editor (src/editor/model/hosted.ts) */
-  kind: 'landmark' | 'host';
+  /** a landmark's file, a document another tool lent the editor (src/editor/model/hosted.ts), or a model of the asset
+   *  library: a new one, one read from a file, or one of the library's own (src/editor/model/assetModel.ts) */
+  kind: 'landmark' | 'host' | 'asset';
   /** the model's id (src/hero/landmarks.gen.ts) and which of its files: the model, its far version, what cars hit */
   id: string; level: 'full' | 'low' | 'col';
   /** the file's stem under landmarks/ */
   stem: string; title: string;
   where: 'window' | 'world';
+  /** an asset's: where it stands in the game (x east, y north, its base's height, its turn, its stretch) and the
+   *  placement it is (null: a spot of its own, at the middle of the view as it opened); its id in the library ('' until
+   *  it is added) */
+  spot?: { x: number; y: number; z: number; turn: number; scale: [number, number, number]; place: string | null; /** how far its own frame is raised
+   *  before it is stretched (a placement on the ground stands on its lowest point: src/render/assetGeo.ts) */ lift: number };
+  asset?: string;
 }
 
 interface Step { label: string; doc: Doc }
@@ -244,6 +260,11 @@ export interface ModelState {
   tk: ToolSettings;
   /** the triangles the file had when opened */
   tris0: number;
+  /** objects drawn see-through while working (Kobina, 15 Dec 2026: "control the opacity of an object/part of a model
+   *  ... while drawing so that I won't have to hide it but still see it and what's below it"): its opacity by key (0.05
+   *  to 1; absent, solid). The view's alone: not in the file, not undone */
+  fade: Readonly<Record<string, number>>;
+  setFade(keys: readonly string[], a: number): void;
   setTk(p: Partial<ToolSettings>): void;
   say(s: string): void;
   /** a step: the document `next` in place of this one, named for the undo list */
@@ -255,10 +276,10 @@ type Pick2 = { active: string | null; sel: number[]; vsel: P3[]; esel: [P3, P3][
 
 const TK_KEY = 'accra.model.tk';
 const TK0: ToolSettings = { tool: 'select', pick: 'face', path: 'both', shape: 'rect', segs: 24, sides: 6, prim: 'box', view: 'finish', wire: true, through: false, alone: false,
-  apart: false, grid: 0, look: 'op_render_f0ede4_r75_w25', lib: true, ctl: true, brush: 'draw', radius: 1, strength: 1, falloff: 'soft', sym: 'off', corner: 'sharp', cornerR: 0.5, alignAxis: 1, bevel: { kind: 'round', w: 0.02, segs: 4 }, remesh: { mode: 'tris', share: 0.5, crease: 30, smooth: 2 }, keys: 'clay', prop: false, propR: 0.05, propFall: 'smooth', rideDrop: 'cut',
+  apart: false, grid: 0, look: 'op_render_f0ede4_r75_w25', lib: true, ctl: true, brush: 'draw', radius: 1, strength: 1, falloff: 'soft', sym: 'off', corner: 'sharp', cornerR: 0.5, alignAxis: 1, bevel: { kind: 'round', w: 0.02, segs: 4 }, remesh: { mode: 'tris', share: 0.5, crease: 30, smooth: 2 }, keys: 'clay', prop: false, propR: 0.05, propFall: 'smooth', rideDrop: 'cut', lock: null, worldFade: 1,
   zones: { tabs: { lt: ['objects'], lb: [], rt: ['edit', 'remesh', 'model'], rb: ['material'] }, on: { lt: 'objects', lb: null, rt: 'edit', rb: 'material' }, wl: 270, wr: 330, sl: 0.6, sr: 0.5 } };
 function tkFrom(): ToolSettings {
-  try { return { ...TK0, ...(JSON.parse(localStorage.getItem(TK_KEY) ?? '{}') as Partial<ToolSettings>), tool: 'select' }; } catch { return TK0; }
+  try { return { ...TK0, ...(JSON.parse(localStorage.getItem(TK_KEY) ?? '{}') as Partial<ToolSettings>), tool: 'select', lock: null, worldFade: 1 }; } catch { return TK0; }
 }
 
 const NONE: Pick2 = { active: null, sel: [], vsel: [], esel: [], osel: [] };
@@ -268,7 +289,12 @@ export const setBeforeCommit = (f: ((prev: Doc, next: Doc) => Doc) | null): void
 const LIMIT = 80;
 
 export const useModel = create<ModelState>((set, get) => ({
-  open: null, loading: null, doc: null, saved: null, past: [], future: [], ...NONE, status: '', tk: tkFrom(), tris0: 0,
+  open: null, loading: null, doc: null, saved: null, past: [], future: [], ...NONE, status: '', tk: tkFrom(), tris0: 0, fade: {},
+  setFade(keys, a) {
+    const fade = { ...get().fade }, v = Math.min(1, Math.max(0.05, a));
+    for (const k of keys) { if (v >= 1) delete fade[k]; else fade[k] = v; }
+    set({ fade });
+  },
   setTk(p) {
     const tk = { ...get().tk, ...p };
     set({ tk });

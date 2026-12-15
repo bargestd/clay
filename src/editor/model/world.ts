@@ -13,7 +13,7 @@ import type { LandmarkEntry } from '../../hero/landmarks.gen';
 import { viewRect } from '../../ui/viewport';
 import { host } from '../host';
 import { blockAt } from '../modules/blocks';
-import { meshOf, type Doc, type Obj } from './doc';
+import { meshOf, type Doc, type ModelOpen, type Obj } from './doc';
 import { lookOf } from './looks';
 import type { Placer, StageView } from './stage';
 import { instanceMatrices } from './studio';
@@ -130,6 +130,33 @@ export class WorldPlacer implements Placer {
   }
 }
 
+/** a model of the asset library where it stands in the game (src/editor/model/assetModel.ts): its own frame put at its
+ *  spot, turned and stretched as its placement is (`moved`); no ground rules of a landmark's */
+export class SpotPlacer implements Placer {
+  readonly moved = new THREE.Matrix4();
+  constructor(spot: NonNullable<ModelOpen['spot']>) {
+    this.moved.compose(new THREE.Vector3(spot.x, spot.z, -spot.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), spot.turn), new THREE.Vector3(...spot.scale))
+      .multiply(new THREE.Matrix4().makeTranslation(0, spot.lift, 0));
+  }
+  begin(_doc: Doc): void { /* nothing the whole model decides */ }
+  place(_o: Obj, m: CarMesh): { pos: Float32Array; uv: Float32Array | null } {
+    // (the game's materials' texture coordinates as the landmarks' are: walls along themselves, the rest from above)
+    const nv = m.pos.length / 3, uv = new Float32Array(nv * 2);
+    for (let v = 0; v < nv; v++) {
+      const x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2];
+      const nl = Math.hypot(m.nrm[v * 3], m.nrm[v * 3 + 1], m.nrm[v * 3 + 2]) || 1, nx = m.nrm[v * 3] / nl, ny = m.nrm[v * 3 + 1] / nl, nz = m.nrm[v * 3 + 2] / nl;
+      const hl = Math.hypot(nx, nz) || 1, wall = Math.abs(ny) < 0.7;
+      uv[v * 2] = wall ? x * (-nz / hl) + z * (nx / hl) : x;
+      uv[v * 2 + 1] = wall ? y : -z;
+    }
+    return { pos: m.pos, uv };
+  }
+  frame(_o: Obj, out: THREE.Matrix4): THREE.Matrix4 { return out.identity(); }
+  instances(o: Obj): { matrices: Float32Array; count: number; at: THREE.Vector3 } | null {
+    return o.inst ? { matrices: instanceMatrices(o), count: o.inst.count, at: new THREE.Vector3() } : null;
+  }
+}
+
 export class WorldView implements StageView {
   readonly renderer = host().renderer;
   readonly camera = host().camera;
@@ -186,10 +213,26 @@ export function enterWorld(entry: LandmarkEntry): void {
   held = { id: entry.id, was, timer: window.setInterval(() => hideGames(entry.id, true), 250) };
 }
 
+/** the game shown round a spot alone (an asset's model: src/editor/model/assetModel.ts): the blocks within `r` metres
+ *  of it isolated, the camera brought to it */
+export function enterSpot(x: number, y: number, r: number): void {
+  leaveWorld();
+  const s = useEditor.getState(), was = [...s.isolated], keys = new Set<string>(), step = 100;
+  s.select([]);
+  s.setTool('select');
+  for (let bx = x - r; bx <= x + r + step; bx += step) for (let by = y - r; by <= y + r + step; by += step) {
+    const k = blockAt(Math.min(bx, x + r), Math.min(by, y + r));
+    if (k) keys.add(k);
+  }
+  s.isolate([...keys]);
+  window.setTimeout(() => host().flyTo(x, y, Math.max(12, r * 0.9), Math.max(20, r * 1.8)), 60);
+  held = { id: '', was, timer: 0 };
+}
+
 export function leaveWorld(): void {
   if (!held) return;
   window.clearInterval(held.timer);
-  hideGames(held.id, false);
+  if (held.id) hideGames(held.id, false);
   const s = useEditor.getState();
   if (s.editing) s.isolate(held.was);
   held = null;

@@ -274,3 +274,23 @@ body.model-world .editor.clay .viewport-host .view-gizmo { top: 12px; bottom: au
 .mdl-addm-busy { color: var(--muted); font-size: 12px; }
 /* edges offset over the surface, as they would drop */
 .veh-snap path.mdl-ride { stroke: #ffd24a; stroke-width: 2; stroke-dasharray: none; fill: none; }
+
+/* the axis lock on the view gizmo (an Alt-click on a ball, or Alt+X, Y, Z): the axis locked ringed */
+.vg-bubble .vg-lock { fill: none; stroke-width: 2; stroke-dasharray: 3 2.2; }
+
+/* the rotation origin's handle, in the middle of Turn's rings (dragged: moved, the rings with it; double-click: back) */
+.mdl-origin { position: absolute; z-index: 4; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; cursor: move; pointer-events: auto; touch-action: none;
+  background: radial-gradient(circle, #ffffff 0 2px, transparent 2.5px), rgba(255, 176, 0, 0.92); border: 2px solid rgba(16, 20, 26, 0.85); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); }
+.mdl-origin:hover { transform: scale(1.18); }
+.mdl-origin.moved { background: radial-gradient(circle, #ffffff 0 2px, transparent 2.5px), #35c8ff; }
+/* the axis lock's X, Y, Z in the options bar, in the axes' colours when on */
+.mdl-lock-pick button.on.ax0 { background: #ff3653; color: #fff; }
+.mdl-lock-pick button.on.ax1 { background: #8adb00; color: #111; }
+.mdl-lock-pick button.on.ax2 { background: #2c8fff; color: #fff; }
+/* the game's share of the picture round the model (the status bar, in the game) */
+.mdl-foot .mdl-worldfade { display: inline-flex; width: 110px; margin: 0 6px; }
+/* an object drawn see-through: its row's opacity */
+.mdl-obj .mdl-fade { font-size: 10px; opacity: 0.75; margin-left: 4px; }
+.mdl-objs-fade { display: flex; align-items: center; gap: 6px; padding: 2px 6px 4px; }
+.mdl-objs-fade > .acc-scrub { flex: 1; min-width: 0; }
+.mdl-objs-fade > button { white-space: nowrap; flex: none; }

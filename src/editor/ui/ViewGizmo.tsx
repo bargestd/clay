@@ -9,6 +9,9 @@
 // the six bubbles moved. While the editor is open only.
 // The vehicles editor has one too (src/editor/ui/VehiclesLibrary.tsx), over its own camera: a `driver` says what the
 // axes are, what a drag and a click do and when a frame is; without one it is the game's camera, as above.
+// Where a view gives `onLock` (the model editor's: Kobina, 15 Dec 2026, "alt/option click an axis (view) gizmo head ...
+// to activate the lock"), an Alt-click on a ball locks the transforms to that axis (either end of it) or lets go, and
+// the axis locked (`locked`) is ringed.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import * as THREE from 'three';
 import { host } from '../host';
@@ -108,7 +111,7 @@ function gameDriver(): ViewGizmoDriver {
   };
 }
 
-export function ViewGizmo({ driver }: { driver?: ViewGizmoDriver } = {}) {
+export function ViewGizmo({ driver, locked = null, onLock }: { driver?: ViewGizmoDriver; locked?: 0 | 1 | 2 | null; onLock?: (axis: 0 | 1 | 2) => void } = {}) {
   const dv = useMemo(() => driver ?? gameDriver(), [driver]);
   const svg = useRef<SVGSVGElement>(null);
   const lines = useRef<(SVGLineElement | null)[]>([]);
@@ -155,6 +158,8 @@ export function ViewGizmo({ driver }: { driver?: ViewGizmoDriver } = {}) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    const k0 = keyOf(e.target);
+    if (e.altKey && onLock && k0 && k0 !== 'home') { onLock('xyz'.indexOf(k0[0]) as 0 | 1 | 2); return; }
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, key: keyOf(e.target), moved: false };
     setActive(true);
@@ -190,7 +195,7 @@ export function ViewGizmo({ driver }: { driver?: ViewGizmoDriver } = {}) {
       onPointerCancel={onUp}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <title>Drag to turn the view · click an axis to look along it · click the middle to reset the view</title>
+      <title>{`Drag to turn the view · click an axis to look along it · click the middle to reset the view${onLock ? ` · Alt-click an axis to lock moves to it${locked !== null ? ` (locked to ${'XYZ'[locked]})` : ''}` : ''}`}</title>
       <circle className="vg-disc" cx={C} cy={C} r={C - 2} />
       {[0, 1, 2].map((i) => (
         <line key={i} ref={(el) => { lines.current[i] = el; }} x1={C} y1={C} x2={C} y2={C} stroke={COLOURS[i]} strokeWidth={2.5} strokeLinecap="round" />
@@ -198,8 +203,9 @@ export function ViewGizmo({ driver }: { driver?: ViewGizmoDriver } = {}) {
       {BUBBLES.map((k, j) => {
         const i = j >> 1, pos = j % 2 === 0, colour = COLOURS[i];
         return (
-          <g key={k} ref={(el) => { bubbles.current[j] = el; }} data-key={k} className={`vg-bubble ${pos ? 'pos' : 'neg'} ${dv.off?.includes(k) ? 'off' : ''}`}>
-            <title>{dv.titles[k]}</title>
+          <g key={k} ref={(el) => { bubbles.current[j] = el; }} data-key={k} className={`vg-bubble ${pos ? 'pos' : 'neg'} ${dv.off?.includes(k) ? 'off' : ''} ${locked === i ? 'locked' : ''}`}>
+            <title>{`${dv.titles[k]}${onLock ? ` · Alt-click: ${locked === i ? 'let go of the lock' : `lock moves to ${k[0].toUpperCase()}`}` : ''}`}</title>
+            {locked === i && <circle className="vg-lock" r={(pos ? R_POS : R_NEG) + 3.5} stroke={colour} />}
             {pos
               ? <circle r={R_POS} fill={colour} />
               : <circle r={R_NEG} fill={colour} fillOpacity={0.28} stroke={colour} strokeWidth={1.5} />}

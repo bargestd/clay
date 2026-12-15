@@ -143,6 +143,10 @@ function FilesMenu() {
           {item('Download edit files', 'world.json and city-edits.json, as downloads', downloadAll)}
           {item('Open world file…', 'A world.json from disk replaces the world edits (saved as Save saves them), and the page loads again', openWorld)}
           {item('Export GLB', 'The isolated blocks (or the block in the middle of the view) as shapes and colours, for Blender; imported back (Assets → Import), it stands where it came from', exportGlb)}
+          {/* Accra Flight: the model editor's models of the asset library (src/editor/model/assetModel.ts) */}
+          {item('New model', 'An empty model in the model editor, alone in its studio; Save adds it to the assets', () => void import('../../../model/assetModel').then((m) => m.newModel('window')))}
+          {item('New model in the game', 'An empty model in the model editor, at the ground in the middle of the view with its blocks round it; Save adds it to the assets and places it there', () => void import('../../../model/assetModel').then((m) => m.newModel('world')))}
+          {item('Open a model file…', 'A .glb from disk opened in the model editor; Save adds it to the assets', () => void import('../../../model/assetModel').then((m) => m.openModelFile('window')))}
         </div>
       )}
     </div>

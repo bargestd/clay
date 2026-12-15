@@ -339,7 +339,7 @@ export class Blender {
     const c0 = st.screenOfWorld(pivot), c = { x: c0.x, y: c0.y };
     // (a press of the key with the pointer on the pivot: start a little off it, as Blender does, so a turn has a way)
     const qq = Math.hypot(q.x - c.x, q.y - c.y) < 4 ? { x: c.x + 60, y: c.y } : q;
-    this.m = { kind, target, pivot, c, q0: qq, q: qq, axis: null, plane: false, local: false, own: this.basisOf(target), typed: '', neg: false, turn: 0, lastA: Math.atan2(qq.y - c.y, qq.x - c.x), prop, ctrl: false };
+    this.m = { kind, target, pivot, c, q0: qq, q: qq, axis: s.tk.lock, plane: false, local: false, own: this.basisOf(target), typed: '', neg: false, turn: 0, lastA: Math.atan2(qq.y - c.y, qq.x - c.x), prop, ctrl: false };
     this.update();
     return true;
   }
