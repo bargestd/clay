@@ -228,6 +228,29 @@ def _match(old: np.ndarray, cands: list, tol: float = 0.6):
     return best, share, cover
 
 
+def _reshaped(old: np.ndarray, kind: int, cands: list, whole: bool, tol: float = 0.6) -> list[int]:
+    """a kerb or drain whose line a road edit changed (Kobina, 18 Dec 2026: edits dropped after a road edit beside them):
+    the new lines of its kind that lie mostly along it (80 % of theirs: it was cut short or cut in two) or that it lies
+    mostly along (80 % of its, and no more than three times its length: it was lengthened). `whole`: the edit is one only
+    a single line can take (its own points): the one sharing most with it"""
+    lo = LineString(old)
+    got = []
+    for j, k, pts in cands:
+        if k != kind:
+            continue
+        ln = LineString(pts)
+        if lo.distance(ln) > tol:
+            continue
+        a = lo.intersection(ln.buffer(tol, cap_style="flat")).length / max(lo.length, 1e-6)
+        b = ln.intersection(lo.buffer(tol, cap_style="flat")).length / max(ln.length, 1e-6)
+        if b >= 0.8 or (a >= 0.8 and ln.length <= 3 * lo.length):
+            got.append((a * lo.length + b * ln.length, j))
+    if not got:
+        return []
+    got.sort(reverse=True)
+    return [got[0][1]] if whole else sorted(j for _s, j in got)
+
+
 def carry_blocks(a: Path, b: Path, blocks: dict, say=print) -> tuple[dict, list]:
     """blocks: {"ci,cj": world.json blocks[k].kerbs with edits}, from the packs of data folder `a` to those of `b`:
     ({"ci,cj": kerbs as they would be}, the edits left for a look by hand). Also the editor's bake
@@ -242,6 +265,7 @@ def carry_blocks(a: Path, b: Path, blocks: dict, say=print) -> tuple[dict, list]
             say(f"  block {key}: not in BEFORE, its edits kept as they are")
             continue
         old = {j: pts for j, kind, pts in A.get(c, {}).get("kerbs", [])}
+        okind = {j: kind for j, kind, pts in A.get(c, {}).get("kerbs", [])}
         new = B.get(c, {}).get("kerbs", [])
         nu = shapely.union_all([LineString(pts).buffer(0.6, cap_style="flat") for j_, k_, pts in new]) if new else None
         moved, added, rows = {}, [], []
@@ -256,9 +280,14 @@ def carry_blocks(a: Path, b: Path, blocks: dict, say=print) -> tuple[dict, list]
             lo = LineString(old[j])
             left = 0.0 if nu is None else lo.intersection(nu).length / max(lo.length, 1e-6)    # (of it, along any new kerb)
             what = "hidden" if ed.get("hidden") else "reshaped" if "pts" in ed else ",".join(ed)
-            if to is not None:
-                moved[str(to)] = ed
-                rows.append(f"    {j} ({what}): -> {to}" + ("" if to == j else "  (index changed)"))
+            # (a line cut in two: a hidden or painted one's pieces all take it; one with its own points goes to one)
+            more = [] if to is not None and "pts" in ed else _reshaped(old[j], okind[j], new, whole="pts" in ed)
+            tos = sorted({t for t in ([to] if to is not None else []) + more if t == to or str(t) not in moved})
+            if tos:
+                for t in tos:
+                    moved[str(t)] = ed
+                rows.append(f"    {j} ({what}): -> {tos if len(tos) > 1 else tos[0]}" + ("" if tos == [j] else "  (index changed)")
+                            + ("" if tos == [to] else "  (reshaped by the road edit)"))
             elif left >= 0.25:
                 rows.append(f"    {j} ({what}): {left:.0%} of it still stands, in other lines ({share:.0%} along {cover}): by hand")
                 byhand.append({"block": key, "was": j, "along": cover, "left": round(left, 2), "edit": ed})
@@ -291,6 +320,7 @@ def carry_drains(a: Path, b: Path, blocks: dict, say=print) -> tuple[dict, list]
             say(f"  block {key}: not in BEFORE, its drain edits kept as they are")
             continue
         old = {j: pts for j, kind, pts in A[c]["drains"]}
+        okind = {j: kind for j, kind, pts in A[c]["drains"]}
         new = B.get(c, {}).get("drains", [])
         moved, rows = {}, []
         for js, ed in sorted(dz["edits"].items(), key=lambda kv: int(kv[0])):
@@ -302,9 +332,14 @@ def carry_drains(a: Path, b: Path, blocks: dict, say=print) -> tuple[dict, list]
             if to is None and ed.get("pts"):
                 to = _match(np.asarray(ed["pts"], np.float64), new)[0]
             what = "hidden" if ed.get("hidden") else ",".join(ed)
-            if to is not None:
-                moved[str(to)] = ed
-                rows.append(f"    {j} ({what}): -> {to}" + ("" if to == j else "  (index changed)"))
+            # (a line cut in two: a hidden or painted one's pieces all take it; one with its own points goes to one)
+            more = [] if to is not None and "pts" in ed else _reshaped(old[j], okind[j], new, whole="pts" in ed)
+            tos = sorted({t for t in ([to] if to is not None else []) + more if t == to or str(t) not in moved})
+            if tos:
+                for t in tos:
+                    moved[str(t)] = ed
+                rows.append(f"    {j} ({what}): -> {tos if len(tos) > 1 else tos[0]}" + ("" if tos == [j] else "  (index changed)")
+                            + ("" if tos == [to] else "  (reshaped by the road edit)"))
             elif ed.get("hidden"):
                 rows.append(f"    {j} (hidden): gone: the edit is dropped")
             else:

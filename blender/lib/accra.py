@@ -74,6 +74,7 @@ def write_glb(lid: str, gpu_instances: bool = False, texcoords: bool = False) ->
     are left out of it and written to <lid>-col.glb, the model's collision for the game (see col())."""
     out = Path(os.environ.get("ACCRA_LANDMARK_OUT") or ROOT / "public/data/v1/landmarks") / f"{lid}.glb"
     out.parent.mkdir(parents=True, exist_ok=True)
+    bare_grass(lid)
     was = {o.name for o in bpy.context.selected_objects} if bpy.context.view_layer else set()
     is_col = lambda o: o.type == "MESH" and o.name.startswith("col_")
     for o in bpy.data.objects:
@@ -117,6 +118,88 @@ def write_glb(lid: str, gpu_instances: bool = False, texcoords: bool = False) ->
         except OSError as e:
             print(f"{lid}: the hand edits were NOT laid over (node could not be run: {e})")
     return out
+
+
+# ------------------------------------------------------------------------------------------------ grass deleted in the editor
+# Kobina, 17 Dec 2026: a site's grass deleted in the game's editor is bare earth, "apply on site rebuild". The editor
+# keeps a point on each stretch deleted in blender/landmarks/edits/<id>.bare.json ({"points": [[x, y, z, "#rrggbb"],
+# ...]}, this file's coordinates and the colour of the ground beside it, pipeline siteground.py; the dev server's POST
+# /__sitegrass writes it and builds the site again). Here, before the model is written (the full one and its low
+# version alike), the turf faces round each point are laid in bare earth (finish soil, src/gen/landmark.ts FIN 67) of
+# its colour: the face under the point (the nearest in height among those over it) and every turf face joined to it
+# by a corner, across objects. Nothing else changes, and a site with no file is written as its script makes it.
+BARE_EARTH = "#84745f"     # (a point with no colour: the city's dry-season ground, pipeline ground.py's target)
+
+
+def bare_grass(lid: str) -> int:
+    """the turf faces round the points deleted in the editor laid in bare earth; how many faces"""
+    f = EDITS / f"{lid.removesuffix('-low')}.bare.json"
+    if not f.exists():
+        return 0
+    pts = [p for p in json.loads(f.read_text()).get("points", []) if len(p) >= 2]
+    if not pts:
+        return 0
+    # the turf faces of every drawn mesh: their corners where they stand (2 cm), and which face holds which corner
+    faces: list[tuple[bpy.types.Object, int, list]] = []
+    at: dict[tuple[int, int, int], list[int]] = {}
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.name.startswith("col_") or not o.data.polygons:
+            continue
+        turf = {i for i, sl in enumerate(o.material_slots) if sl.material and sl.material.name.startswith("op_turf_")}
+        if not turf:
+            continue
+        mw, vs = o.matrix_world, o.data.vertices
+        for poly in o.data.polygons:
+            if poly.material_index not in turf:
+                continue
+            ws = [mw @ vs[v].co for v in poly.vertices]
+            k = len(faces)
+            faces.append((o, poly.index, ws))
+            for w in ws:
+                at.setdefault((round(w.x * 50), round(w.y * 50), round(w.z * 50)), []).append(k)
+    if not faces:
+        print(f"{lid}: grass deleted in the editor: no turf faces in the model")
+        return 0
+
+    def over(px: float, py: float, ws) -> bool:
+        n, inside = len(ws), False
+        for i in range(n):
+            a, b = ws[i], ws[i - 1]
+            if (a.y > py) != (b.y > py) and px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x:
+                inside = not inside
+        return inside
+
+    take: dict[int, bpy.types.Material] = {}
+    for p in pts:
+        px, py = float(p[0]), float(p[1])
+        pz = float(p[2]) if len(p) > 2 and not isinstance(p[2], str) else None
+        bare = op("soil", p[3] if len(p) > 3 and isinstance(p[3], str) else BARE_EARTH, rough=1.0, wear=0.0)
+        hits = [k for k, (_, _, ws) in enumerate(faces) if over(px, py, ws)]
+        if not hits:
+            print(f"{lid}: grass deleted in the editor: no turf at ({px:.1f}, {py:.1f}); the model has changed there")
+            continue
+        seed = min(hits, key=lambda k: abs(sum(w.z for w in faces[k][2]) / len(faces[k][2]) - pz) if pz is not None else 0)
+        todo = [seed]
+        while todo:
+            k = todo.pop()
+            if k in take:
+                continue
+            take[k] = bare
+            for w in faces[k][2]:
+                todo += [j for j in at[(round(w.x * 50), round(w.y * 50), round(w.z * 50))] if j not in take]
+    by_obj: dict[str, list[tuple[int, bpy.types.Material]]] = {}
+    for k, mat in take.items():
+        by_obj.setdefault(faces[k][0].name, []).append((faces[k][1], mat))
+    for name, idx in by_obj.items():
+        o = bpy.data.objects[name]
+        for i, mat in idx:
+            slot = next((s for s, sl in enumerate(o.material_slots) if sl.material == mat), None)
+            if slot is None:
+                o.data.materials.append(mat)
+                slot = len(o.data.materials) - 1
+            o.data.polygons[i].material_index = slot
+    print(f"{lid}: grass deleted in the editor laid in bare earth: {len(take)} faces in {len(by_obj)} object(s), {len(pts)} point(s)")
+    return len(take)
 
 
 # ------------------------------------------------------------------------------------------------ collision

@@ -1581,6 +1581,7 @@ async function main(): Promise<void> {
       const i = Math.floor((x - d[0]) / 10), j = Math.floor((d[3] - y) / 10);
       return i < 0 || j < 0 || i >= gc.w || j >= gc.h ? null : gc.classes[j * gc.w + i];
     },
+    groundClassGrid: () => { const gc = groundClasses, d = tdata.detail.bounds; return gc ? { classes: gc.classes, w: gc.w, h: gc.h, x0: d[0], y1: d[3] } : null; },
     sculptAtlas: () => {
       // (the first stroke of a session without sculpting: an empty field, then the atlas)
       if (!tdata.sculpt) tdata.sculpt = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY, tiles: {} };

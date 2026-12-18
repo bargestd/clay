@@ -105,6 +105,9 @@ export interface EditorHost {
   /** the pipeline's ground class byte at local (x, y) (low nibble the class, high nibble the building cover), null
    *  until the classes have loaded or outside them */
   groundClassAt(x: number, y: number): number | null;
+  /** the same bytes as a grid (10 m cells, rows north to south from its north edge y1, columns east from x0), for a
+   *  batch read in wasm (src/editor/grassPatches.ts patchFill); not a copy, never written */
+  groundClassGrid(): { classes: Uint8Array; w: number; h: number; x0: number; y1: number } | null;
   /** the power lines placed in the editor, as the game draws them (src/render/powerLines.ts), made the first time asked */
   powerLines(): Promise<PowerLines>;
   /** the tunnels placed in the editor, as the game draws them (src/render/tunnels.ts), made the first time asked */

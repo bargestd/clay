@@ -45,6 +45,7 @@ export const FINISHES: readonly { id: string; name: string; hint: string }[] = [
   { id: 'wood', name: 'Timber', hint: 'Planks and boards' },
   { id: 'pitch', name: 'Stone pitching', hint: 'Rubble set in a bank' },
   { id: 'gravel', name: 'Crushed rock', hint: 'Loose stones on a bank' },
+  { id: 'soil', name: 'Bare earth', hint: 'Ground with its grass taken off, in its colour' },
   { id: 'turf', name: 'Turf', hint: 'Rough grass' },
   { id: 'lawn', name: 'Lawn', hint: 'Mown grass' },
   { id: 'lamp', name: 'Lamp', hint: 'Lit at night' },

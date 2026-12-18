@@ -1515,6 +1515,12 @@ export class GrassBlades {
     for (const f of this.far ? [this.near, this.far] : [this.near]) { f.dirty = true; f.dirtyAt ||= performance.now(); }
   }
 
+  /** the classes texture changed in place under the fields (the editor's grass areas deleted: their cells made bare
+   *  earth in it), so the fields are drawn again from it; once a delete, never a frame */
+  groundChanged(): void {
+    for (const f of this.far ? [this.near, this.far] : [this.near]) { f.dirty = true; f.dirtyAt ||= performance.now(); }
+  }
+
   /** on and off while running (the profilers' A/B): off, nothing is drawn or done a frame, and the ground under the
    *  blades is not shaded for them */
   setEnabled(on: boolean): void {

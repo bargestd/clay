@@ -307,7 +307,8 @@ export function convertClaySurfaces(m: CitySolid, g: BufferGeometry, owners: rea
     let v: number;
     if (k < cw.length) {
       const c = cw[k], look = looks(c.owner);
-      if (c.band === 'median') v = m.v(x, y, z, L.turf, WHITE);
+      // (a median's band: grass, or bare earth where its grass was deleted in the editor)
+      if (c.band === 'median') v = m.v(x, y, z, look.median === 'earth' ? L.laterite : L.turf, WHITE);
       else {
         const mat = c.band === 'shoulder' && look.shoulder !== 'same' ? look.shoulder : look.material;
         if (mat === 'pavers') v = m.v(x, y, z, L.pavers, paverOf(look.pavers, c.angle));

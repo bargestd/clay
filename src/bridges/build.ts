@@ -694,7 +694,7 @@ function buildRun(r: Run, runs: Run[], env: BridgeEnv, s: Sink, dec: DecalSink, 
 function median(r: Run, s: Sink, a: number, i: number, j: number, top: (i: number, j: number, off: number, dz?: number) => Pt3, look: RoadLook, ang: number): void {
   const m = r.rd.profile.medianWidth / 2, h = 0.15;
   if (m < 0.2) return;
-  const [layer, col] = look.median === 'grass' ? [L.turf, WHITE] : look.median === 'pavers' ? [L.pavers, surfPaint('pavers', look, false, false, ang, 2, false).col] : [L.concreteClean, CONCRETE];
+  const [layer, col] = look.median === 'grass' ? [L.turf, WHITE] : look.median === 'earth' ? [L.laterite, WHITE] : look.median === 'pavers' ? [L.pavers, surfPaint('pavers', look, false, false, ang, 2, false).col] : [L.concreteClean, CONCRETE];
   const q = [top(a, j, m - CURB_W, h), top(a, j, -(m - CURB_W), h), top(i, j, -(m - CURB_W), h), top(i, j, m - CURB_W, h)];
   s.quad(...(q.map((p) => s.v(p[0], p[1], p[2], layer, col)) as [number, number, number, number]));
   for (const side of [1, -1]) {
@@ -926,7 +926,7 @@ function fillSide(s: Sink, env: BridgeEnv, kind: WallKind, w: WallSpec, P: At, a
   const fv = (p: Pt3, layer: number, col: Rgb, along: number, down: number) =>
     (s.vr && (layer === L.riprap || layer === L.pitch) ? s.vr(p[0], p[1], p[2], layer, col, along, down, -1, 0) : s.v(p[0], p[1], p[2], layer, col));
   if (isSlope(kind)) {
-    const [layer, col] = kind === 'grass' ? [L.turf, WHITE] : [L.pitch, STONE];
+    const [layer, col] = kind === 'grass' ? [L.turf, WHITE] : kind === 'earth' ? [L.laterite, WHITE] : [L.pitch, STONE];
     const toe = (i: number): Pt3 => {
       const e = P(i, o * side, 0), q = P(i, (o + 1) * side, 0), dx = q[0] - e[0], dy = q[1] - e[1];
       const out = toeOut(env, e[0], e[1], e[2], dx, dy, w.slope);

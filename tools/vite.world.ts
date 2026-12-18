@@ -18,6 +18,8 @@
 // POST /__blender?landmark=<id> or ?url=<model path> opens one of the editor's custom models in Blender on this machine
 // (tools/blender/open.py): a hand-built landmark built by its script with its edits (Ctrl+S in Blender saves new ones
 // and exports the game's model); a library model imported.
+// POST /__sitegrass lays a hand-built site's grass deleted in the editor in bare earth and builds the site again.
+// POST /__grass clears grass areas deleted in the editor from the city's data (pipeline/accra_pipeline/grassclear.py).
 // POST /__model?kind=landmark&id=<id>[&root=<data root, v1>] keeps the hand edits made to a hand-built model in the
 // game's model editor (src/editor/model) and lays them over the model the game loads; GET tells them, or with
 // &pristine=1 gives the model as its Blender script made it (see the endpoint below; tools/models/glbmerge.mjs).
@@ -533,6 +535,96 @@ export function worldEdits(root: string): Plugin {
             if (!res.headersSent) json(500, { ok: false, error: String(e) });
           }
         })();
+      });
+      // POST /__grass: grass areas deleted in the editor cleared from the city's data (pipeline/accra_pipeline/
+      // grassclear.py: the stage's ground classes, ground.bin and the patches' file), the body {"runs": [[row, first,
+      // past the last], ...]} of the ground classes' grid; answers with the tool's output (its last line `grassclear
+      // {json}`). One at a time.
+      let grassChain: Promise<unknown> = Promise.resolve();
+      server.middlewares.use('/__grass', (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        let body = '';
+        req.on('data', (c: Buffer) => { body += c.toString('utf8'); if (body.length > 64e6) req.destroy(); });
+        req.on('end', () => {
+          grassChain = grassChain.then(() => new Promise<void>((done) => {
+            let out = '', err = '';
+            const p = spawn('uv', ['run', 'python', '-m', 'accra_pipeline.grassclear'], { cwd: `${root}/pipeline`, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
+            p.stdout.on('data', (b: Buffer) => { out += b.toString('utf8'); });
+            p.stderr.on('data', (b: Buffer) => { err += b.toString('utf8'); });
+            p.on('error', (e) => { res.statusCode = 500; res.end(String(e)); done(); });
+            p.on('close', (code) => {
+              res.statusCode = code === 0 ? 200 : 500;
+              res.end(code === 0 ? out : `${err.split('\n').filter(Boolean).slice(-3).join(' ')} (exit ${code})`);
+              done();
+            });
+            p.stdin.end(body);
+          }));
+        });
+      });
+      // POST /__sitegrass {lid, add: [[x, y, z, wx, wy]], remove: [[x, y, z]]}: a site's grass deleted in the editor
+      // (bare earth) or a delete undone: the points (the site's frame; wx, wy where it is in the city, for the colour
+      // of the ground beside it: pipeline siteground.py) kept in blender/landmarks/edits/<lid>.bare.json as
+      // [x, y, z, "#rrggbb"] (none: no file), then the
+      // site built again headless by its script (blender/lib/accra.py bare_grass lays them while it writes the model).
+      // Answers {ok, points, ms, said} once the model is written. One site at a time.
+      let siteChain: Promise<unknown> = Promise.resolve();
+      server.middlewares.use('/__sitegrass', (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        let body = '';
+        req.on('data', (c: Buffer) => { body += c.toString('utf8'); if (body.length > 1e6) req.destroy(); });
+        req.on('end', () => {
+          siteChain = siteChain.then(async () => {
+            const json = (code: number, o: unknown) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
+            try {
+              const q = JSON.parse(body) as { lid?: string; add?: number[][]; remove?: number[][] };
+              const lid = String(q.lid ?? '');
+              if (!/^[a-z0-9-]+$/.test(lid)) throw new Error('no site');
+              // the site's script: the one that writes this model
+              const dir = `${root}/blender/landmarks`, { readdir } = await import('node:fs/promises');
+              let script = '';
+              for (const f of (await readdir(dir)).filter((n) => n.endsWith('.py'))) {
+                const t = await readFile(`${dir}/${f}`, 'utf8');
+                if (t.includes(`export("${lid}"`) || t.includes(`write_glb("${lid}"`) || new RegExp(`^LID\\s*=\\s*["']${lid}["']`, 'm').test(t)) { script = `${dir}/${f}`; break; }
+              }
+              if (!script) throw new Error(`no script writes ${lid}`);
+              // its points, as asked (a point is the same as another within a centimetre)
+              const file = `${dir}/edits/${lid}.bare.json`, key = (p: number[]) => p.slice(0, 2).map((v) => Math.round(v * 100)).join(',');
+              let pts: number[][] = [];
+              try { pts = (JSON.parse(await readFile(file, 'utf8')) as { points?: number[][] }).points ?? []; } catch { /* none yet */ }
+              const gone = new Set((q.remove ?? []).map(key));
+              pts = pts.filter((p) => !gone.has(key(p)));
+              const add = (q.add ?? []).filter((p) => p.length >= 5 && !pts.some((o) => key(o) === key(p)));
+              if (add.length) {
+                const said = await new Promise<string>((ok, bad) => {
+                  let out = '', err = '';
+                  const p = spawn('uv', ['run', 'python', '-m', 'accra_pipeline.siteground'], { cwd: `${root}/pipeline` });
+                  p.stdout.on('data', (b: Buffer) => { out += b.toString('utf8'); });
+                  p.stderr.on('data', (b: Buffer) => { err += b.toString('utf8'); });
+                  p.on('error', bad);
+                  p.on('close', (code) => (code === 0 ? ok(out) : bad(new Error(err.split('\n').filter(Boolean).slice(-3).join(' ')))));
+                  p.stdin.end(JSON.stringify({ points: add.map((a) => [a[3], a[4]]) }));
+                });
+                const line = said.split('\n').find((l) => l.startsWith('siteground '));
+                const cols = line ? (JSON.parse(line.slice(11)) as { colours: string[] }).colours : [];
+                add.forEach((a, k) => pts.push([+a[0].toFixed(2), +a[1].toFixed(2), +a[2].toFixed(2), cols[k] ?? '#84745f'] as unknown as number[]));
+              }
+              await mkdir(`${dir}/edits`, { recursive: true });
+              if (pts.length) await writeFile(file, JSON.stringify({ points: pts }) + '\n'); else await rm(file, { force: true });
+              const blender = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender', t0 = Date.now();
+              const said = await new Promise<string>((ok, bad) => {
+                let out = '';
+                const p = spawn(blender, ['-b', '--factory-startup', '--python', script], { cwd: root });
+                p.stdout.on('data', (b: Buffer) => { out += b.toString('utf8'); });
+                p.stderr.on('data', (b: Buffer) => { out += b.toString('utf8'); });
+                p.on('error', bad);
+                p.on('close', (code) => (code === 0 && !/Traceback/.test(out) ? ok(out) : bad(new Error(out.split('\n').filter(Boolean).slice(-4).join(' ') || `Blender exited ${code}`))));
+              });
+              json(200, { ok: true, points: pts.length, ms: Date.now() - t0, said: said.split('\n').filter((l) => /bare earth|wrote |grass deleted/.test(l)) });
+            } catch (e) {
+              json(500, { ok: false, error: String(e instanceof Error ? e.message : e) });
+            }
+          });
+        });
       });
       server.middlewares.use('/__world', (req, res) => {
         if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }

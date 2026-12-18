@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_patches_free: (a: number, b: number) => void;
+export const __wbg_surface_free: (a: number, b: number) => void;
+export const __wbg_turf_free: (a: number, b: number) => void;
+export const any_in_area: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const any_inside: (a: number, b: number, c: number, d: number) => number;
+export const patch_fill: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
+export const patch_ring: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const patches_at: (a: number, b: number, c: number) => number;
+export const patches_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+export const ring_grid: (a: number, b: number, c: number, d: number) => [number, number];
+export const ring_runs: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+export const site_seeds: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+export const surface_height_at: (a: number, b: number, c: number) => number;
+export const surface_new: (a: number, b: number, c: number, d: number) => number;
+export const turf_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => void;
+export const turf_comp_xz: (a: number) => [number, number];
+export const turf_comp_y: (a: number) => [number, number];
+export const turf_grid: (a: number) => [number, number];
+export const turf_hit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+export const turf_new: () => number;
+export const turf_runs: (a: number, b: number) => [number, number];
+export const turf_seed_src: (a: number) => number;
+export const turf_surface: (a: number) => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_start: () => void;

@@ -41,9 +41,10 @@ export interface PaverLook { pattern: PaverPattern; scheme: PaverScheme; tone: n
 export const DEFAULT_PAVERS: PaverLook = { pattern: 'uni', scheme: 'redGreySquares', tone: 0.55 };
 
 /** the island of a raised median */
-export const MEDIAN_FILLS = ['grass', 'pavers', 'concrete'] as const;
+export const MEDIAN_FILLS = ['grass', 'earth', 'pavers', 'concrete'] as const;
 export type MedianFill = (typeof MEDIAN_FILLS)[number];
-export const MEDIAN_LABELS: Record<MedianFill, string> = { grass: 'Grass', pavers: 'Block paving', concrete: 'Concrete' };
+/** (earth: bare laterite, as a city median's island whose grass was deleted in the editor, 17 Dec 2026) */
+export const MEDIAN_LABELS: Record<MedianFill, string> = { grass: 'Grass', earth: 'Bare earth', pavers: 'Block paving', concrete: 'Concrete' };
 
 export interface RoadLook {
   /** the carriageway */

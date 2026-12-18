@@ -110,6 +110,13 @@ def run() -> None:
         labels[m] = inv[m] + len(kind_of)
         kind_of += [kind] * n
         print(f"  {['', 'grass', 'forest floor', 'wetland'][kind]}: {n} patches ({time.time() - t0:.0f} s)", file=sys.stderr)
+    write_index(labels, kind_of, bounds, res, t0)
+
+
+def write_index(labels: np.ndarray, kind_of: list[int], bounds, res: float, t0: float) -> None:
+    """the patches (labels: 1.. a patch, 0 none; kind_of: each patch's kind) written as OUT, whole and then renamed (also
+    grassclear.py's, after it clears grass deleted in the editor)"""
+    h, w = labels.shape
     n = len(kind_of)
     lab, rj, ri0, ri1 = runs_of(labels)
     start = np.searchsorted(lab, np.arange(1, n + 2)).astype(np.uint32)
@@ -126,7 +133,9 @@ def run() -> None:
     head = struct.pack("<8I", 0x31505247, w, h, n, len(runs), int(bounds[0]) & 0xFFFFFFFF, int(bounds[3]) & 0xFFFFFFFF, int(res))
     raw = b"".join([head, kinds.tobytes(), box.tobytes(), area.tobytes(), start.tobytes(), runs.tobytes()])
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_bytes(gzip.compress(raw, 9, mtime=0))
+    tmp = OUT.with_suffix(".bin.tmp")
+    tmp.write_bytes(gzip.compress(raw, 9, mtime=0))
+    tmp.replace(OUT)
     big = np.sort(area)[::-1][:3] * res * res / 1e4
     print(f"  {n} patches, {len(runs)} runs, {len(raw) / 1e6:.1f} MB raw, {OUT.stat().st_size / 1e6:.2f} MB gzipped; largest "
           f"{', '.join(f'{a:.0f}' for a in big)} ha ({time.time() - t0:.0f} s)", file=sys.stderr)

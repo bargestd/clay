@@ -303,6 +303,23 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
+        } else if (hFin > 66.5) {       // bare earth (67), where a site's grass was deleted in the editor: the colour of the
+          // ground beside it (pipeline siteground.py), with what the terrain's ground has over its colour: patches of pale
+          // dust and redder laterite, clods and stones (a flat colour read as card, 17 Dec 2026)
+          // (on the world's ground plan at any slope short of a wall, as the terrain's: a bank's own facade coordinates run
+          // along its slope and drew it in streaks. Each scale two reads of the noise, turned and scaled apart, so no grid
+          // of its 4-unit tile shows: the rule on repetition)
+          vec2 sW = abs(vWN.y) > 0.35 ? vHazeW.xz : vec2(abs(vWN.x) > abs(vWN.z) ? vHazeW.z : vHazeW.x, vHazeW.y);
+          vec2 sR = mat2(0.8, -0.6, 0.6, 0.8) * sW * 1.37 + 17.3;
+          float sPx = max(max(fwidth(sW.x), fwidth(sW.y)), 1e-4);
+          // the ground's patches, as the terrain's: pale dust, and redder laterite, some metres to tens across
+          float sDust = smoothstep(0.42, 0.62, 0.5 * (vn(sW * 0.16) + vn(sR * 0.12)));
+          float sRed = smoothstep(0.5, 0.68, 0.5 * (vn(sW * 0.23 + 5.3) + vn(sR * 0.19 + 2.1)));
+          hBase *= mix(mix(vec3(1.0), vec3(0.95, 0.74, 0.6), sRed), vec3(1.3, 1.3, 1.36), sDust * 0.85);
+          float sMid = 0.3 * (0.5 * (vn(sW * 1.3) + vn(sR * 1.1)) - 0.5) + 0.22 * (0.5 * (vn(sW * 4.1 + 3.7) + vn(sR * 3.3)) - 0.5);
+          // stones of a few centimetres, darker, where a pixel is small enough to hold them
+          float sStone = smoothstep(0.56, 0.7, 0.5 * (vn(sW * 6.0 + 11.0) + vn(sR * 5.1 + 3.0))) * (1.0 - smoothstep(0.015, 0.06, sPx));
+          hK = (0.86 + 0.2 * vn(sR * 0.5)) * (1.0 + sMid) * (1.0 - 0.45 * sStone);
         } else if (hFin > 65.5) {       // crushed rock on a bank (66): loose grey stones of 5 to 12 cm, no mortar, the gaps
           // between them in shadow; as the pitching, on the face's own coordinates (a model's bank gives metres along and
           // up it). Kobina, 14 Nov 2026, the Alajo bridge's banks: crushed rock, not stone pitching

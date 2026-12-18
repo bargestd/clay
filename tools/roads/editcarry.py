@@ -2,9 +2,12 @@
 kerbcheck.py carry, kerbapply.mjs). world.json keys them by index in their block: `blocks[k].surfaces.edits` by the
 surface's place among the block's surface polygons, `blocks[k].furniture` by the item's place among the block's
 furniture, both in the road pack's order, which any rebuild of that block's roads can change. Each edited surface is
-matched to the new polygon that covers the same ground (overlap over 90 % both ways), each edited item to the new item
-of the same type within 0.5 m. Unmatched edits are listed and left where they were (a look by hand). The editor's
-bake carries them the same way as it swaps road packs (tools/editor/bakepacks.py: carry_blocks with bake=True).
+matched to the new polygon that covers the same ground (overlap over 90 % both ways), or, where a road edit changed its
+shape (a median lengthened, cut short or cut in two), to the new ones of its kind that mostly lie in it or mostly hold
+it (80 %; one that holds it no more than three times its size), each edited item to the new item of the same type within
+0.5 m (or, moved with its road, the one nearest within 3 m when the next of its type is twice as far). Unmatched
+edits are listed and left where they were (a look by hand). The editor's bake carries them the same way as it swaps road
+packs (tools/editor/bakepacks.py: carry_blocks with bake=True).
 
     python tools/roads/editcarry.py plan OLD_DATA NEW_DATA [--edits=public/edits/world.json] [--out=plan.json]
     python tools/roads/editcarry.py apply plan.json [--edits=public/edits/world.json]
@@ -29,7 +32,8 @@ from kerbcheck import CHUNK, CPP, DETAIL, QUANT, _deltas, read_container  # noqa
 
 
 def read_blocks(data: Path, want: set) -> dict:
-    """(ci, cj) -> {"surf": [Polygon | None by index], "furn": [(type, x, y) by index]} for the blocks in `want`"""
+    """(ci, cj) -> {"surf": [Polygon | None by index], "kind": [rs_kind by index], "furn": [(type, x, y) by index]} for
+    the blocks in `want`"""
     out = {}
     packs = {(ci // CPP, cj // CPP) for ci, cj in want}
     for pi, pj in sorted(packs):
@@ -46,7 +50,7 @@ def read_blocks(data: Path, want: set) -> dict:
             ox, oy = DETAIL[0] + (ci + 0.5) * CHUNK, DETAIL[1] + (cj + 0.5) * CHUNK
             ns, nf = int(s["rs_n"][c]), int(s["fx_n"][c])
             r = ra
-            surf = []
+            surf, kinds = [], [int(k) for k in s["rs_kind"][pa:pa + ns]]
             for p in range(ns):
                 nr = int(s["rs_rings"][pa + p])
                 rr = [rings[r + q] * QUANT + (ox, oy) for q in range(nr)]
@@ -54,7 +58,7 @@ def read_blocks(data: Path, want: set) -> dict:
                 surf.append(shapely.make_valid(Polygon(rr[0], [h for h in rr[1:] if len(h) >= 3])) if len(rr[0]) >= 3 else None)
             furn = [(int(s["fx_type"][fa + k]), float(fq[fa + k][0] * QUANT + ox), float(fq[fa + k][1] * QUANT + oy)) for k in range(nf)]
             if (ci, cj) in want:
-                out[(ci, cj)] = {"surf": surf, "furn": furn}
+                out[(ci, cj)] = {"surf": surf, "kind": kinds, "furn": furn}
             ra = r
             pa += ns
             fa += nf
@@ -75,14 +79,39 @@ def match_surface(old, new: list) -> int | None:
     return bi if best > 0.9 else None
 
 
+def match_reshaped(old, kind: int, new: list, kinds: list, whole: bool) -> list[int]:
+    """a surface whose shape a road edit changed (Kobina, 18 Dec 2026: "a median I had deleted ... came back" after a
+    road edit beside it): the new surfaces of its kind that mostly lie in it (80 % of theirs: it was cut short or cut in
+    two) or mostly hold it (80 % of its, and no more than three times its size: it was lengthened). `whole`: the edit
+    is one only a single surface can take (its own outline): the one sharing most with it"""
+    if old is None or old.is_empty:
+        return []
+    got = []
+    for i, q in enumerate(new):
+        if q is None or kinds[i] != kind or not q.intersects(old):
+            continue
+        a = old.intersection(q).area
+        if a >= 0.8 * q.area or (a >= 0.8 * old.area and q.area <= 3 * old.area):
+            got.append((a, i))
+    if not got:
+        return []
+    got.sort(reverse=True)
+    return [got[0][1]] if whole else sorted(i for _a, i in got)
+
+
 def match_item(old, new: list) -> int | None:
+    """the new item of the same type within 0.5 m; else (a road edit moved its road: 18 Dec 2026) the nearest of its type
+    within 3 m when the next of that type is at least twice as far"""
     t, x, y = old
-    best, bi = 0.5, None
-    for i, (tt, xx, yy) in enumerate(new):
-        d = float(np.hypot(xx - x, yy - y))
-        if tt == t and d <= best:
-            best, bi = d, i
-    return bi
+    ds = sorted((float(np.hypot(xx - x, yy - y)), i) for i, (tt, xx, yy) in enumerate(new) if tt == t)
+    if not ds:
+        return None
+    d0, i0 = ds[0]
+    if d0 <= 0.5:
+        return i0
+    if d0 <= 3.0 and (len(ds) < 2 or ds[1][0] >= 2 * d0):
+        return i0
+    return None
 
 
 def same_part(part: str, a: list, b: list) -> bool:
@@ -107,7 +136,7 @@ def carry_blocks(a: Path, b: Path, blocks: dict, say=print, bake: bool = False) 
     for key in sorted(blocks):
         v = blocks[key]
         ck = tuple(int(x) for x in key.split(","))
-        pa, pb = A.get(ck, {"surf": [], "furn": []}), B.get(ck, {"surf": [], "furn": []})
+        pa, pb = A.get(ck, {"surf": [], "kind": [], "furn": []}), B.get(ck, {"surf": [], "kind": [], "furn": []})
         nb = {}
         for kind, part, pick in (("surfaces", "surf", match_surface), ("furniture", "furn", match_item)):
             src = v.get("surfaces", {}).get("edits", {}) if kind == "surfaces" else v.get("furniture", {})
@@ -124,16 +153,23 @@ def carry_blocks(a: Path, b: Path, blocks: dict, say=print, bake: bool = False) 
                     ni = pick(pa[part][j], pb[part])
                 else:
                     ni = None
-                if ni is None or str(ni) in m:
+                nis = [ni] if ni is not None else []
+                if not nis and part == "surf" and j < len(pa["surf"]):
+                    nis = match_reshaped(pa["surf"][j], pa["kind"][j], pb["surf"], pb["kind"], whole="rings" in ed)
+                    if nis:
+                        say(f"  {key} surface #{j} reshaped: carried to {nis}")
+                nis = [i for i in nis if str(i) not in m]
+                if not nis:
                     by_hand.append({"block": key, "kind": kind, "index": j, "edit": ed})
                     if not bake:
                         m[old_i] = ed                     # (left where it was)
                     continue
-                m[str(ni)] = ed
-                if ni == j:
-                    same += 1
-                else:
-                    moved += 1
+                for ni in nis:
+                    m[str(ni)] = ed
+                    if ni == j:
+                        same += 1
+                    else:
+                        moved += 1
             nb[kind] = m
         plan[key] = nb
     say(f"{same} edits keep their index, {moved} move to a new one, {len(by_hand)} unmatched ({'left out' if bake else 'left as they were'})")

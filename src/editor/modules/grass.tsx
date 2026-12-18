@@ -20,6 +20,14 @@
 // to clear grass there, edit an area over it). Areas merge (the selection's Merge) into one new area of their own round
 // them all, meeting, overlapping or up to a few metres apart, with the first picked's settings; Duplicate makes a copy
 // of an area beside it, its grass its own (nothing is cleared where the copy came from).
+// Kobina, 17 Dec 2026, on a delete that left the grass there and a click that brought its row back: "delete means
+// delete totally from the data we have. clear it completely to recover the storage it takes". So a delete takes the
+// area's grass with it: at once in the view (the cells it was picked on made bare earth, as the data will have them),
+// and on Save from the city's data itself (the stage's ground classes, ground.bin and the patches' file:
+// pipeline/accra_pipeline/grassclear.py, run by the dev server, POST /__grass), with nothing kept in world.json and its
+// saved record, if it had one, gone. A median's or a bank's grass is the road meshes', not the ground's: deleted, it
+// keeps only its outline as picked, hidden (the least that stops it). Undone, it is as it was, in the data too at the
+// next Save, for as long as the undo history holds the step (Save does not clear the history).
 // Saved in world.json `grass` (All grass's, none while it is the defaults), `grassRoad` (Road grass's) and `grassPatches`
 // (the patches edited). The game draws them in src/render/grass.ts and grassPlants.ts.
 import * as THREE from 'three';
@@ -28,13 +36,24 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { entity, lockedNow, seededRows, shown, worldOf, type AccraModule } from '../accra';
+import { entity, lockedNow, moduleFor, seededRows, shown, worldOf, type AccraModule } from '../accra';
+import { blockRoadBits } from '../blockData';
+import { surfDataRings } from './surfaces';
+import { L } from '../../gen/roadKinds';
 import { host } from '../host';
 import { keepShown } from '../shown';
 import { type Pt } from '../draw';
 import { definePath } from '../pathKind';
 import { inside } from '../../gen/place/geom';
-import { patchAt, patchFill, patchIndex, patchRing, patchRuns, turfRingAt } from '../grassPatches';
+import { forgetPatches, nearestOnLines, patchAt, patchFill, patchIndex, patchRing, patchRuns, ringRuns, siteTurfSeeds, turfRingAt } from '../grassPatches';
+import { LANDMARKS } from '../../hero/landmarks.gen';
+import { flat, f32, idx32, turfRs, u8 } from '../turfWasm';
+import { recOf as bridgeRecOf } from './bridgePaths';
+import { roadOf, sideSpan } from '../../bridges/road';
+import { settingsOf, wallOf } from '../../bridges/types';
+import { resolveRoadProfile } from '../vendor/roads/roadClasses';
+import { lookOf } from '../../roads/look';
+import { readSides } from '../../roads/sides';
 import { PATCH_KINDS, grassOf, growsWeights, isDefaultGrass, patchCells, ringArea, type GrassPatchRec, type GrassRec, type GrassRoadRec } from '../../grass/settings';
 
 export const GRASS_GROUP = 'g:grass';
@@ -89,7 +108,7 @@ export const patchArea = (e: EntityBase) => ringArea(ringOf(e));
 
 /** a patch's row: `edited` (a saved one, or once a setting, its fullness, its eye or its shape changes) puts its grass
  *  in the game as its outline says */
-function patchRow(p: GrassPatchRec, edited: boolean): EntityBase {
+function patchRow(p: GrassPatchRec & { name: string }, edited: boolean): EntityBase {
   const { cx, cy, local } = centred(p.ring);
   return entity({ id: p.id, name: p.name, kind: 'grass', parentId: GRASS_GROUP, visible: !p.hidden, position: [cx, host().terrain.heightAt(cx, cy), -cy],
     data: { grass: true, patch: true, kind: p.kind, local, orig: p.orig, rec: p.rec, fullness: p.fullness, named: p.name, edited } });
@@ -97,13 +116,361 @@ function patchRow(p: GrassPatchRec, edited: boolean): EntityBase {
 
 function rows(saved: GrassRec | undefined, road: GrassRoadRec | undefined, patches: GrassPatchRec[] | undefined): EntityBase[] {
   const p = host().camera.position;
+  // (a median's or bank's deleted: no row, kept as it was saved)
+  roadGone.clear();
+  for (const r of patches ?? []) if (Array.isArray(r.orig) && Array.isArray(r.ring) && r.ring.length < 3) roadGone.set(r.id, { id: r.id, kind: r.kind, ring: [], orig: r.orig, hidden: true });
   return [
     entity({ id: GRASS_GROUP, name: 'Grass', kind: 'group', data: { undeletable: true } }),
     entity({ id: GRASS_ALL, name: 'All grass', kind: 'grass', parentId: GRASS_GROUP, position: [p.x, 0, p.z], data: { grass: true, undeletable: true, rec: grassOf(saved) } }),
     entity({ id: GRASS_ROAD, name: 'Road grass', kind: 'grass', parentId: GRASS_GROUP, visible: !road?.hidden, position: [p.x, 0, p.z],
       data: { grass: true, road: true, undeletable: true, rec: road?.rec ?? null } }),
-    ...(patches ?? []).filter((r) => Array.isArray(r.ring) && Array.isArray(r.orig)).map((r) => patchRow({ ...r, rec: grassOf(r.rec) }, true)),
+    ...(patches ?? []).filter((r) => Array.isArray(r.ring) && Array.isArray(r.orig) && r.ring.length >= 3)
+      .map((r) => patchRow({ ...r, name: r.name ?? patchName(r.kind, ringArea(r.ring)), rec: grassOf(r.rec), fullness: r.fullness ?? 0.8 }, true)),
   ];
+}
+
+// ------------------------------------------------------------------ deleted
+/** The ground's grass areas deleted in this session, by row id: the cells (runs of the class grid: row, first, past the
+ *  last) they were picked on and each cell's class as it was (the low nibble, the runs' order); `deleted`: whether the
+ *  row is deleted now (an undo brings it back, a redo deletes it again); `cleared`: whether the city's data has them
+ *  cleared (a Save makes the data match the row: clears what is deleted, puts back what was undone; Kobina, 17 Dec
+ *  2026: "even after save, we should be able to restore a grass patch that was deleted ... the undo history ...
+ *  shouldn't be cleared on save"). Kept while the history can still bring the row back (its records hold it), so an
+ *  undo after Save restores the grass; dropped once no record does (the history cleared, or past its length). */
+interface Gone { runs: Uint16Array; cls: Uint8Array; deleted: boolean; cleared: boolean; busy: boolean }
+const gone = new Map<string, Gone>();
+/** the cells deleted now (cell index), for a click: nothing to pick there */
+let goneCells = new Set<number>();
+/** the medians and banks deleted (saved, or since): their outline as picked, hidden */
+const roadGone = new Map<string, GrassPatchRec>();
+const GROWS = new Set([2, 3, 4, 6]);
+const BARE = 1;
+const gridW = () => { const d = host().frame.detail; return Math.round((d[2] - d[0]) / 10); };
+
+/** a grass area deleted: its grass with it */
+function deleteArea(e: EntityBase): void {
+  const kind = Number(e.data.kind), orig = (e.data.orig as Pt[] | undefined) ?? [];
+  if (orig.length < 3) return;                     // (a copy or a merge: its grass was its outline's alone)
+  if (kind >= 4) { void roadGrassOff(e.id, kind, orig); return; }
+  const was = gone.get(e.id);
+  if (was) { was.deleted = true; goneCellsAgain(); return; }       // (a redo)
+  const ix = patchIndex();
+  const m = ix && e.id.startsWith(`grass:${ix.tag}-`) ? Number(e.id.slice(`grass:${ix.tag}-`.length)) : -1;
+  // (its own cells while the patches' file is the one it was picked from; else the cells its outline as picked holds)
+  const d = host().frame.detail, gw = ix?.w ?? gridW(), gh = ix?.h ?? Math.round((d[3] - d[1]) / 10);
+  const runs = ix && m >= 0 && m < ix.n ? patchRuns(ix, m).slice() : ringRuns(orig, gw, gh, ix?.x0 ?? d[0], ix?.y1 ?? d[3], ix?.cell ?? 10);
+  if (!runs.length) return;
+  // (each cell's class as it is in the data now: what an undo after Save puts back)
+  let n = 0;
+  for (let s = 0; s < runs.length; s += 3) n += runs[s + 2] - runs[s + 1];
+  const cls = new Uint8Array(n), x0 = d[0], y1 = d[3];
+  for (let s = 0, o = 0; s < runs.length; s += 3) for (let i = runs[s + 1]; i < runs[s + 2]; i++) {
+    cls[o++] = (host().groundClassAt(x0 + (i + 0.5) * 10, y1 - (runs[s] + 0.5) * 10) ?? 0) & 15;
+  }
+  gone.set(e.id, { runs, cls, deleted: true, cleared: false, busy: false });
+  goneCellsAgain();
+}
+/** A median's grass deleted (Kobina, 17 Dec 2026: "go with the tiny marker for medians"): the city's median islands
+ *  under it (the pipeline's, roads.py: planted where 2.4 m wide or wider) laid in laterite, as the Surfaces editor lays
+ *  them: their surface rows' material, saved as `blocks["ci,cj"].surfaces.edits[j] = { mat: 6 }`, the road bakes
+ *  carrying it, the blocks built again without the grass. The rows are written into the history as they were, so an
+ *  undo puts the grass back. A road's grass that is no city median (a bridge's, a drawn road's, a site's bank) keeps
+ *  its outline as picked, hidden, until it has a marker of its own. */
+const mediansOf = new Map<string, [string, number][]>();
+async function roadGrassOff(id: string, kind: number, orig: Pt[]): Promise<void> {
+  // (a redo: the islands the delete laid, which are laterite by now)
+  if (kind === 5) {
+    // (a site's grass: bare earth when the site is built again, at Save)
+    const was = siteGone.get(id);
+    if (was) { was.deleted = true; flushPatches(); return; }        // (a redo)
+    const seeds = siteTurfSeeds(orig);
+    if (seeds.size) { siteGone.set(id, { orig, seeds, deleted: true, inFile: false, busy: false }); flushPatches(); return; }
+  }
+  const found = mediansOf.get(id) ?? (kind === 4 ? await cityMediansUnder(orig) : []);
+  if (found.length) mediansOf.set(id, found);
+  if (!found.length) {
+    // (a drawn road's or a bridge's grass: its own setting made bare earth)
+    const own = settingOf.get(id) ?? (kind === 4 ? drawnGrassUnder(orig) : null);
+    if (own) { settingOf.set(id, own); setEarth(own); return; }
+    roadGone.set(id, { id, kind, ring: [], orig, hidden: true }); flushPatches(); return;
+  }
+  const surf = moduleFor('surface');
+  for (const [key, j] of found) {
+    const sid = `surf:${key}:${j}`;
+    if (!useEditor.getState().entities[sid]) surf?.materialise?.({ entityId: sid, kind: 'surface', subject: { key, j }, specificity: 0, distance: 0 });
+  }
+  useEditor.setState((st) => {
+    const ents = { ...st.entities };
+    for (const [key, j] of found) {
+      const r = ents[`surf:${key}:${j}`];
+      if (r && Number(r.data.mat) !== L.laterite) ents[r.id] = { ...r, data: { ...r.data, mat: L.laterite } };
+    }
+    return { entities: ents };
+  });
+}
+/** a drawn road's or a bridge's setting that lays grass: the row, the path in its data, the value it takes for bare
+ *  earth (Kobina, 17 Dec 2026: their grass deleted, "do bridges and drawn roads"); by grass row, for a redo */
+interface OwnGrass { row: string; path: string[]; earth: unknown; what: string }
+const settingOf = new Map<string, OwnGrass>();
+
+/** the value at `path` in `data` set to `v`, copying each level on the way */
+function setIn(data: Record<string, unknown>, path: readonly string[], v: unknown): Record<string, unknown> {
+  const [k, ...rest] = path;
+  const here = (data[k] && typeof data[k] === 'object' ? data[k] : {}) as Record<string, unknown>;
+  return { ...data, [k]: rest.length ? setIn(Array.isArray(here) ? ({ ...here } as unknown as Record<string, unknown>) : here, rest, v) : v };
+}
+function setEarth(o: OwnGrass): void {
+  useEditor.setState((st) => {
+    const e = st.entities[o.row];
+    if (!e) return {};
+    let data = setIn(e.data as Record<string, unknown>, o.path, o.earth);
+    // (an array kept an array: walls)
+    if (o.path[0] === 'walls') data = { ...data, walls: Object.values(data.walls as Record<string, unknown>) };
+    return { entities: { ...st.entities, [o.row]: { ...e, data } } };
+  });
+}
+
+type Ents = ReturnType<typeof useEditor.getState>['entities'];
+/** every drawn road's and bridge's line in the map's metres (x east, y north) */
+function ownerLines(all: Ents): { owners: Ents[string][]; lines: Pt[][] } {
+  const o: { owners: Ents[string][]; lines: Pt[][] } = { owners: [], lines: [] };
+  for (const e of Object.values(all)) {
+    if (e.kind !== 'road' && e.kind !== 'bridgepath') continue;
+    let line: Pt[];
+    if (e.kind === 'road') {
+      const pts = (e.data.points as number[][] | undefined) ?? [];
+      line = pts.map((p) => [e.position[0] + p[0], -(e.position[2] + p[2])] as Pt);
+    } else line = bridgeRecOf(e).nodes.map((n) => [n.x, n.y] as Pt);
+    if (line.length >= 2) { o.owners.push(e); o.lines.push(line); }
+  }
+  return o;
+}
+
+/**
+ * The drawn road or bridge whose grass an area deleted lies on, and which of its settings lays that grass: by where
+ * the area's middle is across the nearest line (its distance out, and which side): a median within the median's half
+ * width, a verge's plants beyond the carriageway, a bridge's fill slope beyond its deck. Only a setting that is grass
+ * now; if the place says none, the one such setting the road has, if it has one. A click's work.
+ */
+function drawnGrassUnder(ring: Pt[]): OwnGrass | null {
+  const { cx, cy } = centred(ring);
+  // (whose meshes the grass is in: the drawn roads', the bridges', neither; city grass by a drawn road is not its)
+  const road = turfIn(ring, (m) => m.parent?.name === 'drawn_roads'), bridge = turfIn(ring, (m) => m.name.startsWith('roads_br'));
+  if (!road && !bridge) return null;
+  type Cand = OwnGrass & { d: number; fit: boolean };
+  const cands: Cand[] = [];
+  const { owners, lines } = ownerLines(useEditor.getState().entities);
+  // the nearest point of each line
+  const near = nearestOnLines(lines, cx, cy);
+  for (let q = 0; q < owners.length; q++) {
+    const e = owners[q], best = near[q * 3], side = near[q * 3 + 1], seg = near[q * 3 + 2];
+    if (!(e.kind === 'road' && road) && !(e.kind === 'bridgepath' && bridge)) continue;
+    if (best > 60) continue;
+    const s = side === 1 ? 'l' : 'r', data = e.data as Record<string, unknown>;
+    const look = lookOf(e.id, data), sides = readSides(data);
+    let hw: number, medianHalf: number, deck = Infinity;
+    if (e.kind === 'road') {
+      const prof = resolveRoadProfile(data);
+      hw = prof.carriagewayHalfWidth;
+      medianHalf = (data.furniture as { median?: boolean } | undefined)?.median === true ? prof.medianWidth / 2 : 0;
+      deck = hw + prof.shoulderWidth + sideSpan((data.sides as Record<string, unknown> | undefined)?.[s]);
+    } else {
+      const def = bridgeRecOf(e), r = roadOf(def);
+      hw = r.hw; medianHalf = r.median ? r.profile.medianWidth / 2 : 0;
+      deck = r.hw + r.shoulder + (side === 1 ? r.spanL : r.spanR);
+      // a fill slope of grass on this side of the stretch
+      const st = settingsOf(def), n = def.nodes[seg], w = n ? wallOf(def, st, n) : null, key = side === 1 ? 'left' : 'right';
+      if (w && w[key] === 'grass') {
+        const k = n.wall ? ((data.walls as { id: string }[] | undefined) ?? []).findIndex((x) => x.id === n.wall) : -1;
+        const path = k >= 0 ? ['walls', String(k), key] : ['settings', 'wall'];
+        const earth = k >= 0 ? 'earth' : { ...st.wall, [key]: 'earth' };
+        cands.push({ row: e.id, path, earth, what: `${e.name}: its ${s === 'l' ? 'left' : 'right'} slope`, d: best, fit: best > deck - 0.3 });
+      }
+    }
+    if (medianHalf > 0 && look.median === 'grass')
+      cands.push({ row: e.id, path: ['look', 'median'], earth: 'earth', what: `${e.name}: its median`, d: best, fit: best <= medianHalf + 0.5 });
+    if (sides?.[s].on.plants && sides[s].plants.ground === 'grass' && data.sides)
+      cands.push({ row: e.id, path: ['sides', s, 'plants', 'ground'], earth: 'earth', what: `${e.name}: its ${s === 'l' ? 'left' : 'right'} verge`, d: best,
+        fit: best > hw - 0.3 && best < deck + 0.3 });
+  }
+  const fits = cands.filter((c) => c.fit).sort((a, b) => a.d - b.d);
+  return fits[0] ?? null;
+}
+
+/** whether grass of the meshes `which` takes lies under the area: a point of its inside (a grid of at most about 400)
+ *  in one of their grass triangles */
+export function turfIn(ring: Pt[], which: (m: THREE.Mesh) => boolean): boolean {
+  let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity;
+  for (const [x, y] of ring) { xa = Math.min(xa, x); xb = Math.max(xb, x); ya = Math.min(ya, y); yb = Math.max(yb, y); }
+  const step = Math.max(0.3, Math.sqrt(((xb - xa) * (yb - ya)) / 400)), pts: Pt[] = [];
+  // (the points and each mesh's triangles in Rust, wasm/accra-turf; `?turf=ts` the TypeScript below)
+  const T = turfRs();
+  let ptsF = T ? T.ring_grid(flat(ring), step, 0) : null;
+  if (!T) for (let y = ya + step / 2; y < yb; y += step) for (let x = xa + step / 2; x < xb; x += step) if (inside(x, y, ring)) pts.push([x, y]);
+  if (T && !ptsF!.length) { const c = centred(ring); ptsF = new Float64Array([c.cx, c.cy]); }
+  if (!T && !pts.length) { const c = centred(ring); pts.push([c.cx, c.cy]); }
+  let hit = false;
+  const sph = new THREE.Sphere(), cx = (xa + xb) / 2, cz = -(ya + yb) / 2, r = Math.hypot(xb - xa, yb - ya) / 2;
+  host().scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (hit || !m.isMesh || !which(m)) return;
+    const g = m.geometry, a = g.getAttribute('aLayer') as THREE.BufferAttribute | undefined, p = g.getAttribute('position');
+    if (!a || !p) return;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    sph.copy(g.boundingSphere!).applyMatrix4(m.matrixWorld);
+    if (Math.hypot(sph.center.x - cx, sph.center.z - cz) > sph.radius + r) return;
+    if (T) { hit = T.turf_hit(f32(p.array), idx32(g.index?.array), u8(a.array), L.turf, new Float64Array(m.matrixWorld.elements), ptsF!); return; }
+    const e = m.matrixWorld.elements, P = p.array, A = a.array, idx = g.index?.array, n = idx ? idx.length : p.count;
+    const X = (v: number) => e[0] * P[v * 3] + e[4] * P[v * 3 + 1] + e[8] * P[v * 3 + 2] + e[12];
+    const Y = (v: number) => -(e[2] * P[v * 3] + e[6] * P[v * 3 + 1] + e[10] * P[v * 3 + 2] + e[14]);
+    for (let t = 0; t + 2 < n && !hit; t += 3) {
+      const v0 = idx ? idx[t] : t, v1 = idx ? idx[t + 1] : t + 1, v2 = idx ? idx[t + 2] : t + 2;
+      if (A[v0] !== L.turf || A[v1] !== L.turf || A[v2] !== L.turf) continue;
+      const tri: Pt[] = [[X(v0), Y(v0)], [X(v1), Y(v1)], [X(v2), Y(v2)]];
+      const txa = Math.min(tri[0][0], tri[1][0], tri[2][0]), txb = Math.max(tri[0][0], tri[1][0], tri[2][0]);
+      const tya = Math.min(tri[0][1], tri[1][1], tri[2][1]), tyb = Math.max(tri[0][1], tri[1][1], tri[2][1]);
+      if (txb < xa || txa > xb || tyb < ya || tya > yb) continue;
+      for (const [x, y] of pts) if (x >= txa && x <= txb && y >= tya && y <= tyb && inside(x, y, tri)) { hit = true; break; }
+    }
+  });
+  return hit;
+}
+
+/** the city's planted median islands (block, index) that a grass area's outline lies over: a point of the outline's
+ *  inside (on a grid of about a metre) in the island's outline */
+export async function cityMediansUnder(ring: Pt[]): Promise<[string, number][]> {
+  if (ring.length < 3) return [];
+  let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity;
+  for (const [x, y] of ring) { xa = Math.min(xa, x); xb = Math.max(xb, x); ya = Math.min(ya, y); yb = Math.max(yb, y); }
+  const step = Math.min(2, Math.max(0.4, Math.hypot(xb - xa, yb - ya) / 400)), pts: Pt[] = [];
+  // (the points and the islands' tests in Rust, wasm/accra-turf; `?turf=ts` the TypeScript)
+  const T = turfRs();
+  let ptsF = T ? T.ring_grid(flat(ring), step, 20000) : null;
+  if (!T) for (let y = ya + step / 2; y < yb && pts.length < 20000; y += step) for (let x = xa + step / 2; x < xb; x += step) if (inside(x, y, ring)) pts.push([x, y]);
+  if (T && !ptsF!.length) { const c = centred(ring); ptsF = new Float64Array([c.cx, c.cy]); }
+  if (!T && !pts.length) { const c = centred(ring); pts.push([c.cx, c.cy]); }
+  const f = host().frame, out: [string, number][] = [];
+  const i0 = Math.max(0, Math.floor((xa - f.detail[0]) / f.chunk)), i1 = Math.min(f.chunksX - 1, Math.floor((xb - f.detail[0]) / f.chunk));
+  const j0 = Math.max(0, Math.floor((ya - f.detail[1]) / f.chunk)), j1 = Math.min(f.chunksY - 1, Math.floor((yb - f.detail[1]) / f.chunk));
+  for (let ci = i0; ci <= i1; ci++) for (let cj = j0; cj <= j1; cj++) {
+    const key = `${ci},${cj}`, b = await blockRoadBits(key);
+    if (!b) continue;
+    const eds = host().worldEdits.data.blocks[key]?.surfaces?.edits;
+    for (let j = 0; j < b.sn; j++) {
+      const ed = eds?.[j];
+      if (b.sKind[j] !== 4 || ed?.hidden || (ed?.mat ?? b.sMat[j]) !== L.turf) continue;
+      const rings = ed?.rings ?? surfDataRings(key, j);
+      if (!rings[0] || rings[0].length < 3) continue;
+      let ra = Infinity, rb = -Infinity, sa = Infinity, sb = -Infinity;
+      for (const [x, y] of rings[0]) { ra = Math.min(ra, x); rb = Math.max(rb, x); sa = Math.min(sa, y); sb = Math.max(sb, y); }
+      if (rb < xa || ra > xb || sb < ya || sa > yb) continue;
+      if (T) {
+        const starts = new Uint32Array(rings.length);
+        let n = 0;
+        rings.forEach((r, k) => { starts[k] = n; n += r.length; });
+        if (T.any_in_area(ptsF!, flat(rings.flat() as Pt[]), starts)) out.push([key, j]);
+      } else if (pts.some(([x, y]) => x >= ra && x <= rb && y >= sa && y <= sb && inside(x, y, rings[0]) && !rings.slice(1).some((h) => inside(x, y, h)))) out.push([key, j]);
+    }
+  }
+  return out;
+}
+/** the hand-built sites' grass deleted in this session, by row id: its outline as picked (its blades gone from the view
+ *  at once), a point on each stretch of it by site (siteTurfSeeds), whether the row is deleted now and whether the
+ *  site's file has the points (blender/landmarks/edits/<id>.bare.json: a Save makes the file match and builds the site
+ *  again, the grass bare earth in its model); kept while the history can bring the row back */
+interface SiteGone { orig: Pt[]; seeds: Map<string, number[][]>; deleted: boolean; inFile: boolean; busy: boolean }
+const siteGone = new Map<string, SiteGone>();
+
+/** Save: each site whose grass was deleted or undone since built again with its points as the rows say, one site at a
+ *  time, in the background (a few minutes a site); then the game's copy read again. A word for the status line. */
+function sitesOwed(to: 'file' | 'browser'): string {
+  for (const [id, g] of siteGone) if (!g.busy && g.deleted === g.inFile && !inHistory(id) && !useEditor.getState().entities[id]) siteGone.delete(id);
+  const owed = [...siteGone.entries()].filter(([, g]) => !g.busy && g.deleted !== g.inFile);
+  if (!owed.length) return '';
+  const lids = new Set(owed.flatMap(([, g]) => [...g.seeds.keys()]));
+  if (to !== 'file') return `; ${lids.size} site${lids.size === 1 ? '' : 's'} to build again on the dev server's Save`;
+  for (const [, g] of owed) g.busy = true;
+  void (async () => {
+    for (const lid of lids) {
+      const mine = owed.filter(([, g]) => g.seeds.has(lid));
+      const add = mine.filter(([, g]) => g.deleted).flatMap(([, g]) => g.seeds.get(lid)!), remove = mine.filter(([, g]) => !g.deleted).flatMap(([, g]) => g.seeds.get(lid)!);
+      useEditor.getState().setStatus(`Building ${lid} again with its grass as edited (a few minutes)…`);
+      try {
+        const r = await fetch('/__sitegrass', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lid, add, remove }) });
+        const out = await r.json().catch(() => null) as { ok?: boolean; error?: string; ms?: number; said?: string[] } | null;
+        if (!r.ok || !out?.ok) throw new Error(out?.error ?? String(r.status));
+        // (the game's copy made again from the file)
+        const e = LANDMARKS.find((l) => l.id === lid);
+        if (e) host().streaming.refresh(['landmark'], ...e.bounds);
+        useEditor.getState().setStatus(`${e?.name ?? lid} built again: ${out.said?.find((l) => /bare earth/.test(l)) ?? 'its grass as edited'} (${Math.round((out.ms ?? 0) / 1000)} s)`);
+      } catch (err) {
+        console.error('site grass', lid, err);
+        useEditor.getState().setStatus(`${lid} not built again (Save tries again): ${err instanceof Error ? err.message : String(err)}`);
+        for (const [, g] of mine) g.busy = false;
+        continue;
+      }
+    }
+    // (done where every site it lies on was built; a failed one is asked again at the next Save: adding a point it has,
+    // or taking one it has not, changes nothing)
+    for (const [, g] of owed) if (g.busy) { g.inFile = g.deleted; g.busy = false; }
+  })();
+  return `; building ${lids.size} site${lids.size === 1 ? '' : 's'} again with the grass deleted (in the background)`;
+}
+
+/** a delete undone: its grass as it was (in the data too, at the next Save, if one cleared it) */
+function undelete(id: string): void {
+  roadGone.delete(id);
+  const sg = siteGone.get(id);
+  if (sg?.deleted) { sg.deleted = false; flushPatches(); }
+  const g = gone.get(id);
+  if (g?.deleted) { g.deleted = false; goneCellsAgain(); }
+}
+function goneCellsAgain(): void {
+  const w = gridW();
+  goneCells = new Set();
+  for (const { runs, deleted } of gone.values()) if (deleted) for (let s = 0; s < runs.length; s += 3) for (let i = runs[s + 1]; i < runs[s + 2]; i++) goneCells.add(runs[s] * w + i);
+}
+/** whether a record of the undo history holds the row */
+function inHistory(id: string): boolean {
+  const s = useEditor.getState();
+  return [...s.past, ...s.future].some((h) => id in (h.entities as Record<string, EntityBase>));
+}
+
+/** Save: the city's data made to match the rows by the dev server (in the background): the areas deleted since cleared
+ *  from it, those undone after a Save cleared them put back; a word for the status line */
+function clearOwed(to: 'file' | 'browser'): string {
+  // (what no undo can bring back any more, and is as the data has it, is forgotten)
+  for (const [id, g] of gone) if (!g.busy && g.deleted === g.cleared && !inHistory(id) && !useEditor.getState().entities[id]) gone.delete(id);
+  const owed = [...gone.entries()].filter(([, g]) => !g.busy && g.deleted !== g.cleared);
+  if (!owed.length) return '';
+  const clear = owed.filter(([, g]) => g.deleted), back = owed.filter(([, g]) => !g.deleted);
+  const words = [clear.length && `${clear.length} deleted grass area${clear.length === 1 ? '' : 's'} from`, back.length && `${back.length} grass area${back.length === 1 ? '' : 's'} undone back into`]
+    .filter(Boolean).join(' and ');
+  if (to !== 'file') return `; ${words} the city's data on the dev server's Save`;
+  const runsOf = (g: Gone) => { const out: number[][] = []; for (let s = 0; s < g.runs.length; s += 3) out.push([g.runs[s], g.runs[s + 1], g.runs[s + 2]]); return out; };
+  const body = { runs: clear.flatMap(([, g]) => runsOf(g)), restore: back.map(([, g]) => ({ runs: runsOf(g), cls: [...g.cls] })) };
+  // (what each is asked to become, taken as done when the server says so)
+  const want = owed.map(([id, g]) => [id, g.deleted] as const);
+  for (const [, g] of owed) g.busy = true;
+  void fetch('/__grass', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(async (r) => {
+      const t = await r.text();
+      if (!r.ok) throw new Error(t || String(r.status));
+      const m = /^grassclear (\{.*\})$/m.exec(t), res = m ? JSON.parse(m[1]) as { cells: number; restored?: number; after?: Record<string, number>; before?: Record<string, number> } : null;
+      for (const [id, d] of want) { const g = gone.get(id); if (g) { g.cleared = d; g.busy = false; } }
+      // (the patches' file is written again: read anew at the next click)
+      forgetPatches();
+      patchIndex();
+      const kb = (b?: Record<string, number>) => (b ? Math.round(((b['ground.bin'] ?? 0) + (b['grass_patches.bin'] ?? 0)) / 1024) : 0);
+      useEditor.getState().setStatus(`City's grass data: ${(res?.cells ?? 0).toLocaleString()} cells cleared, ${(res?.restored ?? 0).toLocaleString()} put back`
+        + (res?.before && res.after ? `; ground files ${kb(res.before).toLocaleString()} KB → ${kb(res.after).toLocaleString()} KB` : ''));
+    })
+    .catch((err: unknown) => {
+      for (const [id] of want) { const g = gone.get(id); if (g) g.busy = false; }
+      console.error('grass clear', err);
+      useEditor.getState().setStatus(`The city's grass data not changed (the view is as you left it; Save tries again): ${err instanceof Error ? err.message : String(err)}`);
+    });
+  return `; ${words} the city's data`;
 }
 
 // ------------------------------------------------------------------ to the game
@@ -121,6 +488,8 @@ function flushRoad(e: EntityBase): void {
  *  dragging, its outline as it is now */
 let patchesDue = false;
 let moving: { id: string; ring: Pt[] } | null = null;
+/** whether the last flush drew areas deleted (one that undoes the last of them draws the fields again too) */
+let goneDrawn = false;
 function flushPatches(): void {
   if (patchesDue) return;
   patchesDue = true;
@@ -129,17 +498,27 @@ function flushPatches(): void {
     const g = host().grass();
     if (!g) return;
     const rows = seededRows(isGrassPatch).filter((e) => edited(e) || moving?.id === e.id);
-    const list = rows.map((e) => ({
+    const all = recOf(useEditor.getState().entities[GRASS_ALL]);
+    const list = [...rows.map((e) => ({
       ring: moving?.id === e.id ? moving.ring : ringOf(e), orig: e.data.orig as Pt[], rec: recOf(e), cover: Number(e.data.fullness), hidden: !e.visible,
       road: Number(e.data.kind) === 4,
-    }));
+    })), ...[...roadGone.values()].map((r) => ({ ring: [], orig: r.orig, rec: all, cover: 0, hidden: true, road: r.kind === 4 })),
+    ...[...siteGone.values()].filter((g) => g.deleted).map((g) => ({ ring: [], orig: g.orig, rec: all, cover: 0, hidden: true, road: false }))];
     g.setPatches(list);
-    // (the ground under them: its grass colour, its texture and the blades follow their outlines: src/render/groundPaint.ts)
-    const kinds = rows.map((e) => Number(e.data.kind));
+    // (the ground under them: its grass colour, its texture and the blades follow their outlines: src/render/groundPaint.ts;
+    // under the areas deleted, bare earth where it grew grass, an area's outline now over it as it says)
+    const kinds = [...rows.map((e) => Number(e.data.kind)), ...[...roadGone.values()].map((r) => r.kind), ...[...siteGone.values()].filter((g) => g.deleted).map(() => 5)];
+    const deleted = goneCells.size;
     void host().groundPaint().then((gp) => {
       if (!gp) return;
       const base = (o: number) => host().groundClassAt(gp.x0 + ((o % gp.w) + 0.5) * 10, gp.y1 - (Math.floor(o / gp.w) + 0.5) * 10) ?? 0;
-      gp.overlay(patchCells(list, kinds, base, gp.w, gp.h, gp.x0, gp.y1));
+      const cells = new Map<number, number>();
+      for (const o of goneCells) if (GROWS.has(base(o) & 15)) cells.set(o, BARE);
+      for (const [o, c] of patchCells(list, kinds, base, gp.w, gp.h, gp.x0, gp.y1)) cells.set(o, c);
+      gp.overlay(cells);
+      // (the blades read the ground's classes: drawn again from them)
+      if (deleted || goneDrawn) g.groundChanged();
+      goneDrawn = deleted > 0;
     }).catch((err: unknown) => console.warn('grass patches: the ground', err));
   });
 }
@@ -170,12 +549,18 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
     const t = turfRingAt(x, y);
     if (!t) return hit(GRASS_ROAD, MENU_HIT.BODY + 1);
     const c = t.ring.reduce((a, [px, py]) => [a[0] + px / t.ring.length, a[1] + py / t.ring.length], [0, 0]);
+    // (a median or bank deleted: its grass is gone, nothing to pick)
+    const tid = `grass:m${Math.round(c[0])}_${Math.round(c[1])}`;
+    if (roadGone.has(tid) || siteGone.get(tid)?.deleted) return null;
     return { ...hit(`grass:m${Math.round(c[0])}_${Math.round(c[1])}`, MENU_HIT.BODY + 1), subject: { grass: `grass:m${Math.round(c[0])}_${Math.round(c[1])}`, turf: t } };
   }
   const c = host().groundClassAt(x, y);
   if (c === null || !(growsWeights(recOf(all).grows)[c & 15] > 0) || all.locked) return null;
   const ix = patchIndex();
   const [i, j] = cellOf(x, y), k = ix ? patchAt(ix, i, j) : -1;
+  // (an area deleted: its grass is gone, nothing to pick)
+  const d = host().frame.detail;
+  if (goneCells.has(j * Math.round((d[2] - d[0]) / 10) + i)) return null;
   return ix && k >= 0 ? hit(`grass:${ix.tag}-${k}`, MENU_HIT.BODY - 6, k) : hit(GRASS_ALL, MENU_HIT.BODY - 6);
 }
 
@@ -187,7 +572,7 @@ function materialise(hit: MenuHitCandidate): void {
   const s = useEditor.getState();
   if (s.entities[sub.grass]) return;
   const all = s.entities[GRASS_ALL], road = s.entities[GRASS_ROAD];
-  let rec: GrassPatchRec;
+  let rec: GrassPatchRec & { name: string };
   if (sub.turf) {
     // (a median's grass is the road's: full where it is)
     const ring = sub.turf.ring;
@@ -298,12 +683,14 @@ export function grassModule(): AccraModule {
       if (isGrassPatch(e)) {
         // (a copy Duplicate made: its ids are the store's, not a picked area's)
         if (!prev && !e.id.startsWith('grass:') && (e.data.orig as Pt[] | undefined)?.length) ownCopy(e);
+        // (a delete undone: its grass as it was)
+        if (!prev && (gone.has(e.id) || roadGone.has(e.id) || siteGone.has(e.id))) undelete(e.id);
         if (moving?.id === e.id) moving = null;
         flushPatches();
       } else if (isGrassRoad(e)) flushRoad(e);
       else flush(e);
     },
-    removed(e) { if (isGrassPatch(e)) flushPatches(); },
+    removed(e) { if (isGrassPatch(e)) { deleteArea(e); flushPatches(); } },
     // (while the gizmo drags it: the game's patch goes with it)
     preview(e, o) {
       if (!isGrassPatch(e)) return;
@@ -321,8 +708,10 @@ export function grassModule(): AccraModule {
       const keep = seededRows(isGrassPatch).filter((e) => edited(e) || e.name !== e.data.named);
       const list: GrassPatchRec[] = keep.map((e) => ({ id: e.id, name: e.name, kind: Number(e.data.kind), ring: ringOf(e), orig: e.data.orig as Pt[], rec: recOf(e),
         fullness: Number(e.data.fullness), ...(e.visible ? {} : { hidden: true }) }));
+      for (const r of roadGone.values()) if (!list.some((p) => p.id === r.id)) list.push(r);
       if (list.length) w.grassPatches = list; else delete w.grassPatches;
     },
+    saved: (to) => clearOwed(to) + sitesOwed(to),
     canReparent: (e, parent) => !isGrass(e) || parent?.id === GRASS_GROUP,
     // (a patch is moved, turned and scaled on the ground; All grass and Road grass are not places, and have no box round them)
     ...grassPath.hooks,

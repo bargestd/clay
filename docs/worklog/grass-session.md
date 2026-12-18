@@ -782,3 +782,223 @@ scratch worktree (tsc clean; on its own server every program linked, a patch res
 tree: the two `keepShown` lines in src/editor/modules/grass.tsx (src/editor/shown.ts is the editor session's, not
 committed: they go in with it), the cuttings' `uGrX` in grass.ts, other sessions' hunks in main.ts and worldEdits.ts,
 and this session's `.claude/launch.json` entry (its paths are this machine's scratchpad).
+
+## 17 Dec 2026: a delete takes the grass with it
+
+Kobina: "When I delete a patch of grass ... it goes back to how it was after pressing save. a delete removes the item
+from the entities list but it still show on screen and clicking it again brings it back ... delete means delete
+totally from the data we have. clear it completely to recover the storage it takes."
+
+Cause (reproduced, tools/editor/grassdelcheck.mjs on :5173 with Save stubbed): since 14 Nov a delete dropped the row and
+any saved record, so the city's own grass (the pipeline's ground classes) was simply left as it was; a click found the
+same patch in grass_patches.bin and made the row again. Edits from the pane held through Save and a reload in the
+check (fullness 0, then Save, then reload: bare); an edited area that was then deleted went back to the city's grass,
+which is what "it goes back" was.
+
+Now:
+- Delete (src/editor/modules/grass.tsx deleteArea): the area's cells (its own runs while the patches' file is the one
+  it was picked from, else the cells its picked outline holds) are bare earth in the view at once (ground overlay +
+  GrassBlades.groundChanged, the fields drawn again from the classes); a click there picks nothing.
+- Save: the dev server's POST /__grass (tools/vite.world.ts) runs pipeline/accra_pipeline/grassclear.py: those cells
+  made earth in the stage's ground.npz, ground.bin (as pack.py writes it; manifest bytes.ground updated) and taken out of
+  grass_patches.bin (read back to a label grid and written by grasspatches.write_index: a round trip with nothing
+  cleared is byte-identical). Nothing goes into world.json; a saved record of the area is dropped. Only a ground stage
+  run (satellite + OSM again) would bring it back.
+- Medians and banks: their grass is the road meshes', so a delete keeps `{id, kind, ring: [], orig, hidden}` only (no
+  row, carried through Save, nothing to pick there).
+- Undo before Save: as it was, nothing cleared.
+
+Checked: delete -> bare at once (shown class 1, base 2) -> Save cleared 342 cells, patches 82,740 -> one fewer, index
+re-read (tag changed) -> reload: base class 1, no patch under the cell, the picture as the live delete. Undo checked.
+The data files were restored from backups after each run (hashes match). Median delete not run in a browser.
+Cost: editor only; nothing per frame. ground.bin 4,935,397 -> 4,935,389 bytes for the test area.
+TypeScript left: ringRuns / goneCells / the overlay loop in grass.tsx (once a delete, editor only), with patchCells and
+patchRing beside them: a port of the editor's patch helpers to Rust is open.
+
+### 17 Dec, second round: undo after Save; the patches' tag
+
+Kobina: "even after save, we should be able to restore a grass patch that was deleted because there should be info
+about it in the undo history, which shouldn't be cleared on save". Save never cleared the history (only the History
+menu's Clear and a reload do); what was missing was the data. Now each deleted area keeps, in grass.tsx `gone`, its
+cells and each cell's class as it was, whether its row is deleted now and whether the data has it cleared; every Save
+makes the data match (POST /__grass {runs, restore: [{runs, cls}]}: grassclear.py clears the one and puts the other's
+classes back, the cells put back a patch of their own a kind). An entry is forgotten once no history record holds the
+row and the data matches it. Checked: delete -> Save (342 cleared) -> Undo -> Save (342 put back) -> reload: grass,
+pickable; ground.bin byte-identical to the original, the stage's ground array identical, the patches' file covering the
+same cells (the field numbered last). Originals restored after the run.
+
+Found on the way: the patches' tag was their counts alone, and a clear then a restore gives the same counts with the
+numbering shifted (a saved row's id would have named another patch's cells). The tag now carries the gzip trailer's
+checksum of the file (grassPatches.ts sumOf), and the file is fetched with no-cache. Saved rows named under the old tag
+fall back to the cells their outline as picked holds.
+
+Open (asked Kobina): a median's or bank's grass is made by the roads stage (M_TURF median islands, roads.py) on every
+road bake, so its delete still keeps the outline-only hidden record.
+
+### 17 Dec, third round: a median's delete is a tiny marker
+
+Kobina: "go with the tiny marker for medians and banks and make note for future proper median data storage (cheap yet
+effective)". A median's grass is decided by roads.py each run (two opposite one-way carriageways within ~25 m paired;
+the ground between their lines, less the carriageways, footways, landings, plots, water and decks, is the island; 2.4 m
+wide or more is planted, M_TURF 11, narrower pavers), written into the road packs as surface triangles. The city's
+islands are already the Surfaces editor's rows (`surf:<block>:<j>`), with a material edit the workers apply and the road
+bakes carry. So a city median's grass deleted (grass.tsx roadGrassOff) lays the islands under the area in laterite:
+`blocks["ci,cj"].surfaces.edits[j] = { mat: 6 }` (about 15 bytes), no grass record; the surface rows are made as they
+were into the history (keepShown), so an undo takes the marker away and a redo lays it again (mediansOf remembers the
+islands). Checked with tools/editor/grassmediancheck.mjs (Save stubbed): delete -> {mat: 6}, no grass record, the
+island laterite with its rail kept; undo -> no edit, grass; redo -> {mat: 6}; Save writes the edit and no grass record.
+
+Still on the outline-only hidden record (asked Kobina): a bank's grass (finish 13 in a site model: the cut banks'
+`slopes.grass` faces from earthworks.py, and the hand-modelled lawns of AICC, Jubilee House, UG stadium, Accra
+Academy), and road grass that is no city median (a bridge's median, a drawn road's median or verge, a city road edit's
+median band, a rail bank's slope).
+
+### Future: median data of their own (cheap yet effective)
+
+Today a median island has no identity: it is index j among its block's surfaces (renumbered by every bake and carried
+by the carry system), planted by a width rule alone. Proposal:
+1. The roads stage writes a small median table into the road packs, one row an island: a stable id (a hash of its two
+   carriageways' way ids and its start and end station along the pair, rounded to a few metres: the same island gets
+   the same id on every run), its width, its surface (u8). About 8 bytes an island.
+2. Planted from the ground, not from width: the Sentinel-2 composite already in the stage (s2_composite.npz) gives each
+   island's greenness (mean NDVI of its 10 m cells) once, in the pipeline: grass only where it is green, laterite where
+   it is bare. Most hand fixes would never be needed.
+3. Edits keyed by that id (world.json `medians: { id: surface }`), read by the roads stage itself, so nothing needs
+   carrying through bakes and a delete is a few bytes that survive any rerun.
+4. The banks the same way: earthworks.py gives each bank face group a stable id (site + bank) and a surface; an edit
+   keyed by it is read when the site is built.
+
+### 17 Dec, fourth round: a site's grass deleted is bare earth when the site is built again
+
+Kobina: "bare earth, apply on site rebuild". A "Grass bank" is any turf (finish 13) in a hand-built site's model: the
+cuttings' banks and some landmarks' grass (10 scripts: aicc, cut_achimota, cut_alajo, cut_tq, cut_underpass, james_fort,
+kempinski, la_palm, parliament_house, sandbox_beach_club). Now:
+- Delete (grass.tsx roadGrassOff, kind 5): grassPatches.ts siteTurfSeeds finds the site's turf triangles inside the area's
+  outline as picked, one point a stretch (joined by a corner), in the site's own frame (east and north of its anchor,
+  up from its ground level g0); the blades go from the view at once (the outline hidden), the model's flat green stays
+  until the rebuild. No grass record.
+- Save: POST /__sitegrass {lid, add, remove} (tools/vite.world.ts) keeps the points in blender/landmarks/edits/<lid>.bare.json
+  ({"points": [[x, y, z]]}, none: no file) and runs the site's script headless; blender/lib/accra.py bare_grass (called
+  by write_glb, so the low version too) lays the turf faces round each point (the face over it nearest in height, and
+  every turf face joined by a corner, across objects) in op_render_ab8d6b_r100_w25 (cut_underpass's bare dirt). The
+  editor then refreshes the site in the game (streaming.refresh landmark over its bounds).
+- Undo, then Save: the point taken out of the file and the site built again; kept while the history holds the row.
+Checked (tools/editor/grasssitecheck.mjs, cut-underpass, Save of world.json stubbed): delete -> Save: 1 point, 148 faces
+bare, the game's turf triangles 1525 -> 1388, the picture bare earth; undo -> Save: no file, the rebuilt model
+byte-identical to a plain build. A build is 7-8 s and repeatable (two builds identical).
+Found: cut-underpass's live model (14 Nov) is older than its site data (blender/sites/cut-underpass.json rewritten 17 Dec
+01:14): any rebuild, this one included, publishes those changes too (683 KB against 695 KB live). The live files were
+restored from backups after the check. The bare earth reads paler and smoother than the terrain beside it (not tuned).
+Not checked: a site whose turf object has hand edits from the model editor (cut-tq has some): the overlay is laid after
+bare_grass and would put back a hand-edited object's turf.
+
+### 17 Dec, fifth round: the bare earth's colour; bridges' and drawn roads' grass
+
+Kobina: "yes, tune the colour and do bridges and drawn roads".
+- Colour: a point's colour is now the ground beside it: pipeline/accra_pipeline/siteground.py takes the median (linear) of
+  macro_ground.png's pixels 10-50 m round it whose class is not grass, leaves or water, graded as the terrain shader
+  grades it (saturation 1.2, warm, blue under 0.65 of green). The dev server asks it for each point added and keeps
+  [x, y, z, "#rrggbb"] in the marker. Measured at cut-underpass from 25 m: the soil (201, 185, 153), the ground beside
+  across the road (201, 182, 154), the paler dust to the west (206, 198, 183).
+- A finish of its own, soil (67; FIN, ROUGH 0.97, the model editor's list "Bare earth"): heroMaterial.ts draws it on the
+  world's ground plan (a bank's own coordinates drew streaks), with patches of pale dust and redder laterite of 4-8 m,
+  clods, and stones of a few cm where a pixel is small enough; each scale two noise reads turned apart (no grid of the
+  noise tile). Without the texture a flat colour read as card. Wear 0.
+- Bridges and drawn roads: grass.tsx drawnGrassUnder: the grass must lie in a drawn road's meshes (drawn_roads) or a
+  bridge's (roads_br_*) (turfIn), then by its distance across the nearest line: a median (look.median 'earth', a new
+  fill: MEDIAN_FILLS, cityMesh.ts and bridges/build.ts lay it in laterite), a verge (sides[s].plants.ground 'earth',
+  which existed), a bridge's fill slope (its wall's side 'earth', a new WallKind "Slope: bare earth"). A setting is
+  only changed if it is grass now and the place fits it. City grass beside a drawn road is not the road's.
+  Checked (tools/editor/grassroadcheck.mjs --what=median|verge|slope, grass given in the page first; Save stubbed):
+  median -> look.median earth, undo grass, redo earth, saved {look: {median: earth}}, no grass record; verge -> the
+  right side's plants earth (the side the grass was on, by the shots: green -> red earth -> green); slope (the Ramp,
+  city-622231589) -> walls w1 left earth. A drawn road's laterite median read pale here (the earth roads' dust patch
+  at that spot: the same look the city's deleted medians take).
+- TypeScript left: siteTurfSeeds, drawnGrassUnder and turfIn loop over mesh triangles on a click (not per frame); by
+  the Rust rule they are to be ported (not done this round).
+- Perf: no new texture, sampler or uniform; the soil branch runs only on soil pixels (none until a delete). Not
+  measured (side session: no measure jobs).
+
+### 17 Dec, sixth round: the grass picks' loops in Rust (wasm/accra-turf)
+
+Kobina: "yes" (port the click-time loops). A crate of its own, wasm/accra-turf -> src/wasm/turf (45-55 KB, loaded by the
+editor only, src/editor/turfWasm.ts; first put in accra-grass, which took the grass worker's module from 39 to 71 KB on
+the game's load, so moved out: accra_grass_bg.wasm is byte-identical to HEAD). In Rust: turfRingAt's gathering, seed,
+flood, grid and runs (Turf) and its surface heights (Surface, freed by a FinalizationRegistry with the function that
+reads it); siteTurfSeeds (site_seeds); turfIn (ring_grid + turf_hit); cityMediansUnder's points and island tests
+(ring_grid + any_in_area); ringRuns (ring_runs). Every float in f64 in the TypeScript's order; Math.round as floor(v +
+0.5); three's applyMatrix4 with its divide. The TypeScript kept: `?turf=ts`, and turfUseTs() for an A/B in one page.
+Proof and bench (tools/editor/turfcheck.mjs, real meshes: 16 clicks on cut-underpass's grass, 9 on city medians, 5 on a
+drawn road's median): 224 answers compared, 0 differ. Median ms a call, Rust / TypeScript: turfRingAt 1.69 / 3.89,
+siteTurfSeeds 0.43 / 1.56, turfIn 0.05 / 0.10, cityMediansUnder 0.26 / 1.45, ringRuns 0.00 / 0.01. The delete checks
+(grassroadcheck median/verge/slope, grasssitecheck) give the same results as before; the site's files restored.
+TypeScript left in what this touched: grassPatches.ts patchRing / simplify / cutCorners / holds (tracing the runs into
+an outline), patchFill, parse, patchRuns, patchAt; grass.tsx drawnGrassUnder's nearest-line search over the road and
+bridge rows; the scene traversals and attribute hand-over (three.js objects: TypeScript by the rule). Not ported this
+round; by the rule they are next.
+
+### 17 Dec, seventh round: the rest of the grass picks in Rust, and what stays TypeScript
+
+Kobina: "yes" (port what was left). Added to wasm/accra-turf (src/patches.rs; the module 72 KB, editor only):
+`Patches` (the patch under a cell, its 64-cell buckets built once a load: the TypeScript's built only if `?turf=ts`
+asks), `patch_ring` (a patch's outline: edges traced over arrays on the runs' box, no hashing; cut twice; Douglas-Peucker
+with a stack in the recursion's order; V8's Math.hypot and toFixed copied: `js_hypot` Kahan-summed, `to_fixed` from the
+double's exact value), `patch_fill` (how full of grass a patch's ground is, the class grid's cells under the patch's box
+handed over; host.groundClassGrid gives the grid without a copy). Each has its TypeScript kept (`*Ts`, `?turf=ts`).
+A trap found on the way: the dev server served src/editor/turfWasm.ts again after an edit, so the page held two copies
+and the A/B switch reached only one (the first timings of this round compared Rust with Rust). The switch and the loaded
+module now live on globalThis; tools/editor/turfcheck.mjs proves the switch reaches the editor's copy before timing.
+Proof (turfcheck: 33 clicks on site, city-median and drawn-road grass; 300 patches near four places, 40 000 cells round
+each): 1152 answers compared, 0 differ. Timing: each call repeated in batches of 8 ms or more, the least of three (the
+browser's clock steps 0.1 ms). Rust / TypeScript, ms: turfRingAt 1.63 / 4.64, siteTurfSeeds 0.44 / 1.74, turfIn
+0.043 / 0.105, cityMediansUnder 0.27 / 1.60, ringRuns 0.0008 / 0.0013, buckets 0.72 / 1.18, patchAt (40 000 cells) 3.68 /
+5.28, patchRing big 0.076 / 0.430, small 0.0018 / 0.0039, patchFill big 0.065 / 0.116.
+Kept TypeScript because the bench says so: (1) the nearest road or bridge line to a deleted area (nearestOnLines): Rust
+0.093 against 0.082 ms when the lines are handed over again, and they must be after every edit (a delete is one); 0.023
+against 0.081 with them kept in wasm, which never happens in use; (2) fullness of a patch under 500 cells: 0.93 against
+0.13 us at 10 cells, 1.52 against 0.70 at 100, Rust ahead from about 500 (3.0 against 3.7 at 1000).
+TypeScript left, and why: patch file reading (parse: typed-array views on the fetched bytes, gunzip by the browser's
+DecompressionStream), the scene traversals and attribute hand-over (three.js objects), drawnGrassUnder's candidate
+choice (the editor's entity records and the roads' and bridges' profile code), the two kept above.
+The delete checks again (grassroadcheck median, verge, slope; grasssitecheck): the same results; the site's GLBs restored.
+world.json changed during the checks (grass:m4789_2258 gone, block 49,24 surface edits 21 hidden, 27 and 80 rings,
+81 mat 11): written by Kobina's Brave tab at 15:43:13 and 15:46:50, not by the checks (both stub /__world).
+
+### 18 Dec: a deleted median came back after a road edit's bake
+
+Kobina: "i made an edit to the road, save it and after the bake finished, a median I had deleted returned earlier and
+saved before the road edit came back". Cause: the bake carries index-keyed surface edits to the new packs by geometry
+(tools/roads/editcarry.py), and took only a new surface overlapping the old by 90 % both ways. His road edit at the
+junction by (4789, 2258) reshaped the medians there, so block 49,24's #81 {hidden, mat 11} (the median) and #80 {rings}
+matched nothing and, in a bake, were left out of world.json (listed in pipeline/cache/bake/edits-by-hand.json; #81 had
+been dropped the same way once before, at 17 Dec 15:33). Kerbs #14 and #23 {hidden} and furniture #58 {hd 172} in the
+same block went the same way (their carries: kerbcheck.carry_blocks, match_item; not changed).
+Fix: editcarry.match_reshaped, after the 90 % match fails: the new surfaces of the same rs_kind that mostly lie in the
+old one (80 % of theirs: cut short or in two) or mostly hold it (80 % of its, at most three times its size: lengthened);
+an edit with its own outline goes to the one sharing most, any other edit (hidden, mat, pave) to each piece. Tested on
+the live packs: a median stretched, cut short and cut in two finds its piece(s); #80's outline finds #83; both of his
+grass delete markers lie on #82 (88 %, 96 %); a carriageway never takes a median's edit.
+Data: world.json backed up (scratchpad world-before-median-repair.json), #82 {hidden, mat 11} and #83 {rings} put back
+(00:26); the next bake (00:28, one pack, not this block) left them. His open editor tab did not get them (a page takes
+carried edits only with a swap of that block): it saves its whole copy, so it must be reloaded before its next Save.
+Look (9 views each, before and after, :5173 with ?worldEdits=): the median bare earth kerb to kerb; the neighbours as
+they were. Hiding #82 also shows earth over the paved end strip south of it (surface 21 he hid too): to be judged by him.
+
+### 18 Dec, later: kerbs, drains and furniture carried through a reshape too
+
+Kobina: "yes" (the same for kerbs and furniture, and point him at the kerbs to hide again). tools/roads/kerbcheck.py
+`_reshaped`: after the strict match (each line mostly along the other) fails, the new lines of the old one's kind that lie
+mostly along it (80 % of theirs) or that it lies mostly along (80 % of its, at most three times its length); and a hidden
+or painted line cut in two now gives every piece its edit even when the strict match took the larger piece (that is how
+kerb 22, the east edge of his deleted median and part of his hidden old kerb 23, came back). An edit with its own points
+goes to one line only. carry_drains the same. editcarry.match_item: 0.5 m as before, else the nearest of the type within
+3 m when the next of that type is twice as far. Tests on the live packs: a split kerb's hide -> [22, 23], its points ->
+[23]; lengthened and shortened kerbs find theirs; a kerb only 66 % along the 453 m kerb 14 stays by hand; a drain never
+takes a kerb's edit; items 0.3 and 1.2 m off found, one between two of its type and one 4 m off not. Every edit in
+world.json carried onto the same packs (46 blocks of surfaces and furniture, 30 of kerbs, 33 of drains): none moved, none
+by hand, no kerb took an extra hide.
+Data: world.json backed up (scratchpad world-before-kerb22.json); kerb 22 of 49,24 hidden again (00:4x). Look (top 25 m,
+obliques east and west, eye level both ways, before and after, then top again in the other order): with 22 hidden the
+median at (4788, 2258) is drawn as carriageway, not bare earth (its kerb gone, the raised median is not drawn). For him
+to judge. Not restored: old kerb 14's hide (new kerb 14 is one 453 m line round the southern median, much more than
+his), furniture #58's turn to 172 (its old place is not recorded).

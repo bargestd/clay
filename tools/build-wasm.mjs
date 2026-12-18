@@ -8,6 +8,7 @@
 //                                       a TextDecoder the worklet has not), the plain module only
 //   wasm/accra-map -> src/wasm/map      the minimap: the ground and the overview's lines, painted a tile at a time in its worker
 //   wasm/accra-grass -> src/wasm/grass  the grass: which tiles of blades to draw a frame, where the plants stand (grass worker)
+//   wasm/accra-turf -> src/wasm/turf    the editor's grass picks: the loops behind a click on road or site grass (editor only)
 //   wasm/accra-vis -> src/wasm/vis      occlusion: the nearest buildings rasterised small, the city's objects tested (vis worker)
 //   wasm/accra-lights -> src/wasm/lights the local lights: which light the frame, in screen tiles and depth bins, a call a
 //                                       frame on the main thread (src/render/lights)
@@ -35,7 +36,7 @@ import { join } from 'node:path';
 const ROOT = new URL('..', import.meta.url).pathname;
 const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wasm/accra-sim', 'src/wasm/sim', 'accra_sim'],
   veg: ['wasm/accra-veg', 'src/wasm/veg', 'accra_veg'], phys: ['wasm/accra-phys', 'src/wasm/phys', 'accra_phys'],
-  audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'], map: ['wasm/accra-map', 'src/wasm/map', 'accra_map'], grass: ['wasm/accra-grass', 'src/wasm/grass', 'accra_grass'],
+  audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'], map: ['wasm/accra-map', 'src/wasm/map', 'accra_map'], grass: ['wasm/accra-grass', 'src/wasm/grass', 'accra_grass'], turf: ['wasm/accra-turf', 'src/wasm/turf', 'accra_turf'],
   vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'], lights: ['wasm/accra-lights', 'src/wasm/lights', 'accra_lights'], human: ['wasm/accra-human', 'src/wasm/human', 'accra_human'],
   trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'],
   rig: ['wasm/accra-rig', 'src/wasm/rig', 'accra_rig'], live: ['wasm/accra-live', 'src/wasm/live', 'accra_live'],

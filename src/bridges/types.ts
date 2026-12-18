@@ -96,12 +96,14 @@ export interface RailDef extends RailSpec { id: string }
 export const RAIL_DEFAULTS: RailSpec = { kind: 'fshape', height: 1, posts: 4 };
 
 /** a side of a stretch on fill: a retaining wall (its face) or a slope down to the ground (its cover) */
-export type WallKind = 'panel' | 'concrete' | 'riprap' | 'grass' | 'pitching';
-export const WALL_KINDS: readonly WallKind[] = ['panel', 'concrete', 'riprap', 'grass', 'pitching'];
+// (earth: a slope of bare laterite, as a grass slope whose grass was deleted in the editor, 17 Dec 2026)
+export type WallKind = 'panel' | 'concrete' | 'riprap' | 'grass' | 'earth' | 'pitching';
+export const WALL_KINDS: readonly WallKind[] = ['panel', 'concrete', 'riprap', 'grass', 'earth', 'pitching'];
 export const WALL_LABELS: Record<WallKind, string> = {
-  panel: 'Wall: precast panels', concrete: 'Wall: cast concrete', riprap: 'Wall: grouted riprap', grass: 'Slope: grass', pitching: 'Slope: stone pitching',
+  panel: 'Wall: precast panels', concrete: 'Wall: cast concrete', riprap: 'Wall: grouted riprap', grass: 'Slope: grass', earth: 'Slope: bare earth',
+  pitching: 'Slope: stone pitching',
 };
-export const isSlope = (k: WallKind): boolean => k === 'grass' || k === 'pitching';
+export const isSlope = (k: WallKind): boolean => k === 'grass' || k === 'earth' || k === 'pitching';
 
 /** a retaining wall: the two sides of the fill under a stretch of deck (Kobina, 12 Nov 2026: "I should be able to
  *  select 2 or more nodes and add a retaining wall to that area. selecting a node associated with a retaining wall

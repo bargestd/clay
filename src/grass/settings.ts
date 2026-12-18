@@ -237,16 +237,20 @@ export type GPt = [number, number];
  *  `grassPatches`. */
 export interface GrassPatchRec {
   id: string;
-  name: string;
+  /** (none on a deleted median's or bank's: see `ring`) */
+  name?: string;
   /** what it was picked on (PATCH_KINDS) */
   kind: number;
-  /** its outline now, and as it was picked (local m, east and north) */
+  /** its outline now, and as it was picked (local m, east and north). A median's or a bank's deleted (Kobina, 17 Dec
+   *  2026: "delete means delete totally") keeps only its outline as picked, no outline now and hidden: the least that
+   *  stops the roads' grass there, which is the road meshes' own (a deleted area of the ground keeps nothing: its
+   *  grass is cleared from the city's data, pipeline/accra_pipeline/grassclear.py) */
   ring: GPt[];
   orig: GPt[];
   /** its settings (its own: a copy of All grass's, or Road grass's, as it was picked) */
-  rec: GrassRec;
+  rec?: GrassRec;
   /** how much of the ground in its outline grows grass (0..1; as picked, how much its ground did) */
-  fullness: number;
+  fullness?: number;
   hidden?: boolean;
 }
 /** the kinds of patch: the pipeline's (grasspatches.py), and the GrowsOn key each grows by */
