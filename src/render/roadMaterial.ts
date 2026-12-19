@@ -1664,7 +1664,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
   });
   stencilCut(m);
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GROUND_DETAIL: gd };
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GROUND_DETAIL: gd, GULLY_DEPTH: gully > 0 ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uOrigin: u.uOrigin, uWearNoise: u.uWearNoise, uFade: u.uFade, uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
     // (the road's own scans under the decals: paint wears off the asphalt's stones, the verge is the road's earth)
@@ -2139,6 +2139,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
               float fr = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
               float slots = step(0.5, fract(p.x * 7.0)) * step(0.16, fr);
               a = 0.95; col = mix(vec3(0.05, 0.048, 0.045), vec3(0.006), slots); rough = 0.55;
+              #endif
             } else if (kind == 13) {                 // manhole cover: round, ringed, a little shiny
               float r = length(q);
               a = 1.0 - smoothstep(0.9, 1.0, r);
