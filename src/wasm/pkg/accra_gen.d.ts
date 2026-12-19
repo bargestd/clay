@@ -83,6 +83,146 @@ export class Extruder {
 }
 
 /**
+ * the ground laid flat under the roads, as the road chunks made it (RoadBed)
+ */
+export class GroundBed {
+    free(): void;
+    [Symbol.dispose](): void;
+    at(x: number, y: number): number;
+    corner(i: number, j: number): number;
+    count(): number;
+    has(ci: number, cj: number): boolean;
+    constructor(x0: number, y1: number, gx: number, gy: number);
+    /**
+     * a chunk's tile (empty: none)
+     */
+    set(ci: number, cj: number, z: Float32Array): void;
+    /**
+     * a chunk's tile, a copy (empty: none)
+     */
+    tile(ci: number, cj: number): Float32Array;
+}
+
+/**
+ * the ground as the terrain draws it, on a bed (MeshGround)
+ */
+export class GroundMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    at(x: number, y: number, high: boolean): number;
+    bare(i: number, j: number): number;
+    corner(i: number, j: number, sculpted: boolean): number;
+    /**
+     * Convex polygons (in the room: how many numbers each has, then its x, y pairs; `n` numbers in all) split until
+     * each piece lies on the ground as drawn (drape.rs): the answer in the same form; returns its length
+     */
+    drape(n: number, level: number, force: number, fine: boolean, high: boolean): number;
+    /**
+     * n x n heights as drawn, `cell` apart from (x0, y1) eastward, its rows southward (the collision's heightfield)
+     */
+    field(x0: number, y1: number, cell: number, n: number): Float32Array;
+    flat_at(x: number, y: number, sculpted: boolean): number;
+    /**
+     * `n` points' heights (x, y pairs in the room) into the answer, as drawn
+     */
+    heights(n: number, high: boolean): void;
+    /**
+     * where a line needs points to stay on the ground as drawn: how many parameters, in the answer
+     */
+    line(x0: number, y0: number, x1: number, y1: number, fine: boolean, high: boolean): number;
+    /**
+     * on no bed (`on_bed`: on one)
+     */
+    constructor(t: GroundTerrain);
+    static on_bed(t: GroundTerrain, b: GroundBed): GroundMesh;
+    road_at(x: number, y: number, high: boolean): number;
+}
+
+/**
+ * the ground (TerrainSampler)
+ */
+export class GroundTerrain {
+    free(): void;
+    [Symbol.dispose](): void;
+    bare_at(x: number, y: number): number;
+    base_at(x: number, y: number): number;
+    /**
+     * the ground laid flat under the roads, for every height here (none: undefined)
+     */
+    bed(b: GroundBed): void;
+    /**
+     * a block's chords (sculpt.ts SculptField.chords)
+     */
+    chords(ci: number, cj: number): Float32Array;
+    coast(b: Float64Array, res: number, w: number, h: number, rows: Int32Array, data: Float32Array): void;
+    coast_ptr(): number;
+    drawn_at(x: number, y: number, high: boolean): number;
+    fine_off(x: number, y: number): boolean;
+    /**
+     * the heightmaps changed: what was made from them is made again
+     */
+    forget(): void;
+    /**
+     * metres the grading adds (`high`: the ground as it was beside a cutting)
+     */
+    grade_at(x: number, y: number, high: boolean): number;
+    /**
+     * the gradings: four numbers a patch (its corner, its size, in mesh steps), and their three surfaces one after another
+     */
+    grade(x0: number, y1: number, res: number, at: Int32Array, z: Float32Array): void;
+    height_at(x: number, y: number): number;
+    /**
+     * `n` points' heights (x, y pairs in the room) into the answer: heightAt, or with `unsculpted` the ground without the
+     * editor's sculpting
+     */
+    heights(n: number, unsculpted: boolean): void;
+    high_at(x: number, y: number): number;
+    /**
+     * the ground laid flat under a chunk's roads (drape.rs level_chunk; empty: nothing moves)
+     */
+    level_chunk(i0: number, j0: number, mask: Uint8Array): Float32Array;
+    /**
+     * where a heightmap lies (0 the detail one, 1 the ring), so a worker keeps no other copy of it
+     */
+    map_ptr(which: number): number;
+    natural_at(x: number, y: number): number;
+    /**
+     * the heightmaps (north-first rows of 16-bit numbers: metres are `off` + n x `step`), each with its bounds (west,
+     * south, east, north) and spacing
+     */
+    constructor(detail: Uint16Array, dw: number, dh: number, db: Float64Array, dres: number, ring: Uint16Array, rw: number, rh: number, rb: Float64Array, rres: number, off: number, step: number);
+    no_bed(): void;
+    /**
+     * where the last batch's answer lies
+     */
+    out_ptr(): number;
+    /**
+     * room for a batch of `n` numbers: where to write them
+     */
+    room(n: number): number;
+    /**
+     * rows of a heightmap from `j0` changed
+     */
+    rows(which: number, j0: number, z: Uint16Array): void;
+    sample(which: number, x: number, y: number): number;
+    /**
+     * metres sculpted at (x, y); the highest raise and the deepest cut of any tile so far
+     */
+    sculpt_at(x: number, y: number): number;
+    sculpt_down(): number;
+    /**
+     * the editor's sculpting: its grid of blocks, no block sculpted yet (`gx` 0: no sculpting)
+     */
+    sculpt(x0: number, y0: number, chunk: number, gx: number, gy: number): void;
+    /**
+     * a block's tile (empty: not sculpted)
+     */
+    sculpt_tile(ci: number, cj: number, z: Float32Array): void;
+    sculpt_up(): number;
+    unsculpted_at(x: number, y: number): number;
+}
+
+/**
  * A broken mesh with its broken faces split to `len` and moved by one 3D self-affine noise field (so pieces that met
  * still fit), the solid's own faces flat and still (src/destruct/crackFracture.ts roughen reads it).
  */
@@ -125,6 +265,11 @@ export class Walls {
      * a gap walled up, in the look of the wall last found near
      */
     fill(ax: number, ay: number, bx: number, by: number): void;
+    forecourt_at(x: number, y: number): boolean;
+    /**
+     * the landmarks' forecourts through the city (west, south, east, north each), once
+     */
+    forecourts(r: Float64Array): void;
     /**
      * the gates' piers and, without the models (`kit`: Quality.gates), their leaves, eighteen numbers a gate: x, y, its
      * direction along the wall (x, y), the way across its opening (x, y), width, height, its paint and its piers'
@@ -132,6 +277,10 @@ export class Walls {
      * (first, count), and for the door's leaf its width and place; answers the ground at each
      */
     gates(recs: Float64Array, piers: Float64Array, kit: boolean): Float64Array;
+    /**
+     * whether this chunk's walls leave them open, and the fuel stations near it
+     */
+    leave_open(on: boolean, stations: Float64Array): void;
     /**
      * the walls to build, in order (ROW numbers each): `pts` x, y in turn; `verts` the pack's corners, `quant` m a step
      * from the chunk's middle; `zs` a height for each point of the lines that have their own; `looks` 12 bytes each
@@ -184,6 +333,11 @@ export class Walls {
      * places, triangles and box
      */
     spans(): Uint32Array;
+    stand_off(): void;
+    /**
+     * the ground the walls stand on from here on, and the page's own again
+     */
+    stand_on(t: GroundTerrain): void;
 }
 
 /**
@@ -215,6 +369,9 @@ export interface InitOutput {
     readonly __wbg_buildingmesher_free: (a: number, b: number) => void;
     readonly __wbg_crackpatternout_free: (a: number, b: number) => void;
     readonly __wbg_extruder_free: (a: number, b: number) => void;
+    readonly __wbg_groundbed_free: (a: number, b: number) => void;
+    readonly __wbg_groundmesh_free: (a: number, b: number) => void;
+    readonly __wbg_groundterrain_free: (a: number, b: number) => void;
     readonly __wbg_roughout_free: (a: number, b: number) => void;
     readonly __wbg_walls_free: (a: number, b: number) => void;
     readonly buildingmesher_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
@@ -249,6 +406,53 @@ export interface InitOutput {
     readonly extruder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
     readonly extruder_positions: (a: number) => [number, number];
     readonly extruder_uvs: (a: number) => [number, number];
+    readonly groundbed_at: (a: number, b: number, c: number) => number;
+    readonly groundbed_corner: (a: number, b: number, c: number) => number;
+    readonly groundbed_count: (a: number) => number;
+    readonly groundbed_has: (a: number, b: number, c: number) => number;
+    readonly groundbed_new: (a: number, b: number, c: number, d: number) => number;
+    readonly groundbed_set: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly groundbed_tile: (a: number, b: number, c: number) => [number, number];
+    readonly groundmesh_at: (a: number, b: number, c: number, d: number) => number;
+    readonly groundmesh_bare: (a: number, b: number, c: number) => number;
+    readonly groundmesh_corner: (a: number, b: number, c: number, d: number) => number;
+    readonly groundmesh_drape: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly groundmesh_field: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly groundmesh_flat_at: (a: number, b: number, c: number, d: number) => number;
+    readonly groundmesh_heights: (a: number, b: number, c: number) => void;
+    readonly groundmesh_line: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly groundmesh_new: (a: number) => number;
+    readonly groundmesh_on_bed: (a: number, b: number) => number;
+    readonly groundmesh_road_at: (a: number, b: number, c: number, d: number) => number;
+    readonly groundterrain_bare_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_base_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_bed: (a: number, b: number) => void;
+    readonly groundterrain_chords: (a: number, b: number, c: number) => [number, number];
+    readonly groundterrain_coast: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly groundterrain_coast_ptr: (a: number) => number;
+    readonly groundterrain_drawn_at: (a: number, b: number, c: number, d: number) => number;
+    readonly groundterrain_fine_off: (a: number, b: number, c: number) => number;
+    readonly groundterrain_forget: (a: number) => void;
+    readonly groundterrain_grade: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly groundterrain_grade_at: (a: number, b: number, c: number, d: number) => number;
+    readonly groundterrain_height_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_heights: (a: number, b: number, c: number) => void;
+    readonly groundterrain_high_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_level_chunk: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly groundterrain_map_ptr: (a: number, b: number) => number;
+    readonly groundterrain_natural_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
+    readonly groundterrain_no_bed: (a: number) => void;
+    readonly groundterrain_out_ptr: (a: number) => number;
+    readonly groundterrain_room: (a: number, b: number) => number;
+    readonly groundterrain_rows: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly groundterrain_sample: (a: number, b: number, c: number, d: number) => number;
+    readonly groundterrain_sculpt: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly groundterrain_sculpt_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_sculpt_down: (a: number) => number;
+    readonly groundterrain_sculpt_tile: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly groundterrain_sculpt_up: (a: number) => number;
+    readonly groundterrain_unsculpted_at: (a: number, b: number, c: number) => number;
     readonly point_along: (a: number, b: number, c: number) => [number, number];
     readonly roughen: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
     readonly roughout_indices: (a: number) => [number, number];
@@ -261,7 +465,10 @@ export interface InitOutput {
     readonly walls_build: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly walls_count: (a: number) => number;
     readonly walls_fill: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly walls_forecourt_at: (a: number, b: number, c: number) => number;
+    readonly walls_forecourts: (a: number, b: number, c: number) => void;
     readonly walls_gates: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly walls_leave_open: (a: number, b: number, c: number, d: number) => void;
     readonly walls_load: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly walls_near: (a: number, b: number, c: number, d: number) => number;
     readonly walls_near_colour: (a: number) => number;
@@ -280,6 +487,8 @@ export interface InitOutput {
     readonly walls_solid_v: (a: number, b: number) => [number, number];
     readonly walls_solids: (a: number) => number;
     readonly walls_spans: (a: number) => [number, number];
+    readonly walls_stand_off: (a: number) => void;
+    readonly walls_stand_on: (a: number, b: number) => void;
     readonly wasm_memory: () => any;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;

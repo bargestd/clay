@@ -15,7 +15,7 @@ import type { BlockEdits, CityDrainLine, FurnEdit, KerbEdit, MarkingEdit, Markin
 import { cityFade, decalOf, fadeOfWear, gapUnits, markWidth, MDK, sizeByte, styleOfLine } from './markings';
 import { clipLine, clipRings, runsOf, type LinePiece } from './clip';
 import { roadPockets } from './pockets';
-import { BED_N, levelChunk, MESH_STEP, MeshGround, RoadBed, type TerrainSampler } from './terrainSampler';
+import { BED_N, chunkGround, MESH_STEP, type MeshGround, type TerrainSampler } from './terrainSampler';
 import { DropField } from './drops';
 import { drainFloorAt, overDrain } from './lines';
 import { buildBridges, bridgesNear, bridgesOn, type BridgeEnv, type ConcSink } from '../bridges/build';
@@ -74,13 +74,6 @@ function inletsAlong(pts: Float64Array, nodes: readonly number[] | undefined): n
   return out;
 }
 const KERB_PROFILE: [number, number][] = [[0, -0.02], [0.004, 0.072], [0.02, 0.122], [0.036, 0.143], [0.058, KERB_H], [KERB_W, KERB_H], [KERB_W, -0.1]];
-/** draping tolerances (m) against the ground as drawn (MeshGround): how far a surface may dip under it (the road's
- *  depth offset hides that much from a metre or two away) and stand over it (at its edge, an edge a few millimetres
- *  high), and the same for the lines laid on the surfaces: markings (DECAL_Y over the road covers a line under and a
- *  surface over), kerbs (their foot 2 cm into the ground), drains, rails. Measured 5 Nov 2026 (tools/roads/flushprof.mjs,
- *  High, Tantra Hills): lines held to 1 mm under and 4 mm over drew 0.70 M marking triangles in range, at 6 and 12 mm
- *  0.48 M, beside 0.60 M in the surfaces (worklog flush-roads-session.md) */
-const SURF_UNDER = 0.002, SURF_OVER = 0.005, LINE_UNDER = 0.006, LINE_OVER = 0.012;
 /** grid levels: 7.8125 m (the terrain's finest LOD) times 2^k */
 const LEVELS = 4;
 const WHITE: Rgb = [255, 255, 255];
@@ -425,93 +418,11 @@ class Decals {
   }
 }
 
-// ------------------------------------------------------------------------------------------------ terrain grid
-/**
- * A terrain LOD grid in grid units: u = (x - x0) / step, v = (y1 - y) / step. Its triangles are bounded by the lines
- * u = k, v = k and u + v = k (every patch cell is split along tr-bl); coarser levels' lines are a subset of finer ones'.
- */
-class Grid {
-  readonly x0: number; readonly y1: number; readonly inv: number; readonly step: number;
-  constructor(t: TerrainSampler, level: number) {
-    const g = t.t.detail;
-    this.x0 = g.bounds[0]; this.y1 = g.bounds[3];
-    this.step = MESH_STEP * 2 ** level;
-    this.inv = 1 / this.step;
-  }
-  f(fam: number, x: number, y: number): number {
-    const u = (x - this.x0) * this.inv, v = (this.y1 - y) * this.inv;
-    return fam === 0 ? u : fam === 1 ? v : u + v;
-  }
-}
-
-const EPS = 1e-7;
-
-/** Split a convex polygon (flat x,y) on f(fam) = k; intersections are computed in a canonical edge order. */
-function splitConvex(g: Grid, poly: number[], fam: number, k: number): [number[], number[]] {
-  const a: number[] = [], b: number[] = [];
-  const n = poly.length / 2;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const xi = poly[2 * i], yi = poly[2 * i + 1], xj = poly[2 * j], yj = poly[2 * j + 1];
-    let fi = g.f(fam, xi, yi) - k, fj = g.f(fam, xj, yj) - k;
-    if (Math.abs(fi) < EPS) fi = 0;
-    if (Math.abs(fj) < EPS) fj = 0;
-    if (fi <= 0) a.push(xi, yi);
-    if (fi >= 0) b.push(xi, yi);
-    if ((fi < 0 && fj > 0) || (fi > 0 && fj < 0)) {
-      // the same numbers whichever neighbour computes this edge, so shared vertices weld
-      const swap = xi > xj || (xi === xj && yi > yj);
-      const x0 = swap ? xj : xi, y0 = swap ? yj : yi, f0 = swap ? fj : fi;
-      const x1 = swap ? xi : xj, y1 = swap ? yi : yj, f1 = swap ? fi : fj;
-      const t = f0 / (f0 - f1);
-      const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-      a.push(x, y); b.push(x, y);
-    }
-  }
-  return [a, b];
-}
-
-/** Pieces of a convex polygon that each lie inside a single terrain triangle. */
-function gridPieces(g: Grid, poly: number[]): number[][] {
-  let cur = [poly];
-  for (let fam = 0; fam < 3; fam++) {
-    const next: number[][] = [];
-    for (const p of cur) {
-      let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < p.length; i += 2) { const f = g.f(fam, p[i], p[i + 1]); if (f < lo) lo = f; if (f > hi) hi = f; }
-      let rest = p;
-      for (let k = Math.floor(lo + EPS) + 1; k <= Math.ceil(hi - EPS) - 1; k++) {
-        const [a, b] = splitConvex(g, rest, fam, k);
-        if (a.length >= 6) next.push(a);
-        rest = b;
-      }
-      if (rest.length >= 6) next.push(rest);
-    }
-    cur = next;
-  }
-  return cur;
-}
-
-/** Parameters t in (0, 1) where segment p0-p1 crosses a terrain triangle edge, sorted. */
-function crossings(g: Grid, x0: number, y0: number, x1: number, y1: number, out: number[]): number[] {
-  out.length = 0;
-  for (let fam = 0; fam < 3; fam++) {
-    const f0 = g.f(fam, x0, y0), f1 = g.f(fam, x1, y1);
-    if (Math.abs(f1 - f0) < 1e-9) continue;
-    const lo = Math.min(f0, f1), hi = Math.max(f0, f1);
-    for (let k = Math.floor(lo + EPS) + 1; k <= Math.ceil(hi - EPS) - 1; k++) {
-      const t = (k - f0) / (f1 - f0);
-      if (t > 1e-6 && t < 1 - 1e-6) out.push(t);
-    }
-  }
-  return out.sort((a, b) => a - b);
-}
-
 // ------------------------------------------------------------------------------------------------ helpers
-interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampler; g: Grid[]; bounds: [number, number, number, number]; seed: number;
-  /** a chunk with sculpting: the grid of the terrain's level over sculpted ground (half the finest's spacing), level -1
-   *  here; everywhere else null, and nothing is split finer than the finest level */
-  fine: Grid | null;
+interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampler; bounds: [number, number, number, number]; seed: number;
+  /** a chunk with sculpting: what is laid on the ground may be split once finer than the terrain's finest level, on its
+   *  level over sculpted ground (half the spacing); everywhere else false */
+  fine: boolean;
   /** the ground as the terrain draws it, laid flat under this chunk's roads (`bed`), which everything here is laid on (H) */
   m: MeshGround;
   bed: Float32Array | null;
@@ -533,17 +444,12 @@ interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampl
 function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number,
   edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Ctx {
   const [ox, oy] = centre;
-  const c: Ctx = { rd: p.roads!, ox, oy, q: p.quant, t, m: null as unknown as MeshGround, bed: null, fills: [], g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
-    fine: t.sculpt?.tile(s.ci, s.cj) ? new Grid(t, -1) : null,
+  const c: Ctx = { rd: p.roads!, ox, oy, q: p.quant, t, m: null as unknown as MeshGround, bed: null, fills: [],
+    fine: !!t.sculpt?.tile(s.ci, s.cj),
     bounds: [ox - chunk / 2, oy - chunk / 2, ox + chunk / 2, oy + chunk / 2],
     seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false, cut: null, drop: null, useCut: false, useDrop: false, pits: null };
   c.bed = bedOf(c, p, s, edits, round);
-  let rb: RoadBed | null = null;
-  if (c.bed) {
-    rb = new RoadBed(t.t.detail.bounds);
-    rb.set(s.ci, s.cj, c.bed);
-  }
-  c.m = new MeshGround(t, rb);
+  c.m = chunkGround(t, s.ci, s.cj, c.bed);
   return c;
 }
 
@@ -579,7 +485,7 @@ function bedOf(c: Ctx, p: DecodedPack, s: ChunkSlice, edits?: BlockEdits, round?
   const fills = c.fills = kerbFills(c, s, edits);
   for (const f of fills) mark(f.rings);
   const d = c.t.t.detail.bounds;
-  const tile = any ? levelChunk(c.t, Math.round((x0 - d[0]) / MESH_STEP), Math.round((d[3] - y1) / MESH_STEP), mask) : null;
+  const tile = any ? c.t.levelChunk(Math.round((x0 - d[0]) / MESH_STEP), Math.round((d[3] - y1) / MESH_STEP), mask) : null;
   byChunk.set(key, { e: edits, r: round, tile, fills });
   return tile;
 }
@@ -989,97 +895,13 @@ function onBorder(c: Ctx, x0: number, y0: number, x1: number, y1: number): boole
  *  that each lies on the triangles drawn under it and on the game's heightfield */
 const H = (c: Ctx, x: number, y: number) => (c.fine ? c.m.roadAt(x, y, c.high) : c.m.at(x, y, c.high));
 
-/** the straight run from (ax, ay) at za to (bx, by) at zb stays within `under` below and `over` above the ground as
- *  drawn: that ground is flat between the mesh's lines (the finest grid's, in its three families), so the run's
- *  farthest from it is where it crosses one */
-function chordFits(c: Ctx, ax: number, ay: number, za: number, bx: number, by: number, zb: number, under: number, over: number): boolean {
-  const g = c.fine ?? c.g[0];
-  for (let fam = 0; fam < 3; fam++) {
-    const fa = g.f(fam, ax, ay), fb = g.f(fam, bx, by);
-    if (Math.abs(fb - fa) < 1e-9) continue;
-    const lo = Math.min(fa, fb), hi = Math.max(fa, fb);
-    for (let k = Math.floor(lo) + 1; k < hi; k++) {
-      const t = (k - fa) / (fb - fa);
-      const d = za + (zb - za) * t - H(c, ax + (bx - ax) * t, ay + (by - ay) * t);
-      if (d < -under || d > over) return false;
-    }
-  }
-  return true;
-}
-
-/** A convex piece, fan-triangulated from its first corner as it is drawn, lies within `under` below and `over` above the
- *  ground as drawn. Both are flat on triangles, so the difference is too, and its extremes are where the piece's edges
- *  and diagonals cross the mesh's lines and at the mesh's corners inside the piece: exact, not sampled. */
-function flatPiece(c: Ctx, p: number[], under: number, over: number): boolean {
-  const n = p.length / 2;
-  const hz = new Float64Array(n);
-  for (let i = 0; i < n; i++) hz[i] = H(c, p[2 * i], p[2 * i + 1]);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    if (!chordFits(c, p[2 * i], p[2 * i + 1], hz[i], p[2 * j], p[2 * j + 1], hz[j], under, over)) return false;
-  }
-  for (let b = 2; b + 1 < n; b++) if (!chordFits(c, p[0], p[1], hz[0], p[2 * b], p[2 * b + 1], hz[b], under, over)) return false;
-  // the mesh's corners inside
-  const g = c.fine ?? c.g[0];
-  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const u = g.f(0, p[2 * i], p[2 * i + 1]), v = g.f(1, p[2 * i], p[2 * i + 1]);
-    if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
-  }
-  const ax = p[0], ay = p[1];
-  for (let i = Math.ceil(u0); i <= u1; i++) {
-    for (let j = Math.ceil(v0); j <= v1; j++) {
-      const x = g.x0 + i * g.step, y = g.y1 - j * g.step;
-      for (let b = 1; b + 1 < n; b++) {
-        const bx = p[2 * b], by = p[2 * b + 1], dx = p[2 * b + 2], dy = p[2 * b + 3];
-        const det = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay);
-        if (Math.abs(det) < 1e-12) continue;
-        const wb = ((x - ax) * (dy - ay) - (dx - ax) * (y - ay)) / det, wd = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det;
-        if (wb < -1e-9 || wd < -1e-9 || wb + wd > 1 + 1e-9) continue;
-        const d = hz[0] * (1 - wb - wd) + hz[b] * wb + hz[b + 1] * wd - H(c, x, y);
-        if (d < -under || d > over) return false;
-        break;
-      }
-    }
-  }
-  return true;
-}
-
-/** pieces of a convex polygon, split level by level (coarsest first) until each lies on the ground as drawn (within
- *  SURF_UNDER under it and SURF_OVER over it); levels from `force` up are split whatever the ground does (pieces no
- *  larger than the level below) */
-function drapePieces(c: Ctx, poly: number[], level: number, out: number[][], force = LEVELS): void {
-  const g = level >= 0 ? c.g[level] : level === -1 ? c.fine : null;
-  if (!g || (level < force && flatPiece(c, poly, SURF_UNDER, SURF_OVER))) { out.push(poly); return; }
-  for (const p of gridPieces(g, poly)) drapePieces(c, p, level - 1, out, force);
-}
-
-/** the chord of p0-p1 between parameters f0 and f1 lies on the ground as drawn (within LINE_UNDER and LINE_OVER) */
-function flatChord(c: Ctx, x0: number, y0: number, x1: number, y1: number, f0: number, f1: number): boolean {
-  const ax = x0 + (x1 - x0) * f0, ay = y0 + (y1 - y0) * f0, bx = x0 + (x1 - x0) * f1, by = y0 + (y1 - y0) * f1;
-  return chordFits(c, ax, ay, H(c, ax, ay), bx, by, H(c, bx, by), LINE_UNDER, LINE_OVER);
-}
-
-/** extra points (parameters in (f0, f1), in order) so the line stays on the terrain: grid crossings, coarsest first */
-function splitLine(c: Ctx, x0: number, y0: number, x1: number, y1: number, f0: number, f1: number, level: number, out: number[]): void {
-  const g = level >= 0 ? c.g[level] : level === -1 ? c.fine : null;
-  if (!g || flatChord(c, x0, y0, x1, y1, f0, f1)) return;
-  const ax = x0 + (x1 - x0) * f0, ay = y0 + (y1 - y0) * f0, bx = x0 + (x1 - x0) * f1, by = y0 + (y1 - y0) * f1;
-  const ts = crossings(g, ax, ay, bx, by, []).map((t) => f0 + (f1 - f0) * t);
-  let fa = f0;
-  for (const fb of [...ts, f1]) {
-    splitLine(c, x0, y0, x1, y1, fa, fb, level - 1, out);
-    if (fb < f1) out.push(fb);
-    fa = fb;
-  }
-}
+/** convex pieces, each split level by level (coarsest first) until it lies on the ground as drawn (2 mm under it to 5 mm
+ *  over it), into `out`; levels from `force` up are split whatever the ground does (pieces no larger than the level
+ *  below). Rust since 19 Dec 2026 (wasm/accra-ground drape.rs, with the tolerances and why): a surface a call */
+const drapePieces = (c: Ctx, polys: readonly number[][], out: number[][], force = LEVELS): void => c.m.drape(polys, LEVELS - 1, force, c.fine, c.high, out);
 
 /** where segment p0-p1 needs extra points to stay on the ground as drawn (sorted parameters, maybe none) */
-function lineSteps(c: Ctx, x0: number, y0: number, x1: number, y1: number, out: number[]): number[] {
-  out.length = 0;
-  splitLine(c, x0, y0, x1, y1, 0, 1, LEVELS - 1, out);
-  return out;
-}
+const lineSteps = (c: Ctx, x0: number, y0: number, x1: number, y1: number, out: number[]): number[] => c.m.line(x0, y0, x1, y1, c.fine, c.high, out);
 
 function pointInRings(x: number, y: number, rings: Float64Array[]): boolean {
   let inside = false;
@@ -1163,14 +985,15 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
     return v;
   };
   let pieces: number[][] = [];
-  const cutting = c.useCut && c.cut;
+  const cutting = c.useCut && c.cut, polys: number[][] = [];
   for (const poly of convexMerge(flat, tris)) {
     const pts: number[] = [];
     for (const i of poly) pts.push(flat[2 * i], flat[2 * i + 1]);
     // with road coordinates a piece is at most 15.6 m: they are linear across it, and a road curves
     // (the city's surfaces give way to the surfaces drawn over them in the editor)
-    for (const q of cutting ? cutting.subtract(pts) : [pts]) drapePieces(c, q, LEVELS - 1, pieces, axes ? 2 : LEVELS);
+    if (cutting) polys.push(...cutting.subtract(pts)); else polys.push(pts);
   }
+  drapePieces(c, polys, pieces, axes ? 2 : LEVELS);
   // a raised surface at a dropped kerb: broken on its ramps' lines, so each piece is planar where it slopes
   const dropping = c.useDrop && c.drop && lift > ROAD_Y + 0.02 ? c.drop : null;
   if (dropping) {
@@ -2173,11 +1996,7 @@ function hatchArea(c: Ctx, dec: Decals, ring: readonly [number, number][], m: Ma
     }
     // (in pieces small enough to lie on the ground as drawn, as a surface is)
     const pieces: number[][] = [];
-    for (const poly of convexMerge(flat, tris)) {
-      const p: number[] = [];
-      for (const i of poly) p.push(flat[2 * i], flat[2 * i + 1]);
-      drapePieces(c, p, LEVELS - 1, pieces);
-    }
+    drapePieces(c, convexMerge(flat, tris).map((poly) => poly.flatMap((i) => [flat[2 * i], flat[2 * i + 1]])), pieces);
     for (const p of pieces) {
       const ids: number[] = [];
       for (let i = 0; i < p.length; i += 2) {

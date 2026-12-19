@@ -5,15 +5,17 @@ import { decodePack, decodeWalls, decodeYards, type ChunkSlice, type DecodedPack
 import { buildChunkMesh, type ChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
-import { buildWallMesh, buildWallSolids, cityFence, setBarrierDamage, setFractureLook, wallSolids } from '../gen/walls';
+import { buildWallMesh, buildWallSolids, cityFence, setBarrierDamage, setForecourts, setFractureLook, wallSolids, type WallCuts } from '../gen/walls';
 import { initFractureKernel } from '../destruct/kernel';
 import genWasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
+import * as genKernel from '../wasm/pkg/accra_gen.js';
+import { initGround, useGround } from '../gen/groundKernel';
 import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import { buildLandmark, landmarkTransfer, type LandmarkMesh } from '../gen/landmark';
 import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn, setHeroRoutes } from '../hero/index';
-import { fuelSkips, fuelWallCutIn, setFuel, setFuelEdits, stationsIn } from '../fuel/index';
+import { fuelCutRows, fuelSkips, fuelWallCutIn, setFuel, setFuelEdits, stationsIn } from '../fuel/index';
 import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
@@ -23,7 +25,7 @@ import { buildVegChunk, decodeVeg, vegTransfer, type VegPack } from '../gen/vege
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { editPlants } from '../gen/worldEditsPlants';
-import { TerrainSampler } from '../gen/terrainSampler';
+import { TerrainSampler, freeGrounds } from '../gen/terrainSampler';
 import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
 import { cutDrains } from '../gen/drainConc';
 import { DS } from '../gen/drains';
@@ -149,14 +151,11 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   return out;
 }
 
-/** generated compound walls left out round the hand-built landmarks (their open forecourts), with the authored buildings */
-const WALL_CUTS = LANDMARKS.flatMap((l) => l.noWalls ?? []);
-const wallCut = (x: number, y: number): boolean => WALL_CUTS.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
-/** the landmarks' forecourts and the fuel stations' (src/fuel: off with Quality.fuel) have no compound walls */
-function wallCutsIn(centre: [number, number]): ((x: number, y: number) => boolean) | undefined {
-  const fc = fuelWallCutIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
-  if (fc) return WALL_CUTS.length ? (x, y) => wallCut(x, y) || fc(x, y) : fc;
-  return WALL_CUTS.length ? wallCut : undefined;
+/** the walls' cuts in a chunk: the forecourts (with M5 and the authored buildings; the hand-built landmarks' and the fuel
+ *  stations', src/fuel: off with Quality.fuel), tested in the walls' own Rust */
+function wallCutsIn(centre: [number, number]): WallCuts {
+  const r = chunkSize / 2;
+  return { forecourts: true, stations: fuelCutRows(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r) };
 }
 
 /** hand-built models' collision (`<id>-col.glb`, blender/lib/accra.py col_*), placed as the models are, a few kept: the
@@ -444,10 +443,15 @@ async function heroSkip(pack: DecodedPack, slice: ChunkSlice, centre: [number, n
 /** level ground at 0, for the models read in their own axes */
 const FLAT = { heightAt: () => 0 } as unknown as TerrainSampler;
 
-scope.onmessage = (e: MessageEvent) => {
-  const m = e.data as GenRequest;
+/** the messages that came while the kernel was loading (null: it is in): the ground is in its memory (src/gen/
+ *  groundKernel.ts), so nothing is answered before it, and then all in the order they came */
+let held: GenRequest[] | null = null;
+scope.onmessage = (e: MessageEvent) => { if (held) held.push(e.data as GenRequest); else handle(e.data as GenRequest); };
+
+function handle(m: GenRequest): void {
+  // (no builder is running between two messages: the last jobs' grounds go)
+  freeGrounds();
   if (m.type === 'init') {
-    terrain = new TerrainSampler(m.terrain);
     dataRoot = m.dataRoot;
     detail = m.detail;
     chunkSize = m.chunk;
@@ -480,7 +484,17 @@ scope.onmessage = (e: MessageEvent) => {
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
     // (the same wasm module as the M5 kernel: loaded once, after it when it loads, or a second instance would replace
     // the first under the buildings' mesher: "memory access out of bounds")
-    fractureKernelReady = (m5 ?? Promise.resolve()).then(() => initFractureKernel(genWasmUrl)).catch((e: unknown) => { console.error("fracture kernel", e); });
+    fractureKernelReady = (m5 ?? Promise.resolve()).then(() => initFractureKernel(genWasmUrl)).then(() => {
+      useGround(genKernel, genKernel.wasm_memory() as WebAssembly.Memory);
+      // (forecourts with no compound walls: the hand-built landmarks')
+      setForecourts(Float64Array.from(LANDMARKS.flatMap((l) => l.noWalls ?? []).flat()));
+    }).catch((e: unknown) => { console.error("fracture kernel", e); });
+    // the ground in that module's memory, its only copy in this worker (the roads and the fallbacks still work on the
+    // small module if that one would not load)
+    const wait: GenRequest[] = held = [], data = m.terrain;
+    void fractureKernelReady.then(() => initGround()).then(() => { terrain = new TerrainSampler(data, true); })
+      .catch((e: unknown) => { console.error('the ground kernel', e); })
+      .then(() => { held = null; wait.forEach(handle); });
   } else if (m.type === 'flush') {
     packs.clear(); wallPacks.clear(); vegPacks.clear(); yardPacks.clear();
     reloads++;
@@ -540,4 +554,4 @@ scope.onmessage = (e: MessageEvent) => {
       scope.postMessage(msg);
     });
   }
-};
+}

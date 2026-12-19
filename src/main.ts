@@ -8,6 +8,7 @@ import './style.css';
 import { getQuality } from './core/quality';
 import { Frame } from './geo/frame';
 import { DATA_ROOT, fetchJson, type Bookmark, type Landmark, type Manifest, type Place } from './data/manifest';
+import { initGround } from './gen/groundKernel';
 import { RoadBed, TerrainSampler, type TerrainData } from './gen/terrainSampler';
 import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
@@ -631,7 +632,8 @@ async function main(): Promise<void> {
       if (gpuSea) { gpuSea.ocean.setBeds(x.beds.detail, x.beds.ring); sculptedSeaBed(gpuSea); }
     }).catch((e: unknown) => console.warn('sea extent', e));
   });
-  const tdata = await terrainData;
+  // (the ground's heights are Rust, src/gen/groundKernel.ts: 88 KB, in long before the terrain is)
+  const [tdata] = await Promise.all([terrainData, initGround()]);
   const terrain = new TerrainSampler(tdata);
   terrain.bed = roadBed;
   /** the editor's sea bed (src/render/water/seaBed.ts): the heightmaps' sea rows made again in the water worker, then

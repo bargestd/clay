@@ -40,8 +40,6 @@ export interface StampResult {
   tiles: Record<string, Float32Array>;
   /** each one's changed points packed for the sculpt atlas (the whole tile where the tile is new) */
   packed: Record<string, SculptRect>;
-  /** each one's highest raise and deepest cut */
-  extents: Record<string, [number, number]>;
 }
 
 /** one stamp: the ground's changed tiles, packed for the GPU too, so the page only swaps and copies. `ceil`, for Raise
@@ -120,16 +118,13 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
       else { rc[0] = Math.min(rc[0], li); rc[1] = Math.min(rc[1], lj); rc[2] = Math.max(rc[2], li); rc[3] = Math.max(rc[3], lj); }
     }
   }
-  const out: StampResult = { tiles: {}, packed: {}, extents: {} };
+  const out: StampResult = { tiles: {}, packed: {} };
   for (const key in tiles) {
     const t = tiles[key];
-    let up = 0, down = 0;
-    for (let k = 0; k < t.length; k++) { const v = t[k]; if (v > up) up = v; else if (-v > down) down = -v; }
-    field.set(key, t, [up, down]);
+    field.set(key, t);
     out.tiles[key] = t.slice();
     const [ci, cj] = key.split(',').map(Number);
     out.packed[key] = packSculptRect(t, c, fresh.has(key) ? undefined : rects[key], field.chords(ci, cj));
-    out.extents[key] = [up, down];
   }
   return out;
 }

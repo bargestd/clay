@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { DATA_ROOT, fetchJson, type Manifest } from '../../../src/data/manifest';
 import { buildLandmark, type LandmarkPart } from '../../../src/gen/landmark';
+import { initGround } from '../../../src/gen/groundKernel';
 import { TerrainSampler, type TerrainData } from '../../../src/gen/terrainSampler';
 import { LANDMARKS } from '../../../src/hero/landmarks.gen';
 import type { WorldInit, WorldResponse } from '../../../src/workers/protocol';
@@ -55,6 +56,7 @@ function part(tag: string, p: LandmarkPart | null, g: THREE.BufferGeometry | nul
 
 async function run(): Promise<Row[]> {
   const manifest = await fetchJson<Manifest>('manifest.json');
+  await initGround();
   const terrain = new TerrainSampler(await terrainData(manifest));
   const rows: Row[] = [];
   for (const entry of LANDMARKS) {

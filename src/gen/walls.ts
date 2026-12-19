@@ -96,7 +96,16 @@ function fractured(key: string, make: () => Fractured): Fractured {
   return f;
 }
 
-/** The page's side of a build (walls.rs Site): its ground, its cuts, and a crash's fracture, made by src/destruct and
+/** where a chunk's compound walls and gates are left out: the hand-built landmarks' forecourts (setForecourts) and the
+ *  fuel stations' (`stations`: src/fuel/index.ts fuelCutRows; null: none near), both held and tested in Rust
+ *  (wasm/accra-gen forecourts.rs) while `forecourts`, and where `rail` says so: a level crossing's track, asked only in
+ *  the few chunks by one (its tables are src/rail/crossings.ts's, shared with the street life and the road builders) */
+export interface WallCuts { forecourts: boolean; stations: Float64Array | null; rail?: (x: number, y: number) => boolean }
+/** the landmarks' forecourts through the city (west, south, east, north each), once a worker */
+export function setForecourts(r: Float64Array): void { (kernel ??= new Walls()).forecourts(r); }
+const NO_STATIONS = new Float64Array(0);
+
+/** The page's side of a build (walls.rs Site): its ground (where the terrain is not the kernel's own: the checks'), its cuts, and a crash's fracture, made by src/destruct and
  *  handed over as flat arrays. A method's array from Rust lies in its memory: read before anything else is called. */
 class Page {
   private made: Fractured[] = [];
@@ -160,7 +169,7 @@ let kernel: Walls | null = null;
  *  aWall (left out) and paints windows where uv.x is under 5000 (so 10000 is added to it); no spikes, and a crash's
  *  damage the old way (no fracture spans, no pieces: the physics throws its own there). */
 function build(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
-  cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false, size = 500,
+  cuts_?: WallCuts | ((x: number, y: number) => boolean), block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false, size = 500,
   styles = true, piers = true, plain = false, wires = true,
   /** the mesh fences alone, their wire with them (Quality.fences, where the M5 walls are not drawn): no other wall, no gate */
   fencesOnly = false): Built | null {
@@ -171,6 +180,11 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
   const [ox, oy] = centre;
   const q = w.quant;
   const K = (kernel ??= new Walls());
+  // (the ground read where it lies, when it is in this module's memory: src/gen/groundKernel.ts)
+  if (terrain.k) K.stand_on(terrain.k as unknown as Parameters<typeof K.stand_on>[0]); else K.stand_off();
+  const at = typeof cuts_ === 'object' ? cuts_ : null, rail = typeof cuts_ === 'function' ? cuts_ : at?.rail;
+  K.leave_open(!!at?.forecourts, at?.stations ?? NO_STATIONS);
+  const cut = (x: number, y: number) => K.forecourt_at(x, y) || !!rail?.(x, y);
   K.begin(ox, oy, size, plain, wires, new Uint8Array(0));
   /** without Quality.wallStyles the staggered and old walls are plain render */
   const plainOf = (m: number) => (!styles && (m === MAT.staggered || m === MAT.old) ? MAT.render : m);
@@ -231,7 +245,7 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
   for (let k = ch ? ch.gt.first : 0; ch && k < ch.gt.first + ch.gt.count; k++) {
     let x = ox + w.gq[2 * k] * q, y = oy + w.gq[2 * k + 1] * q;
     const j = k - ch.gt.first, ed = ge?.edits?.[j], src = w.gCs[k] >> 4;
-    if (cut?.(x, y)) continue;
+    if (cut(x, y)) continue;
     let a = (w.gHead[k] / 256) * Math.PI * 2;
     const head = a, width = w.gW[k] / 10, seed = osmSeed(k * 104729 + ci * 17 + cj, 1) & 255, hash = osmSeed(k * 104729 + ci * 17 + cj, 2);
     if (src === 0 && ed && (ed.hidden || ed.x !== undefined) && ed.fill !== false) fills.push({ x, y, a, w: width });
@@ -292,7 +306,7 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
     if (nearestWall(f.x + tx * (hw + 0.3), f.y + ty * (hw + 0.3), 1.2) ?? nearestWall(f.x - tx * (hw + 0.3), f.y - ty * (hw + 0.3), 1.2))
       K.fill(f.x - tx * (hw + 0.1), f.y - ty * (hw + 0.1), f.x + tx * (hw + 0.1), f.y + ty * (hw + 0.1));
   }
-  K.build(new Page(terrain, cut), !!cut, Float64Array.from(cuts), new Float64Array(0), bends, damage);
+  K.build(new Page(terrain, rail), !!rail, Float64Array.from(cuts), new Float64Array(0), bends, damage);
 
   // the gates themselves: records for the instanced models, their piers in the walls' mesh, or a metal leaf between two
   // posts there (walls.rs gates)

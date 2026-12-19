@@ -1,6 +1,7 @@
 // Structures worker: builds the placed road structures (procedural footbridges and interchange kits) off the main
 // thread, against its own terrain sampler, and sends back typed arrays (transferred). src/roads/structures.ts asks.
 import { TerrainSampler, type TerrainData } from '../gen/terrainSampler';
+import { initGround } from '../gen/groundKernel';
 import { buildFootbridge, footbridgeParams } from '../roads/footbridge';
 import { FOOTBRIDGE_SITES } from '../roads/footbridges.gen';
 import { buildInterchange } from '../roads/interchange';
@@ -23,12 +24,15 @@ function buffers(o: unknown, out: Transferable[] = []): Transferable[] {
   return out;
 }
 
-scope.onmessage = (e: MessageEvent) => {
+/** the ground's kernel and the ground in it (src/gen/groundKernel.ts): the first build waits for them */
+let ground0: Promise<void> | null = null;
+scope.onmessage = async (e: MessageEvent) => {
   const m = e.data as StructRequest;
-  if (m.type === 'init') { terrain = new TerrainSampler(m.terrain); return; }
+  if (m.type === 'init') { ground0 = initGround().then(() => { terrain = new TerrainSampler(m.terrain, true); }); return; }
+  await ground0;
   if (!terrain) return;
   const t0 = performance.now();
-  const t = terrain;
+  const t: TerrainSampler = terrain;
   const ch = Math.cos(m.heading), sh = Math.sin(m.heading);
   const ground = (u: number, v: number) => t.heightAt(m.x + u * ch - v * sh, m.y + u * sh + v * ch);
   const natural = (u: number, v: number) => t.naturalAt(m.x + u * ch - v * sh, m.y + u * sh + v * ch);

@@ -5,13 +5,17 @@
 //! The page says what stands where, as rows (`Walls::load`: a line, its type, height, colour, options; the city's as its
 //! edits left them, and the drawn ones, clipped to the chunk here); the gates ask for the wall nearest them (`near`) and
 //! say what they cut (`build`); `build` makes every line into one mesh and `gates` adds the gates' piers and leaves. The
-//! page reads the arrays where they lie (`spans`). The ground and what is cut out are the page's own functions, called
-//! as a line needs them (`Site`): its terrain is the one every generator stands on.
+//! page reads the arrays where they lie (`spans`). The ground is read where it lies (`stand_on`: accra-ground's, the one
+//! every generator stands on) and the forecourts are kept here (forecourts.rs), both since 19 Dec 2026; the page's own
+//! functions (`Site`) are asked only where it stands the walls on a ground of its own (the checks) or a railway crosses.
 //!
 //! Value for value with the TypeScript (tools/fence/portcheck.mjs): the same numbers in the same order, JavaScript's
 //! rounding and its hypot.
 use crate::crash::{Chip, Crack, Dm, Gone};
+use crate::forecourts::Forecourts;
+use accra_ground::{GroundTerrain, TerrainRef};
 use crate::fence::{point_along, Fence, Rgb, CHAIN, F_PAINT, P2, P3, WELDED};
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -56,6 +60,8 @@ extern "C" {
 pub(crate) struct Ground {
     pub site: Option<Site>,
     cuts: bool,
+    land: Option<TerrainRef>,
+    fore: Option<Rc<Forecourts>>,
     /// a line laid with its own foot heights (WallLine zs: on an embankment or a structure a landmark's model draws): its
     /// points and heights
     zl: Vec<[f64; 3]>,
@@ -66,9 +72,11 @@ impl Ground {
     pub fn test(f: fn(f64, f64) -> f64) -> Ground { Ground { test: Some(f), ..Default::default() } }
     pub fn at(&self, x: f64, y: f64) -> f64 {
         if !self.zl.is_empty() { return self.along(x, y); }
+        if let Some(t) = &self.land { return t.borrow().height_at(x, y); }
         match (&self.site, self.test) { (Some(s), _) => s.height_at(x, y), (_, Some(f)) => f(x, y), _ => 0.0 }
     }
     pub fn cut(&self, x: f64, y: f64) -> bool {
+        if self.fore.as_ref().is_some_and(|f| f.cut(x, y)) { return true; }
         match &self.site { Some(s) if self.cuts => s.cut(x, y), _ => false }
     }
     /// its own heights, by the nearest point of its line
@@ -249,6 +257,10 @@ pub struct Walls {
     bounds: Vec<f32>,
     kbounds: Vec<f32>,
     sol: Vec<(Vec<f32>, Vec<u32>, Vec<u8>)>,
+    /// the ground the walls stand on (none: the page's), the forecourts, and whether this build leaves them open
+    land: Option<TerrainRef>,
+    fore: Rc<Forecourts>,
+    open: bool,
 }
 
 fn rgb(v: f64) -> Rgb {
@@ -268,6 +280,19 @@ fn wire_of(c: Rgb) -> f64 {
 impl Walls {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Walls { Walls::default() }
+
+    /// the ground the walls stand on from here on, and the page's own again
+    pub fn stand_on(&mut self, t: &GroundTerrain) { self.land = Some(t.inner()); }
+    pub fn stand_off(&mut self) { self.land = None; }
+    /// the landmarks' forecourts through the city (west, south, east, north each), once
+    pub fn forecourts(&mut self, r: &[f64]) { self.m.g.fore = None; if let Some(f) = Rc::get_mut(&mut self.fore) { f.set(r); } }
+    /// whether this chunk's walls leave them open, and the fuel stations near it
+    pub fn leave_open(&mut self, on: bool, stations: &[f64]) {
+        self.open = on;
+        self.m.g.fore = None;
+        if let Some(f) = Rc::get_mut(&mut self.fore) { f.set_stations(if on { stations } else { &[] }); }
+    }
+    pub fn forecourt_at(&self, x: f64, y: f64) -> bool { self.open && self.fore.cut(x, y) }
 
     /// a chunk begun: its middle and size (m); for the M0 program (`plain`), the wire panels made, a fresh break's look
     pub fn begin(&mut self, ox: f64, oy: f64, size: f64, plain: bool, wires: bool, fresh: &[u8]) {
@@ -367,7 +392,7 @@ impl Walls {
     /// wall, half its opening) and, but for his own, where a footbridge's way comes down (`ways`: a line and half its
     /// width); `bends`, `damage`: the session's crashes (walls.ts BEND_REC, wallDamage.ts DMG_REC)
     pub fn build(&mut self, site: Site, cut: bool, cuts: &[f64], ways: &[f64], bends: &[f32], damage: &[f32]) {
-        self.m.g = Ground { site: Some(site), cuts: cut, ..Default::default() };
+        self.m.g = Ground { site: Some(site), cuts: cut, land: self.land.clone(), fore: self.open.then(|| self.fore.clone()), ..Default::default() };
         self.bends = bends.to_vec();
         self.damage = damage.to_vec();
         for l in std::mem::take(&mut self.rows) {

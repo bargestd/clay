@@ -14,6 +14,7 @@
 import init, { Sim } from '../wasm/sim/accra_sim.js';
 import { DECK_DROP, ROAD_Y } from '../gen/roadKinds';
 import { BridgeIndex, joined } from '../bridges/path';
+import { initGround } from '../gen/groundKernel';
 import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/terrainSampler';
 import { FLOW_REC, H, type SimRequest, type SimResponse } from '../npc/layout';
 import type { WorkerScope } from './protocol';
@@ -136,7 +137,7 @@ let wardrobeSet: Extract<SimRequest, { type: 'wardrobe' }> | null = null;
 
 async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   const t0 = performance.now();
-  const [wasm, res] = await Promise.all([init(), fetch(m.dataRoot + 'traffic.bin')]);
+  const [wasm, res] = await Promise.all([init(), fetch(m.dataRoot + 'traffic.bin'), initGround()]);
   if (!res.ok) throw new Error(`traffic.bin: HTTP ${res.status}`);
   const packed = await res.arrayBuffer();
   const raw = new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -156,7 +157,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   // the roads) take the terrain's height now. Roads take theirs as they come into use (profiles(), after each step):
   // the terrain as drawn, sampled every 4 m along each road at both its edges, so wheels and feet meet the ground on
   // a rise between two far-apart corner points and on a cross slope.
-  terrain = new TerrainSampler(m.terrain);
+  terrain = new TerrainSampler(m.terrain, true);
   if (m.bridges?.length) bridges = new BridgeIndex(joined(m.bridges));
   // (the ground laid flat under the roads: the road chunks' tiles the page has, and from now on as they come)
   terrain.bed = new RoadBed(m.terrain.detail.bounds);

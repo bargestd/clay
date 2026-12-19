@@ -1,8 +1,9 @@
 // M0 A/B: TypeScript vs Rust/wasm building extrusion on the same chunks, in a worker (where generation really runs).
-import init, { Extruder } from '../wasm/pkg/accra_gen.js';
+import init, * as gen from '../wasm/pkg/accra_gen.js';
 import wasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
 import { fetchContainer } from '../data/container';
 import { decodePack, type DecodedPack } from '../data/pack';
+import { useGround } from '../gen/groundKernel';
 import { extrudeTs } from '../gen/kernelTs';
 import { TerrainSampler, type TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
@@ -32,10 +33,10 @@ function slices(p: DecodedPack, detail: Bounds, chunk: number): Slice[] {
 
 scope.onmessage = async (e: MessageEvent) => {
   const m = e.data as Msg;
-  await init({ module_or_path: wasmUrl });
+  useGround(gen, (await init({ module_or_path: wasmUrl })).memory);
   const terrain = new TerrainSampler(m.terrain);
   const d = m.terrain.detail, r = m.terrain.ring;
-  const ex = new Extruder(d.data, d.w, d.h, new Float64Array(d.bounds), d.res, r.data, r.w, r.h, new Float64Array(r.bounds), r.res,
+  const ex = new gen.Extruder(d.data, d.w, d.h, new Float64Array(d.bounds), d.res, r.data, r.w, r.h, new Float64Array(r.bounds), r.res,
     m.terrain.hOffset, m.terrain.hStep);
   const all: Slice[] = [];
   let quant = 0.05;

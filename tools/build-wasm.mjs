@@ -1,4 +1,4 @@
-// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis|lights|human|trees|rig|live|hair|jewel|shoes|look|figure|ladder] (name the crate you changed: with none, all nineteen are built
+// npm run wasm [-- gen|sim|veg|phys|audio|map|grass|vis|lights|human|trees|rig|live|hair|jewel|shoes|look|figure|ladder|ground] (name the crate you changed: with none, all nineteen are built
 // and optimised; WASM_JOBS=n for other than 6 jobs): build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
 //   wasm/accra-gen -> src/wasm/pkg      geometry kernels, loaded by the generation workers
 //   wasm/accra-sim -> src/wasm/sim      street life (vehicles, people, dogs, birds), loaded by the simulation worker
@@ -28,6 +28,9 @@
 //                                       by its height on the screen against the preset's caps, one call a frame
 //   wasm/accra-model -> src/wasm/model  the model editor's files (src/editor/model/glb.ts): a GLB's objects read into
 //                                       the editor's arrays, the edited objects written as a GLB (the editor only)
+//   wasm/accra-ground -> src/wasm/ground the ground's height (src/gen/terrainSampler.ts): the heightmaps, coast, road beds,
+//                                       gradings and sculpting once a worker, and what is split and laid on them; also
+//                                       compiled into accra-gen, whose kernels read it where it lies
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -46,6 +49,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   look: ['wasm/accra-look', 'src/wasm/look', 'accra_look'],
   figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'],
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
+  // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
+  ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
   // the telecom masts: which are drawn at which level, their solid pieces (the page: src/render/masts.ts)
   masts: ['wasm/accra-masts', 'src/wasm/masts', 'accra_masts'],

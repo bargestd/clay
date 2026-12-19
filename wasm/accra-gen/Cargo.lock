@@ -6,7 +6,15 @@ version = 4
 name = "accra-gen"
 version = "0.1.0"
 dependencies = [
+ "accra-ground",
  "earcut",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "accra-ground"
+version = "0.1.0"
+dependencies = [
  "wasm-bindgen",
 ]
 

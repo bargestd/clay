@@ -4,10 +4,15 @@
 // domain so there is no seam; then near the sea the coast model (coastHeight); then the ground laid flat under the
 // roads (RoadBed: each road chunk's tile, at the terrain mesh's corners); then the grading (gradeAt), where roads were
 // dug through higher ground. One function everywhere, so what is drawn is what everything else stands on.
+// All of it is Rust since 19 Dec 2026 (wasm/accra-ground, through src/gen/groundKernel.ts: CLAUDE.md "everything that can
+// be Rust/wasm is"), held once a page or worker, bit for bit what the TypeScript here gave (tools/terrain/lookups.mjs):
+// a height is one call, about half what it took here; many at once go in a batch, and the kernels in wasm/accra-gen read
+// it with no call at all. What is left here is the data's shape, the constants the shader mirrors, and the hand-over.
 // (The one place they differ: along the wall of a cutting the drawn mesh has its vertices moved onto the wall's line,
 // so it is a vertical face there, where this is a step.)
 import type { Bounds } from '../geo/frame';
-import { SCULPT_N, SCULPT_P, SculptField, type SculptData } from './sculpt';
+import { groundApi, groundF64, groundMemory, type GroundBed, type GroundMesh, type GroundTerrain } from './groundKernel';
+import { SculptField, type SculptData } from './sculpt';
 
 export interface HeightGrid {
   data: Uint16Array;      // north-first rows
@@ -55,30 +60,6 @@ export const GRADE_MAX = 32;
 /** the grading's index (src/render/terrain.ts): mesh vertices a cell, each way (16: 125 m) */
 export const GRADE_CELL = 16;
 
-/** a patch field at the fraction (tx, ty) of the cell whose north-west vertex is `o`: linear on the mesh's triangles */
-function gradeTri(d: Float32Array, o: number, w: number, tx: number, ty: number): number {
-  const tr = d[o + 1], bl = d[o + w];
-  if (tx + ty <= 1) return d[o] + (tr - d[o]) * tx + (bl - d[o]) * ty;
-  const br = d[o + w + 1];
-  return br + (bl - br) * (1 - tx) + (tr - br) * (1 - ty);
-}
-
-/**
- * metres the grading adds at (x, y): mirrored in the terrain vertex shader. `high` gives the ground as it was whatever
- * side of a cutting's edge the point is on (what a bridge over the cutting is level with).
- */
-export function gradeAt(g: GradeField, x: number, y: number, high = false): number {
-  const fu = (x - g.x0) / g.res, fv = (g.y1 - y) / g.res;
-  for (const p of g.patches) {
-    const qx = fu - p.i0, qy = fv - p.j0;
-    if (!(qx >= 0 && qy >= 0 && qx <= p.w - 1 && qy <= p.h - 1)) continue;
-    const i = Math.min(Math.floor(qx), p.w - 2), j = Math.min(Math.floor(qy), p.h - 2), tx = qx - i, ty = qy - j;
-    const o = j * p.w + i;
-    return gradeTri(high || gradeTri(p.sd, o, p.w, tx, ty) >= 0 ? p.hi : p.lo, o, p.w, tx, ty);
-  }
-  return 0;
-}
-
 export interface TerrainData {
   detail: HeightGrid;
   ring: HeightGrid;
@@ -108,40 +89,6 @@ export const COAST = { up: 0.06, down: 0.035, beachIn: 20, beachOut: 45, edge: 3
 /** a texel takes part when |dw| or |s| is below these (anything further leaves the ground alone) */
 export const COAST_ACTIVE = { dw: 60, s: 140 } as const;
 
-function smoothstep(a: number, b: number, x: number): number {
-  const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
-  return t * t * (3 - 2 * t);
-}
-
-/** the coast model on one bilinear sample of the field; `fade` takes it out towards the field's edges */
-export function coastModel(base: number, dw: number, s: number, top: number, toe: number, fade: number): number {
-  const wb = (1 - smoothstep(COAST.beachIn, COAST.beachOut, Math.abs(dw))) * fade;
-  let h = base + ((dw > 0 ? dw * COAST.up : dw * COAST.down) - base) * wb;
-  const rise = top - toe;
-  const f = Math.min(COAST.fMax, Math.max(COAST.fMin, COAST.bluffK * rise));
-  const hb = toe + rise * smoothstep(-0.5, 0.5, s / f);
-  const lo = Math.min(h, hb), hi = Math.max(h, hb);
-  const hs = lo + (hi - lo) * smoothstep(-2, 2, s);
-  const w = smoothstep(1, 3, rise) * (1 - smoothstep(f * 0.5 + 10, f * 0.5 + 70, s)) * smoothstep(-(f * 0.5 + 90), -(f * 0.5 + 40), s) * fade;
-  h += (hs - h) * w;
-  return h;
-}
-
-/** the ground near the sea (identity elsewhere), mirrored in the terrain vertex shader (coastH) */
-export function coastHeight(c: CoastGrid, base: number, x: number, y: number): number {
-  const fx = (x - c.bounds[0]) / c.res - 0.5, fy = (c.bounds[3] - y) / c.res - 0.5;
-  if (!(fx >= 0 && fy >= 0 && fx < c.w - 1 && fy < c.h - 1)) return base;
-  const i = Math.floor(fx), j = Math.floor(fy);
-  const r0 = j * 4, r1 = r0 + 4;
-  // both rows must hold columns i and i + 1; otherwise no texel of this sample is active
-  if (i < c.rows[r0] || i + 1 >= c.rows[r0 + 1] || i < c.rows[r1] || i + 1 >= c.rows[r1 + 1]) return base;
-  const tx = fx - i, ty = fy - j;
-  const a = c.rows[r0 + 2] + (i - c.rows[r0]) * 4, b = c.rows[r1 + 2] + (i - c.rows[r1]) * 4, d = c.data;
-  const ch = (k: number) => (d[a + k] * (1 - tx) + d[a + 4 + k] * tx) * (1 - ty) + (d[b + k] * (1 - tx) + d[b + 4 + k] * tx) * ty;
-  const edge = Math.min(x - c.bounds[0], c.bounds[2] - x, y - c.bounds[1], c.bounds[3] - y);
-  return coastModel(base, ch(0), ch(1), ch(2), ch(3), smoothstep(0, COAST.edge, edge));
-}
-
 /** width of the detail-to-ring cross-fade inside the detail domain (m) */
 export const EDGE_FADE = 600;
 /**
@@ -153,135 +100,126 @@ export const MESH_STEP = 7.8125;
 /** a cutting's trench, as the terrain's nodes meet it: the tiles it is held in, and how far a vertex can move onto its
  *  edge (gradeSnap in src/render/terrain.ts: the two finest levels, morphing) */
 export const CUT_TILE = 125, GRADE_REACH = 1.4143 * 2 * MESH_STEP * 2;
-/** the side of the squares the terrain's level over sculpted ground is drawn in (src/render/terrain.ts FINE_SIZE) */
-const FINE_SQUARE = MESH_STEP * 10;
-/** how far a road stands over sculpted ground (m). The road is split until it lies within SURF_UNDER of that ground
- *  (src/gen/roads.ts, 2 mm), and the ground is drawn from half floats (up to 1 mm off, under 4 m of sculpting), so
- *  without this the ground came through the road in whole triangles. It goes in over the first 2.5 cm of sculpting:
- *  no step where the sculpting ends */
-const ROAD_CLEAR = 0.004, ROAD_CLEAR_RATE = 0.16;
 
 export class TerrainSampler {
-  private readonly dz: Float32Array;
-  private readonly rz: Float32Array;
-
+  /** the ground in the kernel's memory (wasm/accra-ground GroundTerrain): what the Rust of wasm/accra-gen reads */
+  readonly k: GroundTerrain;
   private field: SculptField | null = null;
+  private laid: RoadBed | null = null;
 
   /** the editor's sculpting (null: none) */
   get sculpt(): SculptField | null { return this.field; }
   set sculpt(f: SculptField | null) {
     this.field = f;
-    if (f) f.curveOf = (ci, cj, out) => this.curveOver(f, ci, cj, out);
-  }
-
-  constructor(readonly t: TerrainData) {
-    this.dz = toMetres(t.detail.data, t.hOffset, t.hStep);
-    this.rz = toMetres(t.ring.data, t.hOffset, t.hStep);
-    this.sculpt = t.sculpt ? new SculptField(t.sculpt, t.sculpt.tiles) : null;
-  }
-
-  /** a sculpted block's chords (src/gen/sculpt.ts drawnSculpt): at each lattice point the heightmaps' curve over the mesh
-   *  triangle's edge it halves (as the terrain's vertex shader halves them: a cell's middle, its tr-bl diagonal); 0 on
-   *  the mesh's own corners. Once a block and worker, about 17,000 heights. */
-  private curveOver(f: SculptField, ci: number, cj: number, out: Float32Array): void {
-    const P = SCULPT_P, c = f.d.chunk / SCULPT_N, x0 = f.d.x0 + ci * f.d.chunk, y0 = f.d.y0 + cj * f.d.chunk;
-    for (let j = 0, o = 0; j < P; j++) for (let i = 0; i < P; i++, o++) out[o] = this.bareAt(x0 + i * c, y0 + j * c);
-    for (let j = 1, row = P; j < P; j += 2, row += 2 * P) {
-      // (rows between the mesh's: the odd points first, they read the even rows either side, still bare heights)
-      for (let i = 0; i < P; i++) {
-        const o = row + i, k = i & 1;
-        out[o] -= 0.5 * (out[o - P - k] + out[o + P + k]);
-      }
-    }
-    for (let j = 0, row = 0; j < P; j += 2, row += 2 * P) {
-      for (let i = 1; i < P; i += 2) out[row + i] -= 0.5 * (out[row + i - 1] + out[row + i + 1]);
-    }
-    for (let j = 0, row = 0; j < P; j += 2, row += 2 * P) for (let i = 0; i < P; i += 2) out[row + i] = 0;
-  }
-
-  /** the heightmaps' rows [j0, j1) changed in place (the editor's sea bed: src/render/water/seaBed.ts): read again */
-  reread(detail: readonly [number, number], ring: readonly [number, number]): void {
-    const { hOffset: off, hStep: step } = this.t;
-    for (const [z, g, [j0, j1]] of [[this.dz, this.t.detail, detail], [this.rz, this.t.ring, ring]] as const) {
-      for (let k = j0 * g.w, e = j1 * g.w; k < e; k++) z[k] = off + g.data[k] * step;
-    }
-    this.field?.forgetChords();
-    this.mesh = null;
+    if (f) f.attach(this.k); else this.k.sculpt(0, 0, 1, 0, 0);
   }
 
   /** the ground laid flat under the roads (RoadBed: the road chunks' tiles as they come; null: none). Where the
    *  roads are made (the generation workers) each job lays its own MeshGround on its chunk's tile instead. */
-  bed: RoadBed | null = null;
-  private mesh: MeshGround | null = null;
-  private noFine: Set<number> | null = null;
+  get bed(): RoadBed | null { return this.laid; }
+  set bed(b: RoadBed | null) {
+    this.laid = b;
+    if (b) this.k.bed(b.k); else this.k.no_bed();
+  }
+
+  /** `own`: the heightmaps and the coast came to a worker for this sampler alone: the kernel's copy is then the only
+   *  one, `t`'s arrays read (and written) where it keeps them, 10 MB a worker less */
+  constructor(readonly t: TerrainData, own = false) {
+    const { detail: d, ring: r, coast: c, grade: g } = t;
+    const k = this.k = new (groundApi().GroundTerrain)(d.data, d.w, d.h, Float64Array.from(d.bounds), d.res,
+      r.data, r.w, r.h, Float64Array.from(r.bounds), r.res, t.hOffset, t.hStep);
+    if (c) k.coast(Float64Array.from(c.bounds), c.res, c.w, c.h, c.rows, c.data);
+    if (g) {
+      const z = new Float32Array(g.patches.reduce((n, p) => n + 3 * p.hi.length, 0));
+      let o = 0;
+      for (const p of g.patches) for (const a of [p.hi, p.lo, p.sd]) { z.set(a, o); o += a.length; }
+      k.grade(g.x0, g.y1, g.res, Int32Array.from(g.patches.flatMap((p) => [p.i0, p.j0, p.w, p.h])), z);
+    }
+    if (own) {
+      inKernel(d, Uint16Array, k.map_ptr(0));
+      inKernel(r, Uint16Array, k.map_ptr(1));
+      if (c) inKernel(c, Float32Array, k.coast_ptr());
+    }
+    this.sculpt = t.sculpt ? new SculptField(t.sculpt, t.sculpt.tiles) : null;
+  }
+
+  /** the heightmaps' rows [j0, j1) changed in place (the editor's sea bed: src/render/water/seaBed.ts): read again */
+  reread(detail: readonly [number, number], ring: readonly [number, number]): void {
+    for (const [n, g, [j0, j1]] of [[0, this.t.detail, detail], [1, this.t.ring, ring]] as const) {
+      // (a worker's own are the kernel's already)
+      if (j1 > j0 && g.data.buffer !== groundMemory()) this.k.rows(n, j0, g.data.subarray(j0 * g.w, j1 * g.w));
+    }
+    this.k.forget();
+  }
 
   /** the terrain's level over sculpted ground is not drawn at (x, y): its square reaches a cutting's trench, which keeps
-   *  the mesh it has (src/render/terrain.ts fineQuarter, overCut). The squares are listed the first time; O(1) after. */
-  fineOff(x: number, y: number): boolean {
-    const s = this.noFine ??= noFineSquares(this.t.grade);
-    return s.size > 0 && s.has(fineKey(Math.floor(x / FINE_SQUARE), Math.floor(y / FINE_SQUARE)));
-  }
+   *  the mesh it has (src/render/terrain.ts fineQuarter, overCut) */
+  fineOff(x: number, y: number): boolean { return this.k.fine_off(x, y); }
 
   /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model, then the ground laid
    *  flat under the roads, then the grading, then the sculpting). Where exactly the drawn triangles matter: drawnAt. */
-  heightAt(x: number, y: number): number {
-    const h = this.unsculptedAt(x, y);
-    return this.sculpt ? h + this.sculpt.at(x, y) : h;
+  heightAt(x: number, y: number): number { return this.k.height_at(x, y); }
+
+  /** many at once: `xy` x, y pairs, as heightAt (`unsculpted`: as unsculptedAt). What comes back lies in the kernel's
+   *  memory: read before the next call of anything */
+  heights(xy: ArrayLike<number>, n = xy.length / 2, unsculpted = false): Float64Array {
+    stage(this.k, xy, 2 * n);
+    this.k.heights(n, unsculpted);
+    const o = this.k.out_ptr() >> 3;
+    return groundF64().subarray(o, o + n);
   }
 
   /** the terrain without the editor's sculpting (what a sculpt brush works over) */
-  unsculptedAt(x: number, y: number): number {
-    const h = this.bareAt(x, y) + (this.bed ? this.bed.at(x, y) : 0);
-    return this.t.grade ? h + gradeAt(this.t.grade, x, y) : h;
-  }
+  unsculptedAt(x: number, y: number): number { return this.k.unsculpted_at(x, y); }
 
   /** the ground as it was beside a cutting, also over the cutting itself: the level of a bridge across it */
-  highAt(x: number, y: number): number {
-    let h = this.bareAt(x, y) + (this.bed ? this.bed.at(x, y) : 0);
-    if (this.sculpt) h += this.sculpt.at(x, y);
-    return this.t.grade ? h + gradeAt(this.t.grade, x, y, true) : h;
-  }
+  highAt(x: number, y: number): number { return this.k.high_at(x, y); }
 
   /** the heightmap's own ground (with the ground laid flat under the roads), with no grading at all */
-  naturalAt(x: number, y: number): number {
-    const h = this.bareAt(x, y) + (this.bed ? this.bed.at(x, y) : 0);
-    return this.sculpt ? h + this.sculpt.at(x, y) : h;
-  }
+  naturalAt(x: number, y: number): number { return this.k.natural_at(x, y); }
 
   /** the heightmaps and the coast model: the ground before it is laid flat under the roads, graded or sculpted */
-  bareAt(x: number, y: number): number {
-    const b = this.baseAt(x, y);
-    return this.t.coast ? coastHeight(this.t.coast, b, x, y) : b;
-  }
+  bareAt(x: number, y: number): number { return this.k.bare_at(x, y); }
 
-  /** The ground exactly as the terrain draws it (MeshGround: flat on the finest mesh's triangles), for a few points at
-   *  a time (one MeshGround kept, on `bed`; made again after `reread`). Many points in a job: a MeshGround. */
-  drawnAt(x: number, y: number, high = false): number {
-    return (this.mesh ??= new MeshGround(this, this.bed)).at(x, y, high);
-  }
+  /** metres the grading adds at (x, y): mirrored in the terrain vertex shader. `high` gives the ground as it was whatever
+   *  side of a cutting's edge the point is on (what a bridge over the cutting is level with) */
+  gradeAt(x: number, y: number, high = false): number { return this.k.grade_at(x, y, high); }
+
+  /** The ground exactly as the terrain draws it (MeshGround: flat on the finest mesh's triangles), on `bed` */
+  drawnAt(x: number, y: number, high = false): number { return this.k.drawn_at(x, y, high); }
 
   /** the heightmaps alone (no coast model) */
-  baseAt(x: number, y: number): number {
-    const d = this.t.detail.bounds;
-    const edge = Math.min(x - d[0], d[2] - x, y - d[1], d[3] - y);
-    if (edge <= 0) return bicubic(this.rz, this.t.ring, x, y);
-    const hd = bicubic(this.dz, this.t.detail, x, y);
-    if (edge >= EDGE_FADE) return hd;
-    const k = smooth(edge / EDGE_FADE);
-    return bicubic(this.rz, this.t.ring, x, y) * (1 - k) + hd * k;
-  }
+  baseAt(x: number, y: number): number { return this.k.base_at(x, y); }
 
-  /** bilinear on one grid (cheap; for coarse queries) */
-  sample(g: HeightGrid, x: number, y: number): number {
-    let fx = (x - g.bounds[0]) / g.res - 0.5;
-    let fy = (g.bounds[3] - y) / g.res - 0.5;
-    fx = fx < 0 ? 0 : fx > g.w - 1.001 ? g.w - 1.001 : fx;
-    fy = fy < 0 ? 0 : fy > g.h - 1.001 ? g.h - 1.001 : fy;
-    const i = fx | 0, j = fy | 0, tx = fx - i, ty = fy - j;
-    const z = g === this.t.detail ? this.dz : this.rz;
-    const o = j * g.w + i;
-    return (z[o] * (1 - tx) + z[o + 1] * tx) * (1 - ty) + (z[o + g.w] * (1 - tx) + z[o + g.w + 1] * tx) * ty;
+  /** bilinear on one grid (for coarse queries) */
+  sample(g: HeightGrid, x: number, y: number): number { return this.k.sample(g === this.t.detail ? 0 : 1, x, y); }
+
+  /**
+   * Lay the ground flat under a chunk's roads. `i0`, `j0`: the chunk's north-west mesh corner; `mask`: (BED_N + 1)^2
+   * corners, row 0 the north edge, 1 where a road surface touches a cell the corner is a corner of. A marked corner goes
+   * onto the coarsest flat block it lies in (its edges included): onto that block's triangles through the block's own
+   * corners as they are laid (a block's corner is moved only by a coarser block it lies in, and only if marked; in none,
+   * as it was). So under a road a flat block is drawn as its two triangles exactly, and blocks of two sizes meet without
+   * a crease. Returns the tile (metres added) or null when nothing moves (wasm/accra-ground drape.rs level_chunk).
+   */
+  levelChunk(i0: number, j0: number, mask: Uint8Array): Float32Array | null {
+    const t = this.k.level_chunk(i0, j0, mask);
+    return t.length ? t : null;
   }
+}
+
+/** an array of a worker's own data read and written where the kernel keeps it (the module's memory may move as it grows:
+ *  the view is made again then) */
+function inKernel<T extends Uint16Array | Float32Array>(g: { data: T }, A: new (b: ArrayBuffer, at: number, n: number) => T, at: number): void {
+  const n = g.data.length;
+  let v: T | null = null;
+  Object.defineProperty(g, 'data', { get: () => (v && v.buffer === groundMemory() ? v : (v = new A(groundMemory(), at, n))) });
+}
+
+/** a batch's numbers into the kernel's room for them */
+function stage(k: GroundTerrain, a: ArrayLike<number>, n: number): void {
+  const at = k.room(n) >> 3, m = groundF64();
+  for (let i = 0; i < n; i++) m[at + i] = a[i];
 }
 
 /**
@@ -309,143 +247,66 @@ export const BED_N = 64;
  * tiles'; its own edges are 0). O(1) from a point. Read live (a tile set or taken out shows at once).
  */
 export class RoadBed {
-  private readonly tiles: (Float32Array | undefined)[];
   readonly gx: number;
   readonly gy: number;
-  private readonly x0: number;
-  private readonly y1: number;
-  /** tiles held */
-  count = 0;
+  private made: GroundBed | null = null;
 
-  constructor(detail: Bounds) {
-    this.x0 = detail[0]; this.y1 = detail[3];
+  constructor(private readonly detail: Bounds) {
     const span = BED_N * MESH_STEP;
     this.gx = Math.round((detail[2] - detail[0]) / span);
     this.gy = Math.round((detail[3] - detail[1]) / span);
-    this.tiles = new Array(this.gx * this.gy);
   }
+
+  /** the tiles in the kernel's memory, their only copy (made when first wanted: the page makes its bed before the kernel
+   *  is in) */
+  get k(): GroundBed { return (this.made ??= new (groundApi().GroundBed)(this.detail[0], this.detail[3], this.gx, this.gy)); }
+
+  /** tiles held */
+  get count(): number { return this.made?.count() ?? 0; }
 
   /** chunk (ci east, cj north from the south-west corner): its tile, or none */
-  set(ci: number, cj: number, t: Float32Array | null): void {
-    if (ci < 0 || cj < 0 || ci >= this.gx || cj >= this.gy) return;
-    const k = ci * this.gy + cj, had = this.tiles[k] !== undefined;
-    this.tiles[k] = t ?? undefined;
-    this.count += (t ? 1 : 0) - (had ? 1 : 0);
-  }
+  set(ci: number, cj: number, t: Float32Array | null): void { this.k.set(ci, cj, t ?? NO_TILE); }
 
-  tile(ci: number, cj: number): Float32Array | undefined {
-    return ci >= 0 && cj >= 0 && ci < this.gx && cj < this.gy ? this.tiles[ci * this.gy + cj] : undefined;
-  }
+  has(ci: number, cj: number): boolean { return this.k.has(ci, cj); }
 
+  /** every tile held, a copy each */
   forEach(f: (ci: number, cj: number, t: Float32Array) => void): void {
-    for (let k = 0; k < this.tiles.length; k++) { const t = this.tiles[k]; if (t) f(Math.floor(k / this.gy), k % this.gy, t); }
+    for (let ci = 0; ci < this.gx; ci++) for (let cj = 0; cj < this.gy; cj++) if (this.k.has(ci, cj)) f(ci, cj, this.k.tile(ci, cj));
   }
 
   /** metres added at the mesh corner (i east, j south of the detail domain's north-west corner) */
-  corner(i: number, j: number): number {
-    const bi = i >> 6, bj = j >> 6;
-    if (i < 0 || j < 0 || bi >= this.gx || bj >= this.gy) return 0;
-    const t = this.tiles[bi * this.gy + (this.gy - 1 - bj)];
-    return t ? t[(j & 63) * BED_N + (i & 63)] : 0;
-  }
+  corner(i: number, j: number): number { return this.k.corner(i, j); }
 
   /** metres added at (x, y), flat on the mesh's triangles */
-  at(x: number, y: number): number {
-    if (!this.count) return 0;
-    const fx = (x - this.x0) / MESH_STEP, fy = (this.y1 - y) / MESH_STEP;
-    const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-    if (tx + ty <= 1) {
-      const tl = this.corner(i, j);
-      return tl + (this.corner(i + 1, j) - tl) * tx + (this.corner(i, j + 1) - tl) * ty;
-    }
-    const br = this.corner(i + 1, j + 1);
-    return br + (this.corner(i, j + 1) - br) * (1 - tx) + (this.corner(i + 1, j) - br) * (1 - ty);
+  at(x: number, y: number): number { return this.k.at(x, y); }
+
+  /** a job's bed done with (one let go is freed with the garbage, later) */
+  free(): void { this.made?.free(); this.made = null; }
+}
+const NO_TILE = new Float32Array(0);
+
+/** the grounds made for a worker's jobs (chunkGround), let go by freeGrounds */
+const grounds: { free(): void }[] = [];
+
+/** a chunk's ground as drawn, laid flat under its roads (`tile`: levelChunk's; null: as it is), for one job: it lives in
+ *  the kernel's memory, which the garbage collector does not see, so the worker lets go of it between jobs */
+export function chunkGround(t: TerrainSampler, ci: number, cj: number, tile: Float32Array | null | undefined): MeshGround {
+  let bed: RoadBed | null = null;
+  if (tile) {
+    bed = new RoadBed(t.t.detail.bounds);
+    bed.set(ci, cj, tile);
+    grounds.push(bed);
   }
+  const m = new MeshGround(t, bed);
+  grounds.push(m);
+  return m;
 }
 
-/**
- * Lay the ground flat under a chunk's roads. `i0`, `j0`: the chunk's north-west mesh corner; `mask`: (BED_N + 1)^2
- * corners, row 0 the north edge, 1 where a road surface touches a cell the corner is a corner of. A marked corner goes
- * onto the coarsest flat block it lies in (its edges included): onto that block's triangles through the block's own
- * corners as they are laid (a block's corner is moved only by a coarser block it lies in, and only if marked; in none,
- * as it was). So under a road a flat block is drawn as its two triangles exactly, and blocks of two sizes meet without
- * a crease. Returns the tile (metres added) or null when nothing moves. About 0.2 us a corner.
- */
-export function levelChunk(t: TerrainSampler, i0: number, j0: number, mask: Uint8Array): Float32Array | null {
-  const W = BED_N + 1, x0 = t.t.detail.bounds[0], y1 = t.t.detail.bounds[3];
-  const bare = new Float64Array(W * W).fill(NaN), lv = new Float64Array(W * W).fill(NaN);
-  const B = (u: number, v: number): number => {
-    const k = v * W + u;
-    let h = bare[k];
-    if (h !== h) h = bare[k] = t.bareAt(x0 + (i0 + u) * MESH_STEP, y1 - (j0 + v) * MESH_STEP);
-    return h;
-  };
-  const flags: Int8Array[] = [];
-  for (let L = 0; L <= FLAT_TOP; L++) flags.push(new Int8Array((BED_N >> L) ** 2).fill(-1));
-  const flat = (L: number, a: number, b: number): boolean => {
-    const side = BED_N >> L;
-    if (a < 0 || b < 0 || a >= side || b >= side) return false;
-    const f = flags[L][b * side + a];
-    if (f >= 0) return f === 1;
-    const n = 1 << L, u0 = a * n, v0 = b * n;
-    const tl = B(u0, v0), tr = B(u0 + n, v0), bl = B(u0, v0 + n), br = B(u0 + n, v0 + n);
-    let any = false, ok = true;
-    for (let v = 0; v <= n && ok; v++) {
-      for (let u = 0; u <= n; u++) {
-        if (!mask[(v0 + v) * W + u0 + u]) continue;
-        any = true;
-        const tx = u / n, ty = v / n;
-        const lin = tx + ty <= 1 ? tl + (tr - tl) * tx + (bl - tl) * ty : br + (bl - br) * (1 - tx) + (tr - br) * (1 - ty);
-        if (Math.abs(B(u0 + u, v0 + v) - lin) > FLAT_TOL) { ok = false; break; }
-      }
-    }
-    flags[L][b * side + a] = any && ok ? 1 : 0;
-    return any && ok;
-  };
-  const onBlock = (L: number, a: number, b: number, tx: number, ty: number): number => {
-    const n = 1 << L, u0 = a * n, v0 = b * n;
-    if (tx + ty <= 1) {
-      const tl = level(u0, v0);
-      return tl + (level(u0 + n, v0) - tl) * tx + (level(u0, v0 + n) - tl) * ty;
-    }
-    const br = level(u0 + n, v0 + n);
-    return br + (level(u0, v0 + n) - br) * (1 - tx) + (level(u0 + n, v0) - br) * (1 - ty);
-  };
-  function level(u: number, v: number): number {
-    const k = v * W + u;
-    let h = lv[k];
-    if (h === h) return h;
-    h = NaN;
-    if (mask[k] && u > 0 && v > 0 && u < BED_N && v < BED_N) {
-      for (let L = FLAT_TOP; L >= 1; L--) {
-        const n = 1 << L, ru = u & (n - 1), rv = v & (n - 1);
-        if (ru === 0 && rv === 0) break;                // a corner of this level's blocks, and of every finer one's
-        const a = (u - ru) / n, b = (v - rv) / n;
-        if (flat(L, a, b)) h = onBlock(L, a, b, ru / n, rv / n);
-        else if (ru === 0 && flat(L, a - 1, b)) h = onBlock(L, a - 1, b, 1, rv / n);
-        else if (rv === 0 && flat(L, a, b - 1)) h = onBlock(L, a, b - 1, ru / n, 1);
-        if (h === h) break;
-      }
-    }
-    if (h !== h) h = B(u, v);
-    lv[k] = h;
-    return h;
-  }
-  const out = new Float32Array(BED_N * BED_N);
-  let moved = false;
-  for (let v = 1; v < BED_N; v++) {
-    for (let u = 1; u < BED_N; u++) {
-      if (!mask[v * W + u]) continue;
-      const d = level(u, v) - B(u, v);
-      out[v * BED_N + u] = d;
-      if (d !== 0) moved = true;
-    }
-  }
-  return moved ? out : null;
+/** the grounds of the jobs done let go (src/workers/gen.worker.ts: between two messages, when no builder is running) */
+export function freeGrounds(): void {
+  for (const g of grounds) g.free();
+  grounds.length = 0;
 }
-
-/** corners a MeshGround keeps (a power of two): 128 x 128, a 500 m chunk's and a ring round it */
-const CORNERS = 1 << 14, EMPTY = 0xffffffff;
 
 /**
  * The ground as the terrain draws it (Kobina, 5 Nov 2026: roads "slightly above ground ... wheels and peoples foots
@@ -456,127 +317,72 @@ const CORNERS = 1 << 14, EMPTY = 0xffffffff;
  * grading added at the point (already flat on those triangles, with its step at a cutting's edge:
  * TerrainSampler.gradeAt). heightAt, the bicubic between the corners, stands up to 7 cm off these triangles in the
  * hills; a road laid on this lies on the triangles drawn under it and on the game's heightfield (src/gen/collide.ts),
- * made of the same corners. The bare corners are kept in a direct-mapped table (O(1), bounded); the road bed and the
- * sculpting are read live. After the heightmaps change, make a new one.
+ * made of the same corners. The bare corners are kept in the kernel in a direct-mapped table (O(1), bounded), one for
+ * every MeshGround of a sampler; the road bed and the sculpting are read live.
  */
 export class MeshGround {
-  private readonly x0: number;
-  private readonly y1: number;
-  private readonly nk = new Uint32Array(CORNERS).fill(EMPTY);
-  private readonly nv = new Float64Array(CORNERS);
+  readonly k: GroundMesh;
 
   constructor(readonly t: TerrainSampler, readonly bed: RoadBed | null = t.bed) {
-    const d = t.t.detail.bounds;
-    this.x0 = d[0]; this.y1 = d[3];
+    const M = groundApi().GroundMesh;
+    this.k = bed ? M.on_bed(t.k, bed.k) : new M(t.k);
   }
 
-  /** the heightmaps and the coast at the mesh's corner (i east, j south of the grid's north-west corner) */
-  bare(i: number, j: number): number {
-    const k = (((i + 32768) << 16) | (j + 32768)) >>> 0, s = (i & 127) | ((j & 127) << 7);
-    if (this.nk[s] === k) return this.nv[s];
-    const v = this.t.bareAt(this.x0 + i * MESH_STEP, this.y1 - j * MESH_STEP);
-    this.nk[s] = k; this.nv[s] = v;
-    return v;
-  }
-
-  /** the mesh's corner as drawn, without its grading: laid flat under the roads, and sculpted if `sculpted` */
-  corner(i: number, j: number, sculpted = true): number {
-    let v = this.bare(i, j);
-    if (this.bed) v += this.bed.corner(i, j);
-    const sc = sculpted ? this.t.sculpt : null;
-    return sc ? v + sc.at(this.x0 + i * MESH_STEP, this.y1 - j * MESH_STEP) : v;
-  }
+  /** the mesh's corner (i east, j south of the grid's north-west corner) as drawn, without its grading: laid flat under
+   *  the roads, and sculpted if `sculpted` */
+  corner(i: number, j: number, sculpted = true): number { return this.k.corner(i, j, sculpted); }
 
   /** the ground drawn at (x, y); `high`: as it was beside a cutting, also over it (TerrainSampler.highAt) */
-  at(x: number, y: number, high = false): number {
-    const h = this.flatAt(x, y, true), g = this.t.t.grade;
-    return g ? h + gradeAt(g, x, y, high) : h;
+  at(x: number, y: number, high = false): number { return this.k.at(x, y, high); }
+
+  /** many at once: `xy` x, y pairs, as `at`. What comes back lies in the kernel's memory: read before the next call */
+  heights(xy: ArrayLike<number>, n = xy.length / 2, high = false): Float64Array {
+    stage(this.t.k, xy, 2 * n);
+    this.k.heights(n, high);
+    const o = this.t.k.out_ptr() >> 3;
+    return groundF64().subarray(o, o + n);
   }
+
+  /** n x n heights, `cell` apart eastward from (x0, y1), its rows southward: a heightfield of the ground as drawn */
+  field(x0: number, y1: number, cell: number, n: number): Float32Array { return this.k.field(x0, y1, cell, n); }
 
   /** the ground drawn at (x, y) before its grading, sculpted or not: flat between the corners, the sculpting flat on
    *  its own lattice's triangles (half the size: the terrain's level over sculpted ground, whatever the preset draws
    *  from here, so play does not depend on it). Beside a cutting, where that level is not drawn: the mesh, sculpted. */
-  flatAt(x: number, y: number, sculpted: boolean): number {
-    const sc = sculpted ? this.t.sculpt : null;
-    if (!sc) return this.meshAt(x, y, false);
-    return this.t.fineOff(x, y) ? this.meshAt(x, y, true) : this.meshAt(x, y, false) + sc.drawnAt(x, y);
-  }
+  flatAt(x: number, y: number, sculpted: boolean): number { return this.k.flat_at(x, y, sculpted); }
 
-  /** what a road lies on where the ground is sculpted: that ground, and ROAD_CLEAR over it */
-  roadAt(x: number, y: number, high = false): number {
-    const s = this.t.sculpt?.drawnAt(x, y) ?? 0;
-    return this.at(x, y, high) + Math.min(ROAD_CLEAR, Math.abs(s) * ROAD_CLEAR_RATE);
-  }
+  /** what a road lies on where the ground is sculpted: that ground, and 4 mm over it (wasm/accra-ground ROAD_CLEAR) */
+  roadAt(x: number, y: number, high = false): number { return this.k.road_at(x, y, high); }
 
-  /** flat between the mesh's corners, sculpted there or not */
-  private meshAt(x: number, y: number, sculpted: boolean): number {
-    const fx = (x - this.x0) / MESH_STEP, fy = (this.y1 - y) / MESH_STEP;
-    const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-    if (tx + ty <= 1) {
-      const tl = this.corner(i, j, sculpted);
-      return tl + (this.corner(i + 1, j, sculpted) - tl) * tx + (this.corner(i, j + 1, sculpted) - tl) * ty;
-    }
-    const br = this.corner(i + 1, j + 1, sculpted);
-    return br + (this.corner(i, j + 1, sculpted) - br) * (1 - tx) + (this.corner(i + 1, j, sculpted) - br) * (1 - ty);
-  }
-}
-
-const fineKey = (i: number, j: number) => (i + 65536) * 131072 + j + 65536;
-
-/** the squares of FINE_SQUARE that touch a cutting's tiles, grown by GRADE_REACH (as src/render/terrain.ts cutRects) */
-function noFineSquares(g: GradeField | undefined): Set<number> {
-  const out = new Set<number>();
-  if (!g) return out;
-  const seen = new Set<number>(), s = FINE_SQUARE;
-  for (const p of g.patches.slice(0, GRADE_MAX)) {
-    const x0 = g.x0 + p.i0 * g.res, y1 = g.y1 - p.j0 * g.res;
-    for (let jj = 0; jj < p.h; jj++) {
-      for (let ii = 0; ii < p.w; ii++) {
-        if (p.sd[jj * p.w + ii] >= 0) continue;
-        const tx = Math.floor((x0 + ii * g.res) / CUT_TILE), ty = Math.floor((y1 - jj * g.res) / CUT_TILE), k = fineKey(tx, ty);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        const a = tx * CUT_TILE - GRADE_REACH, b = ty * CUT_TILE - GRADE_REACH, c = (tx + 1) * CUT_TILE + GRADE_REACH, d = (ty + 1) * CUT_TILE + GRADE_REACH;
-        for (let j = Math.ceil(b / s) - 1; j <= Math.floor(d / s); j++) for (let i = Math.ceil(a / s) - 1; i <= Math.floor(c / s); i++) out.add(fineKey(i, j));
-      }
+  /**
+   * Convex polygons (flat x, y) split on the terrain's triangles, coarsest level first, until each piece lies on the
+   * ground as drawn (2 mm under it to 5 mm over it), the pieces into `out`. Levels from `force` up are split whatever the
+   * ground does (pieces no larger than the level below); `fine`: over sculpted ground, the half-size level too, and the
+   * road's clearance over it (roadAt). wasm/accra-ground drape.rs.
+   */
+  drape(polys: readonly (readonly number[])[], level: number, force: number, fine: boolean, high: boolean, out: number[][]): void {
+    let n = 0;
+    for (const p of polys) n += 1 + p.length;
+    if (!n) return;
+    let i = this.t.k.room(n) >> 3;
+    const m = groundF64();
+    for (const p of polys) { m[i++] = p.length; for (let k = 0; k < p.length; k++) m[i++] = p[k]; }
+    const len = this.k.drape(n, level, force, fine, high), o = groundF64();
+    for (let k = this.t.k.out_ptr() >> 3, e = k + len; k < e;) {
+      const c = o[k++], p = new Array<number>(c);
+      for (let q = 0; q < c; q++) p[q] = o[k++];
+      out.push(p);
     }
   }
-  return out;
-}
 
-function toMetres(u: Uint16Array, off: number, step: number): Float32Array {
-  const out = new Float32Array(u.length);
-  for (let k = 0; k < u.length; k++) out[k] = off + u[k] * step;
-  return out;
-}
-
-function smooth(t: number): number {
-  return t * t * (3 - 2 * t);
-}
-
-/** Catmull-Rom weights for the four taps around a fraction t */
-function cr(t: number, out: number[]): void {
-  const t2 = t * t, t3 = t2 * t;
-  out[0] = 0.5 * (-t3 + 2 * t2 - t);
-  out[1] = 0.5 * (3 * t3 - 5 * t2 + 2);
-  out[2] = 0.5 * (-3 * t3 + 4 * t2 + t);
-  out[3] = 0.5 * (t3 - t2);
-}
-
-const WX = [0, 0, 0, 0], WY = [0, 0, 0, 0];
-
-/** texel centres sit at (i + 0.5) * res from the west / north edges; indices clamp at the borders */
-function bicubic(z: Float32Array, g: HeightGrid, x: number, y: number): number {
-  const fx = (x - g.bounds[0]) / g.res - 0.5, fy = (g.bounds[3] - y) / g.res - 0.5;
-  const ix = Math.floor(fx), iy = Math.floor(fy);
-  cr(fx - ix, WX);
-  cr(fy - iy, WY);
-  let acc = 0;
-  for (let b = 0; b < 4; b++) {
-    const r = Math.min(g.h - 1, Math.max(0, iy - 1 + b)) * g.w;
-    let row = 0;
-    for (let a = 0; a < 4; a++) row += z[r + Math.min(g.w - 1, Math.max(0, ix - 1 + a))] * WX[a];
-    acc += row * WY[b];
+  /** where segment p0-p1 needs extra points to stay on the ground as drawn: sorted parameters into `out`, maybe none */
+  line(x0: number, y0: number, x1: number, y1: number, fine: boolean, high: boolean, out: number[]): number[] {
+    const n = this.k.line(x0, y0, x1, y1, fine, high);
+    out.length = 0;
+    if (n) { const m = groundF64(), o = this.t.k.out_ptr() >> 3; for (let i = 0; i < n; i++) out.push(m[o + i]); }
+    return out;
   }
-  return acc;
+
+  /** a job's ground done with (one let go is freed with the garbage, later) */
+  free(): void { this.k.free(); }
 }

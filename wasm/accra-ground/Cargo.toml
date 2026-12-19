@@ -1,0 +1,20 @@
+[package]
+name = "accra-ground"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight (wasm): the ground's height, once a worker: heightmaps, coast, road beds, gradings, sculpting, the ground as drawn, and what is laid on it"
+license = "UNLICENSED"
+publish = false
+
+# (an rlib too: accra-gen compiles it in, so its kernels read the ground in their own memory)
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

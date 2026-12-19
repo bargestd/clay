@@ -504,7 +504,7 @@ export class StreetLife {
     if (paths) init.paths = paths;
     worker.postMessage(init);
     // (the road chunks' ground laid flat so far; the rest as it comes: bed())
-    this.o.bed?.forEach((ci, cj, tile) => worker.postMessage({ type: 'bed', ci, cj, tile: tile.slice() } satisfies SimRequest));
+    this.o.bed?.forEach((ci, cj, tile) => worker.postMessage({ type: 'bed', ci, cj, tile } satisfies SimRequest, [tile.buffer]));
     if (this.soundMsg) worker.postMessage(this.soundMsg satisfies SimRequest);
     // (how common each hairstyle is, as the editor's hair library has it: now and whenever it changes)
     hairWeightsTo((w) => worker.postMessage({ type: 'hairWeights', w } satisfies SimRequest));

@@ -9,10 +9,13 @@ use wasm_bindgen::prelude::*;
 
 pub mod crash;
 pub mod fence;
+pub mod forecourts;
 pub mod fracture;
 pub mod roof;
 pub mod skeleton;
 pub mod walls;
+// (the ground's height, held once a worker in this module: its exports go out with these)
+pub use accra_ground::{GroundBed, GroundMesh, GroundTerrain};
 
 struct Grid {
     data: Vec<u16>,

@@ -1,0 +1,791 @@
+/* @ts-self-types="./accra_ground.d.ts" */
+
+/**
+ * the ground laid flat under the roads, as the road chunks made it (RoadBed)
+ */
+export class GroundBed {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        GroundBedFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_groundbed_free(ptr, 0);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    at(x, y) {
+        const ret = wasm.groundbed_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * @param {number} i
+     * @param {number} j
+     * @returns {number}
+     */
+    corner(i, j) {
+        const ret = wasm.groundbed_corner(this.__wbg_ptr, i, j);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    count() {
+        const ret = wasm.groundbed_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} ci
+     * @param {number} cj
+     * @returns {boolean}
+     */
+    has(ci, cj) {
+        const ret = wasm.groundbed_has(this.__wbg_ptr, ci, cj);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} x0
+     * @param {number} y1
+     * @param {number} gx
+     * @param {number} gy
+     */
+    constructor(x0, y1, gx, gy) {
+        const ret = wasm.groundbed_new(x0, y1, gx, gy);
+        this.__wbg_ptr = ret;
+        GroundBedFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * a chunk's tile (empty: none)
+     * @param {number} ci
+     * @param {number} cj
+     * @param {Float32Array} z
+     */
+    set(ci, cj, z) {
+        const ptr0 = passArrayF32ToWasm0(z, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.groundbed_set(this.__wbg_ptr, ci, cj, ptr0, len0);
+    }
+    /**
+     * a chunk's tile, a copy (empty: none)
+     * @param {number} ci
+     * @param {number} cj
+     * @returns {Float32Array}
+     */
+    tile(ci, cj) {
+        const ret = wasm.groundbed_tile(this.__wbg_ptr, ci, cj);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) GroundBed.prototype[Symbol.dispose] = GroundBed.prototype.free;
+
+/**
+ * the ground as the terrain draws it, on a bed (MeshGround)
+ */
+export class GroundMesh {
+    static __wrap(ptr) {
+        const obj = Object.create(GroundMesh.prototype);
+        obj.__wbg_ptr = ptr;
+        GroundMeshFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        GroundMeshFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_groundmesh_free(ptr, 0);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} high
+     * @returns {number}
+     */
+    at(x, y, high) {
+        const ret = wasm.groundmesh_at(this.__wbg_ptr, x, y, high);
+        return ret;
+    }
+    /**
+     * @param {number} i
+     * @param {number} j
+     * @returns {number}
+     */
+    bare(i, j) {
+        const ret = wasm.groundmesh_bare(this.__wbg_ptr, i, j);
+        return ret;
+    }
+    /**
+     * @param {number} i
+     * @param {number} j
+     * @param {boolean} sculpted
+     * @returns {number}
+     */
+    corner(i, j, sculpted) {
+        const ret = wasm.groundmesh_corner(this.__wbg_ptr, i, j, sculpted);
+        return ret;
+    }
+    /**
+     * Convex polygons (in the room: how many numbers each has, then its x, y pairs; `n` numbers in all) split until
+     * each piece lies on the ground as drawn (drape.rs): the answer in the same form; returns its length
+     * @param {number} n
+     * @param {number} level
+     * @param {number} force
+     * @param {boolean} fine
+     * @param {boolean} high
+     * @returns {number}
+     */
+    drape(n, level, force, fine, high) {
+        const ret = wasm.groundmesh_drape(this.__wbg_ptr, n, level, force, fine, high);
+        return ret >>> 0;
+    }
+    /**
+     * n x n heights as drawn, `cell` apart from (x0, y1) eastward, its rows southward (the collision's heightfield)
+     * @param {number} x0
+     * @param {number} y1
+     * @param {number} cell
+     * @param {number} n
+     * @returns {Float32Array}
+     */
+    field(x0, y1, cell, n) {
+        const ret = wasm.groundmesh_field(this.__wbg_ptr, x0, y1, cell, n);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} sculpted
+     * @returns {number}
+     */
+    flat_at(x, y, sculpted) {
+        const ret = wasm.groundmesh_flat_at(this.__wbg_ptr, x, y, sculpted);
+        return ret;
+    }
+    /**
+     * `n` points' heights (x, y pairs in the room) into the answer, as drawn
+     * @param {number} n
+     * @param {boolean} high
+     */
+    heights(n, high) {
+        wasm.groundmesh_heights(this.__wbg_ptr, n, high);
+    }
+    /**
+     * where a line needs points to stay on the ground as drawn: how many parameters, in the answer
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {boolean} fine
+     * @param {boolean} high
+     * @returns {number}
+     */
+    line(x0, y0, x1, y1, fine, high) {
+        const ret = wasm.groundmesh_line(this.__wbg_ptr, x0, y0, x1, y1, fine, high);
+        return ret >>> 0;
+    }
+    /**
+     * on no bed (`on_bed`: on one)
+     * @param {GroundTerrain} t
+     */
+    constructor(t) {
+        _assertClass(t, GroundTerrain);
+        const ret = wasm.groundmesh_new(t.__wbg_ptr);
+        this.__wbg_ptr = ret;
+        GroundMeshFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {GroundTerrain} t
+     * @param {GroundBed} b
+     * @returns {GroundMesh}
+     */
+    static on_bed(t, b) {
+        _assertClass(t, GroundTerrain);
+        _assertClass(b, GroundBed);
+        const ret = wasm.groundmesh_on_bed(t.__wbg_ptr, b.__wbg_ptr);
+        return GroundMesh.__wrap(ret);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} high
+     * @returns {number}
+     */
+    road_at(x, y, high) {
+        const ret = wasm.groundmesh_road_at(this.__wbg_ptr, x, y, high);
+        return ret;
+    }
+}
+if (Symbol.dispose) GroundMesh.prototype[Symbol.dispose] = GroundMesh.prototype.free;
+
+/**
+ * the ground (TerrainSampler)
+ */
+export class GroundTerrain {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        GroundTerrainFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_groundterrain_free(ptr, 0);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    bare_at(x, y) {
+        const ret = wasm.groundterrain_bare_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    base_at(x, y) {
+        const ret = wasm.groundterrain_base_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * the ground laid flat under the roads, for every height here (none: undefined)
+     * @param {GroundBed} b
+     */
+    bed(b) {
+        _assertClass(b, GroundBed);
+        wasm.groundterrain_bed(this.__wbg_ptr, b.__wbg_ptr);
+    }
+    /**
+     * a block's chords (sculpt.ts SculptField.chords)
+     * @param {number} ci
+     * @param {number} cj
+     * @returns {Float32Array}
+     */
+    chords(ci, cj) {
+        const ret = wasm.groundterrain_chords(this.__wbg_ptr, ci, cj);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {Float64Array} b
+     * @param {number} res
+     * @param {number} w
+     * @param {number} h
+     * @param {Int32Array} rows
+     * @param {Float32Array} data
+     */
+    coast(b, res, w, h, rows, data) {
+        const ptr0 = passArrayF64ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(data, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.groundterrain_coast(this.__wbg_ptr, ptr0, len0, res, w, h, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @returns {number}
+     */
+    coast_ptr() {
+        const ret = wasm.groundterrain_coast_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} high
+     * @returns {number}
+     */
+    drawn_at(x, y, high) {
+        const ret = wasm.groundterrain_drawn_at(this.__wbg_ptr, x, y, high);
+        return ret;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {boolean}
+     */
+    fine_off(x, y) {
+        const ret = wasm.groundterrain_fine_off(this.__wbg_ptr, x, y);
+        return ret !== 0;
+    }
+    /**
+     * the heightmaps changed: what was made from them is made again
+     */
+    forget() {
+        wasm.groundterrain_forget(this.__wbg_ptr);
+    }
+    /**
+     * metres the grading adds (`high`: the ground as it was beside a cutting)
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} high
+     * @returns {number}
+     */
+    grade_at(x, y, high) {
+        const ret = wasm.groundterrain_grade_at(this.__wbg_ptr, x, y, high);
+        return ret;
+    }
+    /**
+     * the gradings: four numbers a patch (its corner, its size, in mesh steps), and their three surfaces one after another
+     * @param {number} x0
+     * @param {number} y1
+     * @param {number} res
+     * @param {Int32Array} at
+     * @param {Float32Array} z
+     */
+    grade(x0, y1, res, at, z) {
+        const ptr0 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(z, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.groundterrain_grade(this.__wbg_ptr, x0, y1, res, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    height_at(x, y) {
+        const ret = wasm.groundterrain_height_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * `n` points' heights (x, y pairs in the room) into the answer: heightAt, or with `unsculpted` the ground without the
+     * editor's sculpting
+     * @param {number} n
+     * @param {boolean} unsculpted
+     */
+    heights(n, unsculpted) {
+        wasm.groundterrain_heights(this.__wbg_ptr, n, unsculpted);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    high_at(x, y) {
+        const ret = wasm.groundterrain_high_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * the ground laid flat under a chunk's roads (drape.rs level_chunk; empty: nothing moves)
+     * @param {number} i0
+     * @param {number} j0
+     * @param {Uint8Array} mask
+     * @returns {Float32Array}
+     */
+    level_chunk(i0, j0, mask) {
+        const ptr0 = passArray8ToWasm0(mask, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.groundterrain_level_chunk(this.__wbg_ptr, i0, j0, ptr0, len0);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
+     * where a heightmap lies (0 the detail one, 1 the ring), so a worker keeps no other copy of it
+     * @param {number} which
+     * @returns {number}
+     */
+    map_ptr(which) {
+        const ret = wasm.groundterrain_map_ptr(this.__wbg_ptr, which);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    natural_at(x, y) {
+        const ret = wasm.groundterrain_natural_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * the heightmaps (north-first rows of 16-bit numbers: metres are `off` + n x `step`), each with its bounds (west,
+     * south, east, north) and spacing
+     * @param {Uint16Array} detail
+     * @param {number} dw
+     * @param {number} dh
+     * @param {Float64Array} db
+     * @param {number} dres
+     * @param {Uint16Array} ring
+     * @param {number} rw
+     * @param {number} rh
+     * @param {Float64Array} rb
+     * @param {number} rres
+     * @param {number} off
+     * @param {number} step
+     */
+    constructor(detail, dw, dh, db, dres, ring, rw, rh, rb, rres, off, step) {
+        const ptr0 = passArray16ToWasm0(detail, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(db, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(ring, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF64ToWasm0(rb, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.groundterrain_new(ptr0, len0, dw, dh, ptr1, len1, dres, ptr2, len2, rw, rh, ptr3, len3, rres, off, step);
+        this.__wbg_ptr = ret;
+        GroundTerrainFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    no_bed() {
+        wasm.groundterrain_no_bed(this.__wbg_ptr);
+    }
+    /**
+     * where the last batch's answer lies
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.groundterrain_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * room for a batch of `n` numbers: where to write them
+     * @param {number} n
+     * @returns {number}
+     */
+    room(n) {
+        const ret = wasm.groundterrain_room(this.__wbg_ptr, n);
+        return ret >>> 0;
+    }
+    /**
+     * rows of a heightmap from `j0` changed
+     * @param {number} which
+     * @param {number} j0
+     * @param {Uint16Array} z
+     */
+    rows(which, j0, z) {
+        const ptr0 = passArray16ToWasm0(z, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.groundterrain_rows(this.__wbg_ptr, which, j0, ptr0, len0);
+    }
+    /**
+     * @param {number} which
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    sample(which, x, y) {
+        const ret = wasm.groundterrain_sample(this.__wbg_ptr, which, x, y);
+        return ret;
+    }
+    /**
+     * metres sculpted at (x, y); the highest raise and the deepest cut of any tile so far
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    sculpt_at(x, y) {
+        const ret = wasm.groundterrain_sculpt_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    sculpt_down() {
+        const ret = wasm.groundterrain_sculpt_down(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the editor's sculpting: its grid of blocks, no block sculpted yet (`gx` 0: no sculpting)
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} chunk
+     * @param {number} gx
+     * @param {number} gy
+     */
+    sculpt(x0, y0, chunk, gx, gy) {
+        wasm.groundterrain_sculpt(this.__wbg_ptr, x0, y0, chunk, gx, gy);
+    }
+    /**
+     * a block's tile (empty: not sculpted)
+     * @param {number} ci
+     * @param {number} cj
+     * @param {Float32Array} z
+     */
+    sculpt_tile(ci, cj, z) {
+        const ptr0 = passArrayF32ToWasm0(z, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.groundterrain_sculpt_tile(this.__wbg_ptr, ci, cj, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    sculpt_up() {
+        const ret = wasm.groundterrain_sculpt_up(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    unsculpted_at(x, y) {
+        const ret = wasm.groundterrain_unsculpted_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+}
+if (Symbol.dispose) GroundTerrain.prototype[Symbol.dispose] = GroundTerrain.prototype.free;
+function __wbg_get_imports() {
+    const import0 = {
+        __proto__: null,
+        __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
+            throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbindgen_init_externref_table: function() {
+            const table = wasm.__wbindgen_externrefs;
+            const offset = table.grow(4);
+            table.set(0, undefined);
+            table.set(offset + 0, undefined);
+            table.set(offset + 1, null);
+            table.set(offset + 2, true);
+            table.set(offset + 3, false);
+        },
+    };
+    return {
+        __proto__: null,
+        "./accra_ground_bg.js": import0,
+    };
+}
+
+const GroundBedFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_groundbed_free(ptr, 1));
+const GroundMeshFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_groundmesh_free(ptr, 1));
+const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_groundterrain_free(ptr, 1));
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
+
+function getArrayF32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
+}
+
+function getStringFromWasm0(ptr, len) {
+    return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint16ArrayMemory0 = null;
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
+}
+
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
+    }
+    return cachedUint32ArrayMemory0;
+}
+
+let cachedUint8ArrayMemory0 = null;
+function getUint8ArrayMemory0() {
+    if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
+        cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
+    }
+    return cachedUint8ArrayMemory0;
+}
+
+function passArray16ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 2, 2) >>> 0;
+    getUint16ArrayMemory0().set(arg, ptr / 2);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+cachedTextDecoder.decode();
+const MAX_SAFARI_DECODE_BYTES = 2146435072;
+let numBytesDecoded = 0;
+function decodeText(ptr, len) {
+    numBytesDecoded += len;
+    if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+        cachedTextDecoder.decode();
+        numBytesDecoded = len;
+    }
+    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+
+let WASM_VECTOR_LEN = 0;
+
+let wasmModule, wasmInstance, wasm;
+function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
+    wasm = instance.exports;
+    wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
+    cachedUint8ArrayMemory0 = null;
+    wasm.__wbindgen_start();
+    return wasm;
+}
+
+async function __wbg_load(module, imports) {
+    if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+            try {
+                return await WebAssembly.instantiateStreaming(module, imports);
+            } catch (e) {
+                const validResponse = expectedResponseType(module.type);
+
+                if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
+                    console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
+
+                } else { throw e; }
+            }
+        }
+
+        const bytes = await module.arrayBuffer();
+        return await WebAssembly.instantiate(bytes, imports);
+    } else {
+        const instance = await WebAssembly.instantiate(module, imports);
+
+        if (instance instanceof WebAssembly.Instance) {
+            return { instance, module };
+        } else {
+            return instance;
+        }
+    }
+
+    function expectedResponseType(type) {
+        switch (type) {
+            case 'basic': case 'cors': case 'default': return true;
+        }
+        return false;
+    }
+}
+
+function initSync(module) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module !== undefined) {
+        if (Object.getPrototypeOf(module) === Object.prototype) {
+            ({module} = module)
+        } else {
+            console.warn('using deprecated parameters for `initSync()`; pass a single object instead')
+        }
+    }
+
+    const imports = __wbg_get_imports();
+    if (!(module instanceof WebAssembly.Module)) {
+        module = new WebAssembly.Module(module);
+    }
+    const instance = new WebAssembly.Instance(module, imports);
+    return __wbg_finalize_init(instance, module);
+}
+
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module_or_path !== undefined) {
+        if (Object.getPrototypeOf(module_or_path) === Object.prototype) {
+            ({module_or_path} = module_or_path)
+        } else {
+            console.warn('using deprecated parameters for the initialization function; pass a single object instead')
+        }
+    }
+
+    if (module_or_path === undefined) {
+        module_or_path = new URL('accra_ground_bg.wasm', import.meta.url);
+    }
+    const imports = __wbg_get_imports();
+
+    if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
+        module_or_path = fetch(module_or_path);
+    }
+
+    const { instance, module } = await __wbg_load(await module_or_path, imports);
+
+    return __wbg_finalize_init(instance, module);
+}
+
+export { initSync, __wbg_init as default };

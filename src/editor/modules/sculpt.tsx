@@ -135,7 +135,7 @@ function stamp(st: Stroke, x: number, y: number): void {
     for (const k in res.tiles) {
       const t = res.tiles[k];
       comp[k] = t;
-      field.set(k, t, res.extents[k]);
+      field.set(k, t);
       if (atlas && !atlas.setPacked(k, res.packed[k])) atlas.set(k, t);
       st.keys.add(k);
     }

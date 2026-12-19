@@ -5,6 +5,7 @@
 // ghosts; a water body's bed and water; a planted area's masks; a settlement's and a fishing beach's layouts; the power
 // lines' and the tunnels' geometry. The page wraps what comes back in buffers and uploads it: answers are plain arrays,
 // transferred.
+import { initGround } from '../gen/groundKernel';
 import { TerrainSampler, type TerrainData } from '../gen/terrainSampler';
 import { SculptField } from '../gen/sculpt';
 import { batchesOf, makeTemplate, transferOf, type ModelDef, type TemplateData } from '../render/assetGeo';
@@ -120,14 +121,16 @@ const models = new Map<string, { box: number[]; fit: number; kit: boolean }>();
 
 const reply = (id: number, data: unknown, transfer: Transferable[] = []) => scope.postMessage({ id, ok: true, data }, transfer);
 
+/** the ground's kernel loading with the first message (src/gen/groundKernel.ts): the ones after it wait, in order */
+let ready: Promise<void> = Promise.resolve();
 scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
   const m = e.data;
   try {
+    await (m.type === 'init' ? (ready = initGround()) : ready);
     switch (m.type) {
       case 'init': {
         const r = m as Extract<PlaceRequest, { type: 'init' }>;
-        terrain = new TerrainSampler(r.terrain);
-        if (r.terrain.sculpt) terrain.sculpt = new SculptField(r.terrain.sculpt, r.terrain.sculpt.tiles);
+        terrain = new TerrainSampler(r.terrain, true);
         Object.assign(ctx, { terrain, classes: r.classes, frame: r.frame, dataRoot: r.dataRoot });
         decksForget();
         return reply(m.id, true);

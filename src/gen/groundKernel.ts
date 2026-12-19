@@ -1,0 +1,31 @@
+// The ground's height in Rust (wasm/accra-ground), once a page or worker: which module holds it. The generation workers'
+// own module (src/wasm/pkg, accra-gen) has the same crate compiled in, so its kernels read the ground where it lies
+// (`useGround`, src/workers/gen.worker.ts); the page and the other workers load the small module alone (`initGround`).
+// src/gen/terrainSampler.ts is what everything else uses; it needs one of the two loaded before the first sampler.
+import init, * as alone from '../wasm/ground/accra_ground.js';
+
+export type { GroundBed, GroundMesh, GroundTerrain } from '../wasm/ground/accra_ground.js';
+type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain'>;
+
+let api: Api | null = null;
+let memory: WebAssembly.Memory | null = null;
+let loading: Promise<void> | null = null;
+
+/** the small module, loaded once (`wasm`: its bytes, for tools outside a page); nothing where a worker has given its own */
+export function initGround(wasm?: BufferSource): Promise<void> {
+  if (api) return Promise.resolve();
+  return (loading ??= init(wasm ? { module_or_path: wasm } : undefined).then((w) => { if (!api) useGround(alone, w.memory); }));
+}
+
+/** the module that holds the ground here, when another has it compiled in */
+export function useGround(a: object, m: WebAssembly.Memory): void { api = a as Api; memory = m; }
+
+export function groundApi(): Api {
+  if (!api) throw new Error('the ground\'s kernel is not loaded (src/gen/groundKernel.ts initGround)');
+  return api;
+}
+
+/** the kernel's memory as numbers: made again when it has grown (a view dies then), so never kept by a caller */
+let all = new Float64Array(0);
+export function groundF64(): Float64Array { return all.buffer === memory!.buffer ? all : (all = new Float64Array(memory!.buffer)); }
+export const groundMemory = (): ArrayBuffer => memory!.buffer as ArrayBuffer;

@@ -26,7 +26,7 @@
 import earcut from 'earcut';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { Pits, SolidMesh } from './roads';
-import { MESH_STEP, MeshGround, RoadBed, type GradeField, type TerrainSampler } from './terrainSampler';
+import { MESH_STEP, chunkGround, type GradeField, type MeshGround, type TerrainSampler } from './terrainSampler';
 import { drawnSculpt, SCULPT_N, SCULPT_P } from './sculpt';
 import type { LandmarkMesh } from './landmark';
 import { CHUNK, TREE, type CollideChunk } from '../game/shared';
@@ -59,10 +59,8 @@ const PIECE = 1500;
 
 /** the ground as drawn for a chunk: with its tile of the ground laid flat under its roads (src/gen/roads.ts roadBed) */
 function groundOf(t: TerrainSampler, centre: [number, number], chunk: number, bed: Float32Array | null | undefined): MeshGround {
-  if (!bed) return new MeshGround(t, null);
-  const d = t.t.detail.bounds, rb = new RoadBed(d);
-  rb.set(Math.floor((centre[0] - d[0]) / chunk), Math.floor((centre[1] - d[1]) / chunk), bed);
-  return new MeshGround(t, rb);
+  const d = t.t.detail.bounds;
+  return chunkGround(t, Math.floor((centre[0] - d[0]) / chunk), Math.floor((centre[1] - d[1]) / chunk), bed);
 }
 
 class Tris {
@@ -157,14 +155,14 @@ function raised(m: { positions: Float32Array; indices: ArrayLike<number> } | nul
   if (!m) return;
   const P = m.positions, I = m.indices, [ox, oy] = centre;
   const map = new Int32Array(P.length / 3).fill(-1);
-  const up = new Float32Array(P.length / 3).fill(NaN);
-  const over = (k: number) => {
-    if (up[k] !== up[k]) up[k] = P[k * 3 + 1] - g.at(P[k * 3], -P[k * 3 + 2]);
-    return up[k];
-  };
+  // (how far each stands over the ground, asked in one go: a chunk's surfaces have up to 40,000 corners)
+  const n = P.length / 3, up = new Float32Array(n), xy = new Float64Array(2 * n);
+  for (let k = 0; k < n; k++) { xy[2 * k] = P[k * 3]; xy[2 * k + 1] = -P[k * 3 + 2]; }
+  const gz = g.heights(xy);
+  for (let k = 0; k < n; k++) up[k] = P[k * 3 + 1] - gz[k];
   for (let k = 0; k + 2 < I.length; k += 3) {
     const a = I[k], b = I[k + 1], c = I[k + 2];
-    if (Math.max(over(a), over(b), over(c)) < rise) continue;
+    if (Math.max(up[a], up[b], up[c]) < rise) continue;
     const id = (j: number) => (map[j] >= 0 ? map[j] : (map[j] = out.add(P[j * 3] - ox, -P[j * 3 + 2] - oy, P[j * 3 + 1])));
     out.tri(id(a), id(b), id(c));
   }
@@ -503,12 +501,8 @@ export function collideBase(key: number, centre: [number, number], chunk: number
   const t0 = performance.now();
   const [ox, oy] = centre, half = chunk / 2;
   const n = Math.round(chunk / CELL) + 1;
-  const h = new Float32Array(n * n), drawn = groundOf(t, centre, chunk, bed);
   // (the corners as drawn: laid flat where the ground nearly is, sculpted, graded; MeshGround)
-  for (let i = 0; i < n; i++) {
-    const y = oy + half - i * CELL;
-    for (let j = 0; j < n; j++) h[i * n + j] = drawn.at(ox - half + j * CELL, y);
-  }
+  const h = groundOf(t, centre, chunk, bed).field(ox - half, oy + half, CELL, n);
   const bld = new Tris();
   if (b) buildings(b.pack, b.slice, centre, t, bld, b.skip);
   const meshes: CollideChunk['meshes'] = [];
