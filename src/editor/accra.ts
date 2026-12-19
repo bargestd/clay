@@ -121,7 +121,8 @@ export function worldOf(e: EntityBase): { x: number; y: number; z: number; rotat
 
 /**
  * Shown: the entity, and every group it is filed in, visible. A hidden group hides what it holds (as Clay's road
- * network reads it); groups that only show or hide a view (a block's rows: `data.view`) do not count.
+ * network reads it), and so does a hidden mast its fence; groups that only show or hide a view (a block's rows:
+ * `data.view`) do not count.
  */
 export function shown(e: EntityBase): boolean {
   if (!e.visible) return false;
@@ -130,7 +131,7 @@ export function shown(e: EntityBase): boolean {
   for (let n = 0; p && n < 16; n++) {
     const g = all[p];
     if (!g) break;
-    if (!g.visible && g.kind === 'group' && !g.data.view) return false;
+    if (!g.visible && (g.kind === 'group' || g.kind === 'asset') && !g.data.view) return false;
     p = g.parentId;
   }
   return true;

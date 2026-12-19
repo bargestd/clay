@@ -17,7 +17,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
 import type { Pt } from '../draw';
-import { distToRuns, gapsIn } from '../paths';
+import { gapsIn } from '../paths';
 import { definePath } from '../pathKind';
 import { host } from '../host';
 import { pickPoint } from '../pick';
@@ -29,8 +29,9 @@ import { absorbedInto } from '../merge';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { useTools } from '../tools';
 import { WALL_MATS, wallNameOf, type WallEdit, type WallLine } from '../../data/worldEdits';
-import { WALL_MAT, cityWallOpts, drawnWallOpts, wallOpts, type WallOptEdit, type WallOpts } from '../../gen/wallStyles';
+import { FENCES, WALL_MAT, cityWallOpts, drawnWallOpts, wallOpts, type WallOptEdit, type WallOpts } from '../../gen/wallStyles';
 import { keepShown } from '../shown';
+import { pickRs, turfReady } from '../turfWasm';
 
 const DRAWN = 'g:walls';
 const isWall = (e: EntityBase) => e.kind === 'wall';
@@ -51,16 +52,6 @@ function blocksOf(pts: readonly (readonly [number, number])[]): Set<string> {
   }
   return out;
 }
-
-const distToLine = (x: number, y: number, pts: ArrayLike<number>, from: number, to: number): number => {
-  let d = Infinity;
-  for (let i = from; i + 3 < to; i += 2) {
-    const ax = pts[i], ay = pts[i + 1], ex = pts[i + 2] - ax, ey = pts[i + 3] - ay, l2 = ex * ex + ey * ey || 1e-9;
-    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2));
-    d = Math.min(d, Math.hypot(ax + ex * t - x, ay + ey * t - y));
-  }
-  return d;
-};
 
 // ------------------------------------------------------------------ the city's walls
 const cityId = (key: string, i: number) => `wall:${key}:${i}`;
@@ -91,7 +82,8 @@ function cityWall(key: string, i: number): EntityBase | null {
 }
 
 // ------------------------------------------------------------------ a wall's options (piers, spikes, stagger, a rail's faces, a barrier's tapers)
-const OPT_KEYS = ['piers', 'pierW', 'pierD', 'pierEvery', 'spikes', 'stagger', 'faces', 'taperA', 'taperB', 'plinth'] as const;
+const OPT_KEYS = ['piers', 'pierW', 'pierD', 'pierEvery', 'spikes', 'stagger', 'faces', 'taperA', 'taperB', 'plinth',
+  'rails', 'gate', 'gateAt', 'barb', 'barbLean', 'barbGap', 'barbEvery', 'barbRust'] as const;
 /** a city wall's options as the city has them (the walls job's: src/gen/wallStyles.ts), and with its edit */
 function cityOpts(key: string, i: number, ed: WallOptEdit): WallOpts & { baseOpts: WallOpts } {
   const d = loadedWalls(key)!, [ci, cj] = key.split(',').map(Number);
@@ -180,17 +172,34 @@ const setPts = (id: string) => (q: Pt[], gaps?: number[]): void => {
 /** where a wall is broken (a drawn one's; the city's are one run) */
 const wallGaps = (e: EntityBase, n = wallPts(e).length): number[] => (isDrawn(e) ? gapsIn(e.data, n) : []);
 // ------------------------------------------------------------------ drawn walls
+/** a drawn wall's record id: its row's (a copy made with Duplicate has a row id of its own, so a record of its own) */
+const recId = (e: EntityBase): string => (e.id.startsWith('dwall:') ? e.id.slice(6) : e.id);
+/** the telecom mast a fence is filed under (its record's id; src/editor/mastFence.ts), or undefined */
+const mastIdOf = (e: EntityBase): string | undefined => {
+  const p = e.parentId ? useEditor.getState().entities[e.parentId] : undefined;
+  return p?.kind === 'asset' ? (p.id.startsWith('asset:') ? p.id.slice(6) : p.id) : undefined;
+};
+/** where a mast stands (its row, or its record before the rows are there), and its row's id */
+function mastAt(id: string): { row: string; x: number; y: number; z: number; turn: number; hidden: boolean } | null {
+  const all = useEditor.getState().entities, e = all[`asset:${id}`] ?? all[id];
+  if (e) { const w = worldOf(e); return { row: e.id, x: w.x, y: w.y, z: w.z, turn: w.rotationY, hidden: !e.visible }; }
+  const r = host().worldEdits.data.assets?.find((a) => a.id === id);
+  return r ? { row: `asset:${id}`, x: r.x, y: host().terrain.heightAt(r.x, r.y) + r.dz, z: -r.y, turn: r.turn, hidden: !!r.hidden } : null;
+}
+
 function drawnRec(e: EntityBase): WallLine {
   const q = wallPts(e), gaps = wallGaps(e, q.length);
   // (its own foot heights, WallLine zs, kept while it has as many points: walls on a model's bank, as Alajo's. Without
   // them the editor's first sync after boot wrote the wall again on the terrain, inside the bank: the rails "vanished")
   const zs = Array.isArray(e.data.zs) && e.data.zs.length === q.length ? (e.data.zs as number[]).map(Number) : undefined;
-  const r: WallLine = { id: e.id.startsWith('dwall:') ? e.id.slice(6) : e.id, pts: q, ...(zs ? { zs } : {}), ...(gaps.length ? { gaps } : {}), h: Number(e.data.h), mat: Number(e.data.mat) };
+  const mast = mastIdOf(e);
+  const r: WallLine = { id: recId(e), pts: q, ...(zs ? { zs } : {}), ...(gaps.length ? { gaps } : {}), h: Number(e.data.h), mat: Number(e.data.mat) };
   if (e.data.colour) r.colour = String(e.data.colour);
   Object.assign(r, optsEdit(e.data, drawnWallOpts(r.mat)));
   if (Array.isArray(e.data.look)) r.look = e.data.look as [number, number, number];
   if (!shown(e)) r.hidden = true;
   if (e.name !== wallNameOf(r.mat)) r.name = e.name;
+  if (mast) r.mast = mast;
   return r;
 }
 
@@ -198,9 +207,12 @@ function drawnEntity(r: WallLine): EntityBase {
   let cx = 0, cy = 0;
   for (const [x, y] of r.pts) { cx += x; cy += y; }
   cx /= r.pts.length; cy /= r.pts.length;
+  const g = host().terrain.heightAt(cx, cy), m = r.mast ? mastAt(r.mast) : null;
+  const c = m ? Math.cos(m.turn) : 1, s = m ? Math.sin(m.turn) : 0, dx = cx - (m?.x ?? 0), dz = -cy - (m?.z ?? 0);
   return entity({
-    id: `dwall:${r.id}`, name: r.name ?? wallNameOf(r.mat), kind: 'wall', parentId: DRAWN,
-    position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
+    id: `dwall:${r.id}`, name: r.name ?? wallNameOf(r.mat), kind: 'wall', parentId: m?.row ?? DRAWN,
+    // (a mast's fence is filed under it, its place and turn the mast's own; hidden with it, it is not hidden itself)
+    position: m ? [dx * c - dz * s, g - m.y, dx * s + dz * c] : [cx, g, -cy], rotation: [0, m ? -m.turn : 0, 0], visible: !r.hidden || !!m?.hidden,
     // (to the mm, as a reshape's: its corners come back to the cm they were saved at, which rounding both to the cm
     // could move by one)
     data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), h: r.h, mat: r.mat, colour: r.colour ?? '', ...(r.look ? { look: r.look } : {}),
@@ -311,18 +323,42 @@ export const wallPath = definePath({
 });
 
 // ------------------------------------------------------------------ picking and the outline
-const P = new THREE.Vector3();
+const P = new THREE.Vector3(), NO_GAPS = new Uint32Array(0);
+void turfReady();
+/** walls' lines one after another, as the picks take them (wasm/accra-turf walls.rs): their points, where each begins, and
+ *  the points whose stretch on is a gap */
+function packed(rows: readonly EntityBase[]): [Float64Array, Uint32Array, Uint32Array] {
+  const pts: number[] = [], at = [0], broken: number[] = [];
+  for (const e of rows) {
+    const q = wallPts(e), n = pts.length / 2;
+    for (const k of wallGaps(e, q.length)) broken.push(n + k);
+    for (const [x, y] of q) pts.push(x, y);
+    at.push(pts.length);
+  }
+  return [Float64Array.from(pts), Uint32Array.from(at), Uint32Array.from(broken)];
+}
 function wallHit(probe: MenuProbe): MenuHitCandidate | null {
-  const s = useEditor.getState(), p = pickPoint(probe.pointer.x, probe.pointer.y);
+  const T = pickRs();
+  if (!T) return null;
+  const p = pickPoint(probe.pointer.x, probe.pointer.y), o = probe.ray.origin, r = probe.ray.direction, land = host().terrain;
+  const drawn = Object.values(useEditor.getState().entities).filter((e) => isDrawn(e) && shown(e));
+  // a mesh fence, each stretch an upright panel from the ground to its top: the mesh is not in the depth the pointer's point
+  // is read from, so a click on it lands on what is behind
+  const fences = drawn.filter((e) => FENCES.has(Number(e.data.mat)));
+  const hits = T.line_rays(Float64Array.of(o.x, -o.z, o.y), Float64Array.of(r.x, -r.z, r.y), ...packed(fences), p ? o.distanceTo(p) + 0.3 : 2000);
+  for (let k = 0; k < hits.length; k += 4) {
+    const e = fences[hits[k + 1]], up = o.y + r.y * hits[k] - land.heightAt(hits[k + 2], hits[k + 3]);
+    // (over a placed model's hit: a mast is hit by its box, wider than its fence where its dishes stand out, while this
+    // one is known to be in front of what is drawn under the pointer)
+    if (up > -0.1 && up < Number(e.data.h) + 0.05) return { entityId: e.id, kind: 'wall', subject: null, specificity: MENU_HIT.BODY + 3, distance: hits[k] };
+  }
   if (!p) return null;
   const x = p.x, y = -p.z, h = host();
   let best: { id: string; key?: string; i?: number; d: number } | null = null;
-  for (const e of Object.values(s.entities)) {
-    if (!isDrawn(e) || !shown(e)) continue;
-    const q = wallPts(e), d = distToRuns(x, y, q.flat(), wallGaps(e, q.length));
-    const g = h.terrain.heightAt(x, y);
-    if (d < 0.6 && p.y > g - 0.5 && p.y < g + Number(e.data.h) + 0.6 && (!best || d < best.d)) best = { id: e.id, d };
-  }
+  const g = h.terrain.heightAt(x, y);
+  T.line_dists(x, y, ...packed(drawn)).forEach((d, i) => {
+    if (d < 0.6 && p.y > g - 0.5 && p.y < g + Number(drawn[i].data.h) + 0.6 && (!best || d < best.d)) best = { id: drawn[i].id, d };
+  });
   // the city's: in the block of the point and any within a metre of it (read round the camera while the editor is open:
   // src/editor/modules/gates.tsx readNear), isolated or not, as kerbs and pavements are (Kobina, 5 Nov 2026: walls were
   // picked only in isolated blocks)
@@ -331,14 +367,13 @@ function wallHit(probe: MenuProbe): MenuHitCandidate | null {
   for (const key of near) {
     const d = loadedWalls(key);
     if (!d) { void blockWalls(key); continue; }
-    const eds = h.worldEdits.data.blocks[key]?.walls?.edits;
+    const eds = h.worldEdits.data.blocks[key]?.walls?.edits, far = T.line_dists(x, y, Float64Array.from(d.pts), Uint32Array.from(d.at), NO_GAPS);
     for (let i = 0; i < d.n; i++) {
       if (eds?.[i]?.hidden) continue;
       // (a wall moved in the editor is where its edit says)
-      const moved = eds?.[i]?.pts;
-      const dd = moved ? distToLine(x, y, moved.flat(), 0, moved.length * 2) : distToLine(x, y, d.pts, d.at[i], d.at[i + 1]);
+      const moved = eds?.[i]?.pts, dd = moved ? T.line_dists(x, y, Float64Array.from(moved.flat()), Uint32Array.of(0, moved.length * 2), NO_GAPS)[0] : far[i];
       if (dd > 0.6) continue;
-      const g = h.terrain.heightAt(x, y), top = eds?.[i]?.h ?? d.h[i];
+      const top = eds?.[i]?.h ?? d.h[i];
       if (p.y < g - 0.5 || p.y > g + top + 0.6) continue;
       if (!best || dd < best.d) best = { id: cityId(key, i), key, i, d: dd };
     }
@@ -384,7 +419,7 @@ export function wallsModule(): AccraModule {
     removed(e) {
       if (!isWall(e) || teardown.on) return;
       // (the city's: hidden, as a building is, its edit only that when it went into another; a drawn one: gone)
-      if (isDrawn(e)) writeDrawn(null, e.id.slice(6));
+      if (isDrawn(e)) writeDrawn(null, recId(e));
       else writeCity({ ...e, visible: false, data: absorbedInto(e.id) ? { ...e.data, gone: true } : e.data });
     },
     ...wallPath.hooks,

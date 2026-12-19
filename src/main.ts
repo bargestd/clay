@@ -52,6 +52,7 @@ import { Gates } from './render/gates';
 import { WallSpikes } from './render/wallSpikes';
 import { ShopGates } from './render/shopGates';
 import { RoofTanks } from './render/roofTanks';
+import { TelecomMasts } from './render/masts';
 import { getParam, paramValues, setParam } from './game/params';
 import { runLoadGraphs } from './game/graphLoad';
 import { junctionSigns } from './render/signs/roadside';
@@ -168,6 +169,7 @@ interface AccraApi {
   wallSpikes?: WallSpikes | null;
   shopGates?: ShopGates | null;
   roofTanks?: RoofTanks | null;
+  masts?: TelecomMasts | null;
   /** the flags (src/render/flags), for scripted checks */
   flags?: Flags | null;
   /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
@@ -709,8 +711,10 @@ async function main(): Promise<void> {
     onClasses = () => { paintGround().catch((e: unknown) => console.error('painted ground', e)); };
     if (groundClasses) onClasses();
   }
+  /** without M5 (Low, Medium) the walls job builds the mesh fences and nothing else */
+  const fencesAlone = !q.m5 && !(q.plainWalls > 0) && q.fences > 0;
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && q.plainWalls > 0, wireMesh: q.m5 && q.wireMesh > 0,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -760,6 +764,9 @@ async function main(): Promise<void> {
   // loaded once the city is flyable
   const roofTanks = q.m5 && q.roofTanks > 0 ? new RoofTanks(scene, shared, props.material, q.roofTanks) : null;
   props.tanks = roofTanks;
+  // the telecom masts (src/render/masts.ts; Quality.masts 0: none, nothing loaded)
+  const masts = q.masts > 0 ? new TelecomMasts(scene, shared, q.masts, q.mastRelief, q.shadowRes, q.grassBlades > 0) : null;
+  if (masts) masts.lights = localLights;
   FACADE.uShopR.value = shopGates ? shopGateFar : 0;
   const placedPoles = new PlacedPoles(props, (x, y) => terrain.heightAt(x, y));
   // flags (Quality.flags: src/render/flags): the landmarks', the canoes' and the editor's, one asset instanced
@@ -816,6 +823,8 @@ async function main(): Promise<void> {
     // without M5 (Low, Medium) the walls as plain boxes near the camera, in the buildings' M0 program: the physics has
     // them on every preset, so a car never stops at a wall nobody can see (Quality.plainWalls)
     ...(!q.m5 && q.plainWalls > 0 ? [wallLayer(buildingMat, q, null, null, null, q.plainWalls)] : []),
+    // ... else the mesh fences alone, posts and wire (Quality.fences), as the telecom masts' compounds have
+    ...(fencesAlone ? [wallLayer(buildingMat, q, null, null, null, q.fences, { ...createWireMeshMaterial(q.fences, shared.uHaze), scene })] : []),
     ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
     withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
@@ -916,7 +925,7 @@ async function main(): Promise<void> {
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
-    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns,
+    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, masts: () => masts,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
@@ -1086,6 +1095,7 @@ async function main(): Promise<void> {
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
   if (streetLights || shelters || gates || shopGates) void ready.then(() => kitTextures(renderer, q.kitTex));
   if (roofTanks) void ready.then(() => roofTanks.load(renderer)).catch((e) => console.warn('roof tanks', e));
+  if (masts) void ready.then(() => masts.load(renderer)).catch((e) => console.warn('telecom masts', e));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
   const roadTextures = ready.then(async () => {
@@ -1307,6 +1317,7 @@ async function main(): Promise<void> {
   api.wallSpikes = wallSpikes;
   api.shopGates = shopGates;
   api.roofTanks = roofTanks;
+  api.masts = masts;
   (api as unknown as Record<string, unknown>).params = { get: getParam, set: setParam, values: paramValues };
   // (the graphs' "When the world loads": the world's values a graph sets, from the start: src/game/graphLoad.ts)
   runLoadGraphs();
@@ -1450,6 +1461,8 @@ async function main(): Promise<void> {
       placedAssets.onFlags = (list) => flags.setGroup('canoes', list);
       placedAssets.onBuoy = () => flags.buoyChanged();
     }
+    // (the telecom masts placed from the library: drawn by the renderer of the city's own, src/render/gameProps.ts)
+    placedAssets.gameProps = { masts };
     return placedAssets;
   }));
   api.assets = assets;
@@ -1758,6 +1771,8 @@ async function main(): Promise<void> {
     if (warmFracture?.()) warmFracture = null;
     shopGates?.update(p.x, -p.z);
     roofTanks?.update(p.x, -p.z);
+    // (the telecom masts: their lists chosen again in Rust when the view changes or the camera has moved 8 m)
+    masts?.update(camera, renderer);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, sdt);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed

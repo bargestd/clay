@@ -97,6 +97,95 @@ export class RoughOut {
     uvs(): Float32Array;
 }
 
+export class Walls {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * the median barriers and guard rails as pieces of their own, each its own collider a crash can move (wasm/accra-phys
+     * lib.rs jersey_hit, rail_hit), PRIM_REC numbers each: a jersey unit as its section swept along it (its foot on the
+     * ground, its top, its mesh in the variant), a rail's span post to post as a capsule lying along it at its beams (as
+     * deep as the rail, both faces or the one, its top at the beams' top)
+     */
+    barrier_prims(): Float64Array;
+    /**
+     * a chunk begun: its middle and size (m); for the M0 program (`plain`), the wire panels made, a fresh break's look
+     */
+    begin(ox: number, oy: number, size: number, plain: boolean, wires: boolean, fresh: Uint8Array): void;
+    /**
+     * every wall built, without the stretches its gates stand in (`cuts`: each gate's middle, its direction along the
+     * wall, half its opening) and, but for his own, where a footbridge's way comes down (`ways`: a line and half its
+     * width); `bends`, `damage`: the session's crashes (walls.ts BEND_REC, wallDamage.ts DMG_REC)
+     */
+    build(site: any, cut: boolean, cuts: Float64Array, ways: Float64Array, bends: Float32Array, damage: Float32Array): void;
+    /**
+     * how many walls and gates were built
+     */
+    count(): number;
+    /**
+     * a gap walled up, in the look of the wall last found near
+     */
+    fill(ax: number, ay: number, bx: number, by: number): void;
+    /**
+     * the gates' piers and, without the models (`kit`: Quality.gates), their leaves, eighteen numbers a gate: x, y, its
+     * direction along the wall (x, y), the way across its opening (x, y), width, height, its paint and its piers'
+     * colour, whether it has piers, lamps, its seed, the side of a door beside it, then its piers' places in `piers`
+     * (first, count), and for the door's leaf its width and place; answers the ground at each
+     */
+    gates(recs: Float64Array, piers: Float64Array, kit: boolean): Float64Array;
+    /**
+     * the walls to build, in order (ROW numbers each): `pts` x, y in turn; `verts` the pack's corners, `quant` m a step
+     * from the chunk's middle; `zs` a height for each point of the lines that have their own; `looks` 12 bytes each
+     */
+    load(rows: Float64Array, pts: Float64Array, verts: Int32Array, quant: number, zs: Float64Array, gaps: Float64Array, looks: Uint8Array): void;
+    /**
+     * the wall segment nearest (x, y) within `r` m: its row, or -1 (its direction and the point on it: near_*)
+     */
+    near(x: number, y: number, r: number): number;
+    /**
+     * ... and its colour (0xrrggbb)
+     */
+    near_colour(): number;
+    near_dir(): number;
+    near_x(): number;
+    near_y(): number;
+    constructor();
+    /**
+     * the pieces a crash's fracture threw, once (FracturePieces): how many; each one's serial, what it is, and its arrays
+     */
+    pieces(): number;
+    pieces_col(n: number): Uint8Array;
+    /**
+     * 0 the bodies, 1 positions, 2 normals, 3 the rubble
+     */
+    pieces_f(n: number, k: number): Float32Array;
+    pieces_serial(n: number): number;
+    /**
+     * 0 the triangles, 1 where each body's begin
+     */
+    pieces_u(n: number, k: number): Uint32Array;
+    pieces_what(n: number): number;
+    solid_i(n: number): Uint32Array;
+    solid_m(n: number): Uint8Array;
+    /**
+     * a piece's corners, triangles and materials (none: no wall has one)
+     */
+    solid_v(n: number): Float32Array;
+    /**
+     * the walls built as the game's collision: every triangle but the barriers' (their records stand for them), each with
+     * its wall's material (255 a gate), and the mesh fences' panels (two triangles each, of their fence's type: their
+     * wires are drawn on some presets only), about the chunk's middle (east, north, height), in pieces: binned by their
+     * middles into squares of the chunk, halved until each has few enough (src/gen/collide.ts PIECE); answers how many
+     */
+    solids(): number;
+    /**
+     * where each array of the mesh lies and how long it is (a pointer and a count each; they hold until the next call):
+     * positions, uvs, colours, aStyle, aWall, the triangles (16 bits each where they fit: under 65,536 corners), the box,
+     * spike runs, wire panels, their triangles (the same), and the concrete's positions, colours, three looks, heights,
+     * places, triangles and box
+     */
+    spans(): Uint32Array;
+}
+
 /**
  * The cracks and freed pieces a blow makes. `p`: w, h, u, v, ru, rv, peak, core, rc, block length, course height
  * (0 0: no joints), open, breach, spall, hole rx, ry (0 0: none), chip u0, u1, v, e (e < 0: none), px, seed.
@@ -104,10 +193,20 @@ export class RoughOut {
 export function crack_pattern(p: Float64Array): CrackPatternOut;
 
 /**
+ * the point `d` m along a line (x, y in turn): a gate's middle
+ */
+export function point_along(pts: Float64Array, d: number): Float64Array;
+
+/**
  * Roughen a broken mesh: `outer` the index count of the solid's own faces (first), the rest broken faces; `len` the
  * longest edge left on a broken face, `amp` how far they move, `big`..`small` the noise's wavelengths.
  */
 export function roughen(positions: Float32Array, normals: Float32Array, uvs: Float32Array, indices: Uint32Array, outer: number, len: number, amp: number, big: number, small: number, seed: number): RoughOut;
+
+/**
+ * the module's memory, for the arrays `spans` points at
+ */
+export function wasm_memory(): any;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -117,6 +216,7 @@ export interface InitOutput {
     readonly __wbg_crackpatternout_free: (a: number, b: number) => void;
     readonly __wbg_extruder_free: (a: number, b: number) => void;
     readonly __wbg_roughout_free: (a: number, b: number) => void;
+    readonly __wbg_walls_free: (a: number, b: number) => void;
     readonly buildingmesher_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly buildingmesher_clear: (a: number) => void;
     readonly buildingmesher_colors: (a: number) => [number, number];
@@ -149,14 +249,40 @@ export interface InitOutput {
     readonly extruder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
     readonly extruder_positions: (a: number) => [number, number];
     readonly extruder_uvs: (a: number) => [number, number];
+    readonly point_along: (a: number, b: number, c: number) => [number, number];
     readonly roughen: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
     readonly roughout_indices: (a: number) => [number, number];
     readonly roughout_normals: (a: number) => [number, number];
     readonly roughout_outer: (a: number) => number;
     readonly roughout_positions: (a: number) => [number, number];
     readonly roughout_uvs: (a: number) => [number, number];
-    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly walls_barrier_prims: (a: number) => [number, number];
+    readonly walls_begin: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly walls_build: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly walls_count: (a: number) => number;
+    readonly walls_fill: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly walls_gates: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly walls_load: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
+    readonly walls_near: (a: number, b: number, c: number, d: number) => number;
+    readonly walls_near_colour: (a: number) => number;
+    readonly walls_near_dir: (a: number) => number;
+    readonly walls_near_x: (a: number) => number;
+    readonly walls_near_y: (a: number) => number;
+    readonly walls_new: () => number;
+    readonly walls_pieces: (a: number) => number;
+    readonly walls_pieces_col: (a: number, b: number) => [number, number];
+    readonly walls_pieces_f: (a: number, b: number, c: number) => [number, number];
+    readonly walls_pieces_serial: (a: number, b: number) => number;
+    readonly walls_pieces_u: (a: number, b: number, c: number) => [number, number];
+    readonly walls_pieces_what: (a: number, b: number) => number;
+    readonly walls_solid_i: (a: number, b: number) => [number, number];
+    readonly walls_solid_m: (a: number, b: number) => [number, number];
+    readonly walls_solid_v: (a: number, b: number) => [number, number];
+    readonly walls_solids: (a: number) => number;
+    readonly walls_spans: (a: number) => [number, number];
+    readonly wasm_memory: () => any;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }

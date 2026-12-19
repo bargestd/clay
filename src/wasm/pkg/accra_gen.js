@@ -462,6 +462,292 @@ export class RoughOut {
 }
 if (Symbol.dispose) RoughOut.prototype[Symbol.dispose] = RoughOut.prototype.free;
 
+export class Walls {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WallsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_walls_free(ptr, 0);
+    }
+    /**
+     * the median barriers and guard rails as pieces of their own, each its own collider a crash can move (wasm/accra-phys
+     * lib.rs jersey_hit, rail_hit), PRIM_REC numbers each: a jersey unit as its section swept along it (its foot on the
+     * ground, its top, its mesh in the variant), a rail's span post to post as a capsule lying along it at its beams (as
+     * deep as the rail, both faces or the one, its top at the beams' top)
+     * @returns {Float64Array}
+     */
+    barrier_prims() {
+        const ret = wasm.walls_barrier_prims(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * a chunk begun: its middle and size (m); for the M0 program (`plain`), the wire panels made, a fresh break's look
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} size
+     * @param {boolean} plain
+     * @param {boolean} wires
+     * @param {Uint8Array} fresh
+     */
+    begin(ox, oy, size, plain, wires, fresh) {
+        const ptr0 = passArray8ToWasm0(fresh, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.walls_begin(this.__wbg_ptr, ox, oy, size, plain, wires, ptr0, len0);
+    }
+    /**
+     * every wall built, without the stretches its gates stand in (`cuts`: each gate's middle, its direction along the
+     * wall, half its opening) and, but for his own, where a footbridge's way comes down (`ways`: a line and half its
+     * width); `bends`, `damage`: the session's crashes (walls.ts BEND_REC, wallDamage.ts DMG_REC)
+     * @param {any} site
+     * @param {boolean} cut
+     * @param {Float64Array} cuts
+     * @param {Float64Array} ways
+     * @param {Float32Array} bends
+     * @param {Float32Array} damage
+     */
+    build(site, cut, cuts, ways, bends, damage) {
+        const ptr0 = passArrayF64ToWasm0(cuts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(ways, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(bends, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(damage, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.walls_build(this.__wbg_ptr, site, cut, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * how many walls and gates were built
+     * @returns {number}
+     */
+    count() {
+        const ret = wasm.walls_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a gap walled up, in the look of the wall last found near
+     * @param {number} ax
+     * @param {number} ay
+     * @param {number} bx
+     * @param {number} by
+     */
+    fill(ax, ay, bx, by) {
+        wasm.walls_fill(this.__wbg_ptr, ax, ay, bx, by);
+    }
+    /**
+     * the gates' piers and, without the models (`kit`: Quality.gates), their leaves, eighteen numbers a gate: x, y, its
+     * direction along the wall (x, y), the way across its opening (x, y), width, height, its paint and its piers'
+     * colour, whether it has piers, lamps, its seed, the side of a door beside it, then its piers' places in `piers`
+     * (first, count), and for the door's leaf its width and place; answers the ground at each
+     * @param {Float64Array} recs
+     * @param {Float64Array} piers
+     * @param {boolean} kit
+     * @returns {Float64Array}
+     */
+    gates(recs, piers, kit) {
+        const ptr0 = passArrayF64ToWasm0(recs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(piers, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.walls_gates(this.__wbg_ptr, ptr0, len0, ptr1, len1, kit);
+        var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v3;
+    }
+    /**
+     * the walls to build, in order (ROW numbers each): `pts` x, y in turn; `verts` the pack's corners, `quant` m a step
+     * from the chunk's middle; `zs` a height for each point of the lines that have their own; `looks` 12 bytes each
+     * @param {Float64Array} rows
+     * @param {Float64Array} pts
+     * @param {Int32Array} verts
+     * @param {number} quant
+     * @param {Float64Array} zs
+     * @param {Float64Array} gaps
+     * @param {Uint8Array} looks
+     */
+    load(rows, pts, verts, quant, zs, gaps, looks) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF64ToWasm0(zs, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF64ToWasm0(gaps, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray8ToWasm0(looks, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        wasm.walls_load(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, quant, ptr3, len3, ptr4, len4, ptr5, len5);
+    }
+    /**
+     * the wall segment nearest (x, y) within `r` m: its row, or -1 (its direction and the point on it: near_*)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} r
+     * @returns {number}
+     */
+    near(x, y, r) {
+        const ret = wasm.walls_near(this.__wbg_ptr, x, y, r);
+        return ret;
+    }
+    /**
+     * ... and its colour (0xrrggbb)
+     * @returns {number}
+     */
+    near_colour() {
+        const ret = wasm.walls_near_colour(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    near_dir() {
+        const ret = wasm.walls_near_dir(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    near_x() {
+        const ret = wasm.walls_near_x(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    near_y() {
+        const ret = wasm.walls_near_y(this.__wbg_ptr);
+        return ret;
+    }
+    constructor() {
+        const ret = wasm.walls_new();
+        this.__wbg_ptr = ret;
+        WallsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the pieces a crash's fracture threw, once (FracturePieces): how many; each one's serial, what it is, and its arrays
+     * @returns {number}
+     */
+    pieces() {
+        const ret = wasm.walls_pieces(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} n
+     * @returns {Uint8Array}
+     */
+    pieces_col(n) {
+        const ret = wasm.walls_pieces_col(this.__wbg_ptr, n);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * 0 the bodies, 1 positions, 2 normals, 3 the rubble
+     * @param {number} n
+     * @param {number} k
+     * @returns {Float32Array}
+     */
+    pieces_f(n, k) {
+        const ret = wasm.walls_pieces_f(this.__wbg_ptr, n, k);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} n
+     * @returns {number}
+     */
+    pieces_serial(n) {
+        const ret = wasm.walls_pieces_serial(this.__wbg_ptr, n);
+        return ret;
+    }
+    /**
+     * 0 the triangles, 1 where each body's begin
+     * @param {number} n
+     * @param {number} k
+     * @returns {Uint32Array}
+     */
+    pieces_u(n, k) {
+        const ret = wasm.walls_pieces_u(this.__wbg_ptr, n, k);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} n
+     * @returns {number}
+     */
+    pieces_what(n) {
+        const ret = wasm.walls_pieces_what(this.__wbg_ptr, n);
+        return ret;
+    }
+    /**
+     * @param {number} n
+     * @returns {Uint32Array}
+     */
+    solid_i(n) {
+        const ret = wasm.walls_solid_i(this.__wbg_ptr, n);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} n
+     * @returns {Uint8Array}
+     */
+    solid_m(n) {
+        const ret = wasm.walls_solid_m(this.__wbg_ptr, n);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * a piece's corners, triangles and materials (none: no wall has one)
+     * @param {number} n
+     * @returns {Float32Array}
+     */
+    solid_v(n) {
+        const ret = wasm.walls_solid_v(this.__wbg_ptr, n);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the walls built as the game's collision: every triangle but the barriers' (their records stand for them), each with
+     * its wall's material (255 a gate), and the mesh fences' panels (two triangles each, of their fence's type: their
+     * wires are drawn on some presets only), about the chunk's middle (east, north, height), in pieces: binned by their
+     * middles into squares of the chunk, halved until each has few enough (src/gen/collide.ts PIECE); answers how many
+     * @returns {number}
+     */
+    solids() {
+        const ret = wasm.walls_solids(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * where each array of the mesh lies and how long it is (a pointer and a count each; they hold until the next call):
+     * positions, uvs, colours, aStyle, aWall, the triangles (16 bits each where they fit: under 65,536 corners), the box,
+     * spike runs, wire panels, their triangles (the same), and the concrete's positions, colours, three looks, heights,
+     * places, triangles and box
+     * @returns {Uint32Array}
+     */
+    spans() {
+        const ret = wasm.walls_spans(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) Walls.prototype[Symbol.dispose] = Walls.prototype.free;
+
 /**
  * The cracks and freed pieces a blow makes. `p`: w, h, u, v, ru, rv, peak, core, rc, block length, course height
  * (0 0: no joints), open, breach, spall, hole rx, ry (0 0: none), chip u0, u1, v, e (e < 0: none), px, seed.
@@ -473,6 +759,21 @@ export function crack_pattern(p) {
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.crack_pattern(ptr0, len0);
     return CrackPatternOut.__wrap(ret);
+}
+
+/**
+ * the point `d` m along a line (x, y in turn): a gate's middle
+ * @param {Float64Array} pts
+ * @param {number} d
+ * @returns {Float64Array}
+ */
+export function point_along(pts, d) {
+    const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.point_along(ptr0, len0, d);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
 }
 
 /**
@@ -502,11 +803,95 @@ export function roughen(positions, normals, uvs, indices, outer, len, amp, big, 
     const ret = wasm.roughen(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, outer, len, amp, big, small, seed);
     return RoughOut.__wrap(ret);
 }
+
+/**
+ * the module's memory, for the arrays `spans` points at
+ * @returns {any}
+ */
+export function wasm_memory() {
+    const ret = wasm.wasm_memory();
+    return ret;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg___wbindgen_memory_caa4a6165639c8b5: function() {
+            const ret = wasm.memory;
+            return ret;
+        },
         __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbg_bodiesAt_8d226850ca42ccb9: function(arg0, arg1, arg2) {
+            const ret = arg1.bodiesAt(arg2 >>> 0);
+            const ptr1 = passArrayF32ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_bodiesIdx_5afaedf1c2fe82ad: function(arg0, arg1, arg2) {
+            const ret = arg1.bodiesIdx(arg2 >>> 0);
+            const ptr1 = passArray32ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_bodiesOf_4c709aea0649e9a1: function(arg0, arg1, arg2) {
+            const ret = arg1.bodiesOf(arg2 >>> 0);
+            const ptr1 = passArrayF64ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_cracksOf_489184b29768f172: function(arg0, arg1, arg2) {
+            const ret = arg1.cracksOf(arg2 >>> 0);
+            const ptr1 = passArrayF32ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_cut_25e8cf32c1fbc99b: function(arg0, arg1, arg2) {
+            const ret = arg0.cut(arg1, arg2);
+            return ret;
+        },
+        __wbg_heightAt_e9bcfec5066100e9: function(arg0, arg1, arg2) {
+            const ret = arg0.heightAt(arg1, arg2);
+            return ret;
+        },
+        __wbg_placed_89d284d923e93394: function(arg0, arg1, arg2, arg3) {
+            const ret = arg1.placed(getArrayF64FromWasm0(arg2, arg3));
+            const ptr1 = passArrayF64ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_restAt_98a2a51e82a13272: function(arg0, arg1, arg2) {
+            const ret = arg1.restAt(arg2 >>> 0);
+            const ptr1 = passArrayF32ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_restIdx_2abfba85f198f803: function(arg0, arg1, arg2) {
+            const ret = arg1.restIdx(arg2 >>> 0);
+            const ptr1 = passArray32ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_rubbleOf_c956cd9b2858672c: function(arg0, arg1, arg2) {
+            const ret = arg1.rubbleOf(arg2 >>> 0);
+            const ptr1 = passArrayF32ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
+        },
+        __wbg_span_65c15237fac08bec: function(arg0, arg1, arg2, arg3) {
+            const ret = arg1.span(getArrayF64FromWasm0(arg2, arg3));
+            const ptr1 = passArrayF64ToWasm0(ret, wasm.__wbindgen_malloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32(arg0 + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32(arg0 + 4 * 0, ptr1, true);
         },
         __wbindgen_init_externref_table: function() {
             const table = wasm.__wbindgen_externrefs;
@@ -536,6 +921,9 @@ const ExtruderFinalization = (typeof FinalizationRegistry === 'undefined')
 const RoughOutFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_roughout_free(ptr, 1));
+const WallsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_walls_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
@@ -555,6 +943,14 @@ function getArrayU32FromWasm0(ptr, len) {
 function getArrayU8FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
+let cachedDataViewMemory0 = null;
+function getDataViewMemory0() {
+    if (cachedDataViewMemory0 === null || cachedDataViewMemory0.buffer.detached === true || (cachedDataViewMemory0.buffer.detached === undefined && cachedDataViewMemory0.buffer !== wasm.memory.buffer)) {
+        cachedDataViewMemory0 = new DataView(wasm.memory.buffer);
+    }
+    return cachedDataViewMemory0;
 }
 
 let cachedFloat32ArrayMemory0 = null;
@@ -657,6 +1053,7 @@ function __wbg_finalize_init(instance, module) {
     wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
+    cachedDataViewMemory0 = null;
     cachedFloat32ArrayMemory0 = null;
     cachedFloat64ArrayMemory0 = null;
     cachedUint16ArrayMemory0 = null;
@@ -725,7 +1122,13 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
-async function __wbg_init(module_or_path) {
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
     if (wasm !== undefined) return wasm;
 
 

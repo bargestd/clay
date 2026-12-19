@@ -14,16 +14,11 @@ export const WALL_MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, 
 /** the mesh fences (Kobina, 10 Dec 2026, two pictures: "let's make there wire mesh fences and add to our wall tool (now
  *  to be called wall/fence) as types") */
 export const FENCES = new Set<number>([WALL_MAT.chain, WALL_MAT.welded]);
-/** the chain-link fence (his first picture, round a court): black coated chain-link (WIRE.chain) from `foot` over the
- *  ground to the top rail, on round black posts `postR` in radius about `post` apart, `endR` at its ends and corners,
- *  each capped; a top rail `rail` in radius along the top and another at `mid` of its height (m) */
-export const CHAIN = { post: 3.0, postR: 0.024, endR: 0.032, rail: 0.017, mid: 0.47, foot: 0.04 } as const;
-/** the welded mesh fence (his second picture): twin-wire welded panels (WIRE.panel) about `panel` long, their uprights
- *  `tips` past the top and bottom pairs, `foot` over the ground, powder-coated moss green, on square posts `post` across
- *  with black clamps (`clamp`: along, proud, high) on the panels' face, one every `clampEvery` up a post; on a low brick
- *  wall where its options say (WallOpts.plinth, m), one brick (`brick`) thick, under a precast coping `coping` wide and
- *  `copingT` thick, the posts on base plates `plate` square on it (m) */
-export const WELDED = { panel: 2.5, tips: 0.03, foot: 0.05, post: 0.06, clamp: [0.075, 0.022, 0.05], clampEvery: 0.45, brick: 0.215, coping: 0.33, copingT: 0.06, plate: 0.13 } as const;
+// (the chain-link fence, his first picture, round a court: black coated chain-link to a top rail, on round black posts
+// about 3 m apart, and since his picture of 19 Dec 2026 arms of barbed wire on them; its sizes are in Rust, with what
+// builds it: wasm/accra-gen src/fence.rs, as the welded one's)
+// (the welded mesh fence, his second picture: twin-wire panels about 2.5 m long, powder-coated moss green, on square posts
+// with black clamps; on a low brick wall under a precast coping where its options say: WallOpts.plinth)
 /** the low brick wall's height the editor offers and gives a welded mesh fence first (m) */
 export const PLINTH_RANGE = [0.25, 1.2] as const, PLINTH_DEFAULT = 0.6;
 /** the median barrier (Kobina, 8 Nov 2026, Nsawam Road north of the Kwame Nkrumah Interchange: "draw the concrete
@@ -53,15 +48,12 @@ export const BARRIER = { post: 2.4, postW: 0.05, rail: 0.04, second: 0.16, botto
 export const WALL_FINISH = { rough: 1, old: 2, mesh: 3, galv: 4, paint: 5, brick: 6, precast: 7 } as const;
 /** wire mesh panels (src/render/wireMesh.ts, Quality.wireMesh): the welded square mesh on a jersey barrier (Kobina, 10
  *  Dec 2026: it "don't show well unless in special camera angles"), the chain-link and the twin-wire welded panel of
- *  the mesh fences. Each kind's wires (spacing and diameter in m) are the shader's: `rows` here is the spacing its
- *  panels' height is rounded to, so a panel's top lands on a wire */
+ *  the mesh fences. Each kind's wires (spacing and diameter in m) are the shader's (src/render/wireMesh.ts) */
 export const WIRE = { square: 0, chain: 1, panel: 2 } as const;
-export const WIRE_ROWS = [MEDIAN.mesh, 0, 0.2] as const;
+// (a strand of barbed wire's kind is 4 and over: its direction and its barbs' spacing are in it, fence.rs strand)
 /** a wire mesh vertex: x, y, z (three.js axes), along the wall (m), up the panel (m), kind (WIRE), colour (r * 65536 + g *
  *  256 + b) */
 export const WIRE_STRIDE = 7;
-/** the staggered wall's panels: length (m) */
-export const STAGGER = { panel: 1.9 } as const;
 /** the old wall's painted coping's depth (m) */
 export const OLD_WALL = { coping: 0.07 } as const;
 
@@ -80,9 +72,27 @@ export interface WallOpts { piers: boolean; pierW: number; pierD: number; pierEv
    *  its last (taperB) to where the section's lower slope begins; 0 a square end */
   taperA: number; taperB: number;
   /** a welded mesh fence on a low brick wall this high (m; 0 on the ground) */
-  plinth: number }
+  plinth: number;
+  /** a chain-link fence's top and middle rails; without, its mesh ends in its twisted points, as on Kobina's picture of
+   *  19 Dec 2026 */
+  rails: boolean;
+  /** a chain-link fence's gate: how wide (m; 0 none), and how far along the line its middle is (m) */
+  gate: number; gateAt: number;
+  /** a mesh fence's barbed wire (the same picture: "a flat barbed wire rows (as in shot, min 2, max 5) option"): its rows
+   *  (0 none), on a cranked arm on each post that leans `barbLean` degrees off upright to the left of its line (to the
+   *  right below 0, 0 straight up), `barbGap` m apart up the arm, its barbs every `barbEvery` m, from new to rusted
+   *  (0 to 1) */
+  barb: number; barbLean: number; barbGap: number; barbEvery: number; barbRust: number;
+  /** where the gate's middle stands (the walls job's: never kept) */
+  gatePt?: [number, number] }
 /** the edits' optional fields of the same (src/data/worldEdits.ts WallEdit, WallLine) */
-export type WallOptEdit = Partial<WallOpts>;
+export type WallOptEdit = Partial<Omit<WallOpts, 'gatePt'>>;
+/** what the editor offers for a fence's barbed wire and gate, and the rows first given: from the picture, its arm some
+ *  25 degrees off upright, its three strands 17 cm apart, a barb every 10 cm */
+export const BARB = { rows: [2, 5], first: 3, lean: [5, 45], gap: [0.08, 0.3], every: [0.05, 0.25] } as const, GATE_RANGE = [0.8, 5] as const;
+const FENCE_OPTS = { rails: true, gate: 0, gateAt: 0, barb: 0, barbLean: 25, barbGap: 0.17, barbEvery: 0.1, barbRust: 0.1 };
+/** a green PVC coat, the picture's (a fence's colour as the editor keeps it) */
+export const FENCE_GREEN = '#03190e';
 /** the types piers stand in (the balustrade and the railing have their own; sheet, hoarding and the staggered panels none) */
 export const PIERED = new Set<number>([WALL_MAT.panel, WALL_MAT.render, WALL_MAT.block, WALL_MAT.old]);
 /** the ranges the editor offers (m) */
@@ -92,9 +102,9 @@ export const PIER_RANGE = { w: [0.2, 0.8], d: [0.02, 0.25], every: [1.5, 8] } as
 /** a wall laid in the editor: its type's own (panel walls their pilasters every 4 m, the old wall piers and spikes,
  *  other render and block walls piers every 3 m) */
 export function drawnWallOpts(mat: number): WallOpts {
-  if (mat === WALL_MAT.panel) return { piers: true, pierW: 0.36, pierD: 0.08, pierEvery: 4, spikes: false, stagger: 0.07, faces: 0, taperA: 0, taperB: 0, plinth: 0 };
+  if (mat === WALL_MAT.panel) return { piers: true, pierW: 0.36, pierD: 0.08, pierEvery: 4, spikes: false, stagger: 0.07, faces: 0, taperA: 0, taperB: 0, plinth: 0, ...FENCE_OPTS };
   return { piers: mat === WALL_MAT.render || mat === WALL_MAT.block || mat === WALL_MAT.old, pierW: 0.34, pierD: 0.06, pierEvery: 3, spikes: mat === WALL_MAT.old, stagger: 0.07, faces: 0, taperA: 0, taperB: 0,
-    plinth: mat === WALL_MAT.welded ? PLINTH_DEFAULT : 0 };
+    plinth: mat === WALL_MAT.welded ? PLINTH_DEFAULT : 0, ...FENCE_OPTS };
 }
 
 /** typology.ts TYP and CTX codes this reads (the wall pack's typ and the low nibble of cs) */
@@ -138,5 +148,6 @@ export function wallOpts(base: WallOpts, ed?: WallOptEdit): WallOpts {
   if (!ed) return base;
   return { piers: ed.piers ?? base.piers, pierW: ed.pierW ?? base.pierW, pierD: ed.pierD ?? base.pierD, pierEvery: ed.pierEvery ?? base.pierEvery,
     spikes: ed.spikes ?? base.spikes, stagger: ed.stagger ?? base.stagger, faces: ed.faces ?? base.faces,
-    taperA: ed.taperA ?? base.taperA, taperB: ed.taperB ?? base.taperB, plinth: ed.plinth ?? base.plinth };
+    taperA: ed.taperA ?? base.taperA, taperB: ed.taperB ?? base.taperB, plinth: ed.plinth ?? base.plinth, rails: ed.rails ?? base.rails, gate: ed.gate ?? base.gate, gateAt: ed.gateAt ?? base.gateAt,
+    barb: ed.barb ?? base.barb, barbLean: ed.barbLean ?? base.barbLean, barbGap: ed.barbGap ?? base.barbGap, barbEvery: ed.barbEvery ?? base.barbEvery, barbRust: ed.barbRust ?? base.barbRust };
 }

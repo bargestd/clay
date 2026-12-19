@@ -81,6 +81,30 @@ export function any_in_area(pts: Float64Array, rings: Float64Array, starts: Uint
 export function any_inside(pts: Float64Array, ring: Float64Array): boolean;
 
 /**
+ * how far (m) a point is from each of some lines (infinity: a line of no length): `pts` their points, x and y in turn,
+ * `at` where each begins in them (and where the last ends), `broken` the points whose stretch on is a gap
+ */
+export function line_dists(x: number, y: number, pts: Float64Array, at: Uint32Array, broken: Uint32Array): Float64Array;
+
+/**
+ * where a ray (its start and direction: east, north, up) crosses the same lines over the ground, nearest first: four
+ * numbers each, how far along it (m), which line, and where (x, y)
+ */
+export function line_rays(o: Float64Array, d: Float64Array, pts: Float64Array, at: Uint32Array, broken: Uint32Array, far: number): Float64Array;
+
+/**
+ * the corners (in its own frame: about x, y, turned by `turn`) of a fence that stands as it was put round a compound
+ * reaching `h0`, put round one reaching `h1`; empty where it does not stand so any more
+ */
+export function mast_refit(own: Float64Array, x: number, y: number, turn: number, h0: number, h1: number): Float64Array;
+
+/**
+ * a fence's corners round a compound reaching `h` m from its mast, the mast not turned: clockwise, so a line's left is the
+ * outside; the last side is the mast's front
+ */
+export function mast_ring(h: number): Float64Array;
+
+/**
  * How full of grass a patch's ground is: its cells (runs) sampled, at most about 3000, each class's weight (`weights`
  * by the class, the low four bits), averaged, to three decimals. `rect`: the class grid's cells under the runs, `rw`
  * wide from column `i0` and row `j0` (the grid `gw` x `gh` cells of 10 m, its west and north edges `gx0`, `gy1`)
@@ -129,6 +153,10 @@ export interface InitOutput {
     readonly __wbg_turf_free: (a: number, b: number) => void;
     readonly any_in_area: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly any_inside: (a: number, b: number, c: number, d: number) => number;
+    readonly line_dists: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly line_rays: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
+    readonly mast_refit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly mast_ring: (a: number) => [number, number];
     readonly patch_fill: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
     readonly patch_ring: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly patches_at: (a: number, b: number, c: number) => number;

@@ -5,7 +5,7 @@
 // where a car struck them (wasm/accra-phys lib.rs rail_hit, EV_BEND); jersey units cracked or with pieces of their top
 // broken off, and walls cracked, holed or broken through (jersey_hit, wall_hit, EV_DAMAGE). Every generation worker gets
 // the whole list whenever it changes (protocol GenBarriers), so the walls they make from then on are drawn so (src/gen/
-// walls.ts setBarrierDamage, src/gen/wallDamage.ts), and so is the collision of a chunk that comes back; the chunks about
+// walls.ts setBarrierDamage, wasm/accra-gen crash.rs), and so is the collision of a chunk that comes back; the chunks about
 // the blow are made again now. A few dozen a session at most, kept to a bound.
 import { BEND_REC } from '../gen/walls';
 import { DMG_REC } from '../gen/wallDamage';

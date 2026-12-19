@@ -236,6 +236,90 @@ export function any_inside(pts, ring) {
 }
 
 /**
+ * how far (m) a point is from each of some lines (infinity: a line of no length): `pts` their points, x and y in turn,
+ * `at` where each begins in them (and where the last ends), `broken` the points whose stretch on is a gap
+ * @param {number} x
+ * @param {number} y
+ * @param {Float64Array} pts
+ * @param {Uint32Array} at
+ * @param {Uint32Array} broken
+ * @returns {Float64Array}
+ */
+export function line_dists(x, y, pts, at, broken) {
+    const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray32ToWasm0(broken, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.line_dists(x, y, ptr0, len0, ptr1, len1, ptr2, len2);
+    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v4;
+}
+
+/**
+ * where a ray (its start and direction: east, north, up) crosses the same lines over the ground, nearest first: four
+ * numbers each, how far along it (m), which line, and where (x, y)
+ * @param {Float64Array} o
+ * @param {Float64Array} d
+ * @param {Float64Array} pts
+ * @param {Uint32Array} at
+ * @param {Uint32Array} broken
+ * @param {number} far
+ * @returns {Float64Array}
+ */
+export function line_rays(o, d, pts, at, broken, far) {
+    const ptr0 = passArrayF64ToWasm0(o, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(d, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray32ToWasm0(at, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArray32ToWasm0(broken, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    const ret = wasm.line_rays(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, far);
+    var v6 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v6;
+}
+
+/**
+ * the corners (in its own frame: about x, y, turned by `turn`) of a fence that stands as it was put round a compound
+ * reaching `h0`, put round one reaching `h1`; empty where it does not stand so any more
+ * @param {Float64Array} own
+ * @param {number} x
+ * @param {number} y
+ * @param {number} turn
+ * @param {number} h0
+ * @param {number} h1
+ * @returns {Float64Array}
+ */
+export function mast_refit(own, x, y, turn, h0, h1) {
+    const ptr0 = passArrayF64ToWasm0(own, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.mast_refit(ptr0, len0, x, y, turn, h0, h1);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
+}
+
+/**
+ * a fence's corners round a compound reaching `h` m from its mast, the mast not turned: clockwise, so a line's left is the
+ * outside; the last side is the mast's front
+ * @param {number} h
+ * @returns {Float64Array}
+ */
+export function mast_ring(h) {
+    const ret = wasm.mast_ring(h);
+    var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v1;
+}
+
+/**
  * How full of grass a patch's ground is: its cells (runs) sampled, at most about 3000, each class's weight (`weights`
  * by the class, the low four bits), averaged, to three decimals. `rect`: the class grid's cells under the runs, `rw`
  * wide from column `i0` and row `j0` (the grid `gw` x `gh` cells of 10 m, its west and north edges `gx0`, `gy1`)

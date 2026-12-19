@@ -6,7 +6,7 @@ import { setData, setDataStep } from '../ui/props';
 import { button, color, group, note, row, section, select, slider, sub, toggle, type Items } from '../ui/panel/items';
 import { WALL_MATS, WALL_MAT_HEIGHT, wallNameOf } from '../../data/worldEdits';
 import { isDrawn, optsForType, wallPath } from '../modules/walls';
-import { FENCES, MEDIAN, PIERED, PIER_RANGE, PLINTH_DEFAULT, PLINTH_RANGE, STAGGER_RANGE, TAPER_DEFAULT, TAPER_RANGE, WALL_MAT } from '../../gen/wallStyles';
+import { BARB, FENCES, GATE_RANGE, MEDIAN, PIERED, PIER_RANGE, PLINTH_DEFAULT, PLINTH_RANGE, STAGGER_RANGE, TAPER_DEFAULT, TAPER_RANGE, WALL_MAT } from '../../gen/wallStyles';
 
 /** the mesh fence's top on a median barrier (m above the ground) */
 const MESH_TOP = [1.2, 3.5] as const;
@@ -15,9 +15,14 @@ const MAT_OPTIONS = WALL_MATS.map((m, i) => ({ value: String(i), label: m }));
 /** a steel guard rail's beams (src/gen/wallStyles.ts WallOpts.faces) */
 const FACE_OPTIONS = [{ value: '0', label: 'Both faces (a median)' }, { value: '1', label: 'Left of its line' }, { value: '2', label: 'Right of its line' }];
 
+/** which way a fence's barbed wire leans (src/gen/wallStyles.ts WallOpts.barbLean) */
+const LEANS = [{ value: 'left', label: 'Left of its line' }, { value: 'right', label: 'Right of its line' }, { value: 'up', label: 'Straight up' }];
+/** a wall's length along its line (m) */
+const lengthOf = (e: EntityBase): number => ((e.data.local as [number, number][] | undefined) ?? []).reduce((l, p, i, q) => (i ? l + Math.hypot(p[0] - q[i - 1][0], p[1] - q[i - 1][1]) : 0), 0);
+
 /** a wall's pane: the wall (its height, type and colour), then its path */
 export function wallsPanel(e: EntityBase): Items {
-  const d = e.data;
+  const d = e.data, rows = Number(d.barb ?? 0), lean = Number(d.barbLean ?? 0);
   return [group(e.name, [
     section(Number(d.mat) === WALL_MAT.median ? (isDrawn(e) ? 'Drawn jersey barrier' : 'Jersey barrier') : FENCES.has(Number(d.mat)) ? (isDrawn(e) ? 'Drawn fence' : 'Fence')
       : isDrawn(e) ? 'Drawn wall' : 'Compound wall', ([
@@ -67,11 +72,37 @@ export function wallsPanel(e: EntityBase): Items {
         Number(d.plinth ?? 0) > 0 && slider('Wall height (m)', Number(d.plinth), [PLINTH_RANGE[0], PLINTH_RANGE[1], 0.05], (v) => setData(e.id, 'plinth', v),
           { history: 'Fence low wall', hint: 'The brick wall\'s top over the ground, under its coping' }),
       ].filter(Boolean) as Items),
+      Number(d.mat) === WALL_MAT.chain && toggle('Top and middle rails', d.rails !== false, (v) => setDataStep(e.id, 'rails', v, 'Fence rails'),
+        { hint: 'Pipes along its top and middle; off, the mesh ends in its own twisted points' }),
+      Number(d.mat) === WALL_MAT.chain && sub('Gate', [
+        toggle('Gate', Number(d.gate ?? 0) > 0, (v) => {
+          useEditor.getState().pushHistory('Fence gate');
+          if (v && !(Number(d.gateAt) > 0)) setData(e.id, 'gateAt', +(lengthOf(e) / 2).toFixed(1));
+          setData(e.id, 'gate', v ? 1.2 : 0);
+        }, { hint: 'A framed leaf of the same mesh between two posts, shut; two leaves when it is wide' }),
+        ...(Number(d.gate ?? 0) > 0 ? [
+          slider('Width (m)', Number(d.gate), [GATE_RANGE[0], GATE_RANGE[1], 0.05], (v) => setData(e.id, 'gate', v), { history: 'Gate width' }),
+          slider('Along the fence (m)', Number(d.gateAt ?? 0), [0, Math.max(1, +lengthOf(e).toFixed(1)), 0.1], (v) => setData(e.id, 'gateAt', v), { history: 'Gate place', hint: 'Where its middle stands, from the fence\'s first point' }),
+        ] : []),
+      ]),
+      FENCES.has(Number(d.mat)) && sub('Barbed wire', [
+        toggle('Barbed wire', rows > 0, (v) => setDataStep(e.id, 'barb', v ? BARB.first : 0, 'Barbed wire'),
+          { hint: 'Flat rows of barbed wire along the top, on a cranked arm on each post' }),
+        ...(rows > 0 ? [
+          slider('Rows', rows, [BARB.rows[0], BARB.rows[1], 1], (v) => setData(e.id, 'barb', Math.round(v)), { history: 'Barbed wire rows' }),
+          slider('Row spacing (m)', Number(d.barbGap), [BARB.gap[0], BARB.gap[1], 0.01], (v) => setData(e.id, 'barbGap', v), { history: 'Barbed wire spacing', hint: 'Up the arm from one row to the next' }),
+          select('Leans', lean > 0 ? 'left' : lean < 0 ? 'right' : 'up', LEANS, (v) => setDataStep(e.id, 'barbLean', v === 'up' ? 0 : (v === 'left' ? 1 : -1) * (Math.abs(lean) || 25), 'Barbed wire lean'),
+            { hint: 'Left or right of its line, looking from its first point; round a compound drawn clockwise, left is the outside' }),
+          lean !== 0 && slider('Lean (degrees)', Math.abs(lean), [BARB.lean[0], BARB.lean[1], 1], (v) => setData(e.id, 'barbLean', Math.sign(lean) * v), { history: 'Barbed wire lean', hint: 'How far the arms lean off upright' }),
+          slider('Barb spacing (m)', Number(d.barbEvery), [BARB.every[0], BARB.every[1], 0.01], (v) => setData(e.id, 'barbEvery', v), { history: 'Barb spacing' }),
+          slider('Rust', Number(d.barbRust), [0, 1, 0.05], (v) => setData(e.id, 'barbRust', v), { history: 'Barbed wire rust' }),
+        ].filter(Boolean) as Items : []),
+      ]),
       Number(d.mat) === WALL_MAT.guardrail && select('Beams', String(d.faces ?? 0), FACE_OPTIONS, (v) => setDataStep(e.id, 'faces', Number(v), 'Guard rail beams'),
         { hint: 'A median\'s rail has a beam on each face of its posts; a road\'s edge one, on the side the traffic passes (left or right of its line, looking from its first point)' }),
       Number(d.mat) !== WALL_MAT.balustrade && Number(d.mat) !== WALL_MAT.railing && Number(d.mat) !== WALL_MAT.median && Number(d.mat) !== WALL_MAT.guardrail
         && Number(d.mat) !== WALL_MAT.barrier && !FENCES.has(Number(d.mat)) && toggle('Spikes on top', !!d.spikes, (v) => setDataStep(e.id, 'spikes', v, 'Wall spikes'), { hint: 'Iron spikes and broken glass set along its top (drawn near the camera)' }),
-      note(isDrawn(e) ? "Built like the city's walls (High and Ultra show walls)."
+      note(FENCES.has(Number(d.mat)) && isDrawn(e) ? 'Shows on every quality preset, near the ground.' : isDrawn(e) ? "Built like the city's walls (High and Ultra show walls)."
         : 'The eye or Delete hides it (undo brings it back). Walls show on High and Ultra, near the ground.'),
     ].filter(Boolean) as Items)),
     ...wallPath.panel(e),

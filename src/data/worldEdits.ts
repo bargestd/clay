@@ -98,8 +98,13 @@ export interface AssetPlace {
   /** made by an aquatic zone (its id): the zone's row owns it, and lays it out again when it changes */
   zone?: string;
   hidden?: boolean;
+  /** a telecom mast's: what of it is not as it comes */
+  mast?: MastSet;
 }
 
+/** a telecom mast (src/render/masts.ts): its steel's paint (none: as the model; 'colour' its `colour`), its age (0 new to
+ *  1 rusted), and its guy wires, fenced compound and red lamp, each there unless false */
+export interface MastSet { paint?: 'bands' | 'colour'; age?: number; guys?: boolean; yard?: boolean; lamp?: boolean }
 /** a model imported in the editor, kept with the world: public/edits/assets/<file> */
 export interface AssetFile { id: string; name: string; file: string; bytes: number }
 
@@ -393,6 +398,8 @@ export interface WallEdit extends WallOptEdit { hidden?: boolean; h?: number; ma
 /** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
  *  and colour; it is kept in the block of its first point */
 export interface WallLine extends WallOptEdit { id: string; pts: [number, number][]; gaps?: LineGaps; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string;
+  /** the telecom mast (`assets` id) it is the fence of: filed under it, it goes where that goes (src/editor/mastFence.ts) */
+  mast?: string;
   /** its foot's height at each of its points (m, the city's datum), where it stands on something the ground is not: an
    *  embankment or a structure a landmark's model draws (Alajo's guard rails and barriers, 17 Nov 2026); absent, or not
    *  one a point, it stands on the ground */

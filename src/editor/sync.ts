@@ -44,8 +44,8 @@ export function installSync(): void {
           if (c && c.kind !== 'group') moduleOf(c)?.apply?.(c, c);
         }
       }
-      // a group moved or turned: what is in it moved too, though its own records did not change
-      if (o && e.kind === 'group' && (e.position !== o.position || e.rotation !== o.rotation)) {
+      // a group (or a mast, with its fence) moved or turned: what is in it moved too, though its own records did not change
+      if (o && (e.kind === 'group' || e.kind === 'asset') && (e.position !== o.position || e.rotation !== o.rotation)) {
         for (const d of descendantIdsOf(id, s.entities)) {
           const c = s.entities[d];
           if (c && c.kind !== 'group') moduleOf(c)?.apply?.(c, c);

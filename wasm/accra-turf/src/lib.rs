@@ -11,12 +11,16 @@
 //!   (cityMediansUnder, turfIn).
 //! - `ring_runs`: the class grid's cells whose middles are inside an outline (ringRuns).
 //!
+//! - `walls.rs`: the walls' and fences' picks, and the fence round a telecom mast.
+//!
 //! A click's work, never a frame's. Everything in f64, in the TypeScript's order of operations, so the answers are the
 //! same bit for bit.
 use wasm_bindgen::prelude::*;
 
 mod patches;
 pub use patches::*;
+mod walls;
+pub use walls::*;
 
 /// JavaScript's Math.round (halves up, towards +infinity)
 #[inline]

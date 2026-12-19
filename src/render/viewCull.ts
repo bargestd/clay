@@ -92,6 +92,14 @@ export class ViewCull {
     this.version++;
   }
 
+  /** the view as numbers, for a worker that keeps its own lists (wasm/accra-masts View): margin, camera
+   *  x, y, z, the shadow's offset x, z, sun on, near keep, shadow max, then the six planes; 33 floats from `at` */
+  pack(out: Float32Array, at: number): void {
+    out[at] = this.margin; out[at + 1] = this.cx; out[at + 2] = this.cy; out[at + 3] = this.cz;
+    out[at + 4] = this.sx; out[at + 5] = this.sz; out[at + 6] = this.sunOn ? 1 : 0; out[at + 7] = NEAR_KEEP; out[at + 8] = SHADOW_MAX;
+    for (let i = 0; i < 24; i++) out[at + 9 + i] = this.pl[i];
+  }
+
   /** a sphere at three's (x, y, z) of radius r inside the widened view */
   sees(x: number, y: number, z: number, r: number): boolean {
     const p = this.pl;

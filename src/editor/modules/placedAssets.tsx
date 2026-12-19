@@ -22,6 +22,7 @@ import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { armTool } from '../toolAvailability';
 import { Note, setData } from '../ui/props';
+import { hasCompound, mastFence, refitFence } from '../mastFence';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
 import { floatDraft } from '../../render/assetGeo';
@@ -134,6 +135,8 @@ export function recOf(e: EntityBase): AssetPlace {
   if (d.buoyant === false) r.buoyant = false;
   if (d.model) r.model = String(d.model);
   if (d.colour) r.colour = String(d.colour);
+  // (a telecom mast's paint, age and what stands with it: src/editor/panels/mast.tsx)
+  if (d.mast && typeof d.mast === 'object' && Object.values(d.mast).some((v) => v !== undefined)) r.mast = d.mast as AssetPlace['mast'];
   if (!shown(e)) r.hidden = true;
   return r;
 }
@@ -145,7 +148,7 @@ export function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBas
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
     data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}),
-      ...(r.buoyant === false ? { buoyant: false } : {}) },
+      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.mast ? { mast: r.mast } : {}) },
   });
 }
 
@@ -217,7 +220,9 @@ export function placeLibraryAsset(id: string, point: readonly number[]): void {
   // a click on the water is not a lift)
   const lift = point[1] - host().terrain.heightAt(point[0], -point[2]);
   const dz = lift > 0.05 && floatDraft(def.id) === null ? +lift.toFixed(2) : 0;
-  s.addEntities([assetEntity({ id: pid, asset: def.id, x: point[0], y: -point[2], dz, turn, scale: [1, 1, 1] })], [`asset:${pid}`], `Add ${def.name}`);
+  const e = assetEntity({ id: pid, asset: def.id, x: point[0], y: -point[2], dz, turn, scale: [1, 1, 1] });
+  // (a telecom mast on the ground comes with its fence: src/editor/mastFence.ts)
+  s.addEntities([e, ...(dz === 0 && hasCompound(def.id) ? [mastFence(e.id, def.id, 1)] : [])], [e.id], `Add ${def.name}`);
 }
 
 /** a model exported from the city (src/editor/exportGlb.ts) placed back at the origin its file's name carries: its own
@@ -265,11 +270,12 @@ export function applyAsset(e: EntityBase, prev: EntityBase | undefined): void {
     if (cur) useEditor.getState().updateEntity(e.id, { position: [cur.position[0], cur.position[1] + want - w.y, cur.position[2]] });
   });
   linkModel(e, r);
+  if (prev) refitFence(e, prev);
   const was = placements.get(r.id);
   if (was && JSON.stringify(was) === JSON.stringify(r)) return;
   placements.set(r.id, r);
   // only moved (a slider dragged, the gizmo let go): its instances move now, the batches are built again once it rests
-  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour) {
+  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour && JSON.stringify(was.mast) === JSON.stringify(r.mast)) {
     drawer.moveLive(r);
     clearTimeout(resting);
     resting = setTimeout(flush, 400);

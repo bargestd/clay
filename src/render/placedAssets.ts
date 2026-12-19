@@ -22,6 +22,7 @@ import { hash32 } from '../core/hash';
 import { CANOE_FLAGS } from './kit/models';
 import { CANOE_DESIGNS } from './flags/designs';
 import type { FlagRec } from './flags/flags';
+import { gamePropAt, gamePropBox, isGameProp, sendGameProps, type GamePropSinks } from './gameProps';
 
 export { drawnAsset } from './assetGeo';
 
@@ -112,6 +113,10 @@ export class PlacedAssets {
   flagsOn = false;
   onFlags: ((list: FlagRec[]) => void) | null = null;
   onBuoy: (() => void) | null = null;
+  /** the game's own props placed from the library (the telecom masts: src/render/gameProps.ts) go to the
+   *  renderers that draw the city's own, not built here */
+  gameProps: GamePropSinks | null = null;
+  private gameOwn: AssetPlace[] = [];
   /** the one material of every untextured model, one-sided and two-sided: its colour, roughness, metalness and glow
    *  are the vertices' (so a model of many plain materials is one draw) */
   private readonly look: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
@@ -179,6 +184,13 @@ export class PlacedAssets {
   }
 
   private async build(list: AssetPlace[]): Promise<void> {
+    // (the game's own props to their renderers; the rest built here)
+    const own = list.filter((p) => isGameProp(p.asset));
+    if (own.length || this.gameOwn.length) {
+      this.gameOwn = own;
+      if (this.gameProps) sendGameProps(own, this.gameProps, this.terrain);
+      list = list.filter((p) => !isGameProp(p.asset));
+    }
     // every model first (the worker batches what it has made), then the batches
     const assets = new Set<string>();
     for (const p of list) { const a = drawnAsset(p); if (a && !p.hidden) assets.add(a); }
@@ -296,6 +308,11 @@ export class PlacedAssets {
   /** a placement moved on screen without building anything (the gizmo's drag): its one instance's matrix in each of
    *  its model's batches (found when it is first dragged) */
   moveLive(p: AssetPlace): void {
+    if (isGameProp(p.asset)) {
+      const i = this.gameOwn.findIndex((o) => o.id === p.id);
+      if (i >= 0 && this.gameProps) { this.gameOwn[i] = p; sendGameProps(this.gameOwn, this.gameProps, this.terrain); }
+      return;
+    }
     const t = this.made.get(drawnAsset(p) ?? p.asset);
     if (!t) return;
     const m = placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4());
@@ -314,16 +331,18 @@ export class PlacedAssets {
    *  reflection probes do not draw) */
   private rc = (() => { const r = new THREE.Raycaster(); r.layers.enableAll(); return r; })();
   placementAt(ray: THREE.Ray): { id: string; distance: number; point: THREE.Vector3 } | null {
-    if (!this.group.parent) return null;
+    const game = this.gameOwn.length && this.gameProps ? gamePropAt(ray, this.gameOwn, this.terrain) : null;
+    if (!this.group.parent) return game;
     this.rc.ray.copy(ray);
     const hit = this.rc.intersectObjects(this.group.children.filter((c) => c.visible), false)[0];
-    if (!hit || hit.instanceId == null) return null;
-    const id = this.owners.get(hit.object as THREE.InstancedMesh)?.[hit.instanceId];
-    return id ? { id, distance: hit.distance, point: hit.point } : null;
+    const id = hit && hit.instanceId != null ? this.owners.get(hit.object as THREE.InstancedMesh)?.[hit.instanceId] : undefined;
+    if (game && (!id || game.distance < hit!.distance)) return game;
+    return id ? { id, distance: hit!.distance, point: hit!.point } : null;
   }
 
   /** a placement's box (three.js coordinates) as it is drawn, if its model is made already (the selection box asks) */
   boxNow(p: AssetPlace, out: THREE.Box3): boolean {
+    if (isGameProp(p.asset)) return gamePropBox(p, this.terrain, out);
     const t = this.made.get(drawnAsset(p) ?? p.asset);
     if (!t || t.box.isEmpty()) return false;
     out.copy(t.box).applyMatrix4(placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4()));

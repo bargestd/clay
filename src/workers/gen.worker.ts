@@ -5,7 +5,7 @@ import { decodePack, decodeWalls, decodeYards, type ChunkSlice, type DecodedPack
 import { buildChunkMesh, type ChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
-import { buildWallMesh, damaged, setBarrierDamage, setFractureLook } from '../gen/walls';
+import { buildWallMesh, buildWallSolids, cityFence, setBarrierDamage, setFractureLook, wallSolids } from '../gen/walls';
 import { initFractureKernel } from '../destruct/kernel';
 import genWasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
 import { buildBuildingDetail } from '../gen/buildingDetail';
@@ -27,7 +27,7 @@ import { TerrainSampler } from '../gen/terrainSampler';
 import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
 import { cutDrains } from '../gen/drainConc';
 import { DS } from '../gen/drains';
-import { collideBase, collideRoads, collideWalls, drawnPits } from '../gen/collide';
+import { collideBase, collideRoads, drawnPits } from '../gen/collide';
 import { collideTransfer } from '../game/shared';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
@@ -41,8 +41,8 @@ let dataRoot = '';
 let detail: Bounds = [0, 0, 0, 0];
 let chunkSize = 500;
 let m5: Promise<void> | null = null;       // M5 building kernel (wasm), when the page asked for it
-/** the fracture's kernels (the same wasm module: src/destruct/kernel.ts), loaded at init: a walls job with a crash's
- *  damage in it waits for them */
+/** the fracture's kernels (the same wasm module: src/destruct/kernel.ts), loaded at init: every walls job waits
+ *  for them (the walls and fences themselves are made there too: src/gen/walls.ts) */
 let fractureKernelReady: Promise<void> = Promise.resolve();
 let hero = false;                          // M5 authored buildings (High and Ultra)
 let heroPack = true;                       // ... as face records (Quality.heroPack)
@@ -58,6 +58,10 @@ let wallStyles = true;                     // the staggered and old walls as the
 let wallPiers = true;                      // the city's walls with piers (Quality.wallPiers)
 let plainWalls = false;                    // the walls jobs' plain form (Quality.plainWalls, where M5 is off)
 let wireMesh = true;                       // the wire mesh panels (Quality.wireMesh)
+let fencesOnly = false;                    // the walls jobs build the mesh fences alone (Quality.fences)
+/** a wall pack of nothing, for a job of drawn fences alone */
+const NO_WALLS: Promise<WallData> = Promise.resolve({ chunks: [], mat: new Uint8Array(0), h: new Uint8Array(0), typ: new Uint8Array(0), cs: new Uint8Array(0), pal: new Uint8Array(0), len: new Uint16Array(0), vert: new Uint32Array(0), verts: new Int32Array(0),
+  gq: new Int16Array(0), gHead: new Uint8Array(0), gW: new Uint8Array(0), gTyp: new Uint8Array(0), gCs: new Uint8Array(0), gPal: new Uint8Array(0), quant: 0.1, bytes: 0 });
 let shopKit = false;                       // the shops' gates as records for the models (Quality.shopGates)
 let yardShare = 0;                         // the share of pitched-roof houses with tanks in the yard (Quality.yardTanks)
 /** the yard spots of the pack tiles near (pipeline yards.py; null where a tile has none) */
@@ -238,8 +242,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const g4 = !roads && f4 ? getPack(roadPack(f4, m.ci, m.cj)) : null;
     // (a region with no plants has no plants' file)
     const [p1, wd, vd, p4] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null, g4?.pack.catch(() => null) ?? null]);
-    // (a crash's fracture breaks a wall by the Rust kernel only: the same blow the same way in every job)
-    if (wd && damaged()) await fractureKernelReady;
+    // (the walls are made in the Rust kernel: src/gen/walls.ts)
+    if (wd) await fractureKernelReady;
     const fetchMsC = (!g1 || g1.cached) && (!g2 || g2.cached) && (!g3 || g3.cached) && (!g4 || g4.cached) ? 0 : performance.now() - t0;
     if (cancelled.delete(m.id)) {
       active.delete(m.id);
@@ -278,7 +282,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
       collide = collideBase(key, centreC, chunkSize, terrain,
         p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: ed?.skip } : null,
-        wd ? buildWallMesh(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false, chunkSize) : null, plants,
+        wd ? buildWallSolids(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false, chunkSize, true, true, false, false) : null, plants,
         p4 && s4 ? roadBed(p4, s4, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null);
     }
     if (collide) collide.ms = performance.now() - t0 - fetchMsC;
@@ -288,9 +292,11 @@ async function handleChunk(m: GenChunk): Promise<void> {
     return;
   }
   if (m.kind === 'walls') {
-    const { pack: wp, cached: wc } = getWalls(m.file);
+    const own = blockEditsOf(m.ci, m.cj);
+    // (the mesh fences alone: the wall pack only where one of them is a wall of the city's)
+    const { pack: wp, cached: wc } = fencesOnly && !cityFence(own) ? { pack: NO_WALLS, cached: true } : getWalls(m.file);
     const wd = await wp;
-    if (damaged()) await fractureKernelReady;
+    await fractureKernelReady;
     const fetchMsW = wc ? 0 : performance.now() - t0;
     if (cancelled.delete(m.id)) {
       active.delete(m.id);
@@ -301,11 +307,9 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (with the editor's walls and gates, changed, drawn and placed, and the gates placed in the blocks round it, which
     // may cut its walls: src/data/worldEdits.ts)
     const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, own, round, gateKit, chunkSize, wallStyles, wallPiers, plainWalls, wireMesh, fencesOnly) : null;
     // (a crash's pieces made here: the chunk's walls collision as they are now goes with them, src/destruct/pieces.ts)
-    if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: collideWalls(wm, centreW, chunkSize) };
-    // (the barriers' collision records are the collision's alone: src/gen/collide.ts)
-    if (wm) { delete wm.barriers; delete wm.barrierTris; delete wm.fenceCol; }
+    if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: wallSolids().meshes };
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
     scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, ...(wm.styles ? [wm.styles.buffer] : []), ...(wm.walls ? [wm.walls.buffer] : []), ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []), ...(wm.wire ? [wm.wire.buffer, wm.wireIdx!.buffer] : []),
@@ -466,6 +470,7 @@ scope.onmessage = (e: MessageEvent) => {
     wallPiers = m.wallPiers !== false;
     plainWalls = m.plainWalls === true;
     wireMesh = m.wireMesh !== false;
+    fencesOnly = m.fencesOnly === true;
     if (m.fracture) setFractureLook({ cap: m.fracture[0], rubbleCap: m.fracture[1], rough: m.fracture[2], minCrack: m.fracture[3] });
     shopKit = m.shops === true;
     occluders = m.occluders === true;

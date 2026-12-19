@@ -736,6 +736,18 @@ High and Ultra (`Quality.concrete`).
 | barrier | "Road Traffic Control Equipment" by pizzaandgames, sketchfab.com/3d-models/8c0167f9985445d4ac36cae61abd04f6 | **to confirm**: Sketchfab shows no licence for it publicly; Kobina to say how it was obtained before this ships |
 | moss | ambientCG Moss003 | CC0 1.0 |
 
+## Telecom masts (`public/textures/mast*.bin`, `mast*.ktx2`, 19 Dec 2026)
+
+Reduced and repacked from the "Antennas Collection" in Kobina's folder of models and references (68 OBJ files and their
+2048 px maps), by `tools/masts/mastmesh` and `tools/masts/tex.py`. The compounds (slab, fence, cabinets) are ours.
+
+| Source | Licence |
+|---|---|
+| "Antennas Collection" by M3D (Sketchfab), sketchfab.com/3d-models/b06c79711c4d49aca5c53aec157ef873; author given by Kobina, 19 Dec 2026 | **to confirm**: the Sketchfab page is a preview with no download or licence; M3D sells it on Fab (fab.com/listings/4dd6a4a6-c384-42ec-9597-17d731864939), and the licence is the one it was bought under there |
+
+Which map goes with which part was inferred (the folder has no .mtl). Sites: OpenStreetMap's `man_made=mast`/`tower`
+objects (ODbL, as the rest of the map).
+
 ## Tooling (not shipped)
 
 Vite (MIT), TypeScript (Apache-2.0), Playwright (Apache-2.0), wrangler (MIT OR Apache-2.0, via npx), Rust toolchain,

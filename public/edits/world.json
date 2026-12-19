@@ -116905,6 +116905,40 @@
       "h": 1.1,
       "mat": 11,
       "name": "Metal barrier (Alajo, bank south)"
+     },
+     {
+      "id": "tel-51-fence",
+      "pts": [
+       [
+        184.26,
+        -2012.56
+       ],
+       [
+        177.69,
+        -2014.91
+       ],
+       [
+        175.34,
+        -2008.34
+       ],
+       [
+        181.91,
+        -2005.99
+       ],
+       [
+        184.26,
+        -2012.56
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.43,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-51"
      }
     ]
    }
@@ -117838,6 +117872,44 @@
       "hidden": true
      }
     }
+   },
+   "walls": {
+    "added": [
+     {
+      "id": "tel-36-fence",
+      "pts": [
+       [
+        8781.72,
+        -5148.15
+       ],
+       [
+        8780.05,
+        -5142.82
+       ],
+       [
+        8785.38,
+        -5141.15
+       ],
+       [
+        8787.05,
+        -5146.48
+       ],
+       [
+        8781.72,
+        -5148.15
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-36"
+     }
+    ]
    }
   },
   "58,9": {
@@ -118554,7 +118626,45 @@
      "depth": 1.6,
      "name": "Dropped kerb (zebra)"
     }
-   ]
+   ],
+   "walls": {
+    "added": [
+     {
+      "id": "tel-35-fence",
+      "pts": [
+       [
+        1789.01,
+        -6037.9
+       ],
+       [
+        1790.37,
+        -6043.76
+       ],
+       [
+        1784.51,
+        -6045.12
+       ],
+       [
+        1783.15,
+        -6039.26
+       ],
+       [
+        1789.01,
+        -6037.9
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 21.07,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-35"
+     }
+    ]
+   }
   },
   "51,18": {
    "buildings": {
@@ -120710,7 +120820,45 @@
      "depth": 1.6,
      "name": "Dropped kerb (zebra)"
     }
-   ]
+   ],
+   "walls": {
+    "added": [
+     {
+      "id": "tel-34-fence",
+      "pts": [
+       [
+        -8582.21,
+        5841.91
+       ],
+       [
+        -8584.7,
+        5835.28
+       ],
+       [
+        -8591.33,
+        5837.77
+       ],
+       [
+        -8588.84,
+        5844.4
+       ],
+       [
+        -8582.21,
+        5841.91
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.78,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-34"
+     }
+    ]
+   }
   },
   "23,18": {
    "drops": [
@@ -121339,7 +121487,45 @@
      "depth": 1.6,
      "name": "Dropped kerb (zebra)"
     }
-   ]
+   ],
+   "walls": {
+    "added": [
+     {
+      "id": "tel-25-fence",
+      "pts": [
+       [
+        -4752.51,
+        -5539.86
+       ],
+       [
+        -4751.25,
+        -5547.88
+       ],
+       [
+        -4759.27,
+        -5549.14
+       ],
+       [
+        -4760.53,
+        -5541.12
+       ],
+       [
+        -4752.51,
+        -5539.86
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 28.42,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-25"
+     }
+    ]
+   }
   },
   "31,18": {
    "drops": [
@@ -121874,7 +122060,45 @@
      "depth": 1.6,
      "name": "Dropped kerb (zebra)"
     }
-   ]
+   ],
+   "walls": {
+    "added": [
+     {
+      "id": "tel-27-fence",
+      "pts": [
+       [
+        -1139.93,
+        962.63
+       ],
+       [
+        -1132.95,
+        962.53
+       ],
+       [
+        -1133.05,
+        955.55
+       ],
+       [
+        -1140.03,
+        955.65
+       ],
+       [
+        -1139.93,
+        962.63
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.43,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-27"
+     }
+    ]
+   }
   },
   "38,2": {
    "drops": [
@@ -122588,7 +122812,45 @@
      "level": true,
      "name": "Dropped kerb (zebra)"
     }
-   ]
+   ],
+   "walls": {
+    "added": [
+     {
+      "id": "tel-13-fence",
+      "pts": [
+       [
+        2164.45,
+        -4360.88
+       ],
+       [
+        2167.16,
+        -4354.33
+       ],
+       [
+        2173.71,
+        -4357.04
+       ],
+       [
+        2171,
+        -4363.59
+       ],
+       [
+        2164.45,
+        -4360.88
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.78,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-13"
+     }
+    ]
+   }
   },
   "44,12": {
    "drops": [
@@ -122848,7 +123110,45 @@
      "depth": 1.6,
      "name": "Dropped kerb (zebra)"
     }
-   ]
+   ],
+   "walls": {
+    "added": [
+     {
+      "id": "tel-45-fence",
+      "pts": [
+       [
+        2658.64,
+        -1261.92
+       ],
+       [
+        2662.34,
+        -1257.74
+       ],
+       [
+        2666.52,
+        -1261.44
+       ],
+       [
+        2662.82,
+        -1265.62
+       ],
+       [
+        2658.64,
+        -1261.92
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-45"
+     }
+    ]
+   }
   },
   "46,7": {
    "drops": [
@@ -125063,7 +125363,45 @@
      "depth": 1.6,
      "name": "Dropped kerb (zebra)"
     }
-   ]
+   ],
+   "walls": {
+    "added": [
+     {
+      "id": "tel-48-fence",
+      "pts": [
+       [
+        14078.84,
+        2136.61
+       ],
+       [
+        14084.35,
+        2135.62
+       ],
+       [
+        14083.36,
+        2130.11
+       ],
+       [
+        14077.85,
+        2131.1
+       ],
+       [
+        14078.84,
+        2136.61
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.6,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-48"
+     }
+    ]
+   }
   },
   "69,33": {
    "drops": [
@@ -125598,6 +125936,1366 @@
     "46": {
      "hidden": true
     }
+   }
+  },
+  "40,14": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-32-fence",
+      "pts": [
+       [
+        82.37,
+        -2922.08
+       ],
+       [
+        87.81,
+        -2923.34
+       ],
+       [
+        86.55,
+        -2928.78
+       ],
+       [
+        81.11,
+        -2927.52
+       ],
+       [
+        82.37,
+        -2922.08
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-32"
+     }
+    ]
+   }
+  },
+  "41,18": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-01-fence",
+      "pts": [
+       [
+        562.4,
+        -906.8
+       ],
+       [
+        568.78,
+        -901.78
+       ],
+       [
+        573.8,
+        -908.16
+       ],
+       [
+        567.42,
+        -913.18
+       ],
+       [
+        562.4,
+        -906.8
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 28.42,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-01"
+     }
+    ]
+   }
+  },
+  "26,11": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-04-fence",
+      "pts": [
+       [
+        -6974.38,
+        -4358.62
+       ],
+       [
+        -6967.8,
+        -4366.04
+       ],
+       [
+        -6975.22,
+        -4372.62
+       ],
+       [
+        -6981.8,
+        -4365.2
+       ],
+       [
+        -6974.38,
+        -4358.62
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 34.72,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-04"
+     }
+    ]
+   }
+  },
+  "61,21": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-05-fence",
+      "pts": [
+       [
+        10605.85,
+        878.37
+       ],
+       [
+        10600.34,
+        874.08
+       ],
+       [
+        10596.05,
+        879.59
+       ],
+       [
+        10601.56,
+        883.88
+       ],
+       [
+        10605.85,
+        878.37
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.43,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-05"
+     }
+    ]
+   }
+  },
+  "50,12": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-07-fence",
+      "pts": [
+       [
+        5260.91,
+        -3708.44
+       ],
+       [
+        5260.87,
+        -3714.04
+       ],
+       [
+        5255.27,
+        -3714
+       ],
+       [
+        5255.31,
+        -3708.4
+       ],
+       [
+        5260.91,
+        -3708.44
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.6,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-07"
+     }
+    ]
+   }
+  },
+  "27,23": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-08-fence",
+      "pts": [
+       [
+        -6366,
+        1609.88
+       ],
+       [
+        -6363.89,
+        1615.05
+       ],
+       [
+        -6358.72,
+        1612.94
+       ],
+       [
+        -6360.83,
+        1607.77
+       ],
+       [
+        -6366,
+        1609.88
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-08"
+     }
+    ]
+   }
+  },
+  "35,10": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-10-fence",
+      "pts": [
+       [
+        -2124.88,
+        -4889.03
+       ],
+       [
+        -2127.91,
+        -4893.72
+       ],
+       [
+        -2132.6,
+        -4890.69
+       ],
+       [
+        -2129.57,
+        -4886
+       ],
+       [
+        -2124.88,
+        -4889.03
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-10"
+     }
+    ]
+   }
+  },
+  "31,16": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-11-fence",
+      "pts": [
+       [
+        -4106.73,
+        -1514.56
+       ],
+       [
+        -4102.99,
+        -1519.28
+       ],
+       [
+        -4107.71,
+        -1523.02
+       ],
+       [
+        -4111.45,
+        -1518.3
+       ],
+       [
+        -4106.73,
+        -1514.56
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 21.07,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-11"
+     }
+    ]
+   }
+  },
+  "44,28": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-12-fence",
+      "pts": [
+       [
+        2355.83,
+        4298.73
+       ],
+       [
+        2351.88,
+        4302.68
+       ],
+       [
+        2355.83,
+        4306.63
+       ],
+       [
+        2359.78,
+        4302.68
+       ],
+       [
+        2355.83,
+        4298.73
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-12"
+     }
+    ]
+   }
+  },
+  "35,20": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-14-fence",
+      "pts": [
+       [
+        -2315.86,
+        87.78
+       ],
+       [
+        -2310.41,
+        89.01
+       ],
+       [
+        -2309.18,
+        83.56
+       ],
+       [
+        -2314.63,
+        82.33
+       ],
+       [
+        -2315.86,
+        87.78
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-14"
+     }
+    ]
+   }
+  },
+  "37,15": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-15-fence",
+      "pts": [
+       [
+        -1300.47,
+        -2497.6
+       ],
+       [
+        -1302.77,
+        -2502.68
+       ],
+       [
+        -1307.85,
+        -2500.38
+       ],
+       [
+        -1305.55,
+        -2495.3
+       ],
+       [
+        -1300.47,
+        -2497.6
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-15"
+     }
+    ]
+   }
+  },
+  "30,2": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-16-fence",
+      "pts": [
+       [
+        -4796.49,
+        -8894.98
+       ],
+       [
+        -4802.29,
+        -8898.86
+       ],
+       [
+        -4806.17,
+        -8893.06
+       ],
+       [
+        -4800.37,
+        -8889.18
+       ],
+       [
+        -4796.49,
+        -8894.98
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.43,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-16"
+     }
+    ]
+   }
+  },
+  "47,19": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-17-fence",
+      "pts": [
+       [
+        3777.45,
+        -136.46
+       ],
+       [
+        3774.42,
+        -141.15
+       ],
+       [
+        3769.73,
+        -138.12
+       ],
+       [
+        3772.76,
+        -133.43
+       ],
+       [
+        3777.45,
+        -136.46
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-17"
+     }
+    ]
+   }
+  },
+  "61,60": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-18-fence",
+      "pts": [
+       [
+        10738.85,
+        20434.16
+       ],
+       [
+        10747.47,
+        20429.24
+       ],
+       [
+        10742.55,
+        20420.62
+       ],
+       [
+        10733.93,
+        20425.54
+       ],
+       [
+        10738.85,
+        20434.16
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 34.72,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-18"
+     }
+    ]
+   }
+  },
+  "62,11": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-19-fence",
+      "pts": [
+       [
+        11081.95,
+        -4376.27
+       ],
+       [
+        11076.3,
+        -4378.36
+       ],
+       [
+        11074.21,
+        -4372.71
+       ],
+       [
+        11079.86,
+        -4370.62
+       ],
+       [
+        11081.95,
+        -4376.27
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 21.07,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-19"
+     }
+    ]
+   }
+  },
+  "13,13": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-20-fence",
+      "pts": [
+       [
+        -13024.81,
+        -3305.25
+       ],
+       [
+        -13030.03,
+        -3307.27
+       ],
+       [
+        -13032.05,
+        -3302.05
+       ],
+       [
+        -13026.83,
+        -3300.03
+       ],
+       [
+        -13024.81,
+        -3305.25
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.6,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-20"
+     }
+    ]
+   }
+  },
+  "45,15": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-21-fence",
+      "pts": [
+       [
+        2767.33,
+        -2249.91
+       ],
+       [
+        2772.77,
+        -2248.65
+       ],
+       [
+        2774.03,
+        -2254.09
+       ],
+       [
+        2768.59,
+        -2255.35
+       ],
+       [
+        2767.33,
+        -2249.91
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-21"
+     }
+    ]
+   }
+  },
+  "76,34": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-22-fence",
+      "pts": [
+       [
+        18154.6,
+        7263.11
+       ],
+       [
+        18151.86,
+        7267.97
+       ],
+       [
+        18156.72,
+        7270.71
+       ],
+       [
+        18159.46,
+        7265.85
+       ],
+       [
+        18154.6,
+        7263.11
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-22"
+     }
+    ]
+   }
+  },
+  "44,24": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-23-fence",
+      "pts": [
+       [
+        2473.13,
+        2489.03
+       ],
+       [
+        2479.68,
+        2486.32
+       ],
+       [
+        2476.97,
+        2479.77
+       ],
+       [
+        2470.42,
+        2482.48
+       ],
+       [
+        2473.13,
+        2489.03
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.78,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-23"
+     }
+    ]
+   }
+  },
+  "58,27": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-24-fence",
+      "pts": [
+       [
+        9019.32,
+        3931.05
+       ],
+       [
+        9022.81,
+        3926.7
+       ],
+       [
+        9018.46,
+        3923.21
+       ],
+       [
+        9014.97,
+        3927.56
+       ],
+       [
+        9019.32,
+        3931.05
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-24"
+     }
+    ]
+   }
+  },
+  "47,7": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-26-fence",
+      "pts": [
+       [
+        3718.35,
+        -6187.89
+       ],
+       [
+        3719.32,
+        -6193.38
+       ],
+       [
+        3713.83,
+        -6194.35
+       ],
+       [
+        3712.86,
+        -6188.86
+       ],
+       [
+        3718.35,
+        -6187.89
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-26"
+     }
+    ]
+   }
+  },
+  "42,13": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-28-fence",
+      "pts": [
+       [
+        1401.58,
+        -3087.35
+       ],
+       [
+        1410.89,
+        -3090.78
+       ],
+       [
+        1407.46,
+        -3100.09
+       ],
+       [
+        1398.15,
+        -3096.66
+       ],
+       [
+        1401.58,
+        -3087.35
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 34.72,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-28"
+     }
+    ]
+   }
+  },
+  "70,18": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-29-fence",
+      "pts": [
+       [
+        15332.48,
+        -905.53
+       ],
+       [
+        15328.91,
+        -912.82
+       ],
+       [
+        15321.62,
+        -909.25
+       ],
+       [
+        15325.19,
+        -901.96
+       ],
+       [
+        15332.48,
+        -905.53
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 28.42,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-29"
+     }
+    ]
+   }
+  },
+  "30,13": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-30-fence",
+      "pts": [
+       [
+        -4569.25,
+        -3220.1
+       ],
+       [
+        -4571.97,
+        -3225
+       ],
+       [
+        -4576.87,
+        -3222.28
+       ],
+       [
+        -4574.15,
+        -3217.38
+       ],
+       [
+        -4569.25,
+        -3220.1
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.6,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-30"
+     }
+    ]
+   }
+  },
+  "58,16": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-31-fence",
+      "pts": [
+       [
+        9478.6,
+        -1579.64
+       ],
+       [
+        9478.14,
+        -1574.08
+       ],
+       [
+        9483.7,
+        -1573.62
+       ],
+       [
+        9484.16,
+        -1579.18
+       ],
+       [
+        9478.6,
+        -1579.64
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-31"
+     }
+    ]
+   }
+  },
+  "68,31": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-33-fence",
+      "pts": [
+       [
+        14024,
+        5682.89
+       ],
+       [
+        14018.84,
+        5685.03
+       ],
+       [
+        14020.98,
+        5690.19
+       ],
+       [
+        14026.14,
+        5688.05
+       ],
+       [
+        14024,
+        5682.89
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-33"
+     }
+    ]
+   }
+  },
+  "89,61": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-38-fence",
+      "pts": [
+       [
+        24738.79,
+        20644.61
+       ],
+       [
+        24736.65,
+        20649.77
+       ],
+       [
+        24741.81,
+        20651.91
+       ],
+       [
+        24743.95,
+        20646.75
+       ],
+       [
+        24738.79,
+        20644.61
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-38"
+     }
+    ]
+   }
+  },
+  "56,24": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-40-fence",
+      "pts": [
+       [
+        8305.26,
+        2150.29
+       ],
+       [
+        8300.21,
+        2158.82
+       ],
+       [
+        8308.74,
+        2163.87
+       ],
+       [
+        8313.79,
+        2155.34
+       ],
+       [
+        8305.26,
+        2150.29
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 34.72,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-40"
+     }
+    ]
+   }
+  },
+  "99,36": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-44-fence",
+      "pts": [
+       [
+        29717.54,
+        8197.22
+       ],
+       [
+        29724.09,
+        8194.51
+       ],
+       [
+        29721.38,
+        8187.96
+       ],
+       [
+        29714.83,
+        8190.67
+       ],
+       [
+        29717.54,
+        8197.22
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 24.78,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-44"
+     }
+    ]
+   }
+  },
+  "66,15": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-46-fence",
+      "pts": [
+       [
+        13040.55,
+        -2370.68
+       ],
+       [
+        13038.41,
+        -2375.84
+       ],
+       [
+        13033.25,
+        -2373.7
+       ],
+       [
+        13035.39,
+        -2368.54
+       ],
+       [
+        13040.55,
+        -2370.68
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-46"
+     }
+    ]
+   }
+  },
+  "83,25": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-47-fence",
+      "pts": [
+       [
+        21959.64,
+        2594.73
+       ],
+       [
+        21961.78,
+        2589.57
+       ],
+       [
+        21956.62,
+        2587.43
+       ],
+       [
+        21954.48,
+        2592.59
+       ],
+       [
+        21959.64,
+        2594.73
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-47"
+     }
+    ]
+   }
+  },
+  "46,25": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-49-fence",
+      "pts": [
+       [
+        3387.18,
+        2878.62
+       ],
+       [
+        3381.94,
+        2875.64
+       ],
+       [
+        3378.96,
+        2880.88
+       ],
+       [
+        3384.2,
+        2883.86
+       ],
+       [
+        3387.18,
+        2878.62
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 21.07,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-49"
+     }
+    ]
+   }
+  },
+  "33,1": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-50-fence",
+      "pts": [
+       [
+        -3112.4,
+        -9219.97
+       ],
+       [
+        -3106.83,
+        -9219.7
+       ],
+       [
+        -3106.56,
+        -9225.27
+       ],
+       [
+        -3112.13,
+        -9225.54
+       ],
+       [
+        -3112.4,
+        -9219.97
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-50"
+     }
+    ]
+   }
+  },
+  "63,18": {
+   "walls": {
+    "added": [
+     {
+      "id": "tel-52-fence",
+      "pts": [
+       [
+        11899.77,
+        -551.17
+       ],
+       [
+        11902.13,
+        -556.23
+       ],
+       [
+        11897.07,
+        -558.59
+       ],
+       [
+        11894.71,
+        -553.53
+       ],
+       [
+        11899.77,
+        -551.17
+       ]
+      ],
+      "h": 2.2,
+      "mat": 12,
+      "colour": "#03190e",
+      "rails": false,
+      "gate": 1.2,
+      "gateAt": 19.53,
+      "barb": 3,
+      "name": "Mast fence",
+      "mast": "tel-52"
+     }
+    ]
    }
   }
  },
@@ -190464,6 +192162,924 @@
    "ways": [
     1491962209
    ]
+  }
+ ],
+ "assets": [
+  {
+   "id": "tel-01",
+   "asset": "accra/telecom/lattice34",
+   "x": 568.1,
+   "y": -907.48,
+   "dz": 0,
+   "turn": -0.9049,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 1",
+   "mast": {
+    "paint": "bands",
+    "guys": false,
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-02",
+   "asset": "accra/telecom/roof14",
+   "x": -6438.75,
+   "y": 7099.04,
+   "dz": 10.77,
+   "turn": 1.6915,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 2",
+   "mast": {
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-03",
+   "asset": "accra/telecom/tripod12",
+   "x": 3075.32,
+   "y": 7859.01,
+   "dz": 10.32,
+   "turn": 1.8868,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 3",
+   "mast": {
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-04",
+   "asset": "accra/telecom/tower53",
+   "x": -6974.8,
+   "y": -4365.62,
+   "dz": 0,
+   "turn": -2.4158,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 4",
+   "mast": {
+    "paint": "bands",
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-05",
+   "asset": "accra/telecom/lattice43",
+   "x": 10600.95,
+   "y": 878.98,
+   "dz": 0,
+   "turn": 2.2331,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 5",
+   "mast": {
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-06",
+   "asset": "accra/telecom/pole10",
+   "x": 1279.3,
+   "y": -7562.93,
+   "dz": 13.73,
+   "turn": 1.8882,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 6",
+   "mast": {
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-07",
+   "asset": "accra/telecom/lattice33",
+   "x": 5258.09,
+   "y": -3711.22,
+   "dz": 0,
+   "turn": 3.1336,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 7",
+   "mast": {
+    "paint": "bands",
+    "guys": false,
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-08",
+   "asset": "accra/telecom/ladder28",
+   "x": -6362.36,
+   "y": 1611.41,
+   "dz": 0,
+   "turn": -0.3874,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 8",
+   "mast": {
+    "guys": false,
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-09",
+   "asset": "accra/telecom/tripod6",
+   "x": -1188.1,
+   "y": 2391.77,
+   "dz": 12.49,
+   "turn": -2.8526,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 9",
+   "mast": {
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-10",
+   "asset": "accra/telecom/monopole20",
+   "x": -2128.74,
+   "y": -4889.86,
+   "dz": 0,
+   "turn": 2.5672,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 10",
+   "mast": {
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-11",
+   "asset": "accra/telecom/monopole27",
+   "x": -4107.22,
+   "y": -1518.79,
+   "dz": 0,
+   "turn": -2.4718,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 11",
+   "mast": {
+    "guys": false,
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-12",
+   "asset": "accra/telecom/bands20",
+   "x": 2355.83,
+   "y": 4302.68,
+   "dz": 0,
+   "turn": 0.7857,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 12",
+   "mast": {
+    "guys": false,
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-13",
+   "asset": "accra/telecom/lattice19",
+   "x": 2169.08,
+   "y": -4358.96,
+   "dz": 0,
+   "turn": -0.3927,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 13",
+   "mast": {
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-14",
+   "asset": "accra/telecom/guyed21",
+   "x": -2312.52,
+   "y": 85.67,
+   "dz": 0,
+   "turn": -1.3487,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 14",
+   "mast": {
+    "guys": false,
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-15",
+   "asset": "accra/telecom/lattice20",
+   "x": -1304.16,
+   "y": -2498.99,
+   "dz": 0,
+   "turn": 2.716,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 15",
+   "mast": {
+    "paint": "bands",
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-16",
+   "asset": "accra/telecom/lattice43",
+   "x": -4801.33,
+   "y": -8894.02,
+   "dz": 0,
+   "turn": 2.1606,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 16",
+   "mast": {
+    "paint": "bands",
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-17",
+   "asset": "accra/telecom/ladder28",
+   "x": 3773.59,
+   "y": -137.29,
+   "dz": 0,
+   "turn": 2.5685,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 17",
+   "mast": {
+    "guys": false,
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-18",
+   "asset": "accra/telecom/tower53",
+   "x": 10740.7,
+   "y": 20427.39,
+   "dz": 0,
+   "turn": -2.0893,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 18",
+   "mast": {
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-19",
+   "asset": "accra/telecom/monopole27",
+   "x": 11078.08,
+   "y": -4374.49,
+   "dz": 0,
+   "turn": 1.9246,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 19",
+   "mast": {
+    "guys": false,
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-20",
+   "asset": "accra/telecom/lattice33",
+   "x": -13028.43,
+   "y": -3303.65,
+   "dz": 0,
+   "turn": 1.9403,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 20",
+   "mast": {
+    "guys": false,
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-21",
+   "asset": "accra/telecom/bands20",
+   "x": 2770.68,
+   "y": -2252,
+   "dz": 0,
+   "turn": -1.3431,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 21",
+   "mast": {
+    "guys": false,
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-22",
+   "asset": "accra/telecom/monopole20",
+   "x": 18155.66,
+   "y": 7266.91,
+   "dz": 0,
+   "turn": 0.5133,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 22",
+   "mast": {
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-23",
+   "asset": "accra/telecom/lattice19",
+   "x": 2475.05,
+   "y": 2484.4,
+   "dz": 0,
+   "turn": -1.9635,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 23",
+   "mast": {
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-24",
+   "asset": "accra/telecom/lattice20",
+   "x": 9018.89,
+   "y": 3927.13,
+   "dz": 0,
+   "turn": -2.4663,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 24",
+   "mast": {
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-25",
+   "asset": "accra/telecom/lattice34",
+   "x": -4755.89,
+   "y": -5544.5,
+   "dz": 0,
+   "turn": -2.9856,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 25",
+   "mast": {
+    "paint": "bands",
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-26",
+   "asset": "accra/telecom/guyed21",
+   "x": 3716.09,
+   "y": -6191.12,
+   "dz": 0,
+   "turn": -2.9663,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 26",
+   "mast": {
+    "guys": false,
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-27",
+   "asset": "accra/telecom/lattice43",
+   "x": -1136.49,
+   "y": 959.09,
+   "dz": 0,
+   "turn": -1.5859,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 27",
+   "mast": {
+    "paint": "bands",
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-28",
+   "asset": "accra/telecom/tower53",
+   "x": 1404.52,
+   "y": -3093.72,
+   "dz": 0,
+   "turn": -1.9244,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 28",
+   "mast": {
+    "paint": "bands",
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-29",
+   "asset": "accra/telecom/lattice34",
+   "x": 15327.05,
+   "y": -907.39,
+   "dz": 0,
+   "turn": 2.6861,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 29",
+   "mast": {
+    "guys": false,
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-30",
+   "asset": "accra/telecom/lattice33",
+   "x": -4573.06,
+   "y": -3221.19,
+   "dz": 0,
+   "turn": 2.6345,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 30",
+   "mast": {
+    "guys": false,
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-31",
+   "asset": "accra/telecom/monopole20",
+   "x": 9481.15,
+   "y": -1576.63,
+   "dz": 0,
+   "turn": 0.0827,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 31",
+   "mast": {
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-32",
+   "asset": "accra/telecom/ladder28",
+   "x": 84.46,
+   "y": -2925.43,
+   "dz": 0,
+   "turn": -1.7975,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 32",
+   "mast": {
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-33",
+   "asset": "accra/telecom/guyed21",
+   "x": 14022.49,
+   "y": 5686.54,
+   "dz": 0,
+   "turn": 1.1781,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 33",
+   "mast": {
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-34",
+   "asset": "accra/telecom/lattice19",
+   "x": -8586.77,
+   "y": 5839.84,
+   "dz": 0,
+   "turn": 2.7834,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 34",
+   "mast": {
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-35",
+   "asset": "accra/telecom/monopole27",
+   "x": 1786.76,
+   "y": -6041.51,
+   "dz": 0,
+   "turn": -2.9126,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 35",
+   "mast": {
+    "guys": false,
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-36",
+   "asset": "accra/telecom/lattice20",
+   "x": 8783.55,
+   "y": -5144.65,
+   "dz": 0,
+   "turn": 0.3032,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 36",
+   "mast": {
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-37",
+   "asset": "accra/telecom/sled6",
+   "x": 3700.33,
+   "y": 3843.23,
+   "dz": 12.96,
+   "turn": -0.0121,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 37",
+   "mast": {
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-38",
+   "asset": "accra/telecom/bands20",
+   "x": 24740.3,
+   "y": 20648.26,
+   "dz": 0,
+   "turn": 0.3927,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 38",
+   "mast": {
+    "guys": false,
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-39",
+   "asset": "accra/telecom/pole10",
+   "x": 5140.18,
+   "y": 7748.36,
+   "dz": 17.15,
+   "turn": 1.0084,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 39",
+   "mast": {
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-40",
+   "asset": "accra/telecom/tower53",
+   "x": 8307,
+   "y": 2157.08,
+   "dz": 0,
+   "turn": 0.5341,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 40",
+   "mast": {
+    "paint": "bands",
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-41",
+   "asset": "accra/telecom/roof14",
+   "x": 1720.36,
+   "y": -2135.81,
+   "dz": 9.37,
+   "turn": -2.2974,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 41",
+   "mast": {
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-42",
+   "asset": "accra/telecom/tripod6",
+   "x": 11931.69,
+   "y": 3932.65,
+   "dz": 14.03,
+   "turn": 1.9443,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 42",
+   "mast": {
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-43",
+   "asset": "accra/telecom/tripod12",
+   "x": 3252.21,
+   "y": -3765.45,
+   "dz": 13.26,
+   "turn": 1.0577,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 43",
+   "mast": {
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-44",
+   "asset": "accra/telecom/lattice19",
+   "x": 29719.46,
+   "y": 8192.59,
+   "dz": 0,
+   "turn": -1.9635,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 44",
+   "mast": {
+    "guys": false,
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-45",
+   "asset": "accra/telecom/monopole20",
+   "x": 2662.58,
+   "y": -1261.68,
+   "dz": 0,
+   "turn": -0.7251,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 45",
+   "mast": {
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-46",
+   "asset": "accra/telecom/bands20",
+   "x": 13036.9,
+   "y": -2372.19,
+   "dz": 0,
+   "turn": 2.7489,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 46",
+   "mast": {
+    "guys": false,
+    "age": 0.45
+   }
+  },
+  {
+   "id": "tel-47",
+   "asset": "accra/telecom/ladder28",
+   "x": 21958.13,
+   "y": 2591.08,
+   "dz": 0,
+   "turn": -2.7489,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 47",
+   "mast": {
+    "guys": false,
+    "age": 0.56
+   }
+  },
+  {
+   "id": "tel-48",
+   "asset": "accra/telecom/lattice33",
+   "x": 14081.1,
+   "y": 2133.36,
+   "dz": 0,
+   "turn": -1.7474,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 48",
+   "mast": {
+    "guys": false,
+    "age": 0.67
+   }
+  },
+  {
+   "id": "tel-49",
+   "asset": "accra/telecom/monopole27",
+   "x": 3383.07,
+   "y": 2879.75,
+   "dz": 0,
+   "turn": 2.0887,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 49",
+   "mast": {
+    "guys": false,
+    "age": 0.12
+   }
+  },
+  {
+   "id": "tel-50",
+   "asset": "accra/telecom/guyed21",
+   "x": -3109.48,
+   "y": -9222.62,
+   "dz": 0,
+   "turn": -1.5233,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 50",
+   "mast": {
+    "guys": false,
+    "age": 0.23
+   }
+  },
+  {
+   "id": "tel-51",
+   "asset": "accra/telecom/lattice43",
+   "x": 179.8,
+   "y": -2010.45,
+   "dz": 0,
+   "turn": 1.9135,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 51",
+   "mast": {
+    "paint": "bands",
+    "age": 0.34
+   }
+  },
+  {
+   "id": "tel-52",
+   "asset": "accra/telecom/lattice20",
+   "x": 11898.42,
+   "y": -554.88,
+   "dz": 0,
+   "turn": -2.7042,
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "name": "Telecom mast 52",
+   "mast": {
+    "paint": "bands",
+    "age": 0.45
+   }
   }
  ],
  "savedAt": 1794915915884

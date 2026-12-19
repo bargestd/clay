@@ -479,10 +479,11 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
   range = q.lod0Radius,
   /** the wire mesh panels' materials (src/render/wireMesh.ts, Quality.wireMesh), and where their program is used while
    *  the city loads */
-  wire: { mat: THREE.Material; depth: THREE.Material; scene: THREE.Scene } | null = null): LayerSpec {
+  wire: { mat: THREE.Material; depth: THREE.Material; before: THREE.Object3D['onBeforeRender']; scene: THREE.Scene } | null = null): LayerSpec {
   const wireMesh = (verts: Float32Array, idx: Uint16Array | Uint32Array, sphere: THREE.Sphere | null, bufs: THREE.BufferAttribute[] | null, name: string) => {
     const o = named(new THREE.Mesh(wireGeometry(verts, idx, sphere, bufs), wire!.mat), name);
     o.customDepthMaterial = wire!.depth;
+    o.onBeforeRender = wire!.before;
     return o;
   };
   const warmed = wire ? warmPrograms(wire.scene, [wireMesh(new Float32Array(21), new Uint16Array([0, 1, 2]), null, null, 'wire_warm')]) : undefined;

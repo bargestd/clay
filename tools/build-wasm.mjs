@@ -47,6 +47,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'],
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
+  // the telecom masts: which are drawn at which level, their solid pieces (the page: src/render/masts.ts)
+  masts: ['wasm/accra-masts', 'src/wasm/masts', 'accra_masts'],
   model: ['wasm/accra-model', 'src/wasm/model', 'accra_model'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);

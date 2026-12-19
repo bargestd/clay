@@ -148,6 +148,8 @@ export type GameRequest =
   /** the power lines' poles the page draws, 7 floats each (local x, y, foot's height, heading, variant, height, type:
    *  src/render/powerLines.ts solid) */
   | { type: 'powerPoles'; r: Float32Array }
+  /** the telecom masts' solid pieces (wasm/accra-masts solids: PRIM_REC in the city's metres) */
+  | { type: 'masts'; r: Float32Array }
   | { type: 'stop' }
   /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
   | SoundMsg

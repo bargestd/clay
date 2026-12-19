@@ -13,11 +13,12 @@ flags.__turfTs ??= typeof location !== 'undefined' && new URLSearchParams(locati
 /** the TypeScript taken (true) or the Rust, for the A/B in one page (tools/editor/turfcheck.mjs) */
 export function turfUseTs(on: boolean): void { flags.__turfTs = on; }
 
-/** the module, loaded once (resolves at once with `?turf=ts`) */
+/** the module, loaded once (with `?turf=ts` too: the walls' picks have no TypeScript) */
 export function turfReady(): Promise<void> {
-  if (flags.__turfTs) return Promise.resolve();
   return (flags.__turfLoading ??= import('../wasm/turf/accra_turf.js').then(async (m) => { await m.default(); flags.__turfMod = m; }).catch((e) => { console.error('accra-turf', e); }));
 }
+/** the module when it is in, for what runs in it alone (the walls' and fences' picks: wasm/accra-turf walls.rs) */
+export const pickRs = (): TurfModule | null => flags.__turfMod ?? null;
 /** the module when it is in and not switched off (null: the TypeScript) */
 export const turfRs = (): TurfModule | null => (flags.__turfTs ? null : flags.__turfMod ?? null);
 

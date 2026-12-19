@@ -445,6 +445,8 @@ let signs: Float32Array | null = null;
 /** the power lines' poles drawn by the page (the editor's lines and the city's runs changed in it: local x, y, foot's
  *  height, heading, variant, height, type: src/render/powerLines.ts solid), from the page */
 let powerPoles: Float32Array | null = null;
+/** the telecom masts' solid pieces (wasm/accra-masts solids: PRIM_REC in the city's metres), from the page */
+let masts: Float32Array | null = null;
 
 /** a chunk's signal poles and own signs as its part 3: a pole a capsule (a mast's pole to its arm, 7 m; a corner post,
  *  3.7 m: src/render/kit/poles.ts OVER, CORNER), knocked loose as street furniture's type 5 with its archetype as the
@@ -468,6 +470,13 @@ function polesInto(g: Game, k: number): void {
     const x = q[o], y = q[o + 1], h = q[o + 5];
     if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK || h < 1) continue;
     out.push(1, x - cx, y - cy, q[o + 2] + h / 2, 0.15, h / 2 - 0.15, 0, 0, q[o + 6], q[o + 4], q[o + 3], 0, 0, 0);
+  }
+  // (the telecom masts' pieces as they are, made in Rust: only moved to the chunk's middle)
+  for (let o = 0; masts && o + 13 < masts.length; o += 14) {
+    const x = masts[o + 1], y = masts[o + 2];
+    if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
+    const p = masts.slice(o, o + 14); p[1] = x - cx; p[2] = y - cy;
+    out.push(...p);
   }
   g.chunk_begin(k, cx, cy, true);
   if (out.length) g.chunk_prims(new Float32Array(out));
@@ -511,7 +520,7 @@ function want(g: Game): void {
         const cy = Math.max(detail[1] + j * CHUNK, Math.min(n, detail[1] + (j + 1) * CHUNK));
         if ((cx - e) ** 2 + (cy - n) ** 2 <= r * r) {
           for (let k = 0; k < PARTS; k++) next.add(i * 4096 + j + k * PART);
-          if (poles || signs) next.add(i * 4096 + j + POLES * PART);
+          if (poles || signs || masts) next.add(i * 4096 + j + POLES * PART);
         }
       }
     }
@@ -648,9 +657,10 @@ scope.onmessage = (e: MessageEvent) => {
       for (const slot of waitingMesh.get(m.model) ?? []) dentQueue.add(slot);
       waitingMesh.delete(m.model);
     }
-  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles') {
-    // (the sites, the signs or the power lines changed: every chunk's part 3 again, as want() finds it missing)
-    if (m.type === 'poles') poles = m.r; else if (m.type === 'signs') signs = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
+  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles' || m.type === 'masts') {
+    // (the sites, the signs, the power lines or the masts changed: every chunk's part 3 again, as want() finds it missing)
+    if (m.type === 'poles') poles = m.r; else if (m.type === 'signs') signs = m.r.length ? m.r : null;
+    else if (m.type === 'masts') masts = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
     if (game) for (const k of game.chunk_keys()) if (k >= POLES * PART) game.chunk_remove(k);
     wanted = new Set();
   } else if (m.type === 'look') {

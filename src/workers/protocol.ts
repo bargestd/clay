@@ -48,6 +48,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** most of the city's render and block walls with piers (Quality.wallPiers) */ wallPiers?: boolean;
   /** the walls jobs' plain form, for the buildings' M0 program (Quality.plainWalls where M5 is off) */ plainWalls?: boolean;
   /** the walls' wire mesh panels (Quality.wireMesh > 0) */ wireMesh?: boolean;
+  /** the walls jobs build the mesh fences alone (Quality.fences, where M5 is off) */ fencesOnly?: boolean;
   /** how much of a crash's fracture is made (src/destruct/blows.ts FractureLook: Quality.fractureBodies, fractureRubble,
    *  fractureRough, crackMin) */ fracture?: [number, number, number, number];
   /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }

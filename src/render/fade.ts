@@ -61,6 +61,9 @@ export const FADE = {
   roofDepth: { near: 0, far: 0, mask: 0.3 },
   /** the roofs' self-shadow toward the sun: from 0.6 of Quality.roofShadow to it */
   roofShadow: { near: 0, far: 0, mask: 0.3 },
+  /** the telecom masts' surfaces (src/render/masts.ts): chipped paint, galvanising, concrete, each its own scan; a tube
+   *  is a few pixels wide beyond */
+  mast: { near: 22, far: 55, mask: 0.3 },
 } satisfies Record<string, FadeKind>;
 
 export type FadeName = keyof typeof FADE;

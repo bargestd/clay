@@ -7,9 +7,12 @@
 use earcut::Earcut;
 use wasm_bindgen::prelude::*;
 
+pub mod crash;
+pub mod fence;
 pub mod fracture;
 pub mod roof;
 pub mod skeleton;
+pub mod walls;
 
 struct Grid {
     data: Vec<u16>,

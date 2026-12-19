@@ -1,0 +1,13 @@
+[package]
+name = "mastmesh"
+version = "0.1.0"
+edition = "2021"
+description = "The telecom masts' levels from Kobina's Antennas Collection: cut into masts, thin members fitted, the rest decimated by his remesher (wasm/remesh-core, used as it is), far pictures baked"
+publish = false
+
+[dependencies]
+remesh-core = { path = "../../../wasm/remesh-core" }
+
+[profile.release]
+opt-level = 3
+debug = 1

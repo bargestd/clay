@@ -11,6 +11,7 @@ import { LANDMARKS } from '../../hero/landmarks.gen';
 import { isKit } from '../../render/kit/models';
 import { carModelName } from '../carLibrary';
 import { useCarSection } from './car';
+import { mastItems } from './mast';
 
 /** a placed asset's pane: what it is (its model, swapped here), its size and lift, its paint (the props kit's and
  *  Clay's procedural ones), and the model it stands in for */
@@ -42,6 +43,8 @@ export function assetsPanel (e: EntityBase): Items {
       button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])),
     ]),
     car,
+    // (a telecom mast: its paint, age, guy wires, compound and lamp)
+    ...(mastItems(e) ?? []),
     section('Size and lift', [
       slider('Scale', e.scale[0], [0.05, 20, 0.05], (v) => useEditor.getState().updateEntity(e.id, { scale: [v, v, v] }), { history: 'Scale' }),
       canFloat(e) && toggle('Floats', d.buoyant !== false, (v) => setDataStep(e.id, 'buoyant', v ? undefined : false, v ? 'Float' : 'Sink')),

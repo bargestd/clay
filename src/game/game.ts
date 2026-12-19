@@ -67,6 +67,8 @@ export interface GameOptions {
   /** the power lines the page draws (the editor's, and the city's runs changed in it: src/render/powerLines.ts), whose
    *  poles stand in the game's collision and lean over or come down as the city's do */
   powerPoles?: () => { version: number; solid(): Float32Array } | null;
+  /** the telecom masts (src/render/masts.ts), solid to the game */
+  masts?: () => { version: number; solid(): Float32Array } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
    *  walls there are made again */
   barriers?: (x: number, y: number, r: number) => void;
@@ -227,6 +229,7 @@ export class GameMode {
   private polesV = -1;
   private signsV = -1;
   private powerV = -1;
+  private mastsV = -1;
 
   start(): void {
     // (dev: the worker is made once a page and kept through stop and start, so a physics or graphs rebuilt since the page
@@ -430,6 +433,12 @@ export class GameMode {
       this.powerV = pl.version;
       const r = pl.solid();
       this.send({ type: 'powerPoles', r }, [r.buffer]);
+    }
+    const tm = this.o.masts?.();
+    if (tm && tm.version !== this.mastsV && this.worker) {
+      this.mastsV = tm.version;
+      const r = tm.solid();
+      this.send({ type: 'masts', r }, [r.buffer]);
     }
     const sh = this.shared;
     if (sh) {

@@ -8,7 +8,7 @@
 //   - what the road generators draw standing clear of the ground (decks, their barriers and piers, approaches and
 //     banks, raised sidewalks and kerbs), taken from their own meshes (src/gen/roads.ts) by keeping the triangles
 //     that rise above the terrain under them, so what a wheel meets is what is drawn;
-//   - compound walls and gates from the walls' mesh (src/gen/walls.ts);
+//   - compound walls, fences and gates from the walls' kernel (src/gen/walls.ts wallSolids);
 //   - street furniture as capsules and boxes sized by kind, a bus shelter as its back, ends, seat and roof, a medium
 //     billboard as its legs and board;
 //   - the trees' trunks as capsules (the plants the preset draws: a tree the view thins out on Low is not a wall there),
@@ -25,14 +25,12 @@
 // banks) and what the street detail generator makes (part 2: sidewalks, kerbs, furniture).
 import earcut from 'earcut';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
-import type { ChunkMesh } from './buildings';
 import type { Pits, SolidMesh } from './roads';
 import { MESH_STEP, MeshGround, RoadBed, type GradeField, type TerrainSampler } from './terrainSampler';
 import { drawnSculpt, SCULPT_N, SCULPT_P } from './sculpt';
 import type { LandmarkMesh } from './landmark';
-import { CHUNK, JERSEY, RAIL, TREE, type CollideChunk } from '../game/shared';
-import { BARRIER_REC, FENCE_REC } from './walls';
-import { GUARD } from './wallStyles';
+import { CHUNK, TREE, type CollideChunk } from '../game/shared';
+import type { WallSolids } from './walls';
 import { PROP, RAMP_SIGN_VAR } from '../render/props';
 import { CITY_LOOKS, CITY_POLE_H, cityLookNo } from '../data/powerLines';
 import type { VegChunk } from './vegetation';
@@ -40,10 +38,6 @@ import { VEG_ARCH, VEG_HT, VEG_STEM } from '../veg/species';
 import { VEG_MODEL_INFO } from '../veg/models.gen';
 import { shelterHash, shelterPaint } from '../render/kit/shelterPaint';
 
-/** wasm/accra-phys statics.rs PRIM_JERSEY and PRIM_RAIL */
-const PRIM_JERSEY = 6, PRIM_RAIL = 7;
-/** a guard rail's depth out from its line on a face: the post's half, the spacer block, the beam's ridges */
-const RAIL_DEPTH = GUARD.postW / 2 + GUARD.block + GUARD.ridge;
 /** a bus shelter's height (wasm/accra-phys props.rs SHELTER_H: its shape is made there, centred on half of it) */
 const SHELTER_H = 2.62;
 /** a medium billboard's height, its two legs and board as one shape (props.rs BILLBOARD_H, billboard) */
@@ -74,8 +68,6 @@ function groundOf(t: TerrainSampler, centre: [number, number], chunk: number, be
 class Tris {
   v: number[] = [];
   i: number[] = [];
-  /** a walls mesh's material per triangle (src/gen/walls.ts WALL_MAT, 255 a gate): wasm/accra-phys lib.rs wall_hit */
-  m: number[] | null = null;
   add(e: number, n: number, u: number): number { this.v.push(e, n, u); return this.v.length / 3 - 1; }
   tri(a: number, b: number, c: number): void { this.i.push(a, b, c); }
   /** the triangles as pieces: binned by their centres into squares of the chunk, halved until each has few enough */
@@ -109,12 +101,7 @@ class Tris {
           idx[k++] = map[j];
         }
       }
-      if (this.m) {
-        const mats = new Uint8Array(count[b]);
-        let q = 0;
-        for (let t = 0; t < nt; t++) if (bin[t] === b) mats[q++] = this.m[t];
-        out.push({ kind, v: new Float32Array(v), i: idx, m: mats });
-      } else out.push({ kind, v: new Float32Array(v), i: idx });
+      out.push({ kind, v: new Float32Array(v), i: idx });
     }
   }
 }
@@ -180,57 +167,6 @@ function raised(m: { positions: Float32Array; indices: ArrayLike<number> } | nul
     if (Math.max(over(a), over(b), over(c)) < rise) continue;
     const id = (j: number) => (map[j] >= 0 ? map[j] : (map[j] = out.add(P[j * 3] - ox, -P[j * 3 + 2] - oy, P[j * 3 + 1])));
     out.tri(id(a), id(b), id(c));
-  }
-}
-
-/** every triangle of a drawn mesh (three.js axes, absolute) */
-function all(m: ChunkMesh | null, centre: [number, number], out: Tris): void {
-  if (!m) return;
-  const P = m.positions, I = m.indices, [ox, oy] = centre;
-  const base = out.v.length / 3;
-  for (let k = 0; k < P.length; k += 3) out.add(P[k] - ox, -P[k + 2] - oy, P[k + 1]);
-  // (a walls mesh's median barriers and guard rails go as their own pieces: barrierPrims; every other triangle with its
-  // wall's material, which says how it breaks: src/gen/walls.ts wallTris)
-  const skip = m.barrierTris, mt = m.wallTris;
-  if (mt) out.m ??= [];
-  let r = 0, w = 0;
-  for (let k = 0; k < I.length; k += 3) {
-    if (skip) {
-      while (r + 1 < skip.length && k >= skip[r + 1]) r += 2;
-      if (r + 1 < skip.length && k >= skip[r]) continue;
-    }
-    out.i.push(base + I[k], base + I[k + 1], base + I[k + 2]);
-    if (out.m && mt) {
-      while (w + 2 < mt.length && k >= mt[w + 1]) w += 3;
-      out.m.push(w + 2 < mt.length && k >= mt[w] && k < mt[w + 1] ? mt[w + 2] : 255);
-    }
-  }
-  // (the mesh fences' panels: two triangles each, of their fence's type; their wires are drawn on some presets only)
-  const f = m.fenceCol;
-  for (let k = 0; f && k + FENCE_REC - 1 < f.length; k += FENCE_REC) {
-    const ax = f[k] - ox, ay = f[k + 1] - oy, bx = f[k + 3] - ox, by = f[k + 4] - oy, h = f[k + 6];
-    const a = out.add(ax, ay, f[k + 2]), b = out.add(bx, by, f[k + 5]), c = out.add(bx, by, f[k + 5] + h), d = out.add(ax, ay, f[k + 2] + h);
-    out.tri(a, b, c); out.tri(a, c, d);
-    out.m?.push(f[k + 7], f[k + 7]);
-  }
-}
-
-/** the walls' median barriers and guard rails (src/gen/walls.ts BARRIER_REC) as pieces of their own, each its own
- *  collider a crash can move (wasm/accra-phys lib.rs jersey_hit, rail_hit): a jersey unit as its section swept along it
- *  (PRIM_JERSEY: its foot on the ground, its top, its mesh in the variant), a rail's span post to post as a capsule lying
- *  along it at its beams (PRIM_RAIL: as deep as the rail, both faces or the one, its top at the beams' top) */
-function barrierPrims(b: Float32Array, centre: [number, number], out: number[]): void {
-  const [ox, oy] = centre;
-  for (let k = 0; k + BARRIER_REC - 1 < b.length; k += BARRIER_REC) {
-    const x = b[k + 1] - ox, y = b[k + 2] - oy, g = b[k + 3], half = b[k + 4], dir = b[k + 5], top = b[k + 6];
-    // (heading clockwise from north, as the furniture's; yaw as statics.rs turns a box)
-    const hd = Math.PI / 2 - dir;
-    if (b[k] === 0) out.push(PRIM_JERSEY, x, y, g, half, top, b[k + 7], dir, JERSEY, b[k + 7] > 0 ? 1 : 0, hd, 0, 0, 0);
-    else {
-      // (a capsule as deep as the rail, its top at the beam's: round ends, so a car slides over the joints)
-      const both = b[k + 7] === 0, r = (both ? RAIL_DEPTH * 2 : RAIL_DEPTH + 0.075) / 2;
-      out.push(PRIM_RAIL, x, y, g + top - r, Math.max(0.05, half - r), r, 0, dir, RAIL, b[k + 7], hd, 0, 0, 0);
-    }
   }
 }
 
@@ -562,7 +498,7 @@ function landmarkSolids(m: LandmarkMesh, centre: [number, number], chunk: number
 /** part 0: the ground (`bed`: laid flat under the chunk's roads), the buildings (`skip`: hidden in the editor), the
  *  walls and the trees */
 export function collideBase(key: number, centre: [number, number], chunk: number, t: TerrainSampler,
-  b: { pack: DecodedPack; slice: ChunkSlice; skip?: Set<number> } | null, wallMesh: ChunkMesh | null, veg: VegChunk | null,
+  b: { pack: DecodedPack; slice: ChunkSlice; skip?: Set<number> } | null, walls: WallSolids | null, veg: VegChunk | null,
   bed?: Float32Array | null): CollideChunk {
   const t0 = performance.now();
   const [ox, oy] = centre, half = chunk / 2;
@@ -573,26 +509,16 @@ export function collideBase(key: number, centre: [number, number], chunk: number
     const y = oy + half - i * CELL;
     for (let j = 0; j < n; j++) h[i * n + j] = drawn.at(ox - half + j * CELL, y);
   }
-  const bld = new Tris(), walls = new Tris();
+  const bld = new Tris();
   if (b) buildings(b.pack, b.slice, centre, t, bld, b.skip);
-  all(wallMesh, centre, walls);
   const meshes: CollideChunk['meshes'] = [];
   bld.out(1, half, meshes);
-  walls.out(2, half, meshes);
+  if (walls) meshes.push(...walls.meshes);
   const prims: number[] = [];
   if (veg) trunks(veg, prims);
-  if (wallMesh?.barriers) barrierPrims(wallMesh.barriers, centre, prims);
+  if (walls) for (const v of walls.prims) prims.push(v);
   return { key, cx: ox, cy: oy, tiles: [{ nx: n, nz: n, cell: CELL, e0: -half, n0: half, h }], meshes, prims: new Float32Array(prims), roads: new Float32Array(0),
     ms: performance.now() - t0 };
-}
-
-/** a walls chunk's collision alone, as collideBase makes it (its triangles but its barriers', with their materials, in
- *  pieces): sent again after a crash's fracture changed the walls (src/destruct/pieces.ts) */
-export function collideWalls(wallMesh: ChunkMesh, centre: [number, number], chunk: number): CollideChunk['meshes'] {
-  const walls = new Tris(), meshes: CollideChunk['meshes'] = [];
-  all(wallMesh, centre, walls);
-  walls.out(2, chunk / 2, meshes);
-  return meshes;
 }
 
 /** how far the sculpting between a heightfield cell's corners may stand off the cell's two triangles (m) before the cell
