@@ -2,6 +2,9 @@
 // and the zones where they replace the pipeline's own bridge decks. Map coordinates: local metres, x east, y north;
 // angles in radians counter-clockwise from east.
 
+import type { PaverLook, RoadLook } from './look';
+import type { CurbPaint, CurbStyle } from './sides';
+
 /** a footbridge site from OSM (tools/roads/footbridges.py -> footbridges.gen.ts) */
 export interface FootbridgeSite {
   id: string;
@@ -82,7 +85,7 @@ export interface AreaEdit { id: string; name: string; kind: 'building' | 'road' 
 
 /** a road's surface set by hand (toolbox surface tool): the pipeline's roads stage reads these (they win over OSM tags
  *  and the classifier) and the page shows them at once as a ribbon over the road until the next data run bakes them */
-export type SurfaceKind = 'asphalt' | 'dirt' | 'pavers' | 'concrete' | 'gravel';
+export type SurfaceKind = 'asphalt' | 'asphaltNew' | 'asphaltDusty' | 'dirt' | 'pavers' | 'concrete' | 'concreteOld' | 'gravel';
 export interface SurfaceEdit { way: number; surface: SurfaceKind; note?: string }
 
 /** one side of a road as an edit sets it, left or right of the way's direction (a one-way road's direction of travel,
@@ -93,6 +96,11 @@ export interface RoadSideEdit {
   /** footway width (m; 0: none) and its paving */
   walk?: number;
   walkMat?: 'pavers' | 'concrete';
+  /** read by the road workers at run time (src/roads/cityLook.ts): its block paving's pattern, colours and tone; the
+   *  kerb's paint block by block; the kerb's section */
+  pavers?: PaverLook;
+  kerbPaint?: CurbPaint;
+  kerbStyle?: CurbStyle;
   /** the roadside drain and its width (m) */
   drain?: 'none' | 'slab' | 'open' | 'ditch';
   drainW?: number;
@@ -122,6 +130,12 @@ export interface RoadEdit {
   width?: number;
   lanes?: number;
   surface?: SurfaceKind;
+  /** its look, as every road's (src/roads/look.ts RoadLook; 18 Dec 2026), what is unset as the city has it; its
+   *  material is `surface`. Read by the road workers at run time (src/roads/cityLook.ts) along `lookLine`, the stretch's
+   *  centre line as it lies now, `lookW` m wide: the packs hold no road's id */
+  look?: Partial<Omit<RoadLook, 'material'>>;
+  lookLine?: [number, number][];
+  lookW?: number;
   oneway?: boolean;
   /** left out of the city */
   hidden?: boolean;

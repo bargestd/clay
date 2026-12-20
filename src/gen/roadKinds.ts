@@ -12,9 +12,11 @@ export const L = { asphalt: 0, asphaltWorn: 1, asphaltLight: 2, concrete: 3, con
    *  tint (road shader) */ tactile: 14,
   /** a railway's ballast: grey gravel stones (texture layer 10: Poly Haven gravel_stones) */ ballast: 15,
   /** procedural: grouted riprap on a bridge's retaining wall, on the old concrete scan; the vertex colour its relief,
-   *  stone size and tone (road shader) */ riprap: 16 } as const;
+   *  stone size and tone (road shader) */ riprap: 16,
+  /** procedural: timber boards along a railway at a level crossing (src/rail/crossings.ts), on the old concrete scan's
+   *  grain; the vertex colour the boards' direction (r: 0..pi), tone and wear (road shader) */ timber: 17 } as const;
 /** the texture-array layer a surface layer samples (the procedural ones draw on a scan) */
-export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8, 15: 10, 16: 4 };
+export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8, 15: 10, 16: 4, 17: 4 };
 /** decal kinds, read by the decal shader (src/render/roadMaterial.ts) */
 export const DK = { dash: 1, solid: 2, laneDash: 3, edge: 4, stop: 5, zebra: 6, rut: 7, dust: 8, patch: 9, pothole: 10, oil: 11, grate: 12, manhole: 13, arrow: 14, puddle: 15,
   /** a steel finger joint across a deck (src/gen/deck.ts deckJoints): u metres along from its middle, w metres across */

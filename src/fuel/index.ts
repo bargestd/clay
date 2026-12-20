@@ -70,8 +70,11 @@ export function fuelSkips(x0: number, y0: number, x1: number, y1: number): HeroS
   return out;
 }
 
-/** Where a station's forecourt is clear (fuelWallCutIn, below) for the walls' kernel, which tests it itself (wasm/accra-gen forecourts.rs): a station its middle, its axes,
- *  half its sides, the way to its totem, how many signs and their ends (null: none near) */
+/** Where a station's forecourt is clear, for what keeps off it (the compound walls, src/gen/walls.ts, and the rule-placed
+ *  billboards, src/gen/roads.ts): within 6 m of the canopy, along the frontage from the canopy to the totem by the road,
+ *  and within 3 m of the entry and exit signs (the plots' compound walls otherwise closed the forecourts off, and the
+ *  roadside kiosks stood on the totems). Tested in wasm/accra-gen forecourts.rs: a station its middle, its axes, half its
+ *  sides, the way to its totem, how many signs and their ends (null: none near, most chunks) */
 export function fuelCutRows(x0: number, y0: number, x1: number, y1: number): Float64Array | null {
   const near = stationsIn(x0 - 90, y0 - 90, x1 + 90, y1 + 90);
   return near.length ? Float64Array.from(near.flatMap((s) => { const c = forecourtOf(s); return [c.x, c.y, c.ux, c.uy, c.hu, c.hv, c.ax, c.ay, c.e.length, ...c.e.flatMap((g) => [g[0], g[1]])]; })) : null;
@@ -80,29 +83,4 @@ function forecourtOf(s: StationRow) {
   const t = (s.h * Math.PI) / 180;
   return { x: s.x, y: s.y, ux: Math.sin(t), uy: Math.cos(t), hu: Math.max(s.L, 8) / 2 + 6, hv: Math.max(s.D, 6) / 2 + 6,
     ax: s.t ? s.t[0] - s.x : 0, ay: s.t ? s.t[1] - s.y : 0, e: s.e ?? [] };
-}
-
-/** Where a station's forecourt is clear (src/gen/walls.ts `cut`, and the rule-placed kiosks, stalls and billboards in
- *  src/gen/roads.ts): within 6 m of the canopy, along the frontage from the canopy to the totem by the road, and within
- *  3 m of the entry and exit signs (the plots' compound walls otherwise closed the forecourts off, and the roadside
- *  kiosks stood on the totems). Decided per chunk: null where no station is near (most chunks: no test at all), else a
- *  test over the few that are. */
-export function fuelWallCutIn(x0: number, y0: number, x1: number, y1: number): ((x: number, y: number) => boolean) | null {
-  const near = stationsIn(x0 - 90, y0 - 90, x1 + 90, y1 + 90);
-  if (!near.length) return null;
-  const st = near.map(forecourtOf);
-  return (x, y) => {
-    for (const s of st) {
-      const dx = x - s.x, dy = y - s.y;
-      if (Math.abs(dx * s.ux + dy * s.uy) <= s.hu && Math.abs(dx * s.uy - dy * s.ux) <= s.hv) return true;
-      const l2 = s.ax * s.ax + s.ay * s.ay;
-      if (l2 > 0) {
-        const k = Math.max(0, Math.min(1, (dx * s.ax + dy * s.ay) / l2));
-        const ex = dx - s.ax * k, ey = dy - s.ay * k;
-        if (ex * ex + ey * ey <= 64) return true;
-      }
-      for (const g of s.e) if ((x - g[0]) ** 2 + (y - g[1]) ** 2 <= 9) return true;
-    }
-    return false;
-  };
 }

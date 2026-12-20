@@ -2,10 +2,11 @@
 // run whole (src/workers/gen.worker.ts, as the game sends them: the real terrain, packs, edits and sculpting), from a copy
 // of src/ as it was and from src/ now, every array they send back compared bit for bit; then each kind of job timed both
 // ways in turn. CLAUDE.md: "every port is proved and benched".
-//   node tools/terrain/portcheck.mjs <folder with the old src/> [--new=<folder>] [--all] [--bench] [--count] [--memory] [--kinds=walls,roads]
+//   node tools/terrain/portcheck.mjs <folder with the old src/> [--new=<folder>] [--all] [--bench] [--count] [--memory] [--profile] [--kinds=walls,roads]
 // --all: every chunk of the city, not one in --every=N (the sculpted, graded and coastal ones always). --bench: the times,
 // alone, both workers bundled as the game ships them. --count: how many heights each kind of job asks the old sampler
-// for. --memory (with node --expose-gc): what a worker holds.
+// for. --memory (with node --expose-gc): what a worker holds. --profile: where the new worker's time goes on the twelve
+// densest chunks of each kind, by function: its own time, and with what it calls.
 import { createServer } from 'vite';
 import { rolldown } from 'rolldown';
 import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { tmpdir } from 'node:os';
 
 const ROOT = new URL('../..', import.meta.url).pathname, arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const OLD = resolve(process.argv[2]), NEW = resolve(arg('new', ROOT));
-const ALL = process.argv.includes('--all'), BENCH = process.argv.includes('--bench'), COUNT = process.argv.includes('--count'), MEMORY = process.argv.includes('--memory'), EVERY = +arg('every', 23);
+const ALL = process.argv.includes('--all'), BENCH = process.argv.includes('--bench'), COUNT = process.argv.includes('--count'), MEMORY = process.argv.includes('--memory'), PROFILE = process.argv.includes('--profile'), EVERY = +arg('every', 23);
 const KINDS = arg('kinds', 'walls,roads,detail,buildings,rparts,bdetail,veg,collide:b,collide:r,collide:d').split(',');
 const DATA = join(ROOT, 'public/data/v1'), manifest = JSON.parse(readFileSync(join(DATA, 'manifest.json'), 'utf8')), { frame } = manifest, D = frame.detail;
 
@@ -64,8 +65,10 @@ try {
   const init = { type: 'init', dataRoot: '/data/v1/', detail: D, chunk: frame.chunk, workerIndex: 0, m5: true, hero: true, heroPack: true, heroRoutes: true, fuel: true, wear: true, weathered: true, concrete: true, drainCover: true, medians: true, track: true, crossings: true,
     vegDensity: 1, vegSlot: -1, vegCity: true, gates: true, shops: true, shopRooms: true, shopFronts: true, occluders: true, nearTops: true, wallStyles: true, wallPiers: true, wireMesh: true, roofKit: 1, secretRoofs: 1, yardTanks: 0.85, yardPlants: 1, yardShrubs: true, yardPots: 300,
     balconies: true, openings: true, porches: true, aerials: true, wasteBins: true, fracture: [20, 24, 0.04, 0.00015] };
+  // (--low: as the Low and Medium presets lay the streets: no wear, plain concrete, painted covers, merged track)
+  if (process.argv.includes('--low')) Object.assign(init, { wear: false, weathered: false, concrete: false, drainCover: false, track: false });
   const start = async (t) => {
-    const w = await t.worker('/src/workers/gen.worker.ts', BENCH ? () => bundled('src/workers/gen.worker.ts', t === was ? OLD : NEW, t === was ? 'old' : 'new') : undefined);
+    const w = await t.worker('/src/workers/gen.worker.ts', BENCH || PROFILE ? () => bundled('src/workers/gen.worker.ts', t === was ? OLD : NEW, t === was ? 'old' : 'new') : undefined);
     w.send({ ...init, terrain: structuredClone(terrain) });
     w.send({ type: 'edits', blocks: structuredClone(world.blocks), fuel: world.fuel ?? undefined });
     return w;
@@ -145,6 +148,24 @@ try {
       w.send({ type: 'flush' });
       const m2 = await held(), w2 = wasm(), say = (a, b) => `${(a + b).toFixed(1)} MB (JavaScript's arrays ${a.toFixed(1)}, the kernel ${b.toFixed(1)})`;
       console.log(`${name}: ${say(m1 - m0, w1)} a worker once the ground is in and a chunk made; ${say(m2 - m0, w2)} after ${2 * road.length} more jobs, its packs let go`);
+    }
+  } else if (PROFILE) {
+    const { Session } = await import('node:inspector/promises'), b = await start(now), ss = new Session();
+    ss.connect(); await ss.post('Profiler.enable'); await ss.post('Profiler.setSamplingInterval', { interval: 200 });
+    for (const kind of KINDS) {
+      const t = [];
+      for (const c of chunks.filter((q) => has(q, kind))) { await b.ask(job(c, kind)); const t0 = performance.now(); await b.ask(job(c, kind)); t.push({ c, ms: performance.now() - t0 }); }
+      t.sort((p, q) => q.ms - p.ms);
+      const set = t.slice(0, 12), R = 15;
+      await ss.post('Profiler.start');
+      for (let r = 0; r < R; r++) for (const { c } of set) await b.ask(job(c, kind));
+      const { profile } = await ss.post('Profiler.stop'), at = new Map(profile.nodes.map((n) => [n.id, n])), own = new Map(), all = new Map(), self = new Map();
+      profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + profile.timeDeltas[i] / 1000));
+      const name = (n) => `${n.callFrame.functionName || '(anonymous)'}${n.callFrame.url.startsWith('wasm') ? ' [wasm]' : n.callFrame.url ? `:${n.callFrame.lineNumber + 1}` : ''}`;
+      const walk = (n, up) => { const k = name(n), ms = self.get(n.id) ?? 0, first = !up.has(k), u = first ? new Set([...up, k]) : up; own.set(k, (own.get(k) ?? 0) + ms); let sum = ms; for (const c of n.children ?? []) sum += walk(at.get(c), u); if (first) all.set(k, (all.get(k) ?? 0) + sum); return sum; };
+      walk(profile.nodes[0], new Set());
+      const jobs = R * set.length, top = (m, n) => [...m].sort((p, q) => q[1] - p[1]).slice(0, n).map(([k, v]) => `    ${(v / jobs).toFixed(2).padStart(7)}  ${k}`).join('\n');
+      console.log(`${kind}: the densest ${set.map((q) => `${q.c.ci},${q.c.cj}`).join(' ')}\n  ms a job, its own:\n${top(own, 40)}\n  with what it calls:\n${top(all, 45)}`);
     }
   } else if (BENCH) {
     const a = await start(was), b = await start(now), med = (v) => [...v].sort((p, q) => p - q)[v.length >> 1];

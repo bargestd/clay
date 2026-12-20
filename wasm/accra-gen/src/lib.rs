@@ -11,11 +11,13 @@ pub mod crash;
 pub mod fence;
 pub mod forecourts;
 pub mod fracture;
+pub mod roadlook;
+pub mod roads;
 pub mod roof;
 pub mod skeleton;
 pub mod walls;
 // (the ground's height, held once a worker in this module: its exports go out with these)
-pub use accra_ground::{GroundBed, GroundMesh, GroundTerrain};
+pub use accra_ground::{deck::decks_resolve, GroundBed, GroundMesh, GroundTerrain};
 
 struct Grid {
     data: Vec<u16>,

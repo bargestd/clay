@@ -113,6 +113,12 @@ export class DropField {
   }
 
   get empty(): boolean { return !this.ds.length; }
+  /** the drops as the road kernel takes them (wasm/accra-gen/src/roads/drops.rs, the same field in Rust) */
+  rows(): Float64Array {
+    const out: number[] = [];
+    for (const d of this.ds) out.push(d.ox, d.oy, d.tx, d.ty, d.half, d.behind, d.ahead, d.depth, d.level ? 1 : 0, d.tactile ? 1 : 0, ...(d.tactile ?? [0, 0, 0]), d.tw, ...d.bb);
+    return Float64Array.from(out);
+  }
 
   /** whether any drop's footprint meets the box */
   near(x0: number, y0: number, x1: number, y1: number): boolean {

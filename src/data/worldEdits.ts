@@ -289,6 +289,16 @@ export const CITY_DRAIN_KINDS = ['Open (concrete U)', 'Covered (slabs)', 'Earth 
 export interface FurnEdit {
   hidden?: boolean; x?: number; y?: number; hd?: number;
   style?: 'curved' | 'angled'; heads?: 1 | 2; solar?: boolean; colour?: 'orange' | 'white';
+  /** a street light's sign (Kobina, 16 Dec 2026: src/render/ads/stands.ts): its picture's id (src/render/ads/catalogue.ts),
+   *  its width and height (m; none: 0.75 x 1.33) */
+  sign?: { ad: string; w?: number; h?: number };
+}
+
+/** a gate of the city changed in the editor: taken out (`fill`: its gap walled up, as a generated gate's is unless
+ *  told), moved and turned (local metres; degrees clockwise from north, the way it faces out of its compound), its
+ *  width (its opening, a door beside it not counted) and height (m), look (packed: src/render/kit/gateLook.ts; `style`,
+ *  one of the eight old styles, in edits saved before 6 Nov 2026), paint and trim colours */
+export interface GateEdit { hidden?: boolean; fill?: boolean; x?: number; y?: number; hd?: number; w?: number; h?: number; look?: number; style?: number; colour?: string; trim?: string; lamps?: boolean 
 }
 
 /** a gate of the city changed in the editor: taken out (`fill`: its gap walled up, as a generated gate's is unless

@@ -4,6 +4,7 @@ export const memory: WebAssembly.Memory;
 export const __wbg_groundbed_free: (a: number, b: number) => void;
 export const __wbg_groundmesh_free: (a: number, b: number) => void;
 export const __wbg_groundterrain_free: (a: number, b: number) => void;
+export const decks_resolve: (a: number, b: number, c: number) => [number, number];
 export const groundbed_at: (a: number, b: number, c: number) => number;
 export const groundbed_corner: (a: number, b: number, c: number) => number;
 export const groundbed_count: (a: number) => number;

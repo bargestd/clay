@@ -64,8 +64,17 @@ impl Forecourts {
     }
 }
 
+/// which of these points (x, y pairs) lie on a station's forecourt (`rows`: src/fuel/index.ts fuelCutRows): 1 each
+/// (src/gen/roads.ts: the rule-placed billboards stand off them)
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn on_forecourt(rows: &[f64], xy: &[f64]) -> Vec<u8> {
+    let mut f = Forecourts::default();
+    f.set_stations(rows);
+    xy.chunks_exact(2).map(|p| f.stations.iter().any(|s| s.cut(p[0], p[1])) as u8).collect()
+}
+
 impl Station {
-    /// on the forecourt, within 8 m of the way to its totem, or 3 m of a sign (src/fuel/index.ts fuelWallCutIn)
+    /// on the forecourt, within 8 m of the way to its totem, or 3 m of a sign (src/fuel/index.ts fuelCutRows)
     fn cut(&self, x: f64, y: f64) -> bool {
         let (dx, dy) = (x - self.x, y - self.y);
         if (dx * self.ux + dy * self.uy).abs() <= self.hu && (dx * self.uy - dy * self.ux).abs() <= self.hv { return true; }
@@ -96,6 +105,7 @@ mod tests {
         let mut f = Forecourts::default();
         f.set_stations(&[0.0, 0.0, 0.0, 1.0, 10.0, 5.0, 40.0, 0.0, 1.0, 0.0, 50.0]);
         assert!(f.cut(4.9, 9.9) && f.cut(40.0, 7.9) && f.cut(0.0, 52.9));
+        assert_eq!(on_forecourt(&[0.0, 0.0, 0.0, 1.0, 10.0, 5.0, 40.0, 0.0, 0.0], &[4.9, 9.9, 0.0, 11.0]), [1, 0]);
         assert!(!f.cut(0.0, 11.0) && !f.cut(49.0, 0.0) && !f.cut(0.0, 53.1));
     }
 }

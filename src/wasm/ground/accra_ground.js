@@ -557,6 +557,24 @@ export class GroundTerrain {
     }
 }
 if (Symbol.dispose) GroundTerrain.prototype[Symbol.dispose] = GroundTerrain.prototype.free;
+
+/**
+ * Decks in (each: points, number, width, half width, its box, then x, y, z, normal x and y, how sunk, barrier left and
+ * right, edge line left and right a point); out, each: whether its start and end keep their caps, then z, how sunk,
+ * hidden, the barriers and the edge lines a point; then the wedges to fill where ends meet: deck, height, how many
+ * numbers, the ring
+ * @param {Float64Array} a
+ * @param {number} count
+ * @returns {Float64Array}
+ */
+export function decks_resolve(a, count) {
+    const ptr0 = passArrayF64ToWasm0(a, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decks_resolve(ptr0, len0, count);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -601,6 +619,11 @@ function _assertClass(instance, klass) {
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
 }
 
 function getArrayU8FromWasm0(ptr, len) {

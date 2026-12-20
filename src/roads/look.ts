@@ -17,6 +17,10 @@ export const MATERIAL_LAYER: Record<RoadMaterial, number> = {
   asphalt: L.asphalt, asphaltWorn: L.asphaltWorn, asphaltDusty: L.asphaltLight, concrete: L.concrete, concreteOld: L.concreteOld,
   pavers: L.pavers, laterite: L.laterite, gravel: L.gravel,
 };
+/** what every asphalt road is made of unless it is given another: the city's (pipeline roads.py CITY_ASPHALT), the drawn
+ *  roads and the bridges (Kobina, 18 Dec 2026: roads of one area in different colours "when in real life they're all the
+ *  same") */
+export const CITY_ASPHALT: RoadMaterial = 'asphaltWorn';
 /** Clay's surface for a material (its slab joints on concrete, nothing else of it shows): src/editor/vendor/roads/surfaces.ts */
 export const CLAY_SURFACE: Record<RoadMaterial, 'asphalt' | 'concrete' | 'gravel' | 'dirt'> = {
   asphalt: 'asphalt', asphaltWorn: 'asphalt', asphaltDusty: 'asphalt', concrete: 'concrete', concreteOld: 'concrete', pavers: 'asphalt',

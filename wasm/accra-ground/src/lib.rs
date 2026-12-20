@@ -6,6 +6,7 @@
 //!
 //! What crosses the boundary: one number for one height (`height_at`), or a batch, written into the room the module
 //! keeps (`room`) and read back from where it says (`out_ptr`), so nothing is allocated a call.
+pub mod deck;
 pub mod drape;
 pub mod small;
 pub mod terrain;
@@ -177,6 +178,11 @@ pub struct GroundMesh {
     t: TerrainRef,
     bed: Option<BedRef>,
     io: Rc<IoCell>,
+}
+
+impl GroundTerrain {
+    /// for the kernels compiled with this crate: the ground, for as long as `f` runs
+    pub fn with<R>(&self, f: impl FnOnce(&Terrain) -> R) -> R { f(&self.t.borrow()) }
 }
 
 impl GroundMesh {

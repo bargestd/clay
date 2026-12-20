@@ -5,7 +5,7 @@
 import init, * as alone from '../wasm/ground/accra_ground.js';
 
 export type { GroundBed, GroundMesh, GroundTerrain } from '../wasm/ground/accra_ground.js';
-type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain'>;
+type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain' | 'decks_resolve'>;
 
 let api: Api | null = null;
 let memory: WebAssembly.Memory | null = null;

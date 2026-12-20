@@ -146,6 +146,14 @@ export class GroundTerrain {
     unsculpted_at(x: number, y: number): number;
 }
 
+/**
+ * Decks in (each: points, number, width, half width, its box, then x, y, z, normal x and y, how sunk, barrier left and
+ * right, edge line left and right a point); out, each: whether its start and end keep their caps, then z, how sunk,
+ * hidden, the barriers and the edge lines a point; then the wedges to fill where ends meet: deck, height, how many
+ * numbers, the ring
+ */
+export function decks_resolve(a: Float64Array, count: number): Float64Array;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -153,6 +161,7 @@ export interface InitOutput {
     readonly __wbg_groundbed_free: (a: number, b: number) => void;
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
+    readonly decks_resolve: (a: number, b: number, c: number) => [number, number];
     readonly groundbed_at: (a: number, b: number, c: number) => number;
     readonly groundbed_corner: (a: number, b: number, c: number) => number;
     readonly groundbed_count: (a: number) => number;

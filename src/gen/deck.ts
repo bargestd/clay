@@ -1,5 +1,6 @@
 // Elevated roadway structures, shared by the road chunks (src/gen/roads.ts, from the pipeline's elevated parts, in the
 // generation workers) and the placed interchanges (src/roads/interchange.ts, on the page).
+import { groundApi } from './groundKernel';
 import { DECAL_Y, DK, L, ROAD_Y, type Rgb } from './roadKinds';
 
 /**
@@ -137,125 +138,50 @@ function relax(d: Deck): void {
   }
 }
 
-/** nearest point of a deck's centreline: distance and deck height there (Infinity past the deck's square-cut ends) */
-function nearestOn(d: Deck, px: number, py: number): [number, number] {
-  let best = Infinity, bz = 0, past = false;
-  const last = d.x.length - 2;
-  for (let i = 0; i <= last; i++) {
-    const ax = d.x[i], ay = d.y[i], dx = d.x[i + 1] - ax, dy = d.y[i + 1] - ay;
-    const l2 = dx * dx + dy * dy || 1e-9;
-    const t0 = ((px - ax) * dx + (py - ay) * dy) / l2;
-    const t = Math.max(0, Math.min(1, t0));
-    const dist = Math.hypot(ax + dx * t - px, ay + dy * t - py);
-    // past an end when the nearest point of the whole line is that end (skipping the end segment alone let the
-    // segment before it answer from 3 m back: a ramp's first metres beyond a wider span were "on" the span and left out)
-    if (dist < best) { best = dist; bz = d.z[i] + (d.z[i + 1] - d.z[i]) * t; past = (i === 0 && t0 < -0.02) || (i === last && t0 > 1.02); }
-  }
-  return [past ? Infinity : best, bz];
-}
-
-/** resolve decks that meet: ends joined at one height, then hidden and sunk surfaces, dropped barriers */
+/**
+ * Resolve decks that meet, in Rust (wasm/accra-ground/src/deck.rs, 20 Dec 2026):
+ *  - ends that meet (pieces of one way, a ramp running onto a roundabout, a road forking at the foot of a ramp) take the
+ *    higher height, then the decks are evened out again (`relax`); they need no abutment face, and the wedges their
+ *    square-cut ends leave where they meet at an angle are filled with road surface;
+ *  - of two decks over each other at about one height the wider's surface shows (of two as wide, the first's): the other's
+ *    is hidden only where all of it lies on the wider's (where its centre was in it but its outer half beyond its edge, a
+ *    hole showed what was under it, a ramp merging at the Kwame Nkrumah Interchange, 10 Nov 2026), and sunk elsewhere;
+ *  - an end that runs into another deck at about its height needs no abutment face, and barriers standing on another
+ *    deck's surface go, whichever deck wins;
+ *  - edge lines lying on another deck's surface: a ramp's where it tapers out of a deck or runs beside it go (they were
+ *    painted across the deck's lanes); the deck's own edge line where the ramp's lane runs beside it becomes a lane line,
+ *    dashed (Kobina, 10 Nov 2026, at the Flowerpot: "the over-extended lane demarcation"); as the pipeline's
+ *    parapet_flags: the narrower's edge line goes in the wider's lanes and on the side facing it within half a metre of
+ *    its edge, its outer one stays. Not where the two meet end to end: pieces of one road.
+ * A point past a deck's square-cut end is not on it (skipping the end segment alone let the segment before it answer from
+ * 3 m back: a ramp's first metres beyond a wider span were "on" the span and left out).
+ */
 export function resolveDecks(decks: Deck[]): void {
-  const DZ = 0.9;
-  // ends that meet (pieces of one way, a ramp running onto a roundabout, a road forking at the foot of a ramp) take
-  // the higher height, then re-relax; they need no abutment face, and the wedges their square-cut ends leave where
-  // they meet at an angle are filled with road surface
-  const touched = new Set<Deck>();
-  const joints: { x: number; y: number; ends: [Deck, number][] }[] = [];
-  for (const a of decks) {
-    for (const b of decks) {
-      if (a === b) continue;
-      for (const ia of [0, a.x.length - 1]) {
-        for (const ib of [0, b.x.length - 1]) {
-          if (Math.hypot(a.x[ia] - b.x[ib], a.y[ia] - b.y[ib]) > 0.6 || Math.abs(a.z[ia] - b.z[ib]) > 4) continue;
-          const m = Math.max(a.z[ia], b.z[ib]);
-          if (a.z[ia] < m) { a.z[ia] = m; touched.add(a); }
-          if (b.z[ib] < m) { b.z[ib] = m; touched.add(b); }
-          if (ia === 0) a.capStart = false; else a.capEnd = false;
-          let j = joints.find((q) => Math.hypot(q.x - a.x[ia], q.y - a.y[ia]) < 0.9);
-          if (!j) { j = { x: a.x[ia], y: a.y[ia], ends: [] }; joints.push(j); }
-          for (const e of [[a, ia], [b, ib]] as [Deck, number][]) if (!j.ends.some((q) => q[0] === e[0] && q[1] === e[1])) j.ends.push(e);
-        }
-      }
-    }
+  if (decks.length < 2) return;
+  let size = 0;
+  for (const d of decks) size += 8 + 10 * d.x.length;
+  const a = new Float64Array(size);
+  let k = 0;
+  for (const d of decks) {
+    const n = d.x.length;
+    a.set([n, d.k, d.W, d.hw, ...d.bb], k);
+    k += 8;
+    for (const v of [d.x, d.y, d.z, d.nx, d.ny, d.low, d.barL, d.barR, d.edgeL, d.edgeR]) { a.set(v, k); k += n; }
   }
-  for (const d of touched) relax(d);
-  for (const j of joints) {
-    const pts: number[] = [];
-    let z = -Infinity;
-    for (const [d, i] of j.ends) {
-      pts.push(d.x[i] + d.nx[i] * d.hw, d.y[i] + d.ny[i] * d.hw, d.x[i] - d.nx[i] * d.hw, d.y[i] - d.ny[i] * d.hw);
-      z = Math.max(z, d.z[i]);
-    }
-    const ring = convexHull(pts);
-    if (ring.length >= 6) j.ends[0][0].fills.push({ ring, z });
+  const r = groundApi().decks_resolve(a, decks.length);
+  k = 0;
+  for (const d of decks) {
+    const n = d.x.length;
+    if (!r[k]) d.capStart = false;
+    if (!r[k + 1]) d.capEnd = false;
+    k += 2;
+    for (const v of [d.z, d.low, d.hide, d.barL, d.barR, d.edgeL, d.edgeR]) { v.set(r.subarray(k, k + v.length)); k += n; }
   }
-  for (const a of decks) {
-    for (const b of decks) {
-      if (a === b || a.bb[0] > b.bb[2] || b.bb[0] > a.bb[2] || a.bb[1] > b.bb[3] || b.bb[1] > a.bb[3]) continue;
-      const aWins = a.W > b.W + 0.25 || (Math.abs(a.W - b.W) <= 0.25 && a.k < b.k);
-      const n = b.x.length;
-      const inside = new Uint8Array(n);
-      for (let j = 0; j < n; j++) {
-        const [dist, za] = nearestOn(a, b.x[j], b.y[j]);
-        if (Math.abs(za - b.z[j]) > DZ) continue;
-        if (aWins) {
-          // (hidden only where all of it lies on a: where its centre was in a but its outer half beyond a's edge, a
-          // hole showed what was under it, a ramp merging at the Kwame Nkrumah Interchange, 10 Nov 2026; it is sunk
-          // there instead, below)
-          if (dist + b.hw < a.hw + 0.3) inside[j] = 1;
-          if (dist - b.hw < a.hw + 0.3) b.low[j] = Math.max(b.low[j], 0.03);
-        }
-      }
-      if (aWins) for (let j = 0; j + 1 < n; j++) if (inside[j] && inside[j + 1]) b.hide[j] = 1;
-      // an end that runs into another deck at about its height needs no abutment face
-      for (const [j, start] of [[0, true], [n - 1, false]] as const) {
-        const [dist, za] = nearestOn(a, b.x[j], b.y[j]);
-        if (dist < a.hw + 0.5 && Math.abs(za - b.z[j]) < 2.5) { if (start) b.capStart = false; else b.capEnd = false; }
-      }
-      // b's barriers standing on a's surface go (whichever deck wins)
-      for (let j = 0; j + 1 < n; j++) {
-        const mx = (b.x[j] + b.x[j + 1]) / 2, my = (b.y[j] + b.y[j + 1]) / 2, mz = (b.z[j] + b.z[j + 1]) / 2;
-        const nx = (b.nx[j] + b.nx[j + 1]) / 2, ny = (b.ny[j] + b.ny[j + 1]) / 2, o = b.hw + 0.25;
-        for (const side of [1, -1]) {
-          if (side === 1 ? !b.barL[j] : !b.barR[j]) continue;
-          const [dist, za] = nearestOn(a, mx + nx * o * side, my + ny * o * side);
-          if (dist < a.hw - 0.05 && Math.abs(za - mz) < DZ) { if (side === 1) b.barL[j] = 0; else b.barR[j] = 0; }
-        }
-      }
-      // b's edge lines lying on a's surface: a ramp's where it tapers out of a deck or runs beside it go (they were
-      // painted across the deck's lanes); the deck's own edge line where the ramp's lane runs beside it becomes a lane
-      // line, dashed (Kobina, 10 Nov 2026, at the Flowerpot: "the over-extended lane demarcation")
-      const la = a.x.length - 1;
-      for (let j = 0; j < n; j++) {
-        // (not where the two meet end to end: pieces of one road, a ramp running on from a deck's end)
-        if (Math.min(Math.hypot(b.x[j] - a.x[0], b.y[j] - a.y[0]), Math.hypot(b.x[j] - a.x[la], b.y[j] - a.y[la])) < a.hw + 1) continue;
-        const [dc, zc] = nearestOn(a, b.x[j], b.y[j]);
-        if (Math.abs(zc - b.z[j]) > DZ) continue;
-        for (const side of [1, -1]) {
-          const o = (b.hw - 0.35) * side;
-          const [da] = nearestOn(a, b.x[j] + b.nx[j] * o, b.y[j] + b.ny[j] * o);
-          const f = side === 1 ? b.edgeL : b.edgeR;
-          // (as the pipeline's parapet_flags: the narrower's edge line goes in the wider's lanes and on the side facing
-          // it within half a metre of its edge, its outer one stays; the wider's on or beside the narrower is dashed)
-          if (aWins) { if (da < a.hw - 0.6 || (da < dc && da < a.hw + 0.5)) f[j] = 2; }
-          else if (da < a.hw + 0.5) f[j] = Math.max(f[j], 1);
-        }
-      }
-    }
+  while (k < r.length) {
+    const n = r[k + 2];
+    decks[r[k]].fills.push({ ring: Array.from(r.subarray(k + 3, k + 3 + n)), z: r[k + 1] });
+    k += 3 + n;
   }
-}
-
-/** convex hull of points (x, y, x, y, ...), counter-clockwise (Andrew's monotone chain) */
-function convexHull(p: number[]): number[] {
-  const n = p.length / 2, idx = Array.from({ length: n }, (_, k) => k).sort((a, b) => p[2 * a] - p[2 * b] || p[2 * a + 1] - p[2 * b + 1]);
-  const cross = (o: number, a: number, b: number) => (p[2 * a] - p[2 * o]) * (p[2 * b + 1] - p[2 * o + 1]) - (p[2 * a + 1] - p[2 * o + 1]) * (p[2 * b] - p[2 * o]);
-  const lower: number[] = [], upper: number[] = [];
-  for (const k of idx) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], k) <= 1e-9) lower.pop(); lower.push(k); }
-  for (let q = n - 1; q >= 0; q--) { const k = idx[q]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], k) <= 1e-9) upper.pop(); upper.push(k); }
-  const out: number[] = [];
-  for (const k of [...lower.slice(0, -1), ...upper.slice(0, -1)]) out.push(p[2 * k], p[2 * k + 1]);
-  return out;
 }
 
 /** where a deck stands: the ground, the roads below (piers keep clear of them), and cut lines (no abutment there) */

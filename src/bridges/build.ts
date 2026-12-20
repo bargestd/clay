@@ -90,7 +90,7 @@ export interface BridgeEnv {
   decide(x: number, y: number): number;
   inRoad?(x: number, y: number): boolean;
   /** a run over an open drain goes in the chunk's `up` mesh (drawn before the drains' mask) */
-  overDrain?(x: number, y: number, hw: number): boolean;
+  overDrain?(pts: ArrayLike<number>, hw: number): boolean;
   floor?(x: number, y: number): number | null;
   /** road wear is on (the kerbstones' units and paint, the asphalt's wear, drawn by the road shader in road coordinates) */
   wear?: boolean;
@@ -260,8 +260,9 @@ export function buildBridges(box: readonly [number, number, number, number], env
   let built = 0;
   for (const r of runs) {
     if (!ids.has(r.def.id)) continue;
-    let over = false;
-    for (let i = 0; i < r.t.n && !over && env.overDrain; i += 4) over = env.overDrain(r.t.x[i], r.t.y[i], r.ew);
+    const along: number[] = [];
+    for (let i = 0; i < r.t.n; i += 4) along.push(r.t.x[i], r.t.y[i]);
+    const over = !!env.overDrain?.(along, r.ew);
     const into = over ? up() : solid;
     if (conc) packConcrete(concreteOf(r.st.surfaceLook, defaultConcrete(r.def.id)), conc.look);
     buildRun(r, runs, env, conc ? new SplitSink(into, conc) : into, dec, inBox);

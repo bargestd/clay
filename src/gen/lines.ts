@@ -66,76 +66,20 @@ function chunksOf(pts: readonly Pt[], x0: number, y0: number, chunk: number, out
   }
 }
 
-/** the grid setLines indexed by: the detail domain's south-west and the chunk size */
-let grid = { x0: 0, y0: 0, chunk: 1 };
-
-/** whether a point is within `r` m of an open drain's opening (src/gen/roads.ts: a road deck over one is drawn before
- *  the drains' stencil mask, which then never cuts it). A few drains a chunk at most: their segments are walked */
-export function overDrain(x: number, y: number, r: number): boolean {
-  const { x0, y0, chunk } = grid;
-  const reach = r + 20;
-  for (let ci = Math.floor((x - reach - x0) / chunk); ci <= Math.floor((x + reach - x0) / chunk); ci++) {
-    for (let cj = Math.floor((y - reach - y0) / chunk); cj <= Math.floor((y + reach - y0) / chunk); cj++) {
-      const c = byChunk.get(ci * 4096 + cj);
-      if (!c) continue;
-      for (const i of c.d) {
-        const l = drains[i].line, p = drains[i].pts;
-        if (l.kind === 'closed') continue;
-        const lim = r + l.w / 2 + 0.6;
-        for (let k = 0; k + 1 < p.length; k++) {
-          const ax = p[k][0], ay = p[k][1], bx = p[k + 1][0] - ax, by = p[k + 1][1] - ay;
-          const t = Math.min(1, Math.max(0, ((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by || 1)));
-          if (Math.hypot(x - ax - t * bx, y - ay - t * by) < lim) return true;
-        }
-      }
-    }
+/** the open drains as the road kernel asks them (wasm/accra-gen/src/roads/drains.rs): whether a road deck or a bridge
+ *  lies over one (it is then drawn before the drains' stencil mask, which never cuts it), and the floor under a point: a
+ *  bridge's pier standing in one goes down to it (Kobina, 12 Nov 2026: "hanging bridge pile cap"), worked out as its
+ *  section is where it is nearest (src/gen/drains.ts section). The same array until the lines change */
+let open: Float64Array | null = null;
+export function openDrains(): Float64Array {
+  if (open) return open;
+  const out: number[] = [];
+  for (const { line: l, pts, at } of drains) {
+    if (l.kind === 'closed') continue;
+    out.push(pts.length, l.w, l.w1 ?? NaN, l.d, l.kind === 'storm' ? 1 : 0);
+    pts.forEach((p, i) => out.push(p[0], p[1], at[i]));
   }
-  return false;
-}
-
-/**
- * The floor of an open drain under (x, y) (null: none there, within its walls and their thickness), worked out as its
- * section is where it is nearest (src/gen/drains.ts section): `d` under its lower bank, or a storm drain in the
- * terrain's hollow `d` under its higher bank along it. A bridge's pier standing in one goes down to it (Kobina, 12 Nov
- * 2026: "hanging bridge pile cap").
- */
-export function drainFloorAt(x: number, y: number, ground: (x: number, y: number) => number): number | null {
-  const { x0, y0, chunk } = grid;
-  const ci0 = Math.floor((x - x0) / chunk), cj0 = Math.floor((y - y0) / chunk);
-  let best: number | null = null;
-  const seen = new Set<number>();
-  for (let ci = ci0 - 1; ci <= ci0 + 1; ci++) for (let cj = cj0 - 1; cj <= cj0 + 1; cj++) {
-    const c = byChunk.get(ci * 4096 + cj);
-    if (!c) continue;
-    for (const i of c.d) {
-      if (seen.has(i)) continue;
-      seen.add(i);
-      const D = drains[i], l = D.line, p = D.pts;
-      if (l.kind === 'closed') continue;
-      const L = D.at[D.at.length - 1] || 1;
-      for (let k = 0; k + 1 < p.length; k++) {
-        const ax = p[k][0], ay = p[k][1], bx = p[k + 1][0] - ax, by = p[k + 1][1] - ay, l2 = bx * bx + by * by || 1;
-        const u = Math.min(1, Math.max(0, ((x - ax) * bx + (y - ay) * by) / l2));
-        const px = ax + u * bx, py = ay + u * by, dist = Math.hypot(x - px, y - py);
-        const f = (D.at[k] + u * Math.sqrt(l2)) / L, w = l.w1 ? l.w + (l.w1 - l.w) * f : l.w, a = Math.max(0.15, w / 2);
-        if (dist > a + 0.35) continue;
-        const sl = Math.sqrt(l2), nx = -by / sl, ny = bx / sl;
-        const gl = ground(px + nx * a, py + ny * a), gr = ground(px - nx * a, py - ny * a), lo = Math.min(gl, gr), d = Math.max(0.1, l.d);
-        let floor = lo - d;
-        if (l.kind === 'storm') {
-          let hi = Math.max(gl, gr), hollow = false;
-          for (const s of [-16, -8, 0, 8, 16]) {
-            const qx = px + (bx / sl) * s, qy = py + (by / sl) * s;
-            if (ground(qx, qy) < lo - 1.0) hollow = true;
-            if (s !== 0) hi = Math.max(hi, ground(qx + nx * a, qy + ny * a), ground(qx - nx * a, qy - ny * a));
-          }
-          if (hollow) floor = Math.min(hi - d, lo - 0.3);
-        }
-        if (best === null || floor < best) best = floor;
-      }
-    }
-  }
-  return best;
+  return (open = Float64Array.from(out));
 }
 
 /** a drain in parts (DrainLine.gaps: Kobina, 6 Nov 2026), each part a drain of its own: walled where a gap begins and
@@ -162,8 +106,8 @@ function hedgeParts(l: HedgeLine): HedgeLine[] {
 
 /** the lines as they now are (the drains and hedges of the world edits); `x0`, `y0`: the detail domain's south-west */
 export function setLines(d: LinesData, x0: number, y0: number, chunk: number): void {
-  grid = { x0, y0, chunk };
   drains = d.drains.filter((l) => !l.hidden && l.pts.length >= 2).flatMap(partsOf).map(indexed);
+  open = null;
   cards = !!d.cards;
   hedges = d.hedges.filter((l) => !l.hidden && l.pts.length >= 2).flatMap(hedgeParts).map(indexed);
   byChunk.clear();

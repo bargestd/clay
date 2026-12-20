@@ -174,6 +174,51 @@ export class BuildingMesher {
 if (Symbol.dispose) BuildingMesher.prototype[Symbol.dispose] = BuildingMesher.prototype.free;
 
 /**
+ * a whole mesh of it, staged and made: one a worker
+ */
+export class ConcKernel {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ConcKernelFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_conckernel_free(ptr, 0);
+    }
+    /**
+     * The mesh from what was staged, its least corner here: where the places, colours, looks, heights, metres and indices
+     * lie, each with how many
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} z0
+     * @returns {number}
+     */
+    finish(x0, y0, z0) {
+        const ret = wasm.conckernel_finish(this.__wbg_ptr, x0, y0, z0);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.conckernel_new();
+        this.__wbg_ptr = ret;
+        ConcKernelFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * room for `nv` vertices and `nf` faces: where the places, colours, three parts of the look, heights and faces go
+     * @param {number} nv
+     * @param {number} nf
+     * @returns {number}
+     */
+    room(nv, nf) {
+        const ret = wasm.conckernel_room(this.__wbg_ptr, nv, nf);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) ConcKernel.prototype[Symbol.dispose] = ConcKernel.prototype.free;
+
+/**
  * A blow's crack pattern (src/destruct/crackPattern.ts reads it): its cracks, the pieces it frees, where they were,
  * the holes they left and the outline of what comes away. Flat arrays, each list with its starts (in floats).
  */
@@ -954,6 +999,626 @@ export class GroundTerrain {
 if (Symbol.dispose) GroundTerrain.prototype[Symbol.dispose] = GroundTerrain.prototype.free;
 
 /**
+ * a road chunk's collision as it is made: one a worker
+ */
+export class RoadCollide {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RoadCollideFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_roadcollide_free(ptr, 0);
+    }
+    /**
+     * the next chunk, its middle here
+     * @param {number} x
+     * @param {number} y
+     */
+    begin(x, y) {
+        wasm.roadcollide_begin(this.__wbg_ptr, x, y);
+    }
+    /**
+     * the ground cut across the cuttings' edges and over the open drains (staged doubles: `no` numbers of openings, each
+     * how many corners and their x, y; `nt` of what is in them, nine a triangle), and laid again where it is sculpted
+     * @param {GroundMesh} g
+     * @param {number} no
+     * @param {number} nt
+     */
+    cuts(g, no, nt) {
+        _assertClass(g, GroundMesh);
+        wasm.roadcollide_cuts(this.__wbg_ptr, g.__wbg_ptr, no, nt);
+    }
+    /**
+     * everything as pieces (Out): where the pieces' rows, the corners and the indices lie, and the cells cut (a cell's row,
+     * column and which triangles, ((row << 8 | column) << 2 | which)); each with how many numbers
+     * @returns {number}
+     */
+    finish() {
+        const ret = wasm.roadcollide_finish(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * A staged hand-built model's collision (`np` floats of places then as many of normals; a colour of four bytes a
+     * corner), the triangles whose middles lie in this chunk: the ones painted green (a deck, a ramp, a walkway) or,
+     * unpainted, facing up are driven on, the ones painted red or not facing up are solid (piers, parapets, walls)
+     * @param {number} np
+     */
+    model(np) {
+        wasm.roadcollide_model(this.__wbg_ptr, np);
+    }
+    constructor() {
+        const ret = wasm.roadcollide_new();
+        this.__wbg_ptr = ret;
+        RoadCollideFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the triangles of a staged drawn mesh (`np` floats of places, three.js axes, and `ni` indices) that rise `rise` over
+     * the ground drawn under them (the heightfield's triangles: what lies on it already collides as the heightfield)
+     * @param {GroundMesh} g
+     * @param {number} np
+     * @param {number} ni
+     * @param {number} rise
+     */
+    raised(g, np, ni, rise) {
+        _assertClass(g, GroundMesh);
+        wasm.roadcollide_raised(this.__wbg_ptr, g.__wbg_ptr, np, ni, rise);
+    }
+    /**
+     * room for `nf` floats, `ni` whole numbers, `nd` doubles and `nb` bytes: where each lies, in that order
+     * @param {number} nf
+     * @param {number} ni
+     * @param {number} nd
+     * @param {number} nb
+     * @returns {number}
+     */
+    room(nf, ni, nd, nb) {
+        const ret = wasm.roadcollide_room(this.__wbg_ptr, nf, ni, nd, nb);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) RoadCollide.prototype[Symbol.dispose] = RoadCollide.prototype.free;
+
+export class RoadKernel {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RoadKernelFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_roadkernel_free(ptr, 0);
+    }
+    /**
+     * along `n` staged points: a guardrail (0), a median barrier (1), or a slab over a drain `hw` either side (2)
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} what
+     * @param {number} hw
+     */
+    along(g, n, what, hw) {
+        _assertClass(g, GroundMesh);
+        wasm.roadkernel_along(this.__wbg_ptr, g.__wbg_ptr, n, what, hw);
+    }
+    /**
+     * list `slot` of surfaces: `n` staged, each its number then its rings
+     * @param {number} slot
+     * @param {number} n
+     */
+    areas(slot, n) {
+        wasm.roadkernel_areas(this.__wbg_ptr, slot, n);
+    }
+    /**
+     * an arrow from the first of `n` staged points to the last
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} hw
+     * @param {number} kind
+     * @param {number} fade
+     * @param {number} size
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    arrow(g, n, hw, kind, fade, size, base, keep) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_arrow(this.__wbg_ptr, g.__wbg_ptr, n, hw, kind, fade, size, base, keep);
+        return ret >>> 0;
+    }
+    /**
+     * `n` staged centre lines (surf.rs Axes)
+     * @param {number} n
+     */
+    axes(n) {
+        wasm.roadkernel_axes(this.__wbg_ptr, n);
+    }
+    /**
+     * which corners of the terrain's cells `n` staged rings (each a surface's) touch (bed.rs); where the mask lies
+     * @param {number} n
+     * @param {number} x0
+     * @param {number} y1
+     * @returns {number}
+     */
+    bed_mask(n, x0, y1) {
+        const ret = wasm.roadkernel_bed_mask(this.__wbg_ptr, n, x0, y1);
+        return ret >>> 0;
+    }
+    /**
+     * a chunk: its bounds, and whether its block is sculpted; nothing else reaching it yet
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {boolean} fine
+     */
+    begin(x0, y0, x1, y1, fine) {
+        wasm.roadkernel_begin(this.__wbg_ptr, x0, y0, x1, y1, fine);
+    }
+    /**
+     * an open drain or a ditch along `n` staged points
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} hw
+     * @param {boolean} ditch
+     * @param {number} caps
+     */
+    channel(g, n, hw, ditch, caps) {
+        _assertClass(g, GroundMesh);
+        wasm.roadkernel_channel(this.__wbg_ptr, g.__wbg_ptr, n, hw, ditch, caps);
+    }
+    /**
+     * a covered drain along `n` staged points, or its slabs `from` .. `to`
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} hw
+     * @param {number} k
+     * @param {number} from
+     * @param {number} to
+     * @param {boolean} last
+     * @param {Uint8Array} cover
+     * @param {number} ends
+     */
+    covered(g, n, hw, k, from, to, last, cover, ends) {
+        _assertClass(g, GroundMesh);
+        const ptr0 = passArray8ToWasm0(cover, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_covered(this.__wbg_ptr, g.__wbg_ptr, n, hw, k, from, to, last, ptr0, len0, ends);
+    }
+    /**
+     * `n` staged areas (rings each) that cut the city's surfaces away; whether any is near
+     * @param {number} n
+     * @returns {boolean}
+     */
+    cut(n) {
+        const ret = wasm.roadkernel_cut(this.__wbg_ptr, n);
+        return ret !== 0;
+    }
+    /**
+     * `flags`: 1 the concrete library, 2 covered drains' traced tops, 4 road wear, 8 the drains as collision
+     * @param {number} flags
+     * @param {number} solid
+     * @param {number} mask
+     * @param {number} conc
+     * @param {number} cover
+     */
+    detail(flags, solid, mask, conc, cover) {
+        wasm.roadkernel_detail(this.__wbg_ptr, flags, solid, mask, conc, cover);
+    }
+    /**
+     * the floor of an open drain under (x, y) (NaN: none), on the ground as a chunk's roads lie on it ...
+     * @param {GroundMesh} g
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} fine
+     * @param {boolean} high
+     * @returns {number}
+     */
+    drain_floor(g, x, y, fine, high) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_drain_floor(this.__wbg_ptr, g.__wbg_ptr, x, y, fine, high);
+        return ret;
+    }
+    /**
+     * ... or as it is, where a chunk has none
+     * @param {GroundTerrain} g
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    drain_floor_bare(g, x, y) {
+        _assertClass(g, GroundTerrain);
+        const ret = wasm.roadkernel_drain_floor_bare(this.__wbg_ptr, g.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * the open drains from now on (drains.rs)
+     * @param {Float64Array} rows
+     */
+    drains(rows) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_drains(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the dropped kerbs (drops.ts rows)
+     * @param {Float64Array} rows
+     */
+    drops(rows) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_drops(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * dust on the edges of the staged surface, number `k` of list 0; `spill`: not where a surface of list 1 lies beside it
+     * @param {GroundMesh} g
+     * @param {number} k
+     * @param {number} earth
+     * @param {boolean} spill
+     * @param {RoadLooks} looks
+     * @param {Float64Array} rows
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    dust(g, k, earth, spill, looks, rows, base, keep) {
+        _assertClass(g, GroundMesh);
+        _assertClass(looks, RoadLooks);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_dust(this.__wbg_ptr, g.__wbg_ptr, k, earth, spill, looks.__wbg_ptr, ptr0, len0, base, keep);
+        return ret >>> 0;
+    }
+    /**
+     * The real edges of the carriageways in list 0, for the dust that gathers against them: not the chunk's borders, not
+     * seams with another road's surface, not an edge a reshaped kerb has left (`n` staged fills); then the reshaped
+     * kerbs' new lines (`more`: x0, y0, x1, y1 each)
+     * @param {number} n
+     * @param {Float64Array} more
+     */
+    edges(n, more) {
+        const ptr0 = passArrayF64ToWasm0(more, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_edges(this.__wbg_ptr, n, ptr0, len0);
+    }
+    /**
+     * the planes a look set on a road ends at (RoadLooks.ends)
+     * @param {Float64Array} e
+     */
+    ends(e) {
+        const ptr0 = passArrayF64ToWasm0(e, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_ends(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the side faces of a raised surface `lift` m up (the staged rings), from under the ground to its top, the top lowered
+     * where a dropped kerb lowers the surface. With `cut`, the city's: only outside the surfaces drawn over it, and along
+     * the edges of those cutting through it
+     * @param {GroundMesh} g
+     * @param {number} lift
+     * @param {boolean} cut
+     */
+    faces(g, lift, cut) {
+        _assertClass(g, GroundMesh);
+        wasm.roadkernel_faces(this.__wbg_ptr, g.__wbg_ptr, lift, cut);
+    }
+    /**
+     * grates along a kerb or covers along a centre line of `n` staged points (the medians are list 2)
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {boolean} kerb
+     * @param {boolean} own
+     * @param {number} hl
+     * @param {number} hw
+     * @param {RoadLooks} looks
+     * @param {Float64Array} rows
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    grates(g, n, kerb, own, hl, hw, looks, rows, base, keep) {
+        _assertClass(g, GroundMesh);
+        _assertClass(looks, RoadLooks);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_grates(this.__wbg_ptr, g.__wbg_ptr, n, kerb, own, hl, hw, looks.__wbg_ptr, ptr0, len0, base, keep);
+        return ret >>> 0;
+    }
+    /**
+     * the staged rings as a hatched area (markings.ts MDK.hatch)
+     * @param {GroundMesh} g
+     * @param {number} mx
+     * @param {number} my
+     * @param {number} ux
+     * @param {number} uy
+     * @param {number} kind
+     * @param {number} fade
+     * @param {number} seed
+     * @param {number} size
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    hatch(g, mx, my, ux, uy, kind, fade, seed, size, base, keep) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_hatch(this.__wbg_ptr, g.__wbg_ptr, mx, my, ux, uy, kind, fade, seed, size, base, keep);
+        return ret >>> 0;
+    }
+    /**
+     * a kerb along `n` staged points: `paint` its colour as 0x1rrggbb (0: bare), `style` its section, `inlets` metres along
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} paint
+     * @param {number} along0
+     * @param {number} caps
+     * @param {number} style
+     * @param {Float64Array} inlets
+     */
+    kerb(g, n, paint, along0, caps, style, inlets) {
+        _assertClass(g, GroundMesh);
+        const ptr0 = passArrayF64ToWasm0(inlets, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_kerb(this.__wbg_ptr, g.__wbg_ptr, n, paint, along0, caps, style, ptr0, len0);
+    }
+    /**
+     * the staged rings as a surface in one colour, or a worn carriageway (AXES)
+     * @param {GroundMesh} g
+     * @param {number} layer
+     * @param {number} lift
+     * @param {number} r
+     * @param {number} gr
+     * @param {number} b
+     * @param {number} flags
+     * @param {number} base
+     * @returns {number}
+     */
+    lay(g, layer, lift, r, gr, b, flags, base) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_lay(this.__wbg_ptr, g.__wbg_ptr, layer, lift, r, gr, b, flags, base);
+        return ret >>> 0;
+    }
+    /**
+     * ... piece by piece in the looks of the roads it lies along (surf.rs Paint::Looks)
+     * @param {GroundMesh} g
+     * @param {RoadLooks} looks
+     * @param {number} mode
+     * @param {Float64Array} rows
+     * @param {number} layer
+     * @param {number} lift
+     * @param {number} pattern
+     * @param {number} scheme
+     * @param {number} tone
+     * @param {number} whole
+     * @param {number} flags
+     * @param {number} base
+     * @returns {number}
+     */
+    lay_looks(g, looks, mode, rows, layer, lift, pattern, scheme, tone, whole, flags, base) {
+        _assertClass(g, GroundMesh);
+        _assertClass(looks, RoadLooks);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_lay_looks(this.__wbg_ptr, g.__wbg_ptr, looks.__wbg_ptr, mode, ptr0, len0, layer, lift, pattern, scheme, tone, whole, flags, base);
+        return ret >>> 0;
+    }
+    /**
+     * ... in block paving along its edges
+     * @param {GroundMesh} g
+     * @param {number} lift
+     * @param {number} pattern
+     * @param {number} scheme
+     * @param {number} tone
+     * @param {number} flags
+     * @param {number} base
+     * @returns {number}
+     */
+    lay_paved(g, lift, pattern, scheme, tone, flags, base) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_lay_paved(this.__wbg_ptr, g.__wbg_ptr, lift, pattern, scheme, tone, flags, base);
+        return ret >>> 0;
+    }
+    /**
+     * the concrete's look from here on (src/surface/look.ts packConcrete)
+     * @param {Uint8Array} b
+     */
+    look(b) {
+        const ptr0 = passArray8ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_look(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * Where what was made lies: the solid's and the mask's spans as `batch` has them (14 each), the concrete's (its places,
+     * colours, three parts of the look, heights and faces, each with its length, its bounds' place, its vertices), the
+     * covers' (places, where on it, params, indices, bounds, vertices), the pits' openings and insides
+     * @returns {number}
+     */
+    made() {
+        const ret = wasm.roadkernel_made(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.roadkernel_new();
+        this.__wbg_ptr = ret;
+        RoadKernelFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * whether (x, y) is on one of them (but number `but`)
+     * @param {number} slot
+     * @param {number} x
+     * @param {number} y
+     * @param {number} but
+     * @returns {boolean}
+     */
+    on_area(slot, x, y, but) {
+        const ret = wasm.roadkernel_on_area(this.__wbg_ptr, slot, x, y, but);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.roadkernel_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * whether any of `n` staged points is within `r` m of an open drain's opening
+     * @param {number} n
+     * @param {number} r
+     * @returns {boolean}
+     */
+    over_drain(n, r) {
+        const ret = wasm.roadkernel_over_drain(this.__wbg_ptr, n, r);
+        return ret !== 0;
+    }
+    /**
+     * the pockets of bare ground staged kerbs left in a road (pockets.rs), into the answer: how many numbers
+     * @returns {number}
+     */
+    pockets() {
+        const ret = wasm.roadkernel_pockets(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a ribbon of paint along `n` staged points
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} hw
+     * @param {number} kind
+     * @param {number} fade
+     * @param {number} size
+     * @param {number} seed
+     * @param {number} along0
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    ribbon(g, n, hw, kind, fade, size, seed, along0, base, keep) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_ribbon(this.__wbg_ptr, g.__wbg_ptr, n, hw, kind, fade, size, seed, along0, base, keep);
+        return ret >>> 0;
+    }
+    /**
+     * room for `n` numbers to be staged; where
+     * @param {number} n
+     * @returns {number}
+     */
+    room(n) {
+        const ret = wasm.roadkernel_room(this.__wbg_ptr, n);
+        return ret >>> 0;
+    }
+    /**
+     * patches, holes, stains or puddles over the staged surface
+     * @param {GroundMesh} g
+     * @param {number} density
+     * @param {number} seed
+     * @param {boolean} fresh
+     * @param {boolean} puddles
+     * @param {RoadLooks} looks
+     * @param {Float64Array} rows
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    scatter(g, density, seed, fresh, puddles, looks, rows, base, keep) {
+        _assertClass(g, GroundMesh);
+        _assertClass(looks, RoadLooks);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_scatter(this.__wbg_ptr, g.__wbg_ptr, density, seed, fresh, puddles, looks.__wbg_ptr, ptr0, len0, base, keep);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) RoadKernel.prototype[Symbol.dispose] = RoadKernel.prototype.free;
+
+export class RoadLooks {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RoadLooksFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_roadlooks_free(ptr, 0);
+    }
+    /**
+     * the look at a point: twice its number, and 1 when right of its line; -1 none
+     * @param {number} x
+     * @param {number} y
+     * @param {number} mode
+     * @returns {number}
+     */
+    at(x, y, mode) {
+        const ret = wasm.roadlooks_at(this.__wbg_ptr, x, y, mode);
+        return ret;
+    }
+    /**
+     * the ends of the looks' lines in the box: x, y, the way along the line there, how far across it reaches, each
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @returns {Float64Array}
+     */
+    ends(x0, y0, x1, y1) {
+        const ret = wasm.roadlooks_ends(this.__wbg_ptr, x0, y0, x1, y1);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * whether any look lies near the box
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @returns {boolean}
+     */
+    near(x0, y0, x1, y1) {
+        const ret = wasm.roadlooks_near(this.__wbg_ptr, x0, y0, x1, y1);
+        return ret !== 0;
+    }
+    /**
+     * `lines`: every look's line, x, y a point; `starts`: where each begins (points), and the end; `hw`: half widths
+     * @param {Float64Array} lines
+     * @param {Uint32Array} starts
+     * @param {Float64Array} hw
+     */
+    constructor(lines, starts, hw) {
+        const ptr0 = passArrayF64ToWasm0(lines, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(starts, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF64ToWasm0(hw, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.roadlooks_new(ptr0, len0, ptr1, len1, ptr2, len2);
+        this.__wbg_ptr = ret;
+        RoadLooksFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * a line as runs of one look each: from and to (metres along it) and the look as `at` gives it; empty: none of it
+     *     *  has one
+     * @param {Float64Array} pts
+     * @param {number} mode
+     * @returns {Float64Array}
+     */
+    runs(pts, mode) {
+        const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadlooks_runs(this.__wbg_ptr, ptr0, len0, mode);
+        var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v2;
+    }
+}
+if (Symbol.dispose) RoadLooks.prototype[Symbol.dispose] = RoadLooks.prototype.free;
+
+/**
  * A broken mesh with its broken faces split to `len` and moved by one 3D self-affine noise field (so pieces that met
  * still fit), the solid's own faces flat and still (src/destruct/crackFracture.ts roughen reads it).
  */
@@ -1359,6 +2024,81 @@ export function crack_pattern(p) {
 }
 
 /**
+ * Decks in (each: points, number, width, half width, its box, then x, y, z, normal x and y, how sunk, barrier left and
+ * right, edge line left and right a point); out, each: whether its start and end keep their caps, then z, how sunk,
+ * hidden, the barriers and the edge lines a point; then the wedges to fill where ends meet: deck, height, how many
+ * numbers, the ring
+ * @param {Float64Array} a
+ * @param {number} count
+ * @returns {Float64Array}
+ */
+export function decks_resolve(a, count) {
+    const ptr0 = passArrayF64ToWasm0(a, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.decks_resolve(ptr0, len0, count);
+    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v2;
+}
+
+/**
+ * which of these points (x, y pairs) lie on a station's forecourt (`rows`: src/fuel/index.ts fuelCutRows): 1 each
+ * (src/gen/roads.ts: the rule-placed billboards stand off them)
+ * @param {Float64Array} rows
+ * @param {Float64Array} xy
+ * @returns {Uint8Array}
+ */
+export function on_forecourt(rows, xy) {
+    const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(xy, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.on_forecourt(ptr0, len0, ptr1, len1);
+    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v3;
+}
+
+/**
+ * and each opening of their mask, which holds both ways up, once: the anticlockwise copy
+ * @param {Float32Array} p
+ * @param {Uint32Array} idx
+ * @returns {Float64Array}
+ */
+export function pit_open(p, idx) {
+    const ptr0 = passArrayF32ToWasm0(p, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.pit_open(ptr0, len0, ptr1, len1);
+    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v3;
+}
+
+/**
+ * What the drains drawn in the editor (src/gen/drains.ts: their surfaces, three.js axes; a surface's kind the first of four
+ * bytes a corner) add to a chunk's pits: their surfaces but the water as what is inside
+ * @param {Float32Array} p
+ * @param {Uint8Array} surf
+ * @param {Uint32Array} idx
+ * @param {number} water
+ * @returns {Float64Array}
+ */
+export function pit_tris(p, surf, idx, water) {
+    const ptr0 = passArrayF32ToWasm0(p, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray8ToWasm0(surf, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.pit_tris(ptr0, len0, ptr1, len1, ptr2, len2, water);
+    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v4;
+}
+
+/**
  * the point `d` m along a line (x, y in turn): a gate's middle
  * @param {Float64Array} pts
  * @param {number} d
@@ -1512,6 +2252,9 @@ function __wbg_get_imports() {
 const BuildingMesherFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_buildingmesher_free(ptr, 1));
+const ConcKernelFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_conckernel_free(ptr, 1));
 const CrackPatternOutFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_crackpatternout_free(ptr, 1));
@@ -1527,6 +2270,15 @@ const GroundMeshFinalization = (typeof FinalizationRegistry === 'undefined')
 const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundterrain_free(ptr, 1));
+const RoadCollideFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_roadcollide_free(ptr, 1));
+const RoadKernelFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_roadkernel_free(ptr, 1));
+const RoadLooksFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_roadlooks_free(ptr, 1));
 const RoughOutFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_roughout_free(ptr, 1));

@@ -42,10 +42,10 @@ pub struct Pieces {
 }
 
 impl Pieces {
-    fn clear(&mut self) { self.v.clear(); self.end.clear(); }
-    fn close(&mut self) { self.end.push(self.v.len() as u32); }
-    fn push(&mut self, p: &[f64]) { self.v.extend_from_slice(p); self.close(); }
-    fn get(&self, k: usize) -> &[f64] { &self.v[if k > 0 { self.end[k - 1] as usize } else { 0 }..self.end[k] as usize] }
+    pub fn clear(&mut self) { self.v.clear(); self.end.clear(); }
+    pub fn close(&mut self) { self.end.push(self.v.len() as u32); }
+    pub fn push(&mut self, p: &[f64]) { self.v.extend_from_slice(p); self.close(); }
+    pub fn get(&self, k: usize) -> &[f64] { &self.v[if k > 0 { self.end[k - 1] as usize } else { 0 }..self.end[k] as usize] }
 }
 
 /// the room the splitting works in, kept between calls: a pair of lists a level, and a polygon's two halves
@@ -70,7 +70,7 @@ pub struct On<'a> {
 
 impl On<'_> {
     #[inline]
-    fn h(&self, x: f64, y: f64) -> f64 {
+    pub fn h(&self, x: f64, y: f64) -> f64 {
         if self.fine { self.t.road(self.bed, x, y, self.high) } else { self.t.drawn(self.bed, x, y, self.high) }
     }
     /// the finest lines there are here
@@ -191,13 +191,15 @@ impl On<'_> {
 fn split_convex(g: &Lines, p: &[f64], fam: u32, k: f64, a: &mut Vec<f64>, b: &mut Vec<f64>) {
     let n = p.len() / 2;
     b.clear();
+    if n == 0 { return; }
+    let at = |i: usize| { let f = g.f(fam, p[2 * i], p[2 * i + 1]) - k; if f.abs() < EPS { 0.0 } else { f } };
+    let f0 = at(0);
+    let mut fj = f0;
     for i in 0..n {
-        let j = (i + 1) % n;
+        let j = if i + 1 == n { 0 } else { i + 1 };
         let (xi, yi, xj, yj) = (p[2 * i], p[2 * i + 1], p[2 * j], p[2 * j + 1]);
-        let mut fi = g.f(fam, xi, yi) - k;
-        let mut fj = g.f(fam, xj, yj) - k;
-        if fi.abs() < EPS { fi = 0.0; }
-        if fj.abs() < EPS { fj = 0.0; }
+        let fi = fj;
+        fj = if j == 0 { f0 } else { at(j) };
         if fi <= 0.0 { a.extend_from_slice(&[xi, yi]); }
         if fi >= 0.0 { b.extend_from_slice(&[xi, yi]); }
         if (fi < 0.0 && fj > 0.0) || (fi > 0.0 && fj < 0.0) {

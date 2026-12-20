@@ -15,7 +15,7 @@ import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import { buildLandmark, landmarkTransfer, type LandmarkMesh } from '../gen/landmark';
 import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn, setHeroRoutes } from '../hero/index';
-import { fuelCutRows, fuelSkips, fuelWallCutIn, setFuel, setFuelEdits, stationsIn } from '../fuel/index';
+import { fuelCutRows, fuelSkips, setFuel, setFuelEdits, stationsIn } from '../fuel/index';
 import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
@@ -270,7 +270,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const lms = part === 'r' ? (await landmarkColsIn(x0, y0, x0 + chunkSize, y0 + chunkSize)).filter((l): l is LandmarkMesh => !!l) : [];
       collide = collideRoads(key, centreC, terrain, rb,
         p1 && sl && part === 'd' ? buildRoadDetail(p1, sl, centreC, chunkSize, terrain,
-          m5 && hero ? fuelWallCutIn(centreC[0] - chunkSize / 2, centreC[1] - chunkSize / 2, centreC[0] + chunkSize / 2, centreC[1] + chunkSize / 2) : null, block,
+          m5 && hero ? fuelCutRows(centreC[0] - chunkSize / 2, centreC[1] - chunkSize / 2, centreC[0] + chunkSize / 2, centreC[1] + chunkSize / 2) : null, block,
           blocksAround(m.ci, m.cj), pits ?? undefined) : null,
         p1 && sl && part === 'r' ? carriageways(p1, sl) : null, pits,
         rb ? rb.bed : p1 && sl ? roadBed(p1, sl, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null, lms);
@@ -399,7 +399,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     else if (m.kind === 'bridges') road = buildBridgeChunk(pack, slice, centre, chunkSize, terrain, blockEditsOf(m.ci, m.cj), blocksAround(m.ci, m.cj));
     // (the rule-placed kiosks, stalls and billboards keep off the fuel stations' forecourts: null without stations near)
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain,
-      m5 && hero ? fuelWallCutIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null,
+      m5 && hero ? fuelCutRows(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null,
       blockEditsOf(m.ci, m.cj), blocksAround(m.ci, m.cj));
   }
   // a block the packs have no buildings in, with buildings placed in the editor: theirs alone

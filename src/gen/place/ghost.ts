@@ -13,6 +13,7 @@ export const KIND = { changed: 0, hidden: 1, surface: 2, was: 3, baking: 4 } as 
 const MITRE_LIMIT = 3;
 const SURFACE_RGB: Record<SurfaceKind, [number, number, number]> = {
   asphalt: [0.16, 0.17, 0.19], dirt: [0.62, 0.33, 0.19], concrete: [0.72, 0.71, 0.68], gravel: [0.55, 0.52, 0.47], pavers: [0.58, 0.5, 0.44],
+  asphaltNew: [0.1, 0.1, 0.11], asphaltDusty: [0.34, 0.31, 0.28], concreteOld: [0.58, 0.57, 0.54],
 };
 
 export interface GhostItem { edit: RoadEdit; baking: boolean; selected: boolean }
