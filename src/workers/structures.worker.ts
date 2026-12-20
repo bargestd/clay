@@ -35,29 +35,13 @@ scope.onmessage = async (e: MessageEvent) => {
   const t: TerrainSampler = terrain;
   const ch = Math.cos(m.heading), sh = Math.sin(m.heading);
   const ground = (u: number, v: number) => t.heightAt(m.x + u * ch - v * sh, m.y + u * sh + v * ch);
-  const natural = (u: number, v: number) => t.naturalAt(m.x + u * ch - v * sh, m.y + u * sh + v * ch);
   let meshes: unknown = null;
   if (m.kind === 'footbridge') {
     const site = fsites.get(m.site);
     if (site) meshes = buildFootbridge(site, footbridgeParams(site, m.edit), ground);
   } else {
     const site = isites.get(m.site);
-    if (site) {
-      const [su, , sv] = m.edit?.scale ?? [1, 1, 1];
-      // piers keep clear of the ground roads under the kit (in the kit's unscaled axes)
-      const inRoad = (u: number, v: number) => {
-        const uu = u / su, vv = v / sv;
-        for (const [u0, v0, u1, v1, hw] of site.under) {
-          const du = u1 - u0, dv = v1 - v0, l2 = du * du + dv * dv || 1e-9;
-          const tt = Math.max(0, Math.min(1, ((uu - u0) * du + (vv - v0) * dv) / l2));
-          if (Math.hypot(u0 + du * tt - uu, v0 + dv * tt - vv) < hw + 0.6) return true;
-        }
-        return false;
-      };
-      // (where it was laid: its decks at the pipeline's own heights, as the lanes on them)
-      const inPlace = Math.hypot(m.x - site.x, m.y - site.y) < 0.05 && Math.abs(m.heading) < 1e-4 && su === 1 && sv === 1;
-      meshes = buildInterchange(site, m.edit, ground, inRoad, natural, inPlace);
-    }
+    if (site) meshes = buildInterchange(site, m.edit, t.k, m.x, m.y, m.heading);
   }
   const res: StructResult = { type: 'built', req: m.req, id: m.id, kind: m.kind, meshes, ms: performance.now() - t0 };
   scope.postMessage(res, buffers(meshes));

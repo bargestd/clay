@@ -4,28 +4,39 @@
 //! what reaches it (cuts, drops, looks' ends, centre lines, real edges); then a call a surface, whose vertices and
 //! triangles the caller copies out of `batch` in order.
 pub mod bed;
+pub mod clip;
 pub mod collide;
 pub mod conc;
+pub mod decks;
 pub mod deco;
 pub mod detail;
 pub mod drains;
 pub mod drops;
+pub mod fills;
+pub mod furn;
 pub mod line;
-pub mod mesh;
 pub mod pockets;
 pub mod poly;
+pub mod rail;
+pub mod ramps;
+pub mod street;
 pub mod surf;
+pub mod xing;
+pub use accra_ground::mesh;
 
 use crate::roadlook::RoadLooks;
 use crate::walls::hyp;
+use accra_ground::crossings::{Field, RailCrossings};
 use accra_ground::drape::On;
 use accra_ground::{GroundMesh, GroundTerrain};
+use decks::{Place, Zones};
 use detail::Detail;
 use drains::Drains;
 use drops::Drops;
 use mesh::{Batch, Decal};
 use poly::{box_of, in_rings, Area, Areas, Rings};
-use surf::{Axes, Chunk, Cutter, Edges, Layer, Paint, Surface, WHITE};
+use surf::{Chunk, Cutter, Edges, Layer, Paint, Surface, WHITE};
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -36,13 +47,25 @@ pub struct RoadKernel {
     ch: Chunk,
     lay: Layer,
     m: Batch,
+    /// the decks over an open drain the editor drew
+    up: Batch,
     d: Decal,
     ts: Vec<f64>,
     mask: Vec<u8>,
-    /// lists of the chunk's surfaces, to ask whether a point is on one (carriageways, sides, medians)
-    areas: [Areas; 3],
+    /// the chunk's ground laid flat under its roads, as it was last made
+    tile: Vec<f32>,
+    /// lists of the chunk's surfaces, to ask whether a point is on one (carriageways, sides, medians, and the carriageways
+    /// by their layer)
+    areas: [Areas; 4],
     /// the open drains drawn in the editor, as long as they stay the same
     drain: Drains,
+    /// the placed structures' zones, and the level crossings: both as long as the worker is told no other
+    zones: Zones,
+    rails: Option<Rc<Field>>,
+    /// the speed ramps' looks set in the editor, and the boxes of the ramps near the chunk
+    looks: ramps::Looks,
+    boxes: Vec<ramps::Box6>,
+    furn: furn::Furn,
     /// what stands along the streets, until it is taken
     dt: Detail,
     span: [u32; 14],
@@ -65,36 +88,39 @@ impl RoadKernel {
         self.batch()
     }
     /// where the batch lies: each array's place and length, and the bounds' place
-    fn batch(&mut self) -> *const u32 {
-        let m = &self.m;
-        self.span = [
-            m.p.as_ptr() as u32, m.p.len() as u32, m.layer.as_ptr() as u32, m.layer.len() as u32, m.col.as_ptr() as u32, m.col.len() as u32,
-            m.road.as_ptr() as u32, m.road.len() as u32, m.idx.as_ptr() as u32, m.idx.len() as u32, m.bb.as_ptr() as u32, m.nv, 0, 0,
-        ];
-        self.span.as_ptr()
-    }
-    /// a batch of decals made by `f` of the ground, the staged numbers, the chunk and its lists of surfaces
+    fn batch(&mut self) -> *const u32 { self.span = solid_at(&self.m); self.span.as_ptr() }
+    /// a batch of decals made by `f` of the ground, the staged numbers, the chunk and its lists of surfaces; with `keep`
+    /// what lies on a railway crossing's table raised onto it
     fn decals(&mut self, g: &GroundMesh, high: bool, base: u32, keep: bool, f: impl FnOnce(&On, &mut Laid, &mut Decal)) -> *const u32 {
-        let RoadKernel { inp, ch, lay, d, ts, areas, fine, .. } = self;
+        let RoadKernel { inp, ch, lay, d, ts, areas, fine, rails, boxes, .. } = self;
         d.begin(base, keep);
-        g.with(|t, bed| f(&On { t, bed, fine: *fine, high }, &mut Laid { inp, ch, lay, ts, areas }, d));
-        self.span = [
-            d.p.as_ptr() as u32, d.p.len() as u32, d.uv.as_ptr() as u32, d.uv.len() as u32, d.prm.as_ptr() as u32, d.prm.len() as u32,
-            d.idx.as_ptr() as u32, d.idx.len() as u32, d.at.as_ptr() as u32, d.at.len() as u32, d.bb.as_ptr() as u32, d.nv, 0, 0,
-        ];
+        g.with(|t, bed| {
+            let on = On { t, bed, fine: *fine, high };
+            f(&on, &mut Laid { inp, ch, lay, ts, areas, boxes }, d);
+            if let (true, Some(x)) = (keep, rails) { d.on_tables(x, |x, y| on.h(x, y)); }
+        });
+        self.span = decals_at(d);
         self.span.as_ptr()
     }
 }
+fn solid_at(m: &Batch) -> [u32; 14] {
+    [m.p.as_ptr() as u32, m.p.len() as u32, m.layer.as_ptr() as u32, m.layer.len() as u32, m.col.as_ptr() as u32, m.col.len() as u32,
+        m.road.as_ptr() as u32, m.road.len() as u32, m.idx.as_ptr() as u32, m.idx.len() as u32, m.bb.as_ptr() as u32, m.nv, 0, 0]
+}
+fn decals_at(d: &Decal) -> [u32; 14] {
+    [d.p.as_ptr() as u32, d.p.len() as u32, d.uv.as_ptr() as u32, d.uv.len() as u32, d.prm.as_ptr() as u32, d.prm.len() as u32,
+        d.idx.as_ptr() as u32, d.idx.len() as u32, 0, 0, d.bb.as_ptr() as u32, d.nv, 0, 0]
+}
 /// what a batch of decals is made from
-struct Laid<'a> { inp: &'a [f64], ch: &'a Chunk, lay: &'a mut Layer, ts: &'a mut Vec<f64>, areas: &'a [Areas; 3] }
+struct Laid<'a> { inp: &'a [f64], ch: &'a Chunk, lay: &'a mut Layer, ts: &'a mut Vec<f64>, areas: &'a [Areas; 4], boxes: &'a [ramps::Box6] }
 
 #[wasm_bindgen]
 impl RoadKernel {
     #[wasm_bindgen(constructor)]
     pub fn new() -> RoadKernel {
         RoadKernel {
-            inp: Vec::new(), out: Vec::new(), fine: false, ch: Chunk::default(), lay: Layer::default(), m: Batch::default(), d: Decal::default(), ts: Vec::new(), mask: Vec::new(),
-            areas: Default::default(), drain: Drains::default(), dt: Detail::default(), span: [0; 14], spans: [0; 52],
+            inp: Vec::new(), out: Vec::new(), fine: false, ch: Chunk::default(), lay: Layer::default(), m: Batch::default(), up: Batch::default(), d: Decal::default(), ts: Vec::new(), mask: Vec::new(), tile: Vec::new(),
+            areas: Default::default(), drain: Drains::default(), zones: Zones::default(), rails: None, looks: Default::default(), boxes: Vec::new(), furn: Default::default(), dt: Detail::default(), span: [0; 14], spans: [0; 52],
         }
     }
 
@@ -110,9 +136,15 @@ impl RoadKernel {
         self.fine = fine;
         self.ch = Chunk { b: [x0, y0, x1, y1], ..Default::default() };
     }
-    /// `n` staged areas (rings each) that cut the city's surfaces away; whether any is near
-    pub fn cut(&mut self, n: usize) -> bool {
+    /// `n` staged areas (rings each) that cut the city's surfaces away, and after the first `before` of them what the level
+    /// crossings cut (`rails`: 1 their tables, 2 the sidewalks' strips of track); whether any is near
+    pub fn cut(&mut self, n: usize, before: usize, rails: u8) -> bool {
         let b = self.ch.b;
+        let (mut n, mut at, mut x) = (n, 0, Vec::new());
+        if let (1.., Some(f)) = (rails, &self.rails) { n += if rails == 1 { xing::tables(f, &b, &mut x) } else { xing::strips(f, &b, &mut x) }; }
+        if n == 0 { return false; }
+        for _ in 0..before { Rings::read(&self.inp, &mut at); }
+        self.inp.splice(at..at, x);
         let c = Cutter::new(&self.inp, n, [b[0] - 2.0, b[1] - 2.0, b[2] + 2.0, b[3] + 2.0], &mut self.lay.cv);
         let some = !c.empty();
         self.ch.cut = some.then_some(c);
@@ -122,9 +154,6 @@ impl RoadKernel {
     pub fn drops(&mut self, rows: &[f64]) { let d = Drops::new(rows); self.ch.drop = (!d.empty()).then_some(d); }
     /// the planes a look set on a road ends at (RoadLooks.ends)
     pub fn ends(&mut self, e: &[f64]) { self.ch.ends = e.to_vec(); }
-    /// `n` staged centre lines (surf.rs Axes)
-    pub fn axes(&mut self, n: usize) { self.ch.axes = Axes::new(&self.inp, n, self.ch.b[0], self.ch.b[1]); }
-
     /// list `slot` of surfaces: `n` staged, each its number then its rings
     pub fn areas(&mut self, slot: usize, n: usize) {
         let mut k = 0;
@@ -177,28 +206,23 @@ impl RoadKernel {
     pub fn lay(&mut self, g: &GroundMesh, layer: u8, lift: f64, r: u8, gr: u8, b: u8, flags: u32, base: u32) -> *const u32 {
         self.surface(g, Surface { layer, lift, col: [r, gr, b], paint: Paint::Plain, cut: flags & CUT != 0, drop: flags & DROP != 0, axes: flags & AXES != 0 }, flags & HIGH != 0, base)
     }
-    /// ... in block paving along its edges
+    /// ... in block paving: its design (a pattern that is no number: the one its place has), laid along its edges (`angle` no
+    /// number), along its main axis (infinite) or at an angle
     #[allow(clippy::too_many_arguments)]
-    pub fn lay_paved(&mut self, g: &GroundMesh, lift: f64, pattern: f64, scheme: f64, tone: f64, flags: u32, base: u32) -> *const u32 {
-        self.surface(g, Surface { layer: surf::PAVERS, lift, col: WHITE, paint: Paint::Paved { pattern, scheme, tone }, cut: flags & CUT != 0, drop: flags & DROP != 0, axes: false }, flags & HIGH != 0, base)
+    pub fn lay_paved(&mut self, g: &GroundMesh, lift: f64, pattern: f64, scheme: f64, tone: f64, angle: f64, flags: u32, base: u32) -> *const u32 {
+        let r = Rings::read(&self.inp, &mut 0).first();
+        let [pattern, scheme, tone] = if pattern.is_nan() { surf::paver_style(surf::centre(r)) } else { [pattern, scheme, tone] };
+        let (col, paint) = if angle.is_nan() { (WHITE, Paint::Paved { pattern, scheme, tone }) } else { (surf::paver(if angle.is_finite() { angle } else { surf::main_axis(r) }, pattern, scheme, tone), Paint::Plain) };
+        self.surface(g, Surface { layer: surf::PAVERS, lift, col, paint, cut: flags & CUT != 0, drop: flags & DROP != 0, axes: false }, flags & HIGH != 0, base)
     }
-    /// ... piece by piece in the looks of the roads it lies along (surf.rs Paint::Looks)
+    /// ... piece by piece in the looks of the roads it lies along (surf.rs Paint::Looks), else as its place has it, along
+    /// its edges or (`main`) its main axis
     #[allow(clippy::too_many_arguments)]
-    pub fn lay_looks(&mut self, g: &GroundMesh, looks: &RoadLooks, mode: u8, rows: &[f64], layer: u8, lift: f64, pattern: f64, scheme: f64, tone: f64, whole: f64, flags: u32, base: u32) -> *const u32 {
-        let paint = Paint::Looks { looks, mode, rows, own: [pattern, scheme, tone], whole };
+    pub fn lay_looks(&mut self, g: &GroundMesh, looks: &RoadLooks, mode: u8, rows: &[f64], layer: u8, lift: f64, main: bool, flags: u32, base: u32) -> *const u32 {
+        let r = Rings::read(&self.inp, &mut 0).first();
+        let paint = Paint::Looks { looks, mode, rows, own: surf::paver_style(surf::centre(r)), whole: if main { surf::main_axis(r) } else { f64::NAN } };
         self.surface(g, Surface { layer, lift, col: WHITE, paint, cut: flags & CUT != 0, drop: flags & DROP != 0, axes: false }, flags & HIGH != 0, base)
     }
-
-    /// which corners of the terrain's cells `n` staged rings (each a surface's) touch (bed.rs); where the mask lies
-    pub fn bed_mask(&mut self, n: usize, x0: f64, y1: f64) -> *const u8 {
-        self.mask.clear();
-        self.mask.resize(bed::CORNERS, 0);
-        let (mut k, mut uv, mut xs) = (0, Vec::new(), Vec::new());
-        for _ in 0..n { bed::mark(&mut self.mask, Rings::read(&self.inp, &mut k).v, x0, y1, &mut uv, &mut xs); }
-        self.mask.as_ptr()
-    }
-    /// the pockets of bare ground staged kerbs left in a road (pockets.rs), into the answer: how many numbers
-    pub fn pockets(&mut self) -> usize { self.out.clear(); pockets::find(&self.inp, &mut self.out); self.out.len() }
 
     // ---- decals: `base` the mesh's vertices so far, `keep` mesh.rs Decal's; `looks` the roads' (or none set), `rows` a
     // ---- number a look (none: there are none near)
@@ -217,15 +241,13 @@ impl RoadKernel {
     pub fn scatter(&mut self, g: &GroundMesh, density: f64, seed: u32, fresh: bool, puddles: bool, looks: &RoadLooks, rows: &[f64], base: u32, keep: bool) -> *const u32 {
         self.decals(g, false, base, keep, |on, l, d| { let r = Rings::read(l.inp, &mut 0); deco::scatter(on, r, l.lay.cv.triangles(r), density, seed, fresh, puddles, looks, rows, d) })
     }
-    /// grates along a kerb or covers along a centre line of `n` staged points (the medians are list 2)
+    /// grates along a kerb or covers along a centre line of `n` staged points, each part between its `gaps` on its own (the
+    /// medians are list 2)
     #[allow(clippy::too_many_arguments)]
-    pub fn grates(&mut self, g: &GroundMesh, n: usize, kerb: bool, own: bool, hl: f64, hw: f64, looks: &RoadLooks, rows: &[f64], base: u32, keep: bool) -> *const u32 {
-        self.decals(g, false, base, keep, |on, l, d| deco::grates(on, l.ch, &l.inp[..2 * n], kerb, own, [hl, hw], &l.areas[0], &l.areas[2], looks, rows, d))
-    }
-    /// the staged rings as a hatched area (markings.ts MDK.hatch)
-    #[allow(clippy::too_many_arguments)]
-    pub fn hatch(&mut self, g: &GroundMesh, mx: f64, my: f64, ux: f64, uy: f64, kind: u8, fade: u8, seed: u8, size: u8, base: u32, keep: bool) -> *const u32 {
-        self.decals(g, false, base, keep, |on, l, d| deco::hatch(on, l.lay.pieces(on, Rings::read(l.inp, &mut 0)), [mx, my], [ux, uy], [kind, fade, seed, size], d))
+    pub fn grates(&mut self, g: &GroundMesh, n: usize, gaps: &[u32], kerb: bool, own: bool, hl: f64, hw: f64, looks: &RoadLooks, rows: &[f64], base: u32, keep: bool) -> *const u32 {
+        self.decals(g, false, base, keep, |on, l, d| for (a, b) in clip::runs(n, gaps) {
+            deco::grates(on, l.ch, &l.inp[2 * a..2 * b + 2], kerb, own, [hl, hw], &l.areas[0], &l.areas[2], looks, rows, d)
+        })
     }
     /// an arrow from the first of `n` staged points to the last
     #[allow(clippy::too_many_arguments)]
@@ -269,31 +291,46 @@ impl RoadKernel {
         g.with(|t, bed| surf::faces(&On { t, bed, fine: *fine, high: false }, Rings::read(inp, &mut 0), lift, cut, ch, out));
         dt.faces(out);
     }
-    /// a kerb along `n` staged points: `paint` its colour as 0x1rrggbb (0: bare), `style` its section, `inlets` metres along
+
+    /// the placed structures' zones from now on (decks.rs Zones)
+    pub fn zones(&mut self, rows: &[f64]) { self.zones = Zones::new(rows); }
+    /// the level crossings from now on (none: they are off)
+    pub fn crossings(&mut self, x: &RailCrossings) { self.rails = Some(x.inner()); }
+    pub fn no_crossings(&mut self) { self.rails = None; }
+    /// the chunk's elevated roads (decks.rs; `n` staged records, the chunk's centre, the pack's quantum): where three
+    /// batches lie, the decks, those over an open drain, and their paint
     #[allow(clippy::too_many_arguments)]
-    pub fn kerb(&mut self, g: &GroundMesh, n: usize, paint: u32, along0: f64, caps: u32, style: u32, inlets: &[f64]) {
-        let RoadKernel { inp, ch, dt, fine, .. } = self;
-        let paint = (paint > 0).then_some([(paint >> 16) as u8, (paint >> 8) as u8, paint as u8]);
-        g.with(|t, bed| dt.kerb(&On { t, bed, fine: *fine, high: false }, ch.drop.as_ref(), &inp[..2 * n], paint, along0, caps, style, inlets));
-    }
-    /// an open drain or a ditch along `n` staged points
-    pub fn channel(&mut self, g: &GroundMesh, n: usize, hw: f64, ditch: bool, caps: u32) {
-        let RoadKernel { inp, dt, fine, .. } = self;
-        g.with(|t, bed| dt.channel(&On { t, bed, fine: *fine, high: false }, &inp[..2 * n], hw, ditch, caps, false));
-    }
-    /// a covered drain along `n` staged points, or its slabs `from` .. `to`
-    #[allow(clippy::too_many_arguments)]
-    pub fn covered(&mut self, g: &GroundMesh, n: usize, hw: f64, k: u32, from: f64, to: f64, last: bool, cover: &[u8], ends: u32) {
-        let RoadKernel { inp, dt, fine, .. } = self;
-        g.with(|t, bed| dt.covered(&On { t, bed, fine: *fine, high: false }, &inp[..2 * n], hw, k, from, to, last, cover, ends));
-    }
-    /// along `n` staged points: a guardrail (0), a median barrier (1), or a slab over a drain `hw` either side (2)
-    pub fn along(&mut self, g: &GroundMesh, n: usize, what: u8, hw: f64) {
-        let RoadKernel { inp, dt, fine, .. } = self;
+    pub fn decks(&mut self, g: &GroundMesh, n: usize, ox: f64, oy: f64, q: f64, replaced: bool, all: bool, solid: u32, up: u32, paint: u32, keep: bool) -> *const u32 {
+        let RoadKernel { inp, ch, m, up: u, d, areas, fine, zones, drain, rails, .. } = self;
+        m.begin(solid);
+        u.begin(up);
+        d.begin(paint, keep);
         g.with(|t, bed| {
-            let (on, p) = (On { t, bed, fine: *fine, high: false }, &inp[..2 * n]);
-            match what { 0 => dt.guardrail(&on, p), 1 => dt.barrier(&on, p), _ => dt.slab(&on, p, hw) }
+            let on = On { t, bed, fine: *fine, high: false };
+            decks::decks(&Place { on: &on, roads: &areas[0], b: ch.b, railed: false }, inp, n, [ox, oy, q], zones, replaced, all, drain, m, u, d);
+            if let (true, Some(x)) = (keep, rails) { d.on_tables(x, |x, y| on.h(x, y)); }
         });
+        self.spans[..14].copy_from_slice(&solid_at(m));
+        self.spans[14..28].copy_from_slice(&solid_at(u));
+        self.spans[28..42].copy_from_slice(&decals_at(d));
+        self.spans.as_ptr()
+    }
+    /// the railway's bridges, banks and ballast (rail.rs; `n` staged records) ...
+    pub fn beds(&mut self, g: &GroundMesh, n: usize, base: u32) -> *const u32 {
+        let RoadKernel { inp, ch, m, ts, areas, fine, rails, .. } = self;
+        m.begin(base);
+        g.with(|t, bed| {
+            let on = On { t, bed, fine: *fine, high: false };
+            rail::beds(&Place { on: &on, roads: &areas[0], b: ch.b, railed: false }, t, rails.as_deref(), inp, n, ts, m);
+        });
+        self.batch()
+    }
+    /// ... and its plain sleepers and rails
+    pub fn sleepers(&mut self, g: &GroundMesh, n: usize, base: u32) -> *const u32 {
+        let RoadKernel { inp, m, ts, fine, rails, .. } = self;
+        m.begin(base);
+        g.with(|t, bed| rail::sleepers(&On { t, bed, fine: *fine, high: false }, t, rails.as_deref(), inp, n, ts, m));
+        self.batch()
     }
 
     /// the open drains from now on (drains.rs)

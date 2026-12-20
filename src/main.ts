@@ -866,7 +866,7 @@ async function main(): Promise<void> {
       const next = rampLooks();
       if (next.length === sent.length && next.every((v, i) => v === sent[i])) return;
       // (the ramps that changed, came or went: their chunks' detail made again, 30 m round each, and their roads: the
-      // painted lines stop at a ramp, src/gen/roads.ts offRamps)
+      // painted lines stop at a ramp, wasm/accra-gen/src/roads/ramps.rs `off`)
       const key = (a: Float32Array, k: number) => a.subarray(k, k + 6).join(',');
       const was = new Set<string>(), now = new Set<string>();
       for (let k = 0; k < sent.length; k += 6) was.add(key(sent, k));

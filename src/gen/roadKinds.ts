@@ -19,7 +19,7 @@ export const L = { asphalt: 0, asphaltWorn: 1, asphaltLight: 2, concrete: 3, con
 export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8, 15: 10, 16: 4, 17: 4 };
 /** decal kinds, read by the decal shader (src/render/roadMaterial.ts) */
 export const DK = { dash: 1, solid: 2, laneDash: 3, edge: 4, stop: 5, zebra: 6, rut: 7, dust: 8, patch: 9, pothole: 10, oil: 11, grate: 12, manhole: 13, arrow: 14, puddle: 15,
-  /** a steel finger joint across a deck (src/gen/deck.ts deckJoints): u metres along from its middle, w metres across */
+  /** a steel finger joint across a deck (wasm/accra-gen/src/roads/decks.rs): u metres along from its middle, w metres across */
   joint: 16 } as const;
 /** road surfaces sit this far above the terrain; decals this far above their surface (m). The roads lie on the ground
  *  as drawn (src/gen/terrainSampler.ts MeshGround), flush: no edge to see under from low down, and the ground the
@@ -42,8 +42,22 @@ export const SIDEWALK_UP = 0.13;
 export const GRATE_L = 0.96, GRATE_W = 0.48;
 export type Rgb = [number, number, number];
 
-/** a speed ramp as Ghana lays them (src/gen/roads.ts speedTable): its paved top along the road, each concrete ramp up to
- *  it, how high it stands (m); its look set in the editor changes these (tableShape) */
+/** a speed ramp as Ghana lays them (wasm/accra-gen/src/roads/ramps.rs): its paved top along the road, each concrete ramp up to
+ *  it, how high it stands (m); its look set in the editor changes these (ramps.rs `shape`) */
 export const TABLE = { top: 3.0, ramp: 1.5, high: 0.09 } as const;
 /** an asphalt hump's (speedHump): its length along the road and its height (m) */
 export const HUMP = { len: 1.7, high: 0.095 } as const;
+
+/**
+ * Interlocking concrete pavers are drawn procedurally by the road shader (src/render/roadMaterial.ts PAVERS_GLSL); on the
+ * pavers layer the vertex colour carries the pattern instead of a tint: r = laying direction (0..255 -> 0..pi, map
+ * angle of the long axis), g = the pattern's low two bits * 64 + the scheme (0..15) * 4 + its high two bits (sixteen
+ * patterns, sixteen schemes), b = tone. Accra sidewalks (reference pass): 200 x 100 mm pavers in a 90-degree herringbone,
+ * faded terracotta or grey, interlocking zig-zag "uni" pavers, plain stretcher bond, often in two colours. (The city's
+ * roads' kernel has its own: wasm/accra-gen/src/roads/surf.rs `paver`)
+ */
+export function paverParams(angle: number, pattern: number, scheme: number, tone: number): Rgb {
+  let a = angle % Math.PI;
+  if (a < 0) a += Math.PI;
+  return [Math.round((a / Math.PI) * 255) % 256, (pattern & 3) * 64 + (scheme & 15) * 4 + ((pattern >> 2) & 3), Math.max(0, Math.min(255, Math.round(tone * 255)))];
+}

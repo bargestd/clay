@@ -30,7 +30,7 @@ export const CLAY_SURFACE: Record<RoadMaterial, 'asphalt' | 'concrete' | 'gravel
 export const isSealed = (m: RoadMaterial): boolean => m !== 'laterite' && m !== 'gravel';
 export const isAsphalt = (m: RoadMaterial): boolean => m === 'asphalt' || m === 'asphaltWorn' || m === 'asphaltDusty';
 
-/** interlocking concrete pavers as the road shader draws them (src/gen/roads.ts PAVE, paverParams) */
+/** interlocking concrete pavers as the road shader draws them (src/gen/roadKinds.ts paverParams) */
 export const PAVER_PATTERNS = ['herringbone', 'uni', 'stretcher', 'herringbone45'] as const;
 export type PaverPattern = (typeof PAVER_PATTERNS)[number];
 export const PATTERN_LABELS: Record<PaverPattern, string> = { herringbone: 'Herringbone', herringbone45: 'Herringbone 45°', uni: 'Zig-zag (uni)', stretcher: 'Stretcher bond' };

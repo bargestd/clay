@@ -75,3 +75,5 @@ pub fn rand01(seed: u32, salt: u32) -> f64 { hash32(seed ^ salt.wrapping_add(0x9
 pub fn u32_of(v: f64) -> u32 { v as i64 as u32 }
 /// the hash of a place, its x and y times `k` rounded
 pub fn hash_at(x: f64, y: f64, k: f64) -> u32 { hash32(u32_of(jround(x * k)).wrapping_mul(73856093) ^ u32_of(jround(y * k)).wrapping_mul(19349663)) }
+/// the hash's input for the square of `w` m a point is in
+pub fn square(x: f64, y: f64, w: f64) -> u32 { u32_of((x / w).floor()).wrapping_mul(73856093) ^ u32_of((y / w).floor()).wrapping_mul(19349663) }

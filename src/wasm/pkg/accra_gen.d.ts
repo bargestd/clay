@@ -246,6 +246,31 @@ export class GroundTerrain {
 }
 
 /**
+ * the crossings for the page's side (src/rail/crossings.ts Crossings)
+ */
+export class RailCrossings {
+    free(): void;
+    [Symbol.dispose](): void;
+    boxes(): Float64Array;
+    dir(i: number, s: number): Float64Array;
+    drop_at(x: number, y: number): number;
+    lift_at(x: number, y: number): number;
+    constructor(f: Float64Array, n: number);
+    on_track(x: number, y: number, pad: number): boolean;
+    point(i: number, s: number, d: number): Float64Array;
+    /**
+     * eight numbers a crossing: the road's extent (a, b), the skew, how far the table reaches, its middle, half the road's
+     * extent along the track, how long before a train it is shut
+     */
+    rows(): Float64Array;
+    strip(i: number): Float64Array;
+    /**
+     * the crossings whose middle is in the box
+     */
+    within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
+}
+
+/**
  * a road chunk's collision as it is made: one a worker
  */
 export class RoadCollide {
@@ -287,7 +312,8 @@ export class RoadKernel {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * along `n` staged points: a guardrail (0), a median barrier (1), or a slab over a drain `hw` either side (2)
+     * along `n` staged points: a guardrail (0) or a median barrier (1), broken either side of a railway crossing's track, as
+     * the drains are (the train runs through), or a slab over a drain `hw` either side (2)
      */
     along(g: GroundMesh, n: number, what: number, hw: number): void;
     /**
@@ -299,33 +325,60 @@ export class RoadKernel {
      */
     arrow(g: GroundMesh, n: number, hw: number, kind: number, fade: number, size: number, base: number, keep: boolean): number;
     /**
-     * `n` staged centre lines (surf.rs Axes)
+     * The chunk's carriageways' centre lines, which the road shader draws its wear by: metres along the way (running on
+     * across chunk borders), offset from the centre line (left of travel positive) and the half width, with the lanes,
+     * traffic level, wear and seed as the colour. `n` staged: points, half width, the colour (3), metres along at the first
+     * point, then the points. A look set on the road, or on a stretch of it, takes the line in parts, each in its look; the
+     * rank stays, so the road still runs through its junctions as it did. `rows`, four a look: its traffic, wear, seed (no
+     * number: the road's own) and dust as the fourth road coordinate carries it (0: the city's)
      */
-    axes(n: number): void;
+    axes(n: number, looks: RoadLooks, rows: Float64Array): void;
     /**
-     * which corners of the terrain's cells `n` staged rings (each a surface's) touch (bed.rs); where the mask lies
+     * The ground laid flat under `n` staged rings (each a surface's) in the chunk of the bounds given, whose corner is the
+     * terrain's mesh corner (i0, j0), and level with the rails at the sunk crossings; where its tile lies (none: it is as it
+     * is)
      */
-    bed_mask(n: number, x0: number, y1: number): number;
+    bed(g: GroundTerrain, n: number, i0: number, j0: number, x0: number, y0: number, x1: number, y1: number): number;
+    /**
+     * the railway's bridges, banks and ballast (rail.rs; `n` staged records) ...
+     */
+    beds(g: GroundMesh, n: number, base: number): number;
     /**
      * a chunk: its bounds, and whether its block is sculpted; nothing else reaching it yet
      */
     begin(x0: number, y0: number, x1: number, y1: number, fine: boolean): void;
     /**
-     * an open drain or a ditch along `n` staged points
+     * the staged rings cut to the chunk, in their place; whether anything is left of them
      */
-    channel(g: GroundMesh, n: number, hw: number, ditch: boolean, caps: number): void;
+    clip(): boolean;
     /**
-     * a covered drain along `n` staged points, or its slabs `from` .. `to`
+     * the level crossings from now on (none: they are off)
      */
-    covered(g: GroundMesh, n: number, hw: number, k: number, from: number, to: number, last: boolean, cover: Uint8Array, ends: number): void;
+    crossings(x: RailCrossings): void;
     /**
-     * `n` staged areas (rings each) that cut the city's surfaces away; whether any is near
+     * which of the chunk's neighbours the crossings' tables laid in it reach into (xing.rs `reach`), and 16 where it lays
+     * any
      */
-    cut(n: number): boolean;
+    crossings_here(): number;
+    /**
+     * `n` staged areas (rings each) that cut the city's surfaces away, and after the first `before` of them what the level
+     * crossings cut (`rails`: 1 their tables, 2 the sidewalks' strips of track); whether any is near
+     */
+    cut(n: number, before: number, rails: number): boolean;
+    /**
+     * the chunk's elevated roads (decks.rs; `n` staged records, the chunk's centre, the pack's quantum): where three
+     * batches lie, the decks, those over an open drain, and their paint
+     */
+    decks(g: GroundMesh, n: number, ox: number, oy: number, q: number, replaced: boolean, all: boolean, solid: number, up: number, paint: number, keep: boolean): number;
     /**
      * `flags`: 1 the concrete library, 2 covered drains' traced tops, 4 road wear, 8 the drains as collision
      */
     detail(flags: number, solid: number, mask: number, conc: number, cover: number): void;
+    /**
+     * A city drain along `n` staged points: open (kind 0), covered (1, `cover` the editor's kind a stretch) or a ditch (2),
+     * stopped either side of a railway crossing (a culvert carries it under the track)
+     */
+    drain(g: GroundMesh, n: number, hw: number, k: number, kind: number, cover: Uint8Array): void;
     /**
      * the floor of an open drain under (x, y) (NaN: none), on the ground as a chunk's roads lie on it ...
      */
@@ -338,6 +391,27 @@ export class RoadKernel {
      * the open drains from now on (drains.rs)
      */
     drains(rows: Float64Array): void;
+    /**
+     * A road drain made in the editor of the city's, merged or broken apart (`gaps`): its part in the chunk, built as the
+     * city's are, capped only at its own ends; slabs each by the chunk its start is in
+     */
+    drawn_drain(g: GroundMesh, n: number, gaps: Uint32Array, hw: number, k: number, kind: number, cover: Uint8Array): void;
+    /**
+     * a kerb drawn or made in the editor along `n` staged points, in parts where it has `gaps`: its part in the chunk
+     */
+    drawn_kerb(g: GroundMesh, n: number, gaps: Uint32Array, paint: number, nodes: Uint32Array): void;
+    /**
+     * a line of paint drawn in the editor along `n` staged points (in parts where it has `gaps`): its part in the chunk
+     */
+    drawn_paint(g: GroundMesh, n: number, gaps: Uint32Array, hw: number, kind: number, fade: number, size: number, seed: number, base: number, keep: boolean): number;
+    /**
+     * A speed ramp on a road drawn in the editor (src/workers/drawnRoads.ts), across it at (x, y), where it runs (tx, ty):
+     * the paved table in the look given, on the road's top (`lift` over the ground), from edge to edge (`half` m either
+     * side), or in two where a raised median parts it (`median` m either side: 0 none); where its batch lies. The answer:
+     * how far it reaches along and across, then its signs, `edge` m from its middle to the road's edge (x, y, the ground,
+     * head each; `ramps`: where the road's are)
+     */
+    drawn_ramp(g: GroundTerrain, lift: number, x: number, y: number, tx: number, ty: number, look: Float64Array, half: number, median: number, edge: number, seed: number, near: Float64Array): number;
     /**
      * the dropped kerbs (drops.ts rows)
      */
@@ -363,29 +437,56 @@ export class RoadKernel {
      */
     faces(g: GroundMesh, lift: number, cut: boolean): void;
     /**
-     * grates along a kerb or covers along a centre line of `n` staged points (the medians are list 2)
+     * what the staged kerbs reshaped in the editor lay beside them (fills.rs), into the answer: how many numbers
      */
-    grates(g: GroundMesh, n: number, kerb: boolean, own: boolean, hl: number, hw: number, looks: RoadLooks, rows: Float64Array, base: number, keep: boolean): number;
+    fills(x0: number, y0: number, x1: number, y1: number): number;
     /**
-     * the staged rings as a hatched area (markings.ts MDK.hatch)
+     * The street furniture and the cables as staged (furn.rs `lay`), in the chunk about (ox, oy): where two batches lie, the
+     * speed ramps and their paint, then the records, the cables and their cells, each a place and a length
      */
-    hatch(g: GroundMesh, mx: number, my: number, ux: number, uy: number, kind: number, fade: number, seed: number, size: number, base: number, keep: boolean): number;
+    furnish(g: GroundMesh, ox: number, oy: number, q: number, seed: number, solid: number, paint: number, keep: boolean): number;
     /**
-     * a kerb along `n` staged points: `paint` its colour as 0x1rrggbb (0: bare), `style` its section, `inlets` metres along
+     * grates along a kerb or covers along a centre line of `n` staged points, each part between its `gaps` on its own (the
+     * medians are list 2)
      */
-    kerb(g: GroundMesh, n: number, paint: number, along0: number, caps: number, style: number, inlets: Float64Array): void;
+    grates(g: GroundMesh, n: number, gaps: Uint32Array, kerb: boolean, own: boolean, hl: number, hw: number, looks: RoadLooks, rows: Float64Array, base: number, keep: boolean): number;
+    /**
+     * A hatched area, its outline `n` staged points: its part in the chunk draped on the ground, u along the whole area's
+     * main axis and w across it, metres about its middle (so each chunk's part carries on the stripes of the next), and an
+     * edge line round it, 0.15 m wide. `seed` below 0: the edge's by its place
+     */
+    hatch(g: GroundMesh, n: number, fade: number, seed: number, size: number, edge: number, base: number, keep: boolean): number;
+    /**
+     * A city kerb along `n` staged points in `paint` (`set`: the editor's, over any look's), drain holes at `nodes`. Along a
+     * road whose look was set, or a stretch of it: in parts, each in its side's paint and section, capped where the section
+     * changes. `rows`, two a side of a look: its section, its paint (no number: the kerb's own)
+     */
+    kerb(g: GroundMesh, n: number, paint: number, set: boolean, nodes: Uint32Array, looks: RoadLooks, rows: Float64Array): void;
+    /**
+     * the paint a city kerb has of its own (its line as the pack has it: `n` staged points): bare 0, yellow 1, white 2.
+     * About one kerb line in five is painted in 1 m blocks (roundabouts, medians and junctions in the reference pass), and
+     * those the pack says (`always`), from 12 m long
+     */
+    kerb_paint(n: number, always: boolean): number;
     /**
      * the staged rings as a surface in one colour, or a worn carriageway (AXES)
      */
     lay(g: GroundMesh, layer: number, lift: number, r: number, gr: number, b: number, flags: number, base: number): number;
     /**
-     * ... piece by piece in the looks of the roads it lies along (surf.rs Paint::Looks)
+     * the tables of the level crossings whose middle is in the chunk, each laid whole (it may reach a few metres into the
+     * next)
      */
-    lay_looks(g: GroundMesh, looks: RoadLooks, mode: number, rows: Float64Array, layer: number, lift: number, pattern: number, scheme: number, tone: number, whole: number, flags: number, base: number): number;
+    lay_crossings(g: GroundMesh, base: number): number;
     /**
-     * ... in block paving along its edges
+     * ... piece by piece in the looks of the roads it lies along (surf.rs Paint::Looks), else as its place has it, along
+     * its edges or (`main`) its main axis
      */
-    lay_paved(g: GroundMesh, lift: number, pattern: number, scheme: number, tone: number, flags: number, base: number): number;
+    lay_looks(g: GroundMesh, looks: RoadLooks, mode: number, rows: Float64Array, layer: number, lift: number, main: boolean, flags: number, base: number): number;
+    /**
+     * ... in block paving: its design (a pattern that is no number: the one its place has), laid along its edges (`angle` no
+     * number), along its main axis (infinite) or at an angle
+     */
+    lay_paved(g: GroundMesh, lift: number, pattern: number, scheme: number, tone: number, angle: number, flags: number, base: number): number;
     /**
      * the concrete's look from here on (src/surface/look.ts packConcrete)
      */
@@ -397,19 +498,37 @@ export class RoadKernel {
      */
     made(): number;
     constructor();
+    no_crossings(): void;
     /**
      * whether (x, y) is on one of them (but number `but`)
      */
     on_area(slot: number, x: number, y: number, but: number): boolean;
+    /**
+     * how many numbers the last answer has
+     */
+    out_len(): number;
     out_ptr(): number;
     /**
      * whether any of `n` staged points is within `r` m of an open drain's opening
      */
     over_drain(n: number, r: number): boolean;
     /**
-     * the pockets of bare ground staged kerbs left in a road (pockets.rs), into the answer: how many numbers
+     * A line of the city's paint along `n` staged points: off the speed ramps, and in the looks set on its road. `seed`: the
+     * line's, for how worn it is, from freshly repainted to almost gone; `across`: a stop line or a zebra, whole in its
+     * road's look. `rows`, three a look: its paint's fade (no number: the line's own), whether it has ruts, whether its
+     * centre lines are its class's (yellow: `centre`)
      */
-    pockets(): number;
+    paint(g: GroundMesh, n: number, hw: number, kind: number, seed: number, across: boolean, centre: boolean, looks: RoadLooks, rows: Float64Array, base: number, keep: boolean): number;
+    /**
+     * the speed ramps' looks from now on (src/workers/protocol.ts GenRamps: x, y, high, top, slope, across each)
+     */
+    ramp_looks(f: Float32Array): void;
+    /**
+     * The speed ramps near the chunk, which the lines along the road stop at (laid at the road's level, they showed through
+     * the table; a stop line or a zebra on one is painted on it): `n` staged, each its kind, east, north, heading, and its
+     * road's width
+     */
+    ramps_near(n: number): void;
     /**
      * a ribbon of paint along `n` staged points
      */
@@ -422,6 +541,18 @@ export class RoadKernel {
      * patches, holes, stains or puddles over the staged surface
      */
     scatter(g: GroundMesh, density: number, seed: number, fresh: boolean, puddles: boolean, looks: RoadLooks, rows: Float64Array, base: number, keep: boolean): number;
+    /**
+     * ... and its plain sleepers and rails
+     */
+    sleepers(g: GroundMesh, n: number, base: number): number;
+    /**
+     * the wires of the city's pole looks (furn.rs): for each of the three how many, then across, over the foot, sag each
+     */
+    wires(a: Float64Array): void;
+    /**
+     * the placed structures' zones from now on (decks.rs Zones)
+     */
+    zones(rows: Float64Array): void;
 }
 
 export class RoadLooks {
@@ -569,24 +700,30 @@ export class Walls {
 }
 
 /**
+ * A chunk's carriageway centre lines for the game (wasm/accra-phys statics.rs ROAD_REC: a spawn goes on the nearest): per
+ * segment east and north at each end (m from the chunk's centre), half the width (m), then lanes | one-way << 4. From the
+ * pack's lines of the chunk: each one's axis (none: below 0), how many points, its width (dm), their points one after
+ * another, and the axes' attributes (the low five bits)
+ */
+export function carriageways(ax: Int32Array, len: Uint16Array, w: Uint8Array, v: Int32Array, attr: Uint8Array, q: number): Float32Array;
+
+/**
  * The cracks and freed pieces a blow makes. `p`: w, h, u, v, ru, rv, peak, core, rc, block length, course height
  * (0 0: no joints), open, breach, spall, hole rx, ry (0 0: none), chip u0, u1, v, e (e < 0: none), px, seed.
  */
 export function crack_pattern(p: Float64Array): CrackPatternOut;
 
 /**
- * Decks in (each: points, number, width, half width, its box, then x, y, z, normal x and y, how sunk, barrier left and
- * right, edge line left and right a point); out, each: whether its start and end keep their caps, then z, how sunk,
- * hidden, the barriers and the edge lines a point; then the wedges to fill where ends meet: deck, height, how many
- * numbers, the ring
- */
-export function decks_resolve(a: Float64Array, count: number): Float64Array;
-
-/**
  * which of these points (x, y pairs) lie on a station's forecourt (`rows`: src/fuel/index.ts fuelCutRows): 1 each
  * (src/gen/roads.ts: the rule-placed billboards stand off them)
  */
 export function on_forecourt(rows: Float64Array, xy: Float64Array): Uint8Array;
+
+/**
+ * which of a mesh's points (three.js axes) are on one of the ramps (x, y, the road's way, how far it reaches along and
+ * across it each): the paint of a drawn road stops there
+ */
+export function on_ramps(p: Float32Array, ramps: Float64Array): Uint8Array;
 
 /**
  * and each opening of their mask, which holds both ways up, once: the anticlockwise copy
@@ -626,6 +763,7 @@ export interface InitOutput {
     readonly __wbg_groundbed_free: (a: number, b: number) => void;
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
+    readonly __wbg_railcrossings_free: (a: number, b: number) => void;
     readonly __wbg_roadcollide_free: (a: number, b: number) => void;
     readonly __wbg_roadkernel_free: (a: number, b: number) => void;
     readonly __wbg_roadlooks_free: (a: number, b: number) => void;
@@ -645,6 +783,7 @@ export interface InitOutput {
     readonly buildingmesher_uvs: (a: number) => [number, number];
     readonly buildingmesher_vertex_count: (a: number) => number;
     readonly buildingmesher_walls: (a: number) => [number, number];
+    readonly carriageways: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly conckernel_finish: (a: number, b: number, c: number, d: number) => number;
     readonly conckernel_new: () => number;
     readonly conckernel_room: (a: number, b: number, c: number) => number;
@@ -660,7 +799,6 @@ export interface InitOutput {
     readonly crackpatternout_piece_at: (a: number) => [number, number];
     readonly crackpatternout_piece_info: (a: number) => [number, number];
     readonly crackpatternout_piece_pts: (a: number) => [number, number];
-    readonly decks_resolve: (a: number, b: number, c: number) => [number, number];
     readonly extruder_extrude: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly extruder_index_count: (a: number) => number;
     readonly extruder_indices: (a: number) => [number, number];
@@ -716,9 +854,20 @@ export interface InitOutput {
     readonly groundterrain_sculpt_up: (a: number) => number;
     readonly groundterrain_unsculpted_at: (a: number, b: number, c: number) => number;
     readonly on_forecourt: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly on_ramps: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pit_open: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pit_tris: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly point_along: (a: number, b: number, c: number) => [number, number];
+    readonly railcrossings_boxes: (a: number) => [number, number];
+    readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];
+    readonly railcrossings_drop_at: (a: number, b: number, c: number) => number;
+    readonly railcrossings_lift_at: (a: number, b: number, c: number) => number;
+    readonly railcrossings_new: (a: number, b: number, c: number) => number;
+    readonly railcrossings_on_track: (a: number, b: number, c: number, d: number) => number;
+    readonly railcrossings_point: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly railcrossings_rows: (a: number) => [number, number];
+    readonly railcrossings_strip: (a: number, b: number) => [number, number];
+    readonly railcrossings_within: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly roadcollide_begin: (a: number, b: number, c: number) => void;
     readonly roadcollide_cuts: (a: number, b: number, c: number, d: number) => void;
     readonly roadcollide_finish: (a: number) => number;
@@ -729,37 +878,56 @@ export interface InitOutput {
     readonly roadkernel_along: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly roadkernel_areas: (a: number, b: number, c: number) => void;
     readonly roadkernel_arrow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
-    readonly roadkernel_axes: (a: number, b: number) => void;
-    readonly roadkernel_bed_mask: (a: number, b: number, c: number, d: number) => number;
+    readonly roadkernel_axes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly roadkernel_bed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly roadkernel_beds: (a: number, b: number, c: number, d: number) => number;
     readonly roadkernel_begin: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
-    readonly roadkernel_channel: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
-    readonly roadkernel_covered: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
-    readonly roadkernel_cut: (a: number, b: number) => number;
+    readonly roadkernel_clip: (a: number) => number;
+    readonly roadkernel_crossings: (a: number, b: number) => void;
+    readonly roadkernel_crossings_here: (a: number) => number;
+    readonly roadkernel_cut: (a: number, b: number, c: number, d: number) => number;
+    readonly roadkernel_decks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly roadkernel_detail: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly roadkernel_drain: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly roadkernel_drain_floor: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly roadkernel_drain_floor_bare: (a: number, b: number, c: number, d: number) => number;
     readonly roadkernel_drains: (a: number, b: number, c: number) => void;
+    readonly roadkernel_drawn_drain: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly roadkernel_drawn_kerb: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly roadkernel_drawn_paint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
+    readonly roadkernel_drawn_ramp: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => number;
     readonly roadkernel_drops: (a: number, b: number, c: number) => void;
     readonly roadkernel_dust: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
     readonly roadkernel_edges: (a: number, b: number, c: number, d: number) => void;
     readonly roadkernel_ends: (a: number, b: number, c: number) => void;
     readonly roadkernel_faces: (a: number, b: number, c: number, d: number) => void;
-    readonly roadkernel_grates: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
-    readonly roadkernel_hatch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
-    readonly roadkernel_kerb: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly roadkernel_fills: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly roadkernel_furnish: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly roadkernel_grates: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
+    readonly roadkernel_hatch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly roadkernel_kerb: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly roadkernel_kerb_paint: (a: number, b: number, c: number) => number;
     readonly roadkernel_lay: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
-    readonly roadkernel_lay_looks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
-    readonly roadkernel_lay_paved: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly roadkernel_lay_crossings: (a: number, b: number, c: number) => number;
+    readonly roadkernel_lay_looks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly roadkernel_lay_paved: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
     readonly roadkernel_look: (a: number, b: number, c: number) => void;
     readonly roadkernel_made: (a: number) => number;
     readonly roadkernel_new: () => number;
+    readonly roadkernel_no_crossings: (a: number) => void;
     readonly roadkernel_on_area: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly roadkernel_out_len: (a: number) => number;
     readonly roadkernel_out_ptr: (a: number) => number;
     readonly roadkernel_over_drain: (a: number, b: number, c: number) => number;
-    readonly roadkernel_pockets: (a: number) => number;
+    readonly roadkernel_paint: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
+    readonly roadkernel_ramp_looks: (a: number, b: number, c: number) => void;
+    readonly roadkernel_ramps_near: (a: number, b: number) => void;
     readonly roadkernel_ribbon: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly roadkernel_room: (a: number, b: number) => number;
     readonly roadkernel_scatter: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly roadkernel_sleepers: (a: number, b: number, c: number, d: number) => number;
+    readonly roadkernel_wires: (a: number, b: number, c: number) => void;
+    readonly roadkernel_zones: (a: number, b: number, c: number) => void;
     readonly roadlooks_at: (a: number, b: number, c: number, d: number) => number;
     readonly roadlooks_ends: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly roadlooks_near: (a: number, b: number, c: number, d: number, e: number) => number;

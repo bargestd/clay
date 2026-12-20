@@ -999,6 +999,130 @@ export class GroundTerrain {
 if (Symbol.dispose) GroundTerrain.prototype[Symbol.dispose] = GroundTerrain.prototype.free;
 
 /**
+ * the crossings for the page's side (src/rail/crossings.ts Crossings)
+ */
+export class RailCrossings {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RailCrossingsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_railcrossings_free(ptr, 0);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boxes() {
+        const ret = wasm.railcrossings_boxes(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} i
+     * @param {number} s
+     * @returns {Float64Array}
+     */
+    dir(i, s) {
+        const ret = wasm.railcrossings_dir(this.__wbg_ptr, i, s);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    drop_at(x, y) {
+        const ret = wasm.railcrossings_drop_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    lift_at(x, y) {
+        const ret = wasm.railcrossings_lift_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * @param {Float64Array} f
+     * @param {number} n
+     */
+    constructor(f, n) {
+        const ptr0 = passArrayF64ToWasm0(f, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.railcrossings_new(ptr0, len0, n);
+        this.__wbg_ptr = ret;
+        RailCrossingsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} pad
+     * @returns {boolean}
+     */
+    on_track(x, y, pad) {
+        const ret = wasm.railcrossings_on_track(this.__wbg_ptr, x, y, pad);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} i
+     * @param {number} s
+     * @param {number} d
+     * @returns {Float64Array}
+     */
+    point(i, s, d) {
+        const ret = wasm.railcrossings_point(this.__wbg_ptr, i, s, d);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * eight numbers a crossing: the road's extent (a, b), the skew, how far the table reaches, its middle, half the road's
+     * extent along the track, how long before a train it is shut
+     * @returns {Float64Array}
+     */
+    rows() {
+        const ret = wasm.railcrossings_rows(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} i
+     * @returns {Float64Array}
+     */
+    strip(i) {
+        const ret = wasm.railcrossings_strip(this.__wbg_ptr, i);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * the crossings whose middle is in the box
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @returns {Uint32Array}
+     */
+    within(x0, y0, x1, y1) {
+        const ret = wasm.railcrossings_within(this.__wbg_ptr, x0, y0, x1, y1);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) RailCrossings.prototype[Symbol.dispose] = RailCrossings.prototype.free;
+
+/**
  * a road chunk's collision as it is made: one a worker
  */
 export class RoadCollide {
@@ -1094,7 +1218,8 @@ export class RoadKernel {
         wasm.__wbg_roadkernel_free(ptr, 0);
     }
     /**
-     * along `n` staged points: a guardrail (0), a median barrier (1), or a slab over a drain `hw` either side (2)
+     * along `n` staged points: a guardrail (0) or a median barrier (1), broken either side of a railway crossing's track, as
+     * the drains are (the train runs through), or a slab over a drain `hw` either side (2)
      * @param {GroundMesh} g
      * @param {number} n
      * @param {number} what
@@ -1130,21 +1255,51 @@ export class RoadKernel {
         return ret >>> 0;
     }
     /**
-     * `n` staged centre lines (surf.rs Axes)
+     * The chunk's carriageways' centre lines, which the road shader draws its wear by: metres along the way (running on
+     * across chunk borders), offset from the centre line (left of travel positive) and the half width, with the lanes,
+     * traffic level, wear and seed as the colour. `n` staged: points, half width, the colour (3), metres along at the first
+     * point, then the points. A look set on the road, or on a stretch of it, takes the line in parts, each in its look; the
+     * rank stays, so the road still runs through its junctions as it did. `rows`, four a look: its traffic, wear, seed (no
+     * number: the road's own) and dust as the fourth road coordinate carries it (0: the city's)
      * @param {number} n
+     * @param {RoadLooks} looks
+     * @param {Float64Array} rows
      */
-    axes(n) {
-        wasm.roadkernel_axes(this.__wbg_ptr, n);
+    axes(n, looks, rows) {
+        _assertClass(looks, RoadLooks);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_axes(this.__wbg_ptr, n, looks.__wbg_ptr, ptr0, len0);
     }
     /**
-     * which corners of the terrain's cells `n` staged rings (each a surface's) touch (bed.rs); where the mask lies
+     * The ground laid flat under `n` staged rings (each a surface's) in the chunk of the bounds given, whose corner is the
+     * terrain's mesh corner (i0, j0), and level with the rails at the sunk crossings; where its tile lies (none: it is as it
+     * is)
+     * @param {GroundTerrain} g
      * @param {number} n
+     * @param {number} i0
+     * @param {number} j0
      * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
      * @param {number} y1
      * @returns {number}
      */
-    bed_mask(n, x0, y1) {
-        const ret = wasm.roadkernel_bed_mask(this.__wbg_ptr, n, x0, y1);
+    bed(g, n, i0, j0, x0, y0, x1, y1) {
+        _assertClass(g, GroundTerrain);
+        const ret = wasm.roadkernel_bed(this.__wbg_ptr, g.__wbg_ptr, n, i0, j0, x0, y0, x1, y1);
+        return ret >>> 0;
+    }
+    /**
+     * the railway's bridges, banks and ballast (rail.rs; `n` staged records) ...
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} base
+     * @returns {number}
+     */
+    beds(g, n, base) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_beds(this.__wbg_ptr, g.__wbg_ptr, n, base);
         return ret >>> 0;
     }
     /**
@@ -1159,43 +1314,62 @@ export class RoadKernel {
         wasm.roadkernel_begin(this.__wbg_ptr, x0, y0, x1, y1, fine);
     }
     /**
-     * an open drain or a ditch along `n` staged points
-     * @param {GroundMesh} g
-     * @param {number} n
-     * @param {number} hw
-     * @param {boolean} ditch
-     * @param {number} caps
-     */
-    channel(g, n, hw, ditch, caps) {
-        _assertClass(g, GroundMesh);
-        wasm.roadkernel_channel(this.__wbg_ptr, g.__wbg_ptr, n, hw, ditch, caps);
-    }
-    /**
-     * a covered drain along `n` staged points, or its slabs `from` .. `to`
-     * @param {GroundMesh} g
-     * @param {number} n
-     * @param {number} hw
-     * @param {number} k
-     * @param {number} from
-     * @param {number} to
-     * @param {boolean} last
-     * @param {Uint8Array} cover
-     * @param {number} ends
-     */
-    covered(g, n, hw, k, from, to, last, cover, ends) {
-        _assertClass(g, GroundMesh);
-        const ptr0 = passArray8ToWasm0(cover, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        wasm.roadkernel_covered(this.__wbg_ptr, g.__wbg_ptr, n, hw, k, from, to, last, ptr0, len0, ends);
-    }
-    /**
-     * `n` staged areas (rings each) that cut the city's surfaces away; whether any is near
-     * @param {number} n
+     * the staged rings cut to the chunk, in their place; whether anything is left of them
      * @returns {boolean}
      */
-    cut(n) {
-        const ret = wasm.roadkernel_cut(this.__wbg_ptr, n);
+    clip() {
+        const ret = wasm.roadkernel_clip(this.__wbg_ptr);
         return ret !== 0;
+    }
+    /**
+     * the level crossings from now on (none: they are off)
+     * @param {RailCrossings} x
+     */
+    crossings(x) {
+        _assertClass(x, RailCrossings);
+        wasm.roadkernel_crossings(this.__wbg_ptr, x.__wbg_ptr);
+    }
+    /**
+     * which of the chunk's neighbours the crossings' tables laid in it reach into (xing.rs `reach`), and 16 where it lays
+     * any
+     * @returns {number}
+     */
+    crossings_here() {
+        const ret = wasm.roadkernel_crossings_here(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * `n` staged areas (rings each) that cut the city's surfaces away, and after the first `before` of them what the level
+     * crossings cut (`rails`: 1 their tables, 2 the sidewalks' strips of track); whether any is near
+     * @param {number} n
+     * @param {number} before
+     * @param {number} rails
+     * @returns {boolean}
+     */
+    cut(n, before, rails) {
+        const ret = wasm.roadkernel_cut(this.__wbg_ptr, n, before, rails);
+        return ret !== 0;
+    }
+    /**
+     * the chunk's elevated roads (decks.rs; `n` staged records, the chunk's centre, the pack's quantum): where three
+     * batches lie, the decks, those over an open drain, and their paint
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} q
+     * @param {boolean} replaced
+     * @param {boolean} all
+     * @param {number} solid
+     * @param {number} up
+     * @param {number} paint
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    decks(g, n, ox, oy, q, replaced, all, solid, up, paint, keep) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_decks(this.__wbg_ptr, g.__wbg_ptr, n, ox, oy, q, replaced, all, solid, up, paint, keep);
+        return ret >>> 0;
     }
     /**
      * `flags`: 1 the concrete library, 2 covered drains' traced tops, 4 road wear, 8 the drains as collision
@@ -1207,6 +1381,22 @@ export class RoadKernel {
      */
     detail(flags, solid, mask, conc, cover) {
         wasm.roadkernel_detail(this.__wbg_ptr, flags, solid, mask, conc, cover);
+    }
+    /**
+     * A city drain along `n` staged points: open (kind 0), covered (1, `cover` the editor's kind a stretch) or a ditch (2),
+     * stopped either side of a railway crossing (a culvert carries it under the track)
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} hw
+     * @param {number} k
+     * @param {number} kind
+     * @param {Uint8Array} cover
+     */
+    drain(g, n, hw, k, kind, cover) {
+        _assertClass(g, GroundMesh);
+        const ptr0 = passArray8ToWasm0(cover, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_drain(this.__wbg_ptr, g.__wbg_ptr, n, hw, k, kind, ptr0, len0);
     }
     /**
      * the floor of an open drain under (x, y) (NaN: none), on the ground as a chunk's roads lie on it ...
@@ -1242,6 +1432,91 @@ export class RoadKernel {
         const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.roadkernel_drains(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * A road drain made in the editor of the city's, merged or broken apart (`gaps`): its part in the chunk, built as the
+     * city's are, capped only at its own ends; slabs each by the chunk its start is in
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {Uint32Array} gaps
+     * @param {number} hw
+     * @param {number} k
+     * @param {number} kind
+     * @param {Uint8Array} cover
+     */
+    drawn_drain(g, n, gaps, hw, k, kind, cover) {
+        _assertClass(g, GroundMesh);
+        const ptr0 = passArray32ToWasm0(gaps, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(cover, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.roadkernel_drawn_drain(this.__wbg_ptr, g.__wbg_ptr, n, ptr0, len0, hw, k, kind, ptr1, len1);
+    }
+    /**
+     * a kerb drawn or made in the editor along `n` staged points, in parts where it has `gaps`: its part in the chunk
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {Uint32Array} gaps
+     * @param {number} paint
+     * @param {Uint32Array} nodes
+     */
+    drawn_kerb(g, n, gaps, paint, nodes) {
+        _assertClass(g, GroundMesh);
+        const ptr0 = passArray32ToWasm0(gaps, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(nodes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.roadkernel_drawn_kerb(this.__wbg_ptr, g.__wbg_ptr, n, ptr0, len0, paint, ptr1, len1);
+    }
+    /**
+     * a line of paint drawn in the editor along `n` staged points (in parts where it has `gaps`): its part in the chunk
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {Uint32Array} gaps
+     * @param {number} hw
+     * @param {number} kind
+     * @param {number} fade
+     * @param {number} size
+     * @param {number} seed
+     * @param {number} base
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    drawn_paint(g, n, gaps, hw, kind, fade, size, seed, base, keep) {
+        _assertClass(g, GroundMesh);
+        const ptr0 = passArray32ToWasm0(gaps, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_drawn_paint(this.__wbg_ptr, g.__wbg_ptr, n, ptr0, len0, hw, kind, fade, size, seed, base, keep);
+        return ret >>> 0;
+    }
+    /**
+     * A speed ramp on a road drawn in the editor (src/workers/drawnRoads.ts), across it at (x, y), where it runs (tx, ty):
+     * the paved table in the look given, on the road's top (`lift` over the ground), from edge to edge (`half` m either
+     * side), or in two where a raised median parts it (`median` m either side: 0 none); where its batch lies. The answer:
+     * how far it reaches along and across, then its signs, `edge` m from its middle to the road's edge (x, y, the ground,
+     * head each; `ramps`: where the road's are)
+     * @param {GroundTerrain} g
+     * @param {number} lift
+     * @param {number} x
+     * @param {number} y
+     * @param {number} tx
+     * @param {number} ty
+     * @param {Float64Array} look
+     * @param {number} half
+     * @param {number} median
+     * @param {number} edge
+     * @param {number} seed
+     * @param {Float64Array} near
+     * @returns {number}
+     */
+    drawn_ramp(g, lift, x, y, tx, ty, look, half, median, edge, seed, near) {
+        _assertClass(g, GroundTerrain);
+        const ptr0 = passArrayF64ToWasm0(look, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(near, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_drawn_ramp(this.__wbg_ptr, g.__wbg_ptr, lift, x, y, tx, ty, ptr0, len0, half, median, edge, seed, ptr1, len1);
+        return ret >>> 0;
     }
     /**
      * the dropped kerbs (drops.ts rows)
@@ -1306,9 +1581,41 @@ export class RoadKernel {
         wasm.roadkernel_faces(this.__wbg_ptr, g.__wbg_ptr, lift, cut);
     }
     /**
-     * grates along a kerb or covers along a centre line of `n` staged points (the medians are list 2)
+     * what the staged kerbs reshaped in the editor lay beside them (fills.rs), into the answer: how many numbers
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @returns {number}
+     */
+    fills(x0, y0, x1, y1) {
+        const ret = wasm.roadkernel_fills(this.__wbg_ptr, x0, y0, x1, y1);
+        return ret >>> 0;
+    }
+    /**
+     * The street furniture and the cables as staged (furn.rs `lay`), in the chunk about (ox, oy): where two batches lie, the
+     * speed ramps and their paint, then the records, the cables and their cells, each a place and a length
+     * @param {GroundMesh} g
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} q
+     * @param {number} seed
+     * @param {number} solid
+     * @param {number} paint
+     * @param {boolean} keep
+     * @returns {number}
+     */
+    furnish(g, ox, oy, q, seed, solid, paint, keep) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_furnish(this.__wbg_ptr, g.__wbg_ptr, ox, oy, q, seed, solid, paint, keep);
+        return ret >>> 0;
+    }
+    /**
+     * grates along a kerb or covers along a centre line of `n` staged points, each part between its `gaps` on its own (the
+     * medians are list 2)
      * @param {GroundMesh} g
      * @param {number} n
+     * @param {Uint32Array} gaps
      * @param {boolean} kerb
      * @param {boolean} own
      * @param {number} hl
@@ -1319,49 +1626,67 @@ export class RoadKernel {
      * @param {boolean} keep
      * @returns {number}
      */
-    grates(g, n, kerb, own, hl, hw, looks, rows, base, keep) {
+    grates(g, n, gaps, kerb, own, hl, hw, looks, rows, base, keep) {
         _assertClass(g, GroundMesh);
-        _assertClass(looks, RoadLooks);
-        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const ptr0 = passArray32ToWasm0(gaps, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.roadkernel_grates(this.__wbg_ptr, g.__wbg_ptr, n, kerb, own, hl, hw, looks.__wbg_ptr, ptr0, len0, base, keep);
+        _assertClass(looks, RoadLooks);
+        const ptr1 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_grates(this.__wbg_ptr, g.__wbg_ptr, n, ptr0, len0, kerb, own, hl, hw, looks.__wbg_ptr, ptr1, len1, base, keep);
         return ret >>> 0;
     }
     /**
-     * the staged rings as a hatched area (markings.ts MDK.hatch)
+     * A hatched area, its outline `n` staged points: its part in the chunk draped on the ground, u along the whole area's
+     * main axis and w across it, metres about its middle (so each chunk's part carries on the stripes of the next), and an
+     * edge line round it, 0.15 m wide. `seed` below 0: the edge's by its place
      * @param {GroundMesh} g
-     * @param {number} mx
-     * @param {number} my
-     * @param {number} ux
-     * @param {number} uy
-     * @param {number} kind
+     * @param {number} n
      * @param {number} fade
      * @param {number} seed
      * @param {number} size
+     * @param {number} edge
      * @param {number} base
      * @param {boolean} keep
      * @returns {number}
      */
-    hatch(g, mx, my, ux, uy, kind, fade, seed, size, base, keep) {
+    hatch(g, n, fade, seed, size, edge, base, keep) {
         _assertClass(g, GroundMesh);
-        const ret = wasm.roadkernel_hatch(this.__wbg_ptr, g.__wbg_ptr, mx, my, ux, uy, kind, fade, seed, size, base, keep);
+        const ret = wasm.roadkernel_hatch(this.__wbg_ptr, g.__wbg_ptr, n, fade, seed, size, edge, base, keep);
         return ret >>> 0;
     }
     /**
-     * a kerb along `n` staged points: `paint` its colour as 0x1rrggbb (0: bare), `style` its section, `inlets` metres along
+     * A city kerb along `n` staged points in `paint` (`set`: the editor's, over any look's), drain holes at `nodes`. Along a
+     * road whose look was set, or a stretch of it: in parts, each in its side's paint and section, capped where the section
+     * changes. `rows`, two a side of a look: its section, its paint (no number: the kerb's own)
      * @param {GroundMesh} g
      * @param {number} n
      * @param {number} paint
-     * @param {number} along0
-     * @param {number} caps
-     * @param {number} style
-     * @param {Float64Array} inlets
+     * @param {boolean} set
+     * @param {Uint32Array} nodes
+     * @param {RoadLooks} looks
+     * @param {Float64Array} rows
      */
-    kerb(g, n, paint, along0, caps, style, inlets) {
+    kerb(g, n, paint, set, nodes, looks, rows) {
         _assertClass(g, GroundMesh);
-        const ptr0 = passArrayF64ToWasm0(inlets, wasm.__wbindgen_malloc);
+        const ptr0 = passArray32ToWasm0(nodes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.roadkernel_kerb(this.__wbg_ptr, g.__wbg_ptr, n, paint, along0, caps, style, ptr0, len0);
+        _assertClass(looks, RoadLooks);
+        const ptr1 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.roadkernel_kerb(this.__wbg_ptr, g.__wbg_ptr, n, paint, set, ptr0, len0, looks.__wbg_ptr, ptr1, len1);
+    }
+    /**
+     * the paint a city kerb has of its own (its line as the pack has it: `n` staged points): bare 0, yellow 1, white 2.
+     * About one kerb line in five is painted in 1 m blocks (roundabouts, medians and junctions in the reference pass), and
+     * those the pack says (`always`), from 12 m long
+     * @param {number} n
+     * @param {boolean} always
+     * @returns {number}
+     */
+    kerb_paint(n, always) {
+        const ret = wasm.roadkernel_kerb_paint(this.__wbg_ptr, n, always);
+        return ret;
     }
     /**
      * the staged rings as a surface in one colour, or a worn carriageway (AXES)
@@ -1381,43 +1706,55 @@ export class RoadKernel {
         return ret >>> 0;
     }
     /**
-     * ... piece by piece in the looks of the roads it lies along (surf.rs Paint::Looks)
+     * the tables of the level crossings whose middle is in the chunk, each laid whole (it may reach a few metres into the
+     * next)
+     * @param {GroundMesh} g
+     * @param {number} base
+     * @returns {number}
+     */
+    lay_crossings(g, base) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_lay_crossings(this.__wbg_ptr, g.__wbg_ptr, base);
+        return ret >>> 0;
+    }
+    /**
+     * ... piece by piece in the looks of the roads it lies along (surf.rs Paint::Looks), else as its place has it, along
+     * its edges or (`main`) its main axis
      * @param {GroundMesh} g
      * @param {RoadLooks} looks
      * @param {number} mode
      * @param {Float64Array} rows
      * @param {number} layer
      * @param {number} lift
-     * @param {number} pattern
-     * @param {number} scheme
-     * @param {number} tone
-     * @param {number} whole
+     * @param {boolean} main
      * @param {number} flags
      * @param {number} base
      * @returns {number}
      */
-    lay_looks(g, looks, mode, rows, layer, lift, pattern, scheme, tone, whole, flags, base) {
+    lay_looks(g, looks, mode, rows, layer, lift, main, flags, base) {
         _assertClass(g, GroundMesh);
         _assertClass(looks, RoadLooks);
         const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.roadkernel_lay_looks(this.__wbg_ptr, g.__wbg_ptr, looks.__wbg_ptr, mode, ptr0, len0, layer, lift, pattern, scheme, tone, whole, flags, base);
+        const ret = wasm.roadkernel_lay_looks(this.__wbg_ptr, g.__wbg_ptr, looks.__wbg_ptr, mode, ptr0, len0, layer, lift, main, flags, base);
         return ret >>> 0;
     }
     /**
-     * ... in block paving along its edges
+     * ... in block paving: its design (a pattern that is no number: the one its place has), laid along its edges (`angle` no
+     * number), along its main axis (infinite) or at an angle
      * @param {GroundMesh} g
      * @param {number} lift
      * @param {number} pattern
      * @param {number} scheme
      * @param {number} tone
+     * @param {number} angle
      * @param {number} flags
      * @param {number} base
      * @returns {number}
      */
-    lay_paved(g, lift, pattern, scheme, tone, flags, base) {
+    lay_paved(g, lift, pattern, scheme, tone, angle, flags, base) {
         _assertClass(g, GroundMesh);
-        const ret = wasm.roadkernel_lay_paved(this.__wbg_ptr, g.__wbg_ptr, lift, pattern, scheme, tone, flags, base);
+        const ret = wasm.roadkernel_lay_paved(this.__wbg_ptr, g.__wbg_ptr, lift, pattern, scheme, tone, angle, flags, base);
         return ret >>> 0;
     }
     /**
@@ -1445,6 +1782,9 @@ export class RoadKernel {
         RoadKernelFinalization.register(this, this.__wbg_ptr, this);
         return this;
     }
+    no_crossings() {
+        wasm.roadkernel_no_crossings(this.__wbg_ptr);
+    }
     /**
      * whether (x, y) is on one of them (but number `but`)
      * @param {number} slot
@@ -1456,6 +1796,14 @@ export class RoadKernel {
     on_area(slot, x, y, but) {
         const ret = wasm.roadkernel_on_area(this.__wbg_ptr, slot, x, y, but);
         return ret !== 0;
+    }
+    /**
+     * how many numbers the last answer has
+     * @returns {number}
+     */
+    out_len() {
+        const ret = wasm.roadkernel_out_len(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * @returns {number}
@@ -1475,12 +1823,48 @@ export class RoadKernel {
         return ret !== 0;
     }
     /**
-     * the pockets of bare ground staged kerbs left in a road (pockets.rs), into the answer: how many numbers
+     * A line of the city's paint along `n` staged points: off the speed ramps, and in the looks set on its road. `seed`: the
+     * line's, for how worn it is, from freshly repainted to almost gone; `across`: a stop line or a zebra, whole in its
+     * road's look. `rows`, three a look: its paint's fade (no number: the line's own), whether it has ruts, whether its
+     * centre lines are its class's (yellow: `centre`)
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} hw
+     * @param {number} kind
+     * @param {number} seed
+     * @param {boolean} across
+     * @param {boolean} centre
+     * @param {RoadLooks} looks
+     * @param {Float64Array} rows
+     * @param {number} base
+     * @param {boolean} keep
      * @returns {number}
      */
-    pockets() {
-        const ret = wasm.roadkernel_pockets(this.__wbg_ptr);
+    paint(g, n, hw, kind, seed, across, centre, looks, rows, base, keep) {
+        _assertClass(g, GroundMesh);
+        _assertClass(looks, RoadLooks);
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roadkernel_paint(this.__wbg_ptr, g.__wbg_ptr, n, hw, kind, seed, across, centre, looks.__wbg_ptr, ptr0, len0, base, keep);
         return ret >>> 0;
+    }
+    /**
+     * the speed ramps' looks from now on (src/workers/protocol.ts GenRamps: x, y, high, top, slope, across each)
+     * @param {Float32Array} f
+     */
+    ramp_looks(f) {
+        const ptr0 = passArrayF32ToWasm0(f, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_ramp_looks(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * The speed ramps near the chunk, which the lines along the road stop at (laid at the road's level, they showed through
+     * the table; a stop line or a zebra on one is painted on it): `n` staged, each its kind, east, north, heading, and its
+     * road's width
+     * @param {number} n
+     */
+    ramps_near(n) {
+        wasm.roadkernel_ramps_near(this.__wbg_ptr, n);
     }
     /**
      * a ribbon of paint along `n` staged points
@@ -1530,6 +1914,36 @@ export class RoadKernel {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.roadkernel_scatter(this.__wbg_ptr, g.__wbg_ptr, density, seed, fresh, puddles, looks.__wbg_ptr, ptr0, len0, base, keep);
         return ret >>> 0;
+    }
+    /**
+     * ... and its plain sleepers and rails
+     * @param {GroundMesh} g
+     * @param {number} n
+     * @param {number} base
+     * @returns {number}
+     */
+    sleepers(g, n, base) {
+        _assertClass(g, GroundMesh);
+        const ret = wasm.roadkernel_sleepers(this.__wbg_ptr, g.__wbg_ptr, n, base);
+        return ret >>> 0;
+    }
+    /**
+     * the wires of the city's pole looks (furn.rs): for each of the three how many, then across, over the foot, sag each
+     * @param {Float64Array} a
+     */
+    wires(a) {
+        const ptr0 = passArrayF64ToWasm0(a, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_wires(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the placed structures' zones from now on (decks.rs Zones)
+     * @param {Float64Array} rows
+     */
+    zones(rows) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.roadkernel_zones(this.__wbg_ptr, ptr0, len0);
     }
 }
 if (Symbol.dispose) RoadKernel.prototype[Symbol.dispose] = RoadKernel.prototype.free;
@@ -2011,6 +2425,36 @@ export class Walls {
 if (Symbol.dispose) Walls.prototype[Symbol.dispose] = Walls.prototype.free;
 
 /**
+ * A chunk's carriageway centre lines for the game (wasm/accra-phys statics.rs ROAD_REC: a spawn goes on the nearest): per
+ * segment east and north at each end (m from the chunk's centre), half the width (m), then lanes | one-way << 4. From the
+ * pack's lines of the chunk: each one's axis (none: below 0), how many points, its width (dm), their points one after
+ * another, and the axes' attributes (the low five bits)
+ * @param {Int32Array} ax
+ * @param {Uint16Array} len
+ * @param {Uint8Array} w
+ * @param {Int32Array} v
+ * @param {Uint8Array} attr
+ * @param {number} q
+ * @returns {Float32Array}
+ */
+export function carriageways(ax, len, w, v, attr, q) {
+    const ptr0 = passArray32ToWasm0(ax, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray16ToWasm0(len, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArray8ToWasm0(w, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray32ToWasm0(v, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArray8ToWasm0(attr, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    const ret = wasm.carriageways(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, q);
+    var v6 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v6;
+}
+
+/**
  * The cracks and freed pieces a blow makes. `p`: w, h, u, v, ru, rv, peak, core, rc, block length, course height
  * (0 0: no joints), open, breach, spall, hole rx, ry (0 0: none), chip u0, u1, v, e (e < 0: none), px, seed.
  * @param {Float64Array} p
@@ -2021,24 +2465,6 @@ export function crack_pattern(p) {
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.crack_pattern(ptr0, len0);
     return CrackPatternOut.__wrap(ret);
-}
-
-/**
- * Decks in (each: points, number, width, half width, its box, then x, y, z, normal x and y, how sunk, barrier left and
- * right, edge line left and right a point); out, each: whether its start and end keep their caps, then z, how sunk,
- * hidden, the barriers and the edge lines a point; then the wedges to fill where ends meet: deck, height, how many
- * numbers, the ring
- * @param {Float64Array} a
- * @param {number} count
- * @returns {Float64Array}
- */
-export function decks_resolve(a, count) {
-    const ptr0 = passArrayF64ToWasm0(a, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decks_resolve(ptr0, len0, count);
-    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v2;
 }
 
 /**
@@ -2054,6 +2480,24 @@ export function on_forecourt(rows, xy) {
     const ptr1 = passArrayF64ToWasm0(xy, wasm.__wbindgen_malloc);
     const len1 = WASM_VECTOR_LEN;
     const ret = wasm.on_forecourt(ptr0, len0, ptr1, len1);
+    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v3;
+}
+
+/**
+ * which of a mesh's points (three.js axes) are on one of the ramps (x, y, the road's way, how far it reaches along and
+ * across it each): the paint of a drawn road stops there
+ * @param {Float32Array} p
+ * @param {Float64Array} ramps
+ * @returns {Uint8Array}
+ */
+export function on_ramps(p, ramps) {
+    const ptr0 = passArrayF32ToWasm0(p, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(ramps, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.on_ramps(ptr0, len0, ptr1, len1);
     var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v3;
@@ -2270,6 +2714,9 @@ const GroundMeshFinalization = (typeof FinalizationRegistry === 'undefined')
 const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundterrain_free(ptr, 1));
+const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
 const RoadCollideFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_roadcollide_free(ptr, 1));

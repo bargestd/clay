@@ -86,6 +86,145 @@ export class GroundBed {
 }
 if (Symbol.dispose) GroundBed.prototype[Symbol.dispose] = GroundBed.prototype.free;
 
+export class GroundKit {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        GroundKitFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_groundkit_free(ptr, 0);
+    }
+    /**
+     * which of the decks given were long enough to make
+     * @returns {Uint8Array}
+     */
+    built() {
+        const ret = wasm.groundkit_built(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    colors() {
+        const ret = wasm.groundkit_colors(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    indices() {
+        const ret = wasm.groundkit_indices(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    layers() {
+        const ret = wasm.groundkit_layers(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * `at`: where it stands (x, y, its heading's cosine and sine, its stretch along u and v), how its levels are scaled,
+     * whether it stands where it was laid (its decks then take the pipeline's absolute heights, as the city's do: straight
+     * between their points, where the cars on them are), whether its edges are railed, and the height, grade and least
+     * length long spans hold (0: none).
+     * `decks`: `n` of them, each: number, width, span, layer, lanes, one-way, raised by, points, whether it has absolute
+     * heights, then u and v a point, the heights over the ground, the flags, and the absolute heights where it has them
+     * @param {GroundTerrain} ground
+     * @param {Float64Array} at
+     * @param {Float64Array} under
+     * @param {Float64Array} decks
+     * @param {number} n
+     */
+    constructor(ground, at, under, decks, n) {
+        _assertClass(ground, GroundTerrain);
+        const ptr0 = passArrayF64ToWasm0(at, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(under, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF64ToWasm0(decks, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.groundkit_new(ground.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, n);
+        this.__wbg_ptr = ret;
+        GroundKitFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    paint_indices() {
+        const ret = wasm.groundkit_paint_indices(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    paint_params() {
+        const ret = wasm.groundkit_paint_params(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    paint_positions() {
+        const ret = wasm.groundkit_paint_positions(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    paint_uvs() {
+        const ret = wasm.groundkit_paint_uvs(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    positions() {
+        const ret = wasm.groundkit_positions(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the deck each triangle of the solid is of
+     * @returns {Uint16Array}
+     */
+    tri() {
+        const ret = wasm.groundkit_tri(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    z0() {
+        const ret = wasm.groundkit_z0(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) GroundKit.prototype[Symbol.dispose] = GroundKit.prototype.free;
+
 /**
  * the ground as the terrain draws it, on a bed (MeshGround)
  */
@@ -559,22 +698,128 @@ export class GroundTerrain {
 if (Symbol.dispose) GroundTerrain.prototype[Symbol.dispose] = GroundTerrain.prototype.free;
 
 /**
- * Decks in (each: points, number, width, half width, its box, then x, y, z, normal x and y, how sunk, barrier left and
- * right, edge line left and right a point); out, each: whether its start and end keep their caps, then z, how sunk,
- * hidden, the barriers and the edge lines a point; then the wedges to fill where ends meet: deck, height, how many
- * numbers, the ring
- * @param {Float64Array} a
- * @param {number} count
- * @returns {Float64Array}
+ * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
-export function decks_resolve(a, count) {
-    const ptr0 = passArrayF64ToWasm0(a, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.decks_resolve(ptr0, len0, count);
-    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v2;
+export class RailCrossings {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RailCrossingsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_railcrossings_free(ptr, 0);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boxes() {
+        const ret = wasm.railcrossings_boxes(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} i
+     * @param {number} s
+     * @returns {Float64Array}
+     */
+    dir(i, s) {
+        const ret = wasm.railcrossings_dir(this.__wbg_ptr, i, s);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    drop_at(x, y) {
+        const ret = wasm.railcrossings_drop_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    lift_at(x, y) {
+        const ret = wasm.railcrossings_lift_at(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
+     * @param {Float64Array} f
+     * @param {number} n
+     */
+    constructor(f, n) {
+        const ptr0 = passArrayF64ToWasm0(f, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.railcrossings_new(ptr0, len0, n);
+        this.__wbg_ptr = ret;
+        RailCrossingsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} pad
+     * @returns {boolean}
+     */
+    on_track(x, y, pad) {
+        const ret = wasm.railcrossings_on_track(this.__wbg_ptr, x, y, pad);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} i
+     * @param {number} s
+     * @param {number} d
+     * @returns {Float64Array}
+     */
+    point(i, s, d) {
+        const ret = wasm.railcrossings_point(this.__wbg_ptr, i, s, d);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * eight numbers a crossing: the road's extent (a, b), the skew, how far the table reaches, its middle, half the road's
+     * extent along the track, how long before a train it is shut
+     * @returns {Float64Array}
+     */
+    rows() {
+        const ret = wasm.railcrossings_rows(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} i
+     * @returns {Float64Array}
+     */
+    strip(i) {
+        const ret = wasm.railcrossings_strip(this.__wbg_ptr, i);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * the crossings whose middle is in the box
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @returns {Uint32Array}
+     */
+    within(x0, y0, x1, y1) {
+        const ret = wasm.railcrossings_within(this.__wbg_ptr, x0, y0, x1, y1);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
 }
+if (Symbol.dispose) RailCrossings.prototype[Symbol.dispose] = RailCrossings.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -603,12 +848,18 @@ function __wbg_get_imports() {
 const GroundBedFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundbed_free(ptr, 1));
+const GroundKitFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_groundkit_free(ptr, 1));
 const GroundMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundmesh_free(ptr, 1));
 const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundterrain_free(ptr, 1));
+const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
@@ -624,6 +875,16 @@ function getArrayF32FromWasm0(ptr, len) {
 function getArrayF64FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+function getArrayU16FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint16ArrayMemory0().subarray(ptr / 2, ptr / 2 + len);
+}
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 function getArrayU8FromWasm0(ptr, len) {

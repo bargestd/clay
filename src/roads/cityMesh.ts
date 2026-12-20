@@ -10,7 +10,8 @@
 // (src/roads/sideMeshes.ts). Worker code.
 import type { BufferGeometry } from 'three';
 import type { DecalMesh, SolidMesh } from '../gen/roads';
-import { paverParams } from '../gen/roads';
+import { paverParams } from '../gen/roadKinds';
+import { kernelMemory } from '../gen/roadKernel';
 import { L, type Rgb } from '../gen/roadKinds';
 import type { BandStation } from '../editor/vendor/roads/three/curbs';
 import { stationAt, stationPoint } from '../editor/vendor/roads/three/curbs';
@@ -56,6 +57,15 @@ export class CitySolid {
     const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
     const fx = uy * vz - uz * vy, fz = ux * vy - uy * vx;
     if (fx * nx + fz * nz >= 0) { this.tri(a, b, c); this.tri(a, c, d); } else { this.tri(a, c, b); this.tri(a, d, c); }
+  }
+  /** what a call of the roads' kernel made (src/gen/roadKernel.ts; `at`: where its spans lie), its triangles the owner's */
+  append(at: number): void {
+    const M = kernelMemory(), s = new Uint32Array(M, at, 14), nv = this.nv;
+    const all = (to: number[], a: ArrayLike<number>, add = 0) => { for (let k = 0; k < a.length; k++) to.push(a[k] + add); };
+    all(this.p, new Float32Array(M, s[0], s[1])); all(this.l, new Uint8Array(M, s[2], s[3])); all(this.c, new Uint8Array(M, s[4], s[5]));
+    if (this.road) for (let k = 0; k < 4 * s[11]; k++) this.rd.push(0);
+    all(this.i, new Uint32Array(M, s[8], s[9]), nv);
+    for (let k = 0; k < s[9]; k += 3) this.owners.push(this.owner);
   }
   /** the mesh (null: nothing in it), its arrays added to `transfer` */
   out(transfer: Transferable[]): SolidMesh | null {
@@ -366,18 +376,18 @@ function paintCode(r: number, g: number, b: number): number {
  * Clay's painted lines (lane lines, centre lines, stop lines, crossings, hatching, bay lines; concrete's slab joints) as
  * the city's worn paint: solid-paint decals (DK.solid) whose fade is the road's paint condition, whose seed is its
  * variation, and whose size carries the colour (white, yellow, a joint). Clay has already cut the dashes. `off`: where
- * the paint stops (three.js x, z: on a speed ramp, src/workers/drawnRoads.ts), a triangle with a corner there left out,
+ * the paint stops (which of its points: on a speed ramp, src/workers/drawnRoads.ts), a triangle with a corner there left out,
  * so a dash goes whole.
  */
 export function markingDecals(d: CityDecals, g: BufferGeometry, roads: NearestRoad, looks: (id: string) => RoadLook,
-  off?: (x: number, z: number) => boolean): void {
+  off?: (points: Float32Array) => Uint8Array): void {
   const pos = g.getAttribute('position'), col = g.getAttribute('color'), idx = g.index;
   if (!pos || !idx) return;
   const P = pos.array as Float32Array, C = col.array as Float32Array, I = idx.array;
-  const map = new Int32Array(pos.count).fill(-1);
+  const map = new Int32Array(pos.count).fill(-1), cut = off?.(P);
   for (let t = 0; t * 3 < I.length; t++) {
     const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2];
-    if (off && (off(P[a * 3], P[a * 3 + 2]) || off(P[b * 3], P[b * 3 + 2]) || off(P[c * 3], P[c * 3 + 2]))) continue;
+    if (cut && (cut[a] || cut[b] || cut[c])) continue;
     const id = roads.at((P[a * 3] + P[b * 3] + P[c * 3]) / 3, (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3);
     const look = looks(id);
     if (!isSealed(look.material)) continue;                // (no paint on laterite or gravel)

@@ -15,7 +15,7 @@ const PACK_CHUNKS = 4;
 const KEEP = 6;
 /** the surface as the game draws it is the pack's height less this (src/gen/roads.ts deckOf) */
 const DRAWN = 0.1;
-/** the deck's slab under its surface (src/gen/deck.ts DECK.slab, and a little): the raised ground stops at its underside */
+/** the deck's slab under its surface (wasm/accra-ground/src/deck.rs SLAB, and a little): the raised ground stops at its underside */
 const SLAB = 0.35;
 /** past a deck's edge the ground still counts as under it (its barrier's foot) */
 const EDGE = 0.3;

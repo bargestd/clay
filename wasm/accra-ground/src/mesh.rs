@@ -1,4 +1,5 @@
 //! What a call adds to a mesh (src/gen/roads.ts Solid and Decals, which keep the mesh itself and take each batch in order).
+//! Here and not with the roads' kernels (wasm/accra-gen/src/roads) because the decks are built in both modules.
 
 #[derive(Default)]
 pub struct Batch {
@@ -13,6 +14,8 @@ pub struct Batch {
     pub idx: Vec<u32>,
     /// least and greatest x, up, -y
     pub bb: [f64; 6],
+    /// the height its vertices are over (a placed structure's root; 0 for a chunk's)
+    pub z0: f64,
 }
 
 impl Batch {
@@ -28,7 +31,7 @@ impl Batch {
     }
     #[inline]
     fn put(&mut self, x: f64, y: f64, h: f64, layer: u8, col: [u8; 3]) -> u32 {
-        let q = [x, h, -y];
+        let q = [x, h - self.z0, -y];
         self.p.extend_from_slice(&[q[0] as f32, q[1] as f32, q[2] as f32]);
         self.layer.push(layer);
         self.col.extend_from_slice(&col);
@@ -69,8 +72,9 @@ pub struct Decal {
     pub prm: Vec<u8>,
     pub idx: Vec<u32>,
     pub bb: [f64; 6],
-    /// where something lies over the road near the chunk (a railway crossing's table: roads.ts onTables) the caller lifts
-    /// each vertex itself: map x, y, height, as they were before they became floats
+    pub z0: f64,
+    /// where something lies over the road near the chunk (a railway crossing's table: `on_tables`) each vertex is kept as
+    /// it was before it became floats: map x, y, height
     pub keep: bool,
     pub at: Vec<f64>,
 }
@@ -89,7 +93,7 @@ impl Decal {
     }
     #[inline]
     pub fn v(&mut self, x: f64, y: f64, h: f64, u: f64, w: f64, prm: [u8; 4]) -> u32 {
-        let q = [x, h, -y];
+        let q = [x, h - self.z0, -y];
         self.p.extend_from_slice(&[q[0] as f32, q[1] as f32, q[2] as f32]);
         self.uv.extend_from_slice(&[u as f32, w as f32]);
         self.prm.extend_from_slice(&prm);
@@ -106,6 +110,21 @@ impl Decal {
         let q = |i: u32| { let i = 3 * (i - self.base) as usize; (self.p[i] as f64, self.p[i + 2] as f64) };
         let ((ax, az), (bx, bz), (cx, cz)) = (q(a), q(b), q(c));
         (bz - az) * (cx - ax) - (bx - ax) * (cz - az) >= 0.0
+    }
+    /// Every vertex kept raised by the railway crossings' tables it lies on: one within 0.3 m of the road's ground there goes
+    /// up by the table's height, so the marks follow its panel and ramps instead of showing through them (a patch of earth
+    /// over the new line's table on Aflao Road, 10 Dec) or hiding under them
+    pub fn on_tables(&mut self, x: &crate::crossings::Field, ground: impl Fn(f64, f64) -> f64) {
+        if !x.near(&[self.bb[0], -self.bb[5], self.bb[3], -self.bb[2]]) { return; }
+        (self.bb[1], self.bb[4]) = (f64::INFINITY, f64::NEG_INFINITY);
+        for (q, p) in self.at.chunks_exact(3).zip(self.p.chunks_exact_mut(3)) {
+            let mut h = q[2];
+            let l = x.lift_at(q[0], q[1]);
+            if l > 0.0 && h - ground(q[0], q[1]) < 0.3 { h += l; }
+            p[1] = h as f32;
+            if h < self.bb[1] { self.bb[1] = h; }
+            if h > self.bb[4] { self.bb[4] = h; }
+        }
     }
     /// a triangle, and a quad, wound to face up whatever order the corners came in
     pub fn tri_up(&mut self, a: u32, b: u32, c: u32) { let t = if self.up(a, b, c) { [a, b, c] } else { [a, c, b] }; self.idx.extend_from_slice(&t); }

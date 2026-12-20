@@ -14,7 +14,8 @@ import { MeshBuilder } from '../editor/vendor/roads/three/meshBuilder';
 import { CURB_W, clayWithoutSides, readSides, sidesFromClay } from '../roads/sides';
 import { buildRoadSides, type SidesResult } from '../roads/sideMeshes';
 import type { DecalMesh, SolidMesh } from '../gen/roads';
-import { layTable, onRamp, rampBox, rampSignSpots, tableShape, type TableSink } from '../gen/roads';
+import { kernelMemory, roadKernel } from '../gen/roadKernel';
+import { on_ramps, type GroundTerrain } from '../wasm/pkg/accra_gen.js';
 import { DK, L } from '../gen/roadKinds';
 import { flattenComposites } from '../editor/vendor/sculptor/modules/roads/compositeGroup';
 import { ROAD_SURFACE_LIFT } from '../editor/vendor/roads/groundDrape';
@@ -127,7 +128,7 @@ export interface DrawnLook { city: boolean; wear: boolean }
 
 export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler, transfer: Transferable[], look: DrawnLook = { city: false, wear: false }): DrawnRoadsResult {
   const drape = drapeOf(terrain);
-  if (look.city) return buildCityRoads(entities, drape, transfer, look.wear);
+  if (look.city) return buildCityRoads(entities, terrain, drape, transfer, look.wear);
   // (a road whose sides are its own is built by Clay without its kerbs, footways and planting: they are laid here, in
   // the order and at the heights its sides say: src/roads/sideMeshes.ts)
   const clay = entities.map((e) => (e.kind === 'road' && e.data.sides ? { ...e, data: clayWithoutSides(e.data) } : e));
@@ -258,22 +259,15 @@ function raisedMedians(edges: readonly Drawn[], raw: ReadonlyMap<string, EntityB
 
 /**
  * The speed ramps put on the roads' points (Clay's furniture `speedRamps`: Kobina, 5 Dec 2026): Ghana's paved table
- * across the road at the point's station (src/gen/roads.ts layTable, as the city's ramps), kerb to kerb, in two where a
+ * across the road at the point's station (wasm/accra-gen/src/roads/ramps.rs `table`, as the city's ramps), kerb to kerb, in two where a
  * raised median parts it; and its two warning signs (x, y, ground, head each into `signs`), 15 m before it on the
  * traffic's right, past the kerb. A ramp in a junction's trimmed end is in no edge's frames: none is laid.
  */
-function speedRamps(edges: readonly Drawn[], raw: ReadonlyMap<string, EntityBase>, network: RoadNetwork, drape: GroundDrape,
+function speedRamps(edges: readonly Drawn[], raw: ReadonlyMap<string, EntityBase>, network: RoadNetwork, terrain: TerrainSampler,
   solid: CitySolid, signs: number[], boxes: number[]): void {
   // (in the raised mesh: the street detail's material, as the city's ramps; in the flat mesh, the road chunks' own
   // material, the same concrete came out brown as earth: the look check, 5 Dec 2026)
-  const sink: TableSink = {
-    v: (x, y, h, layer, col) => solid.v(x, h, -y, layer, col),
-    up: (a, b, c, d) => solid.quadUp(a, b, c, d),
-    // (an end looks out across the road: its facing is set for each ramp, below)
-    end: () => undefined,
-  };
-  /** the road's top under map (x, y): the ground the drawn roads stand on, and their lift */
-  const top = (x: number, y: number) => drape.sample(x, -y) + ROAD_SURFACE_LIFT;
+  const K = roadKernel(), g = terrain.k as GroundTerrain;
   for (const { edge, frames, baseS } of edges) {
     const e = raw.get(edge.entityId);
     if (!e) continue;
@@ -283,33 +277,23 @@ function speedRamps(edges: readonly Drawn[], raw: ReadonlyMap<string, EntityBase
     const len = pathLength(frames), p = edge.profile;
     const half = Math.max(1, p.surfaceHalfWidth - 0.05), m = furniture.median && p.medianWidth >= MIN_MEDIAN_WIDTH ? p.medianWidth / 2 : 0;
     solid.owner = edge.entityId;
-    // (where the road's ramps are on this edge: a row of them is signed once)
-    const rampXY: number[] = [];
-    for (const r of furniture.speedRamps) {
+    // (where the road's ramps are on this edge, in map metres, x east, y north: a row of them is signed once)
+    const ramps = furniture.speedRamps.flatMap((r) => {
       const s = (stations[r.node] ?? NaN) - baseS;
-      if (s >= 0 && s <= len) { const fr = frameAt(frames, s); rampXY.push(fr.x, -fr.z); }
-    }
-    for (const r of furniture.speedRamps) {
-      const s = (stations[r.node] ?? NaN) - baseS;
-      if (!(s >= 0 && s <= len)) continue;
-      // (map metres: x east, y north; three.js z is south)
-      const fr = frameAt(frames, s), x = fr.x, y = -fr.z, tx = fr.tx, ty = -fr.tz;
-      const ax = -ty, ay = tx;
-      sink.end = (a, b, c, d, side) => solid.quadFacing(a, b, c, d, side * ax, -side * ay);
+      return s >= 0 && s <= len ? [{ r, fr: frameAt(frames, s) }] : [];
+    });
+    const near = Float64Array.from(ramps.flatMap(({ fr }) => [fr.x, -fr.z]));
+    for (const { r, fr } of ramps) {
+      const x = fr.x, y = -fr.z, tx = fr.tx, ty = -fr.tz;
       let seed = 2166136261;
       for (let i = 0; i < e.id.length; i++) seed = Math.imul(seed ^ e.id.charCodeAt(i), 16777619);
-      seed = (seed + r.node * 7919) >>> 0;
       // (its look as set in the editor: Ghana's usual where unset)
-      const t = tableShape({ high: r.high ?? 0, top: r.top ?? 0, slope: r.slope ?? 0, across: r.across ?? 0 }, half), hw = t.across;
-      if (m > 0 && hw > m + 0.5) { layTable(sink, top, x, y, tx, ty, -hw, -m, t, seed); layTable(sink, top, x, y, tx, ty, m, hw, t, seed + 1); }
-      else layTable(sink, top, x, y, tx, ty, -hw, hw, t, seed);
+      solid.append(K.drawn_ramp(g, ROAD_SURFACE_LIFT, x, y, tx, ty, Float64Array.of(r.high ?? 0, r.top ?? 0, r.slope ?? 0, r.across ?? 0), half, m,
+        p.surfaceHalfWidth, (seed + r.node * 7919) >>> 0, near));
+      const o = new Float64Array(kernelMemory(), K.out_ptr(), K.out_len());
       // (the road's painted lines stop at it: markingDecals)
-      rampBox(boxes, x, y, tx, ty, t.half + t.ramp, hw);
-      const k0 = signs.length;
-      rampSignSpots(x, y, tx, ty, p.surfaceHalfWidth, signs, rampXY);
-      // (each spot x, y, head: the ground's height put in after its y)
-      const spots = signs.splice(k0);
-      for (let k = 0; k < spots.length; k += 3) signs.push(spots[k], spots[k + 1], drape.sample(spots[k], -spots[k + 1]), spots[k + 2]);
+      boxes.push(x, y, tx, ty, o[0], o[1]);
+      for (let k = 2; k < o.length; k++) signs.push(o[k]);
     }
   }
 }
@@ -369,7 +353,7 @@ function carriagewayDecals(edges: readonly Drawn[], drape: GroundDrape, looks: (
  * medians are laid in the city's layout, its painted lines become worn paint, and the carriageways get their manholes,
  * ruts and patches. Its street furniture (lamps, signals, shelters, Clay's trees) and the bridges are as before.
  */
-function buildCityRoads(entities: EntityBase[], drape: GroundDrape, transfer: Transferable[], wear: boolean): DrawnRoadsResult {
+function buildCityRoads(entities: EntityBase[], terrain: TerrainSampler, drape: GroundDrape, transfer: Transferable[], wear: boolean): DrawnRoadsResult {
   const clay = entities.map((e) => (e.kind === 'road' && (e.data.primitive ?? 'road') === 'road' ? { ...e, data: cityClayData(e.data) } : e));
   const built = buildRoadMeshesFromEntities(clay, drape);
   const raw = new Map(flattenComposites(entities).map((e) => [e.id, e] as const));
@@ -385,7 +369,7 @@ function buildCityRoads(entities: EntityBase[], drape: GroundDrape, transfer: Tr
   const dropMedian = new Set<string>();
   raisedMedians(edges, raw, drape, looks, raised, flat, wear, dropMedian);
   const signs: number[] = [], rampBoxes: number[] = [];
-  speedRamps(edges, raw, built.network, drape, raised, signs, rampBoxes);
+  speedRamps(edges, raw, built.network, terrain, raised, signs, rampBoxes);
   convertClaySurfaces(flat, built.surfaces, built.surfaceOwners, cw, looks, wear, dropMedian);
   // (the dropped kerbs placed in the editor, from the world edits the page last sent this worker)
   const placed = Object.values(allBlockEdits()).flatMap((b) => b.drops ?? []);
@@ -394,7 +378,7 @@ function buildCityRoads(entities: EntityBase[], drape: GroundDrape, transfer: Tr
   // the painted lines: each to the road whose centre line is nearest
   const nearest = new NearestRoad();
   for (const e of built.network.edges) for (const fr of e.frames) nearest.add(fr.x, fr.z, e.entityId);
-  markingDecals(decals, built.markings, nearest, looks, rampBoxes.length ? (x, z) => onRamp(x, -z, rampBoxes) : undefined);
+  markingDecals(decals, built.markings, nearest, looks, rampBoxes.length ? (p) => on_ramps(p, Float64Array.from(rampBoxes)) : undefined);
   carriagewayDecals(edges, drape, looks, decals, wear);
   const tris = flat.triangles + raised.triangles + decals.count;
   const { owners, ownerIds } = ownerList(flat.owners, transfer);

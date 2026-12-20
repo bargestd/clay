@@ -47,19 +47,16 @@ export function cityLookNo(x: number, y: number): 0 | 1 | 2 {
   return h < 5 ? 2 : h < 10 ? 1 : 0;
 }
 export const cityLook = (x: number, y: number) => CITY_LOOKS[cityLookNo(x, y)];
-/** the wires of the city's pole at (x, y): across its arm (m: + along its arm's +x), over its foot (m, where each
- *  rests), how far each sags a metre of span; highest first, then left to right (src/gen/roads.ts strings each to the
- *  one in the same place on the next pole) */
-export function cityWiresAt(x: number, y: number): readonly { off: number; z: number; sag: number }[] {
-  const no = cityLookNo(x, y);
-  let w = cityWires[no];
-  if (!w) {
-    const l = CITY_LOOKS[no], k = CITY_POLE_H / POLE_SPECS[l.kind].ref;
-    w = cityWires[no] = layoutOf(l.kind, l.arrange, l.wires).wires.map((c) => ({ off: c.off, z: c.h * k + (c.up ?? 0), sag: c.sag }))
-      .sort((a, b) => b.z - a.z || a.off - b.off);
-  }
-  return w;
+/** the wires of the city's pole of a look (a number in CITY_LOOKS): across its arm (m: + along its arm's +x), over its foot
+ *  (m, where each rests), how far each sags a metre of span; highest first, then left to right (the roads' kernel, wasm/
+ *  accra-gen/src/roads/furn.rs, strings each to the one in the same place on the next pole) */
+export function cityWiresOf(no: 0 | 1 | 2): readonly { off: number; z: number; sag: number }[] {
+  const l = CITY_LOOKS[no], k = CITY_POLE_H / POLE_SPECS[l.kind].ref;
+  return (cityWires[no] ??= layoutOf(l.kind, l.arrange, l.wires).wires.map((c) => ({ off: c.off, z: c.h * k + (c.up ?? 0), sag: c.sag }))
+    .sort((a, b) => b.z - a.z || a.off - b.off));
 }
+/** ... and of the one that stands at (x, y) */
+export const cityWiresAt = (x: number, y: number) => cityWiresOf(cityLookNo(x, y));
 const cityWires: { off: number; z: number; sag: number }[][] = [];
 
 export interface PoleSpec {

@@ -4,8 +4,8 @@
 // src/gen/terrainSampler.ts is what everything else uses; it needs one of the two loaded before the first sampler.
 import init, * as alone from '../wasm/ground/accra_ground.js';
 
-export type { GroundBed, GroundMesh, GroundTerrain } from '../wasm/ground/accra_ground.js';
-type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain' | 'decks_resolve'>;
+export type { GroundBed, GroundMesh, GroundTerrain, RailCrossings } from '../wasm/ground/accra_ground.js';
+type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain' | 'RailCrossings'>;
 
 let api: Api | null = null;
 let memory: WebAssembly.Memory | null = null;

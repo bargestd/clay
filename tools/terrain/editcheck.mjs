@@ -3,13 +3,13 @@
 // ground, across blocks' edges), its sea bed before and after heightmap rows change, the chunks a generation worker makes
 // again after the strokes, the track worker's rows before and after a road bed, and every footbridge and interchange the
 // structures worker builds. All from a copy of src/ as it was and from src/ now, every array bit for bit.
-//   node tools/terrain/editcheck.mjs <folder with the old src/>
+//   node tools/terrain/editcheck.mjs <folder with the old src/> [--new=<folder with the new src/>]
 import { createServer } from 'vite';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { serveFiles, terrainOf, workerOf } from './terrain.mjs';
 
-const ROOT = new URL('../..', import.meta.url).pathname, OLD = resolve(process.argv[2]), roots = { '/old/': OLD, '/new/': ROOT };
+const ROOT = new URL('../..', import.meta.url).pathname, OLD = resolve(process.argv[2]), NEW = process.argv.find((a) => a.startsWith('--new=')), roots = { '/old/': OLD, '/new/': NEW ? resolve(NEW.slice(6)) : ROOT };
 serveFiles(ROOT, roots);
 const TIMES = new Set(['genMs', 'ms', 'fetchMs', 'fetchBytes', 'id', 'extents']);
 let arrays = 0, values = 0, failed = 0;
@@ -70,6 +70,19 @@ try {
   const [p, q] = await both(place, m, m.id); same(p.data, q.data, 'a stroke on the changed rows');
   tell('the sea bed, and a stroke on changed rows');
 
+  // ---- the structures (before the generation workers: all the workers here share one copy of the modules, and those
+  // make their own module the ground's, where the structures' kit is not)
+  const st = [];
+  for (const v of trees) { const w = await workerOf(() => v.ssrLoadModule('/src/workers/structures.worker.ts')); w.send({ type: 'init', terrain: structuredClone(T), nearTops: true, concrete: true }); st.push(w); }
+  const { FOOTBRIDGE_SITES } = await trees[0].ssrLoadModule('/src/roads/footbridges.gen.ts'), { INTERCHANGE_SITES } = await trees[0].ssrLoadModule('/src/roads/interchanges.gen.ts');
+  // (an interchange also moved a little, so its decks take the ground's heights)
+  for (const [kind, sites, off] of [['footbridge', FOOTBRIDGE_SITES, 0], ['interchange', INTERCHANGE_SITES, 0], ['interchange', INTERCHANGE_SITES, 7]]) for (const s of sites) {
+    const n = `${s.id}+${off}`, [o, w] = await both(st, { type: 'build', req: 1, id: n, site: s.id, kind, x: s.x + off, y: s.y - off, heading: s.heading ?? 0 }, n);
+    if (!o.meshes) throw new Error(`${s.id}: not built`);
+    same(o, w, `${kind} ${n}`);
+  }
+  tell(`${FOOTBRIDGE_SITES.length} footbridges, ${INTERCHANGE_SITES.length} interchanges in place and moved`);
+
   // ---- the chunks made again over the strokes
   const pk = (k, i, j) => { const f = `packs/${k}_${i}_${j}.bin`; return existsSync(join(ROOT, 'public/data/v1', f)) ? f : ''; };
   const gens = [];
@@ -93,18 +106,6 @@ try {
   for (const w of gens) w.send({ type: 'sculpt', grid: { x0: D[0], y0: D[1], chunk: frame.chunk, gx: frame.chunkGrid[0], gy: frame.chunkGrid[1] }, tiles: structuredClone(touched) });
   await jobs('after');
   tell('the chunks before and after the strokes');
-
-  // ---- the structures
-  const st = [];
-  for (const v of trees) { const w = await workerOf(() => v.ssrLoadModule('/src/workers/structures.worker.ts')); w.send({ type: 'init', terrain: structuredClone(T), nearTops: true, concrete: true }); st.push(w); }
-  const { FOOTBRIDGE_SITES } = await trees[0].ssrLoadModule('/src/roads/footbridges.gen.ts'), { INTERCHANGE_SITES } = await trees[0].ssrLoadModule('/src/roads/interchanges.gen.ts');
-  // (an interchange also moved a little, so its decks take the ground's heights)
-  for (const [kind, sites, off] of [['footbridge', FOOTBRIDGE_SITES, 0], ['interchange', INTERCHANGE_SITES, 0], ['interchange', INTERCHANGE_SITES, 7]]) for (const s of sites) {
-    const n = `${s.id}+${off}`, [o, w] = await both(st, { type: 'build', req: 1, id: n, site: s.id, kind, x: s.x + off, y: s.y - off, heading: s.heading ?? 0 }, n);
-    if (!o.meshes) throw new Error(`${s.id}: not built`);
-    same(o, w, `${kind} ${n}`);
-  }
-  tell(`${FOOTBRIDGE_SITES.length} footbridges, ${INTERCHANGE_SITES.length} interchanges in place and moved`);
 
   // ---- the track's rows, on the ground and on a road bed that comes after
   const tr = await pair('/src/workers/track.worker.ts', { type: 'init', url: '/data/v1/rail/track.json', crossings: '/data/v1/rail/crossings.json', terrain: T, near: 60, mid: 200, far: 600 }, 'ready');

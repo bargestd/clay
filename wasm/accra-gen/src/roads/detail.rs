@@ -611,7 +611,7 @@ struct Slabs<'a> { on: &'a On<'a>, p: &'a [f64], hw: f64, k: u32, ls: f64, total
 fn quad3(t: &mut Vec<f64>, a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) { for q in [a, b, c, a, c, d] { t.extend_from_slice(&q); } }
 
 /// a quad of map points, wound to face `f` (the solid material draws front faces only)
-fn facing(s: &mut Batch, p: [[f64; 3]; 4], layer: u8, col: Rgb, f: [f64; 3]) {
+pub fn facing(s: &mut Batch, p: [[f64; 3]; 4], layer: u8, col: Rgb, f: [f64; 3]) {
     let (a, b, d) = (p[0], p[1], p[3]);
     let (ux, uy, uz, vx, vy, vz) = (b[0] - a[0], b[1] - a[1], b[2] - a[2], d[0] - a[0], d[1] - a[1], d[2] - a[2]);
     let front = (uy * vz - uz * vy) * f[0] + (uz * vx - ux * vz) * f[1] + (ux * vy - uy * vx) * f[2] >= 0.0;

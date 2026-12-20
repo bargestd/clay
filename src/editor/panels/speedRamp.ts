@@ -1,7 +1,7 @@
 // A speed ramp's own look in the editor (Kobina, 5 Dec 2026: "I should be able to set ramp height and width and slop
 // steepness"): one set of sliders for a ramp on a city road (src/editor/panels/cityRoad.tsx, its edit's `bumps`) and on
 // a drawn road (src/editor/panels/roads.tsx, its furniture's `speedRamps`). Unset is Ghana's usual ramp or the asphalt
-// hump's (src/gen/roadKinds.ts TABLE, HUMP); the road worker lays it at run time (src/gen/roads.ts tableShape), so a
+// hump's (src/gen/roadKinds.ts TABLE, HUMP); the road worker lays it at run time (wasm/accra-gen/src/roads/ramps.rs), so a
 // slider shows without a bake.
 import { button, note, slider, type Items } from '../ui/panel/items';
 import { HUMP, TABLE } from '../../gen/roadKinds';

@@ -3,6 +3,7 @@
 //! dropped kerbs and where a look ends, given the road coordinates of the centre line each piece belongs to, and paved
 //! along their edges. The reasons for each shape are in roads.ts, beside the calls.
 use super::drops::Drops;
+use super::line::{hash32, rand01, square};
 use super::mesh::Batch;
 use super::poly::{area, box_of, clip, split, Side, cross_t, grow, hi, in_rings, lo, Area, Areas, Convex, Rings, NO_BOX};
 use crate::roadlook::RoadLooks;
@@ -372,6 +373,31 @@ pub fn paver(angle: f64, pattern: f64, scheme: f64, tone: f64) -> [u8; 3] {
     if a < 0.0 { a += PI; }
     let (p, s) = (pattern as i32, scheme as i32);
     [(jround((a / PI) * 255.0) as i64 % 256) as u8, ((p & 3) * 64 + (s & 15) * 4 + ((p >> 2) & 3)) as u8, hi(0.0, lo(255.0, jround(tone * 255.0))) as u8]
+}
+/// pattern, scheme and tone of a stretch of paving: chosen per polygon from its place, so a street keeps one look. Accra's
+/// sidewalks: 200 x 100 mm pavers in a 90-degree herringbone (0), faded terracotta or grey, interlocking zig-zag uni pavers
+/// (1), plain stretcher bond (2), a herringbone at 45 degrees (3), often in two colours: 0 grey, 1 faded terracotta, 2 grey
+/// with red bands, 3 grey with charcoal, 4 red and grey squares, 5 grey with ochre
+pub fn paver_style(c: [f64; 2]) -> [f64; 3] {
+    let h = hash32(square(c[0], c[1], 380.0));
+    let (r, s) = (rand01(h, 3), rand01(h, 5));
+    [if r < 0.36 { 0.0 } else if r < 0.6 { 3.0 } else if r < 0.86 { 1.0 } else { 2.0 },
+        if s < 0.3 { 0.0 } else if s < 0.52 { 1.0 } else if s < 0.66 { 2.0 } else if s < 0.8 { 3.0 } else if s < 0.9 { 4.0 } else { 5.0 },
+        0.4 + 0.35 * rand01(h, 7)]
+}
+/// the middle of a ring's points
+pub fn centre(r: &[f64]) -> [f64; 2] {
+    let (mut x, mut y) = (0.0, 0.0);
+    for q in r.chunks_exact(2) { x += q[0]; y += q[1]; }
+    let n = (r.len() / 2) as f64;
+    [x / n, y / n]
+}
+/// a ring's main axis (second moments of its points), for squares and pedestrian areas
+pub fn main_axis(r: &[f64]) -> f64 {
+    let [mx, my] = centre(r);
+    let (mut sxx, mut syy, mut sxy) = (0.0, 0.0, 0.0);
+    for q in r.chunks_exact(2) { let (dx, dy) = (q[0] - mx, q[1] - my); sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    0.5 * (2.0 * sxy).atan2(sxx - syy)
 }
 /// laying direction at a point: the direction of the nearest long boundary edge
 pub fn boundary_angle(rings: Rings, x: f64, y: f64) -> f64 {

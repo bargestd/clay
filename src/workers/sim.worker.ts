@@ -41,7 +41,7 @@ function deckZ(x: number, y: number, z: number, onGround: boolean): number {
   return b === b ? b + ROAD_Y : z;
 }
 
-/** a deck's height from traffic.bin as the deck is drawn (src/gen/roads.ts deckOf, src/gen/deck.ts makeDeck): DECK_DROP
+/** a deck's height from traffic.bin as the deck is drawn (wasm/accra-gen/src/roads/decks.rs): DECK_DROP
  *  under its record, and never under the ground as drawn + 2 cm, where it comes down onto ground the road bed has
  *  raised (by a junction the lanes rode 8 to 12 cm under the deck drawn on it) */
 function deckAt(x: number, y: number, z: number, high: boolean): number {

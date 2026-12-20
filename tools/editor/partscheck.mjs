@@ -234,13 +234,10 @@ try {
         `its line in two parts: ${line?.q.length} nodes (${K.p.length} + 1), gaps ${JSON.stringify(line?.gaps)}, saved ${JSON.stringify(rec?.r.gaps)}`);
       check(!!A && !!B && d2(A, B) > 0.2 && d2(A, B) < 0.45 && d2(A, node) < 0.21 && d2(B, node) < 0.21,
         `node ${n + 1} is two ends ${A && B ? (d2(A, B) * 100).toFixed(0) : '?'} cm apart, each ${A ? (d2(A, node) * 100).toFixed(0) : '?'} cm from where it was`);
-      // the worker's clipping (src/gen/clip.ts): pieces for each part, none over the gap
-      const pieces = await page.evaluate(async ([pts, gaps]) => {
-        const { clipLine } = await import('/src/gen/clip.ts');
-        return clipLine(pts, [-1e6, -1e6, 1e6, 1e6], gaps).map((p) => ({ n: p.pts.length, start: p.start, end: p.end, along0: p.along0 }));
-      }, [rec.r.pts, rec.r.gaps]);
-      check(pieces.length === 2 && pieces[0].n === n + 1 && pieces[1].n === K.p.length - n && pieces.every((p) => p.start && p.end),
-        `built in two pieces, capped at the gap: ${pieces.map((p) => `${p.n} nodes from ${p.along0.toFixed(1)} m`).join(', ')}`);
+      // the parts the worker builds it in (src/gen/clip.ts runsOf; cut to the block in wasm/accra-gen/src/roads/clip.rs)
+      const parts = await page.evaluate(async ([n, gaps]) => (await import('/src/gen/clip.ts')).runsOf(n, gaps), [rec.r.pts.length, rec.r.gaps]);
+      check(parts.length === 2 && parts[0][1] - parts[0][0] === n && parts[1][1] - parts[1][0] + 1 === K.p.length - n,
+        `built in two parts: nodes ${parts.map((p) => p.join(' to ')).join(', ')}`);
       console.log('  status:', await status());
       await view(K, 1, 6);
       await shot('3-broken-apart');

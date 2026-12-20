@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 wasm-bindgen = "=0.2.129"
 earcut = "0.4"
 # the ground's height, read where it lies (19 Dec 2026)
-accra-ground = { path = "../accra-ground" }
+accra-ground = { path = "../accra-ground", default-features = false }
 
 [profile.release]
 opt-level = 3

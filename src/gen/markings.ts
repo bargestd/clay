@@ -112,8 +112,11 @@ export const wearOfFade = (f: number): number => clamp01((1 - f / 255) / 0.7);
  *  it (an arrow 40% to 100% bright, a line 30% to 100%), as the decal's fade byte */
 export function cityFade(k: number, ci: number, cj: number, arrow: boolean): number {
   const seed = hash32((Math.imul(ci, 4099) ^ Math.imul(cj, 131)) >>> 0);
-  return arrow ? Math.round(255 * (0.4 + 0.6 * rand01(hash32((k + seed) >>> 0), 5))) : Math.round(255 * (0.3 + 0.7 * rand01(hash32((k + seed) >>> 0), 7)));
+  return arrow ? cityArrowFade(k, seed) : Math.round(255 * (0.3 + 0.7 * rand01(hash32((k + seed) >>> 0), 7)));
 }
+
+/** ... an arrow's, by the block's seed */
+export const cityArrowFade = (k: number, seed: number): number => Math.round(255 * (0.4 + 0.6 * rand01(hash32((k + seed) >>> 0), 5)));
 
 /** custom dashes' dash and gap as the decal has them (0.25 m steps; a dash 0.25 to 15.75 m, a gap 0 to 63.75 m) */
 export const dashUnits = (dash: number | undefined): number => Math.max(1, Math.min(63, Math.round((dash ?? 3) / 0.25)));

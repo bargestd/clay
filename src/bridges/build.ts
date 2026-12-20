@@ -4,7 +4,7 @@
 // under it, retaining walls or slopes where it is on fill, the abutments, a pier at each node high enough for one, lamp
 // posts. Every chunk works out the whole bridge's stations (src/bridges/path.ts, the same numbers everywhere) and builds
 // the pieces whose middle is in it, so the parts meet with no step and no gap. Decks that meet (a slip road onto a main
-// deck, two carriageways side by side) are resolved as the city's were (src/gen/deck.ts resolveDecks), without changing
+// deck, two carriageways side by side) are resolved as the city's were (wasm/accra-gen/src/roads/decks.rs resolveDecks), without changing
 // a height: a surface lying on a wider deck is left out or sunk 3 cm, a rail standing on another deck's surface goes.
 //
 // Cost (perf-gate): built once per chunk job, with the chunk; nothing per frame. A chunk's bridges are the ones whose
@@ -353,7 +353,7 @@ function nearestOn(r: Run, px: number, py: number, reach = r.ew + 3): [number, n
 const SEEN = new Set<number>();
 
 /** decks that meet: ends that butt into another deck need no face, wedges filled; surfaces on a wider deck left out
- *  or sunk, rails on another deck's surface dropped, edge lines on it gone or dashed (src/gen/deck.ts resolveDecks,
+ *  or sunk, rails on another deck's surface dropped, edge lines on it gone or dashed (wasm/accra-gen/src/roads/decks.rs resolveDecks,
  *  with no height changed) */
 function resolve(runs: Run[]): void {
   const DZ = 0.9;
@@ -851,13 +851,13 @@ function joints(r: Run, s: Sink, env: BridgeEnv, P: At, inBox: (x: number, y: nu
   }
 }
 
-/** a finger joint's steel each side of its line (m: src/gen/deck.ts JOINT_HALF); joints between the abutments about
+/** a finger joint's steel each side of its line (m: wasm/accra-gen/src/roads/decks.rs JOINT_HALF); joints between the abutments about
  *  this far apart, and never nearer than this (m, as the pipeline's roads.py JOINT_EVERY, JOINT_ROOM) */
 const JOINT = { half: 0.34, every: 100, room: 40 };
 
 /**
  * A flyover's expansion joints (Kobina, 15 Nov 2026, with a picture of a steel finger joint: "add this expansion gaps
- * to the other inter changes"; the interchanges' decks have theirs from the pipeline, src/gen/deck.ts deckJoints): a
+ * to the other inter changes"; the interchanges' decks have theirs from the pipeline, wasm/accra-gen/src/roads/decks.rs deckJoints): a
  * finger joint across the carriageway at each end of an open (not filled) stretch where it stands up (its abutments),
  * and over a pier about every JOINT.every metres between. Only on a marked road's bridge whose open stretch is 30 m
  * or longer and stands 4 m or more over the ground somewhere: not on a deck over a drain or a footbridge.

@@ -46,10 +46,7 @@ game's frame time were not measured.
 ## TypeScript left, and why
 
 - **Not computing**: decoding the pack's edits, choosing looks, messages, three.js-ready arrays handed over.
-- **Computing, still to port** (no single function over 0.1 ms a job of its own in the last profile; the decks together were 0.4 to 0.9 ms in an earlier one): the decks' joints and laying out
-  (`deck.ts`), level crossings and speed tables (`clearOfRails`, `crossingPlane`, `layCrossing`, `layTable`), ballast,
-  plain rails and sleepers (Low and Medium), railway banks, lamps, cables and ramp signs, give-way markings. Crossings
-  and tables are shared with `src/rail/crossings.ts` and the editor, where other sessions have open changes.
+- **Computing, then still to port**: done the same day, see "The rest of the roads" at the end.
 - **Not this task**: buildings, furniture, trunks and stands in `collide.ts`.
 
 ## The commit (20 Dec 2026)
@@ -64,3 +61,64 @@ The port took the place of lines in `src/gen/roads.ts` that already held other s
 Looks and crossings are off in the commit: what switches them on (gen.worker.ts, quality.ts, the shaders, the editor) is still uncommitted, as is the drawing of the signs. What does show without it: no gully grates inside junctions, along medians or at dropped kerbs; the footways' open edges in the drains' concrete; the ballast's top by the gauge.
 
 Checked on the commit's own files: types as clean as the commit before it (the same three errors, in `src/playground/hub.ts`), both crates' tests, and the roads, street detail and road collision over the whole city bit for bit with the TypeScript that held the same changes. Not looked at in the game in this form: the views above are of the working copy.
+
+## The rest of the roads (20 Dec 2026)
+
+Kobina: "port the remaining typescript road code to rust too".
+
+| What | Where now |
+|---|---|
+| bridge decks: levels, joints, parapets, piers, banks and railway spans | `wasm/accra-ground/src/deck.rs` (the interchange kits on the page use it too), `accra-gen/src/roads/decks.rs`; `src/gen/deck.ts` is gone |
+| level crossings: their lines, planes, strips, what is near a point | `accra-ground/src/crossings.rs` (`RailCrossings`), one for the generation, simulation, track workers and the page; `src/rail/crossings.ts` is a thin cover over it |
+| the crossings' tables, the road levelled with the rails | `roads/xing.rs` |
+| ballast, plain rails, sleepers, railway banks | `roads/rail.rs` |
+| speed ramps (paved table, hump), their looks and signs | `roads/ramps.rs` |
+| lamps, lamp signs, furniture records, overhead cables | `roads/furn.rs` |
+| carriageways, axes, markings, give-way triangles, hatching, arrows | `roads/street.rs` |
+| the ground beside kerbs reshaped in the editor; lines and outlines cut to a block | `roads/fills.rs`, `roads/clip.rs` |
+
+`src/gen/roads.ts` went from 2,878 to 1,294 lines, `src/rail/crossings.ts` from 358 to 117.
+
+Proof, against a copy of `src/` as it was: the whole city on High (walls, roads, street detail, both collisions: every
+value the same), 1,027 chunks as on Low, `editcheck.mjs`, and the new **`tools/terrain/roadeditcheck.mjs <old src>`**:
+made-up edits of every kind on 302 blocks (kerbs, drains, markings, surfaces, dropped kerbs, furniture, ramps' looks,
+roads' looks, three rounds), 24 drawn roads with speed ramps, and all 90 level crossings' answers at 400 points each.
+
+- The whole-city run found one fault the samples had missed, in one chunk of 5,344: cables were laid before the ground
+  round a level crossing was fetched, so a pole over the chunk's edge stood 1 to 3 cm off. Order put back.
+- **One thing differs on purpose**: at the foot of a drawn road's speed ramp the TypeScript turned one triangle of each
+  ramp end to face inward. The Rust faces it outward. The check counts those (120 in 24 roads) and allows nothing else.
+
+Numbers (M3 Pro, Node, both workers bundled as shipped, the two runs of five in which no other session's browser or build ran):
+
+| Job | 12 densest chunks, ms | 37 chunks across the city, ms |
+|---|---|---|
+| roads | 15.4-16.0 -> 15.0-15.8 | 5.2-5.6 -> 4.9-5.3 |
+| street detail | 4.3-4.4 -> 4.2-4.3 | 1.5-1.7 -> 1.5-1.7 |
+| collision, roads | 19.4-19.5 -> 18.8-18.9 | 5.5-6.0 -> 5.3-6.2 |
+| collision, detail | 6.3 -> 6.1-6.2 | 3.1-3.2 -> 2.8-3.1 |
+
+So 1 to 3% on the densest chunks: these parts were already small. The price is size: accra_gen 857 -> 1,036 KB (gzip 345 ->
+416), accra_ground 92 -> 134 KB (gzip 37 -> 53). By function it is the road code itself, no copies of library code left to take
+out (two hash maps went: 2 KB). Not measured: time to flyable, frame time.
+
+Looked at in the game: 92 pictures on High, 12 on Low (`docs/screens/look/roads-rust3*`): level crossings at Circle, Dzorwulu and
+Numawose Road, two speed ramps, the railway bridge over the dual carriageway at (4885, 938) also from below, deck joints and
+soffits, lamps, cables. No failed chunk in the console. Not looked at: Medium and Ultra, night, the editor's windows, driving.
+
+Seen on the way, not from this and not touched: `src/render/gpuocean/index.ts` makes the inland water's level texture with one
+half-float channel and no `unpackAlignment`; at an odd width (1275) WebGL refuses it ("ArrayBufferView not big enough") and it stays
+empty. `unpackAlignment = 2` should do (traced to the size and format, not to that line by name). Green water also lies outside
+the Odaw's walls round (250, -4750); whether that is the same fault is not known.
+
+TypeScript left in the roads: reading the pack's and the edits' records and laying them in the kernel's buffer (walks over objects,
+which wasm cannot read), choosing looks, three.js-ready arrays handed over, and `paverParams` (a few sums for one ramp's paving
+in the editor). Not roads, so still TypeScript: buildings, furniture, trunks and stands in `collide.ts`.
+
+**The commit** holds this port only; other sessions' lines in the same files stay uncommitted. Level crossings are in it but
+switched off, as before it: what reads and starts them (`gen.worker.ts`, with this port's few lines there), the timber boards in
+`roadMaterial.ts` and the crossings' other users belong to the railways' open work. Both modules are built from the commit's own
+files: accra_gen 743 -> 922 KB, accra_ground 92 -> 135 KB. Compared with the commit before it:
+roads, street detail and both collisions over the whole city on High every value the same, `roadeditcheck.mjs --every=40` the same
+(181 blocks), types clean, both crates' tests pass. `editcheck.mjs` stops there at its last step, the railway track worker, which
+is not in git yet. Not looked at in the game in this form: the pictures are of the working copy.

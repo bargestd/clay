@@ -37,12 +37,20 @@ export function stageAreas(areas: readonly (readonly Ring[])[], ids?: readonly n
   areas.forEach((r, i) => { if (ids) a[k++] = ids[i]; k = put(a, k, r); });
 }
 
+/** numbers gathered to be staged: a line or rings as the kernel reads them, in front of them how many numbers each has */
+export function putLine(v: number[], p: Ring): void { v.push(p.length); for (let i = 0; i < p.length; i++) v.push(p[i]); }
+export function putRings(v: number[], rings: readonly Ring[]): void {
+  v.push(rings.length);
+  for (const r of rings) v.push(r.length);
+  for (const r of rings) for (let i = 0; i < r.length; i++) v.push(r[i]);
+}
+
 /** how a surface is laid (mod.rs) */
 export const LAY = { high: 1, cut: 2, drop: 4, axes: 8 } as const;
 
 let drainsIn: Float64Array | null = null;
 /** the kernel with the open drains as they are now */
-function withDrains(): RoadKernel {
+export function withDrains(): RoadKernel {
   const K = roadKernel(), d = openDrains();
   if (d !== drainsIn) { K.drains(d); drainsIn = d; }
   return K;
@@ -57,29 +65,3 @@ const orNull = (v: number): number | null => (Number.isNaN(v) ? null : v);
 /** the floor of an open drain under (x, y), or null: on the ground a chunk's roads lie on, or (no roads) as it is */
 export const drainFloor = (g: GroundMesh, x: number, y: number, fine: boolean, high: boolean): number | null => orNull(withDrains().drain_floor(g, x, y, fine, high));
 export const drainFloorBare = (g: GroundTerrain, x: number, y: number): number | null => orNull(withDrains().drain_floor_bare(g, x, y));
-
-/** a surface or a kerb's ground as the pockets are looked for (wasm/accra-gen/src/roads/pockets.rs) */
-export interface PocketSurf { rings: Float64Array[]; road: boolean; layer: number }
-export interface Pocket { rings: Float64Array[]; layer: number }
-type Box = readonly [number, number, number, number];
-/** The bare ground edited kerbs left in a road, in `box`, clipped to `inside` (what is beyond it is unknown, so open).
- *  `kerbs`: every kerb line as it stands (the stones stand `kerbW` to the right of each); `olds`: where the edited ones
- *  stood */
-export function roadPockets(box: Box, inside: Box, surfs: readonly PocketSurf[], kerbs: readonly Float64Array[], olds: readonly Float64Array[], kerbW: number): Pocket[] {
-  let n = 10 + ringsSize(kerbs) + ringsSize(olds);
-  for (const s of surfs) n += 2 + ringsSize(s.rings);
-  const a = room(n);
-  a.set(box, at); a.set(inside, at + 4); a[at + 8] = kerbW; a[at + 9] = surfs.length;
-  let k = at + 10;
-  for (const s of surfs) { a[k++] = s.road ? 1 : 0; a[k++] = s.layer; k = put(a, k, s.rings); }
-  put(a, put(a, k, kerbs), olds);
-  const K = roadKernel(), m = K.pockets(), o = new Float64Array(kernelMemory(), K.out_ptr(), m);
-  const out: Pocket[] = [];
-  k = 1;
-  for (let i = 0; i < o[0]; i++) {
-    const layer = o[k++], lens = Array.from(o.subarray(k + 1, k + 1 + o[k]));
-    k += 1 + lens.length;
-    out.push({ layer, rings: lens.map((l) => o.slice(k, (k += l))) });
-  }
-  return out;
-}

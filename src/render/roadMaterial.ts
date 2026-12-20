@@ -951,7 +951,7 @@ const KERB_MAIN = /* glsl */ `
 
 /**
  * Interlocking concrete block paving, drawn procedurally so the joints stay crisp at your feet and fade cleanly with
- * distance. The pavers layer's vertex colour carries the pattern (src/gen/roads.ts paverParams): laying direction,
+ * distance. The pavers layer's vertex colour carries the pattern (src/gen/roadKinds.ts paverParams): laying direction,
  * pattern (0 herringbone 200 x 100 mm, 1 zig-zag "uni" 225 x 112.5 mm, 2 stretcher bond), colour scheme and tone.
  * Pattern coordinates are relative to the floating origin, reduced by the pattern's period (in double precision terms:
  * the large origin term is wrapped before it meets the per-fragment term), and brick ids are made global again so the
@@ -1561,7 +1561,7 @@ ${KERB_MAIN}
             base *= (0.9 + 0.16 * tonePanel) * (1.0 - 0.5 * joint) * (1.0 - streak);
           }
           if (pav) {
-            // block paving: the vertex colour is the pattern, not a tint (src/gen/roads.ts paverParams), worked out above
+            // block paving: the vertex colour is the pattern, not a tint (src/gen/roadKinds.ts paverParams), worked out above
             vec3 prm = vColor.rgb;
             diffuseColor.rgb = vec3(1.0);
             float d = pvD, fw = pvFw, ca = pvCa, sa = pvSa;
@@ -2168,7 +2168,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
               a = clamp(0.5 - d / aa, 0.0, 1.0) * fade * wear;
               #endif
             } else if (kind == 16) {                 // a steel finger joint across a deck, in metres: p.x along from its line, p.y across
-              // (src/gen/deck.ts deckJoints; Kobina's picture, 15 Nov 2026): two plates 0.34 m each side, a row of bolts
+              // (wasm/accra-gen/src/roads/decks.rs; Kobina's picture, 15 Nov 2026): two plates 0.34 m each side, a row of bolts
               // on each, their fingers interlocking across the open gap between them, which is dark; a black seal where
               // they meet the asphalt. Each edge is smoothed by its own footprint on the screen; where the fingers are
               // finer across than the pixels, the gap is drawn as its share of the cross-section at that point along

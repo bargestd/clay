@@ -22,6 +22,37 @@ export class GroundBed {
     tile(ci: number, cj: number): Float32Array;
 }
 
+export class GroundKit {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * which of the decks given were long enough to make
+     */
+    built(): Uint8Array;
+    colors(): Uint8Array;
+    indices(): Uint32Array;
+    layers(): Uint8Array;
+    /**
+     * `at`: where it stands (x, y, its heading's cosine and sine, its stretch along u and v), how its levels are scaled,
+     * whether it stands where it was laid (its decks then take the pipeline's absolute heights, as the city's do: straight
+     * between their points, where the cars on them are), whether its edges are railed, and the height, grade and least
+     * length long spans hold (0: none).
+     * `decks`: `n` of them, each: number, width, span, layer, lanes, one-way, raised by, points, whether it has absolute
+     * heights, then u and v a point, the heights over the ground, the flags, and the absolute heights where it has them
+     */
+    constructor(ground: GroundTerrain, at: Float64Array, under: Float64Array, decks: Float64Array, n: number);
+    paint_indices(): Uint32Array;
+    paint_params(): Uint8Array;
+    paint_positions(): Float32Array;
+    paint_uvs(): Float32Array;
+    positions(): Float32Array;
+    /**
+     * the deck each triangle of the solid is of
+     */
+    tri(): Uint16Array;
+    z0(): number;
+}
+
 /**
  * the ground as the terrain draws it, on a bed (MeshGround)
  */
@@ -147,21 +178,39 @@ export class GroundTerrain {
 }
 
 /**
- * Decks in (each: points, number, width, half width, its box, then x, y, z, normal x and y, how sunk, barrier left and
- * right, edge line left and right a point); out, each: whether its start and end keep their caps, then z, how sunk,
- * hidden, the barriers and the edge lines a point; then the wedges to fill where ends meet: deck, height, how many
- * numbers, the ring
+ * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
-export function decks_resolve(a: Float64Array, count: number): Float64Array;
+export class RailCrossings {
+    free(): void;
+    [Symbol.dispose](): void;
+    boxes(): Float64Array;
+    dir(i: number, s: number): Float64Array;
+    drop_at(x: number, y: number): number;
+    lift_at(x: number, y: number): number;
+    constructor(f: Float64Array, n: number);
+    on_track(x: number, y: number, pad: number): boolean;
+    point(i: number, s: number, d: number): Float64Array;
+    /**
+     * eight numbers a crossing: the road's extent (a, b), the skew, how far the table reaches, its middle, half the road's
+     * extent along the track, how long before a train it is shut
+     */
+    rows(): Float64Array;
+    strip(i: number): Float64Array;
+    /**
+     * the crossings whose middle is in the box
+     */
+    within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
+}
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_groundbed_free: (a: number, b: number) => void;
+    readonly __wbg_groundkit_free: (a: number, b: number) => void;
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
-    readonly decks_resolve: (a: number, b: number, c: number) => [number, number];
+    readonly __wbg_railcrossings_free: (a: number, b: number) => void;
     readonly groundbed_at: (a: number, b: number, c: number) => number;
     readonly groundbed_corner: (a: number, b: number, c: number) => number;
     readonly groundbed_count: (a: number) => number;
@@ -169,6 +218,18 @@ export interface InitOutput {
     readonly groundbed_new: (a: number, b: number, c: number, d: number) => number;
     readonly groundbed_set: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly groundbed_tile: (a: number, b: number, c: number) => [number, number];
+    readonly groundkit_built: (a: number) => [number, number];
+    readonly groundkit_colors: (a: number) => [number, number];
+    readonly groundkit_indices: (a: number) => [number, number];
+    readonly groundkit_layers: (a: number) => [number, number];
+    readonly groundkit_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly groundkit_paint_indices: (a: number) => [number, number];
+    readonly groundkit_paint_params: (a: number) => [number, number];
+    readonly groundkit_paint_positions: (a: number) => [number, number];
+    readonly groundkit_paint_uvs: (a: number) => [number, number];
+    readonly groundkit_positions: (a: number) => [number, number];
+    readonly groundkit_tri: (a: number) => [number, number];
+    readonly groundkit_z0: (a: number) => number;
     readonly groundmesh_at: (a: number, b: number, c: number, d: number) => number;
     readonly groundmesh_bare: (a: number, b: number, c: number) => number;
     readonly groundmesh_corner: (a: number, b: number, c: number, d: number) => number;
@@ -210,6 +271,16 @@ export interface InitOutput {
     readonly groundterrain_sculpt_tile: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly groundterrain_sculpt_up: (a: number) => number;
     readonly groundterrain_unsculpted_at: (a: number, b: number, c: number) => number;
+    readonly railcrossings_boxes: (a: number) => [number, number];
+    readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];
+    readonly railcrossings_drop_at: (a: number, b: number, c: number) => number;
+    readonly railcrossings_lift_at: (a: number, b: number, c: number) => number;
+    readonly railcrossings_new: (a: number, b: number, c: number) => number;
+    readonly railcrossings_on_track: (a: number, b: number, c: number, d: number) => number;
+    readonly railcrossings_point: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly railcrossings_rows: (a: number) => [number, number];
+    readonly railcrossings_strip: (a: number, b: number) => [number, number];
+    readonly railcrossings_within: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
