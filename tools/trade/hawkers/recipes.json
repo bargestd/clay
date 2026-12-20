@@ -1,0 +1,11 @@
+[
+  { "id": "hawker-base", "name": "Hawkers' place at a light", "icon": "🧊", "tags": "hawker seller road light verge median water bags ice chest stool",
+    "colours": { "a": ["#1d4f91", "#b3261e", "#1f6b3a"], "b": ["#4a90c8", "#d8d4c8", "#c8871a"], "c": [] },
+    "pieces": [
+      { "piece": "water-bags", "at": [-0.62, 0, 0.05], "turn": 8, "stock": 0.25 },
+      { "piece": "ice-chest", "at": [0.1, 0, 0], "turn": -6 },
+      { "piece": "stool", "at": [0.72, 0, 0.12], "turn": 20, "paint": { "a": "B" } },
+      { "any": ["load-water", "load-sachets", "load-drinks"], "at": [0.72, 0.45, 0.12], "stock": 0.5, "paint": { "a": "B" } } ],
+    "customers": [], "solid": [[-0.62, 0.2, 0.05, 0.6, 0.4, 0.45], [0.1, 0.2, 0, 0.62, 0.4, 0.41], [0.72, 0.22, 0.12, 0.33, 0.45, 0.32]],
+    "far": [{ "box": [-0.62, 0.2, 0.05, 0.55, 0.4, 0.4], "colour": "#b9c6cc" }, { "box": [0.1, 0.2, 0, 0.62, 0.39, 0.41], "colour": "A" }] }
+]
