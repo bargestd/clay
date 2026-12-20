@@ -16,12 +16,12 @@ pub const PF_VENDOR: u8 = 8;
 /// out for a run
 pub const PF_JOG: u8 = 16;
 /// a vehicle beside or ahead on the carriageway reaches further out than there is room to step: waits for it to go
-const PF_BLOCKED: u8 = 32;
+pub(crate) const PF_BLOCKED: u8 = 32;
 /// knocked down by the game's player and held by the game (game.rs): neither moved nor drawn until it hands them back
 pub const PF_GAME: u8 = 64;
 /// crossing with a vehicle coming that will stop for them in time, or is far: they quicken their pace to be over ahead of
 /// it (Kobina's list, 7 Nov 2026: gap acceptance and pacing)
-const PF_HURRY: u8 = 128;
+pub(crate) const PF_HURRY: u8 = 128;
 /// how far beyond the carriageway's edge someone walking on it steps out of a vehicle's way (into the verge)
 const ASIDE_MAX: f32 = 1.4;
 /// how near a walker's middle comes to a roof or a compound wall beside the road (m: half a body and a little;
@@ -73,12 +73,12 @@ const KERB_FROM: f32 = 0.25;
 /// a third of a second at a walk (slopes are followed: 40 % at a walk)
 const Z_RATE: f32 = 0.4;
 const Z_RATE_PACE: f32 = 0.1;
-fn kerb_up(q: f32, hw: f32) -> f32 {
+pub(crate) fn kerb_up(q: f32, hw: f32) -> f32 {
     let u = ((q.abs() - hw + KERB_FROM) / (KERB_FROM + 0.2)).clamp(0.0, 1.0);
     u * u * (3.0 - 2.0 * u)
 }
 pub(crate) const T_LOAD: u8 = 1;
-const T_OLD: u8 = 2;
+pub(crate) const T_OLD: u8 = 2;
 const T_CHILD: u8 = 4;
 /// in a school's colours
 const T_UNIFORM: u8 = 8;
@@ -89,6 +89,8 @@ pub const D_ANY: u8 = 1;
 pub const D_CHILD: u8 = 2;
 /// anyone, at the beach: where the beach's own clothes are worn
 pub const D_BEACH: u8 = 3;
+/// someone who sells or carries (hawk.rs): grown, in clothes a head load goes with
+pub const D_TRADE: u8 = 4;
 
 // what a variant wears (tools/npc/pack_models.py; src/npc/assets.ts packs the bits): the top is a dress, the bottom a
 // skirt, top and bottom of one cloth (kaba and slit), office wear, sports wear, may carry a head load, often in print,
@@ -230,12 +232,15 @@ pub const K_STAND: u8 = 1;
 pub const K_STRAY: u8 = 2;
 /// on foot away from the roads: between the wander points of a market, a beach, a park, a yard
 pub const K_AREA: u8 = 3;
+/// selling along the queue at a red light; at one of the stands the page places (hawk.rs)
+pub const K_HAWK: u8 = 4;
+pub const K_STALL: u8 = 5;
 
-const S_WALK: u8 = 0;
-const S_WAIT: u8 = 1;
+pub(crate) const S_WALK: u8 = 0;
+pub(crate) const S_WAIT: u8 = 1;
 pub(crate) const S_CROSS: u8 = 2;
-const S_STAND: u8 = 3;
-const S_PAUSE: u8 = 4;
+pub(crate) const S_STAND: u8 = 3;
+pub(crate) const S_PAUSE: u8 = 4;
 
 /// why someone is waiting at the road's edge
 const W_GAP: u8 = 0;
@@ -336,6 +341,8 @@ pub struct Peds {
     pub look2: Vec<f32>,
     pub build: Vec<f32>,
     pub traits: Vec<u8>,
+    /// what they carry on their head, a piece of its own laid on it (hawk.rs L_*; 0 nothing)
+    pub load: Vec<u8>,
     pub scale: Vec<f32>,
     pub seed: Vec<u32>,
     pub flags: Vec<u8>,
@@ -399,14 +406,14 @@ impl Peds {
             cap, hi: 0, n: 0, n_stray: 0, free: Vec::with_capacity(cap), alive: vec![false; cap], kind: b(), e: vec![0; cap],
             side: vec![1; cap], dir: vec![1; cap], s: f(), off: f(), raise: f(), speed: f(), state: b(), timer: f(),
             wait_kind: b(), wait_d: b(), cs: f(), cq: f(), cvq: f(), cq_to: f(), cq0: f(), react: b(), react_t: f(), cnext: vec![NONE; cap], variant: b(),
-            c_top: f(), c_bot: f(), c_out: f(), c_acc: f(), look: f(), skin: f(), shoe: f(), look2: f(), build: f(), traits: b(), scale: f(), seed: vec![0; cap], flags: b(), dog_col: f(),
+            c_top: f(), c_bot: f(), c_out: f(), c_acc: f(), look: f(), skin: f(), shoe: f(), look2: f(), build: f(), traits: b(), load: b(), scale: f(), seed: vec![0; cap], flags: b(), dog_col: f(),
             clip: b(), clip_t0: f(), clip_rate: f(), clipb: f(), clipb_t: vec![-10.0; cap], x: f(), y: f(), z: f(), h: f(),
             ox: f(), oy: f(), oz: f(), oh: f(), spot: vec![NONE; cap], home: vec![NONE; cap], goal: vec![NONE; cap],
             play: f(), play_key: vec![0; cap], play_n: vec![0; cap], aside: f(), aside_to: f(), aside_pend: f(), aside_t: f(), hyaw: f(), hpitch: b(), lean: b(), lean_to: b(), brace: f(), look_t: f(),
             watch_x: f(), watch_y: f(), watch_t: vec![-1.0; cap], drop_t: vec![-100.0; cap], once: b(), once_t0: f(), once_end: f(),
         }
     }
-    fn alloc(&mut self) -> Option<usize> {
+    pub(crate) fn alloc(&mut self) -> Option<usize> {
         if let Some(i) = self.free.pop() {
             return Some(i as usize);
         }
@@ -529,7 +536,7 @@ impl Sim {
         Some(((hw - 0.3 - 0.45 * u).max(0.7), 0.0))
     }
 
-    fn set_clip(&mut self, i: usize, clip: u8, rate: f32) {
+    pub(crate) fn set_clip(&mut self, i: usize, clip: u8, rate: f32) {
         let p = &mut self.p;
         if p.clip[i] != clip {
             let c = self.clip[p.clip[i] as usize];
@@ -606,7 +613,7 @@ impl Sim {
     /// may walk, the one whose own pace is nearest theirs, so that a step is taken about as often as in the clip
     /// (Kobina, 22 Oct 2026: walking looked "slow and unnatural": the clip was drawn at random, and a person walking
     /// 1.0 m/s in the 1.3 m/s walk moved their legs in slow motion, one walking 1.45 m/s in the 0.9 m/s stroll scurried)
-    fn walk_clip(&mut self, i: usize, speed: f32) {
+    pub(crate) fn walk_clip(&mut self, i: usize, speed: f32) {
         let p = &self.p;
         let (fl, tr, sd) = (p.flags[i], p.traits[i], p.seed[i]);
         let stride = p.scale[i].max(0.5) * self.var_stride[p.variant[i] as usize];
@@ -684,7 +691,7 @@ impl Sim {
     /// and build. `jog`: out for a run, and dressed for it where the preset has such a person. `who`: D_*.
     /// A child is one of the same models drawn small, with a child's head for its body (the shader's), a child's
     /// face, cropped hair, and as often as not a school's colours.
-    fn dress(&mut self, i: usize, seed: u32, jog: bool, who: u8) {
+    pub(crate) fn dress(&mut self, i: usize, seed: u32, jog: bool, who: u8) {
         let nv = self.cfg.n_variant;
         let h = |k: u32| hash32(seed ^ k.wrapping_mul(0x9E37_79B9));
         // (the beach's own clothes only at the beach; a body to start from, which the outfit below replaces)
@@ -756,8 +763,8 @@ impl Sim {
         // sack (tools/npc/pack_models.py LOADS, optional-part bit 64). The goods take the outer colour, the basin or tray the bag's.
         const GOODS: [u32; 10] = [0xe8862a, 0xc22a1e, 0x8aa23a, 0xe0c040, 0xc99a5c, 0x8a6a48, 0xdfe9ef, 0xd8cf9a, 0xb08050, 0x2a2826];
         const BASINS: [u32; 8] = [0xe9e8e2, 0x8fb4d6, 0xb9bcc0, 0xa3a7ab, 0x3f8a5e, 0x2f62a8, 0xb4322a, 0xe0b838];
-        let formal = matches!(outfit, Some((O_SUIT | O_OFFICE, _)));
-        let load = !jog && !child && !formal && kind & VK_LOAD != 0 && h(20) % 100 < if female { 14 } else { 3 };
+        // (nobody out and about carries one now: hawkers and porters do, as pieces of their own: hawk.rs. Kobina, 19 Dec 2026)
+        let load = false;
         let uniform = child && h(54) % 100 < 55;
         // The face: one of its sex's eight, the two older men's and the older woman's less often
         let r = h(10) % 100;
@@ -848,6 +855,7 @@ impl Sim {
             (if child { -0.12 + 0.08 * b } else if jog { -0.08 + 0.1 * b } else if b < 0.16 { -0.12 + 0.06 * unit(h(38)) } else if b < 0.80 { -0.05 + 0.12 * unit(h(38)) } else { 0.08 + 0.2 * unit(h(38)) })
                 + if female { 0.02 } else { 0.0 }
         };
+        p.load[i] = 0;
         p.traits[i] = if load { T_LOAD } else { 0 } | if old { T_OLD } else { 0 } | if child { T_CHILD } else { 0 } | if uniform { T_UNIFORM } else { 0 };
         // a grown person's height; a child's, from about five years old to twelve (1.05 to 1.4 m)
         p.scale[i] = if child { 0.60 + 0.20 * unit(h(18)) } else { (if female { 0.93 } else { 0.99 }) + 0.09 * unit(h(18)) };
@@ -1049,6 +1057,8 @@ impl Sim {
         } else if p.kind[i] == K_AREA {
             let s = p.home[i] as usize;
             self.w_live[s >> 5] &= !(1 << (s & 31));
+        } else if p.kind[i] >= K_HAWK {
+            self.hawk_gone(i);
         } else {
             let k = p.e[i] as usize * 2 + if p.side[i] > 0 { 0 } else { 1 };
             self.eside_n[k] = self.eside_n[k].saturating_sub(1);
@@ -1056,6 +1066,11 @@ impl Sim {
                 p.n_stray -= 1;
             }
         }
+        let p = &mut self.p;
+        if p.load[i] != 0 && p.kind[i] < K_HAWK {
+            self.hk.walking -= 1;
+        }
+        p.load[i] = 0;
         p.alive[i] = false;
         p.free.push(i as u32);
         p.n -= 1;
@@ -1089,7 +1104,17 @@ impl Sim {
         let h = hash32(seed ^ 0x7777);
         // about one in fifty is out for a run
         let jog = kind == K_WALK && lead.is_none() && (h >> 20) % 50 == 0;
-        self.dress(i, seed, jog, if lead.is_some() { D_CHILD } else if kind == K_WALK { D_ANY } else { D_ADULT });
+        // (a hawker walking a busy pavement, a porter near a station: hawk.rs)
+        let load = if kind == K_WALK && lead.is_none() && !jog && self.cfg.hawkers > 0 {
+            let a = self.g.at(e, s);
+            self.load_for(a.x, a.y, seed, matches!(self.g.ecls[e], 2 | 3 | 4 | 9), false)
+        } else { 0 };
+        if load != 0 {
+            self.dress_trader(i, seed, load);
+            self.hk.walking += 1;
+        } else {
+            self.dress(i, seed, jog, if lead.is_some() { D_CHILD } else if kind == K_WALK { D_ANY } else { D_ADULT });
+        }
         let p = &mut self.p;
         p.alive[i] = true;
         p.n += 1;
@@ -1145,7 +1170,7 @@ impl Sim {
                 p.play_key[i] = hash32(seed ^ 0x9A1);
                 p.play_n[i] = 0;
                 p.play[i] = -(2.0 + 18.0 * unit(hash32(seed ^ 0x9A2)));
-            } else if (h >> 16) % 16 == 0 && self.cfg.dog_cap > 0 { p.flags[i] |= PF_DOG }
+            } else if (h >> 16) % 16 == 0 && self.cfg.dog_cap > 0 && p.load[i] == 0 { p.flags[i] |= PF_DOG }
             if let Some(l) = lead {
                 // with the first: its way, its pace, its play, and its school's colours if it wears them
                 p.dir[i] = p.dir[l];
@@ -1245,7 +1270,15 @@ impl Sim {
         let (cx, cy) = (self.cam.x + self.cam.vx, self.cam.y + self.cam.vy);
         let warm = self.warm > 0.0;
         let night = self.cam.night > 0.5;
-        let walkers_cap = self.cfg.ped_cap;
+        // (room kept for the hawkers at the lights: in a busy place the walkers would take every place there is)
+        let walkers_cap = self.cfg.ped_cap - self.cfg.hawkers.min(self.cfg.ped_cap) + self.hk.n;
+        // ---- the hawkers at the lights every two seconds, and the people of the page's stands (hawk.rs)
+        if self.cfg.hawkers > 0 && (warm || self.step_no % 40 < 8) {
+            self.spawn_hawkers(cx, cy, r.min(220.0), warm, night);
+        }
+        if !self.hk.stands.is_empty() {
+            self.spawn_stands(cx, cy, r, warm, night, walkers_cap);
+        }
         // ---- people at stalls, kiosks and stops (the same ones each time a place comes back into range)
         {
             let sg = &self.g.sgrid;
@@ -1256,7 +1289,8 @@ impl Sim {
                     let (c0, c1) = (self.g.sgrid.start[j * self.g.sgrid.w + i] as usize, self.g.sgrid.start[j * self.g.sgrid.w + i + 1] as usize);
                     for q in c0..c1 {
                         let s = self.g.sgrid.items[q] as usize;
-                        if self.spot_live[s >> 5] & (1 << (s & 31)) != 0 {
+                        // (a stall or a kiosk of traffic.bin: not where the page says where the stands are)
+                        if self.spot_live[s >> 5] & (1 << (s & 31)) != 0 || (self.hk.on && self.g.skind[s] < 2) {
                             continue;
                         }
                         let (x, y) = (self.g.sx[s], self.g.sy[s]);
@@ -1316,7 +1350,13 @@ impl Sim {
                             break 'area;
                         }
                         let Some(i) = self.p.alloc() else { break 'area };
-                        self.dress(i, hsh, false, if kind == 1 { D_BEACH } else { D_ANY });
+                        let load = if self.cfg.hawkers > 0 && kind != 4 { self.load_for(x, y, hsh, false, kind == 2) } else { 0 };
+                        if load != 0 {
+                            self.dress_trader(i, hsh, load);
+                            self.hk.walking += 1;
+                        } else {
+                            self.dress(i, hsh, false, if kind == 1 { D_BEACH } else { D_ANY });
+                        }
                         self.w_live[k >> 5] |= 1 << (k & 31);
                         let p = &mut self.p;
                         p.alive[i] = true;
@@ -1691,7 +1731,8 @@ impl Sim {
     /// What person `i` carries on their head let go (in the game only: the game picks it up as a loose body where their
     /// head is, game.rs game_near; without the game nothing would show it falling, so they keep it)
     fn drop_load(&mut self, i: usize) {
-        if self.gm.n == 0 || self.p.traits[i] & T_LOAD == 0 || self.street_off & 4 != 0 {
+        // (a hawker keeps theirs: the loose body the game makes is drawn from the people's pack, which has no such piece)
+        if self.gm.n == 0 || self.p.traits[i] & T_LOAD == 0 || self.p.load[i] != 0 || self.street_off & 4 != 0 {
             return;
         }
         let p = &mut self.p;
@@ -2038,6 +2079,10 @@ impl Sim {
             }
             if self.p.kind[i] == K_AREA {
                 self.step_area(i);
+                continue;
+            }
+            if self.p.kind[i] == K_HAWK {
+                self.step_hawk(i);
                 continue;
             }
             // bracing for a hit they cannot escape: standing, turned away from it, the arms up before the face, the chin

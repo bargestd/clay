@@ -4,7 +4,7 @@ import type { GenBridges, GenChunk, GenDrawnRoadsResult, GenBarriers, GenEdits, 
 import type { LandmarkMesh } from '../gen/landmark';
 import type { EntityBase } from '@sculptor/core/types';
 
-export interface Job { id: number; ci: number; cj: number; file: string; kind: LayerKind; affinity: number; priority: number }
+export interface Job { id: number; ci: number; cj: number; file: string; kind: LayerKind; affinity: number; priority: number; stands?: Float32Array }
 
 interface Slot { worker: Worker; queue: Job[]; inFlight: Map<number, Job> }
 
@@ -139,7 +139,7 @@ export class GenPool {
       if (best < 0) break;
       const job = slot.queue.splice(best, 1)[0];
       slot.inFlight.set(job.id, job);
-      const msg: GenChunk = { type: 'chunk', id: job.id, ci: job.ci, cj: job.cj, file: job.file, kind: job.kind };
+      const msg: GenChunk = { type: 'chunk', id: job.id, ci: job.ci, cj: job.cj, file: job.file, kind: job.kind, ...(job.stands && { stands: job.stands }) };
       slot.worker.postMessage(msg);
     }
   }

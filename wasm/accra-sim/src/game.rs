@@ -176,6 +176,10 @@ impl Sim {
         if flags & 1 != 0 {
             p.look[i] = (p.look[i] as u32 & !(O_LOAD << 9)) as f32;
             p.traits[i] &= !T_LOAD;
+            if p.load[i] != 0 && p.kind[i] < crate::ped::K_HAWK {
+                self.hk.walking -= 1;
+            }
+            p.load[i] = 0;
         }
         p.x[i] = x;
         p.y[i] = y;

@@ -515,6 +515,14 @@ export function collideBase(key: number, centre: [number, number], chunk: number
     ms: performance.now() - t0 };
 }
 
+/** a chunk's market stands (wasm/accra-trade city_solids: PRIM_REC each in the city's metres, the twelfth whether they
+ *  stand on the ground, the last two their foot), stood on the ground as it is drawn */
+export function collideStands(key: number, centre: [number, number], chunk: number, t: TerrainSampler, bed: Float32Array | null | undefined, recs: Float32Array): CollideChunk {
+  const t0 = performance.now();
+  groundOf(t, centre, chunk, bed).k.stand(recs, centre[0], centre[1]);
+  return { key, cx: centre[0], cy: centre[1], tiles: [], meshes: [], prims: recs, roads: new Float32Array(0), ms: performance.now() - t0 };
+}
+
 /** how far the sculpting between a heightfield cell's corners may stand off the cell's two triangles (m) before the cell
  *  is replaced */
 const SCULPT_OFF = 0.02;

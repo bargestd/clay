@@ -32,6 +32,12 @@ export const H = {
   event: 452,
   /** the hairstyles' groups' starts and counts (out.rs H_HAIR), after the horns: B.hair's groups read them */
   hair: 488,
+  /** what people carry on their heads (out.rs H_LOAD; docs/worklog/markets-hawkers.md): a list's start texel and count
+   *  at load + 2 (level x LOADS.length + kind), level 0 near, 1 middle and 2 close, kind an index of LOADS */
+  load: 540,
+  /** the hawkers' groups at red lights: how many, and four floats each from `base` for where their things stand: x,
+   *  height, z from the snapshot's origin, and yaw (the recipe `hawker-base`) */
+  bases: 600, base: 604,
 } as const;
 
 /** vehicle roles, in the simulation's order (wasm/accra-sim lib.rs M_*): the first model slots are their own built
@@ -69,6 +75,10 @@ export const B = {
 } as const;
 /** the hairstyles' groups (out.rs HAIR_SLOTS) */
 export const HAIR_GROUPS = 16;
+/** what is carried on the head, by its piece (wasm/accra-sim hawk.rs L_*): the first is under every one of them */
+export const LOADS = ['head-ring', 'load-water', 'load-sachets', 'load-drinks', 'load-chips', 'load-bread', 'load-bofrot', 'load-nkate', 'load-yams', 'load-sack'] as const;
+/** floats a stand in SimStands (hawk.rs STAND_F) */
+export const STAND_F = 23;
 
 /** drivers drawn at most (wasm/accra-sim/src/out.rs DRV_CAP) */
 export const DRV_CAP = 48;
@@ -77,11 +87,11 @@ export const DRV_CAP = 48;
 export const TEXELS = { veh: 3, ped: 6, leash: 4, bird: 3 } as const;
 
 /** rows a snapshot needs for these caps (header row included) */
-export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0, hair = false): number {
+export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0, hair = false, hawkers = 0): number {
   // (`vehicles`: the moving ones and the parked; `hair`: the hairstyles' lists, four people a texel and a texel a style
-  // to spare)
+  // to spare; `hawkers`: the loads' lists, three carriers a hawker at most, each in two lists of the thirty)
   const texels = vehicles * TEXELS.veh + (people + 2 * dogs) * TEXELS.ped + dogs * TEXELS.leash + (birds + 16) * TEXELS.bird + drivers * TEXELS.veh
-    + (hair ? Math.ceil(people / 4) + HAIR_GROUPS : 0);
+    + (hair ? Math.ceil(people / 4) + HAIR_GROUPS : 0) + (hawkers > 0 ? Math.ceil(hawkers * 3 / 2) + 3 * LOADS.length : 0);
   return 1 + Math.ceil(texels / TEX_W);
 }
 
@@ -121,6 +131,12 @@ export interface SimHairWeights { type: 'hairWeights'; w: Float32Array }
  *  (ped.rs OUTFITS' order), the men's share (below 0: as built), the beach's share in its own (src/npc/clothing.ts) */
 export interface SimPalette { type: 'palette'; k: number; colours: Float32Array }
 export interface SimWardrobe { type: 'wardrobe'; w: Float32Array; men: number; beach: number }
+/** the markets' and the roadside's stands near the player, STAND_F floats each: key, east, north, height, yaw (three's),
+ *  how busy (0 to 1), the seller's x and z (the recipe's) and pose (-1 none, 0 standing, 1 seated), how many customers'
+ *  places, four of them (x, z), and how far over the height the seller's feet and each of the four's are (m). Sent when the set round the player changes or the editor moves one; and the circles
+ *  (east, north, radius) where porters go besides the markets (hawk.rs set_stands, set_porters) */
+export interface SimStands { type: 'stands'; d: Float32Array }
+export interface SimPorters { type: 'porters'; d: Float32Array }
 /** how common each vehicle model is among its role's from now on: a weight per model slot (src/npc/carEdits.ts) */
 export interface SimModelWeights { type: 'modelWeights'; w: Float32Array }
 /** how often each vehicle model is the one a taxi is, from now on (0: never; src/npc/carEdits.ts) */
@@ -150,7 +166,7 @@ export interface SimPathsLines { type: 'pathsLines'; id: number; sel: Float32Arr
 export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
-export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimModelWeights | SimModelTaxi
+export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimStands | SimPorters | SimModelWeights | SimModelTaxi
   | SimSigProbe | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimPathsNear | SimPathsEdit | SimPathsLines;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }

@@ -55,6 +55,11 @@ export class GroundMesh {
     constructor(t: GroundTerrain);
     static on_bed(t: GroundTerrain, b: GroundBed): GroundMesh;
     road_at(x: number, y: number, high: boolean): number;
+    /**
+     * the market stands' solids (wasm/accra-trade city_solids: 14 numbers each, the twelfth whether it stands on the
+     * ground, the last two its foot) stood on the ground as drawn, from a chunk's centre: src/gen/collide.ts collideStands
+     */
+    stand(recs: Float32Array, cx: number, cy: number): void;
 }
 
 /**
@@ -166,6 +171,7 @@ export interface InitOutput {
     readonly groundmesh_new: (a: number) => number;
     readonly groundmesh_on_bed: (a: number, b: number) => number;
     readonly groundmesh_road_at: (a: number, b: number, c: number, d: number) => number;
+    readonly groundmesh_stand: (a: number, b: number, c: number, d: any, e: number, f: number) => void;
     readonly groundterrain_bare_at: (a: number, b: number, c: number) => number;
     readonly groundterrain_base_at: (a: number, b: number, c: number) => number;
     readonly groundterrain_bed: (a: number, b: number) => void;

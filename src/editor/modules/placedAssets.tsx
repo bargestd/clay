@@ -33,19 +33,28 @@ import { KIT_DEFS } from '../../render/kit/models';
 // the props kit's Accra models, in the library with Clay's own, and arrangements of them as Clay's groups are (one
 // card, a group of pieces)
 const ACCRA_GROUPS: AssetGroupDef[] = [
-  { id: 'accra-roadside', name: 'Roadside trade', icon: '🏪', description: 'A container shop, kiosks, a table-top seller under an umbrella, chairs and a bin', members: [
-    { assetId: 'accra/container-shop#4', count: [1, 1], radius: [0, 2] },
-    { assetId: 'accra/kiosk#7', count: [1, 2], radius: [7, 10], spacing: 4 },
-    { assetId: 'accra/table-stall', count: [1, 2], radius: [6, 11], spacing: 4 },
-    { assetId: 'accra/monobloc', count: [2, 4], radius: [4, 8], spacing: 1.2 },
+  { id: 'accra-roadside', name: 'Roadside trade', icon: '🏪', description: 'A container shop, a provisions kiosk, a MoCa booth, corn and fruit sellers under their umbrellas, and a bin', members: [
+    { assetId: 'accra/trade/container-blessed-hour', count: [1, 1], radius: [0, 2] },
+    { assetId: 'accra/trade/provisions-gods-time', count: [1, 1], radius: [7, 9], spacing: 4 },
+    { assetId: 'accra/trade/moca-booth', count: [1, 1], radius: [6, 9], spacing: 4 },
+    { assetId: 'accra/trade/corn', count: [1, 1], radius: [6, 11], spacing: 4 },
+    { assetId: 'accra/trade/fruit', count: [1, 2], radius: [6, 11], spacing: 4 },
     { assetId: 'accra/wheelie-bin', count: [1, 1], radius: [5, 9] },
+  ] },
+  { id: 'accra-market', name: 'Market corner', icon: '🧺', description: 'A row of market sellers: vegetables, grain, smoked fish, yams, shoes and second-hand clothes', members: [
+    { assetId: 'accra/trade/vegetables', count: [1, 2], radius: [0, 8], spacing: 4 },
+    { assetId: 'accra/trade/grain', count: [1, 1], radius: [3, 8], spacing: 4 },
+    { assetId: 'accra/trade/smoked-fish', count: [1, 1], radius: [3, 9], spacing: 4 },
+    { assetId: 'accra/trade/yam', count: [1, 1], radius: [4, 10], spacing: 4 },
+    { assetId: 'accra/trade/shoe-ground', count: [1, 1], radius: [5, 11], spacing: 4.5 },
+    { assetId: 'accra/trade/secondhand-heap', count: [1, 1], radius: [5, 11], spacing: 4.5 },
   ] },
   { id: 'accra-beach', name: 'Fishing beach', icon: '🛶', description: 'Canoes drawn up on the sand, their nets, fish smokers behind them', members: [
     { assetId: 'accra/canoe#18', count: [1, 2], radius: [6, 16], arc: [0.15, 0.35], spacing: 4 },
     { assetId: 'accra/canoe#19', count: [1, 2], radius: [6, 16], arc: [0.15, 0.35], spacing: 4 },
     { assetId: 'accra/canoe#21', count: [1, 1], radius: [6, 16], arc: [0.15, 0.35], spacing: 4 },
     { assetId: 'accra/fish-smoker', count: [2, 3], radius: [8, 14], arc: [0.6, 0.9], spacing: 4 },
-    { assetId: 'accra/umbrella#0', count: [1, 2], radius: [4, 10], spacing: 4 },
+    { assetId: 'accra/trade/umbrella-beach', count: [1, 2], radius: [4, 10], spacing: 4 },
   ] },
   { id: 'accra-outdooring', name: 'Outdooring', icon: '⛺', description: 'Two canopies of chairs, tables and a canopy kept clear for the family', members: [
     { assetId: 'accra/canopy#0', count: [2, 2], radius: [4, 7], spacing: 6.5 },
@@ -137,6 +146,8 @@ export function recOf(e: EntityBase): AssetPlace {
   if (d.colour) r.colour = String(d.colour);
   // (a telecom mast's paint, age and what stands with it: src/editor/panels/mast.tsx)
   if (d.mast && typeof d.mast === 'object' && Object.values(d.mast).some((v) => v !== undefined)) r.mast = d.mast as AssetPlace['mast'];
+  // (a market stand's colours, stock, age and hours: src/editor/panels/trade.tsx)
+  if (d.trade && typeof d.trade === 'object' && Object.values(d.trade).some((v) => v !== undefined)) r.trade = d.trade as AssetPlace['trade'];
   if (!shown(e)) r.hidden = true;
   return r;
 }
@@ -148,7 +159,7 @@ export function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBas
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
     data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}),
-      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.mast ? { mast: r.mast } : {}) },
+      ...(r.buoyant === false ? { buoyant: false } : {}), ...(r.mast ? { mast: r.mast } : {}), ...(r.trade ? { trade: r.trade } : {}) },
   });
 }
 
@@ -275,7 +286,8 @@ export function applyAsset(e: EntityBase, prev: EntityBase | undefined): void {
   if (was && JSON.stringify(was) === JSON.stringify(r)) return;
   placements.set(r.id, r);
   // only moved (a slider dragged, the gizmo let go): its instances move now, the batches are built again once it rests
-  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour && JSON.stringify(was.mast) === JSON.stringify(r.mast)) {
+  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour && JSON.stringify(was.mast) === JSON.stringify(r.mast)
+    && JSON.stringify(was.trade) === JSON.stringify(r.trade)) {
     drawer.moveLive(r);
     clearTimeout(resting);
     resting = setTimeout(flush, 400);

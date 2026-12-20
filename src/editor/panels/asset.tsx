@@ -9,9 +9,11 @@ import { button, color, group, type Items, note, row, section, select, slider, t
 import { afloat, canFloat, recOf } from '../modules/placedAssets';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { isKit } from '../../render/kit/models';
+import { gamePropPaints } from '../../render/gameProps';
 import { carModelName } from '../carLibrary';
 import { useCarSection } from './car';
 import { mastItems } from './mast';
+import { tradeItems } from './trade';
 
 /** a placed asset's pane: what it is (its model, swapped here), its size and lift, its paint (the props kit's and
  *  Clay's procedural ones), and the model it stands in for */
@@ -45,6 +47,8 @@ export function assetsPanel (e: EntityBase): Items {
     car,
     // (a telecom mast: its paint, age, guy wires, compound and lamp)
     ...(mastItems(e) ?? []),
+    // (a market stand, booth or umbrella: its colours, stock, age and hours)
+    ...(tradeItems(e) ?? []),
     section('Size and lift', [
       slider('Scale', e.scale[0], [0.05, 20, 0.05], (v) => useEditor.getState().updateEntity(e.id, { scale: [v, v, v] }), { history: 'Scale' }),
       canFloat(e) && toggle('Floats', d.buoyant !== false, (v) => setDataStep(e.id, 'buoyant', v ? undefined : false, v ? 'Float' : 'Sink')),
@@ -56,7 +60,7 @@ export function assetsPanel (e: EntityBase): Items {
           ? 'Sunk: it lies on the ground, under the water or not. Move (M) and Turn (R) place it on the ground; Floats on and over water it floats.'
           : 'Move (M) and Turn (R) place it on the ground; Stretch (S) scales it along its own axes.'),
     ]),
-    (isKit(r.asset) || def?.kind === 'procedural') && section('Paint', [
+    (isKit(r.asset) || def?.kind === 'procedural') && gamePropPaints(r.asset) && section('Paint', [
       color('Paint', String(d.colour || '#ffffff'), (v) => setDataStep(e.id, 'colour', v, 'Paint')),
       !!d.colour && button('Its own paint', () => setDataStep(e.id, 'colour', '', 'Paint')),
     ]),

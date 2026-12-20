@@ -29,7 +29,7 @@ import { TerrainSampler, freeGrounds } from '../gen/terrainSampler';
 import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
 import { cutDrains } from '../gen/drainConc';
 import { DS } from '../gen/drains';
-import { collideBase, collideRoads, drawnPits } from '../gen/collide';
+import { collideBase, collideStands, collideRoads, drawnPits } from '../gen/collide';
 import { collideTransfer } from '../game/shared';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
@@ -231,7 +231,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
   }
   if (m.kind === 'collide') {
     // the chunk as collision for the game (src/gen/collide.ts), in three parts: 'b|<buildings>|<walls>|<plants>' the
-    // ground, buildings, walls and trees, 'r|<roads>' what the road base generator makes, 'd|<roads>' what the street detail one makes;
+    // ground, buildings, walls and trees, 'r|<roads>' what the road base generator makes, 'd|<roads>' what the street detail one makes
+    // (and 's|<roads>', the city's market stands alone, what is solid of them come with the job);
     // with the editor's edits as the drawn chunk has them, and the gates kept in the walls' mesh (no gate kit) so they
     // collide too
     // (and the ground's part its roads' pack, '|<roads>' last: the ground laid flat under them, src/gen/roads.ts roadBed)
@@ -252,9 +253,11 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const centreC: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
     const sl = p1?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
     const block = blockEditsOf(m.ci, m.cj);
-    const key = m.ci * 4096 + m.cj + (part === 'r' ? 1 : part === 'd' ? 2 : 0) * (1 << 24);
+    const key = m.ci * 4096 + m.cj + (part === 'r' ? 1 : part === 'd' ? 2 : part === 's' ? 4 : 0) * (1 << 24);
     let collide = null;
-    if (terrain && roads) {
+    if (terrain && part === 's') {
+      collide = collideStands(key, centreC, chunkSize, terrain, p1 && sl ? roadBed(p1, sl, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null, m.stands ?? new Float32Array(0));
+    } else if (terrain && roads) {
       // (the street detail part cuts the ground over the open drains: the city's, laid as the detail is, and the editor's)
       const pits: Pits | null = part === 'd' ? { open: [], tris: [] } : null;
       if (pits) {

@@ -1196,7 +1196,13 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
-async function __wbg_init(module_or_path) {
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
     if (wasm !== undefined) return wasm;
 
 

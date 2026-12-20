@@ -48,7 +48,9 @@ const NAMES: Record<number, string> = {
   [PROP.streetlight]: 'Street light', [PROP.streetlightDouble]: 'Street light', [PROP.streetlightSolar]: 'Street light',
   [PROP.trafficLight]: 'Traffic light', [PROP.stopSign]: 'Stop sign', [PROP.giveWaySign]: 'Give way sign', [PROP.speedSign]: 'Speed limit sign',
   [PROP.nameSign]: 'Street name sign', [PROP.busStopPole]: 'Bus stop sign', [PROP.busShelter]: 'Bus shelter', [PROP.billboardLarge]: 'Billboard',
-  [PROP.billboardMedium]: 'Billboard', [PROP.kioskContainer]: 'Container kiosk', [PROP.kioskSmall]: 'Kiosk', [PROP.umbrellaStall]: 'Umbrella stall',
+  // (the road stage's kiosks and umbrella stalls, 14 to 16, are not drawn: the selling points stand in their place,
+  // src/editor/modules/cityStands.tsx)
+  [PROP.billboardMedium]: 'Billboard',
   [PROP.speedBump]: 'Speed ramp', [PROP.speedHump]: 'Speed hump', [PROP.palm]: 'Palm', [PROP.bollard]: 'Bollard',
 };
 /** the ones the editor leaves alone: utility poles (their cables run between them) */

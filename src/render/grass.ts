@@ -56,6 +56,8 @@ export interface GrassOptions {
   /** the vehicles that press the grass (Quality.grassPress; src/render/grassPress.ts): the street life, the game's */
   life?: PressOptions['life'];
   game?: PressOptions['game'];
+  /** the stands that keep it off their ground (src/render/trade.ts pressBoxes) */
+  stands?: PressOptions['stands'];
 }
 
 /** the near field: its texel (m), samples of what lies on the ground across a texel, how much further it reaches than
@@ -977,7 +979,7 @@ export class GrassBlades {
     this.near.kinds = q.grassStand >= 2 ? 7 : q.grassStand >= 1 ? 3 : 1;
     if (this.far) this.far.kinds = q.grassStand >= 2 ? 5 : 1;
     // the vehicles' press map
-    this.press = q.grassPress > 0 ? new GrassPress({ renderer: o.renderer, range: q.grassPress, life: o.life ?? (() => null), game: o.game ?? (() => 0) }) : null;
+    this.press = q.grassPress > 0 ? new GrassPress({ renderer: o.renderer, range: q.grassPress, life: o.life ?? (() => null), game: o.game ?? (() => 0), stands: o.stands }) : null;
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.near.groundMat);
     this.quad.frustumCulled = false;
     this.u.uGField.value = this.near.field.texture;

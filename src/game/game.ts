@@ -17,7 +17,7 @@ import type { GenResponse } from '../workers/protocol';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
 import { GameInput } from './input';
-import { BOX_OFF, BOX_REC, C, CHUNK, IN, S, SNAP_LEN, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
+import { BOX_OFF, BOX_REC, C, CHUNK, IN, S, SNAP_LEN, STAND, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
 import { DATA_ROOT } from '../data/manifest';
 import { GameDraw, type Debris } from './draw';
 import { DRIVERS } from '../npc/driver';
@@ -69,6 +69,8 @@ export interface GameOptions {
   powerPoles?: () => { version: number; solid(): Float32Array } | null;
   /** the telecom masts (src/render/masts.ts), solid to the game */
   masts?: () => { version: number; solid(): Float32Array } | null;
+  /** the market stands placed in the editor (src/render/trade.ts), solid to the game */
+  trade?: () => { version: number; cityVersion: number; solid(): Float32Array; citySolid(x0: number, y0: number, x1: number, y1: number): Float32Array; knocked(x: number, y: number): void } | null;
   /** the barriers' damage changed (src/game/barriers.ts) about (east, north) within `r` m: the workers get it and the
    *  walls there are made again */
   barriers?: (x: number, y: number, r: number) => void;
@@ -230,6 +232,8 @@ export class GameMode {
   private signsV = -1;
   private powerV = -1;
   private mastsV = -1;
+  private tradeV = -1;
+  private standsV = 0;
 
   start(): void {
     // (dev: the worker is made once a page and kept through stop and start, so a physics or graphs rebuilt since the page
@@ -302,6 +306,7 @@ export class GameMode {
       if (import.meta.env.DEV) void this.builtNow().then((b) => { this.built = b; });
     } else if (m.type === 'broke') {
       broken.add(m.x, -m.z);
+      if (m.prop === STAND) this.o.trade?.()?.knocked(m.x, -m.z);
       this.o.broke?.(m.prop, m.x, m.z);
     } else if (m.type === 'damage') {
       // (a wall or a jersey unit cracked, holed, broken off or broken through: drawn so from now on, src/game/barriers.ts)
@@ -346,14 +351,21 @@ export class GameMode {
       const part = Math.floor(k / (1 << 24)), ci = (k % (1 << 24)) >> 12, cj = k & 4095;
       const p = this.packs.get(`${Math.floor(ci / per)},${Math.floor(cj / per)}`);
       if (!p) continue;
-      const file = part === 1 ? `r|${p.roads ?? ''}` : part === 2 ? `d|${p.roads ?? ''}` : `b|${p.file}|${p.walls ?? ''}|veg/v_${ci >> 2}_${cj >> 2}.bin|${p.roads ?? ''}`;
+      const file = part === 4 ? `s|${p.roads ?? ''}` : part === 1 ? `r|${p.roads ?? ''}` : part === 2 ? `d|${p.roads ?? ''}` : `b|${p.file}|${p.walls ?? ''}|veg/v_${ci >> 2}_${cj >> 2}.bin|${p.roads ?? ''}`;
       // before the drawing's jobs (the game cannot go where its ground is not), the ground first
-      this.jobs.set(k, this.o.pool.submit({ ci, cj, file, kind: 'collide', affinity: p.j * 64 + p.i, priority: part - 3 }));
+      let stands: Float32Array | undefined;
+      if (part === 4) {
+        // (the city's market stands, which the page knows: the job stands them on the chunk's ground)
+        const b = this.o.frame.detail, s = this.o.frame.chunk, x = b[0] + ci * s, y = b[1] + cj * s;
+        stands = this.o.trade?.()?.citySolid(x, y, x + s, y + s);
+        if (!stands?.length) { this.send({ type: 'chunk', key: k, data: { key: k, cx: x + s / 2, cy: y + s / 2, tiles: [], meshes: [], prims: new Float32Array(0), roads: new Float32Array(0), ms: 0 } }); continue; }
+      }
+      this.jobs.set(k, this.o.pool.submit({ ci, cj, file, kind: 'collide', affinity: p.j * 64 + p.i, priority: part - 3, ...(stands && { stands }) }));
     }
   }
 
   private onChunk(r: GenResponse, job: Job): void {
-    const k = job.ci * 4096 + job.cj + (job.file.startsWith('r|') ? 1 : job.file.startsWith('d|') ? 2 : 0) * (1 << 24);
+    const k = job.ci * 4096 + job.cj + (job.file.startsWith('r|') ? 1 : job.file.startsWith('d|') ? 2 : job.file.startsWith('s|') ? 4 : 0) * (1 << 24);
     if (this.jobs.get(k) !== job) return;
     this.jobs.delete(k);
     if (r.type !== 'chunk') {
@@ -439,6 +451,17 @@ export class GameMode {
       this.mastsV = tm.version;
       const r = tm.solid();
       this.send({ type: 'masts', r }, [r.buffer]);
+    }
+    const ts = this.o.trade?.();
+    if (ts && ts.version !== this.tradeV && this.worker) {
+      this.tradeV = ts.version;
+      const r = ts.solid();
+      this.send({ type: 'trade', r }, [r.buffer]);
+    }
+    if (ts && ts.cityVersion !== this.standsV && this.worker) {
+      this.standsV = ts.cityVersion;
+      for (const [k, job] of this.jobs) if (k >= 4 * (1 << 24)) { this.o.pool.cancel(job); this.jobs.delete(k); }
+      this.send({ type: 'stands' });
     }
     const sh = this.shared;
     if (sh) {

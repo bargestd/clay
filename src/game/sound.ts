@@ -7,7 +7,7 @@
 // Cost (perf-gate): per tick (120 Hz) a pass over the snapshot's vehicles (16 at most) and four records written; per
 // event a record. Nothing allocated per tick; nothing at all while sound is off (no bus).
 import { BusWriter, E, EF, ENG_GAME, ENG_REC, K, SH, type SoundMsg } from '../sound/bus';
-import { CHR_OFF, CHR_REC, IN, ROADSIGN, S, V, VEH_OFF, VEH_REC, TREE } from './shared';
+import { CHR_OFF, CHR_REC, IN, ROADSIGN, S, STAND, V, VEH_OFF, VEH_REC, TREE } from './shared';
 
 /** street furniture's types (src/render/props.ts PROP, kept here so the worker does not load three.js for them) */
 const PROP = {
@@ -255,7 +255,7 @@ export class GameSound {
       if (ty === TREE || ty === PROP.palm) {
         this.shot(SH.leaves, s, x, y + 3, z);
         this.shot(SH.wood, s * 0.8, x, y, z, 0.05);
-      } else if ((ty === PROP.utilityPole && (c[o + 2] & 1)) || ty === PROP.kioskSmall || ty === PROP.umbrellaStall) {
+      } else if ((ty === PROP.utilityPole && (c[o + 2] & 1)) || ty === PROP.kioskSmall || ty === PROP.umbrellaStall || ty === STAND) {
         // (a timber pole: its variant's low bit; a concrete one lands heavy, below)
         this.shot(SH.wood, s, x, y, z);
       } else if (ty === PROP.speedBump || ty === PROP.speedHump) {

@@ -575,6 +575,16 @@ export class Sim {
         wasm.sim_set_palette(this.__wbg_ptr, k, ptr0, len0);
     }
     /**
+     * Where porters with sacks and yams go besides the markets: circles of east, north, radius (the stations and lorry
+     * parks; at most 64)
+     * @param {Float32Array} d
+     */
+    set_porters(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_porters(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * the room beside the roads (pipeline walkroom.py -> walkroom.bin, after gunzip): walkers keep off the roofs and
      * walls beside them, and a vehicle going round something in its lane keeps off them too. False when it was made
      * from another lane graph (then everything beside the roads counts as open, as before)
@@ -586,6 +596,20 @@ export class Sim {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.sim_set_room(this.__wbg_ptr, ptr0, len0);
         return ret !== 0;
+    }
+    /**
+     * The stands near the player, the nearest first, STAND_F numbers each (at most MAX_STAND, the rest left out): their sellers and
+     * customers stand where each says from now on, and traffic.bin's stall and kiosk spots are left empty. Call it
+     * when the set round the player changes and when the editor moves or deletes one: the people of a stand that is
+     * still where it was stay as they are, those of one moved or gone go with it. Returns how many stands it keeps.
+     * @param {Float32Array} d
+     * @returns {number}
+     */
+    set_stands(d) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_set_stands(this.__wbg_ptr, ptr0, len0);
+        return ret >>> 0;
     }
     /**
      * What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
@@ -929,7 +953,13 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
-async function __wbg_init(module_or_path) {
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
     if (wasm !== undefined) return wasm;
 
 

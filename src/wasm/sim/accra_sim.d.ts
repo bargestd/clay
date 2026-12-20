@@ -190,11 +190,23 @@ export class Sim {
      */
     set_palette(k: number, colours: Float32Array): void;
     /**
+     * Where porters with sacks and yams go besides the markets: circles of east, north, radius (the stations and lorry
+     * parks; at most 64)
+     */
+    set_porters(d: Float32Array): void;
+    /**
      * the room beside the roads (pipeline walkroom.py -> walkroom.bin, after gunzip): walkers keep off the roofs and
      * walls beside them, and a vehicle going round something in its lane keeps off them too. False when it was made
      * from another lane graph (then everything beside the roads counts as open, as before)
      */
     set_room(d: Uint8Array): boolean;
+    /**
+     * The stands near the player, the nearest first, STAND_F numbers each (at most MAX_STAND, the rest left out): their sellers and
+     * customers stand where each says from now on, and traffic.bin's stall and kiosk spots are left empty. Call it
+     * when the set round the player changes and when the editor moves or deletes one: the people of a stand that is
+     * still where it was stay as they are, those of one moved or gone go with it. Returns how many stands it keeps.
+     */
+    set_stands(d: Float32Array): number;
     /**
      * What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
      * none or empty: as built), the share of the grown people who are men (below 0: as built), and the share of the
@@ -300,7 +312,9 @@ export interface InitOutput {
     readonly sim_set_model_taxi: (a: number, b: number, c: number) => void;
     readonly sim_set_model_weights: (a: number, b: number, c: number) => void;
     readonly sim_set_palette: (a: number, b: number, c: number, d: number) => void;
+    readonly sim_set_porters: (a: number, b: number, c: number) => void;
     readonly sim_set_room: (a: number, b: number, c: number) => number;
+    readonly sim_set_stands: (a: number, b: number, c: number) => number;
     readonly sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sim_signal_city: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly sim_signal_clear: (a: number, b: number, c: number) => void;

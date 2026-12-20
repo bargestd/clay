@@ -1,0 +1,14 @@
+[
+  { "id": "umbrella", "name": "Market umbrella", "icon": "⛱", "tags": "umbrella parasol shade market stand",
+    "colours": { "a": ["#b3261e", "#1d4f91", "#1f6b3a", "#c8871a", "#5b2a6e"], "b": ["#ece6d6", "#ece6d6", "#d9b13b"], "c": [] },
+    "pieces": [
+      { "piece": "umbrella-foot", "at": [0, 0, 0] },
+      { "piece": "umbrella", "at": [0, 0.02, 0], "tilt": [3, -2] } ],
+    "customers": [], "solid": [[0, 0.15, 0, 0.3, 0.3, 0.3]],
+    "far": [{ "cone": [0, 1.98, 0, 1.18, 0.48], "colour": "A" }] },
+  { "id": "umbrella-beach", "name": "Beach umbrella", "icon": "🏖", "tags": "umbrella parasol beach sand shade sea",
+    "colours": { "a": ["#1d4f91", "#b3261e", "#d98a1f", "#17817a"], "b": ["#f1ecdf"], "c": [] },
+    "pieces": [{ "piece": "umbrella", "at": [0, -0.3, 0], "tilt": [7, 5] }],
+    "customers": [], "solid": [],
+    "far": [{ "cone": [0, 1.66, 0, 1.18, 0.48], "colour": "A" }] }
+]

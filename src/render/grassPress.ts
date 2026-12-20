@@ -30,6 +30,8 @@ export const PRESS_MARGIN = 0.75;
 const LIFT = 1.6;
 /** the game's vehicles pressed at most */
 const GAME_CAP = 16;
+/** the markets' and the roadside's stands pressed at most (19 Dec 2026: grass came up through the kiosks' floors) */
+const STAND_CAP = 256;
 /** floats a game vehicle's box: its middle (three x, y, z), the way its length points (x, z), half its length and width */
 export const PRESS_BOX = 8;
 
@@ -136,6 +138,18 @@ function boxMaterial(name: string, vert: string, uniforms: Record<string, { valu
   });
 }
 
+/** n boxes (PRESS_BOX floats each) into the two attributes the draws read */
+function boxesInto(bx: Float32Array, n: number, A: THREE.InstancedBufferAttribute, B: THREE.InstancedBufferAttribute): void {
+  const a = A.array as Float32Array, b = B.array as Float32Array;
+  for (let i = 0; i < n; i++) {
+    const k = i * PRESS_BOX;
+    a[i * 4] = bx[k]; a[i * 4 + 1] = bx[k + 1]; a[i * 4 + 2] = bx[k + 2];
+    b[i * 4] = bx[k + 3]; b[i * 4 + 1] = bx[k + 4]; b[i * 4 + 2] = bx[k + 6]; b[i * 4 + 3] = bx[k + 5];
+  }
+  A.clearUpdateRanges(); A.addUpdateRange(0, n * 4); A.needsUpdate = true;
+  B.clearUpdateRanges(); B.addUpdateRange(0, n * 4); B.needsUpdate = true;
+}
+
 export interface PressOptions {
   renderer: THREE.WebGLRenderer;
   /** the map's half size (m): Quality.grassPress */
@@ -144,6 +158,9 @@ export interface PressOptions {
   life: () => { kit: LifeKit | null; group: THREE.Object3D; ready: boolean } | null;
   /** the game's vehicles as boxes (PRESS_BOX floats each, at most `cap`), the number written */
   game: (out: Float32Array, cap: number) => number;
+  /** the stands' ground round a place (three x, z) within r, at most `cap`, as the two attributes take it: four floats
+   *  each for the first, then four each for the second (wasm/accra-trade press_boxes); null: as last given */
+  stands?: (x: number, z: number, r: number, cap: number) => Float32Array | null;
 }
 
 export class GrassPress {
@@ -164,9 +181,14 @@ export class GrassPress {
   private readonly boxes = new Float32Array(GAME_CAP * PRESS_BOX);
   private readonly gameMesh: THREE.Mesh;
   private gameReady = false;
+  /** the stands', as the game's: written when the list changes, some tens of metres on */
+  private readonly standGeom = quad();
+  private readonly standA = new THREE.InstancedBufferAttribute(new Float32Array(STAND_CAP * 4), 4);
+  private readonly standB = new THREE.InstancedBufferAttribute(new Float32Array(STAND_CAP * 4), 4);
+  private readonly standMesh: THREE.Mesh;
   private readonly clear = new THREE.Color();
   /** the boxes drawn last frame (the street's records and the game's) */
-  readonly st = { street: 0, game: 0, frames: 0 };
+  readonly st = { street: 0, game: 0, stands: 0, frames: 0 };
 
   constructor(private readonly o: PressOptions) {
     this.N = Math.max(16, Math.ceil((2 * o.range) / TEXEL / 16) * 16);
@@ -192,6 +214,13 @@ export class GrassPress {
     this.gameMesh.matrixAutoUpdate = false;
     this.gameMesh.visible = false;
     this.scene.add(this.gameMesh);
+    this.standGeom.setAttribute('aBoxA', this.standA);
+    this.standGeom.setAttribute('aBoxB', this.standB);
+    this.standMesh = new THREE.Mesh(this.standGeom, this.gameMesh.material);
+    this.standMesh.frustumCulled = false;
+    this.standMesh.matrixAutoUpdate = false;
+    this.standMesh.visible = false;
+    this.scene.add(this.standMesh);
     // (compiled now, used when the first game vehicle comes)
     void this.compile(this.gameMesh).then(() => { this.gameReady = true; });
   }
@@ -243,18 +272,24 @@ export class GrassPress {
     // the game's
     let ng = this.gameReady ? this.o.game(this.boxes, GAME_CAP) : 0;
     if (ng > 0) {
-      const a = this.gameA.array as Float32Array, b = this.gameB.array as Float32Array, bx = this.boxes;
-      for (let i = 0; i < ng; i++) {
-        const k = i * PRESS_BOX;
-        a[i * 4] = bx[k]; a[i * 4 + 1] = bx[k + 1]; a[i * 4 + 2] = bx[k + 2];
-        b[i * 4] = bx[k + 3]; b[i * 4 + 1] = bx[k + 4]; b[i * 4 + 2] = bx[k + 6]; b[i * 4 + 3] = bx[k + 5];
-      }
-      for (const at of [this.gameA, this.gameB]) { at.clearUpdateRanges(); at.addUpdateRange(0, ng * 4); at.needsUpdate = true; }
+      boxesInto(this.boxes, ng, this.gameA, this.gameB);
     } else ng = 0;
     this.gameGeom.instanceCount = ng;
     this.gameMesh.visible = ng > 0;
-    this.st.street = ns; this.st.game = ng;
-    if (ns + ng === 0 || !this.ground.tex.value) { this.rect.w = 0; return; }
+    // the stands'
+    const sb = this.gameReady ? this.o.stands?.(x, z, this.size * 0.72 + 8, STAND_CAP) : null;
+    if (sb) {
+      const n = sb.length / PRESS_BOX;
+      for (const [a, at] of [[this.standA, 0], [this.standB, n * 4]] as const) {
+        (a.array as Float32Array).set(sb.subarray(at, at + n * 4));
+        a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true;
+      }
+      this.standGeom.instanceCount = n;
+      this.standMesh.visible = n > 0;
+    }
+    const nt = this.standMesh.visible ? this.standGeom.instanceCount : 0;
+    this.st.street = ns; this.st.game = ng; this.st.stands = nt;
+    if (ns + ng + nt === 0 || !this.ground.tex.value) { this.rect.w = 0; return; }
     // (on the map's own grid, so that a parked car is drawn into the same texels however the camera moves)
     const h = this.size / 2;
     this.rect.set(Math.round(x / TEXEL) * TEXEL - h, Math.round(z / TEXEL) * TEXEL - h, 1 / this.size, 1);
@@ -277,6 +312,7 @@ export class GrassPress {
   dispose(): void {
     this.target.dispose();
     this.gameGeom.dispose();
+    this.standGeom.dispose();
     (this.gameMesh.material as THREE.Material).dispose();
     if (this.street) { this.street.geom.dispose(); (this.street.mesh.material as THREE.Material).dispose(); }
     memory.remove('grass', this.N * this.N);

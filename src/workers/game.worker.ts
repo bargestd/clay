@@ -435,8 +435,9 @@ function tick(): void {
 
 // ---- collision chunks
 /** a chunk's collision comes in three parts (src/gen/collide.ts): part k's keys have k times this added; a fourth, the
- *  page's own street furniture (its traffic signals' poles, the signs' renderer's own signs), is made here */
-const PART = 1 << 24, PARTS = 3, POLES = 3;
+ *  page's own street furniture (its traffic signals' poles, the signs' renderer's own signs), is made here; a fifth, the
+ *  city's market stands, comes from the generation workers as the three do, once the page has them */
+const PART = 1 << 24, PARTS = 3, POLES = 3, STANDS = 4;
 /** the traffic signals' poles (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts), from the page */
 let poles: Float32Array | null = null;
 /** the signs the signs' renderer draws from lists of its own (local x, y, foot's height, heading, shape, design: src/
@@ -447,6 +448,9 @@ let signs: Float32Array | null = null;
 let powerPoles: Float32Array | null = null;
 /** the telecom masts' solid pieces (wasm/accra-masts solids: PRIM_REC in the city's metres), from the page */
 let masts: Float32Array | null = null;
+/** the placed market stands' (wasm/accra-trade placed_solids), likewise; and whether the page has the city's own */
+let stands: Float32Array | null = null;
+let cityStands = false;
 
 /** a chunk's signal poles and own signs as its part 3: a pole a capsule (a mast's pole to its arm, 7 m; a corner post,
  *  3.7 m: src/render/kit/poles.ts OVER, CORNER), knocked loose as street furniture's type 5 with its archetype as the
@@ -472,10 +476,10 @@ function polesInto(g: Game, k: number): void {
     out.push(1, x - cx, y - cy, q[o + 2] + h / 2, 0.15, h / 2 - 0.15, 0, 0, q[o + 6], q[o + 4], q[o + 3], 0, 0, 0);
   }
   // (the telecom masts' pieces as they are, made in Rust: only moved to the chunk's middle)
-  for (let o = 0; masts && o + 13 < masts.length; o += 14) {
-    const x = masts[o + 1], y = masts[o + 2];
+  for (const made of [masts, stands]) if (made) for (let o = 0; o + 13 < made.length; o += 14) {
+    const x = made[o + 1], y = made[o + 2];
     if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
-    const p = masts.slice(o, o + 14); p[1] = x - cx; p[2] = y - cy;
+    const p = made.slice(o, o + 14); p[1] = x - cx; p[2] = y - cy;
     out.push(...p);
   }
   g.chunk_begin(k, cx, cy, true);
@@ -520,7 +524,8 @@ function want(g: Game): void {
         const cy = Math.max(detail[1] + j * CHUNK, Math.min(n, detail[1] + (j + 1) * CHUNK));
         if ((cx - e) ** 2 + (cy - n) ** 2 <= r * r) {
           for (let k = 0; k < PARTS; k++) next.add(i * 4096 + j + k * PART);
-          if (poles || signs || masts) next.add(i * 4096 + j + POLES * PART);
+          if (poles || signs || masts || stands) next.add(i * 4096 + j + POLES * PART);
+          if (cityStands) next.add(i * 4096 + j + STANDS * PART);
         }
       }
     }
@@ -657,11 +662,16 @@ scope.onmessage = (e: MessageEvent) => {
       for (const slot of waitingMesh.get(m.model) ?? []) dentQueue.add(slot);
       waitingMesh.delete(m.model);
     }
-  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles' || m.type === 'masts') {
-    // (the sites, the signs, the power lines or the masts changed: every chunk's part 3 again, as want() finds it missing)
+  } else if (m.type === 'poles' || m.type === 'signs' || m.type === 'powerPoles' || m.type === 'masts' || m.type === 'trade') {
+    // (the sites, the signs, the power lines, the masts or the placed stands changed: every chunk's part 3 again, as want() finds it missing)
     if (m.type === 'poles') poles = m.r; else if (m.type === 'signs') signs = m.r.length ? m.r : null;
-    else if (m.type === 'masts') masts = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
-    if (game) for (const k of game.chunk_keys()) if (k >= POLES * PART) game.chunk_remove(k);
+    else if (m.type === 'masts') masts = m.r.length ? m.r : null;
+    else if (m.type === 'trade') stands = m.r.length ? m.r : null; else powerPoles = m.r.length ? m.r : null;
+    if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === POLES) game.chunk_remove(k);
+    wanted = new Set();
+  } else if (m.type === 'stands') {
+    cityStands = true;
+    if (game) for (const k of game.chunk_keys()) if (Math.floor(k / PART) === STANDS) game.chunk_remove(k);
     wanted = new Set();
   } else if (m.type === 'look') {
     look = m;

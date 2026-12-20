@@ -7,9 +7,10 @@ import { PLACED_OWNER, placedRecords } from './render/lights/placed';
 import './style.css';
 import { getQuality } from './core/quality';
 import { Frame } from './geo/frame';
+import { standEdits } from './render/gameProps';
 import { DATA_ROOT, fetchJson, type Bookmark, type Landmark, type Manifest, type Place } from './data/manifest';
 import { initGround } from './gen/groundKernel';
-import { RoadBed, TerrainSampler, type TerrainData } from './gen/terrainSampler';
+import { MeshGround, RoadBed, TerrainSampler, type TerrainData } from './gen/terrainSampler';
 import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming, type LayerSpec } from './stream/streaming';
@@ -40,7 +41,7 @@ import { CanopyAtlas } from './render/canopyAtlas';
 import { setFade, setFadeSplat } from './render/fade';
 import { setAntiTile } from './render/antiTile';
 import { PROP, Props } from './render/props';
-import { DEBRIS, ROADSIGN, TREE } from './game/shared';
+import { DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
 import { barrierDamage } from './game/barriers';
 import { rubbleDebris, rubbleWarm } from './render/rubbleDebris';
 import { warmPrograms } from './render/warm';
@@ -53,6 +54,8 @@ import { Gates } from './render/gates';
 import { WallSpikes } from './render/wallSpikes';
 import { ShopGates } from './render/shopGates';
 import { RoofTanks } from './render/roofTanks';
+import { Trade } from './render/trade';
+import { TradeLoads } from './render/tradeLoads';
 import { TelecomMasts } from './render/masts';
 import { getParam, paramValues, setParam } from './game/params';
 import { runLoadGraphs } from './game/graphLoad';
@@ -170,6 +173,7 @@ interface AccraApi {
   wallSpikes?: WallSpikes | null;
   shopGates?: ShopGates | null;
   roofTanks?: RoofTanks | null;
+  trade?: Trade | null;
   masts?: TelecomMasts | null;
   /** the flags (src/render/flags), for scripted checks */
   flags?: Flags | null;
@@ -766,6 +770,10 @@ async function main(): Promise<void> {
   // loaded once the city is flyable
   const roofTanks = q.m5 && q.roofTanks > 0 ? new RoofTanks(scene, shared, props.material, q.roofTanks) : null;
   props.tanks = roofTanks;
+  // the selling points: stands, booths, kiosks, sellers' goods (src/render/trade.ts; Quality.trade 0: none)
+  let standGround: MeshGround | null = null, tradeLoads: TradeLoads | null | undefined, portersX = Infinity, portersZ = Infinity;
+  const trade = q.trade > 0 ? new Trade(scene, shared, q.trade, q.tradeNear, (xy, out) => out.set((standGround ??= new MeshGround(terrain)).heights(xy)), q.tradeClose) : null;
+  props.trade = trade;
   // the telecom masts (src/render/masts.ts; Quality.masts 0: none, nothing loaded)
   const masts = q.masts > 0 ? new TelecomMasts(scene, shared, q.masts, q.mastRelief, q.shadowRes, q.grassBlades > 0) : null;
   if (masts) masts.lights = localLights;
@@ -925,9 +933,10 @@ async function main(): Promise<void> {
       : (t === PROP.utilityPole || t === PROP.utilityPoleLamp) && (v & 2) && powerLines ? powerLines.debrisMesh(t, v, cap)
       : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
+      : t === STAND ? trade?.debrisMesh(v, cap) ?? null
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
-    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, masts: () => masts,
+    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns, masts: () => masts, trade: () => trade,
     // (what the soft ground under a tyre is, and the sun's way: the tracks pressed in, dust or mud: src/game/tyres.ts)
     soil: (x, y, out) => soilAt(x, y, out),
     sun: () => sunWay.copy((lighting?.sun ?? sky.sun).position).normalize(),      // (as the water features take it)
@@ -1097,6 +1106,13 @@ async function main(): Promise<void> {
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
   if (streetLights || shelters || gates || shopGates) void ready.then(() => kitTextures(renderer, q.kitTex));
   if (roofTanks) void ready.then(() => roofTanks.load(renderer)).catch((e) => console.warn('roof tanks', e));
+  if (trade) {
+    void ready.then(() => trade.load(renderer)).catch((e) => console.warn('selling points', e));
+    // (the city's own, where the pipeline stands them: pipeline/accra_pipeline/trade.py; and as the editor left them)
+    void ready.then(() => fetch(`${DATA_ROOT}stands.bin`)).then((r) => { if (!r.ok) throw new Error(`stands.bin: HTTP ${r.status}`); return r.arrayBuffer(); })
+      .then((b) => trade.setCityFile(new Uint8Array(b))).catch((e) => console.warn('selling points', e));
+    void Promise.all([worldLoaded, trade.cityIn]).then(() => { if (worldEdits.data.stands) trade.setEdits(standEdits(worldEdits.data.stands, trade, (x, y) => terrain.drawnAt(x, y))); });
+  }
   if (masts) void ready.then(() => masts.load(renderer)).catch((e) => console.warn('telecom masts', e));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
@@ -1319,6 +1335,7 @@ async function main(): Promise<void> {
   api.wallSpikes = wallSpikes;
   api.shopGates = shopGates;
   api.roofTanks = roofTanks;
+  api.trade = trade;
   api.masts = masts;
   (api as unknown as Record<string, unknown>).params = { get: getParam, set: setParam, values: paramValues };
   // (the graphs' "When the world loads": the world's values a graph sets, from the start: src/game/graphLoad.ts)
@@ -1390,7 +1407,7 @@ async function main(): Promise<void> {
       const g = new m.GrassBlades({ renderer, scene, camera, q, shared, terrain: terrainR, groundAt: (x, y) => terrain.heightAt(x, y),
         sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, layer: lighting ? 2 : 0, settings: worldEdits.data.grass,
         // (the vehicles that press it: Quality.grassPress, src/render/grassPress.ts)
-        life: () => life, game: (out, cap) => game?.pressBoxes(out, cap) ?? 0 });
+        life: () => life, game: (out, cap) => game?.pressBoxes(out, cap) ?? 0, stands: trade ? (x, z, r, cap) => trade.pressBoxes(x, z, r, cap) : undefined });
       pickHide.push(g.root);
       await g.warm();
       memory.add('grass', g.gpuBytes);
@@ -1463,8 +1480,8 @@ async function main(): Promise<void> {
       placedAssets.onFlags = (list) => flags.setGroup('canoes', list);
       placedAssets.onBuoy = () => flags.buoyChanged();
     }
-    // (the telecom masts placed from the library: drawn by the renderer of the city's own, src/render/gameProps.ts)
-    placedAssets.gameProps = { masts };
+    // (the telecom masts and the selling points placed from the library: drawn by the renderers of the city's own, src/render/gameProps.ts)
+    placedAssets.gameProps = { masts, trade };
     return placedAssets;
   }));
   api.assets = assets;
@@ -1587,7 +1604,7 @@ async function main(): Promise<void> {
     ways: wayIndex, patches: surfacePatches, labels, perf, frameHold: hold, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, roadUniforms, dataRoot: DATA_ROOT,
     worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
     streetBits: {
-      props, gates, signals: () => signals, heads: () => headEdits,
+      props, gates, trade, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
     },
     groundClassAt: (x, y) => {
@@ -1759,6 +1776,15 @@ async function main(): Promise<void> {
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     signalPoles?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
+    // (who sells and buys at the stands round the camera: told when they change, src/render/trade.ts crowd)
+    if (life && trade && q.tradePeople > 0) { const c = trade.crowd(camera.position.x, -camera.position.z, Math.min(q.trade, q.peopleRadius)); if (c) life.setStands(c); }
+    // (the goods on their heads, once the stands' models and the people are both in; the stations the porters go to, again
+    // each two kilometres)
+    if (life && trade && q.hawkers > 0 && tradeLoads === undefined && trade.stuff && life.carriers) tradeLoads = TradeLoads.create(trade, life);
+    if (life && trade && q.hawkers > 0 && trade.total > 0 && Math.hypot(camera.position.x - portersX, camera.position.z - portersZ) > 2000) {
+      portersX = camera.position.x; portersZ = camera.position.z;
+      life.setPorters(trade.porters(portersX, -portersZ));
+    }
     life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night, still);
     uiFrame?.(dt);
     props.update();
@@ -1773,6 +1799,9 @@ async function main(): Promise<void> {
     if (warmFracture?.()) warmFracture = null;
     shopGates?.update(p.x, -p.z);
     roofTanks?.update(p.x, -p.z);
+    // (the selling points: their lists chosen again in Rust as the masts' are; who is out goes by the hour, the night being
+    // half past eight in the evening)
+    if (trade) { const sd = (lighting?.sun ?? sky.sun).position; trade.update(camera.position, sky.night ? 20.5 : timeOfDayFromSun(sd.x, sd.y, sd.z, false) * 24); }
     // (the telecom masts: their lists chosen again in Rust when the view changes or the camera has moved 8 m)
     masts?.update(camera, renderer);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
@@ -1939,6 +1968,8 @@ async function main(): Promise<void> {
     const covered = minimap?.covering === true;
     // (without the lighting the main view is this one render: the occlusion's hidden objects are left out of it)
     // the local lights chosen for this view and sent (one wasm call, one upload: src/render/lights)
+    // (the stands' lamps, told again when the camera has gone 20 m: src/render/trade.ts)
+    if (localLights && trade) { const l = trade.lamps(camera.position.x, -camera.position.z, sky.night); if (l) localLights.set('trade', l); }
     if (localLights) localLights.frame(camera, sky.night, signals?.time ?? 0, signals?.amber ?? 3);
     if (!covered) {
       if (lighting) lighting.render(sdt);

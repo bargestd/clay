@@ -14,6 +14,7 @@ mod edits;
 mod flow;
 pub mod game;
 pub mod graph;
+mod hawk;
 mod mind;
 mod out;
 mod park;
@@ -111,6 +112,15 @@ pub struct Cfg {
     /// within this many metres a person's hairstyle is drawn as its cards (Quality.hairCards; 0 = never): out.rs lists
     /// the people within it by the style they wear (H_HAIR)
     pub hair_r: f32,
+    /// hawkers at red lights at most, and twice as many people on foot with a load (Quality.hawkers; 0 = none: hawk.rs);
+    /// within these many metres a load is drawn as its near and its middle piece (out.rs H_LOAD; 0 = not at all)
+    pub hawkers: usize,
+    /// people at the page's stands at most (Quality.tradePeople)
+    pub stand_people: usize,
+    pub load_near: f32,
+    pub load_far: f32,
+    /// and as its closest (Quality.tradeClose; 0: there is none)
+    pub load_close: f32,
 }
 
 #[wasm_bindgen]
@@ -205,6 +215,9 @@ pub struct Sim {
     /// the people whose hairstyle is drawn as cards this snapshot: their record's first texel << 4 | their style
     /// (out.rs, cleared each snapshot)
     pub(crate) hair: Vec<u32>,
+    /// the people whose head load is drawn this snapshot: their record's first texel << 8 | near, middle or close (0, 1, 2) << 4 |
+    /// what it is (out.rs, cleared each snapshot)
+    pub(crate) loads: Vec<u32>,
     pub(crate) honks: u32,
     /// the far tier: dots on the major roads beyond the simulated radius (flow.rs)
     pub(crate) flow: flow::Flow,
@@ -212,6 +225,8 @@ pub struct Sim {
     pub(crate) gm: game::GameLink,
     /// everyone's place in a grid, and the offsets they keep from each other (crowd.rs)
     pub(crate) cw: crowd::Crowd,
+    /// the hawkers at the lights and the page's stands (hawk.rs)
+    pub(crate) hk: hawk::Hawk,
     /// the vehicles heard from the camera (sound.rs)
     pub(crate) snd: sound::Sound,
     /// the street mind: the decisions' slots, the horns lately, the deadlock search (mind.rs)
@@ -281,7 +296,7 @@ impl Sim {
             veh_cap: c(0) as usize, veh_radius: c(1), ped_cap: c(2) as usize, ped_radius: c(3), bird_cap: c(4) as usize,
             detail: c(5) as usize, tex_w: (c(6) as usize).max(64), tex_rows: (c(7) as usize).max(2),
             n_variant: (c(8) as usize).clamp(1, MAX_VARIANT), dog_cap: c(9) as usize, veh_agl: c(10), ped_agl: c(11),
-            park_cap: c(12) as usize, ped_close: c(15), driver_r: c(16), veh_outer: c(17), hair_r: c(18),
+            park_cap: c(12) as usize, ped_close: c(15), driver_r: c(16), veh_outer: c(17), hair_r: c(18), hawkers: (c(19) as usize).min(c(2) as usize / 4), stand_people: c(22) as usize, load_near: c(20), load_far: c(21), load_close: c(23),
         };
         // a model's length, width and wheel radius, its role and weight (a role's own model alone where none is given)
         let mut model_len = [4.6; N_MODEL];
@@ -339,7 +354,7 @@ impl Sim {
             b: birds::Birds::new(cfg.bird_cap),
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
-            drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1),
+            drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1), loads: Vec::with_capacity(cfg.hawkers * 3 + 1), hk: hawk::Hawk::new(cfg.hawkers),
             honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, g,
         }
     }
@@ -497,6 +512,7 @@ impl Sim {
         }
         self.clear_vehicles();
         self.clear_peds();
+        self.hawk_roads();
         let out = self.g.edits_apply(d);
         let tm = crate::edits::Tm::new();
         let (ne, nn, nw) = (self.g.n_edges(), self.g.nx.len(), self.g.wx.len());
@@ -589,7 +605,8 @@ impl Sim {
         self.cam = Cam { x: cx, y: cy, z: cz, vx, vy, fx, fy, fz, cos_half, agl, night };
         // a jump of the camera: fill the new place at once, wherever it looks
         let (lx, ly) = self.last_cam;
-        if (cx - lx).abs() + (cy - ly).abs() > 400.0 {
+        // (over 60 m between two calls: no flight does that, 100 m/s is 5 m a step; a short fly-to left its streets and stands empty)
+        if (cx - lx).abs() + (cy - ly).abs() > 60.0 {
             self.warm = 2.5;
         }
         self.last_cam = (cx, cy);

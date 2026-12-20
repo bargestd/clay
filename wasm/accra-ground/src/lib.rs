@@ -206,6 +206,20 @@ impl GroundMesh {
         io.out.clear();
         self.with(|t, b| for p in io.inp[..2 * n].chunks_exact(2) { io.out.push(t.drawn(b, p[0], p[1], high)); });
     }
+    /// the market stands' solids (wasm/accra-trade city_solids: 14 numbers each, the twelfth whether it stands on the
+    /// ground, the last two its foot) stood on the ground as drawn, from a chunk's centre: src/gen/collide.ts collideStands
+    pub fn stand(&self, recs: &mut [f32], cx: f64, cy: f64) {
+        self.with(|t, b| for r in recs.chunks_exact_mut(14) {
+            if r[11] != 0.0 {
+                let (x, y) = (r[12] as f64, r[13] as f64);
+                let h = |dx: f64, dy: f64| t.drawn(b, x + dx, y + dy, false);
+                r[3] = (r[3] as f64 + (h(-1.0, -1.0) + h(1.0, -1.0) + h(-1.0, 1.0) + h(1.0, 1.0)) / 4.0) as f32;
+            }
+            r[1] = (r[1] as f64 - cx) as f32;
+            r[2] = (r[2] as f64 - cy) as f32;
+            r[11..].fill(0.0);
+        });
+    }
     /// n x n heights as drawn, `cell` apart from (x0, y1) eastward, its rows southward (the collision's heightfield)
     pub fn field(&self, x0: f64, y1: f64, cell: f64, n: usize) -> Vec<f32> {
         let mut out = Vec::with_capacity(n * n);

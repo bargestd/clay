@@ -622,6 +622,18 @@ export class GroundMesh {
         const ret = wasm.groundmesh_road_at(this.__wbg_ptr, x, y, high);
         return ret;
     }
+    /**
+     * the market stands' solids (wasm/accra-trade city_solids: 14 numbers each, the twelfth whether it stands on the
+     * ground, the last two its foot) stood on the ground as drawn, from a chunk's centre: src/gen/collide.ts collideStands
+     * @param {Float32Array} recs
+     * @param {number} cx
+     * @param {number} cy
+     */
+    stand(recs, cx, cy) {
+        var ptr0 = passArrayF32ToWasm0(recs, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        wasm.groundmesh_stand(this.__wbg_ptr, ptr0, len0, recs, cx, cy);
+    }
 }
 if (Symbol.dispose) GroundMesh.prototype[Symbol.dispose] = GroundMesh.prototype.free;
 
@@ -1400,6 +1412,9 @@ export function wasm_memory() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg___wbindgen_copy_to_typed_array_88899a52af046901: function(arg0, arg1, arg2) {
+            new Uint8Array(arg2.buffer, arg2.byteOffset, arg2.byteLength).set(getArrayU8FromWasm0(arg0, arg1));
+        },
         __wbg___wbindgen_memory_caa4a6165639c8b5: function() {
             const ret = wasm.memory;
             return ret;

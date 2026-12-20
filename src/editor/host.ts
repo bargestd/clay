@@ -2,6 +2,7 @@
 // the editor (src/editor/boot.tsx, loaded only then, as its own chunk); the editor reaches the game through nothing
 // else. Systems that load later (the sea, street life, the vegetation) are getters that answer null until they exist.
 // Map coordinates are local metres, x east and y north; three.js coordinates are X east, Y up, Z = -north.
+import type { Trade } from '../render/trade';
 import type { BedShape } from '../render/water/seaBed';
 import type { GrassBlades } from '../render/grass';
 import type { CameraView } from '../game/game';
@@ -125,7 +126,9 @@ export interface EditorHost {
   /** the city's street furniture as drawn (src/render/props.ts), its signals (null until signals.json is in) and their
    *  heads as the editor changed them (src/traffic/headEdits.ts), and its junction boards made again with the editor's
    *  changes (src/render/signs/roadside.ts) */
-  streetBits: { props: Props; gates: Gates | null; signals(): Signals | null; heads(): HeadEdits | null; setBoards(edits: Record<string, FurnEdit> | undefined): void };
+  streetBits: { props: Props; gates: Gates | null; signals(): Signals | null; heads(): HeadEdits | null; setBoards(edits: Record<string, FurnEdit> | undefined): void;
+    /** the selling points (src/editor/modules/cityStands.tsx); null with Quality.trade 0 */
+    trade: Trade | null };
   landmarkFlags: LandmarkFlags | null;
   /** the ambient sound (src/sound/ambience.ts: the sounds placed and the weather's); null with Quality.sounds 0 */
   ambience: Ambience | null;

@@ -152,6 +152,8 @@ export class StreetLife {
   /** why it is not, when it should be ('' while it is, or is starting) */
   note = '';
   private worker: Worker | null = null;
+  /** hawkers at red lights at most (Quality.hawkers) */
+  private readonly hawkers: number;
   /** for the game's own vehicles and people (null until started): LifeKit */
   kit: LifeKit | null = null;
   private readonly u: LifeUniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uLife: { value: null }, uAlpha: { value: 0 }, uLifeTime: { value: 0 } };
@@ -194,8 +196,10 @@ export class StreetLife {
     this.parkCap = Math.round(q.traffic * 0.6);
     // (the drivers' records: copies of the near vehicles' within their range, Quality.lifeDriver)
     this.driverR = q.lifeDriver > 0 && q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2 && q.people > 0 ? q.lifeDriver : 0;
+    // (the hawkers at red lights and the loads on heads: Quality.hawkers, wasm/accra-sim hawk.rs, drawn by src/render/trade.ts)
+    this.hawkers = q.people > 0 && q.trade > 0 ? q.hawkers : 0;
     // (the hairstyles' lists: the people within Quality.hairCards by the style they wear, src/hair/street.ts)
-    this.rows = snapshotRows(q.traffic + this.parkCap, q.people, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0, q.hairCards > 0 && q.people > 0);
+    this.rows = snapshotRows(q.traffic + this.parkCap, q.people, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0, q.hairCards > 0 && q.people > 0, this.hawkers);
     this.group.name = 'life';
     this.group.matrixAutoUpdate = false;
   }
@@ -354,6 +358,7 @@ export class StreetLife {
     if (ppl) {
       // a material per level (the levels skin with four, two and one bone), shared by the variants
       const mats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
+      if (this.hawkers > 0) this.carry = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, group: this.group, crowns: this.crowns };
       pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, cut);
       // (his own sum of the shop lights only where the pass that draws them is: the lighting chain's)
       const pools = this.o.scene.userData.nightLights ? q.heroPools : 0;
@@ -495,7 +500,8 @@ export class StreetLife {
     worker.onerror = (e) => { this.note = `no street life: ${e.message}`; };
     const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, ppl?.lods.length ?? variants, this.dogCap,
       q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0, q.lifeClose, this.driverR,
-      veh?.outer.some((g) => g) ? q.lifeCarOuter : 0, this.groups.some((g) => g.mesh.name.startsWith('life_hairs_')) ? q.hairCards : 0]);
+      veh?.outer.some((g) => g) ? q.lifeCarOuter : 0, this.groups.some((g) => g.mesh.name.startsWith('life_hairs_')) ? q.hairCards : 0,
+      this.hawkers, q.tradeNear, Math.min(q.trade, q.peopleRadius), q.trade > 0 ? q.tradePeople : 0, Math.min(q.tradeClose, q.tradeNear)]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}) };
@@ -519,6 +525,17 @@ export class StreetLife {
       wardrobe: (w, men, beach) => worker.postMessage({ type: 'wardrobe', w, men, beach } satisfies SimRequest),
     });
   }
+
+  /** what the goods on people's heads are drawn with (src/render/tradeLoads.ts): the people's records, their clips, and
+   *  the group they stand in; null while there are none */
+  get carriers(): { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; crowns: THREE.Vector2[] } | null { return this.carry; }
+  private carry: { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; crowns: THREE.Vector2[] } | null = null;
+  /** the crown of each skeleton's body in its rest pose, height and how far forward (m), for what it carries
+   *  (src/render/tradeLoads.ts): the rig's, and Adam's bodies' by their heads' joints (measured on the pack's ten: 0.142 to
+   *  0.158 m over the joint, 0.03 behind it) */
+  private readonly crowns = Array.from({ length: 16 }, () => new THREE.Vector2(1.7, 0));
+  /** given each snapshot as it comes (its header: layout.ts H) */
+  onSnapshot: ((f: Float32Array) => void) | null = null;
 
   private onSnap(buf: ArrayBuffer, ms: number): void {
     const t0 = performance.now();
@@ -550,6 +567,7 @@ export class StreetLife {
       if (g.span === 1) drawn += count;
     }
     for (const r of this.repeats) for (const c of r.c) { c.visible = r.g.mesh.visible; c.material = r.g.mesh.material; }
+    this.onSnapshot?.(f);
     this.run(this.vehShadow, f, H.vehRun);
     this.run(this.vehCast, f, H.vehRun);
     this.run(this.pedShadow, f, H.pedRun);
@@ -621,6 +639,15 @@ export class StreetLife {
   /** The game's channel to the simulation (src/game/link.ts): its worker and this one talk without the page from now on */
   link(port: MessagePort, sab: SharedArrayBuffer | null): void {
     this.worker?.postMessage({ type: 'link', port, sab } satisfies SimRequest, [port]);
+  }
+
+  /** The stands near the player (layout.ts SimStands: STAND_F floats each), their sellers and customers with them; and the
+   *  circles where porters go besides the markets. Sent when they change; the arrays go with the message */
+  setStands(d: Float32Array): void {
+    this.worker?.postMessage({ type: 'stands', d } satisfies SimRequest, [d.buffer]);
+  }
+  setPorters(d: Float32Array): void {
+    this.worker?.postMessage({ type: 'porters', d } satisfies SimRequest, [d.buffer]);
   }
 
   /** Off: nothing drawn and no step asked of the worker, which is what the frame costs without street life (the

@@ -1824,7 +1824,7 @@ impl Sim {
                     let room = if !(slow || round) || for_turn { f32::MAX } else if game_held { game_gap + 1.4 } else if lead != NONE && self.v.lane[lead as usize] == lane {
                         self.v.s[lead as usize] - self.v.len[lead as usize] * 0.5 - front
                     } else { f32::MAX };
-                    if better && ga > need_a && gb > need_b && room > 2.5 && !self.game_blocks_lane(i, tl, need_a + half + 6.0, half + 4.0) {
+                    if better && ga > need_a && gb > need_b && room > 2.5 && !self.game_blocks_lane(i, tl, need_a + half + 6.0, half + 4.0) && !self.hawk_beside(de, s, half) {
                         let old = self.g.lane_at(de, lane, s);
                         self.v.lane[i] = tl;
                         self.v.shift[i] += old - self.g.lane_at(de, tl, s);
@@ -1875,6 +1875,14 @@ impl Sim {
                     let (along, lat, lv) = if cd == 0 { (ps, -pq, -pv) } else { (cl - ps, pq, pv) };
                     let gap = base_g + along;
                     let walking = self.p.state[ku] != S_CROSS;
+                    // (a hawker between the lanes, in the way of the lane change under way: it goes no further)
+                    if self.p.kind[ku] == crate::ped::K_HAWK && hop == 0 && self.v.lc_p[i] < 1.0 && gap > -half * 2.0 - 0.3 && gap < 3.0 {
+                        let (to, hw) = (self.g.lane_at(de, lane, s), self.v.wid[i] * 0.5 + 0.3);
+                        let at = to + self.v.shift[i];
+                        if lat > at.min(to) - hw && lat < at.max(to) + hw {
+                            hold(0.1, vel, 0.8, C_PERSON, NONE, &mut acc, &mut cause, &mut by);
+                        }
+                    }
                     if walking && hop == 0 && gap > -half * 2.0 && gap < look {
                         // walking along the road: round them, or behind them
                         let rel = lat - lr;

@@ -2641,6 +2641,9 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     const x = c.ox + rd.fxQ[2 * k] * c.q, y = c.oy + rd.fxQ[2 * k + 1] * c.q;
     const type = rd.fxType[k], v = rd.fxVar[k];
     const ed = fe?.[j];
+    // (the stalls the roads stage strewed along every street, kiosks 14 and 15 and umbrella stalls 16: the selling points
+    // stand where they belong in their place, src/render/trade.ts; the places in the pack are kept, so no index moves)
+    if (type >= 14 && type <= 16) continue;
     if (ed?.hidden || (clear && isTrade(type) && clear(x, y))) continue;
     const i = n++;
     // speed ramps keep their road width (dm) in the whole variant byte; for the rest bit 7 = on a raised sidewalk

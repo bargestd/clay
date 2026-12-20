@@ -150,6 +150,11 @@ export type GameRequest =
   | { type: 'powerPoles'; r: Float32Array }
   /** the telecom masts' solid pieces (wasm/accra-masts solids: PRIM_REC in the city's metres) */
   | { type: 'masts'; r: Float32Array }
+  /** the market stands placed in the editor, their solids as PRIM_REC in the city's metres (wasm/accra-trade solids) */
+  | { type: 'trade'; r: Float32Array }
+  /** the city's own market stands are other than they were (opened, shut, edited, or here at last): every chunk's are
+   *  asked for again, a part of their own (src/gen/collide.ts collideStands) */
+  | { type: 'stands' }
   | { type: 'stop' }
   /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
   | SoundMsg
@@ -205,6 +210,9 @@ export const ROADSIGN = 41;
 export const JERSEY = 42, RAIL = 43;
 /** the pieces a blow breaks off a wall or a jersey unit, loose (wasm/accra-phys lib.rs DEBRIS; src/render/rubbleDebris.ts) */
 export const DEBRIS = 44;
+/** a selling point (src/render/trade.ts), its recipe in the variant; loose, it carries where it stood (east, north) in its
+ *  record's size and more (wasm/accra-phys lib.rs STAND) */
+export const STAND = 47;
 
 /** A chunk's collision (src/gen/collide.ts), metres from the chunk's centre (east, north) with heights absolute */
 export interface CollideChunk {

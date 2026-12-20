@@ -49,6 +49,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   look: ['wasm/accra-look', 'src/wasm/look', 'accra_look'],
   figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'],
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
+  // the selling points (stands, booths, kiosks, market goods): which are drawn at which level (the page)
+  trade: ['wasm/accra-trade', 'src/wasm/trade', 'accra_trade'],
   // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB

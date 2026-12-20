@@ -54,7 +54,18 @@ pub const DRV_CAP: usize = 48;
 /// starts and counts after the horns: a group's start texel and count at H_HAIR + 2 x style (src/npc/layout.ts B.hair)
 pub const H_HAIR: usize = 488;
 pub const HAIR_SLOTS: usize = 16;
-const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= H_HAIR && H_HAIR + 2 * HAIR_SLOTS <= 1024 && (H_HAIR - H_BATCH) % 2 == 0);
+/// What people carry on their heads (hawk.rs, src/render/trade.ts): three levels, near (within Cfg::load_near), middle
+/// (to Cfg::load_far) and close (within Cfg::load_close), of LOAD_KINDS lists each, a list's start texel and count at H_LOAD + 2 x (level x LOAD_KINDS +
+/// kind). Kind 0 is everyone with a load (their head ring), 1 to 9 the loads (L_*). A list is the people's record
+/// starts, four to a texel, as the hairstyles' are; after them
+pub const H_LOAD: usize = 540;
+/// The hawkers' groups at the lights: how many, then four numbers each from H_BASE: where their things stand (x, height,
+/// z from the snapshot's origin, and yaw)
+pub const H_BASES: usize = 600;
+pub const H_BASE: usize = 604;
+const LOAD_LISTS: usize = 3 * crate::hawk::LOAD_KINDS;
+const _: () = assert!(H_LOAD + 2 * LOAD_LISTS <= H_BASES && H_BASE + 4 * crate::hawk::MAX_GROUP <= 1024);
+const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= H_HAIR && H_HAIR + 2 * HAIR_SLOTS <= H_LOAD && (H_HAIR - H_BATCH) % 2 == 0);
 /// (a person's hairstyle drawn as cards, in their group's word: above the dog they walk, bits 8 and 9)
 const HAIR_BIT: u16 = 0x1000;
 
@@ -205,6 +216,9 @@ impl Sim {
         let pclose = self.cfg.ped_close;
         let hair_r2 = self.cfg.hair_r * self.cfg.hair_r;
         self.hair.clear();
+        self.loads.clear();
+        let (load_n2, load_f2) = (self.cfg.load_near * self.cfg.load_near, self.cfg.load_far * self.cfg.load_far);
+        let load_c2 = self.cfg.load_close.min(self.cfg.load_near).powi(2);
         let nv = self.cfg.n_variant;
         let mut dogs = 0usize;
         let dog_cap = self.cfg.dog_cap;
@@ -232,7 +246,7 @@ impl Sim {
                         // their hairstyle as its cards within the hair's range, but under a cap or a head load (whose
                         // scalp alone shows as hair: src/hair/street.ts) and at the far level
                         let look = self.p.look[i] as u32;
-                        if l != 2 && d2 < hair_r2 && (look >> 9) & (crate::ped::O_CAP | crate::ped::O_LOAD) == 0 {
+                        if l != 2 && d2 < hair_r2 && (look >> 9) & (crate::ped::O_CAP | crate::ped::O_LOAD) == 0 && self.p.load[i] == 0 {
                             b |= HAIR_BIT;
                         }
                         // the dog it walks, drawn out to 110 m, and the leash to 60
@@ -273,6 +287,12 @@ impl Sim {
                 cur[b] += PED_TEXELS;
                 if !stray && raw & HAIR_BIT != 0 && k + PED_TEXELS * 4 <= len {
                     self.hair.push(((k / 4) as u32) << 4 | (p.look[i] as u32 >> 5) & 15);
+                }
+                if !stray && p.load[i] != 0 && k + PED_TEXELS * 4 <= len {
+                    let d2 = (p.x[i] - cam.x).powi(2) + (p.y[i] - cam.y).powi(2) + (p.z[i] - cam.z).powi(2);
+                    if d2 < load_f2 && self.loads.len() < self.loads.capacity() {
+                        self.loads.push(((k / 4) as u32) << 8 | (if d2 < load_c2 { 2 } else { (d2 >= load_n2) as u32 }) << 4 | p.load[i] as u32);
+                    }
                 }
                 if k + PED_TEXELS * 4 <= len {
                     let o = &mut self.out[k..k + PED_TEXELS * 4];
@@ -493,8 +513,42 @@ impl Sim {
                 hn[s] += 1;
             }
         }
+        // ---- the loads' lists: a level's people by what they carry, and all of them first (their head rings)
+        let mut lcount = [0usize; LOAD_LISTS];
+        let mut lstart = [0usize; LOAD_LISTS];
+        let list_of = |e: u32| ((e >> 4 & 3) as usize * crate::hawk::LOAD_KINDS, (e & 15) as usize);
+        for &e in &self.loads {
+            let (l, k) = list_of(e);
+            lcount[l] += 1;
+            lcount[l + k] += 1;
+        }
+        for s in 0..LOAD_LISTS {
+            lstart[s] = at;
+            at += lcount[s].div_ceil(4);
+        }
+        if at * 4 > len {
+            lcount = [0; LOAD_LISTS];
+        } else {
+            let mut ln = [0usize; LOAD_LISTS];
+            for &e in &self.loads {
+                let (l, k) = list_of(e);
+                for s in [l, l + k] {
+                    self.out[lstart[s] * 4 + ln[s]] = (e >> 8) as f32;
+                    ln[s] += 1;
+                }
+            }
+        }
         // ---- header
+        let bases = self.hawk_bases(ox, oy);
         let o = &mut self.out;
+        for s in 0..LOAD_LISTS {
+            o[H_LOAD + s * 2] = lstart[s] as f32;
+            o[H_LOAD + s * 2 + 1] = lcount[s] as f32;
+        }
+        o[H_BASES] = bases.0 as f32;
+        for (k, b) in bases.1.iter().enumerate() {
+            o[H_BASE + k * 4..H_BASE + k * 4 + 4].copy_from_slice(b);
+        }
         o[0] = 1.0;
         o[H_TIME] = self.t;
         o[H_OX] = ox;

@@ -100,11 +100,23 @@ export interface AssetPlace {
   hidden?: boolean;
   /** a telecom mast's: what of it is not as it comes */
   mast?: MastSet;
+  /** a market stand's, booth's or umbrella's: what of it is not its recipe's own (its first colour is `colour`) */
+  trade?: TradeSet;
 }
+
+/** a selling point (src/render/trade.ts, tools/trade): its second and third colours (none: its kind's, by its seed), how much
+ *  is left on it (0 to 1, 1 full), its age (0 new to 1 worn), open all night, how cold its drinks and sachets are (0 warm, 1
+ *  cool, 2 cold, 3 iced; none: by its seed) */
+export interface TradeSet { b?: string; c?: string; stock?: number; age?: number; open?: boolean; chill?: number }
 
 /** a telecom mast (src/render/masts.ts): its steel's paint (none: as the model; 'colour' its `colour`), its age (0 new to
  *  1 rusted), and its guy wires, fenced compound and red lamp, each there unless false */
 export interface MastSet { paint?: 'bands' | 'colour'; age?: number; guys?: boolean; yard?: boolean; lamp?: boolean }
+
+/** one of the city's own selling points changed in the editor (src/editor/modules/cityStands.tsx): taken out, moved (local
+ *  metres), turned (degrees clockwise from north, the way its front looks), lifted (m), its size (1 its own), another recipe in
+ *  its place (tools/trade), its first colour, and its second and third, goods, age and hours */
+export interface StandEdit { hidden?: boolean; x?: number; y?: number; hd?: number; lift?: number; size?: number; recipe?: string; colour?: string; trade?: TradeSet }
 /** a model imported in the editor, kept with the world: public/edits/assets/<file> */
 export interface AssetFile { id: string; name: string; file: string; bytes: number }
 
@@ -620,6 +632,9 @@ export interface WorldEditsData {
   /** the junction boards and speed limits this game puts up (src/render/signs/roadside.ts) moved, turned or taken out,
    *  by signal site id, approach index and b (the board) or s (the speed limit), "site:approach:b" */
   boards?: Record<string, FurnEdit>;
+  /** the city's own selling points changed in the editor, by what the city stands there and where, "recipe:x,y" (src/
+   *  render/gameProps.ts standKey) */
+  stands?: Record<string, StandEdit>;
   /** fuel stations moved, turned, resized or rebranded in the editor (src/editor/modules/fuel.tsx), by station id:
    *  what differs from src/fuel/stations.gen.ts (src/fuel/types.ts FuelEdit) */
   fuel?: Record<string, FuelEdit>;

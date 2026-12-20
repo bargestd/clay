@@ -736,6 +736,26 @@ High and Ultra (`Quality.concrete`).
 | barrier | "Road Traffic Control Equipment" by pizzaandgames, sketchfab.com/3d-models/8c0167f9985445d4ac36cae61abd04f6 | **to confirm**: Sketchfab shows no licence for it publicly; Kobina to say how it was obtained before this ships |
 | moss | ambientCG Moss003 | CC0 1.0 |
 
+## Markets and selling points (`public/textures/trade.bin`, `trade_*.ktx2`, `shops_*.ktx2`, 19 Dec 2026)
+
+Stands, goods, kiosks and the shops' insides: shapes remeshed and pictures cut, cleaned of brands and baked again by
+`tools/trade`. What is not listed is our own.
+
+| Used for | Source | Licence |
+|---|---|---|
+| the umbrella (every stand's, and on its own) | "New York Hot Dog Cart" by Outlier Spa, sketchfab.com/3d-models/new-york-hot-dog-cart-d363905ab6db442789acf06e031e2b21 | CC BY 4.0 |
+| the juice dispenser | "Espresso Machine + Juice Dispenser (Low Poly)" by Renend Studio, sketchfab.com/3d-models/c10abc296e324c64821ccb497c807aac | CC BY 4.0 |
+| the popcorn machine | "Popcorn Machine" by Georgiy_Liahov, sketchfab.com/3d-models/popcorn-machine-e6069f4abfb14c7abb2937d0744a70ce | CC BY 4.0 |
+| the popcorn cart's wheel and popcorn colours | "Vintage Popcorn Cart" by Nikki_Maru (NK690), sketchfab.com/3d-models/fe965e332307450e8f998227f3d15643 | CC BY 4.0 |
+| plantain chips, the skins of most fruit, the crates' and tables' timber | "Market Stock" by Francesco Coldesina, sketchfab.com/3d-models/market-stock-d3959e2a0b6448c6b339cc0545af3d9b | CC BY 4.0 |
+| tins, jars, bottles and packets in the shops | "Food pack" by Pasha, sketchfab.com/3d-models/food-pack-195c0c0d23e14e4693c640b16734714c | CC BY 4.0 |
+| shoes in the shops | "Croc" by Faceroblox, "Sneakers" by Nelesh_surve, "Suede sneaker" by grafi, "Leather shoes" by nguyenthiutminh0402 (Adam's shoes, listed above) | CC BY 4.0 |
+| the grain of the skins of onions, green peppers, melons, pineapple and roots | "FREE, Fruits and Vegetables Pack (CS2)" by 6lucius, sketchfab.com/3d-models/free-fruits-and-vegetables-pack-cs2-6706dd502e214389adc3245a3b019258 | marked CC BY 4.0, **to clear or replace**: by its name it comes from Counter-Strike 2, so the uploader may not have had the right to give it |
+| corn, charcoal and embers; the fan's weave; plantain flesh; every smoked fish; scratches on the aluminium | Kobina's "Roasted Corn 001", "Straw Sun Hat" and "smoked-fish" zips | **to confirm**: no licence in the zips; Kobina to say where they came from before this ships |
+| metal, wood, sacking, plastic, concrete, roofing, tyre | ambientCG Metal032, Wood089, Rubber004, CorrugatedSteel005, PaintedMetal004, PaintedMetal006, Metal041B, PaintedWood007A, Planks023A, Fabric030, Plastic010, Concrete034 | CC0 1.0 |
+| concrete, husks, yam, cassava, charcoal, poles | Poly Haven dirty_concrete, palm_tree_bark, bark_willow_02, bark_platanus, chinese_cedar_bark, jolcham_oak_bark_01 | CC0 1.0 |
+| bofrot and nkate cake; slides, flip-flops, heels and leather shoes | Kobina's own pictures and models | his |
+
 ## Telecom masts (`public/textures/mast*.bin`, `mast*.ktx2`, 19 Dec 2026)
 
 Reduced and repacked from the "Antennas Collection" in Kobina's folder of models and references (68 OBJ files and their

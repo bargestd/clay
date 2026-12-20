@@ -59,6 +59,7 @@ export const groundmesh_line: (a: number, b: number, c: number, d: number, e: nu
 export const groundmesh_new: (a: number) => number;
 export const groundmesh_on_bed: (a: number, b: number) => number;
 export const groundmesh_road_at: (a: number, b: number, c: number, d: number) => number;
+export const groundmesh_stand: (a: number, b: number, c: number, d: any, e: number, f: number) => void;
 export const groundterrain_bare_at: (a: number, b: number, c: number) => number;
 export const groundterrain_base_at: (a: number, b: number, c: number) => number;
 export const groundterrain_bed: (a: number, b: number) => void;

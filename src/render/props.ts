@@ -32,6 +32,8 @@ export const PROP = {
   // the yard tanks' stands, one tank or two (src/gen/buildingDetail.ts yardTanks; variant: STAND kind | height step << 2
   // | paint << 6)
   tankStand: 34, tankStand2: 35,
+  // a shop's goods out in front of it (src/gen/buildingDetail.ts): src/render/trade.ts setFronts draws them
+  shopFront: 46,
 } as const;
 /** a ramp's sign as the collision and the physics know it (src/gen/collide.ts): a speed sign with this variant, which no
  *  speed limit has (wasm/accra-phys lib.rs knocks types 6 to 10 down; a type of its own there would stop a car dead) */
@@ -602,6 +604,8 @@ export class Props {
   shelters: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.shopGates): the shop gates of the building detail (src/render/shopGates.ts) */
   shopGates: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** the selling points: the goods out in front of the shops (src/render/trade.ts) */
+  trade: { setFronts(chunkKey: number, props: Float32Array | null): void } | null = null;
   /** High and Ultra (Quality.roofTanks): the roofs' and yards' water tanks, his tank model near, and the yard tanks'
    *  stands, their full models near and their far ones beyond (src/render/roofTanks.ts) */
   tanks: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
@@ -718,6 +722,7 @@ export class Props {
     this.shelters?.set(chunkKey, props);
     this.shopGates?.set(chunkKey, props);
     this.tanks?.set(chunkKey, props);
+    this.trade?.setFronts(chunkKey, props);
     this.poleLines?.setCity(chunkKey, props);
     if (props && props.length) this.chunks.set(chunkKey, props);
     else if (!this.chunks.delete(chunkKey)) return;
@@ -769,7 +774,7 @@ export class Props {
     // speedHump; a ramp's sign by the road signs, or nowhere with Quality.rampSigns off)
     const ramps = this.rampSigns;
     const drawnElsewhere = (t: number) => t <= skip || t === PROP.speedBump || t === PROP.speedHump || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate || (tanks && (t === PROP.tank || t === PROP.tankStand || t === PROP.tankStand2))
-      || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps));
+      || (poles && (t === PROP.utilityPole || t === PROP.utilityPoleLamp)) || (t === PROP.rampSign && (signs || !ramps)) || t === PROP.shopFront;
     let total = 0;
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {

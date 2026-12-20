@@ -4,7 +4,7 @@
 import {
   Box, BrickWall, Flag, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
   LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pause, Pentagon, PenLine, Plane, Play, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
-  Smile, Video, Workflow, PictureInPicture2, PanelBottomOpen, PanelsTopLeft, ArrowRightLeft, Minimize2, Maximize2, Shrink, LayoutDashboard, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2, Route, Footprints, CornerUpRight, ArrowLeftRight,
+  Smile, Video, Workflow, PictureInPicture2, PanelBottomOpen, PanelsTopLeft, ArrowRightLeft, Minimize2, Maximize2, Shrink, LayoutDashboard, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut, Scissors, Link2, Unlink2, Route, Footprints, CornerUpRight, ArrowLeftRight, Store,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -139,6 +139,7 @@ export function registerAccraIcons(): void {
   registerIcon('marking', Marking);
   registerIcon('marking.draw', Marking);
   registerIcon('furniture', StreetLight);
+  registerIcon('citystand', Store);
   registerIcon('gate', Gate);
   registerIcon('place.gate', Gate);
   registerIcon('surface', Paving);

@@ -32,6 +32,7 @@ import { wallsModule } from './walls';
 import { kerbsModule } from './kerbs';
 import { markingsModule } from './markings';
 import { furnitureModule } from './furniture';
+import { cityStandsModule } from './cityStands';
 import { gatesModule } from './gates';
 import { surfacesModule } from './surfaces';
 import { dropsModule } from './drops';
@@ -125,6 +126,7 @@ export function registerAccraModules(): void {
   registerAccra(surfacesModule());
   registerAccra(dropsModule());
   registerAccra(furnitureModule());
+  registerAccra(cityStandsModule());
   registerAccra(drainsModule());
   registerAccra(hedgesModule());
   registerAccra(vegAreasModule());
