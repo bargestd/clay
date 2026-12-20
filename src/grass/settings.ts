@@ -5,6 +5,7 @@
 // (Quality.grassBlades: blades a square metre at most; grassBladeR: how far blades reach; grassPlants: how far plants
 // reach), so a setting never takes a preset past its budget: what is asked beyond a cap is drawn at the cap.
 import type { Quality } from '../core/quality';
+import { groundApi } from '../gen/groundKernel';
 
 export interface GrassRec {
   /** blades a square metre where the ground is all grass: the same everywhere within the reach, as far as the screen can
@@ -34,6 +35,17 @@ export interface GrassRec {
   wind: number;
   /** the season: 0 the rains (lush) .. 1 the harmattan (dry); null: the game's (?season=wet|dry, else 0.4) */
   season: number | null;
+  /** withered grass (20 Dec 2026, Kobina: "withering (drying), with patchiness support like we have for the
+   *  bumpiness"): how much of it is dried to straw (`amount`, 0 none .. 1 all of it), how much of it is wilted (`wilt`:
+   *  shorter, laid over, thinned and stiff in the wind), each on its own (Kobina, 20 Dec 2026: "separate it from wilted
+   *  ... so that we can make dried but not wilted grass or vice versa"); how patchy (0 all of it alike .. 1 patches, the
+   *  rest green and standing), a patch's size (m). The two share one noise: the lesser's patches lie in the greater's.
+   *  Beyond the season, which dries all the grass a little and alike */
+  wither: { amount: number; wilt: number; patchy: number; size: number };
+  /** mown (20 Dec 2026, Kobina: "sports field grass (all level, sometimes with mowing direction patterns)"): every blade
+   *  the one height (m), no tufts, mounds, seed heads, new growth or plants; its pattern, a swath's width (m), the way
+   *  the mower goes (degrees from north, clockwise), how strongly the swaths show (0..1) */
+  mow: { on: boolean; height: number; pattern: number; width: number; way: number; strength: number };
   /** how much of each kind of ground grows blades (All grass's alone: a patch is on one kind of ground) */
   grows: GrowsOn;
 }
@@ -113,8 +125,13 @@ export const GRASS_KINDS: GrassKind[] = [
     h: [0.1, 0.34], w: 0.005, lean: 0.42, tint: [0.84, 0.95, 0.8], head: { p: 0.12, col: [0.12, 0.16, 0.07], len: 0.22, w: 1.6 }, tussock: 0.6, stiff: 0.25 },
   { name: 'Elephant grass', hint: 'Pennisetum purpureum: canes of broad blades two to three metres tall, in wet hollows and by drains',
     h: [1.4, 2.8], w: 0.016, lean: 0.4, tint: [0.92, 1.0, 0.86], head: { p: 0.04, col: [0.36, 0.3, 0.17], len: 0.14, w: 2.0 }, tussock: 1, stiff: 0.55 },
+  // (Kobina, 20 Dec 2026, with a picture of tall dry grass in feathery heads: "can we have a variety with the tips as
+  // shown in the pic?". Its heads are plumes, grass.ts's `plume`: a spindle of spikelets, nodding)
+  { name: 'Mission grass', hint: 'Cenchrus polystachios: loose tufts of thin blades and many tall stalks, each nodding under a feathery spike of tan spikelets; old farms, plots and road edges',
+    h: [0.5, 1.3], w: 0.0055, lean: 0.35, tint: [1.0, 1.02, 0.86], head: { p: 0.2, col: [0.6, 0.49, 0.33], len: 0.17, w: 1.9 }, tussock: 0.7, stiff: 0.25 },
 ];
-export const DEFAULT_KINDS = [0.25, 0.35, 0.1, 0.15, 0.15, 0];
+/** (Mission grass, the seventh: none by default) */
+export const DEFAULT_KINDS = [0.25, 0.35, 0.1, 0.15, 0.15, 0, 0];
 
 /** a plant growing in the grass: how the worker makes it (src/grass/plants.ts) and how the layer draws it */
 export interface PlantKind {
@@ -145,18 +162,49 @@ export const PLANT_KINDS: PlantKind[] = [
     flowers: ['#f4d64a', '#f0c83a'], share: 0.6, h: [0.35, 0.8], patch: 9 },
   { name: 'Morning glory', hint: 'Ipomoea: a creeping vine of heart-shaped leaves with violet and pink trumpets, over the grass',
     flowers: ['#9a52c8', '#c55fb8', '#7f5ad6'], share: 0.4, h: [0.06, 0.14], patch: 7 },
-  { name: 'Young palm', hint: 'An oil palm or coconut seedling: a few stiff fronds from the ground, no flowers',
-    flowers: [], share: 0.15, h: [0.5, 1.2], patch: 30 },
+  // (Young palm taken out, Kobina, 20 Dec 2026: "it's trash, let's remake it to look real of delete it". The last kind:
+  // a saved mix's eighth share is dropped when it is read, grassOf's nums)
 ];
 export const DEFAULT_PLANTS = PLANT_KINDS.map((k) => k.share);
 
 /** the defaults (High and Ultra draw them up to their caps) */
+/** what a mower leaves (GrassRec.mow.pattern) */
+export const MOW_PATTERNS = ['Plain', 'Stripes', 'Squares', 'Rings'];
+/** the share of the withering's noise (grassGlsl.ts grassWither) over each level, from 400,000 samples of it: so that
+ *  "40%" withers 40% of the ground */
+const WITHER_Q = [0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 1];
+const WITHER_N = [0, 0.214, 0.261, 0.307, 0.368, 0.415, 0.457, 0.497, 0.538, 0.581, 0.629, 0.69, 0.736, 0.782, 1];
+const b255 = (v: number) => Math.min(255, Math.max(0, Math.round(v * 255)));
+/** A record's withering and mowing as the shaders take them, in the bytes the turf map keeps them in (src/render/
+ *  turfMap.ts), so the blades and the ground under them agree: `dry` grassWither's four, `mow` the blades' height (m; 0
+ *  not mown), a swath (m), the pattern x 8 + the way (radians), the strength */
+/** the noise's level a share of the ground lies over */
+function witherLevel(amount: number): number {
+  const under = 1 - amount;
+  let k = 1;
+  while (k < WITHER_Q.length - 1 && WITHER_Q[k] < under) k++;
+  return WITHER_N[k - 1] + ((under - WITHER_Q[k - 1]) / (WITHER_Q[k] - WITHER_Q[k - 1])) * (WITHER_N[k] - WITHER_N[k - 1]);
+}
+/** (`dry`: the dried, which the ground shows too; `wilt`: the wilted's share and level, the blades' alone) */
+export function witherOf(r: GrassRec): { bytes: number[]; dry: [number, number, number, number]; wilt: [number, number]; mow: [number, number, number, number] } {
+  const { amount, patchy, size } = r.wither, level = witherLevel(amount), wilt = r.wither.wilt;
+  const m = r.mow, way = (((m.way % 360) + 360) % 360) / 360;
+  const b = [b255(amount), b255(patchy), Math.min(255, Math.round(size * 2)), b255(level), m.on ? m.pattern + 1 : 0, Math.min(255, Math.round(m.width * 10)), Math.round(way * 256) & 255, b255(m.strength)];
+  return { bytes: b, dry: [b[0] / 255, b[1] / 255, 2 / b[2], b[3] / 255], wilt: [b255(wilt) / 255, b255(witherLevel(wilt)) / 255], mow: [m.on ? m.height : 0, b[5] / 10, b[4] * 8 + (b[6] / 256) * Math.PI * 2, b[7] / 255] };
+}
+/** a mown record's blades: no new growth, plants or seed heads come up in it */
+export const kempt = (r: GrassRec): GrassRec => (r.mow.on ? { ...r, young: { ...r.young, on: false }, plants: { ...r.plants, on: false } } : r);
+/** the varieties' mean height (m), by their shares: every blade's height at Bumpiness 0 (Kobina, 20 Dec 2026: "when I
+ *  change the bumpiness settings to 0, i expect a all grass to be the same height") */
+export const meanHeight = (r: GrassRec): number => { let a = 0, w = 0; GRASS_KINDS.forEach((k, i) => { const s = r.kinds[i] ?? 0; a += s * (k.h[0] + k.h[1]) / 2; w += s; }); return w > 0 ? a / w : 0.3; };
+
 export function defaultGrass(): GrassRec {
   return {
     // (cover 2: Kobina, 9 Nov 2026, "Make it 2" after 4 and 2 side by side from 60 m up: about 40% less far off)
     density: 700, reach: 350, cover: 2,
     height: 1, bumpiness: 0.55, young: { on: true, density: 160 }, kinds: [...DEFAULT_KINDS],
     plants: { on: true, density: 0.12, flowers: true, mix: [...DEFAULT_PLANTS] }, wind: 1, season: null,
+    wither: { amount: 0, wilt: 0, patchy: 0.7, size: 8 }, mow: { on: false, height: 0.03, pattern: 0, width: 5.5, way: 0, strength: 0.6 },
     // (the grass and sparse classes as before; the forest floor in tufts and patches, sparser than the sparse class:
     // 35% first, 30% on Kobina's "Cut further", 9 Nov 2026)
     grows: { grass: 1, sparse: 0.4, forest: 0.3, wetland: 0 },
@@ -172,11 +220,15 @@ export function grassOf(r: Partial<GrassRec> | undefined | null): GrassRec {
   if (!r) return d;
   return {
     density: num(r.density, d.density, 0, 4000), reach: num(r.reach, d.reach, 2, 800), cover: num(r.cover, d.cover, 0.5, 12),
-    height: num(r.height, d.height, 0.2, 3), bumpiness: num(r.bumpiness, d.bumpiness, 0, 1),
+    height: num(r.height, d.height, 0.05, 3), bumpiness: num(r.bumpiness, d.bumpiness, 0, 1),
     young: { on: r.young?.on ?? d.young.on, density: num(r.young?.density, d.young.density, 0, 2000) },
     kinds: nums(r.kinds, DEFAULT_KINDS),
     plants: { on: r.plants?.on ?? d.plants.on, density: num(r.plants?.density, d.plants.density, 0, 2), flowers: r.plants?.flowers ?? d.plants.flowers, mix: nums(r.plants?.mix, DEFAULT_PLANTS) },
     wind: num(r.wind, d.wind, 0, 3), season: r.season === null || r.season === undefined ? null : num(r.season, 0.4, 0, 1),
+    // (saved before the two were apart: what was withered was both)
+    wither: { amount: num(r.wither?.amount, 0, 0, 1), wilt: num(r.wither?.wilt, num(r.wither?.amount, 0, 0, 1), 0, 1), patchy: num(r.wither?.patchy, d.wither.patchy, 0, 1), size: num(r.wither?.size, d.wither.size, 1, 100) },
+    mow: { on: r.mow?.on === true, height: num(r.mow?.height, d.mow.height, 0.01, 0.15), pattern: Math.round(num(r.mow?.pattern, 0, 0, MOW_PATTERNS.length - 1)),
+      width: num(r.mow?.width, d.mow.width, 0.5, 25), way: num(r.mow?.way, 0, -360, 360), strength: num(r.mow?.strength, d.mow.strength, 0, 1) },
     grows: { grass: num(r.grows?.grass, d.grows.grass, 0, 1), sparse: num(r.grows?.sparse, d.grows.sparse, 0, 1),
       forest: num(r.grows?.forest, d.grows.forest, 0, 1), wetland: num(r.grows?.wetland, d.grows.wetland, 0, 1) },
   };
@@ -212,16 +264,18 @@ export function densityAt(b: { density: number; cov: number }, d: number, h: num
  *       a patch was picked and its outline no longer is)
  *    PATCH_CUM..: the varieties' shares added up (as uGKD's w)
  *    PATCH_PLANT..: each plant kind's plants a m² (0 with the plants off)
- *    PATCH_FLOWER: the flowers on (1), -, -, -
+ *    PATCH_FLOWER: the flowers on (1), the varieties' mean height (m, meanHeight), wilted (witherOf `wilt`)
+ *    PATCH_WITHER: its withering (witherOf `dry`); then its mowing (witherOf `mow`); then the rings' middle (local m)
  *  A patch's slot is in the fields' slot textures (src/render/grass.ts, pass 0); at most PATCH_CAP patches have one. */
-export const PATCH_TEX_W = 8;
+export const PATCH_TEX_W = 10;
 export const PATCH_CAP = 253;
 export const ERASE_ROW = 254;
 export const ROAD_ROW = 255;
 export const PATCH_CUM = 2;
 export const PATCH_PLANT = PATCH_CUM + Math.ceil(GRASS_KINDS.length / 4);
 export const PATCH_FLOWER = PATCH_PLANT + Math.ceil(PLANT_KINDS.length / 4);
-if (PATCH_FLOWER >= PATCH_TEX_W) throw new Error('grass: the patches\' table is too narrow');
+export const PATCH_WITHER = PATCH_FLOWER + 1;
+if (PATCH_WITHER + 2 >= PATCH_TEX_W) throw new Error('grass: the patches\' table is too narrow');
 
 /** a point on the ground: local metres, east and north */
 export type GPt = [number, number];
@@ -247,12 +301,19 @@ export interface GrassPatchRec {
    *  grass is cleared from the city's data, pipeline/accra_pipeline/grassclear.py) */
   ring: GPt[];
   orig: GPt[];
+  /** how sharp the edge is at each of `ring`'s nodes (edgeLevel: 0 natural .. 1 sharp; none: all natural); along the line
+   *  between two nodes it passes from the one's to the other's */
+  edge?: number[];
   /** its settings (its own: a copy of All grass's, or Road grass's, as it was picked) */
   rec?: GrassRec;
   /** how much of the ground in its outline grows grass (0..1; as picked, how much its ground did) */
   fullness?: number;
   hidden?: boolean;
 }
+/** a node's edge as it is kept: 0 natural (as grass grows, ragged and thinning out) .. 1 sharp (cut along the line, as a
+ *  kept lawn's or a pitch's), in hundredths (a level between: Kobina, 20 Dec 2026, "an edge sharpness level setting for
+ *  the nodes") */
+export const edgeLevel = (v: number | undefined): number => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 100) / 100;
 /** the kinds of patch: the pipeline's (grasspatches.py), and the GrowsOn key each grows by */
 export const PATCH_KINDS: { name: string; grows: (keyof GrowsOn)[] }[] = [
   { name: 'Grass', grows: [] }, { name: 'Grass', grows: ['grass', 'sparse'] }, { name: 'Forest floor', grows: ['forest'] }, { name: 'Wetland', grows: ['wetland'] },
@@ -268,13 +329,15 @@ export interface GrassRoadRec { rec: GrassRec | null; hidden?: boolean }
 /** a patch as the game draws it (src/render/grass.ts setPatches): its outline now and as picked (none where it was and
  *  no longer is), its settings, its fullness (grass everywhere in its outline that full), hidden (none at all) */
 export interface GrassPatchIn { ring: readonly GPt[]; orig: readonly GPt[]; rec: GrassRec; cover: number; hidden: boolean;
+  /** how sharp the edge is at each node (edgeLevel) */
+  edge?: readonly number[];
   /** a median's, an island's or a verge's (the roads' grass: its strip follows its outline too, grassGlsl.ts turfMask) */
   road?: boolean }
 
 /** the saved patches as the game draws them */
 export function patchesIn(list: readonly GrassPatchRec[] | undefined): GrassPatchIn[] {
   return (list ?? []).filter((p) => Array.isArray(p.ring) && Array.isArray(p.orig))
-    .map((p) => ({ ring: p.ring, orig: p.orig, rec: grassOf(p.rec), cover: Math.min(1, Math.max(0, Number(p.fullness ?? 0.8))), hidden: !!p.hidden, road: p.kind === 4 }));
+    .map((p) => ({ ring: p.ring, orig: p.orig, rec: grassOf(p.rec), cover: Math.min(1, Math.max(0, Number(p.fullness ?? 0.8))), hidden: !!p.hidden, road: p.kind === 4, edge: p.edge }));
 }
 
 /** a ring's area (m²) */
@@ -287,35 +350,51 @@ export function ringArea(q: readonly GPt[]): number {
 /** The ground classes the grass patches make (src/render/groundPaint.ts overlay: the ground's grass colour, its texture
  *  and the blades follow them): where a patch was picked, the cells whose ground grew grass become bare earth; inside its
  *  outline now, its kind's grass (forest floor, wetland, or grass, or the sparse class for a thin patch), on any ground
- *  but water. A hidden patch is bare. Cells (10 m) by their middles, row by row; `baseOf` the pipeline's class of a cell,
- *  the grid `w` x `h` from its west and north edges (local m). */
+ *  but water. A hidden patch is bare. A patch with a sharp edge is drawn by its outline (src/render/turfMap.ts): its
+ *  cells are only those well inside, so that their blended borders stay within it. Cells (10 m) by their middles;
+ *  `baseOf` the pipeline's class of a cell, the grid `w` x `h` from its west and north edges (local m). The rings are
+ *  filled in Rust (wasm/accra-ground turf.rs ring_cells) as runs; the classes are looked up here, for the grid (20 MB)
+ *  is the page's and only the cells under the patches are read. */
 export function patchCells(list: readonly GrassPatchIn[], kinds: readonly number[], baseOf: (o: number) => number, w: number, h: number, x0: number, y1: number, cell = 10): Map<number, number> {
   const out = new Map<number, number>();
-  const BARE = 1, GROWS = new Set([2, 3, 4, 6]), WATER = 9;
-  const fill = (ring: readonly GPt[], cls: (o: number) => number | null) => {
-    if (ring.length < 3) return;
-    let ya = Infinity, yb = -Infinity;
-    for (const [, y] of ring) { ya = Math.min(ya, y); yb = Math.max(yb, y); }
-    const j0 = Math.max(0, Math.floor((y1 - yb) / cell)), j1 = Math.min(h - 1, Math.ceil((y1 - ya) / cell));
-    const xs: number[] = [];
-    for (let j = j0; j <= j1; j++) {
-      const y = y1 - (j + 0.5) * cell;
-      xs.length = 0;
-      for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
-        const [ax, ay] = ring[a], [bx, by] = ring[b];
-        if ((ay > y) !== (by > y)) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
-      }
-      xs.sort((p, q) => p - q);
-      for (let k = 0; k + 1 < xs.length; k += 2) {
-        const i0 = Math.max(0, Math.ceil((xs[k] - x0) / cell - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[k + 1] - x0) / cell - 0.5));
-        for (let i = i0; i <= i1; i++) { const o = j * w + i, c = cls(o); if (c !== null) out.set(o, c); }
-      }
-    }
-  };
-  for (const p of list) fill(p.orig, (o) => (GROWS.has(baseOf(o) & 15) ? BARE : null));
-  list.forEach((p, n) => {
-    const k = kinds[n] ?? 1, c = p.hidden ? BARE : k === 2 ? 3 : k === 3 ? 6 : p.cover >= 0.6 ? 2 : p.cover >= 0.2 ? 4 : BARE;
-    fill(p.ring, (o) => ((baseOf(o) & 15) === WATER ? null : p.hidden && !GROWS.has(baseOf(o) & 15) ? null : c));
-  });
+  const BARE = 1, GROWS = new Set([2, 3, 4, 6]), WATER = 9, n = list.length;
+  const { pts, start } = ringsFlat([...list.map((p) => p.orig), ...list.map((p) => p.ring)]);
+  const runs = groundApi().ring_cells(pts, start, Float64Array.from({ length: 2 * n }, (_, k) => (k >= n && sharpPatch(list[k - n]) ? SHARP_IN : 0)), w, h, x0, y1, cell);
+  for (let r = 0; r < runs.length; r += 3) {
+    const k = runs[r + 2] - n;
+    if (k < 0) { for (let o = runs[r], e = o + runs[r + 1]; o < e; o++) if (GROWS.has(baseOf(o) & 15)) out.set(o, BARE); continue; }
+    const p = list[k], kind = kinds[k] ?? 1, c = p.hidden ? BARE : kind === 2 ? 3 : kind === 3 ? 6 : p.cover >= 0.6 ? 2 : p.cover >= 0.2 ? 4 : BARE;
+    for (let o = runs[r], e = o + runs[r + 1]; o < e; o++) { const b = baseOf(o) & 15; if (b !== WATER && !(p.hidden && !GROWS.has(b))) out.set(o, c); }
+  }
   return out;
+}
+/** how far inside a sharp outline a cell's middle lies before its class is the patch's (m: a cell's blend and its jitter) */
+const SHARP_IN = 18;
+/** a patch's edge in words, from its nodes' levels */
+export function edgeText(levels: readonly number[]): string {
+  const lo = Math.min(...levels), hi = Math.max(...levels), pc = (v: number) => `${Math.round(v * 100)}%`;
+  if (!(hi > 0)) return 'natural';
+  if (lo === hi) return hi === 1 ? 'sharp all round' : `${pc(hi)} sharp all round`;
+  const some = levels.filter((v) => v > 0);
+  return `${Math.min(...some) === 1 ? 'sharp' : some.every((v) => v === some[0]) ? `${pc(some[0])} sharp` : `${pc(Math.min(...some))} to ${pc(hi)} sharp`} at ${some.length} of ${levels.length} nodes`;
+}
+/** whether any of a patch's edge is sharp: then the turf map draws its ground, not the classes */
+export const sharpPatch = (p: GrassPatchIn): boolean => !p.hidden && p.ring.length >= 3 && !!p.edge?.some((k) => k > 0);
+/** whether the ground needs the turf map (src/render/turfMap.ts) for these: a sharp edge, mowing, or withering or a season
+ *  that is not All grass's. With none its code is not in the ground's shader, nor the sharp edges' in the blades' (they
+ *  cost 0.15 ms a frame on Medium and 3.5 ms on Ultra where nothing used them, 20 Dec 2026) */
+export const mapNeeded = (list: readonly GrassPatchIn[], allWithered: boolean): boolean =>
+  list.some((p) => !p.hidden && p.ring.length >= 3 && (allWithered || sharpPatch(p) || p.rec.mow.on || p.rec.wither.amount > 0 || p.rec.season !== null));
+/** rings one after another, as the Rust takes them: x, y, and where each begins (and the end) */
+export function ringsFlat(rings: readonly (readonly GPt[])[]): { pts: Float64Array; start: Uint32Array } {
+  const start = new Uint32Array(rings.length + 1);
+  rings.forEach((r, k) => { start[k + 1] = start[k] + r.length; });
+  const pts = new Float64Array(start[rings.length] * 2);
+  rings.forEach((r, k) => r.forEach(([x, y], i) => { pts[(start[k] + i) * 2] = x; pts[(start[k] + i) * 2 + 1] = y; }));
+  return { pts, start };
+}
+/** how sharp each node's edge is carried through a reshape of its ring (wasm/accra-ground turf.rs carry_edges) */
+export function carryEdges(old: readonly GPt[], levels: readonly number[] | undefined, next: readonly GPt[]): number[] | undefined {
+  if (!levels?.some((k) => k > 0)) return undefined;
+  return Array.from(groundApi().carry_edges(ringsFlat([old]).pts, Float64Array.from(old, (_p, i) => edgeLevel(levels[i])), ringsFlat([next]).pts), edgeLevel);
 }

@@ -9,13 +9,16 @@
 // A patch's pane (and Road grass's) is the same settings less the reach and fullness far off (the blades' levels of
 // detail, the same for all the grass) and what grows where; a patch's are its own, and a change goes to every patch picked
 // with it (Ctrl or Cmd: the editor's rule). A patch has its fullness besides: how full its outline is of grass.
+import { useSyncExternalStore } from 'react';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { button, buttons, group, note, row, section, slider, toggle, type Items } from '../ui/panel/items';
+import { button, buttons, group, note, row, section, slider, type Items } from '../ui/panel/items';
+import { grassCounts, grassMowing, grassSettings } from './grassSettings';
 import { OBJECT } from '../ui/panel/ObjectGroup';
-import { GRASS_ALL, areaText, effectiveRec, isGrass, isGrassGroup, isGrassPatch, isGrassRoad, patchArea } from '../modules/grass';
+import { pickedNodes, picksVersion, subscribePicks } from '../draw';
+import { GRASS_ALL, areaText, edgesOf, effectiveRec, hasEdges, isGrass, isGrassGroup, isGrassPatch, isGrassRoad, patchArea, ringOf, setEdges } from '../modules/grass';
 import { host } from '../host';
-import { GRASS_KINDS, GROWS_NAMES, PATCH_KINDS, PLANT_KINDS, bladesFor, defaultGrass, densityAt, type GrassRec, type GrowsOn } from '../../grass/settings';
+import { PATCH_KINDS, defaultGrass, edgeText, type GrassRec } from '../../grass/settings';
 
 /** the rows a change to `id` goes to: it, and the other patches picked with it */
 function targets(id: string): string[] {
@@ -39,74 +42,22 @@ function change(id: string, f: (r: GrassRec) => GrassRec, label?: string): void 
   changeData(id, (_d, e) => ({ rec: f(structuredClone(effectiveRec(e))) }), label);
 }
 
-/** about how many blades stand on all-grass ground in view of a camera at eye level (1.7 m, 1080p, the view's width a
- *  quarter of the turn), and how many plants round it */
-function counts(r: GrassRec): { blades: number; plants: number } {
-  const q = host().q, b = bladesFor(r, q), px = (2 * Math.tan((31 * Math.PI) / 180)) / 1080;
-  let blades = 0;
-  for (let d = 0.25; d < b.reach; d += 0.5) blades += densityAt(b, d, 1.7, px) * 2 * Math.PI * d * 0.5 * 0.26;
-  if (r.young.on) blades += Math.min(r.young.density, q.grassBlades) * Math.PI * 4 * 4 * 0.26;
-  const reach = Math.min(q.grassPlants, b.reach);
-  return { blades: Math.round(blades), plants: r.plants.on && q.grassPlants > 0 ? Math.round(r.plants.density * Math.PI * reach * reach * 0.26) : 0 };
-}
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n >= 1e4 ? `${Math.round(n / 1000)} thousand` : n.toLocaleString());
 
-/** a cap the preset puts on a setting, for its tooltip */
-const capped = (v: number, cap: number, unit: string) => ` This preset draws ${cap}${unit} at most${v > cap ? ' (less than set)' : ''}.`;
-
-const GROWS_HINT: Record<keyof GrowsOn, string> = {
-  grass: 'Open grass: fields, lawns, verges, pitches',
-  sparse: 'Grass on dirt: farmland, scrub, worn ground',
-  forest: 'The woods\' floor, leaf litter: tufts and patches of undergrowth under the trees (Achimota Forest\'s among them), drawn to 32 m, no new growth',
-  wetland: 'Marsh, the lagoons\' mud and the mangroves: marsh grass and reeds where there is any',
-};
-
-/** the settings' sections; `all`: All grass's (its reach and fullness far off, what grows where) */
-function settings(id: string, r: GrassRec, all: boolean): Items {
-  const q = host().q, plants = q.grassPlants > 0;
-  const set = (f: (x: GrassRec, v: number) => void) => (v: number) => change(id, (x) => { f(x, v); return x; });
-  return [
-    section('Blades', [
-      slider('Density', r.density, [0, 3000, 10], set((x, v) => { x.density = v; }), { suffix: ' /m²', history: 'Grass density',
-        hint: `Blades a square metre where the ground is all grass, the same near and far.${capped(r.density, q.grassBlades, ' /m²')}` }),
-      all && slider('Reach', r.reach, [2, 800, 5], set((x, v) => { x.reach = v; }), { suffix: ' m', history: 'Grass reach',
-        hint: `How far off blades stand, and how high over the ground they are still drawn; beyond, the ground's grass shader carries on. The same for every patch.${capped(r.reach, q.grassBladeR, ' m')}` }),
-      all && slider('Far fullness', r.cover, [0.5, 12, 0.5], set((x, v) => { x.cover = v; }), { suffix: ' layers', history: 'Grass fullness far off',
-        hint: `How many layers of blades may cover the ground far off or seen low: higher is fuller there, and dearer. The same for every patch.${capped(r.cover, q.grassCover, ' layers')}` }),
-      slider('Height', r.height, [0.2, 3, 0.05], set((x, v) => { x.height = v; }), { suffix: '×', history: 'Grass height',
-        hint: 'Times each variety\'s own height (lawns stay mown)' }),
-      slider('Bumpiness', Math.round(r.bumpiness * 100), [0, 100, 5], set((x, v) => { x.bumpiness = v / 100; }), { suffix: '%', history: 'Grass bumpiness',
-        hint: '0%: an even, mown look; 100%: tufts and tussocks, tall and short side by side' }),
-    ]),
-    all && section('Grows on', (Object.keys(GROWS_NAMES) as (keyof GrowsOn)[]).map((k) => slider(GROWS_NAMES[k], Math.round(r.grows[k] * 100), [0, 100, 5],
-      set((x, v) => { x.grows[k] = v / 100; }), { suffix: '%', history: `Grass on ${GROWS_NAMES[k].toLowerCase()}`, hint: `${GROWS_HINT[k]}. How much of it grows blades and plants` })),
-    { hint: 'How much of each kind of ground grows blades and plants (the ground keeps its own colour beyond them)' }),
-    section('New growth', [
-      toggle('Short new blades', r.young.on, (v) => change(id, (x) => { x.young.on = v; return x; }, v ? 'New growth on' : 'New growth off'),
-        { hint: 'Blades a few centimetres tall, fresh and light, between the grown ones round your feet' }),
-      r.young.on && slider('Density', r.young.density, [0, 1500, 10], set((x, v) => { x.young.density = v; }), { suffix: ' /m²', history: 'New growth density' }),
-    ]),
-    section('Wind and season', [
-      slider('Wind', r.wind, [0, 3, 0.05], set((x, v) => { x.wind = v; }), { suffix: '×', history: 'Grass wind',
-        hint: 'How hard the wind moves the blades and plants, and how strongly the gusts show' }),
-      toggle('Own season', r.season !== null, (v) => change(id, (x) => { x.season = v ? 0.4 : null; return x; }, v ? 'Grass season' : 'Grass season: the game\'s'),
-        { hint: 'Off: the game\'s (?season=wet or dry in the address)' }),
-      r.season !== null && slider('Dryness', Math.round(r.season * 100), [0, 100, 5], set((x, v) => { x.season = v / 100; }), { suffix: '%', history: 'Grass season',
-        hint: '0%: the rains, lush and green; 100%: the harmattan, dry, straw tips, more spear-grass plumes' }),
-    ]),
-    section('Varieties', GRASS_KINDS.map((k, i) => slider(k.name, Math.round((r.kinds[i] ?? 0) * 100), [0, 100, 5],
-      set((x, v) => { x.kinds[i] = v / 100; }), { suffix: '%', history: `${k.name} share`, hint: `${k.hint}. Its share against the others` })),
-    { open: false, hint: 'The grasses of open ground, verges and lawns, each in patches a few metres across' }),
-    section('Plants and flowers', [
-      !plants && note('Drawn on High and Ultra.', { inline: true }),
-      toggle('Plants in the grass', r.plants.on, (v) => change(id, (x) => { x.plants.on = v; return x; }, v ? 'Plants in the grass' : 'No plants in the grass'),
-        { hint: 'Weeds, small shrubs and wild flowers in patches, never on roads, paving or floors' }),
-      r.plants.on && slider('Density', Math.round(r.plants.density * 100), [0, 200, 1], set((x, v) => { x.plants.density = v / 100; }), { suffix: ' /100 m²', history: 'Plants in the grass' }),
-      r.plants.on && toggle('Flowers', r.plants.flowers, (v) => change(id, (x) => { x.plants.flowers = v; return x; }, v ? 'Flowers on' : 'Flowers off'), { hint: 'Off: leaves only' }),
-    ]),
-    r.plants.on && section('Plant kinds', PLANT_KINDS.map((k, i) => slider(k.name, Math.round((r.plants.mix[i] ?? 0) * 100), [0, 200, 5],
-      set((x, v) => { x.plants.mix[i] = v / 100; }), { suffix: '%', history: `${k.name} share`, hint: k.hint })), { open: false }),
-  ];
+/** a patch's edge: how sharp, from natural to cut, at the nodes picked, or all round */
+function edgeSection(e: EntityBase, which: number[]): Items[number] {
+  const n = ringOf(e).length, all = Array.from({ length: n }, (_, i) => i), ed = all.map((i) => edgesOf(e)?.[i] ?? 0), on = which.length ? which : all;
+  const at = which.length ? (which.length === 1 ? 'this node' : `the ${which.length} nodes`) : 'all round', least = Math.min(...on.map((i) => ed[i])), most = Math.max(...on.map((i) => ed[i]));
+  return section('Edge', [
+    row('Edge', edgeText(ed)),
+    slider('Sharpness', Math.round(most * 100), [0, 100, 5], (v) => { const now = useEditor.getState().entities[e.id]; if (now) setEdges(now, on, v / 100); }, { suffix: '%', history: 'Grass edge sharpness',
+      hint: `How sharp the edge is at ${which.length ? (which.length === 1 ? 'the node picked' : 'the nodes picked') : 'every node'}. 0%: ragged and thinning out, as grass grows; 100%: cut along the line${least < most ? `. Now ${Math.round(least * 100)} to ${Math.round(most * 100)}% among them; moved, all take the one` : ''}` }),
+    buttons(
+      least < 1 && button(`Sharp, ${at}`, () => setEdges(e, on, 1, 'Sharp grass edge'), { title: 'Cut along the line between two sharp nodes, as a kept lawn or a pitch is' }),
+      most > 0 && button(`Natural, ${at}`, () => setEdges(e, on, 0, 'Natural grass edge'), { title: 'Ragged and thinning out, as grass grows' }),
+    ),
+    !which.length && note('Pick nodes (Ctrl/⌘-click adds, Shift-click a run) to set the edge at them alone. Between two nodes the edge passes from the one\'s sharpness to the other\'s.', { inline: true }),
+  ], { key: 'grass-edge' });
 }
 
 /** a patch's fullness: how much of its outline grows grass */
@@ -116,9 +67,11 @@ function fullnessSlider(e: EntityBase): Items[number] {
 }
 
 function grassPanel(e: EntityBase): Items {
+  useSyncExternalStore(subscribePicks, picksVersion);
+  const sel = useEditor((s) => s.selectedIds);
   const r = effectiveRec(e), q = host().q, id = e.id, blades = q.grassBlades > 0;
   const patch = isGrassPatch(e), road = isGrassRoad(e), all = !patch && !road;
-  const n = counts(all ? r : { ...r, reach: effectiveRec(useEditor.getState().entities[GRASS_ALL] ?? e).reach });
+  const n = grassCounts(all ? r : { ...r, reach: effectiveRec(useEditor.getState().entities[GRASS_ALL] ?? e).reach }, q);
   const picked = patch ? targets(id).length : 1;
   return [
     group(e.name, [
@@ -127,7 +80,9 @@ function grassPanel(e: EntityBase): Items {
       road && note('The roads\' grass in no patch: medians, islands, verges, the cuttings\' banks. A click on one picks it as a patch.', { inline: true }),
       patch && note(`Its outline is its grass: drag its nodes (double-click the line for another, a node to take it out), or move, turn and scale it with the gizmo.${picked > 1 ? ` Changes go to the ${picked} patches picked.` : ''}`, { inline: true }),
       patch && section('Grass', [fullnessSlider(e)]),
-      ...settings(id, r, all),
+      hasEdges(e) && edgeSection(e, sel.length === 1 && sel[0] === id ? pickedNodes().filter((i) => i < ringOf(e).length) : []),
+      patch && grassMowing(r, (f, label) => change(id, f, label)),
+      ...grassSettings(r, q, (f, label) => change(id, f, label), all),
       buttons(button('Reset to defaults', () => change(id, () => defaultGrass(), 'Grass: defaults'), { title: 'Every grass setting back to the defaults' })),
     ], { tone: 'selection', key: 'grass' }),
     group('Object', [

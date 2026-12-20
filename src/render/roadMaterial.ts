@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import { grainTexture, NOISE_CELLS, wearNoiseTexture } from './wearNoise';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
-import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, TURF_MASK_GLSL, grassCanopyLight, turfMask } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, TURF_MASK_GLSL, grassCanopyLight, grassDry, grassWind, turfMask } from './grassGlsl';
 import { CONC_WEATHER_GLSL, GROUND_PARS } from './groundGlsl';
 import { crackUniforms } from './roadCracks';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
@@ -1083,6 +1083,7 @@ const GRASS_MAIN = /* glsl */ `
             grsCanopy = 1.0 - 0.5 * uWet;
             #endif
             vec3 gc = mix(straw, grassGreen(gpch, lush) * (0.9 + 0.25 * rnoise(gw * 0.6 + 9.0)), gcov);
+            gc = grassStraw(gc, grassWither(gw, uGDryR));      // (Road grass's withering)
             tn = vec3(0.0, 0.0, 1.0);
             if (uGrOn > 0.5) {
               // (anti-tiled as the terrain's grass: src/render/antiTile.ts)
@@ -1102,9 +1103,9 @@ const GRASS_MAIN = /* glsl */ `
             }
             if (uGrass.z > 0.0) gc *= mix(0.72, 1.0, smoothstep(uGrass.z * 0.45, uGrass.z, dist));
             #if GRASS > 1
-            vec2 wdir = vec2(${GRASS_WIND[0]}, ${GRASS_WIND[1]});
+            vec2 wdir = uWindAir.xy;
             float gust = grassGust(gw, uGrass.x);
-            gc *= 1.0 + (0.24 * gust - 0.1) * uGrass.w;
+            gc *= 1.0 + (0.24 * gust - 0.1) * uGrass.w * uWindAir.z;
             float gNear = fadeK(uFade[FADE_BLADES], dist, FADE_M(gw));
             if (gNear > 0.0) {
               vec2 bp = vec2(dot(gw, vec2(-wdir.y, wdir.x)) * 11.0, dot(gw, wdir) * 2.6 + gust * 1.5);
@@ -1134,7 +1135,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
   m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, GROUND_DETAIL: gd };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, streetLightUniforms(shared), turfMask);
+    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWind, grassDry, streetLightUniforms(shared), turfMask);
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
@@ -1198,6 +1199,8 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         #endif
         #if GRASS > 0
         uniform vec4 uGrass;
+        uniform vec4 uGDryR;
+        uniform vec4 uWindAir;
         uniform mediump sampler2DArray uGrAlb;
         uniform mediump sampler2DArray uGrNrm;
         uniform float uGrOn;

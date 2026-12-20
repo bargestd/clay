@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { HEDGE_PLANTS } from '../data/worldEdits';
 import type { HedgeCards } from '../gen/hedges';
 import { lineCommon } from './lines';
+import { grassWind } from './grassGlsl';
 import type { SharedUniforms } from './materials';
 
 const lin = (hex: number) => { const c = new THREE.Color().setHex(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
@@ -159,10 +160,11 @@ export function createHedgeLeafMaterials(shared: SharedUniforms, nrm: boolean, c
   // ---- the cards
   const cards = new THREE.MeshStandardMaterial({ map: ph, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
   cards.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
+    // (the one wind's speed on the flutter, the grass's uniform: src/core/wind.ts, 1 at the sea breeze, 0 still air)
+    Object.assign(sh.uniforms, u, grassWind);
     lineCommon(sh, shared,
       /* glsl */ `attribute vec3 aC; attribute vec4 aN; attribute vec4 aP; attribute vec4 aV;
-        uniform vec4 uCardLod; uniform vec4 uClock;
+        uniform vec4 uCardLod; uniform vec4 uClock; uniform vec4 uWindAir;
         varying vec4 vCard; flat varying float vPlantF; flat varying float vBloom;`,
       /* glsl */ `{
         // the card's frame: facing out of the hedge, turned about that by its roll
@@ -184,7 +186,7 @@ export function createHedgeLeafMaterials(shared: SharedUniforms, nrm: boolean, c
         k *= 1.0 - smoothstep(uCardLod.x * 0.7, uCardLod.x * 0.95, d);
         vec3 p = aC + (T * position.x + B * position.y) * (size * k * mix(1.0, inversesqrt(keep), 0.55));
         // the outer sprays flutter
-        p += vec3(sin(uClock.x * 4.1 + dot(p, vec3(3.1, 1.7, 2.3))), 0.0, sin(uClock.x * 3.3 + dot(p, vec3(1.9, 2.9, 1.3)))) * (0.02 * uCardLod.z) * expo;
+        p += vec3(sin(uClock.x * 4.1 + dot(p, vec3(3.1, 1.7, 2.3))), 0.0, sin(uClock.x * 3.3 + dot(p, vec3(1.9, 2.9, 1.3)))) * (0.02 * uCardLod.z * uWindAir.z) * expo;
         transformed = p;
         float tile = mod(aP.y * 255.0, 4.0);
         vMapUv = (vec2(mod(tile, 2.0), floor(tile * 0.5)) + uv) * 0.5;

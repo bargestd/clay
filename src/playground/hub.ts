@@ -74,4 +74,7 @@ hub.append(
   family('The engine\'s physics', 'The new physics engine (engine/physics, to be its own open-source library): flat dummies on a plain floor. Each scene opens on its own.', ENGINE),
   family('The game\'s physics', 'What Accra Flight plays with now (wasm/accra-phys), on a test ground with the game\'s own people and vehicles. Changed numbers are kept in this browser, per page.',
     SUBJECTS.map((s) => ({ title: s.title, blurb: s.blurb, tests: s.tests, href: `/playground/${s.id}.html` }))),
+  family('The ground', 'The game\'s own ground and grass on a flat field.', [
+    { title: 'Grass', blurb: 'A pitch, a lawn and wild grass: how withered and how patchy, a sharp or a natural edge at each node, the height it is cut at and the mower\'s pattern.', tests: ['Withering', 'Edges, node by node', 'Mowing patterns'], href: '/playground/grass.html' },
+  ]),
 );

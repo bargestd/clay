@@ -19,7 +19,7 @@ import { PAINT_CLASSES } from '../gen/groundPaint';
 import { BED_N, COAST, COAST_ACTIVE, CUT_TILE, EDGE_FADE, FLAT_TOL, GRADE_REACH, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import { BED_PER_ROW, type BedAtlas } from './bedAtlas';
 import type { TerrainMaps } from '../workers/protocol';
-import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, TURF_LOOK_GLSL, TURF_MAP_GLSL, grassCanopyLight, grassDry, grassWind, turfU } from './grassGlsl';
 import { seaMaskTexture } from './water/seaExtent';
 import { warmPrograms } from './warm';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, analyticDfg, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
@@ -168,6 +168,8 @@ export class TerrainRenderer {
     uSplat1: { value: 0 },
     /** grass: time (s), dryness of the season (0 the rains .. 1 harmattan), -, - */
     uGrass: { value: new THREE.Vector4(0, 0.4, 0, 0) },
+    /** the one wind over the grass (grassGlsl.ts grassWind): the way it blows, its speed, its gust */
+    uWindAir: grassWind.uWindAir,
     /** beyond this distance (m) only the dominant ground class is textured */
     uSplatNear: { value: 150 },
     uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGTile: { value: GTILE.slice() }, uGGain: { value: GGAIN.slice() },
@@ -356,9 +358,9 @@ export class TerrainRenderer {
     const canopy = grass > 0 ? Math.max(0, Math.min(2, Math.round(o.grassCanopy ?? 0))) : 0;
     const water = o.water ? 1 : 0;
     const gd = Math.max(0, Math.min(2, Math.round(o.groundDetail ?? 0)));
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd };
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, SCULPT_FINE: fine, PAINT: 0, TURF: 0, CUT_DROP: 0, RIVER_CUT: 0, GROUND_DETAIL: gd };
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
+      Object.assign(sh.uniforms, u, grassDry, turfU, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
       sh.vertexShader = patchVertex(sh.vertexShader);
       // (the grass's light: read from the defines, which the program's key carries)
@@ -385,7 +387,7 @@ export class TerrainRenderer {
           #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-gd${gd}-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-sf${fine}-p${this.material?.defines?.PAINT ?? 0}`;
+    m.customProgramCacheKey = () => `terrain-m3-gd${gd}-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-sf${fine}-p${this.material?.defines?.PAINT ?? 0}-t${this.material?.defines?.TURF ?? 0}`;
     this.material = m;
     // the nodes over a cutting: the same material, but where a coarse mesh (one row of vertices inside a 20 m cutting
     // from 15.6 m spacing on) slants up from the floor to the land, those pixels are dropped and the cutting's model and
@@ -394,7 +396,7 @@ export class TerrainRenderer {
     const mc = this.cutMaterial = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     mc.defines = { ...m.defines, CUT_DROP: gradeN > 0 ? 1 : 0, RIVER_CUT: 0 };
     mc.onBeforeCompile = m.onBeforeCompile;
-    mc.customProgramCacheKey = () => `terrain-m3-cut-gd${gd}-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-sf${fine}-p${mc.defines?.PAINT ?? 0}`;
+    mc.customProgramCacheKey = () => `terrain-m3-cut-gd${gd}-rc${mc.defines?.RIVER_CUT ?? 0}-g${gradeN}-gr${grass}-gc${mc.defines?.GRASS_CANOPY ?? 0}-w${mc.defines?.WATER_TEX ?? water}-s${mc.defines?.SCULPT ?? 0}-sf${fine}-p${mc.defines?.PAINT ?? 0}-t${mc.defines?.TURF ?? 0}`;
     this.meshes = (gf ? [g, gq, gc, gcq, gf] : [g, gq, gc, gcq]).map((geo, n) => {
       const mesh = new THREE.Mesh(geo, n === 2 || n === 3 ? mc : m);
       // (the water frame is one camera's view: the reflection probes' captures keep the terrain's own water)
@@ -482,6 +484,16 @@ export class TerrainRenderer {
     for (const m of [this.material, this.cutMaterial] as (THREE.Material & { defines: Record<string, unknown> })[]) {
       if (m.defines.PAINT === (on ? 1 : 0)) continue;
       m.defines.PAINT = on ? 1 : 0;
+      m.needsUpdate = true;
+    }
+  }
+
+  /** whether the shader reads the grass patches' turf map (src/render/turfMap.ts; TURF): compiled in only for a world
+   *  with a patch that needs it (settings.ts mapNeeded), at load or at the first such edit, and kept from then on */
+  setTurf(): void {
+    for (const m of [this.material, this.cutMaterial] as (THREE.Material & { defines: Record<string, unknown> })[]) {
+      if (m.defines.TURF === 1) continue;
+      m.defines.TURF = 1;
       m.needsUpdate = true;
     }
   }
@@ -1456,7 +1468,13 @@ const FRAG_PARS = /* glsl */ `
   uniform float uSplatNear;
   #if GRASS > 0
   uniform vec4 uGrass;
+  uniform vec4 uWindAir;
   ${GRASS_GLSL}
+  uniform vec4 uGDry;                    // All grass's withering (grassGlsl.ts grassWither)
+  #if PAINT > 0
+  ${TURF_MAP_GLSL}
+  ${TURF_LOOK_GLSL}
+  #endif
   #endif
   #if GRASS_CANOPY > 0
   ${GRASS_CANOPY_GLSL}
@@ -1715,6 +1733,11 @@ const FRAG_MAP = /* glsl */ `
   float gDirt = 0.0, gMud = 0.0, gSand = 0.0, gConc = 0.0;
   // (where gpuocean's inland water frame is laid: see WATER_TEX below)
   float gLay = 0.0;
+  #if GRASS > 0 && PAINT > 0 && TURF > 0
+  bool tfHas = false;
+  float tfK = 1.0;
+  vec2 tfG = vec2(-1.0);
+  #endif
   #if PAINT > 0
   float gPaint = 0.0;
   vec3 pCol = vec3(0.0);
@@ -1727,7 +1750,7 @@ const FRAG_MAP = /* glsl */ `
     gp += (gj.xy - 0.5) * 1.3 + (gj.zw - 0.5) * 0.4;
     ivec2 i0 = ivec2(floor(gp));
     vec2 f = gp - floor(gp);
-    ivec2 mx = textureSize(uCls, 0) - 1;
+    ivec2 mx = ivec2((uDB.zw - uDB.xy) * 0.1 + 0.5) - 1;
     int c[4];
     #if PAINT > 0
     // (the painted ground rides in the same texels' second byte: the painted class, and how strongly, out of 15)
@@ -1747,6 +1770,28 @@ const FRAG_MAP = /* glsl */ `
     gPaint = pw.x + pw.y + pw.z + pw.w;
     if (gPaint > 0.0) pCol = (GPAL[min(int(t0.g >> 4u), 8)] * pw.x + GPAL[min(int(t1.g >> 4u), 8)] * pw.y
       + GPAL[min(int(t2.g >> 4u), 8)] * pw.z + GPAL[min(int(t3.g >> 4u), 8)] * pw.w) / gPaint;
+    #endif
+    #if GRASS > 0 && PAINT > 0 && TURF > 0
+    // in a grass patch with a sharp edge the ground is the patch's up to its outline (grassGlsl.ts TURF_MAP_GLSL), not its
+    // cells': the cells there are grass, or bare where the patch is hidden or empty
+    if (turfAt(vec2(wxz.x, -wxz.y))) {
+      tfHas = true;
+      float rag = 1.0 - tfS, px = dist * 0.0011 * inversesqrt(max(toCam.y / dist, 0.05));
+      float tfd = tfD + rag * turfWander(gj);
+      tfK = smoothstep(-1.0, 1.0, tfd / (0.02 + px * 0.6 + rag * 1.5));
+      tfG = vec2(turfCover(tfI), turfCover(tfO));
+      float own = tfd > 0.0 ? tfG.x : tfG.y;
+      // (just inside a sharp patch the classes are still the ground's round it (settings.ts SHARP_IN): what the edge
+      // passes over to there. Taken for none, a lawn in a field had a thin line of bare earth round it, 20 Dec 2026)
+      if (tfG.y < 0.0 && tfG.x >= 0.0 && tfd > 0.0) tfG.y = tfK < 1.0 ? (c[0] == 2 ? w[0] : c[0] == 4 ? 0.4 * w[0] : 0.0) + (c[1] == 2 ? w[1] : c[1] == 4 ? 0.4 * w[1] : 0.0)
+        + (c[2] == 2 ? w[2] : c[2] == 4 ? 0.4 * w[2] : 0.0) + (c[3] == 2 ? w[3] : c[3] == 4 ? 0.4 * w[3] : 0.0) : 0.0;
+      if (own >= 0.0 && c[0] != 9) {
+        c[0] = own > 0.02 ? 2 : 1;
+        w[0] = 1.0; w[1] = 0.0; w[2] = 0.0; w[3] = 0.0;
+        gPaint = 0.0;
+      }
+      if (tfG.x < 0.0 && tfG.y >= 0.0 && tfd <= 0.0) tfG.x = tfG.y;
+    }
     #endif
     // (cells of one class are one: the later one's weight goes to the first. Written out, as every use of the cells is:
     // one index by a variable and the GPU keeps the four cells in memory, G_CELL)
@@ -1803,6 +1848,9 @@ const FRAG_MAP = /* glsl */ `
     gGrass += c[1] == 2 ? w[1] : (c[1] == 4 ? 0.4 * w[1] : 0.0);
     gGrass += c[2] == 2 ? w[2] : (c[2] == 4 ? 0.4 * w[2] : 0.0);
     gGrass += c[3] == 2 ? w[3] : (c[3] == 4 ? 0.4 * w[3] : 0.0);
+    #if GRASS > 0 && PAINT > 0 && TURF > 0
+    if (tfHas && max(tfG.x, tfG.y) >= 0.0) gGrass = mix(tfG.y < 0.0 ? gGrass : tfG.y, tfG.x < 0.0 ? gGrass : tfG.x, tfK);
+    #endif
     // (how far each detail reaches: src/render/fade.ts, its line moved about by the border noises, fixed to the world)
     float fm = gj.x * 0.65 + gj.z * 0.35;
     float splat = uGTex * fadeK(uFade[FADE_SPLAT], dist, fm);
@@ -1929,18 +1977,34 @@ const FRAG_MAP = /* glsl */ `
   // range, gusts crossing it as bands of lighter, laid-over grass. (The look is grassGlsl.ts's, which the blades and the
   // hand-built sites' lawns share; the blades' field (grass.ts) takes its density from the same classes.)
   if (gGrass > 0.02) {
-    float lush = grassLush(uGrass.y);
+    // (withered, mown, and its season: its patch's, or All grass's)
+    #if PAINT > 0 && TURF > 0
+    vec4 gLook;
+    if (tfHas) {
+      float lpx = dist * 0.0011 * inversesqrt(max(toCam.y / dist, 0.05));
+      vec2 ltc = vec2(toCam.x, -toCam.z) / dist;
+      gLook = turfLook(tfK > 0.5 ? tfI : tfO, wxz, lpx, ltc);
+      if (tfK > 0.0 && tfK < 1.0) { vec4 lo = turfLook(tfK > 0.5 ? tfO : tfI, wxz, lpx, ltc); gLook = mix(lo, gLook, max(tfK, 1.0 - tfK)); }
+    } else gLook = vec4(grassWither(wxz, uGDry), 1.0, 0.0, uGrass.y);
+    #else
+    vec4 gLook = vec4(grassWither(wxz, uGDry), 1.0, 0.0, uGrass.y);
+    #endif
+    float lush = grassLush(gLook.w);
     float gPatch = grassPatch(wxz);
+    // (mown grass is kept: watered, even, whole)
+    lush = mix(lush, max(lush, 0.85), gLook.z);
+    gPatch = mix(gPatch, 0.62, 0.8 * gLook.z);
     vec3 green = grassGreen(gPatch, lush);
-    float cover = grassCover(gGrass, gPatch, lush);
-    vec3 gc = green * clamp(glum(mac) / 0.15, 0.55, 1.5);
+    float cover = mix(grassCover(gGrass, gPatch, lush), gGrass, gLook.z);
+    vec3 gc = green * mix(clamp(glum(mac) / 0.15, 0.55, 1.5), 1.0, 0.8 * gLook.z) * gLook.y;
+    if (gLook.x > 0.0) { gc = grassStraw(gc, gLook.x); cover *= 1.0 - 0.28 * smoothstep(0.5, 1.0, gLook.x); }
     #if GRASS_CANOPY > 0
     // a layer of blades (grassGlsl.ts GRASS_CANOPY_GLSL): from low down more of it is grass, less the ground between
     float gMv = max(toCam.y, 0.0) / dist;
     cover = grassSeen(cover, gMv);
     #if GRASS_CANOPY > 1
     // tufts and hollows (a pixel's size on the ground: 1080p's, stretched along the view as it nears the horizon)
-    vec3 gTuft = grassTufts(wxz, dist * 0.0011 * inversesqrt(max(gMv, 0.05)), gMv, 1.0);
+    vec3 gTuft = grassTufts(wxz, dist * 0.0011 * inversesqrt(max(gMv, 0.05)), gMv, 1.0 - 0.85 * gLook.z);
     gTn = normalize(gTn - vec3(gTuft.xy * cover, 0.0));
     gc *= gTuft.z;
     #endif
@@ -1948,9 +2012,9 @@ const FRAG_MAP = /* glsl */ `
     // under the grass blades (grass.ts, uGrass.z their radius): the ground between them, in their shade
     if (uGrass.z > 0.0) gc *= mix(0.72, 1.0, smoothstep(uGrass.z * 0.45, uGrass.z, dist));
     #if GRASS > 1
-    vec2 wdir = vec2(${GRASS_WIND[0]}, ${GRASS_WIND[1]});
+    vec2 wdir = uWindAir.xy;
     float gust = grassGust(wxz, uGrass.x);
-    gc *= 1.0 + (0.24 * gust - 0.1) * uGrass.w;        // (uGrass.w: the wind, the Grass settings')
+    gc *= 1.0 + (0.24 * gust - 0.1) * uGrass.w * uWindAir.z;   // (uGrass.w: the wind, the Grass settings'; uWindAir.z the one wind's speed)
     float gNear = fadeK(uFade[FADE_BLADES], dist, gj.x * 0.65 + gj.z * 0.35);
     if (gNear > 0.0) {
       // blades: a fine grain, drawn out along the wind and leaning with the gust

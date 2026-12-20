@@ -11,9 +11,11 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["kit"]
+default = ["kit", "turf"]
 # the placed interchanges' builder (kit.rs): left out of accra-gen, which never builds one
 kit = []
+# the grass patches' outlines and the grass's wear (turf.rs): the page's alone
+turf = []
 
 [dependencies]
 wasm-bindgen = "=0.2.129"

@@ -1,3 +1,4 @@
+import { grassWindSync } from './render/grassGlsl';
 import { heroWorldWind } from './npc/hero';
 import type { ChunkMesh } from './gen/buildings';
 import * as THREE from 'three';
@@ -67,7 +68,7 @@ import { SignalPoles } from './traffic/signalPoles';
 import { HeadEdits } from './traffic/headEdits';
 import type { Vegetation } from './render/vegetation';
 import type { GrassBlades } from './render/grass';
-import { grassOf, patchCells, patchesIn } from './grass/settings';
+import { grassOf, mapNeeded, patchCells, patchesIn, sharpPatch, type GrassPatchRec } from './grass/settings';
 import { vegLayer, type VegIndex } from './veg/layer';
 import { EditStore } from './roads/edits';
 import { Structures } from './roads/structures';
@@ -98,6 +99,7 @@ import { Weather } from './render/weather';
 import { place, placeClasses, placeHeights, setPlaceInit } from './render/placeWorker';
 import type { BedShape } from './render/water/seaBed';
 import type { GroundPaint } from './render/groundPaint';
+import { TurfMap, setGrassDry, turfRows } from './render/turfMap';
 import type { PowerLines } from './render/powerLines';
 import { createDrainMaterial, createHedgeMaterial, linesFor, linesLayer } from './render/lines';
 import { createHedgeLeafMaterials } from './render/hedgeLeaves';
@@ -201,6 +203,8 @@ interface AccraApi {
   game?: GameMode;
   /** grass blades (src/render/grass.ts), on the presets that have them, once the city is flyable */
   grass?: GrassBlades;
+  /** these grass patches shown in place of the world's (the look checks and profilers; nothing is saved) */
+  grassPatches?(list: GrassPatchRec[]): Promise<void>;
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
@@ -689,14 +693,17 @@ async function main(): Promise<void> {
   // ground painted in the editor (src/render/groundPaint.ts): the ground classes with the paint in a second byte, made
   // for a world with paint once its classes are in (or at the editor's first stroke); the terrain shader reads it
   // (PAINT) only then, compiled in now, with the city's programs, for a world that has some
+  let turfMap: TurfMap | null = null;
   let groundPaint: Promise<GroundPaint | null> | null = null;
   const paintGround = (): Promise<GroundPaint | null> => {
     const gc = groundClasses, tr = terrainR as TerrainRenderer | null;
     if (!gc || !tr) return Promise.resolve(null);
     return (groundPaint ??= import('./render/groundPaint').then((m) => {
       const d = tdata.detail.bounds;
-      const gp = new m.GroundPaint(gc.classes, gc.w, gc.h, d[0], d[3], frame.detail[0], frame.detail[1], frame.chunk);
+      const gp = new m.GroundPaint(gc.classes, gc.w, gc.h, d[0], d[3], frame.detail[0], frame.detail[1], frame.chunk, turfRows(gc.w, q.grassTurf));
       groundPaintNow = gp;
+      // (the grass patches' sharp edges, withering and mowing, in its spare rows: src/render/turfMap.ts)
+      if (gp.turfRows > 0) { turfMap = new TurfMap(renderer, gp, q.grassTurf, d, q.grassBlades > 0); turfMap.onChange = () => api?.grass?.groundChanged(); turfMap.onNeed = () => tr.setTurf(); }
       // (the look painted over the ground and the roads: src/render/groundLook.ts, read by both shaders)
       gp.onLook = (t, r) => {
         tr.setLook(t, r);
@@ -711,10 +718,21 @@ async function main(): Promise<void> {
       return gp;
     }));
   };
+  /** the grass patches edited: the ground under them, on every preset (src/grass/settings.ts patchCells, src/render/
+   *  turfMap.ts); the blades take them in GrassBlades.setPatches, where there are any */
+  const layPatches = async (list: GrassPatchRec[]): Promise<void> => {
+    const saved = list.filter((p) => Array.isArray(p.ring) && Array.isArray(p.orig)), patches = patchesIn(saved);
+    const gp = await paintGround(), gc = groundClasses;
+    if (!gp || !gc) return;
+    gp.overlay(patchCells(patches, saved.map((p) => p.kind), (o) => gc.classes[o], gp.w, gp.h, gp.x0, gp.y1));
+    turfMap?.set(patches);
+  };
   // (the grass patches edited lie on the painted ground too: src/grass/settings.ts patchCells)
   if (worldEdits.data.paint?.layers.some((l) => l.visible) || worldEdits.data.grassPatches?.length) {
     (terrainR as TerrainRenderer | null)?.setPaint(true);
-    onClasses = () => { paintGround().catch((e: unknown) => console.error('painted ground', e)); };
+    // (and the turf map's code where a patch needs it, compiled with the city's programs)
+    if (q.grassTurf > 0 && mapNeeded(patchesIn(worldEdits.data.grassPatches), grassOf(worldEdits.data.grass).wither.amount > 0)) (terrainR as TerrainRenderer | null)?.setTurf();
+    onClasses = () => { layPatches(worldEdits.data.grassPatches ?? []).catch((e: unknown) => console.error('painted ground', e)); };
     if (groundClasses) onClasses();
   }
   /** without M5 (Low, Medium) the walls job builds the mesh fences and nothing else */
@@ -1172,6 +1190,7 @@ async function main(): Promise<void> {
   }).catch((e: unknown) => console.error('ground', e));
 
   const api: AccraApi = {
+    grassPatches: async (list) => { api.grass?.setPatches(patchesIn(list)); await layPatches(list); },
     ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms, minimap, waypoint,
     get water() { return ocean; },
     get gpuSea() { return gpuSea; },
@@ -1400,6 +1419,8 @@ async function main(): Promise<void> {
   }
   // grass blades (src/render/grass.ts; Quality.grassBlades): their programs and their first field once the city is flyable
   let grass: GrassBlades | null = null;
+  // (the withering of the grass in no patch, on the ground of every preset)
+  void worldLoaded.catch(() => {}).then(() => { const w = worldEdits.data; setGrassDry(grassOf(w.grass), w.grassRoad?.rec ? grassOf(w.grassRoad.rec) : null); });
   if (q.grassBlades > 0) {
     // (after the world's edits: the grass's settings are in them)
     Promise.all([ready, worldLoaded.catch(() => {})]).then(() => import('./render/grass')).then(async (m) => {
@@ -1409,6 +1430,7 @@ async function main(): Promise<void> {
         // (the vehicles that press it: Quality.grassPress, src/render/grassPress.ts)
         life: () => life, game: (out, cap) => game?.pressBoxes(out, cap) ?? 0, stands: trade ? (x, z, r, cap) => trade.pressBoxes(x, z, r, cap) : undefined });
       pickHide.push(g.root);
+      g.edged = patchesIn(worldEdits.data.grassPatches).some(sharpPatch);   // (the sharp edges' code, warmed with the rest)
       await g.warm();
       memory.add('grass', g.gpuBytes);
       grass = api.grass = g;
@@ -1417,14 +1439,7 @@ async function main(): Promise<void> {
       classesToGrass();
       // (the grass patches edited: world.json `grassPatches`, their grass and the ground under them; the roads' grass's
       // own settings)
-      const saved = (worldEdits.data.grassPatches ?? []).filter((p) => Array.isArray(p.ring) && Array.isArray(p.orig)), patches = patchesIn(saved);
-      g.setPatches(patches);
-      if (patches.length) {
-        void paintGround().then((gp) => {
-          const gc = groundClasses;
-          if (gp && gc) gp.overlay(patchCells(patches, saved.map((p) => p.kind), (o) => gc.classes[o], gp.w, gp.h, gp.x0, gp.y1));
-        }).catch((e: unknown) => console.error('grass patches: the ground', e));
-      }
+      g.setPatches(patchesIn((worldEdits.data.grassPatches ?? []).filter((p) => Array.isArray(p.ring) && Array.isArray(p.orig))));
       const road = worldEdits.data.grassRoad;
       if (road) g.setRoad(road.rec ? grassOf(road.rec) : null, !!road.hidden);
       city.arrived('trees');
@@ -1620,7 +1635,7 @@ async function main(): Promise<void> {
       terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
       return gpuSculpt();
     },
-    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, grass: () => grass, shapeSeaBed,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, turf: () => turfMap, grass: () => grass, shapeSeaBed,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
@@ -1807,8 +1822,10 @@ async function main(): Promise<void> {
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, sdt);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
+    turfMap?.update(p);                              // (the patches' map, when the camera has left its middle)
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = sNow / 1000;            // the grass's wind (terrain, lawns, blades)
+    grassWindSync();                                 // (the one wind into the grass's shaders, on a change)
     weather?.update(camera, sdt, sNow);              // rain's three uniforms, the wet, the dust on the haze, a flash
     // the flags: the wind and the clock a frame (a south-westerly sea breeze until a weather is set); their levels
     // chosen again when the camera has moved 4 m

@@ -10,7 +10,7 @@
 // grass class's cell), sets it on the ground, gives it its size, turn and colours, shrinks it away towards the reach,
 // and sways it with the grass's gusts.
 import * as THREE from 'three';
-import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
+import { GRASS_GLSL, grassWind } from './grassGlsl';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { PATCH_FLOWER, PATCH_PLANT, PLANT_KINDS, ROAD_ROW, type GrassRec } from '../grass/settings';
 import type { PlantMesh } from '../grass/plants';
@@ -34,6 +34,7 @@ const PLANT_PARS = /* glsl */ `
   uniform sampler2D uGPT;
   uniform vec3 uPPal[4];      // its flowers' colours (linear)
   uniform vec4 uGrass;        // time (s), dryness, -, wind
+  uniform vec4 uWindAir;      // the one wind: the way it blows (east, north), its speed (a share of the sea breeze), gust
   varying vec3 vPCol;
   varying vec3 vPW;
   varying float vPT;
@@ -83,8 +84,8 @@ const PLANT_PARS = /* glsl */ `
     // the wind: the grass's gusts move its tops
     vec2 wxz = vec2(wp.x, -wp.z);
     float gust = grassGust(wxz, uGrass.x);
-    vec2 wd = vec2(${GRASS_WIND[0]}, ${-GRASS_WIND[1]});
-    float sw = aSway * hgt * pWind * (0.05 + 0.1 * gust + 0.025 * sin(uGrass.x * (1.7 + s4) + s3 * 6.28));
+    vec2 wd = vec2(uWindAir.x, -uWindAir.y);
+    float sw = aSway * hgt * pWind * uWindAir.z * (0.05 + 0.1 * gust + 0.025 * sin(uGrass.x * (1.7 + s4) + s3 * 6.28));
     q.xz += wd * sw;
     pP = vec3(local.x, f.r - 0.01, local.y) + q;
     vPT = aSway;
@@ -100,7 +101,7 @@ function plantMaterial(u: Record<string, { value: unknown }>, shared: SharedUnif
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0, side: THREE.DoubleSide });
   if (press) mat.defines = { GRASS_PRESS: 1 };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, press ?? {});
+    Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWind, press ?? {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${PLANT_PARS}`)
       .replace('#include <beginnormal_vertex>', 'grassPlant();\nvec3 objectNormal = pN;')
       .replace('#include <begin_vertex>', 'vec3 transformed = pP;')
@@ -210,19 +211,21 @@ export class GrassPlants {
     for (const d of this.draws) d.info.w = most ? most[d.k] : 0;
   }
 
-  /** the worker's lists: per kind and model (near, far) its plants, from `origin` (world x, z) */
-  apply(lists: Float32Array[], origin: [number, number]): void {
-    [this.ox, this.oz] = origin;
-    for (const d of this.draws) {
-      const l = lists[d.k * 2 + (d.near ? 0 : 1)];
-      const n = l ? l.length / 4 : 0;
+  /** the worker's plants, each kind's near ones then its far ones, as many as `counts` says, from `origin` (world x, z) */
+  apply(list: Float32Array, counts: Uint32Array, origin: [number, number]): void {
+    this.ox = origin[0]; this.oz = origin[1];
+    // (the draws are in the lists' order: a kind's near model, its far one)
+    let o = 0;
+    for (let i = 0; i < this.draws.length; i++) {
+      const d = this.draws[i], n = counts[i] ?? 0;
       if (n > 0) {
-        (d.list.array as Float32Array).set(l);
+        (d.list.array as Float32Array).set(list.subarray(o, o + n * 4));
         d.list.clearUpdateRanges();
         d.list.addUpdateRange(0, n * 4);
         d.list.needsUpdate = true;
       }
       d.mesh.geometry.instanceCount = n;
+      o += n * 4;
     }
   }
 

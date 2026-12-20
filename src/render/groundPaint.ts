@@ -17,11 +17,12 @@ export class GroundPaint {
   private readonly n: number;
   /** the class grid's north-west corner (local m), and the block grid's origin */
   constructor(private readonly base: Uint8Array, readonly w: number, readonly h: number, readonly x0: number, readonly y1: number,
-    private readonly bx0: number, private readonly by0: number, chunk: number) {
+    private readonly bx0: number, private readonly by0: number, chunk: number, readonly turfRows = 0) {
     this.n = cellsPerBlock(chunk);
-    this.rg = new Uint8Array(w * h * 2);
+    // (under the grid's rows, the turf map's: src/render/turfMap.ts; no cell of the grid, and never read as one)
+    this.rg = new Uint8Array(w * (h + turfRows) * 2);
     for (let i = 0; i < w * h; i++) this.rg[i * 2] = base[i];
-    const t = new THREE.DataTexture(this.rg, w, h, THREE.RGIntegerFormat, THREE.UnsignedByteType);
+    const t = new THREE.DataTexture(this.rg, w, h + turfRows, THREE.RGIntegerFormat, THREE.UnsignedByteType);
     t.internalFormat = 'RG8UI';
     t.minFilter = t.magFilter = THREE.NearestFilter;
     t.generateMipmaps = false;
@@ -30,7 +31,7 @@ export class GroundPaint {
     // (until its first upload, which is whole, a change needs no range: three would upload the ranges alone)
     t.onUpdate = () => { this.fresh = false; };
     this.texture = t;
-    memory.add('ground', w * h);
+    memory.add('ground', w * (h + 2 * turfRows));
   }
   private fresh = true;
   /** each block's composed paint as last set (a cell the patches leave is made again from it), and the patches' cells
@@ -53,18 +54,24 @@ export class GroundPaint {
     const was = this.over;
     this.over = next;
     const n = this.n, rows = new Map<number, [number, number]>();
-    for (const o of new Set([...was.keys(), ...next.keys()])) {
+    // (the block last looked up: a patch's cells lie side by side)
+    let bi = NaN, bj = NaN, tile: Uint8Array | null = null;
+    // (only a cell whose class changes: a patch moved a little is most of its cells as they were)
+    const cell = (o: number) => {
       const i = o % this.w, j = Math.floor(o / this.w);
       // (its block's paint: the block over the cell's middle)
       const ci = Math.floor((this.x0 + (i + 0.5) * CELL - this.bx0) / (n * CELL)), cj = Math.floor((this.y1 - (j + 0.5) * CELL - this.by0) / (n * CELL));
       const i0 = Math.round((this.bx0 + ci * n * CELL - this.x0) / CELL), jN = Math.round((this.y1 - (this.by0 + (cj + 1) * n * CELL)) / CELL);
-      const [r, g] = this.compose(o, this.base[o], this.tiles.get(`${ci},${cj}`) ?? null, ((n - 1 - (j - jN)) * n + (i - i0)) * 2);
-      if (this.rg[o * 2] === r && this.rg[o * 2 + 1] === g) continue;
+      if (ci !== bi || cj !== bj) { bi = ci; bj = cj; tile = this.tiles.get(`${ci},${cj}`) ?? null; }
+      const [r, g] = this.compose(o, this.base[o], tile, ((n - 1 - (j - jN)) * n + (i - i0)) * 2);
+      if (this.rg[o * 2] === r && this.rg[o * 2 + 1] === g) return;
       this.rg[o * 2] = r;
       this.rg[o * 2 + 1] = g;
       const l = rows.get(j);
-      rows.set(j, l ? [Math.min(l[0], i), Math.max(l[1], i)] : [i, i]);
-    }
+      if (l) { if (i < l[0]) l[0] = i; else if (i > l[1]) l[1] = i; } else rows.set(j, [i, i]);
+    };
+    for (const [o, c] of next) if (was.get(o) !== c) cell(o);
+    for (const o of was.keys()) if (!next.has(o)) cell(o);
     for (const [j, [lo, hi]] of rows) if (!this.fresh) this.texture.addUpdateRange((j * this.w + lo) * 4, (hi - lo + 1) * 4);
     if (rows.size) this.texture.needsUpdate = true;
   }
@@ -133,6 +140,6 @@ export class GroundPaint {
   dispose(): void {
     this.look?.dispose();
     this.texture.dispose();
-    memory.remove('ground', this.w * this.h);
+    memory.remove('ground', this.w * (this.h + 2 * this.turfRows));
   }
 }

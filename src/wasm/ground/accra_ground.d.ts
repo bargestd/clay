@@ -202,6 +202,26 @@ export class RailCrossings {
     within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
 }
 
+/**
+ * How sharp each node's edge is after a reshape (0 natural .. 1 sharp). A node kept keeps its own: by its index when as
+ * many nodes are left (a drag, a move, a turn), else by its place. A new one (put on the line, a corner rounded, rings
+ * merged) takes that of the old outline where it lies, which passes from each node's to the next's; off the old outline,
+ * the nearer node's.
+ */
+export function carry_edges(old: Float64Array, levels: Float64Array, _new: Float64Array): Float64Array;
+
+/**
+ * The cells (by their middles) inside each ring, in order: three numbers a run (cell of its west end, cells in it, the
+ * ring). Rings one after another (local m), each from `start[k]` to `start[k + 1]`; the grid `w` x `h` of `cell` m from
+ * its west and north edges. `inset`: per ring, how far inside its outline a cell's middle must lie (0: anywhere in it).
+ */
+export function ring_cells(pts: Float64Array, start: Uint32Array, inset: Float64Array, w: number, h: number, x0: number, y1: number, cell: number): Uint32Array;
+
+/**
+ * Outlines as triangles (ear clipping): x, y and the ring's own value, nine numbers a triangle. Rings as in `ring_cells`.
+ */
+export function ring_tris(pts: Float64Array, start: Uint32Array, val: Float32Array): Float32Array;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -211,6 +231,7 @@ export interface InitOutput {
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
+    readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly groundbed_at: (a: number, b: number, c: number) => number;
     readonly groundbed_corner: (a: number, b: number, c: number) => number;
     readonly groundbed_count: (a: number) => number;
@@ -281,6 +302,8 @@ export interface InitOutput {
     readonly railcrossings_rows: (a: number) => [number, number];
     readonly railcrossings_strip: (a: number, b: number) => [number, number];
     readonly railcrossings_within: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly ring_cells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
+    readonly ring_tris: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

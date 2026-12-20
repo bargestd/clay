@@ -34,3 +34,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0f; }
 .pg-paste-acts button { width: auto; padding: 0 12px; font: inherit; font-size: 12px; }
 .pg-home { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 6px; color: var(--muted); font-size: 12px; text-decoration: none; white-space: nowrap; }
 .pg-home:hover { color: var(--text-strong); background: var(--glass-hi); }
+/* (the grass's page: the picked patch's outline and nodes over the view) */
+#gr-lines { position: fixed; left: 0; top: 0; width: calc(100% - 408px); height: 100%; pointer-events: none; z-index: 20; }

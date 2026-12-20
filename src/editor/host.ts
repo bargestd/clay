@@ -28,6 +28,7 @@ import type { PlacedAssets } from '../render/placedAssets';
 import type { SeaLife } from '../render/seaLife';
 import type { Weather } from '../render/weather';
 import type { GroundPaint } from '../render/groundPaint';
+import type { TurfMap } from '../render/turfMap';
 import type { PowerLines } from '../render/powerLines';
 import type { Tunnels } from '../render/tunnels';
 import type { Fx } from '../render/fx';
@@ -168,6 +169,8 @@ export interface EditorHost {
   ocean(): Ocean | null;
   /** the sea plane (drawn when neither gpuocean nor the GLSL ocean is) */
   seaPlane(): THREE.Mesh;
+  /** the grass patches' map on the ground (src/render/turfMap.ts), once the painted ground is made */
+  turf(): TurfMap | null;
   /** the grass blades and the plants in the grass (src/render/grass.ts), once made (High and Ultra) */
   grass(): GrassBlades | null;
   life(): StreetLife | null;

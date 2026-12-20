@@ -5,7 +5,9 @@
 import init, * as alone from '../wasm/ground/accra_ground.js';
 
 export type { GroundBed, GroundMesh, GroundTerrain, RailCrossings } from '../wasm/ground/accra_ground.js';
-type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain' | 'RailCrossings'>;
+type Api = Pick<typeof alone, 'GroundBed' | 'GroundMesh' | 'GroundTerrain' | 'RailCrossings'>
+  // (the page's alone, the grass's: wasm/accra-ground turf.rs, feature `turf`)
+  & Pick<typeof alone, 'ring_cells' | 'ring_tris' | 'carry_edges'>;
 
 let api: Api | null = null;
 let memory: WebAssembly.Memory | null = null;

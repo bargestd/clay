@@ -15,6 +15,8 @@ pub mod kit;
 pub mod mesh;
 pub mod small;
 pub mod terrain;
+#[cfg(feature = "turf")]
+pub mod turf;
 #[cfg(test)]
 mod tests;
 

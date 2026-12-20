@@ -54,7 +54,8 @@ import { settingsOf, wallOf } from '../../bridges/types';
 import { resolveRoadProfile } from '../vendor/roads/roadClasses';
 import { lookOf } from '../../roads/look';
 import { readSides } from '../../roads/sides';
-import { PATCH_KINDS, grassOf, growsWeights, isDefaultGrass, patchCells, ringArea, type GrassPatchRec, type GrassRec, type GrassRoadRec } from '../../grass/settings';
+import { setGrassDry } from '../../render/turfMap';
+import { PATCH_KINDS, carryEdges, edgeLevel, grassOf, growsWeights, isDefaultGrass, patchCells, ringArea, type GrassPatchRec, type GrassRec, type GrassRoadRec } from '../../grass/settings';
 
 export const GRASS_GROUP = 'g:grass';
 export const GRASS_ALL = 'grass:all';
@@ -111,7 +112,7 @@ export const patchArea = (e: EntityBase) => ringArea(ringOf(e));
 function patchRow(p: GrassPatchRec & { name: string }, edited: boolean): EntityBase {
   const { cx, cy, local } = centred(p.ring);
   return entity({ id: p.id, name: p.name, kind: 'grass', parentId: GRASS_GROUP, visible: !p.hidden, position: [cx, host().terrain.heightAt(cx, cy), -cy],
-    data: { grass: true, patch: true, kind: p.kind, local, orig: p.orig, rec: p.rec, fullness: p.fullness, named: p.name, edited } });
+    data: { grass: true, patch: true, kind: p.kind, local, edge: p.edge, orig: p.orig, rec: p.rec, fullness: p.fullness, named: p.name, edited } });
 }
 
 function rows(saved: GrassRec | undefined, road: GrassRoadRec | undefined, patches: GrassPatchRec[] | undefined): EntityBase[] {
@@ -474,14 +475,21 @@ function clearOwed(to: 'file' | 'browser'): string {
 }
 
 // ------------------------------------------------------------------ to the game
+/** the withering of the grass in no patch: the ground's on every preset */
+function flushDry(): void {
+  const s = useEditor.getState().entities, road = s[GRASS_ROAD];
+  setGrassDry(recOf(s[GRASS_ALL]), road?.data.rec ? recOf(road) : null);
+}
 /** All grass's settings */
 function flush(e: EntityBase): void {
+  flushDry();
   const g = host().grass();
   if (!g) return;
   g.set(recOf(e));
   g.setEnabled(shown(e));
 }
 function flushRoad(e: EntityBase): void {
+  flushDry();
   host().grass()?.setRoad(e.data.rec ? grassOf(e.data.rec as Partial<GrassRec>) : null, !e.visible);
 }
 /** the patches edited, as their outlines say (once for all the rows a change touched); `moving`: a patch the gizmo is
@@ -496,15 +504,14 @@ function flushPatches(): void {
   queueMicrotask(() => {
     patchesDue = false;
     const g = host().grass();
-    if (!g) return;
     const rows = seededRows(isGrassPatch).filter((e) => edited(e) || moving?.id === e.id);
     const all = recOf(useEditor.getState().entities[GRASS_ALL]);
     const list = [...rows.map((e) => ({
       ring: moving?.id === e.id ? moving.ring : ringOf(e), orig: e.data.orig as Pt[], rec: recOf(e), cover: Number(e.data.fullness), hidden: !e.visible,
-      road: Number(e.data.kind) === 4,
+      road: Number(e.data.kind) === 4, edge: edgesOf(e),
     })), ...[...roadGone.values()].map((r) => ({ ring: [], orig: r.orig, rec: all, cover: 0, hidden: true, road: r.kind === 4 })),
     ...[...siteGone.values()].filter((g) => g.deleted).map((g) => ({ ring: [], orig: g.orig, rec: all, cover: 0, hidden: true, road: false }))];
-    g.setPatches(list);
+    g?.setPatches(list);
     // (the ground under them: its grass colour, its texture and the blades follow their outlines: src/render/groundPaint.ts;
     // under the areas deleted, bare earth where it grew grass, an area's outline now over it as it says)
     const kinds = [...rows.map((e) => Number(e.data.kind)), ...[...roadGone.values()].map((r) => r.kind), ...[...siteGone.values()].filter((g) => g.deleted).map(() => 5)];
@@ -516,8 +523,9 @@ function flushPatches(): void {
       for (const o of goneCells) if (GROWS.has(base(o) & 15)) cells.set(o, BARE);
       for (const [o, c] of patchCells(list, kinds, base, gp.w, gp.h, gp.x0, gp.y1)) cells.set(o, c);
       gp.overlay(cells);
+      host().turf()?.set(list);
       // (the blades read the ground's classes: drawn again from them)
-      if (deleted || goneDrawn) g.groundChanged();
+      if (deleted || goneDrawn) g?.groundChanged();
       goneDrawn = deleted > 0;
     }).catch((err: unknown) => console.warn('grass patches: the ground', err));
   });
@@ -605,8 +613,20 @@ function edited(e: EntityBase): boolean {
 // ------------------------------------------------------------------ its path and nodes
 const setRing = (id: string) => (q: Pt[]): void => {
   const cur = useEditor.getState().entities[id];
-  if (cur) useEditor.getState().updateEntity(id, { data: { ...cur.data, local: localOf(cur, q), edited: true } });
+  // (each node keeps how sharp its edge is through the reshape)
+  if (cur) useEditor.getState().updateEntity(id, { data: { ...cur.data, local: localOf(cur, q), edge: carryEdges(ringOf(cur), edgesOf(cur), q), edited: true } });
 };
+/** how sharp the edge is at each node (0 natural .. 1 sharp: src/grass/settings.ts edgeLevel); none: all natural */
+export const edgesOf = (e: EntityBase): number[] | undefined => e.data.edge as number[] | undefined;
+/** whether an area's edge may be cut sharp: the ground's grass (a median's or a bank's ends at its kerb) */
+export const hasEdges = (e: EntityBase): boolean => isGrassPatch(e) && Number(e.data.kind) < 4;
+/** how sharp the edge is at these nodes: with `label` an undo step of its own, else part of a field's move */
+export function setEdges(e: EntityBase, nodes: readonly number[], level: number, label?: string): void {
+  const n = ringOf(e).length, next = Array.from({ length: n }, (_, i) => (nodes.includes(i) ? edgeLevel(level) : edgesOf(e)?.[i] ?? 0));
+  const s = useEditor.getState();
+  if (label) s.pushHistory(label);
+  s.updateEntity(e.id, { data: { ...e.data, edge: next.some((k) => k > 0) ? next : undefined, edited: true } });
+}
 /** the surface a road's grass patch lies on (a median's, a bridge's slope, a cutting's bank), by patch: its outline
  *  drawn, picked and dragged on it, not on the ground under it (traced with the patch, or again when first asked) */
 const surfaces = new Map<string, ((x: number, y: number) => number | null) | null>();
@@ -646,9 +666,10 @@ export const grassPath = definePath({
       return road.size > 1 ? 'A median\'s or a bank\'s grass lies on the road: merge it only with grass like it.' : undefined;
     },
     make(home, rings) {
-      const ring = (rings as Pt[][])[0], kind = Number(home.data.kind);
+      // (the first picked's edges where the outline is still its)
+      const ring = (rings as Pt[][])[0], edge = carryEdges(ringOf(home), edgesOf(home), ring), kind = Number(home.data.kind);
       const named = home.name !== home.data.named;
-      return patchRow({ id: nextId('grass'), name: named ? home.name : patchName(kind, ringArea(ring)), kind, ring, orig: [], rec: structuredClone(recOf(home)),
+      return patchRow({ id: nextId('grass'), name: named ? home.name : patchName(kind, ringArea(ring)), kind, ring, edge, orig: [], rec: structuredClone(recOf(home)),
         fullness: Number(home.data.fullness) }, true);
     },
   },
@@ -707,7 +728,7 @@ export function grassModule(): AccraModule {
       // (a patch is kept once edited, or renamed)
       const keep = seededRows(isGrassPatch).filter((e) => edited(e) || e.name !== e.data.named);
       const list: GrassPatchRec[] = keep.map((e) => ({ id: e.id, name: e.name, kind: Number(e.data.kind), ring: ringOf(e), orig: e.data.orig as Pt[], rec: recOf(e),
-        fullness: Number(e.data.fullness), ...(e.visible ? {} : { hidden: true }) }));
+        fullness: Number(e.data.fullness), ...(edgesOf(e)?.some((k) => k > 0) ? { edge: edgesOf(e) } : {}), ...(e.visible ? {} : { hidden: true }) }));
       for (const r of roadGone.values()) if (!list.some((p) => p.id === r.id)) list.push(r);
       if (list.length) w.grassPatches = list; else delete w.grassPatches;
     },

@@ -1002,3 +1002,168 @@ obliques east and west, eye level both ways, before and after, then top again in
 median at (4788, 2258) is drawn as carriageway, not bare earth (its kerb gone, the raised median is not drawn). For him
 to judge. Not restored: old kerb 14's hide (new kerb 14 is one 453 m line round the southern median, much more than
 his), furniture #58's turn to 172 (its old place is not recorded).
+
+## 20 Dec 2026: withering, edges from natural to sharp, mown pitches, a playground, the grass's loops in Rust
+
+Kobina: "1. withering (drying), with patchiness support like we have for the bumpiness 2. an option for sharp edges ...
+select one or more nodes and define which kind of edge should be there 3. sports field grass (all level, sometimes with
+mowing direction patterns) if we don't have a playground for the grass, let's make one"; "port a bunch of the grass stuff
+that can be rust to rust"; "can we have a an edge sharpness level setting for the nodes".
+
+What there is:
+- GrassRec `wither` {amount, patchy, size} (All grass, Road grass, a patch) and `mow` {on, height, pattern, width, way,
+  strength} (a patch); GrassPatchRec `edge`: 0 natural .. 1 sharp at each node, in hundredths (old 0 and 1 mean the same).
+- The turf map (src/render/turfMap.ts, wasm/accra-grass turf.rs): distance to the nearest outline, its sharpness and the
+  patches either side, three levels round the camera, in spare rows of the ground classes' texture.
+- The pane: Edge (Sharpness 0 to 100% at the picked nodes or all round, with the Sharp and Natural buttons), Withering,
+  Mown. A node put on a line takes the sharpness there (accra-ground turf.rs carry_edges).
+- playground/grass.html (card on the hub). tools/grass/portcheck.mjs, playshots.mjs; tools/editor/grassedgecheck.mjs.
+
+Found and fixed on the way:
+- Reading the classes' texture ONCE in the blades' vertex shader cost Ultra 3 ms a frame even behind a false branch;
+  a read of any other texture there costs nothing. So the blades have a copy of the map in a texture of their own (3 MB,
+  with the first sharp edge), and their edge code (GRASS_EDGE) and the ground's (TURF) are compiled in only for a world
+  with a patch that needs them (settings.ts mapNeeded, sharpPatch). The first such edit compiles them, once.
+- Brown smudges in a pitch (the wander where the map knows no distance); a thin bare line round a lawn in a field (the
+  ground outside taken for none just inside the line); a darker square from above where single blades give way to tufts:
+  mown blades now fade out where they would be drawn three times their height (20 m for 30 mm), the ground carries on.
+
+Perf (median uncapped interval, 240 frames, M3 Pro, 1920x1080, :5173, pose -595,-4535 eye level; no patches | pitch,
+half-sharp lawn and withered patch in view, interleaved, 3 each): Low 2.79 | 2.80, Medium 5.83 | 5.92, High 10.5 |
+10.7, Ultra 21.4 | 20.9 ms. Laying patches 1 ms or less on the main thread. Triangles and draws as before.
+Before the work (another server): High 11.5, Medium 5.4, Ultra 21.9 ms. Medium's 0.4 is not explained by this code: with
+all of it cut out it measured 5.7 (perf ablation); taken as drift, not proved.
+Rust against TypeScript (identical output): a set of blade tiles 8.5 -> 1.05 ms, noise 1.1 -> 0.63, plants 1.96 -> 1.02,
+forty patches' cells 1.97 -> 0.88, triangles 0.58 -> 0.37. Tyre wear (grassWear.ts) stays TypeScript: 0.22 against 0.26 ms.
+
+Not done: a median's or bank's own withering and mowing show on its blades, the road's ground under them follows Road
+grass; mown is an even blade height, the land is not levelled; no sharp edges on medians and banks (they end at the
+kerb); on Low a pitch's corners are a little round from 30 m up. Not looked at: hand-built lawns withered, night and low
+sun, other hardware. Bench flight not run. `node tools/build-wasm.mjs` with no key rebuilt every crate at 15:11 on
+20 Dec from the sources as they were then: the other crates' src/wasm changes of that minute are not this session's.
+
+### 20 Dec, later: mown grass is turf; all the settings in the playground
+
+Kobina: "viewing mowed grass at close up shows ... barely any blades ... if grass it mowed the top of the blades look cut";
+"where are the other grass settings in the playground. add a way to turn off the texture below ad see."
+
+- Mown patches have rings of blades of their own (Quality.grassMown: High 16,000, Ultra 22,000 a m² at 30 mm; Low and
+  Medium 0, the ground's picture alone), short, level, cut square with a paler edge; gone where 6 to 3 pixels tall (5 to
+  9 m at 30 mm). Density in a mown patch thins it under 700. Wild blades come back outside.
+- By day they have a program of their own (mownDayMaterial): light, sky, haze and the sun's shadow at the blades' corners.
+  Three's lighting on each pixel was 3.4 of the 3.9 ms looking down (High); now 1.1 in all, the picture within a level.
+  At night (uNight > 0) bladeMaterial, for the lamps. Both compiled before use.
+- Their depth is laid level 3 mm over the ground: the ambient occlusion took half their light (49 against 84 in green; now
+  63 to 65). Tried 11 mm further back, as deep as the terrain is drawn: brighter (71), but the ground covered the blades
+  from 10 to 20 cm (its push along the ray is far less in the middle of a big triangle). Do not do that.
+- Old fault, in HEAD too: some loads had no blades on any patch. makeSlots() and warm() left the renderer pointing at the
+  slot texture while they waited for a compile. Target put back before the wait: 6 bad loads of 24 forced -> 0 of 24.
+- Playground: the editor's own settings (src/editor/panels/grassSettings.ts, shared by both), All grass in the list, and
+  View > Ground texture (off: plain earth under the blades; &ground=0).
+
+Perf (median uncapped interval, 3 x 240 frames interleaved, M3 Pro, 1920x1080, :5173, mown blades off -> on; before the
+last change to their depth, which moved the Ultra poses measured again by nothing):
+  High: eye level 12.5 -> 14.6, looking down 9.0 -> 10.4, 4 m up 8.9 -> 11.2, pitch across the road 10.7 -> 11.6
+  Ultra: 27.0 -> 32.9, 20.4 -> 27.2, 20.3 -> 33.6 (27.5 in two later runs), 20.8 -> 21.7
+  Night, looking down / eye level: High 9.6 -> 14.1 / 13.2 -> 15.6; Ultra 20.8 -> 31.5 / 27.6 -> 34.2
+Ultra's ambient occlusion (full size, 64 samples) is 12 to 13 ms of those frames with no turf at all. At half size, the
+same samples: 27.0 -> 16.0 ms at eye level and 20.4 -> 10.2 from 4 m up without turf, 19.2 and 13.0 with it. His call.
+Triangles 0.9 to 1.3 M (High), 1.2 to 1.8 M (Ultra); accra_grass 103 KB.
+Checked: playground close views (12, 30, 100 mm, edges, withered, 10 cm to 6 m), the game's ring of 14 on High, pitches on
+sloping ground, Ultra from 1.7 m and 3 m; 6 crate tests; grassedgecheck. Not looked at: lamplight on turf at night (the
+pitch used is unlit), hand-built sites' lawns (still the old pointed blades), other hardware; bench flight not run; the
+game's camera does not go under 1.7 m, so lower views are the playground's.
+
+### 20 Dec 2026, later: repeated work and needless copying
+
+Kobina: "look for unnecessarily repeated work. needless copying. opportunities to flatten loops ... measure in isolation";
+"I told you to bring the grass settings to the playground and you said you've done it but did nothing".
+
+- Playground: the settings were there but hidden while Mown is on, and the Pitch opens mown. Now every setting always shows
+  (those that wait for Mown to be off say so), with Every patch (reach, far fullness, grows on) and the kind of field.
+- Worker asked only when the camera, rings, settings or ground changed: standing still 0 asks a frame.
+- wasm/accra-grass: a row's stretch in view worked out once, not tile by tile; the ground under each ring's tiles and the
+  plants' places kept between frames; widening 64 cells at a time; cells sorted instead of a HashMap; results read in place.
+- An outline is triangulated and sent again only when it changed; a setting alone updates the table, not the turf map;
+  groundPaint composes only the cells whose class changed; blades' shader reads the table in stages, no arrays.
+- Fault found by tools/grass/stillcheck.mjs: an edit that came between the two halves of a field's drawing was lost until
+  the camera left (dirty was cleared at the end). Cleared at the start now. Not checked whether HEAD has it.
+- Tall cuts ended in a line across the field (tiles share one list, so their last blades went at one distance): each tile
+  deals its last two blades' worth sooner or later. Tried first: thinning from 16 pixels, only brought the line nearer.
+
+Perf (M3 Pro). Crate alone, old build against new, 600 cameras (tools/grass/loopcheck.mjs), every answer the same:
+  walking 0.297 -> 0.098 ms; a jump every frame 0.338 -> 0.414 ms (slower); ground classes 12.5 -> 1.09 ms; forty meshes
+  4.5 -> 3.5 ms; turf map the same; copied over the boundary 2016 -> 6.5 KB a frame. In a worker, not the frame.
+  Page: update() 0.009 ms still, 0.032 walking (no before taken).
+Playground page, 1920x1080, uncapped, settled, lowest of three loads:
+  loops and lookups in the shader: 0 to 0.1 ms, High 4.10 -> 4.09, 5.32 -> 5.27, 3.45 -> 3.46, 5.28 -> 5.26
+  uneven ends (mown eye, mown down, wild eye, tall cut eye, tall cut 12 m up):
+    High 4.03 -> 4.03, 5.24 -> 5.26, 3.40 -> 3.39, 4.62 -> 4.68, 5.71 -> 5.90; Ultra within 0.1, one way or the other
+  Grass itself on High: 0.5 ms wild at eye level, 1.7 from 12 m up, 2.1 mown looked straight down on.
+Measuring trap: the GPU's clock drops after a light load, so an uncapped interval depends on what ran before it. Settle
+1.3 s under the load, mean over 0.9 s, shuffled, fresh loads, read the lowest. Repeats to 0.1 ms; single medians do not.
+Checked: stillcheck 20 of 20 against fresh pages; 7 crate tests; tsc; nine views a preset (Low and Medium before the uneven
+ends, which are blades only); tall cuts withered and green. Not measured: the city, the bench flight, Low and Medium, night.
+TypeScript left: groundPaint's and patchCells' class loops (on an edit only; candidates for Rust, not ported or benched),
+mownDensity's plan on a settings change, three.js and GPU glue.
+
+### 20 Dec 2026, later still: one field, fields on any ground, bumpiness 0
+
+Kobina: "I expect that settings will be for a given field of grass ... where is the bounding path and node for the grass
+field?"; "when I change the bumpiness settings to 0, i expect a all grass to be the same height"; "the grass and grass
+field system should work everywhere in and out of game".
+- Playground: one grass field (a grass patch, outline and nodes as in the editor) on bare earth; the panel is its
+  settings; double click on the outline adds a node, Delete takes picked ones out. Every patch, All grass, the three
+  patches and the Field choice are gone. The Ground texture switch is no longer kept between loads.
+- Grass system (game, editor, playground): the worker's culling now gets every field's outline that is not mown
+  (accra-grass set_fields, 'fieldset'), so a field on ground the classes call earth, concrete or anything is grass. The
+  game's layPatches painted the ground for such a field but never told the culling: its blades were missing.
+- Bumpiness under 30% takes the spread away, down to one height at 0 (the varieties' mean, meanHeight, table
+  PATCH_FLOWER.y / uGHMid; the cut on mown grass). It counts on mown grass now (kempt no longer zeroes it).
+Checked: 8 crate tests (a_field_on_bare_earth_is_grass); tsc; stillcheck 20 of 20; grassedgecheck all ok; playground field
+from 30 m, 150 m, corner; wild and mown at 55% and 0%. In the game a probe field at four spots in Bubuashie: all four
+were grass in the classes already, so the bare-earth case in the city is not shown by a picture (the playground's whole
+ground is earth and shows it). Not measured: cost (one box test a tile on a change; one texel read a corner under 30%).
+
+### 20 Dec 2026, Dried and Wilted, the field picked, Young palm out, ground opacity
+
+Kobina: "what we call withered now should be called dried. and let's separate it from wilted"; "select or deselect the
+grass field"; on Young palm "it's trash, let's remake it to look real of delete it"; "add ground texture opacity".
+- wither.wilt beside wither.amount (shown as Dried and Wilted; Patchiness and Patch size are both's). Dried is the
+  colour (blades and the ground under them, as before); Wilted is the shape (shorter, laid over, thinned, stiff in the
+  wind), the blades' alone. One noise for both (grassWither2): the lesser's patches lie in the greater's. Records saved
+  before take wilt = amount, so they look as they did. The wilted's share and level ride in PATCH_FLOWER.zw (patches)
+  and uGWilt (All grass); no new texel, one extra smoothstep a vertex.
+- Young palm deleted (settings PLANT_KINDS, plants.rs's arm); a saved eighth share is dropped on read.
+- Playground: a click in the field picks it, outside it or Escape unpicks it (no outline, nodes or settings then); the
+  Ground texture switch is a 0-100% slider (an earth sheet blended between the ground and the blades: renderOrder
+  -20 ground, -19 sheet, blades -8 up; drawn after the blades, its depth offset hid a 30 mm cut).
+Checked: tsc; 8 crate tests; grassedgecheck all ok (types Dried); stillcheck every edit shows; shots none / dried 70 /
+wilted 70 / both 70 (High); pick and unpick by clicks and Escape; ground 50% and 100% over the mown field. Not
+measured: frame cost.
+
+### 20 Dec 2026, Height down to 0.05, Mission grass (plume heads)
+
+- Height's floor 0.2 -> 0.05 (grassOf and the slider).
+- A seventh variety, Mission grass (Cenchrus polystachios), 0% by default: seed stalks end in a spindle (grass.ts
+  `plume`: widest 40% up the head, nodding at 1.15x the lean) coloured with spikelet chevrons in the fragment
+  (PLUME_GLSL, faded to their mean by fwidth; vGP carries the place on the head). Shot close, dry, middle, 30 m: from a
+  few metres on it reads as tall grass in tan heads; up close the heads are smooth flat spindles, not the ragged
+  feathery clusters of Kobina's picture (a blade is a 7-vertex strip and no discard: no ragged edge). Real heads up
+  close would need geometry (the plants layer's Rust models). Not measured.
+- No impostors or billboards for blades: three rings (1 m fine, 2 m, 4 m one-triangle and tufts), thinned and
+  widened by distance, then the grass shader past the reach (350 m High, 800 Ultra); none on Low/Medium.
+
+### 20 Dec 2026, today's grass against yesterday's (HEAD a5b5182 for the grass)
+
+Two code-only copies served side by side (HEAD and the working tree, public/ linked; scratchpad vs.mjs), game page,
+harness, High, 1920x1080, people/traffic/birds/trade/sound off, three rounds in shuffled order, uncapped, median of 290
+frames a pose; grass's cost = grassBlades:0,grassPlants:0 against on, in each copy (the copies differ also by other
+sessions' uncommitted work, which the difference cancels). Pose: Awudome's tall grass (-595,-4535), heading 0. Rounds
+agreed within 0.3 ms. Kotoka's field (5700,-700) is bare earth in the live data now, in both copies: not a pose any more.
+              yesterday on/off -> grass    today on/off -> grass
+  eye 1.6 m   13.40 / 12.25 -> 1.14 ms     14.78 / 15.07 -> -0.29 ms
+  8 m up      18.49 / 13.81 -> 4.68        15.69 / 12.70 -> 2.99
+  25 m up     24.33 / 16.16 -> 8.18        26.30 / 19.37 -> 6.93
+Today's grass costs 1.2 to 1.7 ms less a frame at all three. Open: today's eye-level frame without blades is dearer than
+with them (15.07 vs 14.78, every round); grass at 25 m up still ~7 ms of a 1080p frame.

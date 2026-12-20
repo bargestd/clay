@@ -6,6 +6,7 @@ export const __wbg_groundkit_free: (a: number, b: number) => void;
 export const __wbg_groundmesh_free: (a: number, b: number) => void;
 export const __wbg_groundterrain_free: (a: number, b: number) => void;
 export const __wbg_railcrossings_free: (a: number, b: number) => void;
+export const carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const groundbed_at: (a: number, b: number, c: number) => number;
 export const groundbed_corner: (a: number, b: number, c: number) => number;
 export const groundbed_count: (a: number) => number;
@@ -76,6 +77,8 @@ export const railcrossings_point: (a: number, b: number, c: number, d: number) =
 export const railcrossings_rows: (a: number) => [number, number];
 export const railcrossings_strip: (a: number, b: number) => [number, number];
 export const railcrossings_within: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+export const ring_cells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
+export const ring_tris: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;

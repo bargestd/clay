@@ -820,6 +820,76 @@ export class RailCrossings {
     }
 }
 if (Symbol.dispose) RailCrossings.prototype[Symbol.dispose] = RailCrossings.prototype.free;
+
+/**
+ * How sharp each node's edge is after a reshape (0 natural .. 1 sharp). A node kept keeps its own: by its index when as
+ * many nodes are left (a drag, a move, a turn), else by its place. A new one (put on the line, a corner rounded, rings
+ * merged) takes that of the old outline where it lies, which passes from each node's to the next's; off the old outline,
+ * the nearer node's.
+ * @param {Float64Array} old
+ * @param {Float64Array} levels
+ * @param {Float64Array} _new
+ * @returns {Float64Array}
+ */
+export function carry_edges(old, levels, _new) {
+    const ptr0 = passArrayF64ToWasm0(old, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(levels, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF64ToWasm0(_new, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.carry_edges(ptr0, len0, ptr1, len1, ptr2, len2);
+    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v4;
+}
+
+/**
+ * The cells (by their middles) inside each ring, in order: three numbers a run (cell of its west end, cells in it, the
+ * ring). Rings one after another (local m), each from `start[k]` to `start[k + 1]`; the grid `w` x `h` of `cell` m from
+ * its west and north edges. `inset`: per ring, how far inside its outline a cell's middle must lie (0: anywhere in it).
+ * @param {Float64Array} pts
+ * @param {Uint32Array} start
+ * @param {Float64Array} inset
+ * @param {number} w
+ * @param {number} h
+ * @param {number} x0
+ * @param {number} y1
+ * @param {number} cell
+ * @returns {Uint32Array}
+ */
+export function ring_cells(pts, start, inset, w, h, x0, y1, cell) {
+    const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF64ToWasm0(inset, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.ring_cells(ptr0, len0, ptr1, len1, ptr2, len2, w, h, x0, y1, cell);
+    var v4 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v4;
+}
+
+/**
+ * Outlines as triangles (ear clipping): x, y and the ring's own value, nine numbers a triangle. Rings as in `ring_cells`.
+ * @param {Float64Array} pts
+ * @param {Uint32Array} start
+ * @param {Float32Array} val
+ * @returns {Float32Array}
+ */
+export function ring_tris(pts, start, val) {
+    const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF32ToWasm0(val, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.ring_tris(ptr0, len0, ptr1, len1, ptr2, len2);
+    var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v4;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,

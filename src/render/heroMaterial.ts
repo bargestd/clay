@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
-import { GRASS_CANOPY_GLSL, GRASS_GLSL, grassCanopyLight } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, grassCanopyLight, grassDry } from './grassGlsl';
 import { CONC_WEATHER_GLSL } from './groundGlsl';
 import { kitTex } from './kit/material';
 import { FACADE, HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
@@ -179,7 +179,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   if (weather > 0) (opaque.defines as Record<string, string>).CONC_WEATHER = '';
   opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '') + (weather > 0 ? '-cw' : '');
   opaque.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos,
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uGDry: grassDry.uGDry, uLogos,
       uMurals, uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
     if (rl) Object.assign(sh.uniforms, { uFacade: FACADE.uFacade, uRelief: { value: rl.tex }, uReliefG: { value: rl.g }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() } });
     wetPatch(sh, shared);
@@ -209,7 +209,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
-        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass; uniform sampler2D uLogos; uniform sampler2D uMurals;
+        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass; uniform vec4 uGDry; uniform sampler2D uLogos; uniform sampler2D uMurals;
         uniform sampler2DArray uKitA; uniform sampler2DArray uKitN;
         ${HAZE_PARS}
         ${COMMON}
@@ -380,6 +380,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           vec2 hLw = vec2(vHazeW.x, -vHazeW.z);
           float hLp = grassPatch(hLw);
           hBase = grassGreen(hLp, max(grassLush(uGrass.y), 0.85)) * (0.9 + 0.22 * grassGust(hLw, uGrass.x));
+          hBase = grassStraw(hBase, grassWither(hLw, uGDry));   // (All grass's withering)
           float hStripe = step(0.5, fract(hLw.x / 2.4 + 0.15 * vn(hLw * 0.05)));
           hK = (0.94 + 0.08 * vn(hLw * 0.9)) * (1.0 + hNear * 0.05 * (hStripe - 0.5));
           // under the grass blades (uGrass.z their radius, 0 without them): the lawn between them, in their shade
