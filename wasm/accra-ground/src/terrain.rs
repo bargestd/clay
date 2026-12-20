@@ -271,7 +271,7 @@ impl NoFine {
                 }
             }
         }
-        tiles.sort_unstable();
+        crate::small::sort(&mut tiles, |a, b| a < b);
         tiles.dedup();
         if tiles.is_empty() { return none; }
         let s = FINE_SQUARE;

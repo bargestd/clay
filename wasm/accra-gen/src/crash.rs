@@ -259,7 +259,7 @@ impl Walls {
         let mut room = vec![[f64::INFINITY; 2]; dm.len()];
         if dm.len() > 1 {
             let mut by: Vec<usize> = (0..dm.len()).collect();
-            by.sort_by(|p, q| dm[*p].s.total_cmp(&dm[*q].s));
+            accra_ground::small::sort(&mut by, |p, q| dm[*p].s.total_cmp(&dm[*q].s).is_lt());
             let want: Vec<P2> = by.iter().map(|k| { let p = self.m.g.site.as_ref().unwrap().placed(&kind.hit(&dm[*k])); [p[0], p[1] - p[0]] }).collect();
             for i in 0..by.len() - 1 {
                 let (a, b) = (by[i], by[i + 1]);
@@ -472,12 +472,12 @@ impl Walls {
         let round = |v: f64| jround(v * 1000.0) / 1000.0;
         let mut rows = vec![round(-0.2), round(hgt)];
         for q in gone { for k in &q.cs { if q.s + k.b > u0 && q.s + k.a < u1 { rows.extend([k.v0, k.v1].map(|v| round(v.min(hgt).max(-0.2)))); } } }
-        rows.sort_by(f64::total_cmp);
+        accra_ground::small::sort_total(&mut rows);
         rows.dedup();
         // what is left of the piece in a row: [u0, u1] less the spans gone over the row's middle
         let left = |vm: f64| {
             let mut cut: Vec<P2> = gone.iter().flat_map(|q| q.cs.iter().filter(|k| vm > k.v0 && vm < k.v1).map(|k| [q.s + k.a, q.s + k.b])).collect();
-            cut.sort_by(|p, q| p[0].total_cmp(&q[0]));
+            accra_ground::small::sort(&mut cut, |p, q| p[0].total_cmp(&q[0]).is_lt());
             let (mut out, mut at): (Vec<P2>, f64) = (vec![], u0);
             for [a, b] in cut {
                 if a > at { out.push([at, a.min(u1)]); }

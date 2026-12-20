@@ -33,8 +33,8 @@ impl Grid {
     fn sample(&self, x: f64, y: f64) -> f64 {
         let mut fx = (x - self.x0) / self.res - 0.5;
         let mut fy = (self.y1 - y) / self.res - 0.5;
-        fx = fx.clamp(0.0, self.w as f64 - 1.001);
-        fy = fy.clamp(0.0, self.h as f64 - 1.001);
+        fx = accra_ground::small::clamp(fx, 0.0, self.w as f64 - 1.001);
+        fy = accra_ground::small::clamp(fy, 0.0, self.h as f64 - 1.001);
         let i = fx as usize;
         let j = fy as usize;
         let tx = fx - i as f64;

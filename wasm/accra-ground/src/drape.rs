@@ -173,7 +173,7 @@ impl On<'_> {
                 k += 1.0;
             }
         }
-        ts.sort_by(|a, b| a.total_cmp(b));
+        crate::small::sort_total(&mut ts);
         let mut fa = f0;
         for k in 0..=ts.len() {
             let fb = if k < ts.len() { f0 + (f1 - f0) * ts[k] } else { f1 };

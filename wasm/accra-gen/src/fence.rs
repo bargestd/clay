@@ -210,7 +210,7 @@ impl Fence {
             if at < -0.3 || at > l + 0.3 { continue; }
             let d = ((q[0] - a[0]) * e[1] - (q[1] - a[1]) * e[0]).abs() / l;
             if d >= bd { continue; }
-            let m = at.clamp(self.s.gate / 2.0, l - self.s.gate / 2.0);
+            let m = accra_ground::small::clamp(at, self.s.gate / 2.0, l - self.s.gate / 2.0);
             let p = |u: f64| [a[0] + e[0] * u / l, a[1] + e[1] * u / l];
             bd = d;
             best = Some((s, p(m - self.s.gate / 2.0), p(m + self.s.gate / 2.0)));

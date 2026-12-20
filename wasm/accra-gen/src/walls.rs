@@ -508,7 +508,7 @@ impl Walls {
         let bin: Vec<u8> = t.iter().map(|q| {
             let [a, b, c] = q.map(|i| v[i as usize]);
             let (e, n) = ((a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0);
-            let at = |x: f64| (x / size).floor().clamp(0.0, bins as f64 - 1.0) as usize;
+            let at = |x: f64| accra_ground::small::clamp((x / size).floor(), 0.0, bins as f64 - 1.0) as usize;
             (at(half - n) * bins + at(e + half)) as u8
         }).collect();
         // (the triangles by square, in their order: one pass to count, one to place)
@@ -680,7 +680,7 @@ pub(crate) fn cut_line(p: &[P2], cuts: &[f64], ways: &[f64]) -> Vec<Vec<P2>> {
             }
             for c in ways.chunks_exact(5) { if let Some(g) = clear_span(c, a, b) { gone.push(g); way = true; } }
         }
-        gone.sort_by(|p, q| p[0].total_cmp(&q[0]));
+        accra_ground::small::sort(&mut gone, |p, q| p[0].total_cmp(&q[0]).is_lt());
         let mut t = 0.0;
         for &[g0, g1] in &gone {
             if g1 <= t { continue; }
@@ -981,7 +981,7 @@ impl Walls {
                 // (a piece a fractured span runs into: the plain wall either side of it; the span is drawn below)
                 let mut spans: Vec<[f64; 2]> = fx.iter().filter(|f| f.rest && f.seg == s && f.s0 < u1 && f.s1 > u0).map(|f| [f.s0, f.s1]).collect();
                 if spans.is_empty() { self.plain_piece(p, q, [ga, gb], [u0, u1], tt, t, o.spikes); continue; }
-                spans.sort_by(|p, q| p[0].total_cmp(&q[0]));
+                accra_ground::small::sort(&mut spans, |p, q| p[0].total_cmp(&q[0]).is_lt());
                 let on = |u: f64| [a[0] + tt[0] * (u - run), a[1] + tt[1] * (u - run)];
                 let mut from = u0;
                 for f in spans.iter().map(Some).chain([None]) {
@@ -1187,7 +1187,7 @@ impl Walls {
                     if u > ua + 0.005 && u < ub - 0.005 { us.push(u); }
                 }
                 us.push(ub);
-                us.sort_by(f64::total_cmp);
+                accra_ground::small::sort_total(&mut us);
                 // (the unit as the game's collision: its middle, the ground there, its top as the mean of its ends')
                 let f = ((ua + ub) / 2.0 - at[s]) / len;
                 let p = [a[0] + d[0] * f, a[1] + d[1] * f];

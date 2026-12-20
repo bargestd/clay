@@ -7,6 +7,7 @@
 //! What crosses the boundary: one number for one height (`height_at`), or a batch, written into the room the module
 //! keeps (`room`) and read back from where it says (`out_ptr`), so nothing is allocated a call.
 pub mod drape;
+pub mod small;
 pub mod terrain;
 #[cfg(test)]
 mod tests;

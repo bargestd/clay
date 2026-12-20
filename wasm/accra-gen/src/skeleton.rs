@@ -232,7 +232,7 @@ impl Skeleton {
                 }
                 let t = ev.t.max(self.now);
                 self.now = t;
-                if self.debug { eprintln!("edge event t={:.6} a={} b={} edge={}", t, ev.a, ev.b, self.vtx[a].eout); }
+                if cfg!(test) && self.debug { eprintln!("edge event t={:.6} a={} b={} edge={}", t, ev.a, ev.b, self.vtx[a].eout); }
                 self.handle_edge(ev.a, t);
                 true
             } else {
@@ -242,7 +242,7 @@ impl Skeleton {
                 let t = ev.t.max(self.now);
                 self.now = t;
                 let r = self.handle_split(ev.a, ev.b, t);
-                if self.debug { eprintln!("split event t={:.6} v={} edge={} -> {}", t, ev.a, ev.b, r); }
+                if cfg!(test) && self.debug { eprintln!("split event t={:.6} v={} edge={} -> {}", t, ev.a, ev.b, r); }
                 r
             };
             if ok {

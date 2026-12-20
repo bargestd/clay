@@ -325,8 +325,8 @@ fn grow(b: &Blow, near: &Near, r: &mut Dice, pending: &mut Vec<(f64, f64, f64, i
             break;
         }
         if u < 0.002 || u > b.w - 0.002 || v < 0.002 || v > b.h - 0.002 {
-            line.push(u.clamp(0.0, b.w));
-            line.push(v.clamp(0.0, b.h));
+            line.push(accra_ground::small::clamp(u, 0.0, b.w));
+            line.push(accra_ground::small::clamp(v, 0.0, b.h));
             break;
         }
         if length > 0.012 {
@@ -364,7 +364,7 @@ fn trace_cracks(b: &Blow, near: &mut Near, out: &mut Vec<Crack>) {
             order.push(k);
         }
     }
-    order.sort_by(|&x, &y| ratio[y].partial_cmp(&ratio[x]).unwrap_or(std::cmp::Ordering::Equal));
+    accra_ground::small::sort(&mut order, |&x, &y| ratio[y] < ratio[x]);
     let mut pending: Vec<(f64, f64, f64, i32)> = Vec::new();
     for &k in &order {
         if out.len() > 120 {
@@ -431,7 +431,7 @@ fn breach_edges(b: &Blow, near: &mut Near, out: &mut Vec<Crack>) -> Vec<f64> {
             let n = 2 + (r.next() * 2.0).floor() as i32;
             for k in 1..=n {
                 let v1 = if k == n { b.h + 0.02 } else { (b.h * k as f64) / n as f64 + (r.next() - 0.5) * 0.2 };
-                let u1 = (u + side * (r.next() - 0.25) * 0.35).clamp(0.01, b.w - 0.01);
+                let u1 = accra_ground::small::clamp(u + side * (r.next() - 0.25) * 0.35, 0.01, b.w - 0.01);
                 wander(b, u, v, u1, v1, 0.04, 15 + k, &mut line);
                 u = u1;
                 v = v1;
@@ -449,7 +449,7 @@ fn breach_edges(b: &Blow, near: &mut Near, out: &mut Vec<Crack>) -> Vec<f64> {
             }
             let q = r.next();
             let step = if q < 0.2 { -bl / 2.0 } else if q < 0.4 { 0.0 } else if q < 0.85 { bl / 2.0 } else { bl };
-            let nu = (u + side * step * (0.8 + 0.4 * r.next())).clamp(0.01, b.w - 0.01);
+            let nu = accra_ground::small::clamp(u + side * step * (0.8 + 0.4 * r.next()), 0.01, b.w - 0.01);
             if (nu - u).abs() > 1e-3 {
                 wander(b, u, v, nu, v, 0.025, 13, &mut line);
             }
@@ -527,8 +527,8 @@ fn hole_edge(b: &Blow, near: &mut Near, out: &mut Vec<Crack>) -> Vec<f64> {
         for k in 0..n {
             let a = (k as f64 / n as f64) * PI * 2.0;
             let f = 1.0 + 0.18 * noise(a.cos(), a.sin(), 0.7, b.s(65)) + 0.08 * noise(a.cos() * 3.0, a.sin() * 3.0, 0.7, b.s(66));
-            poly.push((b.u + rx * f * a.cos()).clamp(0.02, b.w - 0.02));
-            poly.push((b.v + ry * f * a.sin()).clamp(0.02, b.h - 0.02));
+            poly.push(accra_ground::small::clamp(b.u + rx * f * a.cos(), 0.02, b.w - 0.02));
+            poly.push(accra_ground::small::clamp(b.v + ry * f * a.sin(), 0.02, b.h - 0.02));
         }
     }
     ring_crack(&poly, 0.002, near, out);
@@ -1437,7 +1437,7 @@ pub fn roughen(positions: &[f32], normals: &[f32], uvs: &[f32], indices: &[u32],
                 if on.is_empty() {
                     continue;
                 }
-                on.sort_by(|u, w| u.1.partial_cmp(&w.1).unwrap_or(std::cmp::Ordering::Equal));
+                accra_ground::small::sort(&mut on, |u, w| u.1 < w.1);
                 // the triangle as a fan from its far corner over the edge's new points (each a vertex of its own)
                 let mut prev = ia as u32;
                 let mut fan: Vec<u32> = Vec::new();
