@@ -3,6 +3,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { setData, setDataStep } from '../ui/props';
 import { button, buttons, group, note, row, section, select, slider, type Items } from '../ui/panel/items';
+import { leavesSection } from './fallenLeaves';
 import { SPECIES_NAMES, hashOf, recOf } from '../ext/plants/module';
 import { VEG_BEND_MAX, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SSTEP } from '../../veg/species';
 import { vegTreeAt } from '../../veg/dealt';
@@ -50,5 +51,6 @@ export function plantsPanel(e: EntityBase): Items {
       ...(shrub ? [] : [slider(`Trunk bend (${bend * VEG_BEND_STEP}°${r.bend === undefined ? ', its own' : ''})`, bend, [0, VEG_BEND_MAX, 1], (v) => setData(e.id, 'bend', Math.round(v)), { history: 'Trunk bend', key: 'bend' })]),
       slider(`Facing (${Math.round(yaw)}° from east${r.yaw === undefined ? ', its own' : ''})`, yaw, [0, 359, 1], (v) => setData(e.id, 'yaw', Math.round(v)), { history: 'Plant facing', key: 'yaw' }),
     ]),
+    leavesSection(e),
   ], { tone: 'selection', key: 'plant' })];
 }

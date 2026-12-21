@@ -7,6 +7,7 @@ import init, { Edits, Plants } from '../wasm/veg/accra_veg.js';
 import { VEG_TREE_KINDS, VEG_TREE_MODELS, VEG_TREE_PALMS } from './eden.gen';
 import { VEG_HT, VEG_S0, VEG_SSTEP } from './species';
 import { COLOUR_KIND, FLAMBOYANT, VEG_CITY_SHARES, VEG_FLOWERING, VEG_SPECIES_H, vegCityPools, vegModelH, vegPoolFor, type Pool } from './dealt';
+import { leafCrowns } from './fallen';
 import { NEW_GARDEN, NEW_WILD, SHRUB_ANY, SHRUB_GARDEN } from './shrubs';
 
 export interface PlantsKit { p: Plants; e: Edits; memory: WebAssembly.Memory }
@@ -76,6 +77,7 @@ export function plantsKit(): Promise<PlantsKit> {
     const p = new Plants();
     fill(p);
     const e = new Edits();
+    e.set_crowns(...leafCrowns());
     return { p, e, memory: w.memory };
   }));
 }

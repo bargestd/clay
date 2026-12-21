@@ -172,6 +172,8 @@ export class StreetLife {
   private interval = STEP * 1000;
   private simT = 0;
   private simSpan = STEP;
+  /** the game seconds between the snapshot's two places of each vehicle (the fallen leaves' wakes: src/render/leaves.ts) */
+  get stepSeconds(): number { return this.simSpan; }
   private spare: ArrayBuffer | null = null;
   private current: ArrayBuffer | null = null;
   private readonly cam = new Float32Array(11);

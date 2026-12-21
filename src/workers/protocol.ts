@@ -43,6 +43,7 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** Quality.drainCover (with the concrete): covered drains' tops in a mesh of their own for their shader */ drainCover?: boolean;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
+  /** every tree sheds the default leaves (Quality.leaves and leafTrees) */ leafTrees?: boolean;
   /** for the look checks: every tree drawn as this model (src/veg/eden.gen.ts VEG_TREE_MODELS; ?vegmodel=N), -1 as dealt; plus (tone + 1) * 128 with ?vegtone=T */ vegSlot?: number;
   /** for the look checks: false deals every tree as its pipeline tone says, as before the city's colours (?vegcity=0) */ vegCity?: boolean;
   /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;

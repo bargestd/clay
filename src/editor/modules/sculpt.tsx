@@ -103,6 +103,7 @@ function rebuildOn(keys: Iterable<string>): void {
   standsGroundChanged();
   linesGroundChanged();
   fxGroundChanged();
+  host().leavesGround(keys);
   seabedChanged(keys);
 }
 

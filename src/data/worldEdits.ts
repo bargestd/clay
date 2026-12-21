@@ -142,6 +142,13 @@ export interface BuildingPlace {
   settlement?: string;
 }
 
+/** the fallen and falling leaves under a plant, or under each of a planted area's (src/veg/fallen.ts: what each starts
+ *  at): none of it, no leaves. `ground` 0..1 how much of the ground they cover; `fall` how many come down a minute;
+ *  `spread` how far out they lie (of the crown's radius); `pile` the height of a heap at the trunk (m); `green`, `dry`
+ *  and `rot` 0..1 the share fallen green, dried out, rotting; `vary` 0..1 how far each plant's amounts
+ *  differ from these, by its own hash; `leaf` whose leaves (LEAF_KINDS; none: the plant's own) */
+export interface PlantLeaves { /** none, where trees have them by default (Quality.leafTrees) */ off?: boolean; ground?: number; fall?: number; spread?: number; pile?: number; green?: number; dry?: number; rot?: number; vary?: number; leaf?: number }
+
 /** a plant placed or changed by hand: local metres, and the pack's classes */
 export interface PlantEdit {
   /** what it stands for: "qx,qy" of the pack's plant it replaces (moved or changed), or the id of one placed by hand */
@@ -162,6 +169,7 @@ export interface PlantEdit {
   yaw?: number;
   /** a shrub's kind (src/veg/shrubs.ts SHRUB_KINDS; none: one its place gives) */
   kind?: number;
+  leaves?: PlantLeaves;
 }
 
 export interface BlockEdits {
@@ -317,11 +325,11 @@ export const SHOP_GATES = ['Perforated roller grille', 'Roller shutter', 'Glass 
  *  VEG_MASK_N bits, 5 m cells from the block's south-west corner, rows north: inside its outline, off water, buildings
  *  and roads), the species' weights (src/veg/species.ts), plants a hectare, the size classes, its seed, and whether the
  *  plants the pipeline put there are taken out first */
-export interface VegArea { id: string; mask: string; mix: number[]; density: number; k: [number, number]; seed: number; clear?: boolean }
+export interface VegArea { id: string; mask: string; mix: number[]; density: number; k: [number, number]; seed: number; clear?: boolean; leaves?: PlantLeaves }
 export const VEG_MASK_N = 100;
 
 /** a planted area as the editor keeps it: its outline and its planting (each block it covers holds a VegArea) */
-export interface VegAreaRec { id: string; name: string; ring: [number, number][]; mix: number[]; density: number; k: [number, number]; seed: number; clear?: boolean; hidden?: boolean }
+export interface VegAreaRec { id: string; name: string; ring: [number, number][]; mix: number[]; density: number; k: [number, number]; seed: number; clear?: boolean; hidden?: boolean; leaves?: PlantLeaves }
 
 /** wall materials (pipeline plots.py MAT), and two the editor alone lays (src/gen/walls.ts: Kobina, 16 Oct 2026): a white
  *  balustrade (its height the rail's top, 1 m as a rule), and white piers with black arched railings on a white base,

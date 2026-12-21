@@ -4,6 +4,7 @@ import { useEditor } from '@sculptor/state/store';
 import { setData, setDataStep } from '../ui/props';
 import { button, buttons, group, note, row, section, slider, toggle, type Items } from '../ui/panel/items';
 import { areaOf } from '../draw';
+import { leavesSection } from './fallenLeaves';
 import { SPECIES_NAMES } from '../ext/plants/module';
 import { PRESETS, isArea, ringOf } from '../modules/vegAreas';
 
@@ -25,6 +26,7 @@ function areaPanel(e: EntityBase): Items {
       slider('Largest (size class)', k[1], [8, 31, 1], (v) => setData(e.id, 'k', [k[0], Math.max(v, k[0])]), { history: 'Planting size' }),
     ]),
     section('Species', SPECIES_NAMES.map((n, i) => slider(n, mix[i] ?? 0, [0, 1, 0.05], (v) => { const m = [...mix]; m[i] = v; setData(e.id, 'mix', m); }, { history: 'Planting mix' }))),
+    leavesSection(e),
   ], { tone: 'selection', key: 'area' })];
 }
 

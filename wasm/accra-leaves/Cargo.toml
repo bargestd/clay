@@ -1,0 +1,23 @@
+[package]
+name = "accra-leaves"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight's fallen leaves (wasm): leaves painted by plant, drifts that pile, rot and blow in the wind and in the air cars push"
+license = "UNLICENSED"
+publish = false
+
+# No wasm-bindgen: plain functions and pointers, as accra-audio, so the one-file playground can carry the module inside it.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+
+[features]
+# the game's module (src/wasm/leaffall: game.rs) instead of the street playground's (src/wasm/leaves)
+game = []
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

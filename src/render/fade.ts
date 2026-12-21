@@ -44,6 +44,9 @@ export const FADE = {
    *  by their size on screen: roadMaterial.ts ROAD_LEAVES); the trees' canopy tiles are kept this far and 300 m more
    *  (src/render/canopyAtlas.ts) */
   leaves: { near: 150, far: 400, mask: 0.35 },
+  /** the fallen leaves' sheet (src/render/leaves.ts), over the ground where they are too far to be drawn one by one:
+   *  from 0.6 of Quality.leafFar to it (setFadeReach) */
+  leafSheet: { near: 0, far: 0, mask: 0.35 },
   /** the road markings' close look (roadMaterial.ts paintOn and the paint's raised edges: the road's stones through
    *  worn paint, the grime in its hollows, its edge towards the eye, its rounded sides); Kobina, 5 Dec 2026: "the
    *  fidelity should be visible from about 40 metres away at any angle, until lower fidelity starts showing". Within

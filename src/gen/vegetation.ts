@@ -32,6 +32,8 @@ export interface VegChunk {
   /** the chunk's centre (local x, y) */
   centre: [number, number];
   genMs: number;
+  /** the beds of fallen leaves under the plants that have them (src/veg/fallen.ts; wasm/accra-leaves game.rs BED) */
+  beds?: Float32Array;
 }
 
 /** the hash a plant's turn, tone jitter, sway and trunk bend come from: its place in its chunk's grid and the chunk
@@ -149,5 +151,5 @@ export function buildVegChunkRs(kit: PlantsKit, pack: VegPack, key: number, cent
 }
 
 export function vegTransfer(v: VegChunk | null): ArrayBufferLike[] {
-  return v ? [v.inst.buffer, v.prm.buffer, v.cells.buffer] : [];
+  return v ? [v.inst.buffer, v.prm.buffer, v.cells.buffer, ...(v.beds ? [v.beds.buffer] : [])] : [];
 }

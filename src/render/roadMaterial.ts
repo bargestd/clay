@@ -657,7 +657,12 @@ const WEAR_MAIN = /* glsl */ `
                 } else dens *= smoothstep(0.5, 0.85, dz.b) * 0.35;
               }
               float lfar = fadeK(uFade[FADE_LEAVES], dist, fdM);
-              if (dens > 0.01 && lfar > 0.0) dens *= smoothstep(0.1, 0.6, canopyAt(wxz)); else dens = 0.0;
+              
+            #if TREE_LEAVES > 0
+            if (dens > 0.01 && lfar > 0.0) dens *= smoothstep(0.1, 0.6, canopyAt(wxz)); else dens = 0.0;
+            #else
+            dens = 0.0; // (the trees' own fallen leaves instead: src/render/leaves.ts, Quality.leafTrees)
+            #endif
               if (dens > 0.01) {
                 vec3 lc = vec3(0.0); vec2 lg = vec2(0.0);
                 float la = leafPile(wxz, dens, px, lfar, V, dPx, dPy, lc, lg);
@@ -692,7 +697,12 @@ const DIRT_MAIN = /* glsl */ `
             // (only under trees: ROAD_LEAVES)
             float dens = smoothstep(0.45, 0.8, rnoise(wxz * 0.025 + 13.0)) * smoothstep(0.55, 0.85, rnoise(wxz * 0.33 + 2.0)) * 0.35;
             float lfar = fadeK(uFade[FADE_LEAVES], dist, fdM);
+            
+            #if TREE_LEAVES > 0
             if (dens > 0.01 && lfar > 0.0) dens *= smoothstep(0.1, 0.6, canopyAt(wxz)); else dens = 0.0;
+            #else
+            dens = 0.0; // (the trees' own fallen leaves instead: src/render/leaves.ts, Quality.leafTrees)
+            #endif
             if (dens > 0.01) {
               vec3 lc = vec3(0.0); vec2 lg = vec2(0.0);
               float la = leafPile(wxz, dens, gpx, lfar, V, dPx, dPy, lc, lg);
@@ -802,7 +812,12 @@ const CONC_MAIN = /* glsl */ `
             // (only under trees: ROAD_LEAVES)
             float dens = smoothstep(0.5, 0.85, rnoise(wxz * 0.025 + 13.0)) * smoothstep(0.6, 0.9, rnoise(wxz * 0.3 + 2.0)) * 0.45;
             float lfar = fadeK(uFade[FADE_LEAVES], dist, fdM);
+            
+            #if TREE_LEAVES > 0
             if (dens > 0.01 && lfar > 0.0) dens *= smoothstep(0.1, 0.6, canopyAt(wxz)); else dens = 0.0;
+            #else
+            dens = 0.0; // (the trees' own fallen leaves instead: src/render/leaves.ts, Quality.leafTrees)
+            #endif
             if (dens > 0.01) {
               vec3 lc = vec3(0.0); vec2 lg = vec2(0.0);
               float la = leafPile(wxz, dens, gpx, lfar, V, dPx, dPy, lc, lg);
@@ -1133,7 +1148,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
   stencilCut(m);
   const gc = grass > 0 ? canopy : 0;
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, GROUND_DETAIL: gd };
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, GROUND_DETAIL: gd, TREE_LEAVES: u.uCan.value ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWind, grassDry, streetLightUniforms(shared), turfMask);
     wetPatch(sh, shared);

@@ -25,7 +25,7 @@ import { buildVegChunkRs, decodeVeg, vegTransfer, type VegChunk, type VegPack } 
 import { plantsKit } from '../veg/dealTables';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
-import { editPlants } from '../gen/worldEditsPlants';
+import { editPlants, roadSurfaces, type RoadSurfaces } from '../gen/worldEditsPlants';
 import { TerrainSampler, freeGrounds } from '../gen/terrainSampler';
 import { buildLinesChunk, drainsChunk, linesTransfer, setDrainCut, setLines } from '../gen/lines';
 import { cutDrains } from '../gen/drainConc';
@@ -55,7 +55,7 @@ const packs = new Map<string, Promise<DecodedPack>>();
 const wallPacks = new Map<string, Promise<WallData>>();
 const MAX_PACKS = 12;          // building and road packs of the ~6 packs around the camera
 const vegPacks = new Map<string, Promise<VegPack>>();
-let vegDensity = 1, vegSlot = -1, vegCity = true;
+let vegDensity = 1, vegSlot = -1, vegCity = true, leafTrees = false;
 let gateKit = false;                       // gates as records for the instanced models (Quality.gates)
 let wallStyles = true;                     // the staggered and old walls as themselves (Quality.wallStyles)
 let wallPiers = true;                      // the city's walls with piers (Quality.wallPiers)
@@ -118,6 +118,12 @@ function getYards(file: string): Promise<YardData | null> {
   return p;
 }
 
+/** a chunk's road surfaces (src/gen/worldEditsPlants.ts roadSurfaces), null where it has none */
+async function roadsOf(ci: number, cj: number): Promise<RoadSurfaces | null> {
+  const pk = await getPack(roadPack(`packs/r_${ci >> 2}_${cj >> 2}.bin`, ci, cj)).pack.catch(() => null);
+  const sl = pk?.roads ? pk.chunks.find((c) => c.ci === ci && c.cj === cj) : null;
+  return pk?.roads && sl ? roadSurfaces(pk.roads, sl.surf.first, sl.surf.count, pk.quant) : null;
+}
 function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
   const hit = vegPacks.get(file);
   if (hit) {
@@ -226,8 +232,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const centreV: [number, number] = [detail[0] + (vci + 0.5) * chunkSize, detail[1] + (vcj + 0.5) * chunkSize];
     // (with the editor's plant edits: src/gen/worldEdits.ts)
     // (outside the blocks isolated in the editor there are no plants while they are)
-    const veg = terrain && (!plantsOnly || plantsOnly.has(`${vci},${vcj}`))
-      ? editPlants(buildVegChunkRs(kitV, vd, m.cj, centreV, chunkSize, terrain, vegDensity, vegSlot), m.cj, centreV, chunkSize, terrain, vegDensity) : null;
+    const vegOn = !!terrain && (!plantsOnly || plantsOnly.has(`${vci},${vcj}`));
+    let veg = vegOn ? buildVegChunkRs(kitV, vd, m.cj, centreV, chunkSize, terrain!, vegDensity, vegSlot) : null;
+    // (with the trees' default leaves, the road-side ones: the chunk's road surfaces, from its road pack)
+    if (vegOn) veg = editPlants(kitV, veg, m.cj, centreV, chunkSize, terrain!, vegDensity, leafTrees ? await roadsOf(vci, vcj) : undefined);
     const vmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, veg, fetchMs: fetchMsV, fetchBytes: vc ? 0 : vd.bytes };
     active.delete(m.id);
     scope.postMessage(vmsg, vegTransfer(veg) as Transferable[]);
@@ -285,8 +293,9 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
       // (the plants as the view has them: the preset's density, the editor's edits: src/gen/vegetation.ts)
       const vk = m.ci * 4096 + m.cj;
-      const plants = vd && (!plantsOnly || plantsOnly.has(`${m.ci},${m.cj}`))
-        ? editPlants(buildVegChunkRs(kitC!, vd, vk, centreC, chunkSize, terrain, vegDensity, vegSlot), vk, centreC, chunkSize, terrain, vegDensity) : null;
+      const plantsOn = !plantsOnly || plantsOnly.has(`${m.ci},${m.cj}`);
+      let plants = vd && plantsOn ? buildVegChunkRs(kitC!, vd, vk, centreC, chunkSize, terrain, vegDensity, vegSlot) : null;
+      if (vd && plantsOn) plants = editPlants(kitC!, plants, vk, centreC, chunkSize, terrain, vegDensity);
       const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
       collide = collideBase(key, centreC, chunkSize, terrain,
         p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: ed?.skip } : null,
@@ -478,6 +487,7 @@ function handle(m: GenRequest): void {
     setDrainCut(m.concrete ? cutDrains : null);
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;
+    leafTrees = m.leafTrees === true;
     vegSlot = m.vegSlot ?? -1;
     vegCity = m.vegCity !== false;
     gateKit = m.gates === true;

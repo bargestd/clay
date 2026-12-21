@@ -1,0 +1,12 @@
+//! What the LODs cost and draw: looking down the street at eye level, on each preset. (cargo run --release --example lod)
+use accra_leaves::{lod::*, math::*, sim::*};
+fn eye(x: f32, y: f32, z: f32, yaw: f32) -> Eye { // yaw 0 looks west along the street
+    let (f, n, as_) = (1.0 / (0.74f32 / 2.0).tan(), 0.04, 16.0 / 9.0); let fw = v3(-yaw.cos(), -0.12, -yaw.sin()).norm(); let zz = fw * -1.0; let xx = v3(0.0, 1.0, 0.0).cross(zz).norm(); let yy = zz.cross(xx); let e = v3(x, y, z);
+    let v = [xx.x, yy.x, zz.x, 0.0, xx.y, yy.y, zz.y, 0.0, xx.z, yy.z, zz.z, 0.0, -xx.dot(e), -yy.dot(e), -zz.dot(e), 1.0]; let p = [f / as_, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, -1.0, -1.0, 0.0, 0.0, -2.0 * n, 0.0];
+    let mut m = [0.0; 16]; for c in 0..4 { for r in 0..4 { for k in 0..4 { m[c * 4 + r] += p[k * 4 + r] * v[c * 4 + k]; } } } Eye { vp: m, p: e, fpx: 1080.0 * f / 2.0 } }
+fn main() { for (n, b, reach, cap, puffs, heap, live) in [("low", 0, 0.0, 0, 140, 35.0, false), ("medium", 1600, 14.0, 2500, 200, 50.0, true), ("high", 5000, 30.0, 6000, 320, 80.0, true), ("ultra", 9500, 50.0, 12000, 480, 120.0, true), ("off", 9500, 50.0, 12000, 480, 120.0, true)] {
+    let mut s = Sim::new(); s.pr.budget = b; s.pr.reach = reach; s.pr.cap = cap; s.pr.puffs = puffs; s.pr.heap = heap; s.pr.live = live; s.pr.full = n == "off"; let t = std::time::Instant::now(); s.seed(7); let ts = t.elapsed().as_secs_f32() * 1e3; s.focus(-40.0); for _ in 0..12 { s.focus(-40.0); }
+    let (mut o, mut q): ([Vec<f32>; 3], [Vec<f32>; 3]) = Default::default(); let e = eye(-34.0, 1.65, 2.6, 0.12); for _ in 0..240 { s.step(1.0 / 60.0); pack(&mut s, &e, &mut o, &mut q); }
+    let (mut a, mut b2, mut mx) = (0.0, 0.0, 0.0f32); let mut c = Counts::default(); for k in 0..600 { if k % 200 == 0 { s.send(k / 200, 16.7, -1.0, 50.0); } let t = std::time::Instant::now(); s.step(1.0 / 60.0); let x = t.elapsed().as_secs_f32() * 1e3; a += x; mx = mx.max(x); let t = std::time::Instant::now(); c = pack(&mut s, &e, &mut o, &mut q); b2 += t.elapsed().as_secs_f32() * 1e3; }
+    let tri = c.n[0] * 64 + c.n[1] * 12 + c.n[2] * 2 + c.tiles[0] * 9600 + c.tiles[1] * 1440 + c.tiles[2] * 360; let mut w = 0.0f32; for k in 0..40 { let t = std::time::Instant::now(); s.focus(-40.0 - k as f32 * 1.5); w = w.max(t.elapsed().as_secs_f32() * 1e3); }
+    println!("{n}: seed {ts:.0} ms | step {:.2} worst {mx:.2} pack {:.2} ms | leaves {:?} tiles {:?} = {} k tris, fit {:.2} | window move worst {w:.2} ms, win at {:.1}", a / 600.0, b2 / 600.0, c.n, c.tiles, tri / 1000, s.fit, s.x0()); } }

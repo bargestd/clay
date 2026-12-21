@@ -39,7 +39,7 @@ import { createConcreteMaterial } from './surface/material';
 import { createDrainCoverMaterial } from './render/drainCover';
 import { concMeta, concTextures } from './surface/library';
 import { CanopyAtlas } from './render/canopyAtlas';
-import { setFade, setFadeSplat } from './render/fade';
+import { setFade, setFadeReach, setFadeSplat } from './render/fade';
 import { setAntiTile } from './render/antiTile';
 import { PROP, Props } from './render/props';
 import { DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
@@ -57,6 +57,7 @@ import { ShopGates } from './render/shopGates';
 import { RoofTanks } from './render/roofTanks';
 import { Trade } from './render/trade';
 import { TradeLoads } from './render/tradeLoads';
+import type { FallenLeaves } from './render/leaves';
 import { TelecomMasts } from './render/masts';
 import { getParam, paramValues, setParam } from './game/params';
 import { runLoadGraphs } from './game/graphLoad';
@@ -199,6 +200,8 @@ interface AccraApi {
   mixer?: SoundMixer;
   /** vegetation (src/render/vegetation.ts), once its models are in: trees and shrubs round the camera */
   veg?: Vegetation;
+  /** the fallen leaves under plants given them in the editor (src/render/leaves.ts) */
+  leaves?: FallenLeaves;
   /** the game (src/game, `?game=1`): its worker, input and snapshots */
   game?: GameMode;
   /** grass blades (src/render/grass.ts), on the presets that have them, once the city is flyable */
@@ -305,12 +308,14 @@ async function main(): Promise<void> {
   const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr, roofKit: q.roofKit });
   // how far each kind of detail reaches (src/render/fade.ts), before any material that reads it compiles
   setFade(q.fade, q.splatFar);
+  setFadeReach('leafSheet', Math.max(q.leafFar, 1));
   setRoofRanges(q.roofDepth, q.roofShadow);
   setAntiTile(q.antiTile);
   const roadUniforms = createRoadUniforms(q.roadWear, q.groundDetail);
   // where the game's trees stand (the vegetation's worker fills it as its chunks come): the roads' fallen leaves lie
   // only under them (Quality.groundDetail 2: src/render/canopyAtlas.ts)
-  const canopy = q.groundDetail > 1 && q.veg ? new CanopyAtlas(frame.detail, frame.chunk) : null;
+  // (none where the trees shed their own leaves, Quality.leafTrees: src/render/leaves.ts; Kobina, 21 Dec 2026)
+  const canopy = q.groundDetail > 1 && q.veg && !(q.leaves > 0 && q.leafTrees > 0) ? new CanopyAtlas(frame.detail, frame.chunk) : null;
   if (canopy) setRoadCanopy(roadUniforms, canopy);
   roadUniforms.uReliefFar.value = q.dirtReliefFar;
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
@@ -581,6 +586,8 @@ async function main(): Promise<void> {
   // the street life (its worker keeps its own copy)
   const roadBed = new RoadBed(frame.detail);
   const bedAtlas = new BedAtlas(frame.detail, roadBed.gx, roadBed.gy);
+  /** the fallen leaves (src/render/leaves.ts; Quality.leaves) */
+  let leaves: FallenLeaves | null = null;
   let lifeBed: ((ci: number, cj: number, tile: Float32Array | null) => void) | null = null;
   // what the main thread stood on the ground near the roads (signal poles and heads, junction boards, the editor's
   // signs, lamps and flags) is stood again when road chunks' ground laid flat comes or changes: a second after the last
@@ -738,7 +745,7 @@ async function main(): Promise<void> {
   /** without M5 (Low, Medium) the walls job builds the mesh fences and nothing else */
   const fencesAlone = !q.m5 && !(q.plainWalls > 0) && q.fences > 0;
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, leafTrees: q.leaves > 0 && q.leafTrees > 0, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -843,6 +850,7 @@ async function main(): Promise<void> {
       roadBed.set(ci, cj, tile);
       bedAtlas.set(ci, cj, tile);
       lifeBed?.(ci, cj, tile);
+      leaves?.groundMoved(frame.detail[0] + ci * frame.chunk, frame.detail[1] + cj * frame.chunk, frame.detail[0] + (ci + 1) * frame.chunk, frame.detail[1] + (cj + 1) * frame.chunk);
       groundMoved();
     }, concMat),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene, decalMat, concMat, coverMat),
@@ -1412,7 +1420,13 @@ async function main(): Promise<void> {
         sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, season: season === 'wet' ? 0 : season === 'dry' ? 1 : 0.4, layer: lighting ? 2 : 0, canopy });
       await v.load();
       if (!v.ready) return;
-      vegShell.setHost(v);
+      // (the fallen leaves of the plants given them in the editor: their beds come with the chunks' plants)
+      if (q.leaves > 0) {
+        leaves = api.leaves = new (await import('./render/leaves')).FallenLeaves({ renderer, scene, q, shared, terrain, detail: frame.detail, layer: lighting ? 2 : 0,
+          life: () => life, game: (out, cap) => game?.pressBoxes(out, cap) ?? 0 });
+        pickHide.push(leaves.group);
+      }
+      vegShell.setHost(leaves ? leaves.wrap(v) : v);
       pickHide.push(...v.roots);
       veg = api.veg = v;
       city.arrived('trees');
@@ -1638,7 +1652,7 @@ async function main(): Promise<void> {
       terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
       return gpuSculpt();
     },
-    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, turf: () => turfMap, grass: () => grass, veg: () => veg, shapeSeaBed,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, leavesAt: (x, z) => leaves?.bedAt(x, z) ?? false, leavesGround: (keys) => { for (const k of keys) { const [i, j] = k.split(',').map(Number), x = frame.detail[0] + i * frame.chunk, y = frame.detail[1] + j * frame.chunk; leaves?.groundMoved(x, y, x + frame.chunk, y + frame.chunk); } }, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, turf: () => turfMap, grass: () => grass, veg: () => veg, shapeSeaBed,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
@@ -1824,6 +1838,8 @@ async function main(): Promise<void> {
     masts?.update(camera, renderer);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, sdt);
+    // the fallen leaves: the camera, the wind and the vehicles near to their worker, its lists back to the GPU
+    leaves?.update(camera, sdt, p.y - ground, sNow / 1000);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
     turfMap?.update(p);                              // (the patches' map, when the camera has left its middle)
     grass?.update(camera, p.y - ground);

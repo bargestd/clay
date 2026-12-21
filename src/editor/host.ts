@@ -117,6 +117,10 @@ export interface EditorHost {
   tunnels(): Promise<Tunnels>;
   /** the weather (src/render/weather.ts: rain, wet, harmattan dust, lightning), made the first time asked */
   weather(): Weather;
+  /** the ground changed under these blocks ("ci,cj"): the fallen leaves lie on it again (src/render/leaves.ts) */
+  leavesGround(keys: Iterable<string>): void;
+  /** whether a plant at (x, z) (world, three's axes) sheds leaves from the generation's own bed (src/render/leaves.ts bedAt) */
+  leavesAt(x: number, z: number): boolean;
   /** the effects placed in the editor (src/render/fx.ts: smoke, fire, dust, spray, steam), made the first time asked */
   fx(): Promise<Fx>;
   /** the street lights and traffic lights placed in the editor (src/traffic/placedPoles.ts): set it the list on a change */

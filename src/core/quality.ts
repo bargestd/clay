@@ -170,6 +170,32 @@ export interface Quality {
    *  within Quality.roofTanks). M5 only (the building detail's radius). 0: no file fetched, no stand drawn.
    *  Costs: not measured yet. */
   yardTanks: number;
+  /** fallen and falling leaves under the plants and planted areas given them in the editor (src/render/leaves.ts,
+   *  wasm/accra-leaves in a worker of its own): the most leaves lying drawn one by one, each at one of three levels by its
+   *  size on the screen; 0 none (no module, no worker, no draws). Nothing is loaded until a plant with leaves is in a
+   *  loaded chunk. Cost: nine draws at most, four programs, 7 MB of pictures a kind of leaf in use, one buffer to the
+   *  worker and back a frame. Measured numbers: docs/worklog/leaves-session.md */
+  leaves: number;
+  /** how far they are drawn one by one (m; less by itself where more than `leaves` would be), their ground sheet rising
+   *  through them from 0.4 of it */
+  leafReach: number;
+  /** the most in the air at once: falling, and lifted by the wind and by vehicles */
+  leafAir: number;
+  /** how far their ground sheet is drawn (m) */
+  leafFar: number;
+  /** 1: the sheet carries the loose scatter past leafReach too; 0: heaps only (0.2 to 0.3 ms less on Low and Medium) */
+  leafSheet: number;
+  /** the fallen leaves' pictures' finest levels left out (0 all; 1 half the size, a quarter the memory): each kind of
+   *  leaf's colour and relief (128 x 256, ten) and litter (512 x 512, three) are 7.7 MB at 0, 1.9 at 1; up to eight
+   *  kinds. Painted the same, only less of it sent up */
+  leafTex: number;
+  /** 1: the road-side trees (a crown, or the metre past it, over a road surface: 312,388 of the city's 3.76 million
+   *  trees, at most 664 in a chunk) shed the default leaves (src/veg/fallen.ts LEAF_DEFAULTS) unless switched off on one
+   *  in the editor; they replace the leaves painted on the roads under trees (roadMaterial.ts ROAD_LEAVES, and the
+   *  canopy atlas made only for them), left out with it (Kobina, 21 Dec 2026: "add fallen leaves to only the plant that
+   *  had the previous flat texture (only road side trees)"). 0: only the plants given leaves. Worker: 0.12 ms a chunk.
+   *  Frame cost: docs/worklog/leaves-session.md */
+  leafTrees: number;
   /** the selling points (Kobina, 19 Dec 2026: src/render/trade.ts, wasm/accra-trade, tools/trade): umbrella stands, MoCa
    *  booths, food kiosks, market and roadside sellers. Drawn within this many metres: boxes and cones beyond 0.4 of it
    *  (two draws for all of them), each stand one mesh of at most 650 triangles within that (a draw a kind of stand, the
@@ -1407,7 +1433,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'low', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.75, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 48, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
-    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0,
+    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, leaves: 400, leafReach: 14, leafAir: 30, leafFar: 50, leafSheet: 0, leafTex: 1, leafTrees: 1,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, aoSamples: 16, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
@@ -1426,7 +1452,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'medium', pixelRatioCap: 1.5, frameHold: 1, scaleFloor: 0.85, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 96, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
-    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0,
+    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, murals: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0, roofKit: 0, roofDepth: 0, roofShadow: 0, roofParts: 0, secretRoofs: 0, roofTanks: 0, yardTanks: 0, leaves: 1000, leafReach: 20, leafAir: 60, leafFar: 70, leafSheet: 0, leafTex: 1, leafTrees: 1,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, aoSamples: 16, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
@@ -1445,7 +1471,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'high', pixelRatioCap: 1.75, frameHold: 1, scaleFloor: 1, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainFine: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
-    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60, roofKit: 1, roofDepth: 20, roofShadow: 0, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85,
+    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60, roofKit: 1, roofDepth: 20, roofShadow: 0, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, leaves: 2200, leafReach: 28, leafAir: 120, leafFar: 100, leafSheet: 1, leafTex: 0, leafTrees: 1,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, aoSamples: 16, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
@@ -1464,7 +1490,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'ultra', pixelRatioCap: 2, frameHold: 1, scaleFloor: 1, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainFine: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
-    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90, roofKit: 2, roofDepth: 35, roofShadow: 25, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85,
+    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, murals: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90, roofKit: 2, roofDepth: 35, roofShadow: 25, roofParts: 150, secretRoofs: 1, roofTanks: 150, yardTanks: 0.85, leaves: 3500, leafReach: 36, leafAir: 200, leafFar: 140, leafSheet: 1, leafTex: 0, leafTrees: 1,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, aoSamples: 64, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,

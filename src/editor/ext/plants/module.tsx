@@ -15,7 +15,7 @@ import { useTools } from '../../tools';
 import { blockPlants, loadedPlants } from './data';
 import { regenBlock } from '../../regen';
 import { blockAt } from '../../modules/blocks';
-import type { PlantEdit } from '../../../data/worldEdits';
+import type { PlantEdit, PlantLeaves } from '../../../data/worldEdits';
 import { VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SSTEP, VEG_WD0, VEG_WDSTEP } from '../../../veg/species';
 import { vegTreeAt } from '../../../veg/dealt';
 import { vegBendAt, vegPlantHash, vegYawOf } from '../../../gen/vegetation';
@@ -36,6 +36,8 @@ const packId = (key: string, qx: number, qy: number) => `plant:${key}:${qx},${qy
 export interface Rec { x: number; y: number; sp: number; k: number; w: number; h: number; tone: number; bend?: number; yaw?: number;
   /** a shrub's kind (src/veg/shrubs.ts), when set (otherwise its own: the pack's, or one where it stands gives) */
   kind?: number;
+  /** the leaves lying under it and falling from it, when it has them (src/veg/fallen.ts) */
+  leaves?: PlantLeaves;
   /** placed by hand: its tree dealt by its tone as set, not the city's colours (src/veg/dealt.ts vegDealCity) */
   placed?: boolean }
 
@@ -73,7 +75,7 @@ function hashIn(key: string, x: number, y: number, qx?: number, qy?: number): nu
 export const recOf = (e: EntityBase): Rec => {
   const w = worldOf(e);
   const opt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-  return { x: w.x, y: -w.z, sp: Number(e.data.sp), k: Number(e.data.k), w: Number(e.data.w ?? 4), h: Number(e.data.hc ?? 1), tone: Number(e.data.tone ?? 0), bend: opt(e.data.bend), yaw: opt(e.data.yaw), kind: opt(e.data.kind) };
+  return { x: w.x, y: -w.z, sp: Number(e.data.sp), k: Number(e.data.k), w: Number(e.data.w ?? 4), h: Number(e.data.hc ?? 1), tone: Number(e.data.tone ?? 0), bend: opt(e.data.bend), yaw: opt(e.data.yaw), kind: opt(e.data.kind), leaves: e.data.leaves as PlantLeaves | undefined, placed: !!e.data.placed };
 };
 
 /** the hash a plant's own facing and bend come from: its place in its chunk's grid (the pack's, or where it stands) */
@@ -91,7 +93,7 @@ export function plantEntity(id: string, key: string | null, r: Rec, extra: Recor
     id, name: `${SPECIES_NAMES[r.sp] ?? 'Plant'}${extra.qx !== undefined ? ` ${String(extra.qx)},${String(extra.qy)}` : ''}`, kind: 'plant',
     parentId: key && useEditor.getState().entities[`block:${key}:plants`] ? `block:${key}:plants` : PLACED,
     position: [r.x, g, -r.y], visible,
-    data: { block: key, sp: r.sp, k: r.k, w: r.w, hc: r.h, tone: r.tone, ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...extra },
+    data: { block: key, sp: r.sp, k: r.k, w: r.w, hc: r.h, tone: r.tone, ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...(r.leaves ? { leaves: r.leaves } : {}), ...extra },
   });
 }
 
@@ -110,7 +112,7 @@ export async function expandPlants(key: string): Promise<void> {
     const q = `${d.qx[i]},${d.qy[i]}`, id = packId(key, d.qx[i], d.qy[i]);
     if (s.entities[id]) continue;
     const r = replaced.get(q);
-    const rec: Rec = r ? { x: r.x, y: r.y, sp: r.sp, k: r.k, w: r.w ?? 4, h: r.h ?? 1, tone: r.tone ?? 0, bend: r.bend, yaw: r.yaw, kind: r.kind }
+    const rec: Rec = r ? { x: r.x, y: r.y, sp: r.sp, k: r.k, w: r.w ?? 4, h: r.h ?? 1, tone: r.tone ?? 0, bend: r.bend, yaw: r.yaw, kind: r.kind, leaves: r.leaves }
       : { x: d.x[i], y: d.y[i], sp: d.sp[i], k: d.k[i], w: d.w[i], h: d.hc[i], tone: d.tone[i] };
     add[id] = plantEntity(id, key, rec, { qx: d.qx[i], qy: d.qy[i], ox: d.x[i], oy: d.y[i], o: [d.sp[i], d.k[i], d.w[i], d.hc[i], d.tone[i]] }, !removed.has(q) || !!r);
   }
@@ -118,7 +120,7 @@ export async function expandPlants(key: string): Promise<void> {
   for (const a of pe?.added ?? []) {
     // (a road's trees are the road's: its sides set them, src/editor/modules/roadSides.tsx)
     if (!a.id || a.id.includes(',') || a.id.startsWith('road:') || s.entities[a.id]) continue;
-    add[a.id] = plantEntity(a.id, key, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind }, { placed: true, saved: true });
+    add[a.id] = plantEntity(a.id, key, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind, leaves: a.leaves, placed: true }, { placed: true, saved: true });
   }
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
   keepShown(Object.values(add));
@@ -137,11 +139,11 @@ function writeEdit(e: EntityBase, gone = false): void {
   const id = fromPack ? `${String(e.data.qx)},${String(e.data.qy)}` : e.id;
   let added = (pe.added ?? []).filter((a) => a.id !== id);
   const rec: PlantEdit = { id, x: +r.x.toFixed(2), y: +r.y.toFixed(2), sp: r.sp, k: r.k, w: r.w, h: r.h, tone: r.tone,
-    ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}) };
+    ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...(r.leaves ? { leaves: r.leaves } : {}) };
   if (fromPack) {
     const o = e.data.o as number[];
     const same = !gone && shown(e) && Math.abs(r.x - Number(e.data.ox)) < 0.05 && Math.abs(r.y - Number(e.data.oy)) < 0.05
-      && o[0] === r.sp && o[1] === r.k && o[2] === r.w && o[3] === r.h && o[4] === r.tone && r.bend === undefined && r.yaw === undefined && r.kind === undefined;
+      && o[0] === r.sp && o[1] === r.k && o[2] === r.w && o[3] === r.h && o[4] === r.tone && r.bend === undefined && r.yaw === undefined && r.kind === undefined && !r.leaves;
     if (same) removed.delete(id);
     else { removed.add(id); if (!gone && shown(e)) added.push(rec); }
   } else if (!gone && shown(e)) added.push(rec);
@@ -208,7 +210,7 @@ function materialise(hit: MenuHitCandidate): void {
       { qx: d.qx[i], qy: d.qy[i], ox: d.x[i], oy: d.y[i], o: [d.sp[i], d.k[i], d.w[i], d.hc[i], d.tone[i]] });
   } else if (sub.added && d) {
     const a = sub.added;
-    const rec: Rec = { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind };
+    const rec: Rec = { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind, leaves: a.leaves };
     if (a.id?.includes(',')) {
       const [qx, qy] = a.id.split(',').map(Number);
       let i = 0;

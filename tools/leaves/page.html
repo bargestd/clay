@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaves that pile and blow</title>
+<meta name="claude:search" content="A playground and research write-up on fallen leaves at a street corner for a 3D city game. A live 3D street has kerb, wall and gate corners full of leaf drifts; walk 150 m of street, switch quality and colour the levels of detail, send a taxi, trotro, truck or motorbike past at any speed, change the wind, the tree, the green, the wet and the rotten layer underneath. Below it: leaf pictures by plant and age, wind and car charts, a rot timeline, a plan for the game and sources.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;700;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#12130f);--ink:light-dark(#191a15,#eeede6);--mut:light-dark(#5b5c52,#aaa99d);--rule:light-dark(#dcdcd2,#2f3029);--pan:light-dark(#f3f3ec,#1c1d18);--red:light-dark(#a8301f,#f0785e);--grn:light-dark(#37612b,#8fbf74);--btn:light-dark(#ffffff,#26271f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:60px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Overpass,"Source Sans 3",sans-serif;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:800}h2{font-size:clamp(24px,2.8vw,32px);font-weight:700;margin-bottom:10px}h3{font-size:18px;font-weight:700}
+p{margin:0 0 12px;max-width:70ch}a{color:var(--red)}code{font-size:.9em;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:16px}section{padding-block:clamp(28px,4vw,52px);border-top:1px solid var(--rule)}
+button,select{font:600 16px/1 "Source Sans 3",sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid var(--rule);background:var(--btn);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mut)}:is(button,select,input,summary,a):focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{font-size:15px;color:var(--mut)}.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding-block:18px 14px}header p{margin:8px 0 0;font-size:18px;color:var(--mut)}
+.play{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.stage{position:relative;border-radius:8px;overflow:hidden;background:#cfc4ac;height:min(72vh,680px)}
+.stage canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.stage.blow canvas{touch-action:none;cursor:crosshair}
+.load{position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;color:#2a2217;font-weight:600;padding:20px}.load i{display:block;width:220px;height:8px;border-radius:4px;background:#0002;overflow:hidden;margin:auto}.load b{display:block;height:100%;width:0;background:#a8301f}
+.read{position:absolute;left:8px;top:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}.read span{background:#14140fd0;color:#f6f4ea;font-size:14px;line-height:1.3;padding:4px 8px;border-radius:4px;font-variant-numeric:tabular-nums}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 1 auto}
+.send{display:grid;gap:10px;margin-top:12px}.go{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.go button{background:var(--red);border-color:var(--red);color:light-dark(#fff,#1c0d08);padding:0 4px}
+.side{display:grid;gap:4px;align-content:start;}
+.side details{border-bottom:1px solid var(--rule)}.side summary{font:700 17px/1 Overpass,sans-serif;padding:15px 0;cursor:pointer}.side .in{display:grid;gap:12px;padding-bottom:16px}
+label.s{display:grid;grid-template-columns:1fr auto;font-size:15px;color:var(--mut)}label.s output{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}label.s input{grid-column:1/-1;width:100%;height:30px;margin:0;accent-color:var(--red)}
+.trees{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.trees button{padding:4px 2px 7px;min-height:84px;font-size:13px;line-height:1.1;display:grid;justify-items:center;align-content:space-between}.trees canvas{height:50px;width:auto;max-width:100%}
+.rung{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:15px;color:var(--mut);font-variant-numeric:tabular-nums}.rung b{color:var(--ink);font-weight:600;text-align:right}.key2{display:grid;gap:3px;font-size:14px;color:var(--mut)}.key2[hidden]{display:none}.key2 i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-2px}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}.ck input{width:22px;height:22px;accent-color:var(--red);flex:none}
+#hint{max-width:none}@media(min-width:901px){.play>div:first-child{position:sticky;top:10px}}
+@media(max-width:900px){.play{grid-template-columns:minmax(0,1fr)}.stage{height:min(58vh,560px);border-radius:0;margin-inline:-16px}}
+</style>
+<header class="wrap"><h1>Leaves that pile and blow</h1><p>A street corner in Accra where every leaf is its own leaf: cut by plant, stacked by weight, and moved by the wind and by what drives past. Simulated in Rust, in your browser.</p></header>
+<main>
+<div class="wrap play">
+  <div>
+    <div class="stage" id="stage"><canvas id="view" aria-label="A street corner with drifts of fallen leaves along the kerb, the wall and the gate. Drag sideways to look round."></canvas>
+      <div class="read" id="read" aria-hidden="true"></div>
+      <div class="load" id="load"><span id="loadt">Painting the leaves</span><i><b id="loadb"></b></i></div></div>
+    <div class="send">
+      <div class="go" id="go"><button type="button" data-k="3">Okada</button><button type="button" data-k="0">Taxi</button><button type="button" data-k="1">Trotro</button><button type="button" data-k="2">Truck</button></div>
+      <label class="s" for="speed">Passing speed<output id="speed-o"></output><input id="speed" type="range" min="10" max="120" step="5" value="50"></label>
+      <div class="seg" id="acts"><button type="button" id="storm">Storm gust</button><button type="button" id="blowb" aria-pressed="false">Blow by hand</button><button type="button" id="slow" aria-pressed="false">Slow motion</button><button type="button" id="pause" aria-pressed="false">Pause</button><button type="button" id="fresh">New drift</button></div>
+      <label class="s" for="walk">Walk along the street<output id="walk-o"></output><input id="walk" type="range" min="0" max="140" step="1" value="0"></label>
+      <div class="seg" id="ab" role="group" aria-label="Version"><button type="button" data-v="0" aria-pressed="true">This build</button><button type="button" data-v="1" aria-pressed="false">In the game today</button></div>
+      <p class="note" id="hint">Drag sideways to look round, pinch or scroll with Ctrl to zoom. Vehicles are stand-ins.</p>
+    </div>
+  </div>
+  <div class="side" id="side">
+    <details open><summary>Scenes and views</summary><div class="in"><div class="seg" id="scenes"></div><div class="seg" id="views"></div></div></details>
+    <details open><summary>Level of detail</summary><div class="in"><div class="seg" id="qual" role="group" aria-label="Quality preset"></div><label class="ck" for="dbg"><input id="dbg" type="checkbox">Colour each level</label><div class="key2" id="key2" hidden></div><label class="ck" for="full"><input id="full" type="checkbox">LODs off: every leaf at its finest</label><div class="rung" id="rung"></div></div></details>
+    <details open><summary>The pile</summary><div class="in" id="pile"><label class="ck" for="rot"><input id="rot" type="checkbox" checked>Rotten layer underneath</label></div></details>
+    <details open><summary>Which trees drop here</summary><div class="in"><div class="trees" id="trees"></div></div></details>
+    <details><summary>Wind, light and traffic</summary><div class="in" id="windp"><div class="seg" id="lights"></div><label class="ck" for="auto"><input id="auto" type="checkbox" checked>Keep traffic coming</label><label class="ck" for="showw"><input id="showw" type="checkbox">Show the air moving</label></div></details>
+    <button type="button" id="copy" style="margin-top:14px">Copy these settings</button>
+  </div>
+</div>
+
+<style>
+nav{border-block:1px solid var(--rule);margin-top:26px;background:var(--bg)}nav div{display:flex;gap:20px;padding-block:13px;font-size:16px;white-space:nowrap}nav a{flex:none;color:var(--ink);text-decoration:none}nav a:hover{color:var(--red)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:3}}nav+section{border:0}
+.why{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 36px;margin-top:18px}.why h3{margin-bottom:6px}.why p{margin:0 0 6px}.why .was{color:var(--mut)}
+@media(max-width:760px){.why{grid-template-columns:minmax(0,1fr)}}
+</style>
+<nav><div class="wrap scroll"><a href="#why">Why it looked fake</a><a href="#plants">By plant</a><a href="#wind">Wind</a><a href="#cars">Cars</a><a href="#rotten">Rot</a><a href="#lod">Levels of detail</a><a href="#game">Into the game</a><a href="#sources">Sources</a></div></nav>
+
+<section id="why"><div class="wrap"><h2>The old piles are a picture on the road, so nothing about them can behave</h2>
+<p>Read from your repo on 17 December: <code>leafCell</code> in <code>groundGlsl.ts</code> and <code>leafPile</code> in <code>roadMaterial.ts</code>. The button “In the game today” runs that same code here, with a plain noise standing in for the leaf-litter scan.</p>
+<div class="why">
+<div><h3>The same leaf everywhere</h3><p class="was">One outline, 7 to 15 cm, for the whole city. The canopy map says how much tree stands overhead, not which tree.</p><p>Now eight plants, each with two shapes at five ages: 80 leaf pictures, painted in Rust.</p></div>
+<div><h3>Almost no green</h3><p class="was">Five fixed colours. The green one is picked 5% of the time, and it is olive.</p><p>Now green is a share you set, and it behaves as green: heavy, flat, slow to blow.</p></div>
+<div><h3>Piling that looks printed</h3><p class="was">A noise up to 7 cm high, shifted with the eye. It has no edge against the kerb and casts no shadow.</p><p>Now each leaf rests on the ones below. Steep heaps slide, and some leaves lean on the wall.</p></div>
+<div><h3>No wind, no cars</h3><p class="was">The shader takes no time, no wind and no vehicle.</p><p>Now air flows round the walls and is shoved by cars. A leaf goes when the air beats its weight.</p></div>
+</div></div></section>
+
+<style>
+.plate{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 30px;margin-top:16px}.pl{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;border-top:1px solid var(--rule);padding-top:12px}.pl canvas{width:100%;height:auto;display:block}.pl p{font-size:15px;color:var(--mut);margin:0}
+@media(max-width:820px){.plate{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="plants"><div class="wrap"><h2>Every plant drops its own leaf, and ages it its own way</h2>
+<p>Left to right: green, turning, dry, crisp, rotten, then its second shape. Species and sizes come from your <code>04-accra-species.md</code>. Bougainvillea is my addition, for the pink under compound walls.</p>
+<div class="plate" id="plate"></div>
+<p class="note" style="margin-top:16px">Green leaves belong in the mix. In a Mexican cloud forest, hailstorms added green leaves worth 12% of the year’s leaf fall (<a href="https://resolve.cambridge.org/core/product/EE49EB6BA0A187F2886C960F9DA99A53/core-reader">Williams-Linera 2023</a>), which is why the default is 12%. In sugar maple, green leaves hold on hardest (<a href="https://research.fs.usda.gov/treesearch/15618">US Forest Service</a>), so a fresh green leaf on the road usually means wind or a lorry tore it off.</p></div></section>
+
+<style>
+.bars{display:grid;gap:7px;margin:14px 0}.br{display:grid;grid-template-columns:8.6em minmax(0,1fr);gap:10px;align-items:center;font-size:15px}.tr{position:relative;height:30px;background:var(--pan);border-radius:3px}.tr i{position:absolute;left:0;height:13px;border-radius:0 3px 3px 0}.tr i.g{top:1px;background:var(--grn)}.tr i.d{top:16px;background:light-dark(#a8743c,#cf9a5c)}.tr em{position:absolute;font:600 13px/13px "Source Sans 3",sans-serif;padding-left:5px;white-space:nowrap}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px}@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="wind"><div class="wrap"><h2>A dry leaf goes in a light breeze; the same leaf green needs a real gust</h2>
+<p>The wind, a metre above the road, that starts one flat leaf moving. Drag the wet slider: water glues leaves down, so a drift after rain barely stirs.</p>
+<div class="two" style="margin-top:6px"><div><label class="s" for="wetq">How wet<output id="wetq-o"></output><input id="wetq" type="range" min="0" max="1" step="0.05" value="0"></label>
+<div class="bars" id="lift"></div></div><div>
+<p class="note">Calculated by the same Rust function the simulation uses: drag and lift against weight times friction. The leaf weights are my working values, not weighed. Ten leaves of each plant on a kitchen scale would fix them.</p>
+<p>In the air, each leaf is a thin plate that resists sideways far more than edge on. That is what makes it flutter or tumble. Experiments on falling plates at leaf size found the lift comes mostly from the turning itself (<a href="https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/unsteady-aerodynamics-of-fluttering-and-tumbling-plates/1FC26E817B4D5B91714C9875F070CF8D">Andersen, Pesavento and Wang 2005</a>). I use a simpler model with the push ahead of the leaf’s middle.</p></div></div></div></section>
+
+<style>
+.ch{width:100%;height:300px;display:block}.ch text{font:14px "Source Sans 3",sans-serif;fill:var(--ink)}.ch .ax{fill:var(--mut);font-size:13px}.key{display:flex;gap:16px;flex-wrap:wrap;font-size:15px;margin-bottom:4px}.key i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+figure{margin:0}figcaption{font-weight:600;margin-bottom:6px}
+</style>
+<section id="cars"><div class="wrap"><h2>Any vehicle lifts leaves; its speed decides how many</h2>
+<p>Where leaves lie and something passes, they go up, whether it is an okada or a truck. Doubling the speed does far more than changing the vehicle.</p>
+<div class="key" id="key"></div>
+<div class="two"><figure><figcaption>Strongest air at the kerb, m/s</figcaption><svg class="ch" id="c1" role="img" aria-label="Peak air speed at the kerb by vehicle speed: okada, taxi, trotro and truck"></svg></figure>
+<figure><figcaption>Leaves in the gutter moved by one pass, %</figcaption><svg class="ch" id="c2" role="img" aria-label="Share of gutter leaves moved by one pass, by vehicle speed, with a wet drift for the trotro"></svg></figure></div>
+<div class="two" style="margin-top:10px"><p class="note">Measured in this simulation: one pass over a settled drift of 5,000 or so leaves, no other wind. Not field data. The truck’s curve eases off above 80 km/h because of my air grid, not because trucks do.</p>
+<p>The checks I held it to: in SAE tests beside real traffic, the air got faster with both vehicle speed and size, and the strongest gust in any run was 40.7 km/h (11.3 m/s), from a tractor unit with a semi-trailer (<a href="https://saemobilus.sae.org/content/2007-01-0758">SAE 2007-01-0758</a>). Tracer dust lifted by a car rose with the square of its speed (<a href="https://rminucleardocs.icaad.ngo/en/entity/5en677fnkd3/metadata?page=105">Sehmel</a>). Behind a blunt body, the wake fades slowly, at about distance to the power of minus two thirds (<a href="https://saemobilus.sae.org/content/2011-01-0178">Howell 2011</a>), so leaves keep rolling after the car has gone.</p></div></div></section>
+
+<style>
+.cut{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:30px;align-items:center}@media(max-width:820px){.cut{grid-template-columns:minmax(0,1fr)}}
+.cut canvas{width:100%;height:auto;border-radius:6px;display:block}.lay{display:grid;gap:14px}.lay p{margin:2px 0 0}.mass{display:grid;gap:8px;margin-top:10px}.mass div{display:grid;grid-template-columns:8.6em minmax(0,1fr) 3.6em;gap:10px;align-items:center;font-size:15px}.mass u{display:block;height:18px;background:var(--pan);border-radius:3px;overflow:hidden}.mass u i{display:block;height:100%;background:light-dark(#6d4a2c,#b98a5c)}.mass b{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<section id="rotten"><div class="wrap"><h2>Under the loose leaves is a wet, matted layer that stays when the rest blows off</h2>
+<div class="cut"><figure><canvas id="cut" width="900" height="520" aria-label="The rotten layer seen from above on the left, the packed dry layer on the right"></canvas><figcaption class="note" style="font-weight:400;margin-top:6px">The inside of the drift, rotten on the left and dry on the right, stamped from whichever trees you have picked.</figcaption></figure>
+<div class="lay"><div><h3>Loose on top</h3><p>Whole leaves, recent, still blowing about. Every one is simulated.</p></div><div><h3>Broken and packed</h3><p>Leaves that have sunk deep enough leave the simulation and join the packed core. Wind can pull them back out.</p></div><div><h3>Rotten (optional)</h3><p>Skeletons, dark crumbs and pale fungus threads. It holds against wind the dry core would not, and stains the road round it. Soil science names the same three: litter, fragmented and humus (<a href="https://en.wikipedia.org/wiki/Litterfall">L, F and H</a>).</p></div></div></div>
+<h3 style="margin-top:28px">How fast it gets there</h3>
+<label class="s" for="weeks" style="max-width:420px">Weeks on the ground<output id="weeks-o"></output><input id="weeks" type="range" min="0" max="52" step="1" value="12"></label>
+<div class="mass" id="mass"></div>
+<p class="note" style="margin-top:10px">Dry mass left, from litter-bag studies: neem loses 0.0069 a day (<a href="https://core.ac.uk/download/490644369.pdf">Brazil</a>); mango lost 62.9% in 16 weeks (<a href="https://www.revista.ccba.uady.mx/ojs/index.php/TSA/article/download/5576/2327">this trial</a>, my fit to one rate); <i>Terminalia superba</i>, a cousin of the Indian almond, 0.0096 a day (<a href="https://ajol.info/index.php/jrfwe/article/view/228537/215786">Nigeria</a>). Those bags lay on soil. Leaves in a street gutter in Minnesota rotted faster than in nearby natural areas (<a href="https://link.springer.com/doi/10.1007/s11252-013-0329-9">St Paul study</a>), and Accra’s dry season will slow it.</p></div></section>
+
+<style>.pre td,.pre th{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--rule)}.pre th{font-size:15px;color:var(--mut);font-weight:600}table{border-collapse:collapse;width:100%;font-size:16px}ol,ul{padding-left:22px;max-width:74ch;margin:0 0 14px}li{margin:6px 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}}</style>
+<section id="lod"><div class="wrap"><h2>Five levels of detail, and no line between them</h2>
+<p>A leaf’s level is chosen by its length on the screen, not by distance alone. As single leaves thin out, the heap’s surface rises to take their place, so the pile keeps its height and colour all the way down the street.</p>
+<table class="pre stack"><thead><tr><th>Level</th><th>When</th><th>What is drawn</th><th>Triangles</th></tr></thead><tbody>
+<tr><td data-l="Level">0 Curled leaf</td><td data-l="When">Over about 52 pixels long</td><td data-l="What is drawn">Curl, twist, flutter, veins, light through it</td><td data-l="Triangles">64</td></tr>
+<tr><td data-l="Level">1 Folded leaf</td><td data-l="When">15 to 52 pixels</td><td data-l="What is drawn">The same shape and shading on a coarser sheet</td><td data-l="Triangles">12</td></tr>
+<tr><td data-l="Level">2 Flat leaf</td><td data-l="When">Under 15 pixels</td><td data-l="What is drawn">One card, plain shading, no shadow of its own</td><td data-l="Triangles">2</td></tr>
+<tr><td data-l="Level">3 Heap</td><td data-l="When">Under the leaves near; alone past their reach</td><td data-l="What is drawn">A raised sheet topped with your trees’ own leaves</td><td data-l="Triangles">360 to 9,600 per 3 m</td></tr>
+<tr><td data-l="Level">4 Road</td><td data-l="When">Past the heap’s reach</td><td data-l="What is drawn">The pile’s colour in the road’s own shader</td><td data-l="Triangles">None</td></tr></tbody></table>
+<div class="two" style="margin-top:26px"><figure><figcaption>Triangles for the leaves, looking down the street at eye level</figcaption><div class="mass" id="tri"></div><p style="margin-top:14px"><b>On your M3 Pro at 1920 × 1080</b>, the whole page’s frame (street, trees, shadows, leaves) took 3.1 ms on Low, 3.7 on Medium, 3.9 on High and Ultra, and 6.9 with LODs off. Simulating High took 0.8 ms and choosing what to draw 0.1 ms.</p><p class="note">Medians of 150 frames (60 with LODs off), 17 December, waiting for the GPU each frame, so a little dearer than in normal play.</p></figure>
+<div><h3>What keeps a switch from showing</h3><ul><li>Each leaf changes level at its own size, up to a fifth either way.</li><li>Leaves shrink away one at a time, and those left grow a little.</li><li>The coarser sheets are the same leaf shape with fewer points, so outlines hold.</li><li>Shadows use one level lower than the eye does.</li><li>If a view would draw too many leaves, the reach draws in by itself. The count settles back under its cap.</li></ul></div></div>
+<h3 style="margin-top:24px">The simulation has levels too</h3>
+<div class="two"><p>An 18 m window follows the camera. Inside it every leaf is simulated and the air is worked out round each car. Segments that leave the window are put away as they lie, so what the traffic did is still there when you walk back.</p>
+<p>Outside the window a passing vehicle still throws leaves up, from its speed and how many lie there, without working out the air. That runs on every preset, so leaves lift wherever you can see a vehicle pass them.</p></div>
+<table class="pre stack" style="margin-top:12px"><thead><tr><th>Preset</th><th>Simulated</th><th>Single leaves to</th><th>Most drawn</th><th>Heap to</th></tr></thead><tbody id="qt"></tbody></table></div></section>
+
+<section id="game"><div class="wrap"><h2>Into the game: what is ready and what is left</h2>
+<p>The levels, the window and the caps run in the crate, so the game can call the same code. Nothing has been measured in the game yet, and its shaders are untouched: <code>roadMaterial.ts</code> has another session’s work in it.</p>
+<div class="two"><div><h3>Order of work</h3>
+<ol><li>Add the plant to the canopy tiles, so a drift knows which tree stands over it.</li><li>Bake each chunk’s heap in the worker and draw levels 3 and 4 in place of <code>leafPile</code>. This fixes the look on every preset.</li><li>Add levels 0 to 2 and the window, fed by the game’s one wind and its traffic.</li><li>Give it <code>Quality</code> fields with the presets above, then run the perf gate and the look check.</li></ol></div>
+<div><h3>Still open</h3><ul><li>This street holds its heights at 5 cm a cell, 159 m long. The game should keep only a strip along each kerb and wall, a chunk at a time.</li><li>Rain, night lights and the view from the air have not been looked at.</li><li>Sound: the rustle, and the dry scrape along the road, if you want it.</li></ul></div></div></div></section>
+
+<section id="sources"><div class="wrap"><h2>Sources</h2><ul>
+<li>Your repo: <code>src/render/groundGlsl.ts</code>, <code>src/render/roadMaterial.ts</code>, <code>src/render/canopyAtlas.ts</code>, <code>docs/worklog/grounds-session.md</code>, <code>docs/research/trees/04-accra-species.md</code></li>
+<li><a href="https://apps.worldagroforestry.org/treedb/AFTPDFS/Terminalia_catappa.PDF">World Agroforestry: Terminalia catappa</a> and <a href="https://www.nparks.gov.sg/florafaunaweb/flora/3/1/3181">NParks Singapore</a>: leaves turn red before falling, shed twice a year</li>
+<li><a href="https://nottingham-repository.worktribe.com/OutputFile/6346079">Litterfall in Ghanaian cocoa agroforests</a>: the big peak is in the dry season</li>
+<li><a href="https://iopscience.iop.org/article/10.1088/1748-9326/11/12/124008">Yan 2016</a>: blown litter gathers where something breaks the wind</li>
+<li><a href="https://gamedeveloper.com/design/using-vorticles-to-simulate-wind-in-i-ghost-of-tsushima-i-">Wind in Ghost of Tsushima</a>: volume over accuracy, and particles snapped to a height map</li>
+<li><a href="https://yorkspace.library.yorku.ca/server/api/core/bitstreams/f838bd8c-4354-421a-879b-17c435c45d36/content">Miller, York University</a>: turbulence measured inside vehicle wakes</li>
+</ul><p class="note">The crate is <code>wasm/accra-leaves</code>. The page is <code>playground/leaves.html</code>.</p></div></section>
+</main>
+<script type="module">
+/*VIEW*/
+const $ = (i) => document.getElementById(i), B64 = '/*WASM*/', small = Math.min(innerWidth, innerHeight) < 600 || /iPhone|Android/i.test(navigator.userAgent);
+const NAMES = ['Neem', 'Mango', 'Indian almond', 'Mahogany', 'Mast tree', 'Flamboyant', 'Fig', 'Bougainvillea'];
+const ABOUT = ['Leaflets 5 to 9 cm, sickle-shaped and toothed. Whole sprigs come down green in storms.', 'Long leathery lances that dry stiff and curl. The bulk of a compound’s sweepings.', 'Up to 36 cm. Turns scarlet or yellow before it drops, and can shed twice a year.', 'Oblong leaflets in pairs. The street avenues’ tree.', 'Narrow, with a wavy edge. Goes a clear yellow.', 'Confetti: leaflets a few millimetres wide, and the fern they fall from.', 'Glossy ovals. One of the yellowest.', 'Papery bracts, not leaves. The lightest thing in the gutter.'];
+const CAR = [['Taxi', 'light-dark(#b06a00,#e8a23a)', /*TAXI*/], ['Trotro', 'light-dark(#1f6f78,#5fbcc6)', /*TROTRO*/], ['Truck', 'light-dark(#a8301f,#f0785e)', /*TRUCK*/], ['Okada', 'light-dark(#6a4fa0,#b39ae6)', /*OKADA*/]], WETT = [/*WETT*/], KMH = [10, 20, 30, 40, 50, 60, 80, 100];
+const SL = { pile: [['depth', 'How deep', 1, 0, .4, .01, .22, (v) => Math.round(v * 100) + ' cm', 1], ['green', 'Green in the mix', 2, 0, .8, .01, .12, (v) => Math.round(v * 100) + '%', 1], ['dry', 'How long since they fell', 3, 0, 1, .05, .5, (v) => v < .25 ? 'days' : v < .65 ? 'a week or two' : 'a month or more', 1], ['wet', 'Wet', 4, 0, 1, .05, 0, (v) => Math.round(v * 100) + '%'], ['gone', 'How far gone the bottom is', -1, 0, 1, .05, 1, (v) => Math.round(v * 100) + '%']],
+  windp: [['wind', 'Wind', 6, 0, 9, .1, 1.5, (v) => v.toFixed(1) + ' m/s'], ['wdir', 'Blowing towards', 7, 0, 360, 5, 150, (v) => ['right', 'front right', 'front', 'front left', 'left', 'back left', 'back', 'back right'][Math.round(v / 45) % 8]], ['gust', 'Gustiness', 8, 0, 1, .05, .6, (v) => Math.round(v * 100) + '%'], ['fall', 'Falling from the tree', 9, 0, 30, 1, 3, (v) => v + ' a second']],
+  };
+const QL = { Low: { budget: 0, reach: 0, cap: 0, puffs: 140, heap: 35, live: 0 }, Medium: { budget: 1600, reach: 14, cap: 2500, puffs: 200, heap: 50, live: 1 }, High: { budget: 5000, reach: 30, cap: 6000, puffs: 320, heap: 80, live: 1 }, Ultra: { budget: 9500, reach: 50, cap: 12000, puffs: 480, heap: 120, live: 1 } }, QK = { budget: 0, reach: 18, cap: 19, puffs: 20, heap: 21, live: 22 };
+const S = { mix: [0, .45, 1, 0, 0, 0, 0, 0] }, ALL = Object.values(SL).flat();
+for (const [box, list] of Object.entries(SL)) for (const [id, name, , a, b, st, v] of list) { const l = document.createElement('label'); l.className = 's'; l.htmlFor = id; l.innerHTML = `${name}<output id="${id}-o"></output><input id="${id}" type="range" min="${a}" max="${b}" step="${st}" value="${v}">`; $(box).append(l); S[id] = v; }
+// ---- the figures that need no 3D
+const esc = (s) => String(s), chart = (id, key, max, unit, extra) => { const el = $(id); const draw = () => { const w = el.clientWidth, h = el.clientHeight, L = 34, R = 64, T = 12, B = 34; if (!w) return; const x = (v) => L + (w - L - R) * (v - 10) / 90, y = (v) => T + (h - T - B) * (1 - v / max); let s = ''; for (let i = 0; i <= 4; i++) { const v = max * i / 4; s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text class="ax" x="${L - 7}" y="${y(v) + 4}" text-anchor="end">${v}</text>`; } for (const v of [20, 40, 60, 80, 100]) s += `<text class="ax" x="${x(v)}" y="${h - 12}" text-anchor="middle">${v}${v === 100 ? ' km/h' : ''}</text>`;
+  const ends = []; const line = (d, c, dash, n) => { s += `<polyline fill="none" stroke="${c}" stroke-width="2.5" ${dash ? 'stroke-dasharray="5 4"' : ''} points="${d.map((v, i) => x(KMH[i]) + ',' + y(v)).join(' ')}"/>` + d.map((v, i) => `<circle cx="${x(KMH[i])}" cy="${y(v)}" r="3.5" fill="${c}"><title>${n}, ${KMH[i]} km/h: ${v}${unit}</title></circle>`).join(''); ends.push([y(d.at(-1)), d.at(-1) + unit]); }; for (const c of CAR) line(c[2][key], c[1], 0, c[0]); if (extra) line(WETT, CAR[1][1], 1, 'Trotro, wet leaves');
+  ends.sort((a, b) => a[0] - b[0]); let p = -99; for (const e of ends) { const yy = Math.max(e[0] + 5, p + 16); p = yy; s += `<text x="${w - R + 9}" y="${yy}" font-weight="600">${esc(e[1])}</text>`; } el.innerHTML = s; }; const ro = new ResizeObserver(draw); ro.observe(el); };
+chart('c1', 'gust', 16, ''); chart('c2', 'moved', 100, '%', 1);
+$('key').innerHTML = CAR.map((c) => `<span><i style="background:${c[1]}"></i>${c[0]}</span>`).join('') + `<span><i style="background:repeating-linear-gradient(90deg,${CAR[1][1]} 0 5px,transparent 5px 8px)"></i>Trotro, wet leaves</span>`;
+const mass = () => { const w = +$('weeks').value; $('weeks-o').textContent = w; $('mass').innerHTML = [['Neem', .0069], ['Mango', Math.log(1 / (1 - .629)) / 112], ['T. superba', .0096]].map(([n, k]) => { const m = Math.round(Math.exp(-k * w * 7) * 100); return `<div><span>${n}</span><u><i style="width:${m}%"></i></u><b>${m}%</b></div>`; }).join(''); }; $('weeks').oninput = mass; mass();
+const TRI = /*TRI*/; $('tri').innerHTML = TRI.map(([n, v, t]) => `<div><span>${n}</span><u><i style="width:${Math.max(.6, 100 * v / TRI.at(-1)[1])}%"></i></u><b>${t}</b></div>`).join('');
+$('qt').innerHTML = Object.entries(QL).map(([n, q]) => `<tr><td data-l="Preset">${n}</td><td data-l="Simulated">${q.live ? q.budget.toLocaleString('en-GB') + ' leaves, 18 m' : 'None'}</td><td data-l="Single leaves to">${q.reach ? q.reach + ' m' : 'None'}</td><td data-l="Most drawn">${q.cap ? q.cap.toLocaleString('en-GB') : 'None'}</td><td data-l="Heap to">${q.heap} m</td></tr>`).join('');
+
+(async () => {
+  const say = (t, f) => { $('loadt').textContent = t; $('loadb').style.width = f * 100 + '%'; return new Promise((r) => setTimeout(r, 0)); };
+  let W; try { const b = Uint8Array.from(atob(B64), (c) => c.charCodeAt(0)); W = (await WebAssembly.instantiate(b, {})).instance.exports; } catch (e) { say('The simulation could not start here: ' + e.message, 0); return; }
+  for (let i = 0; i < 16; i++) { await say('Painting ' + NAMES[i >> 1].toLowerCase() + ' leaves', i / 20); W.paint(i >> 1, i & 1); }
+  const push = (id) => { const d = ALL.find((q) => q[0] === id), v = S[id]; if (d[2] >= 0) W.set(d[2], id === 'wdir' ? v * Math.PI / 180 : v); };
+  ALL.forEach((d) => push(d[0])); S.mix.forEach((v, i) => W.set(10 + i, v)); W.set(5, 1);
+  await say('Building the street', .85);
+  let V; try { V = makeView($('view'), W, W.memory, small); } catch (e) { say(e.message, 0); return; }
+  let seed = 7; const bake = () => { W.litter(seed); V.litter(); V.crown(small ? 1700 : 2600); cutaway(); }, grow = () => { W.seed(seed); for (let i = 0; i < 20; i++) W.step(1 / 60); };
+  let qual = 'High'; const setQ = (n) => { qual = n; for (const [k, v] of Object.entries(QL[n])) W.set(QK[k], v); V.heap = QL[n].heap; document.querySelectorAll('#qual button').forEach((b) => b.setAttribute('aria-pressed', b.textContent === n)); }; $('qual').innerHTML = Object.keys(QL).map((k) => `<button type="button">${k}</button>`).join(''); setQ(qual);
+  $('qual').onclick = (e) => { const b = e.target.closest('button'); if (b) { setQ(b.textContent); grow(); dirty = true; keep(); } };
+  const leafTo = (c, sp, va, st, hgt) => { const n = 128 * 256 * 4, o = W.atlas_col() + ((sp * 2 + va) * 5 + st) * n; const im = new ImageData(new Uint8ClampedArray(W.memory.buffer.slice(o, o + n)), 128, 256); c.width = 128; c.height = 256; c.getContext('2d').putImageData(im, 0, 0); return c; };
+  const SIZE = [[[7.8, 2.8], [27, 16]], [[20.5, 5.3], [16, 4.6]], [[22.5, 12.6], [17, 10.2]], [[10, 4.3], [25, 21]], [[18, 3.7], [15, 3.4]], [[8.5, 2.4], [34, 21]], [[10.5, 5.2], [8.5, 4.5]], [[4, 3], [4.6, 3.4]]];
+  const tmp = document.createElement('canvas');
+  const cutaway = () => { const c = $('cut'), g = c.getContext('2d'), n = 1024 * 1024 * 4; tmp.width = tmp.height = 1024; const t = tmp.getContext('2d'); for (const l of [1, 0]) { t.putImageData(new ImageData(new Uint8ClampedArray(W.memory.buffer.slice(W.litter_ptr() + l * n, W.litter_ptr() + l * n + n)).map((v, i) => i % 4 === 3 ? 255 : v), 1024, 1024), 0, 0); g.save(); g.beginPath(); if (!l) { g.moveTo(900, 0); g.lineTo(470, 0); for (let y = 0; y <= 520; y += 12) g.lineTo(450 + 16 * Math.sin(y * .05) + 10 * Math.sin(y * .21) + 8 * Math.sin(y * .67), y); g.lineTo(900, 520); } else g.rect(0, 0, 900, 520); g.clip(); if (l) g.filter = 'saturate(.45) brightness(.9)'; g.drawImage(tmp, 60, 60, 640, 370, 0, 0, 900, 520); g.restore(); } };
+  await say('Laying the drifts', .92); bake(); grow();
+  // plates and tree buttons
+  $('plate').innerHTML = NAMES.map((n, i) => `<div class="pl"><h3>${n}</h3><canvas id="pl${i}" width="1080" height="300"></canvas><p>${ABOUT[i]}</p></div>`).join('');
+  NAMES.forEach((n, i) => { const g = $('pl' + i).getContext('2d'); const k = 1080 / 6; for (let s = 0; s < 6; s++) { const va = s === 5 ? 1 : 0, st = s === 5 ? (i === 0 || i === 3 || i === 5 ? 0 : 1) : s; leafTo(tmp, i, va, st); const [l, w] = SIZE[i][va]; const f = Math.min(280 / l, (k - 14) / w); g.drawImage(tmp, s * k + k / 2 - w * f / 2, 150 - l * f / 2, w * f, l * f); } });
+  $('trees').innerHTML = NAMES.map((n, i) => `<button type="button" data-i="${i}"><canvas></canvas>${n}</button>`).join(''); document.querySelectorAll('#trees button').forEach((b, i) => { const va = i === 5 || i === 0 ? 1 : 0; leafTo(tmp, i, va, i === 2 ? 1 : 0); const [l, w] = SIZE[i][va], c = b.firstChild; c.height = 100; c.width = Math.max(20, 100 * w / l); c.getContext('2d').drawImage(tmp, 0, 0, c.width, 100); });
+  const lift = () => { const w = +$('wetq').value; $('wetq-o').textContent = Math.round(w * 100) + '%'; const mx = 18; $('lift').innerHTML = NAMES.map((n, i) => { const g = W.lifts_at(i, 0, w), d = W.lifts_at(i, 2, w), p = (v) => Math.min(v / mx, 1) * 84; return `<div class="br"><span>${n}</span><div class="tr"><i class="g" style="width:${p(g)}%"></i><em style="left:${p(g)}%;top:1px">green ${g.toFixed(1)} m/s</em><i class="d" style="width:${p(d)}%"></i><em style="left:${p(d)}%;top:16px">dry ${d.toFixed(1)}</em></div></div>`; }).join(''); }; $('wetq').oninput = lift; lift();
+  // ---- controls
+  let tm = 0; const again = (mixed) => { clearTimeout(tm); tm = setTimeout(() => { if (mixed) bake(); grow(); dirty = true; }, 180); };
+  const look = () => { V.rot = $('rot').checked ? S.gone : 0; W.set(5, V.rot); V.wet = S.wet; V.windA = S.wind; V.windD = [Math.cos(S.wdir * Math.PI / 180), Math.sin(S.wdir * Math.PI / 180)]; document.querySelectorAll('#trees button').forEach((b, i) => b.setAttribute('aria-pressed', S.mix[i] > 0)); ALL.forEach((d) => { $(d[0] + '-o').textContent = d[7](S[d[0]]); $(d[0]).value = S[d[0]]; }); document.querySelectorAll('#lights button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.l === V.light)); dirty = true; };
+  let dirty = true; ALL.forEach((d) => { $(d[0]).oninput = (e) => { S[d[0]] = +e.target.value; push(d[0]); look(); if (d[8]) again(); keep(); }; });
+  $('trees').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; S.mix[i] = S.mix[i] > 0 ? 0 : 1; if (!S.mix.some((v) => v > 0)) S.mix[i] = 1; S.mix.forEach((v, k) => W.set(10 + k, v)); look(); again(1); keep(); };
+  const SC = { 'Under an almond': { mix: [0, .45, 1, 0, 0, 0, 0, 0], depth: .22, green: .12, dry: .5, wet: 0, wind: 1.5, fall: 3, light: 'late', gone: 1, rot: 1 }, 'Neem street': { mix: [1, 0, 0, .5, 0, 0, 0, 0], depth: .18, green: .2, dry: .4, wet: 0, wind: 2, fall: 6, light: 'noon', gone: .8, rot: 1 }, 'After a storm': { mix: [.7, 1, .5, 0, 0, .5, 0, 0], depth: .2, green: .5, dry: .2, wet: .7, wind: 1.2, fall: 5, light: 'rain', gone: 1, rot: 1 }, 'Harmattan': { mix: [.6, .6, .3, 1, 0, 0, 0, 0], depth: .26, green: .03, dry: 1, wet: 0, wind: 3.2, fall: 9, light: 'harm', gone: .3, rot: 0 }, 'Compound wall': { mix: [0, .8, 0, 0, .5, 0, .5, 1], depth: .17, green: .15, dry: .35, wet: 0, wind: 1.2, fall: 5, light: 'late', gone: .8, rot: 1 } };
+  $('scenes').innerHTML = Object.keys(SC).map((k) => `<button type="button">${k}</button>`).join(''); $('scenes').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const q = SC[b.textContent]; S.mix = [...q.mix]; for (const k of ['depth', 'green', 'dry', 'wet', 'wind', 'fall', 'gone']) { S[k] = q[k]; push(k); } $('rot').checked = !!q.rot; V.light = q.light; S.mix.forEach((v, k) => W.set(10 + k, v)); look(); again(1); keep(); };
+  const p0 = small ? { az: .22, el: .40, d: 4.0, t: [-1.15, .25, -.15] } : { az: .30, el: .34, d: 5.3, t: [-.75, .45, -.35] };
+  const VW = { 'Corner': p0, 'Kerb': { az: .15, el: .42, d: 1.5, t: [-2.5, .08, .22] }, 'Gate': { az: .28, el: .45, d: 2.3, t: [-4.4, .22, -2.9] }, 'Down the street': { az: 1.45, el: .12, d: 6, t: [-12, .5, .6] }, 'Far off': { az: .95, el: .33, d: 30, t: [-42, .3, -.5] }, 'From above': { az: .05, el: 1.35, d: 4.2, t: [-1.6, .1, -.4] } }; let goal = null; V.cam = { ...p0, t: [...p0.t] };
+  $('views').innerHTML = Object.keys(VW).map((k) => `<button type="button">${k}</button>`).join(''); $('views').onclick = (e) => { const b = e.target.closest('button'); if (b) { goal = VW[b.textContent]; dirty = true; } };
+  const wo = () => { $('walk-o').textContent = Math.round(-V.cam.t[0]) + ' m'; }; $('walk').oninput = () => { goal = null; V.cam.t[0] = -$('walk').value; wo(); dirty = true; };
+  $('dbg').onchange = (e) => { V.dbg = e.target.checked; $('key2').hidden = !V.dbg; dirty = true; }; $('full').onchange = (e) => { W.set(23, e.target.checked ? 1 : 0); dirty = true; };
+  $('key2').innerHTML = [['#ed2a30', '0 curled leaf'], ['#fa7c0f', '1 folded leaf'], ['#eecd1a', '2 flat leaf'], ['#26a94c', '3 heap, fine'], ['#1c9eac', '3 heap, coarse'], ['#3049da', '4 the road itself']].map(([c, n]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+  $('lights').innerHTML = Object.entries(LIGHTS).map(([k, l]) => `<button type="button" data-l="${k}">${l.name}</button>`).join(''); $('lights').onclick = (e) => { const b = e.target.closest('button'); if (b) { V.light = b.dataset.l; look(); keep(); } };
+  const tog = (id, f) => { $(id).onclick = () => { const on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', on); f(on); dirty = true; }; }; let paused = false, slow = false, blow = false, side = 1, next = 2.2;
+  const pause = (on) => { paused = on; $('pause').textContent = on ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', on); }; tog('slow', (o) => slow = o); $('pause').onclick = () => pause(!paused); tog('blowb', (o) => { blow = o; $('stage').classList.toggle('blow', o); $('hint').textContent = o ? 'Drag across the leaves to blow them. Turn it off to look round again.' : 'Drag sideways to look round, pinch or scroll with Ctrl to zoom. Vehicles are stand-ins.'; });
+  const send = (k) => { pause(false); far(k); next = Math.max(next, 9); };
+  // from just out of sight: near when looking across the street, further when looking along it
+  const far = (k) => { const a = Math.sin(V.cam.az), out = side * a > .45 ? 70 : V.cam.d * 1.1 + 11; W.send(k, +$('speed').value, side, Math.min(out, 70)); side = -side; }; $('go').onclick = (e) => { const b = e.target.closest('button'); if (b) send(+b.dataset.k); };
+  $('speed').oninput = () => { $('speed-o').textContent = $('speed').value + ' km/h'; }; $('speed').oninput();
+  let gale = 0; $('storm').onclick = () => { pause(false); gale = 5; W.storm(4.5); }; $('fresh').onclick = () => { seed = (seed * 1103 + 12345) % 100003; grow(); dirty = true; }; $('rot').onchange = () => { look(); keep(); }; $('showw').onchange = (e) => { V.wind = e.target.checked; dirty = true; };
+  $('ab').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; V.today = b.dataset.v === '1'; $('ab').querySelectorAll('button').forEach((q) => q.setAttribute('aria-pressed', q === b)); dirty = true; };
+  $('copy').onclick = async () => { const t = JSON.stringify({ ...S, rot: $('rot').checked, light: V.light, quality: qual, speed: +$('speed').value }); try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Copying is blocked here'; } setTimeout(() => $('copy').textContent = 'Copy these settings', 1600); };
+  const keep = () => window.claude?.hot?.snapshot?.(() => ({ S, rot: $('rot').checked, light: V.light, qual })); window.claude?.hot?.ready?.((d) => { if (!d?.S) return; Object.assign(S, d.S); $('rot').checked = d.rot; V.light = d.light; if (QL[d.qual]) setQ(d.qual); ALL.forEach((q) => push(q[0])); S.mix.forEach((v, k) => W.set(10 + k, v)); look(); again(1); });
+  // ---- looking round, and blowing
+  const pt = new Map(), cv = $('view'); let gap = 0; cv.onpointerdown = (e) => { pt.set(e.pointerId, [e.clientX, e.clientY, e.timeStamp]); try { cv.setPointerCapture(e.pointerId); } catch { } goal = null; };
+  cv.onpointermove = (e) => { const p = pt.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1], dt = Math.max(e.timeStamp - p[2], 8) / 1000; const was = [p[0], p[1]]; p[0] = e.clientX; p[1] = e.clientY; p[2] = e.timeStamp; const c = V.cam; dirty = true;
+    if (pt.size > 1) { const [a, b] = [...pt.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) c.d = Math.min(40, Math.max(.8, c.d * gap / g)); gap = g; c.el = Math.min(1.45, Math.max(.05, c.el + dy * .003)); return; }
+    if (blow) { const a = V.hit(...was), b = V.hit(e.clientX, e.clientY); if (a && b) { const k = Math.min(1.1 / dt, 60), u = (b[0] - a[0]) * k, v = (b[1] - a[1]) * k, m = Math.hypot(u, v) || 1, s = Math.min(m, 9) / m; W.blow(b[0], b[1], u * s, v * s); pause(false); } return; }
+    c.az -= dx * .006; if (e.pointerType === 'mouse') c.el = Math.min(1.45, Math.max(.05, c.el + dy * .005)); c.az = Math.min(1.55, Math.max(-1.4, c.az)); };
+  cv.onpointerup = cv.onpointercancel = (e) => { pt.delete(e.pointerId); gap = 0; }; cv.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); goal = null; V.cam.d = Math.min(40, Math.max(.8, V.cam.d * Math.exp(e.deltaY * .004))); dirty = true; }, { passive: false });
+  // ---- the loop
+  let seen = true; const io = new IntersectionObserver((q) => { seen = q[0].isIntersecting; }); io.observe(cv); if (matchMedia('(prefers-reduced-motion:reduce)').matches) pause(true);
+  look(); $('load').remove(); wo(); let last = performance.now(), acc = 0, t = 0, ms = 0, up = 0, fr = 16, slowN = 0, rd = 0; const info = () => { W.info(); return new Float32Array(W.memory.buffer, W.info_ptr(), 12); };
+  const frame = (now) => { requestAnimationFrame(frame); const dt = Math.min((now - last) / 1000, .05); last = now; if (!seen || document.hidden) return; fr += (dt * 1000 - fr) * .05;
+    if (goal) { const c = V.cam, k = 1 - Math.exp(-dt * 5); let d = 0; for (const q of ['az', 'el', 'd']) { d += Math.abs(goal[q] - c[q]); c[q] += (goal[q] - c[q]) * k; } c.t = c.t.map((v, i) => { d += Math.abs(goal.t[i] - v); return v + (goal.t[i] - v) * k; }); dirty = true; $('walk').value = -c.t[0]; wo(); if (d < .004) goal = null; }
+    if (!paused) { const sp = slow ? .22 : 1; acc = Math.min(acc + dt * sp, .05); let n = 0; const a = performance.now(); while (acc >= 1 / 60 && n < 3) { acc -= 1 / 60; n++; W.step(1 / 60); t += 1 / 60; } if (n) ms += ((performance.now() - a) / n - ms) * .06;
+      if (gale > 0) { gale -= dt * sp; W.set(6, S.wind + 6.5 * Math.sin(Math.min(1, (5 - gale) / 1.2) * 1.57) * Math.min(1, gale)); V.windA = S.wind + 4; if (gale <= 0) { push('wind'); V.windA = S.wind; } }
+      next -= dt * sp; if (next < 0) { next = 6 + Math.random() * 4; if ($('auto').checked) { far([1, 0, 2, 3, 0, 3][Math.floor(Math.random() * 6)]); } } dirty = true; }
+    if (dirty) { W.focus(V.cam.t[0] + Math.max(-9, Math.min(9, Math.sin(V.cam.az) * (V.cam.d - 2)))); V.size(); const u0 = performance.now(); V.upload(); up += (performance.now() - u0 - up) * .06; V.draw(t); dirty = false; if (!paused && fr > 24 && ++slowN > 50 && V.scale > .55) { V.scale *= .85; slowN = 0; } }
+    if ((rd += dt) > .25) { rd = 0; const i = info(); const q = V.stat, f = (v) => Math.round(v).toLocaleString('en-GB'), drawn = q.n[0] + q.n[1] + q.n[2]; $('read').innerHTML = V.today ? '<span>The shader in the game today: no leaf moves</span>' : `<span>${f(drawn)} leaves drawn</span><span>${f(i[1])} moving</span><span>${q.tris < 1e6 ? f(q.tris / 1000) + 'k' : (q.tris / 1e6).toFixed(1) + 'M'} triangles</span><span>simulation ${ms.toFixed(1)} ms</span><span>${f(1000 / fr)} fps</span>`;
+      $('rung').innerHTML = [['Curled leaves', f(q.n[0])], ['Folded leaves', f(q.n[1])], ['Flat leaves', f(q.n[2])], ['Heap tiles, fine to coarse', q.t.join(' / ')], ['Put away down the street', f(i[6])], ['Choosing and sending', up.toFixed(1) + ' ms']].map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join(''); } };
+  requestAnimationFrame(frame); window.__leaf = { V, W };
+})();
+</script>
+</body>
+</html>

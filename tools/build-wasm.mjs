@@ -51,6 +51,9 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
   // the selling points (stands, booths, kiosks, market goods): which are drawn at which level (the page)
   trade: ['wasm/accra-trade', 'src/wasm/trade', 'accra_trade'],
+  leaves: ['wasm/accra-leaves', 'src/wasm/leaves', 'accra_leaves', 'raw'],
+  // the game's leaves under its plants: the same crate with its feature `game` (src/workers/leaves.worker.ts)
+  leaffall: ['wasm/accra-leaves', 'src/wasm/leaffall', 'accra_leaves', 'raw', 'game'],
   // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB
@@ -84,10 +87,10 @@ function initOnce(glue) {
 }
 
 for (const key of want.length ? want : Object.keys(CRATES)) {
-  const [dir, pkg, name, raw] = CRATES[key];
+  const [dir, pkg, name, raw, features] = CRATES[key];
   const crate = join(ROOT, dir), out = join(ROOT, pkg);
   // (niced, six jobs: the machine stays usable while it builds; the output is the same. 16 Nov 2026)
-  run(`nice -n 10 cargo build --release --lib --target wasm32-unknown-unknown -j ${process.env.WASM_JOBS || 6}`, {
+  run(`nice -n 10 cargo build --release --lib --target wasm32-unknown-unknown -j ${process.env.WASM_JOBS || 6}${features ? ` --features ${features}` : ''}`, {
     cwd: crate, env: { ...process.env, RUSTFLAGS: '-C target-feature=+simd128' },
   });
   const wasm = join(crate, `target/wasm32-unknown-unknown/release/${name}.wasm`);
