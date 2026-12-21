@@ -36,3 +36,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0f; }
 .pg-home:hover { color: var(--text-strong); background: var(--glass-hi); }
 /* (the grass's page: the picked patch's outline and nodes over the view) */
 #gr-lines { position: fixed; left: 0; top: 0; width: calc(100% - 408px); height: 100%; pointer-events: none; z-index: 20; }
+/* (the grass's page: the HUD of the frame's and the view's numbers, top left; it and the panel fold to their heads,
+   and the view takes the page while the panel is folded) */
+.pg-hud { position: fixed; top: 12px; left: 12px; bottom: auto; width: 330px; max-height: calc(100% - 24px); z-index: 40;
+  --glass: rgba(26, 27, 31, .66); --glass-line: rgba(255, 255, 255, .09); --glass-hi: rgba(255, 255, 255, .06);
+  --glass-blur: blur(20px) saturate(1.6); --glass-shadow: 0 12px 32px rgba(0, 0, 0, .38);
+  --muted: color-mix(in srgb, var(--text-strong) 60%, transparent); color: var(--text); }
+.pg-hud .kv { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; line-height: 1.45; }
+.pg-hud .kv b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.pg-hud .pg-title { text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.pg-hud-body { padding: 6px 12px 10px; overflow-y: auto; }
+.pg-hud-sec { margin: 8px 0 2px; color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+.pg-hud-sec:first-child { margin-top: 2px; }
+.pg-folded { bottom: auto; }
+.pg-folded .veh-float-head { border-bottom: 0; }
+.pg-head .veh-ghost { margin-left: auto; }
+body.pg-wide #gr-lines { width: 100%; }
+body.pg-wide #pg-note { max-width: calc(100% - 28px); }
+#pg-note:empty { display: none; }

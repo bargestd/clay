@@ -1300,3 +1300,14 @@ helpful, keep else remove").
   not hypot), the layers, the width and the cover; two divisions a sample; all the plan's rings in one call. Equal to
   the TypeScript to 3 in 10^15 over 57 rings; the plan's search ts 3.0 | rs 1.4 µs. grass_shares takes the same pair:
   30 mown bands 4.83 -> 2.93 µs a frame. Mown field checked in the playground (rings 0-2, 2-4, 4-8, 8-9.5 m).
+
+## 21 Dec: the playground's HUD
+
+Kobina: "let's add perf numbers and view details hud to the playground. this and the settings panel should be
+collapsible". `src/playground/grass.tsx` GrassHud, top left: frame interval (median, 99%, worst over the last 120),
+fps, the frame callback's CPU time, draw calls and triangles of every render in the frame (`renderer.info` reset at the
+frame's start), programs, geometries, textures; the grass's field remakes, things on it, stand-ins and GPU memory
+(`GrassBlades.stats()`); the eye (east, north, height), heading, pitch, distance to the target, field of view, the
+drawn size and preset. Taken in the frame into typed rings with no allocation, shown four times a second, nothing
+taken while folded. Both it and the settings fold to their heads (kept in localStorage); a folded panel gives the view
+the page. Frame times are vsync-capped there: costs still come from the N-pass tool.

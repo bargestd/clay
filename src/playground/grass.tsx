@@ -7,10 +7,11 @@
 // rule) and dragged; a double click on the outline adds one, Delete takes the picked ones out. Kept in this browser only.
 //   ?q=<preset>&qset=...   as in the game     &view=<name>   one of VIEWS     &ui=0   the field alone     &ground=0   plain earth
 // The settings are the editor's own (src/editor/panels/grassSettings.ts).
+// The HUD (top left): the frame's numbers and the view's, four times a second; it and the panel fold to their heads (kept).
 // window.__grass: { ready, set([field]), patches(): [field], look(cam, to), views } for tools/grass/playshots.mjs
 import { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, Sprout } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, Gauge, Sprout } from 'lucide-react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getQuality } from '../core/quality';
@@ -98,16 +99,100 @@ function items(): Items {
     view,
   ];
 }
+// ---- folding the panel and the HUD (kept in this browser); the view takes the page while the panel is folded
+const KEY_FOLD = 'accra.grassPlayground.fold';
+const fold = { panel: false, hud: false };
+try { Object.assign(fold, JSON.parse(localStorage.getItem(KEY_FOLD) ?? '{}')); } catch { /* (both open) */ }
+let resize: () => void = () => {};
+const setFold = (k: keyof typeof fold) => {
+  fold[k] = !fold[k];
+  try { localStorage.setItem(KEY_FOLD, JSON.stringify(fold)); } catch { /* (not kept) */ }
+  document.body.classList.toggle('pg-wide', fold.panel);
+  if (k === 'panel') resize();
+  version++; hudVersion++;
+  for (const f of listeners) f();
+  for (const f of hudListeners) f();
+};
+const Fold = ({ k, what }: { k: keyof typeof fold; what: string }) => (
+  <button className="veh-ghost" title={fold[k] ? `Show ${what}` : `Fold ${what}`} aria-expanded={!fold[k]} onClick={() => setFold(k)}>
+    {fold[k] ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+  </button>
+);
+
 function GrassPanel() {
   useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => version);
   return (
     // (clay: the editor's controls' tokens and type are scoped to it: src/editor/vendor/sculptor/styles.css)
-    <aside className="clay pg-panel veh-float" aria-label="Grass playground">
+    <aside className={`clay pg-panel veh-float${fold.panel ? ' pg-folded' : ''}`} aria-label="Grass playground">
       <div className="veh-float-head pg-head">
         <a className="pg-home" href="/playground.html" title="Back to every playground"><ArrowLeft size={14} /> Home</a>
         <span className="pg-title"><Sprout size={14} /> Grass</span>
+        <Fold k="panel" what="the settings" />
       </div>
-      <div className="veh-float-body"><Panel body items={items()} /></div>
+      {!fold.panel && <div className="veh-float-body"><Panel body items={items()} /></div>}
+    </aside>
+  );
+}
+
+// ---- the HUD: the frame's numbers (taken in frame(), no allocation there) and the view's, shown four times a second
+const RING = 120, gaps = new Float32Array(RING), cpus = new Float32Array(RING), sorted = new Float32Array(RING);
+let ringN = 0, ringAt = 0, lastT = 0, shownAt = 0, hudVersion = 0;
+const hudListeners = new Set<() => void>();
+const hud = { fps: 0, p50: 0, p99: 0, worst: 0, cpu: 0, cpuMax: 0, calls: 0, tris: 0, programs: 0, geos: 0, texs: 0, grassMs: 0, drawn: 0, fields: 0, standIns: 0, gpuMB: 0 };
+let blades: GrassBlades | null = null;
+const pct = (a: Float32Array, n: number, p: number) => { sorted.set(a); const v = sorted.subarray(0, n); v.sort(); return v[Math.min(n - 1, Math.floor(p * n))]; };
+function tick(t: number, cpu: number): void {
+  if (lastT) { gaps[ringAt] = t - lastT; cpus[ringAt] = cpu; ringAt = (ringAt + 1) % RING; ringN = Math.min(RING, ringN + 1); }
+  lastT = t;
+  if (t - shownAt < 250 || !ringN || fold.hud || params.get('ui') === '0') return;
+  shownAt = t;
+  const n = ringN, src = ringN < RING ? gaps.subarray(0, n) : gaps, cs = ringN < RING ? cpus.subarray(0, n) : cpus;
+  hud.p50 = pct(src, n, 0.5); hud.p99 = pct(src, n, 0.99); hud.worst = pct(src, n, 1); hud.fps = 1000 / hud.p50;
+  hud.cpu = pct(cs, n, 0.5); hud.cpuMax = pct(cs, n, 1);
+  const i = renderer.info;
+  hud.calls = i.render.calls; hud.tris = i.render.triangles; hud.programs = i.programs?.length ?? 0; hud.geos = i.memory.geometries; hud.texs = i.memory.textures;
+  if (blades) { const st = blades.stats(); hud.grassMs = st.fieldMs; hud.drawn = st.drawn; hud.fields = st.fields; hud.standIns = st.standIns; hud.gpuMB = st.gpuBytes / 2 ** 20; }
+  hudVersion++;
+  for (const f of hudListeners) f();
+}
+const Kv = ({ k, v }: { k: string; v: string }) => <div className="kv"><span>{k}</span><b>{v}</b></div>;
+const f1 = (v: number) => v.toFixed(1), f2 = (v: number) => v.toFixed(2), big = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)} M` : v >= 1e4 ? `${(v / 1e3).toFixed(1)} k` : String(Math.round(v)));
+function GrassHud() {
+  useSyncExternalStore((f) => { hudListeners.add(f); return () => hudListeners.delete(f); }, () => hudVersion);
+  const c = camera.position, tg = controls.target, dx = tg.x - c.x, dy = tg.y - c.y, dz = tg.z - c.z, flat = Math.hypot(dx, dz);
+  const heading = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360, pitch = (Math.atan2(dy, flat) * 180) / Math.PI;
+  const pr = renderer.getPixelRatio(), w = Math.round(canvas.clientWidth * pr), h = Math.round(canvas.clientHeight * pr);
+  return (
+    <aside className={`clay pg-hud veh-float${fold.hud ? ' pg-folded' : ''}`} aria-label="Frame and view">
+      <div className="veh-float-head pg-head">
+        <span className="pg-title"><Gauge size={14} /> {fold.hud ? `${f1(hud.fps)} fps · ${f2(hud.p50)} ms` : 'Perf and view'}</span>
+        <Fold k="hud" what="the numbers" />
+      </div>
+      {!fold.hud && (
+        <div className="pg-hud-body">
+          <div className="pg-hud-sec">Frame, last {ringN} frames</div>
+          <Kv k="fps (median)" v={f1(hud.fps)} />
+          <Kv k="Frame, half / 99% / worst" v={`${f2(hud.p50)} / ${f2(hud.p99)} / ${f2(hud.worst)} ms`} />
+          <Kv k="CPU, half / worst" v={`${f2(hud.cpu)} / ${f2(hud.cpuMax)} ms`} />
+          <Kv k="Draw calls" v={String(hud.calls)} />
+          <Kv k="Triangles" v={big(hud.tris)} />
+          <Kv k="Programs / geometries / textures" v={`${hud.programs} / ${hud.geos} / ${hud.texs}`} />
+          {blades && <>
+            <div className="pg-hud-sec">Grass</div>
+            <Kv k="Ground fields remade" v={`${hud.fields}, ${f2(hud.grassMs)} ms each`} />
+            <Kv k="Things on it / stand-ins" v={`${hud.drawn} / ${hud.standIns}`} />
+            <Kv k="Grass GPU memory" v={`${f1(hud.gpuMB)} MB`} />
+          </>}
+          <div className="pg-hud-sec">View</div>
+          <Kv k="Eye (east, north)" v={`${f1(c.x)}, ${f1(-c.z)} m`} />
+          <Kv k="Above the ground" v={`${f2(c.y - H)} m`} />
+          <Kv k="Heading / pitch" v={`${Math.round(heading)}° / ${Math.round(pitch)}°`} />
+          <Kv k="To the target" v={`${f1(Math.hypot(dx, dy, dz))} m`} />
+          <Kv k="Field of view" v={`${Math.round(camera.fov)}° vertical`} />
+          <Kv k="Drawn at" v={`${w} × ${h} (${f2(pr)}x), ${q.preset}`} />
+          <div className="pg-foot">Half: the median frame. Frame times are capped by the screen's rate (vsync): the CPU line is not. Measure costs with the N-pass tool, not here.</div>
+        </div>
+      )}
     </aside>
   );
 }
@@ -198,18 +283,22 @@ async function main(): Promise<void> {
     grass?.setPatches(list);
   };
   const size = () => {
-    const full = params.get('ui') === '0', w = full ? innerWidth : innerWidth - 408, h = innerHeight;
-    if (full) { canvas.style.right = '0'; canvas.style.width = '100%'; }
+    const full = params.get('ui') === '0' || fold.panel, w = full ? innerWidth : innerWidth - 408, h = innerHeight;
+    canvas.style.right = full ? '0' : ''; canvas.style.width = full ? '100%' : '';
     renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatioCap));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
   addEventListener('resize', size);
+  resize = size;
   size();
   look(...(VIEWS[params.get('view') ?? ''] ?? VIEWS.Corner));
+  renderer.info.autoReset = false;
   const frame = (t: number) => {
     requestAnimationFrame(frame);
+    const t0 = performance.now();
+    renderer.info.reset();
     controls.update();
     camera.position.y = Math.max(camera.position.y, H + 0.15);
     camera.updateMatrixWorld();
@@ -221,6 +310,7 @@ async function main(): Promise<void> {
     grassWindSync();
     renderer.render(scene, camera);
     if (params.get('ui') !== '0') lines();
+    tick(t, performance.now() - t0);
   };
   requestAnimationFrame(frame);
   if (q.grassBlades > 0) {
@@ -228,6 +318,7 @@ async function main(): Promise<void> {
     await g.warm();
     g.setClasses(classes, N, N, -5120, 5120);
     grass = g;
+    blades = g;
     Object.assign((window as unknown as { __grass: object }).__grass, { grass: g });
     if (turf) turf.onChange = () => g.groundChanged();
   }
@@ -332,5 +423,6 @@ addEventListener('keydown', (e) => {
 
 const ready = main();
 ready.catch((e: unknown) => { console.error(e); say(`The grass did not start: ${e instanceof Error ? e.message : String(e)}`); });
-if (params.get('ui') !== '0') createRoot(document.getElementById('pg-panel')!).render(<GrassPanel />);
+document.body.classList.toggle('pg-wide', fold.panel && params.get('ui') !== '0');
+if (params.get('ui') !== '0') createRoot(document.getElementById('pg-panel')!).render(<><GrassHud /><GrassPanel /></>);
 (window as unknown as { __grass: unknown }).__grass = { ready, look, views: VIEWS, patches: () => [field], set: (l: GrassPatchRec[]) => { field = l[0] ?? fresh(); nodes = []; changed(); } };
