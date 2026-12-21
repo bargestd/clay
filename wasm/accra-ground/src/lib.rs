@@ -17,6 +17,8 @@ pub mod small;
 pub mod terrain;
 #[cfg(feature = "turf")]
 pub mod turf;
+#[cfg(feature = "turf")]
+pub mod wear;
 #[cfg(test)]
 mod tests;
 

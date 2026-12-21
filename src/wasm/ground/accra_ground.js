@@ -821,6 +821,85 @@ export class RailCrossings {
 }
 if (Symbol.dispose) RailCrossings.prototype[Symbol.dispose] = RailCrossings.prototype.free;
 
+export class Wear {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WearFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wear_free(ptr, 0);
+    }
+    /**
+     * no wear: every texel 0, every row to send
+     */
+    clear() {
+        wasm.wear_clear(this.__wbg_ptr);
+    }
+    /**
+     * the map (N x N bytes), for the texture to be sent from
+     * @returns {number}
+     */
+    data_ptr() {
+        const ret = wasm.wear_data_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.wear_new();
+        this.__wbg_ptr = ret;
+        WearFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the first and last row written since `sent` (first past last: none)
+     * @returns {number}
+     */
+    row0() {
+        const ret = wasm.wear_row0(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    row1() {
+        const ret = wasm.wear_row1(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    segs_cap() {
+        const ret = wasm.wear_segs_cap(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * where the page writes the segments to stamp (SEGS x 6 numbers)
+     * @returns {number}
+     */
+    segs_ptr() {
+        const ret = wasm.wear_segs_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    sent() {
+        wasm.wear_sent(this.__wbg_ptr);
+    }
+    /**
+     * The first `n` segments written at `segs_ptr` stamped into the map, whose west and north edges are (x0, z0); the
+     * rows written since the last call, to send (first * 65536 + last + 1; 0 for none), and they are then forgotten
+     * @param {number} n
+     * @param {number} x0
+     * @param {number} z0
+     * @returns {number}
+     */
+    stamp(n, x0, z0) {
+        const ret = wasm.wear_stamp(this.__wbg_ptr, n, x0, z0);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Wear.prototype[Symbol.dispose] = Wear.prototype.free;
+
 /**
  * How sharp each node's edge is after a reshape (0 natural .. 1 sharp). A node kept keeps its own: by its index when as
  * many nodes are left (a drag, a move, a turn), else by its place. A new one (put on the line, a corner rounded, rings
@@ -842,6 +921,64 @@ export function carry_edges(old, levels, _new) {
     var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v4;
+}
+
+/**
+ * Each ring band's share of its blades this frame (src/render/grass.ts update), into `out`. `bands`: four numbers a
+ * band (its near edge (m), its kind (0 grass, 1 mown, 2 new growth), its ring's blades a m², its ring's half size (m));
+ * `g`: the eye's height over the ground, metres a pixel at a metre, the bound near (blades a m², cover over a blade's
+ * size, height), the mown blades' lowest and highest, Quality.grassMown, MIN_PX, FAR_GROW, 1080p's metres a pixel
+ * @param {Float64Array} bands
+ * @param {Float64Array} g
+ * @param {Float64Array} out
+ */
+export function grass_shares(bands, g, out) {
+    const ptr0 = passArrayF64ToWasm0(bands, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(g, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    var ptr2 = passArrayF64ToWasm0(out, wasm.__wbindgen_malloc);
+    var len2 = WASM_VECTOR_LEN;
+    wasm.grass_shares(ptr0, len0, ptr1, len1, ptr2, len2, out);
+}
+
+/**
+ * The mown rings' blades a m² for the plan (src/render/grass.ts plan), into `out`, one a ring: the rings from 0 to D0,
+ * then doubling, out to `reach`; each the most any height of the eye (0.1 m to 60 m, x1.25) needs at its near edge
+ * for blades lo to hi tall, at 1080p's metres a pixel. The number of rings. One call a plan, not one a ring.
+ * @param {number} n
+ * @param {number} cov
+ * @param {number} lo
+ * @param {number} hi
+ * @param {number} reach
+ * @param {number} d0
+ * @param {number} px
+ * @param {Float64Array} out
+ * @returns {number}
+ */
+export function mown_rings(n, cov, lo, hi, reach, d0, px, out) {
+    var ptr0 = passArrayF64ToWasm0(out, wasm.__wbindgen_malloc);
+    var len0 = WASM_VECTOR_LEN;
+    const ret = wasm.mown_rings(n, cov, lo, hi, reach, d0, px, ptr0, len0, out);
+    return ret >>> 0;
+}
+
+/**
+ * Each ring's box (local m: west, south, east, north), four numbers a ring; a ring of fewer than three points an empty
+ * one (west past east), near nothing. Rings as in `ring_cells`.
+ * @param {Float64Array} pts
+ * @param {Uint32Array} start
+ * @returns {Float32Array}
+ */
+export function ring_boxes(pts, start) {
+    const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.ring_boxes(ptr0, len0, ptr1, len1);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
 }
 
 /**
@@ -890,6 +1027,94 @@ export function ring_tris(pts, start, val) {
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v4;
 }
+
+/**
+ * Outlines as triangles on the ground for the slots' draws (src/render/grass.ts trisOf): `ring_tris`'s, laid out as
+ * drawn: each corner's place (x, 0, -y; three.js), then each corner's value, then the box over them (west, -north as
+ * three's z, east, -south). Rings as in `ring_cells`.
+ * @param {Float64Array} pts
+ * @param {Uint32Array} start
+ * @param {Float32Array} val
+ * @returns {Float32Array}
+ */
+export function ring_tris_ground(pts, start, val) {
+    const ptr0 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF32ToWasm0(val, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.ring_tris_ground(ptr0, len0, ptr1, len1, ptr2, len2);
+    var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v4;
+}
+
+/**
+ * The least of the number in column `at` over the rows `rows` of `table` (`row_w` floats a row): the share before
+ * Mission grass any patch has (src/render/grass.ts fillTable). 1 with no rows.
+ * @param {Float32Array} table
+ * @param {number} row_w
+ * @param {Uint32Array} rows
+ * @param {number} at
+ * @returns {number}
+ */
+export function rows_least(table, row_w, rows, at) {
+    const ptr0 = passArrayF32ToWasm0(table, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.rows_least(ptr0, len0, row_w, ptr1, len1, at);
+    return ret;
+}
+
+/**
+ * The most of each of `n` numbers from column `at` on, over the rows `rows` of `table` (`row_w` floats a row): the
+ * plants a m² any patch asks of each kind (src/render/grass.ts fillTable).
+ * @param {Float32Array} table
+ * @param {number} row_w
+ * @param {Uint32Array} rows
+ * @param {number} at
+ * @param {number} n
+ * @returns {Float32Array}
+ */
+export function rows_most(table, row_w, rows, at, n) {
+    const ptr0 = passArrayF32ToWasm0(table, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.rows_most(ptr0, len0, row_w, ptr1, len1, at, n);
+    var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
+}
+
+/**
+ * The most the grass's rows ask (GrassBlades.fillTable): blades a m², new growth a m², the shortest and the tallest
+ * height of those that grow any, over the rows `rows` of the patches' table (`row_w` floats a row: density, height, -,
+ * new growth first) whose box (four numbers each, in `rows`' order) comes within `r` m of (x, y) (local m). A row whose
+ * box is infinite counts anywhere (All grass, the roads' grass). Four numbers; no heights: 0 and 0.
+ * @param {Float32Array} table
+ * @param {number} row_w
+ * @param {Uint32Array} rows
+ * @param {Float32Array} boxes
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r
+ * @returns {Float32Array}
+ */
+export function turf_bound(table, row_w, rows, boxes, x, y, r) {
+    const ptr0 = passArrayF32ToWasm0(table, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF32ToWasm0(boxes, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.turf_bound(ptr0, len0, row_w, ptr1, len1, ptr2, len2, x, y, r);
+    var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v4;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -930,6 +1155,9 @@ const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
 const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
+const WearFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wear_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {

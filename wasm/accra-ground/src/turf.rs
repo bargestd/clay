@@ -98,6 +98,167 @@ pub fn ring_tris(pts: &[f64], start: &[u32], val: &[f32]) -> Vec<f32> {
     }
     out
 }
+/// Each ring's box (local m: west, south, east, north), four numbers a ring; a ring of fewer than three points an empty
+/// one (west past east), near nothing. Rings as in `ring_cells`.
+#[wasm_bindgen]
+pub fn ring_boxes(pts: &[f64], start: &[u32]) -> Vec<f32> {
+    let mut out = Vec::with_capacity((start.len().max(1) - 1) * 4);
+    for k in 0..start.len().saturating_sub(1) {
+        let (a, b) = (start[k] as usize, start[k + 1] as usize);
+        let mut bx = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        if b >= a + 3 {
+            for p in pts[a * 2..b * 2].chunks_exact(2) {
+                let (x, y) = (p[0] as f32, p[1] as f32);
+                bx = [bx[0].min(x), bx[1].min(y), bx[2].max(x), bx[3].max(y)];
+            }
+        }
+        out.extend_from_slice(&bx);
+    }
+    out
+}
+
+/// Mown blades a m² (grass.ts's and the shader's mownDensity, the same): n at 30 mm, cov layers, h their height, r across
+/// the ground from an eye agl (m) over it, px metres a pixel covers at a metre (at least `px_least`, 1080p's)
+fn mown_density(n: f64, cov: f64, h: f64, r: f64, agl: f64, px: f64, px_least: f64) -> f64 {
+    let d = r.hypot(agl).max(0.05);
+    let (sn, c, p) = (agl / d, r / d, px.max(px_least));
+    let near = ((d - 0.8) / 2.2).max(0.0).min(1.0);
+    let w = (1.5 * d * p).max(0.0038);
+    let t = (((h * (c + 0.35 * sn)) / (d * p) - 3.0) / 3.0).max(0.0).min(1.0);
+    (n * (0.03 / h).min(1.25)).min((cov * (2.2 - 1.2 * near * near * (3.0 - 2.0 * near))) / (w * h * (c / sn.max(0.03) + 0.5))) * t * t * (3.0 - 2.0 * t)
+}
+
+/// The more of `mown_density` at heights lo and hi, from one eye and distance: what depends on the eye and the distance
+/// (the distance itself by a root, not `hypot`, the layers near the eye, a blade's width) taken once for both, and no
+/// division but two (21 Dec 2026). Equal to the two calls to 1 in 10^12 (test below).
+#[inline]
+fn mown_pair(n: f64, cov: f64, lo: f64, hi: f64, r: f64, agl: f64, px: f64, px_least: f64) -> f64 {
+    let d = (r * r + agl * agl).sqrt().max(0.05);
+    let id = 1.0 / d;
+    let (sn, c, p) = (agl * id, r * id, px.max(px_least));
+    let near = ((d - 0.8) * (1.0 / 2.2)).clamp(0.0, 1.0);
+    let w = (1.5 * d * p).max(0.0038);
+    let idp = id / p;
+    // (the cover over a blade's width and lean, for a blade 1 m tall: over h below)
+    let base = (cov * (2.2 - 1.2 * near * near * (3.0 - 2.0 * near))) / (w * (c / sn.max(0.03) + 0.5));
+    let lean = c + 0.35 * sn;
+    let one = |h: f64| {
+        let ih = 1.0 / h;
+        let t = ((h * lean * idp - 3.0) * (1.0 / 3.0)).clamp(0.0, 1.0);
+        (n * (0.03 * ih).min(1.25)).min(base * ih) * t * t * (3.0 - 2.0 * t)
+    };
+    one(lo).max(one(hi))
+}
+
+/// The mown rings' blades a m² for the plan (src/render/grass.ts plan), into `out`, one a ring: the rings from 0 to D0,
+/// then doubling, out to `reach`; each the most any height of the eye (0.1 m to 60 m, x1.25) needs at its near edge
+/// for blades lo to hi tall, at 1080p's metres a pixel. The number of rings. One call a plan, not one a ring.
+#[wasm_bindgen]
+pub fn mown_rings(n: f64, cov: f64, lo: f64, hi: f64, reach: f64, d0: f64, px: f64, out: &mut [f64]) -> u32 {
+    let (mut a, mut z, mut k) = (0.0f64, d0, 0usize);
+    while a < reach && k < out.len() {
+        let mut most = 0.0f64;
+        let mut e = 0.1f64;
+        while e < 60.0 { most = most.max(mown_pair(n, cov, lo, hi, a, e, px, px)); e *= 1.25; }
+        out[k] = most;
+        k += 1;
+        a = z;
+        z *= 2.0;
+    }
+    k as u32
+}
+
+/// Each ring band's share of its blades this frame (src/render/grass.ts update), into `out`. `bands`: four numbers a
+/// band (its near edge (m), its kind (0 grass, 1 mown, 2 new growth), its ring's blades a m², its ring's half size (m));
+/// `g`: the eye's height over the ground, metres a pixel at a metre, the bound near (blades a m², cover over a blade's
+/// size, height), the mown blades' lowest and highest, Quality.grassMown, MIN_PX, FAR_GROW, 1080p's metres a pixel
+#[wasm_bindgen]
+pub fn grass_shares(bands: &[f64], g: &[f64], out: &mut [f64]) {
+    let (agl, px, bd, bc, bh, lo, hi, mn, min_px, far_grow, px_least) = (g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], g[8], g[9], g[10]);
+    let cov = mn / 13000.0;
+    for (b, o) in bands.chunks_exact(4).zip(out.iter_mut()) {
+        let (from, kind, dens, half) = (b[0], b[1], b[2], b[3]);
+        let need = if kind == 1.0 {
+            let (far, e) = (half * std::f64::consts::SQRT_2, agl.max(0.05));
+            let mut most: f64 = 0.0;
+            for k in 0..=8 {
+                let d = from + (far - from) * (k as f64 / 8.0).powi(2);
+                most = most.max(mown_pair(mn, cov, lo, hi, d, e, px, px_least));
+            }
+            if most < 2.0 { 0.0 } else { most * 1.05 }
+        } else if kind == 2.0 {
+            dens
+        } else {
+            let d = from.hypot(agl).max(0.5);
+            let grow = far_grow.min(((min_px * d * px) / (0.25 * bh)).max(1.0));
+            bd.min((bc * (agl / d).max(0.03).min(1.0)) / (d * px * grow))
+        };
+        *o = (need / dens).min(1.0);
+    }
+}
+
+/// Outlines as triangles on the ground for the slots' draws (src/render/grass.ts trisOf): `ring_tris`'s, laid out as
+/// drawn: each corner's place (x, 0, -y; three.js), then each corner's value, then the box over them (west, -north as
+/// three's z, east, -south). Rings as in `ring_cells`.
+#[wasm_bindgen]
+pub fn ring_tris_ground(pts: &[f64], start: &[u32], val: &[f32]) -> Vec<f32> {
+    let t = ring_tris(pts, start, val);
+    let n = t.len() / 3;
+    let mut out = vec![0f32; n * 4 + 4];
+    let (mut x0, mut z0, mut x1, mut z1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for (k, c) in t.chunks_exact(3).enumerate() {
+        let (x, z) = (c[0], -c[1]);
+        out[k * 3] = x;
+        out[k * 3 + 2] = z;
+        out[n * 3 + k] = c[2];
+        x0 = x0.min(x); x1 = x1.max(x); z0 = z0.min(z); z1 = z1.max(z);
+    }
+    out[n * 4..].copy_from_slice(&[x0, z0, x1, z1]);
+    out
+}
+
+/// The least of the number in column `at` over the rows `rows` of `table` (`row_w` floats a row): the share before
+/// Mission grass any patch has (src/render/grass.ts fillTable). 1 with no rows.
+#[wasm_bindgen]
+pub fn rows_least(table: &[f32], row_w: u32, rows: &[u32], at: u32) -> f32 {
+    rows.iter().map(|&s| table[s as usize * row_w as usize + at as usize]).fold(1.0, f32::min)
+}
+
+/// The most of each of `n` numbers from column `at` on, over the rows `rows` of `table` (`row_w` floats a row): the
+/// plants a m² any patch asks of each kind (src/render/grass.ts fillTable).
+#[wasm_bindgen]
+pub fn rows_most(table: &[f32], row_w: u32, rows: &[u32], at: u32, n: u32) -> Vec<f32> {
+    let (w, at, n) = (row_w as usize, at as usize, n as usize);
+    let mut most = vec![0f32; n];
+    for &s in rows {
+        let row = &table[s as usize * w + at..s as usize * w + at + n];
+        for (m, &v) in most.iter_mut().zip(row) { if v > *m { *m = v; } }
+    }
+    most
+}
+
+/// The most the grass's rows ask (GrassBlades.fillTable): blades a m², new growth a m², the shortest and the tallest
+/// height of those that grow any, over the rows `rows` of the patches' table (`row_w` floats a row: density, height, -,
+/// new growth first) whose box (four numbers each, in `rows`' order) comes within `r` m of (x, y) (local m). A row whose
+/// box is infinite counts anywhere (All grass, the roads' grass). Four numbers; no heights: 0 and 0.
+#[wasm_bindgen]
+pub fn turf_bound(table: &[f32], row_w: u32, rows: &[u32], boxes: &[f32], x: f32, y: f32, r: f32) -> Vec<f32> {
+    let (mut dens, mut young, mut lo, mut hi) = (0.0f32, 0.0f32, f32::INFINITY, 0.0f32);
+    for (k, b) in rows.iter().zip(boxes.chunks_exact(4)) {
+        // (the distance to the box, by each axis; an infinite box is at 0, an empty one never near)
+        let dx = (b[0] - x).max(x - b[2]).max(0.0);
+        let dy = (b[1] - y).max(y - b[3]).max(0.0);
+        if !(b[0] <= b[2]) || dx * dx + dy * dy > r * r { continue; }
+        let o = *k as usize * row_w as usize;
+        let d = table[o];
+        dens = dens.max(d);
+        young = young.max(table[o + 3]);
+        if d > 0.0 { lo = lo.min(table[o + 1]); hi = hi.max(table[o + 1]); }
+    }
+    if !(hi > 0.0) { lo = 0.0; hi = 0.0; }
+    vec![dens, young, lo, hi]
+}
+
 #[inline]
 fn area(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 { (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) }
 /// The ears of a simple ring cut off one by one. Where none is left (an outline that crosses itself), the corner nearest
@@ -145,6 +306,56 @@ mod tests {
         assert_eq!(carry_edges(&SQ, &[1., 1., 0.2, 0.], &[0., 0., 50., 0., 100., 0., 100., 50., 100., 100., 0., 100.]), [1., 1., 1., 0.6, 0.2, 0.]);
         assert_eq!(carry_edges(&SQ, &[1., 0., 1., 1.], &[0., 0., 100., 100., 0., 100.]), [1., 1., 1.]);
         assert_eq!(carry_edges(&SQ, &[1., 0., 1., 1.], &[5., 5., 105., 0., 100., 100., 0., 100.]), [1., 0., 1., 1.]);
+    }
+    #[test]
+    fn mown_pair_is_the_two() {
+        let mut worst = 0.0f64;
+        for &(lo, hi) in &[(0.02, 0.03), (0.03, 0.06), (0.05, 0.05)] {
+            for ri in 0..200 { for ei in 0..60 {
+                let (r, agl) = (ri as f64 * 0.37, 0.05 * 1.13f64.powi(ei));
+                let (a, b) = (mown_density(1.2, 1.2 / 13000.0, lo, r, agl, 0.00111, 0.00111).max(mown_density(1.2, 1.2 / 13000.0, hi, r, agl, 0.00111, 0.00111)),
+                    mown_pair(1.2, 1.2 / 13000.0, lo, hi, r, agl, 0.00111, 0.00111));
+                if a > 0.0 { worst = worst.max((a - b).abs() / a); } else { assert!(b.abs() < 1e-12); }
+            } }
+        }
+        assert!(worst < 1e-11, "{worst}");
+    }
+    #[test]
+    fn shares_by_kind() {
+        // a grass band 2 m out, a new-growth band, a mown band; the eye 1.7 m up
+        let bands = [2.0, 0.0, 1000.0, 4.0, 0.0, 2.0, 160.0, 5.0, 4.0, 1.0, 9000.0, 8.0];
+        let g = [1.7, 0.00111, 1200.0, 5.3, 1.0, 0.02, 0.06, 1.2, 4.0, 5.0, 0.00111];
+        let mut out = [0.0; 3];
+        grass_shares(&bands, &g, &mut out);
+        assert!(out[0] > 0.0 && out[0] <= 1.0);
+        assert_eq!(out[1], 1.0);
+        assert!((0.0..=1.0).contains(&out[2]));
+        let t = ring_tris_ground(&[0., 0., 2., 0., 2., 3.], &[0, 3], &[7.0]);
+        assert_eq!(t.len(), 3 * 4 + 4);
+        assert_eq!(&t[9..12], &[7.0, 7.0, 7.0]);
+        assert_eq!(&t[12..], &[0.0, -3.0, 2.0, 0.0]);
+    }
+    #[test]
+    fn most_over_rows() {
+        let t = [1., 5., 2., 0., 9., 1., 0., 4., 3., 7., 8., 6.];
+        assert_eq!(rows_most(&t, 4, &[0, 2], 1, 3), vec![7., 8., 6.]);
+        assert_eq!(rows_most(&t, 4, &[1], 0, 2), vec![9., 1.]);
+        assert_eq!(rows_least(&t, 4, &[0, 1, 2], 2), 0.0);
+        assert_eq!(rows_least(&t, 4, &[], 2), 1.0);
+    }
+    #[test]
+    fn bound_over_the_rows_near() {
+        // rows: 0 everywhere (1000 a m², 1.2 m), 1 a short patch far off (1200, 0.2 m), 2 hidden near (0 a m²)
+        let mut t = vec![0f32; 12];
+        t[..4].copy_from_slice(&[1000., 1.2, 0., 160.]);
+        t[4..8].copy_from_slice(&[1200., 0.2, 0., 900.]);
+        t[8..].copy_from_slice(&[0., 0.05, 0., 0.]);
+        let inf = f32::INFINITY;
+        let boxes = [-inf, -inf, inf, inf, 2000., 0., 2100., 100., -10., -10., 10., 10.];
+        assert_eq!(turf_bound(&t, 4, &[0, 1, 2], &boxes, 0., 0., 500.), [1000., 160., 1.2, 1.2]);
+        assert_eq!(turf_bound(&t, 4, &[0, 1, 2], &boxes, 1700., 50., 500.), [1200., 900., 0.2, 1.2]);
+        assert_eq!(turf_bound(&t, 4, &[0, 1, 2], &boxes, 0., 0., inf), [1200., 900., 0.2, 1.2]);
+        assert_eq!(ring_boxes(&[0., 0., 3., 1., 1., 4., 9., 9.], &[0, 3, 4]), [0., 0., 3., 4., inf, inf, -inf, -inf]);
     }
     #[test]
     fn triangles_cover_the_ring() {

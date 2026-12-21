@@ -8,7 +8,7 @@
 import init, { Grass, Plant, Tile, TurfMap, noise_texture } from '../wasm/grass/accra_grass.js';
 import type { BladeTile } from '../grass/blades';
 import type { PlantMesh } from '../grass/plants';
-import { PLANT_KINDS } from '../grass/settings';
+import { PLANT_MODELS } from '../grass/settings';
 import type { GrassReply, GrassRequest } from '../grass/client';
 
 /** the crate's memory: a frame's lists are read where they lie */
@@ -46,7 +46,7 @@ self.onmessage = (ev: MessageEvent<GrassRequest>) => {
           break;
         }
         case 'plants': {
-          const p = PLANT_KINDS.map((k, i) => { const h = (k.h[0] + k.h[1]) / 2; return [plantOf(i, 0, h, 17 + i), plantOf(i, 1, h, 17 + i)]; });
+          const p = PLANT_MODELS.map((k, i) => { const h = (k.h[0] + k.h[1]) / 2; return [plantOf(i, 0, h, 17 + i), plantOf(i, 1, h, 17 + i)]; });
           post({ id: m.id, type: 'plants', plants: p }, p.flat().flatMap((x) => [x.pos.buffer, x.nrm.buffer, x.col.buffer, x.sway.buffer, x.index.buffer]));
           break;
         }

@@ -29,7 +29,9 @@ const LEAF: f64 = 0.0;
 const PETAL: f64 = 1.0;
 const OWN: f64 = 0.5;
 
-struct Builder { p: Vec<f64>, c: Vec<f64>, s: Vec<f64>, i: Vec<u16>, h: f64 }
+/// (lift: how far the normals lean up, so a leaf's back is lit as its front; the plume's fine bristles, seen edge on and
+/// from below, most of all)
+struct Builder { p: Vec<f64>, c: Vec<f64>, s: Vec<f64>, i: Vec<u16>, h: f64, lift: f64 }
 impl Builder {
     fn v(&mut self, at: V3, col: V3, kind: f64) -> usize {
         self.p.extend_from_slice(&at);
@@ -168,7 +170,7 @@ pub struct Plant { pos: Vec<f32>, nrm: Vec<i8>, col: Vec<u8>, sway: Vec<u8>, ind
 impl Plant {
     #[wasm_bindgen(constructor)]
     pub fn new(kind: u32, lod: u32, h: f64, seed: u32) -> Plant {
-        let mut b = Builder { p: Vec::new(), c: Vec::new(), s: Vec::new(), i: Vec::new(), h };
+        let mut b = Builder { p: Vec::new(), c: Vec::new(), s: Vec::new(), i: Vec::new(), h, lift: if kind == 7 { 2.5 } else { 0.6 } };
         grow(&mut b, kind, lod > 0, h, &mut Rng::new(seed.wrapping_mul(7919).wrapping_add(kind * 104729).wrapping_add(lod)));
         b.mesh()
     }
@@ -192,7 +194,7 @@ impl Builder {
         let (mut nrm, mut col) = (Vec::with_capacity(n * 3), Vec::with_capacity(n * 4));
         for k in 0..n {
             let u = norm([acc[k * 3] as f64, acc[k * 3 + 1] as f64, acc[k * 3 + 2] as f64]);
-            for x in norm([u[0], u[1].abs() + 0.6, u[2]]) { nrm.push(jround(x * 127.0) as i8); }
+            for x in norm([u[0], u[1].abs() + self.lift, u[2]]) { nrm.push(jround(x * 127.0) as i8); }
             for j in 0..3 { col.push(jround(self.c[k * 4 + j].max(0.0).min(1.0) * 255.0) as u8); }
             let f = self.c[k * 4 + 3];
             col.push(if f == OWN { 128 } else if f > 0.0 { 255 } else { 0 });
@@ -372,6 +374,51 @@ fn grow(b: &mut Builder, kind: u32, far: bool, h: f64, q: &mut Rng) {
             }
         }
         // (a young palm was the eighth: taken out, 20 Dec 2026)
+        7 => { // Mission grass's heads (not one of the editor's plant kinds: the blades' Mission grass brings them, settings.ts
+            // PLUME_KIND). Kobina, 21 Dec 2026: "build real plume geometry for the Mission grass heads". A tuft's seed
+            // stalks, each nodding under a spike of spikelets whose bristles stand out from it: feathery up close, a tan
+            // spindle further off
+            let stalks = pick(4, 6);
+            for k in 0..stalks {
+                let th = k as f64 / stalks as f64 * TAU + q.r(-0.5, 0.5);
+                let out = [th.cos(), 0.0, th.sin()];
+                let lean = q.r(0.12, 0.38);
+                let len = h * q.r(0.8, 1.08);
+                // (it bows outward, more towards its top: the head's weight)
+                let nod = q.r(0.05, 0.11);
+                let pts = curve([out[0] * 0.02, 0.0, out[2] * 0.02], [out[0] * lean, 1.0, out[2] * lean], len, pick(3, 6), [out[0] * nod, -nod * 0.6, out[2] * nod]);
+                stem(b, &pts, 0.0024, 0.0012, g(0x55602c), g(0x7a7444));
+                // the head: the stalk's last fifth, its spikelets in a spiral up it, longest a little below its middle
+                let n = pts.len() - 1;
+                let hs = n as f64 - q.r(0.9, 1.2) * if far { 0.5 } else { 1.0 };
+                let at_t = |t: f64| -> (V3, V3) {
+                    // (a point t (0..1) up the head, along the stalk's last segments, and the way it runs there)
+                    let f = hs + (n as f64 - hs) * t;
+                    let i = (f.floor() as usize).min(n - 1);
+                    let u = f - i as f64;
+                    (lerp3(pts[i], pts[i + 1], u), norm([pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1], pts[i + 1][2] - pts[i][2]]))
+                };
+                let spk = pick(7, 34);
+                let (base, tip) = ([0.5, 0.4, 0.28], [0.8, 0.7, 0.52]);
+                for j in 0..spk {
+                    let t = (j as f64 + q.r(0.2, 0.8)) / spk as f64;
+                    let (c, d) = at_t(t);
+                    let (u, w) = frame(d);
+                    let a = j as f64 * 2.39996 + q.r(-0.3, 0.3);
+                    let o = add(mul(u, a.cos()), mul(w, a.sin()));
+                    // (a spindle: widest 40% up, a blunt tip; the bristles lean up the head)
+                    let wide = (1.0 - ((t - 0.4) / 0.62).powi(2)).max(0.25);
+                    let blen = q.r(0.024, 0.036) * wide * if far { 1.5 } else { 1.0 };
+                    let dir = norm(add(mul(o, 0.75), mul(d, 0.85)));
+                    // (a bristle: one triangle, its foot across, its point out and up)
+                    let (side, w) = (norm(cross(dir, o)), if far { 0.012 } else { 0.0045 });
+                    let foot = add(c, mul(o, 0.002));
+                    let (v0, v1) = (b.v(add(foot, mul(side, -w)), base, LEAF), b.v(add(foot, mul(side, w)), base, LEAF));
+                    let v2 = b.v(add(foot, mul(dir, blen)), tip, LEAF);
+                    b.tri(v0, v1, v2);
+                }
+            }
+        }
         _ => {}
     }
 }

@@ -473,7 +473,8 @@ impl Grass {
     ///   cam: camera x, y, z (world), the ground's height under it, the blades' reach, the near models' reach (m), the
     ///   plants' reach (m)
     ///   vp: the view-projection to cull with (padded), column-major
-    ///   kinds: per kind its plants a m² on average, its patches' size (m), its tallest (m), a share of the cell it fills
+    ///   kinds: per kind its plants a m² on average, its patches' size (m; 0 or under: placed evenly, out to minus it if
+    ///   under), its tallest (m), a share of the cell it fills
     ///   cap: the most plants a kind and model; counts: per kind and model how many
     /// The plants themselves (x, z from the camera's 4 m cell corner, two seeds), a kind's near ones, its far ones, the
     /// next kind's: plants_ptr, plants_len.
@@ -493,11 +494,18 @@ impl Grass {
         for (k, st) in stood.iter_mut().enumerate() {
             let kind = [kinds[k * 4], kinds[k * 4 + 1], kinds[k * 4 + 2], kinds[k * 4 + 3]];
             let (dens, tall, fill) = (kind[0], kind[2], kind[3]);
+            // (a kind placed evenly may stand nearer than the plants' reach: its size, negative, says how near; Mission
+            // grass's heads, carried further off by the blades' own)
+            // (that size is minus its reach and the least share of the varieties before Mission grass any patch has:
+            // -(15 + 0.4); only cells of the blades' varieties at or over it hold one)
+            let reach = if kind[1] < 0.0 { (-kind[1]).floor().min(reach) } else { reach };
             let from = near.len();
             far.clear();
             if dens > 0.0 {
-                // a cell holds a plant about `fill` of the time where the kind's patches are thickest (3 times its average)
-                let c = (fill / (dens * 3.0)).sqrt().clamp(0.75, 16.0);
+                // a cell holds a plant about `fill` of the time where the kind's patches are thickest (3 times its average;
+                // a kind with no patches of its own, size 0, as thick everywhere: Mission grass's heads, which the blades'
+                // varieties place)
+                let c = (fill / (dens * if kind[1] > 0.0 { 3.0 } else { 1.0 })).sqrt().clamp(0.75, 16.0);
                 let cells = |r: f32| [((cx - r) / c).floor() as i32, ((cx + r) / c).floor() as i32, ((cz - r) / c).floor() as i32, ((cz + r) / c).floor() as i32];
                 let (a, b) = (cells(reach), st.cells);
                 if st.kind != kind || st.version != self.version || a[0] < b[0] || a[1] > b[1] || a[2] < b[2] || a[3] > b[3] {
@@ -505,9 +513,11 @@ impl Grass {
                     self.place(k, c, st);
                 }
                 let r = tall * 0.7 + 0.2;
+                // (Mission grass's heads by the straight line from the eye, as the shader fades them: none from high up)
+                let up = if kind[1] < 0.0 { (cam[1] - gy) * (cam[1] - gy) } else { 0.0 };
                 for &[x, z, s1, s2] in &st.list {
                     let d = ((x - cx) * (x - cx) + (z - cz) * (z - cz)).sqrt();
-                    if d >= reach { continue; }
+                    if d >= reach || up > 0.0 && d * d + up >= reach * reach { continue; }
                     if !box_in(&pl, [x - r, gy - 2.0 - 0.2 * d, z - r], [x + r, gy + 2.0 + 0.2 * d + tall, z + r]) { continue; }
                     let (l, n) = if d >= near_r { let n = far.len(); (&mut far, n) } else { let n = near.len() - from; (&mut near, n) };
                     if n < cap { l.extend_from_slice(&[x - ox, z - oz, s1, s2]); }
@@ -523,7 +533,8 @@ impl Grass {
     /// a kind's plants in its cells of `c` m: one a cell at most, by the dice, the kind's patches and the grass under it
     fn place(&self, k: usize, c: f32, st: &mut Stood) {
         let ([dens, patch, ..], kf, [i0, i1, j0, j1]) = (st.kind, k as f32, st.cells);
-        let most = (dens * 3.0 * c * c).min(1.0);
+        let even = patch <= 0.0;
+        let most = (dens * if even { 1.0 } else { 3.0 } * c * c).min(1.0);
         st.list.clear();
         for j in j0..=j1 {
             for i in i0..=i1 {
@@ -533,11 +544,22 @@ impl Grass {
                 let x = (i as f32 + 0.15 + 0.7 * hash2(fi + 3.1, fj + 3.1)) * c;
                 let z = (j as f32 + 0.15 + 0.7 * hash2(fi + 7.9, fj + 7.9)) * c;
                 // its kind's patches: where a slow noise is high, thicker towards their middles
-                let (mx, my) = (x, -z);
-                let pn = noise(mx / patch + kf * 13.7, my / patch + kf * 13.7) * 0.7 + noise(mx / (patch * 0.37) + kf * 3.3, my / (patch * 0.37) + kf * 3.3) * 0.3;
-                if h1 >= most * smooth(0.5, 0.75, pn) { continue; }
+                if !even {
+                    let (mx, my) = (x, -z);
+                    let pn = noise(mx / patch + kf * 13.7, my / patch + kf * 13.7) * 0.7 + noise(mx / (patch * 0.37) + kf * 3.3, my / (patch * 0.37) + kf * 3.3) * 0.3;
+                    if h1 >= most * smooth(0.5, 0.75, pn) { continue; }
+                }
                 if !self.grass_in(x - 0.5, z - 0.5, x + 0.5, z + 0.5) { continue; }
-                st.list.push([x, z, hash2(fi + 11.3, fj + 11.3), hash2(fi + 19.7, fj + 19.7)]);
+                let mut s2 = hash2(fi + 19.7, fj + 19.7);
+                if patch < 0.0 {
+                    // Mission grass's heads: only in the blades' Mission grass cells (the least any patch makes them), the
+                    // cell's dice carried in the second seed's whole part for the shader to set against its patch's share
+                    // (grassPlants.ts): worked out once here, not at every vertex of every head every frame
+                    let ku = make::variety(x, -z);
+                    if ku < (-patch).fract() { continue; }
+                    s2 += (ku * 1023.0).floor();
+                }
+                st.list.push([x, z, hash2(fi + 11.3, fj + 11.3), s2]);
             }
         }
     }

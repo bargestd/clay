@@ -1167,3 +1167,136 @@ agreed within 0.3 ms. Kotoka's field (5700,-700) is bare earth in the live data 
   25 m up     24.33 / 16.16 -> 8.18        26.30 / 19.37 -> 6.93
 Today's grass costs 1.2 to 1.7 ms less a frame at all three. Open: today's eye-level frame without blades is dearer than
 with them (15.07 vs 14.78, every round); grass at 25 m up still ~7 ms of a 1080p frame.
+
+### 21 Dec 2026, the four findings fixed or explained; Mission grass's heads as models
+
+Kobina: "fix these: [Kotoka bare; eye-level off dearer; grass from 25 m up ~7 ms; frame numbers swamped] * build real
+plume geometry for the Mission grass heads and let's see if it adds any cost. else remove. for perf: are we instancing.
+how many draw calls do we make for a grass given field?"
+
+**Kotoka bare.** Not the grass code: its patch `grass:1rucihr4-41785` ("Grass 8.9 ha") has `"hidden": true` in
+public/edits/world.json since 4fef40a (15 Nov), the eye switched off in Entities; ground.bin unchanged since 30 Oct.
+Left as is (his data): its eye in Entities shows it again. Hidden too: two grass banks (m6930, m6960), Grass 2.1 ha,
+2.2 ha, Grass bank 5,434 m², Median 1,181 m², Grass 7,806 m².
+
+**Eye level, off dearer than on.** A measuring artefact. In the playground (one field, nothing else) on 3.49 ms,
+blades hidden 3.38, off 4.12; the terrain does no extra work with blades on (uGrass.z only darkens); drawn N more
+times the blades cost +0.5 ms there. An on/off pair on a 3-15 ms frame is under the GPU clock's own swing, and the
+switch also changes side passes. Grass costs are taken by the N-pass method from here on (scratchpad pg/pass.mjs:
+the grass's draws drawn 8 more times a frame, the difference over 8; rounds agree within ~0.02 ms).
+
+**25 m up: the cause and the fix.** uGBound (the most any patch asks: blades a m², cover over a blade's size, height)
+was taken over every patch in the city. One short patch anywhere ("Grass 1.1 ha" at ~(1000,-3900), height 0.2) set
+cov to 53 against 5.3, so every ring was laid ten times denser and culled blade by blade in the vertex shader. Now the
+bound is taken over the patches whose box is within the rings' reach of the camera (R·√2 + 64 m), again whenever the
+camera moves 32 m: turf.rs ring_boxes (each patch's box, once per fillTable) and turf_bound (the bound over the rows
+near, a few µs); grass.ts boundOf / nearB / NEAR_STEP. The plan (rings, tiles) stays on the city-wide bound; only the
+share drawn of each tile changes. Playground meadow 600x600 m, density 2600, cover 5, height 1.2, plus a far short
+patch (2000,0, h 0.2), High 1920x1080, 3 rounds, one grass pass:
+  eye 1.058 -> 0.511 ms (0.94 -> 0.33 M tri); 8 m 2.206 -> 0.758 (2.25 -> 0.54 M); 25 m 3.918 -> 1.093 (4.57 -> 0.94 M);
+  straight down 25 m 2.628 -> 0.768 (3.29 -> 0.73 M).
+Picture: old against new, 0% / 0.004% / 0.003% / 0% of pixels differ by more than 12 of 255. City at Awudome (draw
+counts only; city timings unusable, another browser on the GPU): 8 m 6.13 -> 4.26 M tri (3.49 with grass off), 25 m
+9.92 -> 4.97 M (3.74 off).
+
+**Draws, instancing.** Everything is instanced. Blades: one instanced draw per ring part that has tiles (10 rings x 3
+bands x open/under trees = 60 possible; the tile list in aTile, setDrawRange takes each tile's share). Plants: two
+instanced draws a kind (near model to 10 m, far to the reach). One pass only (no shadow pass). City at Awudome: eye 36
+draws (27 blades + 9 plants); 8 m 38; 25 m 25. One field in the playground: 14 to 39 a frame.
+
+**Mission grass's heads as models** (Quality.grassPlumes: Low/Medium 0, High 1.2, Ultra 1.6 heads a m² where all the
+grass is Mission grass). plants.rs kind 7: a tuft of 4 (far) / 7 (near) nodding stalks, each under a spindle of 9 / 44
+tapered bristles on a golden-angle spiral, widest 40% up; normals lifted more (2.5 against 0.6) so the bristles, seen
+edge on, are not dark. Placed evenly (patch size 0: lib.rs) by the worker like the other plants, drawn by grassPlants.ts
+as an eighth model (PLANT_MODELS = the editor's seven + PLUME_KIND, h 1.0-1.7 x the patch's height). In the shader a
+head stands only where the blades' varieties make Mission grass: the variety cell (wxz/6 warped by the noise's red and
+green, worked out in the shader from make.rs's hash since the plants' program has no texture unit left) against
+PATCH_CUM; its density per patch in PATCH_PLANT slot 7 (plumesOf: none when mown or with no Mission grass). Within the
+plants' reach the blades' own heads give way (uGPlume, faded over its last fifth); past it they carry the look.
+Also: the playground's renderer now sets maxTextures to the combined limit, as main.ts does (the terrain's 17 units
+warned every frame there).
+
+Plume cost (N-pass, playground meadow 600x600 m, density 2600, cover 5, height 1, kinds 25/35/10/15/15/0/50 so half the
+grass Mission grass, High, 1920x1080, grassPlumes 1.2 / 0 / 1.2 in fresh loads, 3 rounds each, the two 1.2 runs agree
+within 0.04 ms). One grass pass, ms:
+                      first form (30 m, 44 bristles)   now (15 m, 26 bristles)   triangles now (on / off)
+  eye 1.7 m           0.86 vs 0.68  +0.18              0.71 vs 0.67  +0.05        0.52 / 0.32 M
+  8 m up              1.11 vs 0.85  +0.26              0.96 vs 0.84  +0.11        0.75 / 0.55 M
+  25 m up             1.52 vs 1.44  +0.08              1.44 vs 1.47   0.00        0.93 / 0.92 M
+  straight down 25 m  1.49 vs 0.99  +0.50              1.17 vs 0.99  +0.18        1.16 / 0.77 M
+Draws +2 where Mission grass grows. With no Mission grass in the field (its default, 0%) draws and triangles are the
+same with grassPlumes on or off (39/35/22/32 draws, 0.32/0.55/0.92/0.77 M). Reshaped from the first form: stalks 7 -> 6
+near, bristles 44 -> 26 near and 9 -> 7 far, models out to PLUME_REACH 15 m (the worker places kind 7 only that far: a
+negative patch size in the kinds table), the blades' heads past it.
+
+Perf: Mission grass's heads as models
+Scales with: Mission grass's share in view x grassPlumes (Low 0, Medium 0, High 1.2, Ultra 1.6 a m²) within 15 m
+Frame (one grass pass, above): +0.05 eye, +0.11 at 8 m, 0 at 25 m, +0.18 looking straight down, where half the grass is
+  Mission grass; 0 where there is none
+Draws +2 (one instanced near, one far); GPU memory +~40 KB (the model, a list of PLANT_CAP)
+Main thread: none a frame. Worker: kind 7 placed with the others, nothing more per frame measured
+Bench flight: not run (Mission grass is 0% by default, so the city draws none)
+Not measured: Ultra, Medium/Low (0 there), other hardware
+TypeScript left: none that computes. The plants' "most" over the rows went to Rust too (turf.rs rows_most; same
+  counts after: 41/37/23/34 draws, 0.52/0.75/0.93/1.16 M). What stays in TS is glue: building the rows list and the
+  boxes' array, the uniforms, the hand-over to the worker. Rust: turf.rs ring_boxes, turf_bound, rows_most (tests
+  most_over_rows, bound_over_the_rows_near); plants.rs kind 7; lib.rs even placement and per-kind reach.
+
+### 21 Dec, later: plumes cheaper, the last grass TypeScript that computes in Rust, tyre wear in Rust
+
+Kobina: "can we optimize the plumes more? Do we still have rust wins anywhere in the grass system?", then "Can't we
+optimize The wear map rust port? ... Ts cannot objectively beat wasm like that."
+
+Plumes (Mission grass heads, `grassPlumes`):
+- one triangle a bristle (near model 1,484 -> 420 triangles, far 216 -> 100); near 34 bristles, wider, look kept
+  (close-up checked);
+- the worker places a head only where the blades' Mission variety grows (`make::variety`, the blades' dice in Rust,
+  99%+ agreement with the noise texture's read, test `variety_is_the_blades`), and sends the dice in `aPlant.w`, so the
+  vertex shader no longer hashes; patches whose rows have little Mission grass are skipped below the least share;
+- the models' reach is the straight line from the eye (worker, plume shader and the blades' stalk cut alike): from
+  high up they are specks and the blades' own heads carry them (8 m and 30 m shots identical on and off).
+- Cost, one grass pass, N-pass (8 more passes, difference / 8), playground meadow with half Mission grass, High, 1080p,
+  M3 Pro, :5173, 3 rounds each, plumes 1.2 | 0 | 1.2: eye 0.694 | 0.680 | 0.695, 8 m 0.858 | 0.854 | 0.855, 25 m up
+  1.466 | 1.475 | 1.489, down 25 0.994 | 1.003 | 1.001 ms. So +0.015, 0, 0, 0 (was +0.05, +0.11, 0, +0.18).
+  Triangles at down 25 0.77 M both (were 1.16 against 0.77).
+
+Rust ports (accra-ground turf.rs and the new wear.rs, feature `turf`; the TypeScript twins removed after the benches,
+Kobina: "we don't need the Ts version. Discard"):
+- band shares a frame (`grass_shares`; was update's loop and mownNeed): equal to an ulp (10,800 cases, worst 4e-16);
+  30 grass bands ts 0.36-0.72 | rs 0.42-0.63 µs, 30 mown bands ts 6.24 | rs 4.83 µs a frame.
+- ring triangles (`ring_tris_ground`, with the box the road turf needed): bit for bit; ts 0.73 | rs 0.50 µs.
+- the plan's mown density search stays TypeScript (`mownRingTs`): once a settings change, ts 0.65 | rs 0.71 µs; the
+  Rust was taken out.
+- tyre wear (`Wear`, grassWear.ts GrassWear): the map is a byte a texel in the kernel's
+  memory (64 kB, was 256 kB RGBA), sent from there by the rows touched; segments are written into that memory and
+  stamped in one call a frame (a re-lay in one call too). The 20 Dec try lost (0.26 against 0.22 ms) by a call a
+  segment. This one, first form: rs 258 against ts 216 µs for 2,000 segments (loop 181, the hand-over 37 ns a segment:
+  a memory read and checks on each add). Then: rows clipped to the segment, no root or division a texel (squared
+  reach, reciprocals once a segment), rounding by a floor, the texel size as a multiply, the add only writing six
+  numbers, one call a frame. Now: 2,000 segments + frame ts 215 | rs 158 µs (loop alone 125), 32 ts 2.48 | rs 2.26,
+  8 ts 0.64 | rs 0.61. Maps identical on four track sets with and without a re-lay (0 texels of up to 11,232 differ),
+  Rust test against the TypeScript's whole-box loop on 3,000 random segments: 0 of 22,093 differ. Seen on the grass:
+  the same tracks from both (scratchpad wear/tracks.jpg).
+
+TypeScript left in the grass that computes, and why:
+- `mownDensity` / `mownRingTs` (once a settings change, faster in TS); `grassPress boxesInto` (per frame, reorders a
+  few vehicle boxes into the GPU layout: game glue); `patchCells` (reads the page's 20 MB class grid; copying it into
+  wasm costs more than the loop); `turfMap` ring packing, `ringsFlat`, `slotRow`, the settings' kinds loops (glue over
+  about 7 kinds).
+
+Found, not chased: in the playground, after `__grass.set(...)` changes a field, tyre wear stops showing, with the
+TypeScript map too (before the change it shows). Not a port fault; to check whether the game's field rebuilds do the
+same.
+
+21 Dec, last: the TypeScript twins gone (Kobina: "we don't need the Ts version. Discard"; "if the editor copies are
+helpful, keep else remove").
+- Game: GrassWearTs and `?wear=ts`, sharesTs, trisOfTs and SHARES_TS removed; mownDensity's TypeScript copy removed.
+- Editor (grassPatches.ts, modules/grass.tsx, turfWasm.ts): every `?turf=ts` copy removed (ringRuns, buckets, patchAt,
+  patchRing with its simplify, turfRingAt with its surface, siteTurfSeeds, turfIn's and cityMediansUnder's loops) and
+  turfUseTs; tools/editor/turfcheck.mjs (their A/B) deleted. A pick before the module is in (it loads as the editor
+  opens) finds nothing; cityMediansUnder waits for it. Kept: patchFillTs, the faster under 500 cells (0.13 against
+  0.93 µs at 10 cells). Not run in the editor after the removal: type-check only.
+- Mown search to Rust, made faster (turf.rs mown_pair, mown_rings): both heights from one eye share the distance (a root,
+  not hypot), the layers, the width and the cover; two divisions a sample; all the plan's rings in one call. Equal to
+  the TypeScript to 3 in 10^15 over 57 rings; the plan's search ts 3.0 | rs 1.4 µs. grass_shares takes the same pair:
+  30 mown bands 4.83 -> 2.93 µs a frame. Mown field checked in the playground (rings 0-2, 2-4, 4-8, 8-9.5 m).

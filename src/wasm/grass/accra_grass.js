@@ -79,7 +79,8 @@ export class Grass {
      *   cam: camera x, y, z (world), the ground's height under it, the blades' reach, the near models' reach (m), the
      *   plants' reach (m)
      *   vp: the view-projection to cull with (padded), column-major
-     *   kinds: per kind its plants a m² on average, its patches' size (m), its tallest (m), a share of the cell it fills
+     *   kinds: per kind its plants a m² on average, its patches' size (m; 0 or under: placed evenly, out to minus it if
+     *   under), its tallest (m), a share of the cell it fills
      *   cap: the most plants a kind and model; counts: per kind and model how many
      * The plants themselves (x, z from the camera's 4 m cell corner, two seeds), a kind's near ones, its far ones, the
      * next kind's: plants_ptr, plants_len.

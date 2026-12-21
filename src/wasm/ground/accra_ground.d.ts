@@ -202,6 +202,36 @@ export class RailCrossings {
     within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
 }
 
+export class Wear {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * no wear: every texel 0, every row to send
+     */
+    clear(): void;
+    /**
+     * the map (N x N bytes), for the texture to be sent from
+     */
+    data_ptr(): number;
+    constructor();
+    /**
+     * the first and last row written since `sent` (first past last: none)
+     */
+    row0(): number;
+    row1(): number;
+    segs_cap(): number;
+    /**
+     * where the page writes the segments to stamp (SEGS x 6 numbers)
+     */
+    segs_ptr(): number;
+    sent(): void;
+    /**
+     * The first `n` segments written at `segs_ptr` stamped into the map, whose west and north edges are (x0, z0); the
+     * rows written since the last call, to send (first * 65536 + last + 1; 0 for none), and they are then forgotten
+     */
+    stamp(n: number, x0: number, z0: number): number;
+}
+
 /**
  * How sharp each node's edge is after a reshape (0 natural .. 1 sharp). A node kept keeps its own: by its index when as
  * many nodes are left (a drag, a move, a turn), else by its place. A new one (put on the line, a corner rounded, rings
@@ -209,6 +239,27 @@ export class RailCrossings {
  * the nearer node's.
  */
 export function carry_edges(old: Float64Array, levels: Float64Array, _new: Float64Array): Float64Array;
+
+/**
+ * Each ring band's share of its blades this frame (src/render/grass.ts update), into `out`. `bands`: four numbers a
+ * band (its near edge (m), its kind (0 grass, 1 mown, 2 new growth), its ring's blades a m², its ring's half size (m));
+ * `g`: the eye's height over the ground, metres a pixel at a metre, the bound near (blades a m², cover over a blade's
+ * size, height), the mown blades' lowest and highest, Quality.grassMown, MIN_PX, FAR_GROW, 1080p's metres a pixel
+ */
+export function grass_shares(bands: Float64Array, g: Float64Array, out: Float64Array): void;
+
+/**
+ * The mown rings' blades a m² for the plan (src/render/grass.ts plan), into `out`, one a ring: the rings from 0 to D0,
+ * then doubling, out to `reach`; each the most any height of the eye (0.1 m to 60 m, x1.25) needs at its near edge
+ * for blades lo to hi tall, at 1080p's metres a pixel. The number of rings. One call a plan, not one a ring.
+ */
+export function mown_rings(n: number, cov: number, lo: number, hi: number, reach: number, d0: number, px: number, out: Float64Array): number;
+
+/**
+ * Each ring's box (local m: west, south, east, north), four numbers a ring; a ring of fewer than three points an empty
+ * one (west past east), near nothing. Rings as in `ring_cells`.
+ */
+export function ring_boxes(pts: Float64Array, start: Uint32Array): Float32Array;
 
 /**
  * The cells (by their middles) inside each ring, in order: three numbers a run (cell of its west end, cells in it, the
@@ -222,6 +273,33 @@ export function ring_cells(pts: Float64Array, start: Uint32Array, inset: Float64
  */
 export function ring_tris(pts: Float64Array, start: Uint32Array, val: Float32Array): Float32Array;
 
+/**
+ * Outlines as triangles on the ground for the slots' draws (src/render/grass.ts trisOf): `ring_tris`'s, laid out as
+ * drawn: each corner's place (x, 0, -y; three.js), then each corner's value, then the box over them (west, -north as
+ * three's z, east, -south). Rings as in `ring_cells`.
+ */
+export function ring_tris_ground(pts: Float64Array, start: Uint32Array, val: Float32Array): Float32Array;
+
+/**
+ * The least of the number in column `at` over the rows `rows` of `table` (`row_w` floats a row): the share before
+ * Mission grass any patch has (src/render/grass.ts fillTable). 1 with no rows.
+ */
+export function rows_least(table: Float32Array, row_w: number, rows: Uint32Array, at: number): number;
+
+/**
+ * The most of each of `n` numbers from column `at` on, over the rows `rows` of `table` (`row_w` floats a row): the
+ * plants a m² any patch asks of each kind (src/render/grass.ts fillTable).
+ */
+export function rows_most(table: Float32Array, row_w: number, rows: Uint32Array, at: number, n: number): Float32Array;
+
+/**
+ * The most the grass's rows ask (GrassBlades.fillTable): blades a m², new growth a m², the shortest and the tallest
+ * height of those that grow any, over the rows `rows` of the patches' table (`row_w` floats a row: density, height, -,
+ * new growth first) whose box (four numbers each, in `rows`' order) comes within `r` m of (x, y) (local m). A row whose
+ * box is infinite counts anywhere (All grass, the roads' grass). Four numbers; no heights: 0 and 0.
+ */
+export function turf_bound(table: Float32Array, row_w: number, rows: Uint32Array, boxes: Float32Array, x: number, y: number, r: number): Float32Array;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -231,7 +309,9 @@ export interface InitOutput {
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
+    readonly __wbg_wear_free: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly grass_shares: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => void;
     readonly groundbed_at: (a: number, b: number, c: number) => number;
     readonly groundbed_corner: (a: number, b: number, c: number) => number;
     readonly groundbed_count: (a: number) => number;
@@ -292,6 +372,7 @@ export interface InitOutput {
     readonly groundterrain_sculpt_tile: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly groundterrain_sculpt_up: (a: number) => number;
     readonly groundterrain_unsculpted_at: (a: number, b: number, c: number) => number;
+    readonly mown_rings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: any) => number;
     readonly railcrossings_boxes: (a: number) => [number, number];
     readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];
     readonly railcrossings_drop_at: (a: number, b: number, c: number) => number;
@@ -302,8 +383,22 @@ export interface InitOutput {
     readonly railcrossings_rows: (a: number) => [number, number];
     readonly railcrossings_strip: (a: number, b: number) => [number, number];
     readonly railcrossings_within: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly ring_boxes: (a: number, b: number, c: number, d: number) => [number, number];
     readonly ring_cells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly ring_tris: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly ring_tris_ground: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly rows_least: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly rows_most: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly turf_bound: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly wear_clear: (a: number) => void;
+    readonly wear_data_ptr: (a: number) => number;
+    readonly wear_new: () => number;
+    readonly wear_row0: (a: number) => number;
+    readonly wear_row1: (a: number) => number;
+    readonly wear_segs_cap: (a: number) => number;
+    readonly wear_segs_ptr: (a: number) => number;
+    readonly wear_sent: (a: number) => void;
+    readonly wear_stamp: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

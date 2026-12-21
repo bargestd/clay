@@ -7,12 +7,20 @@
 // uploaded as one range. When the player has gone 16 m from its middle it is laid again round them from the worn
 // segments the tyres still keep (the blades reach 28 to 32 m: no wear beyond that is seen on them).
 //
-// Cost (perf-gate): main thread, per worn segment a few tens of texels written; per frame with any, one upload of the
-// rows touched (a few kB); a re-lay every 16 m driven while there is wear (the map cleared, the kept segments stamped,
-// 256 kB uploaded). GPU: one texture fetch per blade vertex while there is any wear (a uniform says so; none
-// otherwise). Memory: 256 kB, registered. Nothing made until the game makes the first worn track.
+// The map and its stamping are Rust (wasm/accra-ground wear.rs, 21 Dec 2026): a byte a texel in the kernel's memory, the
+// texture sent from there; the worn segments written into that memory as they come and stamped in one call a frame (a
+// re-lay in one call too). (The TypeScript it was, an RGBA map stamped a segment at a time, was removed on 21 Dec 2026
+// after this measured faster with the same map.)
+//
+// Cost (perf-gate): main thread, per worn segment six numbers written, per frame with any one call that stamps them (a
+// few tens of texels each, the rows clipped to the segment) and one upload of the rows touched (a few hundred bytes to
+// a few kB); a re-lay every 16 m driven while there is wear (the map cleared, the kept segments stamped in one call,
+// 64 kB uploaded). GPU: one texture fetch per blade vertex while there is any wear (a uniform says so; none
+// otherwise). Memory: 64 kB, registered. Nothing made until the game makes the first worn track.
 import * as THREE from 'three';
 import { memory } from '../stream/memory';
+import { groundApi, groundMemory } from '../gen/groundKernel';
+import type { Wear } from '../wasm/ground/accra_ground.js';
 
 const N = 256;
 const TEXEL = 0.25;
@@ -34,61 +42,41 @@ export interface WearSink {
   reset(ox: number, oz: number): void;
 }
 
+/** the map in Rust (wear.rs): a byte a texel, sent from the kernel's memory */
 export class GrassWear implements WearSink {
+  private w: Wear | null = null;
   private tex: THREE.DataTexture | null = null;
-  private data: Uint8Array | null = null;
-  /** the map's middle (three.js x, z), and the rows written since the last upload */
+  /** the map and the segments waiting, as views of the kernel's memory (made again when it has grown) */
+  private view = new Uint8Array(0);
+  private segs = new Float64Array(0);
+  private cap = 0;
+  private n = 0;
   private cx = NaN;
   private cz = NaN;
-  private row0 = N;
-  private row1 = -1;
   private any = false;
 
   private make(): void {
     if (this.tex) return;
-    this.data = new Uint8Array(N * N * 4);
-    const t = new THREE.DataTexture(this.data, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.w = new (groundApi().Wear)();
+    this.cap = this.w.segs_cap();
+    this.views();
+    const t = new THREE.DataTexture(this.view, N, N, THREE.RedFormat, THREE.UnsignedByteType);
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.generateMipmaps = false;
+    t.unpackAlignment = 1;
     t.needsUpdate = true;
     this.tex = t;
     grassWearUniforms.uWearTex.value = t;
-    memory.add('game', N * N * 4);
+    memory.add('game', N * N);
   }
 
-  add(ax: number, az: number, bx: number, bz: number, width: number, strength: number): void {
-    this.make();
-    // (the first since there was any: the map laid round it)
-    if (this.cx !== this.cx || (!this.any && (Math.abs(ax - this.cx) > RELAY || Math.abs(az - this.cz) > RELAY))) this.centre(ax, az);
-    const d = this.data!, x0 = this.cx - SIZE / 2, z0 = this.cz - SIZE / 2;
-    const r = width * 0.5 + TEXEL * 0.5, v = Math.round(strength * 255);
-    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - x0) / TEXEL)), i1 = Math.min(N - 1, Math.floor((Math.max(ax, bx) + r - x0) / TEXEL));
-    const j0 = Math.max(0, Math.floor((Math.min(az, bz) - r - z0) / TEXEL)), j1 = Math.min(N - 1, Math.floor((Math.max(az, bz) + r - z0) / TEXEL));
-    if (i0 > i1 || j0 > j1) return;
-    const dx = bx - ax, dz = bz - az, l2 = Math.max(1e-6, dx * dx + dz * dz);
-    for (let j = j0; j <= j1; j++) {
-      const pz = z0 + (j + 0.5) * TEXEL;
-      for (let i = i0; i <= i1; i++) {
-        const px = x0 + (i + 0.5) * TEXEL;
-        const u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
-        const qx = ax + dx * u - px, qz = az + dz * u - pz;
-        const e = Math.sqrt(qx * qx + qz * qz) / r;
-        if (e >= 1) continue;
-        const k = (j * N + i) * 4, w = Math.round(v * (1 - e * e));
-        if (w > d[k]) d[k] = w;
-      }
-    }
-    this.row0 = Math.min(this.row0, j0);
-    this.row1 = Math.max(this.row1, j1);
-    this.any = true;
-  }
-
-  reset(): void {
-    if (!this.data) return;
-    this.data.fill(0);
-    this.any = false;
-    this.row0 = 0;
-    this.row1 = N - 1;
+  /** the views, made again when the kernel's memory has grown (a view of the old memory is empty) */
+  private views(): void {
+    if (this.view.length && this.segs.length) return;
+    const buf = groundMemory();
+    this.view = new Uint8Array(buf, this.w!.data_ptr(), N * N);
+    this.segs = new Float64Array(buf, this.w!.segs_ptr(), this.cap * 6);
+    if (this.tex) this.tex.image.data = this.view;
   }
 
   private centre(x: number, z: number): void {
@@ -99,24 +87,57 @@ export class GrassWear implements WearSink {
     r.y = this.cz - SIZE / 2;
   }
 
+  /** rows written and not yet sent (first, last; first past last: none) */
+  private row0 = N;
+  private row1 = -1;
+  /** the segments waiting stamped, in one call, and the rows it wrote kept to send */
+  private flush(): void {
+    const rows = this.w!.stamp(this.n, this.cx - SIZE / 2, this.cz - SIZE / 2);
+    this.n = 0;
+    if (rows) { this.row0 = Math.min(this.row0, rows >>> 16); this.row1 = Math.max(this.row1, (rows & 0xffff) - 1); }
+  }
+
+  add(ax: number, az: number, bx: number, bz: number, width: number, strength: number): void {
+    // (the first since there was any: the map laid round it)
+    if (!this.any) {
+      this.make();
+      if (this.cx !== this.cx || Math.abs(ax - this.cx) > RELAY || Math.abs(az - this.cz) > RELAY) this.centre(ax, az);
+      this.any = true;
+    }
+    // (a view of memory that has grown since is empty: made again)
+    if (this.n === this.cap || this.segs.length === 0) { this.flush(); this.views(); }
+    const s = this.segs, o = this.n++ * 6;
+    s[o] = ax; s[o + 1] = az; s[o + 2] = bx; s[o + 3] = bz; s[o + 4] = width; s[o + 5] = strength;
+  }
+
+  reset(): void {
+    if (!this.w) return;
+    this.n = 0;
+    this.w.clear();
+    this.row0 = 0; this.row1 = N - 1;
+    this.any = false;
+  }
+
   /** Once a frame, where the player is (three.js x, z): laid again round them when they have gone RELAY m from the
-   *  middle (`relay` stamps the worn segments still kept), and the rows written uploaded */
+   *  middle (`relay` gives the worn segments still kept), the segments stamped and the rows written sent */
   frame(x: number, z: number, relay: (sink: WearSink) => void): void {
-    if (!this.tex || !this.data) return;
+    if (!this.tex || !this.w) return;
     if (this.any && (Math.abs(x - this.cx) > RELAY || Math.abs(z - this.cz) > RELAY)) {
-      this.data.fill(0);
+      this.n = 0;
+      this.w.clear();
+      this.row0 = 0; this.row1 = N - 1;
       this.centre(x, z);
       this.any = false;
       relay(this);
-      this.row0 = 0;
-      this.row1 = N - 1;
     }
+    if (this.n) this.flush();
     if (this.row1 >= this.row0) {
+      this.views();
+      const r0 = this.row0, r1 = this.row1;
       this.tex.clearUpdateRanges();
-      if (this.row0 > 0 || this.row1 < N - 1) this.tex.addUpdateRange(this.row0 * N * 4, (this.row1 - this.row0 + 1) * N * 4);
+      if (r0 > 0 || r1 < N - 1) this.tex.addUpdateRange(r0 * N, (r1 - r0 + 1) * N);
       this.tex.needsUpdate = true;
-      this.row0 = N;
-      this.row1 = -1;
+      this.row0 = N; this.row1 = -1;
     }
     grassWearUniforms.uWearRect.value.w = this.any ? 1 : 0;
   }

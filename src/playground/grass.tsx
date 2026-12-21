@@ -113,7 +113,10 @@ function GrassPanel() {
 }
 
 // ---- the field: 10 km of level ground 20 m up, all of it grass to the class grid
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+// (three counts a program's units against the fragment stage's limit; the terrain's 17 are legal under the combined
+// one, as the game sets it: src/main.ts)
+renderer.capabilities.maxTextures = renderer.getContext().getParameter(renderer.getContext().MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.62;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 20000);

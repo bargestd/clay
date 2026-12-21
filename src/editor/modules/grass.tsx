@@ -47,7 +47,7 @@ import { definePath } from '../pathKind';
 import { inside } from '../../gen/place/geom';
 import { forgetPatches, nearestOnLines, patchAt, patchFill, patchIndex, patchRing, patchRuns, ringRuns, siteTurfSeeds, turfRingAt } from '../grassPatches';
 import { LANDMARKS } from '../../hero/landmarks.gen';
-import { flat, f32, idx32, turfRs, u8 } from '../turfWasm';
+import { flat, f32, idx32, turfReady, turfRs, u8 } from '../turfWasm';
 import { recOf as bridgeRecOf } from './bridgePaths';
 import { roadOf, sideSpan } from '../../bridges/road';
 import { settingsOf, wallOf } from '../../bridges/types';
@@ -303,13 +303,12 @@ function drawnGrassUnder(ring: Pt[]): OwnGrass | null {
 export function turfIn(ring: Pt[], which: (m: THREE.Mesh) => boolean): boolean {
   let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity;
   for (const [x, y] of ring) { xa = Math.min(xa, x); xb = Math.max(xb, x); ya = Math.min(ya, y); yb = Math.max(yb, y); }
-  const step = Math.max(0.3, Math.sqrt(((xb - xa) * (yb - ya)) / 400)), pts: Pt[] = [];
-  // (the points and each mesh's triangles in Rust, wasm/accra-turf; `?turf=ts` the TypeScript below)
+  const step = Math.max(0.3, Math.sqrt(((xb - xa) * (yb - ya)) / 400));
+  // (the points and each mesh's triangles in Rust, wasm/accra-turf; none before it is in)
   const T = turfRs();
-  let ptsF = T ? T.ring_grid(flat(ring), step, 0) : null;
-  if (!T) for (let y = ya + step / 2; y < yb; y += step) for (let x = xa + step / 2; x < xb; x += step) if (inside(x, y, ring)) pts.push([x, y]);
-  if (T && !ptsF!.length) { const c = centred(ring); ptsF = new Float64Array([c.cx, c.cy]); }
-  if (!T && !pts.length) { const c = centred(ring); pts.push([c.cx, c.cy]); }
+  if (!T) return false;
+  let ptsF = T.ring_grid(flat(ring), step, 0);
+  if (!ptsF.length) { const c = centred(ring); ptsF = new Float64Array([c.cx, c.cy]); }
   let hit = false;
   const sph = new THREE.Sphere(), cx = (xa + xb) / 2, cz = -(ya + yb) / 2, r = Math.hypot(xb - xa, yb - ya) / 2;
   host().scene.traverse((o) => {
@@ -320,19 +319,7 @@ export function turfIn(ring: Pt[], which: (m: THREE.Mesh) => boolean): boolean {
     if (!g.boundingSphere) g.computeBoundingSphere();
     sph.copy(g.boundingSphere!).applyMatrix4(m.matrixWorld);
     if (Math.hypot(sph.center.x - cx, sph.center.z - cz) > sph.radius + r) return;
-    if (T) { hit = T.turf_hit(f32(p.array), idx32(g.index?.array), u8(a.array), L.turf, new Float64Array(m.matrixWorld.elements), ptsF!); return; }
-    const e = m.matrixWorld.elements, P = p.array, A = a.array, idx = g.index?.array, n = idx ? idx.length : p.count;
-    const X = (v: number) => e[0] * P[v * 3] + e[4] * P[v * 3 + 1] + e[8] * P[v * 3 + 2] + e[12];
-    const Y = (v: number) => -(e[2] * P[v * 3] + e[6] * P[v * 3 + 1] + e[10] * P[v * 3 + 2] + e[14]);
-    for (let t = 0; t + 2 < n && !hit; t += 3) {
-      const v0 = idx ? idx[t] : t, v1 = idx ? idx[t + 1] : t + 1, v2 = idx ? idx[t + 2] : t + 2;
-      if (A[v0] !== L.turf || A[v1] !== L.turf || A[v2] !== L.turf) continue;
-      const tri: Pt[] = [[X(v0), Y(v0)], [X(v1), Y(v1)], [X(v2), Y(v2)]];
-      const txa = Math.min(tri[0][0], tri[1][0], tri[2][0]), txb = Math.max(tri[0][0], tri[1][0], tri[2][0]);
-      const tya = Math.min(tri[0][1], tri[1][1], tri[2][1]), tyb = Math.max(tri[0][1], tri[1][1], tri[2][1]);
-      if (txb < xa || txa > xb || tyb < ya || tya > yb) continue;
-      for (const [x, y] of pts) if (x >= txa && x <= txb && y >= tya && y <= tyb && inside(x, y, tri)) { hit = true; break; }
-    }
+    hit = T.turf_hit(f32(p.array), idx32(g.index?.array), u8(a.array), L.turf, new Float64Array(m.matrixWorld.elements), ptsF);
   });
   return hit;
 }
@@ -343,13 +330,13 @@ export async function cityMediansUnder(ring: Pt[]): Promise<[string, number][]> 
   if (ring.length < 3) return [];
   let xa = Infinity, ya = Infinity, xb = -Infinity, yb = -Infinity;
   for (const [x, y] of ring) { xa = Math.min(xa, x); xb = Math.max(xb, x); ya = Math.min(ya, y); yb = Math.max(yb, y); }
-  const step = Math.min(2, Math.max(0.4, Math.hypot(xb - xa, yb - ya) / 400)), pts: Pt[] = [];
-  // (the points and the islands' tests in Rust, wasm/accra-turf; `?turf=ts` the TypeScript)
+  const step = Math.min(2, Math.max(0.4, Math.hypot(xb - xa, yb - ya) / 400));
+  // (the points and the islands' tests in Rust, wasm/accra-turf, waited for)
+  await turfReady();
   const T = turfRs();
-  let ptsF = T ? T.ring_grid(flat(ring), step, 20000) : null;
-  if (!T) for (let y = ya + step / 2; y < yb && pts.length < 20000; y += step) for (let x = xa + step / 2; x < xb; x += step) if (inside(x, y, ring)) pts.push([x, y]);
-  if (T && !ptsF!.length) { const c = centred(ring); ptsF = new Float64Array([c.cx, c.cy]); }
-  if (!T && !pts.length) { const c = centred(ring); pts.push([c.cx, c.cy]); }
+  if (!T) return [];
+  let ptsF = T.ring_grid(flat(ring), step, 20000);
+  if (!ptsF.length) { const c = centred(ring); ptsF = new Float64Array([c.cx, c.cy]); }
   const f = host().frame, out: [string, number][] = [];
   const i0 = Math.max(0, Math.floor((xa - f.detail[0]) / f.chunk)), i1 = Math.min(f.chunksX - 1, Math.floor((xb - f.detail[0]) / f.chunk));
   const j0 = Math.max(0, Math.floor((ya - f.detail[1]) / f.chunk)), j1 = Math.min(f.chunksY - 1, Math.floor((yb - f.detail[1]) / f.chunk));
@@ -365,12 +352,10 @@ export async function cityMediansUnder(ring: Pt[]): Promise<[string, number][]> 
       let ra = Infinity, rb = -Infinity, sa = Infinity, sb = -Infinity;
       for (const [x, y] of rings[0]) { ra = Math.min(ra, x); rb = Math.max(rb, x); sa = Math.min(sa, y); sb = Math.max(sb, y); }
       if (rb < xa || ra > xb || sb < ya || sa > yb) continue;
-      if (T) {
-        const starts = new Uint32Array(rings.length);
-        let n = 0;
-        rings.forEach((r, k) => { starts[k] = n; n += r.length; });
-        if (T.any_in_area(ptsF!, flat(rings.flat() as Pt[]), starts)) out.push([key, j]);
-      } else if (pts.some(([x, y]) => x >= ra && x <= rb && y >= sa && y <= sb && inside(x, y, rings[0]) && !rings.slice(1).some((h) => inside(x, y, h)))) out.push([key, j]);
+      const starts = new Uint32Array(rings.length);
+      let n = 0;
+      rings.forEach((r, k) => { starts[k] = n; n += r.length; });
+      if (T.any_in_area(ptsF, flat(rings.flat() as Pt[]), starts)) out.push([key, j]);
     }
   }
   return out;

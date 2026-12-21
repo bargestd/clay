@@ -166,6 +166,20 @@ export const PLANT_KINDS: PlantKind[] = [
   // a saved mix's eighth share is dropped when it is read, grassOf's nums)
 ];
 export const DEFAULT_PLANTS = PLANT_KINDS.map((k) => k.share);
+/** Mission grass's heads as models of their own (Kobina, 21 Dec 2026: "build real plume geometry for the Mission grass
+ *  heads"): drawn as the plants are, the eighth (wasm/accra-grass plants.rs kind 7), not in the editor's list; where the
+ *  blades' varieties make Mission grass, as many as Quality.grassPlumes, its height the patch's (no patches of its own:
+ *  `patch` 0) */
+export const PLUME_KIND: PlantKind = { name: 'Mission grass heads', hint: '', flowers: [], share: 0, h: [1.0, 1.7], patch: 0 };
+/** the plants' models in the worker's and the draws' order: the editor's kinds, then Mission grass's heads */
+export const PLANT_MODELS: PlantKind[] = [...PLANT_KINDS, PLUME_KIND];
+/** how far Mission grass's heads stand as models (m): past it the blades' own heads carry them (21 Dec 2026: at 30 m
+ *  they cost 0.2-0.5 ms a 1080p frame over a field half Mission grass) */
+export const PLUME_REACH = 15;
+/** the variety whose seed stalks are the plumes (GRASS_KINDS' index) */
+export const MISSION = 6;
+/** Mission grass's heads a m² where it grows (0: none), for a record as drawn (kempt: none when mown) */
+export const plumesOf = (r: GrassRec, perM2: number): number => (perM2 > 0 && !r.mow.on && (r.kinds[MISSION] ?? 0) > 0 ? perM2 : 0);
 
 /** the defaults (High and Ultra draw them up to their caps) */
 /** what a mower leaves (GrassRec.mow.pattern) */

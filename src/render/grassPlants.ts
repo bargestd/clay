@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { GRASS_GLSL, grassWind } from './grassGlsl';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
-import { PATCH_FLOWER, PATCH_PLANT, PLANT_KINDS, ROAD_ROW, type GrassRec } from '../grass/settings';
+import { MISSION, PATCH_CUM, PLUME_REACH, PATCH_FLOWER, PATCH_PLANT, PLANT_MODELS, PLUME_KIND, ROAD_ROW, type GrassRec } from '../grass/settings';
 import type { PlantMesh } from '../grass/plants';
 import { PRESS_PARS, type PressUniforms } from './grassPress';
 
@@ -55,13 +55,24 @@ const PLANT_PARS = /* glsl */ `
     if (f.g < 0.12) return;
     // its patch's settings (row 0: All grass's): the worker placed this kind for the patch that asks most of it, so
     // here as many as this one asks; its flowers, wind and season
-    float pWind = uGrass.w, pDry = uGrass.y;
+    float pWind = uGrass.w, pDry = uGrass.y, pH = 1.0;
+    // (Mission grass's heads, the last model: only where the blades' varieties make Mission grass, by its patch's shares
+    // (row 0 All grass's), as tall as its patch's grass; grass.ts's variety, without a blade's own jitter)
+    bool plume = uPInfo.x > ${(PLANT_MODELS.length - 1).toFixed(1)} - 0.5;
+    if (plume) {
+      int sp = uGPatch > 0.5 ? int(texelFetch(uGSlot, ivec2(uv * vec2(textureSize(uGSlot, 0))), 0).r * 255.0 + 0.5) : 0;
+      // (the blades' variety cell's dice at it, worked out by the worker when it placed it: the second seed's whole
+      // part, wasm/accra-grass make.rs variety)
+      float ku = floor(aPlant.w) / 1023.0;
+      if (ku < texelFetch(uGPT, ivec2(${PATCH_CUM} + ${MISSION - 1} / 4, sp), 0)[${(MISSION - 1) % 4}]) return;
+      pH = texelFetch(uGPT, ivec2(0, sp), 0).y;
+    }
     if (uGPatch > 0.5 || uGRoad > 0.5) {
       int sl = uGPatch > 0.5 ? int(texelFetch(uGSlot, ivec2(uv * vec2(textureSize(uGSlot, 0))), 0).r * 255.0 + 0.5) : 0, ki = int(uPInfo.x + 0.5);
       // (on the roads' grass: its row)
       if (uGRoad > 0.5 && sl == 0 && texelFetch(uGField, ivec2(uv * vec2(textureSize(uGField, 0))), 0).a > 3.5) sl = ${ROAD_ROW};
       float kd = texelFetch(uGPT, ivec2(${PATCH_PLANT} + ki / 4, sl), 0)[ki % 4];
-      if (fract(aPlant.z * 13.13 + aPlant.w * 7.77) * uPInfo.w >= kd) return;
+      if (fract(aPlant.z * 13.13 + fract(aPlant.w) * 7.77) * uPInfo.w >= kd) return;
       if (texelFetch(uGPT, ivec2(${PATCH_FLOWER}, sl), 0).x < 0.5 && aCol.a > 0.25) return;
       vec4 t1 = texelFetch(uGPT, ivec2(1, sl), 0);
       pWind = t1.x; pDry = t1.y;
@@ -72,9 +83,12 @@ const PLANT_PARS = /* glsl */ `
     if (grassPressed(wp.xz) > 0.1) return;
     #endif
     float d = length(cameraPosition.xz - wp.xz);
-    float s2 = aPlant.z, s3 = aPlant.w, s4 = fract(s2 * 7.13 + s3 * 3.71);
-    float hgt = mix(uPKind.z, uPKind.w, s2);
-    float k = hgt / uPInfo.y * (1.0 - smoothstep(uPRange.z * 0.8, uPRange.z, d));
+    float s2 = aPlant.z, s3 = fract(aPlant.w), s4 = fract(s2 * 7.13 + s3 * 3.71);
+    float hgt = mix(uPKind.z, uPKind.w, s2) * pH;
+    // (Mission grass's heads fade by the straight line from the eye: from high up they are specks, not worth models, and
+    // the blades' own heads carry them)
+    float dr = plume ? distance(cameraPosition, (modelMatrix * vec4(local.x, f.r, local.y, 1.0)).xyz) : d;
+    float k = hgt / uPInfo.y * (1.0 - smoothstep(uPRange.z * 0.8, uPRange.z, dr));
     if (k < 0.02) return;
     pGone = false;
     float yaw = s3 * 6.2831853, cy = cos(yaw), sy = sin(yaw);
@@ -165,8 +179,8 @@ export class GrassPlants {
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
       geo.instanceCount = 0;
       this.bytes += m.pos.byteLength + m.nrm.byteLength + m.col.byteLength + m.sway.byteLength + m.index.byteLength + cap * 16;
-      const kind = PLANT_KINDS[k];
-      const kd = new THREE.Vector4(0, kind.patch, kind.h[0], kind.h[1]), range = new THREE.Vector4(0, 0, reach, 1);
+      const kind = PLANT_MODELS[k];
+      const kd = new THREE.Vector4(0, kind.patch, kind.h[0], kind.h[1]), range = new THREE.Vector4(0, 0, kind === PLUME_KIND ? Math.min(reach, PLUME_REACH) : reach, 1);
       const info = new THREE.Vector4(k, (kind.h[0] + kind.h[1]) / 2, Math.max(1, kind.flowers.length), 0);
       const pal = [0, 1, 2, 3].map((i) => { const c = new THREE.Color(kind.flowers[Math.min(i, kind.flowers.length - 1)] ?? '#ffffff'); return new THREE.Vector3(c.r, c.g, c.b); });
       const fld = new THREE.Vector4();
@@ -196,13 +210,25 @@ export class GrassPlants {
   /** for the worker: per kind its plants a m² on average (none while the plants are off), its patches' size, its
    *  tallest, how full a cell is where it is thickest */
   kindsTable(): Float32Array {
-    const out = new Float32Array(PLANT_KINDS.length * 4);
+    const out = new Float32Array(PLANT_MODELS.length * 4);
     const p = this.rec?.plants;
     if (!p) return out;
     const tot = p.mix.reduce((a, b) => a + b, 0) || 1;
-    PLANT_KINDS.forEach((k, i) => out.set([this.most ? this.most[i] : p.on ? (p.density * (p.mix[i] ?? 0)) / tot : 0, k.patch, k.h[1], FILL], i * 4));
+    PLANT_MODELS.forEach((k, i) => {
+      const own = k === PLUME_KIND ? this.plumes : p.on ? (p.density * (p.mix[i] ?? 0)) / tot : 0;
+      // (the heads' tallest as their tallest patch may make them: Height up to 2)
+      // (Mission grass's heads: minus their reach and the least share before Mission grass any patch has, the worker's
+      // place for them: lib.rs plants)
+      out.set([this.most ? this.most[i] : own, k === PLUME_KIND ? -(PLUME_REACH + this.plumeLeast) : k.patch, k === PLUME_KIND ? k.h[1] * 2 : k.h[1], FILL], i * 4);
+    });
     return out;
   }
+
+  /** Mission grass's heads a m² where All grass's Mission grass grows (GrassBlades.set: settings.ts plumesOf) */
+  plumes = 0;
+  /** the least share of the blades' varieties before Mission grass any patch has (0..0.999): no head stands in a cell
+   *  of the varieties under it (GrassBlades.fillTable) */
+  plumeLeast = 0;
 
   /** each kind's plants a m² where All grass or a patch asks most (null: All grass's alone): the worker places this
    *  many, the shader keeps as many as each patch asks */

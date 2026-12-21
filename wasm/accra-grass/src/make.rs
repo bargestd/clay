@@ -64,7 +64,7 @@ impl Tile {
 }
 
 const N: usize = 256;
-fn hash(i: u32, j: u32, seed: u32) -> f64 {
+pub(crate) fn hash(i: u32, j: u32, seed: u32) -> f64 {
     let mut h = i.wrapping_mul(374761393).wrapping_add(j.wrapping_mul(668265263)).wrapping_add(seed.wrapping_mul(2147483647));
     h = (h ^ (h >> 13)).wrapping_mul(1274126177);
     (h ^ (h >> 16)) as f64 / 4294967296.0
@@ -99,4 +99,54 @@ pub fn noise_texture() -> Vec<u8> {
     channel(&mut out, 2, 64, 37);
     channel(&mut out, 3, 20, 53);
     out
+}
+
+/// The blades' variety cell's dice at a place (world x, -z): what the blades' noise texture's red and green (eight cells
+/// a 64 m repeat, read at the texel's middle) warp, as grass.ts's variety does without a blade's own jitter. Mission
+/// grass's heads stand where it is at least the patch's share of the varieties before Mission grass (PATCH_CUM).
+pub fn variety(x: f32, y: f32) -> f32 {
+    let val = |px: f64, py: f64, seed: u32| -> f64 {
+        let (fx, fy) = (px.floor(), py.floor());
+        let q = |u: f64| u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+        let (ux, uy) = (q(px - fx), q(py - fy));
+        let (i0, j0) = (fx.rem_euclid(8.0) as u32, fy.rem_euclid(8.0) as u32);
+        let (i1, j1) = ((fx + 1.0).rem_euclid(8.0) as u32, (fy + 1.0).rem_euclid(8.0) as u32);
+        let (a, b, c, d) = (hash(i0, j0, seed), hash(i1, j0, seed), hash(i0, j1, seed), hash(i1, j1, seed));
+        a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+    };
+    let (px, py) = ((x as f64 - 0.125) / 8.0, (y as f64 - 0.125) / 8.0);
+    let (r, g) = (val(px, py, 11), val(px, py, 23));
+    let kx = (x as f64 / 6.0 + (r - 0.5) * 2.4).floor() as f32;
+    let ky = (y as f64 / 6.0 + (g - 0.5) * 2.4).floor() as f32;
+    crate::hash2(kx + 3.7, ky + 1.3)
+}
+
+#[cfg(test)]
+mod variety_tests {
+    use super::*;
+    /// variety() against the blades' own read: the noise texture, filtered, at the place (as the vertex shader samples
+    /// it: texel middles, repeating every 64 m); the cells they land in agree but for the odd point on a cell's edge
+    #[test]
+    fn variety_is_the_blades() {
+        let t = noise_texture();
+        let tex = |c: usize, u: f64, v: f64| -> f64 {
+            let (x, y) = (u * N as f64 - 0.5, v * N as f64 - 0.5);
+            let (fx, fy) = (x.floor(), y.floor());
+            let (ax, ay) = (x - fx, y - fy);
+            let at = |i: f64, j: f64| t[((j.rem_euclid(N as f64) as usize) * N + i.rem_euclid(N as f64) as usize) * 4 + c] as f64 / 255.0;
+            let (a, b, cc, d) = (at(fx, fy), at(fx + 1.0, fy), at(fx, fy + 1.0), at(fx + 1.0, fy + 1.0));
+            a + (b - a) * ax + (cc - a) * ay + (a - b - cc + d) * ax * ay
+        };
+        let (mut same, mut n) = (0, 0);
+        for k in 0..20000u32 {
+            let x = (hash(k, 1, 5) * 2000.0 - 1000.0) as f32;
+            let y = (hash(k, 2, 5) * 2000.0 - 1000.0) as f32;
+            let (r, g) = (tex(0, x as f64 / 64.0, y as f64 / 64.0), tex(1, x as f64 / 64.0, y as f64 / 64.0));
+            let kx = (x as f64 / 6.0 + (r - 0.5) * 2.4).floor() as f32;
+            let ky = (y as f64 / 6.0 + (g - 0.5) * 2.4).floor() as f32;
+            n += 1;
+            if crate::hash2(kx + 3.7, ky + 1.3) == variety(x, y) { same += 1; }
+        }
+        assert!(same as f64 / n as f64 > 0.99, "{same} of {n}");
+    }
 }
