@@ -6,7 +6,7 @@
 // `Quality.shrubPx`, `shrubMax`, `shrubFarPx`, `shrubFarMax`.
 import * as THREE from 'three';
 import { FRAG_FADE, FRAG_HAZE, FRAG_PARS, UNIT, VERT_END, VERT_PARS, lightsWithSunCapture, type U } from './vegetation';
-import { SHRUB_SLOTS } from '../veg/shrubs';
+import { SHRUB_BANANA, SHRUB_SCALE, SHRUB_SLOTS } from '../veg/shrubs';
 
 
 /** the palette as a texture: SHRUB_SLOTS wide, a row a kind and tone, read texel by texel */
@@ -61,8 +61,14 @@ export function shrubMaterial(common: U, clod: THREE.Vector4, pal: THREE.Texture
       // leaves flutter, more towards their tips; the plant bends with the wind, more the higher
       float lh = fract(sin(dot(cc, vec3(12.9898, 78.233, 45.164))) * 43758.5453), t = uVegLod.z;
       if (aRank >= 0.0) vgp += vec3(sin(t * 5.1 + lh * 40.0), 0.5 * cos(t * 4.3 + lh * 31.0), sin(t * 4.6 + lh * 23.0)) * (0.012 * uVegLod.w * aLeaf.z);
+      // (the plant bends as one, its top moving a share of its height: 3.5 %, a banana's stiff pseudostem 2 % and
+      // slower. Until 11 Dec 2026 the bend went as the model's height squared with the height in its phase: a tall
+      // banana swung metres in an S up its stem, Kobina's "wavy dance")
       float ph = vgSeed * 6.2831853 + aInst.x * 0.13 + aInst.z * 0.17;
-      vgp.xz += vec2(sin(t * 1.7 + ph + vgp.y * 0.8), cos(t * 1.4 + ph)) * (0.02 * uVegLod.w * vgp.y * vgp.y);
+      bool shrBan = vgKind == ${SHRUB_BANANA};
+      float hm = uShrubH[max(vgKind, 0)] / ${SHRUB_SCALE.toFixed(3)}, yn = clamp(vgp.y / max(hm, 0.05), 0.0, 1.2);
+      float fq = shrBan ? 0.8 : 1.6;
+      vgp.xz += vec2(sin(t * fq + ph), cos(t * fq * 0.83 + ph)) * ((shrBan ? 0.02 : 0.035) * uVegLod.w * yn * yn * hm);
       vec3 transformed = vegPlace(vgp);`)
       .replace('#include <project_vertex>', VERT_END);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}

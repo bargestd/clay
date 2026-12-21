@@ -13,8 +13,10 @@ use crate::math::{hash2, smoothstep, Rng};
 use crate::species::Twig;
 use std::f32::consts::{PI, TAU};
 
-pub const ATLAS_W: usize = 2048;
-pub const ATLAS_H: usize = 1536;
+/// the twig atlas: 16 by 8 cells of 256 px, eight blocks of 2 by 2 a row, four rows (11 Dec 2026: every kind of the
+/// game's trees, the colour looks, the bushes, the old generator's three and the palms, tools/veg/treebake.mjs)
+pub const ATLAS_W: usize = 4096;
+pub const ATLAS_H: usize = 2048;
 pub const CELL: usize = 256;
 const SS: usize = 2;
 
@@ -693,17 +695,26 @@ pub struct SpeciesCells { pub twigs: [Cell; 2], pub clump: Cell }
 
 pub struct Atlas { pub col: Vec<u8>, pub nrm: Vec<u8>, pub cells: Vec<SpeciesCells> }
 
-/** the twig atlas, in 256 px cells, 8 by 6: species i a block of 2 by 2 (two twigs; under them its clump and a cell kept for its
- *  flowers and fruit), four blocks a row: twelve places, ten taken */
-pub fn atlas(kinds: &[Twig]) -> Atlas {
+/** the twig atlas, in 256 px cells, 16 by 8: block i a square of 2 by 2 (two twigs; under them its clump and a cell
+ *  kept for its flowers and fruit), eight blocks a row. A block given a painted kind is painted here; one given none
+ *  is left for the photo cells tools/veg/treebake.mjs puts in (its cells' places returned all the same) */
+pub fn atlas(kinds: &[Option<Twig>]) -> Atlas {
     let (gw, gh) = (ATLAS_W / CELL, ATLAS_H / CELL);
+    let per_row = gw / 2;
     let mut col = vec![[0.0f32; 4]; ATLAS_W * ATLAS_H];
     let mut nrm = vec![[0.0f32; 3]; ATLAS_W * ATLAS_H];
     let mut cells = Vec::new();
-    for (i, &k) in kinds.iter().enumerate() {
-        let bx = (i % 4) * 2;
-        let by = (i / 4) * 2;
+    let full = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0), (0.0, 1.0), (0.0, 0.5)];
+    let at = |cx: usize, cy: usize| Cell { u0: (cx * CELL) as f32 / ATLAS_W as f32, v0: (cy * CELL) as f32 / ATLAS_H as f32,
+        du: CELL as f32 / ATLAS_W as f32, dv: CELL as f32 / ATLAS_H as f32, hull: full };
+    for (i, k) in kinds.iter().enumerate() {
+        let bx = (i % per_row) * 2;
+        let by = (i / per_row) * 2;
         assert!(by + 2 <= gh && bx + 2 <= gw, "atlas full");
+        let Some(k) = *k else {
+            cells.push(SpeciesCells { twigs: [at(bx, by), at(bx + 1, by)], clump: at(bx, by + 1) });
+            continue;
+        };
         let mut rng = Rng::new(1000 + i as u64);
         let mut put = |cx: usize, cy: usize, cwc: usize, chc: usize, draw: &mut dyn FnMut(&mut Canvas, &mut Rng)| -> Cell {
             let mut cv = Canvas::new(cwc, chc);

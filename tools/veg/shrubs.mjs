@@ -582,7 +582,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const { gzipSync } = await import('node:zlib');
   const { sec, kinds, unit } = shrubSections(makeShrubs());
   const DT = new Map([[Uint8Array, 'u8'], [Int8Array, 'i8'], [Uint16Array, 'u16'], [Int16Array, 'i16'], [Uint32Array, 'u32'], [Float32Array, 'f32']]);
-  // (the container as tools/veg/bake.mjs writes it)
+  // (the container as tools/veg/treebake.mjs writes it)
   const table = {}, blobs = [];
   let off = 0;
   for (const [name, a] of Object.entries(sec)) {

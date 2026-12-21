@@ -12,7 +12,8 @@ import { useHoldGame } from '../hold';
 const MODELS = [
   '"Low Poly Male" by Loves_Art and "Low Poly Female" by Donte_Loves_Art (sketchfab.com, CC BY 4.0): street people, re-posed, dressed and styled',
   '"Generic passenger car pack" and "Generic civil service vehicles pack" by Comrade1280, "Low Poly Vehicle Mini Pack 7" by Vladek, "Ural Truck Diorama Low Poly" by thcyrax (sketchfab.com, CC BY 4.0): street vehicles, recoloured and scaled',
-  '"Coconut Palm" by evolveduk and "Realistic HD Royal palm (6/25)" by PlantCatalog (sketchfab.com, CC BY 4.0): the palms\' stem textures',
+  '"Coconut Palm" by evolveduk, "kelapa ijo (green coconut)" by RWA and "Realistic HD Royal palm (19/25)" by PlantCatalog (sketchfab.com, CC BY 4.0): the palms\' fronds, leaf bases, crownshaft, nuts and barks, taken from the models onto our own generated palms',
+  '"Mango Tree" by stealth86 (sketchfab.com, CC BY 4.0): the mango trees\' leaves, keyed and laid out as twigs',
   '"Man hit by car" by avakas and "angry: what" by AmeAngelofSin and "Minibus SFX - start, idle drive, stop, engine off" by Aldergrove_Studios (freesound.org, CC BY 4.0): a person struck, a woman\'s shout, a trotro\'s engine',
 ];
 

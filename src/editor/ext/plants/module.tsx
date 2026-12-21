@@ -16,8 +16,8 @@ import { blockPlants, loadedPlants } from './data';
 import { regenBlock } from '../../regen';
 import { blockAt } from '../../modules/blocks';
 import type { PlantEdit } from '../../../data/worldEdits';
-import { VEG_ARCH, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SHAPE, VEG_SSTEP, VEG_WD0, VEG_WDSTEP } from '../../../veg/species';
-import { VEG_MODEL_INFO } from '../../../veg/models.gen';
+import { VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SSTEP, VEG_WD0, VEG_WDSTEP } from '../../../veg/species';
+import { vegTreeAt } from '../../../veg/dealt';
 import { vegBendAt, vegPlantHash, vegYawOf } from '../../../gen/vegetation';
 import { SHRUB_SCALE, SHRUB_SP } from '../../../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../../../veg/shrubs.gen';
@@ -35,7 +35,9 @@ const packId = (key: string, qx: number, qy: number) => `plant:${key}:${qx},${qy
  *  degrees) and the way it faces (degrees), when set (otherwise its own, from where it stands) */
 export interface Rec { x: number; y: number; sp: number; k: number; w: number; h: number; tone: number; bend?: number; yaw?: number;
   /** a shrub's kind (src/veg/shrubs.ts), when set (otherwise its own: the pack's, or one where it stands gives) */
-  kind?: number }
+  kind?: number;
+  /** placed by hand: its tree dealt by its tone as set, not the city's colours (src/veg/dealt.ts vegDealCity) */
+  placed?: boolean }
 
 /** the crown as a sphere (three.js coordinates): for picking and the selection box; where the trunk's bend carries it
  *  (`h`: the hash its own bend and facing come from, when they are not set) */
@@ -45,15 +47,15 @@ function crown(r: Rec, ground: number, h = 0): { c: THREE.Vector3; r: number; to
     const m = SHRUB_MODEL_INFO[r.kind ?? 4], f = VEG_S0 * Math.pow(VEG_SSTEP, r.k) * SHRUB_SCALE, ht = VEG_HT[r.h] ?? 1, wd = VEG_WD0 + r.w * VEG_WDSTEP;
     return { c: new THREE.Vector3(r.x, ground + m.centre[1] * f * ht, -r.y), r: Math.max(Math.max(m.radii[0], m.radii[2]) * f * wd, 0.4), top: ground + m.height * f * ht };
   }
-  const info = VEG_MODEL_INFO[VEG_ARCH[r.sp]] ?? VEG_MODEL_INFO[0];
-  const s = VEG_S0 * Math.pow(VEG_SSTEP, r.k), ht = VEG_HT[r.h] ?? 1, wd = VEG_WD0 + r.w * VEG_WDSTEP, sh = VEG_SHAPE[r.sp] ?? [1, 1];
-  const rad = Math.max(info.radii[0], info.radii[2]) * s * wd * sh[0];
-  const cy = info.centre[1] * s * ht * sh[1], top = info.height * s * ht * sh[1];
+  // (a tree: the model and scale the chunk builder deals it, src/veg/dealt.ts; its height all in them)
+  const { geo: info, scale: s } = vegTreeAt(r.sp, r.tone, r.x, r.y, h, r.k, r.h, !!r.placed), wd = VEG_WD0 + r.w * VEG_WDSTEP;
+  const rad = Math.max(info.radii[0], info.radii[2]) * s * wd;
+  const cy = info.centre[1] * s, top = info.height * s;
   // (the bend as src/render/vegetation.ts vegBend makes it: the trunk an arc, the crown on its end, turned with it)
   const th = ((r.bend ?? vegBendAt(r.sp, h)) * VEG_BEND_STEP * Math.PI) / 180;
   let dx = 0, up = cy, upTop = top;
   if (th > 0) {
-    const Ht = Math.max(0.5, info.trunk * s * ht * sh[1]), R = Ht / th, st = Math.sin(th), ct = Math.cos(th);
+    const Ht = Math.max(0.5, info.trunk * s), R = Ht / th, st = Math.sin(th), ct = Math.cos(th);
     dx = R * (1 - ct) + Math.max(0, cy - Ht) * st;
     up = R * st + Math.max(0, cy - Ht) * ct;
     upTop = R * st + Math.max(0, top - Ht) * ct;
@@ -186,7 +188,7 @@ function plantHit(probe: MenuProbe): MenuHitCandidate | null {
       if (a.id?.startsWith('road:')) continue;
       const id = a.id?.includes(',') ? packId(key, ...(a.id.split(',').map(Number) as [number, number])) : a.id ?? '';
       const [qx, qy] = a.id?.includes(',') ? a.id.split(',').map(Number) : [undefined, undefined];
-      test(id, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind }, { key, added: a }, hashIn(key, a.x, a.y, qx, qy));
+      test(id, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind, placed: !a.id?.includes(',') }, { key, added: a }, hashIn(key, a.x, a.y, qx, qy));
     }
   }
   // placed plants already in the scene graph (outside isolated blocks too)

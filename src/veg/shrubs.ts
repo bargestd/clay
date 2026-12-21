@@ -40,8 +40,8 @@ export const BANANA_IN_1024 = 10;
 /** the kinds the pipeline does not deal yet (it writes four bits: the first sixteen), dealt here among its
  *  own by patch: a garden kind gives way to a new garden kind in some patches, a wild one to a new wild kind, so
  *  neighbours still share a kind. `u`: a hash of the plant's 30 m patch and its stored kind, 0..1 */
-const NEW_GARDEN: readonly (readonly [number, number])[] = [[16, 6], [17, 5], [18, 4], [19, 3], [20, 4], [21, 5], [22, 7], [23, 4], [24, 3], [25, 4], [26, 5], [31, 5]];
-const NEW_WILD: readonly (readonly [number, number])[] = [[27, 10], [28, 12], [29, 4], [19, 4]];
+export const NEW_GARDEN: readonly (readonly [number, number])[] = [[16, 6], [17, 5], [18, 4], [19, 3], [20, 4], [21, 5], [22, 7], [23, 4], [24, 3], [25, 4], [26, 5], [31, 5]];
+export const NEW_WILD: readonly (readonly [number, number])[] = [[27, 10], [28, 12], [29, 4], [19, 4]];
 export function shrubKindDealt(stored: number, u: number): number {
   const wild = stored === 15 || stored === 8, garden = stored <= 2 || stored === 4 || stored === 6 || stored === 7 || stored === 9 || stored === 14;
   if (wild && u < 0.5) return shrubKindOf(u / 0.5, NEW_WILD);

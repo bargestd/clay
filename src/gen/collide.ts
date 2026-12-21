@@ -35,8 +35,8 @@ import type { WallSolids } from './walls';
 import { PROP, RAMP_SIGN_VAR } from '../render/props';
 import { CITY_LOOKS, CITY_POLE_H, cityLookNo } from '../data/powerLines';
 import type { VegChunk } from './vegetation';
-import { VEG_ARCH, VEG_HT, VEG_STEM } from '../veg/species';
-import { VEG_MODEL_INFO } from '../veg/models.gen';
+import { VEG_STEM } from '../veg/species';
+import { vegModelH, vegModelOf } from '../veg/dealt';
 import { shelterHash, shelterPaint } from '../render/kit/shelterPaint';
 
 /** a bus shelter's height (wasm/accra-phys props.rs SHELTER_H: its shape is made there, centred on half of it) */
@@ -193,18 +193,19 @@ function furniture(props: Float32Array, centre: [number, number], out: number[])
 }
 
 /** the trunks of a chunk's plants (src/gen/vegetation.ts VegChunk, its centre the chunk's) as capsules; with what a
- *  knocked-down one is drawn by (src/render/vegetation.ts debris): its look's bytes (the second as the variant, the
- *  third and fourth as one number), its turn (the heading, so its body turns as the plant does), scale and height */
+ *  knocked-down one is drawn by (src/render/vegetation.ts debris): its model as the variant (bit 7: in flower), its
+ *  look's third and fourth bytes as one number, its turn (the heading, so its body turns as the plant does), its own
+ *  scale (its model taken out) and height */
 function trunks(v: VegChunk, out: number[]): void {
   for (let i = 0; i < v.n; i++) {
     const o = i * 4, sp = v.prm[o + 1] & 7;
     if (sp === 5) continue;                                   // shrubs
-    const info = VEG_MODEL_INFO[VEG_ARCH[sp]] ?? VEG_MODEL_INFO[0];
-    const tall = info.height * v.inst[o + 3] * (VEG_HT[(v.prm[o + 1] >> 6) & 3] ?? 1), r = VEG_STEM[sp] * tall;
+    const { model, scale } = vegModelOf(v.inst[o + 3]);
+    const tall = vegModelH(model) * scale, r = VEG_STEM[sp] * tall;
     if (r < 0.05) continue;
     const h = Math.min(4, tall), yaw = v.prm[o] * ((2 * Math.PI) / 256);
-    out.push(1, v.inst[o], -v.inst[o + 2], v.inst[o + 1] + h / 2, r, Math.max(0, h / 2 - r), 0, 0, TREE, v.prm[o + 1], -yaw,
-      v.prm[o + 2] + 256 * v.prm[o + 3], v.inst[o + 3], tall);
+    out.push(1, v.inst[o], -v.inst[o + 2], v.inst[o + 1] + h / 2, r, Math.max(0, h / 2 - r), 0, 0, TREE, model | (((v.prm[o + 1] >> 3) & 7) >= 4 ? 128 : 0), -yaw,
+      v.prm[o + 2] + 256 * v.prm[o + 3], scale, tall);
   }
 }
 

@@ -20,15 +20,31 @@
 //! the box of what stands in it), the plant (size on screen; the frustum only where its cell straddles it).
 //!
 //! The impostors are kept here too, so that the page's main thread never holds or walks a plant. Every loaded plant
-//! is a few vertices in a block (a vertex buffer of `far_block` plants on the page, filled a chunk at a time with the
-//! records `add_chunk` leaves in `far_f` and `far_b`); a chunk has one run of a block, handed out and taken back here.
+//! is a record in a block (two textures of `far_block` plants on the page, filled a chunk at a time with the records
+//! `add_chunk` leaves in `far_f` and `far_b`, 20 bytes a plant; each of its vertices reads it by its own number); a
+//! chunk has one run of a block, handed out and taken back here.
 //! `select` lists the runs of the chunks in view, joined where they touch, and the page draws a block's runs in one
 //! call. Their vertex shader drops the plants under a couple of pixels or that a crown is standing in for.
 
 use wasm_bindgen::prelude::*;
 
-pub const N_SPECIES: usize = 8;
-pub const N_ARCH: usize = 7;
+/// a chunk's plants dealt and packed (the generation workers): src/gen/vegetation.ts buildVegChunk to the bit
+pub mod edits;
+pub mod plants;
+/// the plants' textures decoded, flipped, halved and their cut-outs' cover levels (a worker of their own)
+pub mod tex;
+
+/// the tree models at most (src/veg/eden.gen.ts VEG_TREE_MODELS: every kind at every size and in every look, the bushes
+/// and the palms, 11 Dec 2026). A tree's model rides in its scale (`MODEL_STEP` a model, the scale under it: the chunk's
+/// worker writes it, src/gen/vegetation.ts), so its record carries it to the shaders as it is
+pub const N_MODEL: usize = 120;
+pub const MODEL_STEP: f32 = 32.0;
+/// a tree's model and its own scale, from the scale its record keeps
+#[inline]
+pub fn model_of(s: f32) -> (usize, f32) {
+    let m = (s / MODEL_STEP).floor().max(0.0);
+    ((m as usize).min(N_MODEL - 1), s - m * MODEL_STEP)
+}
 pub const CELLS: usize = 16;
 pub const R_CARD: usize = 0;
 pub const R_MID: usize = 1;
@@ -41,8 +57,10 @@ pub const N_KIND: usize = 32;
 pub const SHRUB: u32 = 5;
 /// the trees' lists (model * 4 + rung), then two a shrub kind (near, far). (One far list for every kind, drawn as one
 /// mesh of all the far models, was tried on 28 Oct 2026: the GPU walked 2 M vertices for the draws it saved, which
-/// cost about 4 us each, and the frame was 0.1 ms longer.)
-pub const N_TREE_LIST: usize = N_ARCH * N_RUNG;
+/// cost about 4 us each, and the frame was 0.1 ms longer.) The trees' lists of a rung lie one after another in that
+/// rung's own stretch of the output, model by model (11 Dec 2026: with 115 models a place each would be 115 caps a rung;
+/// the page draws a rung's models in one call, src/render/vegetation.ts), the shrubs' each at its own place after them
+pub const N_TREE_LIST: usize = N_MODEL * N_RUNG;
 pub const N_LIST: usize = N_TREE_LIST + 2 * N_KIND;
 /// buckets of the squared pixel height: four to the octave, from 1 px^2 to 2^24
 const NB: usize = 96;
@@ -50,17 +68,29 @@ const NB: usize = 96;
 const CAND: usize = 24576;
 /// crown height classes of a placement (pipeline vegetation.py HT)
 const HT: [f32; 4] = [0.86, 1.0, 1.14, 1.3];
-/// numbers of the last pass, for the page (`head_ptr`; src/veg/wire.ts VEG_H): the lists' counts from 0, then these
-/// (the page writes its own at 102 to 106). Kept past the counts: until 28 Oct 2026 the thresholds sat at 24 to 27, over
-/// the royal palm's counts; moved up by 32 on 4 Nov 2026, when thirty shrub kinds made the counts 88
-pub const HEAD: usize = 128;
-const _: () = assert!(N_LIST <= 96, "the lists' counts run into the head's numbers");
-const H_THR: usize = 96;
-const H_SHRUB_THR: usize = 99;
-const H_VISITED: usize = 101;
-const H_RANGES: usize = 107;
-const H_LOADED: usize = 108;
-const H_BLOCKS: usize = 109;
+/// numbers of the last pass, for the page (`head_ptr`; src/veg/wire.ts VEG_H): the lists' counts from 0, then these,
+/// right after them (the page writes its own at N_LIST + 6 to + 10; 11 Dec 2026, when 120 models made the counts 544)
+pub const HEAD: usize = 576;
+const H_THR: usize = N_LIST;
+const H_SHRUB_THR: usize = N_LIST + 3;
+const H_VISITED: usize = N_LIST + 5;
+const H_RANGES: usize = N_LIST + 11;
+const H_LOADED: usize = N_LIST + 12;
+const H_BLOCKS: usize = N_LIST + 13;
+/// the trees' shadow reach in force (m, horizontal; 0 none): the range asked for, or less where more trees stood in it
+/// than the cap (the leaves past it shade themselves: src/render/vegetation.ts vSelf)
+const H_SHADOW_R: usize = N_LIST + 14;
+/// the hiding (`hide`): the view's columns and rows, how far a cell's neighbours are joined for the impostors,
+/// and how many plants it hid
+const H_HIDE: usize = N_LIST + 15;
+const _: () = assert!(H_HIDE + 4 <= HEAD, "the head's numbers run past it");
+/// the hiding's view (Quality.vegHide): its cells at most, a row always this many long (the page's texture is as wide)
+pub const HIDE_W: usize = 192;
+pub const HIDE_H: usize = 112;
+/// a cell nothing hides
+const HIDE_FAR: f32 = 1e9;
+/// nothing nearer than this (m) is hidden: a step aside shows it
+const HIDE_NEAR: f32 = 4.0;
 /// blocks of impostors at most (a chunk that finds no room has none)
 const MAX_BLOCKS: usize = 96;
 const NONE: u32 = u32::MAX;
@@ -109,8 +139,11 @@ struct Chunk {
     x: Vec<f32>,
     y: Vec<f32>,
     z: Vec<f32>,
-    /// uniform scale, and the plant's height in metres (what the rung is chosen by)
+    /// the scale as the record keeps it (a tree's model in it, `model_of`), and the plant's height in metres (what the
+    /// rung is chosen by)
     s: Vec<f32>,
+    /// a tree's model (a shrub's: 0, unused)
+    m: Vec<u8>,
     size: Vec<f32>,
     /// the four parameter bytes of the instance record, as the worker wrote them
     prm: Vec<u32>,
@@ -128,9 +161,8 @@ struct Chunk {
 #[wasm_bindgen]
 pub struct Selector {
     chunks: Vec<Chunk>,
-    /// plant height at scale 1, and the model each species is drawn with
-    height: [f32; N_SPECIES],
-    arch: [u8; N_SPECIES],
+    /// a tree model's height at scale 1
+    height: [f32; N_MODEL],
     /// a shrub kind's height at scale 1
     kind_h: [f32; N_KIND],
     hist: [u32; NB],
@@ -140,7 +172,7 @@ pub struct Selector {
     cand_i: Vec<u32>,
     cand_t: Vec<f32>,
     // accepted this pass, in traversal order
-    tmp_list: Vec<u8>,
+    tmp_list: Vec<u16>,
     tmp_chunk: Vec<u16>,
     tmp_idx: Vec<u32>,
     tmp_t: Vec<f32>,
@@ -151,10 +183,15 @@ pub struct Selector {
     list_at: [u32; N_LIST],
     list_cap: [u32; N_LIST],
     list_off: [u32; N_LIST + 1],
+    /// where each list's records start after the last pass (a tree's list: in its rung's stretch, after the models
+    /// before it)
+    list_start: [u32; N_LIST],
     /// the pixel thresholds in force: cards above [0], the mid crown above [1], the far crown above [2]; a shrub's
     /// near model above thr_s[0], its far one above thr_s[1]
     thr: [f32; 3],
     thr_s: [f32; 2],
+    /// the shadow reach in force (H_SHADOW_R)
+    shadow_r: f32,
     order: Vec<u32>,
     visited: u32,
     loaded: u32,
@@ -167,7 +204,7 @@ pub struct Selector {
     /// index bytes and indices a plant (16-bit indices, two triangles to four vertices)
     far_ipp: u32,
     blocks: Vec<Block>,
-    /// the vertices of the chunk last added, for the page to put in its block
+    /// the records of the chunk last added (one a plant), for the page to put in its block
     far_f: Vec<f32>,
     far_b: Vec<u32>,
     /// of the chunk last added: block, first plant, plants; and the block the last add or remove left empty
@@ -178,6 +215,17 @@ pub struct Selector {
     range_keys: Vec<u64>,
     /// the last canopy tile made (`canopy`)
     can: Vec<u8>,
+    // ---- the hiding (`hide`)
+    /// per candidate: 1 when it is hidden
+    hid: Vec<u8>,
+    /// per cell of the view: the depth past which everything is hidden there (empty: no view)
+    hide_d: Vec<f32>,
+    /// the impostors' cells, rows HIDE_W long: the depth past which a plant's middle is hidden there (`hide_ptr`)
+    hide_out: Vec<f32>,
+    hide_tmp: Vec<f32>,
+    /// the view's size and the join of the last pass (0: none), and the plants it hid
+    hide_wh: [u32; 3],
+    hidden: u32,
 }
 
 #[inline]
@@ -230,23 +278,30 @@ fn box_planes(b: &[f32; 6], pl: &[f32]) -> u8 {
 
 #[wasm_bindgen]
 impl Selector {
-    /// `caps`: the records each model's list may hold on each rung (cards, mid crown, far crown, shadow), then each
-    /// shrub kind's on its near and far rungs, fade bands included
+    /// `caps`: the records the trees of each rung may take in all (cards, mid crown, far crown, shadow), then each
+    /// shrub kind's on its near and far rungs, fade bands included. A rung's stretch comes first (its models' lists in
+    /// it one after another: `list_at` and `list_cap` of a tree's list are its rung's), then each shrub list's own place
     #[wasm_bindgen(constructor)]
     pub fn new(caps: &[u32]) -> Selector {
         let mut list_at = [0u32; N_LIST];
         let mut list_cap = [0u32; N_LIST];
         let mut total = 0usize;
-        for l in 0..N_LIST {
+        let cap = |c: usize| if c < caps.len() { caps[c] } else { 0 };
+        for r in 0..N_RUNG {
+            for a in 0..N_MODEL {
+                list_at[a * N_RUNG + r] = total as u32;
+                list_cap[a * N_RUNG + r] = cap(r);
+            }
+            total += cap(r) as usize;
+        }
+        for l in N_TREE_LIST..N_LIST {
             list_at[l] = total as u32;
-            let c = if l < N_TREE_LIST { l % N_RUNG } else { N_RUNG + (l - N_TREE_LIST) % 2 };
-            list_cap[l] = if c < caps.len() { caps[c] } else { 0 };
+            list_cap[l] = cap(N_RUNG + (l - N_TREE_LIST) % 2);
             total += list_cap[l] as usize;
         }
         Selector {
             chunks: Vec::with_capacity(256),
-            height: [10.0; N_SPECIES],
-            arch: [0; N_SPECIES],
+            height: [10.0; N_MODEL],
             kind_h: [1.5; N_KIND],
             hist: [0; NB],
             hist_s: [0; NB],
@@ -262,8 +317,10 @@ impl Selector {
             list_at,
             list_cap,
             list_off: [0; N_LIST + 1],
+            list_start: list_at,
             thr: [0.0; 3],
             thr_s: [0.0; 2],
+            shadow_r: 0.0,
             order: Vec::with_capacity(4096),
             visited: 0,
             loaded: 0,
@@ -280,6 +337,12 @@ impl Selector {
             ranges: Vec::with_capacity(768),
             range_keys: Vec::with_capacity(256),
             can: Vec::new(),
+            hid: Vec::with_capacity(CAND),
+            hide_d: Vec::with_capacity(HIDE_W * HIDE_H),
+            hide_out: vec![HIDE_FAR; HIDE_W * HIDE_H],
+            hide_tmp: vec![HIDE_FAR; HIDE_W * HIDE_H],
+            hide_wh: [0; 3],
+            hidden: 0,
         }
     }
 
@@ -292,11 +355,10 @@ impl Selector {
         self.far_ipp = verts / 4 * 6;
     }
 
-    /// per species: plant height at scale 1 (m) and the model it is drawn with
-    pub fn set_species(&mut self, height: &[f32], arch: &[u8]) {
-        for i in 0..N_SPECIES.min(height.len()).min(arch.len()) {
+    /// per tree model (src/veg/eden.gen.ts VEG_TREE_MODELS): its height at scale 1 (m)
+    pub fn set_models(&mut self, height: &[f32]) {
+        for i in 0..N_MODEL.min(height.len()) {
             self.height[i] = height[i];
-            self.arch[i] = arch[i].min(N_ARCH as u8 - 1);
         }
     }
 
@@ -316,16 +378,20 @@ impl Selector {
         let mut c = Chunk {
             key, n, ox, oz,
             x: Vec::with_capacity(n), y: Vec::with_capacity(n), z: Vec::with_capacity(n), s: Vec::with_capacity(n),
-            size: Vec::with_capacity(n), prm: Vec::with_capacity(n),
+            m: Vec::with_capacity(n), size: Vec::with_capacity(n), prm: Vec::with_capacity(n),
             cell_start: [0; CELLS + 1], cell_box: [[0.0; 6]; CELLS], cell_max: [0.0; CELLS],
             bbox: [f32::MAX, f32::MAX, f32::MAX, f32::MIN, f32::MIN, f32::MIN], max_size: 0.0,
             far_block: NONE, far_start: 0,
         };
         // each cell's plants tallest first: a far cell is then read only as far down as a plant can still matter
+        let shrub = |i: usize| (prm[i * 4 + 1] & 7) as u32 == SHRUB;
         let size_of = |i: usize| -> f32 {
             let p1 = prm[i * 4 + 1];
-            let h = if (p1 & 7) as u32 == SHRUB { self.kind_h[(((prm[i * 4 + 2] >> 3) & 31) as usize).min(N_KIND - 1)] } else { self.height[(p1 & 7) as usize] };
-            inst[i * 4 + 3] * h * HT[(p1 >> 6) as usize]
+            let (h, s) = if shrub(i) { (self.kind_h[(((prm[i * 4 + 2] >> 3) & 31) as usize).min(N_KIND - 1)], inst[i * 4 + 3]) } else {
+                let (m, s) = model_of(inst[i * 4 + 3]);
+                (self.height[m], s)
+            };
+            s * h * HT[(p1 >> 6) as usize]
         };
         let mut order: Vec<u32> = Vec::with_capacity(n);
         let mut at = 0usize;
@@ -346,6 +412,7 @@ impl Selector {
                 c.y.push(y);
                 c.z.push(lz);
                 c.s.push(inst[i * 4 + 3]);
+                c.m.push(if shrub(i) { 0 } else { model_of(inst[i * 4 + 3]).0 as u8 });
                 c.size.push(h);
                 c.prm.push(u32::from_le_bytes([p[0], p[1], p[2], p[3]]));
                 let (x, z) = (ox + lx, oz + lz);
@@ -368,8 +435,9 @@ impl Selector {
         }
         c.cell_start[CELLS] = at as u32;
         self.loaded += n as u32;
-        // ---- its impostors: a run of a block, and the vertices that go there (every vertex of a plant carries the
-        // plant's record; the corner is the vertex's number)
+        // ---- its impostors: a run of a block, and the records that go there (one a plant, 20 bytes: the page puts
+        // them in the block's two textures, and each vertex reads its plant's by its number (12 Dec 2026; until then
+        // every vertex carried a copy, four or eight times the memory)
         self.far_last = [NONE, 0, 0];
         self.far_f.clear();
         self.far_b.clear();
@@ -381,14 +449,10 @@ impl Selector {
                 let b = &self.blocks[bi];
                 // (the two origins are whole metres: their difference is exact, and the sum is under a millimetre out)
                 let (dx, dz) = (ox - b.ox, oz - b.oz);
-                let v = self.far_v as usize;
                 for i in 0..n {
-                    let rec = [dx + c.x[i], c.y[i], dz + c.z[i], c.s[i]];
-                    for _ in 0..v {
-                        self.far_f.extend_from_slice(&rec);
-                        self.far_b.push(c.prm[i]);
-                    }
+                    self.far_f.extend_from_slice(&[dx + c.x[i], c.y[i], dz + c.z[i], c.s[i]]);
                 }
+                self.far_b.extend_from_slice(&c.prm[..n]);
             }
         }
         // (a block the replaced chunk left empty and this one did not take)
@@ -457,6 +521,9 @@ impl Selector {
     ///   14,15 the origin the records are written from (x, z)
     ///   16..40 six planes of the (widened) view frustum, normals inward: nx, ny, nz, d
     ///   40    the radius impostors are drawn within (m, horizontal)   41 the height on screen under which they are not (px)
+    ///   42,43 the shrubs' near and far models above these heights on screen (px)   44,45 their caps
+    ///   46..55 the hiding (`hide`, Quality.vegHide): the view's turn (world to view, rows), 55, 56 the wide frustum's
+    ///   scales, 57 its rows (0: off), 58 how far the camera may go before the next call (m); 60 is the worker's
     /// The records are in `out_f` and `out_b` at each list's place; the counts and the rest are in `head`. Returns the
     /// number of records written.
     pub fn select(&mut self, p: &[f32]) -> u32 {
@@ -479,6 +546,8 @@ impl Selector {
         self.far_ranges(cx, cy, cz, f * f, far_r, far_px, planes);
         // (no crowns on this preset: every plant is its impostor, and no list is made)
         if p2 <= 0.0 || total == 0 {
+            self.hide_wh = [0; 3];
+            self.hidden = 0;
             self.list_off = [0; N_LIST + 1];
             self.thr = [f32::MAX; 3];
             self.thr_s = [f32::MAX; 2];
@@ -574,6 +643,14 @@ impl Selector {
         }
         self.thr_s = thr_s;
 
+        // ---- the hiding: plants behind what stands in front of them are on no list (Quality.vegHide)
+        self.hidden = 0;
+        self.hid.clear();
+        self.hide_wh = [0; 3];
+        if p.len() >= 60 && p[57] >= 8.0 && !overflow {
+            self.hide(p, cx, cy, cz, f, band);
+        }
+
         // ---- pass 2: the plants of each list
         self.tmp_list.clear();
         self.tmp_chunk.clear();
@@ -589,14 +666,14 @@ impl Selector {
         let room = total.saturating_sub(shadow_cap);
         {
             let (tl, tc, ti, tt) = (&mut self.tmp_list, &mut self.tmp_chunk, &mut self.tmp_idx, &mut self.tmp_t);
-            let (chunks, arch) = (&self.chunks, &self.arch);
+            let chunks = &self.chunks;
             let mut sort = |c: usize, i: usize, t: f32| {
                 let pr = chunks[c].prm[i];
                 let sp = (pr >> 8) & 7;
-                let a = if sp == SHRUB { N_TREE_LIST + (((pr >> 19) & 31) as usize).min(N_KIND - 1) * 2 } else { arch[sp as usize] as usize * N_RUNG };
+                let a = if sp == SHRUB { N_TREE_LIST + (((pr >> 19) & 31) as usize).min(N_KIND - 1) * 2 } else { chunks[c].m[i] as usize * N_RUNG };
                 let mut put = |r: usize| {
                     if tl.len() < room {
-                        tl.push((a + r) as u8);
+                        tl.push((a + r) as u16);
                         tc.push(c as u16);
                         ti.push(i as u32);
                         tt.push(t);
@@ -609,7 +686,7 @@ impl Selector {
                     }
                     let mut put_s = |l: usize| {
                         if tl.len() < room {
-                            tl.push(l as u8);
+                            tl.push(l as u16);
                             tc.push(c as u16);
                             ti.push(i as u32);
                             tt.push(t);
@@ -637,13 +714,19 @@ impl Selector {
                 let mut again = 0u32;
                 walk(chunks, cx, cy, cz, f2, low2, planes, &mut again, sort);
             } else {
+                // (the hiding: a plant behind what stands in front of it is on no list)
+                let hid = &self.hid;
                 for k in 0..self.cand_c.len() {
+                    if k < hid.len() && hid[k] != 0 {
+                        continue;
+                    }
                     sort(self.cand_c[k] as usize, self.cand_i[k] as usize, self.cand_t[k]);
                 }
             }
         }
         // ---- shadow casters: every plant of some size within the range, whichever way the camera looks. Over the cap,
         // the range shrinks until they fit (in sixteenths of its area), so it is always the nearest that cast
+        self.shadow_r = 0.0;
         if shadow_r > 0.0 && shadow_cap > 0 {
             let r2 = shadow_r * shadow_r;
             let mut rings = [0u32; 16];
@@ -681,8 +764,8 @@ impl Selector {
                                 rings[ring] += 1;
                             } else if ring < cut && self.tmp_list.len() < limit {
                                 let i = i0 + j;
-                                let a = self.arch[((c.prm[i] >> 8) & 7) as usize] as usize * N_RUNG;
-                                self.tmp_list.push((a + R_SHADOW) as u8);
+                                let a = c.m[i] as usize * N_RUNG;
+                                self.tmp_list.push((a + R_SHADOW) as u16);
                                 self.tmp_chunk.push(ci as u16);
                                 self.tmp_idx.push(i as u32);
                                 self.tmp_t.push(0.0);
@@ -699,6 +782,8 @@ impl Selector {
                         }
                         cum += n;
                     }
+                    // (the rings are sixteenths of the area: the reach is the outer edge of the last one kept)
+                    self.shadow_r = shadow_r * (cut as f32 / 16.0).sqrt();
                 }
             }
         }
@@ -723,19 +808,29 @@ impl Selector {
         }
         // (the crown lists stay as found: sorting them too, and drawing the rungs nearest first, measured as nothing on
         // the M3 Pro, 0.0 +- 0.2 ms at eye level in the forest, 12 Oct 2026)
-        for a in 0..N_ARCH + N_KIND {
-            let l = if a < N_ARCH { a * N_RUNG + R_CARD } else { N_TREE_LIST + (a - N_ARCH) * 2 };
+        for a in 0..N_MODEL + N_KIND {
+            let l = if a < N_MODEL { a * N_RUNG + R_CARD } else { N_TREE_LIST + (a - N_MODEL) * 2 };
             let (s0, s1) = (self.list_off[l] as usize, self.list_off[l + 1] as usize);
             let tt = &self.tmp_t;
             self.order[s0..s1].sort_unstable_by(|&i, &j| tt[j as usize].total_cmp(&tt[i as usize]));
         }
-        // each list at its own place, cut at its cap (the card lists lose their farthest)
+        // each list at its place, cut at its cap (the card lists lose their farthest): a tree's after the lists of the
+        // models before it in its rung's stretch, which they share (cut where the stretch is full: its cap is the rung's
+        // with the fade band's room, so it seldom is)
         let mut counts = [0u32; N_LIST];
         let mut written = 0u32;
+        let mut used = [0u32; N_RUNG];
         for l in 0..N_LIST {
             let s0 = self.list_off[l] as usize;
-            let m = (self.list_off[l + 1] - self.list_off[l]).min(self.list_cap[l]) as usize;
-            let at = self.list_at[l] as usize;
+            let mut m = (self.list_off[l + 1] - self.list_off[l]).min(self.list_cap[l]) as usize;
+            let mut at = self.list_at[l] as usize;
+            if l < N_TREE_LIST {
+                let r = l % N_RUNG;
+                m = m.min((self.list_cap[l] - used[r]) as usize);
+                at += used[r] as usize;
+                used[r] += m as u32;
+            }
+            self.list_start[l] = at as u32;
             // (a shrub's: 0 near, 1 far; the page reads them against the shrubs' own thresholds)
             let rung = if l < N_TREE_LIST { (l % N_RUNG) as f32 * 4.0 } else { ((l - N_TREE_LIST) % 2) as f32 * 4.0 };
             for j in 0..m {
@@ -770,6 +865,111 @@ impl Selector {
         self.head[H_RANGES] = (self.ranges.len() / 3) as f32;
         self.head[H_LOADED] = self.loaded as f32;
         self.head[H_BLOCKS] = self.blocks.iter().filter(|b| b.chunks > 0).count() as f32;
+        self.head[H_SHADOW_R] = self.shadow_r;
+        for k in 0..3 {
+            self.head[H_HIDE + k] = self.hide_wh[k] as f32;
+        }
+        self.head[H_HIDE + 3] = self.hidden as f32;
+    }
+
+    /// The plants of this pass hidden behind what stands in front of them (Quality.vegHide), marked in `hid`, and for
+    /// the impostors (which the GPU draws from blocks, not lists) the depth past which a plant is hidden in each cell.
+    ///
+    /// The view (`hide_d`) is a grid of cells over the selector's wide frustum (`p[57]` rows, as many columns as its
+    /// shape gives), each holding the depth past which everything is hidden there. Nothing fills it yet, so this finds
+    /// nothing and returns at once: the crowns' own dense cores filled it until 12 Dec 2026 and hid nothing at ten
+    /// poses, the crowns standing on open trunks (kept on the branch trees-stand-hiding; docs/worklog/trees-session.md);
+    /// the buildings and the hills are to (Kobina's item 1). A plant is hidden when every cell its outline covers (an
+    /// upright pill as tall as the plant and as wide as pass 1 takes it to be) is hidden nearer than its near side.
+    ///
+    /// The lists are drawn until the next pass, which comes when the camera has moved a little (the page asks again
+    /// after a share of a metre near the ground): every outline is grown by `p[58]` metres, as far as the camera may go
+    /// before then, so nothing hidden can come into sight in between.
+    fn hide(&mut self, p: &[f32], cx: f32, cy: f32, cz: f32, f: f32, band: f32) {
+        let rm = [p[46], p[47], p[48], p[49], p[50], p[51], p[52], p[53], p[54]];
+        let (p00, p11) = (p[55].max(1e-3), p[56].max(1e-3));
+        let hh = (p[57] as usize).min(HIDE_H);
+        let ww = ((hh as f32 * p11 / p00).round() as usize).clamp(8, HIDE_W);
+        // (no view of what is in front: nothing is hidden)
+        if self.hide_d.len() != ww * hh {
+            return;
+        }
+        let erode = p[58].max(0.0);
+        let (wf, hf) = (ww as f32, hh as f32);
+        // (half a cell, on the view's -1 .. 1)
+        let hy = 1.0 / hf;
+        // (how much of a level reach shows across the view and up it: up it only as far as the view looks up or down)
+        let (ru, rv) = ((rm[0] * rm[0] + rm[2] * rm[2]).sqrt(), (rm[3] * rm[3] + rm[5] * rm[5]).sqrt());
+        let n = self.cand_c.len();
+        let Selector { chunks, cand_c, cand_i, hid, hide_d, .. } = self;
+        hid.clear();
+        hid.resize(n, 0);
+        // (a point relative to the camera in the view: across / depth, up / depth, depth)
+        let view = |x: f32, y: f32, z: f32| -> (f32, f32, f32) {
+            let vz = -(rm[6] * x + rm[7] * y + rm[8] * z);
+            let iz = 1.0 / vz.max(1e-3);
+            ((rm[0] * x + rm[1] * y + rm[2] * z) * iz, (rm[3] * x + rm[4] * y + rm[5] * z) * iz, vz)
+        };
+        let mut hidden = 0u32;
+        for k in 0..n {
+            let c = &chunks[cand_c[k] as usize];
+            let i = cand_i[k] as usize;
+            let (x, gy, z) = (c.ox + c.x[i] - cx, c.y[i] - cy, c.oz + c.z[i] - cz);
+            // its height, and how far it reaches from its trunk (a crown is about as wide as the plant is tall)
+            let (h, across) = (c.size[i], c.size[i] * 0.6);
+            // are all the cells its outline covers hidden nearer than its near side? (the outline grown as the view's
+            // edge stretches it)
+            let (u0, v0, z0) = view(x, gy, z);
+            let (u1, v1, z1) = view(x, gy + h, z);
+            let zn = z0.min(z1) - across - erode;
+            if zn < HIDE_NEAR {
+                continue;
+            }
+            let (tu, tv) = ((u0 + u1) * 0.5, (v0 + v1) * 0.5);
+            let g = (1.0 + tu * tu + tv * tv) / zn;
+            let (eu, ev) = ((across * ru + erode) * g, (across * rv + erode) * g);
+            let (ua, ub) = ((u0.min(u1) - eu) * p00, (u0.max(u1) + eu) * p00);
+            let (va, vb) = ((v0.min(v1) - ev) * p11, (v0.max(v1) + ev) * p11);
+            let (i0, i1) = ((ua * 0.5 + 0.5) * wf, (ub * 0.5 + 0.5) * wf);
+            let (j0, j1) = ((va * 0.5 + 0.5) * hf, (vb * 0.5 + 0.5) * hf);
+            if i0 < 0.0 || j0 < 0.0 || i1 >= wf || j1 >= hf {
+                continue;
+            }
+            let (i0, i1, j0, j1) = (i0 as usize, i1 as usize, j0 as usize, j1 as usize);
+            let seen = (j0..=j1).any(|j| hide_d[j * ww + i0..=j * ww + i1].iter().any(|&d| d >= zn));
+            if !seen {
+                hid[k] = 1;
+                hidden += 1;
+            }
+        }
+        self.hidden = hidden;
+        // the impostors' test reads one cell, the one their middle is in: each cell takes the farthest of its neighbours
+        // as far off as an impostor reaches from its middle (it is shorter on screen than the far crown's threshold with
+        // its fade band; a crown reaches out about as far as it is tall), and the camera's room to move
+        let cell_px = f * 2.0 * hy / p11;
+        let k = (((self.thr[2].min(256.0) * (1.0 + band) * 0.85) / cell_px.max(1.0)).ceil() as usize + 1).min(6);
+        let (d, t, out) = (&self.hide_d, &mut self.hide_tmp, &mut self.hide_out);
+        for j in 0..hh {
+            for i in 0..ww {
+                let (a, b) = (i.saturating_sub(k), (i + k).min(ww - 1));
+                let mut m = 0.0f32;
+                for &x in &d[j * ww + a..=j * ww + b] {
+                    m = m.max(x);
+                }
+                t[j * HIDE_W + i] = m;
+            }
+        }
+        for j in 0..hh {
+            let (a, b) = (j.saturating_sub(k), (j + k).min(hh - 1));
+            for i in 0..ww {
+                let mut m = 0.0f32;
+                for jj in a..=b {
+                    m = m.max(t[jj * HIDE_W + i]);
+                }
+                out[j * HIDE_W + i] = if m >= HIDE_FAR { HIDE_FAR } else { m + erode };
+            }
+        }
+        self.hide_wh = [ww as u32, hh as u32, k as u32];
     }
 
     /// The impostors in view: the runs of the chunks within `r` metres whose box meets the frustum and whose tallest
@@ -827,9 +1027,9 @@ impl Selector {
     pub fn out_len(&self) -> usize {
         self.out_b.len()
     }
-    /// where list `l` (model * 4 + rung) is in the output, and how many records the last pass put there
+    /// where list `l` (model * 4 + rung) started in the output after the last pass, and how many records it put there
     pub fn list_at(&self, l: usize) -> u32 {
-        self.list_at[l.min(N_LIST - 1)]
+        self.list_start[l.min(N_LIST - 1)]
     }
     pub fn list_count(&self, l: usize) -> u32 {
         self.head[l.min(N_LIST - 1)] as u32
@@ -847,7 +1047,7 @@ impl Selector {
         self.ranges.len() / 3
     }
     /// The chunk last added: its block (u32::MAX: it has no impostors), the first plant of its run, its plants, its
-    /// block's origin, and its vertices (`far_n() * verts` records in `far_f` and `far_b`).
+    /// block's origin, and its records (`far_n()` of them in `far_f`, four floats each, and `far_b`, a word each).
     pub fn far_block(&self) -> u32 {
         self.far_last[0]
     }
@@ -946,6 +1146,14 @@ impl Selector {
     }
     pub fn canopy_ptr(&self) -> *const u8 {
         self.can.as_ptr()
+    }
+
+    /// the impostors' hiding after the last pass (`hide`): rows of HIDE_W floats, as many as the view's rows
+    pub fn hide_ptr(&self) -> *const f32 {
+        self.hide_out.as_ptr()
+    }
+    pub fn hidden(&self) -> u32 {
+        self.hidden
     }
 }
 
@@ -1048,14 +1256,14 @@ mod tests {
     #[test]
     fn caps_hold_and_largest_keep_the_rung() {
         let mut s = Selector::new(&[20, 80, 1100, 0]);
-        s.set_species(&[10.0; 8], &[0, 1, 2, 3, 4, 3, 0, 0]);
+        s.set_models(&[10.0; N_MODEL]);
         s.set_far(4, 16384, 4000.0);
         // 400 trees in a row, 5 m apart, all 10 m tall
         let n = 400;
         let mut inst = Vec::new();
         let mut prm = Vec::new();
         for i in 0..n {
-            inst.extend_from_slice(&[i as f32 * 5.0, 0.0, 0.0, 1.0]);
+            inst.extend_from_slice(&[i as f32 * 5.0, 0.0, 0.0, 1.0 + MODEL_STEP]);   // model 1, scale 1
             prm.extend_from_slice(&[0u8, 1 | (1 << 6), 0, 0]);       // species 1, height class 1
         }
         let mut cells = [0u16; 16];
@@ -1090,10 +1298,98 @@ mod tests {
     }
 
     #[test]
+    fn what_stands_in_front_hides_what_is_behind_it() {
+        let mut s = Selector::new(&[2000, 4000, 8000, 0]);
+        s.set_models(&[10.0; N_MODEL]);
+        // the camera at the origin, 2 m up, looking down -z: a tree 100 m off straight ahead, one 100 m off and 40 m
+        // to the side, one 30 m off straight ahead
+        let (mut inst, mut prm) = (Vec::new(), Vec::new());
+        for (x, z) in [(0.0f32, -100.0f32), (40.0, -100.0), (0.0, -30.0)] {
+            inst.extend_from_slice(&[x, 0.0, z, 1.0 + MODEL_STEP]);
+            prm.extend_from_slice(&[0u8, 1 | (1 << 6), 0, 0]);
+        }
+        let mut cells = [0u16; 16];
+        cells[0] = 3;
+        s.add_chunk(1, 0.0, 0.0, &inst, &prm, &cells);
+        let mut p = [0.0f32; 64];
+        p[0] = 0.0; p[1] = 2.0; p[2] = 0.0; p[3] = 900.0;
+        p[4] = 80.0; p[5] = 26.0; p[6] = 8.0; p[7] = 0.1; p[8] = 0.05;
+        p[9] = 2000.0; p[10] = 4000.0; p[11] = 8000.0;
+        p[16..40].copy_from_slice(&planes_all());
+        p[40] = 3000.0; p[41] = 2.0;
+        // the view: no turn (view = world), a 90 degree frustum across, 96 rows, a metre to move
+        p[46..55].copy_from_slice(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+        p[55] = 1.0; p[56] = 1.6; p[57] = 96.0; p[58] = 1.0;
+        let find = |s: &Selector, x: f32, z: f32| -> u8 {
+            let c = &s.chunks[0];
+            let k = (0..s.cand_c.len()).find(|&k| { let i = s.cand_i[k] as usize; (c.x[i] - x).abs() < 1e-3 && (c.z[i] - z).abs() < 1e-3 }).expect("a candidate");
+            s.hid[k]
+        };
+        // with no view of what is in front, nothing is hidden and no view goes to the impostors
+        s.select(&p);
+        assert_eq!(s.hidden(), 0);
+        assert_eq!(s.hide_wh, [0; 3]);
+        // a wall 60 m off across the middle of the view, from top to bottom, 40 columns wide
+        let (hh, ww) = (96usize, (96.0f32 * 1.6).round() as usize);
+        s.hide_d = vec![HIDE_FAR; ww * hh];
+        for j in 0..hh {
+            for i in ww / 2 - 20..ww / 2 + 20 {
+                s.hide_d[j * ww + i] = 60.0;
+            }
+        }
+        s.select(&p);
+        assert_eq!(find(&s, 0.0, -100.0), 1, "the tree behind the wall");
+        assert_eq!(find(&s, 40.0, -100.0), 0, "the tree beside the wall");
+        assert_eq!(find(&s, 0.0, -30.0), 0, "the tree in front of the wall");
+        assert_eq!(s.hidden(), 1);
+        assert_eq!(s.hide_wh[..2], [ww as u32, hh as u32]);
+        // the impostors' view: the wall's middle hidden past it (with the metre to move), the open side not at all
+        assert_eq!(s.hide_out[(hh / 2) * HIDE_W + ww / 2], 61.0);
+        assert_eq!(s.hide_out[(hh / 2) * HIDE_W + 5], HIDE_FAR);
+        // and with the hiding off, nothing is
+        p[57] = 0.0;
+        s.select(&p);
+        assert_eq!(s.hidden(), 0);
+    }
+
+    #[test]
+    fn a_rungs_models_lie_one_after_another() {
+        let mut s = Selector::new(&[0, 0, 1100, 0]);
+        s.set_models(&[10.0; N_MODEL]);
+        s.set_far(4, 16384, 4000.0);
+        // 30 trees of model 5 and 20 of model 2, far off: all on the far crown
+        let mut inst = Vec::new();
+        let mut prm = Vec::new();
+        for i in 0..50 {
+            let m = if i < 30 { 5.0 } else { 2.0 };
+            inst.extend_from_slice(&[400.0 + i as f32 * 3.0, 0.0, 0.0, 1.0 + m * MODEL_STEP]);
+            prm.extend_from_slice(&[0u8, 1 << 6, 0, 0]);
+        }
+        let mut cells = [0u16; 16];
+        cells[0] = 50;
+        s.add_chunk(1, 0.0, 0.0, &inst, &prm, &cells);
+        let mut p = [0.0f32; 46];
+        p[1] = 2.0; p[3] = 900.0;
+        p[4] = 0.0; p[5] = 200.0; p[6] = 2.0; p[7] = 0.1; p[8] = 0.05;
+        p[9] = 0.0; p[10] = 0.0; p[11] = 1000.0;
+        p[16..40].copy_from_slice(&planes_all());
+        p[40] = 3000.0; p[41] = 2.0;
+        s.select(&p);
+        let (l2, l5) = (2 * N_RUNG + R_FAR, 5 * N_RUNG + R_FAR);
+        assert_eq!((s.list_count(l2), s.list_count(l5)), (20, 30));
+        // model 2 first in the far rung's stretch, model 5 right after it
+        assert_eq!(s.list_at(l2), s.list_at(0 * N_RUNG + R_FAR));
+        assert_eq!(s.list_at(l5), s.list_at(l2) + 20);
+        let f = unsafe { std::slice::from_raw_parts(s.out_f_ptr(), s.out_len() * 4) };
+        let o = s.list_at(l5) as usize * 4;
+        assert_eq!(model_of(f[o + 3] - R_FAR as f32 * 4.0).0, 5, "the record keeps its model");
+    }
+
+    #[test]
     fn shrubs_have_their_own_ladder() {
         // caps: trees' cards 20, mid 80, far 1100, no shadows; a shrub kind's near list 30, far list 200
         let mut s = Selector::new(&[20, 80, 1100, 0, 30, 200]);
-        s.set_species(&[10.0; 8], &[0, 1, 2, 3, 4, 3, 0, 0]);
+        s.set_models(&[10.0; N_MODEL]);
         let mut kh = [1.5f32; N_KIND];
         kh[3] = 0.7;
         s.set_shrubs(&kh);
@@ -1139,7 +1435,7 @@ mod tests {
     #[test]
     fn runs_are_lent_taken_back_and_joined() {
         let mut s = Selector::new(&[0, 0, 0, 0]);
-        s.set_species(&[10.0; 8], &[0; 8]);
+        s.set_models(&[10.0; N_MODEL]);
         s.set_far(8, 8192, 4000.0);
         let chunk = |n: usize| {
             let mut inst = Vec::new();
@@ -1157,9 +1453,9 @@ mod tests {
         s.add_chunk(1, 0.0, 0.0, &i1, &p1, &c1);
         s.add_chunk(2, 500.0, 0.0, &i2, &p2, &c2);
         assert_eq!((s.far_block(), s.far_start(), s.far_n()), (0, 100, 50));
-        // the second chunk's vertices are from the block's origin, eight to a plant
-        let f = unsafe { std::slice::from_raw_parts(s.far_f_ptr(), 50 * 8 * 4) };
-        assert_eq!((f[0], f[8 * 4]), (500.0, 501.0));
+        // the second chunk's records are from the block's origin, one a plant
+        let f = unsafe { std::slice::from_raw_parts(s.far_f_ptr(), 50 * 4) };
+        assert_eq!((f[0], f[4]), (500.0, 501.0));
         // a chunk too far from that block's origin starts another
         s.add_chunk(3, 9000.0, 0.0, &i2, &p2, &c2);
         assert_eq!((s.far_block(), s.far_start()), (1, 0));

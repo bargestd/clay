@@ -145,6 +145,16 @@ export class Grown {
         return v1;
     }
     /**
+     * per leaf vertex, its twig (ez::SkLeaf twig)
+     * @returns {Uint32Array}
+     */
+    leaf_twig() {
+        const ret = wasm.grown_leaf_twig(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * @returns {Float32Array}
      */
     leaf_uv() {
@@ -170,11 +180,44 @@ export function grow_ez(opts, lod) {
 }
 
 /**
+ * A palm grown in the page (the plant playground's palms, tools/veg/palms.ts; palms session, 12 Dec 2026): its options
+ * *  (palm.rs `O_*`), its kit (tools/veg/kits/<name>/kit.txt) and the twig atlas block it is in (the game's atlas, so its
+ * *  uv are the game's and the game's materials draw it), out as the game's model container (pack.rs, the parts
+ * *  vegetation.ts reads: canopy, crownMid, crownFar, trunkNear, trunkMid, trunkFar), exactly as the bake makes it
+ * @param {Float32Array} opts
+ * @param {string} kit
+ * @param {number} block
+ * @returns {Uint8Array}
+ */
+export function grow_palm(opts, kit, block) {
+    const ptr0 = passArrayF32ToWasm0(opts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(kit, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.grow_palm(ptr0, len0, ptr1, len1, block);
+    var v3 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v3;
+}
+
+/**
  * ez::LODS, a row of six a level
  * @returns {Float32Array}
  */
 export function lod_table() {
     const ret = wasm.lod_table();
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * a palm's options as it was grown before it had options (palm.rs `PalmOpts::of`): royal 0 (the coconut) or 1
+ * @param {number} royal
+ * @returns {Float32Array}
+ */
+export function palm_defaults(royal) {
+    const ret = wasm.palm_defaults(royal);
     var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
@@ -215,6 +258,11 @@ function getArrayU32FromWasm0(ptr, len) {
     return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
 let cachedFloat32ArrayMemory0 = null;
 function getFloat32ArrayMemory0() {
     if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
@@ -250,6 +298,43 @@ function passArrayF32ToWasm0(arg, malloc) {
     return ptr;
 }
 
+function passStringToWasm0(arg, malloc, realloc) {
+    if (realloc === undefined) {
+        const buf = cachedTextEncoder.encode(arg);
+        const ptr = malloc(buf.length, 1) >>> 0;
+        getUint8ArrayMemory0().subarray(ptr, ptr + buf.length).set(buf);
+        WASM_VECTOR_LEN = buf.length;
+        return ptr;
+    }
+
+    let len = arg.length;
+    let ptr = malloc(len, 1) >>> 0;
+
+    const mem = getUint8ArrayMemory0();
+
+    let offset = 0;
+
+    for (; offset < len; offset++) {
+        const code = arg.charCodeAt(offset);
+        if (code > 0x7F) break;
+        mem[ptr + offset] = code;
+    }
+    if (offset !== len) {
+        if (offset !== 0) {
+            arg = arg.slice(offset);
+        }
+        ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+        const view = getUint8ArrayMemory0().subarray(ptr + offset, ptr + len);
+        const ret = cachedTextEncoder.encodeInto(arg, view);
+
+        offset += ret.written;
+        ptr = realloc(ptr, len, offset, 1) >>> 0;
+    }
+
+    WASM_VECTOR_LEN = offset;
+    return ptr;
+}
+
 let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 cachedTextDecoder.decode();
 const MAX_SAFARI_DECODE_BYTES = 2146435072;
@@ -262,6 +347,19 @@ function decodeText(ptr, len) {
         numBytesDecoded = len;
     }
     return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+
+const cachedTextEncoder = new TextEncoder();
+
+if (!('encodeInto' in cachedTextEncoder)) {
+    cachedTextEncoder.encodeInto = function (arg, view) {
+        const buf = cachedTextEncoder.encode(arg);
+        view.set(buf);
+        return {
+            read: arg.length,
+            written: buf.length
+        };
+    };
 }
 
 let WASM_VECTOR_LEN = 0;
@@ -337,7 +435,13 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
-async function __wbg_init(module_or_path) {
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
     if (wasm !== undefined) return wasm;
 
 

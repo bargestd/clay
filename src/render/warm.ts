@@ -61,3 +61,22 @@ export function warmPrograms(parent: THREE.Object3D, objects: Warm[], shared = f
     return (done = true);
   };
 }
+
+/**
+ * The driver's first part-write into an sRGB texture, made while the city loads. Through ANGLE on Metal (Chromium on a
+ * Mac) the first time a texture of format SRGB8_ALPHA8 is written in part, the GPU process sets up its way of doing it:
+ * 13 to 22 ms of the GPU's time, once a context (measured 13 Dec 2026 in a fresh context: an 8 x 8 write into 1,024 x
+ * 1,024 13.5 ms, then 0.8 ms; a first 4 MB piece of a texture array 22 ms, then 5). The plants' colour textures, which
+ * load once the city is flyable, paid it in flight. An 8 x 8 corner of a 16 x 16 texture pays it here instead, and the
+ * texture goes. Cost: that once, on a frame of the loading screen; no memory after.
+ */
+export function warmSrgbWrites(renderer: THREE.WebGLRenderer): void {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  if (!(gl instanceof WebGL2RenderingContext)) return;
+  const t = gl.createTexture();
+  renderer.state.bindTexture(gl.TEXTURE_2D, t);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.SRGB8_ALPHA8, 16, 16);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(8 * 8 * 4));
+  renderer.state.unbindTexture();
+  gl.deleteTexture(t);
+}

@@ -1,0 +1,23 @@
+# royal: PlantCatalog "Realistic HD Royal palm (19/25)" (CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)); its dying fronds from their "Realistic HD Royal palm (11/25)" (CC BY 4.0)
+region frond_Lu 4 402 1020 510
+region frond_Ld 4 290 1020 398
+region frond_Ru 4 178 1020 286
+region frond_Rd 4 66 1020 174
+region shaft 4 20 1020 60
+region stalk 4 4 1020 16
+region semi_L 1028 402 2044 510
+region semi_R 1028 290 2044 398
+region stalk_semi 1028 4 2044 16
+region dead_L 1028 178 2044 286
+region dead_R 1028 66 2044 174
+region stalk_dead 1028 20 2044 32
+tile 1.25
+leaf 0.0583 0.1000 0.0081
+frond_len 3.92049
+frond_reach 0.86862
+shaft_v 0.13432 0.18565
+shaft_len 2.7
+semi_len 2.81692
+semi_reach 0.64964
+dead_len 2.69153
+dead_reach 0.55991

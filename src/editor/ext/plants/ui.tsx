@@ -1,5 +1,6 @@
 // The plants extension's pieces of the editor's UI: the Assets panel's plants, the Place Plant tool's bar, and the
 // Trees switch in the status bar.
+import { useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import RangeSlider from '@sculptor/ui/RangeSlider';
@@ -58,6 +59,20 @@ export function PlantBar({ paint }: { paint?: boolean }) {
 }
 
 /** Trees on or off (they are off unless asked for; the switch reloads where you are) */
+/** the far trees' impostors (or Medium's billboards) on or off, live: off, the plain ellipsoid stands in, as on Low
+ *  (Kobina, 11 Dec 2026: "keep them and add a toggle for it"). Not shown where the preset has none */
+export function ImpostorsSwitch() {
+  const v = host().veg();
+  const [on, setOn] = useState(() => v?.impostors ?? null);
+  if (on === null) return null;
+  return (
+    <button className={`status-tool-btn ${on ? 'on' : ''}`} title="Far trees drawn from pictures of themselves (impostors), or as plain ellipsoids"
+      onClick={() => { v?.setImpostors(!on); setOn(v?.impostors ?? null); }}>
+      <Icon name="plant" size={13} /> Far tree impostors
+    </button>
+  );
+}
+
 export function TreesSwitch() {
   const h = host();
   const on = (h.q as { veg?: boolean }).veg === true;

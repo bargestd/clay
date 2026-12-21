@@ -1,0 +1,250 @@
+{
+  "about": [
+    "The game's trees (Kobina, 11 Dec 2026: 'now let's get them in the game. I want to see the tree as I see them in the playground. all eden trees as well as the ones from ez tree'; 'small, medium and large ... should control height too').",
+    "kinds: a tree's form, grown from its presets (tools/veg/plants/presets/<preset>_<size>.json) at each size it has; large: the large's height in metres, the other sizes as tall as their presets grow against it (plants.ts and tools/veg/treebake.mjs measure them the same way).",
+    "looks: what a kind wears. A kind wears its own (its preset's leaf and bark); the colour kind wears any of its looks, its one form under each (the leaves of tools/veg/twigs.py's cards on it).",
+    "flower: [the card its flower heads are cut from, heads a twig, the bloom colour (linear), the share of its near cards in flower]: the kind in flower (tools/veg/gametwigs.py flowering). fruit: [r, g, b (linear), the share of the trees showing it] (wasm/accra-trees mesh.rs fruits, of its donor).",
+    "flower: [the card its flower heads are cut from, heads a twig, the bloom colour (linear)]: the kind in flower (tools/veg/gametwigs.py flowering).",
+    "pools: which kinds stand where. The pipeline places each tree with its species (street, park, umbrella, small, conifer) and a tone; a tree in a green tone (0 to 3) is one of its species' green kinds, one in yellow, pink, white or red one of that colour's, dealt by patch so a stand is mostly one kind (src/gen/vegetation.ts). Its height is the pipeline's, as before; the size drawn is the one nearest it.",
+    "keep: the palms, as they are (their own photo models, palm.rs), one size each. The old generator's khaya, casuarina and masquerade are gone with their painted leaves and bark (Kobina, 11 Dec 2026: painted leaves are 'cartoon nonsense'): the park and conifer stands are photo kinds. A palm's green: its fronds' two linear colours (sunlit, shaded) its painted cells are coloured with (src/veg/species.ts GREEN); its bark: paint.rs's painted bark layer."
+  ],
+  "sizes": [
+    "xsmall",
+    "small",
+    "medium",
+    "large",
+    "xlarge"
+  ],
+  "kinds": [
+    {
+      "id": "neem",
+      "label": "Neem",
+      "preset": "accra_neem",
+      "large": 10.6,
+      "donor": 0,
+      "flower": ["twig:blue_blossom", 4, [0.7, 0.69, 0.6], 0.35]
+    },
+    {
+      "id": "almond",
+      "label": "Indian almond",
+      "preset": "accra_almond",
+      "large": 10.8,
+      "donor": 5,
+      "flower": ["twig:apple_blossom", 3, [0.7, 0.69, 0.6], 0.3]
+    },
+    {
+      "id": "ceiba",
+      "label": "Ceiba (silk cotton)",
+      "preset": "accra_ceiba",
+      "large": 16.8,
+      "donor": 6,
+      "flower": ["twig:orchid_yellow", 3, [0.7, 0.69, 0.6], 0.3]
+    },
+    {
+      "id": "flamboyant",
+      "label": "Flamboyant",
+      "preset": "accra_flamboyant",
+      "large": 12.5,
+      "donor": 2,
+      "flower": ["twig:hibiscus", 6, [0.52, 0.085, 0.03], 0.6]
+    },
+    {
+      "id": "raintree",
+      "label": "Rain tree",
+      "preset": "accra_raintree",
+      "large": 12.0,
+      "donor": 7,
+      "flower": ["twig:bougainvillea", 5, [0.6, 0.17, 0.3], 0.5]
+    },
+    {
+      "id": "mango",
+      "label": "Mango",
+      "preset": "accra_mango",
+      "large": 7.6,
+      "donor": 3,
+      "flower": ["twig:blue_blossom", 3, [0.6, 0.46, 0.055], 0.3],
+      "fruit": [0.3, 0.34, 0.05, 0.6]
+    },
+    {
+      "id": "orange",
+      "label": "Orange",
+      "preset": "accra_orange",
+      "large": 5.6,
+      "donor": 8,
+      "flower": ["twig:apple_blossom", 3, [0.7, 0.69, 0.6], 0.3],
+      "fruit": [0.48, 0.3, 0.03, 0.7]
+    },
+    {
+      "id": "broadleaf",
+      "label": "Broadleaf",
+      "preset": "accra_broadleaf",
+      "large": 11.0,
+      "donor": 0
+    },
+    {
+      "id": "colour",
+      "label": "Coloured leaves",
+      "preset": "accra_colour_red",
+      "large": 10.0,
+      "donor": 0,
+      "looks": [
+        "red",
+        "pink",
+        "white",
+        "orange",
+        "purple",
+        "yellow",
+        "red_maple",
+        "copper",
+        "bougainvillea",
+        "green_and_yellow"
+      ]
+    },
+    {
+      "id": "ash",
+      "label": "Ash",
+      "preset": "ash",
+      "large": 14.0,
+      "donor": 1
+    },
+    {
+      "id": "aspen",
+      "label": "Aspen",
+      "preset": "aspen",
+      "large": 14.0,
+      "donor": 4
+    },
+    {
+      "id": "oak",
+      "label": "Oak",
+      "preset": "oak",
+      "large": 15.0,
+      "donor": 1
+    },
+    {
+      "id": "pine",
+      "label": "Pine",
+      "preset": "pine",
+      "large": 15.0,
+      "donor": 4
+    },
+    {
+      "id": "bush1",
+      "label": "Bush 1",
+      "preset": "bush_1",
+      "one": true,
+      "large": 2.6,
+      "donor": 0
+    },
+    {
+      "id": "bush2",
+      "label": "Bush 2",
+      "preset": "bush_2",
+      "one": true,
+      "large": 3.0,
+      "donor": 0
+    },
+    {
+      "id": "bush3",
+      "label": "Bush 3",
+      "preset": "bush_3",
+      "one": true,
+      "large": 2.2,
+      "donor": 0
+    }
+  ],
+  "keep": [
+    {
+      "id": "palm",
+      "label": "Coconut palm",
+      "species": 10,
+      "green": [0.16, 0.26, 0.06, 0.075, 0.135, 0.035],
+      "bark": 10
+    },
+    {
+      "id": "royal",
+      "label": "Royal palm",
+      "species": 11,
+      "green": [0.11, 0.165, 0.03, 0.05, 0.085, 0.02],
+      "bark": 11
+    }
+  ],
+  "pools": {
+    "street": {
+      "green": [
+        ["neem", 40],
+        ["almond", 30],
+        ["broadleaf", 20],
+        ["ash", 10]
+      ]
+    },
+    "park": {
+      "green": [
+        ["ceiba", 35],
+        ["oak", 25],
+        ["broadleaf", 20],
+        ["ash", 20]
+      ]
+    },
+    "elm": {
+      "green": [
+        ["flamboyant", 45],
+        ["raintree", 45],
+        ["oak", 10]
+      ],
+      "red": [
+        ["flamboyant", 40],
+        ["colour:red", 25],
+        ["colour:red_maple", 20],
+        ["colour:copper", 15]
+      ]
+    },
+    "small": {
+      "green": [
+        ["mango", 45],
+        ["orange", 35],
+        ["bush1", 7],
+        ["bush2", 7],
+        ["bush3", 6]
+      ]
+    },
+    "conifer": {
+      "green": [
+        ["pine", 60],
+        ["aspen", 40]
+      ]
+    },
+    "palm": {
+      "green": [
+        ["palm", 100]
+      ]
+    },
+    "royal": {
+      "green": [
+        ["royal", 100]
+      ]
+    },
+    "*": {
+      "yellow": [
+        ["colour:yellow", 40],
+        ["colour:green_and_yellow", 35],
+        ["colour:orange", 25]
+      ],
+      "pink": [
+        ["colour:pink", 45],
+        ["colour:bougainvillea", 30],
+        ["colour:purple", 25]
+      ],
+      "white": [
+        ["colour:white", 70],
+        ["neem", 15],
+        ["almond", 15]
+      ],
+      "red": [
+        ["colour:red", 40],
+        ["colour:red_maple", 35],
+        ["colour:copper", 25]
+      ]
+    }
+  }
+}

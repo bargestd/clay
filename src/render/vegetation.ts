@@ -1,19 +1,24 @@
 // Vegetation (M8): the trees and shrubs of the city, drawn at whatever each is worth on screen.
 //
-// The models are spiderbench's own (tools/veg/bake.mjs runs its tree code and reads the geometry back): leaf-card
-// canopies round a lumpy core, swept trunks, solid crowns for the middle distance. The shaders below are its leaf,
-// crown and bark shaders, changed only where this renderer differs (said at each place).
+// The trees are Eden Tree's (wasm/accra-trees; Kobina, 11 Dec 2026: "now let's get them in the game. I want to see the
+// tree as I see them in the playground"): every kind of the plant playground at each of its sizes, worn in each of its
+// looks (tools/veg/treebake.mjs, src/veg/eden.gen.ts), their leaves the playground's photographed twigs, their barks
+// its scans. Where a tree stands, its kind and size are dealt (src/veg/dealt.ts) and its model rides in its record's
+// scale. Each part of every model lies in one buffer (the bake merges them), and a rung's part is drawn for every model
+// in view in one call (WEBGL_multi_draw, a draw a model; or one draw a model where the extension is missing): each
+// draw's instances are read from the lists' textures where the selector wrote its model's records (VEG_MD), so the
+// draws do not grow with the hundred-odd models.
 //
 // The ladder, chosen by a plant's height on screen in pixels (never by distance alone):
-//   cards     leaf-card canopy and the trunk's mid mesh              one instanced draw a model, each
-//   mid       the solid crown of 240 to 400 triangles, a far trunk    "
-//   far       the solid crown of 60 to 100 triangles                  "
+//   cards     the leaf-card canopy and the trunk's mid mesh            one draw a part for every model in view
+//   mid       a crown of fewer, larger cards, the far trunk            "
+//   far       the crown's fewest cards                                 "
 //   impostor  two triangles facing the camera, shaded as an ellipsoid  one draw a block of 16,384 plants
-// The first three are lists the selector (wasm/accra-veg, Rust, in its own worker) writes when the camera has moved or turned enough;
-// each has a cap from the preset, and when a cap is reached its pixel threshold rises, so the nearest plants keep
-// the rung and the rest step down. The impostors are vertices the worker packs into blocks, a run a chunk; it lists
-// the runs in view and a block draws them in one call; their vertex shader drops the ones that are under a couple of
-// pixels or that a crown is standing in for.
+// The first three are lists the selector (wasm/accra-veg, Rust, in its own worker) writes when the camera has moved or
+// turned enough; each rung has a cap from the preset, and when a cap is reached its pixel threshold rises, so the nearest
+// plants keep the rung and the rest step down. The impostors are vertices the worker packs into blocks, a run a chunk; it
+// lists the runs in view and a block draws them in one call; their vertex shader drops the ones that are under a couple
+// of pixels or that a crown is standing in for.
 //
 // Nothing about a plant is computed, copied or kept on the main thread: this file's work there is WebGL (buffers,
 // textures and programs made, the worker's buffers handed to the GPU) and a few uniforms a frame.
@@ -22,39 +27,37 @@
 // Inside the card rung the level of detail is continuous: every card has a rank, a plant shows the share of its cards
 // its size on screen calls for (spread evenly through the crown) and the rest shrink to nothing in the vertex shader,
 // the survivors growing to keep the crown as dense. And only the side of a crown that faces the camera keeps its
-// deepest cards: those on the far side, behind the core and the near cards, are shrunk away too.
+// deepest cards: those on the far side, behind the near cards, are shrunk away too.
 //
 // Cost (perf-gate): `Quality.veg*`. Nothing here runs, loads or draws when `vegRadius` is 0.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
+import { SEA_BREEZE, wind, windToward } from '../core/wind';
+import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { fetchContainer, type Container } from '../data/container';
 import { memory, textureBytes } from '../stream/memory';
 import type { Attached, Cell } from '../stream/streaming';
 import { vegFarVerts, vegRadiusAt, type VegHost } from '../veg/layer';
-import { VEG_MODEL_INFO } from '../veg/models.gen';
-import { VEG_ARCH, VEG_BARK, VEG_BEND_STEP, VEG_MODELS, VEG_SHAPE, VEG_SPECIES, VEG_STEM, VEG_TONES } from '../veg/species';
+import { VEG_BEND_STEP, VEG_STEM } from '../veg/species';
+import { VEG_TREE_GEO, VEG_TREE_MODELS } from '../veg/eden.gen';
+import { VEG_MODEL_STEP } from '../veg/dealt';
 import type { GenChunkResult } from '../workers/protocol';
-import { VEG_H, VEG_HEAD, type VegAnswer, type VegRequest } from '../veg/wire';
+import { VEG_H, VEG_HEAD, VEG_HIDE_H, VEG_HIDE_W, VEG_MODEL_MAX, VEG_TREE_LISTS, type VegAnswer, type VegRequest } from '../veg/wire';
 import { N_SHRUB, SHRUB_BANANA, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
 import { shrubMaterial, shrubPaletteTexture } from './shrubs';
 import type { CanopyAtlas } from './canopyAtlas';
 import { FADE } from './fade';
+import { loadKtx2 } from './ktx2';
+import { IMPOSTOR_GLSL } from './treeImpostor';
+import { VEG_IMP, VEG_IMP_CELL, VEG_IMP_GRID } from '../veg/treeimp.gen';
+import { PALM_LOOK } from '../veg/palms.gen';
 
-interface PartInfo { verts: number; tris: number; cards?: number; coreTris?: number }
-interface ModelInfo {
-  name: string; leafCrown: boolean; height: number; parts: Record<string, PartInfo>;
-  /** the palm: its crowns are fronds (open, two-sided blades), on every rung */
-  frond?: boolean;
-  /** a palm whose near crown has every leaflet (tools/veg/palms.mjs), with its midrib points and ranks */
-  nearFronds?: boolean;
-  crown: { centre: [number, number, number]; radii: [number, number, number] };
-}
-
-const N_SP = VEG_SPECIES.length, N_MODEL = VEG_MODELS.length;
-/** the trees' lists (model * 4 + rung) come first; then two a shrub kind, near and far (wasm/accra-veg N_TREE_LIST) */
-const N_TREE_LIST = N_MODEL * 4;
+/** the tree models drawn (src/veg/eden.gen.ts), and as many as a record's scale can carry (the selector's lists) */
+const N_TREE = VEG_TREE_MODELS.length, N_MODEL = VEG_MODEL_MAX;
+/** the selector's lists: a tree model's four (model * 4 + rung), then a shrub kind's two (near, far) */
+const N_TREE_LIST = VEG_TREE_LISTS;
 /** a near shrub shows every leaf from this height on screen (px) */
 const SHRUB_FULL = 300;
 /** the game's trees struck (swaying) and knocked down (not drawn where they stood) the shaders hear of at once */
@@ -68,21 +71,86 @@ const KEEP = 0.05;
 const WIDE = 14;
 /** a full canopy's cards are all shown from this height on screen (px) */
 const CLOD_FULL = 320;
+/** the lists' records as a texture: this many records (texels) a row */
+const REC_W = 2048, REC_SHIFT = 11;
+/** a block of impostors' records textures: this many plants a row */
+const FAR_W = 2048, FAR_SHIFT = 11;
+/** a rung's draws at most: one a model (the draw table's width) */
+const MAX_DRAWS = 128;
+/** the bytes of a big texture sent to the GPU a frame while loading (textures(): 4 MB took 0.1 to 0.3 ms of the main
+ *  thread, and 0.4 to 1.2 ms of the GPU) */
+const STRIP_BYTES = 4 << 20;
+/** an sRGB texture's byte against the budget: through ANGLE on Metal the GPU takes 1.3 to 2.3 ms a MB to write one, a
+ *  linear one 0.1 to 0.3 (13 Dec 2026), so an sRGB piece is a tenth the size */
+const SRGB_COST = 10;
+/** each part of a tree model; every model's of a kind in one buffer (tools/veg/treebake.mjs meta.ranges) */
+const PARTS = ['canopy', 'crownMid', 'crownFar', 'trunkMid', 'trunkFar'] as const;
+type Part = typeof PARTS[number];
+/** the model table's rows (Vegetation's constructor: a column a model); row 9 a palm's swing in the wind (palms session,
+ *  12 Dec 2026: src/veg/palms.gen.ts, from the playground's palm presets); row 10 its second bark (its layer, -1 none;
+ *  the share of its trees that wear it; the scale its picture is read at up the stem) and its leaves' roughness (0: the
+ *  material's); row 11 its neck (the share of its stem at the top that a placement's lean curves back up to upright,
+ *  0: not a palm, the lean an arc with the crown tilted on its end) (palms session, 12 Dec 2026) */
+const MT_ROWS = 12;
+/** a palm's swing as tuned (tools/veg/palmopts.ts WIND): x the steady turn, x the beat, x how fast, the gusts' share */
+const PALM_SWING = [1, 1, 1, 0.4] as const;
+/** a palm's look where its preset has not set it (palms session, 12 Dec 2026; tools/veg/palmopts.ts LOOK): the share of
+ *  its trees in its second bark; its leaves' roughness (the evolveduk coconut's own fronds, from its model's map: 0.555
+ *  on its leaflets, 0.35 on its stalks; the leaves were 0.75, matte); its neck, by the game's model name (palm.rs's
+ *  defaults) */
+const PALM_BARK2 = 0.5, PALM_GLOSS = 0.55, PALM_NECK: Record<string, number> = { palm: 0.45, royal: 0.3 };
+/** the share of a leaning palm at its foot that turns from upright into its lean (wasm/accra-trees palm.rs LEAN_BASE) */
+const PALM_LEAN_BASE = 0.12;
 
 // ---------------------------------------------------------------------------------------------- shader text
 export const UNIT = '0.0009765625';       // 1 / 1024: the models' positions are int16 in 1/1024 m
+const f6 = (v: number) => v.toFixed(6);
 
-/** per instance: its shape, turn, size on screen and where it is on the ladder */
+/** per instance: its model, shape, turn, size on screen and where it is on the ladder. With VEG_MD (a rung's part drawn
+ *  for every model at once: VEG_RUNG the rung) the instance is read from the lists' textures, by the draw's number and
+ *  the instance's; otherwise from its two attributes (the shrubs, the impostors, a knocked-down tree) */
 export const VERT_PARS = /* glsl */ `
-  attribute vec4 aInst;      // x, ground height, z from the mesh's origin; scale + 4 * the rung of the list it is on
+  #ifdef VEG_MD
+  #ifndef GL_ANGLE_multi_draw
+  #define gl_DrawID _gl_DrawID
+  uniform int _gl_DrawID;
+  #endif
+  uniform highp sampler2D uVegRec;   // the lists' records (RGBA32F, ${REC_W} a row): as aInst
+  uniform highp usampler2D uVegPrm;  // their four bytes (RGBA8UI): as aPrm
+  uniform highp sampler2D uVegDraw;  // R32F, ${MAX_DRAWS} x 4: where each draw's model's records start, a row a rung
+  vec4 aInst; vec4 aPrm;
+  void vegFetch() {
+    int i = int(texelFetch(uVegDraw, ivec2(gl_DrawID, VEG_RUNG), 0).r) + gl_InstanceID;
+    ivec2 t = ivec2(i & ${REC_W - 1}, i >> ${REC_SHIFT});
+    aInst = texelFetch(uVegRec, t, 0);
+    aPrm = vec4(texelFetch(uVegPrm, t, 0));
+  }
+  #elif defined(VEG_PULL)
+  // (the impostors: a block's records in its two textures, a plant a texel, read by the vertex's number: a plant's
+  // vertices are 2^VEG_PULL in a row)
+  uniform highp sampler2D uFarRec;
+  uniform highp usampler2D uFarPrm;
+  vec4 aInst; vec4 aPrm;
+  void vegFetch() {
+    int i = gl_VertexID >> VEG_PULL;
+    ivec2 t = ivec2(i & ${FAR_W - 1}, i >> ${FAR_SHIFT});
+    aInst = texelFetch(uFarRec, t, 0);
+    aPrm = vec4(texelFetch(uFarPrm, t, 0));
+  }
+  #else
+  attribute vec4 aInst;      // x, ground height, z from the mesh's origin; scale + 4 * the rung of its list + ${VEG_MODEL_STEP} * its model
   attribute vec4 aPrm;       // yaw | species, tone << 3, height class << 6 | width class, bend << 3, seed << 7 | seed
+  void vegFetch() {}
+  #endif
   uniform vec4 uVegLod;      // pixels a metre of plant covers at a metre; fade band; time; wind
   uniform vec2 uVegRungs[4]; // a rung is drawn between these heights on screen (px): cards, mid, far, shadow casters
   uniform float uVegEdge;    // the radius vegetation is kept within now (m): plants dither out towards it
-  uniform vec2 uVegShape[${N_SP}];
-  uniform float uVegH[${N_SP}];
-  uniform float uVegTrunk[${N_SP}]; // the trunk's length at scale 1 (m): a plant's bend is along it, its crown rides on
-  // shrubs (species 5, src/render/shrubs.ts): a kind's height at scale 1, and the shrubs' own rungs (near, far; an
+  // a tree model's measures, a column a model (Vegetation's constructor): 0 its height, clear trunk, stem's share of its
+  // height, share of its twigs in flower; 1 its crown's centre, the look's u; 2 the crown's radii, the look's v; 3 its
+  // bloom, bark layer; 4 the bark's tint; 5 its fruit and the share of trees showing it; 6 its leaves' mean colour, its
+  // impostor's layer (-1 none); 7 the impostor's sphere; 8 the impostor's tint
+  uniform highp sampler2D uVegModel;
+  // shrubs (species ${SHRUB_SP}, src/render/shrubs.ts): a kind's height at scale 1, and the shrubs' own rungs (near, far; an
   // impostor's: its own place at 0)
   uniform float uShrubH[${N_SHRUB}];
   uniform vec2 uShrubRungs[2];
@@ -100,34 +168,49 @@ export const VERT_PARS = /* glsl */ `
   uniform vec4 uVegGoneBox;  // their bounds (x0, z0, x1, z1): one test before the list
   varying vec2 vVegFade;
   varying vec3 vVegW;
-  vec3 vgScale; vec3 vgView; float vgCos; float vgSin; float vgPx; float vgEdge; float vgSeed; float vgSeed2; float vgTone; float vgS; int vgSp; bool vgGone;
-  float vgBend; float vgTrunk; bool vgLoose; vec3 vgShake; int vgKind;
+  vec3 vgScale; vec3 vgView; float vgCos; float vgSin; float vgPx; float vgH; float vgEdge; float vgSeed; float vgSeed2; float vgTone; float vgS; int vgSp; int vgM; bool vgGone;
+  float vgBend; float vgTrunk; bool vgLoose; vec3 vgShake; int vgKind; vec4 vgM0; float vgNeck;
+  vec4 vegModel(int row) { return texelFetch(uVegModel, ivec2(vgM, row), 0); }
   void vegInstance() {
-    // (the rung rides on the scale, which is under 4: one material then serves a model's part on every rung; a
-    // knocked-down tree's is 4 more)
-    float rk = floor(aInst.w * 0.25);
-    vgS = aInst.w - rk * 4.0;
+    vegFetch();
+    // (a tree's model rides on its scale, ${VEG_MODEL_STEP} a model: src/veg/dealt.ts; under it the rung, 4 a rung, a
+    // knocked-down tree's 4 more; under that its own scale, under 3. One material then draws a part on every rung)
+    float md = floor(aInst.w / ${f6(VEG_MODEL_STEP)}), r = aInst.w - md * ${f6(VEG_MODEL_STEP)};
+    float rk = floor(r * 0.25);
+    vgS = r - rk * 4.0;
     vgLoose = rk > 3.5;
     if (vgLoose) rk -= 4.0;
+    vgM = int(md + 0.5);
     float p1 = aPrm.y, p2 = aPrm.z;
     vgSp = int(mod(p1, 8.0) + 0.5);
     // (a shrub keeps its kind where a tree keeps its bend and a seed bit, five bits, and has its own rungs)
     vgKind = vgSp == ${SHRUB_SP} ? int(mod(floor(p2 / 8.0), 32.0) + 0.5) : -1;
     vec2 rung = vgKind >= 0 ? uShrubRungs[min(int(rk), 1)] : uVegRungs[int(rk)];
     vgTone = mod(floor(p1 / 8.0), 8.0);
-    float hk = floor(p1 / 64.0), wk = mod(p2, 8.0);
     vgSeed = aPrm.w / 255.0; vgSeed2 = floor(p2 / 128.0);
     // the trunk's bend: ${VEG_BEND_STEP} degrees a step, towards the plant's own +x (its yaw turns it with the rest)
     vgBend = vgKind >= 0 ? 0.0 : mod(floor(p2 / 8.0), 16.0) * ${(VEG_BEND_STEP * Math.PI / 180).toFixed(7)};
-    float ht = hk < 0.5 ? 0.86 : (hk < 1.5 ? 1.0 : (hk < 2.5 ? 1.14 : 1.3));
-    float wd = 0.8 + wk * 0.0714286;
-    vec2 shp = uVegShape[vgSp];
-    vgScale = vec3(wd * shp.x, ht * shp.y, wd * shp.x) * vgS;
-    vgTrunk = max(uVegTrunk[vgSp] * vgScale.y, 0.5);
+    // (a palm's neck: its lean curves back up to upright under the crown, row 11; none unless it leans)
+    vgNeck = vgBend > 0.0 ? texelFetch(uVegModel, ivec2(vgM, 11), 0).x : 0.0;
+    float h;
+    if (vgKind >= 0) {
+      float hk = floor(p1 / 64.0), wk = mod(p2, 8.0);
+      float ht = hk < 0.5 ? 0.86 : (hk < 1.5 ? 1.0 : (hk < 2.5 ? 1.14 : 1.3));
+      float wd = 0.8 + wk * 0.0714286;
+      vgScale = vec3(wd, ht, wd) * (${f6(SHRUB_SCALE)} * vgS);
+      vgTrunk = 0.5; vgM0 = vec4(0.0);
+      h = uShrubH[vgKind] * vgS * ht;
+    } else {
+      // (a tree: its model's own shape at its own scale, as the playground grew it; its height on screen the selector's)
+      vgM0 = vegModel(0);
+      vgScale = vec3(vgS);
+      vgTrunk = max(vgM0.y * vgS, 0.5);
+      h = vgM0.x * vgS;
+    }
+    vgH = h;
     float yaw = aPrm.x * 0.02454369;
     vgCos = cos(yaw); vgSin = sin(yaw);
     // height on screen: the same numbers the selector uses (wasm/accra-veg walk())
-    float h = (vgKind >= 0 ? uShrubH[vgKind] : uVegH[vgSp]) * vgS * ht;
     vec3 wc = (modelMatrix * vec4(aInst.xyz + vec3(0.0, h * 0.6, 0.0), 1.0)).xyz;
     vec3 tc = cameraPosition - wc;
     float d = max(length(tc), 1.0);
@@ -168,16 +251,38 @@ export const VERT_PARS = /* glsl */ `
   // turning by vgBend over the trunk's length; everything above the trunk (the crown) rides on its end, turned with it.
   // A point at height y is moved to where the arc is at that height, its offset from the axis turned by the arc's angle
   // there. Below the ground, and with no bend, nothing moves.
+  // A palm's (vgNeck > 0; Kobina, 12 Dec 2026: "no matter how a palm tree bows or become gnarly, their neck area always
+  // stays up"): its stem turns from upright into a lean over its first ${PALM_LEAN_BASE} (its flare stays on the
+  // ground), runs straight, and over its top vgNeck share curves back up to upright; the crown rides on its end upright,
+  // only moved. The lean at the foot is the one that puts the top as far out as the arc did (vgBend / (2 - base -
+  // neck), near enough), so a placement's palm stands where it stood. As palm.rs grows its own stem (leaning)
+  /** the angle of the stem's axis at s along it (m), and where its axis is there */
+  float vegAxis(float s, out vec2 at) {
+    if (vgNeck <= 0.0) {
+      float a = vgBend * s / vgTrunk, R = vgTrunk / vgBend;
+      at = vec2(R * (1.0 - cos(a)), R * sin(a));
+      return a;
+    }
+    float A = vgBend / (2.0 - ${PALM_LEAN_BASE} - vgNeck), s1 = vgTrunk * ${PALM_LEAN_BASE}, L = vgTrunk * vgNeck, s0 = vgTrunk - L;
+    float r1 = s1 / A, sA = sin(A), cA = cos(A);
+    if (s <= s1) { float t = A * s / s1; at = vec2(r1 * (1.0 - cos(t)), r1 * sin(t)); return t; }
+    float sm = min(s, s0) - s1;
+    at = vec2(r1 * (1.0 - cA) + sm * sA, r1 * sA + sm * cA);
+    if (s <= s0) return A;
+    float ang = A * (1.0 - min((s - s0) / L, 1.0));
+    at += (L / A) * vec2(cos(ang) - cA, sA - sin(ang));
+    return ang;
+  }
   vec3 vegBend(vec3 q) {
     if (vgBend <= 0.0) return q;
-    float s = clamp(q.y, 0.0, vgTrunk), a = vgBend * s / vgTrunk, R = vgTrunk / vgBend, ca = cos(a), sa = sin(a);
-    float oy = q.y - s;
-    return vec3(R * (1.0 - ca) + q.x * ca + oy * sa, R * sa - q.x * sa + oy * ca, q.z);
+    float s = clamp(q.y, 0.0, vgTrunk), oy = q.y - s;
+    vec2 at; float a = vegAxis(s, at), ca = cos(a), sa = sin(a);
+    return vec3(at.x + q.x * ca + oy * sa, at.y - q.x * sa + oy * ca, q.z);
   }
   /** a normal turned as the bend turns the point at model height y (m, before the plant's scale) */
   vec3 vegBendN(vec3 n, float y) {
     if (vgBend <= 0.0) return n;
-    float a = vgBend * clamp(y * vgScale.y, 0.0, vgTrunk) / vgTrunk, ca = cos(a), sa = sin(a);
+    vec2 at; float a = vegAxis(clamp(y * vgScale.y, 0.0, vgTrunk), at), ca = cos(a), sa = sin(a);
     return vec3(n.x * ca + n.y * sa, n.y * ca - n.x * sa, n.z);
   }
   vec3 vegPlace(vec3 p) {
@@ -190,6 +295,55 @@ export const VERT_PARS = /* glsl */ `
     }
     return w;
   }
+  // The limbs (Kobina, 11 Dec 2026, of the old trees: one sway for the whole tree): each scaffold limb of our trees
+  // (wasm/accra-trees, its id 1 to 31 baked into every vertex of its wood and every card on it) moves on its own
+  // rhythm, more the farther out from the trunk, in gusts that pass over the city; wood and cards use the point they
+  // hang from (a card's centre), so a card stays on its twig. The wind's way is uVegWindDir; none in still air.
+  uniform vec2 uVegWindDir;
+  vec3 vegLimb(vec3 p, vec3 at, float limb) {
+    if (uVegLod.w <= 0.0) return p;
+    float r = length(at.xz), t = uVegLod.z, ph = limb * 2.3999 + vgSeed * 6.2831853;
+    float f = 1.3 + fract(limb * 0.618034) * 1.1;
+    // a gust: a slow swell moving downwind over the ground
+    vec2 wp = aInst.xz;
+    float g = 0.55 + 0.45 * sin(t * 0.45 - dot(wp, uVegWindDir) * 0.035 + vgSeed);
+    float a = uVegLod.w * g * 0.022 * r * smoothstep(0.4, 2.8, r);
+    // (the wind's way in the plant's own frame: its yaw undone)
+    vec2 wd = vec2(uVegWindDir.x * vgCos - uVegWindDir.y * vgSin, uVegWindDir.x * vgSin + uVegWindDir.y * vgCos);
+    vec2 side = vec2(-wd.y, wd.x);
+    p.xz += (wd * (0.55 + 0.45 * sin(t * f + ph)) + side * (0.35 * sin(t * f * 0.71 + ph * 1.7))) * a;
+    p.y += a * 0.45 * sin(t * f * 1.37 + ph + 1.1);
+    return p;
+  }
+  // A palm's frond (palms session; Kobina, 12 Dec 2026: "fronds just move left, right, up, down depending on wind speed
+  // and direction, with their stalk fixated where it's attached"): the frond, its stalk and its rib turned whole about
+  // the point it is attached at, piv (wasm/accra-trees palm.rs, Mesh::piv), never bent along its length. Swept round
+  // towards downwind and lifted where it points into the wind, more in the gusts and the harder the wind blows, and
+  // swinging about that on its own rhythm, side to side and up and down. Its heading is the way out from piv to the
+  // card's centre cc (a frond lies in the upright plane through its attachment). None in still air
+  vec3 palmSwing(vec3 p, vec3 piv, vec3 cc, float limb) {
+    if (uVegLod.w <= 0.0) return p;
+    // (its model's settings: x the steady turn, x the beat, x how fast it beats, how much the gusts come and go; the
+    // playground's palm presets, src/veg/palms.gen.ts)
+    vec4 pw = vegModel(9);
+    float t = uVegLod.z, s = uVegLod.w, ph = limb * 2.3999 + vgSeed * 6.2831853;
+    float g = 1.0 - pw.w + pw.w * sin(t * 0.45 - dot(aInst.xz, uVegWindDir) * 0.035 + vgSeed);
+    vec2 wd = vec2(uVegWindDir.x * vgCos - uVegWindDir.y * vgSin, uVegWindDir.x * vgSin + uVegWindDir.y * vgCos);
+    vec2 hv = cc.xz - piv.xz;
+    float hl = length(hv);
+    vec2 h = hl > 1e-3 ? hv / hl : wd;
+    float face = dot(h, wd), across = h.y * wd.x - h.x * wd.y;
+    float f = (2.2 + fract(limb * 0.618034) * 1.6) * (0.85 + 0.15 * min(s, 3.0)) * pw.z;
+    // (radians: round about the upright towards downwind; up about the level line across the frond, the fronds into
+    // the wind blown up and over, those with it streamed out level; the swing about that larger in the gusts)
+    float sw = s * (0.5 + 0.5 * g);
+    float yaw = clamp(pw.x * s * g * 0.10 * across + pw.y * sw * 0.05 * sin(t * f + ph), -0.6, 0.6);
+    float lift = clamp(pw.x * s * g * (face < 0.0 ? -0.08 : 0.03) * face + pw.y * sw * 0.04 * sin(t * f * 1.31 + ph * 1.7 + 1.1), -0.5, 0.5);
+    vec3 d = p - piv, ax = vec3(-h.y, 0.0, h.x);
+    float c1 = cos(lift), s1 = sin(lift), c2 = cos(yaw), s2 = sin(yaw);
+    d = d * c1 + cross(ax, d) * s1 + ax * dot(ax, d) * (1.0 - c1);
+    return piv + vec3(d.x * c2 + d.z * s2, d.y, -d.x * s2 + d.z * c2);
+  }
   // the crown leans with the wind, more with height; trunk and crown use the same motion so they stay together
   vec3 vegSway(vec3 p) {
     float ph = vgSeed * 6.2831853 + aInst.x * 0.13 + aInst.z * 0.17, t = uVegLod.z;
@@ -197,25 +351,43 @@ export const VERT_PARS = /* glsl */ `
     return p;
   }`;
 
-/** the tone pair of the instance: its stand's greens, a little of its own, the season's dust */
-const TONE_PARS = /* glsl */ `
-  uniform sampler2D uVegPal;  // x = tone * 2 + (0 sunlit, 1 shaded), y = species; square roots of linear colour
+/** the season's dust over a leaf's colour (harmattan: the greens go towards khaki and lose a little depth) */
+const DUST = /* glsl */ `
   uniform vec2 uVegSeason;    // dryness 0..1
-  vec3 vegTone(int shaded) {
-    vec3 c = texelFetch(uVegPal, ivec2(int(vgTone + 0.5) * 2 + shaded, vgSp), 0).rgb;
-    c *= c;
-    c *= 0.93 + 0.14 * vgSeed;
-    c *= vec3(0.975 + 0.05 * vgSeed2, 1.0, 0.975 + 0.05 * fract(vgSeed * 7.31));
-    // harmattan: the greens go towards khaki and lose a little depth
+  vec3 vegDust(vec3 c) {
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     return mix(c, mix(c, vec3(l), 0.25) * vec3(1.22, 1.02, 0.84), uVegSeason.x);
+  }`;
+
+/** a tree's leaves as its twigs' photographs show them (the playground's own colours), a little more or less of them by
+ *  its stand's tone (0 to 3) and its seed; and its flowers: in a flowering tone (4 yellow, 5 pink, 6 white, 7 red) a
+ *  model that flowers shows its bloom on its share of its twigs, more for the red */
+const LEAF_PARS = /* glsl */ `${DUST}
+  vec3 vegTint() {
+    vec3 k = vgTone < 0.5 ? vec3(1.0) : vgTone < 1.5 ? vec3(0.92) : vgTone < 2.5 ? vec3(1.12) : vgTone < 3.5 ? vec3(1.12, 1.05, 0.85) : vec3(1.0);
+    return k * (0.93 + 0.14 * vgSeed) * vec3(0.975 + 0.05 * vgSeed2, 1.0, 0.975 + 0.05 * fract(vgSeed * 7.31));
+  }
+  float vgFlowS; vec3 vgFlowC;
+  void vegFlowers() {
+    vgFlowC = vegModel(3).rgb;
+    vgFlowS = vgTone > 3.5 && vgM0.w > 0.0 ? min(vgM0.w * (vgTone > 6.5 ? 1.4 : 1.0), 1.0) : 0.0;
   }`;
 
 export const FRAG_PARS = /* glsl */ `
   varying vec2 vVegFade;
   varying vec3 vVegW;
   ${HAZE_PARS}
-  float vegIGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
+  // the pixel's noise for the cross-fades and cuts: a hash of its place (pcg2d). (12 Dec 2026: it was interleaved
+  // gradient noise, whose diagonal order showed as hatching wherever a crown was half way between two rungs: from the
+  // air, many are)
+  float vegIGN(vec2 p) {
+    uvec2 v = uvec2(ivec2(p)) * 1664525u + 1013904223u;
+    v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    v.x += v.y * 1664525u; v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    return float(v.x >> 8u) * (1.0 / 16777216.0);
+  }`;
 /** the cross-fade between rungs: complementary thresholds on the same noise, so one of the two always covers a pixel */
 export const FRAG_FADE = /* glsl */ `#include <clipping_planes_fragment>
   { float vfn = vegIGN(floor(gl_FragCoord.xy)); if (vfn >= vVegFade.x || vfn < 1.0 - vVegFade.y) discard; }`;
@@ -226,211 +398,296 @@ export const VERT_END = /* glsl */ `#include <project_vertex>
   if (vgGone) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`;
 
 /** the sun's light and direction as the light loop leaves them (three's chunk, with a line added after each light) */
-export function lightsWithSunCapture(): string {
+export function lightsWithSunCapture(scale = ''): string {
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   const chunk = THREE.ShaderChunk.lights_fragment_begin;
   if (!chunk.includes(call)) throw new Error('vegetation: three\'s light loop changed');
-  return 'vec3 leafSun = vec3(0.0); vec3 leafSunDir = vec3(0.0, 1.0, 0.0);\n' + chunk.split(call).join(`leafSun = directLight.color; leafSunDir = directLight.direction;\n${call}`);
+  return 'vec3 leafSun = vec3(0.0); vec3 leafSunDir = vec3(0.0, 1.0, 0.0);\n' + chunk.split(call).join(`${scale ? `directLight.color *= ${scale};\n` : ''}leafSun = directLight.color; leafSunDir = directLight.direction;\n${call}`);
 }
 
 export type U = Record<string, { value: unknown }>;
 
+/** a material that draws a rung's part for every model at once (`rung` >= 0: VEG_MD) or one copy at a time (-1): its
+ *  defines, and three's GL_ANGLE_multi_draw where the browser has it (without it, gl_DrawID is a uniform set a draw) */
+function multiDraw(mat: THREE.Material, rung: number): string {
+  if (rung < 0) return '';
+  (mat as unknown as { extensions: Record<string, boolean> }).extensions = { multiDraw: true };
+  return `#define VEG_MD\n#define VEG_RUNG ${rung}\n`;
+}
+
+/** a leaf material's pass (Quality.vegPrepass): ONE the cards in one pass, cut out (and every other leaf: the crowns of
+ *  cards, the trees knocked down); PRE their depth alone, cut out, no colour; EQ their colour where PRE left their
+ *  depth, the depth test at equal and no cut-out, so a pixel is shaded once, for its front leaf. PRE and EQ share the
+ *  vertex code to the letter, its position invariant, so the two depths are the same to the bit */
+const LeafPass = { ONE: 0, PRE: 1, EQ: 2 } as const;
+type LeafPass = typeof LeafPass[keyof typeof LeafPass];
+
 /**
- * Leaf cards (spiderbench trees.js leafMaterial). Changed for this renderer: the instance is unpacked from two
- * attributes instead of a matrix; the dithered alpha has no per-frame offset (there is no TAA to resolve one); the sky
- * light through the leaves takes a uniform instead of spiderbench's ambient data; the haze replaces three's fog.
- * `clod`: this material draws full canopies (cards carry ranks to drop by).
+ * The leaf cards, as the playground draws them (tools/veg/plants.ts leafMaterial): the twig's photograph in its own
+ * colour, cut out by its alpha, thinned as a card turns edge on, its leaves' slopes from the normal map and the sun
+ * through them towards the camera. Added for the city: a card's exposure in the crown darkens the deep ones; the
+ * card-rank level of detail and the far side's cut; the stand's tone and seed; the season's dust; a few dry leaves;
+ * flowers in a flowering tone; the dithered fades. `clod`: this material draws full canopies (cards carry ranks to drop
+ * by). `rung`: the rung it draws for every model at once (-1: a knocked-down tree's copy).
  */
-function leafMaterial(common: U, clod: THREE.Vector4, tex: { col: THREE.Texture; nrm: THREE.Texture | null }, key: string): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ map: tex.col, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.78 });
-  const nrm = !!tex.nrm;
+function leafMaterial(common: U, clod: THREE.Vector4, tex: { col: THREE.Texture; nrm: THREE.Texture | null }, key: string, rung: number, pass: LeafPass = LeafPass.ONE, self = false): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ map: tex.col, alphaTest: pass === LeafPass.EQ ? 0 : 0.42, side: THREE.DoubleSide, roughness: 0.75 });
+  if (pass === LeafPass.PRE) mat.colorWrite = false;
+  if (pass === LeafPass.EQ) { mat.depthFunc = THREE.EqualDepth; mat.depthWrite = false; }
+  const nrm = !!tex.nrm, md = multiDraw(mat, rung);
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, common, { uVegClod: { value: clod }, uLeafN: { value: tex.nrm } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}${TONE_PARS}
-      attribute vec2 aLeaf; attribute vec3 aCard; attribute float aRank;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `${pass === LeafPass.ONE ? '' : 'invariant gl_Position;\n'}${md}#include <common>${VERT_PARS}${LEAF_PARS}
+      attribute vec4 aLeaf; attribute vec3 aCard; attribute float aRank;
+      attribute float aCardW;      // a palm frond's: the way to its attachment's x and z, signed bytes (palmSwing)
       uniform vec4 uVegClod;       // 1 / the height at which a canopy shows every card; least share kept; far-side cut; -
-      uniform vec3 uVegCrownC[${N_SP}]; uniform vec3 uVegCrownR[${N_SP}];
-      varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB;`)
+      uniform float uVegCanopy;
+      varying vec2 vLeaf; flat varying vec3 vTint; flat varying float vLeafL; varying float vSelf;
+      uniform vec3 uVegSunDir; uniform float uVegShadowR; uniform float uVegSelf;
+      flat varying float vFlower; flat varying float vFruit; flat varying vec3 vFruitC; flat varying vec3 vFlowC; flat varying float vSolid;
+      flat varying float vLeafR;`)
       .replace('#include <beginnormal_vertex>', `vegInstance();
       #include <beginnormal_vertex>
       objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
       .replace('#include <begin_vertex>', `
-      vLeaf = vec2(aLeaf.x * 4.0, aLeaf.y); vTA = vegTone(0); vTB = vegTone(1);
+      vLeaf = vec2(aLeaf.x * 4.0, aLeaf.y);
+      // (a solid part, rank -1: the palms' stalks, crownshaft and nuts, the fruit spheres; round, so never thinned
+      // edge on below: palms session, 12 Dec 2026)
+      vSolid = aRank < 0.0 ? 1.0 : 0.0;
+      // (its leaves' own roughness, a palm's (row 10): its fronds glossy as the evolveduk coconut's are; 0 the material's)
+      vLeafR = vegModel(10).w;
+      vTint = vegTint(); vegFlowers(); vFlowC = vgFlowC;
+      vec4 m1 = vegModel(1), m2 = vegModel(2), m5 = vegModel(5);
+      vLeafL = max(dot(vegModel(6).rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+      // (the model's look: its own block of the twig atlas)
+      vMapUv += vec2(m1.w, m2.w);
+      // (the card's kind, wasm/accra-trees mesh.rs: 0 a clump, 1 a fruit, 2 and 3 the first and second twig, 4 the
+      // canopy's top; and its limb)
+      float lb = floor(aLeaf.z * 255.0 + 0.5), lk = floor(lb / 32.0), limb = lb - lk * 32.0;
+      // (the canopy's top: lying open to the sky, its cards would shine as pale plates over the crown (1.4 times its
+      // leaves' light from above, 11 Dec 2026); shaded as the crown's middle leaves are, they fill it in instead)
+      if (lk == 4.0) vLeaf.x *= 0.45;
+      { // a tree in flower: a share of its twig cards show the cell under the second twig, the twig in flower (its petals
+        // drawn in it: tools/veg/gametwigs.py); a share of its clump cards are wholly the bloom's colour
+        float fh = fract(sin(dot(aCard, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+        vFlower = (lk < 0.5 || lk > 3.5) && aRank >= 0.0 && fh < vgFlowS * 0.5 ? -1.0 : 0.0;
+        if (lk > 1.5 && lk < 3.5 && aRank >= 0.0 && fh < vgFlowS) { vFlower = 1.0; vMapUv += vec2(lk > 2.5 ? 0.0 : 0.0625, 0.125); }
+      }
       vec3 vgp = position * ${UNIT};
+      vSelf = 1.0;
       if (aRank >= 0.0) {
         // the share of the cards this crown shows at its size on screen: the first by rank, spread through every clump;
         // the next few shrink to nothing as the share falls, and the ones kept grow so the crown stays as dense
         vec3 cc = aCard * ${UNIT};
+        // (the crown's own shade where the tree casts no shadow on itself: past the trees' shadow reach in force (the
+        // worker's, Quality.vegShadowR), on a preset with none, and on the small trees that cast none. The sun dimmed by
+        // how much of the crown lies between the card and the sun, a little more or less a card for the gaps in the
+        // leaves; inside the reach the shadow map does it. Without it the trees past the reach read pale and flat from
+        // the air, a line across the woods where the reach ends: 11 Dec 2026)
+        ${self ? `{
+          vec2 tw = (modelMatrix * vec4(aInst.xyz, 1.0)).xz - cameraPosition.xz;
+          float w = uVegShadowR <= 0.0 || vgM0.x * vgS <= 2.5 ? 1.0 : smoothstep(uVegShadowR * 0.85, uVegShadowR, length(tw));
+          // (and only once the sun is known: a page that never sets it, the plant playground, would divide by nought)
+          if (w > 0.0 && dot(uVegSunDir, uVegSunDir) > 0.5) {
+            vec3 L = vec3(uVegSunDir.x * vgCos - uVegSunDir.z * vgSin, uVegSunDir.y, uVegSunDir.z * vgCos + uVegSunDir.x * vgSin);
+            vec3 cr = max(m2.xyz, vec3(0.1)), qn = (cc - m1.xyz) / cr, Ln = normalize(L / cr);
+            float b = dot(qn, Ln), c = dot(qn, qn) - 1.0, disc = b * b - c;
+            float s = disc > 0.0 ? max(sqrt(disc) - b, 0.0) : 0.0;
+            float g = fract(sin(dot(aCard, vec3(39.346, 11.135, 83.155))) * 43758.5453);
+            // (never below 0.3 of the sun: a crown is not solid, its gaps let light down to its lowest leaves)
+            vSelf = mix(1.0, 0.3 + 0.7 * exp(-uVegSelf * s * (0.5 + g)), w);
+          }
+        }` : ''}
         float keep = clamp(vgPx * uVegClod.x, uVegClod.y, 1.0);
         float k = 1.0 - smoothstep(keep - 0.04, keep + 0.04, aRank * (1.0 / 32767.0));
-        // which side: a card deep on the far side of the crown is behind the core and the near cards. Not close up,
-        // where the crown is open enough to see through
-        vec3 o = vegTurn(normalize((cc - uVegCrownC[vgSp]) / uVegCrownR[vgSp]));
+        // which side: a card deep on the far side of the crown is behind the near cards. Not close up, where the
+        // crown is open enough to see through
+        vec3 o = vegTurn(normalize((cc - m1.xyz) / max(m2.xyz, vec3(0.1))));
         float cut = mix(uVegClod.z, -1.3, smoothstep(0.55, 1.0, keep));
         k *= smoothstep(cut - 0.25, cut, dot(o, vgView));
+        // (the canopy's top, Quality.vegCanopy: gone where it is off)
+        if (lk == 4.0) k *= uVegCanopy;
         vgp = cc + (vgp - cc) * (k * mix(1.0, inversesqrt(keep), 0.55));
-        // leaf-spray flutter, outer cards only
-        vgp += vec3(sin(uVegLod.z * 4.1 + dot(vgp, vec3(3.1, 1.7, 2.3))), 0.0, sin(uVegLod.z * 3.3 + dot(vgp, vec3(1.9, 2.9, 1.3)))) * (0.035 * uVegLod.w) * vLeaf.x;
+        // leaf-spray flutter, outer cards only (not a palm's frond: it swings whole, below)
+        if (lk != 5.0) {
+          vgp += vec3(sin(uVegLod.z * 4.1 + dot(vgp, vec3(3.1, 1.7, 2.3))), 0.0, sin(uVegLod.z * 3.3 + dot(vgp, vec3(1.9, 2.9, 1.3)))) * (0.035 * uVegLod.w) * vLeaf.x;
+          vgp = vegLimb(vgp, cc, limb);
+        }
+      }
+      if (lk == 5.0) { // a palm's frond, stalk or rib: about where it is attached (cc plus the bytes' way, 5 cm steps)
+        vec3 cc = aCard * ${UNIT};
+        float pu = aCardW < 0.0 ? aCardW + 65536.0 : aCardW, px = floor(pu / 256.0), pz = pu - px * 256.0;
+        float py = floor(aLeaf.w * 255.0 + 0.5);
+        vec3 pd = vec3(px >= 128.0 ? px - 256.0 : px, py >= 128.0 ? py - 256.0 : py, pz >= 128.0 ? pz - 256.0 : pz) * 0.05;
+        vgp = palmSwing(vgp, cc + pd, cc, limb);
+      }
+      // fruit: on its limb, on a share of the trees; on the rest it folds to its centre
+      vFruitC = m5.rgb;
+      vFruit = lk == 1.0 ? 1.0 : 0.0;
+      if (vFruit > 0.5) {
+        vec3 fc = aCard * ${UNIT};
+        vgp = fract(vgSeed * 3.7 + 0.13) < m5.w ? vegLimb(vgp, fc, limb) : fc;
       }
       vec3 transformed = vegPlace(vegSway(vgp));`)
       .replace('#include <project_vertex>', VERT_END);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}
-      varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB; uniform sampler2D uLeafN; uniform float uVegSky;`)
-      .replace('#include <clipping_planes_fragment>', FRAG_FADE)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}${DUST}
+      varying vec2 vLeaf; flat varying vec3 vTint; flat varying float vLeafL; uniform sampler2D uLeafN; uniform float uVegSky; uniform float uVegOcc; varying float vSelf;
+      flat varying float vFlower; flat varying float vFruit; flat varying vec3 vFruitC; flat varying vec3 vFlowC; flat varying float vSolid;
+      flat varying float vLeafR;`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+        // (a palm frond's gloss, Kobina 12 Dec 2026: "the frond leaves in our is not glossy like it should be. look at the
+        // evolvduk leaves". The sun's highlight off each leaflet's own face and fold (leafGN), as on the evolveduk
+        // coconut, while its diffuse light keeps the crown's normal (palm.rs FROND_OWN): on that normal, leant out from
+        // the crown's hub, a lower roughness only spread a dull haze over the crown and never glinted. The sky's sheen
+        // stays on the crown's normal: off each leaflet's face it frosted the upper fronds milky white in the game
+        // (look13-A, 12 Dec). Zero: every other leaf, lit as three lights it)
+        vec3 leafGN = vec3(0.0);
+        void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+          if (leafGN.z == 0.0 && leafGN.x == 0.0 && leafGN.y == 0.0) {
+            RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+            return;
+          }
+          vec3 irradiance = saturate(dot(geometryNormal, directLight.direction)) * directLight.color;
+          reflectedLight.directSpecular += saturate(dot(leafGN, directLight.direction)) * directLight.color
+            * BRDF_GGX(directLight.direction, geometryViewDir, leafGN, material) * material.multiScatteringCompensation;
+          vec3 F = F_Schlick(material.specularColor, material.specularF90, saturate(dot(geometryViewDir, normalize(directLight.direction + geometryViewDir))));
+          reflectedLight.directDiffuse += irradiance * BRDF_Lambert(material.diffuseContribution) * (1.0 - F);
+        }
+        #undef RE_Direct
+        #define RE_Direct RE_Direct_Leaf`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        // (glossy where the leaflet is green; its dead and yellowing fronds, straw and brown in the picture, matt)
+        if (vLeafR > 0.0 && vFruit < 0.5) roughnessFactor = mix(0.85, vLeafR, smoothstep(0.0, 0.05, tx.g - tx.r));`)
+      // (EQ: the fade and the cut-out were PRE's; a pixel that reaches here is the front leaf's)
+      .replace('#include <clipping_planes_fragment>', pass === LeafPass.EQ ? '#include <clipping_planes_fragment>' : FRAG_FADE)
       .replace('#include <map_fragment>', `
-        bool core = vLeaf.x >= 1.5;
-        vec2 luv = core ? fract(vMapUv) : vMapUv;
         vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
-        vec4 tx = textureGrad(map, luv, gx, gy);
-        float expo = core ? (vLeaf.x - 2.0) : vLeaf.x;
-        if (core) { // solid inner mass: leaf texture where it has coverage, otherwise deep shade
-          vec4 t2 = textureGrad(map, fract(vMapUv * 0.7 + 0.31), gx * 0.7, gy * 0.7);
-          float cov = max(tx.a, t2.a);
-          tx = tx.a > 0.5 ? tx : t2;
-          tx.r = tx.g > 0.96 ? 0.55 : (tx.a > 0.5 ? tx.r * 0.85 : 0.45); tx.b = 0.0; tx.g = min(tx.g, 0.94);
-          // grazing core surface (its silhouette) takes the leaf coverage, so the solid mass never shows a faceted edge
-          float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-          tx.a = facing > 0.45 ? 1.0 : cov;
-        }
-        if (!core) { // cards seen edge-on smear the texture: dissolve them (the neighbouring cards fill in)
+        vec4 tx = textureGrad(map, vMapUv, gx, gy);
+        float expo = clamp(vLeaf.x, 0.0, 1.0);
+        if (vSolid < 0.5) { // a card seen edge on is a smear of its texture: it thins away as it turns side on (the cards
+          // round it fill in); not a solid part, whose outline it would eat into a dotted fringe
           vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-          tx.a *= smoothstep(0.12, 0.4, abs(dot(fn, normalize(vViewPosition))));
+          tx.a *= smoothstep(0.12, 0.32, abs(dot(fn, isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition))));
         }
-        diffuseColor.a *= tx.a;
-        float twig = step(0.97, tx.g);
-        float hsel = tx.g * 0.8 + vLeaf.y * 0.55 - 0.18;
-        vec3 leaf = mix(vTA, vTB, smoothstep(0.15, 0.85, hsel));
-        // a scatter of dry brown / yellowing leaves
-        float odd = fract(tx.g * 13.7 + vLeaf.y * 5.3);
-        leaf = odd > 0.955 ? vec3(0.13, 0.06, 0.025) : (odd < 0.03 ? vec3(0.16, 0.14, 0.035) : leaf);
-        leaf *= 0.42 + 0.72 * tx.r;
-        // self-occlusion: deep / underside leaves and the back of each spray fall into shade
-        float occ = mix(0.4, 1.0, pow(clamp(expo, 0.0, 1.0), 1.4)) * mix(0.62, 1.0, tx.b);
-        if (core) occ = mix(0.24, 0.42, clamp(expo, 0.0, 1.0));
-        vec3 c = twig > 0.5 ? vec3(0.085, 0.06, 0.042) : leaf;
+        // (a solid part's picture is opaque: its outline is the geometry's, not the atlas's, whose small mips blend in
+        // the gaps beside it and cut a tube's outline to a speckled fringe)
+        diffuseColor.a *= vFruit > 0.5 || vSolid > 0.5 ? 1.0 : tx.a;
+        float twig = 0.0, leafThru = 1.0;
+        ${nrm ? `// (the normal map's alpha: a byte a leaflet, 0 on the twig's wood)
+        vec4 lnr = textureGrad(uLeafN, vMapUv, gx, gy);
+        float leaflet = floor(lnr.a * 255.0 + 0.5);
+        twig = vFruit > 0.5 ? 0.0 : 1.0 - step(0.5, leaflet);` : ''}
+        vec3 leaf = tx.rgb * vTint;
+        float lum = dot(leaf, vec3(0.2126, 0.7152, 0.0722));
+        ${nrm ? `// a scatter of dry leaves, brown or yellowing, a whole leaf at a time (keyed on its own byte)
+        { float odd = fract(leaflet * 0.618034 + vLeaf.y * 5.3);
+          if (twig < 0.5) leaf = odd > 0.965 ? lum * vec3(1.75, 0.8, 0.33) : (odd < 0.02 ? lum * vec3(2.1, 1.85, 0.45) : leaf); }` : ''}
+        // (a clump card wholly in flower: its leaves the bloom's colour, their light and shade kept)
+        if (vFlower < -0.5 && twig < 0.5) leaf = mix(leaf, vFlowC * clamp(lum / vLeafL, 0.4, 1.6), 0.9);
+        leaf = vegDust(leaf);
+        // deep leaves in the crown's shade
+        float occ = mix(uVegOcc, 1.0, pow(expo, 1.4));
+        vec3 c = leaf;
+        if (vFruit > 0.5) { c = vFruitC * (0.85 + 0.3 * vLeaf.y); occ = mix(0.5, 1.0, expo); }
         diffuseColor.rgb *= c * occ;
-        float leafExpo = core ? 0.0 : clamp(expo, 0.0, 1.0);
       `)
-      .replace('#include <alphatest_fragment>', `
+      .replace('#include <alphatest_fragment>', pass === LeafPass.EQ ? 'diffuseColor.a = 1.0;' : `
         { float n = vegIGN(floor(gl_FragCoord.xy) + 17.0);
-          if (diffuseColor.a < mix(0.3, 0.58, n)) discard; diffuseColor.a = 1.0; }`)
+          if (diffuseColor.a < mix(0.3, 0.58, n)) discard; diffuseColor.a = 1.0; }
+        ${pass === LeafPass.PRE ? 'gl_FragColor = vec4(0.0); return; // (PRE: the depth is all it leaves)' : ''}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize(vNormal);
-        ${nrm ? `{ // per-leaf normals from the atlas, in the derivative tangent frame (the core: strong, so it never shades as a ball)
-          vec3 mapN = texture2D(uLeafN, core ? fract(vMapUv) : vMapUv).xyz * 2.0 - 1.0;
-          if (core) mapN.xy *= 2.2;
+        ${nrm ? `{ // each leaf's slopes from the atlas (R G; the light through the leaf in B), in the derivative tangent frame
+          vec3 mapN = lnr.xyz * 2.0 - 1.0;
+          leafThru = mapN.z * 0.5 + 0.5; mapN.z = sqrt(max(1.0 - dot(mapN.xy, mapN.xy), 0.0));
           vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
           vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
           vec3 Tt = q1p * gx.x + q0p * gy.x, Bt = q1p * gx.y + q0p * gy.y;
           float det = max(dot(Tt, Tt), dot(Bt, Bt));
           float sc = det == 0.0 ? 0.0 : inversesqrt(det);
           normal = normalize(normal * max(mapN.z, 0.3) + (Tt * mapN.x + Bt * mapN.y) * sc * 0.9);
-        }` : ''}`)
-      .replace('#include <lights_fragment_begin>', lightsWithSunCapture())
+          if (vLeafR > 0.0 && vFruit < 0.5 && vSolid < 0.5) {
+            // (a palm frond's gloss normal: the card's own face towards the eye, its leaflet's slopes on it)
+            vec3 fn = normalize(cross(q0, q1));
+            fn = dot(fn, vViewPosition) < 0.0 ? -fn : fn;
+            vec3 r1 = cross(q1, fn), r0 = cross(fn, q0);
+            vec3 T2 = r1 * gx.x + r0 * gy.x, B2 = r1 * gx.y + r0 * gy.y;
+            float d2 = max(dot(T2, T2), dot(B2, B2));
+            leafGN = normalize(fn * max(mapN.z, 0.3) + (T2 * mapN.x + B2 * mapN.y) * (d2 == 0.0 ? 0.0 : inversesqrt(d2)) * 2.2);
+          }
+        }` : `if (vLeafR > 0.0 && vFruit < 0.5 && vSolid < 0.5) {
+          vec3 fn = normalize(cross(dFdx(-vViewPosition), dFdy(-vViewPosition)));
+          leafGN = dot(fn, vViewPosition) < 0.0 ? -fn : fn;
+        }`}`)
+      .replace('#include <lights_fragment_begin>', lightsWithSunCapture(self ? 'vSelf' : ''))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        { // thin-leaf translucency: sun shining through the outer leaves toward the camera, plus wrapped back-light
+        { // light through the leaf, as the playground has it: the sun behind it, seen through it, yellower; the veins and
+          // midrib dark against it (leafThru); deep leaves pass less
           vec3 V = normalize(vViewPosition);
-          float thr = pow(clamp(dot(-V, leafSunDir), 0.0, 1.0), 4.0);
-          float back = clamp(dot(-normal, leafSunDir), 0.0, 1.0);
-          float k = leafExpo * leafExpo * (1.0 - twig);
-          reflectedLight.directDiffuse += diffuseColor.rgb * leafSun * RECIPROCAL_PI * k * (thr * 2.2 + back * 0.6);
+          float vl = clamp(dot(-V, leafSunDir), 0.0, 1.0);
+          float thr = pow(vl, 4.0) * 1.6 + vl * 0.25;
+          float k = mix(0.3, 1.0, expo) * leafThru * (1.0 - twig) * (1.0 - vFruit);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 1.05, 0.55) * leafSun * RECIPROCAL_PI * thr * k;
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.13, 0.1, 0.06) * uVegSky; // skylight through the leaves (warm)')
       .replace('#include <fog_fragment>', FRAG_HAZE);
   };
-  mat.customProgramCacheKey = () => `veg-leaf-${nrm ? 'n' : ''}`;
+  mat.customProgramCacheKey = () => `veg-leaf-${nrm ? 'n' : ''}-${pass}-${rung}${self ? '-s' : ''}`;
   mat.name = key;
   return mat;
 }
 
-/**
- * Solid crowns for the middle distance (spiderbench trees.js crownMaterial): procedural clumps, a dithered ragged
- * silhouette. Changed: the instance unpacking; the noise is laid in the tree's own space (its position turned and
- * scaled, plus a phase from its seed) so it stays put when the lists' origin moves; no per-frame dither offset.
- */
-function crownMaterial(common: U, key: string): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, common);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}${TONE_PARS}
-      attribute vec2 aLeaf;
-      varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB; varying vec3 vCW;`)
-      .replace('#include <beginnormal_vertex>', `vegInstance();
-      #include <beginnormal_vertex>
-      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
-      .replace('#include <begin_vertex>', `
-      vLeaf = vec2(aLeaf.x * 4.0, aLeaf.y); vTA = vegTone(0); vTB = vegTone(1);
-      vec3 vgp = vegSway(position * ${UNIT});
-      vec3 transformed = vegPlace(vgp);
-      vCW = vegTurn(vgp * vgScale) + vec3(vgSeed * 37.0, vgSeed2 * 19.0, fract(vgSeed * 5.3) * 41.0);`)
-      .replace('#include <project_vertex>', VERT_END);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}
-      varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB; varying vec3 vCW; uniform float uVegSky; float crClump;
-      float crH3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-      float crVn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(crH3(i), crH3(i + vec3(1, 0, 0)), f.x), mix(crH3(i + vec3(0, 1, 0)), crH3(i + vec3(1, 1, 0)), f.x), f.y),
-                   mix(mix(crH3(i + vec3(0, 0, 1)), crH3(i + vec3(1, 0, 1)), f.x), mix(crH3(i + vec3(0, 1, 1)), crH3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
-      .replace('#include <clipping_planes_fragment>', FRAG_FADE)
-      .replace('#include <map_fragment>', `
-        // procedural foliage (no texture: a tiled leaf atlas reads as a checker from afar): clumps (~2.4 m) of
-        // sub-clumps (~0.7 m) of leaf speckle (~0.25 m), per-crown phase; dark gaps between the clumps
-        vec3 cp = vCW;
-        float n1 = crVn(cp * 0.62), n2 = crVn(cp * 2.1 + 3.1), n3 = crVn(cp * 5.3 + 7.7);
-        crClump = n1 * 0.65 + n2 * 0.35;
-        vec4 tx = vec4(n3, n2, 0.0, 1.0);
-        float cov = smoothstep(0.18, 0.55, crClump * 0.8 + n3 * 0.35);
-        float expo = clamp(vLeaf.x, 0.0, 1.0);
-        float hsel = 0.5 + (n2 - 0.5) * 0.7 + (vLeaf.y - 0.5) * 0.35 + (n1 - 0.5) * 0.4;
-        vec3 leaf = mix(vTA, vTB, smoothstep(0.1, 0.9, hsel));
-        leaf *= 0.74 + 0.34 * n3;
-        leaf = fract(n3 * 17.3 + vLeaf.y * 3.1) > 0.97 ? leaf * vec3(0.55, 0.4, 0.3) : leaf; // dry leaves
-        vec3 c = mix(vTB * 0.42, leaf, smoothstep(0.3, 0.62, crClump + n3 * 0.22));
-        c *= mix(vec3(1.0), vec3(1.12, 1.1, 0.8), smoothstep(0.62, 0.9, n2) * 0.6); // sunlit yellowing leaf tips
-        float occ = mix(0.3, 1.14, pow(expo, 1.25)) * mix(0.66, 1.1, smoothstep(0.3, 0.75, crClump));
-        diffuseColor.rgb *= c * occ;
-        // silhouette: grazing faces keep only the leaf coverage -> ragged, see-through crown edges
-        float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-        float alpha = mix(cov * 1.25, 1.0, smoothstep(0.3, 0.72, facing));
-        { float n = vegIGN(floor(gl_FragCoord.xy) + 5.0); if (alpha < mix(0.25, 0.75, n)) discard; }
-      `)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 sx = normalize(dFdx(-vViewPosition)), sy2 = normalize(dFdy(-vViewPosition));
-          vec2 dh = vec2(dFdx(crClump), dFdy(crClump)) * 3.0 + (vec2(dFdx(tx.r), dFdy(tx.r)) * 0.5);
-          vec3 r1 = cross(sy2, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-          if (det != 0.0) normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.11, 0.095, 0.06) * expo * expo * uVegSky;')
-      .replace('#include <fog_fragment>', FRAG_HAZE);
-  };
-  mat.customProgramCacheKey = () => 'veg-crown';
-  mat.name = key;
-  return mat;
-}
-
-/** Trunks (spiderbench treetrunk.js barkMaterial): the bark array by species, its normals in the derivative frame. */
-function barkMaterial(common: U, tex: { col: { value: THREE.Texture }; nrm: { value: THREE.Texture } | null }, key: string): THREE.MeshStandardMaterial {
+/** Trunks and limbs: the model's scanned bark (its layer and tint from the model table) through the anti-tiling
+ *  sampler, its normals in the derivative frame. `rung`: as leafMaterial's. */
+function barkMaterial(common: U, tex: { col: { value: THREE.Texture }; nrm: { value: THREE.Texture } | null }, key: string, rung: number): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0 });
-  const nrm = !!tex.nrm;
+  const nrm = !!tex.nrm, md = multiDraw(mat, rung);
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, common, { tBarkC: tex.col, tBarkN: tex.nrm ?? { value: null } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}
-      attribute float aAo; attribute vec2 aBuv; uniform vec4 uVegBark[${N_SP}]; varying vec4 vBark; varying vec2 vBUv; varying float vAo;`)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `${md}#include <common>${VERT_PARS}
+      attribute float aAo; attribute float aLimb; attribute vec2 aTrk; attribute vec2 aBuv; varying vec4 vBark; varying vec2 vBUv; varying float vAo; flat varying float vWrap;
+      flat varying float vRing;`)
       .replace('#include <beginnormal_vertex>', `vegInstance();
       #include <beginnormal_vertex>
       objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
       .replace('#include <begin_vertex>', `
-      vBark = uVegBark[vgSp]; vBark.yzw *= 0.7 + 0.22 * vgSeed; vBUv = aBuv; vAo = aAo;
-      vec3 transformed = vegPlace(vegSway(position * ${UNIT}));`)
+      vBark = vec4(vegModel(3).w, vegModel(4).rgb * (0.9 + 0.2 * vgSeed)); vBUv = aBuv; vAo = aAo;
+      { // (a second bark on a share of its trees, the coconut's from the Coconut Palm Pack, its picture read at its own
+        // scale up the stem: palms session, 12 Dec 2026)
+        vec4 b2 = vegModel(10);
+        if (b2.x >= 0.0 && fract(vgSeed * 13.17 + vgSeed2 * 0.5 + 0.41) < b2.y) { vBark.x = b2.x; vBUv.y *= b2.z; }
+      }
+      // (the texture's wraps round the tube: wasm/accra-trees)
+      vWrap = floor(aTrk.x * 255.0 + 0.5);
+      vRing = aTrk.y;   // (a palm's: its bark in rings round it, wasm/accra-trees palm.rs ringed)
+      vec3 vgp = position * ${UNIT};
+      vec3 transformed = vegPlace(vegSway(vegLimb(vgp, vgp, floor(aLimb * 255.0 + 0.5))));`)
       .replace('#include <project_vertex>', VERT_END);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}
-      uniform highp sampler2DArray tBarkC; uniform highp sampler2DArray tBarkN; varying vec4 vBark; varying vec2 vBUv; varying float vAo;`)
+      uniform highp sampler2DArray tBarkC; uniform highp sampler2DArray tBarkN; varying vec4 vBark; varying vec2 vBUv; varying float vAo; flat varying float vWrap;
+      flat varying float vRing;
+      ${ANTI_TILE_GLSL}`)
       .replace('#include <clipping_planes_fragment>', FRAG_FADE)
       .replace('#include <map_fragment>', `
-        vec3 bkUv = vec3(vBUv, floor(vBark.x + 0.5));
-        vec4 bkC = texture(tBarkC, bkUv);
-        diffuseColor.rgb *= bkC.rgb * vBark.yzw * vAo;`)
+        // (the bark through the anti-tiling sampler, CLAUDE.md: hex cells of about 0.6 of a tile, shifted, not turned, as
+        // bark runs along the limb; round a tube the cells' count is whole and their numbers wrap, so the cells close on
+        // themselves where the tube's texture meets itself)
+        float bkL = floor(vBark.x + 0.5);
+        float bkNc = vWrap > 0.5 ? max(floor(vWrap / ${AT_CELL.toFixed(2)} + 0.5), 1.0) : 1e6;
+        float bkCs = vWrap > 0.5 ? vWrap / bkNc : ${AT_CELL.toFixed(2)};
+        AtHex bkH = atHex(vBUv / bkCs);
+        if (vWrap > 0.5) { int nc = int(bkNc); bkH.v1.x = ((bkH.v1.x % nc) + nc) % nc; bkH.v2.x = ((bkH.v2.x % nc) + nc) % nc; bkH.v3.x = ((bkH.v3.x % nc) + nc) % nc; }
+        AtS bkA = atAt(bkH, vBUv, vec2(0.0), false);
+        // (a palm's bark runs in rings round the stem: shifted round it only, so no ring is laid over another at
+        // another height (palms session, 12 Dec 2026))
+        if (vRing > 0.5) { bkA.q1.y = vBUv.y; bkA.q2.y = vBUv.y; bkA.q3.y = vBUv.y; }
+        vec2 bkDx = dFdx(vBUv), bkDy = dFdy(vBUv);
+        vec3 bkC; AT_ALB(bkC, bkA, tBarkC, bkL, bkDx, bkDy);
+        diffuseColor.rgb *= bkC * vBark.yzw * vAo;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         ${nrm ? `{ // bark normal map in the derivative tangent frame (no tangent attribute)
-          vec3 mapN = texture(tBarkN, bkUv).xyz * 2.0 - 1.0; mapN.xy *= 1.35;
+          vec4 bkN4; AT_TEX3(bkN4, bkA, tBarkN, bkL, bkDx, bkDy);
+          vec3 mapN = bkN4.xyz * 2.0 - 1.0; mapN.xy *= 1.35 * bkA.k;
           vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
           vec2 st0 = dFdx(vBUv), st1 = dFdy(vBUv);
           vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
@@ -441,324 +698,20 @@ function barkMaterial(common: U, tex: { col: { value: THREE.Texture }; nrm: { va
         }` : ''}`)
       .replace('#include <fog_fragment>', FRAG_HAZE);
   };
-  mat.customProgramCacheKey = () => `veg-bark-${nrm ? 'n' : ''}`;
+  mat.customProgramCacheKey = () => `veg-bark-${nrm ? 'n' : ''}-${rung}`;
   mat.name = key;
   return mat;
 }
 
-/**
- * The palms' parts (tools/veg/palms.mjs), coloured by kind: 0 a leaflet (or a cheaper crown's blade), 1 the rachis, 2 the
- * royal palm's crownshaft, 3 a nut, 4 fibre (frond bases, the boot, a bunch's stalk), 5 the spear, 6 a dead leaflet,
- * 7 a dead rachis. `along` is how far along its leaflet (or frond) the point is, `across` where across a leaflet (0 its
- * midrib), `vary` the frond's (a nut's ripeness, the way round a crownshaft), `h` a hash of the leaflet.
- */
-const PALM_PARS = /* glsl */ `
-  float palmRough = 0.6; float palmThin = 0.0;
-  vec3 palmColour(float kind, float along, float across, float vary, float expo, float h, vec3 ta, vec3 tb, bool back) {
-    vec3 leaf = mix(tb, ta, clamp(expo * 0.8 + 0.2 * vary, 0.0, 1.0));
-    float occ = mix(0.42, 1.06, pow(clamp(expo, 0.0, 1.0), 1.15));
-    if (kind < 0.5 || kind > 5.5 && kind < 6.5) {
-      palmThin = 1.0;
-      if (kind > 5.5) { // dead: straw to grey-brown, dull
-        palmRough = 0.85;
-        return mix(vec3(0.33, 0.235, 0.11), vec3(0.2, 0.155, 0.1), h) * (0.75 + 0.35 * along) * occ;
-      }
-      // a leaflet: glossy, its midrib a paler line (until it is under a pixel), a little yellower where it leaves the
-      // rachis, the tips of a few dry; paler and greyer underneath
-      palmRough = 0.42;
-      vec3 c = leaf * vec3(0.9, 1.0, 0.78) * mix(vec3(1.14, 1.08, 0.8), vec3(1.0), smoothstep(0.0, 0.28, along));
-      float fw = fwidth(across);
-      c = mix(c, c * vec3(1.35, 1.3, 0.8), (1.0 - smoothstep(0.0, max(0.14, fw * 1.5), abs(across))) * (1.0 - smoothstep(0.2, 0.6, fw)));
-      c = mix(c, vec3(0.25, 0.17, 0.08), smoothstep(0.78, 0.98, along) * step(0.84, h));
-      c *= 0.9 + 0.2 * h;
-      if (back) c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.12, 1.0), 0.15) * 1.04;
-      return c * occ;
-    }
-    if (kind < 1.5) { palmRough = 0.55; return vec3(0.27, 0.27, 0.075) * (0.8 + 0.4 * vary) * mix(0.7, 1.0, along) * occ; }
-    if (kind < 2.5) { // the crownshaft: glossy green, fine lines up it, a little lighter towards its top
-      palmRough = 0.3;
-      float ln = 0.94 + 0.06 * sin(vary * 6.2831853 * 46.0) * (1.0 - smoothstep(0.3, 0.8, fwidth(vary * 46.0)));
-      return vec3(0.115, 0.15, 0.02) * mix(0.85, 1.12, along) * ln;
-    }
-    if (kind < 3.5) { // a nut: green, then yellow, then brown as it ripens
-      palmRough = 0.36;
-      vec3 c = vary < 0.5 ? mix(vec3(0.07, 0.17, 0.025), vec3(0.42, 0.3, 0.035), vary * 2.0) : mix(vec3(0.42, 0.3, 0.035), vec3(0.16, 0.085, 0.03), vary * 2.0 - 1.0);
-      return c * mix(0.55, 1.0, along);
-    }
-    if (kind < 4.5) { palmRough = 0.95; return vec3(0.1, 0.064, 0.034) * (0.75 + 0.5 * fract(sin(along * 91.3 + vary * 17.1) * 437.5)); }
-    if (kind < 5.5) { palmThin = 0.6; palmRough = 0.5; return vec3(0.32, 0.36, 0.1) * occ; }
-    palmRough = 0.85;
-    return vec3(0.24, 0.18, 0.11) * (0.8 + 0.3 * along);
-  }`;
-
-/** sun through the thin parts (leaflets, the spear) towards the camera, and wrapped onto their backs */
-const PALM_LIGHT = /* glsl */ `#include <lights_fragment_end>
-  if (palmThin > 0.0) {
-    vec3 V = normalize(vViewPosition);
-    float thr = pow(clamp(dot(-V, leafSunDir), 0.0, 1.0), 4.0);
-    float back = clamp(dot(-normal, leafSunDir), 0.0, 1.0);
-    float k = clamp(vPalmExpo, 0.0, 1.0) * palmThin;
-    reflectedLight.directDiffuse += diffuseColor.rgb * leafSun * RECIPROCAL_PI * k * (thr * 1.6 + back * 0.45);
-  }`;
-
-/**
- * Palm crowns for the middle and far distance (tools/veg/palms.mjs: a frond's side as one folded blade; the royal palm's
- * crownshaft; a coconut palm's boot and dead fronds): open two-sided blades, lit as leaves, brighter towards their tips,
- * swinging from the crown; on High and Ultra, the leaf-card rung's palms in place of the near crown when
- * `Quality.vegPalm` is 0. No texture and no cut-out: the blades are geometry.
- */
-function frondMaterial(common: U, key: string): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide });
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, common);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}${TONE_PARS}
-      attribute vec4 aLeaf;
-      varying vec4 vLeaf; varying float vKind; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo;`)
-      .replace('#include <beginnormal_vertex>', `vegInstance();
-      #include <beginnormal_vertex>
-      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
-      .replace('#include <begin_vertex>', `
-      float kb = floor(aLeaf.w * 255.0 + 0.5);
-      vKind = floor(kb / 32.0);
-      vLeaf = vec4(aLeaf.x * 4.0, aLeaf.y, aLeaf.z, 1.0); vPalmExpo = vLeaf.x; vTA = vegTone(0); vTB = vegTone(1);
-      vec3 vgp = position * ${UNIT};
-      // a frond rides up and down from where it leaves the crown, most at its tip
-      if (vKind != 2.0 && vKind != 4.0) vgp.y += sin(uVegLod.z * 1.7 + vgSeed * 6.2831853 + aLeaf.y * 20.0) * (0.14 * uVegLod.w) * vLeaf.x * vLeaf.x;
-      vec3 transformed = vegPlace(vegSway(vgp));`)
-      .replace('#include <project_vertex>', VERT_END);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}${PALM_PARS}
-      varying vec4 vLeaf; varying float vKind; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo; uniform float uVegSky;`)
-      .replace('#include <clipping_planes_fragment>', FRAG_FADE)
-      .replace('#include <map_fragment>', `
-        float expo = clamp(vLeaf.x, 0.0, 1.0);
-        // (a blade as the palm's cheaper crowns have always had it; the other parts by their kind)
-        vec3 pc = palmColour(vKind, vLeaf.z, vLeaf.w, vLeaf.y, expo, vLeaf.y, vTA, vTB, !gl_FrontFacing);
-        if (vKind < 0.5) { pc = mix(vTB, vTA, expo * 0.75 + 0.25 * vLeaf.y) * mix(0.5, 1.08, expo); palmRough = 0.62; }
-        diffuseColor.rgb *= pc;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = palmRough;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.12, 0.1, 0.05) * expo * palmThin * uVegSky;')
-      .replace('#include <fog_fragment>', FRAG_HAZE);
-  };
-  mat.customProgramCacheKey = () => 'veg-frond';
-  mat.name = key;
-  return mat;
-}
-
-/**
- * The palms' near crowns, on the leaf-card rung of High and Ultra (Kobina, 17 Oct 2026: "high and ultra should step up
- * the realism"): every leaflet a shape of its own (tools/veg/palms.mjs), glossy, its midrib paler, the sun through it.
- * The level of detail inside the rung is continuous, as the leaf cards': each leaflet has a rank, a palm shows the share
- * its height on screen calls for (all of them from `clod.x`'s reciprocal in pixels), the rest shrink onto their midribs
- * (no area, no pixels), and the ones kept grow wider as fewer are kept and never go under `clod.z` pixels across: a
- * far palm keeps its density and does not shimmer. No texture, no cut-out: opaque geometry, two-sided.
- */
-function palmFrondMaterial(common: U, clod: THREE.Vector4, tex: PalmTex | null, key: string): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide });
-  // (the royal palm's crownshaft: PlantCatalog's colour and normals, once round it and its height once)
-  if (tex) mat.defines = { PALM_TEX: 1 };
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, common, { uPalmClod: { value: clod }, tShaftC: { value: tex?.shaftC ?? null }, tShaftN: { value: tex?.shaftN ?? null } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}${TONE_PARS}
-      attribute vec4 aLeaf; attribute vec3 aCard; attribute float aRank;
-      uniform vec4 uPalmClod;
-      varying vec4 vLeaf; varying float vKind; varying float vLeafH; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo;`)
-      .replace('#include <beginnormal_vertex>', `vegInstance();
-      #include <beginnormal_vertex>
-      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
-      .replace('#include <begin_vertex>', `
-      vec3 vgp = position * ${UNIT}, cc = aCard * ${UNIT};
-      float k = 1.0, keep = 1.0;
-      if (aRank >= 0.0) {
-        keep = clamp(vgPx * uPalmClod.x, uPalmClod.y, 1.0);
-        k = 1.0 - smoothstep(keep - 0.03, keep + 0.03, aRank * (1.0 / 32767.0));
-      }
-      // (a leaflet shrunk away, or a palm not on this rung: nothing more to do for this vertex)
-      if (k <= 0.0 || vgGone) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-      float kb = floor(aLeaf.w * 255.0 + 0.5);
-      vKind = floor(kb / 32.0);
-      vLeaf = vec4(aLeaf.x * 4.0, aLeaf.y, aLeaf.z, (kb - vKind * 32.0) / 15.5 - 1.0);
-      vPalmExpo = vLeaf.x; vTA = vegTone(0); vTB = vegTone(1);
-      vLeafH = fract(sin(dot(cc, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-      if (aRank >= 0.0) {
-        // (metres a pixel covers at this palm, from its height on screen)
-        float mpp = uVegH[vgSp] * vgS / max(vgPx, 1.0);
-        float hw = length(vgp - cc) * vgS;
-        float wide = max(mix(1.0, inversesqrt(keep), 0.6), uPalmClod.z * mpp / max(2.0 * hw, 1e-3));
-        vgp = cc + (vgp - cc) * (k * min(wide, 6.0));
-        // a leaflet flutters, the more the further out along it
-        vgp += vec3(sin(uVegLod.z * 5.3 + vLeafH * 40.0), 0.6 * cos(uVegLod.z * 4.1 + vLeafH * 31.0), sin(uVegLod.z * 4.7 + vLeafH * 23.0)) * (0.03 * uVegLod.w * vLeaf.z * vLeaf.z);
-      }
-      // a frond rides up and down from where it leaves the crown, the more the further out it is (a leaflet with the
-      // point of its rachis it hangs from: its midrib point)
-      if (vKind != 2.0 && vKind != 4.0) { float r = length(cc.xz) * 0.22; vgp.y += sin(uVegLod.z * 1.7 + vgSeed * 6.2831853 + aLeaf.y * 20.0) * (0.14 * uVegLod.w) * r * r; }
-      vec3 transformed = vegPlace(vegSway(vgp));`)
-      .replace('#include <project_vertex>', VERT_END);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}${PALM_PARS}
-      varying vec4 vLeaf; varying float vKind; varying float vLeafH; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo; uniform float uVegSky;
-      #ifdef PALM_TEX
-      uniform sampler2D tShaftC; uniform sampler2D tShaftN;
-      #endif`)
-      .replace('#include <clipping_planes_fragment>', FRAG_FADE)
-      .replace('#include <map_fragment>', `
-        float expo = clamp(vLeaf.x, 0.0, 1.0);
-        vec3 pc = palmColour(vKind, vLeaf.z, vLeaf.w, vLeaf.y, expo, vLeafH, vTA, vTB, !gl_FrontFacing);
-        #ifdef PALM_TEX
-        // (the crownshaft's image runs from its foot, the brown ring where it meets the trunk, up: v from its top row)
-        vec2 suv = vec2(vLeaf.y, 1.0 - vLeaf.z * 0.95);
-        if (vKind == 2.0) pc = texture(tShaftC, suv).rgb * mix(0.9, 1.08, vLeaf.z);
-        #endif
-        diffuseColor.rgb *= pc;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = palmRough;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        #ifdef PALM_TEX
-        if (vKind == 2.0) { // the crownshaft's normals, in the derivative tangent frame
-          vec3 mapN = texture(tShaftN, suv).xyz * 2.0 - 1.0;
-          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-          vec2 st0 = dFdx(suv), st1 = dFdy(suv);
-          vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
-          vec3 Tt = q1p * st0.x + q0p * st1.x, Bt = q1p * st0.y + q0p * st1.y;
-          float det = max(dot(Tt, Tt), dot(Bt, Bt));
-          float sc = det == 0.0 ? 0.0 : inversesqrt(det);
-          normal = normalize(Tt * (mapN.x * sc) + Bt * (mapN.y * sc) + normal * mapN.z);
-        }
-        #endif`)
-      .replace('#include <lights_fragment_begin>', lightsWithSunCapture())
-      .replace('#include <lights_fragment_end>', PALM_LIGHT)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.12, 0.1, 0.05) * expo * palmThin * uVegSky;')
-      .replace('#include <fog_fragment>', FRAG_HAZE);
-  };
-  mat.customProgramCacheKey = () => `veg-palm-fronds${tex ? '-tex' : ''}`;
-  mat.name = key;
-  return mat;
-}
-
-/**
- * The palms' stems (tools/veg/palms.mjs). A coconut palm's is evolveduk's bark (Kobina, 17 Oct 2026: "I don't like the
- * trunk texture of the coconut palms", and his flight-sim assets; the "Coconut Palm" model's trunk colour and normals,
- * CC-BY 4.0, ATTRIBUTION.md): once round the stem and a tile every half metre up it, as that model lays it, browner
- * towards the crown and damp and dark at its foot; the brown fibrous boot under the crown is drawn here. A royal palm's
- * is a smooth pale column with faint rings and rain streaks (no texture yet). Without the bark (`tex` null) a coconut
- * palm's stem is drawn as the royal's is, rings and grain from noise.
- */
-function palmBarkMaterial(common: U, tex: PalmTex | null, key: string): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
-  if (tex) mat.defines = { PALM_TEX: 1 };
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, common, {
-      tPalmC: { value: tex?.col ?? null }, tPalmN: { value: tex?.nrm ?? null }, tRoyC: { value: tex?.royalC ?? null }, tRoyN: { value: tex?.royalN ?? null },
-    });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}
-      attribute float aAo; attribute vec2 aBuv; attribute vec2 aTrk; varying vec2 vBUv; varying float vAo; varying vec2 vTrk; varying vec2 vPb;`)
-      .replace('#include <beginnormal_vertex>', `vegInstance();
-      #include <beginnormal_vertex>
-      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
-      .replace('#include <begin_vertex>', `
-      vBUv = aBuv; vAo = aAo; vTrk = aTrk; vPb = vec2(vgSp == 7 ? 1.0 : 0.0, vgSeed);
-      vec3 transformed = vegPlace(vegSway(position * ${UNIT}));`)
-      .replace('#include <project_vertex>', VERT_END);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}
-      varying vec2 vBUv; varying float vAo; varying vec2 vTrk; varying vec2 vPb; float pbH; float pbTex;
-      #ifdef PALM_TEX
-      uniform sampler2D tPalmC; uniform sampler2D tPalmN; uniform sampler2D tRoyC; uniform sampler2D tRoyN;
-      #endif
-      float pbHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float pbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(pbHash(i), pbHash(i + vec2(1.0, 0.0)), f.x), mix(pbHash(i + vec2(0.0, 1.0)), pbHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
-      .replace('#include <clipping_planes_fragment>', FRAG_FADE)
-      .replace('#include <map_fragment>', `
-        float y = vBUv.y, th = vBUv.x * 6.2831853, t = vTrk.x, seed = vPb.y * 37.0;
-        bool royal = vPb.x > 0.5, boot = vTrk.y > 0.002;
-        // the way round as a coordinate that wraps (the noise is laid on the stem's cylinder)
-        vec2 cyl = vec2(cos(th), sin(th));
-        vec3 c;
-        pbH = 0.0; pbTex = 0.0;
-        #ifdef PALM_TEX
-        // (the coconut palm's bark once round and a tile every half metre up, as evolveduk's model lays it; the royal
-        // palm's trunk twice round and a tile every metre and a half, as PlantCatalog's does)
-        vec2 tuv = royal ? vec2(vBUv.x * 2.0, y / 1.5) : vec2(vBUv.x, y * 2.0);
-        if (!boot) {
-          float blot = pbNoise(vec2(cyl.x * 2.0 + cyl.y * 3.0 + seed, y * 0.4));
-          if (royal) {
-            c = texture(tRoyC, tuv).rgb * (1.2 + 0.22 * blot);
-            c = mix(c, c * vec3(0.55, 0.53, 0.5), (1.0 - smoothstep(0.0, 0.9, y)) * 0.6);      // dirt at the foot
-            c = mix(c, c * vec3(0.88, 1.0, 0.82), smoothstep(0.75, 1.0, t) * 0.5);              // a little green high up
-          } else {
-            c = texture(tPalmC, tuv).rgb * (0.86 + 0.24 * blot);
-            c = mix(c, c * vec3(0.74, 0.64, 0.52), smoothstep(0.55, 0.97, t));                  // browner towards the crown
-            c = mix(c, c * vec3(0.42, 0.44, 0.34), (1.0 - smoothstep(0.0, 0.55, y)) * 0.7);    // the damp foot
-          }
-          pbTex = 1.0;
-        } else
-        #endif
-        if (royal) {
-          // a smooth pale column: faint rings, streaks down it, darker at its foot, a little green high up
-          float ph = y / 0.16 + 0.25 * sin(th + seed);
-          float fw = fwidth(ph), fade = 1.0 - smoothstep(0.25, 0.6, fw);
-          float ring = (1.0 - smoothstep(0.0, 0.12, fract(ph))) * fade;
-          float streak = pbNoise(vec2(cyl.x * 3.0 + cyl.y * 5.0 + seed, y * 0.35)) * pbNoise(vec2(th * 6.0, y * 0.12 + seed));
-          c = vec3(0.35, 0.34, 0.315) * (0.9 + 0.16 * pbNoise(vec2(th * 2.0 + seed, y * 0.5)));
-          c *= 1.0 - 0.08 * ring - 0.16 * smoothstep(0.3, 0.7, streak);
-          c = mix(c, vec3(0.16, 0.15, 0.12), (1.0 - smoothstep(0.0, 0.9, y)) * 0.55);
-          c = mix(c, c * vec3(0.85, 1.0, 0.8), smoothstep(0.7, 1.0, t) * 0.5);
-          pbH = -ring * 0.4;
-        } else if (boot) {
-          // the boot: brown fibre, in strands down the stem
-          float n = pbNoise(vec2(th * 14.0, y * 2.5)) * 0.6 + pbNoise(vec2(th * 40.0, y * 7.0)) * 0.4;
-          c = vec3(0.1, 0.066, 0.035) * (0.6 + 0.8 * n);
-          pbH = n * 0.8;
-        } else {
-          // leaf scars: a ring every 6 to 11 cm, the spacing wandering up the stem, each ring wavy, a little tilted, and
-          // of its own depth
-          float ph = y / 0.085 + 0.9 * sin(y * 0.55 + seed) + 0.22 * sin(th + seed * 1.7) + 0.07 * sin(3.0 * th + seed);
-          float f = fract(ph), fw = fwidth(ph), fade = 1.0 - smoothstep(0.22, 0.55, fw), rh = pbHash(vec2(floor(ph), seed));
-          // (a groove narrower than a pixel or so is drawn wider and fainter: the same darkness on average, no dotted line)
-          float gw0 = 0.07 + 0.07 * rh, gw = max(gw0, 1.6 * fw);
-          float groove = (1.0 - smoothstep(0.0, gw, f)) * (gw0 / gw) * fade * (0.55 + 0.45 * rh);
-          float lip = smoothstep(0.05, 0.25, f) * (1.0 - smoothstep(0.4, 0.9, f)) * fade;
-          // the fibrous grain between them: noise drawn out up the stem, in streaks
-          float grain = pbNoise(vec2(cyl.x * 14.0 + cyl.y * 21.0 + seed, y * 0.8)) * (1.0 - smoothstep(0.3, 0.7, fw));
-          float blot = pbNoise(vec2(cyl.x * 2.0 + cyl.y * 3.0 + seed, y * 0.4));
-          c = mix(vec3(0.19, 0.172, 0.148), vec3(0.135, 0.105, 0.075), smoothstep(0.5, 0.97, t));
-          c *= 0.78 + 0.28 * blot + 0.18 * (grain - 0.5);
-          c = mix(c, vec3(0.3, 0.3, 0.26), smoothstep(0.8, 0.88, pbNoise(vec2(th * 5.0 + seed, y * 2.3))) * 0.45);    // lichen
-          c = mix(c, vec3(0.07, 0.072, 0.048), (1.0 - smoothstep(0.0, 0.55, y)) * 0.6);                                     // the damp foot
-          c *= 1.0 - 0.55 * groove;
-          pbH = lip * 0.12 - groove * 0.55 + (grain - 0.5) * 0.35;
-        }
-        diffuseColor.rgb *= c * vAo;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vPb.x > 0.5 ? 0.78 : 0.92;')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        #ifdef PALM_TEX
-        if (pbTex > 0.5) { // the bark's normals, in the derivative tangent frame (no tangent attribute)
-          vec3 mapN = (vPb.x > 0.5 ? texture(tRoyN, tuv) : texture(tPalmN, tuv)).xyz * 2.0 - 1.0;
-          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-          vec2 st0 = dFdx(tuv), st1 = dFdy(tuv);
-          vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
-          vec3 Tt = q1p * st0.x + q0p * st1.x, Bt = q1p * st0.y + q0p * st1.y;
-          float det = max(dot(Tt, Tt), dot(Bt, Bt));
-          float sc = det == 0.0 ? 0.0 : inversesqrt(det);
-          normal = normalize(Tt * (mapN.x * sc) + Bt * (mapN.y * sc) + normal * mapN.z);
-        } else
-        #endif
-        { // the rings, cracks and fibre as a bump on the normal, from the screen's derivatives (no tangents needed)
-          vec3 sx = normalize(dFdx(-vViewPosition)), sy2 = normalize(dFdy(-vViewPosition));
-          vec2 dh = vec2(dFdx(pbH), dFdy(pbH)) * 0.6;
-          vec3 r1 = cross(sy2, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
-          if (det != 0.0) normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`)
-      .replace('#include <fog_fragment>', FRAG_HAZE);
-  };
-  mat.customProgramCacheKey = () => `veg-palm-bark${tex ? '-tex' : ''}`;
-  mat.name = key;
-  return mat;
-}
-
-/** what the sun's shadow passes draw the trees with: their far crown, placed like the rest, no fades */
-function shadowDepthMaterial(common: U): THREE.MeshDepthMaterial {
+/** what the sun's shadow passes draw the trees with: their far crown, placed like the rest, no fades. `rung`: the
+ *  shadow casters' rung drawn for every model at once; -1 a knocked-down tree and the bananas' own */
+function shadowDepthMaterial(common: U, rung: number): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({});
-  m.customProgramCacheKey = () => 'veg-depth';
+  const md = multiDraw(m, rung);
+  m.customProgramCacheKey = () => `veg-depth-${rung}`;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, common);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}`)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `${md}#include <common>${VERT_PARS}`)
       .replace('#include <begin_vertex>', `vegInstance();
         // (a shrub's level is judged by its height on screen, which the light's camera does not see: in the shadow pass
         // its own lists, the banana's, already say which stand near)
@@ -772,24 +725,64 @@ function shadowDepthMaterial(common: U): THREE.MeshDepthMaterial {
 
 /**
  * The far impostor: two triangles facing the camera, shaded as the crown's ellipsoid (sun, sky, a darker underside,
- * a clump mottle), after spiderbench's far canopy blobs (canopy.js). A cheap shader of its own, lit from uniforms:
- * there can be tens of thousands on screen, a few pixels each.
+ * a clump mottle) in the tree's own leaves' mean colour, or painted from pictures of its kind (Quality.vegImpostor,
+ * once they are baked for these models: src/veg/treeimp.gen.ts). A cheap shader of its own, lit from uniforms: there
+ * can be tens of thousands on screen, a few pixels each.
  */
-function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number, farRung: THREE.Vector2, shrubRung: THREE.Vector2): THREE.ShaderMaterial {
+function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number, farRung: THREE.Vector2, shrubRung: THREE.Vector2, imp: number, hide: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'veg-far',
-    defines: { FAR_MASK: verts - 1 },
+    // (VEG_IMP: Quality.vegImpostor, 0 the ellipsoid, 1 the billboard, 2 the impostor; chosen once by the preset)
+    defines: { FAR_MASK: verts - 1, VEG_PULL: Math.log2(verts), VEG_IMP: imp, IMP_N: VEG_IMP_GRID.toFixed(1), IMP_CELL: VEG_IMP_CELL.toFixed(1), ...(imp === 2 ? { IMP_DEPTH: 1 } : {}), ...(hide ? { VEG_HIDE: 1 } : {}) },
     // (an impostor's record carries no rung: its own thresholds stand at the first place, a shrub's at its own)
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...common, ...light, uHaze: shared.uHaze, uVegRungs: { value: [farRung, farRung, farRung, farRung] },
       uShrubRungs: { value: [shrubRung, shrubRung] },
       // (the shrubs' atlas, once it is loaded and Quality.shrubFarLeaves says so: a kind's spray over its stand-in)
-      tShrC: { value: null }, uShrubTex: { value: 0 }, uShrubFarLayer: { value: Float32Array.from(SHRUB_MODEL_INFO, (m) => m.farLayer) } },
+      tShrC: { value: null }, uShrubTex: { value: 0 }, uShrubFarLayer: { value: Float32Array.from(SHRUB_MODEL_INFO, (m) => m.farLayer) },
+      // (the impostors' atlases, once loaded (none: the ellipsoid stands in); each model's layer, sphere and tint are in
+      // the model table)
+      tImpC: { value: null }, tImpN: { value: null }, tImpV: { value: null }, uImpOn: { value: 0 }, uImpPx: { value: 0 }, uImpGain: { value: 1.0 },
+      // (the block being drawn: its records, set as each block is drawn)
+      uFarRec: { value: null }, uFarPrm: { value: null },
+      // (the hiding, Quality.vegHide: the view the selector last looked through, Vegetation.onLists)
+      tHide: { value: null }, uHideR: { value: new THREE.Matrix3() }, uHideC: { value: new THREE.Vector3() }, uHideP: { value: new THREE.Vector4() }, uHideK: { value: 0 } },
     fog: true,
-    vertexShader: /* glsl */ `${VERT_PARS}${TONE_PARS}
-      uniform vec3 uVegCrownC[${N_SP}]; uniform vec3 uVegCrownR[${N_SP}]; uniform float uVegStem[${N_SP}];
+    vertexShader: /* glsl */ `${VERT_PARS}${LEAF_PARS}
       uniform vec3 uShrubCrownC[${N_SHRUB}]; uniform vec3 uShrubCrownR[${N_SHRUB}]; uniform sampler2D uShrubPal;
       uniform vec3 uVegSunDir; uniform float uShrubFarLayer[${N_SHRUB}];
       varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed; varying float vShrLayer;
+      flat varying vec4 vFlow;
+      #if VEG_IMP > 0
+      // the baked impostor (src/render/treeImpostor.ts, tools/veg/impbake.mjs): the point on the quad and the way it is
+      // seen from, in the space the tree was baked in; its layer; its turn; the tint its leaves take over the baked ones
+      uniform float uImpOn; uniform float uImpPx;
+      varying vec3 vImpP; flat varying vec3 vImpV; flat varying float vImpL; flat varying vec2 vImpTurn; flat varying vec3 vImpTint;
+      flat varying vec3 vImpSC; flat varying float vImpSR; flat varying float vImpOne;
+      #endif
+      #ifdef VEG_HIDE
+      // the hiding (Quality.vegHide, wasm/accra-veg hide): in each cell of the view the selector last looked through
+      // (its turn uHideR, its place uHideC, its frustum's scales and cells uHideP), the depth past which a plant's
+      // middle is hidden by what stands nearer, as far off as uHideK cells from it. A plant whose outline reaches
+      // further than that from its middle is not tested
+      uniform highp sampler2D tHide; uniform mat3 uHideR; uniform vec3 uHideC; uniform vec4 uHideP; uniform float uHideK;
+      bool vegHidden() {
+        if (uHideP.z < 1.0) return false;
+        vec3 c = vec3(0.0, vgH * 0.5, 0.0); float R = vgH * 1.2;
+        if (vgKind < 0) {
+          // (a tree: the sphere its impostor was baked round, where it has one)
+          vec4 S = vegModel(7);
+          if (S.w > 0.0) { c = vegTurn(S.xyz * vgS); R = S.w * vgS; } else R = vgH * 0.8;
+        }
+        vec3 v = uHideR * ((modelMatrix * vec4(aInst.xyz + c, 1.0)).xyz - uHideC);
+        float z = -v.z;
+        if (z - R < 4.0) return false;
+        vec2 t = v.xy / z;
+        vec2 e = R / (z - R) * (1.0 + dot(t, t)) * uHideP.xy * 0.5 * uHideP.zw;
+        vec2 q = (t * uHideP.xy * 0.5 + 0.5) * uHideP.zw;
+        if (max(e.x, e.y) > uHideK || q.x < 0.0 || q.y < 0.0 || q.x >= uHideP.z || q.y >= uHideP.w) return false;
+        return z - R > texelFetch(tHide, ivec2(q), 0).r;
+      }
+      #endif
       // a plant's vertices all carry its record: the corner is the vertex's number (0 to 3 the crown's quad; 4 to 7,
       // where the impostor is the whole tree, its trunk strip: z = 1, x across it, y up it)
       const vec3 FQ[8] = vec3[8](vec3(-1.0, -1.0, 0.0), vec3(1.0, -1.0, 0.0), vec3(1.0, 1.0, 0.0), vec3(-1.0, 1.0, 0.0),
@@ -797,11 +790,14 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
       void main() {
         vec3 corner = FQ[gl_VertexID & FAR_MASK];
         vegInstance();
+        #ifdef VEG_HIDE
+        if (vegHidden()) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        #endif
         // under a couple of pixels, or a crown is standing in for it: nothing
         float lo = uVegRungs[0].x;
         vVegFade = vec2(smoothstep(lo, lo * 1.6, vgPx) * vgEdge, vVegFade.y);
-        vTA = vegTone(0); vTB = vegTone(1); vSeed = vgSeed;
-        vec3 C = uVegCrownC[vgSp], R = uVegCrownR[vgSp];
+        vSeed = vgSeed;
+        vec3 C, R;
         vShrLayer = vgKind >= 0 ? uShrubFarLayer[vgKind] : -1.0;
         if (vgKind >= 0) {
           // a shrub: its kind's outline, and its kind's and tone's colour (leaves, margins, flowers: src/veg/shrubs.ts)
@@ -809,6 +805,14 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
           int row = vgKind * 8 + int(vgTone + 0.5);
           vTA = texelFetch(uShrubPal, ivec2(11, row), 0).rgb; vTA *= vTA;
           vTB = texelFetch(uShrubPal, ivec2(12, row), 0).rgb; vTB *= vTB;
+          vFlow = vec4(0.0);
+        } else {
+          // a tree: its model's crown, and its leaves' own mean colour (the playground's photographs) lit and shaded, in
+          // its stand's tint and the season's dust; its bloom over a share of it in flower
+          C = vegModel(1).xyz; R = vegModel(2).xyz;
+          vec3 lm = vegDust(vegModel(6).rgb * vegTint());
+          vTA = lm * 1.15; vTB = lm * 0.6;
+          vegFlowers(); vFlow = vec4(vgFlowC, vgFlowS);
         }
         // (the crown's middle where the trunk's bend carries it)
         vec3 cTop = vegTurn(vegBend(vec3(0.0, C.y * vgScale.y, 0.0)));
@@ -824,11 +828,46 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
         if (corner.z > 0.5) {
           // the trunk (where the impostor is the whole tree, on Low): a strip from the ground to the crown's middle,
           // dropped while it is under a pixel wide
-          float tr = uVegStem[vgSp] * uVegH[vgSp] * vgS;
+          float tr = vgM0.z * vgM0.x * vgS;
           wp = (modelMatrix * vec4(aInst.xyz, 1.0)).xyz + right * (corner.x * tr) + (modelMatrix * vec4(cTop, 0.0)).xyz * corner.y;
           vUv = vec2(9.0, corner.x);
           if (vgPx < 14.0 || vgKind >= 0) vVegFade.x = 0.0;
         }
+        #if VEG_IMP > 0
+        vImpL = -1.0;
+        // (Quality.vegImpostorPx: a tree shorter on screen than that reads one picture a pixel, not three, the line moved
+        // about by its seed so it never stands as a ring)
+        vec4 m6 = vegModel(6);
+        bool impOn = uImpOn > 0.5 && vgKind < 0 && m6.w >= 0.0;
+        vImpOne = vgPx < uImpPx * (0.8 + 0.4 * vgSeed) ? 1.0 : 0.0;
+        // (the trunk's strip goes: the pictures are of the whole tree, its trunk and roots too)
+        if (impOn && corner.z > 0.5) vVegFade.x = 0.0;
+        if (impOn && corner.z < 0.5) {
+          // the quad through the sphere its kind was baked round, facing the camera in the tree's own frame (its turn
+          // undone), scaled to this model at scale 1 (the model table) and then by the tree's own scale
+          vec4 S = vegModel(7);
+          vec3 k = vgScale;
+          vec3 cw = (modelMatrix * vec4(aInst.xyz + vegTurn(S.xyz * k), 1.0)).xyz;
+          vec3 Vw = cameraPosition - cw;
+          vec3 Vl = vec3(Vw.x * vgCos - Vw.z * vgSin, Vw.y, Vw.z * vgCos + Vw.x * vgSin);
+          #if VEG_IMP == 1
+          Vl.y = 0.0;   // (the billboard: upright, turning only about the trunk)
+          #endif
+          Vl = normalize(Vl + vec3(1e-5, 0.0, 0.0));
+          vec3 ref = abs(Vl.y) > 0.999 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+          vec3 r = normalize(cross(ref, Vl)), u = cross(Vl, r);
+          // (the quad only as large as the upright cylinder that holds the tree, seen from here (measured in the bake:
+          // the model table), not the whole sphere: half its pixels from the side)
+          float hh = vegModel(4).w, rc = vegModel(8).w;
+          vec2 ext = vec2(rc * sqrt(max(1.0 - r.y * r.y, 0.0)) + hh * abs(r.y), rc * sqrt(max(1.0 - u.y * u.y, 0.0)) + hh * abs(u.y));
+          ext = min(ext * 1.02, vec2(S.w));
+          vec3 pl = S.xyz + r * (corner.x * ext.x) + u * (corner.y * ext.y);
+          wp = (modelMatrix * vec4(aInst.xyz + vegTurn(pl * k), 1.0)).xyz;
+          vImpP = pl; vImpV = Vl; vImpL = m6.w; vImpTurn = vec2(vgCos, vgSin); vImpSC = S.xyz; vImpSR = S.w;
+          // (its leaves: baked in its own look (or its kind's first, scaled); this model's own over those, in its stand's tint)
+          vImpTint = vegModel(8).rgb * vegTint();
+        }
+        #endif
         vVegW = wp;
         vSun = vec3(dot(right, uVegSunDir), dot(up, uVegSunDir), dot(V, uVegSunDir));
         vUp = vec2(up.y, V.y);
@@ -842,9 +881,58 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
       uniform vec3 uVegSun; uniform vec3 uVegSkyC; uniform vec3 uVegGroundC; uniform vec3 uVegEnv;
       uniform highp sampler2DArray tShrC; uniform float uShrubTex;
       varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed; varying float vShrLayer;
+      flat varying vec4 vFlow;
+      #if VEG_IMP > 0
+      uniform highp sampler2DArray tImpC; uniform highp sampler2DArray tImpN; uniform highp sampler2DArray tImpV;
+      uniform vec3 uVegSunDir; uniform float uVegSky; uniform float uImpGain;
+      varying vec3 vImpP; flat varying vec3 vImpV; flat varying float vImpL; flat varying vec2 vImpTurn; flat varying vec3 vImpTint;
+      flat varying vec3 vImpSC; flat varying float vImpSR; flat varying float vImpOne;
+      // the impostor's lookup (src/render/treeImpostor.ts): the three pictures round the way it is seen from, the point
+      // carried to the tree's surface first (the billboard: the ring of pictures round the horizon, no depth)
+      #define IMP_C(uv, dx, dy) textureGrad(tImpC, vec3(uv, vImpL), dx, dy)
+      #define IMP_NM(uv, dx, dy) textureGrad(tImpN, vec3(uv, vImpL), dx, dy)
+      #define IMP_VS(uv, dx, dy) textureGrad(tImpV, vec3(uv, vImpL), dx, dy)
+      ${IMPOSTOR_GLSL}
+      #endif
       void main() {
         float n = vegIGN(floor(gl_FragCoord.xy));
         if (n >= vVegFade.x || n < 1.0 - vVegFade.y) discard;
+        #if VEG_IMP > 0
+        if (vImpL >= 0.0) {
+          // the tree as its own pictures show it, every card of it (12 Dec 2026, Kobina: "the impostors should look like
+          // LOD 0"): cover kept at every distance by the bake's own mips, so no boost, tone or sphere is laid over it
+          vec3 col, N, p = vImpP - vImpSC; float cls; vec4 vis;
+          // (p's gradients here, where every pixel of the four takes them: two trees can share the four)
+          vec3 dpx = dFdx(p), dpy = dFdy(p);
+          float a = vImpOne > 0.5 ? impSampleOne(p, dpx, dpy, vImpV, vImpSR, col, N, cls, vis) : impSampleD(p, dpx, dpy, vImpV, vImpSR, col, N, cls, vis);
+          if (a < 0.5) discard;
+          float leaf = smoothstep(0.05, 0.2, cls);
+          vec3 alb = col * uImpGain;
+          alb *= mix(vec3(1.0), vImpTint, leaf);
+          // (its flowers where its cards would show them: a card flowers while its place in the flowering order, kept in
+          // the pictures, is under the tree's share in flower; far off, where a texel holds many cards, that share)
+          float t = clamp((cls - 0.25) / 0.75, 0.0, 1.0);
+          float fl = leaf * smoothstep(vFlow.w + 0.06, vFlow.w - 0.06, t) * step(0.001, vFlow.w);
+          alb = mix(alb, vFlow.rgb * 1.1, fl * 0.85);
+          // (the sun's reach into the crown, as its shadow close to: the bake's, the sun's way turned into the tree's frame)
+          vec3 Ll = vec3(uVegSunDir.x * vImpTurn.x - uVegSunDir.z * vImpTurn.y, uVegSunDir.y, uVegSunDir.z * vImpTurn.x + uVegSunDir.x * vImpTurn.y);
+          float shade = impSun(vis, Ll);
+          N = vec3(N.x * vImpTurn.x + N.z * vImpTurn.y, N.y, N.z * vImpTurn.x - N.x * vImpTurn.y);
+          float nl = max(dot(N, uVegSunDir), 0.0);
+          // (as the leaves close to are lit (leafMaterial): the sun through them towards the camera, deep leaves passing
+          // less; the sky's warm light through them; the sun's white highlight, roughness 0.75 (bark 0.93))
+          vec3 Vw = vec3(vImpV.x * vImpTurn.x + vImpV.z * vImpTurn.y, vImpV.y, vImpV.z * vImpTurn.x - vImpV.x * vImpTurn.y);
+          float vl = max(dot(-Vw, uVegSunDir), 0.0);
+          vec3 thru = leaf * 0.65 * (pow(vl, 4.0) * 1.6 + vl * 0.25) * vec3(1.0, 1.05, 0.55);
+          vec3 lit = uVegSun * (nl * shade + thru) + mix(uVegGroundC, uVegSkyC, N.y * 0.5 + 0.5) + uVegEnv + vec3(0.13, 0.1, 0.06) * uVegSky * leaf;
+          vec3 spec = uVegSun * 3.14159265 * nl * shade * impGGX(N, Vw, uVegSunDir, mix(0.93, 0.75, leaf));
+          gl_FragColor = vec4(alb * lit + spec, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          ${FRAG_HAZE}
+          return;
+        }
+        #endif
         if (vUv.x > 4.0) {
           // trunk: bark, rounded by its own width
           vec3 bark = vec3(0.1, 0.075, 0.055) * (0.55 + 0.45 * sqrt(max(1.0 - vUv.y * vUv.y, 0.0)));
@@ -872,6 +960,7 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
         float ph = vSeed * 31.0;
         float clump = 0.5 + 0.27 * sin(vUv.x * 5.3 + ph) * sin(vUv.y * 4.7 + ph * 1.7) + 0.23 * sin((vUv.x + vUv.y) * 8.9 + ph * 2.3) * sin((vUv.x - vUv.y) * 7.3 + ph);
         vec3 alb = leafc.x >= 0.0 ? leafc * (0.72 + 0.4 * clump) : mix(vTB, vTA, 0.35 + 0.5 * clump) * (0.62 + 0.3 * clump);
+        alb = mix(alb, vFlow.rgb * (0.7 + 0.35 * clump), vFlow.w * 0.4 * smoothstep(0.35, 0.75, clump)); // flowers (vegFlowers)
         alb *= mix(0.45, 1.05, smoothstep(-0.9, 0.7, ny));         // dark underside / inner crown
         vec3 lit = uVegSun * max(nl * 0.8 + 0.2, 0.0) + mix(uVegGroundC, uVegSkyC, ny * 0.5 + 0.5) + uVegEnv;
         gl_FragColor = vec4(alb * lit, 1.0);
@@ -883,12 +972,11 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
 }
 
 // ---------------------------------------------------------------------------------------------- geometry
-/** one model part's vertex data, shared by every geometry that draws it */
-interface Base { attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>; index: THREE.BufferAttribute; tris: number; bytes: number }
+/** one part's vertex data (every tree model's merged, or a shrub kind's), shared by everything that draws it */
+interface Base { attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>; index: THREE.BufferAttribute; tris: number; bytes: number; wide: boolean }
 
-/** a part's kind: a leaf-card canopy, a solid crown (a palm's cheaper crowns too), a palm's near crown (every leaflet
- *  with its midrib point and rank: tools/veg/palms.mjs), a trunk */
-function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'fronds' | 'trunk' | 'shrub'): Base {
+/** a part's kind: leaf cards (with their ranks and centres), a trunk, a shrub's */
+function basePart(c: Container, key: string, kind: 'cards' | 'trunk' | 'shrub'): Base {
   const pos = c.i16(`${key}_pos`), nrm = c.i8(`${key}_nrm`);
   const pb = new THREE.InterleavedBuffer(pos, 4), nb = new THREE.InterleavedBuffer(nrm, 4);
   const attrs: Base['attrs'] = {
@@ -906,43 +994,38 @@ function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'fronds'
     attrs.aLeaf = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(leaf, 4), 4, 0, true);
     attrs.aUv = new THREE.BufferAttribute(uv, 2, false);
     bytes += card.byteLength + leaf.byteLength + uv.byteLength;
-    const idx = c.u16(`${key}_idx`);
-    return { attrs, index: new THREE.BufferAttribute(idx, 1), tris: idx.length / 3, bytes: bytes + idx.byteLength };
-  }
-  if (kind === 'canopy' || kind === 'fronds') {
+  } else if (kind === 'cards') {
+    // (a card's rank, its centre, its uv in the twig atlas, and its exposure / variation / kind and limb)
     attrs.aRank = new THREE.InterleavedBufferAttribute(pb, 1, 3, false);
-    const card = c.i16(`${key}_card`);
-    attrs.aCard = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(card, 4), 3, 0, false);
-    bytes += card.byteLength;
-    if (kind === 'canopy') {
-      const uv = c.f32(`${key}_uv`);
-      attrs.uv = new THREE.BufferAttribute(uv, 2);
-      bytes += uv.byteLength;
-    }
-  }
-  if (kind !== 'trunk') {
-    // (all four bytes: the palms keep how far along a leaflet a vertex is and its kind in the last two; zero elsewhere)
-    const leaf = c.u8(`${key}_leaf`);
+    const card = c.i16(`${key}_card`), uv = c.f32(`${key}_uv`), leaf = c.u8(`${key}_leaf`), cb = new THREE.InterleavedBuffer(card, 4);
+    attrs.aCard = new THREE.InterleavedBufferAttribute(cb, 3, 0, false);
+    // (a palm frond's way to its attachment, x and z: the centre's fourth word, 0 for every other card)
+    attrs.aCardW = new THREE.InterleavedBufferAttribute(cb, 1, 3, false);
+    attrs.uv = new THREE.BufferAttribute(uv, 2);
     attrs.aLeaf = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(leaf, 4), 4, 0, true);
-    bytes += leaf.byteLength;
+    bytes += card.byteLength + uv.byteLength + leaf.byteLength;
   } else {
+    // (its light at the vertex, the texture's wraps round the tube, its scaffold limb (the wind moves each on its own),
+    // and the bark's uv)
     const ao = c.u8(`${key}_ao`), uv = c.f32(`${key}_uv`), ab = new THREE.InterleavedBuffer(ao, 4);
     attrs.aAo = new THREE.InterleavedBufferAttribute(ab, 1, 0, true);
-    // (a palm's stem: how far up it a vertex is, and its kind: the bark or the fibrous boot under the crown)
     attrs.aTrk = new THREE.InterleavedBufferAttribute(ab, 2, 1, true);
+    attrs.aLimb = new THREE.InterleavedBufferAttribute(ab, 1, 3, true);
     attrs.aBuv = new THREE.BufferAttribute(uv, 2);
     bytes += ao.byteLength + uv.byteLength;
   }
-  const idx = c.u16(`${key}_idx`);
-  return { attrs, index: new THREE.BufferAttribute(idx, 1), tris: idx.length / 3, bytes: bytes + idx.byteLength };
+  // (every model's part merged holds more than 65,536 vertices where it is the near one: 32-bit indices)
+  const wide = c.dtype(`${key}_idx`) === 'u32';
+  const idx = wide ? c.u32(`${key}_idx`) : c.u16(`${key}_idx`);
+  return { attrs, index: new THREE.BufferAttribute(idx, 1), tris: idx.length / 3, bytes: bytes + idx.byteLength, wide };
 }
 
 interface Range { start: number; count: number }
 
 /**
- * The instance records of one list (a model on a rung). They are `cap` records at record `at` of the two buffers every
- * list shares, which is where the worker writes them: the vertex attributes below point there once and for all, so an
- * answer from the worker is drawn by swapping its buffers in. Nothing is copied on the main thread.
+ * The instance records of one shrub list (a kind on a rung). They are `cap` records at record `at` of the two buffers
+ * every list shares, which is where the worker writes them: the vertex attributes below point there once and for all,
+ * so an answer from the worker is drawn by swapping its buffers in. Nothing is copied on the main thread.
  */
 class List {
   readonly inst: THREE.InterleavedBufferAttribute;
@@ -976,18 +1059,84 @@ function instanced(base: Base, list: List): THREE.InstancedBufferGeometry {
   return g;
 }
 
+/** the trees of one rung in the last answer: how many models (draws), each one's model and instances */
+interface RungDraw { n: number; model: Int32Array; inst: Int32Array }
+
 /**
- * A block of impostors: two vertex buffers the worker's chunks are put into, a run each (four vertices a plant, or
- * eight with a trunk strip), and one mesh. A frame draws the runs the worker's last answer listed as in view, all in
- * one call, so the draws do not grow with the chunks loaded. The buffers are WebGL's alone: no copy stays in the page.
+ * One part of the trees on one rung, for every model at once: a mesh over every model's part merged, which three
+ * draws with no instances (it binds the program, the uniforms and the vertex arrays, and draws nothing), and whose
+ * onAfterRender (onAfterShadow: the shadow casters) then draws the models in view in one multi-draw: each draw a
+ * model's stretch of the index, its instances its records (VEG_MD).
+ */
+interface Leader { mesh: THREE.Mesh; part: Part; rung: number; type: number; bytes: number; offsets: Int32Array; counts: Int32Array; tris: number }
+
+/**
+ * A block of impostors: two textures the worker's chunks are put into, a run each, a plant's record a texel (20
+ * bytes a plant: until 12 Dec 2026 two vertex buffers held a copy for each of its four or eight vertices), and one
+ * mesh with no vertex attributes: a vertex reads its plant's record by its number (four vertices a plant, or eight
+ * with a trunk strip). A frame draws the runs the worker's last answer listed as in view, all in one call, so the
+ * draws do not grow with the chunks loaded. The textures are WebGL's alone: no copy stays in the page.
  */
 interface FarBlock {
-  mesh: THREE.Mesh; geo: THREE.BufferGeometry; f: WebGLBuffer; b: WebGLBuffer;
+  mesh: THREE.Mesh; geo: THREE.BufferGeometry; rec: THREE.DataTexture; prm: THREE.DataTexture;
   /** the runs to draw: first index byte and indices of each; triangles of all but the first */
   starts: Int32Array; counts: Int32Array; n: number; rest: number;
 }
 /** runs a block can draw at once */
 const BLOCK_RUNS = 128;
+
+/** each model's stem as a share of its height (the far trunk strip, on Low): a palm's its own, a tree's the street
+ *  tree's (src/veg/species.ts VEG_STEM) */
+const stemOf = (name: string): number => (name === 'royal' ? VEG_STEM[7] : name === 'palm' ? VEG_STEM[6] : VEG_STEM[0]);
+
+/** the model table: a column a model, MT_ROWS rows (VERT_PARS uVegModel); the impostors' rows where they are baked */
+function modelTable(): Float32Array {
+  const t = new Float32Array(MAX_DRAWS * MT_ROWS * 4);
+  const put = (m: number, row: number, a: number, b: number, c: number, d: number) => t.set([a, b, c, d], (row * MAX_DRAWS + m) * 4);
+  const H = (m: number) => VEG_TREE_GEO[VEG_TREE_MODELS[m].geo].height;
+  VEG_TREE_MODELS.forEach((m, i) => {
+    const g = VEG_TREE_GEO[m.geo];
+    put(i, 0, g.height, g.trunk, stemOf(m.name), m.flower);
+    put(i, 1, g.centre[0], g.centre[1], g.centre[2], m.uv[0]);
+    put(i, 2, g.radii[0], g.radii[1], g.radii[2], m.uv[1]);
+    put(i, 3, m.bloom[0], m.bloom[1], m.bloom[2], m.bark);
+    // (its impostor: the layer baked from this model itself (12 Dec 2026), else from another of its kind scaled to this
+    // one's height, its leaves' colour over the baked ones'; -1 none. Row 4's w and row 8's w: the upright cylinder
+    // that holds it, half its height and its radius, the quad drawn only that large)
+    let L = VEG_IMP.findIndex((e) => e.model === i);
+    if (L < 0) L = VEG_IMP.findIndex((e) => { const b = VEG_TREE_MODELS[e.model]; return b && (m.kind >= 0 ? b.kind === m.kind : b.geo === m.geo); });
+    const e = L >= 0 ? VEG_IMP[L] : null, k = e ? H(i) / H(e.model) : 1;
+    // (a palm's bark tint and swing: its playground preset's, src/veg/palms.gen.ts)
+    const pl = m.kind < 0 ? PALM_LOOK[m.name] : undefined, bt = pl?.barkTint ?? m.barkTint;
+    put(i, 4, bt[0], bt[1], bt[2], e ? e.hh * k : 0);
+    const sw = pl?.swing ?? PALM_SWING;
+    put(i, 9, sw[0], sw[1], sw[2], sw[3]);
+    // (a palm's second bark, its leaves' roughness and its neck: palms session, 12 Dec 2026)
+    const palm = m.kind < 0, b2 = m.bark2;
+    put(i, 10, b2 ? b2[0] : -1, b2 ? pl?.bark2 ?? PALM_BARK2 : 0, b2 ? b2[1] : 1, palm ? pl?.gloss ?? PALM_GLOSS : 0);
+    put(i, 11, palm ? pl?.neck ?? PALM_NECK[m.name] ?? 0.4 : 0, 0, 0, 0);
+    put(i, 5, m.fruit[0], m.fruit[1], m.fruit[2], m.fruit[3]);
+    put(i, 6, m.leaf[0], m.leaf[1], m.leaf[2], L);
+    if (e) {
+      const b = VEG_TREE_MODELS[e.model];
+      put(i, 7, e.centre[0] * k, e.centre[1] * k, e.centre[2] * k, e.radius * k);
+      put(i, 8, m.leaf[0] / Math.max(b.leaf[0], 1e-4), m.leaf[1] / Math.max(b.leaf[1], 1e-4), m.leaf[2] / Math.max(b.leaf[2], 1e-4), e.rc * k);
+    } else put(i, 8, 1, 1, 1, 0);
+  });
+  return t;
+}
+
+/** a float or byte texture of data (no filtering, no mipmaps), read with texelFetch */
+function dataTexture(data: Float32Array | Uint8Array, w: number, h: number, fmt: 'f32' | 'u8x4' | 'r32'): THREE.DataTexture {
+  const t = fmt === 'u8x4' ? new THREE.DataTexture(data, w, h, THREE.RGBAIntegerFormat, THREE.UnsignedByteType)
+    : new THREE.DataTexture(data, w, h, fmt === 'r32' ? THREE.RedFormat : THREE.RGBAFormat, THREE.FloatType);
+  if (fmt === 'u8x4') t.internalFormat = 'RGBA8UI';
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.flipY = false;
+  t.needsUpdate = true;
+  return t;
+}
 
 // ---------------------------------------------------------------------------------------------- the system
 export interface VegOptions {
@@ -1013,19 +1162,50 @@ export interface VegOptions {
 export class Vegetation implements VegHost {
   /** models, textures and programs are in place: the layer streams from then on */
   ready = false;
-  /** the leaf atlas (and its normals on High and Ultra) and the sky's light through leaves, once loaded: the hedges
-   *  drawn in the editor fake their leaves with them as the canopies do (src/render/lines.ts) */
+  /** the old leaf atlas (and its normals on High and Ultra) and the sky's light through leaves, once loaded: the hedges
+   *  fake their leaves with them (src/render/lines.ts); the trees no longer use it */
   leafKit: { col: THREE.Texture; nrm: THREE.Texture | null; sky: { value: number }; season: { value: THREE.Vector2 } } | null = null;
+  private readonly windTo = { x: 1, z: 0 };
   /** what the picker must leave out */
   get roots(): THREE.Object3D[] { return [this.group, this.farGroup]; }
+  /** the far trees' baked impostors or billboards (Quality.vegImpostor) drawn, or the ellipsoid in their place; null
+   *  where there are none (the preset's 0, or no atlas baked or loaded). A uniform: switched live, nothing compiled */
+  get impostors(): boolean | null {
+    const U = this.farMat?.uniforms;
+    return U && U.tImpC.value ? U.uImpOn.value > 0.5 : null;
+  }
+  setImpostors(on: boolean): void {
+    const U = this.farMat?.uniforms;
+    if (U && U.tImpC.value) U.uImpOn.value = on ? 1 : 0;
+  }
   failed = false;
-  /** the instance lists' meshes, and the blocks of impostors: its two roots in the scene (nothing else may draw them:
-   *  their shape comes from their vertex shaders) */
+  /** the trees' and shrubs' meshes, and the blocks of impostors: its two roots in the scene (nothing else may draw
+   *  them: their shape comes from their vertex shaders) */
   private readonly group = new THREE.Group();
   private readonly farGroup = new THREE.Group();
+  /** the shrubs' lists, a kind's near and far (the selector's lists from N_TREE_LIST on) */
   private readonly lists: List[] = [];
   private listF: THREE.InstancedInterleavedBuffer | null = null;
   private listB: THREE.InstancedInterleavedBuffer | null = null;
+  // ---- the trees: each rung's records as textures, the draws of the last answer, the parts drawn for every model
+  private readonly rd: RungDraw[] = Array.from({ length: N_RUNG }, () => ({ n: 0, model: new Int32Array(MAX_DRAWS), inst: new Int32Array(MAX_DRAWS) }));
+  /** where each rung's stretch of records starts, and its cap */
+  private readonly rungAt = new Int32Array(N_RUNG);
+  private readonly rungCap = new Int32Array(N_RUNG);
+  private readonly leaders: Leader[] = [];
+  private recTex: THREE.DataTexture | null = null;
+  private prmTex: THREE.DataTexture | null = null;
+  private readonly drawTable = new Float32Array(MAX_DRAWS * N_RUNG);
+  private readonly drawTex = dataTexture(this.drawTable, MAX_DRAWS, N_RUNG, 'r32');
+  private readonly modelTex = dataTexture(modelTable(), MAX_DRAWS, MT_ROWS, 'f32');
+  /** the ranges of the records' textures sent after an answer (a row each at most: three sends a range a row) */
+  private readonly recRanges: Range[] = Array.from({ length: 64 }, () => ({ start: 0, count: 0 }));
+  private readonly prmRanges: Range[] = Array.from({ length: 64 }, () => ({ start: 0, count: 0 }));
+  /** every model's part merged (the card rung's only where it is drawn), and each geometry's stretch of its index */
+  private bases: Partial<Record<Part, Base>> = {};
+  private ranges: Partial<Record<Part, Uint32Array>> = {};
+  /** a knocked-down tree's parts and materials (the card rung's, else the middle's) */
+  private loose: { part: Part; mat: THREE.Material }[] = [];
   /** the worker (src/workers/veg.worker.ts) and the two pairs of buffers that go back and forth: one holds the lists
    *  being drawn, the other is free for the next request (null while it is with the worker: one request at a time) */
   private worker: Worker | null = null;
@@ -1060,12 +1240,11 @@ export class Vegetation implements VegHost {
   private lastF = 0;
   private dirty = true;
   private time = 0;
-  /** the game's (shake, gone, debris): the next slot of the trees struck and when the last stops swaying; the next
-   *  slot of the trees down; each model's parts a knocked-down one is drawn with (the near rung's, else the middle's) */
+  /** the game's (shake, gone): the next slot of the trees struck and when the last stops swaying; the next slot of the
+   *  trees down */
   private hitAt = 0;
   private hitUntil = -1;
   private goneAt = 0;
-  private readonly looseParts: { base: Base; mat: THREE.Material }[][] = [];
   private readonly wide = new THREE.PerspectiveCamera();
   private readonly frustum = new THREE.Frustum();
   private readonly m4 = new THREE.Matrix4();
@@ -1073,21 +1252,23 @@ export class Vegetation implements VegHost {
   private readonly tmpC = new THREE.Color();
   private enabled = true;
   /** running numbers for the overlay and the harness */
-  private st = { card: 0, mid: 0, far: 0, shadow: 0, shrubNear: 0, shrubFar: 0, selects: 0, selectMs: 0, selectMsMax: 0, applyMs: 0, applyMsMax: 0, visited: 0, chunks: 0, impostors: 0, tris: 0, blocks: 0, runs: 0 };
+  private st = { card: 0, mid: 0, far: 0, shadow: 0, shrubNear: 0, shrubFar: 0, models: 0, selects: 0, selectMs: 0, selectMsMax: 0, applyMs: 0, applyMsMax: 0, visited: 0, chunks: 0, impostors: 0, tris: 0, blocks: 0, runs: 0, hidden: 0 };
+  /** the hiding (Quality.vegHide; setHide): on, where its view's depths travel in the lists' buffer (0: they
+   *  do not), their texture, the view the request now out was made through, the camera's height and speed */
+  private hideOn = true;
+  private hideOff = 0;
+  private hideTex: THREE.DataTexture | null = null;
+  private readonly hideAt = { R: new THREE.Matrix3(), C: new THREE.Vector3(), p00: 0, p11: 0 };
+  private agl = 0;
+  private speed = 0;
+  private readonly prevPos = new THREE.Vector3(1e9, 0, 0);
   /** the main thread's time in this file since resetMain() (ms, and how often), for tools/veg/mainprof.mjs: update()
    *  each frame, a request to the worker, its answer, a chunk arriving or leaving */
   private mm = { frames: 0, frame: 0, requests: 0, request: 0, answers: 0, answer: 0, answerMax: 0, chunks: 0, chunk: 0 };
   /** the longest unbroken stretches of load() on the main thread (ms), by what they did */
   private readonly loadMs: Record<string, number> = {};
-  private readonly triCard: number[] = [];
-  /** the palms on the leaf-card rung: their near crown and stem's triangles, and the cheaper ones' */
-  private readonly triPalm: ([number, number] | undefined)[] = [];
-  /** the palms on the leaf-card rung draw their near crowns (setPalmDetail) */
-  private palmNear = true;
   /** the shrubs draw their models, near and far (setShrubDetail; off: every shrub its impostor) */
   private shrubOn = true;
-  private readonly triMid: number[] = [];
-  private readonly triFar: number[] = [];
   /** what the worker has sent of the textures, and whoever waits for more */
   private readonly texGot = new Map<string, VegAnswer>();
   private wake: (() => void) | null = null;
@@ -1097,28 +1278,14 @@ export class Vegetation implements VegHost {
     // an impostor is two triangles; where it is the whole tree (no crowns on this preset) it has a trunk strip too
     this.farV = vegFarVerts(q);
     this.farPlants = 65536 / this.farV;               // (16-bit indices)
-    // the tone table: 16 x species, square roots of the linear colours (8 bits hold the dark greens better that way)
-    const pal = new Uint8Array(16 * N_SP * 4);
-    VEG_TONES.forEach((row, sp) => row.forEach((pair, t) => pair.forEach((c, k) => {
-      const at = (sp * 16 + t * 2 + k) * 4;
-      for (let a = 0; a < 3; a++) pal[at + a] = Math.round(Math.sqrt(Math.min(1, c[a])) * 255);
-      pal[at + 3] = 255;
-    })));
-    const palTex = new THREE.DataTexture(pal, 16, N_SP, THREE.RGBAFormat);
-    palTex.magFilter = palTex.minFilter = THREE.NearestFilter;
-    palTex.needsUpdate = true;
     this.common = {
       uVegLod: { value: new THREE.Vector4(900, BAND, 0, q.vegWind ? 1 : 0) },
-      // (a shrub's model is its own shape, at SHRUB_SCALE times its record's scale)
-      uVegShape: { value: VEG_SHAPE.map(([a, b], sp) => sp === SHRUB_SP ? new THREE.Vector2(SHRUB_SCALE, SHRUB_SCALE) : new THREE.Vector2(a, b)) },
-      uVegH: { value: new Float32Array(N_SP).fill(10) },
-      uVegTrunk: { value: Float32Array.from({ length: N_SP }, (_, sp) => VEG_MODEL_INFO[VEG_ARCH[sp]]?.trunk ?? 3) },
-      uVegPal: { value: palTex },
+      uVegWindDir: { value: new THREE.Vector2(1, 0) },
+      uVegModel: { value: this.modelTex },
       uVegSeason: { value: new THREE.Vector2(o.season, 0) },
-      uVegCrownC: { value: Array.from({ length: N_SP }, () => new THREE.Vector3(0, 8, 0)) },
-      uVegCrownR: { value: Array.from({ length: N_SP }, () => new THREE.Vector3(5, 4, 5)) },
-      uVegBark: { value: VEG_BARK.map((b) => new THREE.Vector4(...b)) },
-      uVegStem: { value: Float32Array.from(VEG_STEM) },
+      uVegCanopy: { value: q.vegCanopy },
+      // (the trees' records, read by the parts drawn for every model at once: made at load, sized by the caps)
+      uVegRec: { value: null }, uVegPrm: { value: null }, uVegDraw: { value: this.drawTex },
       // (the shrubs: a kind's height and crown, their rungs, their palette by kind and tone)
       uShrubH: { value: Float32Array.from(SHRUB_MODEL_INFO, (m) => m.height * SHRUB_SCALE) },
       uShrubRungs: { value: this.shrubRung },
@@ -1126,6 +1293,11 @@ export class Vegetation implements VegHost {
       uShrubCrownR: { value: SHRUB_MODEL_INFO.map((m) => new THREE.Vector3(...m.radii)) },
       uShrubPal: { value: shrubPaletteTexture(shrubPalette()) },
       uVegSky: { value: 1 },
+      // (how dark the deepest leaves are drawn, against the crown's outside: the leaf shader's occ)
+      uVegOcc: { value: 0.5 },
+      // (the crowns' own shade past the trees' shadow reach: how fast the sun dies through a crown (vSelf); the reach in
+      // force, from the worker each pass)
+      uVegSelf: { value: 2.6 }, uVegShadowR: { value: 0 },
       uVegEdge: { value: q.vegRadius },
       // (the shadow casters' place holds everything: a caster is drawn whole or not at all)
       uVegRungs: { value: [this.rung[R_CARD], this.rung[R_MID], this.rung[R_FAR], new THREE.Vector2(0, 1e9)] },
@@ -1142,6 +1314,7 @@ export class Vegetation implements VegHost {
       uVegSunDir: { value: new THREE.Vector3(0, 1, 0) }, uVegSun: { value: new THREE.Vector3(1, 1, 1) },
       uVegSkyC: { value: new THREE.Vector3() }, uVegGroundC: { value: new THREE.Vector3() }, uVegEnv: { value: new THREE.Vector3() },
     };
+    this.common.uVegSunDir = this.lightU.uVegSunDir;
     this.farRung.set(q.vegMinPx, 1e9);
     this.group.name = 'veg';
     this.group.matrixAutoUpdate = false;
@@ -1172,23 +1345,23 @@ export class Vegetation implements VegHost {
   }
 
   // ---- impostors: blocks of vertices, filled as the worker says
-  private blockBytes(): number { return this.farPlants * this.farV * 20 + (this.farIndex?.byteLength ?? 0); }
+  private blockBytes(): number { return this.farPlants * 20 + (this.farIndex?.byteLength ?? 0); }
 
   private block(i: number, ox: number, oz: number): FarBlock {
     let blk = this.blocks[i];
     if (!blk) {
-      const gl = this.o.renderer.getContext() as WebGL2RenderingContext;
-      const nv = this.farPlants * this.farV;
-      const f = gl.createBuffer(), b = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, f);
-      gl.bufferData(gl.ARRAY_BUFFER, nv * 16, gl.DYNAMIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      gl.bufferData(gl.ARRAY_BUFFER, nv * 4, gl.DYNAMIC_DRAW);
+      // its records' two textures, made on the GPU now from zeros that are then let go (the chunks' records are sent
+      // straight into them: onFar)
+      const rows = this.farPlants / FAR_W;
+      const rec = dataTexture(new Float32Array(this.farPlants * 4), FAR_W, rows, 'f32');
+      const prm = dataTexture(new Uint8Array(this.farPlants * 4), FAR_W, rows, 'u8x4');
+      this.o.renderer.initTexture(rec);
+      this.o.renderer.initTexture(prm);
+      (rec.image as { data: unknown }).data = null;
+      (prm.image as { data: unknown }).data = null;
       const geo = new THREE.BufferGeometry();
-      // (buffers of WebGL's own, which three draws from and never fills)
-      geo.setAttribute('aInst', new THREE.GLBufferAttribute(f, gl.FLOAT, 4, 4, nv) as unknown as THREE.BufferAttribute);
-      geo.setAttribute('aPrm', new THREE.GLBufferAttribute(b, gl.UNSIGNED_BYTE, 4, 1, nv) as unknown as THREE.BufferAttribute);
-      // (its own attribute object over the shared array: three frees a geometry's buffers with it, shared or not)
+      // (no attributes: only the indices. Its own attribute object over the shared array: three frees a geometry's
+      // buffers with it, shared or not)
       geo.setIndex(new THREE.BufferAttribute(this.farIndex!, 1));
       geo.boundingSphere = FAR_SPHERE;
       const mesh = new THREE.Mesh(geo, this.farMat!);
@@ -1197,7 +1370,13 @@ export class Vegetation implements VegHost {
       mesh.matrixAutoUpdate = false;
       mesh.visible = false;
       mesh.layers.set(this.o.layer);
-      const made: FarBlock = { mesh, geo, f, b, starts: new Int32Array(BLOCK_RUNS), counts: new Int32Array(BLOCK_RUNS), n: 0, rest: 0 };
+      const made: FarBlock = { mesh, geo, rec, prm, starts: new Int32Array(BLOCK_RUNS), counts: new Int32Array(BLOCK_RUNS), n: 0, rest: 0 };
+      // (the one material draws every block: this block's records for its draws)
+      mesh.onBeforeRender = (_r, _s, _c, _g, mat) => {
+        const U = (mat as THREE.ShaderMaterial).uniforms;
+        U.uFarRec.value = rec; U.uFarPrm.value = prm;
+        (mat as THREE.ShaderMaterial).uniformsNeedUpdate = true;
+      };
       // three draws the first run (the geometry's draw range); the others follow in one call, with the program and
       // the vertex array three has just bound
       mesh.onAfterRender = (renderer) => {
@@ -1228,25 +1407,75 @@ export class Vegetation implements VegHost {
     this.blocks[i] = undefined;
     this.farGroup.remove(blk.mesh);
     blk.geo.dispose();
-    // (three deletes them only if it has drawn the block)
-    const gl = this.o.renderer.getContext();
-    gl.deleteBuffer(blk.f);
-    gl.deleteBuffer(blk.b);
+    blk.rec.dispose();
+    blk.prm.dispose();
     memory.remove('veg', this.blockBytes());
     this.st.blocks--;
   }
 
-  /** a chunk's impostors from the worker: straight into their run of the block's buffers */
+  /** a chunk's impostors from the worker: straight into their run of the block's textures, a row at a time (bound
+   *  through three's state, so its record of what is bound stays true; three sets the unpacking before each of its
+   *  own uploads) */
   private onFar(m: Extract<VegAnswer, { type: 'far' }>): void {
     const t0 = performance.now();
     if (m.emptied >= 0) this.freeBlock(m.emptied);
     const blk = this.block(m.block, m.ox, m.oz);
-    const gl = this.o.renderer.getContext() as WebGL2RenderingContext, at = m.start * this.farV;
-    gl.bindBuffer(gl.ARRAY_BUFFER, blk.f);
-    gl.bufferSubData(gl.ARRAY_BUFFER, at * 16, m.vf);
-    gl.bindBuffer(gl.ARRAY_BUFFER, blk.b);
-    gl.bufferSubData(gl.ARRAY_BUFFER, at * 4, m.vb);
+    const r = this.o.renderer, gl = r.getContext() as WebGL2RenderingContext;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    for (const [tex, data, fmt, type] of [[blk.rec, m.vf, gl.RGBA, gl.FLOAT], [blk.prm, m.vb, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE]] as const) {
+      r.state.bindTexture(gl.TEXTURE_2D, (r.properties.get(tex) as { __webglTexture: WebGLTexture }).__webglTexture);
+      for (let t = m.start, end = m.start + m.n; t < end;) {
+        const e = Math.min(end, (Math.floor(t / FAR_W) + 1) * FAR_W);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, t & (FAR_W - 1), t >> FAR_SHIFT, e - t, 1, fmt, type, data, (t - m.start) * 4);
+        t = e;
+      }
+    }
     this.mm.chunk += performance.now() - t0;
+  }
+
+  // ---- the trees' parts, drawn for every model in view at once
+  /** a part's mesh on a rung (`shadow`: drawn in the sun's shadow passes only, with `mat` as its depth material) */
+  private leader(part: Part, rung: number, mat: THREE.Material, name: string, shadow: THREE.Material | null = null): Leader {
+    const base = this.bases[part]!, gl = this.o.renderer.getContext() as WebGL2RenderingContext;
+    const g = new THREE.InstancedBufferGeometry();
+    for (const k in base.attrs) g.setAttribute(k, base.attrs[k]);
+    g.setIndex(base.index);
+    g.instanceCount = 0;
+    g.boundingSphere = FAR_SPHERE;
+    const mesh = new THREE.Mesh(g, shadow ?? mat);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.visible = false;
+    const L: Leader = { mesh, part, rung, type: base.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bytes: base.wide ? 4 : 2,
+      offsets: new Int32Array(MAX_DRAWS), counts: new Int32Array(MAX_DRAWS), tris: 0 };
+    if (shadow) {
+      mesh.customDepthMaterial = mat as THREE.MeshDepthMaterial;
+      mesh.onAfterShadow = (renderer, _o, _c, _s, _g, depth) => this.drawLeader(L, renderer, depth);
+    } else mesh.onAfterRender = (renderer, _s, _c, _g, m) => this.drawLeader(L, renderer, m);
+    this.leaders.push(L);
+    this.group.add(mesh);
+    return L;
+  }
+
+  /** the multi-draw: each model in view on the leader's rung, its stretch of the part's index, its instances */
+  private drawLeader(L: Leader, renderer: THREE.WebGLRenderer, material: THREE.Material): void {
+    const d = this.rd[L.rung], n = d.n;
+    if (!n) return;
+    const gl = renderer.getContext() as WebGL2RenderingContext, md = this.multiDraw;
+    if (md) md.multiDrawElementsInstancedWEBGL(gl.TRIANGLES, L.counts, 0, L.type, L.offsets, 0, d.inst, 0, n);
+    else {
+      // (no extension: a draw a model, its number a uniform, as three's batches do)
+      const u = (renderer.properties.get(material) as { currentProgram: { getUniforms(): { setValue(gl: WebGL2RenderingContext, name: string, v: number): void } } }).currentProgram.getUniforms();
+      for (let k = 0; k < n; k++) {
+        u.setValue(gl, '_gl_DrawID', k);
+        gl.drawElementsInstanced(gl.TRIANGLES, L.counts[k], L.type, L.offsets[k], d.inst[k]);
+      }
+    }
+    renderer.info.render.calls++;
+    renderer.info.render.triangles += L.tris;
   }
 
   // ---- loading
@@ -1281,18 +1510,10 @@ export class Vegetation implements VegHost {
     const frame = () => new Promise<void>((r) => requestAnimationFrame(() => { lapT = performance.now(); r(); }));
     try {
       const cards = q.vegCardPx > 0, crowns = q.vegCrownPx > 0, nrm = q.preset === 'high' || q.preset === 'ultra';
-      // species tables: plant height and crown (tools/veg/bake.mjs writes them), through the model each species is drawn with
-      const H = this.common.uVegH.value as Float32Array;
-      const CC = this.common.uVegCrownC.value as THREE.Vector3[], CR = this.common.uVegCrownR.value as THREE.Vector3[];
-      const heights = new Float32Array(8).fill(10), arch = new Uint8Array(8);
-      for (let sp = 0; sp < N_SP; sp++) {
-        const a = VEG_ARCH[sp], m = VEG_MODEL_INFO[a];
-        H[sp] = heights[sp] = m.height * VEG_SHAPE[sp][1];
-        arch[sp] = a;
-        CC[sp].set(...m.centre);
-        CR[sp].set(...m.radii);
-      }
-      // ---- the worker: the selector, and the textures on their way while the models come
+      // (the impostors: where crowns load the textures, and once they are baked for these models)
+      const imp = crowns && VEG_IMP.length ? q.vegImpostor : 0;
+      // ---- the worker: the selector, and the textures on their way while the models come. A rung's cap is for every
+      // model's trees on it together, the fade bands' room in it
       const capCard = cards ? Math.ceil(q.vegCardMax * 1.35) + 8 : 0;
       const capMid = crowns ? Math.ceil((q.vegCrownMax / 3) * 1.35) + 8 : 0, capFar = crowns ? Math.ceil(q.vegCrownMax * 1.35) + 8 : 0;
       const capShadow = crowns && q.light && q.shadowCascades > 0 && q.vegShadowR > 0 ? q.vegShadowMax : 0;
@@ -1300,130 +1521,126 @@ export class Vegetation implements VegHost {
       const shrubs = crowns && q.shrubFarPx > 0 && q.shrubFarMax > 0;
       const capSN = shrubs && q.shrubPx > 0 ? Math.ceil(q.shrubMax * 1.35) + 8 : 0, capSF = shrubs ? Math.ceil(q.shrubFarMax * 1.35) + 8 : 0;
       const caps = [capCard, capMid, capFar, capShadow, capSN, capSF];
+      // (each model's height at scale 1, for the selector's height on screen)
+      const heights = new Float32Array(N_MODEL).fill(10);
+      VEG_TREE_MODELS.forEach((m, i) => { heights[i] = VEG_TREE_GEO[m.geo].height; });
       const worker = this.worker = new Worker(new URL('../workers/veg.worker.ts', import.meta.url), { type: 'module', name: 'veg' });
       worker.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
       worker.onerror = (e) => { console.error('vegetation worker', e.message); this.failed = true; this.wake?.(); };
-      worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, arch, shrubH: this.common.uShrubH.value as Float32Array, farVerts: this.farV, farPlants: this.farPlants, canopy: o.canopy ? Math.ceil(FADE.leaves.far * q.fade + 300) : 0 } satisfies VegRequest);
-      if (crowns) worker.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0, shrub: shrubs, shrubPx: q.shrubTexPx } satisfies VegRequest);
-      const [models, shrubModels] = await Promise.all([crowns ? fetchContainer(base + 'models.bin') : null, shrubs ? fetchContainer(base + 'shrubs.bin') : null]);
-      const info = models ? (models.container.meta.species as ModelInfo[]) : [];
+      worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, shrubH: this.common.uShrubH.value as Float32Array, farVerts: this.farV, farPlants: this.farPlants, canopy: o.canopy ? Math.ceil(FADE.leaves.far * q.fade + 300) : 0 } satisfies VegRequest);
+      // (the twig atlas at half its size where there are no leaf cards (Medium): the middle crowns' cards never cover
+      // enough of the screen to read it whole; 11 MB on the GPU instead of 45)
+      // (the textures are decoded in Rust in a worker of their own, closed once they are sent: src/workers/vegTex.worker.ts)
+      if (crowns) {
+        const tex = new Worker(new URL('../workers/vegTex.worker.ts', import.meta.url), { type: 'module', name: 'vegTex' });
+        tex.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
+        tex.onerror = (e) => { console.error('vegetation textures worker', e.message); this.failed = true; this.wake?.(); };
+        tex.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, twig: true, twigN: nrm && cards, twigDiv: cards ? 0 : 1, bark: true, barkN: nrm, shrub: shrubs, shrubPx: q.shrubTexPx } satisfies VegRequest);
+      }
+      const [models, shrubModels] = await Promise.all([crowns ? fetchContainer(base + 'eden.bin') : null, shrubs ? fetchContainer(base + 'shrubs.bin') : null]);
       const ready = await this.got('ready');
       lapT = performance.now();
       this.farIndex = (ready as Extract<VegAnswer, { type: 'ready' }>).index;
       this.multiDraw = renderer.extensions.get('WEBGL_multi_draw') as WEBGL_multi_draw | null;
-      this.farMat = farMaterial(this.common, this.lightU, o.shared, this.farV, this.farRung, this.shrubFarRung);
+      this.farMat = farMaterial(this.common, this.lightU, o.shared, this.farV, this.farRung, this.shrubFarRung, imp, crowns && q.vegHide > 0);
       const warm: THREE.Object3D[] = [];
       {
         const g = new THREE.BufferGeometry();
         g.setIndex(new THREE.BufferAttribute(new Uint16Array(3), 1));
         warm.push(new THREE.Mesh(g, this.farMat));
       }
+      memory.add('vegTextures', textureBytes(MAX_DRAWS, MT_ROWS) * 4 + textureBytes(MAX_DRAWS, N_RUNG));
       lap('tables');
       if (models) {
         const c = models.container;
-        // ---- textures: the leaf atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
-        const tex = await this.textures({ leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0, shrub: shrubs, aniso: q.texAniso }, frame);
+        // ---- textures: the twig atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
+        const tex = await this.textures({ leaf: true, leafN: nrm && cards, twig: true, twigN: nrm && cards, bark: true, barkN: nrm, shrub: shrubs, imp: imp > 0, aniso: q.texAniso }, frame);
+        // (the impostors: the far material draws them from here on, the ellipsoid until then)
+        if (tex.imp && this.farMat) {
+          const U = this.farMat.uniforms;
+          U.tImpC.value = tex.imp.col; U.tImpN.value = tex.imp.nrm; U.tImpV.value = tex.imp.vis; U.uImpOn.value = 1; U.uImpPx.value = q.vegImpostorPx;
+        }
         // (the shrubs' far stand-ins paint their kind's spray once the atlas is here: Quality.shrubFarLeaves)
         if (tex.shrub && q.shrubFarLeaves && this.farMat) { this.farMat.uniforms.tShrC.value = tex.shrub.col.value; this.farMat.uniforms.uShrubTex.value = 1; }
         memory.add('vegTextures', tex.bytes);
-        this.leafKit = { col: tex.leaf!, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
+        if (tex.leaf) this.leafKit = { col: tex.leaf, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
         await frame();
-        // ---- the lists: one pair of buffers for all of them, each list at its own place
-        const total = (capCard + capMid + capFar + capShadow) * N_MODEL + (capSN + capSF) * N_SHRUB, recs = VEG_HEAD + total;
-        const pair = () => ({ f: new Float32Array(recs * 4), b: new Uint8Array(recs * 4) });
+        // ---- the lists: one pair of buffers for all of them, the trees' rungs first (a stretch each, its models'
+        // records one after another), then each shrub list at its own place
+        let at = 0;
+        [capCard, capMid, capFar, capShadow].forEach((cap, r) => { this.rungAt[r] = at; this.rungCap[r] = cap; at += cap; });
+        const total = at + (capSN + capSF) * N_SHRUB;
+        // (the records as a texture too, whole rows: the buffers are as long)
+        const rows = Math.max(1, Math.ceil(total / REC_W)), recs = VEG_HEAD + rows * REC_W;
+        // (the hiding: its view's depths after the records, Quality.vegHide)
+        const hideN = q.vegHide > 0 ? VEG_HIDE_W * VEG_HIDE_H : 0;
+        const pair = () => ({ f: new Float32Array(recs * 4 + hideN), b: new Uint8Array(recs * 4) });
         this.cur = pair();
         this.spare = pair();
+        if (hideN && this.farMat) {
+          this.hideOff = recs * 4;
+          this.hideTex = dataTexture(this.cur.f.subarray(this.hideOff), VEG_HIDE_W, VEG_HIDE_H, 'r32');
+          this.farMat.uniforms.tHide.value = this.hideTex;
+          memory.add('vegTextures', VEG_HIDE_W * VEG_HIDE_H * 4);
+        }
         const lf = this.listF = new THREE.InstancedInterleavedBuffer(this.cur.f, 4), lb = this.listB = new THREE.InstancedInterleavedBuffer(this.cur.b, 4);
         lf.setUsage(THREE.DynamicDrawUsage);
         lb.setUsage(THREE.DynamicDrawUsage);
+        this.recTex = dataTexture(this.cur.f.subarray(VEG_HEAD * 4), REC_W, rows, 'f32');
+        this.prmTex = dataTexture(this.cur.b.subarray(VEG_HEAD * 4), REC_W, rows, 'u8x4');
+        this.common.uVegRec.value = this.recTex;
+        this.common.uVegPrm.value = this.prmTex;
         const clodOn = new THREE.Vector4(q.vegClod ? 1 / CLOD_FULL : 1e6, 0.22, q.vegSides ? -0.3 : -1.3, 0);
-        const palms = cards && q.vegPalm > 0 && info.some((m) => m.nearFronds);
         const clodOff = new THREE.Vector4(1e6, 1, -1.3, 0);
-        // one material a look, whatever the rung (the rung is in each record): each more is another set of uniforms
-        // three sends every frame, on this thread
+        // ---- every model's parts, merged: the near ones only where the card rung is drawn
+        for (const part of PARTS) {
+          if (!cards && (part === 'canopy' || part === 'trunkMid')) continue;
+          this.bases[part] = basePart(c, part, part.startsWith('trunk') ? 'trunk' : 'cards');
+          this.ranges[part] = Uint32Array.from((c.meta.ranges as Record<string, number[]>)[part]);
+        }
+        const twigs = { col: tex.twig!, nrm: tex.twigN }, twigsFlat = { col: tex.twig!, nrm: null };
+        const bark = { col: tex.bark!, nrm: tex.barkN }, barkFlat = { col: tex.bark!, nrm: null };
+        // one material a rung's part (the rung is a define: three sends a material's uniforms once for its draws in a row)
         const mats = {
-          leafCard: cards ? leafMaterial(this.common, clodOn, { col: tex.leaf!, nrm: tex.leafN }, 'veg-leaf-card') : null,
-          leaf: leafMaterial(this.common, clodOff, { col: tex.leaf!, nrm: null }, 'veg-leaf'),
-          crown: crownMaterial(this.common, 'veg-crown'),
-          barkCard: cards && tex.barkN ? barkMaterial(this.common, { col: tex.bark!, nrm: tex.barkN }, 'veg-bark-card') : null,
-          bark: barkMaterial(this.common, { col: tex.bark!, nrm: null }, 'veg-bark'),
-          frond: frondMaterial(this.common, 'veg-frond'),
-          // (the palms' near crowns and stems, on the leaf-card rung: Quality.vegPalm)
-          palmFronds: palms ? palmFrondMaterial(this.common, new THREE.Vector4(1 / q.vegPalm, 0.3, 0.8, 0), tex.palm, 'veg-palm-fronds') : null,
-          palmBark: palms ? palmBarkMaterial(this.common, tex.palm, 'veg-palm-bark') : null,
+          leafCard: cards ? leafMaterial(this.common, clodOn, twigs, 'veg-leaf-card', R_CARD, LeafPass.ONE, q.vegSelfShade) : null,
+          // (Quality.vegPrepass: the cards' depth first, then their colour where it is the front leaf's)
+          leafPre: cards && q.vegPrepass ? leafMaterial(this.common, clodOn, twigs, 'veg-leaf-pre', R_CARD, LeafPass.PRE, q.vegSelfShade) : null,
+          leafEq: cards && q.vegPrepass ? leafMaterial(this.common, clodOn, twigs, 'veg-leaf-eq', R_CARD, LeafPass.EQ, q.vegSelfShade) : null,
+          leafMid: leafMaterial(this.common, clodOff, twigsFlat, 'veg-leaf-mid', R_MID, LeafPass.ONE, q.vegSelfShade),
+          leafFar: leafMaterial(this.common, clodOff, twigsFlat, 'veg-leaf-far', R_FAR, LeafPass.ONE, q.vegSelfShade),
+          barkCard: cards ? barkMaterial(this.common, bark, 'veg-bark-card', R_CARD) : null,
+          barkMid: barkMaterial(this.common, barkFlat, 'veg-bark-mid', R_MID),
+          // (a knocked-down tree, drawn alone: the one-pass cards, its own instance buffers)
+          leafLoose: leafMaterial(this.common, cards ? clodOn : clodOff, cards ? twigs : twigsFlat, 'veg-leaf-loose', -1, LeafPass.ONE, q.vegSelfShade),
+          barkLoose: barkMaterial(this.common, cards ? bark : barkFlat, 'veg-bark-loose', -1),
           // (every shrub kind's near and far model: src/render/shrubs.ts)
           shrub: shrubModels && tex.shrub ? shrubMaterial(this.common, new THREE.Vector4(1 / SHRUB_FULL, 0.2, 0.9, 0), this.common.uShrubPal.value as THREE.Texture, tex.shrub, 'veg-shrub') : null,
         };
-        this.depthMat = capShadow ? shadowDepthMaterial(this.common) : null;
+        this.depthMat = capShadow ? shadowDepthMaterial(this.common, -1) : null;
+        const depthMD = capShadow ? shadowDepthMaterial(this.common, R_SHADOW) : null;
         const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
-        let bytes = recs * 20 * 3, at = VEG_HEAD;       // (the buffer on the GPU and the two that travel)
-        for (let a = 0; a < N_MODEL; a++) {
-          const m = info[a], name = VEG_MODELS[a];
-          const ls = caps.slice(0, 4).map((cap) => { const l = new List(at, cap, lf, lb); at += cap; return l; });
-          this.lists.push(...ls);
-          const add = (base: Base, list: List, mat: THREE.Material, part: string) => {
-            const mesh = new THREE.Mesh(instanced(base, list), mat);
-            mesh.name = `veg_${part}_${name}`;
-            mesh.frustumCulled = false;
-            mesh.matrixAutoUpdate = false;
-            mesh.visible = false;
-            list.meshes.push(mesh);
-            this.group.add(mesh);
-            bytes += base.bytes;
-            return mesh;
-          };
-          const leafy = m.leafCrown, frond = !!m.frond;
-          const crownMid = basePart(c, `${name}_crownMid`, leafy ? 'canopy' : 'crown'), crownFar = basePart(c, `${name}_crownFar`, leafy ? 'canopy' : 'crown');
-          const trunkMid = basePart(c, `${name}_trunkMid`, 'trunk');
-          const trunkFar = m.parts.trunkFar ? basePart(c, `${name}_trunkFar`, 'trunk') : trunkMid;
-          // a palm's near crown: every leaflet, and its detailed stem (Quality.vegPalm; at 0 its cheaper crown and stem)
-          const nearPalm = frond && !!m.nearFronds && !!mats.palmFronds;
-          if (cards) {
-            const canopy = nearPalm ? basePart(c, `${name}_canopy`, 'fronds') : frond ? (m.nearFronds ? crownMid : basePart(c, `${name}_canopy`, 'crown')) : basePart(c, `${name}_canopy`, 'canopy');
-            const trunk = frond && m.nearFronds && !nearPalm ? trunkFar : trunkMid;
-            const mc = add(canopy, ls[R_CARD], nearPalm ? mats.palmFronds! : frond ? mats.frond : mats.leafCard!, 'canopy');
-            const mt = add(trunk, ls[R_CARD], frond && mats.palmBark ? mats.palmBark : mats.barkCard ?? mats.bark, 'trunk');
-            this.looseParts[a] = [{ base: canopy, mat: mc.material as THREE.Material }, { base: trunk, mat: mt.material as THREE.Material }];
-            this.triCard[a] = canopy.tris + trunk.tris;
-            if (nearPalm) {
-              // (and the cheaper crown and stem on the same rung, hidden: setPalmDetail switches between the two on one
-              // page, for the measuring tools; they share the middle rung's vertex data, so this costs no GPU memory)
-              mc.userData.palm = mt.userData.palm = 'near';
-              const ac = add(crownMid, ls[R_CARD], mats.frond, 'canopyalt'), at2 = add(trunkFar, ls[R_CARD], mats.palmBark!, 'trunkalt');
-              ac.userData.palm = at2.userData.palm = 'alt';
-              this.triPalm[a] = [canopy.tris + trunk.tris, crownMid.tris + trunkFar.tris];
-            }
-          }
-          const mcm = add(crownMid, ls[R_MID], frond ? mats.frond : leafy ? mats.leaf : mats.crown, 'crown');
-          // (a palm's stem the same on the middle rung as on the near one, where the near one is drawn)
-          const mtf = add(trunkFar, ls[R_MID], frond && mats.palmBark ? mats.palmBark : mats.bark, 'trunkfar');
-          this.looseParts[a] ??= [{ base: crownMid, mat: mcm.material as THREE.Material }, { base: trunkFar, mat: mtf.material as THREE.Material }];
-          add(crownFar, ls[R_FAR], frond ? mats.frond : leafy ? mats.leaf : mats.crown, 'crownfar');
-          this.triMid[a] = crownMid.tris + trunkFar.tris;
-          this.triFar[a] = crownFar.tris;
-          if (capShadow) {
-            // the shadow passes draw the far crown for every tree near the camera; the main pass draws none of it
-            const list = ls[R_SHADOW];
-            const sg = instanced(crownFar, list);
-            const mesh = new THREE.Mesh(sg, proxyMat);
-            mesh.name = `vegshadow_${name}`;
-            mesh.frustumCulled = false;
-            mesh.matrixAutoUpdate = false;
-            mesh.customDepthMaterial = this.depthMat!;
-            mesh.onBeforeShadow = () => { sg.instanceCount = list.count; };
-            mesh.onAfterShadow = () => { sg.instanceCount = 0; };
-            list.geos.length = 0;                      // (its count is set only inside the shadow pass)
-            list.meshes.push(mesh);
-            this.group.add(mesh);
-          }
-        }
+        let bytes = recs * 20 * 3 + rows * REC_W * 20;    // (the buffers on the GPU and the two that travel; the textures)
+        for (const b of Object.values(this.bases)) bytes += b!.bytes;
+        if (cards) {
+          const two = !!mats.leafPre;
+          this.leader('canopy', R_CARD, two ? mats.leafEq! : mats.leafCard!, 'veg_canopy');
+          // (the cards' depth, drawn before anything else in the scene: it also hides what stands behind the crowns)
+          if (two) this.leader('canopy', R_CARD, mats.leafPre!, 'veg_canopy_pre').mesh.renderOrder = -20;
+          this.leader('trunkMid', R_CARD, mats.barkCard!, 'veg_trunk');
+          this.loose = [{ part: 'canopy', mat: mats.leafLoose }, { part: 'trunkMid', mat: mats.barkLoose }];
+        } else this.loose = [{ part: 'crownMid', mat: mats.leafLoose }, { part: 'trunkFar', mat: mats.barkLoose }];
+        this.leader('crownMid', R_MID, mats.leafMid, 'veg_crown');
+        this.leader('trunkFar', R_MID, mats.barkMid, 'veg_trunkfar');
+        this.leader('crownFar', R_FAR, mats.leafFar, 'veg_crownfar');
+        // the shadow passes draw the far crown for every tree near the camera; the main pass draws none of it
+        if (depthMD) this.leader('crownFar', R_SHADOW, depthMD, 'vegshadow_trees', proxyMat);
         // the shrubs: each kind's near model on its near list, its far model on its far one, after the trees' lists (the
         // selector's order: wasm/accra-veg N_TREE_LIST + kind * 2 + rung). A draw is a few microseconds here: one a kind
         // costs less than one mesh of every far model whose vertices each far shrub would walk (measured, worklog)
         const sc = shrubModels?.container;
         for (let k = 0; k < N_SHRUB; k++) {
           for (const [r, cap] of [[0, capSN], [1, capSF]] as const) {
-            const list = new List(at, cap, lf, lb);
+            const list = new List(VEG_HEAD + at, cap, lf, lb);
             at += cap;
             this.lists.push(list);
             if (!sc || !cap) continue;
@@ -1454,10 +1671,21 @@ export class Vegetation implements VegHost {
           }
         }
         memory.add('vegModels', bytes);
-        warm.push(...Object.values(mats).filter((m): m is THREE.MeshStandardMaterial => !!m).map((m) => {
-          const proto = this.group.children.find((ch) => (ch as THREE.Mesh).material === m) as THREE.Mesh;
-          return new THREE.Mesh(proto.geometry, m);
-        }));
+        // ---- the programs to compile: each material on a mesh it draws (the loose ones on a part with the attributes
+        // a copy has)
+        for (const L of this.leaders) warm.push(new THREE.Mesh(L.mesh.geometry, L.mesh.material));
+        const shrubProto = this.lists.find((l) => l.meshes.length)?.meshes[0];
+        if (shrubProto) warm.push(shrubProto);
+        const looseGeo = new THREE.InstancedBufferGeometry();
+        for (const [k, a] of Object.entries(this.bases[this.loose[0].part]!.attrs)) looseGeo.setAttribute(k, a);
+        looseGeo.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+        looseGeo.setAttribute('aPrm', new THREE.InstancedBufferAttribute(new Uint8Array(4), 4));
+        warm.push(new THREE.Mesh(looseGeo, mats.leafLoose));
+        const looseBark = new THREE.InstancedBufferGeometry();
+        for (const [k, a] of Object.entries(this.bases[this.loose[1].part]!.attrs)) looseBark.setAttribute(k, a);
+        looseBark.setAttribute('aInst', looseGeo.getAttribute('aInst'));
+        looseBark.setAttribute('aPrm', looseGeo.getAttribute('aPrm'));
+        warm.push(new THREE.Mesh(looseBark, mats.barkLoose));
         lap('lists and meshes');
       } else {
         // (no lists on this preset: the buffers that travel carry the camera out and the impostors' runs back)
@@ -1471,18 +1699,20 @@ export class Vegetation implements VegHost {
       for (const w of warm) {
         await frame();
         const g = new THREE.Group();
-        g.add(w);
+        g.add(w.parent ? new THREE.Mesh((w as THREE.Mesh).geometry, (w as THREE.Mesh).material) : w);
         const target = renderer.getRenderTarget();
         renderer.setRenderTarget(o.sceneTarget());
         done.push(renderer.compileAsync(g, o.camera, o.scene));
         renderer.setRenderTarget(target);
         lap('compile a program');
       }
-      if (this.depthMat) {
+      // (the depth programs: the trees' shadow casters drawn for every model at once, and one copy at a time)
+      const shadowLeader = this.leaders.find((L) => L.rung === R_SHADOW);
+      for (const [geo, mat] of [[shadowLeader?.mesh.geometry, shadowLeader?.mesh.customDepthMaterial], [shadowLeader?.mesh.geometry, this.depthMat]] as const) {
+        if (!geo || !mat) continue;
         await frame();
-        const proto = this.group.children.find((ch) => ch.name.startsWith('vegshadow_')) as THREE.Mesh;
         const dg = new THREE.Group();
-        dg.add(new THREE.Mesh(proto.geometry, this.depthMat));
+        dg.add(new THREE.Mesh(geo, mat));
         done.push(renderer.compileAsync(dg, o.camera, new THREE.Scene()));
         lap('compile a program');
       }
@@ -1490,9 +1720,12 @@ export class Vegetation implements VegHost {
       o.scene.add(this.group, this.farGroup);
       // ---- and every program drawn once, on nothing. A compiled program is not yet the GPU's pipeline: that is made
       // at its first draw (233 ms for the leaf cards on Apple's GPU, the first time the bench flight came close enough
-      // to a tree, at the same second of two flights). One record of zeros a list (a plant of no size, on no rung) and
-      // four such vertices for the impostors, for a few frames, while the layer is not yet streaming
+      // to a tree, at the same second of two flights). One draw of one record of zeros a rung (a plant of no size, on
+      // no rung), one a shrub list, and four such vertices for the impostors, for a few frames, while the layer is not
+      // yet streaming
       const show = (n: number) => {
+        for (const d of this.rd) { d.n = n; d.model[0] = 0; d.inst[0] = 1; }
+        for (const L of this.leaders) { L.offsets[0] = 0; L.counts[0] = 3; L.tris = 0; L.mesh.visible = n > 0; }
         for (const l of this.lists) {
           l.count = n;
           for (const g of l.geos) g.instanceCount = n;
@@ -1500,11 +1733,17 @@ export class Vegetation implements VegHost {
         }
       };
       const wg = new THREE.BufferGeometry();
-      wg.setAttribute('aInst', new THREE.BufferAttribute(new Float32Array(16), 4));
-      wg.setAttribute('aPrm', new THREE.BufferAttribute(new Uint8Array(16), 4));
       wg.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1));
       wg.boundingSphere = FAR_SPHERE;
       const wm = new THREE.Mesh(wg, this.farMat);
+      // (its record: one of zeros, in textures of a texel: an integer sampler with nothing of its kind bound draws
+      // nothing)
+      const wRec = dataTexture(new Float32Array(4), 1, 1, 'f32'), wPrm = dataTexture(new Uint8Array(4), 1, 1, 'u8x4');
+      wm.onBeforeRender = (_r, _s, _c, _g, mat) => {
+        const U = (mat as THREE.ShaderMaterial).uniforms;
+        U.uFarRec.value = wRec; U.uFarPrm.value = wPrm;
+        (mat as THREE.ShaderMaterial).uniformsNeedUpdate = true;
+      };
       wm.frustumCulled = false;
       wm.layers.set(o.layer);
       this.farGroup.add(wm);
@@ -1513,6 +1752,8 @@ export class Vegetation implements VegHost {
       show(0);
       this.farGroup.remove(wm);
       wg.dispose();
+      wRec.dispose();
+      wPrm.dispose();
       this.ready = !this.failed;
     } catch (e) {
       console.error('vegetation', e);
@@ -1521,19 +1762,82 @@ export class Vegetation implements VegHost {
   }
 
   /** The textures as the worker decoded them, put on the GPU a piece a frame. */
-  private async textures(want: { leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm: boolean; shrub: boolean; aniso: number }, frame: () => Promise<void>): Promise<VegTextures> {
+  private async textures(want: { leaf: boolean; leafN: boolean; twig: boolean; twigN: boolean; bark: boolean; barkN: boolean; shrub: boolean; imp: boolean; aniso: number }, frame: () => Promise<void>): Promise<VegTextures> {
     const { renderer } = this.o, laps = this.loadMs;
-    const timed = (name: string, f: () => void) => { const t = performance.now(); f(); laps[name] = +Math.max(laps[name] ?? 0, performance.now() - t).toFixed(2); };
+    const timed = (name: string, f: () => void) => {
+      const t = performance.now(); f();
+      laps[name] = +Math.max(laps[name] ?? 0, performance.now() - t).toFixed(2);
+    };
     const aniso = Math.min(want.aniso || 4, renderer.capabilities.getMaxAnisotropy());
     let bytes = 0;
-    const flat = async (name: string, srgb = false): Promise<THREE.Texture> => {
+    // The bytes go to the GPU in pieces, at most STRIP_BYTES a frame, every mip level the worker's (13 Dec 2026: three.js
+    // rebuilt a texture array's every level on the GPU after each layer it sent, 118 times for the barks and the
+    // shrubs, about 17 ms of the GPU's time each, so the frames ran late for two seconds and, on a busy machine, the
+    // main thread waited 100 to 450 ms on its calls; and each piece took a frame of its own, however small)
+    const gl = renderer.getContext() as WebGL2RenderingContext, st = renderer.state as unknown as {
+      bindTexture(type: number, tex: WebGLTexture): void; pixelStorei(k: number, v: number | boolean): void };
+    let sent = 0;
+    const room = async (n: number) => { if (sent > 0 && sent + n > STRIP_BYTES) { await frame(); sent = 0; } sent += n; };
+    /** a level of a texture (`depth` 0: a flat one, its rows in pieces; else an array's layers in pieces, whole, even
+     *  where one is more than a piece: a part of a layer written first has the driver clear the whole array before it,
+     *  a dropped frame for the bark's, while whole layers need no clearing), an sRGB one's pieces a tenth the size */
+    const send = async (target: number, tex: WebGLTexture, level: number, w: number, h: number, depth: number, data: Uint8Array, srgb: boolean) => {
+      const bind = () => {
+        st.bindTexture(target, tex);
+        st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        st.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      };
+      const cost = srgb ? SRGB_COST : 1, budget = STRIP_BYTES / cost, row = w * 4, layer = row * h;
+      if (depth) {
+        const n = Math.max(1, Math.floor(budget / layer));
+        for (let z = 0; z < depth; z += n) {
+          const k = Math.min(n, depth - z), piece = data.subarray(z * layer, (z + k) * layer);
+          await room(piece.byteLength * cost);
+          timed('texture layers', () => { bind(); gl.texSubImage3D(target, level, 0, 0, z, w, h, k, gl.RGBA, gl.UNSIGNED_BYTE, piece); });
+        }
+        return;
+      }
+      const n = Math.max(1, Math.floor(budget / row));
+      for (let j = 0; j < h; j += n) {
+        const k = Math.min(n, h - j), piece = data.subarray(j * row, (j + k) * row);
+        await room(piece.byteLength * cost);
+        timed('texture rows', () => { bind(); gl.texSubImage2D(target, level, 0, j, w, k, gl.RGBA, gl.UNSIGNED_BYTE, piece); });
+      }
+    };
+    /** the worker's levels as three takes them, for the storage it makes (the bytes are sent by `send`) */
+    const levelsOf = (data: Uint8Array, mips: Uint8Array[] | undefined, w: number, h: number) =>
+      mips ? [data, ...mips].map((d, l) => ({ data: d, width: Math.max(1, w >> l), height: Math.max(1, h >> l) })) : null;
+    /** all the levels sent, or the first and the GPU's mipmaps where the worker sent none (then three's storage holds
+     *  every level); then whole again, should three ever send it afresh (a lost context: its GPU mipmaps then) */
+    const fill = async (t: THREE.Texture, target: number, lv: { data: Uint8Array; width: number; height: number }[] | null, w: number, h: number, depth: number, data: Uint8Array) => {
+      const tex = (renderer.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture, srgb = t.colorSpace === THREE.SRGBColorSpace;
+      if (tex && lv) for (let l = 0; l < lv.length; l++) await send(target, tex, l, lv[l].width, lv[l].height, depth, lv[l].data, srgb);
+      else if (tex) {
+        await send(target, tex, 0, w, h, depth, data, srgb);
+        await frame(); sent = 0;
+        timed('texture mips', () => { st.bindTexture(target, tex); gl.generateMipmap(target); });
+      }
+      t.mipmaps = [];
+      t.generateMipmaps = true;
+      t.source.dataReady = true;
+    };
+    const flat = async (name: string, srgb = false, cut = false): Promise<THREE.Texture> => {
       const m = await this.got(name);
       let t: THREE.Texture, side: number;
+      let lv: ReturnType<typeof levelsOf> = null, pix: { data: Uint8Array; w: number; h: number } | null = null;
       if (m.type === 'layers') {
-        // pixels: one plain copy into WebGL
-        t = new THREE.DataTexture(m.data, m.size, m.h ?? m.size, THREE.RGBAFormat);
+        if (m.ms !== undefined) laps[`${name} cover mips (worker)`] = +m.ms.toFixed(1);
+        // pixels: three makes the texture's storage, every level, and the bytes go up in pieces (the twig atlas, 4096 x
+        // 2048, in one copy held the main thread 24 to 170 ms; a strip of 4 MB 0.1 to 0.3 ms, 11 Dec 2026)
+        const w = m.size, h = m.h ?? m.size;
+        t = new THREE.DataTexture(m.data, w, h, THREE.RGBAFormat);
         t.magFilter = THREE.LinearFilter;
-        side = Math.sqrt(m.size * (m.h ?? m.size));
+        side = Math.sqrt(w * h);
+        pix = { data: m.data, w, h };
+        lv = levelsOf(m.data, m.mips, w, h);
+        if (lv) t.mipmaps = lv as unknown as THREE.Texture['mipmaps'];
+        t.source.dataReady = false;
       } else {
         // (a bitmap, where the worker could not hand over pixels: its upload can wait on the GPU process)
         const bm = (m as Extract<VegAnswer, { type: 'bitmap' }>).bitmap;
@@ -1543,12 +1847,17 @@ export class Vegetation implements VegHost {
       t.flipY = false;                                    // flipped while decoding
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = aniso;
-      t.generateMipmaps = true;
+      // (a cut-out's colour and cover read with no anisotropic filtering: its samples along a card seen aslant average
+      // the leaves with the gaps between them, under the cut, and the leaf cards went thin and pale past a few tens of
+      // metres while their impostors, baked up close, kept every leaf; 12 Dec 2026. The cover mips hold the cover)
+      t.anisotropy = cut ? 1 : aniso;
+      // (the worker's levels where it sent them: three then makes storage for them and builds none)
+      t.generateMipmaps = !lv;
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.needsUpdate = true;
-      await frame();
-      timed('texture upload', () => renderer.initTexture(t));
+      await frame(); sent = 0;
+      timed('texture storage', () => renderer.initTexture(t));
+      if (pix) await fill(t, gl.TEXTURE_2D, lv, pix.w, pix.h, 0, pix.data);
       bytes += textureBytes(side, side);
       return t;
     };
@@ -1557,30 +1866,53 @@ export class Vegetation implements VegHost {
       const t = new THREE.DataArrayTexture(m.data, m.size, m.size, m.layers);
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.generateMipmaps = true;
       t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
       t.anisotropy = aniso;
-      // a layer a frame (the first makes the texture's storage)
-      for (let l = 0; l < m.layers; l++) {
-        t.addLayerUpdate(l);
-        t.needsUpdate = true;
-        await frame();
-        timed('texture layer upload', () => renderer.initTexture(t));
-      }
+      // its storage, every level (the worker's), made empty; the layers go up in pieces, level by level
+      const lv = levelsOf(m.data, m.mips, m.size, m.size);
+      if (lv) t.mipmaps = lv as unknown as THREE.Texture['mipmaps'];
+      t.generateMipmaps = !lv;
+      t.source.dataReady = false;
+      t.needsUpdate = true;
+      await frame(); sent = 0;
+      timed('texture storage', () => renderer.initTexture(t));
+      await fill(t, gl.TEXTURE_2D_ARRAY, lv, m.size, m.size, m.layers, m.data);
       bytes += textureBytes(m.size, m.size) * m.layers;
       return { value: t };
     };
-    const leaf = want.leaf ? await flat('leaf') : null;
+    // (the old leaf atlas, for the hedges only; the trees' twigs are the playground's photographs, in sRGB)
+    const leaf = want.leaf ? await flat('leaf', false, true) : null;
     const leafN = want.leafN ? await flat('leafN') : null;
+    const twig = want.twig ? await flat('twig', true, true) : null;
+    const twigN = want.twigN ? await flat('twigN') : null;
     const bark = want.bark ? await array('bark', true) : null;
     const barkN = want.barkN ? await array('barkN', false) : null;
-    const palm = want.palm ? {
-      col: await flat('palmC', true), nrm: await flat('palmN'), royalC: await flat('royalC', true), royalN: await flat('royalN'),
-      shaftC: await flat('shaftC', true), shaftN: await flat('shaftN'),
-    } : null;
     // the shrubs' painted atlas (tools/veg/shrubtex.ts)
     const shrub = want.shrub ? { col: await array('shrubC', true), nrm: await array('shrubN', false) } : null;
-    return { leaf, leafN, bark, barkN, palm, shrub, bytes };
+    // (the impostors' atlases, a layer a model (tools/veg/impbake.mjs): UASTC, sent to the GPU as it takes it (ASTC or
+    // BC7, a byte a texel), their own mips (each keeps its crown's cover); square roots of colour, read as they are;
+    // a layer a frame)
+    let imp: { col: THREE.Texture; nrm: THREE.Texture; vis: THREE.Texture } | null = null;
+    if (want.imp) {
+      try {
+        const at = new URL(`${import.meta.env.BASE_URL}veg/`, location.href).href;
+        const k = await loadKtx2(renderer, [`${at}timp_col.ktx2`, `${at}timp_nrm.ktx2`, `${at}timp_vis.ktx2`], { color: [false, false, false], aniso: 1 });
+        const [col, nrm, vis] = k.textures as THREE.CompressedArrayTexture[];
+        for (const t of [col, nrm, vis]) {
+          t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+          const n = (t.image as unknown as { depth: number }).depth;
+          for (let l = 0; l < n; l++) {
+            t.addLayerUpdate(l);
+            t.needsUpdate = true;
+            await frame();
+            timed('impostor layer upload', () => renderer.initTexture(t));
+          }
+        }
+        bytes += k.gpuBytes;
+        imp = { col, nrm, vis };
+      } catch (e) { console.warn('tree impostors not loaded (the ellipsoids stand in):', e); }
+    }
+    return { leaf, leafN, twig, twigN, bark, barkN, shrub, imp, bytes };
   }
 
   /** Draw or hide all of it, and stop or resume its work each frame: the measuring tools' on and off on one page
@@ -1591,17 +1923,16 @@ export class Vegetation implements VegHost {
     this.dirty = true;
   }
 
-  /** The palms on the leaf-card rung with their near crowns and stems (every leaflet: Quality.vegPalm) or with their
-   *  cheaper ones, on one page: the measuring tools' on and off (tools/veg/prof.mjs --toggle=palms) */
   /** The shrubs' models on or off on one page (tools/veg/prof.mjs --toggle=shrubs): off, every shrub is its impostor. */
   setShrubDetail(on: boolean): void {
     this.shrubOn = on;
     this.dirty = true;
   }
 
-  setPalmDetail(on: boolean): void {
-    this.palmNear = on;
-    for (const l of this.lists) for (const m of l.meshes) { const pk = m.userData.palm; if (pk !== undefined) m.visible = l.count > 0 && (pk === 'near') === on; }
+  /** The hiding on or off on one page (tools/veg/prof.mjs --toggle=hide), where the preset has it. */
+  setHide(on: boolean): void {
+    this.hideOn = on;
+    this.dirty = true;
   }
 
   /** Time `n` selections in the worker at the camera's pose (ms: least, median, 99th percentile, longest), for the
@@ -1644,24 +1975,29 @@ export class Vegetation implements VegHost {
   }
 
   /**
-   * A knocked-down tree's copy, drawn where its body is (src/game/draw.ts drawLoose): `look` its second byte (species,
-   * tone, height class: the model), `cap` how many at once. Its parts are the near rung's (else the middle's), with the
-   * same materials and programs and their own small instance buffers: the place and scale (aInst, its rung the always
-   * drawn one + 4), the look (aPrm: its third and fourth bytes from the loose record) and the turn (aRot). Null before
-   * the models are in.
+   * A knocked-down tree's copy, drawn where its body is (src/game/draw.ts drawLoose): `look` its model, and 128 where it
+   * stood in a flowering tone (src/gen/collide.ts), `cap` how many at once. Its parts are the near rung's (else the
+   * middle's), its model's stretch of every model's, with materials of their own that read the instance from small
+   * buffers: the place and scale (aInst, its rung the always drawn one + 4), the look (aPrm: its third and fourth bytes
+   * from the loose record) and the turn (aRot). Null before the models are in.
    */
-  debris(look: number, cap: number): THREE.Object3D | null {
-    const parts = this.looseParts[VEG_ARCH[look & 7] ?? 0];
-    if (!parts) return null;
+  debris(look: number, cap: number, own?: Container): THREE.Object3D | null {
+    const model = look & 127, tm = VEG_TREE_MODELS[model];
+    if (!tm || !this.loose.length) return null;
     const inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     const prm = new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4);
     const rot = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     for (const a of [inst, prm, rot]) a.setUsage(THREE.DynamicDrawUsage);
     const g = new THREE.Group(), geos: THREE.InstancedBufferGeometry[] = [];
-    for (const p of parts) {
+    for (const p of this.loose) {
+      // (`own`: a model grown elsewhere, in this container's parts, drawn whole as this model: the plant playground's
+      // palms, grown in the page by palm.rs, drawn by the game's own materials (palms session, 12 Dec 2026))
+      const base = own ? basePart(own, p.part, p.part.startsWith('trunk') ? 'trunk' : 'cards') : this.bases[p.part]!, R = this.ranges[p.part]!;
       const geo = new THREE.InstancedBufferGeometry();
-      for (const k in p.base.attrs) geo.setAttribute(k, p.base.attrs[k]);
-      geo.setIndex(p.base.index);
+      for (const k in base.attrs) geo.setAttribute(k, base.attrs[k]);
+      geo.setIndex(base.index);
+      if (own) geo.setDrawRange(0, base.index.count);
+      else geo.setDrawRange(R[tm.geo * 2], R[tm.geo * 2 + 1]);
       geo.setAttribute('aInst', inst);
       geo.setAttribute('aPrm', prm);
       geo.setAttribute('aRot', rot);
@@ -1670,7 +2006,7 @@ export class Vegetation implements VegHost {
       const m = new THREE.Mesh(geo, p.mat);
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
-      // (a shadow caster in the nearest cascades with the trees' own depth program, as the lists' shadow meshes are:
+      // (a shadow caster in the nearest cascades with the trees' own depth program, as the shadow casters' rung is:
       // src/render/lighting casts by this name)
       m.name = 'vegshadow_loose';
       if (this.depthMat) m.customDepthMaterial = this.depthMat;
@@ -1679,11 +2015,13 @@ export class Vegetation implements VegHost {
     }
     g.matrixAutoUpdate = false;
     const fa = inst.array as Float32Array, ba = prm.array as Uint8Array, ra = rot.array as Float32Array;
+    // (its second byte: no species of its own, a flowering tone where it flowered (its model says in what), height class 1)
+    const p1 = ((look & 128 ? 5 : 0) << 3) | (1 << 6);
     g.userData.place = (k: number, at: THREE.Vector3, qq: THREE.Quaternion, rec: Float32Array, o: number) => {
       // (the loose record: its scale at 8, its look's third and fourth bytes as one number at 11)
-      fa[k * 4] = at.x; fa[k * 4 + 1] = at.y; fa[k * 4 + 2] = at.z; fa[k * 4 + 3] = Math.min(3.99, rec[o + 8]) + 4 * (3 + 4);
+      fa[k * 4] = at.x; fa[k * 4 + 1] = at.y; fa[k * 4 + 2] = at.z; fa[k * 4 + 3] = Math.min(2.99, rec[o + 8]) + 4 * (3 + 4) + model * VEG_MODEL_STEP;
       const more = rec[o + 11];
-      ba[k * 4] = 0; ba[k * 4 + 1] = look; ba[k * 4 + 2] = more & 255; ba[k * 4 + 3] = (more >> 8) & 255;
+      ba[k * 4] = 0; ba[k * 4 + 1] = p1; ba[k * 4 + 2] = more & 255; ba[k * 4 + 3] = (more >> 8) & 255;
       ra[k * 4] = qq.x; ra[k * 4 + 1] = qq.y; ra[k * 4 + 2] = qq.z; ra[k * 4 + 3] = qq.w;
     };
     g.userData.count = (n: number) => {
@@ -1693,6 +2031,13 @@ export class Vegetation implements VegHost {
     return g;
   }
 
+  /** A row of a model's column of the model table, sent to the GPU with the table: the plant playground's palm sliders
+   *  (tools/veg/palms.ts: its swing, row 9, and its bark tint, row 4), on a slider's input only, never in the frame loop */
+  setModelRow(model: number, row: number, v: readonly number[]): void {
+    (this.modelTex.image.data as Float32Array).set(v.slice(0, 4), (row * MAX_DRAWS + model) * 4);
+    this.modelTex.needsUpdate = true;
+  }
+
   /** Every frame, before the render: the light, the time and the size of a pixel for the shaders, and a word to the
    *  worker when the camera has moved or turned enough. `agl`: the camera's height above the ground (m). */
   update(camera: THREE.PerspectiveCamera, agl: number, dt: number): void {
@@ -1700,6 +2045,10 @@ export class Vegetation implements VegHost {
     const t0 = performance.now(), mm = this.mm;
     const { o } = this, { q } = o;
     this.time += dt;
+    // (the camera's height and speed, for how far it may go before the next pass: the hiding)
+    this.agl = agl;
+    if (dt > 0 && this.prevPos.x < 1e8) this.speed += (camera.position.distanceTo(this.prevPos) / dt - this.speed) * Math.min(1, dt * 4);
+    this.prevPos.copy(camera.position);
     // (the trees struck have settled: the shaders' loop over them stops)
     if (this.hitUntil >= 0 && this.time > this.hitUntil) { this.common.uVegHits.value = 0; this.hitUntil = -1; }
     // the light, for the impostors and the leaves' sky light
@@ -1715,7 +2064,9 @@ export class Vegetation implements VegHost {
     this.common.uVegSky.value = Math.min(1.6, sunI * 0.36);
     o.renderer.getDrawingBufferSize(this.size);
     const F = this.size.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    (this.common.uVegLod.value as THREE.Vector4).set(F, BAND, this.time, q.vegWind ? 1 : 0);
+    // (the sway, as strong as the one wind is: 1 at the sea breeze it was tuned in, none in still air; src/core/wind.ts)
+    (this.common.uVegLod.value as THREE.Vector4).set(F, BAND, this.time, q.vegWind ? wind.speed / SEA_BREEZE.speed : 0);
+    windToward(this.windTo); (this.common.uVegWindDir.value as THREE.Vector2).set(this.windTo.x, this.windTo.z);
     // the radius kept at this height (src/veg/layer.ts), eased so the edge does not jump as the camera climbs
     const edge = this.common.uVegEdge as { value: number };
     edge.value += (Math.max(vegRadiusAt(q, agl), 1) - edge.value) * Math.min(1, dt * 3);
@@ -1752,7 +2103,7 @@ export class Vegetation implements VegHost {
     P[0] = camera.position.x; P[1] = camera.position.y; P[2] = camera.position.z; P[3] = F;
     P[4] = q.vegCardPx; P[5] = q.vegCrownPx * 2.6; P[6] = q.vegCrownPx; P[7] = BAND; P[8] = KEEP;
     P[9] = q.vegCardMax; P[10] = q.vegCrownMax / 3; P[11] = q.vegCrownMax;
-    const shadowCap = this.lists.length ? this.lists[R_SHADOW].cap : 0;
+    const shadowCap = this.rungCap[R_SHADOW];
     P[12] = shadowCap ? q.vegShadowR : 0; P[13] = shadowCap;
     P[14] = ox; P[15] = oz;
     for (let k = 0; k < 6; k++) {
@@ -1763,8 +2114,21 @@ export class Vegetation implements VegHost {
     this.reqEdge = (this.common.uVegEdge as { value: number }).value;
     P[40] = this.reqEdge; P[41] = q.vegMinPx;
     // the shrubs' ladder (no lists on this preset: none, and every shrub is its impostor)
-    const sn = this.shrubOn ? this.lists[N_TREE_LIST]?.cap ?? 0 : 0, sf = this.shrubOn ? this.lists[N_TREE_LIST + 1]?.cap ?? 0 : 0;
+    const sn = this.shrubOn ? this.lists[0]?.cap ?? 0 : 0, sf = this.shrubOn ? this.lists[1]?.cap ?? 0 : 0;
     P[42] = sn ? q.shrubPx : 0; P[43] = sf ? q.shrubFarPx : 0; P[44] = sn ? q.shrubMax : 0; P[45] = sf ? q.shrubFarMax : 0;
+    // the hiding (Quality.vegHide): the view's turn and its wide frustum's scales; how far the camera may go before the
+    // lists that come back are replaced (the move that asks again, update(), and what it covers until the answer is in);
+    // where its depths go back. Only near the ground: from higher up what stands in front is below what is behind it
+    P[57] = 0;
+    if (this.hideOff && this.hideOn && this.agl < 60) {
+      const e = camera.matrixWorldInverse.elements, pm = w.projectionMatrix.elements;
+      P[46] = e[0]; P[47] = e[4]; P[48] = e[8]; P[49] = e[1]; P[50] = e[5]; P[51] = e[9]; P[52] = e[2]; P[53] = e[6]; P[54] = e[10];
+      P[55] = pm[0]; P[56] = pm[5]; P[57] = q.vegHide;
+      P[58] = Math.max(0.8, 0.04 * (this.agl - 15)) + this.speed * 0.05 + 0.2;
+      P[60] = this.hideOff;
+      const h = this.hideAt;
+      h.R.set(P[46], P[47], P[48], P[49], P[50], P[51], P[52], P[53], P[54]); h.C.copy(camera.position); h.p00 = pm[0]; h.p11 = pm[5];
+    }
     this.spare = null;
     this.away = sp;
     const msg = this.selMsg, move = this.selMove;
@@ -1774,8 +2138,23 @@ export class Vegetation implements VegHost {
     this.mm.request += performance.now() - t0; this.mm.requests++;
   }
 
-  /** The worker's answer. Its buffers become the lists' vertex data as they are (the ranges that hold records go to
-   *  the GPU at the next draw), and the pair that was drawn until now is free for the next request. */
+  /** the records `[at, at + n)` to the records' textures at their next draw: a range a row (three sends a row at most
+   *  in one call) */
+  private sendRecords(at: number, n: number, k: number): number {
+    const rr = this.recRanges, pr = this.prmRanges;
+    for (let t = at, end = at + n; t < end && k < rr.length;) {
+      const e = Math.min(end, (Math.floor(t / REC_W) + 1) * REC_W);
+      rr[k].start = pr[k].start = t * 4; rr[k].count = pr[k].count = (e - t) * 4;
+      this.recTex!.updateRanges.push(rr[k]); this.prmTex!.updateRanges.push(pr[k]);
+      k++;
+      t = e;
+    }
+    return k;
+  }
+
+  /** The worker's answer. Its buffers become the lists' data as they are (the shrubs' vertex attributes, the trees'
+   *  textures: the ranges that hold records go to the GPU at the next draw), and the pair that was drawn until now is
+   *  free for the next request. */
   private onLists(m: Extract<VegAnswer, { type: 'lists' }>): void {
     const t0 = performance.now();
     const f = m.f, st = this.st, got = this.away;
@@ -1787,6 +2166,21 @@ export class Vegetation implements VegHost {
     const ms = f[VEG_H.ms];
     st.selects++; st.selectMs += (ms - st.selectMs) * 0.1; st.selectMsMax = Math.max(st.selectMsMax, ms); st.visited = f[VEG_H.visited];
     st.impostors = f[VEG_H.plants];
+    // the hiding: the view it was made through and its depths, for the impostors
+    st.hidden = f[VEG_H.hide + 3];
+    if (this.hideTex && this.farMat) {
+      const U = this.farMat.uniforms, hp = U.uHideP.value as THREE.Vector4, rows = f[VEG_H.hide + 1];
+      if (rows > 0) {
+        const t = this.hideTex, h = this.hideAt;
+        // (sent whole, 86 KB a selection: three's update ranges take four channels to a texel, and this has one)
+        (t.image as { data: Float32Array }).data = f.subarray(this.hideOff, this.hideOff + VEG_HIDE_W * VEG_HIDE_H);
+        t.needsUpdate = true;
+        (U.uHideR.value as THREE.Matrix3).copy(h.R);
+        (U.uHideC.value as THREE.Vector3).copy(h.C);
+        hp.set(h.p00, h.p11, f[VEG_H.hide], rows);
+        U.uHideK.value = f[VEG_H.hide + 2];
+      } else hp.z = 0;
+    }
     if (f[VEG_H.bench] >= 0 && this.benchDone) {
       this.benchDone({ min: f[VEG_H.bench], p50: f[VEG_H.bench + 1], p99: f[VEG_H.bench + 2], max: f[VEG_H.bench + 3], visited: st.visited });
       this.benchDone = null;
@@ -1798,28 +2192,63 @@ export class Vegetation implements VegHost {
       this.group.updateMatrix();
       this.group.updateMatrixWorld(true);
     }
-    st.card = st.mid = st.far = st.shadow = st.shrubNear = st.shrubFar = st.tris = 0;
+    st.card = st.mid = st.far = st.shadow = st.shrubNear = st.shrubFar = st.tris = st.models = 0;
+    // ---- the trees: each rung's models in view, their records one stretch after another from the rung's place (the
+    // selector writes them in the models' order), a draw each
+    const rec = this.recTex, prm = this.prmTex;
+    if (rec && prm) {
+      (rec.image as { data: Float32Array }).data = f.subarray(VEG_HEAD * 4, VEG_HEAD * 4 + rec.image.width * rec.image.height * 4);
+      (prm.image as { data: Uint8Array }).data = m.b.subarray(VEG_HEAD * 4, VEG_HEAD * 4 + prm.image.width * prm.image.height * 4);
+      rec.updateRanges.length = prm.updateRanges.length = 0;
+      let ranges = 0;
+      for (let r = 0; r < N_RUNG; r++) {
+        const d = this.rd[r], at0 = this.rungAt[r];
+        let at = at0, n = 0;
+        for (let a = 0; a < N_MODEL; a++) {
+          const c = f[a * 4 + r];
+          if (!c) continue;
+          if (a < N_TREE) { d.model[n] = a; d.inst[n] = c; this.drawTable[r * MAX_DRAWS + n] = at; n++; }
+          at += c;
+        }
+        d.n = n;
+        const used = at - at0;
+        if (used) ranges = this.sendRecords(at0, used, ranges);
+        if (r === R_CARD) st.card = used; else if (r === R_MID) st.mid = used; else if (r === R_FAR) st.far = used; else st.shadow = used;
+        if (r !== R_SHADOW) st.models += n;
+      }
+      if (ranges) { rec.needsUpdate = true; prm.needsUpdate = true; }
+      this.drawTex.needsUpdate = true;
+      // each part's stretch of the index for each draw, and the triangles it draws
+      for (const L of this.leaders) {
+        const d = this.rd[L.rung], R = this.ranges[L.part]!;
+        let tris = 0;
+        for (let k = 0; k < d.n; k++) {
+          const g = VEG_TREE_MODELS[d.model[k]].geo;
+          L.offsets[k] = R[g * 2] * L.bytes; L.counts[k] = R[g * 2 + 1];
+          tris += (R[g * 2 + 1] / 3) * d.inst[k];
+        }
+        L.tris = tris;
+        L.mesh.visible = d.n > 0;
+        if (L.rung !== R_SHADOW) st.tris += tris;
+      }
+    }
+    // ---- the shrubs' lists: their records' ranges to the GPU, their counts to their meshes
     const lf = this.listF, lb = this.listB;
     if (lf && lb) {
       lf.array = f; lb.array = m.b;
       const rf = lf.updateRanges, rb = lb.updateRanges;
       rf.length = rb.length = 0;
-      for (let l = 0; l < this.lists.length; l++) {
-        const list = this.lists[l], a = l >> 2, r = l & 3;
-        const n = list.count = Math.min(f[l], list.cap);
+      for (let i = 0; i < this.lists.length; i++) {
+        const list = this.lists[i];
+        const n = list.count = Math.min(f[N_TREE_LIST + i], list.cap);
         if (n) {
           list.rf.count = list.rb.count = n * 4;
           rf.push(list.rf); rb.push(list.rb);
         }
         for (let k = 0; k < list.geos.length; k++) list.geos[k].instanceCount = n;
-        for (let k = 0; k < list.meshes.length; k++) { const m = list.meshes[k], pk = m.userData.palm; m.visible = n > 0 && (pk === undefined || (pk === 'near') === this.palmNear); }
-        if (l >= N_TREE_LIST) {
-          const k = (l - N_TREE_LIST) >> 1, info = SHRUB_MODEL_INFO[k];
-          if ((l - N_TREE_LIST) & 1) { st.shrubFar += n; st.tris += n * info.farTris; } else { st.shrubNear += n; st.tris += n * info.nearTris; }
-        } else if (r === R_CARD) { st.card += n; st.tris += n * (this.triPalm[a] ? this.triPalm[a]![this.palmNear ? 0 : 1] : (this.triCard[a] ?? 0)); }
-        else if (r === R_MID) { st.mid += n; st.tris += n * (this.triMid[a] ?? 0); }
-        else if (r === R_FAR) { st.far += n; st.tris += n * (this.triFar[a] ?? 0); }
-        else st.shadow += n;
+        for (let k = 0; k < list.meshes.length; k++) list.meshes[k].visible = n > 0;
+        const info = SHRUB_MODEL_INFO[i >> 1];
+        if (i & 1) { st.shrubFar += n; st.tris += n * info.farTris; } else { st.shrubNear += n; st.tris += n * info.nearTris; }
       }
       if (rf.length) { lf.needsUpdate = true; lb.needsUpdate = true; }
     }
@@ -1842,6 +2271,7 @@ export class Vegetation implements VegHost {
     }
     // the thresholds in force go to the shaders, which fade by them
     const T = (k: number) => Math.min(f[VEG_H.thr + k], 1e9);
+    (this.common.uVegShadowR as { value: number }).value = f[VEG_H.shadowR];
     this.rung[R_CARD].set(T(0), 1e9);
     this.rung[R_MID].set(T(1), T(0));
     this.rung[R_FAR].set(T(2), T(1));
@@ -1861,8 +2291,11 @@ export class Vegetation implements VegHost {
   stats(): Record<string, unknown> {
     const s = this.st, mm = this.mm;
     return { ready: this.ready, chunks: s.chunks, plants: s.impostors, cards: s.card, mid: s.mid, far: s.far, shadow: s.shadow, shrubNear: s.shrubNear, shrubFar: s.shrubFar, listTris: s.tris,
+      // (the tree models drawn, over the three rungs: a draw each, in one call a rung's part with WEBGL_multi_draw)
+      models: s.models, multiDraw: !!this.multiDraw,
       // (impostors: blocks of vertices in use, and the runs of them drawn)
       blocks: s.blocks, runs: s.runs,
+      hidden: s.hidden,
       selects: s.selects, selectMs: +s.selectMs.toFixed(3), selectMsMax: +s.selectMsMax.toFixed(3), visited: s.visited,
       // (selectMs: in the worker; applyMs: the main thread's part of an answer)
       applyMs: +s.applyMs.toFixed(3), applyMsMax: +s.applyMsMax.toFixed(3),
@@ -1873,13 +2306,13 @@ export class Vegetation implements VegHost {
   }
 }
 
-/** the palms' textures (tools/veg/palmpatch.mjs) */
-interface PalmTex { col: THREE.Texture; nrm: THREE.Texture; royalC: THREE.Texture; royalN: THREE.Texture; shaftC: THREE.Texture; shaftN: THREE.Texture }
 interface VegTextures {
+  /** the old leaf atlas and its normals: the hedges' (Vegetation.leafKit) */
   leaf: THREE.Texture | null; leafN: THREE.Texture | null;
+  /** the trees' twig atlas (sRGB) and its slopes / light-through / leaflet map */
+  twig: THREE.Texture | null; twigN: THREE.Texture | null;
   bark: { value: THREE.Texture } | null; barkN: { value: THREE.Texture } | null;
-  /** the palms': the coconut palm's bark, the royal palm's trunk and its crownshaft, colour and normals each */
-  palm: PalmTex | null;
+  imp: { col: THREE.Texture; nrm: THREE.Texture; vis: THREE.Texture } | null;
   /** the shrubs' atlas: colour (alpha the outline), and relief / gloss / tint flag */
   shrub: { col: { value: THREE.Texture }; nrm: { value: THREE.Texture } } | null;
   bytes: number;

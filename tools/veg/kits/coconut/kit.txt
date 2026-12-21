@@ -1,0 +1,11 @@
+# coconut: evolveduk "Coconut Palm" (CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)), green nuts RWA "kelapa ijo" (CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)); bark2 the "Coconut Palm Pack" (no licence file; at Kobina's word, 12 Dec 2026)
+region frond 4 4 636 508
+region dead 644 196 1020 508
+region boot 644 4 828 188
+region stalk 836 100 1020 188
+region nut_green 836 4 924 92
+region nut_yellow 932 4 1020 92
+tile 0.9
+leaf 0.0782 0.1231 0.0245
+rachis 0.49414 0.00928
+bark2 0.7119

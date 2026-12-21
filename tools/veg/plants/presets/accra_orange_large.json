@@ -1,0 +1,111 @@
+{
+  "seed": 7181,
+  "type": "deciduous",
+  "bark": {
+    "type": "ph:jolcham_oak_bark_01",
+    "set": "ph:jolcham_oak_bark_01",
+    "tint": 16777215,
+    "flatShading": false,
+    "textured": true,
+    "textureScale": {
+      "x": 1,
+      "y": 1
+    }
+  },
+  "branch": {
+    "levels": 3,
+    "angle": {
+      "1": 52,
+      "2": 46,
+      "3": 38
+    },
+    "children": {
+      "0": 8,
+      "1": 5,
+      "2": 4
+    },
+    "force": {
+      "direction": {
+        "x": 0,
+        "y": 1,
+        "z": 0
+      },
+      "strength": 0.012
+    },
+    "gnarliness": {
+      "0": 0.05,
+      "1": 0.16,
+      "2": 0.12,
+      "3": 0.1
+    },
+    "length": {
+      "0": 14,
+      "1": 24,
+      "2": 13,
+      "3": 6
+    },
+    "radius": {
+      "0": 2.0,
+      "1": 0.6,
+      "2": 0.6,
+      "3": 0.85
+    },
+    "sections": {
+      "0": 10,
+      "1": 9,
+      "2": 7,
+      "3": 3
+    },
+    "segments": {
+      "0": 12,
+      "1": 6,
+      "2": 4,
+      "3": 3
+    },
+    "start": {
+      "1": 0.25,
+      "2": 0.15,
+      "3": 0.1
+    },
+    "taper": {
+      "0": 0.6,
+      "1": 0.5,
+      "2": 0.65,
+      "3": 0.7
+    },
+    "twist": {
+      "0": 0.1,
+      "1": 0.3,
+      "2": 0,
+      "3": 0
+    }
+  },
+  "leaves": {
+    "type": "twig:orange_leaves",
+    "set": "twig:orange_leaves",
+    "tint": 14217416,
+    "billboard": "double",
+    "alphaTest": 0.5,
+    "roundedNormals": true,
+    "angle": 76,
+    "count": 11,
+    "start": 0.2,
+    "size": 6.5,
+    "sizeVariance": 0.3,
+    "set2": "twig:orange_fruit",
+    "share2": 0.18
+  },
+  "ours": {
+    "half": 100
+  },
+  "foot": {
+    "flare": 0.25,
+    "flareH": 0.6,
+    "lobes": 3,
+    "lobeAmp": 0.12,
+    "lobeSharp": 2,
+    "roots": 0,
+    "rootLen": 2,
+    "rootR": 0.15
+  }
+}

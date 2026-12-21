@@ -82,7 +82,7 @@
   "leaves": {
     "type": "oak",
     "billboard": "double",
-    "angle": 42,
+    "angle": 76,
     "count": 18,
     "start": 0.16,
     "size": 2.5,

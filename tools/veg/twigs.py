@@ -5,7 +5,7 @@ tree's branch scan) into twig cards in EZ-Tree's form: base at the bottom middle
 EZ-Tree's quads (base on the branch) carry them. The leaves are only moved, turned and scaled: their colour, veins and
 normals are the photograph's (the normals turned with them), and a leaf over another darkens it a little, as it would.
 
-    python3 tools/veg/twigs.py [name ...]     (all, by default)   -> /Volumes/Arx 1T/trees/textures/twigs/<name>_{color,normal}.png
+    python3 tools/veg/twigs.py [name ...]     (all, by default)   -> tools/veg/cards/<name>_{color,normal}.png (git-ignored)
 
 The leaves are found as the islands of the sheet's alpha. A twig's layout:
   alternate  leaves in turn left and right up the stem, smaller to the tip, one at the tip
@@ -21,8 +21,10 @@ import math, os, random, sys
 from collections import deque
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageMath
 
-SRC = "/Volumes/Arx 1T/trees/textures/polyhaven"
-OUT = "/Volumes/Arx 1T/trees/textures/twigs"
+# (the scans in the project, tools/veg/textures, git-ignored: copied off the drive on 12 Dec 2026, which changes files
+# after they are written; the cards too, tools/veg/cards)
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures", "polyhaven")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cards")
 N = 1024  # the card's size
 
 # name: (scan, where a leaf's stalk is in the sheet, layout, leaves, leaf length (card heights), spread (deg), seed,
@@ -203,10 +205,10 @@ def twig(name):
     print(name, len(lv), "leaves in the sheet")
 
 
-# name: (a model on the drive, its image's index, where the twig's stalk is in that image (pixels), the brightness
+# name: (a model (copied off the drive with the scans), its image's index, where the twig's stalk is in that image (pixels), the brightness
 #        under which a pixel is background (0..255))
 PHOTOS = {
-    "mango": ("/Volumes/Arx 1T/trees/mango_tree.glb", 3, (124, 724), 16),
+    "mango": (os.path.join(os.path.dirname(SRC), "models", "mango_tree.glb"), 3, (124, 724), 16),
 }
 
 
@@ -240,14 +242,107 @@ def premul_bleed(rgb, alpha, radii=(2, 6, 16, 40)):
     return Image.composite(rgb, out, solid)
 
 
+# Kobina's coloured branches (11 Dec 2026: "I'm gathering orange, red, yellow, pink, purple leaves so that we create real
+# plants ... so we can make better branches"), from /Volumes/Arx 1T/colored-leaves: whole branches, each cut as the mango
+# is. name: (file, about where its stalk is (pixels: snapped to the nearest leaf or stem), its background: "alpha" (a
+# real cut-out) or "checker" (a grey and white checkerboard painted into the picture, keyed out by its lack of colour)).
+# Sources and licences in ATTRIBUTION.md.
+# (his leaf and flower photos, brought into the project on 11 Dec 2026 from /Volumes/Arx 1T/colored-leaves, which was
+# changing files: tools/veg/leaves, git-ignored, each file checked whole when copied; only the files below are kept there)
+COLOURED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "leaves")
+FILES = {
+    "red_compound": (f"{COLOURED}/3922 copy.png", (990, 1930), "alpha"),
+    "orange_branch": (f"{COLOURED}/e0886d48-9271-4c75-acd5-06e91a533853.jpg", (2202, 2410), "checker"),
+    "bougainvillea": (f"{COLOURED}/f06ef540-55f8-4d4b-a7ab-f9e80ac444cd.jpg", (488, 3267), "checker"),
+    "red_maple": (f"{COLOURED}/—Pngtree—vibrant red maple branch_20957811.png", (2048, 4046), "alpha"),
+    # (his two variegated branches, 11 Dec 2026: the Vecteezy white-and-green and the Dreamstime 467549372 yellow-and-green,
+    # their marks taken off by Kobina; attributed in ATTRIBUTION.md)
+    "white_variegated": (f"{COLOURED}/white-green-variegated-branch_vecteezy_mark-removed-by-kobina.webp", (535, 1995), "alpha"),
+    "yellow_variegated": (f"{COLOURED}/yellow-green-variegated-branch_dreamstime-467549372_mark-removed-by-kobina.png", (80, 860), "alpha"),
+    # (Kobina's flower shots of 11 Dec evening, at the drive's root, on white: keyed as the checkerboard is, a pixel kept
+    # by its colour or by being darker than the white; the apple blossom is a real cut-out, its white petals kept.
+    # Left out: the orange blossom (Vecteezy marks over it), the jacaranda and the pomegranate (stock marks across the
+    # middle), the flamboyant flower (painted))
+    "orchid_yellow": (f"{COLOURED}/premium-quality-image-branch-yellow-orchid-flowers-isolated-white_1235831-337482.jpg", (0, 480), "checker"),
+    "apple_blossom": (f"{COLOURED}/pngtree-white-flowers-a-branch-of-apple-branch-with-flowers-png-image_10092132.png", (60, 170), "alpha"),
+    "blue_blossom": (f"{COLOURED}/360_F_2237071831_CI0qDZHk00x5NR3azO6dab74Bi3uUxro.jpg", (0, 248), "checker"),
+    "hibiscus": (f"{COLOURED}/branch-red-hibiscus-flowers-with-variegated-leaves-isolated-white-background_720013-31051.avif", (739, 215), "checker"),
+    # (Kobina's orange twigs, 11 Dec 2026 night, "these are leaf stalks for oranges": cut-outs, the stalk at the right end)
+    "orange_leaves": (f"{COLOURED}/orange_leaves.png", (668, 192), "alpha"),
+    "orange_fruit": (f"{COLOURED}/orange_fruit.png", (668, 192), "alpha"),
+    "orange_fruit_hidden": (f"{COLOURED}/orange_fruit_hidden.png", (668, 192), "alpha"),
+    "red_leaves": (f"{COLOURED}/red-leaves-branch-autumn-sunlight-isolated-white-background_660230-76203.avif", (5, 175), "checker"),
+}
+
+
+# (cards whose picture has stray marks apart from the branch: only what is joined to the branch is kept)
+JOINED = {"red_leaves"}
+
+
+def joined_only(al):
+    """the alpha with only what is joined to the thick of the branch: a seed of what survives an erosion (leaves, not
+    lines) grown back inside the alpha until it stops growing, so stems and leaf tips come back and a loose line does not"""
+    solid = al.point(lambda v: 255 if v > 40 else 0)
+    grown = solid.filter(ImageFilter.MinFilter(9))
+    for _ in range(200):
+        nxt = ImageChops.darker(grown.filter(ImageFilter.MaxFilter(9)), solid)
+        if ImageChops.difference(nxt, grown).getbbox() is None:
+            break
+        grown = nxt
+    return ImageChops.darker(al, grown.filter(ImageFilter.MaxFilter(3)))
+
+
+def file_rgba(name):
+    """one of FILES cut from its background, and its stalk snapped onto the branch"""
+    path, (sx, sy), bg = FILES[name]
+    try:
+        im = Image.open(path)
+        im.load()
+    except OSError:
+        # (a PNG whose data Pillow refuses (the variegated one, saved again on 11 Dec) is read through macOS's sips)
+        import subprocess, tempfile
+        tmp = os.path.join(tempfile.mkdtemp(), "twig.png")
+        subprocess.run(["sips", "-s", "format", "png", path, "--out", tmp], check=True, capture_output=True)
+        im = Image.open(tmp)
+    if bg == "alpha":
+        rgba = im.convert("RGBA")
+    else:
+        # (the checkerboard is grey and white with no colour: a pixel is branch by its colour or by being darker than
+        # the board; the edges blend over a few levels, specks cleared)
+        rgb = im.convert("RGB")
+        r, g, b = rgb.split()
+        hi = ImageChops.lighter(ImageChops.lighter(r, g), b)
+        lo = ImageChops.darker(ImageChops.darker(r, g), b)
+        chroma = ImageChops.subtract(hi, lo).point(lambda v: max(0, min(255, (v - 12) * 255 // 26)))
+        dark = hi.point(lambda v: max(0, min(255, (205 - v) * 255 // 30)))
+        al = ImageChops.lighter(chroma, dark).filter(ImageFilter.MedianFilter(5))
+        rgba = rgb.copy(); rgba.putalpha(al)
+    if name in JOINED:
+        rgba.putalpha(joined_only(rgba.getchannel("A")))
+    # (the stalk: the nearest pixel of the branch to where it was marked)
+    S = 8
+    a = rgba.getchannel("A").resize((rgba.width // S, rgba.height // S))
+    px = a.load()
+    best = None
+    for y in range(a.height):
+        for x in range(a.width):
+            if px[x, y] > 160:
+                d = (x * S - sx) ** 2 + (y * S - sy) ** 2
+                if best is None or d < best[0]: best = (d, x * S + S // 2, y * S + S // 2)
+    return rgba, (best[1], best[2])
+
+
 def photo_twig(name):
-    path, index, stem, floor = PHOTOS[name]
-    rgb = glb_image(path, index)
-    # (the cut: by the brightest channel over the black, a soft edge of a few levels; specks of noise cleared)
-    r, g, b = rgb.split()
-    m = ImageChops.lighter(ImageChops.lighter(r, g), b)
-    al = m.point(lambda v: max(0, min(255, (v - floor) * 255 // 14))).filter(ImageFilter.MedianFilter(5))
-    rgba = rgb.copy(); rgba.putalpha(al)
+    if name in FILES:
+        rgba, stem = file_rgba(name)
+    else:
+        path, index, stem, floor = PHOTOS[name]
+        rgb = glb_image(path, index)
+        # (the cut: by the brightest channel over the black, a soft edge of a few levels; specks of noise cleared)
+        r, g, b = rgb.split()
+        m = ImageChops.lighter(ImageChops.lighter(r, g), b)
+        al = m.point(lambda v: max(0, min(255, (v - floor) * 255 // 14))).filter(ImageFilter.MedianFilter(5))
+        rgba = rgb.copy(); rgba.putalpha(al)
     # (turned about the stalk, so the line from the stalk to the twig's middle points up)
     w, h = rgba.size
     big = Image.new("RGBA", (w * 3, h * 3), (0, 0, 0, 0))
@@ -454,6 +549,43 @@ def compound(name):
     print(name, "compound leaf,", pairs * 2 + 1, "leaflets")
 
 
+# (Kobina, 11 Dec 2026: "where are the pink, white, orange, purple, red yellow only leaves": plants of one colour of
+# leaf. Red, red maple, copper (his compound leaf), orange and bougainvillea are his own photos as they are; the colours
+# he has no clean photo of (his yellow and white are watermarked, his purple a painting) are his red-leaves photo (yellow:
+# his orange autumn branch)
+# with its leaves turned to the colour (hue set, saturation and light scaled, the photo's own veins, light and edges
+# kept; the stems, dull and dark, left as they are): name -> (card, hue in degrees or None to keep, saturation x,
+# light power (under 1 lighter))
+RECOLOUR = {
+    "pink_leaves": ("red_leaves", 335, 0.55, 0.62),
+    "purple_leaves": ("red_leaves", 282, 0.72, 0.95),
+    "yellow_leaves": ("orange_branch", 50, 0.95, 0.75),
+    "white_leaves": ("red_leaves", None, 0.07, 0.38),
+}
+
+
+def recolour(name):
+    src, hue, sk, gamma = RECOLOUR[name]
+    col = Image.open(f"{OUT}/{src}_color.png").convert("RGBA")
+    rgb, a = col.convert("RGB"), col.getchannel("A")
+    h, sv, v = rgb.convert("HSV").split()
+    h2 = Image.new("L", h.size, int(hue / 360 * 255) % 256) if hue is not None else h
+    s2 = sv.point(lambda x: int(min(255, x * sk)))
+    v2 = v.point(lambda x: int(255 * (x / 255) ** gamma))
+    new = Image.merge("HSV", (h2, s2, v2)).convert("RGB")
+    # (a leaf is coloured and lit; a stem is dull or dark: the weight eases in over both, so the edges blend)
+    w = ImageChops.multiply(sv.point(lambda x: max(0, min(255, (x - 70) * 255 // 60))), v.point(lambda x: max(0, min(255, (x - 40) * 255 // 50))))
+    out = Image.composite(new, rgb, w)
+    out.putalpha(a)
+    out.save(f"{OUT}/{name}_color.png")
+    Image.open(f"{OUT}/{src}_normal.png").save(f"{OUT}/{name}_normal.png")
+    print(f"{name} from {src}")
+
+
+CUT = ("white_variegated", "yellow_variegated", "red_maple", "red_compound", "orange_branch", "bougainvillea", "orchid_yellow", "apple_blossom", "blue_blossom", "hibiscus", "red_leaves", "orange_leaves", "orange_fruit", "orange_fruit_hidden")  # (of FILES, the ones used: see above)
+
 if __name__ == "__main__":
-    for n in sys.argv[1:] or list(TWIGS) + list(PHOTOS) + list(COMPOUND):
-        compound(n) if n in COMPOUND else photo_twig(n) if n in PHOTOS else twig(n)
+    for n in sys.argv[1:] or list(TWIGS) + list(PHOTOS) + list(CUT) + list(COMPOUND) + list(RECOLOUR):
+        compound(n) if n in COMPOUND else recolour(n) if n in RECOLOUR else photo_twig(n) if n in PHOTOS or n in FILES else twig(n)
+    # (the playground lists the cards when tools/veg/plants.ts is read; its server has hot reload off, so it is touched)
+    os.utime(os.path.join(os.path.dirname(os.path.abspath(__file__)), "plants.ts"))

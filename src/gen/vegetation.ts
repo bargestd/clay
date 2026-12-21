@@ -4,9 +4,11 @@
 // the pipeline; this adds the ground height under it and the bits a hash gives (yaw, tone jitter, sway phase).
 import type { Container } from '../data/container';
 import { hash32 } from '../core/hash';
-import { VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP, vegBendOf } from '../veg/species';
+import { VEG_CELLS, VEG_HT, VEG_Q, VEG_S0, VEG_SSTEP, vegBendOf } from '../veg/species';
+import { VEG_MODEL_STEP, VEG_SPECIES_H, vegCityTone, vegDealCity, vegModelH } from '../veg/dealt';
 import { BANANA_IN_1024, SHRUB_ANY, SHRUB_BANANA, SHRUB_GARDEN, SHRUB_SP, shrubKindDealt, shrubKindOf } from '../veg/shrubs';
 import type { TerrainSampler } from './terrainSampler';
+import type { PlantsKit } from '../veg/dealTables';
 
 export interface VegPack {
   /** chunk key (ci * 4096 + cj) -> first plant, count, index of its 16 cell counts */
@@ -19,9 +21,11 @@ export interface VegPack {
 
 export interface VegChunk {
   n: number;
-  /** x, ground height, z, scale a plant: x and z from the chunk's centre in three.js axes (z = -north) */
+  /** x, ground height, z, scale a plant: x and z from the chunk's centre in three.js axes (z = -north); a tree's model
+   *  rides in its scale (src/veg/dealt.ts VEG_MODEL_STEP a model) */
   inst: Float32Array;
-  /** yaw | species, tone << 3, height class << 6 | width class, trunk bend (a shrub: its kind) << 3, seed << 7 | seed */
+  /** yaw | species, tone << 3, height class << 6 (a tree's 1: its height is its model's and scale's) | width class, trunk
+   *  bend (a shrub: its kind) << 3, seed << 7 | seed */
   prm: Uint8Array;
   /** plants in each of the 16 culling cells, in the order they are stored */
   cells: Uint16Array;
@@ -63,7 +67,7 @@ export function decodeVeg(c: Container, bytes: number): VegPack {
  * One chunk's plants. `density` (Quality.vegDensity) keeps that share of them, chosen by a hash of the position so
  * the same plants stay at every visit; the large ones (a crown over about 6 m across) always stay.
  */
-export function buildVegChunk(pack: VegPack, key: number, centre: [number, number], size: number, terrain: TerrainSampler, density: number): VegChunk | null {
+export function buildVegChunk(pack: VegPack, key: number, centre: [number, number], size: number, terrain: TerrainSampler, density: number, only = -1): VegChunk | null {
   const t0 = performance.now();
   const e = pack.chunks.get(key);
   if (!e || !e[1]) return null;
@@ -87,10 +91,20 @@ export function buildVegChunk(pack: VegPack, key: number, centre: [number, numbe
     // (a street or small tree is, very rarely, a banana instead: a shrub of the banana's kind, 4.8 to 6.6 m tall)
     // (its own hash: the plant's own bits already set its facing, tone and seed)
     const sp0 = a >> 5, hb = sp0 === 0 || sp0 === 3 ? hash32((h ^ 0x68e31da4) >>> 0) : 1023, banana = (hb & 1023) < BANANA_IN_1024;
+    // (`only`: every tree drawn as one model, for the look checks, in its low seven bits; above them its tone + 1, if set)
+    const oModel = only & 127, oTone = only >= 128 ? (only >> 7) - 1 : -1;
     const sp = banana ? SHRUB_SP : sp0;
-    inst[o] = lx; inst[o + 1] = g; inst[o + 2] = -ly; inst[o + 3] = banana ? 0.21 + 0.08 * (((hb >>> 12) & 255) / 255) : s;
+    let tone = oTone >= 0 && sp !== SHRUB_SP ? oTone : b & 7;
+    // (a tree: its kind, size and colour dealt (src/veg/dealt.ts: the city's colours), its height the pipeline's, in its
+    // model and scale; its tone the one dealt)
+    const tree = !banana && sp !== SHRUB_SP;
+    const hp = VEG_SPECIES_H[sp] * s * VEG_HT[(b >> 3) & 3];
+    inst[o] = lx; inst[o + 1] = g; inst[o + 2] = -ly;
+    if (banana || !tree) inst[o + 3] = banana ? 0.21 + 0.08 * (((hb >>> 12) & 255) / 255) : s;
+    else if (only >= 0) inst[o + 3] = Math.min(3, hp / vegModelH(oModel)) + oModel * VEG_MODEL_STEP;
+    else { inst[o + 3] = vegDealCity(sp, tone, centre[0] + lx, centre[1] + ly, h, hp, s); tone = vegCityTone; }
     prm[o] = h & 255;
-    prm[o + 1] = sp | ((b & 7) << 3) | (((b >> 3) & 3) << 6);
+    prm[o + 1] = sp | (tone << 3) | ((tree ? 1 : (b >> 3) & 3) << 6);
     // (the trunk's bend, its species' own from a second hash: a coconut palm leans, src/veg/species.ts vegBendOf; a
     // shrub's kind in its place)
     // (a stored kind is one of the first sixteen: the other fourteen are dealt among them by 30 m patch)
@@ -107,6 +121,31 @@ export function buildVegChunk(pack: VegPack, key: number, centre: [number, numbe
     n, inst: n === count ? inst : inst.slice(0, n * 4), prm: n === count ? prm : prm.slice(0, n * 4), cells, centre,
     genMs: performance.now() - t0,
   };
+}
+
+const NO_KINDS = new Uint8Array(0);
+/** in a terrain sampler's stead: the ground's height for buildVegChunkRs's places (`heightAt`) */
+type Ground = Pick<TerrainSampler, 'heightAt'>;
+
+/**
+ * One chunk's plants, made in Rust (wasm/accra-veg plants.rs, src/veg/dealTables.ts): buildVegChunk above to the bit
+ * (tools/veg/dealcheck.ts), the generation workers' own since 12 Dec 2026. The Rust deals and packs each plant (0.49 µs
+ * a plant in TypeScript); what is left here is the ground under each kept plant, the terrain's own sampler's (0.10 µs a
+ * plant: the terrain's code, TypeScript), and the copies out of the module's memory that the transfer takes.
+ */
+export function buildVegChunkRs(kit: PlantsKit, pack: VegPack, key: number, centre: [number, number], size: number, terrain: Ground, density: number, only = -1): VegChunk | null {
+  const t0 = performance.now();
+  const e = pack.chunks.get(key);
+  if (!e || !e[1]) return null;
+  const [start, count, cellAt] = e, end = start + count, p = kit.p;
+  const n = p.build(pack.x.subarray(start, end), pack.y.subarray(start, end), pack.a.subarray(start, end), pack.b.subarray(start, end),
+    pack.kind ? pack.kind.subarray(start, end) : NO_KINDS, pack.cells.subarray(cellAt, cellAt + VEG_CELLS * VEG_CELLS), key, centre[0], centre[1], size, density, only);
+  if (!n) return null;
+  const buf = kit.memory.buffer;
+  const inst = new Float32Array(buf, p.inst_ptr(), n * 4).slice(), prm = new Uint8Array(buf, p.prm_ptr(), n * 4).slice();
+  const cells = new Uint16Array(buf, p.cells_ptr(), VEG_CELLS * VEG_CELLS).slice(), lxy = new Float64Array(buf, p.lxy_ptr(), n * 2);
+  for (let i = 0; i < n; i++) inst[i * 4 + 1] = terrain.heightAt(centre[0] + lxy[i * 2], centre[1] + lxy[i * 2 + 1]);
+  return { n, inst, prm, cells, centre, genMs: performance.now() - t0 };
 }
 
 export function vegTransfer(v: VegChunk | null): ArrayBufferLike[] {

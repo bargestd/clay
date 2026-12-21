@@ -197,17 +197,23 @@ impl Opts {
         Opts { o }
     }
     fn at(&self, base: usize, level: usize) -> f64 { self.o[base + level.min(3)] }
+    /// these options with one of them set (the game's bake: whole tubes, OPT_HALF 0)
+    pub fn with(&self, k: usize, v: f64) -> Opts { let mut o = self.o.clone(); o[k] = v; Opts { o } }
+    pub fn get(&self, k: usize) -> f64 { self.o[k] }
     fn levels(&self) -> usize { (self.o[OPT_LEVELS].max(0.0) as usize).min(3) }
     fn deciduous(&self) -> bool { self.o[OPT_TYPE] < 0.5 }
 }
 
 #[derive(Clone, Copy)]
 pub struct Section { pub origin: [f64; 3], pub orient: E, pub radius: f64 }
-pub struct SkBranch { pub sections: Vec<Section>, pub segments: usize, pub base_radius: f64, pub level: usize }
-pub struct SkLeaf { pub origin: [f64; 3], pub orient: E, pub size: f64 }
+/// `limb`: which of the trunk's branches it grows from (1 to 31; 0 the trunk), for the game's wind, which sways a limb
+/// and all on it together (src/render/vegetation.ts vegLimb)
+pub struct SkBranch { pub sections: Vec<Section>, pub segments: usize, pub base_radius: f64, pub level: usize, pub limb: u8 }
+/// `twig`: the branch it grows on (its index in Skeleton branches; the game draws a twig's leaves as one card, eden.rs)
+pub struct SkLeaf { pub origin: [f64; 3], pub orient: E, pub size: f64, pub limb: u8, pub twig: u32 }
 pub struct Skeleton { pub branches: Vec<SkBranch>, pub leaves: Vec<SkLeaf> }
 
-struct Job { origin: [f64; 3], orient: E, length: f64, radius: f64, level: usize, sections: usize, segments: usize }
+struct Job { origin: [f64; 3], orient: E, length: f64, radius: f64, level: usize, sections: usize, segments: usize, limb: u8 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
 fn lerp(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] }
@@ -220,7 +226,7 @@ pub fn skeleton(op: &Opts) -> Skeleton {
     let mut sk = Skeleton { branches: Vec::new(), leaves: Vec::new() };
     let mut queue = std::collections::VecDeque::new();
     queue.push_back(Job { origin: [0.0; 3], orient: E::default(), length: op.at(OPT_LENGTH, 0), radius: op.at(OPT_RADIUS, 0), level: 0,
-        sections: op.at(OPT_SECTIONS, 0).max(1.0) as usize, segments: op.at(OPT_SEGMENTS, 0).max(3.0) as usize });
+        sections: op.at(OPT_SECTIONS, 0).max(1.0) as usize, segments: op.at(OPT_SEGMENTS, 0).max(3.0) as usize, limb: 0 });
     let fd = { let d = [o[OPT_FORCE_DIR], o[OPT_FORCE_DIR + 1], o[OPT_FORCE_DIR + 2]]; let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-9); [d[0] / l, d[1] / l, d[2] / l] };
     while let Some(b) = queue.pop_front() {
         // (#growBranch)
@@ -254,10 +260,12 @@ pub fn skeleton(op: &Opts) -> Skeleton {
         if op.deciduous() {
             if b.level < levels {
                 queue.push_back(Job { origin: last.origin, orient: last.orient, length: op.at(OPT_LENGTH, b.level + 1), radius: last.radius,
-                    level: b.level + 1, sections: b.sections, segments: b.segments });
+                    level: b.level + 1, sections: b.sections, segments: b.segments,
+                    // (the trunk's leader, going on from its top: a limb of its own)
+                    limb: if b.level == 0 { 31 } else { b.limb } });
             } else {
                 let size = o[OPT_LEAF_SIZE] * (1.0 + rng.random(o[OPT_LEAF_VAR], -o[OPT_LEAF_VAR]));
-                sk.leaves.push(SkLeaf { origin: last.origin, orient: last.orient, size });
+                sk.leaves.push(SkLeaf { origin: last.origin, orient: last.orient, size, limb: b.limb, twig: sk.branches.len() as u32 });
             }
         }
         if b.level == levels {
@@ -275,7 +283,7 @@ pub fn skeleton(op: &Opts) -> Skeleton {
                     let ang = std::f64::consts::TAU * (off + (slots[i] as f64 + jit) / count as f64);
                     let q = Q::euler(par).mul(Q::axis([0.0, 1.0, 0.0], ang).mul(Q::axis([1.0, 0.0, 0.0], o[OPT_LEAF_ANGLE].to_radians())));
                     let size = o[OPT_LEAF_SIZE] * (1.0 + rng.random(o[OPT_LEAF_VAR], -o[OPT_LEAF_VAR]));
-                    sk.leaves.push(SkLeaf { origin: org, orient: q.to_euler(), size });
+                    sk.leaves.push(SkLeaf { origin: org, orient: q.to_euler(), size, limb: b.limb, twig: sk.branches.len() as u32 });
                 }
             }
         } else if b.level < levels {
@@ -294,10 +302,11 @@ pub fn skeleton(op: &Opts) -> Skeleton {
                 let q = Q::euler(par).mul(Q::axis([0.0, 1.0, 0.0], ang).mul(Q::axis([1.0, 0.0, 0.0], op.at(OPT_ANGLE, level).to_radians())));
                 let len = op.at(OPT_LENGTH, level) * if op.deciduous() { 1.0 } else { 1.0 - t };
                 queue.push_back(Job { origin: org, orient: q.to_euler(), length: len, radius: op.at(OPT_RADIUS, level) * rad, level,
-                    sections: op.at(OPT_SECTIONS, level).max(1.0) as usize, segments: op.at(OPT_SEGMENTS, level).max(3.0) as usize });
+                    sections: op.at(OPT_SECTIONS, level).max(1.0) as usize, segments: op.at(OPT_SEGMENTS, level).max(3.0) as usize,
+                    limb: if b.level == 0 { (i % 31 + 1) as u8 } else { b.limb } });
             }
         }
-        sk.branches.push(SkBranch { sections: secs, segments: b.segments, base_radius: b.radius, level: b.level });
+        sk.branches.push(SkBranch { sections: secs, segments: b.segments, base_radius: b.radius, level: b.level, limb: b.limb });
     }
     sk
 }
@@ -327,6 +336,13 @@ pub struct Out {
     /// the foot's lobes on a half tube (base x 2): per vertex its ring's lobe height (m), that height's and the ring's
     /// radius's rise per metre up the trunk, and the number of lobes (their sharpness in base w); zeros elsewhere
     pub foot: Vec<f32>,
+    /// per vertex, the limb it is on (SkBranch limb), and the bark's tiles round its tube (the game's anti-tiling wraps
+    /// its cells on that count: src/render/vegetation.ts vWrap)
+    pub limb: Vec<u8>,
+    pub wrap: Vec<f32>,
+    /// per leaf vertex, the twig the leaf grows on (SkLeaf twig: the playground picks a leaf's picture by it, so a twig
+    /// is in flower or in leaf as a whole)
+    pub twig: Vec<u32>,
 }
 
 fn push3(v: &mut Vec<f32>, a: [f64; 3]) { v.extend_from_slice(&[a[0] as f32, a[1] as f32, a[2] as f32]); }
@@ -654,7 +670,7 @@ fn fins(m: &mut Out, rings: &[(Section, f64)], rr: &[(f64, f64)], lobes: f64, sh
 
 /// surface roots: OPT_ROOTS of them, from the foot (on its lobes, where there are as many lobes) running out level
 /// and down into the ground, thinning, a little crooked
-fn roots(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64) {
+fn roots(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64, half: bool) {
     use std::f64::consts::TAU;
     let n = o[OPT_ROOTS].max(0.0).round() as usize;
     if n == 0 { return; }
@@ -688,8 +704,10 @@ fn roots(m: &mut Out, b: &SkBranch, o: &[f64], wraps: f64, tile: f64) {
             let t = k as f64 / secs_n as f64;
             secs.push(Section { origin: pts[k], orient: q.to_euler(), radius: rr * (1.0 - 0.75 * t + 0.9 * (-t * 6.0).exp()) * if k == secs_n { 0.35 } else { 1.0 } });
         }
-        // (a half tube of three across, turned to the eye like the trunk's: 20 triangles a root, not a whole tube's 80)
-        tube(m, &secs, 4, 3, true, (wraps * 0.5).round().max(1.0), tile, 0, 0.0);
+        // (a half tube of three across, turned to the eye like the trunk's: 20 triangles a root, not a whole tube's 80;
+        // where the trunk is a whole tube (the game's bake), a whole one of five sides)
+        if half { tube(m, &secs, 4, 3, true, (wraps * 0.5).round().max(1.0), tile, 0, 0.0); }
+        else { tube(m, &secs, 5, 6, false, (wraps * 0.5).round().max(1.0), tile, 0, 0.0); }
     }
 }
 
@@ -710,8 +728,10 @@ pub fn bark(sk: &Skeleton, op: &Opts) -> Out {
         let half = half_below > 0.0 && b.base_radius < half_below;
         // (v by length along the branch, in the bark's own tiles: a tile is as tall as it is wide round the branch)
         let tile = std::f64::consts::TAU * b.base_radius.max(1e-4) / wraps;
+        let first = m.pos.len() / 3;
         let (from, v0) = if b.level == 0 && has_foot(o) {
-            roots(&mut m, b, o, wraps, tile);
+            roots(&mut m, b, o, wraps, tile, half);
+            m.wrap.resize(m.pos.len() / 3, (wraps * 0.5).round().max(1.0) as f32);
             foot(&mut m, b, o, wraps, tile, if half { None } else { Some(segs) }, (segs / 2 + 1).max(3))
         } else { (0, 0.0) };
         let secs = &b.sections[from..];
@@ -721,6 +741,9 @@ pub fn bark(sk: &Skeleton, op: &Opts) -> Out {
         // depth against the ground shows, a branch's is a flat ribbon of two vertices a ring)
         let cols = if !half { segs + 1 } else if b.level == 0 { (segs / 2 + 1).max(3) } else { 2 };
         if rings.len() >= 2 { tube(&mut m, &rings, segs, cols, half, wraps, tile, b.level, v0); }
+        let _ = first;
+        m.limb.resize(m.pos.len() / 3, b.limb);
+        m.wrap.resize(m.pos.len() / 3, wraps as f32);
     }
     m
 }
@@ -752,6 +775,8 @@ pub fn leaves(sk: &Skeleton, op: &Opts) -> Out {
             }
             m.idx.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
         }
+        m.limb.resize(m.pos.len() / 3, l.limb);
+        m.twig.resize(m.pos.len() / 3, l.twig);
     }
     m
 }

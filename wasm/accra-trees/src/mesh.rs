@@ -15,10 +15,14 @@ pub struct Mesh {
     pub card: Vec<V3>,
     /** a card's: rank (0..1) */
     pub rank: Vec<f32>,
-    /** a card's: exposure, variation, limb; a tube's: occlusion, limb */
+    /** a card's: exposure, variation, limb; a tube's: occlusion, limb, wraps (+ 0.5: its bark in rings, palm.rs `ringed`) */
     pub a: Vec<[f32; 3]>,
     pub idx: Vec<u32>,
     pub cards: usize,
+    /** a palm frond's card (KIND_PALM): the way from its centre to the point its frond is attached at, in 5 cm steps,
+     *  that the game turns the whole frond about in the wind (src/render/vegetation.ts palmSwing); a vertex past its
+     *  end has none (0). Empty in every other mesh, whose bytes stay as they were (palms session, 12 Dec 2026) */
+    pub piv: Vec<[i8; 3]>,
 }
 
 /** light reaching a point from the sky through the crown: a coarse grid of leaf density, rays out to the sky */
@@ -200,6 +204,44 @@ pub struct Card { pub centre: V3, pub ex: f32, pub limb: u8 }
  *  whose flowering twig is the cell under it (paint.rs atlas) */
 pub const KIND_FRUIT: u8 = 1 << 5;
 pub const KIND_TWIG: u8 = 2 << 5;
+/// a card of the canopy's top (Eden Tree's crowns, eden.rs): the clump's cell lying over the crown's top, so the crown
+/// reads as a canopy from above while the street keeps seeing its limbs; the game shrinks it away where Quality.vegCanopy
+/// is 0 (src/render/vegetation.ts)
+pub const KIND_CANOPY: u8 = 4 << 5;
+/// a palm's frond, its stalk or its rib (palm.rs): turned whole about where it is attached (`Mesh::piv`), not fluttered
+/// or swung by its limb (src/render/vegetation.ts)
+pub const KIND_PALM: u8 = 5 << 5;
+
+/// the canopy's top over a crown: the cards' centres in squares `g` wide (across), in each the highest card where it is
+/// above the crown's middle; a clump card there, lying about level (tilted out a little), 1.3 to 1.55 squares wide, a
+/// fifth of a square down into the leaves (wider and higher, they read as flat sheets from 25 m up). Into `m`,
+/// `info` and `ranges` before they are ranked, so the top thins with the rest of the crown
+pub fn canopy_cards(m: &mut Mesh, info: &mut Vec<(Vec<u32>, f32)>, ranges: &mut Vec<std::ops::Range<usize>>, cards: &[Card], lobe: &Lobe, cell: &Cell, g: f32, rng: &mut Rng) -> usize {
+    if g <= 0.0 || cards.is_empty() { return 0; }
+    let mut top: std::collections::HashMap<(i32, i32), usize> = std::collections::HashMap::new();
+    for (i, c) in cards.iter().enumerate() {
+        if c.centre.y < lobe.c.y { continue; }
+        let key = ((c.centre.x / g).floor() as i32, (c.centre.z / g).floor() as i32);
+        let e = top.entry(key).or_insert(i);
+        if cards[*e].centre.y < c.centre.y { *e = i; }
+    }
+    let mut keys: Vec<_> = top.into_iter().collect();
+    keys.sort_unstable();
+    let n = keys.len();
+    for (_, i) in keys {
+        let c = &cards[i];
+        let out = (c.centre - lobe.c).divv(lobe.r).horiz();
+        let nn = (UP * 0.9 + out * 0.35 + rng.unit() * 0.12).norm();
+        let t = nn.perp().rot(nn, rng.range(0.0, TAU));
+        let s = nn.cross(t);
+        let size = g * rng.range(1.3, 1.55);
+        let at = c.centre - UP * (0.2 * g);
+        let (tri, r) = put_card(m, cell, at, t, s, size, size, rng.f() < 0.5, true, lobe, 0.7, c.ex, rng.f(), c.limb.min(31) | KIND_CANOPY);
+        info.push((tri, c.ex));
+        ranges.push(r);
+    }
+    n
+}
 
 fn bend(n: V3, p: V3, lobe: &Lobe, out_w: f32) -> V3 {
     let o = (p - lobe.c).divv(lobe.r).norm();
@@ -207,7 +249,7 @@ fn bend(n: V3, p: V3, lobe: &Lobe, out_w: f32) -> V3 {
     (f * (1.0 - out_w) + o * out_w).norm()
 }
 
-fn rank_and_order(m: &mut Mesh, cards: &[(Vec<u32>, f32)], verts_of: &[std::ops::Range<usize>]) {
+pub fn rank_and_order(m: &mut Mesh, cards: &[(Vec<u32>, f32)], verts_of: &[std::ops::Range<usize>]) {
     // the golden-ratio sequence spreads any share of the cards through the crown; the outer ones a little ahead
     let nc = cards.len();
     let mut score: Vec<(f32, usize)> = (0..nc).map(|c| (0.72 * ((c as f32 * 0.618_034) % 1.0) + 0.28 * (1.0 - cards[c].1), c)).collect();
@@ -221,7 +263,7 @@ fn rank_and_order(m: &mut Mesh, cards: &[(Vec<u32>, f32)], verts_of: &[std::ops:
 }
 
 /** one card: an 8-sided outline of a cell set in the plane (t, s) at `at` (the cell's foot middle, or its middle) */
-fn put_card(m: &mut Mesh, cell: &Cell, at: V3, t: V3, s: V3, w: f32, h: f32, mirror: bool, centred: bool, lobe: &Lobe, out_w: f32, ex: f32, var: f32, limb: u8) -> (Vec<u32>, std::ops::Range<usize>) {
+pub fn put_card(m: &mut Mesh, cell: &Cell, at: V3, t: V3, s: V3, w: f32, h: f32, mirror: bool, centred: bool, lobe: &Lobe, out_w: f32, ex: f32, var: f32, limb: u8) -> (Vec<u32>, std::ops::Range<usize>) {
     let n = t.cross(s).norm();
     let base = m.pos.len();
     let mut cen = V3::default();
@@ -327,6 +369,12 @@ pub fn fruits(m: &mut Mesh, sp: &Species, cells: &SpeciesCells, cards: &[Card], 
 
 /** a cheaper crown: the near crown's cards gathered into `k` clumps, each two crossed clump cards */
 pub fn clumps(t: &Tree, cells: &SpeciesCells, cards: &[Card], k: usize, rng: &mut Rng, grow: f32) -> Mesh {
+    clumps_with(&|p| t.lobe_of(p), t.crown_c, cells, cards, k, rng, grow, 0.0)
+}
+
+/** the same, the crown's lobes given (Eden Tree's trees have one: the crown's ellipsoid, src/eden.rs) */
+/// `top`: the canopy's top over the clumps (canopy_cards), in squares this wide; 0 for none
+pub fn clumps_with(lobe_of: &dyn Fn(V3) -> Lobe, crown_c: V3, cells: &SpeciesCells, cards: &[Card], k: usize, rng: &mut Rng, grow: f32, top: f32) -> Mesh {
     let k = k.min(cards.len()).max(1);
     // k-means on the cards' centres, seeded spread through them
     let mut cen: Vec<V3> = (0..k).map(|i| cards[(i * cards.len()) / k].centre).collect();
@@ -349,8 +397,8 @@ pub fn clumps(t: &Tree, cells: &SpeciesCells, cards: &[Card], k: usize, rng: &mu
         let rms = (mem.iter().map(|c| (c.centre - cen[j]).dot(c.centre - cen[j])).sum::<f32>() / mem.len() as f32).sqrt();
         let ex = mem.iter().map(|c| c.ex).sum::<f32>() / mem.len() as f32;
         let size = (rms * 2.2 + grow) * 1.05;
-        let lobe = t.lobe_of(cen[j]);
-        let out = (cen[j] - t.crown_c).horiz().norm();
+        let lobe = lobe_of(cen[j]);
+        let out = (cen[j] - crown_c).horiz().norm();
         let lim = 0u8;
         // one facing out, one facing the sky
         let na = (out + rng.unit() * 0.2).norm();
@@ -364,6 +412,7 @@ pub fn clumps(t: &Tree, cells: &SpeciesCells, cards: &[Card], k: usize, rng: &mu
         let (tri, r) = put_card(&mut m, &cells.clump, cen[j], tb, sb, size, size, rng.f() < 0.5, true, &lobe, 0.7, ex, rng.f(), lim);
         info.push((tri, ex)); ranges.push(r);
     }
+    if top > 0.0 { canopy_cards(&mut m, &mut info, &mut ranges, cards, &lobe_of(crown_c), &cells.clump, top, rng); }
     m.rank = vec![0.0; m.pos.len()];
     rank_and_order(&mut m, &info, &ranges);
     m

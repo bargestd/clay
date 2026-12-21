@@ -45,6 +45,8 @@ docs/screens/drive*/
 
 # tools/models/convert.mjs: converted models and their unpacked sources (big, and licensed per model: kept out of git)
 /models/
+# the palms' kits' meshes taken out of the models above (tools/veg/kits/palmkit.py): its own cache
+/tools/veg/kits/out/
 
 # the sound bank's source recordings (tools/sound/fetch.mjs) and its build scratch
 tools/sound/src/
@@ -85,3 +87,12 @@ docs/screens/rail/
 
 # the houses research page's pictures (Kobina's references and game shots; no screenshots in git): rebuilt by hand
 docs/research/houses/page/img/
+
+# the plant playground's twig cards (tools/veg/twigs.py), made on this Mac, not kept in git
+tools/veg/cards/
+# his leaf and flower photos (stock pictures, licences not cleared), brought in from the drive on 11 Dec 2026
+tools/veg/leaves/
+# the bark scans the trees' bake reads (Poly Haven and EZ-Tree's, CC0; 60 MB), taken off the drive on 11 Dec 2026
+tools/veg/barks/
+# the playground's bark and leaf scans and the mango model (Poly Haven and EZ-Tree, CC0), copied off the drive on 12 Dec 2026
+tools/veg/textures/

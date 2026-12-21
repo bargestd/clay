@@ -1,7 +1,8 @@
-// The palms (tools/veg/palms.mjs, Kobina's 17 Oct 2026 asks): coconut and royal palms placed with the editor's plants
-// on Black Star Square's open ground, straight and bent, and pictured close, from under a crown, from the side and from
-// further off (where they step down to the cheaper crowns); with what the vegetation drew at each pose.
-//   node tools/editor/palmshots.mjs [--base=http://127.0.0.1:5186/] [--q=high] [--out=editor-veg] [--qset=vegPalm:0]
+// The palms (Kobina's 17 Oct 2026 asks; wasm/accra-trees palm.rs since 11 Dec 2026): coconut and royal palms placed
+// with the editor's plants on Black Star Square's open ground, straight and bent, and pictured close, from under a crown,
+// from the side and from further off (where they step down to the cheaper crowns); with what the vegetation drew at
+// each pose.
+//   node tools/editor/palmshots.mjs [--base=http://127.0.0.1:5186/] [--q=high] [--out=editor-veg] [--qset=...]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';

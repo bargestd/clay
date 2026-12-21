@@ -45,7 +45,7 @@ import { PROP, Props } from './render/props';
 import { DEBRIS, ROADSIGN, STAND, TREE } from './game/shared';
 import { barrierDamage } from './game/barriers';
 import { rubbleDebris, rubbleWarm } from './render/rubbleDebris';
-import { warmPrograms } from './render/warm';
+import { warmPrograms, warmSrgbWrites } from './render/warm';
 import { FracturePiecesDraw, PIECE_VARIANT } from './destruct/pieces';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
@@ -738,7 +738,7 @@ async function main(): Promise<void> {
   /** without M5 (Low, Medium) the walls job builds the mesh fences and nothing else */
   const fencesAlone = !q.m5 && !(q.plainWalls > 0) && q.fences > 0;
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone,
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, weathered: q.groundDetail > 0, concrete: !!concMat, drainCover: !!coverMat, medians: q.medians, vegDensity: q.vegDensity, vegSlot: Number(params.get('vegmodel') ?? -1) + (params.has('vegtone') && params.has('vegmodel') ? (Number(params.get('vegtone')) + 1) * 128 : 0), vegCity: params.get('vegcity') !== '0', gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0, occluders: q.occlusion > 0, roofKit: q.m5 ? q.roofKit : 0, secretRoofs: q.m5 && q.roofKit > 0 ? q.secretRoofs : 0, yardTanks: q.m5 ? q.yardTanks : 0, wallStyles: q.wallStyles > 0, wallPiers: q.wallPiers > 0, plainWalls: !q.m5 && (q.plainWalls > 0 || fencesAlone), fencesOnly: fencesAlone, wireMesh: (q.m5 && q.wireMesh > 0) || fencesAlone,
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
@@ -827,6 +827,9 @@ async function main(): Promise<void> {
   // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the
   // GPU process for one waits for it, a frame's worth in flight)
   if (vegShell) renderer.extensions.get('WEBGL_multi_draw');
+  // (and the driver's first part-write into an sRGB texture, 13 to 22 ms of the GPU's, paid on the loading screen, not
+  // by the trees' colour textures once the city is flyable: src/render/warm.ts warmSrgbWrites)
+  if (vegShell) warmSrgbWrites(renderer);
   // the hedges' leaves (src/render/hedgeLeaves.ts): the trees' atlas once it is in, where the trees have it (their crowns:
   // the atlas; their cards: its normals)
   const hedgeLeaves = q.hedges > 0 && q.vegCrownPx > 0 && vegShell ? createHedgeLeafMaterials(shared, q.vegCardPx > 0, q.vegCardPx > 0 ? q.hedgeCards : 0) : null;
@@ -1635,7 +1638,7 @@ async function main(): Promise<void> {
       terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
       return gpuSculpt();
     },
-    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, turf: () => turfMap, grass: () => grass, shapeSeaBed,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, turf: () => turfMap, grass: () => grass, veg: () => veg, shapeSeaBed,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },

@@ -31,6 +31,11 @@ export class Container {
     return name in this.sections;
   }
 
+  /** a section's type, or null where there is none */
+  dtype(name: string): DType | null {
+    return this.sections[name]?.dtype ?? null;
+  }
+
   u8(name: string): Uint8Array { return this.get(name, 'u8') as Uint8Array; }
   i8(name: string): Int8Array { return this.get(name, 'i8') as Int8Array; }
   u16(name: string): Uint16Array { return this.get(name, 'u16') as Uint16Array; }

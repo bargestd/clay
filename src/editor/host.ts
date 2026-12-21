@@ -5,6 +5,7 @@
 import type { Trade } from '../render/trade';
 import type { BedShape } from '../render/water/seaBed';
 import type { GrassBlades } from '../render/grass';
+import type { Vegetation } from '../render/vegetation';
 import type { CameraView } from '../game/game';
 import type * as THREE from 'three';
 import type { FreeCamera } from '../camera/freecam';
@@ -174,6 +175,8 @@ export interface EditorHost {
   /** the grass blades and the plants in the grass (src/render/grass.ts), once made (High and Ultra) */
   grass(): GrassBlades | null;
   life(): StreetLife | null;
+  /** the trees and shrubs (src/render/vegetation.ts), once their models are in */
+  veg(): Vegetation | null;
   /** the world point under a client pixel (three.js coordinates), or null for sky */
   pick(clientX: number, clientY: number): THREE.Vector3 | null;
   /** fly to local (x, y), looking from `back` metres away and `agl` up */

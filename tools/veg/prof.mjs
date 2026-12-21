@@ -5,8 +5,8 @@
 //   node tools/veg/prof.mjs --q=high [--poses=bench,street,air,legon-air,...] [--rounds=4] [--qset=a:b] [--extra=light=0]
 //   --ablate=achimota-eye,airport-res-eye   also: the cost part by part at those poses
 //   --toggle=grass   switch the grass blades (window.__accra.grass.setEnabled) instead of the vegetation
-//   --toggle=palms   switch the palms' near crowns (every leaflet) against their cheaper crowns on the leaf-card rung
 //   --toggle=shrubs  switch the shrubs' models (near and far rungs) against every shrub as its impostor
+//   --toggle=hide    switch the hiding of plants behind what stands in front (Quality.vegHide), the vegetation on
 // The first pose is measured again at the end: if its two rows differ by more than 0.3 ms the machine was not quiet
 // (another session's game tab drawing) and the run is not usable (perf-measure).
 import { readFile } from 'node:fs/promises';
@@ -49,9 +49,9 @@ try {
     await page.evaluate(([x, y, a, h, pt]) => window.__accra.look(x, y, a, h, pt), [p.x, p.y, p.agl, p.heading, p.pitch]);
     await page.evaluate(() => window.__accra.idle(120000));
     const r = await page.evaluate(async ([rounds, sys]) => {
-      // (--toggle=palms: the palms' near crowns against their cheaper crowns on the leaf-card rung, vegetation on)
-      const A = window.__accra, veg = sys === 'veg' || sys === 'palms' || sys === 'shrubs' ? A.veg : null;
-      const T = sys === 'palms' ? { setEnabled: (on) => A.veg.setPalmDetail(on) } : sys === 'shrubs' ? { setEnabled: (on) => A.veg.setShrubDetail(on) } : A[sys];
+      // (--toggle=shrubs: the shrubs' models against their impostors, vegetation on)
+      const A = window.__accra, veg = sys === 'veg' || sys === 'shrubs' || sys === 'hide' ? A.veg : null;
+      const T = sys === 'shrubs' ? { setEnabled: (on) => A.veg.setShrubDetail(on) } : sys === 'hide' ? { setEnabled: (on) => A.veg.setHide(on) } : A[sys];
       const frames = (n) => new Promise((res) => {
         const dt = []; let last = performance.now(), k = 0;
         const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (++k < n) requestAnimationFrame(f); else { dt.sort((a, b) => a - b); res(dt[dt.length >> 1]); } };
@@ -65,11 +65,13 @@ try {
           out[on ? 'on' : 'off'].push(await frames(240));
           const s = A.stats();
           const o2 = (out.s[on ? 'on' : 'off'] ??= { calls: 0, tris: 0, render: [], frame: [] });
-          o2.calls = s.calls; o2.tris = s.tris;
+          o2.calls = s.calls; o2.tris = s.tris; o2.veg = s.veg;
           if (s.cpuMs) { o2.render.push(s.cpuMs.render); o2.frame.push(s.cpuMs.frame); }
         }
       }
       out.sel = veg ? await veg.benchSelect(200) : null;
+      // (the hiding: the selector's time with it off too)
+      if (sys === 'hide') { T.setEnabled(false); await new Promise((res) => setTimeout(res, 400)); out.selOff = await veg.benchSelect(200); T.setEnabled(true); }
       out.veg = veg ? A.stats().veg : null;
       out.grass = A.stats().grass ?? null;
       return out;
@@ -81,7 +83,8 @@ try {
       + (r.s.off.render.length ? `cpu render ${f(med(r.s.off.render))}>${f(med(r.s.on.render))} frame ${f(med(r.s.off.frame))}>${f(med(r.s.on.frame))}  ` : '')
       + (v ? `${v.cards}/${v.mid}/${v.far}/${v.shadow} shrubs ${v.shrubNear}/${v.shrubFar}  ${(v.listTris / 1e3).toFixed(0)} k  ` : '')
       + (r.grass ? `grass: ${r.grass.on ? 'on' : 'off'}, fields ${r.grass.fields}, stand-ins drawn ${r.grass.drawn} of ${r.grass.standIns}  ` : '')
-      + (r.sel ? `${r.sel.p50.toFixed(2)}/${r.sel.p99.toFixed(2)}/${r.sel.max.toFixed(2)} (${r.sel.visited}); ${v.applyMs}/${v.applyMsMax}` : ''));
+      + (r.sel ? `${r.sel.p50.toFixed(2)}/${r.sel.p99.toFixed(2)}/${r.sel.max.toFixed(2)} (${r.sel.visited}); ${v.applyMs}/${v.applyMsMax}` : '')
+      + (r.selOff ? `\n                 hiding off: ${r.s.off.veg.cards}/${r.s.off.veg.mid}/${r.s.off.veg.far} ${(r.s.off.veg.listTris / 1e3).toFixed(0)} k, select ${r.selOff.p50.toFixed(2)}/${r.selOff.p99.toFixed(2)} ms; on: ${r.s.on.veg.cards}/${r.s.on.veg.mid}/${r.s.on.veg.far} ${(r.s.on.veg.listTris / 1e3).toFixed(0)} k, hid ${r.s.on.veg.hidden} plants` : ''));
   }
   // --ablate=pose[,pose]: where the cost is. The parts are taken away one after the other (by mesh name, through the
   // harness's layer switch), interleaved over the rounds; each row is the frame with everything up to that part removed
@@ -90,8 +93,10 @@ try {
     if (!p) continue;
     await page.evaluate(([x, y, a, h, pt]) => window.__accra.look(x, y, a, h, pt), [p.x, p.y, p.agl, p.heading, p.pitch]);
     await page.evaluate(() => window.__accra.idle(120000));
-    const steps = [['all on', []], ['- leaf cards', ['veg_canopy_']], ['- their trunks', ['veg_trunk_']], ['- mid crowns and far trunks', ['veg_crown_', 'veg_trunkfar_']],
-      ['- far crowns', ['veg_crownfar_']], ['- impostors', ['vegfar']], ['- shadow casters', ['vegshadow_']]];
+    // (the leaders' names, src/render/vegetation.ts; a switch takes every object whose name starts with it, the longest
+    // name last so that it wins: veg_crownfar over veg_crown, veg_trunkfar over veg_trunk)
+    const steps = [['all on', []], ['- leaf cards', ['veg_canopy']], ['- far crowns', ['veg_crownfar']], ['- mid crowns', ['veg_crown']],
+      ['- far trunks', ['veg_trunkfar']], ['- near trunks', ['veg_trunk']], ['- impostors', ['vegfar']], ['- shadow casters', ['vegshadow_']]];
     const r = await page.evaluate(async ([steps, rounds]) => {
       const A = window.__accra;
       const frames = (n) => new Promise((res) => {
@@ -99,7 +104,7 @@ try {
         const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (++k < n) requestAnimationFrame(f); else { dt.sort((a, b) => a - b); res(dt[dt.length >> 1]); } };
         requestAnimationFrame(f);
       });
-      const names = steps.flatMap((s) => s[1]);
+      const names = steps.flatMap((s) => s[1]).sort((a, b) => a.length - b.length);
       const out = steps.map(() => []);
       for (let k = 0; k < rounds; k++) {
         for (let i = 0; i < steps.length; i++) {

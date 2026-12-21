@@ -6,6 +6,7 @@ import base from '../vite.config.ts';
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { extname, join, normalize } from 'node:path';
+import { palmServe } from './veg/palmserve.ts';
 
 /** the tree sources on Kobina's drive (Arx 1T/trees: downloaded models and texture scans), for the plant playground
  *  only (tools/veg/plants.ts): GET /arx/<path> a file, GET /arx-list/<dir> its files, recursively, as JSON */
@@ -86,7 +87,7 @@ function plantsSave() {
 export default mergeConfig(base, defineConfig({
   root: new URL('..', import.meta.url).pathname,
   cacheDir: 'node_modules/.vite-veg',
-  plugins: [arx(), plantsSave()],
+  plugins: [arx(), plantsSave(), palmServe()],
   // (VEG_ISOLATE: cross-origin isolated, for the main-thread profiler's clock)
   server: { hmr: false, headers: process.env.VEG_ISOLATE ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } : {} },
   optimizeDeps: { include: ['three', 'postprocessing', 'n8ao', 'earcut'] },

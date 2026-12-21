@@ -4,8 +4,8 @@ import { useEditor } from '@sculptor/state/store';
 import { setData, setDataStep } from '../ui/props';
 import { button, buttons, group, note, row, section, select, slider, type Items } from '../ui/panel/items';
 import { SPECIES_NAMES, hashOf, recOf } from '../ext/plants/module';
-import { VEG_ARCH, VEG_BEND_MAX, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SSTEP } from '../../veg/species';
-import { VEG_MODEL_INFO } from '../../veg/models.gen';
+import { VEG_BEND_MAX, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SSTEP } from '../../veg/species';
+import { vegTreeAt } from '../../veg/dealt';
 import { vegBendAt, vegYawOf } from '../../gen/vegetation';
 import { SHRUB_NAMES, SHRUB_SCALE, SHRUB_SP } from '../../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../../veg/shrubs.gen';
@@ -19,8 +19,11 @@ export function plantsPanel(e: EntityBase): Items {
   const s = VEG_S0 * Math.pow(VEG_SSTEP, r.k);
   const shrub = r.sp === SHRUB_SP;
   // (a shrub: its kind's model, at SHRUB_SCALE times its scale; a hibiscus's height where its kind is its own)
-  const tall = shrub ? SHRUB_MODEL_INFO[r.kind ?? 4].height * SHRUB_SCALE : (VEG_MODEL_INFO[VEG_ARCH[r.sp]] ?? VEG_MODEL_INFO[0]).height;
-  const h = hashOf(e, r), bend = r.bend ?? vegBendAt(r.sp, h), yaw = r.yaw ?? vegYawOf(h);
+  const h = hashOf(e, r);
+  // (a tree: its dealt model's height at its scale, src/veg/dealt.ts, the class and size already in it)
+  const tree = shrub ? null : vegTreeAt(r.sp, r.tone, r.x, r.y, h, r.k, r.h, !!d.placed);
+  const tall = shrub ? SHRUB_MODEL_INFO[r.kind ?? 4].height * SHRUB_SCALE : tree!.geo.height * tree!.scale / (s * (VEG_HT[r.h] ?? 1));
+  const bend = r.bend ?? vegBendAt(r.sp, h), yaw = r.yaw ?? vegYawOf(h);
   // (the sliders whose label reads their value are keyed, so a drag keeps its slider)
   return [group(e.name, [
     section('Plant', [

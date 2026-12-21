@@ -9,7 +9,7 @@ import {
 } from '../../extensions';
 import { expandPlants, plantsModule } from './module';
 import { paintTool } from './paint';
-import { PlantBar, PlantsAssets, TreesSwitch } from './ui';
+import { ImpostorsSwitch, PlantBar, PlantsAssets, TreesSwitch } from './ui';
 import { createElement } from 'react';
 
 const ext: Extension = {
@@ -23,6 +23,7 @@ const ext: Extension = {
     addToolBar('paint.plant', () => createElement(PlantBar, { paint: true }));
     addStrokeTool('paint.plant', paintTool);
     addStatusControl(TreesSwitch);
+    addStatusControl(ImpostorsSwitch);
     // the grass's season (the vegetation's uniform, shared by the terrain, the lawns and the blades)
     addSettingsField('ground', {
       k: 'dry', label: 'Season (0 the rains … 1 harmattan)', type: 'number', min: 0, max: 1, step: 0.01, group: 'Grass',
