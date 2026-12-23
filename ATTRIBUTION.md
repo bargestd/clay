@@ -53,6 +53,20 @@ displacement maps for the relief close up):
 
 CC0 needs no credit; ambientCG and Poly Haven are credited anyway.
 
+The beach bars and the thatch (Kobina, 22 Dec 2026): `public/textures/bar*`, laid by `pipeline/accra_pipeline/bartex.py`
+from the scans `barscans.py` fetches, and `public/textures/thatch_*.ktx2`, laid by `pipeline/accra_pipeline/thatch.py`.
+None of the scans is shipped as it is.
+
+| Used | Source | Licence |
+|---|---|---|
+| planks, old and peeling boards, table tops, container sides (`worn_planks`, `raw_plank_wall`, `weathered_peeling_timber`, `container_side`, `wood_table_worn`) | Poly Haven (Dimitrios Savva; `wood_table_worn` with Rico Cilliers) | CC0 1.0 |
+| bamboo walls, rusted painted metal (`bamboo_wall_02`, `bamboo_wall_03`, `rusty_painted_metal`) | Poly Haven (Amal Kumar) | CC0 1.0 |
+| teak (`teak_veneer`), old planks (`old_planks_02`) | Poly Haven (Jenelle van Heerden; Rob Tuytel) | CC0 1.0 |
+| canes, wicker, rope, net, terrazzo, marble, flaked paint (Bamboo001C, Wicker010A, Wicker007B, Rope001, Net002A, Terrazzo009, Terrazzo016, Marble016, Marble012, PaintedWood008B, PaintedWood009B) | ambientCG | CC0 1.0 |
+| the thatch and the hotel's straw parasols: golden reed (`reed_roof_04`), old grey reed (`riet_01`) | Poly Haven (Rob Tuytel) | CC0 1.0 |
+| the bars' signs, name boards, posters, chalk menus, murals, tiles, cloths, screens and the rice bags' print | drawn for this project by `barart.py`, `barpaint.py` and `bartv.py`; the city's own invented brands, no real one | ours |
+| their lettering | Anton, Bebas Neue, Archivo Black, Alfa Slab One, Caveat Brush, Kalam, Bangers, Plus Jakarta Sans, Space Grotesk, Playfair Display, Noto Serif Display (SIL OFL 1.1); Permanent Marker (Apache 2.0), from github.com/google/fonts | rendered into the images; the fonts themselves are not shipped |
+
 The props kit (the editor's Accra asset library, `src/render/kit`): `public/textures/props_*.ktx2`, built by
 `pipeline/accra_pipeline/props_textures.py`.
 

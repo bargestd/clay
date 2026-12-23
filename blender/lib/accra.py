@@ -216,6 +216,12 @@ def col_solid() -> bpy.types.Material:
     return _material("op_render_ff0000", "#ff0000")
 
 
+def col_slope() -> bpy.types.Material:
+    """a walked ramp or stair that meets a floor's edge: solid to the game (as ground its top edge catches a walker at the
+    floor's, examples/doorway.rs of wasm/accra-phys), walked on to the checks (tools/look/beachcheck.py)"""
+    return _material("op_render_ff0000_slope", "#ff8000")
+
+
 def col(name: str) -> "Builder":
     """a Builder for collision: its object is col_<name>"""
     return Builder(f"col_{name}")
@@ -361,10 +367,11 @@ def gl(colour: str, refl: float = 0.45, rooms: bool = False) -> bpy.types.Materi
     return _material(f"gl_{colour.lstrip('#').lower()}_{round(refl * 100)}" + ("_rooms" if rooms else ""), colour)
 
 
-def clear(colour: str = "#d3e8dc", opacity: float = 0.14) -> bpy.types.Material:
+def clear(colour: str = "#d3e8dc", opacity: float = 0.14, mirror: float = None) -> bpy.types.Material:
     """Clear glass the game draws see-through: `colour` its tint (a light green, as float glass has), `opacity` how much
-    of what is behind it it takes away face-on (the edges, seen at a slant, reflect more)."""
-    return _material(f"cg_{colour.lstrip('#').lower()}_{round(opacity * 100)}", colour)
+    of what is behind it it takes away face-on (the edges, seen at a slant, reflect more); `mirror`, under a roof: how much
+    of the open sky's reflection it shows (None: all of it, as in the open)."""
+    return _material(f"cg_{colour.lstrip('#').lower()}_{round(opacity * 100)}" + ("" if mirror is None else f"_{round(mirror * 100)}"), colour)
 
 
 def _material(name: str, colour: str) -> bpy.types.Material:

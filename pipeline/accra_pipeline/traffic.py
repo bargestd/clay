@@ -39,7 +39,8 @@ Layout (little-endian), after gunzip:
   spots      i32 x, y (dm), u8 heading (1/256 turn, clockwise from north), u8 kind, u16 0
   birds      i32 x, y (dm), u8 kind, u8[3] 0
   parking    i32 x, y (dm): the centre of a 4.8 x 2.0 m car on the verge, u8 heading (1/256 turn, clockwise from
-             north: the way the car faces, along its road), u8 0, u16 0. In 500 m chunk order (row by row from the
+             north: the way the car faces, along its road), u8 0, u8 how full a car park of its own is kept (of
+             255; 0: a verge, filled as busy as its street is: beach.py's car park), u8 0. In 500 m chunk order (row by row from the
              south-west corner of the detail domain, west to east), so a chunk's cars are one run of the list
   wander     i32 x, y (dm), u8 kind (0 grass, 1 beach, 2 market or bus station, 3 a yard of a school, place of
              worship or car park, 4 a home compound's yard), u8[3] 0. In chunk order like the parked cars; within
@@ -1399,6 +1400,9 @@ def run() -> None:
     act = ACT_HEAD.pack(act_p.shape[1], act_p.shape[0], DETAIL[0], DETAIL[1], ACT_CELL) + act_p.tobytes() + act_v.tobytes()
     assert act_p.shape == act_v.shape and act_p.dtype == act_v.dtype == np.uint8 and len(act) == 16 + 2 * act_p.size
     body = b"ATRF" + struct.pack("<I", VERSION) + tail + act + junction_section(nodes, edges, sig_sites, ways, stats)
+    # (the people by the water at the two beaches laid by hand, and Laboma's car park: beach.py)
+    from .beach import with_cars, with_people
+    body = with_cars(with_people(body))
     packed = gzip.compress(body, 9, mtime=0)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(packed)

@@ -27,6 +27,17 @@ GENERIC = re.compile(r"^(house|houses|annex|lodge|store|office block|office vill
 PART = re.compile(r"\s+(annex|podium|wing|canopy|shop and food court)$", re.I)     # always folds into its building
 
 
+def bars() -> dict[str, tuple[float, float, float]]:
+    """the beaches' bars by the names on their boards (blender/sites/beach-bars.json), as "Golden Hour, Labadi Beach"."""
+    out = {}
+    for b in json.load(open(ROOT / "blender/sites/beach-bars.json"))["bars"]:
+        if b["name"] != "KIOSK":
+            ring = b["outline"]
+            n = re.sub(r"'S\b", "'s", b["name"].title()).replace(" Of The ", " of the ").replace(" The ", " the ")
+            out[f"{n}, {b['site'].title()} Beach"] = (sum(q[0] for q in ring) / len(ring), sum(q[1] for q in ring) / len(ring), 1.0)
+    return out
+
+
 def main() -> None:
     pairs = []
     for f in sorted(glob.glob(str(ROOT / "src/hero/areas/*.ts"))):
@@ -72,6 +83,7 @@ def main() -> None:
             continue
         s = json.load(open(ROOT / "blender/sites" / f"{m['site']}.json"))
         names.setdefault(m["name"], (s["anchor"][0], s["anchor"][1], 1e9))
+    names.update(bars())
     # the fuel stations (src/fuel/stations.gen.ts) whose name says more than the brand ("Dansoman Goil", "TotalEnergies
     # Adabraka"): a bare "Shell" or "Goil" would find one of many
     plain = {"goil", "shell", "total", "totalenergies", "star", "oil", "puma", "energy", "energies", "fuel", "filling", "station",

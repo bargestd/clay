@@ -68,6 +68,10 @@ SITES = {
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
     # Sandbox Beach Club, Labadi (Adjaye Associates, 2020), from Kobina's pictures (18 Oct 2026); not in OSM
     "sandbox-beach-club": {"radius": 90, "at": [6502.0, -6144.5], "name": "Sandbox Beach Club", "osm": [], "grounds": True},
+    # the two public beaches east of it (22 Dec 2026, from Kobina's pictures and the satellite): the bars along the back of
+    # Labadi Beach's sand, and Laboma Beach's row of plots
+    "labadi-beach": {"radius": 250, "at": [8993.0, -5256.0], "name": "Labadi Beach (La Pleasure Beach)", "osm": [], "grounds": True},
+    "laboma-beach": {"radius": 210, "at": [9714.0, -5050.0], "name": "Laboma Beach", "osm": [], "grounds": True},
     # the National Cathedral of Ghana as designed (Kobina's renders and site plan, 21 Oct 2026; works stopped at the
     # piling): the anchor is the roof's centre, 125.3 m south-east of Gamel Abdul Nasser Avenue along Castle Road's line
     # and 71.2 m north-east of it; the site is OSM's construction area

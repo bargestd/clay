@@ -65,6 +65,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import accra as A  # noqa: E402
+import thatch as TH  # noqa: E402
 import bpy  # noqa: E402
 from mathutils import Matrix  # noqa: E402
 
@@ -98,7 +99,7 @@ LAWN = A.op("lawn", "#5f8a3a")
 LAWN2 = A.op("lawn", "#7c8a48")                                   # the drier lawn under the palms
 PATH = A.op("stone", "#cdbd9f", rough=0.9, wear=0.35)            # sandy paths
 SAND = A.op("render", "#d8c8a6", rough=0.95, wear=0.2)
-THATCH = A.op("wood", "#9a7a4e", rough=0.95)                     # thatched cones
+STRAW = TH.Straw("#8b7457", 0.55)                                # the thatched cones' straw (src/surface/thatch.ts)
 POST = A.op("wood", "#5a4430", rough=0.9)
 MUD = A.op("render", "#8a4a2c", rough=0.95, wear=0.3)             # the village's red-brown walls
 PAINT = A.op("render", "#d9b24a", rough=0.9, wear=0.3)            # their yellow painted bands
@@ -373,6 +374,16 @@ def by_the_sea(b):
     for v in b.bm.verts:
         prm, _ = sea_proj((v.co.x, v.co.y))
         v.co.z += (sea_at(SEA_T, prm) if prm is not None else G0) - G0
+
+
+def straw_roof(roof, name, thick, seed, sea):
+    """a thatch over the village's huts and gazebos: courses drawn by the shader, the shaggy eave as strips (the plain
+    form of blender/lib/thatch.py: there are twenty-six of them)"""
+    ob = TH.lay(roof, STRAW, name, low=True, thick=thick, seed=seed)
+    if sea:
+        for v in ob.data.vertices:
+            prm, _ = sea_proj((v.co.x, v.co.y))
+            v.co.z += (sea_at(SEA_T, prm) if prm is not None else G0) - G0
 
 
 # ================================================================================================ the chalets
@@ -892,7 +903,7 @@ for k, (hx, hy, r, wh) in enumerate(HUTS):
     walls(hb_, scale_about(ring, (hx, hy), 1.005), wh * 0.45, wh * 0.62, PAINT)
     walls(hb_, scale_about(ring, (hx, hy), 1.005), wh * 0.62, wh * 0.72, INK)
     walls(hb_, ring, wh * 0.72, wh, MUD)
-    hb_.lathe(hx, hy, [(r * 1.12, wh - 0.35, THATCH), (r * 0.62, wh + r * 0.42, THATCH), (r * 0.16, wh + r * 0.88, THATCH), (0.0, wh + r * 0.96, THATCH)], seg=n)
+    straw_roof(TH.Cone(hx, hy, wh - 0.2, r * 1.12, r * 0.9 + 0.2, top=0.3, seg=24 if r > 4 else 18), f"lp-sea-hut{k}-straw" if sea else f"ground-midvh{k}-straw", 0.3, 20 + k, sea)
     if sea:
         by_the_sea(hb_)
     hb_.done()
@@ -909,11 +920,11 @@ def gazebo(name, c, half, h, roof_h, rot=TA, sea=False):
         g.box(p[0] - 0.13, p[1] - 0.13, ZB / 3, p[0] + 0.13, p[1] + 0.13, h, POST)
     e = A.offset_ring(sq, 0.6)
     E = [(p[0], p[1], h) for p in e]
-    apex = (c[0], c[1], h + roof_h)
-    for i in range(4):
-        g.face([E[i], E[(i + 1) % 4], apex], THATCH)
-        g.quad((E[i][0], E[i][1], h - 0.35), (E[(i + 1) % 4][0], E[(i + 1) % 4][1], h - 0.35), E[(i + 1) % 4], E[i], THATCH)
-    g.face(E[::-1], POST)
+    for i in range(4):                                     # the plates its straw sits on
+        a, b = scale_about(E, c, 0.8)[i], scale_about(E, c, 0.8)[(i + 1) % 4]
+        g.quad((a[0], a[1], h - 0.02), (b[0], b[1], h - 0.02), (b[0], b[1], h + 0.12), (a[0], a[1], h + 0.12), POST)
+    F, o = frame_pt(c, rot), half + 0.6
+    straw_roof(TH.Hip(lambda u, v, z: (*F(u, v), z), -o, o, -o, o, h - 0.1, roof_h + 0.1), name.replace("-gazebo", "") + "-straw", 0.24, round(abs(c[0]) * 7), sea)
     if sea:
         by_the_sea(g)
     g.done()
@@ -928,7 +939,7 @@ for k, c in enumerate(BEACH_GZ):
 um = A.Builder("lp-sea-umbrellas")
 for (ux, uy) in ((-13.8, -106.6), (-12.3, -111.1), (-7.9, -109.6), (-22.7, -111.1), (-24.9, -115.5), (-33.1, -116.3), (-18.0, -114.0)):
     um.box(ux - 0.08, uy - 0.08, -0.5, ux + 0.08, uy + 0.08, 2.3, POST)
-    um.lathe(ux, uy, [(1.9, 2.0, THATCH), (0.0, 3.1, THATCH)], seg=8)
+    straw_roof(TH.Cone(ux, uy, 2.05, 1.9, 1.1, top=0.1, seg=14), f"lp-sea-umbrella{round(-ux * 10)}-straw", 0.12, round(-uy), True)
 by_the_sea(um)
 um.done()
 
@@ -983,6 +994,10 @@ for a, c in zip(SEA, SEA[1:]):
             f = lerp(p, q, i / m_)
             sf.quad((f[0] - o[1] * 0.1, f[1] + o[0] * 0.1, 0.7), (f[0] + o[1] * 0.1, f[1] - o[0] * 0.1, 0.7),
                     (f[0] + o[1] * 0.1, f[1] - o[0] * 0.1, 1.6), (f[0] - o[1] * 0.1, f[1] + o[0] * 0.1, 1.6), WHITE)
+for a, c, c2 in zip(SEA, SEA[1:], SEA[2:]):                      # (each bend closed: the two lengths' faces stand apart there)
+    e0, e1 = add(c, outward(a, c), 0.2), add(c, outward(c, c2), 0.2)
+    sf.quad((e0[0], e0[1], -0.6), (e1[0], e1[1], -0.6), (e1[0], e1[1], 0.7), (e0[0], e0[1], 0.7), WALL)
+    sf.face([(c[0], c[1], 0.7), (e0[0], e0[1], 0.7), (e1[0], e1[1], 0.7)], WHITE)
 by_the_sea(sf)
 sf.done()
 tb = A.Builder("lp-sea-terrace")
@@ -1008,6 +1023,8 @@ for k, (a, c, L, a0) in enumerate(SEA_SEG):
         inn2 = (-(c2[1] - c[1]) / L2, (c2[0] - c[0]) / L2)
         tb.face([(c[0], c[1], 0.05), add(c, inn2, S_IN) + (0.05,), add(c, inn, S_IN) + (0.05,)], LAWN2)
         tb.face([(c[0], c[1], 0.05), add(c, inn, S_IN) + (0.05,), add(c, inn2, S_IN) + (0.05,)], LAWN2)
+        e0, e1, zt = add(c, inn, -0.35), add(c, inn2, -0.35), -sea_at(SEA_T, a0 + L)
+        tb.quad((e1[0], e1[1], zt), (e0[0], e0[1], zt), (e0[0], e0[1], -0.6), (e1[0], e1[1], -0.6), SEAWALL)
 by_the_sea(tb)
 tb.done()
 
@@ -1242,4 +1259,4 @@ for o in bpy.data.objects:
 # ================================================================================================ out
 A.write_plants(LID, S, plants)
 A.write_hedges(LID, S, hedges)
-A.export(LID)
+A.export(LID, texcoords=True)
