@@ -26,7 +26,9 @@ KINDS = 6
 
 
 def rgb(c):
-    """'#rrggbb' or three 0..255 numbers"""
+    """'#rrggbb' or three 0..255 numbers; an array of them, one a vertex, as it is"""
+    if getattr(c, 'ndim', 1) == 2:
+        return np.clip(c, 0, 255)
     return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(c, str) else tuple(int(x) for x in c)
 
 
@@ -207,8 +209,11 @@ def check(family):
     d = CACHE / family
     bad, layers = [], set()
     for p in json.loads((d / 'pieces.json').read_text()):
-        for lv in ('near', 'mid'):
-            if lv == 'mid' and not p.get('mid'):
+        # (a piece may be nothing but the places its drinks stand in: tools/trade/drinks/make.py)
+        if not p.get('near') and not p.get('set'):
+            bad.append(f"{p['name']}: no near mesh")
+        for lv in ('near', 'mid', 'drinks'):
+            if not p.get(lv):
                 continue
             pos, nrm, uv, at, idx = read(d / p[lv])
             say = lambda s: bad.append(f"{p['name']} {lv}: {s}")
@@ -218,7 +223,7 @@ def check(family):
                 say('its indices')
             if len(pos) >= 65536:
                 say(f'{len(pos)} vertices, 65535 at most')
-            if at[:, 1].max() >= KINDS or at[:, 7].max() > 3:
+            if at[:, 1].max() >= KINDS or at[:, 7].max() > 4:
                 say('kind or paint out of range')
             if abs(np.linalg.norm(nrm, axis=1) - 1).max() > 0.02:
                 say('normals not of length 1')
@@ -234,13 +239,16 @@ def check(family):
             if tx.any() and (uv[tx].min() < -1e-3 or uv[tx].max() > 1.001):
                 say('uvs outside the layer')
             layers |= set(at[tx, 0].tolist())
-            if pos[:, 1].min() < -0.02:
+            if pos[:, 1].min() < -0.02 and not p.get('hung'):
                 say(f'below its foot ({pos[:, 1].min():.3f} m)')
             print(f"  {p['name']:24} {lv:4} {len(idx) // 3:5} triangles {len(pos):5} vertices  "
                   f"{' x '.join(f'{x:.2f}' for x in np.ptp(pos, 0))} m")
+    # (a family may draw with other families' layers: 'use' in its pieces.json, tools/trade/beach)
+    pics = [CACHE / f / f'layer{k}' for f, k in json.loads((d / 'pieces.json').read_text())[0].get('use', [])]
     for k in sorted(layers):
+        at = pics[k] if pics else d / f'layer{k}'
         for m in ('albedo', 'normal', 'orm'):
-            if not (d / f'layer{k}_{m}.png').exists():
+            if not Path(f'{at}_{m}.png').exists():
                 bad.append(f'layer{k}_{m}.png is missing')
     print('\n'.join(['FAULTS'] + bad) if bad else 'no faults')
     return not bad

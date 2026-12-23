@@ -779,6 +779,21 @@
         "--strictPort"
       ],
       "port": 5391
+    },
+    {
+      "name": "accra-drinks",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.drinks.config.ts",
+        "--port",
+        "5395",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5395
     }
   ]
 }

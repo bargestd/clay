@@ -125,6 +125,9 @@ export class Post {
       ao.configuration.distanceFalloff = 1;
       ao.configuration.intensity = 2.5;
       ao.configuration.color = new THREE.Color(0x0b0d14);
+      // (its last copy goes into the scene's own buffer when the reflections pass runs before it, Ultra: tested against the scene's depth
+      // there, everything nearer than twice the near plane, half a metre at eye level, kept the picture from before the AO)
+      (ao as unknown as { copyQuad: { material: THREE.Material } }).copyQuad.material.depthTest = false;
       this.composer.addPass(ao);
       this.ao = ao;
     }

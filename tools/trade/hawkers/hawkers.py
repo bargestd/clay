@@ -518,7 +518,10 @@ def pile(rng, n, rx, rz, a, b, t, dome=0.0, tries=60):
 
 # ---------------------------------------------------------------- the pieces
 def head_ring(near):
-    """the kahyire: a cloth rolled and wound into a ring, the head's width across; heavier where its end is tucked in"""
+    """the kahyire: a cloth rolled and wound into a ring, the head's width across; heavier where its end is tucked in.
+    What it carries stands 30 mm over the crown (LOAD in src/render/tradeLoads.ts) and presses its top flat just under that:
+    left round it came up through a pan's floor"""
+    flat = lambda y, a=0.020, top=0.0296: y if y < a else top - (top - a) * math.exp((a - y) / (top - a))
     m = Mesh()
     nu, nv = (12, 6) if near else (7, 4)
     R, r = 0.058, 0.024
@@ -530,7 +533,7 @@ def head_ring(near):
         for j in range(nv + 1):
             b = 2 * math.pi * j / nv
             c, s = math.cos(b), math.sin(b)
-            pos.append(((R + rr * c * 1.15) * math.cos(a), 0.0195 + rr * s * 0.82, (R + rr * c * 1.15) * math.sin(a)))
+            pos.append(((R + rr * c * 1.15) * math.cos(a), flat(0.0195 + rr * s * 0.82), (R + rr * c * 1.15) * math.sin(a)))
             nrm.append((c * math.cos(a), s, c * math.sin(a)))
             uv.append((u[0] + (u[2] - u[0]) * i / nu, u[1] + (u[3] - u[1]) * j / nv))
     lay(m, pos, nrm, uv, grid_idx(nv, nu), kind=TEX, occ=lambda p: np.clip(150 + 105 * (p[:, 1] / 0.04), 0, 255).astype(np.uint8))

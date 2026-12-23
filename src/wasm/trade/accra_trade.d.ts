@@ -14,6 +14,11 @@ export class Trade {
      */
     at_level(level: number): number;
     /**
+     * what somebody carries on their head: the bottles of a set in its own frame, packed one of 64 ways (BOTTLE floats each;
+     * src/render/tradeLoads.ts, once for each look at loading; its painted faces are told the same `look`)
+     */
+    carried_drinks(set: number, look: number, chill: number): Float32Array;
+    /**
      * what is solid of the city's own in a box of the ground, for its block's collision job (src/gen/collide.ts), which
      * has the ground: PRIM_REC each, and in the last three whether the ground's height at the stand is still to be added
      * (1) and the stand's own x, y
@@ -26,11 +31,26 @@ export class Trade {
     count(mesh: number): number;
     /**
      * the stands open near a place, the nearest `cap` of them, for the street life (wasm/accra-sim hawk.rs set_stands,
-     * 23 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
+     * 27 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
      * places, four of them, how far the seller's feet are over the foot, and each customer's). The places are sized with the stand; a key is
      * the stand's for good (the city's its record's number, a placed one's from its seed)
      */
     crowd(x: number, y: number, r: number, cap: number, hour: number): Float32Array;
+    /**
+     * the bottles at a level after a `select` (drinks.rs LEVELS: the lumps of ice; the two after it: the mugs' handles near and far),
+     * BOTTLE floats each at `drinks_ptr`
+     */
+    drinks_count(level: number): number;
+    drinks_ptr(level: number): number;
+    /**
+     * how far the eye may go before the drinks' levels are due again (m; infinite: none are near)
+     */
+    drinks_step(): number;
+    /**
+     * the city's own of a kind (its recipe) that stands where an edit says it did, by its record's index, or -1. `z`: its foot's
+     * height, of one on a floor or a shelf, where others stand right over it (NaN: on the ground, or not known)
+     */
+    find(kind: number, x: number, y: number, z: number): number;
     /**
      * whether the shops' goods are other than at the last call (their solids are asked for again)
      */
@@ -53,6 +73,10 @@ export class Trade {
      */
     lamps(x: number, y: number, r: number, cap: number, hour: number): Float32Array;
     /**
+     * the light of the lamps over each, one float (barlight.rs)
+     */
+    lits_ptr(mesh: number): number;
+    /**
      * the stand knocked loose that stood at (x, y), where its body is now: `p` and `q` the underside of its solid box and
      * its turn (three's). Its matrix (column by column) and its instance are at `loose_ptr`, twenty numbers; no size when
      * none stood there. Once a frame for each loose one (src/game/draw.ts drawLoose)
@@ -69,6 +93,12 @@ export class Trade {
      * `meshes`: how many the pack has; `recipes`, `pieces`, `colours`: its tables
      */
     constructor(meshes: number, recipes: Float32Array, pieces: Float32Array, colours: Float32Array);
+    /**
+     * what the matrices of the last `select` are told from (the city's x and y, m): the page sets the group there. Far from
+     * the city's middle a float knows a place to a millimetre, which is seen on a glass at arm's length
+     */
+    origin_x(): number;
+    origin_y(): number;
     /**
      * the outlines of the city's and the placed stands in a box of the ground (and a kiosk's length round it), eight floats
      * each (four corners, x and y), for what a house's yard is laid out with after them (wasm/accra-gen yard.rs `stands`)
@@ -105,6 +135,11 @@ export class Trade {
      */
     select(view: Float32Array, cx: number, cy: number, cz: number, near: number, mid: number, far: number, hour: number): void;
     /**
+     * the lamps of the hand-built bars (barlight.rs LAMP floats each), all of them each time: what stands in them has their
+     * light where no real light reaches
+     */
+    set_bar_lamps(rows: Float32Array): void;
+    /**
      * where the hawkers at red lights keep their stores now (the simulation's: src/render/tradeLoads.ts): x, y, height,
      * heading each, of recipe `recipe`
      */
@@ -124,6 +159,15 @@ export class Trade {
      */
     set_close(reach: number, meshes: number, swaps: Int32Array): void;
     /**
+     * within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks); the levels'
+     * reaches (m) and room; the ice's; how near their feet are drawn
+     */
+    set_drink_reach(reach: number, most: number, to: Float32Array, room: Uint32Array, ice_to: number, ice_room: number, feet_to: number): void;
+    /**
+     * the drinks' places at the end of trade.bin (drinks.rs `put`)
+     */
+    set_drinks(sets: Float32Array, places: Float32Array, lists: Float32Array, items: Uint32Array): void;
+    /**
      * the editor's changes to the city's own (EDIT floats each), all of them each time
      */
     set_edits(edits: Float32Array): void;
@@ -141,8 +185,16 @@ export class Trade {
      */
     set_lamps(t: Float32Array): void;
     /**
-     * who stands at each recipe's stands, thirteen floats a recipe: the seller's x, height and z, the pose (-1 nobody, 0
-     * standing, 1 seated), how many places customers have, and four of those (x, z)
+     * how far the long recipes' far form is drawn (Quality.tradeLong, m; 0 or less than the others' reach: as the others)
+     */
+    set_long(reach: number): void;
+    /**
+     * stands drawn at the near level at most (Quality.tradeNearCap; 0: all within its reach)
+     */
+    set_near_cap(n: number): void;
+    /**
+     * who stands at each recipe's stands, seventeen floats a recipe: the seller's x, height and z, the pose (-1 nobody, 0
+     * standing, 1 seated), how many places customers have, four of those (x, z), and what each does there (hawk.rs STAND_F)
      */
     set_people(t: Float32Array): void;
     /**
@@ -170,28 +222,61 @@ export class Trade {
     within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
 }
 
+/**
+ * its triangles
+ */
+export function bottle_faces(rings: number, segs: number, caps: number): Uint16Array;
+
+/**
+ * its vertices: how far round, how far along, which part (a cap's with the wall's sides in thousandths, for a can's lid: it lies
+ * inside the seam, and on corners of its own it came out through it wherever the wall has fewer)
+ */
+export function bottle_points(rings: number, segs: number, caps: number): Float32Array;
+
+/**
+ * its triangles
+ */
+export function handle_faces(along: number, round: number): Uint16Array;
+
+/**
+ * a mug's handle (part 4): how far round it, how far up it; the vertex shader bends it by its row's bow
+ */
+export function handle_points(along: number, round: number): Float32Array;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_trade_free: (a: number, b: number) => void;
+    readonly bottle_faces: (a: number, b: number, c: number) => [number, number];
+    readonly bottle_points: (a: number, b: number, c: number) => [number, number];
+    readonly handle_faces: (a: number, b: number) => [number, number];
+    readonly handle_points: (a: number, b: number) => [number, number];
     readonly trade_asked: (a: number) => number;
     readonly trade_at_level: (a: number, b: number) => number;
+    readonly trade_carried_drinks: (a: number, b: number, c: number, d: number) => [number, number];
     readonly trade_city_solids: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly trade_closest: (a: number) => number;
     readonly trade_count: (a: number, b: number) => number;
     readonly trade_crowd: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly trade_drinks_count: (a: number, b: number) => number;
+    readonly trade_drinks_ptr: (a: number, b: number) => number;
+    readonly trade_drinks_step: (a: number) => number;
+    readonly trade_find: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly trade_fronts_moved: (a: number) => number;
     readonly trade_grounded: (a: number) => void;
     readonly trade_heights_ptr: (a: number) => number;
     readonly trade_insts_ptr: (a: number, b: number) => number;
     readonly trade_knock: (a: number, b: number, c: number) => [number, number];
     readonly trade_lamps: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly trade_lits_ptr: (a: number, b: number) => number;
     readonly trade_loose: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly trade_loose_ptr: (a: number) => number;
     readonly trade_mats_ptr: (a: number, b: number) => number;
     readonly trade_near: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly trade_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly trade_origin_x: (a: number) => number;
+    readonly trade_origin_y: (a: number) => number;
     readonly trade_outlines: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly trade_own_colour: (a: number, b: number, c: number, d: number) => number;
     readonly trade_pick: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
@@ -200,14 +285,19 @@ export interface InitOutput {
     readonly trade_press_boxes: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly trade_record: (a: number, b: number) => [number, number];
     readonly trade_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly trade_set_bar_lamps: (a: number, b: number, c: number) => void;
     readonly trade_set_bases: (a: number, b: number, c: number, d: number) => void;
     readonly trade_set_city: (a: number, b: number, c: number) => void;
     readonly trade_set_city_file: (a: number, b: number, c: number) => number;
     readonly trade_set_close: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly trade_set_drink_reach: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly trade_set_drinks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly trade_set_edits: (a: number, b: number, c: number) => void;
     readonly trade_set_front_recipes: (a: number, b: number, c: number) => void;
     readonly trade_set_fronts: (a: number, b: number, c: number, d: number) => void;
     readonly trade_set_lamps: (a: number, b: number, c: number) => void;
+    readonly trade_set_long: (a: number, b: number) => void;
+    readonly trade_set_near_cap: (a: number, b: number) => void;
     readonly trade_set_people: (a: number, b: number, c: number) => void;
     readonly trade_set_placed: (a: number, b: number, c: number) => void;
     readonly trade_set_solids: (a: number, b: number, c: number) => void;

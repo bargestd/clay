@@ -303,5 +303,5 @@ export const SHOP_STOCK_GLSL = /* glsl */ `
 `.replaceAll('BT', '0.022');
 
 /** the kinds' mean colours (pictures.py prints them), linear */
-const MEAN: readonly [number, number, number][] = [[0.361, 0.287, 0.218], [0.41, 0.36, 0.335], [0.304, 0.253, 0.246], [0.282, 0.236, 0.206], [0.381, 0.344, 0.306], [0.228, 0.154, 0.109]];
+const MEAN: readonly [number, number, number][] = [[0.376, 0.307, 0.241], [0.41, 0.36, 0.335], [0.304, 0.253, 0.246], [0.282, 0.236, 0.206], [0.381, 0.344, 0.306], [0.228, 0.154, 0.109]];
 export const SHOP_ROOM_GLSL = MEAN.reduce((s, c, k) => s.replace(`KMEAN${k}`, c.map((x) => x.toFixed(3)).join(', ')), SHOP_STOCK_GLSL);

@@ -1,0 +1,14 @@
+[package]
+name = "standbake"
+version = "0.1.0"
+edition = "2021"
+description = "Bakes a dense model's look onto a low mesh that brings its own UVs, with Kobina's remesher's bake (wasm/remesh-core, used as it is)"
+publish = false
+
+[dependencies]
+remesh-core = { path = "../../../../wasm/remesh-core" }
+
+[profile.release]
+opt-level = 3
+
+[workspace]

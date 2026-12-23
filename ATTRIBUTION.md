@@ -789,9 +789,10 @@ Stands, goods, kiosks and the shops' insides: shapes remeshed and pictures cut, 
 | tins, jars, bottles and packets in the shops | "Food pack" by Pasha, sketchfab.com/3d-models/food-pack-195c0c0d23e14e4693c640b16734714c | CC BY 4.0 |
 | shoes in the shops | "Croc" by Faceroblox, "Sneakers" by Nelesh_surve, "Suede sneaker" by grafi, "Leather shoes" by nguyenthiutminh0402 (Adam's shoes, listed above) | CC BY 4.0 |
 | the grain of the skins of onions, green peppers, melons, pineapple and roots | "FREE, Fruits and Vegetables Pack (CS2)" by 6lucius, sketchfab.com/3d-models/free-fruits-and-vegetables-pack-cs2-6706dd502e214389adc3245a3b019258 | marked CC BY 4.0, **to clear or replace**: by its name it comes from Counter-Strike 2, so the uploader may not have had the right to give it |
-| corn, charcoal and embers; the fan's weave; plantain flesh; every smoked fish; scratches on the aluminium | Kobina's "Roasted Corn 001", "Straw Sun Hat" and "smoked-fish" zips | **to confirm**: no licence in the zips; Kobina to say where they came from before this ships |
+| corn, charcoal and embers; the fan's weave; plantain flesh; every smoked and fried fish; scratches on the aluminium | Kobina's "Roasted Corn 001", "Straw Sun Hat" and "smoked-fish" zips | **to confirm**: no licence in the zips; Kobina to say where they came from before this ships |
 | metal, wood, sacking, plastic, concrete, roofing, tyre | ambientCG Metal032, Wood089, Rubber004, CorrugatedSteel005, PaintedMetal004, PaintedMetal006, Metal041B, PaintedWood007A, Planks023A, Fabric030, Plastic010, Concrete034 | CC0 1.0 |
-| concrete, husks, yam, cassava, charcoal, poles | Poly Haven dirty_concrete, palm_tree_bark, bark_willow_02, bark_platanus, chinese_cedar_bark, jolcham_oak_bark_01 | CC0 1.0 |
+| concrete, husks, yam, cassava, charcoal, poles; the snack case's boards | Poly Haven raw_plank_wall, dirty_concrete, palm_tree_bark, bark_willow_02, bark_platanus, chinese_cedar_bark, jolcham_oak_bark_01 | CC0 1.0 |
+| the mint in the mixed drinks (half a leaf of it, its green changed) | Poly Haven potted_plant_02 | CC0 1.0 |
 | bofrot and nkate cake; slides, flip-flops, heels and leather shoes | Kobina's own pictures and models | his |
 
 ## Telecom masts (`public/textures/mast*.bin`, `mast*.ktx2`, 19 Dec 2026)

@@ -503,7 +503,8 @@ export class StreetLife {
     const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, ppl?.lods.length ?? variants, this.dogCap,
       q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0, q.lifeClose, this.driverR,
       veh?.outer.some((g) => g) ? q.lifeCarOuter : 0, this.groups.some((g) => g.mesh.name.startsWith('life_hairs_')) ? q.hairCards : 0,
-      this.hawkers, q.tradeNear, Math.min(q.trade, q.peopleRadius), q.trade > 0 ? q.tradePeople : 0, Math.min(q.tradeClose, q.tradeNear)]);
+      // (with no near level of the stands, theirs is where a load's bottles are drawn one by one: src/render/tradeLoads.ts)
+      this.hawkers, q.tradeNear || q.drinks, Math.min(q.trade, q.peopleRadius), q.trade > 0 ? q.tradePeople : 0, Math.min(q.tradeClose, q.tradeNear)]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}) };

@@ -30,6 +30,20 @@ export class Trade {
         return ret >>> 0;
     }
     /**
+     * what somebody carries on their head: the bottles of a set in its own frame, packed one of 64 ways (BOTTLE floats each;
+     * src/render/tradeLoads.ts, once for each look at loading; its painted faces are told the same `look`)
+     * @param {number} set
+     * @param {number} look
+     * @param {number} chill
+     * @returns {Float32Array}
+     */
+    carried_drinks(set, look, chill) {
+        const ret = wasm.trade_carried_drinks(this.__wbg_ptr, set, look, chill);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
      * what is solid of the city's own in a box of the ground, for its block's collision job (src/gen/collide.ts), which
      * has the ground: PRIM_REC each, and in the last three whether the ground's height at the stand is still to be added
      * (1) and the stand's own x, y
@@ -64,7 +78,7 @@ export class Trade {
     }
     /**
      * the stands open near a place, the nearest `cap` of them, for the street life (wasm/accra-sim hawk.rs set_stands,
-     * 23 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
+     * 27 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
      * places, four of them, how far the seller's feet are over the foot, and each customer's). The places are sized with the stand; a key is
      * the stand's for good (the city's its record's number, a placed one's from its seed)
      * @param {number} x
@@ -79,6 +93,45 @@ export class Trade {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * the bottles at a level after a `select` (drinks.rs LEVELS: the lumps of ice; the two after it: the mugs' handles near and far),
+     * BOTTLE floats each at `drinks_ptr`
+     * @param {number} level
+     * @returns {number}
+     */
+    drinks_count(level) {
+        const ret = wasm.trade_drinks_count(this.__wbg_ptr, level);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} level
+     * @returns {number}
+     */
+    drinks_ptr(level) {
+        const ret = wasm.trade_drinks_ptr(this.__wbg_ptr, level);
+        return ret >>> 0;
+    }
+    /**
+     * how far the eye may go before the drinks' levels are due again (m; infinite: none are near)
+     * @returns {number}
+     */
+    drinks_step() {
+        const ret = wasm.trade_drinks_step(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the city's own of a kind (its recipe) that stands where an edit says it did, by its record's index, or -1. `z`: its foot's
+     * height, of one on a floor or a shelf, where others stand right over it (NaN: on the ground, or not known)
+     * @param {number} kind
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {number}
+     */
+    find(kind, x, y, z) {
+        const ret = wasm.trade_find(this.__wbg_ptr, kind, x, y, z);
+        return ret;
     }
     /**
      * whether the shops' goods are other than at the last call (their solids are asked for again)
@@ -138,6 +191,15 @@ export class Trade {
         var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * the light of the lamps over each, one float (barlight.rs)
+     * @param {number} mesh
+     * @returns {number}
+     */
+    lits_ptr(mesh) {
+        const ret = wasm.trade_lits_ptr(this.__wbg_ptr, mesh);
+        return ret >>> 0;
     }
     /**
      * the stand knocked loose that stood at (x, y), where its body is now: `p` and `q` the underside of its solid box and
@@ -205,6 +267,22 @@ export class Trade {
         this.__wbg_ptr = ret;
         TradeFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * what the matrices of the last `select` are told from (the city's x and y, m): the page sets the group there. Far from
+     * the city's middle a float knows a place to a millimetre, which is seen on a glass at arm's length
+     * @returns {number}
+     */
+    origin_x() {
+        const ret = wasm.trade_origin_x(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    origin_y() {
+        const ret = wasm.trade_origin_y(this.__wbg_ptr);
+        return ret;
     }
     /**
      * the outlines of the city's and the placed stands in a box of the ground (and a kiosk's length round it), eight floats
@@ -317,6 +395,16 @@ export class Trade {
         wasm.trade_select(this.__wbg_ptr, ptr0, len0, cx, cy, cz, near, mid, far, hour);
     }
     /**
+     * the lamps of the hand-built bars (barlight.rs LAMP floats each), all of them each time: what stands in them has their
+     * light where no real light reaches
+     * @param {Float32Array} rows
+     */
+    set_bar_lamps(rows) {
+        const ptr0 = passArrayF32ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.trade_set_bar_lamps(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * where the hawkers at red lights keep their stores now (the simulation's: src/render/tradeLoads.ts): x, y, height,
      * heading each, of recipe `recipe`
      * @param {number} recipe
@@ -361,6 +449,42 @@ export class Trade {
         wasm.trade_set_close(this.__wbg_ptr, reach, meshes, ptr0, len0);
     }
     /**
+     * within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks); the levels'
+     * reaches (m) and room; the ice's; how near their feet are drawn
+     * @param {number} reach
+     * @param {number} most
+     * @param {Float32Array} to
+     * @param {Uint32Array} room
+     * @param {number} ice_to
+     * @param {number} ice_room
+     * @param {number} feet_to
+     */
+    set_drink_reach(reach, most, to, room, ice_to, ice_room, feet_to) {
+        const ptr0 = passArrayF32ToWasm0(to, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(room, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.trade_set_drink_reach(this.__wbg_ptr, reach, most, ptr0, len0, ptr1, len1, ice_to, ice_room, feet_to);
+    }
+    /**
+     * the drinks' places at the end of trade.bin (drinks.rs `put`)
+     * @param {Float32Array} sets
+     * @param {Float32Array} places
+     * @param {Float32Array} lists
+     * @param {Uint32Array} items
+     */
+    set_drinks(sets, places, lists, items) {
+        const ptr0 = passArrayF32ToWasm0(sets, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(places, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(lists, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(items, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.trade_set_drinks(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
      * the editor's changes to the city's own (EDIT floats each), all of them each time
      * @param {Float32Array} edits
      */
@@ -399,8 +523,22 @@ export class Trade {
         wasm.trade_set_lamps(this.__wbg_ptr, ptr0, len0);
     }
     /**
-     * who stands at each recipe's stands, thirteen floats a recipe: the seller's x, height and z, the pose (-1 nobody, 0
-     * standing, 1 seated), how many places customers have, and four of those (x, z)
+     * how far the long recipes' far form is drawn (Quality.tradeLong, m; 0 or less than the others' reach: as the others)
+     * @param {number} reach
+     */
+    set_long(reach) {
+        wasm.trade_set_long(this.__wbg_ptr, reach);
+    }
+    /**
+     * stands drawn at the near level at most (Quality.tradeNearCap; 0: all within its reach)
+     * @param {number} n
+     */
+    set_near_cap(n) {
+        wasm.trade_set_near_cap(this.__wbg_ptr, n);
+    }
+    /**
+     * who stands at each recipe's stands, seventeen floats a recipe: the seller's x, height and z, the pose (-1 nobody, 0
+     * standing, 1 seated), how many places customers have, four of those (x, z), and what each does there (hawk.rs STAND_F)
      * @param {Float32Array} t
      */
     set_people(t) {
@@ -470,6 +608,61 @@ export class Trade {
     }
 }
 if (Symbol.dispose) Trade.prototype[Symbol.dispose] = Trade.prototype.free;
+
+/**
+ * its triangles
+ * @param {number} rings
+ * @param {number} segs
+ * @param {number} caps
+ * @returns {Uint16Array}
+ */
+export function bottle_faces(rings, segs, caps) {
+    const ret = wasm.bottle_faces(rings, segs, caps);
+    var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+    return v1;
+}
+
+/**
+ * its vertices: how far round, how far along, which part (a cap's with the wall's sides in thousandths, for a can's lid: it lies
+ * inside the seam, and on corners of its own it came out through it wherever the wall has fewer)
+ * @param {number} rings
+ * @param {number} segs
+ * @param {number} caps
+ * @returns {Float32Array}
+ */
+export function bottle_points(rings, segs, caps) {
+    const ret = wasm.bottle_points(rings, segs, caps);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * its triangles
+ * @param {number} along
+ * @param {number} round
+ * @returns {Uint16Array}
+ */
+export function handle_faces(along, round) {
+    const ret = wasm.handle_faces(along, round);
+    var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+    return v1;
+}
+
+/**
+ * a mug's handle (part 4): how far round it, how far up it; the vertex shader bends it by its row's bow
+ * @param {number} along
+ * @param {number} round
+ * @returns {Float32Array}
+ */
+export function handle_points(along, round) {
+    const ret = wasm.handle_points(along, round);
+    var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -501,6 +694,11 @@ function getArrayF32FromWasm0(ptr, len) {
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
+function getArrayU16FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint16ArrayMemory0().subarray(ptr / 2, ptr / 2 + len);
+}
+
 function getArrayU32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
@@ -516,6 +714,14 @@ function getFloat32ArrayMemory0() {
 
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint16ArrayMemory0 = null;
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
 }
 
 let cachedUint32ArrayMemory0 = null;
@@ -577,6 +783,7 @@ function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     wasmModule = module;
     cachedFloat32ArrayMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
     cachedUint32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();

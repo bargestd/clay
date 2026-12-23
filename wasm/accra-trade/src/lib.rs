@@ -6,7 +6,7 @@
 //!   set_city    the city's own (pipeline/accra_pipeline/trade.py), once; kept by 128 m cells
 //!   set_placed  the ones placed from the editor's asset library
 //!   set_fronts  the goods open shops put out, a chunk at a time as its building detail comes (src/gen/buildingDetail.ts)
-//!   set_edits   the city's own as the editor changed them, each known by where the city has it
+//!   set_edits   the city's own as the editor changed them, each known by its record (`find`: what the city has where)
 //!   select      which are drawn at which level, on a refresh (8 m of travel or a new view: src/render/trade.ts), never a
 //!               frame: only the cells in reach are looked at, so its cost is the preset's reach and not the city's size
 //!   asked/grounded  the ground under the ones seen for the first time (the drawn ground is the page's)
@@ -14,9 +14,17 @@
 //!   near            the stands round a place, for their sellers and customers (the simulation's)
 //!   city_solids, solids, knock   a block's solids for the game, the placed ones', and one a car has knocked loose
 //!
+//!   set_drinks, drinks_*  the bottles, glasses and ice of the stands nearest the eye, one by one (drinks.rs); bottle_points,
+//!               bottle_faces, the mesh they are drawn on (bottles.rs)
+//!
 //! Levels: near, the recipe's pieces (each its own mesh, its clear parts another); mid, the recipe in one mesh; far, a few
 //! plain boxes and cones, two meshes for every far stand there is. A near stand is in its mid mesh's list too, marked: the
 //! page draws it in the shadow pass only, so a stand of twenty pieces casts its shadow in one draw.
+mod barlight;
+mod bottles;
+mod drinks;
+use barlight::BarLamps;
+use drinks::{piece_at, Drinks, Want, BOTTLE};
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
@@ -24,12 +32,17 @@ use wasm_bindgen::prelude::*;
  *  the way its front looks), seed, colours A, B, C (0xRRGGBB + 1; 0 the recipe's own by its seed), size (0: 1), how full
  *  (0..1), age (0..1), flags (1 never shuts, 2 on a raised footway), spare */
 pub const REC: usize = 14;
-/** floats an edit of one of the city's: where the city has it (x, y), what is changed (E_ bits), then the record it becomes */
-pub const EDIT: usize = 3 + REC;
+/** floats an edit of one of the city's: its record's index (`find`), what is changed (E_ bits), then the record it becomes */
+pub const EDIT: usize = 2 + REC;
 const E_HIDDEN: u32 = 1;
-/** an edit's own is the nearest within this of where the city had it (m): the stands of a cluster are 0.8 m apart at least */
+/** what an edit is of, `find`, is the nearest of its kind within this of where the city had it (m), up and down as well: the
+ *  stands of a cluster are 0.8 m apart at least, a bar's shelf boards 0.37 */
 const SAME: f32 = 0.35;
 const CELL: f32 = 128.0;
+/** what is drawn is told from the nearest crossing of a grid this wide (m) to the eye (`origin_x`) */
+const ORIGIN: f32 = 128.0;
+/** the side of the long recipes' cells (m) */
+const LONG: f32 = 128.0;
 /** a shop's goods among a chunk's props (src/gen/buildingDetail.ts BPROP.shopFront), and whose they are */
 const FRONT: f32 = 46.0;
 const OF_SHOP: i32 = i32::MIN;
@@ -70,6 +83,15 @@ struct Recipe {
     solid: [f32; 6],
     /** it is walked into (a shed on its posts): its boxes one by one, in the table of them, none of it knocked over */
     posts: (usize, usize),
+    /** its far form is seen past the others' reach (a beach's umbrellas: `set_long`) */
+    long: bool,
+    /** nothing stands behind what it holds: an umbrella's shade, a table in the open */
+    airy: bool,
+    /** the places its pieces keep for bottles, glasses and ice (0: it sells none) */
+    drinks: usize,
+    /** nothing of it is a mesh of its own at the near level, only bottles and glasses, that have their own cap (`Quality.
+     *  drinksMost`), or it says that what there is besides is little: it does not count toward `near_cap` */
+    light: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -92,6 +114,8 @@ struct Piece {
     of: u32,
     /** its number in the middle mesh when a stand may be without it (1..=11; 0: always there, or never in that mesh) */
     slot: u32,
+    /** the set of places its drinks stand in, + 1 (0: none) */
+    set: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -125,6 +149,8 @@ struct Stand {
     fixed: bool,
     /** knocked over by a car: its loose body is the game's to draw */
     down: bool,
+    /** the light its bar's lamps give it, once its height is known (barlight.rs `on`; 0: none) */
+    lit: f32,
 }
 
 /** lowbias32 (src/core/hash.ts hash32) */
@@ -173,6 +199,11 @@ fn chill(s: &Stand) -> u32 {
     }
 }
 
+/** the light of the bar's lamps on a stand: at the middle of its goods, or 0.6 m up a tall one (no height yet: none) */
+fn lamplit(bar: &BarLamps, recipes: &[Recipe], s: &Stand) -> f32 {
+    bar.on([s.x, s.z + (recipes[s.recipe].height * s.size * 0.5).min(0.6), -s.y])
+}
+
 /** below 0: its lamp is out */
 fn out_lamp(w: f32, dark: bool) -> f32 {
     if dark { -w.max(1.0) } else { w }
@@ -185,10 +216,12 @@ const NO_CLOSE: [i32; 2] = [-2, -2];
 struct Grid {
     stands: Vec<Stand>,
     cells: HashMap<(i32, i32), Vec<u32>>,
+    /** those of the long recipes, by cells of LONG m */
+    longs: HashMap<(i32, i32), Vec<u32>>,
 }
 impl Grid {
     /** each roof finds the goods under it: the nearest stand with a seller, within 1.2 m */
-    fn roofs(&mut self, people: &[[f32; 13]], lamps: &[[f32; 3]]) {
+    fn roofs(&mut self, people: &[[f32; 17]], lamps: &[[f32; 3]]) {
         for i in 0..self.stands.len() {
             let s = &self.stands[i];
             let sells = |r: usize| people.get(r).is_some_and(|p| p[3] >= 0.0);
@@ -214,8 +247,12 @@ impl Grid {
     fn clear(&mut self) {
         self.stands.clear();
         self.cells.clear();
+        self.longs.clear();
     }
-    fn push(&mut self, s: Stand) {
+    fn push(&mut self, s: Stand, long: bool) {
+        if long {
+            self.longs.entry(((s.x / LONG).floor() as i32, (s.y / LONG).floor() as i32)).or_default().push(self.stands.len() as u32);
+        }
         let k = ((s.x / CELL).floor() as i32, (s.y / CELL).floor() as i32);
         self.cells.entry(k).or_default().push(self.stands.len() as u32);
         self.stands.push(s);
@@ -239,7 +276,7 @@ pub struct Trade {
     /** the boxes of the recipes walked into: middle, half the size */
     posts: Vec<f32>,
     /** who stands at each recipe (set_people) */
-    people: Vec<[f32; 13]>,
+    people: Vec<[f32; 17]>,
     /// each recipe's lamp (set_lamps)
     lamps: Vec<[f32; 3]>,
     /** the stations: middle and reach */
@@ -253,14 +290,23 @@ pub struct Trade {
     fronts_moved: bool,
     mats: Vec<Vec<f32>>,
     insts: Vec<Vec<f32>>,
+    /** the light the lamps give each of them (barlight.rs `on`), and those lamps */
+    lits: Vec<Vec<f32>>,
+    bar: BarLamps,
     shown: [u32; 3],
     /** stands whose ground is asked for: which grid, which; and their four points (x, y), and the heights the page writes */
     ask: Vec<(u8, u32)>,
     points: Vec<f64>,
     /** how near a stand's goods are drawn as at arm's reach (m); the nearest stand in its pieces at the last select (m) */
     close: f32,
+    near_cap: usize,
+    /** how far the long recipes' far form is drawn (m; 0: as the others) */
+    long: f32,
     closest: f32,
     heights: Vec<f64>,
+    drinks: Drinks,
+    /** how far the eye may go before the lists are due again, for the drinks' sake (m) */
+    step: f32,
 }
 
 #[wasm_bindgen]
@@ -268,7 +314,7 @@ impl Trade {
     /// `meshes`: how many the pack has; `recipes`, `pieces`, `colours`: its tables
     #[wasm_bindgen(constructor)]
     pub fn new(meshes: usize, recipes: &[f32], pieces: &[f32], colours: &[f32]) -> Trade {
-        let r = recipes
+        let mut r = recipes
             .chunks_exact(RECIPE)
             .map(|r| Recipe {
                 first: r[0] as usize,
@@ -286,8 +332,12 @@ impl Trade {
                 bx: [r[17], r[18], r[19], r[20], r[21], r[22]],
                 solid: [0.0; 6],
                 posts: (0, 0),
+                long: r[23] > 0.5,
+                airy: r[24] > 0.5,
+                drinks: 0,
+                light: r[25] > 0.5,
             })
-            .collect();
+            .collect::<Vec<_>>();
         let p = pieces
             .chunks_exact(PIECE)
             .map(|p| Piece {
@@ -306,8 +356,12 @@ impl Trade {
                 k: p[16] as u32,
                 of: (p[17] as u32).max(1),
                 slot: p[18] as u32,
+                set: p[19] as usize,
             })
-            .collect();
+            .collect::<Vec<_>>();
+        for r in &mut r {
+            r.light |= r.count > 0 && p[r.first..r.first + r.count].iter().all(|p| p.mesh < 0 && p.clear < 0);
+        }
         Trade {
             recipes: r,
             pieces: p,
@@ -327,13 +381,55 @@ impl Trade {
             fronts_moved: false,
             mats: vec![Vec::new(); meshes],
             insts: vec![Vec::new(); meshes],
+            lits: vec![Vec::new(); meshes],
+            bar: BarLamps::default(),
             shown: [0; 3],
             ask: Vec::with_capacity(ASK),
             points: Vec::with_capacity(ASK * 8),
             heights: vec![0.0; ASK * 4],
             close: 0.0,
+            near_cap: 0,
+            long: 0.0,
             closest: f32::INFINITY,
+            drinks: Drinks::default(),
+            step: f32::INFINITY,
         }
+    }
+
+    /// the drinks' places at the end of trade.bin (drinks.rs `put`)
+    pub fn set_drinks(&mut self, sets: &[f32], places: &[f32], lists: &[f32], items: &[u32]) {
+        self.drinks.put(sets, places, lists, items);
+        for r in &mut self.recipes {
+            r.drinks = self.drinks.of(&self.pieces[r.first..r.first + r.count]);
+        }
+    }
+    /// within `reach` m of the eye a stand's drinks are drawn one by one, `most` at most (Quality.drinks); the levels'
+    /// reaches (m) and room; the ice's; how near their feet are drawn
+    pub fn set_drink_reach(&mut self, reach: f32, most: usize, to: &[f32], room: &[u32], ice_to: f32, ice_room: usize, feet_to: f32) {
+        self.drinks.set_reach(reach, most, to, room, ice_to, ice_room, feet_to);
+    }
+    /// the bottles at a level after a `select` (drinks.rs LEVELS: the lumps of ice; the two after it: the mugs' handles near and far),
+    /// BOTTLE floats each at `drinks_ptr`
+    pub fn drinks_count(&self, level: usize) -> u32 {
+        (self.drinks.list(level).len() / BOTTLE) as u32
+    }
+    pub fn drinks_ptr(&self, level: usize) -> *const f32 {
+        self.drinks.list(level).as_ptr()
+    }
+    /// how far the eye may go before the drinks' levels are due again (m; infinite: none are near)
+    pub fn drinks_step(&self) -> f32 {
+        self.step
+    }
+    /// what somebody carries on their head: the bottles of a set in its own frame, packed one of 64 ways (BOTTLE floats each;
+    /// src/render/tradeLoads.ts, once for each look at loading; its painted faces are told the same `look`)
+    pub fn carried_drinks(&mut self, set: usize, look: u32, chill: u32) -> Vec<f32> {
+        let Some(mut s) = self.stand(&[0.0, 0.0, 0.0, 0.0, 0.0, (977 + look * 131) as f32, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, (chill.min(3) + 1 << 2) as f32, 0.0], -1) else { return Vec::new() };
+        s.seed = s.seed & !63 | look & 63;
+        self.drinks.clear();
+        self.drinks.lay(set, &[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], &s, 0, false, [0.0; 3], None);
+        let out = self.drinks.bottles();
+        self.drinks.clear();
+        out
     }
 
     /// the pieces as they are at arm's reach (trade_close.bin, Quality.tradeClose): within `reach` m; `swaps` four numbers
@@ -342,6 +438,7 @@ impl Trade {
         self.close = reach;
         self.mats.resize(meshes.max(self.mats.len()), Vec::new());
         self.insts.resize(meshes.max(self.insts.len()), Vec::new());
+        self.lits.resize(meshes.max(self.insts.len()), Vec::new());
         for p in &mut self.pieces {
             if let Some(q) = swaps.chunks_exact(4).find(|q| q[0] == p.mesh && q[1] == p.clear) {
                 p.close = [q[2], q[3]];
@@ -529,7 +626,7 @@ impl Trade {
         let seed = hash(r[5] as u32 ^ 0x5bd1_e995);
         let col = std::array::from_fn(|k| if r[6 + k] > 0.0 { r[6 + k] - 1.0 } else { self.own_colour(recipe, r[5], k) });
         let (sin, cos) = r[4].sin_cos();
-        Some(Stand {
+        let mut s = Stand {
             recipe,
             x: r[1],
             y: r[2],
@@ -549,8 +646,11 @@ impl Trade {
             goods: NONE,
             own,
             fixed: r[3].is_finite(),
+            lit: 0.0,
             down: self.downs.iter().any(|d| self.stood_at(recipe, r, d.0, d.1) || usize::try_from(self.recipes[recipe].shut).is_ok_and(|k| self.stood_at(k, r, d.0, d.1))),
-        })
+        };
+        s.lit = lamplit(&self.bar, &self.recipes, &s);
+        Some(s)
     }
 
     /// the colour (0xRRGGBB) a stand of a seed picks for itself where none is set: `k` 0 its A, 1 its B, 2 its C
@@ -575,8 +675,32 @@ impl Trade {
     /// count, the cells, each cell's place and first stand, then the columns); how many there are, 0 for another file
     pub fn set_city_file(&mut self, b: &[u8]) -> u32 {
         self.city = unpack(b).unwrap_or_default();
-        let tail = 12 + b.get(8..12).map_or(0, |c| u32::from_le_bytes(c.try_into().unwrap()) as usize) * 8 + self.city.len() / REC * 9;
-        self.stations = b.get(tail + 4..).map_or(Vec::new(), |t| t.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect());
+        let tail = 12 + b.get(8..12).map_or(0, |c| u32::from_le_bytes(c.try_into().unwrap()) as usize) * 8 + self.city.len() / REC * (8 + wide(b).unwrap_or(1));
+        let word = |o: usize| b.get(o..o + 4).map(|v| u32::from_le_bytes(v.try_into().unwrap()));
+        let n = word(tail).unwrap_or(0) as usize * 3;
+        self.stations = b.get(tail + 4..tail + 4 + n * 4).map_or(Vec::new(), |t| t.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect());
+        // (the colours some of them were given: the beaches' blocks, each vendor's umbrellas of one pattern)
+        let looks = tail + 4 + n * 4;
+        if b.get(looks..looks + 4) == Some(b"LOOK") {
+            for i in 0..word(looks + 4).unwrap_or(0) as usize {
+                let at = looks + 8 + i * 16;
+                let Some(r) = word(at).and_then(|k| self.city.get_mut(k as usize * REC..(k as usize + 1) * REC)) else { break };
+                for (k, c) in r[6..9].iter_mut().enumerate() {
+                    *c = word(at + 4 + k * 4).unwrap_or(0) as f32;
+                }
+            }
+        }
+        // (and the height of those that stand on a bar's floor, not on the ground)
+        let floors = looks + if b.get(looks..looks + 4) == Some(b"LOOK") { 8 + word(looks + 4).unwrap_or(0) as usize * 16 } else { 0 };
+        if b.get(floors..floors + 4) == Some(b"HIGH") {
+            for i in 0..word(floors + 4).unwrap_or(0) as usize {
+                let at = floors + 8 + i * 8;
+                let (Some(k), Some(z)) = (word(at), word(at + 4)) else { break };
+                if let Some(r) = self.city.get_mut(k as usize * REC + 3) {
+                    *r = f32::from_bits(z);
+                }
+            }
+        }
         self.lay_city();
         (self.city.len() / REC) as u32
     }
@@ -588,25 +712,27 @@ impl Trade {
     }
 
     fn lay_city(&mut self) {
-        // (each edit to the nearest of the city's to where it says, by a metre's cells: no search of all for each)
-        let mut by: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
-        for (k, e) in self.edits.chunks_exact(EDIT).enumerate() {
-            by.entry((e[0].floor() as i32, e[1].floor() as i32)).or_default().push(k as u32);
-        }
+        // (in the order of the city's own, so one walk meets each)
+        let mut by: Vec<(usize, usize)> = self.edits.chunks_exact(EDIT).enumerate().map(|(k, e)| (e[0] as usize, k)).collect();
+        by.sort_unstable();
+        let mut by = by.into_iter().peekable();
         let mut g = std::mem::take(&mut self.grids[0]);
         // (what is known of the ground stays known)
         let known: HashMap<i32, (f32, f32, f32, f32, f32, [f32; 3])> =
             g.stands.iter().filter(|s| !s.fixed && s.z.is_finite()).map(|s| (s.own, (s.x, s.y, s.z, s.sx, s.sz, s.ground))).collect();
         g.clear();
         for (i, r) in self.city.chunks_exact(REC).enumerate() {
-            let e = if by.is_empty() { None } else { self.edit_at(&by, r[1], r[2]) };
+            let mut e = None;
+            while let Some((_, k)) = by.next_if(|q| q.0 <= i) {
+                e = Some(k);
+            }
             let s = match e {
                 Some(k) => {
                     let e = &self.edits[k * EDIT..(k + 1) * EDIT];
-                    if e[2] as u32 & E_HIDDEN != 0 {
+                    if e[1] as u32 & E_HIDDEN != 0 {
                         continue;
                     }
-                    self.stand(&e[3..], i as i32)
+                    self.stand(&e[2..], i as i32)
                 }
                 None => self.stand(r, i as i32),
             };
@@ -616,7 +742,7 @@ impl Trade {
                         (s.z, s.sx, s.sz, s.ground) = (z, sx, sz, ground);
                     }
                 }
-                g.push(s);
+                g.push(s, self.recipes[s.recipe].long);
             }
         }
         g.roofs(&self.people, &self.lamps);
@@ -624,17 +750,19 @@ impl Trade {
         self.lay_fronts();
     }
 
-    fn edit_at(&self, by: &HashMap<(i32, i32), Vec<u32>>, x: f32, y: f32) -> Option<usize> {
-        let (mut best, mut at) = (SAME * SAME, None);
-        for cx in [(x - SAME).floor() as i32, (x + SAME).floor() as i32] {
-            for cy in [(y - SAME).floor() as i32, (y + SAME).floor() as i32] {
-                for &k in by.get(&(cx, cy)).map_or(&[][..], |v| v) {
-                    let e = &self.edits[k as usize * EDIT..];
-                    let d = (e[0] - x).powi(2) + (e[1] - y).powi(2);
-                    if d < best {
-                        (best, at) = (d, Some(k as usize));
-                    }
-                }
+    /// the city's own of a kind (its recipe) that stands where an edit says it did, by its record's index, or -1. `z`: its foot's
+    /// height, of one on a floor or a shelf, where others stand right over it (NaN: on the ground, or not known)
+    pub fn find(&self, kind: f32, x: f32, y: f32, z: f32) -> i32 {
+        let (mut best, mut at) = (SAME * SAME, -1);
+        for (i, r) in self.city.chunks_exact(REC).enumerate() {
+            let (dx, dy) = (r[1] - x, r[2] - y);
+            if r[0] != kind || dx.abs() >= SAME || dy.abs() >= SAME || z.is_finite() && !r[3].is_finite() {
+                continue;
+            }
+            let dz = if z.is_finite() { r[3] - z } else { 0.0 };
+            let d = dx * dx + dy * dy + dz * dz;
+            if d < best {
+                (best, at) = (d, i as i32);
             }
         }
         at
@@ -646,7 +774,7 @@ impl Trade {
         g.clear();
         for (i, r) in recs.chunks_exact(REC).enumerate() {
             if let Some(s) = self.stand(r, -1 - i as i32) {
-                g.push(s);
+                g.push(s, self.recipes[s.recipe].long);
             }
         }
         g.roofs(&self.people, &self.lamps);
@@ -722,7 +850,7 @@ impl Trade {
                 if let Some(&(z, sx, sz)) = known.get(&(s.x.to_bits(), s.y.to_bits())) {
                     (s.z, s.sx, s.sz) = (z, sx, sz);
                 }
-                g.push(s);
+                g.push(s, self.recipes[s.recipe].long);
             }
         }
         self.grids[2] = g;
@@ -737,14 +865,20 @@ impl Trade {
         let (n2, m2, f2) = (near * near, mid * mid, far * far);
         self.mats.iter_mut().for_each(Vec::clear);
         self.insts.iter_mut().for_each(Vec::clear);
+        self.lits.iter_mut().for_each(Vec::clear);
         self.shown = [0; 3];
         self.closest = f32::INFINITY;
+        self.step = f32::INFINITY;
+        self.drinks.clear();
         self.ask.clear();
         self.points.clear();
         if cy.abs() > 20_000.0 || far <= 0.0 {
             return;
         }
         let (x, y) = (cx, -cz);
+        self.drinks.origin = [(x / ORIGIN).round() * ORIGIN, (y / ORIGIN).round() * ORIGIN];
+        self.drinks.lean = near <= 0.0;
+        let n2 = self.near_reach(&vw, x, y, cy, near, hour, n2);
         let cell = |v: f32| (v / CELL).floor() as i32;
         let grids = std::mem::take(&mut self.grids);
         for (gi, g) in grids.iter().enumerate() {
@@ -759,10 +893,7 @@ impl Trade {
                         }
                         if !s.z.is_finite() {
                             if self.ask.len() < ASK {
-                                self.ask.push((gi as u8, si));
-                                for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                                    self.points.extend_from_slice(&[s.x as f64 + a, s.y as f64 + b]);
-                                }
+                                self.want(gi, si, s);
                             }
                             continue;
                         }
@@ -777,19 +908,35 @@ impl Trade {
                         if d2 > f2 || !vw.keeps(s.x, s.z + r.height * s.size / 2.0, -s.y, (r.radius + r.height / 2.0) * s.size, r.height * s.size) {
                             continue;
                         }
-                        let is_near = d2 < n2 * k2;
                         let dark = self.dark(g, s, hour);
+                        let s = &self.from_origin(s);
+                        let is_near = d2 < n2 * k2;
+                        let d = (d2.sqrt() - r.radius * s.size).max(0.0);
+                        // (its drinks one by one, if it turns out there is room: below. A table with none on it is not waited for)
+                        let past = d - self.drinks.reach;
+                        let drinks = if r.drinks > 0 && past < self.step { self.drinks.held(&self.pieces[r.first..r.first + r.count], s) } else { 0 };
+                        let served = drinks > 0 && past < 0.0;
+                        if drinks > 0 && !served {
+                            self.step = self.step.min(past.max(1.5));
+                        }
                         if is_near {
                             self.shown[0] += 1;
-                            let d = (d2.sqrt() - r.radius * s.size).max(0.0);
                             self.closest = self.closest.min(d);
                             self.lay(s, &r, r.first, r.count, dark, d < self.close);
+                            if r.drinks > 0 && !served {
+                                self.painted(s, &r, dark);
+                            }
                         }
-                        if d2 < m2 * k2 && r.mid >= 0 {
+                        let has_mid = d2 < m2 * k2 && r.mid >= 0;
+                        if served {
+                            let mid = has_mid.then(|| (r.mid as usize, self.insts[r.mid as usize].len()));
+                            self.drinks.wants.push(Want { d, stand: *s, recipe: ri, near: is_near, mid, dark, drinks });
+                        }
+                        if has_mid {
                             self.shown[1] += !is_near as u32;
                             let m = frame(s, [0.0; 3], 0.0, [0.0; 2], [1.0; 3]);
                             let w = out_lamp(look(&self.pieces, &r, s, true, is_near), dark);
-                            self.put(r.mid as usize, &m, w, s.col);
+                            self.put(r.mid as usize, &m, w, s.col, s.lit);
                         } else if !is_near {
                             self.shown[2] += 1;
                             self.lay(s, &r, r.far, r.far_count, dark, false);
@@ -798,30 +945,178 @@ impl Trade {
                 }
             }
         }
+        let o = self.drinks.origin;
+        self.serve([cx - o[0], cy, cz + o[1]], &vw);
+        // the long recipes past the others' reach, by their own wide cells: far shapes only, a box and a cone each
+        let l2 = self.long * self.long;
+        if self.long > far {
+            let wide = |v: f32| (v / LONG).floor() as i32;
+            for (gi, g) in grids.iter().enumerate().filter(|(_, g)| !g.longs.is_empty()) {
+                for gx in wide(x - self.long)..=wide(x + self.long) {
+                    for gy in wide(y - self.long)..=wide(y + self.long) {
+                        for &si in g.longs.get(&(gx, gy)).map_or(&[][..], |v| v) {
+                            let s = &g.stands[si as usize];
+                            let (dx, dy) = (s.x - x, s.y - y);
+                            let flat = dx * dx + dy * dy;
+                            if s.down || flat > l2 {
+                                continue;
+                            }
+                            if !s.z.is_finite() {
+                                if flat > f2 && self.ask.len() < ASK {
+                                    self.want(gi, si, s);
+                                }
+                                continue;
+                            }
+                            let dz = s.z - cy;
+                            let d2 = flat + dz * dz;
+                            // (within the others' reach it is drawn above)
+                            if d2 <= f2 || d2 > l2 {
+                                continue;
+                            }
+                            let Some(ri) = self.now(s, hour) else { continue };
+                            let r = self.recipes[ri];
+                            if vw.keeps(s.x, s.z + r.height * s.size / 2.0, -s.y, (r.radius + r.height / 2.0) * s.size, r.height * s.size) {
+                                self.shown[2] += 1;
+                                self.lay(&self.from_origin(s), &r, r.far, r.far_count, false, false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         self.grids = grids;
+    }
+
+    /// what the matrices of the last `select` are told from (the city's x and y, m): the page sets the group there. Far from
+    /// the city's middle a float knows a place to a millimetre, which is seen on a glass at arm's length
+    pub fn origin_x(&self) -> f32 {
+        self.drinks.origin[0]
+    }
+    pub fn origin_y(&self) -> f32 {
+        self.drinks.origin[1]
+    }
+    fn from_origin(&self, s: &Stand) -> Stand {
+        Stand { x: s.x - self.drinks.origin[0], y: s.y - self.drinks.origin[1], ..*s }
+    }
+
+    /// a stand's ground asked for: four points a metre round it
+    fn want(&mut self, grid: usize, i: u32, s: &Stand) {
+        self.ask.push((grid as u8, i));
+        for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            self.points.extend_from_slice(&[s.x as f64 + a, s.y as f64 + b]);
+        }
+    }
+
+    /// How far the near level goes this time (squared): `n2`, or less where more than `near_cap` stands in view are within
+    /// it, so a packed market costs no more than a row of stands does. (A bar's rows of bottles are not counted: `light`)
+    fn near_reach(&self, vw: &View, x: f32, y: f32, cy: f32, near: f32, hour: f32, n2: f32) -> f32 {
+        if self.near_cap == 0 || n2 <= 0.0 {
+            return n2;
+        }
+        let (cell, r) = (|v: f32| (v / CELL).floor() as i32, near * 1.6);
+        let mut at: Vec<f32> = Vec::with_capacity(self.near_cap * 4);
+        for g in &self.grids {
+            for gx in cell(x - r)..=cell(x + r) {
+                for gy in cell(y - r)..=cell(y + r) {
+                    for &si in g.cells.get(&(gx, gy)).map_or(&[][..], |v| v) {
+                        let s = &g.stands[si as usize];
+                        let (dx, dy) = (s.x - x, s.y - y);
+                        if s.down || !s.z.is_finite() || dx * dx + dy * dy > r * r {
+                            continue;
+                        }
+                        let Some(ri) = self.now(s, hour) else { continue };
+                        let rc = &self.recipes[ri];
+                        if rc.light {
+                            continue;
+                        }
+                        let (dz, k) = (s.z - cy, (rc.radius * s.size / 1.6).clamp(0.8, 1.6));
+                        let d2 = (dx * dx + dy * dy + dz * dz) / (k * k);
+                        if d2 < n2 && vw.keeps(s.x, s.z + rc.height * s.size / 2.0, -s.y, (rc.radius + rc.height / 2.0) * s.size, rc.height * s.size) {
+                            at.push(d2);
+                        }
+                    }
+                }
+            }
+        }
+        if at.len() <= self.near_cap { n2 } else { *at.select_nth_unstable_by(self.near_cap, |a, b| a.total_cmp(b)).1 }
+    }
+
+    /// stands drawn at the near level at most (Quality.tradeNearCap; 0: all within its reach)
+    pub fn set_near_cap(&mut self, n: usize) {
+        self.near_cap = n;
+    }
+
+    /// how far the long recipes' far form is drawn (Quality.tradeLong, m; 0 or less than the others' reach: as the others)
+    pub fn set_long(&mut self, reach: f32) {
+        self.long = reach;
+    }
+
+    /// the drinks of the stands within their reach: one by one for the nearest, their painted faces told to fold away (the
+    /// third colour below 0: src/render/trade.ts); past the cap the painted ones stay
+    fn serve(&mut self, eye: [f32; 3], vw: &View) {
+        if self.drinks.wants.is_empty() {
+            return;
+        }
+        let one_by_one = self.drinks.share();
+        let wants = std::mem::take(&mut self.drinks.wants);
+        for (i, w) in wants.iter().enumerate() {
+            let (s, r) = (&w.stand, self.recipes[w.recipe]);
+            if i >= one_by_one {
+                if w.near {
+                    self.painted(s, &r, w.dark);
+                }
+                continue;
+            }
+            for n in 0..r.count {
+                let p = self.pieces[r.first + n];
+                if p.set > 0 && has(&p, s, n) {
+                    // (its pieces lie about by a little, its middle mesh has each at its own place: where that is what is drawn,
+                    // the drinks stand on its trays and round its straws)
+                    let m = if w.near { piece_at(s, &p, n) } else { frame(s, p.at, p.turn, p.tilt, p.scale) };
+                    self.drinks.lay(p.set - 1, &m, s, n, r.airy, eye, Some(vw));
+                }
+            }
+            if let Some((mesh, at)) = w.mid.filter(|_| !w.near || self.drinks.feet(w.d)) {
+                let c = &mut self.insts[mesh][at + 2];
+                *c = -*c - 1.0;
+            }
+        }
+        self.drinks.deal();
+        self.step = self.step.min(self.drinks.step());
+        self.drinks.wants = wants;
+    }
+
+    /// a near stand's drinks as the painted faces its middle mesh has
+    fn painted(&mut self, s: &Stand, r: &Recipe, dark: bool) {
+        let w = look(&self.pieces, r, s, false, false) as u32;
+        for n in 0..r.count {
+            let p = self.pieces[r.first + n];
+            // (which of the stand's pieces: what they hold hangs on it)
+            let w = out_lamp((w | (n as u32 & 127) << 15) as f32, dark);
+            let mesh = if p.set > 0 { self.drinks.painted(p.set - 1) } else { -1 };
+            if mesh >= 0 && has(&p, s, n) {
+                let m = piece_at(s, &p, n);
+                self.put(mesh as usize, &m, w, s.col, s.lit);
+            }
+        }
     }
 
     /// a stand's pieces `first..first + count` into their lists
     fn lay(&mut self, s: &Stand, r: &Recipe, first: usize, count: usize, dark: bool, close: bool) {
-        let w = out_lamp(look(&self.pieces, r, s, false, false), dark);
+        let own = look(&self.pieces, r, s, false, false) as u32;
         for i in first..first + count {
             let p = self.pieces[i];
-            let h = hash(s.seed ^ (i - first) as u32 ^ 0x9e37_0000);
-            if !has(&p, s, i - first) {
+            if !has(&p, s, i - first) || p.mesh < 0 && p.clear < 0 {
                 continue;
             }
-            let (mut at, mut turn) = (p.at, p.turn);
-            if p.jit > 0.0 || p.jit_turn > 0.0 {
-                at[0] += (unit(hash(h ^ 1)) - 0.5) * 2.0 * p.jit;
-                at[2] += (unit(hash(h ^ 2)) - 0.5) * 2.0 * p.jit;
-                turn += (unit(hash(h ^ 3)) - 0.5) * 2.0 * p.jit_turn;
-            }
-            let m = frame(s, at, turn, p.tilt, p.scale);
+            // (which of the stand's pieces, for the drinks that are part of its mesh: a fridge's third line)
+            let w = out_lamp(if p.set > 0 { own | ((i - first) as u32 & 127) << 15 } else { own } as f32, dark);
+            let m = piece_at(s, &p, i - first);
             let col = self.paints(i, s);
             let parts = if close && p.close != NO_CLOSE { p.close } else { [p.mesh, p.clear] };
             for k in parts {
                 if k >= 0 {
-                    self.put(k as usize, &m, w, col);
+                    self.put(k as usize, &m, w, col, s.lit);
                 }
             }
         }
@@ -839,9 +1134,10 @@ impl Trade {
         c
     }
 
-    fn put(&mut self, mesh: usize, m: &[f32; 16], w: f32, col: [f32; 3]) {
+    fn put(&mut self, mesh: usize, m: &[f32; 16], w: f32, col: [f32; 3], lit: f32) {
         self.mats[mesh].extend_from_slice(m);
         self.insts[mesh].extend_from_slice(&[col[0], col[1], col[2], w]);
+        self.lits[mesh].push(lit);
     }
 
     /// stands whose ground is wanted after a `select`: four points each at `points_ptr` (x, y as f64), their heights to be
@@ -877,8 +1173,17 @@ impl Trade {
             }
             let slope = |v: f64| (v as f32 / 4.0).clamp(-0.3, 0.3);
             s.ground = [mid - s.z, slope(h[1] - h[0] + h[3] - h[2]), -slope(h[2] - h[0] + h[3] - h[1])];
+            s.lit = lamplit(&self.bar, &self.recipes, s);
         }
         self.ask.clear();
+    }
+    /// the lamps of the hand-built bars (barlight.rs LAMP floats each), all of them each time: what stands in them has their
+    /// light where no real light reaches
+    pub fn set_bar_lamps(&mut self, rows: &[f32]) {
+        self.bar = BarLamps::of(rows);
+        for s in self.grids.iter_mut().flat_map(|g| g.stands.iter_mut()) {
+            s.lit = lamplit(&self.bar, &self.recipes, s);
+        }
     }
     /// the ground moved (a sculpt, a road laid again): every stand on it asks again
     pub fn unground(&mut self) {
@@ -1012,10 +1317,10 @@ impl Trade {
         v.into_iter().take(cap).flatten().copied().collect()
     }
 
-    /// who stands at each recipe's stands, thirteen floats a recipe: the seller's x, height and z, the pose (-1 nobody, 0
-    /// standing, 1 seated), how many places customers have, and four of those (x, z)
+    /// who stands at each recipe's stands, seventeen floats a recipe: the seller's x, height and z, the pose (-1 nobody, 0
+    /// standing, 1 seated), how many places customers have, four of those (x, z), and what each does there (hawk.rs STAND_F)
     pub fn set_people(&mut self, t: &[f32]) {
-        self.people = t.chunks_exact(13).map(|q| q.try_into().unwrap()).collect();
+        self.people = t.chunks_exact(17).map(|q| q.try_into().unwrap()).collect();
     }
 
     /// where each recipe's lamp hangs: three floats a recipe, x, height (below 0: it has none), z
@@ -1044,18 +1349,24 @@ impl Trade {
     }
 
     /// the stands open near a place, the nearest `cap` of them, for the street life (wasm/accra-sim hawk.rs set_stands,
-    /// 23 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
+    /// 27 floats each: key, east, north, foot, three's yaw, how busy, the seller's x and z, pose, how many customers'
     /// places, four of them, how far the seller's feet are over the foot, and each customer's). The places are sized with the stand; a key is
     /// the stand's for good (the city's its record's number, a placed one's from its seed)
     pub fn crowd(&self, x: f32, y: f32, r: f32, cap: usize, hour: f32) -> Vec<f32> {
-        let list = self.around(x, y, r, cap, hour, |s| self.people.get(s.recipe).is_some_and(|p| p[3] >= 0.0));
+        let list = self.around(x, y, r, cap, hour, |s| {
+            // (a beach's tables have nobody who sells at them, only who has come)
+            self.people.get(s.recipe).is_some_and(|p| p[3] >= 0.0 || self.recipes[s.recipe].long && p[4] > 0.0 && s.feet & 16 == 0 || p[13..].iter().any(|a| *a > 0.0))
+        });
         // (mornings, the lunch hour and the way home are busiest)
         let peak = |at: f32, wide: f32| (1.0 - ((hour - at) / wide).abs()).max(0.0);
         let rush = 0.35 + 0.4 * peak(7.5, 2.0).max(peak(13.0, 1.8)).max(peak(18.5, 3.0));
-        let mut out = Vec::with_capacity(list.len() * 23);
+        let mut out = Vec::with_capacity(list.len() * 27);
         for s in list {
             let p = &self.people[s.recipe];
             let key = if s.own >= 0 { s.own as u32 } else { 0x80_0000 | (s.seed & 0x7f_ffff) };
+            // (a bar and the benches on a beach: the afternoon and, the bars more, the evening)
+            let idle = p[13..].iter().any(|a| *a > 0.0);
+            let rush = if idle { 0.2 + 0.7 * peak(16.0, 8.0).max(peak(21.5, 5.0)) } else { rush };
             let busy = (rush + (unit(hash(s.seed ^ 311)) - 0.5) * 0.5).clamp(0.05, 1.0);
             // (each on the ground where they stand, not at the stand's own height: the slope, a kerb between them)
             let own = s.flags & 2 != 0;
@@ -1064,10 +1375,13 @@ impl Trade {
                 if s.fixed { 0.0 } else { s.ground[0] + up + s.ground[1] * (x * s.cos - z * s.sin) + s.ground[2] * (x * s.sin + z * s.cos) }
             };
             let seller = if self.recipes[s.recipe].level || s.fixed { p[1] * s.size } else { p[1] * s.size + foot(p[0] * s.size, p[2] * s.size, 256) };
-            let mut at = [0.0f32; 12];
+            let mut at = [0.0f32; 16];
             let mut n = 0;
             for c in 0..(p[4] as usize).min(4) {
-                if s.feet & 16 << c == 0 {
+                // (dancers only while there is music: src/sound/barMusic.ts keeps the same hours)
+                let danced = (4000.0..5000.0).contains(&p[13 + c]) && (3.0..17.0).contains(&hour);
+                if s.feet & 16 << c == 0 && !danced {
+                    at[12 + n] = p[13 + c];
                     let (x, z) = (p[5 + c * 2] * s.size, p[6 + c * 2] * s.size);
                     (at[n * 2], at[n * 2 + 1], at[8 + n]) = (x, z, foot(x, z, 1 << c));
                     n += 1;
@@ -1089,6 +1403,10 @@ impl Trade {
     }
     pub fn insts_ptr(&self, mesh: usize) -> *const f32 {
         self.insts[mesh].as_ptr()
+    }
+    /// the light of the lamps over each, one float (barlight.rs)
+    pub fn lits_ptr(&self, mesh: usize) -> *const f32 {
+        self.lits[mesh].as_ptr()
     }
     /// stands at a level at the last refresh
     pub fn at_level(&self, level: usize) -> u32 {
@@ -1126,18 +1444,28 @@ impl Trade {
     }
 }
 
+/// how many bytes the city's file gives a stand's kind: TRD2 one (the lower seven bits: 128 kinds), TRD3 two (fifteen). The
+/// top bit of either: it stands on a raised footway
+fn wide(b: &[u8]) -> Option<usize> {
+    match b.get(..4)? {
+        b"TRD2" => Some(1),
+        b"TRD3" => Some(2),
+        _ => None,
+    }
+}
+
 fn unpack(b: &[u8]) -> Option<Vec<f32>> {
     let u32_at = |o: usize| Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?) as usize);
     let u16_at = |o: usize| u16::from_le_bytes([b[o], b[o + 1]]);
-    if b.get(..4)? != b"TRD2" {
-        return None;
-    }
+    let wide = wide(b)?;
     let (n, cells) = (u32_at(4)?, u32_at(8)?);
     let at = 12 + cells * 8;
-    if b.len() < at + n * 9 {
+    if b.len() < at + n * (8 + wide) {
         return None;
     }
-    let (ys, kinds, heads, worn) = (at + n * 2, at + n * 4, at + n * 5, at + n * 6);
+    let (ys, kinds) = (at + n * 2, at + n * 4);
+    let heads = kinds + n * wide;
+    let worn = heads + n;
     let mut out = vec![0.0; n * REC];
     for c in 0..cells {
         let o = 12 + c * 8;
@@ -1146,8 +1474,9 @@ fn unpack(b: &[u8]) -> Option<Vec<f32>> {
         for i in u32_at(o + 4)?..end.min(n) {
             let r = &mut out[i * REC..(i + 1) * REC];
             let (qx, qy) = (u16_at(at + i * 2), u16_at(ys + i * 2));
-            r[0] = (b[kinds + i] & 127) as f32;
-            r[12] = if b[kinds + i] & 128 != 0 { 2.0 } else { 0.0 };
+            let (kind, raised) = if wide == 2 { let k = u16_at(kinds + i * 2); (k & 0x7fff, k >> 15) } else { ((b[kinds + i] & 127) as u16, (b[kinds + i] >> 7) as u16) };
+            r[0] = kind as f32;
+            r[12] = raised as f32 * 2.0;
             r[1] = (cx + qx as f64 / 128.0) as f32;
             r[2] = (cy + qy as f64 / 128.0) as f32;
             r[3] = f32::NAN;
@@ -1307,16 +1636,20 @@ mod tests {
     /// meshes: 0 far box, 1 far cone, 2 a table, 3 a glass box's frame, 4 its glass, 5 and 6 two stools, 7 the mid mesh.
     /// One recipe: a table, the glass box (from half full), one of two stools; open 7 to 19
     fn kit() -> Trade {
+        kit_with(0.)
+    }
+    /// (`own`: the second recipe's one piece; 5: nothing of its own, as a row of bottles)
+    fn kit_with(own: f32) -> Trade {
         let mut r = vec![0.0f32; RECIPE * 2];
         r[..23].copy_from_slice(&[0., 4., 4., 1., 0., 2., 2., 1., 0., 0., 1.6, 2.4, 7., 7., 19., -1., 0., 0., 0.5, 0., 1.4, 1., 1.]);
         // (a second that shuts into the first's far boxes alone, and is level)
-        r[RECIPE..RECIPE + 23].copy_from_slice(&[0., 1., 4., 1., 0., 2., 2., 1., 0., 0., 1.6, 2.4, 7., 8., 18., 0., 1., 0., 0.5, 0., 1.4, 1., 1.]);
+        r[RECIPE..RECIPE + 23].copy_from_slice(&[own, 1., 4., 1., 0., 2., 2., 1., 0., 0., 1.6, 2.4, 7., 8., 18., 0., 1., 0., 0.5, 0., 1.4, 1., 1.]);
         let p = |mesh: f32, clear: f32, at: [f32; 3], stock: f32, g: [f32; 3]| [mesh, clear, at[0], at[1], at[2], 0., 0., 0., 1., 1., 1., stock, 1., 0., 0., g[0], g[1], g[2], 0., 0.];
         let pieces = [p(2., -1., [0.; 3], 0., [0., 0., 1.]), p(3., 4., [0.3, 0.75, -0.1], 0.5, [0., 0., 1.]), p(5., -1., [0.5, 0., 0.6], 0., [1., 0., 2.]),
-            p(6., -1., [0.5, 0., 0.6], 0., [1., 1., 2.]), p(0., -1., [0., 0.5, 0.], 0., [0., 0., 1.])]
+            p(6., -1., [0.5, 0., 0.6], 0., [1., 1., 2.]), p(0., -1., [0., 0.5, 0.], 0., [0., 0., 1.]), p(-1., -1., [0.; 3], 0., [0., 0., 1.])]
         .concat();
         let mut c = vec![0x11 as f32, 0x22 as f32, 0x33 as f32];
-        c.extend([-1.0; 15]);
+        c.extend([-1.0; 18]);
         // (the stools in the stand's B)
         c[3 + 6] = -3.0;
         c[3 + 9] = -3.0;
@@ -1370,6 +1703,272 @@ mod tests {
         }
     }
 
+    /// the table a set of three bottles (two of a group, one leaning back 30 degrees) and a lump of ice, its painted faces mesh 8
+    fn with_drinks(reach: f32, most: usize) -> Trade {
+        let mut t = kit();
+        t.mats.resize(9, Vec::new());
+        t.insts.resize(9, Vec::new());
+        t.lits.resize(9, Vec::new());
+        t.pieces[0].set = 1;
+        let place = |l: f32, x: f32, lean: f32, group: f32, cold: f32| [l, x, 0.75, 0., 0., 0., 0., lean, 0., 0.5, 0.5, cold, 1., group, 1., 1.];
+        let mut ice = place(-1., 0.3, 0., 0., 0.);
+        (ice[9], ice[10]) = (0.01, 0.02);
+        t.set_drinks(&[0., 4., 0.4, 8., 1., 0., 0., 0.], &[place(0., -0.1, 0., 1., -1.), place(0., 0.1, 0., 1., -2.), place(1., 0.2, 30f32.to_radians(), 0., 0.6), ice].concat(), &[0., 5., 5., 1.], &[3, 4, 5, 6, 7, 9]);
+        t.set_drink_reach(reach, most, &[3., 6., 12., 16., 99.], &[2, 8, 8, 8, 8], 5., 10, 12.);
+        t
+    }
+
+    #[test]
+    fn which_drinks_hangs_on_six_bits_of_the_seed() {
+        // (the painted faces are told those six alone, src/render/trade.ts SEEN_GLSL: the same drinks by whatever else is its own)
+        let mut t = with_drinks(20., 100);
+        let mut held = |seed: u32| -> (Vec<f32>, Vec<f32>) {
+            let mut s = t.stand(&rec(0., 0., 0., 0., 0., 1.), -1).unwrap();
+            s.seed = seed;
+            let m = frame(&s, [0.; 3], 0., [0.; 2], [1.; 3]);
+            t.drinks.clear();
+            t.drinks.lay(0, &m, &s, 3, false, [0.; 3], None);
+            t.drinks.bottles().chunks_exact(BOTTLE).map(|q| (q[3], q[10])).unzip()
+        };
+        let all: Vec<_> = (0..64).map(&mut held).collect();
+        for k in 0..64 {
+            for high in [0x5a5a_5a40, 0xffff_ffc0] {
+                let (rows, own) = held(high | k);
+                assert_eq!(rows, all[k as usize].0);
+                assert_ne!(own, all[k as usize].1);
+            }
+        }
+        // (its list has five: all of them are somebody's)
+        let mut first: Vec<u32> = all.iter().map(|a| a.0[0] as u32).collect();
+        first.sort_unstable();
+        first.dedup();
+        assert_eq!(first, [3, 4, 5, 6, 7]);
+        // and a load's `look` is those six
+        for k in [0, 7, 63] {
+            let (a, b) = (t.carried_drinks(0, k, 1), t.carried_drinks(0, k + 64, 1));
+            assert!(a.chunks_exact(BOTTLE).zip(b.chunks_exact(BOTTLE)).all(|(a, b)| a[3] == b[3]) && a.len() == 3 * BOTTLE);
+        }
+    }
+
+    #[test]
+    fn a_drink_is_told_what_is_behind_it() {
+        // a set of one drink with its cap off: in the open, under a roof, before a pale wall, before its place's own
+        let mut t = with_drinks(20., 100);
+        let set = |roof: f32| [0., 1., 0.4, -1., roof, 0., 0., 0.];
+        t.set_drinks(&[set(0.), set(1.), set(2.), set(3.)].concat(), &[0., 0., 0.75, 0., 0., 0., 0., 0., 0., 0.5, 0.5, 0., 1., 0., 1., 1.], &[0., 1.], &[3]);
+        assert_eq!([0, 1, 2, 3].map(|k| t.carried_drinks(k, 0, 0)[11]), [1., 3., 19., 35.]);
+    }
+
+    #[test]
+    fn a_bottle_in_a_fridge_is_told_where_it_stands_in_it() {
+        // three on its shelf, their caps on: by the left lamp, in the middle, and behind that one. The stand looks out a quarter turn round
+        let mut t = with_drinks(20., 100);
+        let place = |x: f32, z: f32| [0., x, 0., z, 0., 0., 0., 0., 0., 0.5, 0.5, 0.4, 0., 0., 1., 0.];
+        t.set_drinks(&[0., 3., 0.4, -1., 4., 0., 0., 0.], &[place(-0.24, -0.1), place(0., -0.1), place(0., -0.03)].concat(), &[0., 1.], &[3]);
+        let mut s = t.stand(&rec(0., 0., 0., 0., std::f32::consts::FRAC_PI_2, 1.), -1).unwrap();
+        s.lit = 9.;
+        t.drinks.clear();
+        t.drinks.lay(0, &frame(&s, [0.; 3], 0., [0.; 2], [1.; 3]), &s, 0, false, [0.; 3], None);
+        let q: Vec<[f32; 5]> = t.drinks.bottles().chunks_exact(BOTTLE).map(|b| {
+            let (w, f) = (b[11].floor(), b[11].fract() * 32.);
+            [w, f.floor(), (f.fract() - 0.5) * 0.6, b[12], b[9]]
+        }).collect();
+        // (no roof's other bits, the second line's 8, no shadow under it; the way it looks out in 32nds; how far along; no bar's lamp)
+        assert_eq!(q.iter().map(|q| q[0]).collect::<Vec<_>>(), [70., 70., 78.]);
+        assert!(q.iter().all(|a| a[1] == q[0][1] && (a[1] == 8. || a[1] == 24.) && a[3] == 0. && a[4] > 0.34 && a[4] <= 0.4), "{q:?}");
+        assert!((q[0][2] + 0.24).abs() < 2e-3 && q[1][2].abs() < 2e-3 && q[2][2].abs() < 2e-3, "{q:?}");
+    }
+
+    #[test]
+    fn with_no_near_level_a_fridges_shelf_has_its_first_line_only() {
+        // two in front, both gone where a stand may miss some, and two behind them. All that is there with a near level; without one the
+        // first two, that are never gone, and they take the room of two
+        let mut t = with_drinks(20., 100);
+        let place = |x: f32, z: f32, there: f32| [0., x, 0., z, 0., 0., 0., 0., 0., 0.5, 0.5, 0.4, 0., 0., there, 0.];
+        t.set_drinks(&[0., 4., 0.4, -1., 4., 2., 0., 0.], &[place(-0.1, -0.1, 0.), place(0.1, -0.1, 0.), place(-0.1, -0.03, 1.), place(0.1, -0.03, 1.)].concat(), &[0., 1.], &[3]);
+        let s = t.stand(&rec(0., 0., 0., 0., 0., 1.), -1).unwrap();
+        for (near, held, line) in [(28., 4, 78.), (0., 2, 70.)] {
+            t.select(&ALL, 0., 1.6, 0., near, 110., 280., 12.);
+            assert_eq!(t.drinks.held(&t.pieces[..1], &s), held);
+            t.drinks.clear();
+            t.drinks.lay(0, &frame(&s, [0.; 3], 0., [0.; 2], [1.; 3]), &s, 0, false, [0.; 3], None);
+            assert_eq!(t.drinks.bottles().chunks_exact(BOTTLE).map(|b| b[11].floor()).collect::<Vec<_>>(), [line; 2]);
+        }
+    }
+
+    #[test]
+    fn a_near_piece_with_drinks_of_its_own_knows_its_number() {
+        // (a fridge's third line is part of its mesh and looks its drinks up as the painted ones do: the bits 15 to 21)
+        let mut t = kit();
+        t.pieces[1].set = 1;
+        t.set_placed(&rec(0., 10., 0., 0., 0., 1.));
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        assert_eq!([2, 3, 4].map(|k| t.insts[k][3] as u32 >> 15), [0, 1, 1]);
+    }
+
+    #[test]
+    fn a_bars_rows_of_bottles_leave_the_near_level_to_the_rest() {
+        // forty rows, nothing but drinks, in front of ten counters: of these the nearest three stand in their pieces
+        let rows: Vec<f32> = (0..40).flat_map(|k| rec(1., 3., k as f32 * 0.1 - 2., 1., 0., 1.)).collect();
+        let all = |n: usize| [rows.clone(), (0..n).flat_map(|k| rec(0., 5. + k as f32, 0., 0., 0., 1.)).collect()].concat();
+        for (own, light, near) in [(5., true, [2, 3]), (0., false, [0, 0])] {
+            let mut t = kit_with(own);
+            assert_eq!((t.recipes[0].light, t.recipes[1].light), (false, light));
+            t.set_near_cap(3);
+            for (n, near) in [2, 10].into_iter().zip(near) {
+                t.set_placed(&all(n));
+                t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+                // (the glass box is the counters' alone)
+                assert_eq!(t.count(3), near, "{n} counters, rows of piece {own}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bucket_of_nothing_but_ice_has_its_lumps() {
+        let mut t = with_drinks(20., 100);
+        let mut ice = [0f32; 16];
+        (ice[0], ice[2], ice[9], ice[10], ice[14], ice[15]) = (-1., 0.75, 0.01, 0.02, 1., 1.);
+        t.set_drinks(&[0., 2., 0.1, -1., 1., 0., 0., 0.], &[ice, ice].concat(), &[0., 1.], &[3]);
+        t.set_placed(&rec(0., 3., 0., 0., 0., 1.));
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        assert_eq!((0..6).map(|k| t.drinks_count(k)).collect::<Vec<_>>(), [0, 0, 0, 0, 0, 2]);
+    }
+
+    #[test]
+    fn a_near_stands_drinks_are_drawn_one_by_one() {
+        let mut t = with_drinks(20., 100);
+        t.set_placed(&rec(0., 4.6, 0., 0., std::f32::consts::FRAC_PI_2, 1.));
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        let n = |t: &Trade| (0..6).map(|k| t.drinks_count(k)).collect::<Vec<_>>();
+        assert_eq!(n(&t), [0, 3, 0, 0, 0, 1], "in the second level, and the ice");
+        assert_eq!(t.count(8), 0, "none painted");
+        let b = &t.drinks.out[1];
+        // (nearest first; the group's two hold the same drink, the third its own list's)
+        let of = |row: f32| b.chunks_exact(BOTTLE).filter(|q| q[3] == row).count();
+        assert_eq!(of(9.), 1);
+        assert!((3..8).any(|r| of(r as f32) == 2));
+        // its front to the east: the piece's +x is the world's south, and the third leans to its back, the west
+        let q = b.chunks_exact(BOTTLE).find(|q| q[3] == 9.).unwrap();
+        assert!((q[0] - 4.6).abs() < 1e-5 && (q[1] - 0.75).abs() < 1e-5 && (q[2] - 0.2).abs() < 1e-5, "{q:?}");
+        let (x, y, z, w) = (q[4], q[5], q[6], q[7]);
+        let up = [2. * (x * y - w * z), 1. - 2. * (x * x + z * z), 2. * (y * z + w * x)];
+        assert!((up[0] + 0.5).abs() < 1e-4 && (up[1] - 0.866).abs() < 1e-3 && up[2].abs() < 1e-4, "{up:?}");
+        // half full, cap off and under a roof that looks out to the east (a quarter turn), its cold its own; a shelf's keeps dry
+        // until the record says how cold
+        assert!(q[8] == 0.5 && q[11] == 3.25 && q[9] > 0.5 && q[9] <= 0.6);
+        assert!(b.chunks_exact(BOTTLE).any(|q| q[3] != 9. && q[9] == 0.));
+        // the shadow of its painted ones is folded away with their feet drawn: the middle mesh's third colour under 0
+        assert!(t.insts[7][2] < 0.);
+        t.set_placed(&rec(0., 17., 0., 0., 0., 1.));
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        assert_eq!(n(&t), [0, 0, 0, 0, 3, 0]);
+        assert!(t.insts[7][2] >= 0. && t.count(8) == 0);
+        // past their reach, and past the cap, they are painted; and with no near level the middle mesh keeps its own
+        t.set_placed(&rec(0., 24., 0., 0., 0., 1.));
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        assert_eq!((n(&t).iter().sum::<u32>(), t.count(8)), (0, 1));
+        assert!(t.drinks_step() < 4.);
+        let mut t = with_drinks(20., 4);
+        t.set_placed(&[rec(0., 4., 0., 0., 0., 1.), rec(0., 9., 0., 0., 0., 1.)].concat());
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        assert_eq!((n(&t)[..5].iter().sum::<u32>(), t.count(8)), (3, 1));
+        t.select(&ALL, 0., 1.6, 0., 0., 110., 280., 12.);
+        assert_eq!((n(&t)[..5].iter().sum::<u32>(), t.count(8), t.count(7)), (3, 0, 2));
+        assert!(t.insts[7][2] < 0. && t.insts[7][6] >= 0.);
+        // a level that is full spills into the next
+        let mut t = with_drinks(20., 100);
+        t.set_placed(&rec(0., 1.5, 0., 0., 0., 1.));
+        t.select(&ALL, 0., 0.8, 0., 28., 110., 280., 12.);
+        assert_eq!(n(&t)[..2], [2, 1]);
+        // the same stand holds the same drinks each time
+        let was = t.drinks.out[0].clone();
+        t.select(&ALL, 0., 0.8, 0., 28., 110., 280., 12.);
+        assert_eq!(was, t.drinks.out[0]);
+        assert_eq!(t.carried_drinks(0, 7, 2).len(), 3 * BOTTLE);
+    }
+
+    #[test]
+    fn drinks_stand_where_the_mesh_that_is_drawn_has_their_tray() {
+        let mut t = with_drinks(20., 100);
+        (t.pieces[0].jit, t.pieces[0].jit_turn) = (0.05, 0.6);
+        t.set_placed(&rec(0., 4.6, 0., 0., 0., 1.));
+        let mut third = |near: f32| {
+            t.select(&ALL, 0., 1.6, 0., near, 110., 280., 12.);
+            let q = (0..5).flat_map(|k| t.drinks.out[k].chunks_exact(BOTTLE)).find(|q| q[3] == 9.).unwrap();
+            (q[0] - 4.6, q[2])
+        };
+        // the middle mesh: the third bottle 0.2 m along its piece, to the millimetre; the pieces: moved and turned with theirs
+        let (x, z) = third(0.);
+        assert!((x - 0.2).abs() < 1e-5 && z.abs() < 1e-5, "{x} {z}");
+        let (x, z) = third(28.);
+        assert!((x - 0.2).hypot(z) > 0.01, "{x} {z}");
+    }
+
+    #[test]
+    fn a_table_without_drinks_takes_no_room_and_is_not_waited_for() {
+        let at = |t: &Trade, seed: f32, x: f32| {
+            let mut r = rec(0., x, 0., 0., 0., 1.);
+            r[5] = seed;
+            (r, has(&t.pieces[0], &t.stand(&r, -1).unwrap(), 0))
+        };
+        let mut t = with_drinks(20., 4);
+        t.pieces[0].chance = 0.35;
+        let seed = |t: &Trade, with: bool| (0..99).map(|k| k as f32).find(|k| at(t, *k, 0.).1 == with).unwrap();
+        let (bare, laid) = (seed(&t, false), seed(&t, true));
+        // room for four: the empty table in front takes none of it, so the one behind has its three
+        t.set_placed(&[at(&t, bare, 4.).0, at(&t, laid, 9.).0].concat());
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        let n = |t: &Trade| ((0..5).map(|k| t.drinks_count(k)).sum::<u32>(), t.count(8));
+        assert_eq!(n(&t), (3, 0));
+        // (one that has them, in front of another: the second's are painted, as before)
+        t.set_placed(&[at(&t, laid, 4.).0, at(&t, laid, 9.).0].concat());
+        t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+        assert_eq!(n(&t), (3, 1));
+        // just past their reach: the lists are made again within two metres for the one, not for the other
+        let mut step = |seed: f32| {
+            t.set_placed(&at(&t, seed, 23.).0);
+            t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+            t.drinks_step()
+        };
+        assert!(step(laid) < 4. && step(bare) > 1e6);
+    }
+
+    #[test]
+    fn what_stands_under_a_lamp_has_its_light_in_every_form() {
+        let bulb = [2., 2.5, 0., 6.4, 276., 0.8, 0., 0., 0., -1., 1.];
+        // (the lamps told before the stands and after them, a height that is the record's own and one that is asked for)
+        for (first, z) in [(true, 0.), (false, 0.), (true, f32::NAN), (false, f32::NAN)] {
+            let mut t = with_drinks(20., 100);
+            if first {
+                t.set_bar_lamps(&bulb);
+            }
+            t.set_placed(&[rec(0., 4., 0., z, 0., 1.), rec(0., 12., 0., z, 0., 1.)].concat());
+            t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+            t.grounded();
+            if !first {
+                t.set_bar_lamps(&bulb);
+            }
+            t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+            let far = |m: usize, i: usize| t.mats[m][i * 16 + 12] > 8.;
+            let mut seen = 0;
+            for m in 0..9 {
+                assert_eq!(t.lits[m].len(), t.count(m) as usize);
+                for (i, l) in t.lits[m].iter().enumerate() {
+                    seen += 1;
+                    assert_eq!(*l == 0., far(m, i), "mesh {m}: {l}");
+                }
+            }
+            let lit: Vec<_> = t.drinks.out.iter().flat_map(|o| o.chunks_exact(BOTTLE)).chain(t.drinks.ice.chunks_exact(BOTTLE)).map(|q| (q[0] > 8., q[12])).collect();
+            // (three bottles each, and the near one's ice: the other is past its reach)
+            assert!(seen > 3 && lit.len() == 7 && lit.iter().all(|(far, l)| (*l == 0.) == *far), "{seen} {lit:?}");
+            // (moved off with its lamps)
+            t.set_bar_lamps(&[]);
+            t.select(&ALL, 0., 1.6, 0., 28., 110., 280., 12.);
+            assert!(t.lits.iter().flatten().all(|l| *l == 0.));
+        }
+    }
+
     #[test]
     fn its_front_looks_along_its_heading() {
         let mut t = kit();
@@ -1420,13 +2019,13 @@ mod tests {
         assert!((p[0] - 9.3).abs() < 1e-4 && p[1] == 0.);
         // the first taken out: the second is met
         let mut e = [0.0; EDIT];
-        (e[0], e[2]) = (10.03, 1.);
+        (e[0], e[1]) = (t.find(0., 10.03, 0., N) as f32, 1.);
         t.set_edits(&e);
         assert_eq!((t.total(), t.pick(0., 0.5, 0., 1., 0., 0., 100.)[1]), (1, 1.));
         // moved, painted: where it is now, still known as the city's first
-        e[2] = 0.;
-        e[3..].copy_from_slice(&rec(0., 5., 0., 0., 0., 1.));
-        e[3 + 6] = (0xff8800 + 1) as f32;
+        e[1] = 0.;
+        e[2..].copy_from_slice(&rec(0., 5., 0., 0., 0., 1.));
+        e[2 + 6] = (0xff8800 + 1) as f32;
         t.set_edits(&e);
         let p = t.pick(0., 0.5, 0., 1., 0., 0., 100.);
         assert_eq!((p[1], p[3]), (0., 5.));
@@ -1436,6 +2035,25 @@ mod tests {
         assert_eq!(t.near(0., 0., 50., 99, 12.).len(), 16);
         t.set_edits(&[]);
         assert_eq!(t.pick(0., 0.5, 0., 1., 0., 0., 100.)[3], 10.);
+    }
+
+    #[test]
+    fn one_of_several_over_one_another_is_found_and_edited() {
+        // a bar's boards: a kind at two heights, another between them; the same on the ground a street away
+        let mut t = kit();
+        t.set_city(&[rec(0., 10., 0., 0.98, 0., 1.), rec(1., 10., 0., 1.38, 0., 1.), rec(0., 10., 0., 1.75, 0., 1.), rec(0., 40., 0., N, 0., 1.)].concat());
+        assert_eq!([0.98, 1.75, N].map(|z| t.find(0., 10.01, 0.01, z)), [0, 2, 0]);
+        assert_eq!((t.find(1., 10., 0., 1.38), t.find(1., 10., 0., N), t.find(1., 10., 0., 0.98)), (1, 1, -1));
+        assert_eq!((t.find(0., 40.1, 0., N), t.find(0., 40.1, 0., 1.0), t.find(0., 40.5, 0., N), t.find(2., 10., 0., 0.98)), (3, -1, -1, -1));
+        // two of them changed at once, not in the city's order: the top one out, the middle one moved; the lowest stays
+        let mut e = [0.0; 2 * EDIT];
+        (e[0], e[1], e[EDIT]) = (2., 1., 1.);
+        e[EDIT + 2..].copy_from_slice(&rec(1., 12., 0., 1.38, 0., 1.));
+        t.set_edits(&e);
+        let mut on: Vec<(i32, f32, f32)> = t.grids[0].stands.iter().map(|s| (s.own, s.x, s.z)).collect();
+        on.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(on[..2], [(0, 10., 0.98), (1, 12., 1.38)]);
+        assert_eq!((on.len(), on[2].0), (3, 3));
     }
 
     #[test]
@@ -1523,14 +2141,66 @@ mod tests {
         assert_eq!((r[REC], r[REC + 1], r[REC + 2]), (3.0, 2500.0, -400.0));
         assert!(r[5] != r[REC + 5]);
         assert!(unpack(&b[..b.len() - 1]).is_none() && unpack(b"nothing").is_none());
+        // (the same two with room for more kinds: one past the 128th, and on a raised footway)
+        let mut c = b"TRD3".to_vec();
+        c.extend(&b[4..36]);
+        c.extend(148u16.to_le_bytes());
+        c.extend((3u16 | 0x8000).to_le_bytes());
+        c.extend(&b[38..]);
+        let q = unpack(&c).unwrap();
+        assert_eq!((q[0], q[12], q[REC], q[REC + 12]), (148.0, 0.0, 3.0, 2.0));
+        assert!((1..REC).filter(|&i| i != 3 && i != 12).all(|i| q[i] == r[i] && q[REC + i] == r[REC + i]));
+        assert!(unpack(&c[..c.len() - 1]).is_none());
+    }
+
+    #[test]
+    fn a_long_one_is_seen_past_the_rest_and_takes_the_files_colours() {
+        let mut t = kit();
+        t.recipes[0].long = true;
+        let mut b = b"TRD2".to_vec();
+        for v in [2u32, 1, 0, 0] {
+            b.extend(v.to_le_bytes());
+        }
+        for v in [600u16 * 100, 128, 128, 128] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend([0, 1, 0, 0, 0xf, 0xf, 0, 0, 0, 0]);
+        b.extend(1u32.to_le_bytes());
+        for v in [5.0f32, 6.0, 7.0] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(b"LOOK");
+        for v in [1u32, 0, 0xabcdef + 1, 0, 0x10 + 1] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend(b"HIGH");
+        for v in [1u32, 1, 7.25f32.to_bits()] {
+            b.extend(v.to_le_bytes());
+        }
+        assert_eq!(t.set_city_file(&b), 2);
+        assert!(t.city[REC + 3] == 7.25 && t.city[3].is_nan() && t.grids[0].stands[1].fixed);
+        assert_eq!(t.stations, [5.0, 6.0, 7.0]);
+        assert_eq!(t.grids[0].stands[0].col, [0xabcdef as f32, 0x33 as f32, 0x10 as f32]);
+        for reach in [0.0, 800.0] {
+            t.set_long(reach);
+            for _ in 0..2 {
+                t.select(&ALL, 0., 0., 0., 0., 60., 140., 12.);
+                t.heights.fill(0.0);
+                t.grounded();
+            }
+            // (the first is 469 m off, the second near by and not a long one)
+            assert_eq!(t.shown[2], (reach > 0.0) as u32);
+        }
+        t.select(&ALL, 460., 0., 0., 0., 60., 140., 12.);
+        assert_eq!(t.shown[1], 1);
     }
 
     /// a shed's lamp goes out with the goods under it, but for a few left on; one with no goods of its own stays lit
     #[test]
     fn an_empty_shed_is_dark() {
         let mut t = kit();
-        let mut p = vec![0.0f32; 26];
-        p[16] = -1.0;
+        let mut p = vec![0.0f32; 34];
+        p[20] = -1.0;
         t.set_people(&p);
         t.set_lamps(&[0., -1., 0., 0., 2., 0.]);
         let mut all = vec![];
@@ -1556,7 +2226,7 @@ mod tests {
     #[test]
     fn everybody_stands_on_their_own_ground() {
         let mut t = kit();
-        t.set_people(&[0., 0., 1., 0., 3., 0., -1., 1., -1., 0., -2., 0., 0.]);
+        t.set_people(&[0., 0., 1., 0., 3., 0., -1., 1., -1., 0., -2., 0., 0., 3000., 0., 1180., 0.]);
         let mut r = rec(0., 100., 50., N, 0., 1.);
         (r[12], r[13]) = (2.0, (256 | 16 << 2) as f32);
         t.set_city(&r);
@@ -1568,7 +2238,8 @@ mod tests {
         }
         t.grounded();
         let c = t.crowd(100., 50., 50., 8, 12.);
-        assert_eq!((c.len(), c[9]), (23, 2.0));
+        assert_eq!((c.len(), c[9]), (27, 2.0));
+        assert_eq!(c[25], 0.0);
         let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} is not {b}: {c:?}");
         near(c[3], 5.0 + RAISED);
         near(c[3] + c[18], 4.9);

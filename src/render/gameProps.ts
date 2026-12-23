@@ -92,23 +92,27 @@ export const gamePropPaints = (asset: string): boolean => BY_ID.get(asset)?.pain
 /** its paint as a record has it: 0xRRGGBB + 1, or 0 for its variant's */
 const paintOf = (c: string | undefined) => (c && /^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) + 1 : 0);
 
-/** a city stand's key in world.json `stands`: what the city stands there, and where */
-export const standKey = (recipe: string, x: number, y: number): string => `${recipe}:${x.toFixed(2)},${y.toFixed(2)}`;
+/** a city stand's key in world.json `stands`: what the city stands there, and where; of one on a floor or a shelf how high too
+ *  (`z`, its record's: a bar's boards and floors have several right over one another) */
+export const standKey = (recipe: string, x: number, y: number, z = NaN): string => `${recipe}:${x.toFixed(2)},${y.toFixed(2)}${Number.isFinite(z) ? `,${z.toFixed(2)}` : ''}`;
 /** what the edits are laid over: the city's own records (src/render/trade.ts) */
-interface CityStands { at(x: number, y: number): Float32Array | null }
-/** the edits of the city's stands as wasm/accra-trade takes them (its EDIT: where the city has it, 1 hidden, then the
+interface CityStands { find(kind: number, x: number, y: number, z: number): number; record(i: number): Float32Array | null }
+/** the edits of the city's stands as wasm/accra-trade takes them (its EDIT: the city's record it is of, 1 hidden, then the
  *  record it becomes); `ground`: the drawn ground's height. One the city no longer has (the pipeline was run again) is
  *  left out */
 export function standEdits(all: Record<string, StandEdit> | undefined, city: CityStands, ground: (x: number, y: number) => number): Float32Array {
   const out: number[] = [];
   for (const [key, e] of Object.entries(all ?? {})) {
-    const [x, y] = key.slice(key.indexOf(':') + 1).split(',').map(Number), r = city.at(x, y);
+    const colon = key.indexOf(':'), [x, y, z = NaN] = key.slice(colon + 1).split(',').map(Number);
+    const own = city.find(TRADE_KINDS.findIndex((q) => q.id === key.slice(0, colon)), x, y, z), r = own < 0 ? null : city.record(own);
     if (!r) continue;
     const moved = e.x !== undefined && e.y !== undefined, k = e.recipe ? TRADE_KINDS.findIndex((q) => q.id === e.recipe) : -1, up = r[12] & 2 && !moved ? 2 : 0;
     const nx = e.x ?? r[1], ny = e.y ?? r[2], t = e.trade;
-    // (lifted, it stands at its own height; on the ground it leans with it)
-    out.push(r[1], r[2], e.hidden ? 1 : 0, k >= 0 ? k : r[0], nx, ny, e.lift ? ground(nx, ny) + (up ? 0.13 : 0) + e.lift : NaN, e.hd === undefined ? r[4] : (e.hd * Math.PI) / 180, r[5],
-      paintOf(e.colour), paintOf(t?.b), paintOf(t?.c), e.size ?? 1, t?.stock ?? r[10], t?.age ?? r[11], tradeFlags(t) | up, 0);
+    // (lifted, or on a bar's floor, it stands at its own height; on the ground it leans with it)
+    const floor = Number.isFinite(r[3]);
+    out.push(own, e.hidden ? 1 : 0, k >= 0 ? k : r[0], nx, ny, floor ? r[3] + (e.lift ?? 0) : e.lift ? ground(nx, ny) + (up ? 0.13 : 0) + e.lift : NaN, e.hd === undefined ? r[4] : (e.hd * Math.PI) / 180, r[5],
+      // (a colour it was given in the city's file stays with it: a beach's blocks, one pattern a vendor)
+      paintOf(e.colour) || (k < 0 ? r[6] : 0), paintOf(t?.b) || (k < 0 ? r[7] : 0), paintOf(t?.c) || (k < 0 ? r[8] : 0), e.size ?? 1, t?.stock ?? r[10], t?.age ?? r[11], tradeFlags(t) | up, 0);
   }
   return new Float32Array(out);
 }
