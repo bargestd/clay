@@ -37,11 +37,16 @@ OUT = ROOT / "public/data/v1/rail/routes.json"
 # id, name, gauge (mm), from, to (local metres: a station or a town; the route's ends are the railway's nearest nodes)
 ROUTES = [
     ("accra-tema", "Accra Central - Tema", 1067, (995.0, -6755.0), (24767.0, 4699.0)),         # Accra, Community 1
-    ("tema-afienya", "Tema Harbour - Afienya", 1435, (24580.0, 2334.0), (24940.0, 20805.0)),   # Tema Harbour, Afienya
+    ("tema-afienya", "Tema Harbour - Afienya", 1435, (24580.0, 2334.0), (24920.0, 19303.0)),   # Tema Harbour, Afienya station
 ]
 # towns the line serves where OSM has no station (the route's nearest point stands for it, within REACH metres)
-TOWNS = {"tema-afienya": ["Ashaiman", "Afienya"], "accra-tema": []}
+TOWNS = {"tema-afienya": [], "accra-tema": []}
 REACH = 2500.0
+# stations our extract (6 Oct 2026) has wrong, from live OSM (the 19 Oct 2026 edit; docs/research/railways/03-stations.md
+# 1.1): Ashaiman and Afienya added where they really are (before, the towns' centres stood in, 0.7 and 1.5 km off),
+# Tema Fishing Harbour deleted. Kept here until the extract is cut again (docs/research/railways/README.md D1).
+STATIONS_ADD = {"tema-afienya": [("Ashaiman", (23164.0, 8898.0)), ("Afienya", (24920.0, 19303.0))]}
+STATIONS_DROP = {"Tema Fishing Harbour", "Tema Fishing Harbour Train Station"}       # (the extract names it the latter)
 
 
 def graph(lines: list, gauge: int):
@@ -106,7 +111,7 @@ def run() -> None:
     up_tree = shapely.STRtree([l for l, _ in up]) if up else None
     places = {}
     for _id, t, x, y in osm["points"]:
-        if t.get("railway") in ("station", "halt", "stop") and t.get("name"):
+        if t.get("railway") in ("station", "halt", "stop") and t.get("name") and t["name"] not in STATIONS_DROP:
             places.setdefault(("rail", t["name"]), (x, y))
         elif t.get("place") and t.get("name"):
             places.setdefault(("town", t["name"]), (x, y))
@@ -149,6 +154,9 @@ def run() -> None:
                 continue
             d = line.distance(Point(x, y))
             if (kind == "rail" and d < 150.0) or (kind == "town" and d < REACH):
+                stations.append([nm, round(float(line.project(Point(x, y))), 1)])
+        for nm, (x, y) in STATIONS_ADD.get(rid, []):
+            if line.distance(Point(x, y)) < 150.0 and all(v[0] != nm for v in stations):
                 stations.append([nm, round(float(line.project(Point(x, y))), 1)])
         stations.sort(key=lambda v: v[1])
         # the ends are stations whatever OSM calls them

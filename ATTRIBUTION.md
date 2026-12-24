@@ -51,6 +51,7 @@ displacement maps for the relief close up):
 | ground: sand, rock, concrete (3 Dec 2026) | Poly Haven dense_sand (Dimitrios Savva); ambientCG Rock062; Poly Haven dirty_concrete (Rob Tuytel) | CC0 1.0 |
 | ground: sand_wet, shingle, concrete_stained (3 Dec 2026) | Poly Haven damp_beach_sand (Dimitrios Savva), coast_sand_03, concrete_floor_damaged_01 (Rob Tuytel) | CC0 1.0 |
 | ground, the beach's sand kinds: trodden, loose, damp, packed, wash (22 Dec 2026; only in `ground_normal_sand.ktx2`, built by `pipeline/accra_pipeline/sands.py`, off until switched on) | ambientCG Ground080; Poly Haven sand_03 (Charlotte Baglioni), damp_beach_sand_02, dense_sand, damp_beach_sand (Dimitrios Savva) | CC0 1.0 |
+| stones_pitch, stones_riprap (10 Dec 2026; stone faces cut out of the scans, only in `roads_normal_stones.ktx2`) | Poly Haven rock_wall_13, rock_wall_12, grey_stone_path (Amal Kumar); ambientCG PavingStones055, Rocks023 | CC0 1.0 |
 
 CC0 needs no credit; ambientCG and Poly Haven are credited anyway.
 

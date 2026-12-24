@@ -2,6 +2,7 @@
 // and the zones where they replace the pipeline's own bridge decks. Map coordinates: local metres, x east, y north;
 // angles in radians counter-clockwise from east.
 
+import type { SurfaceLook } from '../surface/look';
 import type { PaverLook, RoadLook } from './look';
 import type { CurbPaint, CurbStyle } from './sides';
 

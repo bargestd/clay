@@ -59,6 +59,11 @@ export const FADE = {
   concFine: { near: 45, far: 120, mask: 0.35 },
   /** its cracks and spalls (the library's stamps) and joints */
   concStamps: { near: 35, far: 90, mask: 0.35 },
+  /** stone pitching's and riprap's stones (src/surface/stone.ts, Quality.stone): each its own scanned face, its joint
+   *  and the mortar's scan; beyond, their average with the mortar (by then a stone is about two pixels) */
+  stone: { near: 60, far: 150, mask: 0.35 },
+  /** their depth (the march through them): from 0.6 of Quality.stoneReliefFar to it (setFadeReach) */
+  stoneRelief: { near: 0, far: 0, mask: 0.3 },
   /** the roofs' parallax (src/render/materials.ts ROOF_BODY): from 0.6 of Quality.roofDepth to it (setFadeReach); the
    *  mask is the building's seed, so the line falls house by house */
   roofDepth: { near: 0, far: 0, mask: 0.3 },
@@ -95,7 +100,7 @@ export function setFadeSplat(splatFar: number): void {
   fadeUniform.value[i].set(splatFar * 0.6, splatFar, k.mask * splatFar * 0.4, 0);
 }
 
-/** a kind whose reach is a Quality field of its own (roofDepth: Quality.roofDepth): from 0.6 of far to far */
+/** a kind whose reach is a Quality field of its own (stoneRelief: Quality.stoneReliefFar): from 0.6 of far to far */
 export function setFadeReach(name: FadeName, far: number): void {
   const i = NAMES.indexOf(name), k = FADE[name];
   fadeUniform.value[i].set(far * 0.6, far, k.mask * far * 0.4, 0);

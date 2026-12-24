@@ -26,7 +26,14 @@ function repeating(tex: THREE.DataTexture): THREE.DataTexture {
   return tex;
 }
 
+/** made once and shared (the road materials, each of which asked for its own before 10 Dec 2026 while main.ts counted
+ *  one; the modelled track, src/rail/track.ts) */
+let noiseShared: THREE.DataTexture | null = null;
 export function wearNoiseTexture(): THREE.DataTexture {
+  return noiseShared ??= makeWearNoise();
+}
+
+function makeWearNoise(): THREE.DataTexture {
   const N = NOISE_CELLS, S = NOISE_SUB, W = N * S;
   const data = new Uint8Array(W * W * 4);
   const lat = new Float32Array(N * N);

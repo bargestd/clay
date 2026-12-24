@@ -16,7 +16,9 @@ import { DECK_DROP, ROAD_Y } from '../gen/roadKinds';
 import { BridgeIndex, joined } from '../bridges/path';
 import { initGround } from '../gen/groundKernel';
 import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/terrainSampler';
-import { FLOW_REC, H, type SimRequest, type SimResponse } from '../npc/layout';
+import { FLOW_REC, H, type SimNearLimits, type SimRequest, type SimResponse } from '../npc/layout';
+import { Crossings } from '../rail/crossings';
+import { shutAt, shuttles, type RouteFile, type Shuttle } from '../rail/timetable';
 import type { WorkerScope } from './protocol';
 import { CMD, CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
 import { BusWriter, SH } from '../sound/bus';
@@ -28,6 +30,15 @@ let outView: Float32Array | null = null;
 let terrain: TerrainSampler | null = null;
 /** the ground as drawn (flat on the terrain mesh's triangles): the roads lie on it and the game's heightfield is it */
 let drawn: MeshGround | null = null;
+/** the level crossings (Quality.railCrossings, src/rail/crossings.ts): a road's surface rises onto each one's table */
+let xings: Crossings | null = null;
+/** the trains on their timetables, and the crossings' shut flags from them (src/rail/timetable.ts shutAt: a quarter
+ *  second apart on the trains' clock, sent to the simulation when one changes; the same on every preset) */
+let trainsOn: Shuttle[] | null = null;
+let shut: Uint8Array | null = null;
+let shutT = -1;
+/** the ground's height under a road at (x, y) as drawn, with a crossing's table where there is one */
+const onRoad = (x: number, y: number, high: boolean): number => drawn!.at(x, y, high) + ROAD_Y + (xings ? xings.liftAt(x, y) : 0);
 /** the far traffic is on (a radius and a cap in the configuration), and the buffer the page handed back */
 let flowOn = false;
 let flowSpare: ArrayBuffer | null = null;
@@ -58,7 +69,7 @@ function profiles(s: Sim): void {
   const qx = new Float32Array(buf, s.qx_ptr(), n), qy = new Float32Array(buf, s.qy_ptr(), n), qz = new Float32Array(buf, s.qz_ptr(), n);
   const high = new Uint8Array(buf, s.qh_ptr(), n);
   for (let i = 0; i < n; i++) {
-    qz[i] = deckZ(qx[i], qy[i], qz[i] === qz[i] ? deckAt(qx[i], qy[i], qz[i], high[i] !== 0) : drawn.at(qx[i], qy[i], high[i] !== 0) + ROAD_Y, qz[i] !== qz[i]);
+    qz[i] = deckZ(qx[i], qy[i], qz[i] === qz[i] ? deckAt(qx[i], qy[i], qz[i], high[i] !== 0) : onRoad(qx[i], qy[i], high[i] !== 0), qz[i] !== qz[i]);
   }
   s.profile_commit();
 }
@@ -72,7 +83,8 @@ function pathsNear(raw: Float32Array): Float32Array {
   if (!len || end < 0) return new Float32Array(0);
   if (drawn) for (let k = 0; k < nf; k++) {
     const i = raw[end + k], z = raw[i];
-    raw[i] = drawn.at(raw[i - 2], raw[i - 1], false) + ROAD_Y + (z === z ? z + 1000 : 0);
+    const lift = xings ? xings.liftAt(raw[i - 2], raw[i - 1]) : 0;
+    raw[i] = drawn.at(raw[i - 2], raw[i - 1], false) + ROAD_Y + (z === z ? Math.max(z + 1000, lift) : lift);
   }
   return raw.subarray(0, end);
 }
@@ -84,7 +96,7 @@ function pathsLines(raw: Float32Array): Float32Array {
   if (!len || end < 0) return new Float32Array(0);
   if (drawn) for (let k = 0; k < nf; k++) {
     const i = raw[end + k];
-    raw[i] = drawn.at(raw[i - 1], -raw[i + 1], false) + ROAD_Y + raw[i] + 1000;
+    raw[i] = drawn.at(raw[i - 1], -raw[i + 1], false) + ROAD_Y + Math.max(raw[i] + 1000, xings ? xings.liftAt(raw[i - 1], -raw[i + 1]) : 0);
   }
   return raw.subarray(0, end);
 }
@@ -110,7 +122,7 @@ function flow(s: Sim): void {
   const qx = new Float32Array(buf, s.flow_qx_ptr(), n), qy = new Float32Array(buf, s.flow_qy_ptr(), n), qz = new Float32Array(buf, s.flow_qz_ptr(), n);
   const high = new Uint8Array(buf, s.flow_qh_ptr(), n);
   for (let i = flowAt; i < end; i++) {
-    qz[i] = deckZ(qx[i], qy[i], qz[i] === qz[i] ? deckAt(qx[i], qy[i], qz[i], high[i] !== 0) : drawn.at(qx[i], qy[i], high[i] !== 0) + ROAD_Y, qz[i] !== qz[i]);
+    qz[i] = deckZ(qx[i], qy[i], qz[i] === qz[i] ? deckAt(qx[i], qy[i], qz[i], high[i] !== 0) : onRoad(qx[i], qy[i], high[i] !== 0), qz[i] !== qz[i]);
   }
   flowAt = end;
   if (end < n) { flowMs += performance.now() - t0; return; }
@@ -160,6 +172,26 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   // the terrain as drawn, sampled every 4 m along each road at both its edges, so wheels and feet meet the ground on
   // a rise between two far-apart corner points and on a cross slope.
   terrain = new TerrainSampler(m.terrain, true);
+  if (m.crossings) xings = await Crossings.load(m.dataRoot + 'rail/crossings.json');
+  // (the roads through them take their heights every metre, so the street rides the tables: graph.rs PSTEP_FINE)
+  if (xings) {
+    // (ten numbers a crossing: its box, and its strip of track, where the sidewalks stop: graph.rs set_fine)
+    const b = new Float32Array(xings.n * 10), st = [0, 0, 0], p = [0, 0], d = [0, 0];
+    for (let i = 0; i < xings.n; i++) {
+      xings.strip(i, st);
+      const mid = (st[0] + st[1]) / 2;
+      xings.point(i, mid, 0, p); xings.dir(i, mid, d);
+      b.set([xings.box[4 * i], xings.box[4 * i + 1], xings.box[4 * i + 2], xings.box[4 * i + 3], p[0], p[1], d[0], d[1], (st[1] - st[0]) / 2, st[2]], i * 10);
+    }
+    s.set_fine(b);
+    // (where a train runs over one, its road is shut before each train)
+    if (xings.route.some((r) => r >= 0)) {
+      try {
+        const r = await fetch(m.dataRoot + 'rail/routes.json');
+        if (r.ok) { trainsOn = shuttles((await r.json()) as RouteFile); shut = new Uint8Array(xings.n); }
+      } catch { /* (no routes: no trains, the roads never shut) */ }
+    }
+  }
   if (m.bridges?.length) bridges = new BridgeIndex(joined(m.bridges));
   // (the ground laid flat under the roads: the road chunks' tiles the page has, and from now on as they come)
   terrain.bed = new RoadBed(m.terrain.detail.bounds);
@@ -294,6 +326,10 @@ function step(m: Extract<SimRequest, { type: 'step' }>): void {
     gameViews(sim, memory);
     sim.game_set(link.takeObs(obsView!));
   }
+  if (trainsOn && shut && xings && (m.railT - shutT >= 0.25 || m.railT < shutT)) {
+    shutT = m.railT;
+    if (shutAt(trainsOn, xings.route, xings.rs, xings.half, xings.warn, m.railT, shut)) sim.rail_shut(shut);
+  }
   sim.step(m.dt, m.sigT, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
   profiles(sim);
   if (link) {
@@ -329,6 +365,8 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'stands') { standsSet = m.d; sim?.set_stands(m.d); }
   else if (m.type === 'porters') { portersSet = m.d; sim?.set_porters(m.d); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
+  else if (m.type === 'railProbe') scope.postMessage({ type: 'railProbe', id: m.id, out: sim ? sim.rail_probe() : new Float32Array(0) } satisfies SimResponse);
+  else if (m.type === 'raiseAt') scope.postMessage({ type: 'raiseAt', id: m.id, out: sim ? sim.walk_raise_at(m.xy) : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'pathsNear') {
     // (and the editor's lines from it, kept for the picks and the lights that follow: pathlines.rs)
     // (the ground's heights its points need: those given before kept in the simulation (pathgeom.rs GroundMemo), the

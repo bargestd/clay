@@ -177,7 +177,7 @@ export class StreetLife {
   private spare: ArrayBuffer | null = null;
   private current: ArrayBuffer | null = null;
   private readonly cam = new Float32Array(11);
-  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, cam: this.cam, spare: null };
+  private readonly msg: SimStep = { type: 'step', dt: 0, sigT: 0, railT: 0, cam: this.cam, spare: null };
   private readonly xfer: ArrayBuffer[] = [];
   private readonly none: ArrayBuffer[] = [];
   private readonly fwd = new THREE.Vector3();
@@ -484,10 +484,11 @@ export class StreetLife {
         // a new layout of the far traffic (every several seconds); the buffer it replaces goes back for the next
         const back = this.flow?.take(m);
         if (back) worker.postMessage({ type: 'flowSpare', buf: back } satisfies SimRequest, [back]);
-      } else if (m.type === 'sigProbe') simSignals.answer(m.id, m.out);
+      } else if (m.type === 'sigProbe' || m.type === 'raiseAt') simSignals.answer(m.id, m.out);
       else if (m.type === 'pathsNear') simPaths.answer(m.id, m.out, m.lines, m.ms, m.parts);
       else if (m.type === 'pathsLines') simPaths.answer(m.id, null, m.lines, m.ms);
       else if (m.type === 'pathsEdit') simPaths.answerEdit(m.id, m.out, m.ms, m.rustMs);
+      else if (m.type === 'railProbe') { /* (read by the checks that ask for it, on the worker themselves) */ }
       else if (m.type === 'ready') {
         this.ready = true;
         simSignals.attach(worker);
@@ -707,12 +708,13 @@ export class StreetLife {
   }
 
   /**
-   * Once a frame. `dt`: game seconds; `sigT`: the signals' clock; `vel`: the camera's velocity (three's axes).
+   * Once a frame. `dt`: game seconds; `sigT`: the signals' clock; `vel`: the camera's velocity (three's axes);
+   * `railT`: the trains' clock (s), the level crossings shut from it in the worker.
    * Rate: two uniforms a frame; a step message to the worker every 50 ms of game time.
    * `still`: the freeze frame (src/core/freeze.ts): no game time passes, everything held at the last snapshot, and the
    * worker still asked every 50 ms (with no time) for what the camera now sees.
    */
-  update(dt: number, sigT: number, agl: number, vel: THREE.Vector3, night: boolean, still = false): void {
+  update(dt: number, sigT: number, agl: number, vel: THREE.Vector3, night: boolean, still = false, railT = 0): void {
     if (!this.ready || !this.worker || !this.enabled) return;
     const now = performance.now();
     const a = Math.min(1.2, (now - this.arrived) / this.interval);
@@ -734,6 +736,7 @@ export class StreetLife {
     const m = this.msg;
     m.dt = still ? 0 : Math.min(this.acc, 0.15);
     m.sigT = sigT;
+    m.railT = railT;
     m.spare = this.spare;
     this.acc = 0;
     this.pending = true;

@@ -26,6 +26,10 @@ import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, wetPatch, t
 import { warmPrograms } from './warm';
 import { cardBytes, cardGeometry, type HedgeLeafMaterials } from './hedgeLeaves';
 import { concBytes, concGeometry, coverBytes, coverGeometry } from '../stream/layers';
+import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
+import { FADE_GLSL, fadeUniform } from './fade';
+import type { HeroStone } from './heroMaterial';
+import { MORTAR_TILE, STONE_GLSL, STONE_KINDS, STONE_LAYER } from '../surface/stone';
 
 /** render order: the drains with the opaque detail, their openings with the city's (after it, before the terrain) */
 const ORDER = { detail: 0, mask: 5 } as const;
@@ -69,14 +73,24 @@ export function lineCommon(sh: THREE.WebGLProgramParametersWithUniforms, shared:
 }
 
 /** the drains' material: every surface of every drain, told apart by the surface number the generator gives */
-export function createDrainMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
+export function createDrainMaterial(shared: SharedUniforms, stone?: HeroStone): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, metalness: 0 });
-  m.customProgramCacheKey = () => 'lines-drain';
+  // the pitched stone drain from scans (src/surface/stone.ts, Quality.stone): the same chunk and arrays as the roads'
+  // and the landmarks'; off, the procedural stones below
+  const st = stone && stone.opt[0] > 0 ? stone : undefined;
+  if (st) m.defines = { STONE: 1, ST_RELIEF: st.opt[1], ST_METHOD: st.opt[2] };
+  m.customProgramCacheKey = () => 'lines-drain' + (st ? `-st${st.opt[1]}.${st.opt[2]}` : '');
   m.onBeforeCompile = (sh) => {
     lineCommon(sh, shared,
       'attribute vec2 aUv;\nattribute vec4 aSurf;\nvarying vec2 vLUv;\nflat varying float vSurf;\nvarying float vDepth;\nflat varying float vLitter;\nflat varying float vK;',
       'vLUv = aUv; vSurf = aSurf.x * 255.0; vDepth = aSurf.y; vLitter = aSurf.z; vK = aSurf.w * 255.0;',
-      'varying vec2 vLUv;\nflat varying float vSurf;\nvarying float vDepth;\nflat varying float vLitter;\nflat varying float vK;');
+      'varying vec2 vLUv;\nflat varying float vSurf;\nvarying float vDepth;\nflat varying float vLitter;\nflat varying float vK;' + (st ? `
+      uniform sampler2DArray uStA; uniform sampler2DArray uStN; uniform float uStTex;
+      ${ANTI_TILE_GLSL}
+      ${FADE_GLSL}
+      #define ST_N uStN
+      ${STONE_GLSL}` : ''));
+    if (st) Object.assign(sh.uniforms, { uStA: st.uA, uStN: st.uN, uStTex: st.uTex, uFade: fadeUniform });
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         float hB = 0.0, rough = 0.92, sheen = 0.0;
@@ -111,6 +125,11 @@ export function createDrainMaterial(shared: SharedUniforms): THREE.MeshStandardM
               }
             }
           } else if (s == 1) {
+            #ifdef STONE
+            // (the stones from scans: drawn in the normal step, which has the face's frame; the channel's darkening
+            // below kept as a factor on them)
+            alb = vec3(1.0); rough = 0.85;
+            #else
             // flat stones pitched in mortar: each stone its own colour (white, pink, grey, buff), the mortar dark
             vec2 p = q / 0.26, ip = floor(p), fp = fract(p), id = ip;
             float d1 = 8.0, d2 = 8.0;
@@ -127,6 +146,7 @@ export function createDrainMaterial(shared: SharedUniforms): THREE.MeshStandardM
             alb = mix(mix(sc, vec3(0.2, 0.185, 0.16), mortar), vec3(0.42, 0.38, 0.33), far);
             hB = (1.0 - mortar) * 0.025 * min(edge * 4.0, 1.0) * (1.0 - far);
             rough = 0.85;
+            #endif
           } else {
             // concrete: walls and floors, the copings and edge beams a little cleaner, slabs
             vec3 base = s == 3 ? vec3(0.4, 0.385, 0.35) : s == 4 ? vec3(0.42, 0.405, 0.37) : vec3(0.33, 0.315, 0.29);
@@ -167,6 +187,34 @@ export function createDrainMaterial(shared: SharedUniforms): THREE.MeshStandardM
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n        roughnessFactor = rough;')
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         normal = lnBump(-vViewPosition, normal, hB);
+        #ifdef STONE
+        if (int(vSurf + 0.5) == 1) {
+          // the face's frame from how vLUv (metres along and across) runs over the screen, as the landmarks' stones
+          vec3 sP0 = dFdx(-vViewPosition), sP1 = dFdy(-vViewPosition);
+          vec2 sU0 = dFdx(vLUv), sU1 = dFdy(vLUv), sq = vec2(mod(vLUv.x, 512.0), vLUv.y);
+          vec3 c1 = cross(sP1, normal), c0 = cross(normal, sP0);
+          vec3 sT = c1 * sU0.x + c0 * sU1.x, sB = c1 * sU0.y + c0 * sU1.y;
+          sT *= inversesqrt(max(dot(sT, sT), 1e-24));
+          sB *= inversesqrt(max(dot(sB, sB), 1e-24));
+          vec3 sV = normalize(vViewPosition);
+          vec3 sVt = vec3(dot(sV, sT), dot(sV, sB), dot(sV, normal));
+          float sDist = length(vViewPosition), sM = lnN(vHazeW.xz * 0.09);
+          float sPxM = max(length(sU0), length(sU1));
+          float stNear = fadeK(uFade[FADE_STONE], sDist, sM) * (1.0 - smoothstep(0.08, 0.15, sPxM)) * uStTex;
+          float stRel = fadeK(uFade[FADE_STONE_RELIEF], sDist, sM);
+          vec3 mK = vec3(1.0);
+          if (stNear > 0.0) {
+            AtS ma = atAt(atHex(sq / ${(MORTAR_TILE * AT_CELL).toFixed(3)}), sq / ${MORTAR_TILE.toFixed(1)}, vec2(0.0), true);
+            vec3 mMean = textureLod(uStA, vec3(0.5, 0.5, ${STONE_LAYER.mortar}.0), 16.0).rgb, mSc;
+            AT_ALBM(mSc, ma, uStA, ${STONE_LAYER.mortar}.0, sU0 / ${MORTAR_TILE.toFixed(1)}, sU1 / ${MORTAR_TILE.toFixed(1)}, mMean);
+            mK = mSc / max(mMean, vec3(0.02));
+          }
+          StOut so = stoneSurface(${drainStSurf()}, sq, sU0, sU1, sVt, vec3(0.0, 0.0, 1.0), stNear, stRel, mK);
+          diffuseColor.rgb *= so.col;
+          roughnessFactor *= so.rough / 0.85;
+          normal = normalize(sT * so.tn.x + sB * so.tn.y + normal * so.tn.z);
+        }
+        #endif
         #ifdef USE_FOG
         if (sheen > 0.0) {
           // the sky in the water: the haze's colour at the horizon, bluer looking down (Schlick's Fresnel)
@@ -176,6 +224,12 @@ export function createDrainMaterial(shared: SharedUniforms): THREE.MeshStandardM
         #endif`);
   };
   return m;
+}
+
+/** the drain's pitching: the banks' kind (src/surface/stone.ts) */
+function drainStSurf(): string {
+  const k = STONE_KINDS.pitch, f = (v: number) => v.toFixed(3);
+  return `StSurf(${f(k.kind)}, ${f(k.shape)}, ${f(k.size)}, ${f(k.depth)}, ${f(k.joint)}, ${f(k.mortar)}, ${f(k.round)})`;
 }
 
 const lin = (hex: number) => { const c = new THREE.Color().setHex(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };

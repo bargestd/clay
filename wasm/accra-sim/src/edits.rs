@@ -1099,6 +1099,8 @@ impl Graph {
         self.esq = vec![NONE; ne];
         self.sq.clear();
         self.ebb.clear();
+        // (the sections through a level crossing, as they now are)
+        self.mark_fine();
         if self.nbox.len() < self.nx.len() {
             self.nbox.resize(self.nx.len(), NONE);
         }

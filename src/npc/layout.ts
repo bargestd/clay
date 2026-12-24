@@ -115,6 +115,8 @@ export interface SimStep {
   type: 'step';
   /** game seconds since the last step message, and the signals' clock */
   dt: number; sigT: number;
+  /** the trains' clock (s: main.ts sNow / 1000, as src/rail/trains.ts draws them): the level crossings shut from it */
+  railT: number;
   /** the camera: east, north, height; velocity; view direction (east, north, up); cosine of the view cone's half angle;
    *  height above ground; night */
   cam: Float32Array;
@@ -144,6 +146,12 @@ export interface SimModelTaxi { type: 'modelTaxi'; w: Float32Array }
 /** signals set while the game runs (src/traffic/simSignals.ts, wasm/accra-sim/src/placed.rs): what a light at (x, y)
  *  would control, answered by a SimSignalProbe of the same id; stop lines and timing given; taken away */
 export interface SimSigProbe { type: 'sigProbe'; id: number; x: number; y: number; reach: number }
+/** the level crossings as the street sees them, for checks: per crossing its shut flag (0, 1, 2: src/rail/timetable.ts
+ *  shutAt) and the vehicles over its track (wasm/accra-sim/src/lib.rs rail_probe) */
+export interface SimRailProbe { type: 'railProbe'; id: number }
+/** how far over the ground someone standing at each point stands (a raised sidewalk's top, else 0: wasm/accra-sim
+ *  lib.rs walk_raise_at), x, y pairs; answered by a SimResponse 'raiseAt' of the same id (src/traffic/simSignals.ts) */
+export interface SimRaiseAt { type: 'raiseAt'; id: number; xy: Float32Array }
 export interface SimSigSet { type: 'sigSet'; des: Uint32Array; stops: Float32Array; timing: Float32Array }
 export interface SimSigClear { type: 'sigClear'; des: Uint32Array }
 /** the city's own stop lines on these directed edges turned off (a junction whose lights were all taken out in the
@@ -166,8 +174,8 @@ export interface SimPathsLines { type: 'pathsLines'; id: number; sel: Float32Arr
 export interface SimPathsEdit { type: 'pathsEdit'; id: number; d: Float32Array }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
-export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimStands | SimPorters | SimModelWeights | SimModelTaxi
-  | SimSigProbe | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimPathsNear | SimPathsEdit | SimPathsLines;
+export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimSlots | SimStands | SimPorters | SimNearLimits | SimModelWeights | SimModelTaxi
+  | SimSigProbe | SimRailProbe | SimRaiseAt | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed | SimPathsNear | SimPathsEdit | SimPathsLines;
 /** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
 export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
 /** The far traffic (src/npc/flow.ts), every few seconds: the instance buffer as the GPU takes it (the cap's worth of
@@ -181,6 +189,8 @@ export type SimResponse =
   | { type: 'snap'; buf: ArrayBuffer; ms: number }
   | SimFlow
   | { type: 'sigProbe'; id: number; out: Float32Array }
+  | { type: 'railProbe'; id: number; out: Float32Array }
+  | { type: 'raiseAt'; id: number; out: Float32Array }
   | { type: 'pathsNear'; id: number; out: Float32Array; lines?: Float32Array; ms: number; parts?: number[] }
   | { type: 'pathsLines'; id: number; lines: Float32Array; ms: number }
   | { type: 'pathsEdit'; id: number; out: Float32Array; ms: number; rustMs: number }

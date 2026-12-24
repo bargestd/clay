@@ -17,16 +17,10 @@ import { memory } from '../stream/memory';
 import type { GenPool } from '../workers/pool';
 import type { HeroMaterials } from '../render/heroMaterial';
 import { geometry } from '../render/landmarks';
-
-interface RouteFile { version: number; step: number;
-  routes: { id: string; name: string; gauge: number; n: number; x0: number; y0: number; dx: number[]; dy: number[]; up: [number, number[]][]; stations: [string, number][] }[] }
+import { BOGIE, NOSE, legAt, phase, placeAt, shuttles, type RouteFile, type Shuttle } from './timetable';
 
 /** the rail's top over the formation or the ground the track lies on (src/gen/roads.ts sleepersAndRails) */
 const RAIL_TOP = 0.51;
-/** along the train from its joint (the middle bogie): the end bogies, the noses */
-const BOGIE = 16.82, NOSE = 21.87;
-const DWELL = 40, TURN = 150;        // s at a station, at either end before going back
-const ACCEL = 0.7;                   // m/s2, starting and stopping
 
 /** a route as samples along it */
 class Route {
@@ -56,42 +50,7 @@ class Route {
   }
 }
 
-/** a shuttle's timetable: legs of running and standing, out and back, as (start time, start s, end s, kind) */
-interface Leg { t0: number; t1: number; s0: number; s1: number; run: boolean; vmax: number }
-function timetable(stops: number[], vmax: number): { legs: Leg[]; period: number } {
-  const legs: Leg[] = [];
-  let t = 0;
-  const go = (seq: number[]) => {
-    for (let k = 0; k < seq.length; k++) {
-      const dwell = k === 0 ? TURN : DWELL;
-      legs.push({ t0: t, t1: t + dwell, s0: seq[k], s1: seq[k], run: false, vmax });
-      t += dwell;
-      if (k === seq.length - 1) break;
-      const d = Math.abs(seq[k + 1] - seq[k]);
-      // accelerate, run at vmax, brake (or a triangle where the stations are close)
-      const T = d >= (vmax * vmax) / ACCEL ? d / vmax + vmax / ACCEL : 2 * Math.sqrt(d / ACCEL);
-      legs.push({ t0: t, t1: t + T, s0: seq[k], s1: seq[k + 1], run: true, vmax });
-      t += T;
-    }
-  };
-  go(stops);
-  go([...stops].reverse());
-  return { legs, period: t };
-}
-
-/** where a running leg has got to after `dt` seconds */
-function along(l: Leg, dt: number): number {
-  const d = Math.abs(l.s1 - l.s0), sg = Math.sign(l.s1 - l.s0), T = l.t1 - l.t0;
-  let x: number;
-  const v = Math.min(l.vmax, Math.sqrt(d * ACCEL));
-  const ta = v / ACCEL;
-  if (dt < ta) x = 0.5 * ACCEL * dt * dt;
-  else if (dt > T - ta) { const r = T - dt; x = d - 0.5 * ACCEL * r * r; }
-  else x = 0.5 * ACCEL * ta * ta + v * (dt - ta);
-  return l.s0 + sg * Math.min(d, Math.max(0, x));
-}
-
-interface Train { route: Route; legs: Leg[]; period: number; offset: number; s: number }
+interface Train extends Shuttle { route: Route; s: number }
 
 /** a model's parts as instanced meshes: opaque and glass, `cap` instances */
 class Kind {
@@ -163,16 +122,9 @@ export class Trains {
     const file = await fetchJson<RouteFile>('rail/routes.json');
     const files = ['pesa-car-g', 'pesa-car-r', 'pesa-car-g-far', 'pesa-car-r-far', 'bogie-1435', 'bogie-1067'];
     const models = await Promise.all(files.map((f) => pool.model(`rail/${f}.glb`)));
-    const routes = file.routes.map((r) => ({ r, route: new Route(file.step, r, r.gauge) }));
-    // the routes' trains: 002 on Tema Harbour - Afienya (the line's speed, 100 km/h), the second on the old line, held
-    // to 50 km/h; the joint is kept a train's half-length from the ends
-    for (const { r, route } of routes) {
-      const half = NOSE + 2;
-      const stops = r.stations.map(([, s]) => Math.min(route.length - half, Math.max(half, s)))
-        .filter((s, i, a) => i === 0 || s - a[i - 1] > 60);
-      const { legs, period } = timetable(stops, r.gauge === 1435 ? 27.8 : 13.9);
-      this.trains.push({ route, legs, period, offset: r.gauge === 1435 ? 0 : period * 0.35, s: stops[0] });
-    }
+    // the routes' trains on their timetables (src/rail/timetable.ts: the street simulation shuts the crossings from it)
+    const sh = shuttles(file);
+    file.routes.forEach((r, i) => this.trains.push({ ...sh[i], route: new Route(file.step, r, r.gauge), s: sh[i].legs[0].s0 }));
     const cap = this.trains.length;
     files.forEach((f, i) => { this.kinds[f] = new Kind(this.scene, this.mats, models[i], `train_${f}`, f.startsWith('bogie') ? cap * 3 : cap); });
     this.ready = true;
@@ -185,12 +137,7 @@ export class Trains {
     for (const k in this.kinds) this.kinds[k].begin();
     const t = now / 1000;
     for (const tr of this.trains) {
-      const tt = (t + tr.offset) % tr.period;
-      // (a binary search over the legs)
-      let lo = 0, hi = tr.legs.length - 1;
-      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (tr.legs[mid].t0 <= tt) lo = mid; else hi = mid - 1; }
-      const l = tr.legs[lo];
-      tr.s = l.run ? along(l, tt - l.t0) : l.s0;
+      tr.s = placeAt(tr, t);
       const route = tr.route;
       const joint = route.at(tr.s, this.ground, _a);
       const d = joint.distanceTo(camera);
@@ -224,11 +171,9 @@ export class Trains {
     const tr = this.trains[i];
     if (!this.ready || !tr) return null;
     const now = tr.route.at(tr.s, this.ground, new THREE.Vector3());
-    const t = (this.now / 1000 + wait(now.distanceTo(from)) + tr.offset) % tr.period;
-    let lo = 0, hi = tr.legs.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (tr.legs[mid].t0 <= t) lo = mid; else hi = mid - 1; }
-    const l = tr.legs[lo];
-    const s = l.run ? along(l, t - l.t0) : l.s0;
+    const t = this.now / 1000 + wait(now.distanceTo(from));
+    const lo = legAt(tr, phase(tr, t)), l = tr.legs[lo];
+    const s = placeAt(tr, t);
     // the way it goes: its leg's, or (standing) the way it will leave
     const dir = l.run ? Math.sign(l.s1 - l.s0) : Math.sign((tr.legs[(lo + 1) % tr.legs.length].s1 - s) || 1);
     const a = tr.route.at(s, this.ground, new THREE.Vector3()), b = tr.route.at(s + dir * 5, this.ground, new THREE.Vector3());

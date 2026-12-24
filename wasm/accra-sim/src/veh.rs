@@ -1246,6 +1246,9 @@ impl Sim {
             let mut j = self.v.ahead[i];
             let mut guard = 0;
             let mut led = false;
+            // (the first one ahead in its lane, this edge or the next: the gap to its tail, its speed, which. For keeping
+            // a level crossing clear)
+            let mut ahead_gap = (f32::MAX, 0.0f32, NONE);
             // the vehicle it is held by, if any: a queue is only stuck when its head is
             let mut lead = NONE;
             let jam = self.v.jam[i];
@@ -1269,6 +1272,7 @@ impl Sim {
                     && self.shift_at(i, (self.v.s[ju] - self.v.len[ju] * 0.5 - front).max(0.0)).abs() > STRADDLE;
                 if self.v.lane[ju] == lane || in_from || straddles || (sq_here && self.g.lane_gap(de, self.v.s[ju]) < TIGHT) {
                     let before = acc;
+                    ahead_gap = (self.v.s[ju] - self.v.len[ju] * 0.5 - front, self.v.v[ju], j);
                     hold(self.v.s[ju] - self.v.len[ju] * 0.5 - front, vel - self.v.v[ju], 1.8, C_CAR, j, &mut acc, &mut cause, &mut by);
                     if acc < before { lead = j }
                     led = true;
@@ -1307,6 +1311,9 @@ impl Sim {
                     let ju = j as usize;
                     if (self.v.lane[ju] == nl || (self.g.esq[(nd >> 1) as usize] < NO_SQ && self.g.lane_gap(nd, self.v.s[ju]) < TIGHT)) && ju != i {
                         let room = self.v.s[ju] - self.v.len[ju] * 0.5;
+                        if ahead_gap.2 == NONE {
+                            ahead_gap = (dist_end - half + room, self.v.v[ju], j);
+                        }
                         box_full = room < half * 2.0 + 2.0 && self.v.v[ju] < 1.5;
                         box_who = j;
                         box_tight = room < half * 2.0 + 4.0 && self.v.v[ju] < 3.0;
@@ -1427,6 +1434,35 @@ impl Sim {
                         if asp == 0 || (asp == 1 && (need < 3.2 || ((dist + 0.8) / vel.max(0.1) > left && need < 7.0))) {
                             hold(dist.max(0.0), vel, 0.6, C_SIGNAL, NONE, &mut acc, &mut cause, &mut by);
                         }
+                    }
+                }
+            }
+            // ---- a level crossing shut for a train (the flagman's red flag, a boom down: src/rail/timetable.ts, from the
+            // trains' clock): stopped 5 to 10 m short of the nearest rail, on this edge or the next. One over its line
+            // already goes on across
+            if !self.g.rail_s.is_empty() {
+                // (an okada bold enough slips past the flag while the train is still a way off, and stops for it only
+                // once it is near: 02-level-crossings.md 3, Sakumono 2012, Avenor 2025. A third of them or so)
+                let dash = kind == M_MOTO && crate::mind::bold(self.v.nat[i]) > 0.58;
+                let mut dr = self.g.rail_ahead(de, front, vel, dash);
+                if nd != NONE {
+                    dr = dr.min(self.g.rail_ahead(nd, front - len_e, vel, dash));
+                }
+                if dr < f32::MAX {
+                    hold((dr - 0.8).max(0.0), vel, 0.6, C_SIGNAL, NONE, &mut acc, &mut cause, &mut by);
+                }
+                // ---- and it does not go onto the rails, shut or open, without room beyond them for its whole length:
+                // one that stopped on the track in a queue had the train pass through it (L.I. 2180: not into a
+                // crossing it cannot clear). It waits at its stop line on whatever stands or crawls beyond
+                if ahead_gap.2 != NONE && ahead_gap.1 < 3.0 {
+                    let r = self.g.lane_at(de, lane, front.min(len_e));
+                    let (mut dl, mut dc) = self.g.rail_next(de, front, vel, r);
+                    if dl == f32::MAX && nd != NONE && dist_end - half < 60.0 {
+                        let r2 = self.g.lane_at(nd, self.v.next_lane[i], 0.0);
+                        (dl, dc) = self.g.rail_next(nd, front - len_e, vel, r2);
+                    }
+                    if dl < 60.0 && ahead_gap.0 > dl && ahead_gap.0 < dc + half * 2.0 + 1.0 {
+                        hold((dl - 0.8).max(0.0), vel, 0.6, C_BOX, ahead_gap.2, &mut acc, &mut cause, &mut by);
                     }
                 }
             }

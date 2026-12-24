@@ -33,6 +33,8 @@ import { skirtUniform } from './clothing';
 import { clothLookGlsl, clothMeanGlsl } from './clothLook';
 import { CABIN_FRAG, CABIN_GLSL, COAT_FRAG, FLAKE_FRAG, LAMP_FRAG, LOOK_FRAG_PARS, LOOK_PARTS, MAPS_FRAG, PANE_FRAG, PANE_PARTS, lifeWarm, lookUniforms, vehicleMats, vehicleRole, paneMaterial, type VehicleLook } from './vehicleLook';
 import { PATTERN_GLSL } from '../render/surfaceMaterial';
+import { ANTI_TILE_GLSL, AT_CELL } from '../render/antiTile';
+import { FADE_GLSL, fadeUniform } from '../render/fade';
 import { CITY_PROBE, SURFACE_GLSL } from '../render/surfaces';
 
 /** the steering wheel's turn for the road wheels' (wasm/accra-phys board.rs STEER_TURN), and its most either way (rad) */

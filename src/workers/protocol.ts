@@ -42,6 +42,8 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** Quality.concrete: the bridges' concrete in a mesh of its own with each bridge's look (src/surface) */ concrete?: boolean;
   /** Quality.drainCover (with the concrete): covered drains' tops in a mesh of their own for their shader */ drainCover?: boolean;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
+  /** the railway's sleepers and rails modelled round the camera (Quality.track, src/rail/track.ts): left out of the road detail */ track?: boolean;
+  /** the level crossings' tables (Quality.railCrossings, src/rail/crossings.ts): read from rail/crossings.json and laid in the road detail */ crossings?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
   /** every tree sheds the default leaves (Quality.leaves and leafTrees) */ leafTrees?: boolean;
   /** for the look checks: every tree drawn as this model (src/veg/eden.gen.ts VEG_TREE_MODELS; ?vegmodel=N), -1 as dealt; plus (tone + 1) * 128 with ?vegtone=T */ vegSlot?: number;

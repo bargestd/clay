@@ -14,6 +14,7 @@ import { CONC_WEATHER_GLSL, GROUND_PARS } from './groundGlsl';
 import { crackUniforms } from './roadCracks';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform } from './fade';
+import { STONE_GLSL, STONE_KINDS, type StoneLook } from '../surface/stone';
 import { CANOPY_GLSL, type CanopyAtlas } from './canopyAtlas';
 import { GRATE_L, GRATE_W } from '../gen/roadKinds';
 
@@ -22,12 +23,14 @@ export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concret
 /** metres per texture repeat (the earth and gravel scans at about their own size: Poly Haven's are 1.5 to 2 m) */
 const TILE = [2.2, 3.0, 4.0, 2.5, 2.2, 1.7, 2.0, 2.0, 3.2, 2.2, 2.0];
 /** flat colours (sRGB) until the textures arrive: the textures' mean colours */
-const FLAT = [0x413d37, 0x5e5d58, 0x76736f, 0x8a8172, 0x60564a, 0x939089, 0x8e5840, 0x807a73, 0xc4c4c2, 0x9a5a3a, 0x4f4e4c];
+const FLAT = [0x413d37, 0x5e5d58, 0x76736f, 0x8a8172, 0x60564a, 0x939089, 0x8e5840, 0x807a73, 0xc4c4c2, 0x9a5a3a, 0x7a7772];
 /** albedo multiplier per layer: tones the CC0 scans towards the reference pass (laterite less saturated; old concrete,
- *  Concrete044D since 5 Dec 2026, to the dusty brown-grey of the cracked scan it replaced) */
-const TINT = [0xffffff, 0xffffff, 0xb4b0aa, 0xffffff, 0xf0e0cf, 0xdcdcdc, 0xffffff, 0xe0dcd8, 0xffffff, 0xffffff, 0xffffff];
-/** and a gain over a scan darker than the surface it stands for (linear): brushed concrete, the damp red laterite */
-const GAIN = [1, 1, 1, 1.7, 1.15, 1, 2.1, 1, 1, 1.35, 1];
+ *  Concrete044D since 5 Dec 2026, to the dusty brown-grey of the cracked scan it replaced; the ballast a little warm) */
+const TINT = [0xffffff, 0xffffff, 0xb4b0aa, 0xffffff, 0xf0e0cf, 0xdcdcdc, 0xffffff, 0xe0dcd8, 0xffffff, 0xffffff, 0xfff6ed];
+/** and a gain over a scan darker than the surface it stands for (linear): brushed concrete, the damp red laterite, the
+ *  ballast (Kobina, 10 Dec 2026: "the ballast look darker than it should"; gravel_stones averages sRGB 79 78 76, Accra's
+ *  in daylight photos 121 115 111 to 140 137 133: docs/research/railways/01-track.md; 2.5 and the tint give 122 119 114) */
+const GAIN = [1, 1, 1, 1.7, 1.15, 1, 2.1, 1, 1, 1.35, 2.5];
 const NL = TILE.length;
 /** the relief of earth and gravel close up (Quality.dirtRelief): metres from the scan's lowest to its highest point,
  *  per layer (0: none) */
@@ -128,6 +131,12 @@ export function updateRoadOrigin(u: RoadUniforms, camera: THREE.Camera): void {
   }
   { const t = GRASS_TILE, ux = ox / t, uy = -oz / t;
     u.uGrOff.value.set(fract(ux), fract(oz / t), fract(uy)); }
+}
+
+/** a StoneLook as the shader's StSurf */
+function stSurf(k: StoneLook): string {
+  const f = (v: number) => v.toFixed(3);
+  return `StSurf(${f(k.kind)}, ${f(k.shape)}, ${f(k.size)}, ${f(k.depth)}, ${f(k.joint)}, ${f(k.mortar)}, ${f(k.round)})`;
 }
 
 /** grouted riprap's stones about a point (in stone units): the offset from the nearest stone's middle, its hash, and
@@ -714,7 +723,7 @@ const DIRT_MAIN = /* glsl */ `
 /** Concrete grounds and roads' wear (concrete, old concrete and the drawn clean concrete, not the precast pieces;
  *  Quality.groundDetail). */
 const CONC_MAIN = /* glsl */ `
-          if (top && !under && !turf && !panel && !kerb && !tactile && !pav && !pitch && !riprap && (li == 3 || li == 4 || li == 8)) {
+          if (top && !under && !turf && !panel && !kerb && !tactile && !pav && !pitch && !riprap && !timber && (li == 3 || li == 4 || li == 8)) {
             // (Kobina, 3 Dec 2026: "you put expansion gaps just anywhere which is nonsense. it also lacks depth and
             // weathering. no variation just one style like the world is new") No bays laid out on the map's north. A
             // concrete road has its joints where a road has them: sawn across it every 5 m and along its middle, sealed
@@ -829,7 +838,7 @@ const CONC_MAIN = /* glsl */ `
 /** Concrete that stands in the weather (Quality.groundDetail; groundGlsl.ts concWeather): the upright faces and the
  *  undersides of the concrete layers: decks' sides and soffits, piers, parapets, retaining walls. */
 const STRUCT_MAIN = /* glsl */ `
-          if ((!top || under) && !turf && !kerb && !tactile && !pav && !pitch && !riprap && (li == 3 || li == 4 || li == 8)) {
+          if ((!top || under) && !turf && !kerb && !tactile && !pav && !pitch && !riprap && !timber && (li == 3 || li == 4 || li == 8)) {
             vec3 wPs = vRel + uOrigin;
             vec4 cw = concWeather(under ? wPs.xz : vec2(abs(nW.x) > abs(nW.z) ? wPs.z : wPs.x, wPs.y), sPx, under);
             // (the runs dark grey-brown, the mould black-green, the washed streaks a little paler than the face, the
@@ -1142,13 +1151,15 @@ const GRASS_MAIN = /* glsl */ `
 
 /** `wear`: Quality.roadWear (0 off, 1 road wear and kerbstones, 2 with close-range relief); `grass`: Quality.grass
  *  (0 the roads' grass on the laterite scan, 1 the terrain's grass, 2 with its grain and gusts: GRASS_MAIN); `relief`:
- *  Quality.dirtRelief, the steps the earth and gravel's relief takes through their height (0: none, no code) */
-export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0, canopy = 0, ground = 0): THREE.MeshStandardMaterial {
+ *  Quality.dirtRelief, the steps the earth and gravel's relief takes through their height (0: none, no code); `stone`:
+ *  Quality.stone, Quality.stoneRelief and the technique (src/surface/stone.ts ST_METHOD) */
+export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0, canopy = 0, ground = 0, stone: [number, number, number] = [0, 0, 3]): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   stencilCut(m);
   const gc = grass > 0 ? canopy : 0;
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, GROUND_DETAIL: gd, TREE_LEAVES: u.uCan.value ? 1 : 0 };
+  const [st, stRelief, stMethod] = stone[0] > 0 ? stone : [0, 0, 3];
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief, GROUND_DETAIL: gd, TREE_LEAVES: u.uCan.value ? 1 : 0, STONE: st, ST_RELIEF: stRelief, ST_METHOD: stMethod, CRACK_NET: u.uCrackNet.value ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWind, grassDry, streetLightUniforms(shared), turfMask);
     wetPatch(sh, shared);
@@ -1190,6 +1201,10 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         ${ROAD_AT}
         ${CRACK_SITE}
         ${RIPRAP_GLSL}
+        #if STONE > 0
+        #define ST_N uNormal
+        ${STONE_GLSL}
+        #endif
         ${PAVERS_GLSL}
         #if GROUND_DETAIL > 0
         uniform sampler2D uLook;
@@ -1254,9 +1269,10 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           bool ballast = li == 15;                     // a railway's ballast: Poly Haven's gravel_stones, the array's eleventh layer
           bool riprap = li == 16;                      // grouted riprap on a bridge's retaining wall: stones drawn here, on the old concrete scan
           bool pav = li == 5;                          // block paving: drawn here, each block a patch of the clean concrete scan
+          bool timber = li == 17;                      // timber boards at a level crossing: drawn here, on the old concrete scan's grain
           if (panel || kerb || tactile || pav) li = 8;
           if (turf || li == 11) li = 6;
-          if (pitch || riprap) li = 4;
+          if (pitch || riprap || timber) li = 4;
           if (ballast) li = 10;
           if (li == 13) li = 9;                        // rough laterite: its own scan, the array's tenth layer
           float lay = float(li);
@@ -1498,6 +1514,39 @@ ${KERB_MAIN}
               T = Tf * im; B = Bf * im;
             }
           }
+          #if STONE > 0
+          if (pitch || riprap) {
+            // the stones from scans (src/surface/stone.ts, Quality.stone; docs/research/stone-surfaces/README.md): their
+            // frame from how faceP runs over the screen (as a face's above), the mortar's grain the old concrete's scan
+            // read above (alb, anti-tiled); riprap's vertex colour its depth (r: 0.25 m at 1) and stones' size (g, m)
+            if (!(faceOwn || !top || riprap)) {
+              vec3 dp1 = dFdx(vRel), dp2 = dFdy(vRel);
+              vec2 du1 = dFdx(faceP), du2 = dFdy(faceP);
+              vec3 q2 = cross(dp2, nW), q1 = cross(nW, dp1);
+              vec3 Tf = q2 * du1.x + q1 * du2.x, Bf = q2 * du1.y + q1 * du2.y;
+              float im = inversesqrt(max(max(dot(Tf, Tf), dot(Bf, Bf)), 1e-14));
+              T = Tf * im; B = Bf * im;
+            }
+            StSurf ss = ${stSurf(STONE_KINDS.pitch)};
+            if (riprap) {
+              ss = ${stSurf(STONE_KINDS.riprap)};
+              if (vColor.r > 0.0) ss.depth = vColor.r * 0.25;
+              if (vColor.g > 0.0) ss.size = max(0.15, vColor.g);
+              diffuseColor.rgb = vec3(1.0);
+            }
+            vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, nW));
+            vec2 sdx = dFdx(faceP), sdy = dFdy(faceP);
+            float sPxM = max(length(sdx), length(sdy));
+            float stNear = fadeK(uFade[FADE_STONE], dist, fdM) * (1.0 - smoothstep(0.08, 0.15, sPxM)) * uTex;
+            float stRel = fadeK(uFade[FADE_STONE_RELIEF], dist, fdM);
+            vec3 mK = alb / max(textureLod(uAlbedo, vec3(0.5, 0.5, 4.0), 16.0).rgb, vec3(0.02));
+            StOut so = stoneSurface(ss, faceP, sdx, sdy, Vt, vec3(0.0, 0.0, 1.0), stNear, stRel, mK);
+            base = so.col; tn = so.tn; rough = so.rough; orm.r = 1.0;
+            #if ROAD_WEAR > 0 || GROUND_DETAIL > 0
+            slope = vec2(0.0); grain = vec2(0.0);
+            #endif
+          }
+          #else
           if (pitch) {
             // field stones about 0.3 m across bedded in grey mortar, a tone per stone, dust in the joints; laid on the
             // bank's slope, so drawn on the map's axes (stretched a fifth up the 1:1.5 slope), or on its own. From afar
@@ -1648,6 +1697,43 @@ ${KERB_MAIN}
             tn = normalize(vec3(dn.x + tn.x * 0.3, -dn.y + tn.y * 0.3, 1.0));
             rough = mix(0.82, 0.7, dome);
           }
+          if (timber) {
+            // timber boards along the track at a level crossing (wasm/accra-gen/src/roads/xing.rs; the old line by Circle,
+            // docs/research/railways/02-level-crossings.md 2.2: "dark, worn boards laid along the track"): boards 0.24 m
+            // wide, 2.4 or 4.8 m long with their butts staggered row by row, 8 mm gaps, the old concrete scan's light
+            // and dark as their grain (anti-tiled as every scan is), worn grey where wheels go, laterite dust. The vertex
+            // colour is not a tint: the boards' direction (r, 0..pi), their tone (g), their wear (b)
+            vec3 prm = vColor.rgb;
+            diffuseColor.rgb = vec3(1.0);
+            float ang = prm.r * 3.14159265, ca = cos(ang), sa = sin(ang);
+            mat2 R = mat2(ca, -sa, sa, ca);                   // map axes -> along the boards, across them (as the paving's)
+            // (a whole number of rows and lengths in a period: the origin's share of it taken out, so the numbers stay
+            // small)
+            vec2 per = vec2(14.4, 3.84);
+            vec2 C = R * vec2(uOrigin.x, -uOrigin.z);
+            vec2 q = R * vec2(vRel.x, -vRel.z) + (C - floor(C / per) * per);
+            float BW = 0.24, row = floor(q.y / BW), fy = q.y / BW - row;
+            float lenB = 2.4 + 2.4 * step(0.5, rhash(vec2(row, 9.1)));
+            float ux = (q.x + rhash(vec2(row, 3.7)) * 4.8) / lenB, bi = floor(ux), fx = ux - bi;
+            vec2 bid = vec2(bi, row);
+            float r1 = rhash(bid + 0.31), r2 = rhash(bid + 1.7);
+            float fwY = fwidth(q.y) / BW, fwX = fwidth(ux);
+            float detailB = 1.0 - smoothstep(0.25, 0.8, fwY);
+            float gy = min(fy, 1.0 - fy) * BW, gx = min(fx, 1.0 - fx) * lenB;
+            float gap = max(1.0 - smoothstep(0.004, 0.004 + fwY * BW, gy), 1.0 - smoothstep(0.005, 0.005 + fwX * lenB, gx)) * detailB;
+            float gl = dot(alb, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(textureLod(uAlbedo, vec3(0.5, 0.5, lay), 12.0).rgb, vec3(0.2126, 0.7152, 0.0722)));
+            float streak = rnoise(vec2(q.x * 0.7 + r1 * 13.0, q.y * 22.0 + r2 * 5.0));
+            vec3 wood = mix(vec3(0.12, 0.088, 0.062), vec3(0.19, 0.14, 0.095), r1) * (0.75 + 0.5 * prm.g);
+            wood *= mix(1.0, 0.78 + 0.44 * streak, detailB) * mix(1.0, clamp(gl, 0.6, 1.4), 0.5 * uTex);
+            float worn = smoothstep(0.4, 0.9, rnoise(wxz * 0.7 + 5.0)) * (0.4 + 0.6 * prm.b);
+            wood = mix(wood, vec3(0.15, 0.142, 0.132), worn * 0.45);
+            wood = mix(wood, vec3(0.2, 0.12, 0.075), smoothstep(0.5, 0.85, rnoise(wxz * 1.3 + 2.0)) * 0.35);
+            base = mix(wood, vec3(0.03, 0.025, 0.02), gap);
+            rough = mix(0.8 + 0.08 * r2, 0.95, gap);
+            // each board cupped a little across (its middle lower than its edges), its edges dark in the gaps
+            float cup = (0.5 - fy) * 0.16 * detailB;
+            tn = normalize(vec3(vec2(-sa, ca) * cup + tn.xy * 0.5, 1.0));
+          }
           #if GROUND_DETAIL > 1
           // under fallen leaves nothing of the road shows: its relief, its scan's shade, its patches and its mirage go
           // with its colour (ROAD_LEAVES)
@@ -1669,7 +1755,7 @@ ${KERB_MAIN}
         }`);
     if (gc > 0) sh.fragmentShader = grassCanopyLight(sh.fragmentShader);
   };
-  m.customProgramCacheKey = () => `road-solid-${wear}-${grass}-${relief}-gc${gc}-gd${gd}`;
+  m.customProgramCacheKey = () => `road-solid-${wear}-${grass}-${relief}-gc${gc}-gd${gd}-st${st}.${stRelief}.${stMethod}`;
   return m;
 }
 
@@ -2300,10 +2386,12 @@ export function createDrainMaskMaterial(): THREE.MeshBasicMaterial {
   });
 }
 
-/** Load the three road texture arrays (KTX2, Basis Universal transcoded to what the GPU supports). */
-export async function loadRoadTextures(renderer: THREE.WebGLRenderer, u: RoadUniforms, albedoVariant: 'uastc' | 'etc1s', aniso = 0): Promise<{ bytes: number; gpuBytes: number; format: string }> {
+/** Load the three road texture arrays (KTX2, Basis Universal transcoded to what the GPU supports). `stones`
+ *  (Quality.stone): the normal array with the stone faces after the set's layers (pipeline textures.py
+ *  normal_stones: the same eleven layers, byte for byte, and two more; 0.5 MB more to download) */
+export async function loadRoadTextures(renderer: THREE.WebGLRenderer, u: RoadUniforms, albedoVariant: 'uastc' | 'etc1s', aniso = 0, stones = false): Promise<{ bytes: number; gpuBytes: number; format: string }> {
   const base = `${import.meta.env.BASE_URL}textures/`;
-  const files = [albedoVariant === 'etc1s' ? 'roads_albedo_etc1s.ktx2' : 'roads_albedo.ktx2', 'roads_normal.ktx2', 'roads_orm.ktx2'];
+  const files = [albedoVariant === 'etc1s' ? 'roads_albedo_etc1s.ktx2' : 'roads_albedo.ktx2', stones ? 'roads_normal_stones.ktx2' : 'roads_normal.ktx2', 'roads_orm.ktx2'];
   const r = await loadKtx2(renderer, files.map((f) => base + f), { repeat: true, color: [true, false, false], aniso });
   [u.uAlbedo.value, u.uNormal.value, u.uOrm.value] = r.textures;
   u.uTex.value = 1;

@@ -54,6 +54,11 @@ LAYERS = [
     # a railway's ballast: grey gravel stones (Kobina, 30 Oct 2026: "use https://polyhaven.com/a/gravel_stones for the
     # ballast"; Poly Haven, Amal Kumar, CC0, a 2 m scan)
     ("ballast", "ph:gravel_stones", None),
+    # the stone material's faces (src/surface/stone.ts; docs/research/stone-surfaces/README.md D2, D3; 10 Dec 2026):
+    # not scans tiled but sixteen real stones a layer, each in its own square, cut out of CC0 scans by stones.py
+    # (pitching: Poly Haven rock_wall_13, rock_wall_12, grey_stone_path; riprap: ambientCG PavingStones055, Rocks023)
+    ("stones_pitch", "stones:pitch", None),
+    ("stones_riprap", "stones:riprap", None),
 ]
 
 
@@ -298,7 +303,31 @@ def build_set(set_name: str, layers: list, albedo_flags: list, height: bool = Fa
     WORK.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     albedo, normal, orm = [], [], []
+    normal_only, stone_normals = [], []
     for name, asset, xf in layers:
+        if asset.startswith("stones:"):
+            # (made whole by stones.py: its squares neither flattened nor turned, its height already in the blue). In
+            # a normal array of their own, the set's normals and these after them (<set>_normal_stones.ktx2, loaded in
+            # place of <set>_normal.ktx2 only where Quality.stone is on), its alpha the face's lightness (the root of
+            # its linear luminance: the faces are graded nearly grey, the shader tints each stone): so the albedo and
+            # ORM arrays keep their eleven layers and their bytes (ETC1S shares one codebook across an array, so a layer
+            # added there changes the others), and a preset without the stones downloads nothing more
+            from . import stones
+            k = asset.split(":", 1)[1]
+            paths = {t: WORK / f"stones_{k}_{t}.png" for t in ("albedo", "normal", "orm")}
+            if not all(p.exists() for p in paths.values()):
+                paths = stones.build(k)
+            nrm = Image.open(paths["normal"]).convert("RGB")
+            alb = np.asarray(Image.open(paths["albedo"]).convert("RGB").resize(nrm.size, Image.LANCZOS)).astype(np.float32) / 255
+            lin = np.where(alb <= 0.04045, alb / 12.92, ((alb + 0.055) / 1.055) ** 2.4)
+            lum = lin @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+            a8 = np.clip(np.sqrt(lum) * 255 + 0.5, 0, 255).astype(np.uint8)
+            p = WORK / f"stones_{k}_nl.png"
+            Image.fromarray(np.dstack([np.asarray(nrm), a8])).save(p)
+            stone_normals.append(p)
+            normal_only.append(name)
+            print(f"  {name}: stones.py's {k} faces (normal array only, lightness in alpha)", file=sys.stderr)
+            continue
         c = np.asarray(load(asset, "Color", "RGB"))
         n = load(asset, "NormalGL", "RGB")
         r = np.asarray(load(asset, "Roughness", "L"))
@@ -356,6 +385,8 @@ def build_set(set_name: str, layers: list, albedo_flags: list, height: bool = Fa
     UASTC = ["-uastc", "-uastc_level", "2"]
     jobs = [(tag, albedo, flags) for tag, flags in albedo_flags]
     jobs += [("normal", normal, UASTC + ["-uastc_rdo_l", "3", "-linear", "-normal_map"]), ("orm", orm, ["-q", "220", "-linear"])]
+    if stone_normals:
+        jobs.append(("normal_stones", normal + stone_normals, UASTC + ["-uastc_rdo_l", "3", "-linear", "-normal_map"]))
     for tag, files, flags in jobs:
         out = OUT / f"{set_name}_{tag}.ktx2"
         cmd = [str(BASISU), "-ktx2", "-mipmap", "-tex_type", "2darray", *flags, "-output_file", str(out), *map(str, files)]
@@ -363,7 +394,8 @@ def build_set(set_name: str, layers: list, albedo_flags: list, height: bool = Fa
         sizes[tag] = out.stat().st_size
         print(f"  {set_name}_{tag}.ktx2: {sizes[tag] / 1e6:.2f} MB", file=sys.stderr)
     (OUT / f"{set_name}.json").write_text(json.dumps({"layers": [n for n, _, _ in layers], "size": SIZE,
-                                                      "source": {n: f"Poly Haven {a[3:]} (CC0)" if a.startswith("ph:") else f"ambientCG {a} (CC0)" for n, a, _ in layers},
+                                                      **({"normal_only": normal_only} if normal_only else {}),
+                                                      "source": {n: f"Poly Haven {a[3:]} (CC0)" if a.startswith("ph:") else f"stones.py {a[7:]} faces (CC0 scans)" if a.startswith("stones:") else f"ambientCG {a} (CC0)" for n, a, _ in layers},
                                                       **({"normal_blue": "height"} if height else {"orm_blue": "height"}),
                                                       "bytes": sizes}, indent=1))
 

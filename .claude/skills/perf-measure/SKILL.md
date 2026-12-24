@@ -63,8 +63,11 @@ the terrain's parts one at a time saved under 0.2 ms together) while a setting n
 Other sessions share this checkout, `dist/` and port 4173. Run the bench in your own folder and port:
 
 ```bash
-OUT_DIR=dist-perf PREVIEW_PORT=4190 npm run bench -- <tag> --presets=high,low
+OUT_DIR=dist-perf PREVIEW_PORT=4191 npm run bench -- <tag> --presets=high,low
 ```
+
+(Not 4190: Node's `fetch`, which the bench uses to wait for its server, refuses that port as unsafe, so the bench
+gives up after 20 seconds with the server up. The same holds for every port on the Fetch standard's bad-ports list.)
 
 The profile tools need a dev server (`preview_start` with the session's entry in `.claude/launch.json`); pass its
 address with `--url=` or `--base=`.

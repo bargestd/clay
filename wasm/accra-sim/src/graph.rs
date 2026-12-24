@@ -20,6 +20,11 @@ pub const NO_SIG: u16 = 0xFFFF;
 pub const PENDING: u32 = u32::MAX - 1;
 /// metres between the stations of a height profile, and the floats the profiles of the roads in use may take
 pub const PSTEP: f32 = 4.0;
+/// metres between the stations of a road through a level crossing (Graph::fine): the crossing's table is 2.4 m across
+/// its top with a ramp of 5 m each side, which stations 4 m apart cut into a hump that wheels sink into and feet go
+/// through; a road longer than PSTEP_FINE x FINE_MAX stations takes its length over FINE_MAX
+pub const PSTEP_FINE: f32 = 1.0;
+const FINE_MAX: f32 = 1300.0;
 /// a raised sidewalk's top over the road, the ground the road lies on (m): src/gen/roadKinds.ts SIDEWALK_UP, under the
 /// kerb's 0.15
 pub const SIDEWALK_UP: f32 = 0.13;
@@ -197,6 +202,32 @@ pub struct Graph {
     /// `eprof`: where an edge's profile starts in `prof` (NONE = not asked for, PENDING = asked). Asked for as roads
     /// come into range; a fixed arena, started again when full.
     pub eprof: Vec<u32>,
+    /// Level crossings (src/rail/crossings.ts, given by the host: Sim::set_fine): each one's box, west, south, east,
+    /// north. A road through one takes its profile every PSTEP_FINE metres and keeps its edges' samples (no CROSS_MAX:
+    /// the table's skew lifts one edge before the other), so wheels and feet ride the table and its ramps. `efine`: a
+    /// byte a section, 1 where it passes through a box (made again when the street paths' edits change the sections)
+    pub fine: Vec<[f32; 4]>,
+    pub efine: Vec<u8>,
+    /// each crossing's strip of track, where the raised sidewalks stop (src/gen/roads.ts crossingAreas): its middle,
+    /// the track's direction, its half length along the track and half width across it. Someone on one stands on the
+    /// crossing's panel, not a sidewalk's height over it (`kerb_keep`)
+    pub strips: Vec<[f32; 6]>,
+    /// The level crossings on each section (made with `efine`: mark_fine): the first into the lists below (NONE: none)
+    /// and how many. Each: where its centre line meets the track's middle (m from its first point), how far that moves
+    /// for each metre to its left (a walker's line on a skewed road), from there along it to the cars' stop line (5 to
+    /// 10 m short of the nearest rail: L.I. 2180 reg 175, stop 5 to 15 m from it) and to where walkers wait (2 m past
+    /// the strip's edge), and which crossing
+    pub erail: Vec<u32>,
+    pub erailn: Vec<u8>,
+    pub rail_s: Vec<f32>,
+    pub rail_k: Vec<f32>,
+    pub rail_w: Vec<f32>,
+    pub rail_h: Vec<f32>,
+    pub rail_x: Vec<u16>,
+    /// per crossing: 1 while its road is shut for a train, 2 once the train is within 15 s of it or on it (the host,
+    /// from the trains' clock: src/rail/timetable.ts shutAt and NEAR, Sim::rail_shut). The street stops for it on every
+    /// preset; at 1 the bold okadas slip past the flag
+    pub rail_shut: Vec<u8>,
     /// Squeezes. Two one-way roads running opposite ways can lie closer together than their widths: where a dual
     /// carriageway begins or ends at one point, or its median is narrow. Each one's lanes, laid out about its own
     /// middle, would then run through the other's (the nearest lanes head on). `sq` holds, every SQ metres along such a
@@ -1264,7 +1295,204 @@ impl Graph {
 
     #[inline]
     fn stations(&self, e: usize) -> usize {
+        if self.efine.get(e).copied().unwrap_or(0) != 0 {
+            return ((self.elen[e] / PSTEP_FINE).ceil().min(FINE_MAX) as usize + 1).max(2);
+        }
         ((self.elen[e] / PSTEP).ceil() as usize + 1).clamp(2, 3000)
+    }
+
+    /// the crossings from now on, ten numbers each: the box (west, south, east, north) and the strip of track (middle
+    /// east and north, the track's direction, half length along it, half width across), and the sections through
+    /// them marked
+    pub fn set_fine(&mut self, b: &[f32]) {
+        self.fine = b.chunks_exact(10).map(|c| [c[0], c[1], c[2], c[3]]).collect();
+        self.strips = b.chunks_exact(10).map(|c| [c[4], c[5], c[6], c[7], c[8], c[9]]).collect();
+        self.mark_fine();
+    }
+
+    /// 0 where a point on section `e` lies on a crossing's strip of track (the sidewalks stop there: a walker's
+    /// sidewalk height is not added), else 1. Only sections through a crossing look (a few strips each)
+    #[inline]
+    pub fn kerb_keep(&self, e: usize, x: f32, y: f32) -> f32 {
+        if self.efine.get(e).copied().unwrap_or(0) == 0 {
+            return 1.0;
+        }
+        for s in &self.strips {
+            let (dx, dy) = (x - s[0], y - s[1]);
+            if (dx * s[2] + dy * s[3]).abs() <= s[4] && (dy * s[2] - dx * s[3]).abs() <= s[5] {
+                return 0.0;
+            }
+        }
+        1.0
+    }
+
+    /// which sections pass through a crossing's box (their points' segments, the road's reach round them, tested box
+    /// against box: a few too many is harmless, their profiles are only finer). Their profiles are asked for again
+    pub fn mark_fine(&mut self) {
+        let ne = self.elen.len();
+        self.efine = vec![0; ne];
+        if self.fine.is_empty() {
+            return;
+        }
+        for e in 0..ne {
+            let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+            let (wl, wr) = self.reach(e);
+            let m = wl.max(wr) + 1.0;
+            'pts: for k in p0..(p0 + pn).saturating_sub(1) {
+                let (ax, ay, bx, by) = (self.px[k], self.py[k], self.px[k + 1], self.py[k + 1]);
+                let (x0, x1, y0, y1) = (ax.min(bx) - m, ax.max(bx) + m, ay.min(by) - m, ay.max(by) + m);
+                for f in &self.fine {
+                    if x1 >= f[0] && x0 <= f[2] && y1 >= f[1] && y0 <= f[3] {
+                        self.efine[e] = 1;
+                        break 'pts;
+                    }
+                }
+            }
+            if self.efine[e] != 0 && self.eprof[e] < PENDING {
+                self.eprof[e] = NONE;
+            }
+        }
+        self.mark_rail();
+    }
+
+    /// where each section through a crossing meets its track (its points' segments against each strip's middle line)
+    fn mark_rail(&mut self) {
+        let ne = self.elen.len();
+        self.erail = vec![NONE; ne];
+        self.erailn = vec![0; ne];
+        self.rail_s.clear();
+        self.rail_k.clear();
+        self.rail_w.clear();
+        self.rail_h.clear();
+        self.rail_x.clear();
+        for e in 0..ne {
+            if self.efine[e] == 0 {
+                continue;
+            }
+            let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+            for k in p0..(p0 + pn).saturating_sub(1) {
+                let (ax, ay) = (self.px[k], self.py[k]);
+                let (ux, uy) = (self.px[k + 1] - ax, self.py[k + 1] - ay);
+                let l = (ux * ux + uy * uy).sqrt();
+                if l < 1e-4 {
+                    continue;
+                }
+                for (xi, st) in self.strips.iter().enumerate() {
+                    let (tx, ty) = (st[2], st[3]);
+                    let den = ux * ty - uy * tx;
+                    if den.abs() < 1e-6 {
+                        continue;
+                    }
+                    // (A + t U = C + u T)
+                    let (cx, cy) = (st[0] - ax, st[1] - ay);
+                    let t = (cx * ty - cy * tx) / den;
+                    let u = (cx * uy - cy * ux) / den;
+                    if !(0.0..1.0).contains(&t) || u.abs() > st[4] || self.rail_s.len() >= u16::MAX as usize {
+                        continue;
+                    }
+                    let (dx, dy) = (ux / l, uy / l);
+                    let cr = dx * ty - dy * tx;
+                    let cr = if cr.abs() < 0.3 { 0.3f32.copysign(cr) } else { cr };
+                    if self.erail[e] == NONE {
+                        self.erail[e] = self.rail_s.len() as u32;
+                    }
+                    self.erailn[e] = self.erailn[e].saturating_add(1);
+                    self.rail_s.push(self.pcum[k] - self.pcum[p0] + t * l);
+                    self.rail_k.push((dx * tx + dy * ty) / cr);
+                    self.rail_w.push((st[5] + 4.0).max(6.5) / cr.abs());
+                    // (walkers stand back from the strip's edge, 2.5 m or more clear of a passing train's side)
+                    self.rail_h.push((st[5] + 2.0).max(4.0) / cr.abs());
+                    self.rail_x.push(xi as u16);
+                }
+            }
+        }
+        if self.rail_shut.len() != self.strips.len() {
+            self.rail_shut = vec![0; self.strips.len()];
+        }
+    }
+
+    /// the crossings' shut flags (one byte a crossing, in set_fine's order)
+    pub fn rail_set(&mut self, b: &[u8]) {
+        self.rail_shut.clear();
+        self.rail_shut.extend_from_slice(b);
+        self.rail_shut.resize(self.strips.len(), 0);
+    }
+
+    /// the distance from `front` (m along directed edge `de`; below 0 while still on the edge before it) to the nearest
+    /// stop line ahead at a crossing shut for a train; f32::MAX if none. Not one it is over already (or a little over at
+    /// a crawl, having crept up to it): it goes on across
+    /// (`dash`: one that slips past the flag while the train is still a way off, which stops only once it is near)
+    #[inline]
+    pub fn rail_ahead(&self, de: u32, front: f32, vel: f32, dash: bool) -> f32 {
+        let e = (de >> 1) as usize;
+        let n = self.erailn.get(e).copied().unwrap_or(0) as usize;
+        let mut best = f32::MAX;
+        if n == 0 {
+            return best;
+        }
+        let r0 = self.erail[e] as usize;
+        for r in r0..r0 + n {
+            let sh = self.rail_shut.get(self.rail_x[r] as usize).copied().unwrap_or(0);
+            if sh == 0 || (dash && sh == 1) {
+                continue;
+            }
+            let c = if de & 1 == 0 { self.rail_s[r] } else { self.elen[e] - self.rail_s[r] };
+            let line = c - self.rail_w[r];
+            if front < line - 0.3 || (front < line + 0.6 && vel < 2.0) {
+                best = best.min(line - front);
+            }
+        }
+        best
+    }
+
+    /// the nearest crossing ahead of `front` (m along directed edge `de`, as rail_ahead) whose stop line it is not over
+    /// yet, shut or open: the distances from `front` to that line and to where one in the lane `r` m right of the
+    /// road's middle is clear of the track beyond it (the walkers' line on the far side, at the lane's own skew); f32::MAX
+    /// if none
+    #[inline]
+    pub fn rail_next(&self, de: u32, front: f32, vel: f32, r: f32) -> (f32, f32) {
+        let e = (de >> 1) as usize;
+        let n = self.erailn.get(e).copied().unwrap_or(0) as usize;
+        let mut best = (f32::MAX, f32::MAX);
+        if n == 0 {
+            return best;
+        }
+        let r0 = self.erail[e] as usize;
+        for k in r0..r0 + n {
+            let c = if de & 1 == 0 { self.rail_s[k] } else { self.elen[e] - self.rail_s[k] };
+            let line = c - self.rail_w[k];
+            if (front < line - 0.3 || (front < line + 0.6 && vel < 2.0)) && line - front < best.0 {
+                // (the track's middle at the lane: `r` to the right is `r` to the section's right going its way, to its
+                // left going against it; either way `-r * rail_k` along the way it goes)
+                best = (line - front, c - r * self.rail_k[k] + self.rail_h[k] - front);
+            }
+        }
+        best
+    }
+
+    /// where a walker stepping from `s0` to `s1` along section `e`, `q` m to its left, stops for a crossing shut for a
+    /// train: the edge of its strip of track, if the step would take them onto it from off it
+    #[inline]
+    pub fn rail_wait(&self, e: usize, s0: f32, s1: f32, q: f32) -> Option<f32> {
+        let n = self.erailn.get(e).copied().unwrap_or(0) as usize;
+        if n == 0 || s1 == s0 {
+            return None;
+        }
+        let r0 = self.erail[e] as usize;
+        for r in r0..r0 + n {
+            if self.rail_shut.get(self.rail_x[r] as usize).copied().unwrap_or(0) == 0 {
+                continue;
+            }
+            let c = self.rail_s[r] + q * self.rail_k[r];
+            let h = self.rail_h[r];
+            if s1 > s0 && s0 <= c - h + 0.01 && s1 > c - h {
+                return Some(c - h);
+            }
+            if s1 < s0 && s0 >= c + h - 0.01 && s1 < c + h {
+                return Some(c + h);
+            }
+        }
+        None
     }
 
     /// ask the host for this edge's height profile (it comes a step or two later)
@@ -1419,7 +1647,8 @@ impl Graph {
                 let (zl, zr) = (self.qz[o], self.qz[o + 1]);
                 // the rise towards the left seen from each side
                 let (pl, pr) = ((zl - zc) / wl.max(0.1), (zc - zr) / wr.max(0.1));
-                let (okl, okr) = (pl.abs() <= CROSS_MAX, pr.abs() <= CROSS_MAX);
+                let fine = self.efine.get(e as usize).copied().unwrap_or(0) != 0;
+                let (okl, okr) = (fine || pl.abs() <= CROSS_MAX, fine || pr.abs() <= CROSS_MAX);
                 // (kept three a station, left, right, centre, in place: the ground as drawn bends across a wide road, at
                 // the terrain mesh's lines, and the centre line is where the wheels mostly are)
                 self.qz[o] = if okl { zl } else { zc + (if okr { pr } else { 0.0 }) * wl };

@@ -2206,6 +2206,13 @@ impl Sim {
                         let step = self.p.dir[i] as f32 * pace * dt;
                         let s0 = self.p.s[i];
                         self.p.s[i] = (s0 + step).clamp(0.0, len);
+                        // (a level crossing shut for a train: they wait at the edge of its track, not walk on over it)
+                        let mut rail_held = false;
+                        if let Some(w) = self.g.rail_wait(e, s0, self.p.s[i], self.p.side[i] as f32 * self.p.off[i]) {
+                            self.p.s[i] = w;
+                            pace = 0.0;
+                            rail_held = true;
+                        }
                         let cls = self.g.ecls[e];
                         // mid-block: a marked crossing as it is passed, or (the few who do) anywhere at all
                         let mut waiting = false;
@@ -2232,7 +2239,10 @@ impl Sim {
                                 self.corner(i);
                             }
                         }
-                        if self.once_u(i).is_none() {
+                        if rail_held {
+                            self.p.once[i] = 0;
+                            self.set_clip(i, C_IDLE, 1.0);
+                        } else if self.once_u(i).is_none() {
                             self.p.once[i] = 0;
                             self.walk_clip(i, pace);
                         }
@@ -2304,8 +2314,9 @@ impl Sim {
                     }
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
-                    // (stepped aside off the pavement for a vehicle: down the kerb, as crossing)
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw);
+                    // (stepped aside off the pavement for a vehicle: down the kerb, as crossing; none over a railway
+                    // crossing's track, where the sidewalk stops: Graph::kerb_keep)
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw) * self.g.kerb_keep(e, tx, ty);
                     // (passing whoever is ahead, over across the road no further than its sidewalk lets them: crowd.rs)
                     {
                         let k = if self.p.side[i] > 0 { 0 } else { 1 };
@@ -2353,7 +2364,7 @@ impl Sim {
                     let q = q0 + q0.signum() * self.p.aside[i].min(back_room);
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i];
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * self.g.kerb_keep(e, tx, ty);
                     pace = self.p.speed[i];
                     // (several waiting at one place stand apart, back from the road rather than out into it: crowd.rs)
                     let sg = if q < 0.0 { -1.0 } else { 1.0 };
@@ -2602,7 +2613,7 @@ impl Sim {
                     let q = self.p.cq[i];
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw);
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw) * self.g.kerb_keep(e, tx, ty);
                     crowd = (true, None);
                 }
             }

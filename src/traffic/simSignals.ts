@@ -36,6 +36,18 @@ export const simSignals = {
       w.postMessage({ type: 'sigProbe', id, x, y, reach } satisfies SimRequest);
     });
   },
+  /** how far over the ground someone standing at each point (x, y pairs) stands: a raised sidewalk's top, else 0
+   *  (the simulation's own walk_raise, so a stander placed from the page, the railway's flagman, stands where its
+   *  walkers do); null without the simulation */
+  raiseAt(xy: Float32Array): Promise<Float32Array | null> {
+    const w = worker;
+    if (!w) return Promise.resolve(null);
+    return new Promise((done) => {
+      const id = next++;
+      asks.set(id, done);
+      w.postMessage({ type: 'raiseAt', id, xy } satisfies SimRequest);
+    });
+  },
   /** the city's signals' timing as the lights show it (Signals.timingTable), with amber and all-red: given to the
    *  simulation once it attaches (its lane graph has the timing signals.json had when it was made) */
   city(timing: Float32Array, amber: number, allRed: number): void {

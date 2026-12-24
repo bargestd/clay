@@ -383,6 +383,12 @@ impl Sim {
     /// ground as it was beside a cutting is meant), and, once they are written, keep them
     pub fn profile_begin(&mut self, max: usize) -> usize { self.g.profile_begin(max) }
     pub fn profile_commit(&mut self) { self.g.profile_commit() }
+    /// the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
+    /// their heights every metre (graph.rs PSTEP_FINE)
+    pub fn set_fine(&mut self, b: &[f32]) { self.g.set_fine(b) }
+    /// the level crossings shut for a train, a byte each in set_fine's order (src/rail/timetable.ts shutAt): the
+    /// street's vehicles stop short of them and its walkers wait at their track
+    pub fn rail_shut(&mut self, b: &[u8]) { self.g.rail_set(b) }
     /// the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box), those
     /// beyond where a vehicle or a walker can be (step_vehicles' and step_peds' reach round the camera, its run ahead
     /// and 60 m) given up until next used
@@ -431,6 +437,37 @@ impl Sim {
     /// Signals set while the game runs (placed.rs): what a traffic light at (x, y) would control, then its stop lines
     /// and timing, or taken away
     pub fn signal_probe(&self, x: f32, y: f32, reach: f32) -> Vec<f32> { self.g.signal_probe(x, y, reach) }
+    /// The level crossings as the street sees them, for checks (scratchpad tools; a page posts 'railProbe' to the sim
+    /// worker): five numbers a crossing in set_fine's order: its shut flag (0 open, 1 shut, 2 the train near), then of
+    /// the vehicles whose middle is over its track (the strip and a metre): how many, how many standing (under
+    /// 0.5 m/s), how many okadas, and how many of them moving faster than 2 m/s. A walk over every vehicle: not per frame
+    pub fn rail_probe(&self) -> Vec<f32> {
+        let st = &self.g.strips;
+        let mut out = vec![0.0f32; st.len() * 5];
+        for k in 0..st.len() {
+            out[k * 5] = self.g.rail_shut.get(k).copied().unwrap_or(0) as f32;
+        }
+        let v = &self.v;
+        for i in 0..v.hi {
+            if !v.alive[i] { continue }
+            for (k, s) in st.iter().enumerate() {
+                let (qx, qy) = (v.x[i] - s[0], v.y[i] - s[1]);
+                if (qx * s[2] + qy * s[3]).abs() > s[4] || (-qx * s[3] + qy * s[2]).abs() > s[5] + 1.0 { continue }
+                out[k * 5 + 1] += 1.0;
+                if v.v[i] < 0.5 { out[k * 5 + 2] += 1.0 }
+                if v.kind[i] == M_MOTO {
+                    out[k * 5 + 3] += 1.0;
+                    if v.v[i] > 2.0 { out[k * 5 + 4] += 1.0 }
+                }
+            }
+        }
+        out
+    }
+    /// How far over the ground someone standing at each point stands (graph.rs walk_raise: a raised sidewalk's top where
+    /// the point lies on the sidewalk of the road nearest it, else 0): x, y pairs in, a height each out. For placing a
+    /// stander from the page (the railway's flagman, src/rail/flagmen.ts: once a crossing, when he is made); a walk
+    /// over the edges round each point, not per frame
+    pub fn walk_raise_at(&self, xy: &[f32]) -> Vec<f32> { xy.chunks_exact(2).map(|p| self.g.walk_raise(p[0], p[1])).collect() }
     pub fn signal_set(&mut self, des: &[u32], stops: &[f32], timing: &[f32]) { self.g.signal_set(des, stops, timing) }
     pub fn signal_clear(&mut self, des: &[u32]) { self.g.signal_clear(des) }
     pub fn signal_off(&mut self, des: &[u32], off: bool) { self.g.signal_off(des, off) }

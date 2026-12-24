@@ -16,6 +16,27 @@ import { kitTex } from './kit/material';
 import { FACADE, HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
 import { SURFACE_GLSL, reliefTexture } from './surfaces';
 import { memory, textureBytes } from '../stream/memory';
+import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
+import { FADE_GLSL, fadeUniform } from './fade';
+import { BEACH_GLSL } from '../surface/beach';
+import { THATCH_BODY, THATCH_GLSL } from '../surface/thatch';
+import { BAR0, BAR_BODY, BAR_COLOUR, BAR_FILES, BAR_GLSL, BAR_PAVE } from '../surface/bar';
+import { POOL, POOL_COLOUR, POOL_GLSL } from '../surface/pool';
+import { MORTAR_TILE, STONE_GLSL, STONE_KINDS, STONE_LAYER } from '../surface/stone';
+
+/** the stones on the landmarks' "Stone pitching" finish (src/surface/stone.ts, Quality.stone): on, the depth's
+ *  steps and the technique, and the road arrays they read (shared with the road material: one copy on the GPU) */
+function heroStSurf(): string {
+  const k = STONE_KINDS.pitch, f = (v: number) => v.toFixed(3);
+  return `StSurf(${f(k.kind)}, ${f(k.shape)}, ${f(k.size)}, ${f(k.depth)}, ${f(k.joint)}, ${f(k.mortar)}, ${f(k.round)})`;
+}
+
+export interface HeroStone {
+  opt: [number, number, number];
+  uA: { value: THREE.Texture | null };
+  uN: { value: THREE.Texture | null };
+  uTex: { value: number };
+}
 
 /** Tileable value noise, four octaves in RGBA (4, 8, 16 and 32 cells across), sampled with mipmaps: one texture
  *  fetch replaces a dozen hashes per pixel, and distant surfaces get filtered noise instead of aliasing. */
@@ -160,7 +181,9 @@ const INSTANCED_WORLD = `
 /** `faces`: the chunk meshes' materials are for packed faces (the landmark models' twins never are). */
 /** `relief`: Quality.facadeRelief, the surfaces' relief close up (m; 0 none), as on the procedural buildings */
 /** `weather`: Quality.groundDetail, concrete's rain runs and mould (groundGlsl.ts concWeather); 0 the plain streaks */
-export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false, relief = 0, canopy = 0, weather = 0): HeroMaterials {
+export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false, relief = 0, canopy = 0, weather = 0, stone?: HeroStone, shops: { level: number; u: ShopStockUniforms } | null = null, straw: [size: number, steps: number] = [0, 0],
+  bars = 0): HeroMaterials {
+  const st = stone && stone.opt[0] > 0 ? stone : undefined;
   const rt = relief > 0 ? reliefTexture() : null;
   const uNoise = { value: noiseTexture() };
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -177,11 +200,17 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   const rl = double ? null : rt;
   if (rl) (opaque.defines as Record<string, string>).HERO_RELIEF = '';
   if (weather > 0) (opaque.defines as Record<string, string>).CONC_WEATHER = '';
-  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '') + (weather > 0 ? '-cw' : '');
+  if (st) Object.assign(opaque.defines as Record<string, number>, { STONE: 1, ST_RELIEF: st.opt[1], ST_METHOD: st.opt[2] });
+  // (bamboo and corrugated zinc, the landmarks' finishes 68 and 69: src/surface/beach.ts; thatch, 70:
+  // src/surface/thatch.ts, its scans on all but the small near parts)
+  if (double) Object.assign(opaque.defines as Record<string, string | number>, { BEACH_FIN: '', LL_FRONT: '', THATCH: straw[1], BAR_TEX: bars }, straw[0] && !detail ? { THATCH_TEX: straw[0] } : {});
+  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '') + (weather > 0 ? '-cw' : '') + (st ? `-st${st.opt[1]}.${st.opt[2]}` : '') + (double ? `-th${detail ? 0 : straw[0]}.${straw[1]}-bar${bars}` : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uGDry: grassDry.uGDry, uLogos,
       uMurals, uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
     if (rl) Object.assign(sh.uniforms, { uFacade: FACADE.uFacade, uRelief: { value: rl.tex }, uReliefG: { value: rl.g }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() } });
+    if (st) Object.assign(sh.uniforms, { uStA: st.uA, uStN: st.uN, uStTex: st.uTex, uFade: fadeUniform });
+    if (double) Object.assign(sh.uniforms, { uFade: fadeUniform, uThA: thatch.a, uThN: thatch.n, uThOn: thatch.on, uBarA: bar.a, uBarN: bar.n, uBarP: bar.p, uBarOn: bar.on }, streetLightUniforms(shared));
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -396,6 +425,11 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         } else if (hFin > 11.5) {       // stone pitching on a bank: rubble of about 0.4 m set in paler mortar (on the
           // face's own coordinates at any slope: a model's bank gives its own, metres along and up it; without them a
           // gentle face's are the world's x and z)
+          #ifdef STONE
+          // (the stones from scans: drawn in the normal step below, which has the face's frame; the weathering here
+          // kept as a factor on them)
+          hK = 1.0;
+          #else
           vec2 pq = hFu / 0.42, pi = floor(pq), pf = pq - pi;
           float d1 = 9.0, d2 = 9.0;
           vec2 pid = pi;
@@ -407,6 +441,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           }
           float joint = hNear * (1.0 - smoothstep(0.03, 0.13, sqrt(d2) - sqrt(d1)));
           hK = mix(0.7 + 0.5 * hh12(pid + 3.7), 1.3, joint) * (0.9 + 0.2 * hMot);
+          #endif
         } else if (hFin > 10.5) {       // precast facing panels on a retaining wall: 1.5 x 0.75 m in running bond
           vec2 pq = hWq / vec2(1.5, 0.75);
           pq.x += 0.5 * mod(floor(pq.y), 2.0);
@@ -486,6 +521,41 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
             rT *= inversesqrt(max(dot(rT, rT), 1e-24));
             rB *= inversesqrt(max(dot(rB, rB), 1e-24));
             normal = normalize(normal - (hRockSl.x * rT + hRockSl.y * rB));
+          }
+        }
+        ${THATCH_BODY}
+        ${BAR_BODY}`);
+    }
+    if (st) {
+      // stone pitching from scans (src/surface/stone.ts): the face's frame from how hFu runs over the screen (as the
+      // crushed rock's), the eye's direction in it, the mortar's grain the road arrays' old concrete, anti-tiled; the
+      // colour, roughness and normal set here, the finish's weathering (its occlusion, dust, streaks) kept as a factor
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 sP0 = dFdx(-vViewPosition), sP1 = dFdy(-vViewPosition);
+          vec2 sU0 = dFdx(hFu), sU1 = dFdy(hFu);
+          if (hFin > 11.5 && hFin < 12.5) {
+            vec3 c1 = cross(sP1, normal), c0 = cross(normal, sP0);
+            vec3 sT = c1 * sU0.x + c0 * sU1.x, sB = c1 * sU0.y + c0 * sU1.y;
+            sT *= inversesqrt(max(dot(sT, sT), 1e-24));
+            sB *= inversesqrt(max(dot(sB, sB), 1e-24));
+            vec3 sV = normalize(vViewPosition);
+            vec3 sVt = vec3(dot(sV, sT), dot(sV, sB), dot(sV, normal));
+            float sDist = length(vViewPosition), sM = vn(vHazeW.xz * 0.09);
+            float sPxM = max(length(sU0), length(sU1));
+            float stNear = fadeK(uFade[FADE_STONE], sDist, sM) * (1.0 - smoothstep(0.08, 0.15, sPxM)) * uStTex;
+            float stRel = fadeK(uFade[FADE_STONE_RELIEF], sDist, sM);
+            vec3 mK = vec3(1.0);
+            if (stNear > 0.0) {
+              AtS ma = atAt(atHex(hFu / ${(MORTAR_TILE * AT_CELL).toFixed(3)}), hFu / ${MORTAR_TILE.toFixed(1)}, vec2(0.0), true);
+              vec3 mMean = textureLod(uStA, vec3(0.5, 0.5, ${STONE_LAYER.mortar}.0), 16.0).rgb, mSc;
+              AT_ALBM(mSc, ma, uStA, ${STONE_LAYER.mortar}.0, sU0 / ${MORTAR_TILE.toFixed(1)}, sU1 / ${MORTAR_TILE.toFixed(1)}, mMean);
+              mK = mSc / max(mMean, vec3(0.02));
+            }
+            StOut so = stoneSurface(${heroStSurf()}, hFu, sU0, sU1, sVt, vec3(0.0, 0.0, 1.0), stNear, stRel, mK);
+            diffuseColor.rgb = so.col * diffuseColor.rgb / max(srgb2lin(vCol.rgb), vec3(0.004));
+            roughnessFactor = so.rough;
+            normal = normalize(sT * so.tn.x + sB * so.tn.y + normal * so.tn.z);
           }
         }`);
     }

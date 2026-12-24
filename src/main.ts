@@ -184,6 +184,14 @@ interface AccraApi {
   groundAt?(x: number, y: number): number;
   /** the passenger trains: each one's route (its gauge), metres along it and the route's length (once they have loaded) */
   trains?(): { route: string; s: number; length: number; x: number; y: number; heading: number }[];
+  /** the modelled track (Quality.track): pieces drawn at each level (new 0..2, old 0..2) and the texture's rows filled */
+  track?(): { pieces: number[]; rowsFilled: number };
+  /** the railway's flagmen (Quality.flagmen): each made one's crossing, what he is doing, his level, the frame's ms */
+  flagmen?(o?: { programs?: boolean }): ReturnType<import('./rail/flagmen').Flagmen['stats']>;
+  /** the flagmen's sites: each crossing's post and spot in the road (map x, y) */
+  flagmanSites?(): ReturnType<import('./rail/flagmen').Flagmen['siteList']>;
+  /** the trains' clock (s): read, or set to `t` (the trains, the shut crossings and the flagmen move with it) */
+  railClock?(t?: number): number;
   /** the editor's placed assets (made if there are none), for scripted checks */
   assets?(): Promise<PlacedAssets>;
   /** the water features (src/render/fountain; made if there are none; null where the quality has none), for scripted checks */
@@ -311,7 +319,10 @@ async function main(): Promise<void> {
   setFadeReach('leafSheet', Math.max(q.leafFar, 1));
   setRoofRanges(q.roofDepth, q.roofShadow);
   setAntiTile(q.antiTile);
-  const roadUniforms = createRoadUniforms(q.roadWear, q.groundDetail);
+  // stone pitching and riprap (src/surface/stone.ts): on, its depth's steps, and the technique (?stoneMethod=0..5: the
+  // study's switch, docs/research/stone-surfaces/04-measured.md; 3, parallax occlusion with a last secant step, otherwise)
+  const stoneOpt: [number, number, number] = [q.stone, q.stoneRelief, Number(params.get('stoneMethod') ?? 3)];
+  const roadUniforms = createRoadUniforms(q.roadWear, q.groundDetail, q.crackNet);
   // where the game's trees stand (the vegetation's worker fills it as its chunks come): the roads' fallen leaves lie
   // only under them (Quality.groundDetail 2: src/render/canopyAtlas.ts)
   // (none where the trees shed their own leaves, Quality.leafTrees: src/render/leaves.ts; Kobina, 21 Dec 2026)
@@ -320,11 +331,11 @@ async function main(): Promise<void> {
   roadUniforms.uReliefFar.value = q.dirtReliefFar;
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
   else if (q.groundDetail > 0) memory.add('groundDetail', NOISE_TEX_BYTES);   // (the painted look's noise)
-  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
+  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
   // (the roads lie on the ground as drawn, flush: src/gen/roadKinds.ts ROAD_Y; this keeps them over the terrain at any
   // range, and within 2 mm under it from a metre or two away, a pixel's depth across: what stands on them loses no more)
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
-  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
+  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
   const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth);
   // the bridges' concrete with their own looks (Quality.concrete: src/surface; it reads the roads' noise, there on the
   // presets that have it)
@@ -589,6 +600,7 @@ async function main(): Promise<void> {
   /** the fallen leaves (src/render/leaves.ts; Quality.leaves) */
   let leaves: FallenLeaves | null = null;
   let lifeBed: ((ci: number, cj: number, tile: Float32Array | null) => void) | null = null;
+  let trackBed: ((ci: number, cj: number, tile: Float32Array | null) => void) | null = null;
   // what the main thread stood on the ground near the roads (signal poles and heads, junction boards, the editor's
   // signs, lamps and flags) is stood again when road chunks' ground laid flat comes or changes: a second after the last
   // one, all at once (a few milliseconds; never in a frame of its own while nothing changes)
@@ -749,7 +761,7 @@ async function main(): Promise<void> {
     fracture: [q.fractureBodies, q.fractureRubble, q.fractureRough, q.crackMin] });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
-  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail);
+  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0, q.groundDetail, stoneOpt);
   structMat.stencilWrite = false;                     // drains never cut a bridge
   const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth);
   structDecalMat.stencilWrite = false;
@@ -820,7 +832,8 @@ async function main(): Promise<void> {
   // (the street paths as edited in the editor: laid over the lane graph by the street life, src/traffic/simPaths.ts)
   void worldLoaded.then(() => simPaths.set(worldEdits.data.paths, true));
   // M5 authored buildings and hand-built landmarks (High and Ultra)
-  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy, q.groundDetail) : undefined;
+  const heroStone = q.stone > 0 ? { opt: stoneOpt, uA: roadUniforms.uAlbedo, uN: roadUniforms.uNormal, uTex: roadUniforms.uTex } : undefined;
+  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy, q.groundDetail, heroStone, q.shopRoom > 0 ? { level: q.shopRoom, u: shopLight.u } : null, [q.thatch, q.thatchRelief], q.barTex) : undefined;
   // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
   if (heroMats && q.fuel) loadFuelLogos(heroMats, renderer);
   if (heroMats && q.murals) loadMurals(heroMats, renderer);
@@ -869,7 +882,7 @@ async function main(): Promise<void> {
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
     // the drains and hedges drawn in the editor (Quality.drains, Quality.hedges)
-    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves, conc: concMat, cover: coverMat }, scene, worldEdits.data.drains ?? [])] : []),
+    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared, heroStone), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves, conc: concMat, cover: coverMat }, scene, worldEdits.data.drains ?? [])] : []),
   ], q);
   // first the buildings around the start: flyable sooner
   streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines').add('rparts');
@@ -1149,7 +1162,7 @@ async function main(): Promise<void> {
     if (q.roadTex === 'none') return (roadTexInfo = 'off');
     const t0 = performance.now();
     try {
-      const r = await loadRoadTextures(renderer, roadUniforms, q.roadTex === 'uastc' ? 'uastc' : 'etc1s', q.texAniso);
+      const r = await loadRoadTextures(renderer, roadUniforms, q.roadTex === 'uastc' ? 'uastc' : 'etc1s', q.texAniso, q.stone > 0);
       memory.add('roadTextures', r.gpuBytes);
       timings.roadTextures = Math.round(performance.now() - t0);
       // (the concrete library after the roads' own: from the air the mean colours read the same)
@@ -1237,7 +1250,7 @@ async function main(): Promise<void> {
     },
     stats() {
       const s = streaming.stats(), f = frames.summary();
-      return { ...s, fps: f.fps, low1: f.low1, calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
+      return { ...s, fps: f.fps, low1: f.low1, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs?.length ?? 0,
         gpuMemMB: memory.total() / 1048576, memory: memory.byKind(), flyableMs: api.flyableMs, timings, preset: q.preset, gpu: gpuName,
         props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, gpuMs: gpuTimer.last,
         cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3), stream: +streamCpuMs.toFixed(3) },
@@ -1572,11 +1585,58 @@ async function main(): Promise<void> {
   let trains: import('./rail/trains').Trains | null = null;
   if (q.trains > 0) worldLoaded.then(async () => {
     const m = await import('./rail/trains');
-    const t = new m.Trains(scene, landmarkMats, q.trains, q.trainNear, (x, y) => terrain.heightAt(x, y));
+    // (on the ground as the terrain draws it, as the ballast and the modelled track are: src/rail/track.ts; down to the
+    // road at the sunk level crossings, as they are: src/rail/crossings.ts dropAt, a lookup in a 32 m cell)
+    const xc = q.railCrossings > 0 ? await (await import('./rail/crossings')).Crossings.load(`${DATA_ROOT}rail/crossings.json`) : null;
+    const t = new m.Trains(scene, landmarkMats, q.trains, q.trainNear,
+      xc ? (x, y) => terrain.drawnAt(x, y) - xc.dropAt(x, y) : (x, y) => terrain.drawnAt(x, y));
     await t.load(pool);
     trains = t;
     api.trains = () => t.stats();
   }).catch((e: unknown) => console.error('trains', e));
+  // the railway's flagmen (src/rail/flagmen.ts; Quality.flagmen, flagmanRange, flagmanFinest): at each open level
+  // crossing where trains run, an Adam person made by its spawn kit, who flags the road shut before each train;
+  // with flagmen 0 nothing is loaded. Adam's kit itself only once a crossing is within range
+  let flagmen: import('./rail/flagmen').Flagmen | null = null;
+  if (q.flagmen > 0) worldLoaded.then(async () => {
+    const [m, c] = await Promise.all([import('./rail/flagmen'), import('./rail/crossings')]);
+    const xc = await c.Crossings.load(`${DATA_ROOT}rail/crossings.json`);
+    if (!xc) return;
+    // (on the ground as drawn, and on the crossing's table where it is laid)
+    const f = new m.Flagmen(scene, renderer, q, xc, DATA_ROOT, q.railCrossings > 0 ? (x, y) => terrain.drawnAt(x, y) + xc.liftAt(x, y) : (x, y) => terrain.drawnAt(x, y),
+      lighting?.sun ?? sky.sun, sky.hemi, q.traffic > 0 || q.people > 0 || q.birds > 0);
+    await f.load();
+    flagmen = f;
+    api.flagmen = (o?: { programs?: boolean }) => f.stats(o);
+    api.flagmanSites = () => f.siteList();
+  }).catch((e: unknown) => console.error('flagmen', e));
+  // the animals (src/animals, wasm/accra-animals; Quality.animals): their placements read once the city is in; the pack, the
+  // worker and the riders fetched when the camera first comes near one
+  if (q.animals > 0) worldLoaded.then(async () => {
+    const a = new (await import('./animals/animals')).Animals({ renderer, scene, q, shared, layer: lighting ? 2 : 0, ground: (x, y) => terrain.drawnAt(x, y), detail: frame.detail, root: DATA_ROOT,
+      sun: () => (lighting?.sun ?? sky.sun).position, street: () => life?.kit?.ppl?.look ?? null });
+    pickHide.push(a.group);
+    await a.placements();
+    animals = api.animals = a;
+  }).catch((e: unknown) => console.error('animals', e));
+  /** the trains' clock moved on or back from the scene's (s), for the look checks: a train put at a crossing
+   *  (__accra.railClock(t): the trains, the street's shut crossings and the flagmen all read it) */
+  let railShiftMs = 0;
+  api.railClock = (t?: number) => { if (t !== undefined) railShiftMs = t * 1000 - (performance.now() - frozenMs); return (performance.now() - frozenMs + railShiftMs) / 1000; };
+  // the railway's track modelled round the camera (src/rail/track.ts; Quality.track, trackNear, trackMid, trackFar):
+  // with track 0 nothing is loaded and the road detail keeps its merged sleepers and box rails
+  let track: import('./rail/track').Track | null = null;
+  if (q.track > 0) worldLoaded.then(async () => {
+    const m = await import('./rail/track');
+    // (its CPU side in its own worker, with its own copy of the terrain: src/workers/track.worker.ts)
+    const t = new m.Track(scene, shared, renderer, q.trackNear, q.trackMid, q.trackFar, tdata, q.railCrossings > 0);
+    await t.load();
+    // (the road chunks' ground laid flat so far; the rest as it comes)
+    roadBed.forEach((ci, cj, tile) => t.bed(ci, cj, tile));
+    trackBed = (ci, cj, tile) => t.bed(ci, cj, tile);
+    track = t;
+    api.track = () => t.stats();
+  }).catch((e: unknown) => console.error('track', e));
   // power lines placed in the editor (src/render/powerLines.ts; Quality.powerLines): the city's utility poles and
   // cables, by 500 m block; and since 7 Nov 2026 the city's own utility poles, handed over by the props (green timber or
   // concrete as the city has them there, close up their kit models): made at the start on a preset that draws them
@@ -1802,7 +1862,13 @@ async function main(): Promise<void> {
     // (and in the frame the view's choice changes: its city poles are chosen by it, src/render/viewCull.ts)
     if (powerLines && ((frameNo & 7) === 4 || powerLines.viewStale)) powerLines.update(p);
     // the trains: where each is on its timetable (the scene's clock), five matrices a train in range
-    trains?.update(sNow, p);
+    trains?.update(sNow + railShiftMs, p);
+    // the flagmen: who is wanted (twice a second), the shut crossings (four times), each one's step (src/rail/flagmen.ts)
+    flagmen?.update(sdt, (sNow + railShiftMs) / 1000, camera);
+    // the animals: the camera to their worker, its lists to the GPU; none near: a few comparisons (src/animals/animals.ts)
+    animals?.update(camera, sdt, p.y - ground);
+    // the track: the pieces in range regathered when the camera has moved 4 m
+    track?.update(p, p.y - ground);
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(sdt);
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
@@ -1817,7 +1883,7 @@ async function main(): Promise<void> {
       portersX = camera.position.x; portersZ = camera.position.z;
       life.setPorters(trade.porters(portersX, -portersZ));
     }
-    life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night, still);
+    life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night, still, (sNow + railShiftMs) / 1000);
     uiFrame?.(dt);
     props.update();
     // the street lights: sorted into their two levels when the chunks change or the camera has moved 25 m
@@ -2008,8 +2074,11 @@ async function main(): Promise<void> {
     if (localLights && trade) { const l = trade.lamps(camera.position.x, -camera.position.z, sky.night); if (l) localLights.set('trade', l); }
     if (localLights) localLights.frame(camera, sky.night, signals?.time ?? 0, signals?.amber ?? 3);
     if (!covered) {
+      // (Adam's people round the render: each figure's pose sent and its hair by the camera, then put back)
+      flagmen?.beforeRender(camera);
       if (lighting) lighting.render(sdt);
       else { localLights?.bind(true); mainCull.begin(); renderer.render(scene, camera); mainCull.end(); localLights?.bind(false); }
+      flagmen?.afterRender();
     }
     // the editor's gizmo, outlines and handles over the finished frame (in the scene the sea's composite painted over
     // them): nothing while the editor is shut (it shows the overlay while editing)

@@ -4416,12 +4416,21 @@ def run() -> None:
     for m, g in gore_paving:
         by_mat[m].append(g)
     rails_src = []
+
+    def gauge_m(g) -> float:
+        """OSM's gauge (millimetres, the first of a dual gauge's "1067;1435") in metres; Cape gauge where absent or odd.
+        (It went through parse_length before 10 Dec 2026, which refuses anything over 700 as a length: the 1,435 mm
+        Tema-Mpakadan line was drawn at 1,067 mm under a standard-gauge train.)"""
+        m = re.search(r"\d+(?:\.\d+)?", str(g).split(";")[0]) if g is not None else None
+        mm = float(m.group()) if m else 1067.0
+        return mm / 1000.0 if 500.0 <= mm <= 2000.0 else 1.067
+
     for kind, wid, t, xy, ids in osm["lines"]:
         if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no"):
             line = railbridges.off_ground(LineString(xy), rail_lifted)      # (up on a bridge laid by hand: its records carry it)
             for part in getattr(line, "geoms", [line]):
                 if part.geom_type == "LineString" and part.length > 1.0 and part.intersects(dom):
-                    rails_src.append((part, 1.067 if t.get("gauge") in (None, "1067") else (parse_length(t.get("gauge")) or 1067) / 1000.0))
+                    rails_src.append((part, gauge_m(t.get("gauge"))))
 
     # ---------------------------------------------------------------- per-chunk overlays, in parallel
     # City-wide unions and differences of 50k road buffers take GEOS tens of minutes; per chunk (plus a margin, so no
@@ -4441,8 +4450,6 @@ def run() -> None:
           "cut": (shapely.union_all(cut["bands"]) if cut["bands"] else None, shapely.union_all(cut["kerb_bands"]) if cut["kerb_bands"] else None,
                   shapely.union_all(cut["areas"]) if cut["areas"] else None, shapely.union_all(cut["clear"]) if cut["clear"] else None),
           "deck": ([d[0] for d in deck_polys], shapely.STRtree([d[0] for d in deck_polys]) if deck_polys else None, [d[1] for d in deck_polys])}
-    if sw_mats:          # (the editor's: footways paved as set, painted kerbs)
-        _T["swm"] = ([s for s, _ in sw_mats], shapely.STRtree([s for s, _ in sw_mats]), [m for _, m in sw_mats])
     if painted:
         _T["kp"] = (painted, shapely.STRtree(painted))
     nx_c, ny_c = int((DETAIL[2] - DETAIL[0]) / CHUNK), int((DETAIL[3] - DETAIL[1]) / CHUNK)

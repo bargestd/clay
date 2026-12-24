@@ -2,6 +2,8 @@
 // The footprint always comes from the pack (OSM or Open Buildings); a spec only says how to build on it: floors and
 // storey heights, tiers, the facade system on each side, the ground floor and the roof. Colours are sRGB hex strings.
 
+import type { SurfaceLook } from '../surface/look';
+
 export type Hex = `#${string}`;
 
 /** Which wall runs a rule applies to: every run, a compass side (the run's outward normal within ±spread of the

@@ -20,7 +20,8 @@ import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { setBridges } from '../bridges/build';
-import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setDrainCover, setRoadMedians, setRoadWear, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
+import { Crossings } from '../rail/crossings';
+import { buildBridgeChunk, buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadConcrete, setDrainCover, setRoadMedians, setRoadWear, setTrackModelled, setRailCrossings, setRoadWeathered, setRoadZones, setRampLooks, withoutZones, type ConcMesh, type Pits, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunkRs, decodeVeg, vegTransfer, type VegChunk, type VegPack } from '../gen/vegetation';
 import { plantsKit } from '../veg/dealTables';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setEditsFrame, setWorldEdits } from '../gen/worldEdits';
@@ -41,6 +42,9 @@ let terrain: TerrainSampler | null = null;
 /** the editor's isolated blocks, while there are any: the only ones that get plants */
 let plantsOnly: Set<string> | null = null;
 let dataRoot = '';
+/** the level crossings being read (Quality.railCrossings), until they are */
+let xingReady: Promise<void> | null = null;
+let xings: Crossings | null = null;
 let detail: Bounds = [0, 0, 0, 0];
 let chunkSize = 500;
 let m5: Promise<void> | null = null;       // M5 building kernel (wasm), when the page asked for it
@@ -158,11 +162,14 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   return out;
 }
 
-/** the walls' cuts in a chunk: the forecourts (with M5 and the authored buildings; the hand-built landmarks' and the fuel
- *  stations', src/fuel: off with Quality.fuel), tested in the walls' own Rust */
-function wallCutsIn(centre: [number, number]): WallCuts {
-  const r = chunkSize / 2;
-  return { forecourts: true, stations: fuelCutRows(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r) };
+/** the walls' cuts in a chunk: the forecourts (the hand-built landmarks', those setForecourts was given; `forecourts`, with M5
+ *  and the authored buildings: the fuel stations' too, src/fuel: off with Quality.fuel), tested in the walls' own Rust, and the railway
+ *  crossings' track, which every wall stops either side of (a median's guard rail across the track between Aflao Road's
+ *  two tables, 10 Dec), drawn and in the collision alike, on every preset */
+function wallCutsAt(centre: [number, number], forecourts: boolean): WallCuts {
+  const r = chunkSize / 2, stations = forecourts ? fuelCutRows(centre[0] - r, centre[1] - r, centre[0] + r, centre[1] + r) : null, X = xings;
+  const h = r + 64, near = X?.w.within(centre[0] - h, centre[1] - h, centre[0] + h, centre[1] + h).length;
+  return { forecourts: true, stations, ...(X && near ? { rail: (x: number, y: number) => X.onTrack(x, y, 0.4) } : {}) };
 }
 
 /** hand-built models' collision (`<id>-col.glb`, blender/lib/accra.py col_*), placed as the models are, a few kept: the
@@ -187,6 +194,7 @@ function landmarkColsIn(x0: number, y0: number, x1: number, y1: number): Promise
 async function handleChunk(m: GenChunk): Promise<void> {
   const t0 = performance.now();
   active.add(m.id);
+  if (xingReady) await xingReady;
   if (m.kind === 'landmark') {
     // a hand-built model: its file read and made ready to draw here (nothing is kept: the browser's cache holds the file)
     const entry = LANDMARKS[m.cj];
