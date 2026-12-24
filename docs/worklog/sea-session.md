@@ -7,7 +7,7 @@ supposed to be creatable/editable/deletable"; "test in isolation so not load the
 
 Steps: 1 the Sea's named parts, eyes and Inspect · 2 the free and cheap parts (the wash and wave height in Rust, distortion,
 weather and shadows on the sea, the close-up water, foam with a body) · 3 swell in sets, the new bed, the tide, the lip and the
-crash · 4 harbour water, Water look, Korle's dark water, the sea kept out of hulls. **Steps 1 and 2 are what is here.** Uncommitted.
+crash · 4 harbour water, Water look, Korle's dark water, the sea kept out of hulls. In git since 24 Dec 2026 ("In git", below).
 
 ## Step 1, 22 to 23 Dec 2026: the Sea's parts
 
@@ -333,7 +333,7 @@ Not measured: every frame time. It waits for Kobina's word
 ## 23 Dec 2026, 13:10 to 24 Dec: his water given back, the breaker and the wash made again, boats, jet skis
 
 **Live state.** `Quality.surf`, `hulls`, `wakes` and `wakeSpray` are **0 on all four presets**: none of the new sea is in the live game. **On in the game already** (his to know): the canoes' new
-motor, painted sides and levels of detail (`assetLods` 0.5 / 0.7 / 1 / 1.5), and the new sea bed rocks (High and Ultra, with the sea life). Everything here is uncommitted.
+motor, painted sides and levels of detail (`assetLods` 0.5 / 0.7 / 1 / 1.5), and the new sea bed rocks (High and Ultra, with the sea life).
 
 His words that set it off: 23 Dec, about 14:20 ("from afar you can see repetition ... sticky water ... boats don't obey waves ... god rays now look like they're going from sea bed to outside the sea");
 18:24, on the swell ("a certain sharp line below", "the point where the foam becomes full appears wrong", "there isn't a proper bend to hit the main water", "split so it comes from multiple angles",
@@ -400,7 +400,7 @@ Every frame time, on every preset. No benchmark has been run; it waits for Kobin
 - Two faults of the plain sheet: with the swell's sliders at their ends white begins on a clean line some 5 m long; the first specks of a break are small white islands for half a second.
 
 ### For Kobina
-- Switching the new sea on live, the timings, the commit.
+- Switching the new sea on live, the timings.
 - Licences: the outboard and `Jet Ski.zip` came with none. The jet ski in use is UNDERPOLY's, CC BY 4.0. The two skis' and motor's sizes: scaled to a real 750 SX and to about a 40 hp engine.
 - `Girl 15 - Female Riding Jetski.zip` on his drive was left out unopened: its file list names sexual content on what may be a minor. Riders come from Adam.
 - Two of his foam photographs (mid, dense) carry a small white star; it is covered in the game, the files are untouched.
@@ -468,40 +468,13 @@ built module does not have (so `src/main.ts` could not load at all), `frame` wro
 03:17: the new names are read through the module as a whole, and what is new is only touched with the surf on. `src/main.ts`, the place worker and the water worker were then linked (rolldown) without
 a missing name. The game page itself was not opened. **Until the module is built, nothing in the shared checkout may need the new one.**
 
-## For the commit (the beaches session makes it, one a session; asked 23 Dec 2026)
+## In git (24 Dec 2026, on Kobina's "Commit the sea")
 
-**Ready to commit** since 24 Dec 2026, about 05:10 (Kobina: "finish in 15 mins"); the beaches session has been told. Nothing is staged. On Kobina's word only.
-**Why it matters**: the shore's own files are in main since 24 Dec and some import these, so a clean checkout of main does not type-check until the sea's files and the shared lines are in.
-`src/wasm/sea` was rebuilt from `wasm/accra-sea` as it stands and came out the same to the byte; 46 of 46 tests; `tsc` clean on the shared folder. Nothing is half-done and nothing of the lists below has to stay out.
-
-- **New since the lists below were written, mine alone**: `src/render/{craft,levels}.ts`; `src/render/gpuocean/{foamSkin,port,surfColumns,wake,windsea}.ts`, `{foamSkin,wake,wakeRead,windsea,windseaMip}.wgsl`;
-  `src/render/water/{boatRuns,boatSpray,wakeRibbon}.ts`; `wasm/accra-sea/src/{craft,levels,plainwind,reefrock,run,spray,sheet,windsea}.rs`; `tools/models/{source.py,stepdown.mjs,stepsheet.py,craftpack.mjs,canoebands.py}`.
-- **And a few lines among others'**: `src/render/seaLife/{index,models}.ts`, `src/render/fountain/riverLifeDraw.ts`, `src/render/lighting/{ssr,nightLights}.ts`, `src/render/assetGeo.ts`, `src/render/kit/{build,material,models}.ts`,
-  `src/render/placedAssets.ts`, `src/workers/place.worker.ts`, `src/core/quality.ts` (`assetLods`, `surf`, `hulls`, `wakes`, `wakeSpray`), `ATTRIBUTION.md`, `CLAUDE.md` (the remesher rule), `src/render/gpuocean/vendor/**`.
-  Some of these went in with the shore's commits: stage what is left by `git diff`.
+- **`db7fcaef`, made by the shore session**: the sea, with the beaches session's lines in `terrain.ts` and gpuocean that are mixed with it, and the research. The shore's own part is `8a28d2a5` after it.
+- **Checked from a checkout of `8a28d2a5` by itself**: no type errors; `accra-sea` 45 tests and 1 left out, `accra-ground` 15; `washcheck` the same to the bit, `seencheck` 20,000 cameras the same;
+  `playground/surf.html` opened once on High, on Medium and with the new sea off, drawn with no shader or page error.
+- **Two builds in it were behind their source** and came in the commit after. `src/wasm/ground` still had the beach's bed as it was before 23 Dec 19:26 (its bar 35 m out and 1.45 m under, not 46 m and
+  2.2 m): **`wasm/accra-ground` takes `accra-sea`'s `bed.rs` in, so a change there needs `npm run wasm -- sea ground`**, not `sea` alone. And `accra-ground` did not build at all for a
+  while: `spray` in `accra-sea/src/lib.rs` had no `cfg(feature = "wasm")` over it.
 - **Not in git and needed**: `public/textures/craft_albedo.ktx2`, `craft_albedo_half.ktx2`, `craft_normal.ktx2`, `craft.bin` (ignored like all of `public/textures`; `tools/models/craftpack.mjs` makes them).
-
-- **Mine alone, new**: `src/editor/inspect.{tsx,css}`, `src/editor/modules/seaParts.tsx`, `src/editor/panels/seaPart.tsx`, `src/gen/place/seaKinds.ts`,
-  `src/render/water/{seaParts,plainSea,bedGlsl}.ts`, `src/playground/surfEditor.{tsx,css}`, `tools/vite.surf.config.ts`, `tools/sea/*`, `wasm/accra-sea`, `src/wasm/sea`,
-  `src/render/gpuocean/{sea,surfGlsl}.ts`, this worklog. **Deleted**: `src/render/gpuocean/accraCoast.ts` (its Rust is in `wasm/accra-sea`; the check reads it from 78529306).
-- **Made by the session that did the research, changed by me**: `playground/surf.html`, `src/playground/surf.ts`. Its own, to go with the sea: `docs/research/sea-shore/`
-  (not `ref/salmon`, which is ignored), `tools/seaprof.mjs`, `docs/perf/2026-12-23-sea-before-{high,ultra}.json`.
-- **Shared, mostly mine**: `src/gen/place/{seaAmbient,seaLife,handlers}.ts`, `src/render/seaLife/index.ts`, `src/render/water/{ocean,oceanShader}.ts`, `src/editor/panels/sea.tsx`,
-  `src/editor/modules/{seaLife,settings}.tsx`, `src/editor/{accra.ts,boot.tsx,layerMenu.ts}`, the vendored sculptor's `core/types.ts`, `state/mergeEntities.ts`,
-  `ui/{Hierarchy,LayerRow}.tsx`, `ui/hierarchyTree.ts`.
-- **Shared, a few lines of mine among others'** (look for `seaParts`, `seaShow`, `SeaKindRec`, `plainSea`, `sea.` icons, `accra-surf`, `surf`, `SEA_BED`): `src/main.ts`,
-  `src/core/quality.ts`, `src/render/{weather,terrain}.ts`, `tools/build-wasm.mjs`, `src/gen/place/buoy.ts`,
-  `src/data/worldEdits.ts`, `src/editor/{icons.tsx,modules/index.ts,panels/index.ts}`, `.claude/launch.json`.
-- **gpuocean, mixed with the beaches session's own work** (its: the steepness test, the wet sand, the mirrored read, the ribbon's step, `nightGain`,
-  `ground`): mine in `host.ts` are `show`, `idle`, `drawn`, `counts`; in `composite.ts` `uBare`, `bare`, `godSigma` and `show`; in `index.ts` the `seaShow` lines; in `ocean.wgsl` and
-  `wave_common.wgsl` what reads `accra.origin.z`, `.w` and `accra.film.w`. `params.ts`, `inland.ts` and `scenes.ts` are not mine.
-- **These land together**: the new files are imported by the shared ones, so neither type-checks without the other.
-- **Not in git**: `docs/screens/look/sea/` (ignored), `docs/research/sea-shore/ref/salmon/` (ignored).
-- **New since step 2, mine alone**: `src/sea/*`, `src/editor/modules/seaObjects.tsx`, `src/editor/panels/seaObjects.tsx`, `src/render/water/{beach,beachGlsl,plainSurf,rockShelf,floats,hullGlsl,swell}.ts`,
-  `src/render/gpuocean/{surf,surfMesh,hull}.wgsl`, `src/playground/surfFirst.json`. **A few lines of mine among others'**: `src/workers/place.worker.ts`, `src/render/placedAssets.ts` (`floatBatches`),
-  `src/render/kit/models.ts` (`CANOE_HULL`), `src/editor/{pathCursor,toolAvailability}.ts`, the vendored sculptor's `ui/{Toolbar,ToolOptions}.tsx`, `wasm/accra-ground/src/lib.rs` (`beach`, `rock`, `offshore`),
-  `src/gen/terrainSampler.ts` (`TerrainData.beach`).
-- **Also mine, since 23 Dec 03:00**: `src/render/gpuocean/ripple.wgsl`, `wasm/accra-sea/src/plain.rs`, `tools/sea/objcheck.js`; changed: `composite.ts` (`HULL_GLSL`, the hull test), `index.ts`
-  (`hullUniforms`), `host.ts` (`FOAM_BEACH`, `FILM_SWALLOWS`, `block`, `setRipples`, `setHulls`), `vendor/shaders/filmfoam.wgsl`. In `floats.ts`, `hull.rs`, `placedAssets.ts` the shore session has lines too.
-- **Half-done**: nothing in step 1. Not run in the live game (see "Not checked"). `tools/sea/kindcheck.mjs` compares with HEAD: once this is in, give it the commit before.
-- **Also mine, since 23 Dec 04:00**: `src/render/gpuocean/froth.wgsl`, `wasm/accra-sea/src/froth.rs`; the row for anywater in `ATTRIBUTION.md`.
+- `tools/sea/kindcheck.mjs` compares with HEAD, which now has the sea: give it the commit before, `2a004639`.
