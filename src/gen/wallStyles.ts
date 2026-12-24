@@ -7,6 +7,7 @@
 // The city's walls carry the plots stage's types (pipeline plots.py MAT); some become these here, by a hash of the wall
 // (the same in the walls job and in the editor's worker, so the editor shows the type drawn). No three.js: workers.
 import { osmSeed } from '../core/hash';
+import { defaultConcrete, type ConcreteLook } from '../surface/look';
 
 /** wall types (src/data/worldEdits.ts WALL_MATS): pipeline plots.py's, the editor's two, these two, the median barrier,
  *  the steel guard rail, the metal barrier and the two mesh fences */
@@ -26,6 +27,12 @@ export const PLINTH_RANGE = [0.25, 1.2] as const, PLINTH_DEFAULT = 0.6;
  *  0.6 m at its foot, in 3.8 m units, and above it, where the wall stands higher than the barrier, a welded square
  *  wire mesh (100 mm openings) on steel posts about 2.75 m apart, rusted */
 export const MEDIAN = { h: 0.81, foot: 0.6, unit: 3.8, post: 2.75, mesh: 0.1, tip: 0.33 } as const;
+/** a jersey barrier's concrete with nothing set (src/surface/look.ts), from its id (a city wall's `<block>:<index>`, a
+ *  drawn one's record id): precast, a joint at each unit's end; hit and splashed by the traffic, seldom mossy */
+export const barrierConcrete = (id: string): ConcreteLook => {
+  const c = defaultConcrete(`bar:${id}`, ['barrier', 'precast', 'barrier', 'fence']);
+  return { ...c, growth: c.growth * 0.4, reach: Math.min(c.reach, 0.5), joints: MEDIAN.unit };
+};
 /** the median barrier's tapered ends the editor offers (m, 0 a square end) */
 export const TAPER_RANGE = [0, 8] as const, TAPER_DEFAULT = 3.8;
 /** the steel guard rail (Kobina, 15 Nov 2026, of the barriers on the city's medians: "most are supposed to be

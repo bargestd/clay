@@ -24,6 +24,8 @@ import Inspector from './Inspector';
 // the game's graphs are a tab (src/editor/ui/GraphEditor.tsx), in the bottom right
 import { docked } from '../../../ui/dockFloat';
 import { GraphsTab } from '../../../ui/GraphEditor';
+// and what the selection is made of is one, beside its Properties (Kobina, 18 Dec 2026: src/editor/panels/materials.tsx)
+import { MaterialsTab } from '../../../panels/materials';
 
 export interface DockTab {
   readonly id: string;
@@ -40,6 +42,7 @@ const BUILT_IN_TABS: readonly DockTab[] = [
   // 'layers', so a saved dock layout still finds it)
   { id: 'layers', title: 'Entities', icon: 'group', Component: Hierarchy },
   { id: 'inspector', title: 'Properties', icon: 'select', Component: Inspector },
+  { id: 'materials', title: 'Materials', icon: 'materials', Component: MaterialsTab },
   { id: 'graphs', title: 'Graphs', icon: 'graphs', Component: GraphsTab },
 ];
 

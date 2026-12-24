@@ -221,3 +221,9 @@ export const METAL_FIELDS: LookField<keyof MetalLook>[] = [
 
 /** an age as years (the Age slider: 0 cast this year .. 1 forty years and more) */
 export const YEARS = 40;
+
+/** a SurfaceLook off an entity for its record: undefined where nothing is set */
+export const surfaceLookOf = (d: Record<string, unknown>): SurfaceLook | undefined => {
+  const l = d.surfaceLook as SurfaceLook | null | undefined;
+  return l && typeof l === 'object' && Object.values(l).some((p) => p && Object.keys(p).length > 0) ? l : undefined;
+};

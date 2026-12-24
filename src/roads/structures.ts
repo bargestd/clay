@@ -1,11 +1,14 @@
 // Placed road structures in the scene, with the toolbox's edits applied: the procedural footbridges at their OSM sites
 // and the interchange kits. Each structure is a root object at its reference height and heading. Footbridges have up
-// to three meshes (concrete in the road material, painted steel, see-through mesh panels); interchanges a deck mesh in
+// to three meshes (concrete in the concrete program or, below High, the road material; painted steel; the rails' bars or
+// mesh, see-through); interchanges a deck mesh in
 // the road material and their markings. Built near the camera (the road layer's radius), one per frame; geometry
 // depends on the terrain (piers and stairs reach the ground), so a moved structure is rebuilt where it now stands.
 // The geometry is generated in a worker (src/workers/structures.worker.ts); a rebuilt structure swaps in when ready.
 import * as THREE from 'three';
-import type { StructureMeshes } from './footbridge';
+import { footbridgeReach, type StructureMeshes } from './footbridge';
+import type { ConcMesh } from '../gen/roads';
+import { concGeometry } from '../stream/layers';
 import { FOOTBRIDGE_SITES } from './footbridges.gen';
 import { kitZone, type KitMeshes } from './interchange';
 import { INTERCHANGE_SITES } from './interchanges.gen';
@@ -35,6 +38,10 @@ export interface StructureOptions {
   radius: number;
   /** above this height the roads are not drawn: neither are the structures */
   maxAgl: number;
+  /** each structure's flat surfaces' tops for the near plane (Quality.nearTops) */
+  nearTops?: boolean;
+  /** the concrete program (Quality.concrete: src/surface/material.ts), or null: the road material's concrete */
+  concMat?: THREE.Material | null;
 }
 
 export class Structures {
@@ -64,7 +71,7 @@ export class Structures {
     this.paintMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.1 });
     this.fenceMat = createFenceMaterial();
     this.worker = new Worker(new URL('../workers/structures.worker.ts', import.meta.url), { type: 'module', name: 'structures' });
-    this.worker.postMessage({ type: 'init', terrain });
+    this.worker.postMessage({ type: 'init', terrain, nearTops: opt.nearTops === true, concrete: !!opt.concMat });
     this.worker.onmessage = (e: MessageEvent) => this.arrived(e.data as StructResult);
     this.worker.onerror = (e) => console.error('structures worker', e.message);
     // The programs are used before the first structure needs them (src/render/warm.ts): a triangle of no area of each
@@ -72,10 +79,15 @@ export class Structures {
     // Low the nearest footbridge comes into range 0.6 s into the bench flight, and the first use of the steel and
     // mesh-panel programs there was a frame of 0.38 to 0.47 s (uncapped)
     const tri = { positions: new Float32Array(9), colors: new Uint8Array(9), indices: new Uint32Array([0, 1, 2]) };
-    const warm: Warm[] = [this.mesh({ ...tri, layers: new Uint8Array(3) }, this.solidMat, 'struct_warm', true),
-      this.mesh(tri, this.paintMat, 'struct_warm_steel', false),
-      this.mesh({ ...tri, uvs: new Float32Array(6) }, this.fenceMat, 'structfence_warm', false),
+    const nrm = new Int8Array(9);
+    const warm: Warm[] = [this.mesh({ ...tri, layers: new Uint8Array(3) }, this.solidMat, 'struct_warm'),
+      this.mesh({ ...tri, normals: nrm }, this.paintMat, 'struct_warm_steel'),
+      this.mesh({ ...tri, normals: nrm, places: new Float32Array(9) }, this.fenceMat, 'structfence_warm'),
       this.decals({ positions: tri.positions, uvs: new Float32Array(6), params: new Uint8Array(12), indices: tri.indices }, 'warm')];
+    if (opt.concMat) {
+      warm.push(this.conc({ positions: tri.positions, colors: tri.colors, lookA: new Uint8Array(12), lookB: new Uint8Array(12), lookC: new Uint8Array(12),
+        heights: new Uint16Array(6), along: new Float32Array(6), indices: tri.indices, bounds: new Float32Array(6) }, opt.concMat, 'struct_warm_conc'));
+    }
     this.warmed = warmPrograms(this.group, warm);
     this.sync();
   }
@@ -128,7 +140,7 @@ export class Structures {
 
   /** a structure's reach from its placement point (m) */
   private extent(p: Placed): number {
-    if (p.kind === 'footbridge') return 40;
+    if (p.kind === 'footbridge') return footbridgeReach(p.site, p.id, this.edits.structure(p.id));
     let r = 0;
     for (const [u, v] of p.site.zone) r = Math.max(r, Math.hypot(u, v));
     return r;
@@ -168,15 +180,16 @@ export class Structures {
       p.meshes = m;
       p.tris = m.tris;
       root.position.set(p.x, m.z0, -p.y);
-      if (m.solid) root.add(this.mesh(m.solid, this.solidMat, `struct_${p.id}`, true));
-      if (m.paint) root.add(this.mesh(m.paint, this.paintMat, `struct_${p.id}_steel`, false));
-      if (m.fence) root.add(this.mesh(m.fence, this.fenceMat, `structfence_${p.id}`, false));
+      if (m.solid) root.add(this.mesh(m.solid, this.solidMat, `struct_${p.id}`));
+      if (m.conc && this.opt.concMat) root.add(this.conc(m.conc, this.opt.concMat, `struct_${p.id}`));
+      if (m.paint) root.add(this.mesh(m.paint, this.paintMat, `struct_${p.id}_steel`));
+      if (m.fence) root.add(this.mesh(m.fence, this.fenceMat, `structfence_${p.id}`));
     } else {
       const m = r.meshes as KitMeshes;
       p.meshes = m;
       p.tris = m.tris;
       root.position.set(p.x, m.z0, -p.y);
-      if (m.solid) root.add(this.mesh(m.solid, this.solidMat, `struct_${p.id}`, true));
+      if (m.solid) root.add(this.mesh(m.solid, this.solidMat, `struct_${p.id}`));
       if (m.decals) root.add(this.decals(m.decals, p.id));
     }
     root.updateMatrixWorld(true);
@@ -185,16 +198,24 @@ export class Structures {
     this.onBuilt(p);
   }
 
-  private mesh(d: NonNullable<StructureMeshes['solid']>, mat: THREE.Material, name: string, layered: boolean): THREE.Mesh {
+  private mesh(d: { positions: Float32Array; colors: Uint8Array; indices: Uint32Array; layers?: Uint8Array; normals?: Int8Array; places?: Float32Array },
+    mat: THREE.Material, name: string): THREE.Mesh {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(d.positions, 3));
     g.setAttribute('color', new THREE.BufferAttribute(d.colors, 3, true));
-    if (layered && d.layers) g.setAttribute('aLayer', new THREE.BufferAttribute(d.layers, 1));
-    if (d.uvs) g.setAttribute('uv', new THREE.BufferAttribute(d.uvs, 2));
+    if (d.layers) g.setAttribute('aLayer', new THREE.BufferAttribute(d.layers, 1));
+    if (d.normals) g.setAttribute('normal', new THREE.BufferAttribute(d.normals, 3, true));
+    if (d.places) g.setAttribute('aRail', new THREE.BufferAttribute(d.places, 3));
     g.setIndex(new THREE.BufferAttribute(d.indices, 1));
-    if (!layered) g.computeVertexNormals();
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat);
+    return this.named(new THREE.Mesh(g, mat), name);
+  }
+
+  private conc(d: ConcMesh, mat: THREE.Material, name: string): THREE.Mesh {
+    return this.named(new THREE.Mesh(concGeometry(d, []), mat), name);
+  }
+
+  private named(m: THREE.Mesh, name: string): THREE.Mesh {
     m.name = name;
     m.userData.structure = name.replace(/^struct(fence)?_/, '').replace(/_steel$/, '');
     return m;
@@ -309,17 +330,26 @@ function rect(r: [number, number][]): [number, number, number, number] {
   return [x0, y0, x1, y1];
 }
 
-/** welded steel mesh: thin wires 60 x 120 mm, see-through; averaged to a faint grey once the cells are under ~2 px */
+/** The rails' panels (wasm/accra-structs parts.rs Panels): upright bars 22 mm across every 115 mm, lit as round, or a
+ *  welded mesh of thin wires 60 x 120 mm; averaged to a faint tone once they are under about two pixels */
 function createFenceMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ color: 0x5a5e62, roughness: 0.55, metalness: 0.4, transparent: true, depthWrite: false,
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15, transparent: true, depthWrite: false,
     side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vFenceUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFenceUv = uv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFenceUv;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRail;\nvarying vec3 vRail;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRail = aRail;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRail;')
       .replace('#include <alphamap_fragment>', /* glsl */ `#include <alphamap_fragment>
-        {
-          vec2 cell = vFenceUv / vec2(0.06, 0.12);
+        float railX = 0.0;
+        if (vRail.z < 0.5) {
+          float u = vRail.x / 0.115, fw = max(fwidth(u), 1e-5);
+          float d = (fract(u) - 0.5) / 0.0957;                         // -1 .. 1 over a bar
+          float bar = clamp((1.0 - abs(d)) * 0.0957 / fw + 0.5, 0.0, 1.0);
+          float far = smoothstep(0.3, 0.7, fw);
+          railX = clamp(d, -1.0, 1.0) * (1.0 - far);
+          diffuseColor.a *= mix(bar, 0.21, far);
+        } else {
+          vec2 cell = vRail.xy / vec2(0.06, 0.12);
           vec2 fw = fwidth(cell);
           vec2 f = abs(fract(cell) - 0.5) * 2.0;                       // 1 at a wire
           float wu = smoothstep(1.0 - 0.07 - fw.x * 2.0, 1.0 - 0.07 + fw.x * 2.0, f.x);
@@ -327,9 +357,12 @@ function createFenceMaterial(): THREE.MeshStandardMaterial {
           float wire = 1.0 - (1.0 - wu) * (1.0 - wv);
           float far = smoothstep(0.25, 0.6, max(fw.x, fw.y));
           diffuseColor.a *= mix(wire, 0.16, far);
-          if (diffuseColor.a < 0.02) discard;
-        }`);
+        }
+        if (diffuseColor.a < 0.02) discard;`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        { vec3 side = cross((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz, normal);
+          normal = normalize(normal * sqrt(max(0.05, 1.0 - railX * railX)) + side * railX); }`);
   };
-  m.customProgramCacheKey = () => 'struct-fence';
+  m.customProgramCacheKey = () => 'struct-rail';
   return m;
 }

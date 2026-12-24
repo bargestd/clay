@@ -13,8 +13,9 @@ import { Note } from '../ui/props';
 import { PeopleAssets } from '../ui/PeopleLibrary';
 import { CarsLibrary } from '../ui/CarsLibrary';
 import { VehicleCards } from '../ui/VehiclesLibrary';
-import { HumanCards } from '../ui/HumansLibrary';
 import { placeCar } from '../carLibrary';
+import { DESIGNS } from '../../roads/footbridge';
+import type { FootbridgeStyle } from '../../roads/types';
 import { assetSectionList } from '../extensions';
 import { afloat, AssetLibrary, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
 
@@ -25,7 +26,7 @@ export function placeAsset(id: string, point: readonly number[]): void {
   if (kind === 'plant') { t.set({ plantSpecies: Number(arg) }); placeAtPoint('place.plant', point[0], point[1], point[2]); }
   else if (kind === 'building') placeAtPoint('place.building', point[0], point[1], point[2]);
   else if (kind === 'asset') placeLibraryAsset(id.slice(6), point);
-  else if (kind === 'footbridge') { t.set({ bridgeStyle: arg === 'girder' ? 'girder' : 'arch' }); placeAtPoint('place.structure', point[0], point[1], point[2]); }
+  else if (kind === 'footbridge') { t.set({ bridgeStyle: arg in DESIGNS ? arg as FootbridgeStyle : 'arch' }); placeAtPoint('place.structure', point[0], point[1], point[2]); }
   else if (kind === 'car' && arg) placeCar(arg, 0, point);
 }
 
@@ -80,10 +81,10 @@ function AssetsPanel() {
       </Section>
       <Section title="Road structures">
         <div className="asset-grid">
-          <AssetCard id="footbridge:arch" icon="place.structure" label="Footbridge" sub="steel arch" on={tool === 'place.structure' && t.bridgeStyle === 'arch'}
-            onClick={() => { t.set({ bridgeStyle: 'arch' }); setTool('place.structure'); }} />
-          <AssetCard id="footbridge:girder" icon="place.structure" label="Footbridge" sub="concrete girder" on={tool === 'place.structure' && t.bridgeStyle === 'girder'}
-            onClick={() => { t.set({ bridgeStyle: 'girder' }); setTool('place.structure'); }} />
+          {Object.entries(DESIGNS).map(([k, d]) => (
+            <AssetCard key={k} id={`footbridge:${k}`} icon="place.structure" label="Footbridge" sub={d.label.toLowerCase()} on={tool === 'place.structure' && t.bridgeStyle === k}
+              onClick={() => { t.set({ bridgeStyle: k as FootbridgeStyle }); setTool('place.structure'); }} />
+          ))}
         </div>
       </Section>
       <Section title="Coming next" defaultOpen={false}>

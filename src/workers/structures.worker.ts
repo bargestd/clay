@@ -2,14 +2,18 @@
 // thread, against its own terrain sampler, and sends back typed arrays (transferred). src/roads/structures.ts asks.
 import { TerrainSampler, type TerrainData } from '../gen/terrainSampler';
 import { initGround } from '../gen/groundKernel';
-import { buildFootbridge, footbridgeParams } from '../roads/footbridge';
+import { initStructs } from '../gen/structs';
+import { footbridgeParams } from '../roads/footbridge';
+import { buildFootbridge } from '../roads/footbridgeBuild';
 import { FOOTBRIDGE_SITES } from '../roads/footbridges.gen';
 import { buildInterchange } from '../roads/interchange';
 import { INTERCHANGE_SITES } from '../roads/interchanges.gen';
 import type { StructureEdit } from '../roads/types';
 import { TopsGrid, initTops, type Tops } from '../gen/tops';
 
-export interface StructInit { type: 'init'; terrain: TerrainData }
+export interface StructInit { type: 'init'; terrain: TerrainData;
+  /** each structure's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts) */ nearTops?: boolean;
+  /** a footbridge's concrete in the concrete program's vertices, with its look (Quality.concrete) */ concrete?: boolean }
 export interface StructBuild { type: 'build'; req: number; id: string; site: string; kind: 'footbridge' | 'interchange'; x: number; y: number; heading: number; edit?: StructureEdit }
 export type StructRequest = StructInit | StructBuild;
 export interface StructResult { type: 'built'; req: number; id: string; kind: 'footbridge' | 'interchange'; meshes: unknown; ms: number;
@@ -17,6 +21,7 @@ export interface StructResult { type: 'built'; req: number; id: string; kind: 'f
 
 const scope = self as unknown as { postMessage(m: unknown, t?: Transferable[]): void; onmessage: ((e: MessageEvent) => void) | null };
 let terrain: TerrainSampler | null = null;
+let nearTops = false, concrete = false;
 const fsites = new Map(FOOTBRIDGE_SITES.map((s) => [s.id, s]));
 const isites = new Map(INTERCHANGE_SITES.map((s) => [s.id, s]));
 
@@ -30,7 +35,7 @@ function buffers(o: unknown, out: Transferable[] = []): Transferable[] {
 let ground0: Promise<void> | null = null;
 scope.onmessage = async (e: MessageEvent) => {
   const m = e.data as StructRequest;
-  if (m.type === 'init') { ground0 = initGround().then(() => { terrain = new TerrainSampler(m.terrain, true); }); return; }
+  if (m.type === 'init') { ground0 = initGround().then(() => { terrain = new TerrainSampler(m.terrain, true); }); nearTops = m.nearTops === true; concrete = m.concrete === true; void initStructs(); if (nearTops) void initTops(); return; }
   await ground0;
   if (!terrain) return;
   const t0 = performance.now();
@@ -40,7 +45,7 @@ scope.onmessage = async (e: MessageEvent) => {
   let meshes: unknown = null;
   if (m.kind === 'footbridge') {
     const site = fsites.get(m.site);
-    if (site) meshes = buildFootbridge(site, footbridgeParams(site, m.edit), ground);
+    if (site && await initStructs()) meshes = buildFootbridge(site, footbridgeParams(site, m.id, m.edit), ground, concrete);
   } else {
     const site = isites.get(m.site);
     if (site) meshes = buildInterchange(site, m.edit, t.k, m.x, m.y, m.heading);

@@ -39,8 +39,8 @@ import {
   type BridgeSettings, type CapStyle, type CentreLine, type DeckKind, type PierShape, type PierSpec, type RailKind, type WallDef, type WallKind, type WallSpec,
 } from '../../bridges/types';
 import { steepest } from '../../bridges/path';
-import { button, buttons, custom, group, note, row, section, select, slider, sub, toggle, type Item, type Items, type SliderItem } from '../ui/panel/items';
-import { LookPanel } from '../ui/look/LookPanel';
+import { button, buttons, custom, group, note, row, section, select, slider, sub, tab, toggle, type Item, type Items, type SliderItem } from '../ui/panel/items';
+import { concreteSection, type ConcreteOf } from '../ui/look/concreteItems';
 import { defaultConcrete } from '../../surface/look';
 
 const CENTRE_OPTIONS: { value: CentreLine; label: string }[] = [{ value: 'auto', label: "As the road's class" }, { value: 'none', label: 'None' }, { value: 'dash', label: 'Dashed' }, { value: 'solid', label: 'Solid' }];
@@ -52,6 +52,12 @@ const r2 = (v: number, d = 2) => +v.toFixed(d);
 /** a slider drawn as a scrub field: drag it, drag its label to nudge (Shift ten times, Alt a tenth), click to type */
 const scrub = (label: string, value: number, range: [number, number, number], onChange: (v: number) => void, o: Omit<SliderItem, 'type' | 'label' | 'value' | 'min' | 'max' | 'step' | 'onChange'> = {}) =>
   slider(label, value, range, onChange, { ...o, scrub: true });
+
+/** a bridge's concrete as its look is kept (its record's settings) */
+export const bridgeConcrete = (e: EntityBase): ConcreteOf => ({
+  look: settingsOf(recOf(e)).surfaceLook, base: defaultConcrete(recOf(e).id), history: 'Bridge',
+  put: (next, label) => setSettings(e, { surfaceLook: next }, label ?? undefined),
+});
 
 // ------------------------------------------------------------------ what the buttons do
 /** nodes put in along the open stretches so no pier is further than `span` from the next, as one step */

@@ -32,6 +32,7 @@ import { WALL_MATS, wallNameOf, type WallEdit, type WallLine } from '../../data/
 import { FENCES, WALL_MAT, cityWallOpts, drawnWallOpts, wallOpts, type WallOptEdit, type WallOpts } from '../../gen/wallStyles';
 import { keepShown } from '../shown';
 import { pickRs, turfReady } from '../turfWasm';
+import { surfaceLookOf } from '../../surface/look';
 
 const DRAWN = 'g:walls';
 const isWall = (e: EntityBase) => e.kind === 'wall';
@@ -77,7 +78,7 @@ function cityWall(key: string, i: number): EntityBase | null {
     id: cityId(key, i), name: `${WALL_MATS[ed.mat ?? d.mat[i]] ?? 'Wall'} ${i}`, kind: 'wall', parentId: useEditor.getState().entities[`block:${key}:walls`] ? `block:${key}:walls` : null,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !ed.hidden,
     data: { block: key, i, mat: ed.mat ?? d.mat[i], h: ed.h ?? d.h[i], colour: ed.colour ?? '', src: d.src[i], baseMat: d.mat[i], baseH: d.h[i],
-      local: q.map(([x, y]) => [x - cx, y - cy]), ...cityOpts(key, i, ed) },
+      local: q.map(([x, y]) => [x - cx, y - cy]), surfaceLook: ed.surfaceLook ?? null, ...cityOpts(key, i, ed) },
   });
 }
 
@@ -119,6 +120,8 @@ function writeCity(e: EntityBase): void {
     if (Number(d.h) !== Number(d.baseH)) want.h = +Number(d.h).toFixed(2);
     if (Number(d.mat) !== Number(d.baseMat)) want.mat = Number(d.mat);
     if (d.colour) want.colour = String(d.colour);
+    const conc = surfaceLookOf(d);
+    if (conc) want.surfaceLook = conc;
     if (d.baseOpts) Object.assign(want, optsEdit(d, d.baseOpts as WallOpts));
     // (its line, when it was moved, turned or reshaped)
     const now = wallPts(e), base = dataPts(key, i);
@@ -195,6 +198,8 @@ function drawnRec(e: EntityBase): WallLine {
   const mast = mastIdOf(e);
   const r: WallLine = { id: recId(e), pts: q, ...(zs ? { zs } : {}), ...(gaps.length ? { gaps } : {}), h: Number(e.data.h), mat: Number(e.data.mat) };
   if (e.data.colour) r.colour = String(e.data.colour);
+  const conc = surfaceLookOf(e.data);
+  if (conc) r.surfaceLook = conc;
   Object.assign(r, optsEdit(e.data, drawnWallOpts(r.mat)));
   if (Array.isArray(e.data.look)) r.look = e.data.look as [number, number, number];
   if (!shown(e)) r.hidden = true;
@@ -215,7 +220,7 @@ function drawnEntity(r: WallLine): EntityBase {
     position: m ? [dx * c - dz * s, g - m.y, dx * s + dz * c] : [cx, g, -cy], rotation: [0, m ? -m.turn : 0, 0], visible: !r.hidden || !!m?.hidden,
     // (to the mm, as a reshape's: its corners come back to the cm they were saved at, which rounding both to the cm
     // could move by one)
-    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), h: r.h, mat: r.mat, colour: r.colour ?? '', ...(r.look ? { look: r.look } : {}),
+    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), h: r.h, mat: r.mat, colour: r.colour ?? '', surfaceLook: r.surfaceLook ?? null, ...(r.look ? { look: r.look } : {}),
       ...wallOpts(drawnWallOpts(r.mat), r),
       ...(r.gaps?.length ? { gaps: [...r.gaps] } : {}), ...(r.zs?.length === r.pts.length ? { zs: [...r.zs] } : {}) },
   });

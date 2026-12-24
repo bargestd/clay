@@ -26,6 +26,7 @@ import { gizmoFor } from '../../../accra';
 import { toolBarFor } from '../../../extensions';
 import { SelectionTail } from '../../../selection';
 import { SURFACES } from '../../../../roads/ways';
+import { DESIGNS } from '../../../../roads/footbridge'; // ACCRA: the footbridges' designs
 import {
   addRoadPoint,
   removeRoadPoint,
@@ -651,7 +652,7 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">footbridge</span>
-        <MiniSelect label="Design" value={t.bridgeStyle} options={[{ value: 'arch', label: 'Arch' }, { value: 'girder', label: 'Girder' }]} onChange={(v) => t.set({ bridgeStyle: v as 'arch' | 'girder' })} />
+        <MiniSelect label="Design" value={t.bridgeStyle} options={Object.entries(DESIGNS).map(([value, d]) => ({ value, label: d.label }))} onChange={(v) => t.set({ bridgeStyle: v as typeof t.bridgeStyle })} />
         <Hint>click a road to put a footbridge across it, then move, turn and stretch it with the gizmo</Hint>
       </>
     );

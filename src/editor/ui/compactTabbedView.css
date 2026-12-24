@@ -104,6 +104,19 @@
 }
 .ctv-pane[hidden] { display: none; }
 
+/* --- in a Properties pane's flow (panel/Panel.tsx Tabs) ---------------------------------------------------------- */
+
+/* as tall as what is in it, the dock doing the scrolling; the row reaches the dock's edges (over the panel body's
+   padding) and stays at its top as the pane scrolls. One surface: the pane has the dock's own */
+.ctv-flow {
+  --ctv-pane-bg: var(--panel, #262626);
+  grid-column: 1 / -1;
+  width: auto; max-width: none; height: auto; max-height: none; overflow: visible;
+  margin: -10px -7px 0;
+}
+.ctv-flow > .ctv-head { position: sticky; top: 0; z-index: 5; }
+.ctv-flow > .ctv-pane { flex: none; overflow: visible; padding: 10px 7px 0; }
+
 /* --- the list (in the body) ------------------------------------------------------------------------------------ */
 
 .ctv-menu {

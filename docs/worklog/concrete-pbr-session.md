@@ -265,3 +265,69 @@ Not measured: other GPUs and browsers; Low and Medium (off there, unchanged); wi
   it goes with it.
 - The second frame A/B (10 Dec, later) could only resolve about 1.5 ms (another session's game page drawing): a quieter
   repeat is owed.
+
+## 18 Dec 2026: a concrete look on footbridges, barriers and buildings; tabs in Properties; the Materials tab; the footbridges rebuilt
+
+Kobina: "foot bridges, jersey barriers and some buildings are made of concrete but currently there isn't a way to
+customise their concrete look", compact tabs for the Properties dock tab and the building's settings re-organised in
+them, the model editor's material tab in the main editor ("I'm yet to see it": it had never been built), and then "the
+foot bridges (all kinds) look crappy and not true to real life. do research, get images of the variations used in the
+city".
+
+- **Tabs**: `tabs(key, [tab(id, label, items)])` in `src/editor/ui/panel/items.ts`, drawn by `Panel.tsx` with
+  CompactTabbedView; `openPanelTab(key, id)`. The building's pane: General, Roof, Walls, Concrete, Doors & windows,
+  Outside, Shops (every setting it had). The footbridge's: General, Stairs & ramps, Piers & rails, Concrete.
+- **Concrete look**: one section (`src/editor/ui/look/concreteItems.tsx`: `concreteSection(ConcreteOf)`) in the panes of
+  buildings, jersey barriers, bridges and footbridges, and in the dock's **Materials** tab (`panels/materials.tsx`, a map
+  by module id). Kept as `surfaceLook.concrete` on the record, only what was set; the rest is drawn from the thing's id.
+- **Drawn by the concrete program** (Quality.concrete, High and Ultra): barriers as a mesh of their own a walls chunk,
+  buildings' concrete walls and flat roofs (`src/gen/buildingConcrete.ts`), authored buildings' concrete walls
+  (`wasm/accra-structs` walls.rs), footbridges.
+- **Footbridges**: research in `docs/research/footbridges/README.md` (seven real types, a table of the 32 sites, the
+  pictures in `img/`, git-ignored). Built in Rust (`wasm/accra-structs` footbridge.rs on parts.rs) in the structures
+  worker: six designs (steel arch, steel truss, steel beams, concrete girders, slim concrete, concrete box), stairs and
+  wheelchair ramps on their mapped lines (`ways` in `footbridges.gen.ts`, from OSM by `tools/roads/footbridges.py`) or
+  laid beside the road (left, right, both, straight on), rails as bars, long rails or mesh, seven kinds of pier. The
+  settings and each design's defaults: `src/roads/footbridge.ts`; the hand-over: `footbridgeBuild.ts`. The rails' bars
+  are drawn by the fragment shader from metres along and up (`createFenceMaterial`), not by triangles.
+- **Clear of the ways up** (`src/gen/footbridgeClear.ts`): generated walls and gates stop either side of a stairs' or
+  ramp's low part, and the Open Buildings shapes a way runs through (`clear` per site; eleven, most of them the
+  footbridge traced from above) are not drawn. What Kobina changed or placed himself is left.
+- The paint of steel and rails goes to the vertices in linear light (`footbridgeBuild.ts` rgb): as bytes of sRGB every
+  steel part looked near white.
+- Look tools: `tools/look/conc.js` (`K.fbAll(siteId)`: every view a footbridge is looked at from, in its own axes). On
+  `tools/look/run.html`, never `/`, when the pane is hidden.
+
+What the look rings found, and what was done (each design shot from 23 to 31 views, `K.fbAll`, High):
+
+- every concrete stairs had no risers (each step's hidden face was kept and its riser left out): seen only from the foot;
+- stairs at Kaneshie came down on the carriageway: a stairs now goes further along the road before it turns to it
+  (`off_road`), a mapped ramp's line stops at the kerb and a straight stairs goes down beside it (`beside`). Over the 32
+  sites nothing low stands in a carriageway but at two: a ramp's foot 95 m from fb-1549213110, where the road bends away
+  from the straight bands `roads` gives, and fb-936532709, whose mapped ramp lies in the service lane beside it;
+- the truss stood on every gap between carriageways, as four humps: its spans are now as long as they can be, one or two
+  meeting on the median, as at Lapaz and Tetegu;
+- Kaneshie's shop-side end ran into the building's balconies: brought in 2.8 m (`TRIM` in footbridges.py);
+- the traced shapes were still drawn in blocks without an edit (an early `return null` in buildingEditsFor);
+- blue-leaning greys read as blue paint under the game's sky: the steel and rail paints are warm-neutral now.
+- a street bin stood in a stairs and stubs of a compound wall beside it: bins are not placed on a way up
+  (`buildingDetail.ts`) and a piece under 2.5 m left beside a cut is dropped (`walls.ts` STUB);
+- on Low and Medium the concrete was brown, like earth (the road material's plain concrete averages #8a8172): its clean
+  concrete, toned down, instead;
+- the arch's beams, towers and bents are painted much darker than its tubes, as at Mallam (`body()` in footbridge.rs).
+
+In the editor: each tab opened; kind of concrete, design, stairs, ramps, rails and piers changed and undone back to the
+same record; a footbridge placed by hand (truss and box), duplicated and undone. Nothing was saved.
+
+Checked besides High by day: Low, Medium and Ultra (three bridges, 7 to 10 views each) and Ultra at night (six views). The
+building's six tabs opened, walls made concrete and undone. Not looked at after this: barriers and buildings on Low,
+Medium and Ultra, crash damage on them, the Shops tab, and most of the 32 sites (seven were shot).
+
+Cost not measured (side sessions do not: the main session's queue). What it scales with: the footbridges within
+`structures.ts`'s reach, three meshes each; 397,522 triangles over all 32 sites.
+
+Open: collision keeps the pipeline's old decks under the footbridges (`withoutZones` in gen.worker.ts), so what is walked on
+is not the new stairs and ramps; walls and bins are cleared for the mapped ways only, not for ones laid by a setting or a
+bridge placed by hand; advert boards, lamps, clearance signs and rust are not modelled. Seen once in a look run: the
+browser lost the WebGL context and gave it back, and the picture stayed black (three's `maxTextures` back at 16 shows it);
+nothing in src handles that. A second full round had none.

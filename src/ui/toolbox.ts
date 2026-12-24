@@ -17,6 +17,7 @@ import type { TerrainSampler } from '../gen/terrainSampler';
 import type { Picker } from '../render/picker';
 import type { EditStore } from '../roads/edits';
 import type { Structures } from '../roads/structures';
+import { DESIGNS } from '../roads/footbridge';
 import type { AreaEdit, FootbridgeStyle, SurfaceKind } from '../roads/types';
 import { SURFACES, WAY_CLASS, surfaceOfMat, wayLine, type SurfacePatches, type Way, type WayIndex } from '../roads/ways';
 
@@ -419,9 +420,8 @@ export class Toolbox {
       body = `<div class="sel">${esc(s.name)} <span class="tag">${s.kind}${e?.base ? ' copy' : ''}</span></div>
         <label>Name <input id="tbName" type="text" value="${esc(s.name)}" autocomplete="off"></label>
         <label>Design <select id="tbStyle">
-          <option value="arch" ${(e?.style ?? s.site.style) === 'arch' ? 'selected' : ''}>Steel arch (Shiashie, Spanner)</option>
-          <option value="girder" ${(e?.style ?? s.site.style) === 'girder' ? 'selected' : ''}>Concrete girder (N1)</option></select></label>
-        <label>Deck above road (m) <input id="tbDeckH" type="number" step="0.1" min="4" max="14" value="${(e?.deckH ?? 6.7).toFixed(1)}"></label>
+          ${Object.entries(DESIGNS).map(([k, d]) => `<option value="${k}" ${(e?.style ?? s.site.style) === k ? 'selected' : ''}>${d.label}</option>`).join('')}</select></label>
+        <label>Deck above road (m) <input id="tbDeckH" type="number" step="0.1" min="4" max="14" value="${(e?.deckH ?? DESIGNS[e?.style ?? s.site.style].deckH).toFixed(1)}"></label>
         <label>Span × <input id="tbSu" type="number" step="0.05" min="0.3" max="4" value="${sc[0]}"></label>
         <label>Width × <input id="tbSw" type="number" step="0.05" min="0.5" max="3" value="${sc[2]}"></label>
         <div class="row"><button type="button" id="tbDup">Duplicate</button><button type="button" id="tbReset">Reset</button>
@@ -517,7 +517,8 @@ export class Toolbox {
         const nid = `${base}-copy-${Date.now().toString(36)}`;
         const off = 25;
         this.d.structures.change(nid, { edit: { id: nid, base, name: `${s.name} (copy)`, x: s.x + Math.cos(s.heading + Math.PI / 2) * off,
-          y: s.y + Math.sin(s.heading + Math.PI / 2) * off, heading: s.heading, style: e?.style, scale: e?.scale, deckH: e?.deckH } });
+          y: s.y + Math.sin(s.heading + Math.PI / 2) * off, heading: s.heading, style: e?.style, scale: e?.scale, deckH: e?.deckH,
+          footbridge: e?.footbridge, surfaceLook: e?.surfaceLook } });
         this.select(nid);
         this.saved();
       });

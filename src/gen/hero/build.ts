@@ -48,7 +48,10 @@ function hash(a: number, b: number, c = 0, d = 0): number {
 }
 
 function setOpaque(st: Stream, hex: string, finish: Finish | 'glassy', ao = 1, wear = 0): void {
-  const c = rgbHex(hex);
+  // (a wall the editor gave another colour, or made concrete: src/gen/hero/walls.ts)
+  const now = st.swap?.hex.get(hex);
+  st.twin = now !== undefined && finish !== 'glassy' ? st.swap!.to : null;
+  const c = rgbHex(now ?? hex);
   st.c[0] = c[0]; st.c[1] = c[1]; st.c[2] = c[2]; st.c[3] = FIN[finish];
   const r = finish === 'glassy' ? [0.1, 0.2] : ROUGH[finish];
   st.e[0] = Math.round(r[0] * 255); st.e[1] = Math.round(r[1] * 255); st.e[2] = Math.round(ao * 255); st.e[3] = Math.round(wear * 255);

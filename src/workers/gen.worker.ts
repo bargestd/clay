@@ -75,6 +75,7 @@ let vegDensity = 1, vegSlot = -1, vegCity = true, leafTrees = false;
 let gateKit = false;                       // gates as records for the instanced models (Quality.gates)
 let wallStyles = true;                     // the staggered and old walls as themselves (Quality.wallStyles)
 let wallPiers = true;                      // the city's walls with piers (Quality.wallPiers)
+let wallConc = false;                      // the jersey barriers' concrete with each one's look (Quality.concrete)
 let plainWalls = false;                    // the walls jobs' plain form (Quality.plainWalls, where M5 is off)
 let wireMesh = true;                       // the wire mesh panels (Quality.wireMesh)
 let fencesOnly = false;                    // the walls jobs build the mesh fences alone (Quality.fences)
@@ -174,6 +175,10 @@ function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
   return { pack: p, cached: false };
 }
 
+/** concrete with a look's buffers (src/gen/roads.ts ConcMesh), to hand over */
+const concBuffers = (m: ConcMesh | null | undefined): ArrayBufferLike[] =>
+  (m ? [m.positions.buffer, m.colors.buffer, m.lookA.buffer, m.lookB.buffer, m.lookC.buffer, m.heights.buffer, m.along.buffer, m.indices.buffer, m.bounds.buffer] : []);
+
 function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike[] {
   const out: ArrayBufferLike[] = [];
   for (const m of [r?.surface, r?.up]) if (m) out.push(m.positions.buffer, m.layers.buffer, m.colors.buffer, m.indices.buffer, m.bounds.buffer);
@@ -181,7 +186,7 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   if (r?.bed) r.bed = r.bed.slice();
   if (r?.bed) out.push(r.bed.buffer);
   if (r?.surface?.road) out.push(r.surface.road.buffer);
-  if (r?.conc) out.push(r.conc.positions.buffer, r.conc.colors.buffer, r.conc.lookA.buffer, r.conc.lookB.buffer, r.conc.lookC.buffer, r.conc.heights.buffer, r.conc.along.buffer, r.conc.indices.buffer, r.conc.bounds.buffer);
+  out.push(...concBuffers(r?.conc));
   if (d?.solid?.road) out.push(d.solid.road.buffer);
   if (r?.decals) out.push(r.decals.positions.buffer, r.decals.uvs.buffer, r.decals.params.buffer, r.decals.indices.buffer, r.decals.bounds.buffer);
   if (d?.solid) out.push(d.solid.positions.buffer, d.solid.layers.buffer, d.solid.colors.buffer, d.solid.indices.buffer, d.solid.bounds.buffer);
@@ -189,7 +194,7 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   if (d) out.push(d.props.buffer, d.cables.buffer);
   if (d?.cableCells) out.push(d.cableCells.buffer);
   if (d?.decals) out.push(d.decals.positions.buffer, d.decals.uvs.buffer, d.decals.params.buffer, d.decals.indices.buffer, d.decals.bounds.buffer);
-  if (d?.conc) out.push(d.conc.positions.buffer, d.conc.colors.buffer, d.conc.lookA.buffer, d.conc.lookB.buffer, d.conc.lookC.buffer, d.conc.heights.buffer, d.conc.along.buffer, d.conc.indices.buffer, d.conc.bounds.buffer);
+  out.push(...concBuffers(d?.conc));
   if (d?.cover) out.push(d.cover.positions.buffer, d.cover.uvs.buffer, d.cover.params.buffer, d.cover.indices.buffer, d.cover.bounds.buffer);
   return out;
 }
@@ -374,7 +379,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     if (wm?.fracture?.length) wm.fractureWalls = { key: m.ci * 4096 + m.cj, meshes: wallSolids().meshes };
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
-    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, ...(wm.styles ? [wm.styles.buffer] : []), ...(wm.walls ? [wm.walls.buffer] : []), ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []), ...(wm.wire ? [wm.wire.buffer, wm.wireIdx!.buffer] : []),
+    scope.postMessage(wmsg, (wm ? [...concBuffers(wm.conc), wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, ...(wm.styles ? [wm.styles.buffer] : []), ...(wm.walls ? [wm.walls.buffer] : []), ...(wm.gates ? [wm.gates.buffer] : []), ...(wm.spikes ? [wm.spikes.buffer] : []), ...(wm.wire ? [wm.wire.buffer, wm.wireIdx!.buffer] : []),
       ...(wm.fracture ?? []).flatMap((f) => [f.bodies.buffer, f.pos.buffer, f.nrm.buffer, f.col.buffer, f.idx.buffer, f.at.buffer, f.rubble.buffer]),
       ...(wm.fractureWalls?.meshes ?? []).flatMap((q) => [q.v.buffer, q.i.buffer, ...(q.m ? [q.m.buffer] : [])])] : []) as Transferable[]);
     return;
@@ -450,7 +455,9 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (m5 && hero) {
         const { specs, stations, zones } = await chunkSpecs(centre);
         if (specs) {
-          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, parts ? 'plan' : 'shell', heroPack, ed, stations, zones, shopKit);
+          // (an edited building with concrete walls: the module that makes their mesh, loaded the first time)
+          const kw = wallConc && !parts && !!ed && [...ed.raw.values()].some((e) => e.wallMat === 'concrete') && await initStructs();
+          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, parts ? 'plan' : 'shell', heroPack, ed, stations, zones, shopKit, kw);
           heroMesh = hc.mesh;
           skip = hc.skip;
           overrides = hc.overrides;
@@ -592,6 +599,12 @@ function handle(m: GenRequest): void {
     // (the editor's drains in the concrete library's look too, a covered one's top traced)
     setDrainCut(m.concrete ? cutDrains : null);
     setRoadMedians(m.medians !== false);
+    setTrackModelled(m.track === true);
+    // (the level crossings: read before the first chunk is made, so every road detail has its tables)
+    xings = null;
+    // (fetched now, made in the kernel's memory once it is in)
+    const railFile = m.crossings ? Crossings.file(`${dataRoot}rail/crossings.json`) : null;
+    xingReady = null;
     vegDensity = m.vegDensity ?? 1;
     leafTrees = m.leafTrees === true;
     vegSlot = m.vegSlot ?? -1;
@@ -602,6 +615,7 @@ function handle(m: GenRequest): void {
     plainWalls = m.plainWalls === true;
     wireMesh = m.wireMesh !== false;
     fencesOnly = m.fencesOnly === true;
+    wallConc = m.concrete === true;
     if (m.fracture) setFractureLook({ cap: m.fracture[0], rubbleCap: m.fracture[1], rough: m.fracture[2], minCrack: m.fracture[3] });
     shopKit = m.shops === true;
     occluders = m.occluders === true;

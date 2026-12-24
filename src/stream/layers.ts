@@ -133,6 +133,7 @@ const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.b
 function heroMeshBytes(h: HeroMesh | null | undefined): number {
   if (!h) return 0;
   let n = 0;
+  n += concBytes(h.conc);
   for (const p of [h.opaque, h.detail, h.glass]) n += h.packed ? heroFaceBytes(p as HeroFaces | null) : heroBytes(p as HeroMeshPart | null);
   return n;
 }
@@ -241,7 +242,7 @@ function warmFaces(scene: THREE.Scene, mats: HeroMaterials): () => void {
 /** Buildings: the procedural chunk mesh, plus (M5, High and Ultra) the chunk's authored buildings in two draws, their
  *  opaque surfaces and their glass. Their small parts are a layer of their own (heroDetailLayer). `scene`: where the
  *  packed-face programs are warmed while the city loads. */
-export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroMaterials, pick?: Set<THREE.Mesh>, scene?: THREE.Scene): LayerSpec {
+export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroMaterials, pick?: Set<THREE.Mesh>, scene?: THREE.Scene, openings?: OpeningsStore | null, concMat: THREE.Material | null = null): LayerSpec {
   const warmed = hero?.faces && scene ? warmFaces(scene, hero) : undefined;
   return {
     update: warmed,
@@ -264,6 +265,8 @@ export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroM
       const h = r.hero;
       if (h && hero) {
         heroMeshes(h, hero, c, objects, bufs);
+        // (the walls the editor made concrete, with their looks: src/gen/hero/walls.ts)
+        if (h.conc && concMat) objects.push(named(new THREE.Mesh(concGeometry(h.conc, bufs), concMat), `chunk_conc_${c.ci}_${c.cj}`));
         tris += h.tris; items += h.buildings;
       }
       if (!objects.length) return null;
@@ -493,7 +496,9 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
   range = q.lod0Radius,
   /** the wire mesh panels' materials (src/render/wireMesh.ts, Quality.wireMesh), and where their program is used while
    *  the city loads */
-  wire: { mat: THREE.Material; depth: THREE.Material; before: THREE.Object3D['onBeforeRender']; scene: THREE.Scene } | null = null): LayerSpec {
+  wire: { mat: THREE.Material; depth: THREE.Material; before: THREE.Object3D['onBeforeRender']; scene: THREE.Scene } | null = null,
+  /** the jersey barriers' concrete, each with its look (Quality.concrete; warmed with the roads') */
+  concMat: THREE.Material | null = null): LayerSpec {
   const wireMesh = (verts: Float32Array, idx: Uint16Array | Uint32Array, sphere: THREE.Sphere | null, bufs: THREE.BufferAttribute[] | null, name: string) => {
     const o = named(new THREE.Mesh(wireGeometry(verts, idx, sphere, bufs), wire!.mat), name);
     o.customDepthMaterial = wire!.depth;
@@ -505,16 +510,17 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
     update: warmed,
     kind: 'walls', memKind: 'walls', bias: 0.6,
     radius: (agl) => Math.max(0, range - agl * 2),
-    bytes: (r) => meshBytes(r.mesh) + (r.mesh?.wire ? r.mesh.wire.byteLength + r.mesh.wireIdx!.byteLength : 0),
+    bytes: (r) => meshBytes(r.mesh) + concBytes(r.mesh?.conc) + (r.mesh?.wire ? r.mesh.wire.byteLength + r.mesh.wireIdx!.byteLength : 0),
     gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
     ...staged((c, r) => {
       const m = r.mesh!;
       const bufs: THREE.BufferAttribute[] = [];
       // (a chunk of gates and no wall: nothing of its own to draw)
       const objects: THREE.Object3D[] = m.indices.length ? [named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`)] : [];
+      if (m.conc && concMat) objects.push(named(new THREE.Mesh(concGeometry(m.conc, bufs), concMat), `walls_conc_${c.ci}_${c.cj}`));
       // (its wire panels, blended, within the walls' bounds)
       if (wire && m.wire && m.wireIdx) objects.push(wireMesh(m.wire, m.wireIdx, box(m.bounds).getBoundingSphere(new THREE.Sphere()), bufs, `wire_${c.ci}_${c.cj}`));
-      return { objects, bufs, bytes: meshBytes(m) + (m.wire ? m.wire.byteLength + m.wireIdx!.byteLength : 0), tris: (m.indices.length + (m.wireIdx?.length ?? 0)) / 3, items: m.buildings };
+      return { objects, bufs, bytes: meshBytes(m) + concBytes(m.conc) + (m.wire ? m.wire.byteLength + m.wireIdx!.byteLength : 0), tris: (m.indices.length + (m.conc?.indices.length ?? 0) + (m.wireIdx?.length ?? 0)) / 3, items: m.buildings };
     }, (c, r) => { gates?.set(c.key, r.mesh?.gates ?? null); spikes?.set(c.key, r.mesh?.spikes ?? null); fracture?.take(r.mesh?.fracture, r.mesh?.fractureWalls); }),
     detach(c: { key: number }, _a: Attached) { gates?.set(c.key, null); spikes?.set(c.key, null); },
   };

@@ -65,8 +65,10 @@ export interface BuildingEdit {
   /** the roof's age, 0 new to 1 old: rust, fading, algae, dust (the generator's otherwise) */
   roofAge?: number;
   wallColour?: string;
-  /** wall material: 'render' | 'block' | 'glass' | 'metal' */
+  /** wall material: 'render' | 'block' | 'concrete' | 'glass' | 'metal' */
   wallMat?: string;
+  /** its concrete's look, only what was set (concrete walls, a flat roof's slab: src/gen/buildingConcrete.ts) */
+  surfaceLook?: SurfaceLook;
   /** moved by (dx, dy) metres and turned by `turn` radians (counter-clockwise) about its centroid */
   dx?: number;
   dy?: number;
@@ -362,13 +364,6 @@ export interface FurnEdit {
  *  told), moved and turned (local metres; degrees clockwise from north, the way it faces out of its compound), its
  *  width (its opening, a door beside it not counted) and height (m), look (packed: src/render/kit/gateLook.ts; `style`,
  *  one of the eight old styles, in edits saved before 6 Nov 2026), paint and trim colours */
-export interface GateEdit { hidden?: boolean; fill?: boolean; x?: number; y?: number; hd?: number; w?: number; h?: number; look?: number; style?: number; colour?: string; trim?: string; lamps?: boolean 
-}
-
-/** a gate of the city changed in the editor: taken out (`fill`: its gap walled up, as a generated gate's is unless
- *  told), moved and turned (local metres; degrees clockwise from north, the way it faces out of its compound), its
- *  width (its opening, a door beside it not counted) and height (m), look (packed: src/render/kit/gateLook.ts; `style`,
- *  one of the eight old styles, in edits saved before 6 Nov 2026), paint and trim colours */
 export interface GateEdit { hidden?: boolean; fill?: boolean; x?: number; y?: number; hd?: number; w?: number; h?: number; look?: number; style?: number; colour?: string; trim?: string; lamps?: boolean }
 /** a gate placed in the editor: it cuts the walls it stands in (and its door beside, if it has one); `lamps`: globe
  *  lamps on its piers; `look` as a GateEdit's (`style` in those saved before 6 Nov 2026) */
@@ -479,7 +474,8 @@ export const HEDGE_DEFAULT: Omit<HedgeLine, 'id' | 'pts'> = { h: 1.2, w: 0.8, pl
  *  every point; none: as the data has it) */
 /** a city wall changed in the editor; with its options (piers, spikes, a staggered wall's depth: src/gen/wallStyles.ts
  *  WallOpts) where they differ from the city's */
-export interface WallEdit extends WallOptEdit { hidden?: boolean; h?: number; mat?: number; colour?: string; pts?: [number, number][] }
+export interface WallEdit extends WallOptEdit { hidden?: boolean; h?: number; mat?: number; colour?: string; pts?: [number, number][];
+  /** a jersey barrier's concrete (src/surface/look.ts), only what was set */ surfaceLook?: SurfaceLook }
 
 /** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
  *  and colour; it is kept in the block of its first point */
@@ -492,7 +488,8 @@ export interface WallLine extends WallOptEdit { id: string; pts: [number, number
   zs?: number[];
   /** coloured as the city's wall it was made of (merged or broken apart): its building type, colour scheme and palette
    *  (the wall pack's typ, cs, pal); none: as a drawn wall */
-  look?: [number, number, number] }
+  look?: [number, number, number];
+  /** a jersey barrier's concrete (src/surface/look.ts), only what was set */ surfaceLook?: SurfaceLook }
 
 /** a settlement drawn in the editor (src/editor/modules/settlements.tsx): its outline, its style and the numbers its
  *  plots are laid out by; the buildings and walls it makes are in the blocks' `placed` and `walls.added`, marked with

@@ -245,7 +245,7 @@ function build(w: WallData, ci: number, cj: number, centre: [number, number], te
   for (let k = ch ? ch.gt.first : 0; ch && k < ch.gt.first + ch.gt.count; k++) {
     let x = ox + w.gq[2 * k] * q, y = oy + w.gq[2 * k + 1] * q;
     const j = k - ch.gt.first, ed = ge?.edits?.[j], src = w.gCs[k] >> 4;
-    if (cut(x, y)) continue;
+    if (cut(x, y) || (!ed && onClearWay(clear, x, y))) continue;
     let a = (w.gHead[k] / 256) * Math.PI * 2;
     const head = a, width = w.gW[k] / 10, seed = osmSeed(k * 104729 + ci * 17 + cj, 1) & 255, hash = osmSeed(k * 104729 + ci * 17 + cj, 2);
     if (src === 0 && ed && (ed.hidden || ed.x !== undefined) && ed.fill !== false) fills.push({ x, y, a, w: width });

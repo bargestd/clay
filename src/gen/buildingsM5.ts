@@ -58,11 +58,13 @@ export interface BuildingPlan {
   wallCls: number; wallC: RGB; roofC: RGB;
   /** the roof's kind and age for the kernel (typology.ts roofKindByte; 0 none) */
   roofK: number;
+  /** what of it is concrete with a look of its own (src/gen/buildingConcrete.ts BC; 0 none) and the look's bytes */
+  conc: number; concLook: Uint8Array;
 }
 
 export function newPlan(): BuildingPlan {
   return { seed: 0, typed: false, typ: 0, ctx: 0, pal: 0, hgt: 0, minh: 0, n0: 0, v0: 0, cx: 0, cy: 0, area: 0, g: 0, gmin: 0,
-    roof: null as unknown as RoofPlan, pitched: false, yEave: 0, yBase: 0, wallCls: 0, wallC: [0, 0, 0], roofC: [0, 0, 0], roofK: 0 };
+    roof: null as unknown as RoofPlan, pitched: false, yEave: 0, yBase: 0, wallCls: 0, wallC: [0, 0, 0], roofC: [0, 0, 0], roofK: 0, conc: 0, concLook: new Uint8Array(LOOK_BYTES) };
 }
 
 /** Roof style, colours, heights and ground for building `b` of a pack (the chunk centre is (ox, oy)). */
@@ -129,6 +131,7 @@ export function planBuilding(o: BuildingPlan, p: DecodedPack, b: number, ox: num
   o.wallC = (p.flags[b] >> 6) & 1 ? rgb565ToLinear(p.col[b]) : wallColour(spec, ctx, pal & 15);
   o.roofC = (p.flags[b] >> 5) & 1 ? rgb565ToLinear(p.rcol[b]) : roofK ? kindTmp.colour : roofColour(plan.roofCls, ctx, pal >> 4);
   o.roofK = roofK;
+  o.conc = 0;
   return o;
 }
 
@@ -183,7 +186,13 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   bp.yEave = bp.pitched ? bp.g + Math.max(bp.hgt - 0.8, 2.4) : bp.g + bp.hgt - 0.25;
   if (ov.wall) bp.wallC = hexLinear(ov.wall);
   if (ov.roofColour) bp.roofC = hexLinear(ov.roofColour);
-  if (ov.wallMat) bp.wallCls = ov.wallMat === 'render' ? CLS.wall : CLS[ov.wallMat];
+  // (concrete walls are the render's class to the kernel and the shader, its record saying what they are: CLS.concrete is
+  // a flat roof's)
+  if (ov.wallMat) bp.wallCls = ov.wallMat === 'render' || ov.wallMat === 'concrete' ? CLS.wall : CLS[ov.wallMat];
+  if (ov.wallMat === 'concrete' || ov.surfaceLook) {
+    bp.conc = (ov.wallMat === 'concrete' ? BC.walls : 0) | BC.roof;
+    packConcrete(concreteOf(ov.surfaceLook, buildingConcrete(ov.concId ?? spec.id)), bp.concLook);
+  }
   // the authored skin draws the walls (src/gen/hero): the kernel's walls shrink to nothing under its roof
   if (ov.roofOnly) bp.yBase = bp.yEave - 0.02;
   // a footprint the data calls a roof on posts (OSM building:part=roof) that the street shows is a building: its

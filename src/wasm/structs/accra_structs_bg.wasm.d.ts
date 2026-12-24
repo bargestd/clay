@@ -1,0 +1,38 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_concout_free: (a: number, b: number) => void;
+export const __wbg_footbridgeout_free: (a: number, b: number) => void;
+export const __wbg_get_footbridgeout_z0: (a: number) => number;
+export const __wbg_set_footbridgeout_z0: (a: number, b: number) => void;
+export const concout_along: (a: number) => [number, number];
+export const concout_bounds: (a: number) => [number, number];
+export const concout_colors: (a: number) => [number, number];
+export const concout_heights: (a: number) => [number, number];
+export const concout_indices: (a: number) => [number, number];
+export const concout_look_a: (a: number) => [number, number];
+export const concout_look_b: (a: number) => [number, number];
+export const concout_look_c: (a: number) => [number, number];
+export const concout_positions: (a: number) => [number, number];
+export const footbridge: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
+export const footbridgeout_conc: (a: number, b: number, c: number) => number;
+export const footbridgeout_lay_plain: (a: number, b: number) => void;
+export const footbridgeout_plain_colors: (a: number) => [number, number];
+export const footbridgeout_plain_indices: (a: number) => [number, number];
+export const footbridgeout_plain_layers: (a: number) => [number, number];
+export const footbridgeout_plain_positions: (a: number) => [number, number];
+export const footbridgeout_rail_colors: (a: number) => [number, number];
+export const footbridgeout_rail_indices: (a: number) => [number, number];
+export const footbridgeout_rail_normals: (a: number) => [number, number];
+export const footbridgeout_rail_places: (a: number) => [number, number];
+export const footbridgeout_rail_positions: (a: number) => [number, number];
+export const footbridgeout_steel_colors: (a: number) => [number, number];
+export const footbridgeout_steel_indices: (a: number) => [number, number];
+export const footbridgeout_steel_normals: (a: number) => [number, number];
+export const footbridgeout_steel_positions: (a: number) => [number, number];
+export const footbridgeout_tris: (a: number) => number;
+export const wall_faces: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number) => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_start: () => void;

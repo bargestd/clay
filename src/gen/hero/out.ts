@@ -14,6 +14,8 @@
 //                  bits 6-7 lights: 0 offices, 1 busy, 2 always, 3 never
 // `part()` writes the same faces out as vertices in world axes, the format before (Quality.heroPack off).
 
+import type { ConcMesh } from '../roads';
+
 /** One stream as face records, `count` of them. */
 export interface HeroFaces {
   /** corners, counter-clockwise seen from the front: three floats a face in each */
@@ -59,6 +61,8 @@ export interface HeroMesh {
   /** packed: where the lit ground-floor glass throws light at night, [x, y, z, direction x, z] each in world axes
    *  (src/render/lighting/nightLights.ts makes its lights of them) */
   lobby?: Float32Array;
+  /** the walls the editor made concrete, in the concrete program's vertices (Quality.concrete; src/gen/hero/walls.ts) */
+  conc?: ConcMesh | null;
   /** the detail pass, with the shop gate models: the shops' gates as Props records (src/render/shopGates.ts) */
   shopGates?: Float32Array;
   buildings: number;
@@ -93,7 +97,15 @@ class GrowU8 {
 }
 
 /** One stream of faces. Each face is written with the colour and surface values current when it is emitted. */
+/** a building's walls as edited: each wall colour of its spec and what it is now, and (concrete) where its faces go */
+export interface WallSwap { hex: Map<string, string>; to: Stream | null }
+
 export class Stream {
+  /** the walls of the building being made, where the editor gave them another colour or made them concrete
+   *  (src/gen/hero/walls.ts): read by setOpaque (src/gen/hero/build.ts) */
+  swap: WallSwap | null = null;
+  /** the stream the faces go to instead while the surface set is a wall made concrete */
+  twin: Stream | null = null;
   /** nothing is recorded: the job is for other streams (emitting then costs one test) */
   off = false;
   private readonly fa = new Grow(3 * 2048);
@@ -137,7 +149,7 @@ export class Stream {
     const p = this.loose.f;
     this.face(p[a * 3], p[a * 3 + 1], p[a * 3 + 2], p[b * 3], p[b * 3 + 1], p[b * 3 + 2], p[c * 3], p[c * 3 + 1], p[c * 3 + 2],
       p[c * 3], p[c * 3 + 1], p[c * 3 + 2], 0, 0, 0, 0, this.c[3] | 128);
-    this.nTri++;
+    (this.twin ?? this).nTri++;
   }
 
   /** Quad from four world corners, counter-clockwise seen from the front; uv at the first and the third. */
@@ -152,6 +164,7 @@ export class Stream {
 
   private face(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number,
     dx: number, dy: number, dz: number, u0: number, v0: number, u1: number, v1: number, c3: number): void {
+    if (this.twin) { this.twin.face(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1, c3 & 128); return; }
     const o3 = this.count * 3, o4 = this.count * 4, ox = this.ox, oz = this.oz;
     this.fa.need(3); this.fb.need(3); this.fc.need(3); this.fd.need(3); this.uv.need(4); this.col.need(4); this.ext.need(4); this.ext2.need(4);
     let p = this.fa.f; p[o3] = ax - ox; p[o3 + 1] = ay; p[o3 + 2] = az - oz;

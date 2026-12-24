@@ -7,6 +7,7 @@ import { osmSeed, locationSeed, rand01 } from '../core/hash';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { TerrainSampler } from './terrainSampler';
 import { CONCRETE, CONTAINER, INDUSTRIAL, METAL, TALL, TILE, WALLS, WORSHIP, rgb565ToLinear, type RGB } from './palettes';
+import type { ConcMesh } from './roads';
 
 /** The pieces one crash broke off a wall or a jersey unit (src/destruct/crackFracture.ts fracture, as the walls job
  *  places it): what they are and their colours, each body's middle, mass and convex parts, its mesh, and the rubble */
@@ -29,6 +30,8 @@ export interface FracturePieces {
 }
 
 export interface ChunkMesh {
+  /** walls: the jersey barriers' concrete with each one's look (Quality.concrete; src/surface/material.ts) */
+  conc?: ConcMesh;
   ci: number;
   cj: number;
   buildings: number;

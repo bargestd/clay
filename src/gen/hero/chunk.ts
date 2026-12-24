@@ -11,6 +11,10 @@ import type { TerrainSampler } from '../terrainSampler';
 import { buildHero } from './build';
 import { Stream, type HeroFaces, type HeroMesh, type HeroMeshPart } from './out';
 import { centroid, type V2 } from './outline';
+import { wallSwap } from './walls';
+import { structsReady, wallFaces } from '../structs';
+import { buildingConcrete } from '../buildingConcrete';
+import { LOOK_BYTES, concreteOf, packConcrete } from '../../surface/look';
 import type { ChunkBuildingEdits } from '../worldEdits';
 import { buildStation } from '../fuel/kit';
 import type { StationRow } from '../../fuel/types';
@@ -27,12 +31,14 @@ export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number>; /** pack 
  *  where it now stands, and its floors can change. `stations`: the fuel stations whose canopy centre is in the chunk
  *  (src/fuel, Quality.fuel), built into the same streams by their kit (src/gen/fuel/kit.ts); `zones`: the stations whose
  *  canopy could cover this chunk's footprints, which are left out under it. */
+/** `concrete`: the walls the editor made concrete go to a mesh of their own (Quality.concrete, the module loaded:
+ *  src/gen/structs.ts); without it they are its plain colour */
 /** `shops`: with the shop gate models (Quality.shopGates): the shops' openings get gate records (the detail pass's
  *  `shopGates`) in place of their drawn shutters */
 /** `want`: 'shell' the authored buildings' shells, 'detail' their small parts, 'plan' nothing built (only which
  *  buildings are skipped and which are built by the roof kernel with authored settings: the roofs' parts, Quality.roofParts) */
 export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, specs: Map<string, HeroSpec>,
-  want: 'shell' | 'detail' | 'plan' = 'shell', packed = true, edits?: ChunkBuildingEdits | null, stations?: StationRow[], zones?: StationRow[], shops = false): HeroChunk {
+  want: 'shell' | 'detail' | 'plan' = 'shell', packed = true, edits?: ChunkBuildingEdits | null, stations?: StationRow[], zones?: StationRow[], shops = false, concrete = false): HeroChunk {
   const t0 = performance.now();
   const shopRecs: number[] | null = shops && want === 'detail' ? [] : null;
   const q = p.quant;
@@ -51,6 +57,10 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
   }
   const op = new Stream(ox, -oy), dt = new Stream(ox, -oy), gl = new Stream(ox, -oy);
   if (want === 'detail') op.off = gl.off = true; else dt.off = true;
+  // the walls made concrete: their faces, each with its building's number in its extra bytes, the buildings' ground
+  // heights and looks
+  const kn = concrete && want === 'shell' && structsReady() ? new Stream(ox, -oy) : null;
+  const knG: number[] = [], knL: number[] = [];
   let n = 0;
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
@@ -98,6 +108,14 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       party = [];
       for (let k = 0; k < Math.min(16, nr); k++) if (pm & (1 << k)) party.push([ring[k], ring[(k + 1) % nr]]);
     }
+    // (its walls as the editor has them: src/gen/hero/walls.ts)
+    const ov = edits?.overrides.get(b)?.procedural, sw = wallSwap(spec, ov, kn);
+    op.swap = sw; dt.swap = sw && { hex: sw.hex, to: null };
+    if (sw?.to) {
+      kn!.e[0] = knG.length & 255; kn!.e[1] = knG.length >> 8;
+      knG.push(g);
+      knL.push(...packConcrete(concreteOf(ov!.surfaceLook, buildingConcrete(ov!.concId ?? spec.id)), new Uint8Array(LOOK_BYTES)));
+    }
     try {
       buildHero(spec, { ring, g, gmin, seed, party, shops: shops ? { out: shopRecs, kind: ed?.shopGate, open: ed?.shopOpen } : undefined }, op, dt, gl);
       if (!spec.procedural?.roofOnly) skip.add(b);
@@ -105,6 +123,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     } catch (e) {
       console.error(`hero ${spec.id}:`, e);
     }
+    op.swap = dt.swap = op.twin = dt.twin = null;
   }
   if (want === 'plan') return { mesh: null, skip, overrides };
   for (const st of stations ?? []) {
@@ -115,8 +134,9 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       console.error(`fuel station ${st.id}:`, e);
     }
   }
-  if (!n || op.count + dt.count + gl.count === 0) return { mesh: null, skip, overrides };
-  if (MERGE) { op.merge(); dt.merge(); }
+  if (!n || op.count + dt.count + gl.count + (kn?.count ?? 0) === 0) return { mesh: null, skip, overrides };
+  if (MERGE) { op.merge(); dt.merge(); kn?.merge(); }
+  const kf = kn?.faces(), conc = kf ? wallFaces(kf, knG, Uint8Array.from(knL), ox, -oy) : undefined;
   const faces = [op.faces(), dt.faces(), gl.faces(true)];
   // in world axes, for all three
   const bounds = new Float32Array([
@@ -127,7 +147,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
   const lobby = packed && faces[2] ? lobbyPicks(faces[2], ox, -oy, terrain) : undefined;
   const [opaque, detail, glass] = packed ? faces : [op.part(), dt.part(), gl.part(true)];
   const shopGates = shopRecs?.length ? new Float32Array(shopRecs) : undefined;
-  return { mesh: { packed, origin: [ox, -oy], opaque, detail, glass, lobby, shopGates, buildings: n, tris, bounds, genMs: performance.now() - t0 }, skip, overrides };
+  return { mesh: { packed, origin: [ox, -oy], opaque, detail, glass, lobby, conc, shopGates, buildings: n, tris: tris + (kf?.tris ?? 0), bounds, genMs: performance.now() - t0 }, skip, overrides };
 }
 
 /** Where lit lobbies and shopfronts spill light at night: the ground-floor panes whose rooms are always lit (flags
@@ -165,6 +185,7 @@ export function heroTransfer(m: HeroMesh | null): ArrayBufferLike[] {
   const out: ArrayBufferLike[] = [m.bounds.buffer];
   if (m.lobby) out.push(m.lobby.buffer);
   if (m.shopGates) out.push(m.shopGates.buffer);
+  if (m.conc) for (const a of Object.values(m.conc) as ArrayBufferView[]) out.push(a.buffer);
   for (const part of [m.opaque, m.detail, m.glass]) {
     if (!part) continue;
     if (m.packed) {

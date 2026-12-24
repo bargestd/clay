@@ -7,6 +7,7 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { BuildingPlace } from '../data/worldEdits';
 import type { HeroSpec, ProceduralOverride } from '../hero/types';
 import type { ChunkMesh } from './buildings';
+import { concreteFar } from './buildingConcrete';
 import { CTX, TYP } from './typology';
 
 // roof:shape and roof:material codes of the pack (pipeline common.py), the M0 shells' building types (common.py BTYPE)
@@ -95,6 +96,9 @@ export function placedPack(list: BuildingPlace[], ci: number, cj: number, centre
     if (b.roofColour) pr.roofColour = b.roofColour as ProceduralOverride['roofColour'];
     if (b.wallColour) pr.wall = b.wallColour as ProceduralOverride['wall'];
     if (b.wallMat) pr.wallMat = b.wallMat as ProceduralOverride['wallMat'];
+    if (b.surfaceLook || b.wallMat === 'concrete') { pr.surfaceLook = b.surfaceLook; pr.concId = b.id; }
+    // (concrete walls have the concrete's own colour)
+    if (b.wallMat === 'concrete') pr.wall = concreteFar(b.surfaceLook, b.id);
     overrides.set(i, { id: b.id, floors: Math.max(1, b.floors), floorH: b.floorH, groundH: 3.2, procedural: pr, skin: [] });
   });
   const none = { first: 0, count: 0 };

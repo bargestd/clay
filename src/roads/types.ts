@@ -22,9 +22,34 @@ export interface FootbridgeSite {
   roads: [number, number][];
   /** stairs at the two ends of the path: direction relative to the walkway (rad), or null for "down along the road" */
   stairs: { at: 'start' | 'end'; dir: number | null }[];
+  /** the stairs and ramps on the map, each from the deck outwards: which end of the bridge (0 the start of the main
+   *  span's axis, 1 its end), what it is, its line in the bridge's axes */
+  ways: { end: 0 | 1; kind: 'stairs' | 'ramp'; line: [number, number][] }[];
+  /** the middles (local metres) of the satellite-traced shapes those run through: not drawn (src/gen/footbridgeClear.ts) */
+  clear: [number, number][];
 }
 
-export type FootbridgeStyle = 'arch' | 'girder';
+/** the city's designs (docs/research/footbridges/README.md; src/roads/footbridge.ts has their settings) */
+export type FootbridgeStyle = 'arch' | 'truss' | 'steel' | 'girder' | 'slim' | 'box';
+/** where an end's stairs or ramp goes: as on the map, beside the road to the left or the right of the span, both ways,
+ *  straight on (stairs only), or none */
+export type FootbridgeWay = 'map' | 'left' | 'right' | 'both' | 'out' | 'none';
+
+/** a footbridge's settings; what is not set is its design's or its site's own (src/roads/footbridge.ts) */
+export interface FootbridgeSet {
+  /** the stairs and the wheelchair ramp at each end (start, end); null where one is not set */
+  stairs?: [FootbridgeWay | null, FootbridgeWay | null];
+  ramp?: [FootbridgeWay | null, FootbridgeWay | null];
+  /** a ramp laid beside the road: how many lengths it folds into, and its slope (per cent) */
+  legs?: number;
+  slope?: number;
+  /** widths (m) */
+  width?: number; stairW?: number; rampW?: number;
+  rail?: 'bars' | 'lines' | 'mesh';
+  pier?: 'hammer' | 'round' | 'vase' | 'tower' | 'legs' | 'box';
+  /** the paint of its steel and its rails */
+  paint?: string;
+}
 
 /** an interchange kit seeded from the pipeline's elevated parts (tools/roads/interchanges.py -> interchanges.gen.ts) */
 export interface InterchangeSite {
@@ -68,6 +93,9 @@ export interface StructureEdit {
   style?: FootbridgeStyle;
   /** walking surface above the road (m) */
   deckH?: number;
+  /** a footbridge's own settings, and the look of its concrete (src/surface/look.ts) */
+  footbridge?: FootbridgeSet;
+  surfaceLook?: SurfaceLook;
   hidden?: boolean;
   /** a structure added in the toolbox (a copy of another, or a new one) */
   base?: string;

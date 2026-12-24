@@ -27,7 +27,8 @@ import { HistoryTextField } from '@sculptor/ui/HistoryTextField';
 import { Icon } from '@sculptor/ui/icons';
 import { browserPreferenceStore, readPreference, writePreference } from '@sculptor/state/preferences';
 import { ScrubField, fitsScrub } from '../ScrubField';
-import type { GroupItem, Item, Items } from './items';
+import { CompactTabbedView } from '../CompactTabbedView';
+import type { GroupItem, Item, Items, TabItem, TabsItem } from './items';
 
 /** each item's key among its siblings: its own, else its kind and name, made unique (a key stays the same while
  *  its item's value changes: the control keeps its state, a drag in particular) */
@@ -251,6 +252,35 @@ function List({ items, own, reorder }: { items: Items; own?: string; reorder: bo
   return <>{out}</>;
 }
 
+// ------------------------------------------------------------------ a pane's tabs: the one open, kept
+const TABS_KEY = 'panel-tabs';
+const decodeTabs = (raw: unknown): Record<string, string> | null => (!raw || typeof raw !== 'object' || Array.isArray(raw) ? null
+  : Object.fromEntries(Object.entries(raw).filter((x): x is [string, string] => typeof x[1] === 'string')));
+/** the tab open in each kind of pane (its `tabs` item's key), as the preferences keep it */
+const useTabs = create<Record<string, string>>(() => readPreference(prefs, TABS_KEY, decodeTabs) ?? {});
+/** the tab open in a pane */
+export const panelTab = (key: string): string | undefined => useTabs.getState()[key];
+/** a pane's tab opened (a tool that wants its settings showing may call it) */
+export function openPanelTab(key: string, id: string): void {
+  if (useTabs.getState()[key] === id) return;
+  const all = { ...useTabs.getState(), [key]: id };
+  useTabs.setState(all, true);
+  writePreference(prefs, TABS_KEY, all);
+}
+
+/** a `tabs` item: the compact tabs in the pane's flow (the row stays at the dock's top as it scrolls, the pane as tall
+ *  as what is in it), each tab's items a List of its own, its bands kept in order under the tab */
+function Tabs({ it }: { it: TabsItem }) {
+  const open = useTabs((s) => s[it.key]);
+  const shown = it.tabs.filter((t): t is TabItem => !!t && t.items.some(Boolean));
+  return (
+    <PanelOrderScope name={it.key}>
+      <CompactTabbedView className="ctv-flow" paneClassName="panel-tab-body" activeId={open ?? shown[0]?.id} onActiveChange={(id) => openPanelTab(it.key, id)}
+        tabs={shown.map((t) => ({ id: t.id, label: t.label, icon: t.icon, title: t.title, content: <List items={t.items} reorder /> }))} />
+    </PanelOrderScope>
+  );
+}
+
 function Node({ it, k }: { it: Item; k: string }): ReactNode {
   // (a band's open or shut is kept under the scope it stands in, where there is one)
   const scope = useContext(OrderScope);
@@ -294,6 +324,8 @@ function Node({ it, k }: { it: Item; k: string }): ReactNode {
       return <div className="kv"><span>{it.label}</span><b>{it.value}</b></div>;
     case 'divider':
       return <Divider />;
+    case 'tabs':
+      return <Tabs it={it} />;
     case 'custom':
       return <>{it.render()}</>;
   }

@@ -34,6 +34,8 @@
 //                                       by its height on the screen against the preset's caps, one call a frame
 //   wasm/accra-model -> src/wasm/model  the model editor's files (src/editor/model/glb.ts): a GLB's objects read into
 //                                       the editor's arrays, the edited objects written as a GLB (the editor only)
+//   wasm/accra-structs -> src/wasm/structs the footbridges (the structures worker), and an authored building's walls as
+//                                       concrete (a generation worker with one edited so): src/gen/structs.ts
 //   wasm/accra-ground -> src/wasm/ground the ground's height (src/gen/terrainSampler.ts): the heightmaps, coast, road beds,
 //                                       gradings and sculpting once a worker, and what is split and laid on them; also
 //                                       compiled into accra-gen, whose kernels read it where it lies
@@ -69,6 +71,8 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   leaves: ['wasm/accra-leaves', 'src/wasm/leaves', 'accra_leaves', 'raw'],
   // the game's leaves under its plants: the same crate with its feature `game` (src/workers/leaves.worker.ts)
   leaffall: ['wasm/accra-leaves', 'src/wasm/leaffall', 'accra_leaves', 'raw', 'game'],
+  // the footbridges' geometry (structures worker) and the authored buildings' concrete walls (generation workers)
+  structs: ['wasm/accra-structs', 'src/wasm/structs', 'accra_structs'],
   // the ground's height for the page and the workers without accra-gen, which holds the same crate (src/gen/groundKernel.ts)
   ground: ['wasm/accra-ground', 'src/wasm/ground', 'accra_ground'],
   // the model editor's files (src/editor/model/glb.ts): a model's objects read, the edited ones written as a GLB

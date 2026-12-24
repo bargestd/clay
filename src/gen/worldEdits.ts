@@ -8,10 +8,15 @@ import type { BlockEdits, BuildingEdit, CityDrainLine, KerbLine, MarkingLine, Su
 import { boxMeets, type Rect } from './clip';
 import type { HeroSpec, ProceduralOverride } from '../hero/types';
 import { centroid, type V2 } from './hero/outline';
+import { clearShapesIn } from './footbridgeClear';
+import { concreteFar } from './buildingConcrete';
 
 const PREFIX = ['w', 'r', 'ob', 'p'];
 /** metres between an ob@ id and a footprint's centroid */
 const OB_MATCH = 0.75;
+const NO_EDITS: Record<string, BuildingEdit> = {};
+/** half a chunk, and a building's reach past it (m) */
+const CLEAR_HALF = 300;
 
 let blocks: Record<string, BlockEdits> = {};
 
@@ -129,17 +134,18 @@ export interface ChunkBuildingEdits {
 
 /** the chunk's building edits, by pack index, or null when it has none */
 export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number, number]): ChunkBuildingEdits | null {
-  const be = blocks[`${s.ci},${s.cj}`]?.buildings;
-  if (!be) return null;
+  const be = blocks[`${s.ci},${s.cj}`]?.buildings ?? NO_EDITS;
   const ids = Object.keys(be);
-  if (!ids.length) return null;
-  const ob: { x: number; y: number; e: BuildingEdit }[] = [];
-  for (const id of ids) if (id.startsWith('ob@')) { const [x, y] = id.slice(3).split(',').map(Number); ob.push({ x, y, e: be[id] }); }
+  // (the shapes a footbridge's stairs or ramps run through are not drawn, unless he changed one)
+  const clear = clearShapesIn(centre[0] - CLEAR_HALF, centre[1] - CLEAR_HALF, centre[0] + CLEAR_HALF, centre[1] + CLEAR_HALF);
+  if (!ids.length && !clear.length) return null;
+  const ob: { x: number; y: number; e: BuildingEdit; id: string }[] = [];
+  for (const id of ids) if (id.startsWith('ob@')) { const [x, y] = id.slice(3).split(',').map(Number); ob.push({ x, y, e: be[id], id }); }
   const out: ChunkBuildingEdits = { skip: new Set(), overrides: new Map(), moved: new Map(), edited: new Set(), raw: new Map(), shaped: new Map(), geo: null };
   const q = p.quant, [ox, oy] = centre;
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
-    let e: BuildingEdit | undefined;
+    let e: BuildingEdit | undefined, id = '';
     let cx = NaN, cy = NaN;
     const ring = (): V2[] => {
       const r0 = p.ringFirst[b], v0 = p.ringVert[r0], nv = p.ringLen[r0], r: V2[] = [];
@@ -147,10 +153,11 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
       return r;
     };
     if (src === 2) {
-      if (!ob.length) continue;
+      if (!ob.length && !clear.length) continue;
       [cx, cy] = centroid(ring());
-      for (const o of ob) if (Math.abs(o.x - cx) < OB_MATCH && Math.abs(o.y - cy) < OB_MATCH) { e = o.e; break; }
-    } else e = be[PREFIX[src] + p.key[b]];
+      for (const o of ob) if (Math.abs(o.x - cx) < OB_MATCH && Math.abs(o.y - cy) < OB_MATCH) { e = o.e; id = o.id; break; }
+      if (!e) { if (clear.some(([x, y]) => Math.abs(x - cx) < OB_MATCH && Math.abs(y - cy) < OB_MATCH)) out.skip.add(b); continue; }
+    } else e = be[id = PREFIX[src] + p.key[b]];
     if (!e) continue;
     out.edited.add(b);
     out.raw.set(b, e);
@@ -174,12 +181,15 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
     if (e.tankDeck !== undefined) pr.tankDeck = e.tankDeck;
     if (e.wallColour) pr.wall = e.wallColour as ProceduralOverride['wall'];
     if (e.wallMat) pr.wallMat = e.wallMat as ProceduralOverride['wallMat'];
+    if (e.surfaceLook || e.wallMat === 'concrete') { pr.surfaceLook = e.surfaceLook; pr.concId = id; }
+    // (concrete walls have the concrete's own colour)
+    if (e.wallMat === 'concrete') pr.wall = concreteFar(e.surfaceLook, id);
     if (Object.keys(pr).length || e.floors) {
       // floors 0: the kernel keeps the data's height (src/gen/buildingsM5.ts applyOverride)
       out.overrides.set(b, { id: '', floors: e.floors ?? 0, floorH: e.floorH, groundH: e.floors ? 3.2 : undefined, procedural: pr, skin: [] });
     }
   }
-  if (!out.edited.size) return null;
+  if (!out.edited.size && !out.skip.size) return null;
   if (out.shaped.size || out.moved.size) out.geo = outlinesPack(p, centre, out);
   return out;
 }
@@ -356,7 +366,9 @@ export function editedPack(p: DecodedPack, s: ChunkSlice, centre: [number, numbe
       const shape = e.roof ? ROOF_SHAPE[e.roof] ?? (roof[b] & 15) : roof[b] & 15, mat = e.roofMat ? ROOF_MAT[e.roofMat] ?? (roof[b] >> 4) : roof[b] >> 4;
       roof[b] = (mat << 4) | shape;
     }
-    if (e.wallColour) { col ??= p.col.slice(); flags ??= p.flags.slice(); col[b] = hex565(e.wallColour); flags[b] |= 1 << 6; }
+    // (concrete walls: the concrete's own colour, worked out with the overrides above)
+    const wc = e.wallMat === 'concrete' ? ed.overrides.get(b)?.procedural?.wall : e.wallColour;
+    if (wc) { col ??= p.col.slice(); flags ??= p.flags.slice(); col[b] = hex565(wc); flags[b] |= 1 << 6; }
     if (e.roofColour) { rcol ??= p.rcol.slice(); flags ??= p.flags.slice(); rcol[b] = hex565(e.roofColour); flags[b] |= 1 << 5; }
   }
   if (h) out.h = h;

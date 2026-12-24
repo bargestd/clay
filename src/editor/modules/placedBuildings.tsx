@@ -21,6 +21,7 @@ import { Note } from '../ui/props';
 import { placedHeight, placedRings } from '../../gen/placedBuildings';
 import { CTX, TYP } from '../../gen/typology';
 import type { BuildingPlace } from '../../data/worldEdits';
+import { surfaceLookOf } from '../../surface/look';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 
 export const PLACED = 'g:placedbuildings';
@@ -70,7 +71,8 @@ export function placedEntity(r: BuildingPlace): EntityBase {
     position: [r.x, g, -r.y], rotation: [0, r.turn, 0], visible: !r.hidden,
     data: {
       placed: true, category: r.category, w: r.w, d: r.d, floors: r.floors, floorH: r.floorH ?? null, typ: r.typ, ctx: r.ctx ?? null,
-      roof: r.roof ?? '', roofMat: r.roofMat ?? '', roofColour: r.roofColour ?? '', wallColour: r.wallColour ?? '', wallMat: r.wallMat ?? '', model: r.model ?? '',
+      roof: r.roof ?? '', roofMat: r.roofMat ?? '', roofAge: r.roofAge ?? -1, roofColour: r.roofColour ?? '', wallColour: r.wallColour ?? '', wallMat: r.wallMat ?? '', model: r.model ?? '',
+      shape: r.shape ?? null, surfaceLook: r.surfaceLook ?? null,
     },
   });
 }

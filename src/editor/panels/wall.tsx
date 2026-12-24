@@ -6,7 +6,8 @@ import { setData, setDataStep } from '../ui/props';
 import { button, color, group, note, row, section, select, slider, sub, toggle, type Items } from '../ui/panel/items';
 import { WALL_MATS, WALL_MAT_HEIGHT, wallNameOf } from '../../data/worldEdits';
 import { isDrawn, optsForType, wallPath } from '../modules/walls';
-import { BARB, FENCES, GATE_RANGE, MEDIAN, PIERED, PIER_RANGE, PLINTH_DEFAULT, PLINTH_RANGE, STAGGER_RANGE, TAPER_DEFAULT, TAPER_RANGE, WALL_MAT } from '../../gen/wallStyles';
+import { BARB, FENCES, GATE_RANGE, MEDIAN, PIERED, PIER_RANGE, PLINTH_DEFAULT, PLINTH_RANGE, STAGGER_RANGE, TAPER_DEFAULT, TAPER_RANGE, WALL_MAT, barrierConcrete } from '../../gen/wallStyles';
+import { concreteData, concreteSection, type ConcreteOf } from '../ui/look/concreteItems';
 
 /** the mesh fence's top on a median barrier (m above the ground) */
 const MESH_TOP = [1.2, 3.5] as const;
@@ -14,6 +15,11 @@ const MESH_TOP = [1.2, 3.5] as const;
 const MAT_OPTIONS = WALL_MATS.map((m, i) => ({ value: String(i), label: m }));
 /** a steel guard rail's beams (src/gen/wallStyles.ts WallOpts.faces) */
 const FACE_OPTIONS = [{ value: '0', label: 'Both faces (a median)' }, { value: '1', label: 'Left of its line' }, { value: '2', label: 'Right of its line' }];
+
+/** a jersey barrier's concrete as its look is kept and drawn (its id as the walls job names it: src/gen/walls.ts) */
+export const barrierOf = (e: EntityBase): ConcreteOf =>
+  concreteData(e, barrierConcrete(isDrawn(e) ? e.id.replace(/^dwall:/, '') : `${String(e.data.block)}:${Number(e.data.i)}`), 'Barrier concrete');
+const barrierConcreteSection = (e: EntityBase) => concreteSection(barrierOf(e), { open: true });
 
 /** which way a fence's barbed wire leans (src/gen/wallStyles.ts WallOpts.barbLean) */
 const LEANS = [{ value: 'left', label: 'Left of its line' }, { value: 'right', label: 'Right of its line' }, { value: 'up', label: 'Straight up' }];
@@ -105,6 +111,7 @@ export function wallsPanel(e: EntityBase): Items {
       note(FENCES.has(Number(d.mat)) && isDrawn(e) ? 'Shows on every quality preset, near the ground.' : isDrawn(e) ? "Built like the city's walls (High and Ultra show walls)."
         : 'The eye or Delete hides it (undo brings it back). Walls show on High and Ultra, near the ground.'),
     ].filter(Boolean) as Items)),
+    ...(Number(d.mat) === WALL_MAT.median ? [barrierConcreteSection(e)] : []),
     ...wallPath.panel(e),
   ], { tone: 'selection', key: 'wall' })];
 }

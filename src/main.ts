@@ -362,6 +362,10 @@ async function main(): Promise<void> {
   // presets that have it)
   const concMat = q.concrete > 0 && q.bridgePaths && roadUniforms.uWearNoise.value ? createConcreteMaterial(roadUniforms, shared) : null;
   if (concMat) void concMeta();
+  // (a building's own concrete, its walls or flat roof, is drawn by the buildings' program: src/gen/buildingConcrete.ts)
+  const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr, roofKit: q.roofKit,
+    openings: q.openings, openU: openStore?.uniforms, conc: concMat ? roadUniforms : null, shops: q.shopRoom > 0 ? { level: q.shopRoom, u: shopLight.u } : null });
+  shopLight.on = q.m5 && q.openings > 0 && q.shopRoom > 0;
   // (covered drains' tops traced on the concrete library's precast: Quality.drainCover)
   const coverMat = concMat && q.drainCover > 0 ? createDrainCoverMaterial(roadUniforms, shared) : null;
   const drainMaskMat = createDrainMaskMaterial();
@@ -786,7 +790,7 @@ async function main(): Promise<void> {
   structMat.stencilWrite = false;                     // drains never cut a bridge
   const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear, q.groundDetail, q.gullyDepth);
   structDecalMat.stencilWrite = false;
-  const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
+  const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl, nearTops: q.nearTops, concMat });
   // the bridges (src/bridges, world.json `bridges`): built by the road chunks in place of the pipeline's decks, and of
   // the interchange kits made from those decks, so the kits stand down while they are on
   const bridgesOn = q.bridgePaths && (worldEdits.data.bridges?.length ?? 0) > 0;
@@ -901,7 +905,7 @@ async function main(): Promise<void> {
   let throwPieces: (bodies: Float32Array, boxes: Float32Array, walls: ChunkMesh['fractureWalls']) => boolean = () => false;
   const fracturePieces = new FracturePiecesDraw((b, x, w) => throwPieces(b, x, w));
   const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
-    buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene),
+    buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene, openStore, concMat),
     roadLayer(roadMat, decalMat, q, scene, (ci, cj, tile) => {
       roadBed.set(ci, cj, tile);
       bedAtlas.set(ci, cj, tile);
@@ -913,8 +917,8 @@ async function main(): Promise<void> {
     // the bridges the editor is changing, on their own (nothing until one is changed: src/bridges/editing.ts)
     ...(q.bridgePaths ? [bridgeLayer(roadMat, decalMat, q, () => bridgesApart.size > 0, concMat)] : []),
     // M5: compound walls and gates (and their wire mesh: src/render/wireMesh.ts, Quality.wireMesh), LOD0 building detail
-    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces, q.lod0Radius, q.wireMesh > 0 ? { ...createWireMeshMaterial(q.wireMesh, shared.uHaze), scene } : null), buildingDetailLayer(props, q),
-      ...(q.roofKit > 0 && q.roofParts > 0 ? [roofPartsLayer(buildingMat, q)] : [])] : []),
+    ...(q.m5 ? [wallLayer(buildingMat, q, gates, wallSpikes, fracturePieces, q.lod0Radius, q.wireMesh > 0 ? { ...createWireMeshMaterial(q.wireMesh, shared.uHaze), scene } : null, concMat), buildingDetailLayer(props, q, balconies),
+      ...(q.roofKit > 0 && q.roofParts > 0 ? [roofPartsLayer(buildingMat, q, landmarkMats)] : [])] : []),
     // without M5 (Low, Medium) the walls as plain boxes near the camera, in the buildings' M0 program: the physics has
     // them on every preset, so a car never stops at a wall nobody can see (Quality.plainWalls)
     ...(!q.m5 && q.plainWalls > 0 ? [wallLayer(buildingMat, q, null, null, null, q.plainWalls)] : []),

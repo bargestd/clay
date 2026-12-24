@@ -419,7 +419,11 @@ export interface ProceduralOverride {
   roofAge?: number;
   roofColour?: Hex;
   wall?: Hex;
-  wallMat?: 'render' | 'block' | 'glass' | 'metal';
+  wallMat?: 'render' | 'block' | 'glass' | 'metal' | 'concrete';
+  /** its concrete's look (walls of concrete, a flat roof's slab) and the id its default is drawn from:
+   *  src/gen/buildingConcrete.ts */
+  surfaceLook?: SurfaceLook;
+  concId?: string;
   /** the kernel draws only the roof (its straight skeleton fits any plan, courtyards too) and the spec's skin the walls
    *  below it: authored facades under pitched roofs on L, T and U plans */
   roofOnly?: boolean;

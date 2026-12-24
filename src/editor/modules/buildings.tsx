@@ -18,7 +18,8 @@ import { blockAt, parseKey } from './blocks';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import type { BuildingEdit } from '../../data/worldEdits';
-import { BuildingsPanel, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, recOf, removedPlaced, seedPlaced } from './placedBuildings';
+import { surfaceLookOf } from '../../surface/look';
+import { BuildingsPanel, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, placedReach, recOf, removedPlaced, seedPlaced } from './placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
 import { keepShown } from '../shown';
 import { onShape, outlineRings, shapeDouble, shapePress } from './buildingShape';
@@ -50,7 +51,10 @@ function buildingEntity(key: string, i: number): EntityBase | null {
       floors: ed.floors ?? null, floorH: ed.floorH ?? null, roof: ed.roof ?? '', roofMat: ed.roofMat ?? '',
       roofColour: ed.roofColour ?? '', wallColour: ed.wallColour ?? '', wallMat: ed.wallMat ?? '',
       roofKind: ed.roofKind ?? '', roofAge: ed.roofAge ?? -1,
-      shopGate: ed.shopGate ?? -1, shopOpen: ed.shopOpen ?? -1,
+      // (its concrete's look, only what was set: src/gen/buildingConcrete.ts)
+      surfaceLook: ed.surfaceLook ?? null,
+      parapet: ed.parapet ?? -1, coping: ed.coping === undefined ? '' : ed.coping ? 'on' : 'off', tankDeck: ed.tankDeck === undefined ? '' : ed.tankDeck ? 'on' : 'off',
+      shopGate: ed.shopGate ?? -1, shopOpen: ed.shopOpen ?? -1, shopSells: ed.shopSells ?? -1, shopStock: ed.shopStock ?? -1,
       // (its outline reshaped: src/editor/modules/buildingShape.tsx)
       shape: ed.shape ?? null,
       // (its balconies: src/editor/panels/balcony.tsx)

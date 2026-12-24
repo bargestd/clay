@@ -26,7 +26,9 @@ import { setDataStep } from '../ui/props';
 import { FOOTBRIDGE_SITES } from '../../roads/footbridges.gen';
 import { INTERCHANGE_SITES } from '../../roads/interchanges.gen';
 import type { Placed } from '../../roads/structures';
-import type { AreaEdit, FootbridgeStyle, KitDeckEdit, StructureEdit, SurfaceKind } from '../../roads/types';
+import { DESIGNS } from '../../roads/footbridge';
+import type { SurfaceLook } from '../../surface/look';
+import type { AreaEdit, FootbridgeSet, FootbridgeStyle, KitDeckEdit, StructureEdit, SurfaceKind } from '../../roads/types';
 import { WAY_CLASS, wayLine, type Way } from '../../roads/ways';
 import { roadIndexUsable } from './cityRoads';
 import { type Pt } from '../draw';
@@ -57,7 +59,7 @@ export function structureEntity(p: Placed, id = `structure:${p.id}`): EntityBase
     data: {
       type: p.kind, site: p.kind === 'footbridge' ? p.site.id : p.site.id, base: e?.base ?? null,
       style: p.kind === 'footbridge' ? e?.style ?? p.site.style : null, deckH: e?.deckH ?? null, levels: e?.levels ?? null,
-      decks: e?.decks ?? null, named: e?.name ?? null,
+      decks: e?.decks ?? null, named: e?.name ?? null, footbridge: e?.footbridge ?? null, surfaceLook: e?.surfaceLook ?? null,
     },
   });
 }
@@ -78,6 +80,8 @@ function editOf(e: EntityBase): StructureEdit {
   if (d.deckH !== null && d.deckH !== undefined) out.deckH = d.deckH as number;
   if (d.levels !== null && d.levels !== undefined) out.levels = d.levels as number;
   if (d.decks) out.decks = d.decks as Record<string, KitDeckEdit>;
+  if (d.footbridge) out.footbridge = d.footbridge as FootbridgeSet;
+  if (d.surfaceLook) out.surfaceLook = d.surfaceLook as SurfaceLook;
   return out;
 }
 
@@ -88,6 +92,12 @@ const sameEdit = (a: StructureEdit | undefined, b: StructureEdit): boolean => {
   return true;
 };
 
+/** what a footbridge put down by hand starts with: stairs at both ends, and ramps on the designs that have them */
+const newFootbridge = (style: FootbridgeStyle): FootbridgeSet => {
+  const r = DESIGNS[style].ramps ? 'right' : 'none';
+  return { stairs: ['left', 'left'], ramp: [r, r] };
+};
+
 /** an edit that says nothing but the structure's own site */
 function isSiteAsIs(e: StructureEdit): boolean {
   const fb = FOOTBRIDGE_SITES.find((x) => x.id === e.id), ic = INTERCHANGE_SITES.find((x) => x.id === e.id);
@@ -96,7 +106,7 @@ function isSiteAsIs(e: StructureEdit): boolean {
   const near = (a: number | undefined, b: number) => a === undefined || Math.abs(a - b) < 0.01;
   return near(e.x, site.x) && near(e.y, site.y) && near(e.heading, fb ? fb.heading : 0) && !e.hidden && !e.name
     && (!e.scale || e.scale.every((v) => Math.abs(v - 1) < 1e-3)) && (!fb || !e.style || e.style === fb.style)
-    && e.deckH === undefined && e.levels === undefined && !e.decks;
+    && e.deckH === undefined && e.levels === undefined && !e.decks && !e.footbridge && !e.surfaceLook;
 }
 
 /** the interchange deck last clicked in the view, shown first in its Properties */
@@ -493,7 +503,9 @@ export function roadsModule(): AccraModule {
       return entity({
         id, name: 'New footbridge', kind: 'structure', parentId: GROUP_STRUCTURES,
         position: [x, pos[1], -y], rotation: [0, near.heading, 0],
-        data: { type: 'footbridge', site: near.id, base: near.id, style: useTools.getState().bridgeStyle, deckH: null, levels: null, decks: null, named: 'New footbridge' },
+        data: { type: 'footbridge', site: near.id, base: near.id, style: useTools.getState().bridgeStyle, deckH: null, levels: null, decks: null, named: 'New footbridge', surfaceLook: null,
+          // (its own ways up beside the road, not the ones its design was copied from has on the map)
+          footbridge: newFootbridge(useTools.getState().bridgeStyle) },
       });
     },
     contextMenu: {

@@ -58,11 +58,17 @@ export interface NoteItem extends Base { type: 'note'; text: ReactNode; tone?: T
 /** a read-out: a name and its value */
 export interface RowItem extends Base { type: 'row'; label: string; value: ReactNode }
 export interface DividerItem extends Base { type: 'divider' }
+/** the pane's content under compact tabs (src/editor/ui/CompactTabbedView.tsx; Kobina, 18 Dec 2026: "add compact tabs
+ *  support to the properties dock tab so that entities can organise their settings tab content using them"). `key`
+ *  names the kind of pane: the tab open is kept under it, so the next building picked opens on the same tab. A tab
+ *  with nothing in it is left out */
+export interface TabsItem extends Base { type: 'tabs'; key: string; tabs: (TabItem | false | null | undefined)[] }
+export interface TabItem { id: string; label: string; icon?: ReactNode; /** its tooltip */ title?: string; items: Items }
 /** anything else (a list dragged to reorder, a picker): a component of its own */
 export interface CustomItem extends Base { type: 'custom'; key: string; render(): ReactNode }
 
 export type Item = GroupItem | SectionItem | SubItem | SliderItem | SwitchItem | CheckItem | SelectItem | ColorItem | TextItem | ButtonItem
-  | ButtonsItem | NoteItem | RowItem | DividerItem | CustomItem;
+  | ButtonsItem | NoteItem | RowItem | DividerItem | TabsItem | CustomItem;
 export type Items = (Item | false | null | undefined | 0 | '')[];
 
 // ------------------------------------------------------------------ builders (the config in one line each)
@@ -89,6 +95,8 @@ export const buttons = (...items: (ButtonItem | false | null | undefined)[]): Bu
 export const note = (text: ReactNode, o: O<NoteItem, 'text'> = {}): NoteItem => ({ type: 'note', text, ...o });
 export const row = (label: string, value: ReactNode, o: O<RowItem, 'label' | 'value'> = {}): RowItem => ({ type: 'row', label, value, ...o });
 export const divider = (): DividerItem => ({ type: 'divider' });
+export const tabs = (key: string, list: TabsItem['tabs']): TabsItem => ({ type: 'tabs', key, tabs: list });
+export const tab = (id: string, label: string, items: Items, o: Omit<TabItem, 'id' | 'label' | 'items'> = {}): TabItem => ({ id, label, items, ...o });
 export const custom = (key: string, render: () => ReactNode): CustomItem => ({ type: 'custom', key, render });
 
 /** an entity's pane: its items, for the selected entity */

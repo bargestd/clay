@@ -682,9 +682,9 @@ const FACADE_GLSL = /* glsl */ `
       rough = 0.95;
     }
     float dust = (1.0 - smoothstep(0.0, 0.9, v + (vnoise(vec2(u * 2.5, 0.5)) - 0.5) * 0.6)) * 0.42;
-    alb = mix(alb, alb * vec3(1.06, 0.78, 0.58) * 0.92, dust * (1.0 - win));
+    alb = mix(alb, alb * vec3(1.06, 0.78, 0.58) * 0.92, dust * (1.0 - win) * (1.0 - fConc));
     float mot = 0.93 + 0.14 * vnoise(vec2(u * 0.9, v * 1.1) + sd * 40.0);
-    alb *= mix(mot, 1.0, lod * 0.7);
+    alb *= mix(mix(mot, 1.0, lod * 0.7), 1.0, max(fOpen, fConc));
     // night: a share of the openings is lit
     float litW = step(0.6, bhash(bi + floor(sd * 255.0), fi + hs * 13.0)), lit = litW * glassK;
     #if FACADE_GLASS > 1
@@ -995,11 +995,24 @@ export function setRoofRanges(depth: number, shadow: number): void {
   setFadeReach('roofShadow', shadow);
 }
 
-export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look = { glass: 0, relief: 0, ssr: false, roofKit: 0 }): THREE.MeshStandardMaterial {
+/** the roads' floating origin as a flat roof's metres (east, north): read when a program's uniforms are set */
+const concOrigin = (u: RoadUniforms): { value: THREE.Vector2 } => {
+  const v = new THREE.Vector2();
+  return { get value() { const o = u.uOrigin.value as THREE.Vector3; return v.set(o.x, -o.z); } };
+};
+
+export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look: { glass: number; relief: number; ssr: boolean; roofKit: number; openings?: number; openU?: OpeningsUniforms | null; conc?: RoadUniforms | null; shops?: { level: number; u: ShopStockUniforms } | null } = { glass: 0, relief: 0, ssr: false, roofKit: 0 }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   const glass = m5 ? look.glass : 0, relief = m5 && look.relief > 0, ssr = glass > 0 && look.ssr;
   const roofKit = m5 ? Math.min(2, Math.max(0, look.roofKit | 0)) : 0;
-  m.defines = { USE_UV: '', FACADE_GLASS: glass, FACADE_RELIEF: relief ? 1 : 0, ROOF_KIT: roofKit, RK_STEPS: roofKit > 1 ? 16 : 8, RK_REFINE: roofKit > 1 ? 4 : 3 };
+  // (Quality.openings: the buildings' own doors and windows, from the records in look.openU; 0 without them)
+  const openings = m5 && look.openU ? Math.min(2, Math.max(0, (look.openings ?? 0) | 0)) : 0;
+  // (Quality.concrete: the buildings whose walls or flat roof are concrete with a look of their own, drawn by
+  // src/surface/glsl.ts from the look in their openings record; needs the close-up block's surface directions)
+  const conc = openings > 0 && (relief || glass > 0 || roofKit > 0) && look.conc ? look.conc : null;
+  // (Quality.shopRoom: what the shops sell, behind their openings; its kind and how full from the openings' record)
+  const shops = openings > 0 && glass > 0 && look.shops && look.shops.level > 0 ? look.shops : null;
+  m.defines = { USE_UV: '', SHOP_ROOM: shops?.level ?? 0, FACADE_GLASS: glass, FACADE_RELIEF: relief ? 1 : 0, ROOF_KIT: roofKit, RK_STEPS: roofKit > 1 ? 16 : 8, RK_REFINE: roofKit > 1 ? 4 : 3, OPENINGS: openings, CONC: conc ? 1 : 0 };
   if (m5) (m.defines as Record<string, string>).M5 = '';
   if (ssr) (m.defines as Record<string, string>).FACADE_SSR = '';
   FACADE.uFacade.value.set(glass > 0 ? 1 : 0, relief ? look.relief : 0);
@@ -1008,6 +1021,14 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, uShopR: FACADE.uShopR, ...CITY_PROBE, ...ROOF_KIT_U, uFade: fadeUniform,
       uRelief: { value: rt?.tex ?? null }, uReliefG: { value: rt?.g ?? new THREE.Vector2() } });
+    if (openings > 0 && look.openU) Object.assign(sh.uniforms, look.openU);
+    if (shops) Object.assign(sh.uniforms, shops.u);
+    if (conc) {
+      Object.assign(sh.uniforms, concUniforms, { uConcO: concOrigin(conc), uWearNoise: conc.uWearNoise });
+      sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        reflectedLight.indirectDiffuse *= ccAO;
+        reflectedLight.indirectSpecular *= mix(1.0, ccAO, 0.6);`);
+    }
     wetPatch(sh, shared);
     if (roofKit > 1) {
       // the roofs' self-shadow darkens the sun only (not the sky): after each directional light's own shadow
@@ -1069,8 +1090,18 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
         ${NOISE_GLSL}
         ${CRACK_GLSL}
         ${FACADE_GLSL}
-        #if ROOF_KIT > 0
+        #if ROOF_KIT > 0 || CONC > 0
         ${FADE_GLSL}
+        #endif
+        #if CONC > 0
+        float ccAO = 1.0;
+        uniform mediump sampler2DArray uCA; uniform mediump sampler2DArray uCN; uniform mediump sampler2DArray uCO;
+        uniform vec4 uCMean[5];
+        uniform sampler2D uWearNoise;
+        uniform vec2 uConcO;
+        vec4 nz4(vec2 p, int salt){ return textureLod(uWearNoise, (p + vec2(float(salt) * 7.31, float(salt) * 3.17)) * ${(1 / NOISE_CELLS).toFixed(6)}, 0.0); }
+        ${ANTI_TILE_GLSL}
+        ${CONC_GLSL}
         #endif
         ${ROOF_GLSL}
         #endif`)
@@ -1091,6 +1122,49 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           noWin = max(noWin, step(6.5, typ) * step(typ, 10.5) + step(20.5, typ) * step(typ, 23.5));   // kiosks, huts, sheds, warehouses, fuel canopies, carports, construction
           noWin = min(noWin, 1.0);
           float pxm = max(max(fwidth(vUv.x), fwidth(vUv.y)), 1e-4);
+          #if OPENINGS > 1
+          {
+            // the view across the wall per metre of depth behind it (x along u, y up v), for the openings' reveals; its
+            // weight fades out by OP_DEPTH_R (derivatives here, outside every branch)
+            vec3 oP0 = dFdx(-vViewPosition), oP1 = dFdy(-vViewPosition);
+            vec2 oU0 = dFdx(vUv), oU1 = dFdy(vUv);
+            vec3 oT = cross(oP1, normal) * oU0.x + cross(normal, oP0) * oU1.x, oB = cross(oP1, normal) * oU0.y + cross(normal, oP0) * oU1.y;
+            oT *= inversesqrt(max(dot(oT, oT), 1e-24));
+            oB *= inversesqrt(max(dot(oB, oB), 1e-24));
+            vec3 oD = normalize(-vViewPosition);
+            float oN = max(-dot(oD, normal), 0.2);
+            opPar = vec3(clamp(vec2(dot(oD, oT), dot(oD, oB)) / oN, -3.0, 3.0), 1.0 - smoothstep(25.0, 40.0, length(vViewPosition)));
+          }
+          #endif
+          #if CONC > 0
+          vec2 ccSl = vec2(0.0);
+          if (vOpX.y > 4095.5 && trim < 0.5) {
+            // concrete with a look of its own (src/gen/buildingConcrete.ts): its walls (the flag's 1), gables and
+            // undersides, or a flat roof's slab and its parapet's inside (2). The wall's windows and doors go over it below
+            float ccF = floor(vOpX.y / 4096.0);
+            bool ccDeck = cls > 7.5 && cls < 8.5, ccPar = cls > 4.5 && cls < 5.5;
+            bool ccWall = cls < 0.5 || (cls > 3.5 && cls < 5.5) || (cls > 8.5 && cls < 9.5);
+            if ((ccWall && mod(ccF, 2.0) > 0.5) || ((ccDeck || ccPar) && ccF > 1.5)) {
+              opAt = ivec2(vOpX.zw);
+              vec4 cT = opTex(4);
+              vec3 cN = inverseTransformDirection(normal, viewMatrix);
+              bool cUp = cN.y > 0.7, cDown = cN.y < -0.7;
+              // (the walls' top over this point: the runs start there)
+              vec2 cH = vec2(ccDeck || cDown ? 10.0 : vUv.y, max((floor(cT.z / 4.0) * 256.0 + cT.w) * 0.05 - vHazeW.y, 0.0));
+              if (cUp) cH.y = 0.0;
+              // (a wall starts its metres at its corner: each shifted its own way, or every wall would begin alike; a
+              // parapet's cap and a soffit have no metres of their own and take the plain colour)
+              vec2 cP = ccDeck ? vUv : vec2(mod(vUv.x, 5000.0), vUv.y), cO = ccDeck ? uConcO : vec2(floor(vStyle.w) * 3.7 + floor(vWallA.z) * 1.9, 0.0);
+              float cDist = length(vViewPosition), cPx = max(length(dFdx(vViewPosition)), length(dFdy(vViewPosition)));
+              vec3 cAlb; float cRough, cAo;
+              concSurface(opTex(12), opTex(13), opTex(14), cP, cO, cH, cN, cUp, cDown, (cUp && ccPar) || cDown ? 1e4 : cDist, cPx,
+                nz4(vHazeW.xz * 0.09, 53).g, cAlb, cRough, cAo, ccSl);
+              ccSl *= mix(0.25, 1.0, smoothstep(0.1, 0.55, abs(dot(normal, normalize(vViewPosition)))));
+              diffuseColor.rgb = cAlb * vec3(${(255 / 214).toFixed(4)}, ${(255 / 212).toFixed(4)}, ${(255 / 206).toFixed(4)});
+              roughnessFactor = cRough; ccAO = cAo; fConc = 1.0;
+            }
+          }
+          #endif
           if (roofCls < 0.5 && trim < 0.5) {
             facade(diffuseColor.rgb, roughnessFactor, totalEmissiveRadiance, vUv, pxm, cls, typ, noWin, vStyle, vWallA, uNight);
             if (vWallA.w > 3.5 && vWallA.w < 4.5) metalnessFactor = 0.3;                // (galvanised steel)
@@ -1100,7 +1174,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           #if ROOF_KIT > 0
           rKind = roofCls > 0.5 && uRoofKit.z < 0.5 ? floor(vWallA.x + 0.5) : 0.0;
           #endif
-          if (roofCls > 0.5 && rKind < 0.5) {
+          if (roofCls > 0.5 && rKind < 0.5 && fConc < 0.5) {
             // roof surfaces: uv = (metres along the eave, metres up the slope); flat roofs use world metres
             vec2 rs = vUv;
             float seedR = vStyle.w / 255.0;
@@ -1159,6 +1233,14 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           float sPx = max(max(length(sU0), length(sU1)), 1e-5);            // metres a pixel
           float sDist = length(vHazeW - cameraPosition);
           #endif
+          #if CONC > 0
+          if (fConc > 0.5) {
+            // (the concrete's own relief, not on the glass or a door)
+            float cK = (1.0 - fGlass) * (1.0 - fOpen);
+            normal = normalize(normal + 0.9 * cK * (ccSl.x * sT + ccSl.y * sB));
+            ccAO = mix(1.0, ccAO, cK);
+          }
+          #endif
           #if ROOF_KIT > 0
           if (rKind > 0.5) {
             ${ROOF_BODY}
@@ -1168,7 +1250,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           }
           #endif
           #if FACADE_RELIEF
-          if (sDist < uFacade.y && fGlass < 0.999 && rKind < 0.5 && trim < 0.5) {
+          if (sDist < uFacade.y && fGlass < 0.999 && rKind < 0.5 && trim < 0.5 && fConc < 0.5) {
             // the normal bent by the surface's relief at two scales, gone where the camera is beyond the range; the
             // mipmaps take the relief out as it gets smaller than a pixel. Hollows a little darker.
             float sK = (1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist)) * (1.0 - fGlass) * (1.0 - fOpen);
@@ -1234,7 +1316,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
             }
             normal = normalize(normal - sK * (sSl.x * sT + sSl.y * sB));
           }
-          if (roofCls < 0.5 && trim < 0.5 && (cls < 2.5 || cls > 3.5) && sDist < uFacade.y * 1.8 && (vWallA.w < 3.5 || vWallA.w > 4.5)) {
+          if (roofCls < 0.5 && trim < 0.5 && (cls < 2.5 || cls > 3.5) && sDist < uFacade.y * 1.8 && (vWallA.w < 3.5 || vWallA.w > 4.5) && fConc < 0.5) {
             // weathering on the walls, out to 1.8 times the relief's range (one fetch: surfaces.ts layer 2): mould
             // and rain streaks running down, repainted patches, and on rendered blockwork the blocks' joints
             // ghosting through the render (450 x 200 mm, every other building)
