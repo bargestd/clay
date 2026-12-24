@@ -473,8 +473,9 @@ a missing name. The game page itself was not opened. **Until the module is built
 - **`db7fcaef`, made by the shore session**: the sea, with the beaches session's lines in `terrain.ts` and gpuocean that are mixed with it, and the research. The shore's own part is `8a28d2a5` after it.
 - **Checked from a checkout of `8a28d2a5` by itself**: no type errors; `accra-sea` 45 tests and 1 left out, `accra-ground` 15; `washcheck` the same to the bit, `seencheck` 20,000 cameras the same;
   `playground/surf.html` opened once on High, on Medium and with the new sea off, drawn with no shader or page error.
-- **Two builds in it were behind their source** and came in the commit after. `src/wasm/ground` still had the beach's bed as it was before 23 Dec 19:26 (its bar 35 m out and 1.45 m under, not 46 m and
-  2.2 m): **`wasm/accra-ground` takes `accra-sea`'s `bed.rs` in, so a change there needs `npm run wasm -- sea ground`**, not `sea` alone. And `accra-ground` did not build at all for a
+- **Three builds in it were behind their source**: ground and sea came in `8eddcf9b`, `src/wasm/pkg` (the city's kernel) in the commit after that. `src/wasm/ground` still had the beach's bed as it was before 23 Dec 19:26 (its bar 35 m out and 1.45 m under, not 46 m and
+  2.2 m): **`wasm/accra-ground` takes `accra-sea`'s `bed.rs` in, and `accra-gen` takes accra-ground in, so a change there needs `npm run wasm -- sea ground gen`**, not `sea` alone (the city's had the bar 40 m out; the city it makes is the same to the bit, `tools/terrain/portcheck.mjs`, 700 chunks: nothing reads the bed with the new sea off). And `accra-ground` did not build at all for a
   while: `spray` in `accra-sea/src/lib.rs` had no `cfg(feature = "wasm")` over it.
 - **Not in git and needed**: `public/textures/craft_albedo.ktx2`, `craft_albedo_half.ktx2`, `craft_normal.ktx2`, `craft.bin` (ignored like all of `public/textures`; `tools/models/craftpack.mjs` makes them).
-- `tools/sea/kindcheck.mjs` compares with HEAD, which now has the sea: give it the commit before, `2a004639`.
+- `tools/sea/kindcheck.mjs` compares with HEAD, which now has the sea. Against the commit before it, `2a004639`, its first line fails (61,495 plants and rocks, not 62,019): the sea bed rocks were made again on 23 Dec
+  (`reefrock.rs`), and what grows on them moved with their shapes. With the old code given the new rocks it is the same to the byte, and every other line is right.
