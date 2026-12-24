@@ -17,7 +17,7 @@ import { floatDraft } from '../assetGeo';
 
 /** the paintings, in run.rs CRAFTS' order: the canoes' four, the jet skis' three */
 const PAINTED = ['accra/canoe#18', 'accra/canoe#19', 'accra/canoe#20', 'accra/canoe#21', 'accra/jetski#0', 'accra/jetski#1', 'accra/jetski#2'];
-/** from how far off a boat's wake is drawn (m) */
+/** from how far off a boat's wake is drawn at most (m); from low over the water less far, where it is too flat to be seen (view.rs) */
 const REACH = 900;
 /** how much deeper a canoe sits when the sea is kept out of her (Quality.hulls): laden, 0.42 of her 0.95 m */
 const LADEN = 0.14;
@@ -48,13 +48,15 @@ export class BoatRuns {
   private round = new Float32Array(0);
   private trail = new Float32Array(0);
   private tiles = new Float64Array(0);
+  private boxes = new Float64Array(0);
   private none = true;
+  /** the highest the picture has been (px): how large a thing is in it is not to change with the resolution held for the frame rate */
+  private tall = 0;
   private readonly spray: BoatSpray | null;
-  private readonly heap = (): ArrayBufferLike => seaMemory().buffer;
 
   /** `most` Quality.wakes; `laden`: the sea is kept out of the boats; `ground`: the height of the bed at x, y (north); `drops`
    *  Quality.wakeSpray and what the water they throw up is drawn in (0 or none: they throw none) */
-  constructor(private readonly assets: PlacedAssets, private readonly most: number, private readonly laden: boolean, private readonly ground: (x: number, y: number) => number, drops = 0, into: SprayView | null = null) {
+  constructor(private readonly assets: PlacedAssets, private readonly most: number, private readonly laden: boolean, private readonly ground: (x: number, y: number) => number, drops = 0, private readonly into: SprayView | null = null) {
     this.spray = drops > 0 && into ? new BoatSpray(into, drops, () => this.clock) : null;
     this.group.name = 'boat_runs';
     this.group.matrixAutoUpdate = false;
@@ -130,6 +132,17 @@ export class BoatRuns {
     void place({ type: 'boatruns', row: this.row, water: out }).catch((e: unknown) => console.warn('boat runs', e));
   }
 
+  /** what the camera sees this frame, for all that is worked out of the boats: their wakes, hulls, spray and the boats themselves
+   *  (wasm/accra-sea view.rs); `eye`: where it stands. The camera's own numbers: its matrices are not made yet. Whether it was told */
+  look(eye: { x: number; y: number; z: number }): boolean {
+    const v = this.into?.view;
+    if (!v) return false;
+    const p = v.projectionMatrix.elements, q = v.quaternion;
+    this.tall = Math.max(this.tall, this.into!.renderer.domElement.height);
+    built.view_set(eye.x, eye.y, eye.z, q.x, q.y, q.z, q.w, p[0], p[5], p[8], p[9], this.tall);
+    return true;
+  }
+
   /** a frame, `dt` s after the last (0: held), seen from `eye`; `level`: how high the plain sheet stands */
   frame(dt: number, eye: { x: number; y: number; z: number }, sea: GpuSea | null, level: number): void {
     const k = this.kernel;
@@ -151,16 +164,17 @@ export class BoatRuns {
     }
     if (n) {
       // (a call above may have made the kernel's memory larger)
-      const heap = seaMemory().buffer, a = k.trail_ptr(), b = k.tiles_ptr();
+      const heap = seaMemory().buffer, a = k.trail_ptr(), b = k.tiles_ptr(), c = k.boxes_ptr();
       if (this.trail.buffer !== heap || this.trail.byteOffset !== a || this.trail.length !== n * this.sizes[0]) this.trail = new Float32Array(heap, a, n * this.sizes[0]);
       if (this.tiles.buffer !== heap || this.tiles.byteOffset !== b || this.tiles.length !== n * 4) this.tiles = new Float64Array(heap, b, n * 4);
+      if (this.boxes.buffer !== heap || this.boxes.byteOffset !== c || this.boxes.length !== n * 16) this.boxes = new Float64Array(heap, c, n * 16);
     }
     if (n || !this.none) {
-      if (sea) sea.ocean.setWakes(this.trail, this.tiles, n);
+      if (sea) sea.ocean.setWakes(this.trail, this.tiles, n, this.boxes);
       else this.ribbons?.set(this.trail, this.tiles, n, level);
     }
     this.none = n === 0;
-    this.spray?.frame(this.clock, eye, k, this.heap, sea ? 0 : level, this.count > 0);
+    this.spray?.frame(this.clock, eye, k, sea ? 0 : level, this.count > 0);
   }
 
   /** what the water does with them (src/gen/place/buoy.ts, all of them in the kernel's order) */

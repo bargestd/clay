@@ -41,6 +41,34 @@ fn bilinear(t: &[f32], size: usize, u: f64, v: f64) -> f64 {
     a * (1.0 - fy) + b * fy
 }
 
+/// where the sums run two numbers at once: the machine's own two-wide instructions (the same sums in the same order as `bilinear`, bit for bit)
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+fn pairs(heights: &[f32], size: usize, copies: &[f64; COPIES * 4], u0: f64, v0: f64) -> f64 {
+    use core::arch::wasm32::*;
+    let (n2, last) = (size * size, size - 1);
+    assert!(size.is_power_of_two() && heights.len() == n2 * COPIES);
+    let (at, s, one) = (f64x2(u0, v0), f64x2_splat(size as f64), f64x2_splat(1.0));
+    let mut sh = 0.0;
+    for k in 0..COPIES {
+        let c = &copies[k * 4..k * 4 + 4];
+        let p = f64x2_add(at, f64x2(c[0], c[1]));
+        let p = f64x2_mul(f64x2_sub(p, f64x2_floor(p)), s);
+        let whole = f64x2_floor(p);
+        let f = f64x2_sub(p, whole);
+        let cell = i32x4_trunc_sat_f64x2_zero(whole);
+        let (x0, y0) = (i32x4_extract_lane::<0>(cell) as usize & last, i32x4_extract_lane::<1>(cell) as usize & last);
+        let (x1, y1) = ((x0 + 1) & last, (y0 + 1) & last);
+        // SAFETY: each of the four is under `size` and k under COPIES: all under n2 * COPIES, the length asserted above
+        let h = |x: usize, y: usize| unsafe { *heights.get_unchecked(k * n2 + y * size + x) as f64 };
+        let (fx, fy) = (f64x2_splat(f64x2_extract_lane::<0>(f)), f64x2_extract_lane::<1>(f));
+        // (the rows y0 and y1, each between its two)
+        let r = f64x2_add(f64x2_mul(f64x2(h(x0, y0), h(x0, y1)), f64x2_sub(one, fx)), f64x2_mul(f64x2(h(x1, y0), h(x1, y1)), fx));
+        sh += c[2] * (f64x2_extract_lane::<0>(r) * (1.0 - fy) + f64x2_extract_lane::<1>(r) * fy);
+    }
+    sh
+}
+
 impl Waves {
     pub fn new() -> Self { Waves { copies: [0.0; COPIES * 4], layers: [0.0; MAX_LAYERS * LAYER], n: 0 } }
     pub fn set(&mut self, copies: &[f64], layers: &[f64], n: usize) {
@@ -56,6 +84,8 @@ impl Waves {
         for l in self.layers[..self.n * LAYER].chunks_exact(LAYER) {
             let u0 = (x * l[0] + z * l[1]) * l[2] + l[4];
             let v0 = (-x * l[1] + z * l[0]) * l[2] + l[5];
+            #[cfg(target_arch = "wasm32")]
+            if noise.size.is_power_of_two() { sum += l[3] * pairs(&noise.heights, noise.size, &self.copies, u0, v0); continue; }
             let mut sh = 0.0;
             for k in 0..COPIES {
                 let c = &self.copies[k * 4..k * 4 + 4];

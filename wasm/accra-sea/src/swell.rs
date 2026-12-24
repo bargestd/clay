@@ -2,7 +2,7 @@
 //! the camera, and the surface's height for whoever is on it. surf.wgsl reads the same numbers and does the same sums.
 use crate::bed::{smooth, Beach, SHIFT, SHORE_SLOPE};
 use crate::shore::{CELL, N};
-use crate::surf::{Swell, Table, HMAX, NS, ROWS};
+use crate::surf::{Making, NH, Swell, Table, HMAX, NS, ROWS, STEPS};
 
 /// beds x (gap, bar)
 pub const BLOCKS: usize = 4;
@@ -10,6 +10,8 @@ pub const BLOCKS: usize = 4;
 pub const WAVES: usize = 20;
 /// the tide moves this far (m) before the tables are made again, one a frame
 const TIDE_STEP: f64 = 0.02;
+/// a table is made over so many frames
+const FRAMES: usize = 5;
 /// rows of the map of places made a frame
 const MAP_ROWS: usize = 4;
 /// seconds one surf goes flat in, and the next one rises, when the camera comes nearer to that one's shore
@@ -40,7 +42,17 @@ pub fn unhalf(h: u16) -> f32 {
     s * if e == 0 { m * 2f32.powi(-24) } else { (1.0 + m / 1024.0) * 2f32.powi(e as i32 - 15) }
 }
 
+/// a place's own numbers (Surf::spot), the way in to one distance off the shore by each table (Surf::out)
+#[derive(Clone, Copy)]
+struct Spot([f64; 4]);
+struct Out([([f64; 4], f64); BLOCKS]);
+/// the places' numbers from the frames before (Surf::feet), and what they were for
+#[derive(Default)]
+pub struct Feet { key: Option<(u64, usize, u64)>, spots: Vec<([f64; 2], Spot)> }
+
 pub struct Surf {
+    /// how many beaches it was given
+    beaches: u64,
     pub on: f64,
     pub swell: Swell,
     pub beach: Beach,
@@ -62,13 +74,21 @@ pub struct Surf {
     /// one there is any need of
     pub reach: f64,
     young: f64,
+    /// how far off the shore a wave is broken at all, by its height in deep water (the tables' rows; no higher one less far); the highest share of
+    /// the swell on the map, and whether a water look is on it; and those two of the map being made
+    breaks: [[f32; NH]; BLOCKS],
+    most: [(u8, bool); 2],
+    /// whether a drawn bed is anywhere on the map, and on the one being made: with none the surface's programs leave it out (programs.ts own)
+    pub own: [bool; 2],
     tables: Vec<Table>,
     made: [f64; BLOCKS],
+    /// the one being made, and whose place it takes
+    making: Option<(usize, Making)>,
     /// the tables for the GPU, a block after another, and the block sent next (BLOCKS: none)
     pub halves: Vec<u16>,
     pub dirty: usize,
     /// a wave each: seconds since it set out, height, its own number; and in the fourth, one each: seconds later a metre along
-    /// x and along z, what is added to that, how much foam, whether there are water looks, nothing, how far out they go (surf.wgsl)
+    /// x and along z, what is added to that, how much foam, whether there are water looks near, how far out their foam lies, how far out they go (surf.wgsl)
     pub waves: [[f32; 4]; WAVES],
     /// the map's middle (world x, y north), its bytes, the one being made and its next row
     pub mid: [f64; 2],
@@ -122,15 +142,16 @@ fn rears(st: f64) -> f64 { smooth(-2.6, 0.1, st) * (1.0 - smooth(3.0, 5.5, st)) 
 
 impl Surf {
     pub fn new() -> Self {
-        Surf { on: 0.0, swell: Swell::default(), beach: Beach::default(), near: usize::MAX, whose: UNSET, ease: 1.0, slow: [0.0; 2], at: [0.0; 2], origin: [0.0; 2], tide: 0.0, time: 1200.0, reach: REACH, young: 0.0, tables: (0..BLOCKS).map(|_| Table::new()).collect(),
-            made: [f64::NAN; BLOCKS], halves: vec![0; BLOCKS * ROWS * NS * 4], dirty: BLOCKS, waves: [[0.0; 4]; WAVES], mid: [f64::NAN; 2], map: vec![0; N * N * 4], next: vec![0; N * N * 4], 
+        Surf { beaches: 0, own: [true; 2], on: 0.0, swell: Swell::default(), beach: Beach::default(), near: usize::MAX, whose: UNSET, ease: 1.0, slow: [0.0; 2], at: [0.0; 2], origin: [0.0; 2], tide: 0.0, time: 1200.0, reach: REACH, young: 0.0, breaks: [[0.0; NH]; BLOCKS], most: [(255, true); 2], tables: (0..BLOCKS).map(|_| Table::new()).collect(),
+            made: [f64::NAN; BLOCKS], making: None, halves: vec![0; BLOCKS * ROWS * NS * 4], dirty: BLOCKS, waves: [[0.0; 4]; WAVES], mid: [f64::NAN; 2], map: vec![0; N * N * 4], next: vec![0; N * N * 4], 
             next_mid: [f64::NAN; 2], row: N, map_dirty: false }
     }
     /// everything is made again (the swell or a bed was changed)
-    pub fn remake(&mut self) { self.made = [f64::NAN; BLOCKS]; }
+    pub fn remake(&mut self) { self.made = [f64::NAN; BLOCKS]; self.making = None; }
     /// the beds and what is drawn on the shore, changed: all of it is made again
     pub fn set_beach(&mut self, b: Beach) {
         self.beach = b;
+        self.beaches += 1;
         // (the looks' maps only where a look is drawn)
         let size = N * N * if self.beach.looks.is_empty() { 4 } else { 12 };
         if size != self.map.len() { self.map = vec![0; size]; self.next = vec![0; size]; }
@@ -144,18 +165,45 @@ impl Surf {
         self.row = N;
     }
 
-    fn make(&mut self, b: usize) {
-        let bed = if b < 2 { self.beach.bed } else { self.beach.own.get(self.near).map_or(self.beach.bed, |d| d.bed) };
-        self.tables[b].make(&bed, (b % 2) as f64, self.tide, &self.swell);
+    fn make(&mut self, b: usize) { while !self.go(b, usize::MAX) {} }
+    /// some steps of table `b`; whether it is in
+    fn go(&mut self, b: usize, steps: usize) -> bool {
         let n = ROWS * NS * 4;
+        // (no drawn bed about: the second pair is the coast's own again)
+        if b >= 2 && self.beach.own.get(self.near).is_none() && !self.made[b - 2].is_nan() {
+            self.tables[b] = self.tables[b - 2].clone();
+            self.halves.copy_within((b - 2) * n..(b - 1) * n, b * n);
+            self.breaks[b] = self.breaks[b - 2];
+            self.made[b] = self.made[b - 2];
+            self.dirty = b;
+            self.far();
+            return true;
+        }
+        if self.making.as_ref().is_none_or(|m| m.0 != b) {
+            let bed = if b < 2 { self.beach.bed } else { self.beach.own.get(self.near).map_or(self.beach.bed, |d| d.bed) };
+            self.making = Some((b, Making::new(&bed, (b % 2) as f64, self.tide, &self.swell)));
+        }
+        let (_, m) = self.making.as_mut().unwrap();
+        if !m.go(steps) { return false; }
+        let (_, m) = self.making.take().unwrap();
+        let tide = m.tide();
+        self.tables[b] = m.done();
         let out = &mut self.halves[b * n..(b + 1) * n];
         for (h, v) in out.iter_mut().zip(&self.tables[b].t) { *h = half(*v); }
         // (when a wave is there: past 64 s a half float goes in sixteenths of a second, a hand's breadth of the wave's way, and its
         // face was folded into chevrons. What the half leaves out goes beside it, in the fourth; the shaders add the two, 23 Dec 2026)
         for q in out[crate::surf::NH * NS * 4..(crate::surf::NH + 1) * NS * 4].chunks_exact_mut(4).zip(self.tables[b].t[crate::surf::NH * NS * 4..].chunks_exact(4)) { q.0[3] = half(q.1[0] - unhalf(q.0[0])); }
-        self.made[b] = self.tide;
+        let mut far = 0.0f32;
+        for j in 0..NH {
+            for i in (0..NS).rev() {
+                if self.tables[b].t[(j * NS + i) * 4 + 1] > 0.001 { far = far.max(crate::surf::at((i + 1).min(NS - 1)) as f32); break; }
+            }
+            self.breaks[b][j] = far;
+        }
+        self.made[b] = tide;
         self.dirty = b;
         self.far();
+        true
     }
     /// what is late anywhere, s: the shore's own bends, the wave's, and where it comes in at an angle `along` m of shore
     fn margin(&self, along: f64) -> f64 { SHIFT + BENT * self.swell.pace() / EASY + along * self.slow[0].hypot(self.slow[1]) }
@@ -176,7 +224,7 @@ impl Surf {
             // (a drawn bed before the bar that runs through it, as the ground has them: the last of those here)
             let here = (0..self.beach.own.len()).rev().find(|k| self.beach.share(*k, x, y) > 0.5);
             let k = here.unwrap_or_else(|| (0..self.beach.own.len()).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(0));
-            if k != self.near && (self.near >= self.beach.own.len() || here.is_some() || far(k) < far(self.near) - 60.0) { self.near = k; self.made[2] = f64::NAN; self.made[3] = f64::NAN; self.next_mid = [f64::NAN; 2]; self.row = N; }
+            if k != self.near && (self.near >= self.beach.own.len() || here.is_some() || far(k) < far(self.near) - 60.0) { self.near = k; self.made[2] = f64::NAN; self.made[3] = f64::NAN; self.making = None; self.next_mid = [f64::NAN; 2]; self.row = N; }
         }
         self.whose_waves(dt, x, y);
     }
@@ -185,7 +233,8 @@ impl Surf {
         let (to, d) = match shore.nearest(x, y) { Some((k, d)) if d < HEARD => (k, d), _ => (COAST, HEARD) };
         // (not back and forth between two: the one it has is kept until the other is a good deal nearer)
         let keep = shore.surf.get(self.whose).is_some_and(|q| q.line.dist(x, y) < 1.3 * d);
-        if self.whose == to || keep { self.ease = (self.ease + dt / CHANGE).min(1.0); return; }
+        // (and not before its tables are in, some frames each: `step`)
+        if self.whose == to || keep { if self.ease > 0.0 || self.made.iter().all(|m| !m.is_nan()) { self.ease = (self.ease + dt / CHANGE).min(1.0); } return; }
         let cut = self.whose == UNSET || (x - self.at[0]).hypot(y - self.at[1]) > JUMP;
         self.ease -= dt / CHANGE;
         if !cut && self.ease > 0.0 { return; }
@@ -223,7 +272,7 @@ impl Surf {
             self.take(whose, s[3], s[4]);
             self.remake();
         }
-        if near != self.near { self.near = near; self.made[2] = f64::NAN; self.made[3] = f64::NAN; }
+        if near != self.near { self.near = near; self.made[2] = f64::NAN; self.made[3] = f64::NAN; self.making = None; }
         for b in 0..BLOCKS { if !((self.made[b] - self.tide).abs() < TIDE_STEP) { self.make(b); } }
         self.ages(s[3], s[4]);
     }
@@ -232,9 +281,15 @@ impl Surf {
     pub fn step(&mut self, dt: f64, x: f64, y: f64) {
         self.time += dt;
         self.pick(dt, x, y);
-        // (at the start all of them, each sent by `take`)
-        if self.made.iter().all(|m| m.is_nan()) { for b in 0..BLOCKS { self.make(b); } self.dirty = BLOCKS + 1; }
-        else if let Some(b) = (0..BLOCKS).find(|b| !((self.made[*b] - self.tide).abs() < TIDE_STEP)) { self.make(b); }
+        // (at the start all of them, each sent by `take`; where the one surf has gone flat for the next, one after another)
+        if self.ease > 0.0 && self.made.iter().all(|m| m.is_nan()) { for b in 0..BLOCKS { self.make(b); } self.dirty = BLOCKS + 1; }
+        else {
+            // (what is in the making is finished first, then the one farthest behind the tide: taking the first of them each time, the last two
+            // never got their turn while the tide moved. Of two as far, the first: the second pair is made of the coast's own where no bed is drawn)
+            let behind = |b: &usize| { let d = (self.made[*b] - self.tide).abs(); if d.is_nan() { f64::INFINITY } else { d } };
+            let b = self.making.as_ref().map(|m| m.0).or_else(|| (0..BLOCKS).filter(|b| behind(b) >= TIDE_STEP).min_by(|a, b| behind(b).total_cmp(&behind(a))));
+            if let Some(b) = b { self.go(b, STEPS / FRAMES + 1); }
+        }
         self.ages(x, y);
         self.map_rows(x, y);
     }
@@ -247,8 +302,12 @@ impl Surf {
             let n = newest - k as i64;
             *w = [(now - self.swell.birth(n)) as f32, self.swell.wave(n) as f32, Swell::id(n), 0.0];
         }
+        // (past where the highest of them breaks none has left foam: surf.wgsl surfOf, whose places wander by 42 m and heights by a quarter)
+        let high = self.waves.iter().fold(0.0f32, |a, w| a.max(w[1])) as f64 * 1.25 * 1.14 * (self.most[0].0 as f64 / 255.0 * 2.0).max(1.0);
+        let row = ((high / HMAX * (NH - 1) as f64).ceil() as usize).min(NH - 1);
+        let foam = (0..BLOCKS).filter(|b| !self.made[*b].is_nan()).map(|b| self.breaks[b][row] as f64).fold(0.0, f64::max) + 45.0;
         let (sx, sz) = (self.slow[0], -self.slow[1]);
-        for (w, v) in self.waves.iter_mut().zip([sx, sz, (self.origin[0] - x) * sx + (self.origin[1] + y) * sz, self.swell.foam, if self.beach.looks.is_empty() { 0.0 } else { 1.0 }, 0.0, self.reach]) { w[3] = v as f32; }
+        for (w, v) in self.waves.iter_mut().zip([sx, sz, (self.origin[0] - x) * sx + (self.origin[1] + y) * sz, self.swell.foam, if self.most[0].1 && !self.beach.looks.is_empty() { 1.0 } else { 0.0 }, foam, self.reach]) { w[3] = v as f32; }
     }
     fn map_rows(&mut self, x: f64, y: f64) {
         // ---- the map: made afresh round the camera once it is 300 m from its middle, a few rows a frame
@@ -257,6 +316,8 @@ impl Surf {
         if self.row >= N && (self.next_mid[0].is_nan() || (x - self.mid[0]).abs().max((y - self.mid[1]).abs()) > 300.0) {
             self.next_mid = [snap(x), snap(y)];
             self.row = 0;
+            self.most[1] = (0, false);
+            self.own[1] = false;
         }
         if self.row < N {
             let end = if first { N } else { (self.row + MAP_ROWS).min(N) };
@@ -264,17 +325,21 @@ impl Surf {
                 for i in 0..N {
                     let (px, py) = (self.next_mid[0] + (i as f64 + 0.5 - N as f64 / 2.0) * CELL, self.next_mid[1] - (j as f64 + 0.5 - N as f64 / 2.0) * CELL);
                     let o = (j * N + i) * 4;
-                    self.next[o..o + 4].copy_from_slice(&self.beach.cell(px, py, &self.swell, self.near));
+                    let c = self.beach.cell(px, py, &self.swell, self.near);
+                    self.most[1].0 = self.most[1].0.max(c[1]);
+                    self.own[1] |= c[3] > 0;
+                    self.next[o..o + 4].copy_from_slice(&c);
                     // (the looks' map after it, a half for the colours, a half for the rest)
                     if !self.beach.looks.is_empty() {
                         let l = self.beach.look(px, py);
+                        self.most[1].1 |= l[3] > 0;
                         self.next[N * N * 4 + o..N * N * 4 + o + 4].copy_from_slice(&l[..4]);
                         self.next[N * N * 8 + o..N * N * 8 + o + 4].copy_from_slice(&l[4..]);
                     }
                 }
             }
             self.row = end;
-            if end == N { std::mem::swap(&mut self.map, &mut self.next); self.mid = self.next_mid; self.map_dirty = true; }
+            if end == N { std::mem::swap(&mut self.map, &mut self.next); self.most[0] = self.most[1]; self.own[0] = self.own[1]; self.mid = self.next_mid; self.map_dirty = true; }
         }
     }
 
@@ -287,6 +352,24 @@ impl Surf {
         let first = self.waves.iter().rposition(|w| (w[0] as f64) < from).unwrap_or(0);
         let last = self.waves.iter().position(|w| w[0] as f64 > to).unwrap_or(WAVES - 1);
         (first, (last + 1).saturating_sub(first).min(10))
+    }
+
+    /// from how far off the shore to how far each of those strips may reach anywhere along them (m): half way to the wave before it and to the one
+    /// behind it (surfMesh.wgsl cs_columns). The first not less than the second: there is nothing of it
+    pub fn spans(&self, first: usize, count: usize, out: f64, to: &mut Vec<[f64; 2]>) {
+        let more = self.margin(150.0);
+        let made = || self.tables.iter();
+        // (the last wave there is and the first have none beyond them)
+        let near = |k: usize| self.waves.get(k).map_or(-40.0, |w| made().map(|t| t.place(w[0] as f64 + more)).fold(f64::INFINITY, f64::min));
+        let far = |k: usize| made().map(|t| t.place(self.waves[k][0] as f64 - more)).fold(f64::NEG_INFINITY, f64::max);
+        to.clear();
+        // (one surf just gone flat for the next, its tables still in the making: anywhere. With none of them there was nothing of any for four
+        // frames, and the bed lay bare)
+        if self.made.iter().any(|m| m.is_nan()) { to.resize(count, [-2.0, out + 1.5]); return; }
+        for k in first..first + count {
+            let sea = if k == first { out + 1.0 } else { (0.5 * (far(k) + far(k - 1))).min(out + 1.0) };
+            to.push([(0.5 * (near(k) + near(k + 1))).max(-2.0), sea + 0.5]);
+        }
     }
 
     /// how much of the open sea's own short waves is left `s` m off the shore (surf.wgsl surfChop)
@@ -351,18 +434,48 @@ impl Surf {
     /// the surf's surface over the still sea at world (x, y north), `s` m off the mean waterline, `calm` how sheltered it is;
     /// and how broken the water is there (0 to 1). surf.wgsl surfHere and surfEta
     pub fn height(&self, x: f64, y: f64, s: f64, calm: f64) -> (f64, f64) {
-        let on = self.on * self.ease * (1.0 - calm) * (1.0 - smooth(0.6 * self.reach, self.reach, s));
+        let on = self.share_on(s, calm);
         if on <= 0.001 || s < -crate::surf::IN { return (0.0, 0.0); }
-        let (bar, share, late) = (self.beach.shore.bar(x, y).0, self.beach.swell(x, y, &self.swell), self.beach.shore.late(x, y));
-        let own = if self.near < self.beach.own.len() { self.beach.share(self.near, x, y) } else { 0.0 };
-        let both = |f: &dyn Fn(&Table) -> [f64; 4]| -> [f64; 4] {
-            let of = |t: usize| { let (a, b) = (f(&self.tables[t]), f(&self.tables[t + 1])); std::array::from_fn::<f64, 4, _>(|k| a[k] + (b[k] - a[k]) * bar) };
+        self.height_at(x, y, s, on, &self.spot(x, y), &self.out(s))
+    }
+    fn share_on(&self, s: f64, calm: f64) -> f64 { self.on * self.ease * (1.0 - calm) * (1.0 - smooth(0.6 * self.reach, self.reach, s)) }
+    /// the shore's own numbers at a place: its bar, its share of the swell, how late its waves are, how much of the drawn bed near by it has
+    fn spot(&self, x: f64, y: f64) -> Spot {
+        Spot([self.beach.shore.bar(x, y).0, self.beach.swell(x, y, &self.swell), self.beach.shore.late(x, y),
+            if self.near < self.beach.own.len() { self.beach.share(self.near, x, y) } else { 0.0 }])
+    }
+    /// what each table says of the way in to `s` m off the shore, and to its end
+    fn out(&self, s: f64) -> Out { Out(std::array::from_fn(|t| (self.tables[t].way(s), self.tables[t].ends()))) }
+    /// what the places' own numbers hang on: while it is the same, so are they (`feet`)
+    fn spots_for(&self) -> (u64, usize, u64) { (self.beaches, self.near, self.swell.height.to_bits()) }
+
+    /// `height` with no calm at places all as far off the shore, their own numbers kept from frame to frame: at those `every` one apart of `at`, and the last
+    pub fn feet(&self, kept: &mut Feet, at: impl Fn(usize) -> [f64; 2], n: usize, every: usize, s: f64, to: &mut [f64]) {
+        let on = self.share_on(s, 0.0);
+        if on <= 0.001 || s < -crate::surf::IN { to[..n].fill(0.0); return; }
+        let key = self.spots_for();
+        if kept.key != Some(key) { kept.key = Some(key); kept.spots.clear(); kept.spots.resize(n, ([f64::NAN; 2], Spot([0.0; 4]))); }
+        let out = self.out(s);
+        for j in (0..n - 1).step_by(every).chain([n - 1]) {
+            let p = at(j);
+            let k = &mut kept.spots[j];
+            if k.0 != p { *k = (p, self.spot(p[0], p[1])); }
+            to[j] = self.height_at(p[0], p[1], s, on, &k.1, &out).0;
+        }
+    }
+
+    fn height_at(&self, x: f64, y: f64, s: f64, on: f64, spot: &Spot, out: &Out) -> (f64, f64) {
+        let Spot([bar, share, late, own]) = *spot;
+        // (the third of a wave's four is its clock; the way's is its speed, never less than 0)
+        let between = |k: usize, a: f64, b: f64, f: f64| if k == 2 { crate::surf::stage(a, b, f) } else { a + (b - a) * f };
+        let both = |f: &dyn Fn(usize) -> [f64; 4]| -> [f64; 4] {
+            let of = |t: usize| { let (a, b) = (f(t), f(t + 1)); std::array::from_fn::<f64, 4, _>(|k| between(k, a[k], b[k], bar)) };
             let a = of(0);
             if own <= 0.01 { return a; }
             let b = of(2);
-            std::array::from_fn(|k| a[k] + (b[k] - a[k]) * own)
+            std::array::from_fn(|k| between(k, a[k], b[k], own))
         };
-        let way = both(&|t| t.way(s));
+        let way = both(&|t| out.0[t].0);
         let (d, c, pace) = (way[1], way[2], self.swell.pace());
         let bent = late * SHIFT + (x - self.at[0]) * self.slow[0] + (y - self.at[1]) * self.slow[1];
         let late = way[0] + bent;
@@ -377,15 +490,15 @@ impl Surf {
         // nothing at the water's edge, the last metres all stood as near to the crest: surf.wgsl surfOf)
         let by = 1.0 - smooth(90.0, 110.0, s);
         if by > 0.0 {
-            let one = |f: &dyn Fn(&Table) -> f64| both(&|t| [f(t), 0.0, 0.0, 0.0])[0];
-            let to = one(&Table::ends) + bent;
-            xq = mix(xq, (one(&|t| t.comes(to - q.0)) - s).max(0.0), by);
-            xp = mix(xp, (s - one(&|t| t.comes(to - p.0))).max(0.0), by);
+            let one = |f: &dyn Fn(usize) -> f64| both(&|t| [f(t), 0.0, 0.0, 0.0])[0];
+            let to = one(&|t| out.0[t].1) + bent;
+            xq = mix(xq, (one(&|t| self.tables[t].comes(to - q.0)) - s).max(0.0), by);
+            xp = mix(xp, (s - one(&|t| self.tables[t].comes(to - p.0))).max(0.0), by);
         }
         let of = |w: [f32; 4], part: f64| (w[1] as f64 * part * share * on).min(HMAX);
         let (hp, hq) = (of(self.waves[i + 1], p.1), of(self.waves[i], q.1));
-        let a = both(&|t| t.wave(hp, s - xp));
-        let b = both(&|t| t.wave(hq, s + xq));
+        let a = both(&|t| self.tables[t].wave(hp, s - xp));
+        let b = both(&|t| self.tables[t].wave(hq, s + xq));
         let wet = smooth(-0.5, 2.0, s + self.up());
         let (hp, hq) = (a[0] * wet, b[0] * wet);
         // (the one that comes is a heap of broken water once its lip has come down, not before)
@@ -453,6 +566,39 @@ mod tests {
             s.step(0.0, 0.0, 0.0);
             println!("waves {period} s apart: drawn from {:.0} m out, {:.0} to {:.0} s old, the shore is {:.0} s away", s.reach, s.waves[0][0], s.waves[WAVES - 1][0], s.tables[1].ends());
             assert!(s.waves[WAVES - 4][0] as f64 > s.tables[1].ends() + SHIFT && (s.waves[0][0] as f64) < s.tables[1].way(s.reach)[0]);
+        }
+    }
+    /// the strips cover the sea without a gap in every frame in which one drawn surf goes over into another
+    #[test]
+    fn hands_over() {
+        let mut s = Surf::new();
+        s.on = 1.0;
+        s.step(0.0, 0.0, 0.0);
+        s.ease = 0.0;
+        s.remake();
+        let mut to = Vec::new();
+        for _ in 0..60 {
+            s.step(1.0 / 60.0, 0.0, 0.0);
+            let (first, count) = s.strips(110.0);
+            s.spans(first, count, 110.0, &mut to);
+            assert!(count > 0 && to.iter().any(|q| q[1] >= 110.0) && to.iter().any(|q| q[0] <= 14.0) && to.iter().all(|q| q[0] < q[1] || q[0] >= 110.0 || q[1] <= 14.0), "{to:?}");
+        }
+    }
+    /// no table is left behind while the sea rises, at any frame rate, nor where one surf has just gone flat for another
+    #[test]
+    fn keeps_up_with_the_tide() {
+        for fps in [120.0, 60.0, 30.0] {
+            let mut s = Surf::new();
+            s.on = 1.0;
+            s.step(0.0, 0.0, 0.0);
+            let mut worst = 0.0f64;
+            for _ in 0..(5.0 * fps) as usize {
+                s.tide += 0.12 / fps;
+                s.step(1.0 / fps, 0.0, 0.0);
+                worst = s.made.iter().fold(worst, |a, m| a.max((m - s.tide).abs()));
+            }
+            println!("{fps} frames a second: {worst:.3} m behind at most");
+            assert!(worst < 0.12, "{worst}");
         }
     }
     #[test]

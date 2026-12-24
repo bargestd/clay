@@ -62,8 +62,15 @@ export class WaveField {
     this.device.queue.writeBuffer(this.uniform, 0, this.data)
   }
 
+  // ACCRA: the copies as the host has summed them (../sea.ts FrameSums), in place of update
+  take(data) {
+    this.data.set(data)
+    this.device.queue.writeBuffer(this.uniform, 0, this.data)
+  }
+
   render(encoder) {
-    const pass = encoder.beginRenderPass({
+    // ACCRA: (told once, not every frame)
+    const pass = encoder.beginRenderPass(this.told ??= {
       colorAttachments: [{ view: this.view, loadOp: 'clear', storeOp: 'store' }],
     })
     pass.setPipeline(this.pipeline)

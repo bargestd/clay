@@ -71,7 +71,17 @@ export async function seaScene(data: TerrainData, ground: () => GroundTerrain, s
   // down from under 30 m or at a walker's own feet, found no sea and it was switched off)
   const seen = new Seen(ground);
   let extent: SeaExtentNow | null = null;
+  let boxesOf: SeaExtentNow | null | undefined;
   return {
+    by: (camera) => seen.with(camera).by_the_sea(),
+    boxes(camera) {
+      const x = seaExtentNow() ?? null;
+      if (x === boxesOf) return null;
+      boxesOf = x;
+      const k = seen.with(camera);
+      if (x && x !== extent) { extent = x; k.extent(x.mask); }
+      return k.sea_boxes(surf ? WASH_SURF : WASH);
+    },
     bedDetail: { data: a.bedDetail, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res },
     bedRing: { data: a.bedRing, w: ring.w, h: ring.h, bounds: ring.bounds, res: ring.res },
     shore: coast && a.coastDw ? { data: a.coastDw, w: coast.w, h: coast.h, bounds: coast.bounds, res: coast.res } : null,

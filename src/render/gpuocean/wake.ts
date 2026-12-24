@@ -4,7 +4,7 @@
 import code from './wake.wgsl?raw';
 import mipCode from './windseaMip.wgsl?raw';
 
-/** the picture's side and a tile's (texels), its smaller copies; the places of a trail, and the strips' and the waves' cells: wake.wgsl */
+/** the picture's width and a tile's side (texels: two tiles to a row, and one row where there are no more than two), its smaller copies; the places of a trail, and the strips' and the waves' cells: wake.wgsl */
 const SIDE = 1024, TEXELS = 512, LEVELS = 4, NODES = 80, ANGLES = 56, ALONG = 20, ACROSS = 26;
 /** the most wakes the picture holds, and the numbers of each (run.rs TRAIL) */
 export const MOST_WAKES = 4;
@@ -34,10 +34,14 @@ export class Wakes {
   private readonly pass: GPURenderPassDescriptor;
   private readonly sizes: [number, number];
 
-  constructor(private readonly device: GPUDevice) {
+  private readonly rows: number;
+
+  /** `most` Quality.wakes: how many it will be asked for */
+  constructor(private readonly device: GPUDevice, private readonly most = MOST_WAKES) {
+    this.rows = most > 2 ? 2 : 1;
     const V = GPUTextureUsage, B = GPUBufferUsage;
-    const lean = device.createTexture({ size: [SIDE, SIDE], format: 'rgba16float', mipLevelCount: LEVELS, usage: V.RENDER_ATTACHMENT | V.TEXTURE_BINDING | V.STORAGE_BINDING });
-    const high = device.createTexture({ size: [SIDE, SIDE], format: 'r16float', usage: V.RENDER_ATTACHMENT | V.TEXTURE_BINDING });
+    const lean = device.createTexture({ size: [SIDE, TEXELS * this.rows], format: 'rgba16float', mipLevelCount: LEVELS, usage: V.RENDER_ATTACHMENT | V.TEXTURE_BINDING | V.STORAGE_BINDING });
+    const high = device.createTexture({ size: [SIDE, TEXELS * this.rows], format: 'r16float', usage: V.RENDER_ATTACHMENT | V.TEXTURE_BINDING });
     this.textures = [lean, high];
     this.view = lean.createView();
     this.highView = high.createView();
@@ -65,7 +69,7 @@ export class Wakes {
 
   /** the wakes of this frame: a trail each (TRAIL numbers) and where its tile lies (4: world x, z of the corner, 1 / its side, whose) */
   set(trail: Float32Array, tiles: Float64Array, n: number): void {
-    this.count = Math.min(n, MOST_WAKES);
+    this.count = Math.min(n, this.most, MOST_WAKES);
     if (!this.count) return;
     for (let i = 0; i < this.count; i++) for (let k = 0; k < 3; k++) this.tiles[i * 3 + k] = tiles[i * 4 + k];
     this.device.queue.writeBuffer(this.buffers[0], 0, trail as Float32Array<ArrayBuffer>, 0, this.count * TRAIL);
@@ -95,6 +99,6 @@ export class Wakes {
 
   /** triangles a frame, and the bytes it holds on its device */
   get triangles(): number { return this.count * (this.sizes[0] * 2 + this.sizes[1]) / 3; }
-  get bytes(): number { return SIDE * SIDE * (8 * 1.33 + 2) + MOST_WAKES * TRAIL * 4; }
+  get bytes(): number { return SIDE * TEXELS * this.rows * (8 * 1.33 + 2) + MOST_WAKES * TRAIL * 4; }
   dispose(): void { for (const t of [...this.textures, ...this.buffers]) t.destroy(); }
 }

@@ -6,12 +6,25 @@ import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from '../materials';
 import { HULL_GLSL, type HullUniforms } from './hullGlsl';
 import { PLAIN_LIFT, PLAIN_SURF_COLOUR, PLAIN_SURF_NORMAL, PLAIN_SURF_PARS, PLAIN_SURF_ROUGH, PLAIN_SURF_SUN, type PlainSurf } from './plainSurf';
 
+/** the lines the sheet is cut along, m from its middle each way: 1250 m apart round the camera, where a place on it is wanted to the centimetre, and
+ *  the wider the farther. It is flat, so it needs no more of them; cut every 1250 m out to its edge it was 41,472 triangles in every view, the
+ *  middle of the city's too. (The Earth's curve, a switch for debugging, bends it by its corners: only then is it cut so) */
+const LINES = [0, 1250, 2500, 5000, 10000, 22500, 45000, 90000];
+function sheet(bent: boolean): THREE.PlaneGeometry {
+  const n = LINES.length - 1, g = new THREE.PlaneGeometry(180000, 180000, bent ? 144 : n * 2, bent ? 144 : n * 2);
+  if (!bent) {
+    const a = g.attributes.position as THREE.BufferAttribute, at = (k: number) => Math.sign(k - n) * LINES[Math.abs(k - n)];
+    for (let k = 0; k < a.count; k++) a.setXY(k, at(k % (n * 2 + 1)), -at(Math.floor(k / (n * 2 + 1))));
+  }
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
 /** `surf` (Quality.surf 1): with the waves, the bed's colour and the wash (plainSurf.ts); null: the flat sheet as it was.
  *  `hulls` (Quality.hulls): the boats near the camera, which it is not drawn in */
 export function plainSea(shared: SharedUniforms, curve: { value: number }, order: number, surf: PlainSurf | null = null, hulls: HullUniforms | null = null): THREE.Mesh {
-  const seaGeo = new THREE.PlaneGeometry(180000, 180000, 144, 144);
-  seaGeo.rotateX(-Math.PI / 2);
-  const sea = new THREE.Mesh(seaGeo);
+  const sea = new THREE.Mesh(sheet(curve.value > 0));
+  sea.userData.bend = curve;
   plainSeaMaterial(sea, shared, curve, surf, hulls);
   sea.frustumCulled = false;
   sea.matrixAutoUpdate = false;
@@ -56,6 +69,7 @@ export function plainSeaMaterial(sea: THREE.Mesh, shared: SharedUniforms, curve:
 }
 /** where it lies for a camera at (x, z): moved by whole cells, so its corners do not swim */
 export function placePlainSea(sea: THREE.Mesh, x: number, z: number): void {
+  if ((sea.userData.bend as { value: number }).value > 0 && (sea.geometry as THREE.PlaneGeometry).parameters.widthSegments < 144) { sea.geometry.dispose(); sea.geometry = sheet(true); }
   sea.position.set(Math.round(x / 1250) * 1250, sea.position.y, Math.round(z / 1250) * 1250);
   sea.updateMatrix();
 }

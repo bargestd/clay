@@ -21,15 +21,20 @@ const VERT_PARS = /* glsl */ `
   attribute float pool;
   varying vec3 vHazeW, vRock, vUp;
   varying float vPool;
-  uniform float uCurv;`;
+  uniform float uCurv;
+  // the scans' mean colours, the same at every pixel (their last mip): read at the vertices, two reads a pixel fewer
+  flat varying float vRockMean; flat varying vec3 vSandMean;
+  uniform mediump sampler2DArray uGAlb;`;
 const VERT = /* glsl */ `#include <begin_vertex>
   // (about its own middle, whole tiles taken off: the kilometres are not in the scan's coordinates)
   vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   vRock = transformed + vec3(mod(modelMatrix[3].x, ${(TILE * 100).toFixed(1)}), 0.0, mod(modelMatrix[3].z, ${(TILE * 100).toFixed(1)})); vPool = pool; vUp = normal;
+  vRockMean = max(dot(textureLod(uGAlb, vec3(0.5, 0.5, ${ROCK}.0), 12.0).rgb, vec3(0.333)), 0.02); vSandMean = textureLod(uGAlb, vec3(0.5, 0.5, ${SAND}.0), 12.0).rgb;
   { vec2 d = vHazeW.xz - cameraPosition.xz; transformed.y -= uCurv * dot(d, d); }`;
 const FRAG_PARS = /* glsl */ `
   varying vec3 vHazeW, vRock, vUp;
   varying float vPool;
+  flat varying float vRockMean; flat varying vec3 vSandMean;
   uniform float uTide;
   uniform mediump sampler2DArray uGAlb, uGNrm;
   ${HAZE_PARS}
@@ -48,9 +53,9 @@ const COLOUR = /* glsl */ `#include <color_fragment>
   vec3 rkC = vec3(0.0); vec2 rkX = vec2(0.0), rkY = vec2(0.0), rkZ = vec2(0.0);
   rockSide(vRock.xz, rkC, rkY, rkW.y); rockSide(vRock.zy, rkC, rkX, rkW.x); rockSide(vRock.xy, rkC, rkZ, rkW.z);
   // sand in what lies low and level; weed on what the sea is over most of the day, in patches
-  float rkBig = dot(textureLod(uGAlb, vec3(vRock.xz / 11.3, ${ROCK}.0), 5.0).rgb, vec3(0.333)) / max(dot(textureLod(uGAlb, vec3(0.5, 0.5, ${ROCK}.0), 12.0).rgb, vec3(0.333)), 0.02);
+  float rkBig = dot(textureLod(uGAlb, vec3(vRock.xz / 11.3, ${ROCK}.0), 5.0).rgb, vec3(0.333)) / vRockMean;
   float rkSand = smoothstep(0.93, 0.99, rkN.y + 0.05 * (rkBig - 1.0)) * smoothstep(0.75, 0.35, rkBig) * step(vPool, 0.001);
-  rkC = mix(rkC, textureLod(uGAlb, vec3(0.5, 0.5, ${SAND}.0), 12.0).rgb, rkSand * 0.7);
+  rkC = mix(rkC, vSandMean, rkSand * 0.7);
   float rkWeed = smoothstep(0.35, -0.25, vRock.y) * smoothstep(0.85, 1.25, rkBig) * smoothstep(0.6, 0.9, rkN.y);
   rkC = mix(rkC, vec3(0.052, 0.062, 0.02), rkWeed * 0.75);
   // wet as high as the sea throws itself, higher on what faces it

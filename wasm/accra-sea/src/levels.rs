@@ -2,7 +2,7 @@
 //! (src/render/placedAssets.ts; the boats' models: craft.rs), and each level's placements side by side as its instanced draw takes
 //! them: the page's buffers are views of this memory and are sent as they lie. A pick is one pass over the placements when the eye has
 //! moved, a batch's rows are laid out again only when one of them changes its level; nothing is made after a batch is in.
-use crate::craft::LEVELS;
+use crate::{craft::LEVELS, run::SHADE, view};
 
 /// the numbers an instance has, stream by stream: its matrix, its colour, its waterline, and from the water its buoyancy, the rates of
 /// that, and how it stands at her sides (src/render/kit/material.ts FLOAT_PARS)
@@ -19,6 +19,8 @@ pub struct Batch {
     /// each one's stretch, and the level it is drawn with
     size: Vec<f32>,
     level: Vec<u8>,
+    /// and whether it is drawn at all: a boat under way that is out of the picture is not
+    seen: Vec<bool>,
     /// from how far off (m) the models after the first are drawn, of a placement of its own size
     far: Vec<f32>,
     /// the placements by level, and how many each has
@@ -35,7 +37,7 @@ impl Batch {
         let n = given[0].len() / STREAMS[0];
         let given = given.map(|g| g.to_vec());
         let out = std::array::from_fn(|s| vec![0.0; if given[s].is_empty() { 0 } else { n * STREAMS[s] * LEVELS }]);
-        let mut b = Batch { n, given, size: vec![1.0; n], level: vec![0; n], far: far.to_vec(), order: vec![0; n], counts: [0; LEVELS], out, fresh: true };
+        let mut b = Batch { n, given, size: vec![1.0; n], level: vec![0; n], seen: vec![true; n], far: far.to_vec(), order: vec![0; n], counts: [0; LEVELS], out, fresh: true };
         for k in 0..n { b.sized(k); }
         b
     }
@@ -65,9 +67,9 @@ impl Batch {
     fn lay(&mut self, streams: std::ops::Range<usize>, order: bool) {
         if order {
             self.counts = [0; LEVELS];
-            for l in &self.level { self.counts[*l as usize] += 1; }
+            for (l, _) in self.level.iter().zip(&self.seen).filter(|v| *v.1) { self.counts[*l as usize] += 1; }
             let mut at = 0;
-            for l in 0..LEVELS { for k in 0..self.n { if self.level[k] == l as u8 { self.order[at] = k as u32; at += 1; } } }
+            for l in 0..LEVELS { for k in 0..self.n { if self.level[k] == l as u8 && self.seen[k] { self.order[at] = k as u32; at += 1; } } }
         }
         for s in streams {
             let (w, given) = (STREAMS[s], &self.given[s]);
@@ -93,11 +95,19 @@ impl Batch {
         self.fresh = true;
     }
     /// all of them do, every frame: boats under way (run.rs), `m` where they are now, seen from `eye`. Whether another model is drawn for
-    /// one of them: then all their numbers are laid out again, else their places alone
+    /// one of them, or one has come into the picture or gone out of it (her shadow with her: run.rs SHADE; one too far off to be seen has a
+    /// matrix of nothing): then all their numbers are laid out again, else their places alone
     pub fn go(&mut self, m: &[f32], eye: [f32; 3], times: f32) -> bool {
         if m.len() != self.given[0].len() { return false; }
         self.given[0].copy_from_slice(m);
-        for k in 0..self.n { self.sized(k); }
+        let view = view::now();
+        for k in 0..self.n {
+            self.sized(k);
+            let m = &m[k * 16..k * 16 + 16];
+            let seen = m[5] != 0.0 && view::sees(&view, [m[12] as f64, 1.0, m[14] as f64], 7.0 + SHADE);
+            self.fresh |= seen != self.seen[k];
+            self.seen[k] = seen;
+        }
         let other = self.pick(eye, times);
         if !other { self.lay(0..1, false); }
         other
@@ -135,6 +145,34 @@ mod tests {
     use super::*;
     fn at(x: f32, s: f32) -> [f32; 16] { [s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s, 0.0, x, 0.0, 0.0, 1.0] }
 
+    /// boats under way: those out of the picture are in no level's draw, the others stand where they are, each with her own numbers
+    #[test]
+    fn levels_in_view() {
+        let n = 30;
+        let place = |t: f32| -> Vec<f32> { (0..n).flat_map(|k| { let a = k as f32 * 0.21 + t; let mut m = at(300.0 * a.sin(), 1.0); m[14] = -300.0 * a.cos(); m }).collect() };
+        let c: Vec<f32> = (0..n).flat_map(|k| [k as f32; 3]).collect();
+        let mut l = Levels::default();
+        let b = l.add([&place(0.0), &c, &[], &[], &[], &[]], &[16.0, 60.0]);
+        let q = &mut l.list[b];
+        let (mut few, mut again) = (n, 0);
+        for i in 0..400 {
+            let (m, v) = (place(i as f32 * 0.003), view::tests::level([0.0, 2.0, 0.0], i as f64 * 0.01, None));
+            view::tell(Some(v));
+            again += q.go(&m, [0.0, 2.0, 0.0], 1.0) as usize;
+            let count = q.counts.iter().sum::<u32>() as usize;
+            few = few.min(count);
+            let mut drawn = vec![false; n];
+            for (level, count) in q.counts.iter().enumerate() { for i in 0..*count as usize {
+                let (k, o) = (q.whose(level, i), level * n + i);
+                drawn[k] = true;
+                assert!(q.out[0][o * 16..o * 16 + 16] == m[k * 16..k * 16 + 16] && q.out[1][o * 3] == k as f32);
+            } }
+            for k in 0..n { assert!(drawn[k] || !v.sees([m[k * 16 + 12] as f64, 1.0, m[k * 16 + 14] as f64], 40.0)); }
+        }
+        view::tell(None);
+        assert!(q.go(&place(0.0), [0.0; 3], 1.0) && q.counts == [0, 0, n as u32]);
+        assert!(few < n / 2 && again < 200, "{few} {again}");
+    }
     /// every placement is in one level's draw, the nearer in the finer model, a larger one longer, none to and fro on the line; its other
     /// numbers go with it
     #[test]

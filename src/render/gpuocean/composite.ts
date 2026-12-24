@@ -21,7 +21,7 @@ import { Pass } from 'postprocessing';
 import { GROUND_MARK, WATER_MARK } from '../terrain';
 import { FLOAT_ABOVE, FLOAT_UNDER } from '../kit/material';
 import { memory } from '../../stream/memory';
-import { SEA_LIGHT, SURF_PARS } from './surfGlsl';
+import { HULLS_ROUND, HULLS_ROUND_PARS, SEA_LIGHT, SURF_PARS } from './surfGlsl';
 import { EYE_NEAR, PORT } from './port';
 
 /** how far off the shafts of light are followed with the eye by the water's new look (m) */
@@ -223,6 +223,18 @@ const FRAG = /* glsl */ `
   uniform sampler2D tGod;
   /** the god rays' target: its size in texels, and one over it */
   uniform vec4 uGodTex;
+  #if SURF > 0
+  /** whether there can be any of them along dir: the march (GOD_FRAG) gives none looking away from the sun, unless a boat's shade lies in the water
+   *  (0.02 under its -0.3: the taps lie some pixels to either side) */
+  bool godSeen(vec3 dir) {
+    #if HULLS > 0
+    if (uHullN > 0.5) return true;
+    #endif
+    return dot(dir, uGodDir) > -0.32;
+  }
+  #else
+  #define godSeen(D) true
+  #endif
   vec3 godAt(float tEnd) {
     #if SURF > 0
     // (the mean of the 4 x 4 texels round the pixel itself, the outermost of them by the share of it that is in them, which leaves each of the sixteen
@@ -294,7 +306,7 @@ const FRAG = /* glsl */ `
     }
     vec3 col = mix(surface, scene.rgb, first) * exp(-uSigma * t) + waterLight(dir, t);
     #if GOD_STEPS > 0
-    if (uGod.x > 0.0) col = max(col + godAt(t), 0.0);
+    if (uGod.x > 0.0 && godSeen(dir)) col = max(col + godAt(t), 0.0);
     #endif
     return col;
   }
@@ -508,7 +520,7 @@ const FRAG = /* glsl */ `
       float tEnd = scene ? tScene : min(tSurf, 4000.0);
       vec3 col = inWater(base, dir, tEnd);
       #if GOD_STEPS > 0
-      if (uGod.x > 0.0) col = max(col + godAt(tEnd), 0.0);
+      if (uGod.x > 0.0 && godSeen(dir)) col = max(col + godAt(tEnd), 0.0);
       #endif
       gl_FragColor = vec4(col, 1.0);
       return;
@@ -517,7 +529,7 @@ const FRAG = /* glsl */ `
       float tU = z < 1.0 ? tScene : 60.0;
       under = inWater(z < 1.0 ? c.rgb : c.rgb * (1.0 - o.a) + o.rgb * uGain, dir, tU);
       #if GOD_STEPS > 0
-      if (uGod.x > 0.0) under = max(under + godAt(tU), 0.0);
+      if (uGod.x > 0.0 && godSeen(dir)) under = max(under + godAt(tU), 0.0);
       #endif
     }
     }
@@ -574,8 +586,13 @@ const FRAG = /* glsl */ `
     #endif
     if (z < 1.0 && (above || stands || (!drowned && tScene < tWater))) { gl_FragColor = OUT(c.rgb); return; }
     vec3 oc = o.rgb * uGain;
+    #if SURF > 0
+    // (the surface here, once for its mirror and for the bed seen through it)
+    vec4 ax = vec4(0.0);
+    if (uBed.z > 0.5 && !sub && dir.y < -1e-4) ax = texture2D(tAux, vec2(vUv.x, 1.0 - vUv.y));
+    #endif
     #if ENV_STEPS > 0 && SURF > 1
-    if ((uEnv.x > 0.0 || uBed.w > 0.5) && uBed.z > 0.5 && !sub && dir.y < -1e-4) oc = envReflect(oc, o.a, texture2D(tAux, vec2(vUv.x, 1.0 - vUv.y)), dir, tSea, uLevel, vec2(uEnv.x > 0.0 ? uEnv.y : 0.0, uEnvStep.y), uEnvAmt.x, uBare);
+    if ((uEnv.x > 0.0 || uBed.w > 0.5) && uBed.z > 0.5 && !sub && dir.y < -1e-4) oc = envReflect(oc, o.a, ax, dir, tSea, uLevel, vec2(uEnv.x > 0.0 ? uEnv.y : 0.0, uEnvStep.y), uEnvAmt.x, uBare);
     #elif ENV_STEPS > 0
     if (uEnv.x > 0.0 && !sub && dir.y < -1e-4) oc = envReflect(oc, o.a, texture2D(tAux, vec2(vUv.x, 1.0 - vUv.y)), dir, tSea, uLevel, vec2(uEnv.y, uEnvStep.y), uEnvAmt.x, uBare);
     #endif
@@ -601,9 +618,9 @@ const FRAG = /* glsl */ `
     #if SURF > 0
     if (!sub && dir.y < -1e-4) {
       #if SEA_CASCADES > 0
-      oc = seaShade(oc, o.a, dir, dir * min(tSea, tScene));
+      if (o.a > 0.02) oc = seaShade(oc, o.a, dir, dir * min(tSea, tScene));
       #endif
-      if (uBed.x > 0.5 && o.a < 0.996) back = seaBack(c.rgb, z, rel, dir, tSea);
+      if (uBed.x > 0.5 && o.a < 0.996) back = seaBack(c.rgb, z, rel, dir, tSea, ax);
     }
     #endif
     vec3 w = mix(oc, uFogColor * o.a, hz);
@@ -847,7 +864,7 @@ export class OceanCompositePass extends Pass {
         ...hulls,
         ...(surf > 0 && shadow ? { tShadow: { value: null }, uShadowM: { value: shadow.matrices }, uShadowC: { value: shadow.ranges }, uShadowK: { value: new THREE.Vector2() } } : {}),
       },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+      vertexShader: `varying vec2 vUv; ${HULLS_ROUND_PARS} void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); ${HULLS_ROUND} }`,
       fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false,
     });
     this.fullscreenMaterial = this.material;
@@ -928,16 +945,28 @@ export class OceanCompositePass extends Pass {
     if (this.godTarget) {
       // (the god rays at half the size: rgba half floats, 8 bytes a texel)
       const gw = Math.max(1, Math.ceil(w / 2)), gh = Math.max(1, Math.ceil(h / 2));
-      this.godTarget.setSize(gw, gh);
       (this.material.uniforms.uGodTex.value as THREE.Vector4).set(gw, gh, 1 / gw, 1 / gh);
-      memory.remove('godRays', this.godTargetBytes);
-      memory.add('godRays', (this.godTargetBytes = gw * gh * 8));
+      this.godRoom(this.godFull);
     }
     if (!this.skyTarget || !this.skyMaterial) return;
     const cols = Math.max(1, Math.ceil(w / 4));
     this.skyTarget.setSize(cols, 1);
     this.skyMaterial.uniforms.uDx.value = 1 / cols;
   }
+
+  /** the god rays' picture at its size, or a texel while the camera is nowhere near the water: 4 MB at 1080p, 16 at 2160p, that a flight over the
+   *  city never looks at */
+  private godRoom(full: boolean): void {
+    const t = this.godTarget!, g = this.material.uniforms.uGodTex.value as THREE.Vector4, gw = full ? g.x : 1, gh = full ? g.y : 1;
+    this.godFull = full;
+    t.setSize(gw, gh);
+    memory.remove('godRays', this.godTargetBytes);
+    memory.add('godRays', (this.godTargetBytes = gw * gh * 8));
+  }
+  private godFull = false;
+  /** how deep the camera is under the water it is nearest to, this frame (m, + under), and when it was last by it (ms) */
+  private godNear = -1e9;
+  private godAt = 0;
 
   /** the surroundings in the sea this frame: `on` when the editor's switch is on and gpuocean drew its second target
    *  (nothing is marched otherwise) */
@@ -1064,6 +1093,7 @@ export class OceanCompositePass extends Pass {
     (u.uSub.value as THREE.Vector2).set(camDepth, lens);
     (u.uGod.value as THREE.Vector4).x = 0;
     u.uPort.value = 0;
+    this.godNear = Math.max(this.godNear, camDepth);
     this.light(p as { rippleScale?: number; sCaustics?: number; uwCaustics?: number }, water);
     if (this.surf > 0 && water?.port) { this.inPort(camDepth, p, sun, water, show); return; }
     if (camDepth <= -lens) return;
@@ -1121,13 +1151,13 @@ export class OceanCompositePass extends Pass {
   private light(p: { rippleScale?: number; sCaustics?: number; uwCaustics?: number }, water: GodSource | null): void {
     const u = this.material.uniforms, N = u.uNet.value as THREE.Vector4, up = this.surf > 1 && this.fieldMaterial && water?.port ? smooth(0.02, 0.25, water.sunDir[1]) * (water.air?.sun ?? 1) : 0;
     N.set(0, 0, this.net.sharp, up);
+    u.uPx.value = 2 * this.viewCamera.projectionMatrixInverse.elements[5] / Math.max(1, this.rows);
     if (up <= 0 || !water) return;
     N.x = this.net.amount * Math.max(0, Number(p.uwCaustics ?? 0)) * up;
     N.y = this.net.amount * Math.max(0, Number(p.sCaustics ?? 0)) * up;
     this.aim(p, water);
     const s = water.sunDir, d = u.uGodDir.value as THREE.Vector3, drawn = u.uShadowK && (u.uShadowK.value as THREE.Vector2).x > 0;
     (u.uShade.value as THREE.Vector2).set(drawn ? s[0] / s[1] : d.x / d.y, drawn ? s[2] / s[1] : d.z / d.y);
-    u.uPx.value = 2 * this.viewCamera.projectionMatrixInverse.elements[5] / Math.max(1, this.rows);
     u.uInto4.value = Math.max(this.bed, 0);
   }
   /** the picture's rows */
@@ -1165,13 +1195,23 @@ export class OceanCompositePass extends Pass {
       renderer.render(this.scene, this.camera);
       this.fullscreenMaterial = this.material;
     }
-    const net = (u.uNet.value as THREE.Vector4).x + (u.uNet.value as THREE.Vector4).y > 0;
+    // (the net shows on what stands in the water: from in it, or through its surface where that is let through and a pixel is still finer than the
+    // net's lines, which from some two hundred metres up none is: surfGlsl.ts lightIn, its px)
+    const N = u.uNet.value as THREE.Vector4, B = u.uBed.value as THREE.Vector4, up = this.viewCamera.position.y - (u.uLevel.value as number);
+    const net = (u.uPort.value as number) > 0 ? N.x + N.y > 0 : N.y > 0 && B.x > 0.5 && B.y > 0 && B.z > 0.5 && up * (u.uPx.value as number) < 0.22;
     if (net && u.uGod.value.x <= 0 && this.fieldTarget && this.fieldMaterial) {
       // (the net alone, from the air: its field of 256 x 256 texels)
       this.fullscreenMaterial = this.fieldMaterial;
       renderer.setRenderTarget(this.fieldTarget);
       renderer.render(this.scene, this.camera);
       this.fullscreenMaterial = this.material;
+    }
+    if (this.godTarget) {
+      // (made as the camera comes down to the water, some metres before it can be in it; let go once it has been well over it for ten seconds)
+      const now = performance.now(), rays = u.uGod.value.x > 0;
+      if (rays || this.godNear > -10) this.godAt = now;
+      if (this.godFull ? now - this.godAt > 10000 : rays || this.godNear > -3) { this.godRoom(!this.godFull); renderer.initRenderTarget(this.godTarget); }
+      this.godNear = -1e9;
     }
     if (u.uGod.value.x > 0 && this.fieldTarget && this.fieldMaterial && this.godTarget && this.godMaterial) {
       // (the god rays: the ripple field as the water has it this frame, 256 x 256 texels; then their march, at half size)

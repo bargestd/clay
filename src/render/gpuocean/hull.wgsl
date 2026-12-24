@@ -44,7 +44,8 @@ fn hullOver(a: i32, l: vec3f, to: vec3f, s: vec3f) -> bool {
   }
   return abs(p.x) < 0.5 * hulls[a + 7] && p.y >= m.y && p.y < m.z + 0.05 && abs(p.z) < m.x * hullWide(a, p.y, m);
 }
-// the water at `p` and the boats near it, as `eye` sees them (both places in the world, not in the local frame; how many hulls there are is
+// the water at `p` and the boats near it, as `eye` sees them (both in the local frame, whose zero lies at `zero` in the world: thousands of metres
+// out a number holds half a millimetre at best, and her outline, cut there, was a pixel in or out by a rounding, 24 Dec 2026; how many hulls there are is
 // accra.spray.w). x: how far outside the nearest hull it is (m, level; -1: inside her, 9: none near), y: how far along her (m from her middle):
 // for the foam and the shade that lie along her side. z: the number of the farthest boat it lies behind, -1: none. (The nearest boats have the
 // lowest numbers: what lies behind one lies behind all that are nearer.)
@@ -52,13 +53,13 @@ fn hullOver(a: i32, l: vec3f, to: vec3f, s: vec3f) -> bool {
 // faces where the water is nearest to it: towards the eye, and it lies before her; away from it, and she stands between. (Until 24 Dec 2026 the line from the eye was tried on her
 // volume at some places of it, here and once more in composite.ts, and where the two did not agree there was a slit or a flap of sea in a jet
 // ski's bottom.)
-fn hullSide(p: vec3f, eye: vec3f) -> vec3f {
+fn hullSide(p: vec3f, eye: vec3f, zero: vec3f) -> vec3f {
   var o = vec3f(9.0, 0.0, -1.0);
   let n = i32(accra.spray.w);
   let way = p - eye;
   for (var k = 0; k < n; k++) {
     let a = 3 + k * 60;
-    let mid = vec3f(hulls[a], hulls[a + 1], hulls[a + 2]);
+    let mid = vec3f(hulls[a], hulls[a + 1], hulls[a + 2]) - zero;
     let e1 = eye - mid;
     let r = hulls[a + 8] + 1.0;
     // (how near the line passes her, level)
@@ -77,7 +78,8 @@ fn hullSide(p: vec3f, eye: vec3f) -> vec3f {
     let s = mix(s0, s1, x - f32(i));
     let ends = max(abs(l.x) - 0.5 * long, 0.0);
     let side = abs(l.z) - s.x * hullWide(a, clamp(l.y, s.y, s.z), s);
-    if (ends <= 0.0 && side < 0.0 && l.y >= s.y && l.y <= s.z) { return vec3f(-1.0, l.x, -1.0); }
+    // (nor what stands over her rail there, up to a wave's height: the tops of the waves at her side stood inside her, on her thwarts, 24 Dec 2026)
+    if (ends <= 0.0 && side < 0.0 && l.y >= s.y && l.y <= s.z + 0.7) { return vec3f(-1.0, l.x, -1.0); }
     // behind her?
     let te = 2.0 * cross(q, e1);
     let e0 = e1 + hulls[a + 6] * te + cross(q, te);

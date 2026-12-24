@@ -1,0 +1,260 @@
+{
+ "preset": "ultra",
+ "size": "1920x1080",
+ "b": "surf:0,hulls:0,wakes:0,wakeSpray:0",
+ "a": "",
+ "views": {
+  "sea": {
+   "new": 15,
+   "old": 9.68,
+   "without, new": 4.93,
+   "without, old": 4.44,
+   "cpuNew": 1.72,
+   "cpuOld": 0.98,
+   "passesNew": {
+    "waves": 0.43,
+    "wind sea": 0.46,
+    "wakes": 0.93,
+    "breakers": 0.16,
+    "foam": 2.62,
+    "water": 10.62
+   },
+   "passesOld": {
+    "waves": 0.38,
+    "foam": 1.52,
+    "water": 5.27
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    14.32,
+    15,
+    15.12,
+    14.85
+   ]
+  },
+  "edge": {
+   "new": 14.28,
+   "old": 10.28,
+   "without, new": 5.76,
+   "without, old": 5.21,
+   "cpuNew": 1.1,
+   "cpuOld": 1,
+   "passesNew": {
+    "waves": 0.43,
+    "wind sea": 0.6,
+    "wakes": 0.91,
+    "breakers": 0.14,
+    "foam": 3.25,
+    "water": 10.05
+   },
+   "passesOld": {
+    "waves": 0.45,
+    "foam": 2.44,
+    "water": 5.8
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    13.28,
+    13.66,
+    14.28,
+    16.36
+   ]
+  },
+  "oblique": {
+   "new": 23.11,
+   "old": 12.36,
+   "without, new": 5.56,
+   "without, old": 5.1,
+   "cpuNew": 0.9,
+   "cpuOld": 0.93,
+   "passesNew": {
+    "waves": 0.36,
+    "wind sea": 0.61,
+    "wakes": 0.59,
+    "breakers": 0.12,
+    "foam": 4.45,
+    "water": 18.03
+   },
+   "passesOld": {
+    "waves": 0.38,
+    "foam": 1.41,
+    "water": 7.86
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    23.11,
+    23.12,
+    22.71,
+    22.61
+   ]
+  },
+  "air600": {
+   "new": 9.88,
+   "old": 8.64,
+   "without, new": 3.63,
+   "without, old": 4.61,
+   "cpuNew": 0.41,
+   "cpuOld": 0.42,
+   "passesNew": {
+    "waves": 0.79,
+    "wind sea": 0.49,
+    "foam": 0.85,
+    "water": 6.32
+   },
+   "passesOld": {
+    "waves": 0.35,
+    "foam": 0.34,
+    "water": 5.86
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    9.9,
+    9.8,
+    9.88,
+    9.66
+   ]
+  },
+  "under": {
+   "new": 12.35,
+   "old": 7.33,
+   "without, new": 6.71,
+   "without, old": 4.41,
+   "cpuNew": 1.42,
+   "cpuOld": 0.82,
+   "passesNew": {
+    "waves": 0.92,
+    "wind sea": 0.5,
+    "wakes": 1.25,
+    "breakers": 0.13,
+    "foam": 4.19,
+    "water": 6.21
+   },
+   "passesOld": {
+    "waves": 0.51,
+    "foam": 2.29,
+    "water": 3.37
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    12.35,
+    11.97,
+    12.63,
+    11.66
+   ]
+  },
+  "offshore": {
+   "new": 8.4,
+   "old": 6.14,
+   "without, new": 2.91,
+   "without, old": 3.65,
+   "cpuNew": 0.51,
+   "cpuOld": 0.26,
+   "passesNew": {
+    "waves": 0.32,
+    "wind sea": 0.42,
+    "foam": 0.69,
+    "water": 4.93
+   },
+   "passesOld": {
+    "waves": 0.24,
+    "foam": 0.54,
+    "water": 3.04
+   },
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    8.52,
+    8.34,
+    8.36,
+    8.4
+   ]
+  }
+ },
+ "bytesNew": {
+  "mb": 97.63472557067871,
+  "top": [
+   "21.3 rgba8unorm 1024x1024x4 mips",
+   "16.0 rgba8unorm 1024x1024x3 mips",
+   "10.6 rgba16float 1024x1024 mips",
+   "8.3 r16float 3198x1368",
+   "7.9 depth24plus 1920x1080",
+   "7.7 r16float 1856x1088",
+   "6.1 buffer",
+   "4.0 rgba16float 256x256",
+   "4.0 rgba16float 512x512",
+   "3.1 r16float 1280x1280",
+   "2.7 rgba16float 256x256x4 mips",
+   "2.0 r16float 1024x1024",
+   "1.3 rgba8unorm 512x512x1 mips",
+   "0.8 rgba8unorm 256x256x3",
+   "0.7 rgba16float 256x256 mips",
+   "0.5 rgba16float 128x256",
+   "0.3 rgba16float 256x136",
+   "0.3 rgba32float 64x256"
+  ]
+ },
+ "bytesOld": {
+  "mb": 61.28346347808838,
+  "top": [
+   "8.9 rgba16float 1440x810",
+   "8.3 r16float 3198x1368",
+   "7.9 depth24plus 1920x1080",
+   "7.7 r16float 1856x1088",
+   "7.4 buffer",
+   "4.4 depth24plus 1440x810",
+   "4.0 rgba16float 256x256",
+   "4.0 rgba16float 512x512",
+   "4.0 r8unorm 1024x1024x3 mips",
+   "3.1 r16float 1280x1280",
+   "0.7 rgba16float 256x256 mips",
+   "0.5 rgba16float 128x256",
+   "0.3 rgba32float 64x256",
+   "0.0 rgba32float 2048x1",
+   "0.0 rgba32float 256x1",
+   "0.0 rgba16float 1x1",
+   "0.0 rgba8unorm 1x1x3",
+   "0.0 rgba8unorm 1x1"
+  ]
+ }
+}

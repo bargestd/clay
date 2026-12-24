@@ -34,7 +34,7 @@ import { SEA_PART, seaShow } from '../water/seaParts';
 import { BED_GLSL, bedLook, lifeEnd } from '../water/bedGlsl';
 import type { SeaMesh, SeaModels } from './models';
 import { Plankton } from './plankton';
-import { FISH, FISH_FADE, FISH_INDEX, FISH_INST, FISH_LODS, FISH_NEAR_LEN, FORMATION_LODS, LOD_SHARE, PLANTS, PLANT_FADE, PLANT_LODS, SEA_INST, SURGE } from './species';
+import { FISH, FISH_FADE, FISH_INDEX, FISH_INST, FISH_LODS, FISH_NEAR_LEN, FORMATION_LODS, LIFE_HEAD, PLANTS, PLANT_FADE, PLANT_LODS, plantRoom, SEA_INST, SIZE_FADE, SIZE_LODS, SURGE } from './species';
 
 export interface SeaLifeQuality { range: number; cap: number; fish: number; ambient: number; chase: number; plankton: number }
 
@@ -47,11 +47,13 @@ const CAUSTIC_GLSL = `
   float slNoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(slHash(i), slHash(i + vec2(1,0)), u.x), mix(slHash(i + vec2(0,1)), slHash(i + vec2(1,1)), u.x), u.y); }
   float slCaustic(vec3 wp, vec3 n){
-    if (uCaust.x <= 0.0) return 1.0;
+    // (too little of it to change a colour: the noise is not worked out)
+    float k = uCaust.x * 2.5 * exp(-max(0.0, -wp.y) * 0.12) * clamp(n.y * 0.7 + 0.3, 0.0, 1.0);
+    if (k < 0.001) return 1.0;
     vec2 cp = vec2(wp.x, -wp.z) * 0.45;
     float c1 = slNoise(cp + vec2(uCaust.y * 0.31, uCaust.y * 0.17)), c2 = slNoise(cp * 1.37 - vec2(uCaust.y * 0.23, -uCaust.y * 0.29));
     float web = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 6.0);
-    return 1.0 + web * uCaust.x * 2.5 * exp(-max(0.0, -wp.y) * 0.12) * clamp(n.y * 0.7 + 0.3, 0.0, 1.0);
+    return 1.0 + web * k;
   }
   // a pixel's place in a dithered fade (interleaved gradient noise)
   float slDither(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
@@ -69,10 +71,12 @@ export interface PlantUniforms { uSeaLod: { value: THREE.Vector4 }; uSurge: { va
 
 /** a plant's material: three's standard lighting on its vertices' colour times its plant's, its roughness and metalness
  *  its vertices'; `side`: two-sided for blades and sheets; `rock`: a rock formation's (its levels by its size, its
- *  stone mottled) */
-export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false): THREE.MeshStandardMaterial {
+ *  stone mottled); `sizes`: a plant's levels by its own size as well (species.ts SIZE_LODS), and a loose rock's, whose level is
+ *  said four higher in this material, so as not to be taken for a formation's */
+export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false, sizes = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side, roughness: 1, metalness: 0 });
-  m.defines = { SL_ROCK: rock ? 1 : 0 };
+  const [near, far] = SIZE_LODS[rock ? 1 : 0].map((v) => v.toFixed(2));
+  m.defines = { SL_ROCK: rock ? 1 : 0, SL_SIZES: sizes ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uSeaT: u.uSeaT, uSeaLod: u.uSeaLod, uSurge: u.uSurge, uCaust: u.uCaust, uWaterY: u.uWaterY, uBedLook: bedLook });
     sh.vertexShader = sh.vertexShader
@@ -94,7 +98,22 @@ export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false):
         #else
           float slB1 = uSeaLod.x, slB2 = uSeaLod.y;
         #endif
-        float slS1 = smoothstep(slB1 - uSeaLod.w, slB1, slD), slS2 = smoothstep(slB2 - uSeaLod.w, slB2, slD), slS3 = smoothstep(aSeaA.w - uSeaLod.w, aSeaA.w, slD);
+        float slF1 = uSeaLod.w, slF2 = uSeaLod.w;
+        #if SL_SIZES
+          // (a small plant goes over to its lighter models nearer, where it is as big on the screen as a big one is when that does, and as much
+          // quicker. Not one held alone)
+          #if SL_ROCK
+          if (slLod > 3.5)
+          #endif
+          {
+            if (uSeaLod.z < 9e5) {
+              slB1 = min(uSeaLod.x, slSize * ${near}); slB2 = min(uSeaLod.y, slSize * ${far});
+              slF1 = min(uSeaLod.w, slB1 * ${SIZE_FADE.toFixed(4)}); slF2 = min(uSeaLod.w, slB2 * ${SIZE_FADE.toFixed(4)});
+            }
+            slLod = mod(slLod, 4.0);
+          }
+        #endif
+        float slS1 = smoothstep(slB1 - slF1, slB1, slD), slS2 = smoothstep(slB2 - slF2, slB2, slD), slS3 = smoothstep(aSeaA.w - uSeaLod.w, aSeaA.w, slD);
         vSeaW = (slLod < 0.5 ? 1.0 - slS1 : slLod < 1.5 ? slS1 * (1.0 - slS2) : slS2) * (1.0 - slS3);
         vSeaOdd = mod(slLod, 2.0);
         vSeaMat = aExt.zw;
@@ -156,6 +175,7 @@ export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false):
         #if SL_ROCK
           float slRel = 0.0; // how high the stone's grain stands (m), for its bump below
           vec3 slNw = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
+          vec3 slGx = dFdx(vSeaL), slGy = dFdy(vSeaL);
           if (vSeaMat.y > 0.5) {
             // the bed's sand drifted against the rock's foot (the terrain's bed: wet sand going to dark silt with depth,
             // terrain.ts), darker by the rock
@@ -175,17 +195,37 @@ export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false):
             vec3 c = diffuseColor.rgb * (0.8 + 0.32 * m1) * (0.86 + 0.2 * m2) * (1.0 - 0.35 * smoothstep(0.82, 0.95, m2));
             // what grows on it: pink crusts of coralline algae on its sides, in patches; the turf of algae on its tops,
             // green-brown; sponges in spots (orange, ochre, dull purple)
-            float crust = smoothstep(0.58, 0.72, slNoise(q.xz * 0.8 + q.y * 0.6 + 5.0) * 0.6 + slNoise(q.zx * 2.6 - q.y * 1.3) * 0.4) * (1.0 - smoothstep(0.5, 0.85, slNw.y));
-            c = mix(c, vec3(0.42, 0.17, 0.2), crust * 0.85);
-            float turf = smoothstep(0.45, 0.8, slNw.y) * smoothstep(0.3, 0.55, slNoise(q.xz * 0.7 + 3.1));
-            c = mix(c, vec3(0.12, 0.13, 0.045), turf * 0.8);
-            // (the sponges: round spots, one in some of the cells of a grid on the face, on its side's own plane)
+            // (each worked out only where the face is turned so that it grows there)
+            if (slNw.y < 0.85) {
+              float crust = smoothstep(0.58, 0.72, slNoise(q.xz * 0.8 + q.y * 0.6 + 5.0) * 0.6 + slNoise(q.zx * 2.6 - q.y * 1.3) * 0.4) * (1.0 - smoothstep(0.5, 0.85, slNw.y));
+              c = mix(c, vec3(0.42, 0.17, 0.2), crust * 0.85);
+            }
+            if (slNw.y > 0.45) {
+              float turf = smoothstep(0.45, 0.8, slNw.y) * smoothstep(0.3, 0.55, slNoise(q.xz * 0.7 + 3.1));
+              c = mix(c, vec3(0.12, 0.13, 0.045), turf * 0.8);
+            }
+            // (the sponges: a patch in some of the cells of a grid on the face, on its side's own plane, lobed at its rim and pitted: they
+            // were flat round discs, 24 Dec 2026)
             vec3 an = abs(slNw);
-            vec2 suv = (an.y > max(an.x, an.z) ? q.xz : an.x > an.z ? q.zy : q.xy) * 1.6, scell = floor(suv), sf = fract(suv);
-            float sh = slHash(scell + 7.3), sd = length(sf - vec2(0.25 + 0.5 * slHash(scell + 19.1), 0.25 + 0.5 * slHash(scell + 31.7)));
-            float sr = 0.1 + 0.16 * slHash(scell + 3.7), spot = step(sh, 0.13) * (1.0 - smoothstep(sr - 1.5 * fwidth(sd), sr, sd)) * (1.0 - smoothstep(0.85, 1.0, slNw.y));
-            float hue = fract(sh * 47.0);
-            c = mix(c, hue < 0.4 ? vec3(0.45, 0.14, 0.03) : hue < 0.75 ? vec3(0.4, 0.27, 0.06) : vec3(0.16, 0.07, 0.15), spot);
+            bool sy = an.y > max(an.x, an.z), sx = an.x > an.z;
+            vec2 suv = (sy ? q.xz : sx ? q.zy : q.xy) * 1.6, scell = floor(suv);
+            float sh = slHash(scell + 7.3);
+            if (sh <= 0.13) {
+              vec2 so = fract(suv) - vec2(0.25 + 0.5 * slHash(scell + 19.1), 0.25 + 0.5 * slHash(scell + 31.7));
+              float sd = length(so), sr = 0.1 + 0.16 * slHash(scell + 3.7);
+              // (how much of it a pixel spans, by the place's own derivatives: they may not be asked for in here)
+              float sw = 1.6 * (abs(dot(so, sy ? slGx.xz : sx ? slGx.zy : slGx.xy)) + abs(dot(so, sy ? slGy.xz : sx ? slGy.zy : slGy.xy))) / max(sd, 1e-4);
+              if (sd < 1.5 * sr) {
+                float l1 = slNoise(suv * 8.0 + 11.0), l2 = slNoise(suv.yx * 21.0 + 3.0);
+                sd += sr * (0.95 * l1 + 0.4 * l2 - 0.45);
+                float spot = (1.0 - smoothstep(sr - max(1.5 * sw, 0.02), sr, sd)) * (1.0 - smoothstep(0.85, 1.0, slNw.y));
+                float hue = fract(sh * 47.0);
+                vec3 sc = hue < 0.4 ? vec3(0.4, 0.13, 0.035) : hue < 0.75 ? vec3(0.34, 0.23, 0.06) : vec3(0.16, 0.07, 0.15);
+                // (thinner to its rim, so the stone shows; and its pores)
+                sc *= (0.65 + 0.5 * l2) * (1.0 - 0.55 * smoothstep(0.62, 0.8, slNoise(suv * 47.0)) * (1.0 - smoothstep(0.01, 0.03, sw)));
+                c = mix(c, sc, spot * mix(0.92, 0.6, smoothstep(0.4 * sr, sr, sd)));
+              }
+            }
             // its grain, up close: chips and small ledges a hand or two across and pits of a few centimetres, darker in the hollows. Without it the
             // faces of a big rock are smooth from two metres off, since its mesh has a side every 16 cm (23 Dec 2026). The mottling's two noises bend
             // the first of its two sizes and the first bends the second, or their points stood in rows; in the mean it is as bright as the stone
@@ -228,7 +268,7 @@ export function plantMaterial(u: PlantUniforms, side: THREE.Side, rock = false):
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(0.05, vSeaMat.x);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = SL_ROCK > 0 ? 0.0 : vSeaMat.y;');
   };
-  m.customProgramCacheKey = () => `sealife-plant-${side}-${rock ? 1 : 0}`;
+  m.customProgramCacheKey = () => `sealife-plant-${side}-${rock ? 1 : 0}-${sizes ? 1 : 0}`;
   return m;
 }
 
@@ -439,9 +479,17 @@ const bytesOf = (g: THREE.BufferGeometry): number => {
   return b;
 };
 
-interface PlantDraw { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; buf: THREE.InstancedInterleavedBuffer; cap: number; tris: number }
+/** room for this many of a kind at a level, and of a species of fish, to begin with: a row that needs more is given twice as much. (Room for
+ *  the most there may be was 6 MB of plants on Ultra, for the few hundred there are) */
+const PLANT_ROOM = 128, FISH_ROOM = 64;
+const dynamic = (n: number, stride: number) => new THREE.InstancedInterleavedBuffer(new Float32Array(n * stride), stride).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
+
+/** `most`: more than this it never holds */
+interface PlantDraw { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; buf: THREE.InstancedInterleavedBuffer; most: number; tris: number }
+/** a species' fish on one buffer: the near model draws the first of them (its geometry's own count), the far one all `n` */
 interface FishDraw { meshes: THREE.Mesh[]; geos: THREE.InstancedBufferGeometry[]; buf: THREE.InstancedInterleavedBuffer; n: number; tris: number[] }
-interface Answer { plants: Float32Array[]; fish: Float32Array[] | null; pending: boolean; ms: number; drawn: number; groups: number; chases: number; cells: [number, number, number, number] }
+/** src/gen/place/seaLife.ts seaLifeSelect */
+interface Answer { rows: Float32Array; no: number; fish: boolean; pending: boolean; ms: number; drawn: number; groups: number; chases: number; cells: [number, number, number, number] }
 
 export class SeaLife {
   readonly group = new THREE.Group();
@@ -466,7 +514,16 @@ export class SeaLife {
   private asking = false;
   private readonly askedAt = new THREE.Vector3(1e9, 0, 0);
   private readonly askedFwd = new THREE.Vector3();
+  private readonly askedUp = new THREE.Vector3();
+  private askedFov = 0;
   private readonly fwd = new THREE.Vector3();
+  private readonly up = new THREE.Vector3();
+  /** the eye is over water it sees down through, the lowest bed that shows there and how high the water stands (three.js y) */
+  private above = false;
+  private floor = -1e9;
+  private tide = 0;
+  /** the last answer put in the buffers, by its number: what it has already the worker does not send again */
+  private got = 0;
   private askedT = 0;
   private pending = false;
   private forceFish = true;
@@ -490,7 +547,7 @@ export class SeaLife {
   workerMs = 0;
   /** the page's time to put the last answer into the buffers (ms) */
   applyMs = 0;
-  last: Omit<Answer, 'plants' | 'fish'> | null = null;
+  last: Omit<Answer, 'rows' | 'fish' | 'no'> | null = null;
   /** what of it is shown (src/render/water/seaParts.ts), as it was last read */
   private shownAt = -1;
   /** one plant, rock or fish on its own (the editor's Inspect): nothing else is drawn or asked */
@@ -526,31 +583,26 @@ export class SeaLife {
     return (this.made ??= (async () => {
       const models = await place<SeaModels>({ type: 'sealifeModels' });
       const pu = { ...this.u, uCaust: this.caust };
-      const front = plantMaterial(pu, THREE.FrontSide), double = plantMaterial(pu, THREE.DoubleSide), rock = plantMaterial(pu, THREE.FrontSide, true);
+      const front = plantMaterial(pu, THREE.FrontSide, false, true), double = plantMaterial(pu, THREE.DoubleSide, false, true), rock = plantMaterial(pu, THREE.FrontSide, true, true);
       const fishMats = [fishMaterial(pu, false), fishMaterial(pu, true)];
       let bytes = models.bytes;
-      // the plants: a draw a kind a level, room for that level's share of the cap
+      // the plants: a draw a kind a level
       models.plants.forEach((levels, k) => levels.forEach((g, lod) => {
-        const cap = Math.max(1, Math.floor(this.q.cap * LOD_SHARE[lod])), buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * SEA_INST), SEA_INST);
-        buf.setUsage(THREE.DynamicDrawUsage);
-        const geo = geometryOf(g);
-        geo.setAttribute('aSeaA', new THREE.InterleavedBufferAttribute(buf, 4, 0));
-        geo.setAttribute('aSeaB', new THREE.InterleavedBufferAttribute(buf, 4, 4));
+        const most = plantRoom(this.q.cap, lod), buf = dynamic(Math.min(most, PLANT_ROOM), SEA_INST), geo = geometryOf(g);
+        this.setPlantBuffer(geo, buf);
         // (blades, fronds, sheets and fans are seen from both sides; rocks, sponges and whips are closed. The loose rock is of the formations'
         // stone: what grows on it and its grain are that material's)
         const p = PLANTS[k], mesh = new THREE.Mesh(geo, p.formation || p.id === 'rock' ? rock : ['seagrass', 'sargassum', 'ulva', 'seafan', 'tapegrass'].includes(p.id) ? double : front);
         Object.assign(mesh, { frustumCulled: false, matrixAutoUpdate: false, visible: false, name: `sealife_${p.id}_${lod}` });
         // (no shadow received: nothing under the water casts one, and its lookups were a share of the plants' pixels)
-        this.plants.push({ mesh, geo, buf, cap, tris: g.tris });
+        this.plants.push({ mesh, geo, buf, most, tris: g.tris });
         this.group.add(mesh);
-        bytes += cap * SEA_INST * 4;
+        bytes += buf.array.byteLength;
       }));
-      // the fish: a draw a species a level, on one buffer of its fish, room for all of them (three keeps a geometry's
-      // most instances from its buffer's size at its first draw: the buffer is never replaced)
+      // the fish: a draw a species a level, on one buffer of its fish
       const fishCap = Math.max(1, this.q.fish);
       this.fish = models.fish.map((levels, f) => {
-        const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(fishCap * FISH_INST), FISH_INST);
-        buf.setUsage(THREE.DynamicDrawUsage);
+        const buf = dynamic(Math.min(fishCap, FISH_ROOM), FISH_INST);
         const geos = levels.map((g) => { const geo = geometryOf(g); this.setFishBuffer(geo, buf); return geo; });
         const meshes = geos.map((geo, lod) => {
           const mesh = new THREE.Mesh(geo, fishMats[lod]);
@@ -584,12 +636,39 @@ export class SeaLife {
     })());
   }
 
+  private setPlantBuffer(g: THREE.InstancedBufferGeometry, b: THREE.InstancedInterleavedBuffer): void {
+    g.setAttribute('aSeaA', new THREE.InterleavedBufferAttribute(b, 4, 0));
+    g.setAttribute('aSeaB', new THREE.InterleavedBufferAttribute(b, 4, 4));
+  }
   private setFishBuffer(g: THREE.InstancedBufferGeometry, b: THREE.InstancedInterleavedBuffer): void {
     g.setAttribute('aFA', new THREE.InterleavedBufferAttribute(b, 4, 0));
     g.setAttribute('aFB', new THREE.InterleavedBufferAttribute(b, 4, 4));
     g.setAttribute('aFC', new THREE.InterleavedBufferAttribute(b, 4, 8));
     g.setAttribute('aFD', new THREE.InterleavedBufferAttribute(b, 4, 12));
   }
+
+  /** `n` of a row's things of `stride` numbers, from `a` at `at`, put in its buffer: one with room for them (given back: `b`, or a new one,
+   *  which `set` puts on the row's geometries, taken off the graphics chip first: three keeps a geometry's most instances, and its old
+   *  buffer, until then) */
+  private fill(b: THREE.InstancedInterleavedBuffer, a: Float32Array, at: number, n: number, stride: number, most: number, geos: THREE.InstancedBufferGeometry[], set: (g: THREE.InstancedBufferGeometry, b: THREE.InstancedInterleavedBuffer) => void): THREE.InstancedInterleavedBuffer {
+    if (n > b.count) {
+      const old = b;
+      b = dynamic(Math.max(n, Math.min(most, THREE.MathUtils.ceilPowerOfTwo(n))), stride);
+      for (const g of geos) { g.dispose(); set(g, b); }
+      const more = b.array.byteLength - old.array.byteLength;
+      this.bytes += more;
+      memory.add('sealife', more);
+    }
+    if (n) {
+      (b.array as Float32Array).set(a.subarray(at, at + n * stride));
+      b.clearUpdateRanges();
+      b.addUpdateRange(0, n * stride);
+      b.needsUpdate = true;
+    }
+    return b;
+  }
+  /** a species' two draws shown or not: each when it has fish */
+  private fishSeen(f: FishDraw, i: number): void { f.meshes.forEach((m, lod) => { m.visible = this.fishOn && f.geos[lod].instanceCount > 0 && this.fishShown(i); }); }
 
   /** the levels' bands for the draw range now */
   private bands(): void {
@@ -612,8 +691,8 @@ export class SeaLife {
     this.shownAt = seaShow.version;
     if (!this.made && this.amb > 0 && (seaShow.plants || seaShow.fish || seaShow.specks)) void this.make();
     this.plants.forEach((p, i) => { p.mesh.visible = this.plantsOn && p.geo.instanceCount > 0 && this.plantShown(Math.floor(i / 3)); });
-    this.fish.forEach((f, i) => { for (const m of f.meshes) m.visible = this.fishOn && f.n > 0 && this.fishShown(i); });
-    if (this.plankton) this.plankton.mesh.visible = this.plantsOn && seaShow.specks;
+    this.fish.forEach((f, i) => this.fishSeen(f, i));
+    if (this.plankton) this.plankton.mesh.visible = this.plantsOn && this.specksIn && seaShow.specks;
     this.askedAt.set(1e9, 0, 0);
     this.forceFish = true;
     for (const k of [...this.freed.keys()]) if (k < 100 ? this.plantShown(k) : this.fishShown(k - 100)) this.back(k);
@@ -699,7 +778,7 @@ export class SeaLife {
   private setFishOn(on: boolean): void {
     if (on === this.fishOn) return;
     this.fishOn = on;
-    this.fish.forEach((f, i) => { for (const m of f.meshes) m.visible = on && f.n > 0 && this.fishShown(i); });
+    this.fish.forEach((f, i) => this.fishSeen(f, i));
   }
 
   private setPlantsOn(on: boolean): void {
@@ -707,7 +786,15 @@ export class SeaLife {
     this.plantsOn = on;
     if (!on) for (const p of this.plants) p.mesh.visible = false;
     else this.plants.forEach((p, i) => { p.mesh.visible = p.geo.instanceCount > 0 && this.plantShown(Math.floor(i / 3)); });
-    if (this.plankton) this.plankton.mesh.visible = on && seaShow.specks;
+    if (this.plankton) this.plankton.mesh.visible = on && this.specksIn && seaShow.specks;
+  }
+
+  /** the plankton, only to an eye in the water itself */
+  private specksIn = false;
+  private setSpecks(on: boolean): void {
+    if (on === this.specksIn) return;
+    this.specksIn = on;
+    if (this.plankton) this.plankton.mesh.visible = on && this.plantsOn && seaShow.specks;
   }
 
   /** the camera's distance (m) to the nearest area's box (its plants' tops; above the water, from the camera's height) */
@@ -721,15 +808,26 @@ export class SeaLife {
   }
 
   /** a frame: in range of something or not (the draws on or off), and the worker asked again when the camera has moved
-   *  or turned. `inWater`: the camera is in the water (or at its surface); out of it nothing of this is drawn or asked,
-   *  because gpuocean's surface covers what is under it from above. `vel`: the camera's velocity (m/s), for the
-   *  ambient layer's prefetch */
-  update(c: THREE.Vector3, now: number, inWater: boolean, vel: THREE.Vector3): void {
+   *  or turned. `inWater`: the camera is in the water (or at its surface). `through`: it is over water that is seen through
+   *  (the sea's new look, Quality.surf): the bed's grass, rocks and fish are drawn there too, as far as they are in reach;
+   *  with neither nothing of this is drawn or asked, the surface covers it. (They were off over the water with the new look
+   *  too, and all one saw down there was bare sand: Kobina, 24 Dec 2026, "0 translucency from above".) `vel`: the camera's
+   *  velocity (m/s), for the ambient layer's prefetch. With `through`, `floor`: the lowest bed that shows through still water at 0 m (the sea's
+   *  `bedCull`), and `tide`: how high the sea stands (m); what lives on or over a lower bed is not laid out, sent or drawn (`floor` not given:
+   *  all of it is) */
+  update(c: THREE.Vector3, now: number, inWater: boolean, vel: THREE.Vector3, through = false, floor = -1e9, tide = 0): void {
     if (this.one) { this.u.uSeaT.value = now / 1000; return; }
     if (this.shownAt !== seaShow.version) this.reshow();
     if (this.freeAt !== 0 && this.ready) this.release(now);
     // (with the sea's Water hidden nothing covers it from above)
     if (!seaShow.water && c.y < this.q.range) inWater = true;
+    this.setSpecks(inWater);
+    const above = !inWater && through;
+    if (above && c.y < 0.85 * this.range) inWater = true;
+    // (into the water or out of it: more of it shows, or less, at once)
+    if (above !== this.above) { this.above = above; this.askedAt.set(1e9, 0, 0); }
+    this.floor = floor + tide;
+    this.tide = tide;
     if (!inWater || !this.ready || !this.any || this.suspended) { this.setPlantsOn(false); this.setFishOn(false); return; }
     const near = this.amb > 0 || this.nearest(c) < this.range;
     this.setFishOn(near);
@@ -738,8 +836,11 @@ export class SeaLife {
     this.u.uSeaT.value = this.held ?? now / 1000;
     if (this.asking || !(seaShow.plants || seaShow.fish)) return;
     this.camera.getWorldDirection(this.fwd);
-    const moved = c.distanceToSquared(this.askedAt), turned = this.fwd.dot(this.askedFwd);
-    if (moved < 4 && turned > 0.978 && !this.pending && !(now - this.askedT > 1000 && (moved > 0.09 || turned < 0.9986))) return;
+    this.up.setFromMatrixColumn(this.camera.matrixWorld, 1).normalize();
+    // (turned: either way it looks or over on its side, whichever is more. From over the water what shows of the bed goes by the eye's height)
+    const moved = c.distanceToSquared(this.askedAt), turned = Math.min(this.fwd.dot(this.askedFwd), this.up.dot(this.askedUp));
+    if (moved < 1 && turned > 0.978 && !this.pending && !(above && Math.abs(c.y - this.askedAt.y) > 0.5) && Math.abs(this.camera.fov - this.askedFov) < 2
+      && !(now - this.askedT > 1000 && (moved > 0.09 || turned < 0.9986))) return;
     this.ask(c, vel);
   }
 
@@ -747,14 +848,18 @@ export class SeaLife {
     this.asking = true;
     this.askedAt.copy(c);
     this.askedFwd.copy(this.fwd);
+    this.askedUp.copy(this.up);
+    this.askedFov = this.camera.fov;
     this.askedT = performance.now();
-    // (the view's cone: half its diagonal and a margin for turning while the answer comes)
-    const cam = this.camera, half = Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * Math.hypot(1, cam.aspect)) + 0.35;
+    // (the view's cone: half its diagonal and a margin for turning while the answer comes; and its four sides, with the same margin)
+    const cam = this.camera, tall = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), wide = tall * cam.aspect, half = Math.atan(tall * Math.hypot(1, cam.aspect)) + 0.35;
+    const aw = Math.min(Math.PI / 2, Math.atan(wide) + 0.35), av = Math.min(Math.PI / 2, Math.atan(tall) + 0.35);
     const a = Math.min(half, Math.PI * 0.75), force = this.forceFish;
     this.forceFish = false;
     const t0 = performance.now();
     void place<Answer>({ type: 'sealifeSelect', cam: [c.x, c.y, c.z], fwd: [this.fwd.x, this.fwd.y, this.fwd.z], vel: [vel.x, vel.y, vel.z], cone: [Math.cos(a), Math.sin(a)],
-      range: this.range, cap: this.q.cap, fishCap: this.q.fish, amb: this.amb, chases: this.chases, force, water: [this.wLevel, this.wInland ? 1 : 0],
+      up: [this.up.x, this.up.y, this.up.z], sides: [Math.sin(aw), Math.cos(aw), Math.sin(av), Math.cos(av)], have: this.got, ...(this.above ? { floor: this.floor } : {}),
+      range: this.range, cap: this.q.cap, fishCap: this.q.fish, amb: this.amb, chases: this.chases, force, water: this.above ? [this.tide, 0] : [this.wLevel, this.wInland ? 1 : 0],
       plants: seaShow.plants, fish: seaShow.fish, hunts: seaShow.hunts, shoals: seaShow.shoals }).then((r) => {
       // (one is being inspected: its numbers are in the buffers)
       if (this.one) return;
@@ -762,36 +867,35 @@ export class SeaLife {
       this.askMs = t1 - t0;
       this.workerMs = r.ms;
       this.pending = r.pending;
-      let n = 0;
-      r.plants.forEach((l, i) => {
-        const p = this.plants[i];
-        if (!p) return;
-        const k = Math.min(p.cap, l.length / SEA_INST);
-        if (k) (p.buf.array as Float32Array).set(k * SEA_INST === l.length ? l : l.subarray(0, k * SEA_INST));
-        p.buf.clearUpdateRanges();
-        p.buf.addUpdateRange(0, k * SEA_INST);
-        p.buf.needsUpdate = true;
-        p.geo.instanceCount = k;
-        p.mesh.visible = this.plantsOn && k > 0 && this.plantShown(Math.floor(i / 3));
-        n += k;
+      // (its numbers, one after another: how many of each kind at each level, -1 as they were; of each species, and of it for the near model;
+      // then themselves)
+      const rows = r.rows, N = this.plants.length, F = this.fish.length;
+      let at = LIFE_HEAD, n = 0;
+      this.plants.forEach((p, i) => {
+        const sent = rows[i];
+        if (sent >= 0) {
+          p.buf = this.fill(p.buf, rows, at, sent, SEA_INST, p.most, [p.geo], this.setPlantBuffer);
+          at += sent * SEA_INST;
+          p.geo.instanceCount = sent;
+          p.mesh.visible = this.plantsOn && sent > 0 && this.plantShown(Math.floor(i / 3));
+        }
+        n += p.geo.instanceCount;
       });
       this.drawnPlants = n;
       if (r.fish) {
-        let nf = 0;
-        r.fish.forEach((arr, f) => {
-          const d = this.fish[f], k = Math.min(arr.length / FISH_INST, d.buf.count);
-          if (k) (d.buf.array as Float32Array).set(k * FISH_INST === arr.length ? arr : arr.subarray(0, k * FISH_INST));
-          d.buf.clearUpdateRanges();
-          d.buf.addUpdateRange(0, k * FISH_INST);
-          d.buf.needsUpdate = true;
-          d.n = k;
-          for (const g of d.geos) g.instanceCount = k;
-          for (const m of d.meshes) m.visible = this.fishOn && k > 0 && this.fishShown(f);
-          nf += k;
+        this.drawnFish = 0;
+        this.fish.forEach((d, f) => {
+          d.n = rows[N + f];
+          d.buf = this.fill(d.buf, rows, at, d.n, FISH_INST, Math.max(1, this.q.fish), d.geos, this.setFishBuffer);
+          at += d.n * FISH_INST;
+          d.geos[0].instanceCount = rows[N + F + f];
+          d.geos[1].instanceCount = d.n;
+          this.fishSeen(d, f);
+          this.drawnFish += d.n;
         });
-        this.drawnFish = nf;
       }
-      const { plants: _p, fish: _f, ...rest } = r;
+      this.got = r.no;
+      const { rows: _r, fish: _f, no: _n, ...rest } = r;
       this.last = rest;
       this.applyMs = performance.now() - t1;
     }).catch(() => { this.forceFish = true; }).finally(() => { this.asking = false; });
@@ -1007,7 +1111,7 @@ export class SeaLife {
       if (!((fish >>> k) & 1) || !f) return;
       if (!this.freed.has(100 + k)) o.bytes += this.kindBytes(100 + k);
       let n = 0;
-      f.meshes.forEach((m, lod) => { if (m.visible && f.n) { n = f.n; o.draws++; o.tris += f.tris[lod] * f.n; } });
+      f.meshes.forEach((m, lod) => { if (m.visible && f.n) { n = f.n; o.draws++; o.tris += f.tris[lod] * f.geos[lod].instanceCount; } });
       if (n) o.kinds.push([kind.name, n]);
       o.n += n;
     });
@@ -1022,7 +1126,7 @@ export class SeaLife {
   counts(): { draws: number; tris: number } {
     let draws = 0, tris = 0;
     for (const p of this.plants) if (p.mesh.visible && p.geo.instanceCount > 0) { draws++; tris += p.tris * p.geo.instanceCount; }
-    this.fish.forEach((f) => f.meshes.forEach((m, lod) => { if (m.visible && f.n > 0) { draws++; tris += f.tris[lod] * f.n; } }));
+    this.fish.forEach((f) => f.meshes.forEach((m, lod) => { if (m.visible && f.n > 0) { draws++; tris += f.tris[lod] * f.geos[lod].instanceCount; } }));
     if (this.plankton?.mesh.visible) { draws++; tris += 2 * this.plankton.n; }
     return { draws, tris };
   }

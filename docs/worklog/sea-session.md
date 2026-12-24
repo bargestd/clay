@@ -479,3 +479,192 @@ a missing name. The game page itself was not opened. **Until the module is built
 - **Not in git and needed**: `public/textures/craft_albedo.ktx2`, `craft_albedo_half.ktx2`, `craft_normal.ktx2`, `craft.bin` (ignored like all of `public/textures`; `tools/models/craftpack.mjs` makes them).
 - `tools/sea/kindcheck.mjs` compares with HEAD, which now has the sea. Against the commit before it, `2a004639`, its first line fails (61,495 plants and rocks, not 62,019): the sea bed rocks were made again on 23 Dec
   (`reefrock.rs`), and what grows on them moved with their shapes. With the old code given the new rocks it is the same to the byte, and every other line is right.
+
+## His five faults (24 Dec 2026, 05:40 on; not committed, nothing timed)
+
+Kobina, with a picture from under water: no real drops in the splashes; "an issue under water"; the water at the waterline looks as it does from straight above; "0 transluccency from above"; the shadow too strong.
+All of it is under `Quality.surf` (0 in the game) but for two things in the sea bed's items, live today for an eye under water: rocks end two fifths of the depth under the surface (`seaLayout.ts` `pushFormation`),
+and no sea grass on open sand shallower than about 3 m (`seaAmbient.ts` `dealCell`).
+
+1. **Drops.** A boat's drops are round and seen into (`splash.ts`: they were drawn out along their way), with handfuls of them (`BEADS`, kind 9, `spray.rs`). The breakers throw their own (`surfMesh.wgsl` `bowlOf`, `dropOf`, `handOf`);
+   on the outer bar they threw none, because the surf table's stage (seconds since it broke) jumped between two rows and was read half way: mended in all four readers (`surf.rs`, `swell.rs`, `surf.wgsl`, `plainSurf.ts`).
+2. **Under water.** The slab with the saw's edge was the open sea's grid, let down 1.3 m under the surf's own mesh 110 m out and seen from below its edge. Both meshes now end at their own height, cut by the pixel.
+3. **Along the water.** The normal was leaned to the eye so far (0.17) that the mirror never passed a third of the light. 0.07 now, and the water's own colour goes deeper and bluer the flatter one looks (`along`).
+4. **Seen through.** The bed is seen to 6 m on High and 9.5 m on Ultra (`BED_SEEN`, was 4.4 and 6.4), and the grass, rocks and fish are drawn for an eye over the water too (`seaLife.update(…, through)`): they were off, so all one saw was bare sand.
+5. **Shadow.** Half of the day is left a metre down (`hullShade1`; the ground's own sun shadows the same, `gSeaSoft` in `terrain.ts`), and the edge is wider with depth.
+
+Found on the way: white outlines round every patch of foam on a breaker. `bits` in `surfOf` asked the TORN picture's red channel, which carries threads, so the wave counted as unbroken along every thread; it reads the smooth channel now,
+and TORN is read the right way up (high = foam stays). The lip ended square: its kind tapers over three rows of the table. **Trap: four guesses were wrong before the values themselves were painted on the screen; paint first.**
+
+**Looked at**, `playground/surf.html`: High from 25, 60 and 150 m, four views from above to low, six at the waterline, three under water, a jet ski and a canoe under way, the breaker from start to end; Ultra, Medium and Low a smaller set each;
+High with the city's sun shadows and the jetty (`&shade=1`: a shader that had never been compiled; it compiles, the shadow is soft and seen into). No page error in the console.
+**Checks:** `accra-sea` 45 tests and 1 left out, `tsc` clean, `washcheck.mjs 48` the same to the bit, `seencheck.mjs` 20,000 cameras the same, eight shaders valid.
+
+**Still wrong or not looked at:** Medium and Low are a painted sheet that nothing is seen through (as designed; the hard white spot of sun is still on it); pale clouds in the water where a wave has broken, a little blotchy from 25 to 60 m;
+with the eye right under a falling lip (1.4 m) its lower edge is a double line; from close by the older spray behind a jet ski still has brush-like patches between the drops; the sun's glints are hard-edged from above. The full game, night, rain, Korle and Tema harbour
+were not looked at with these changes. Spray counts went up (`SPRAY` 4,500 and 12,000; `WAKE_SPRAY_DESIGN` 1,024, 4,096, 8,192), and sea life is now drawn over the water as well: **both cost something, and neither is timed.**
+
+## Three more faults, the settings pane, and the time (24 Dec 2026, 07:00 to 11:20; not committed)
+
+Kobina: "Pale, slightly blotchy clouds … its lower edge shows as a double line … some older spray still looks brushed"; then "check the perf agains the old one. and make this even faster … anything that can be rust should become rust.
+LODs"; and gpuocean's settings pane on the surf page. Timings were allowed for this only.
+
+**Looks.** The clouds, the double lip and the brushed spray are mended (High and Ultra). Medium: the white patch of sun straight above was the wet sand's own mirror seen up through the sheet; it is taken off the sand from above and kept at a
+low angle (`terrain.ts`, the `else` of `uWaterOwn`, only with `SEA_BED`). `src/playground/oceanPane.ts`: gpuocean's pane, live, beside the surf page (`playground/surf.html?q=high&ui=0&view=sea`); every control was moved to both ends and changes the picture.
+
+**Two reaches round the camera** (`coast.rs` `clear`, `room`; `lib.rs` `OUT` 36). Off the Jamestown jetty the bed lay bare: the open grid is let down off ANY shore, the wash and the waves' mesh are drawn along the ONE traced stretch. How far
+round the camera only this stretch is about is worked out for each by itself (water within 10 m of any shore for the wash; all sea near the surf for the mesh), again every 4 m along the shore (22 microseconds). Shrinking the wash's own
+radius instead left a toothed line at the spit, one radius for both left strips at the bend. `coast::tests::real` walks the real coast. And while a table is in the making every strip counts as one that may be drawn (`swell.rs` `spans`): the bed flashed for four frames
+between two beaches.
+
+**Faster.** Meshes by level of detail in Rust (`lod.rs`, `Quality.seaLod` 12 px on High, 10 on Ultra); grid blocks and strips out of view not drawn; foam, wind sheets, god rays and the wakes' picture only while something shows them; the pictures and noise
+made in a worker and let go. Ported: noise, grid, the frame's blocks, view tests, splashes, what lives in the sea, inland waters (`noise, grid, frame, view, splashes, life .rs`, `accra-ground/src/waters.rs`).
+
+Frame on `surf.html`, 1920 x 1080, M3 Pro, headless Chromium, uncapped, median of 4 x 60 frames in turns (`tools/seaab.mjs`), ms. He was on a call: compare across a row, not with other days.
+
+| | sea | edge | oblique | air600 | under | offshore | sea's own MB |
+|---|---|---|---|---|---|---|---|
+| High, new, before | 19.04 | 18.51 | 28.14 | 17.23 | 13.84 | 8.55 | 112.0 |
+| High, new, after | 11.09 | 10.96 | 14.66 | 6.64 | 9.92 | 5.79 | 87.5 |
+| High, old sea, before / after | 7.32 / 6.92 | 8.16 / 7.74 | 8.77 / 8.24 | 6.01 / 5.70 | 5.97 / 5.56 | 4.38 / 3.99 | 54.6 / 44.9 |
+| Ultra, new / old, after | 15.0 / 9.68 | 14.28 / 10.28 | 23.11 / 12.36 | 9.88 / 8.64 | 12.35 / 7.33 | 8.40 / 6.14 | 97.6 / 61.3 |
+| Medium, new / old, after | 4.89 / 3.14 | 6.81 / 3.33 | | 3.12 / 1.78 | | 2.23 / 1.69 | 0 |
+| Low, new / old, after | 3.92 / 2.59 | 5.29 / 2.59 | | 3.13 / 1.84 | | 2.22 / 1.63 | 0 |
+
+- Main thread on High: 1.15 ms (old sea 0.69) by the water, 0.35 from 600 m; its kernel 431 to 245 microseconds a frame. No Ultra, Medium or Low "before" was taken.
+- `docs/perf/2026-12-24-seaab-after-medium-busy.json` is a later Medium run on a loaded chip (the old sea read 55 % over): only its ratios are good, and they are the same. The quiet run's file was written over; its numbers are the ones above.
+- **Low and Medium** (`tools/seaplain.mjs`, new: the sheet's parts and pieces of its shader). The old sheet is flat blue and hides the beach; without the ground both come to the same (1.57 and 1.52 ms). With the new one the ground is seen, and it is the ground's pixels
+  (3.8 of 6.6 ms by the water's edge, 2.6 of 5.0 looking out). The sheet itself is 0.5 to 1.3 ms there and 1.6 of 3.3 from 600 m: ripples, waves, flashes of sun and light about a third of a millisecond each, no piece that is waste.
+- **High's pixels** (`tools/seaparts.mjs`): spread evenly over its layers. Triangles finer than 12 px cost 1.4 to 4.9 ms more and show nothing.
+- **Slower in Rust, kept:** `splash.ts put` 0.36 to 1.35 microseconds for ten groups, 0.74 to 10.2 for 45 (it packs as well). **Kept in TypeScript because it is faster there:** the wind sheets' sums (0.08 against 0.12).
+- **TypeScript left**, none of it a frame's: `composite.ts` 65,536 half floats once at load; `boatRuns.ts water()`; `world.worker.ts slopeMips, nodeBounds`; `gen/place/water.ts`, `strokes.ts`; the old GLSL ocean's `noise.ts`; `seaLayout.ts buildGroup, ringBed`; `seaLife` `fishPose, pick, partCounts, models.ts`.
+
+**Checks:** `accra-sea` 62 tests (3 left out), `accra-ground` 18, `tsc` clean, eight shaders valid; `washcheck 12` the same to the bit; `framecheck`, `boatcheck`, `lifecheck`, `waterscheck` the same (waterscheck but for the mended half-float carries); `seencheck` 20,000 cameras.
+A second reader went through all of it; its findings are mended. `kindcheck` is gone: `lifecheck` does its work. The city's kernel needs no new build (`bed.rs` is as it was).
+
+**Looked at:** Ultra nine views, High nine and the six tight spots of the coast, Medium nine, Low nine, High with the new sea off seven; twelve slow moves with the sea held still (climb 90 to 1,240 m, swim, rise off the bed, turn under water, a wake at 400 to 960 m): no step jumps.
+
+**Still wrong or not looked at:** the full game with any of this; Korle and the rivers (not on this page), night, rain, Tema; a sliver at the far-east bend and a strip over the jetty's islet (ground data); two foam pictures with a maker's mark; no riders; the outboard's licence;
+at the editor's highest tide about 1 in 70 made-up cameras may see a small bare place on a narrow spit. **Not mine, found:** `src/gen/terrainMaps.ts:74 toHalf` drops the rounding carry (`|` should be `+`): the live ground's slopes at load.
+
+## 24 Dec, after "Start": the smallest program for each piece of sea
+
+Uncommitted; new sea still 0 live. Numbers, what was tried and dropped, and what is open: `docs/research/sea-speed/README.md`, "Built and measured".
+
+- `programs.ts` picks the pipeline by what is in the frame (`MAY`, wave_common.wgsl) and in the piece (boat 1, wake 2: `lod.rs Boats`, `run.rs` boxes). `MAY.own` (a drawn bed on the map) comes from `swell.rs own` as OUT 37. The whole program stands in till a small one is compiled, and always with a part of the sea hidden in the editor.
+- A new thing in the surface's shader that is not always there: give it a `MAY` bit, or every pixel pays for it.
+- Tools: `tools/sea/programscheck.mjs [high|ultra]` (same picture; `--where`, `--only=`), `tools/seaflip.mjs high --set=programs` (time). **Trap:** a view named for the sea may show none of it: look at the picture before trusting "the same".
+- Checks: accra-sea 63 tests, `tsc` clean, `framecheck`, `washcheck` (its call given the new `wakes`), `boatcheck`, `lifecheck`, `waterscheck`, `programscheck` High and Ultra the same.
+- Not looked at: the full game, Korle, rivers, Tema. Not timed: Ultra, a loaded city. Low and Medium do not use this.
+
+## 24 Dec, "Build the wash": the wash in up to three parts
+
+Uncommitted. Numbers and what is left: `docs/research/sea-speed/README.md`, "The wash in parts".
+
+```
+Perf: the wash in parts (within the new sea; live value 0)
+Scales with: the wash's pieces in view (at most the shore 172 m either way), up to 3 draws a group of pieces instead of 1
+Frame, wash in one -> in parts (uncapped, median of 14 and 16 rounds x 30 frames, M3 Pro, 1920 x 1080, high):
+  sea: 10.34 -> 10.24, 10.46 -> 10.25 ms; oblique (30 m): 13.19 -> 13.27, 13.52 -> 13.47 ms (nothing clear)
+Triangles, textures, download: the same (index lists laid row by row, no more of them); wasm 710 -> 721 KB
+Main thread: 0.1 to 0.6 us a piece in native Rust (test no_wave_on_the_dry_part), not timed in wasm
+Per preset: low, medium do not use this sea; high as above; ultra the same picture, not timed
+Bench flight: not run (the sea is off in the game)
+Not measured: the full city, Korle, rivers, Tema; draws and GPU memory not counted
+```
+
+- The part free of waves is by the vertex shader's own rule (`offNow`): change that and `Chain::dry` goes with it (the test holds only the Rust side).
+- Checks: accra-sea 65 tests, `tsc`, `framecheck`, `washcheck`, `boatcheck`, `programscheck` High and Ultra (one High case, "nobed", had 48 values off once and none in three repeats; both sides use one program there), `washparts`.
+
+## 24 Dec, "Try it": one device for the sea and the game
+
+No game code changed, uncommitted: only two sets in `tools/seaflip.variants.mjs` (`hand`, `rows`). WebGPU and WebGL cannot share a texture in a browser, so it needs the whole game in WebGPU (151 files set or patch WebGL shaders). Limit measured: 0.7 to 1.0 ms beside the sea, 0.5 to 0.6 from 30 m. Cheaper hand-overs: nothing clear, or slower. Table: `docs/research/sea-speed/README.md`.
+
+## 24 Dec, "Move it": the sea's processor work
+
+Uncommitted. `Quality.seaWorker` (0, 0, 1, 1; only with `surf`). Numbers: `docs/research/sea-speed/README.md`, "The processor's work".
+
+```
+Perf: the sea's processor work, cheaper and partly in a worker (within the new sea; live value of surf 0)
+Scales with: the grid's blocks in view (cap MOST), the wash's 160 columns; not with the city
+Main thread, the sea's whole render(), before -> after (median, 2 runs each by turns x 120 frames, M3 Pro, High, test page):
+  sea: 0.93 -> 0.61 ms; oblique (30 m): 1.18 -> 0.32; offshore: 0.23 -> 0.23
+Worker: the wash, some 0.2 ms a frame (from the difference, not timed there)
+Draws, triangles, textures: the same. wasm 721 -> 727 KB. The worker's module: 5.2 MB of memory
+Per preset: low, medium 0 (not this sea); high, ultra 1
+Bench flight: not run (the sea is off in the game)
+Not measured: the frame rate, the full city, phones or slower machines; Ultra only by its Rust (0.36-0.5 -> 0.2-0.26 ms)
+```
+
+- `Sea.apart`: 0 whole, 1 the page's (takes the wash over, `wash_in`), 2 the worker's (only the wash). Both trace the shore by the same steps, so no frame may be left out; where no wash is drawn 16 frames go in one message. If the worker fails the page does the wash itself (not tried).
+- The wash is one frame late, else the same to the bit. Tools that compare two draws of one moment load with `seaWorker:0` (`seaflip`, `programscheck`, `washparts`, `kernelsame`).
+- Checks: accra-sea 65 tests, `tsc`, `kernelsame` High and Ultra, `washapart` High and Ultra, `framecheck`, `washcheck`, `boatcheck`, `lifecheck`, `waterscheck`; four views on High side by side, page and worker.
+- TypeScript left: the hand-over to and from the worker and the card.
+
+## 24 Dec, "do all the tasks till finish"
+
+Uncommitted, new sea still 0 live. Numbers: `docs/research/sea-speed/README.md`, "The rest of group 1".
+
+```
+Perf: the sea left out behind the city (Quality.seaHide), cheaper block choosing
+Scales with: the sea's boxes, some 13,000 for the whole coast (157,000 triangles, no colour, one draw at most a frame; none by the sea)
+Frame, off -> on (High, M3 Pro, 1600x900, single runs): Jamestown yard 8.0 -> 7.5 ms; street with a sliver of sea 7.0 -> 7.0
+Main thread: the sea's Rust and sending 0.475 -> 0.325 ms beside the sea, 0.325 -> 0.235 from 30 m, 0.165 -> 0.14 out at sea; the question under 0.001
+Per preset: low, medium 0; high, ultra 1
+Bench flight: not run (the sea is off in the game)
+Not measured: slower machines and phones; GPU memory; how long the boxes take to make (once a load)
+```
+
+- Never wrongly left out: 84 views at six places (`tools/sea/seahide.mjs`), and six moving cameras against the same way with the sea always drawn (`--moving`): no frame short of water. Teshie's point lies in the sea, so its 16 views test nothing of the hiding.
+- First tried with the occlusion worker: it knows buildings only, not yard walls and ground, and hid the sea in 1 view of 41. Put back.
+- The wash's worker broken in three ways (`washcrash.mjs`): the page takes over in each.
+- Full game looked at (`cityshot.mjs`): eighteen places by day on High, six by night, five on Ultra, two films along the beach. The dark outline in the water off Jamestown is a plot's wall standing on the bed; the old sea has it too.
+- **Open, seen in the films, with and without the speed work:** now and then a thin run of wash is a patch with straight sides, or has a straight white bar in it. Mended the same day: "Fix the foam", below.
+- `programscheck` was wrong in two ways, mended: it blamed the small programs for what the page changes from one draw to the next (the "nobed" case: the whole program differs from itself by the same 48 values), and could compare while a program was still compiling (then nothing is compared). The "none in three repeats" noted above for "nobed" is not to be relied on. Rain and under water still move by themselves, so there it only shows that the difference is no greater than the page's own.
+- Checks: accra-sea 65 and accra-ground 18 tests, `tsc`, kernelsame, washapart, framecheck, washcheck, boatcheck, lifecheck, waterscheck, washparts, washcrash, programscheck High and Ultra.
+- TypeScript left: `seaSeen.ts` (WebGL's query and three.js's mesh); the boxes are made in Rust.
+
+## 24 Dec, "Fix the foam": no ruled sides on the beach
+
+Uncommitted; the new sea still off in the live game. Shaders alone (`surf.wgsl`, `vendor/shaders/ocean.wgsl` at an ACCRA seam): the waves' shape and the Rust are as they were.
+
+- **The straight-sided patch** was the wash's own foam: a step of water runs up the wash as far at one column as at the next. Its foam is now looked up a pace farther on here and back there, by a noise that lies on the beach.
+- **The straight white bar** was a low wave's white as it died: its trail had one width all along the crest. The trail is now uneven from pace to pace, and under 0.36 m the white goes in tatters that run in with the wave (`surfKeeps`).
+- Tried and turned down: eating the white from the crest forward (it left the bar standing by itself, which showed that the bar was the trail); tatters from 0.42 m (a strong wave fell into islands).
+- A trail of no length divided by nothing at the crest: it has a least length now, and fades out where it would be shorter.
+- Looked at: along the beach both ways, at low, middle and high tide, straight down from 25 m, obliquely from 30 m, High and Ultra, and in the full game along the beach on High and Ultra (the full game before the last two small changes to the trail). Not looked at: night, rain, 60 and 150 m straight down.
+- Checks: `tsc`, framecheck, washcheck. programscheck High the same.
+- **Open then, mended below ("Fix the boat edges"; the cause given here was a guess, and wrong):** with boats in view programscheck Ultra ("sea": 37 values, 12 pixels) and washparts High (one moment of 48: 101 values, the limit is 100) say "1 wrong". The pixels are at the boats' edges, where the boat's own line of foam is cut hard and two makings of the shader round differently; without boats both are the same (most 1). The check was not loosened.
+
+```
+Perf: foam without ruled sides
+Scales with: pixels of the wash and of low waves by the shore; two to six small texture reads there, none elsewhere
+Frame, before -> after (tools/seaflip.mjs --set=ruled, one page, by turns, M3 Pro, 1920x1080, High, water's edge, 10 rounds x 24 frames):
+  10.77 -> 10.51 ms; by pairs -0.07 (the same shader made again: 0.16): under what can be told apart
+Draws, triangles, memory, main thread, download: unchanged
+Per preset: High and Ultra (with the surf); Low and Medium have not this shader
+Not measured: Ultra after the last changes (before them too noisy to tell), the bench flight
+```
+
+## 24 Dec, "Fix the boat edges"
+
+Uncommitted. `hull.wgsl` `hullSide` and its one call in `ocean.wgsl`: the water, the eye and the boats are measured from the local frame's zero, not the world's.
+
+- The cause was not the boats' foam but their outline: some 7 to 9 km from the world's zero a 32-bit number holds half a millimetre at best, the water is cut at the hull by a plain yes or no, and two makings of the shader put edge pixels on either side.
+- washparts High: moments with odd pixels 43 of 48 -> 7, the most in one 101 -> 32 values. washparts and programscheck pass on High and Ultra, boatcheck the same, `tsc` clean. The check's limits were not changed.
+- Looked at: a canoe and three jet skis from six sides each, on High, before and after: 10 to 202 pixels of 1.44 million differ. Not looked at: Ultra by eye, night, boats under way.
+- Speed (tools/seaflip.mjs --set=hullfar, High, 8 rounds): sea 10.60 -> 10.58 ms, oblique 14.76 -> 14.88; by pairs -0.04 and -0.02: nothing that can be told apart.
+
+## 24 Dec, evening: the gains so far, and the commit
+
+Everything from "Faster." on down was committed with this section ("Uncommitted" above is as it stood then). The new sea is still off in the live game.
+
+`tools/seaab.mjs high`, as this morning's "before" (`docs/perf/2026-12-24-seaab-before-high.json` against `-final-high.json`), 1920x1080, M3 Pro, test page, ms a picture. "Water" is the picture less the same page without a sea.
+
+| High | sea | edge | from 30 m | 600 m | under | out at sea |
+|---|---|---|---|---|---|---|
+| Whole picture | 19.04 -> 9.80 | 18.51 -> 10.02 | 28.14 -> 12.78 | 17.23 -> 5.20 | 13.84 -> 9.43 | 8.55 -> 4.52 |
+| Water | 14.13 -> 5.12 | 12.68 -> 4.34 | 22.12 -> 7.42 | 12.73 -> 1.90 | 7.10 -> 3.08 | 4.82 -> 1.84 |
+| Old sea, whole picture, both runs | 7.32, 6.76 | 8.16, 7.46 | 8.77, 8.03 | 6.01, 5.17 | 5.97, 5.30 | 4.38, 3.73 |
+
+The old sea read 8 to 15 % faster in the second run, so some of each gain is a quieter machine. The page's thread 1.15 -> 0.74 ms beside the sea; the sea's own memory 112.0 -> 87.5 MB (old sea 44.9). No Ultra, Medium or Low "before" exists.

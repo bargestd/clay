@@ -65,7 +65,8 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // (band, column) buffer — this pass is waves only.
   let waterGate = smoothstep(0.0, 0.3, s.y - ty);
   let dNow = max(-ty, 0.05);
-  let genSurf = smoothstep(0.55, 0.9, s.y / dNow) * smoothstep(0.0, 0.5, dNow) * waterGate;
+  // ACCRA: (the last factor: none is made while the window is let die down, ../host.ts foamRests; always 1 without the surf)
+  let genSurf = smoothstep(0.55, 0.9, s.y / dNow) * smoothstep(0.0, 0.5, dNow) * waterGate * step(u.foamScaleUnused, 1.5);
   let genR = max(smoothstep(u.foamThreshold, u.foamThreshold - 0.25, jac) * waterGate, genSurf);
   let genG = max(smoothstep(u.foamThreshold - 0.15, u.foamThreshold - 0.45, jac) * waterGate, genSurf);
   let decayR = u.foamDecay;

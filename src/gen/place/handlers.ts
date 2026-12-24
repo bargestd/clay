@@ -11,7 +11,7 @@ import { areaMasks } from './areas';
 import { settlementLayout } from './settlement';
 import { aquaticLayout } from './aquatic';
 import { seaLifeKinds, seaLifeNearest, seaLifeSelect, seaLifeSet, seaLifeShow, type NearReq, type SelectReq } from './seaLife';
-import { seaAmbientReset } from './seaAmbient';
+import { seaAmbientReset, seaLifeReady } from './seaAmbient';
 import { seaModels, seaModelsTransfer } from '../../render/seaLife/models';
 import type { WaterAt } from '../../render/assetGeo';
 import { ghostGeometry, type GhostItem } from './ghost';
@@ -254,6 +254,7 @@ export const placeHandlers: Record<string, Handler> = {
   /** the Sea life areas now: laid out (those changed), kept here; their boxes and counts back */
   async sealifeSet(m, ctx) {
     const { terrain } = need(ctx);
+    await seaLifeReady();
     return { data: seaLifeSet((m.recs as SeaLifeRec[]) ?? [], terrain, ctx.waterAt!, Number(m.fishCap ?? 0)), transfer: [] };
   },
   /** which plants and fish are drawn, at which detail, for the camera there (the areas' and the ambient layer's, which
@@ -262,22 +263,27 @@ export const placeHandlers: Record<string, Handler> = {
     // (under inland water, the ambient layer's water is the body the camera is in, at its level: the page's, which
     // gpuocean's inland water keeps per place; the walk to a body's point finds the first body it meets, which for a
     // lake joined to its rivers is not always its own)
+    await seaLifeReady();
     const req = m as unknown as SelectReq, r = seaLifeSelect(req, ctx.terrain, cameraWater(ctx, req.water));
-    return { data: r, transfer: [...r.plants.map((x) => x.buffer), ...(r.fish ?? []).map((x) => x.buffer)] as ArrayBuffer[] };
+    return { data: r, transfer: [r.rows.buffer] };
   },
   /** each kind of the sea life as the editor's Sea rows have it (how many, size, depths, colour), by its index */
   async sealifeKinds(m) {
+    await seaLifeReady();
     seaLifeKinds(m.plants as Record<number, SeaKindRec>, m.fish as Record<number, SeaKindRec>);
     return { data: true, transfer: [] };
   },
   /** the nearest of the kinds asked for (the editor's Inspect) */
   async sealifeNearest(m, ctx) {
-    const { terrain } = need(ctx), a = seaLifeNearest(m as unknown as NearReq, terrain, ctx.waterAt!);
+    const { terrain } = need(ctx);
+    await seaLifeReady();
+    const a = seaLifeNearest(m as unknown as NearReq, terrain, ctx.waterAt!);
     return { data: a, transfer: a ? [a.inst.buffer as ArrayBuffer] : [] };
   },
   /** the look-dev seam: a group or a chase pinned where the pictures are taken (tools/editor/sealifeshots.mjs) */
   async sealifeShow(m, ctx) {
     const { terrain } = need(ctx);
+    await seaLifeReady();
     return { data: seaLifeShow(m as Parameters<typeof seaLifeShow>[0], terrain, cameraWater(ctx, m.water as [number, number] | undefined)!), transfer: [] };
   },
   /** the water and the bed at points (x, y north pairs), for the sea life's checks */

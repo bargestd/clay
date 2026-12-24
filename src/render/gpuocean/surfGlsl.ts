@@ -35,7 +35,7 @@ export const SEA_LIGHT = /* glsl */ `
     vec3 at = a.xyz - uCamPos;
     float h = at.y + m.z - P.y;
     if (h < 0.0) return 1.0;
-    float H = m.w - m.z, w = 0.05 + 0.09 * h, L = 0.5 * b.w, r = L + 0.5 + w + H;
+    float H = m.w - m.z, w = 0.06 + 0.17 * h, L = 0.5 * b.w, r = L + 0.5 + w + H;
     vec2 d = P.xz + uShade * h - at.xz;
     if (dot(d, d) > r * r) return 1.0;
     vec2 ex = normalize(vec2(1.0 - 2.0 * (b.x * b.x + b.y * b.y), 2.0 * (a.w * b.y - b.z * b.x))), ez = vec2(-ex.y, ex.x);
@@ -43,7 +43,9 @@ export const SEA_LIGHT = /* glsl */ `
     float u = clamp((l.x + 0.5 * s.x) / L, -1.0, 1.0), wide = m.y * pow(max(1.0 - u * u, 0.0), 0.55);
     vec4 e = vec4(0.25 * max(-s.y, 0.0) - 0.9 * max(s.y, 0.0) - wide, wide + 0.9 * max(-s.y, 0.0) - 0.25 * max(s.y, 0.0), -L - 0.9 * max(s.x, 0.0), L + 0.9 * max(-s.x, 0.0));
     vec4 c = smoothstep(-1.0, 1.0, (e - l.yyxx) / w);
-    return 1.0 - (c.y - c.x) * (c.w - c.z) * exp(-0.07 * h);
+    // (water throws the light about on its way down, and the lit sand all round lights it from the side: half of the day is left a metre down,
+    // two thirds of it at two and a half. It left a black hole on the sand there: Kobina, 24 Dec 2026, "opacity of the shadow seems too much")
+    return 1.0 - (c.y - c.x) * (c.w - c.z) * 0.84 * exp(-0.2 * h);
   }
   #endif
 `;
@@ -56,8 +58,14 @@ const LIGHT_IN = /* glsl */ `
   /** the slow field that gathers it here and lets it go there, at the eye (uv) */
   uniform vec2 uNetG;
   #if HULLS > 0
+  /** a circle round the middles of all the boats (HULLS_ROUND): its middle (x, z) and radius, and how high the highest of them stands (m from the eye) */
+  varying vec4 vHulls;
   float hullShade(vec3 P) {
     float s = 1.0;
+    // (nowhere near any of them, with the way their shade is thrown to the side counted in: none is asked for its place)
+    vec2 e = P.xz - vHulls.xy;
+    float r = vHulls.z + length(uShade) * max(vHulls.w - P.y, 1.0);
+    if (dot(e, e) > r * r) return s;
     for (int k = 0; k < int(uHullN); k++) {
       vec4 a = hullAt(k, 0);
       vec2 d = P.xz + uShade * (a.y - uCamPos.y - P.y) - (a.xz - uCamPos.xz);
@@ -103,6 +111,24 @@ const LIGHT_IN = /* glsl */ `
   #endif
 `;
 
+/** that circle, once a picture: in the head of the pass's vertex shader and in its main. Its three corners all have the same */
+export const HULLS_ROUND_PARS = /* glsl */ `
+  #if GOD_STEPS > 0 && SURF > 1 && HULLS > 0
+  uniform highp sampler2D uHulls;
+  uniform float uHullN;
+  uniform vec3 uCamPos;
+  varying vec4 vHulls;
+  #endif
+`;
+export const HULLS_ROUND = /* glsl */ `
+  #if GOD_STEPS > 0 && SURF > 1 && HULLS > 0
+  vec3 lo = vec3(1e6), hi = vec3(-1e6);
+  for (int k = 0; k < int(uHullN); k++) { vec3 a = texelFetch(uHulls, ivec2(0, k), 0).xyz - uCamPos; lo = min(lo, a); hi = max(hi, a); }
+  // (13 m and a little: how far from her middle a boat's shade is looked for, hullShade)
+  vHulls = uHullN > 0.5 ? vec4(0.5 * (lo.xz + hi.xz), 0.5 * length(hi.xz - lo.xz) + 13.2, hi.y) : vec4(0.0);
+  #endif
+`;
+
 /** the uniforms and functions; SEA_CASCADES is how many shadow cascades the pass was made for (0: no shadows on the water) */
 export const SURF_PARS = /* glsl */ `
   #if SURF > 0
@@ -131,7 +157,7 @@ export const SURF_PARS = /* glsl */ `
   /** x: how much of a shadow shows (0: none asked for), y: the depth offset */
   uniform vec2 uShadowK;
   /** the share of the sun that reaches the water at rel (from the eye): the city's own cascades (lighting/sunShadow.ts),
-   *  as every lit surface reads them, four taps */
+   *  as every lit surface reads them, four taps; one where the map's texels are no more than three pixels wide, whose own filter is soft enough there */
   float seaSun(vec3 rel) {
     float vd = -dot(rel, uCamWorld[2].xyz), s = 1.0;
     vec2 px = 1.0 / vec2(textureSize(tShadow, 0));
@@ -140,8 +166,10 @@ export const SURF_PARS = /* glsl */ `
       if (vd < cs.x || vd >= cs.y) continue;
       vec4 q = uShadowM[i] * vec4(uCamPos + rel, 1.0);
       vec3 h = q.xyz / q.w + vec3(0.0, 0.0, uShadowK.y * max(cs.w, 0.02) * 2.0);
-      float v = 0.25 * (textureLod(tShadow, h + vec3(px * vec2(0.8, 0.4), 0.0), 0.0) + textureLod(tShadow, h + vec3(px * vec2(-0.4, 0.8), 0.0), 0.0)
+      float v;
+      if (cs.w > 3.0 * uPx * vd) v = 0.25 * (textureLod(tShadow, h + vec3(px * vec2(0.8, 0.4), 0.0), 0.0) + textureLod(tShadow, h + vec3(px * vec2(-0.4, 0.8), 0.0), 0.0)
         + textureLod(tShadow, h + vec3(px * vec2(-0.8, -0.4), 0.0), 0.0) + textureLod(tShadow, h + vec3(px * vec2(0.4, -0.8), 0.0), 0.0));
+      else v = textureLod(tShadow, h, 0.0);
       s = mix(v, s, smoothstep(cs.z, cs.y, vd));
     }
     return s;
@@ -158,13 +186,12 @@ export const SURF_PARS = /* glsl */ `
   #endif
   /** what the game has behind the water at this pixel: here is its colour, z its depth, rel the way to it, tSea the way to
    *  sea level. Seen through ripples it swims: the tap moves by the surface's slope and the depth, never above the water,
-   *  and near the frame's edge less and less, where there is nothing to fetch */
-  vec3 seaBack(vec3 here, float z, vec3 rel, vec3 dir, float tSea) {
+   *  and near the frame's edge less and less, where there is nothing to fetch. ax: the surface at this pixel (tAux) */
+  vec3 seaBack(vec3 here, float z, vec3 rel, vec3 dir, float tSea, vec4 ax) {
     if (z >= 1.0) return vec3(0.0);
     float d = uLevel - uCamPos.y - rel.y;
     if (d <= 0.0) return here;
     if (uBed.y > 0.0 && uBed.z > 0.5) {
-      vec4 ax = texture2D(tAux, vec2(vUv.x, 1.0 - vUv.y));
       if (ax.a > 0.05) {
         // (a slope of 256 steps: less than one of them either way at random, or the sand under the ripples is drawn in contour lines)
         vec2 g = fract(52.9829189 * fract(vec2(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)), dot(gl_FragCoord.yx + 41.0, vec2(0.06711056, 0.00583715))))) - 0.5;

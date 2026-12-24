@@ -106,6 +106,8 @@ pub struct Coast {
     /// first and last traced entries
     k0: i32,
     k1: i32,
+    /// where `clear` was last worked out, what it was there, and what it is on its way there
+    room: ([f64; 2], [f64; 2], [f64; 2]),
     /// the table as the ribbon's vertex shader reads it: P.x, P.z in the local frame, N.x, N.z
     pub texels: Vec<f32>,
     /// the texels changed since they were last sent
@@ -126,7 +128,7 @@ impl Coast {
 
 impl Coast {
     pub fn new(field: Option<Field>) -> Self {
-        let mut c = Coast { field, origin: [0.0; 2], shift: 0.0, range: [1.0, -1.0], p: vec![[0.0; 2]; TABLE_N], n: vec![[0.0; 2]; TABLE_N], up: vec![[1.0, 0.0]; TABLE_N], soft: false, k0: 1, k1: 0,
+        let mut c = Coast { field, origin: [0.0; 2], shift: 0.0, range: [1.0, -1.0], p: vec![[0.0; 2]; TABLE_N], n: vec![[0.0; 2]; TABLE_N], up: vec![[1.0, 0.0]; TABLE_N], soft: false, k0: 1, k1: 0, room: ([f64::NAN; 2], [0.0; 2], [0.0; 2]),
             texels: vec![0.0; TABLE_N * 4], dirty: false };
         // (no coast near: a straight stretch far away, all of it cut)
         for k in 0..TABLE_N {
@@ -211,6 +213,7 @@ impl Coast {
             self.n[k] = n;
         }
         self.range = [(self.k0 as f64 - CENTRE) * TABLE_STEP, (self.k1 as f64 - CENTRE) * TABLE_STEP];
+        self.room.0 = [f64::NAN; 2];
         self.ways();
         self.write();
     }
@@ -252,6 +255,58 @@ impl Coast {
         Moved::Reset
     }
 
+    /// how far round its place at arclength `t` (`most` m at most) the shore is this stretch of it alone: for the wash, all the water by the
+    /// waterline, and for the surf's own mesh all the sea within `out` m. Both are drawn along this stretch, `ALONG` m either way, and the open
+    /// grid is let down round them by the field alone, whichever shore it is off (ocean.wgsl inFilm, surf.wgsl sheetOver). Round a jetty's end,
+    /// where the trace stops, on the far side of a spit and across a harbour's mouth nothing was drawn, and the bed lay bare (24 Dec 2026)
+    pub fn clear(&mut self, t: f64, most: f64, out: f64, dt: f64) -> [f64; 2] {
+        let k = ((t / TABLE_STEP + CENTRE).round().max(0.0) as usize).min(TABLE_N - 1);
+        let c = self.p[k];
+        let first = self.room.0[0].is_nan() && self.room.2 == [0.0; 2];
+        if !(hypot(c[0] - self.room.0[0], c[1] - self.room.0[1]) < 4.0) {
+            self.room.0 = c;
+            self.room.1 = self.reach(k, most, out);
+        }
+        // (nearer at once, farther at a run: the waves' own height goes by it)
+        for (now, to) in self.room.2.iter_mut().zip(self.room.1) { *now = if first || to <= *now { to } else { to.min(*now + 40.0 * dt) }; }
+        self.room.2
+    }
+    fn reach(&self, k: usize, most: f64, out: f64) -> [f64; 2] {
+        const EVERY: usize = 10;
+        const ALONG: f64 = 165.0;
+        /// the grid ends some 7 m off the waterline inside the wash's circle (ocean.wgsl sJ0)
+        const WASH: f64 = 10.0;
+        let Some(f) = &self.field else { return [most; 2] };
+        let (c, far) = (self.p[k], (ALONG / TABLE_STEP) as usize);
+        let (a, b) = (k.saturating_sub(far).max(self.k0 as usize), (k + far).min(self.k1 as usize));
+        let mut found = [most; 2];
+        for ring in 1..=(most / 10.0).ceil() as usize {
+            let r = ring as f64 * 10.0;
+            let n = (r * 0.55).ceil() as usize;
+            for q in 0..n {
+                let (s, co) = (q as f64 / n as f64 * std::f64::consts::TAU).sin_cos();
+                let (x, z) = (c[0] + co * r, c[1] + s * r);
+                let off = -f.at(x, z);
+                // (the grid is let down to some 4 m within `out`, and a column's own place is drawn to the field's: ocean.wgsl railAt)
+                if !(off > 1.0 && off < out - 4.0) || (off > WASH && found[1] < most) { continue; }
+                let (mut best, mut at) = (f64::INFINITY, a);
+                for j in (a..=b).step_by(EVERY) {
+                    let d = (self.p[j][0] - x) * (self.p[j][0] - x) + (self.p[j][1] - z) * (self.p[j][1] - z);
+                    if d < best { (best, at) = (d, j); }
+                }
+                let (v, up) = ([x - self.p[at][0], z - self.p[at][1]], self.n[at]);
+                let (over, along) = (v[0] * up[0] as f64 + v[1] * up[1] as f64, (v[1] * up[0] as f64 - v[0] * up[1] as f64).abs());
+                // (on its land side; past either end; farther out than the waves' mesh goes; or by the waterline of some other shore)
+                let end = at < a + EVERY || at + EVERY > b;
+                if !(over > 3.0 || (end && along > 12.0) || best.sqrt() > if off < WASH { off + 12.0 } else { out + 6.0 }) { continue; }
+                let room = (r - 12.0).max(0.0);
+                found[1] = found[1].min(room);
+                if off < WASH { found[0] = room; return found; }
+            }
+        }
+        found
+    }
+
     /// the waterline at arclength t: P.x, P.z in the local frame, N.x, N.z
     pub fn sample(&self, t: f64) -> [f32; 4] {
         let f = t / TABLE_STEP + CENTRE;
@@ -273,6 +328,11 @@ impl Coast {
         ]
     }
 
+    /// how far up the beach from the tide's waterline a place in the local frame lies, by the shore's field (m; NaN where that has nothing)
+    pub fn up_at(&self, x: f64, z: f64) -> f64 {
+        self.field.as_ref().map_or(f64::NAN, |f| f.at(x + self.origin[0], z + self.origin[1])) - self.shift
+    }
+
     /// the arclength of the entry nearest (x, z) in the local frame, of every fourth
     pub fn nearest_arc(&self, x: f64, z: f64) -> f64 {
         let (wx, wz) = (x + self.origin[0], z + self.origin[1]);
@@ -282,5 +342,47 @@ impl Coast {
             if d < bd { bd = d; best = k; }
         }
         (best as f64 - CENTRE) * TABLE_STEP
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// COAST=<file> cargo test --release real -- --ignored --nocapture: how far round it the shore is clear, all along the real one (the file: cells
+    /// a row, rows, west, north, a cell's size as f64; the rows, four i32 each; the distances, f32)
+    #[test]
+    #[ignore]
+    fn real() {
+        let b = std::fs::read(std::env::var("COAST").unwrap()).unwrap();
+        let h: Vec<f64> = b[..40].chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect();
+        let at = 40 + h[1] as usize * 16;
+        let rows: Vec<[i32; 3]> = b[40..at].chunks_exact(16).map(|r| std::array::from_fn(|k| i32::from_le_bytes(r[k * 4..k * 4 + 4].try_into().unwrap()) / if k == 2 { 4 } else { 1 })).collect();
+        let dw = b[at..].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+        let field = Field { x0: h[2], y1: h[3], res: h[4], w: h[0], h: h[1], rows, dw };
+        // (every place on the waterline some 60 m apart: where the sign changes along a row)
+        let mut places = Vec::new();
+        for (j, r) in field.rows.iter().enumerate().step_by(4) { for i in r[0]..r[1] - 1 {
+            let k = (r[2] + i - r[0]) as usize;
+            if (field.dw[k] < 0.0) != (field.dw[k + 1] < 0.0) { places.push([field.x0 + (i as f64 + 1.0) * field.res, -(field.y1 - (j as f64 + 0.5) * field.res)]); }
+        } }
+        let mut c = Coast::new(Some(field));
+        c.soft = true;
+        let (mut all, mut took) = (Vec::new(), 0);
+        for p in &places {
+            c.follow(p[0], p[1]);
+            let t = c.nearest_arc(p[0], p[1]);
+            let k = ((t / TABLE_STEP + CENTRE).round() as usize).min(TABLE_N - 1);
+            let t0 = std::time::Instant::now();
+            all.push((c.reach(k, 140.0, 110.0), p[0], -p[1]));
+            took += t0.elapsed().as_micros();
+        }
+        let us = took as f64 / all.len() as f64;
+        for (name, j) in [("the wash", 0), ("the waves", 1)] {
+            let share = |m: f64| all.iter().filter(|a| a.0[j] < m).count() as f64 / all.len() as f64 * 100.0;
+            println!("{}, {} places, {us:.0} us each: not clear to 140 m at {:.1} %, to 100 at {:.1}, to 60 at {:.1}, to 45 at {:.1}", name, all.len(), share(139.0), share(100.0), share(60.0), share(45.0));
+        }
+        all.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+        for a in all.iter().step_by(all.len() / 30) { println!("{:.0} {:.0} m at {:.0} {:.0}", a.0[0], a.0[1], a.1, a.2); }
+        for a in all.iter().filter(|a| (7600.0..11500.0).contains(&a.1) && a.0[1] < 139.0) { println!("by Labadi: {:.0} {:.0} m at {:.0} {:.0}", a.0[0], a.0[1], a.1, a.2); }
     }
 }

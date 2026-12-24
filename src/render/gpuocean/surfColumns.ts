@@ -17,17 +17,20 @@ export class SurfColumns {
   private pipeline!: GPUComputePipeline;
   private group!: GPUBindGroup;
 
-  /** `lattice`: the mesh's vertices (wasm/accra-sea sheet.rs), three numbers each, column after column: row, metres along the shore, the
-   *  cell's width. The buffer is made first, for the ocean's own bindings have it; `bind` after them */
-  constructor(private readonly device: GPUDevice, lattice: Float32Array) {
-    let rows = 1;
-    while (lattice[rows * 3 + 1] === lattice[1]) rows++;
-    this.columns = lattice.length / 3 / rows;
+  /** where they stand (surfMesh.wgsl along) */
+  readonly along: GPUBuffer;
+
+  /** `along` (wasm/accra-sea lod.rs): each one's metres along the shore and the width of its cell. The buffers are made first, for the ocean's
+   *  own bindings have them; `bind` after them */
+  constructor(private readonly device: GPUDevice, along: Float32Array<ArrayBuffer>) {
+    this.columns = along.length / 2;
+    this.along = device.createBuffer({ size: along.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.along, 0, along);
     this.buffer = device.createBuffer({ size: this.columns * STRIPS * BYTES, usage: GPUBufferUsage.STORAGE });
   }
 
-  /** its pipeline and what that reads: the ocean's own shader and resources, and that lattice on the device */
-  bind(ocean: Ocean, lattice: GPUBuffer): void {
+  /** its pipeline and what that reads: the ocean's own shader and resources */
+  bind(ocean: Ocean): void {
     const device = this.device, visibility = GPUShaderStage.COMPUTE, { module, constants, entries } = ocean.shader;
     const reads: GPUBindGroupLayoutEntry[] = [
       { binding: 0, visibility, buffer: {} },
@@ -45,7 +48,7 @@ export class SurfColumns {
       { binding: 32, visibility, buffer: { type: 'read-only-storage' } }] });
     this.pipeline = device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module, entryPoint: 'cs_columns', constants } });
     this.group = device.createBindGroup({ layout, entries: [...entries.filter((e) => reads.some((r) => r.binding === e.binding)),
-      { binding: 31, resource: { buffer: this.buffer } }, { binding: 32, resource: { buffer: lattice } }] });
+      { binding: 31, resource: { buffer: this.buffer } }, { binding: 32, resource: { buffer: this.along } }] });
   }
 
   /** the columns of this frame's strips: after the frame's uniforms and textures are sent, before the sea is drawn */
@@ -59,5 +62,5 @@ export class SurfColumns {
 
   /** bytes it holds on its device */
   get bytes(): number { return this.columns * STRIPS * BYTES; }
-  dispose(): void { this.buffer.destroy(); }
+  dispose(): void { this.buffer.destroy(); this.along.destroy(); }
 }

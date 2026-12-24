@@ -283,16 +283,19 @@ fn heaped(out: &mut Vec<u8>) {
         }
         h
     };
-    let (a, b, c, d) = (rounds(5, 1), rounds(12, 2), rounds(29, 3), rounds(67, 4));
-    let (wx, wy) = (sizes(N, 6, 6, &[1.0, 0.6, 0.36, 0.2], 71), sizes(N, 6, 6, &[1.0, 0.6, 0.36, 0.2], 83));
-    let grain = sizes(N, 128, 128, &[1.0, 0.8], 97);
     let mut h = vec![0f32; N * N];
-    for y in 0..N {
-        for x in 0..N {
-            let o = y * N + x;
-            let (u, v) = (wx[o], wy[o]);
-            let at = |f: &[f32], k: f32| tap(f, N, x as f32 + k * u, y as f32 + k * v);
-            h[o] = 0.52 * at(&a, 74.0) + 0.26 * at(&b, 40.0) + 0.13 * at(&c, 16.0) + 0.045 * at(&d, 7.0) + 0.015 * grain[o];
+    {
+        // (let go of before the next seven planes are made: four megabytes each, and a module's memory never shrinks)
+        let (a, b, c, d) = (rounds(5, 1), rounds(12, 2), rounds(29, 3), rounds(67, 4));
+        let (wx, wy) = (sizes(N, 6, 6, &[1.0, 0.6, 0.36, 0.2], 71), sizes(N, 6, 6, &[1.0, 0.6, 0.36, 0.2], 83));
+        let grain = sizes(N, 128, 128, &[1.0, 0.8], 97);
+        for y in 0..N {
+            for x in 0..N {
+                let o = y * N + x;
+                let (u, v) = (wx[o], wy[o]);
+                let at = |f: &[f32], k: f32| tap(f, N, x as f32 + k * u, y as f32 + k * v);
+                h[o] = 0.52 * at(&a, 74.0) + 0.26 * at(&b, 40.0) + 0.13 * at(&c, 16.0) + 0.045 * at(&d, 7.0) + 0.015 * grain[o];
+            }
         }
     }
     // (water, not stone: no crease of it is a cut)
@@ -467,15 +470,16 @@ pub fn film() -> Vec<u8> {
             }
         };
         // the threads: where from, which way they lean out, how thick; the first few carry the sheet
-        let n = 9 + (r() * 4.0) as usize;
+        // (few and short, and curled: long ones side by side were the hairs of a brush, Kobina, 24 Dec 2026)
+        let n = 6 + (r() * 3.0) as usize;
         let threads: Vec<[f32; 8]> = (0..n).map(|k| {
             let x = ((k as f32 + 0.2 + 0.6 * r()) / n as f32 - 0.5) * 1.1;
-            [x, x * 0.55 + (r() - 0.5) * 0.35, 0.10 + 0.86 * r().powf(0.7), r() * 6.28, 3.0 + 5.0 * r(), 0.009 + 0.024 * r() * r(), r(), 0.30 * r() * r()]
+            [x, x * 0.55 + (r() - 0.5) * 0.9, -0.45 + 0.75 * r(), r() * 6.28, 3.0 + 5.0 * r(), 0.009 + 0.024 * r() * r(), r(), 0.30 * r() * r()]
         }).collect();
         let way = |t: &[f32; 8], s: f32| {
             // (s 0 at its foot, 1 at its tip)
             let y = -0.92 + s * (0.92 + t[2]);
-            (t[0] * 0.72 + t[1] * s + 0.055 * s * (t[3] + t[4] * s).sin() + 0.02 * (t[3] * 3.1 + t[4] * 2.7 * s).sin(), y)
+            (t[0] * 0.72 + t[1] * s + 0.15 * s * (t[3] + t[4] * s).sin() + 0.035 * (t[3] * 3.1 + t[4] * 2.7 * s).sin(), y)
         };
         // the haze about it all
         for _ in 0..70 {
@@ -500,7 +504,7 @@ pub fn film() -> Vec<u8> {
                 let hole = ((x0 + (x1 - x0) * f) * 17.0 + a[3]).sin() * ((y0 + (y1 - y0) * f) * 11.0 + b[3]).sin();
                 if hole > 0.55 - 1.1 * s / far { continue; }
                 let w = 0.018 + 0.040 * r();
-                bit(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, w, w * (1.6 + 1.6 * r()), 0.20 * (1.15 - s / far) * ((s - from) * 9.0).min(1.0), 0.15 + 0.5 * r() * (1.0 - s), 1.0);
+                bit(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, w, w * (1.0 + 0.6 * r()), 0.20 * (1.15 - s / far) * ((s - from) * 9.0).min(1.0), 0.15 + 0.5 * r() * (1.0 - s), 1.0);
             }
         }
         for t in &threads {
@@ -515,17 +519,20 @@ pub fn film() -> Vec<u8> {
                 let on = 0.55 + 0.6 * thick - 0.95 * s;
                 if on < 0.12 { continue; }
                 let w = t[5] * (1.25 - 0.8 * s) * (0.55 + 0.7 * thick);
-                bit(x + (r() - 0.5) * 0.012, y, w, w * (1.5 + 1.2 * r()), (0.9 * on).min(0.95) * ((s - t[7] * 0.7) * 14.0 + 0.1).min(1.0), 0.45 + 0.55 * thick * (0.5 + 0.5 * r()), 0.0);
+                bit(x + (r() - 0.5) * 0.012, y, w, w * (1.0 + 0.3 * r()), (0.9 * on).min(0.95) * ((s - t[7] * 0.7) * 14.0 + 0.1).min(1.0), 0.45 + 0.55 * thick * (0.5 + 0.5 * r()), 0.0);
             }
         }
         // the drops, many small and a few large, thrown wide of the threads and past their tips
-        for _ in 0..620 {
-            let t = threads[(r() * n as f32) as usize];
-            let s = 0.12 + 1.02 * r().powf(0.75);
-            let (x, y) = way(&t, s);
-            let wide = 0.05 + 0.20 * s;
-            let w = 0.0040 + 0.022 * r().powi(8);
-            bit(x + (r() + r() - 1.0) * wide, y + (r() - 0.5) * 0.12, w, w * (1.2 + 1.1 * r()), 0.92, 0.55 + 0.45 * r(), 0.0);
+        // (round, as drops are, and in clusters: one breaks out of the other)
+        let knots: Vec<[f32; 3]> = (0..34).map(|_| {
+            let up = r().powf(0.85);
+            [(r() + r() - 1.0) * (0.42 + 0.40 * up), -0.88 + 1.66 * up, 0.05 + 0.16 * r()]
+        }).collect();
+        for _ in 0..1150 {
+            let k = knots[(r() * knots.len() as f32) as usize];
+            let (dx, dy) = (r() + r() - 1.0, r() + r() - 1.0);
+            let w = 0.0040 + 0.026 * r().powi(9);
+            bit(k[0] + dx * k[2], k[1] + dy * k[2], w, w * (1.0 + 0.15 * r()), 0.92, 0.55 + 0.45 * r(), 0.0);
         }
     }
     let byte = |x: f32| (x.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;

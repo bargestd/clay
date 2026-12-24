@@ -54,10 +54,28 @@ export const PLAIN_SURF_PARS = /* glsl */ `
   }
   // (the table begins 12 m up the beach from the mean waterline: at high water the sea stands there. ../gpuocean/surf.wgsl T_IN)
   float surfX(float s) { return sqrt(clamp(s + 12.0, 0.0, uTabN.w) / uTabN.w); }
+  // (a wave's clock between two of them: gpuocean/surf.wgsl surfStage)
+  float surfStage(float a, float b, float f) { return (a > 4.5 && b < -1.0) || (a < -1.0 && b > 4.5) ? (f > 0.5 ? b : a) : mix(a, b, f); }
+  vec4 surfTap(float at, float y) {
+    float x = at * (uTabN.x - 1.0) + 0.5;
+    vec2 size = vec2(uTabN.x, uTabN.y * uTabN.z);
+    vec4 w = texture(uSurfTab, vec2(x, y) / size);
+    if (w.g > 0.01) {
+      vec2 c = floor(vec2(x, y) - 0.5), f = vec2(x, y) - 0.5 - c;
+      ivec2 p = ivec2(c), e = ivec2(size) - 1;
+      float z00 = texelFetch(uSurfTab, clamp(p, ivec2(0), e), 0).b, z10 = texelFetch(uSurfTab, clamp(p + ivec2(1, 0), ivec2(0), e), 0).b;
+      float z01 = texelFetch(uSurfTab, clamp(p + ivec2(0, 1), ivec2(0), e), 0).b, z11 = texelFetch(uSurfTab, clamp(p + ivec2(1, 1), ivec2(0), e), 0).b;
+      w.b = surfStage(surfStage(z00, z10, f.x), surfStage(z01, z11, f.x), f.y);
+    }
+    return w;
+  }
   vec4 surfRow(float at, float row, float bar, float own) {
-    float x = (at * (uTabN.x - 1.0) + 0.5) / uTabN.x, k = own > 0.5 ? 2.0 : 0.0;
-    vec4 b = texture(uSurfTab, vec2(x, ((k + 1.0) * uTabN.y + row + 0.5) / (uTabN.y * uTabN.z)));
-    return bar > 0.98 ? b : mix(texture(uSurfTab, vec2(x, (k * uTabN.y + row + 0.5) / (uTabN.y * uTabN.z))), b, bar);
+    float k = own > 0.5 ? 2.0 : 0.0;
+    vec4 b = surfTap(at, (k + 1.0) * uTabN.y + row + 0.5);
+    if (bar > 0.98) return b;
+    vec4 a = surfTap(at, k * uTabN.y + row + 0.5), w = mix(a, b, bar);
+    w.b = surfStage(a.b, b.b, bar);
+    return w;
   }
   // (when a wave is there, in two halves and mixed here: gpuocean/surf.wgsl surfWayTap)
   vec4 surfWayTap(float at, float k) {

@@ -13,6 +13,9 @@ import { dirname, join, relative } from 'node:path';
 import * as THREE from 'three';
 import { terrainOf } from '../terrain/terrain.mjs';
 
+// (none about: hull.rs seen)
+const NO_BOATS = new Float64Array(32);
+const NO_WAKES = new Float64Array(64);
 const ROOT = new URL('../..', import.meta.url).pathname, COMMIT = '78529306', WALKS = Number(process.argv.slice(2).find((a) => /^\d+$/.test(a))) || 24, BENCH = process.argv.includes('--bench');
 const out = mkdtempSync(join(tmpdir(), 'washcheck-'));
 const has = (p) => { try { execFileSync('git', ['cat-file', '-e', `${COMMIT}:${relative(ROOT, p)}`], { cwd: ROOT, stdio: 'ignore' }); return true; } catch { return false; } };
@@ -90,7 +93,7 @@ try {
   };
   for (const q of [Q, { gridN: 656, cell: 0.28, linearCells: 229 }, { gridN: 418, cell: 0.55, linearCells: 116 }]) {
     const k = new now.SeaKernel(gpu(), kn, q, null, null);
-    same('index buffer', gridBlocks(q.gridN, q.cell, q.linearCells).idx, new Uint32Array(k.indexBuffer(q.gridN).data));
+    same('index buffer', gridBlocks(q.gridN, q.cell, q.linearCells).idx, Uint32Array.from(Array.from({ length: 16 }, (_, r) => [...k.k.indices(r)]).flat()));
     k.dispose();
   }
   const blocks = gridBlocks(Q.gridN, Q.cell, Q.linearCells), frustum = new THREE.Frustum(), box = new THREE.Box3(), M = new THREE.Matrix4();
@@ -207,7 +210,7 @@ try {
     for (let k = 0; k < 400; k++) {
       const t = 5 + k * 0.1, off = k % 10 === 9 ? NaN : 4 + (k % 90), camera = { x: x + k * 0.3, y: 1.7, z: z - k * 0.2 };
       const copies = Float32Array.from({ length: 20 }, (_, i) => (i % 4 === 2 ? 1 / Math.sqrt(5) : i % 4 === 3 ? 0 : 0.13 * i - t * 0.01 * (i % 7)));
-      sea.frame({ dt: 0.1, waveDt: 0.1, depth: 14, camera, filmRange: 200, filmRadius: 140, level: 0, yMin: -60, yMax: 8, viewProj: M.elements.slice(), copies, layers: layersAt(t, 8), tide: 0.3, off, calm: 0 });
+      sea.frame({ dt: 0.1, waveDt: 0.1, depth: 14, camera, filmRange: 200, filmRadius: 140, level: 0, yMin: -60, yMax: 8, boats: NO_BOATS, wakes: NO_WAKES, viewProj: M.elements.slice(), copies, layers: layersAt(t, 8), tide: 0.3, off, calm: 0 });
       const at = sea.level(camera.x, camera.z, off, 0);
       worst = Math.max(worst, Math.abs(at - (sea.camDepth + camera.y)));
       high = Math.max(high, at - sea.level(camera.x, camera.z, NaN, 0));

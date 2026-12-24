@@ -12,6 +12,10 @@ export class BoatRuns {
      */
     along(): Float32Array;
     /**
+     * what of the water each wake lies on: 16 a wake (run.rs BOXES)
+     */
+    boxes_ptr(): number;
+    /**
      * the boats at `t` (the runs' clock), and the wakes of the nearest to (x, z): how many
      */
     frame(t: number, x: number, z: number, reach: number, most: number): number;
@@ -181,6 +185,77 @@ export class Levels {
 }
 
 /**
+ * what lives under the water
+ */
+export class Life {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * an area's box (5 numbers), its plants, its fish, its water
+     */
+    about(slot: number): Float64Array;
+    /**
+     * an area laid out into a slot; how many fish it has
+     */
+    area(env: any, slot: number, ring: Float64Array, nums: Float64Array, fish_cap: number, no: number): number;
+    /**
+     * the areas shown now, by their slots in order, and their outlines (all in a row, `lens` corners each), which the layer everywhere keeps
+     * out of
+     */
+    areas(slots: Uint32Array, rings: Float64Array, lens: Uint32Array): void;
+    drop_area(slot: number): void;
+    /**
+     * the kinds as the editor has them, and what of each is changed: what was made with the old numbers is forgotten
+     */
+    kinds(plants: Float64Array, fish: Float64Array, plant_set: Float64Array, fish_set: Float64Array): void;
+    len(): number;
+    /**
+     * the nearest of the kinds asked for (bits) to the camera: among the areas' and the cells round it; else round the nearest places where the
+     * first of them can live; else one made there. What was found (seaLife.ts FOUND; none: empty)
+     */
+    nearest(env: any, cx: number, cz: number, plants: number, fish: number, hunts: boolean, shoals: boolean, density: number, chases: number, fish_cap: number): Float64Array;
+    /**
+     * the kinds' numbers as they were made (seaAmbient.ts rows), which are the formations, the predators and the bait, the
+     * way of the surge, and where the levels of detail end
+     */
+    constructor(plants: Float64Array, fish: Float64Array, who: Uint32Array, surge: Float64Array, look: Float64Array);
+    /**
+     * what was laid out by the last ask: where it lies and how long it is
+     */
+    out(): number;
+    /**
+     * forget every cell (the ground or the water changed: the editor's sculpting, sea bed, classes; or a kind's numbers)
+     */
+    reset(): void;
+    /**
+     * and what goes with it: cells still to make, the time it took (ms), fish, groups, chases, the cells kept (plants and rock, fish), made,
+     * their time (ms), whether the fish are sent
+     */
+    said(k: number): number;
+    /**
+     * which plants are drawn at which level of detail, and which fish, for an ask (seaLife.ts REQ). Plants: a row for each kind and level (kind
+     * x 3 + level) of those in its band and its fades. Each plant ends where it fades out: the small kinds sooner, and from the near level's
+     * end the plants thin out, by their own phase (the one drawn the same at every ask); formations go to the range, their levels by their
+     * size. A level that would hold more than its share of the cap is thinned evenly (by another of the plant's numbers). Fish: the groups in
+     * range and view, nearest first, whole, up to the cap, the chases to theirs
+     */
+    select(env: any, q: Float64Array, room: Uint32Array): void;
+    /**
+     * the look-dev seam: a group of a species (or a chase of `pred` through `bait`, 0 or more) pinned at (x, y north); the first fish's numbers of
+     * its last part (none: it does not fit)
+     */
+    show(env: any, sp: number, count: number, pred: number, bait: number, x: number, y: number): Float32Array;
+    /**
+     * a formation's top, when its model is made (reefrock.rs tops)
+     */
+    tops(form: number, h: Float32Array): void;
+    /**
+     * the pins taken away
+     */
+    unpin(): void;
+}
+
+/**
  * the surf by itself, for the plain sheet of Low and Medium (src/render/water/plainSurf.ts)
  */
 export class PlainSurf {
@@ -253,11 +328,16 @@ export class Sea {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * see `part`
+     */
+    apart(part: number): void;
+    /**
      * asks for the sea block from the next frame on; its floats. (Made here only at the first asking, for whoever reads it before
      * that frame: it was made again at every asking, over the frame's own and with the tide at 0, 23 Dec 2026)
      */
     ask_block(on: boolean): number;
     block_ptr(): number;
+    static block_size(): number;
     static blocks_a_side(): number;
     /**
      * some more of its texels, in order: 4 channels each, the first the distance, which alone is kept
@@ -285,6 +365,16 @@ export class Sea {
      * `calm`: the share of the waves sheltered water lacks. In the wash the sea block has it, not this
      */
     level(x: number, z: number, off: number, calm: number): number;
+    lod_along(): Float32Array;
+    lod_draws(): number;
+    /**
+     * makes the meshes by pieces (lod.rs) and gives all their index lists, once; and the lattice along the shore (metres along, cell's width)
+     */
+    lod_indices(): Uint16Array;
+    /**
+     * this frame's pieces (three numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
+     */
+    lod_pieces(): number;
     /**
      * `n` cells a side of the grid, `cell` m each out to `linear` cells
      */
@@ -303,11 +393,6 @@ export class Sea {
      * the coast field (CoastGrid): its rows (4 numbers each), and room for its texels
      */
     set_coast(x0: number, y1: number, res: number, w: number, h: number, rows: Int32Array, texels: number): void;
-    static sheet_indices(cell: number, reach: number): Uint16Array;
-    /**
-     * the surf's own mesh (sheet.rs): its lattice, its indices, and how far off the shore it goes (m)
-     */
-    static sheet_lattice(cell: number, reach: number): Float32Array;
     /**
      * the beaches' beds and what was drawn on them (src/render/water/beach.ts beachRow; bed.rs Beach::read)
      */
@@ -334,9 +419,18 @@ export class Sea {
     surf_waves(): number;
     table_ptr(): number;
     /**
+     * the other instance's wash: its texels lie at `wash_ptr` already, or are about to (true). False: it is of another stretch of the
+     * shore than the table is of by now, and is left
+     */
+    wash_in(z_base: number, slid: number, fresh: number, shift: number, laid: number): boolean;
+    /**
      * how many times the wash's sheets of foam were laid (chain.rs)
      */
     wash_laid(): number;
+    /**
+     * what the wash is for `wash_in`, after a frame
+     */
+    wash_out(): Float64Array;
     wash_ptr(): number;
 }
 
@@ -347,10 +441,115 @@ export class SeaNoise {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * all of them, for another instance
+     */
+    all(): Float32Array;
+    /**
      * one of its fields, before any water is made with it
      */
     field(k: number, heights: Float32Array): void;
     constructor(size: number);
+}
+
+/**
+ * all of it at once, each part handed over once
+ */
+export class SeaNoiseMade {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * rgba16float, the five one after another
+     */
+    gravity(): Uint16Array;
+    /**
+     * their heights alone, for what samples them on this side (lib.rs SeaNoise)
+     */
+    heights(): Float32Array;
+    constructor();
+    /**
+     * the side of them all (texels); the gravity waves along it, and their shift's slope a texel; the ripples along it
+     */
+    numbers(): Float64Array;
+    /**
+     * rgba16float, red alone, with its smaller copies behind it
+     */
+    pattern(): Uint16Array;
+    ripple_height(): Float32Array;
+    ripples(): Uint16Array;
+}
+
+export class SplashRows {
+    free(): void;
+    [Symbol.dispose](): void;
+    clear(): void;
+    /**
+     * the sheet into the rows: so many groups of drops, then crowns, then rings; its times less `epoch`, to keep a float's milliseconds;
+     * `now` by the clock it was told by
+     */
+    lay(drops: number, crowns: number, rings: number, epoch: number, now: number): void;
+    /**
+     * how many of a row are to be drawn
+     */
+    live(row: number): number;
+    /**
+     * so many groups of drops, crowns and rings at once
+     */
+    constructor(drops: number, crowns: number, rings: number);
+    /**
+     * where the page writes how high the ground is there
+     */
+    rain_ground(): number;
+    /**
+     * and what the rain falls on, over `y`: the ground or the sea on it; none where that is deeper than a shin, as its own surface has the
+     * rain's rings
+     */
+    rain_high(tide: number, y: number): number;
+    /**
+     * the places of the rain's square about (x, z): x, y (north) each
+     */
+    rain_places(x: number, z: number): number;
+    /**
+     * up on those waves
+     */
+    raise(): void;
+    row_ptr(row: number): number;
+    /**
+     * the first `n` groups that stand on the sea's level, `tide`: out past the wash there is a wave there, and it is asked for at so many
+     * places (`spots_ptr`: x, z from the sheet's own place, and room for its height)
+     */
+    spots(n: number, tide: number): number;
+    spots_ptr(): number;
+    /**
+     * room for a sheet of `n` groups, for the page to write it in
+     */
+    stage(n: number): number;
+    /**
+     * one that lies in this memory already (the boats': BoatRuns.spray_ptr)
+     */
+    take(from: number, n: number): void;
+    /**
+     * when the last of them is down (by the sheets' clock less its epoch)
+     */
+    until(): number;
+}
+
+/**
+ * one water's
+ */
+export class WaveSums {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a frame of `dt` s. The rest is vendor/ocean.js's: `params` by their names there, how many layers, the noises' waves a tile,
+     * how fast the ripples' copies part, and the local frame's origin
+     */
+    frame(dt: number, wind_speed: number, wavelength: number, amplitude: number, spread: number, wave_dir: number, dispersion: number, lean: number, ripple: number, ripple_scale: number, aniso: number, count: number, tile: number, cap_tile: number, cap_dispersion: number, ox: number, oz: number): void;
+    static len(): number;
+    constructor();
+    /**
+     * where the frame's numbers lie, and how many
+     */
+    ptr(): number;
 }
 
 /**
@@ -363,6 +562,33 @@ export function froth_plate(which: number): Uint8Array;
  * their sides, texels
  */
 export function froth_sizes(): Uint32Array;
+
+/**
+ * the triangles of a row of blocks of a grid `n` cells wide, and of the last row if that has fewer cells
+ */
+export function grid_indices(n: number): Uint16Array;
+
+/**
+ * its corners, rows `from` to `to`: x and z round its middle (the shader draws it out from there: warpVertex), and nothing
+ */
+export function grid_vertices(n: number, cell: number, from: number, to: number): Float32Array;
+
+export function life_meadow(x: number, y: number): number;
+
+/**
+ * the two fields, for the look-dev tools (seaAmbient.ts seaHabitat)
+ */
+export function life_reef(x: number, y: number): number;
+
+/**
+ * the triangles of half the ribbon, `across` cells wide and `along` long in all: the other half's are the same, further on
+ */
+export function ribbon_indices(across: number, along: number): Uint16Array;
+
+/**
+ * its corners: how far across it they are (0 to 1), how far along (m; as far apart as the grid's there), and how wide a cell is there
+ */
+export function ribbon_vertices(across: number, along: number, cell: number, linear: number): Float32Array;
 
 /**
  * the signed distance to the shore over the coast grid, out to sea too, as half floats (the water worker's:
@@ -384,6 +610,16 @@ export function shore_near(z: Uint16Array, w: number, at: Float64Array, field: U
  */
 export function shore_shelf(z: Uint16Array, w: number, at: Float64Array, field: Uint16Array, fat: Float64Array, calm: Uint16Array, cat: Float64Array, row: Float64Array): Uint16Array;
 
+/**
+ * no camera to go by: everything is seen
+ */
+export function view_none(): void;
+
+/**
+ * the camera of this frame: where, how turned (a quaternion), its projection's elements 0, 5, 8 and 9, and how high the picture is
+ */
+export function view_set(x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, p0: number, p5: number, p8: number, p9: number, tall: number): void;
+
 export function windsea_sheets(): Float64Array;
 
 /**
@@ -402,11 +638,16 @@ export interface InitOutput {
     readonly __wbg_craftpack_free: (a: number, b: number) => void;
     readonly __wbg_hullblock_free: (a: number, b: number) => void;
     readonly __wbg_levels_free: (a: number, b: number) => void;
+    readonly __wbg_life_free: (a: number, b: number) => void;
     readonly __wbg_plainsurf_free: (a: number, b: number) => void;
     readonly __wbg_reefrock_free: (a: number, b: number) => void;
     readonly __wbg_sea_free: (a: number, b: number) => void;
     readonly __wbg_seanoise_free: (a: number, b: number) => void;
+    readonly __wbg_seanoisemade_free: (a: number, b: number) => void;
+    readonly __wbg_splashrows_free: (a: number, b: number) => void;
+    readonly __wbg_wavesums_free: (a: number, b: number) => void;
     readonly boatruns_along: (a: number) => [number, number];
+    readonly boatruns_boxes_ptr: (a: number) => number;
     readonly boatruns_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly boatruns_new: () => number;
     readonly boatruns_paintings: (a: number) => [number, number];
@@ -446,6 +687,8 @@ export interface InitOutput {
     readonly craftpack_new: (a: number, b: number) => number;
     readonly froth_plate: (a: number) => [number, number];
     readonly froth_sizes: () => [number, number];
+    readonly grid_indices: (a: number) => [number, number];
+    readonly grid_vertices: (a: number, b: number, c: number, d: number) => [number, number];
     readonly hullblock_follow: (a: number, b: number, c: number) => void;
     readonly hullblock_frame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly hullblock_new: () => number;
@@ -465,6 +708,23 @@ export interface InitOutput {
     readonly levels_ride: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly levels_streams: () => [number, number];
     readonly levels_whose: (a: number, b: number, c: number, d: number) => number;
+    readonly life_about: (a: number, b: number) => [number, number];
+    readonly life_area: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly life_areas: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly life_drop_area: (a: number, b: number) => void;
+    readonly life_kinds: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly life_len: (a: number) => number;
+    readonly life_meadow: (a: number, b: number) => number;
+    readonly life_nearest: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
+    readonly life_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly life_out: (a: number) => number;
+    readonly life_reef: (a: number, b: number) => number;
+    readonly life_reset: (a: number) => void;
+    readonly life_said: (a: number, b: number) => number;
+    readonly life_select: (a: number, b: any, c: number, d: number, e: number, f: number) => void;
+    readonly life_show: (a: number, b: any, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly life_tops: (a: number, b: number, c: number, d: number) => void;
+    readonly life_unpin: (a: number) => void;
     readonly plainsurf_beach: (a: number, b: number, c: number) => void;
     readonly plainsurf_bed: (a: number) => [number, number];
     readonly plainsurf_coast_texels: (a: number, b: number, c: number) => void;
@@ -492,8 +752,12 @@ export interface InitOutput {
     readonly reefrock_step: (a: number, b: number) => number;
     readonly reefrock_top: (a: number, b: number) => number;
     readonly reefrock_tops: (a: number) => [number, number];
+    readonly ribbon_indices: (a: number, b: number) => [number, number];
+    readonly ribbon_vertices: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly sea_apart: (a: number, b: number) => void;
     readonly sea_ask_block: (a: number, b: number) => number;
     readonly sea_block_ptr: (a: number) => number;
+    readonly sea_block_size: () => number;
     readonly sea_blocks_a_side: () => number;
     readonly sea_coast_texels: (a: number, b: number, c: number) => void;
     readonly sea_frame: (a: number) => void;
@@ -501,14 +765,16 @@ export interface InitOutput {
     readonly sea_in_ptr: (a: number) => number;
     readonly sea_indices: (a: number, b: number) => [number, number];
     readonly sea_level: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly sea_lod_along: (a: number) => [number, number];
+    readonly sea_lod_draws: (a: number) => number;
+    readonly sea_lod_indices: (a: number) => [number, number];
+    readonly sea_lod_pieces: (a: number) => number;
     readonly sea_new: (a: number, b: number, c: number, d: number) => number;
     readonly sea_origin: (a: number, b: number, c: number) => void;
     readonly sea_out_ptr: (a: number) => number;
     readonly sea_runs_ptr: (a: number) => number;
     readonly sea_set_cells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly sea_set_coast: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
-    readonly sea_sheet_indices: (a: number, b: number) => [number, number];
-    readonly sea_sheet_lattice: (a: number, b: number) => [number, number];
     readonly sea_surf_beach: (a: number, b: number, c: number) => void;
     readonly sea_surf_bed: (a: number) => [number, number];
     readonly sea_surf_map: (a: number) => number;
@@ -518,13 +784,43 @@ export interface InitOutput {
     readonly sea_surf_tables: (a: number) => number;
     readonly sea_surf_waves: (a: number) => number;
     readonly sea_table_ptr: (a: number) => number;
+    readonly sea_wash_in: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly sea_wash_laid: (a: number) => number;
+    readonly sea_wash_out: (a: number) => [number, number];
     readonly sea_wash_ptr: (a: number) => number;
+    readonly seanoise_all: (a: number) => [number, number];
     readonly seanoise_field: (a: number, b: number, c: number, d: number) => void;
     readonly seanoise_new: (a: number) => number;
+    readonly seanoisemade_gravity: (a: number) => [number, number];
+    readonly seanoisemade_heights: (a: number) => [number, number];
+    readonly seanoisemade_new: () => number;
+    readonly seanoisemade_numbers: (a: number) => [number, number];
+    readonly seanoisemade_pattern: (a: number) => [number, number];
+    readonly seanoisemade_ripple_height: (a: number) => [number, number];
+    readonly seanoisemade_ripples: (a: number) => [number, number];
     readonly shore_field: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly shore_near: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly shore_shelf: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number];
+    readonly splashrows_clear: (a: number) => void;
+    readonly splashrows_lay: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly splashrows_live: (a: number, b: number) => number;
+    readonly splashrows_new: (a: number, b: number, c: number) => number;
+    readonly splashrows_rain_ground: (a: number) => number;
+    readonly splashrows_rain_high: (a: number, b: number, c: number) => number;
+    readonly splashrows_rain_places: (a: number, b: number, c: number) => number;
+    readonly splashrows_raise: (a: number) => void;
+    readonly splashrows_row_ptr: (a: number, b: number) => number;
+    readonly splashrows_spots: (a: number, b: number, c: number) => number;
+    readonly splashrows_spots_ptr: (a: number) => number;
+    readonly splashrows_stage: (a: number, b: number) => number;
+    readonly splashrows_take: (a: number, b: number, c: number) => void;
+    readonly splashrows_until: (a: number) => number;
+    readonly view_none: () => void;
+    readonly view_set: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wavesums_frame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number) => void;
+    readonly wavesums_len: () => number;
+    readonly wavesums_new: () => number;
+    readonly wavesums_ptr: (a: number) => number;
     readonly windsea_sheets: () => [number, number];
     readonly windsea_start: () => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;

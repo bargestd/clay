@@ -20,6 +20,8 @@ pub mod seen;
 #[cfg(feature = "turf")]
 pub mod turf;
 #[cfg(feature = "turf")]
+pub mod waters;
+#[cfg(feature = "turf")]
 pub mod wear;
 #[cfg(test)]
 mod tests;

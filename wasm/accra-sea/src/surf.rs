@@ -106,6 +106,7 @@ pub fn at(i: usize) -> f64 { let u = i as f64 / (NS - 1) as f64; FAR * u * u - I
 fn step_at(s: f64) -> f64 { (0.05 + s * 0.006).min(2.0) }
 
 /// one bed at one tide under one swell's period
+#[derive(Clone)]
 pub struct Table {
     /// ROWS x NS x 4: a wave's height (m), how broken (0 to 1), seconds since it broke (before: less than 0), how it falls
     /// (0 to 1, only while it does); the last row: seconds from FAR, depth (m), speed (m/s), mean level (m)
@@ -118,22 +119,65 @@ pub struct Table {
 /// the seconds before a break its lip begins to show, and those after it that are told apart
 pub const BEFORE: f64 = 6.0;
 pub const AFTER: f64 = 6.0;
+/// what a wave's clock says between two of them that say `a` and `b` (surf.wgsl surfStage): one that is long broken and one that rears up for
+/// the next bank are the same heap of water, and halfway from the one to the other is not a wave that breaks now
+pub fn stage(a: f64, b: f64, f: f64) -> f64 {
+    if (a > 4.5 && b < -1.0) || (a < -1.0 && b > 4.5) { if f > 0.5 { b } else { a } } else { a + (b - a) * f }
+}
+
+/// the next break past step `k` of a wave's way: when, and of what kind
+fn breaks_after(way: &[(f64, f64, f64, f64, f64)], k: usize) -> Option<(f64, f64)> {
+    let now = way[k].2;
+    let until = way[k].4 + BEFORE;
+    way[k + 1..].iter().take_while(|p| p.4 <= until).find(|p| p.2 != now).map(|p| (p.2, p.3))
+}
+
+/// how long (s) a wave is the one that broke, where the next bank throws it `gap` s later: up to when it begins to rear for that
+fn apart(gap: f64) -> f64 { (gap - 2.65).max(0.6 * gap) }
 
 impl Table {
     pub fn new() -> Self { Table { t: vec![0.0; ROWS * NS * 4], breaks: vec![Vec::new(); NH], edge: 0.0 } }
 
+    /// all of it at once
     pub fn make(&mut self, bed: &Bed, bar: f64, tide: f64, sw: &Swell) {
+        let mut m = Making::new(bed, bar, tide, sw);
+        while !m.go(usize::MAX) {}
+        *self = m.done();
+    }
+}
+
+struct W { e: f64, on: bool, br: f64, t0: f64, kind: f64, since: Vec<(f64, f64, f64, f64, f64)> }
+/// a table being made, some of it a frame: all at once it took a frame 0.7 ms and more, at every 2 cm of tide (24 Dec 2026)
+pub struct Making { bed: Bed, bar: f64, tide: f64, sw: Swell, table: Table, s: f64, tau: f64, ws: Vec<W>, way: Vec<(f64, f64, f64, f64)>, left: usize, k: usize }
+/// how many steps `go` takes for one table, about
+pub const STEPS: usize = 1200;
+
+impl Making {
+    pub fn new(bed: &Bed, bar: f64, tide: f64, sw: &Swell) -> Self {
+        let ws = (0..NH).map(|_| W { e: 1.0, on: false, br: 0.0, t0: f64::NEG_INFINITY, kind: 0.0, since: Vec::new() }).collect();
+        Making { bed: *bed, bar, tide, sw: *sw, table: Table::new(), s: FAR, tau: 0.0, ws, way: Vec::new(), left: 0, k: 0 }
+    }
+    /// what it is made for
+    pub fn tide(&self) -> f64 { self.tide }
+    /// so many steps of it; whether it is whole
+    pub fn go(&mut self, steps: usize) -> bool {
+        let mut steps = steps;
+        if self.left == 0 { steps = self.walk(steps); }
+        if steps > 0 && self.left > 0 { self.fill(steps); if self.left == 0 { self.table.turn_round(); return true; } }
+        false
+    }
+    pub fn done(self) -> Table { self.table }
+
+    /// the way in: walked once from the deep end for every height together. Gives the steps it did not need
+    fn walk(&mut self, steps: usize) -> usize {
+        let (bed, bar, tide, sw) = (&self.bed, self.bar, self.tide, &self.sw);
         let w = 2.0 * std::f64::consts::PI / sw.period;
         let l0 = G * sw.period * sw.period / (2.0 * std::f64::consts::PI);
         let cg0 = G * sw.period / (4.0 * std::f64::consts::PI);
-        // ---- the way in: walked once from the deep end for every height together
         let edge = bed.edge(tide);
-        let (mut s, mut tau) = (FAR, 0.0);
-        struct W { e: f64, on: bool, br: f64, t0: f64, kind: f64, since: Vec<(f64, f64, f64, f64, f64)> }
-        let mut ws: Vec<W> = (0..NH).map(|_| W { e: 1.0, on: false, br: 0.0, t0: f64::NEG_INFINITY, kind: 0.0, since: Vec::new() }).collect();
-        for b in &mut self.breaks { b.clear(); }
-        let mut way: Vec<(f64, f64, f64, f64)> = Vec::new();
-        loop {
+        let (mut s, mut tau) = (self.s, self.tau);
+        let (ws, way) = (&mut self.ws, &mut self.way);
+        for step in 0..steps {
             let d = (bed.depth(s, bar) + tide).max(0.04);
             let k = number(w, d);
             let kh = k * d;
@@ -158,7 +202,7 @@ impl Table {
                     // The more so the higher it is; 23 Dec 2026)
                     let bar = 0.72 * smooth(0.45, 1.0, h) * smooth(0.0, 0.25, bed.depth(s + 14.0, bar) - bed.depth(s, bar));
                     q.kind = (smooth(0.25, 0.85, xi).max(bar) + sw.breaks * 0.8).clamp(0.0, 1.0);
-                    self.breaks[j].push(Break { out: s - edge, h, d, xi, kind: q.kind });
+                    self.table.breaks[j].push(Break { out: s - edge, h, d, xi, kind: q.kind });
                 }
                 if q.on {
                     let stable = 0.4 * d / free;
@@ -171,16 +215,25 @@ impl Table {
                 q.br += (to - q.br) * (1.0 - (-ds / if q.on { 0.6 } else { 6.0 }).exp());
                 q.since.push((h.min(1.1 * d), q.br, q.t0, q.kind, tau));
             }
-            if d <= 0.045 || s < edge - 0.5 { break; }
+            if d <= 0.045 || s < edge - 0.5 {
+                self.table.edge = s;
+                self.left = NS;
+                return steps - step - 1;
+            }
             // (a broken wave runs on as a bore, faster than the long wave it was: taken for the middle height)
             tau += ds / c;
             s -= ds;
         }
-        // ---- into the table
-        let n = way.len();
-        self.edge = way[n - 1].0;
-        let mut k = 0;
-        for i in (0..NS).rev() {
+        (self.s, self.tau) = (s, tau);
+        0
+    }
+
+    /// into the table, from its far end in
+    fn fill(&mut self, steps: usize) {
+        let (ws, way, t) = (&self.ws, &self.way, &mut self.table.t);
+        let (n, mut k) = (way.len(), self.k);
+        let to = self.left.saturating_sub(steps);
+        for i in (to..self.left).rev() {
             let x = at(i);
             while k + 1 < n && way[k + 1].0 > x { k += 1; }
             let (a, b) = (way[k], way[(k + 1).min(n - 1)]);
@@ -190,31 +243,51 @@ impl Table {
             // (the sea lies a little lower between crests, the surf's own water a little higher at the shore)
             let d = mix(a.2, b.2);
             let o = (NH * NS + i) * 4;
-            self.t[o] = tau_x as f32;
-            self.t[o + 1] = d as f32;
-            self.t[o + 2] = mix(a.3, b.3) as f32;
-            self.t[o + 3] = 0.0;
+            t[o] = tau_x as f32;
+            t[o + 1] = d as f32;
+            t[o + 2] = mix(a.3, b.3) as f32;
+            t[o + 3] = 0.0;
             for (j, q) in ws.iter().enumerate() {
                 let (p, r) = (q.since[k], q.since[(k + 1).min(n - 1)]);
                 let o = (j * NS + i) * 4;
-                self.t[o] = mix(p.0, r.0) as f32;
-                self.t[o + 1] = mix(p.1, r.1) as f32;
+                t[o] = mix(p.0, r.0) as f32;
+                t[o + 1] = mix(p.1, r.1) as f32;
                 // the break this place is after, or the next one it is before
-                let next = self.breaks_after(q.since.as_slice(), k);
+                let next = breaks_after(q.since.as_slice(), k);
                 let since = tau_x - p.2;
                 let (stage, kind) = match next {
+                    // (first what it has broken on has its time, then the next: it was the next one's from the moment it broke, so that on the
+                    // bar no lip ever came down, its white was there at once and no water flew, 24 Dec 2026. Over the last of that time its
+                    // clock runs on to where it is a spent one: there it is the same wave by either)
+                    Some((t0, _)) if since.is_finite() && since < apart(t0 - p.2) => {
+                        let (to, from) = (apart(t0 - p.2), (0.6 * apart(t0 - p.2)).min(1.0));
+                        ((since + (AFTER - to).max(0.0) * smooth(from, (to - 0.35).max(from + 0.05), since)).min(AFTER), p.3)
+                    }
                     Some((t0, kind)) if t0 - tau_x < BEFORE => (tau_x - t0, kind),
                     _ if since.is_finite() => (since.min(AFTER), p.3),
                     _ => (-BEFORE, 0.0),
                 };
                 let show = smooth(-1.6, -0.2, stage) * (1.0 - smooth(2.0, 3.2, stage));
-                self.t[o + 2] = stage as f32;
-                self.t[o + 3] = (kind * show) as f32;
+                t[o + 2] = stage as f32;
+                t[o + 3] = (kind * show) as f32;
+            }
+            // (a wave a hand higher than its neighbour goes over a bank farther out than that does. There the lip of the one shortens to nothing over
+            // three rows: from a whole one to none in half a metre of crest it ended like a sheet of tin cut square, 24 Dec 2026)
+            let lip: [f32; NH] = std::array::from_fn(|j| t[(j * NS + i) * 4 + 3]);
+            for j in 0..NH {
+                let mut most = lip[j];
+                for n in 1..=3 {
+                    if let Some(l) = j.checked_sub(n).map(|m| lip[m]) { most = most.min(l + 0.5 * (n - 1) as f32); }
+                    if j + n < NH { most = most.min(lip[j + n] + 0.5 * (n - 1) as f32); }
+                }
+                t[(j * NS + i) * 4 + 3] = most;
             }
         }
-        self.turn_round();
+        (self.left, self.k) = (to, k);
     }
+}
 
+impl Table {
     /// the last row, from the way there
     fn turn_round(&mut self) {
         let last = self.ends();
@@ -222,13 +295,6 @@ impl Table {
             let s = self.place(last - COMES * i as f64 / (NS - 1) as f64);
             self.t[((NH + 1) * NS + i) * 4] = s as f32;
         }
-    }
-
-    /// the next break past step `k` of a wave's way: when, and of what kind
-    fn breaks_after(&self, way: &[(f64, f64, f64, f64, f64)], k: usize) -> Option<(f64, f64)> {
-        let now = way[k].2;
-        let until = way[k].4 + BEFORE;
-        way[k + 1..].iter().take_while(|p| p.4 <= until).find(|p| p.2 != now).map(|p| (p.2, p.3))
     }
 
     #[inline]
@@ -245,6 +311,7 @@ impl Table {
         let g = v - j as f64;
         std::array::from_fn(|c| {
             let q = |j: usize, i: usize| self.t[(j * NS + i) * 4 + c] as f64;
+            if c == 2 { return stage(stage(q(j, i), q(j, i + 1), f), stage(q(j + 1, i), q(j + 1, i + 1), f), g); }
             (q(j, i) * (1.0 - f) + q(j, i + 1) * f) * (1.0 - g) + (q(j + 1, i) * (1.0 - f) + q(j + 1, i + 1) * f) * g
         })
     }
@@ -311,6 +378,21 @@ mod tests {
             if show { println!("{line}"); }
         }
         good
+    }
+
+    /// a table made a few steps a frame is the one made at once
+    #[test]
+    fn by_slices() {
+        let (sw, mut whole) = (Swell::default(), Table::new());
+        whole.make(&Bed::default(), 1.0, 0.3, &sw);
+        for a_frame in [1, 7, 220] {
+            let (mut m, mut frames) = (Making::new(&Bed::default(), 1.0, 0.3, &sw), 1);
+            while !m.go(a_frame) { frames += 1; }
+            let t = m.done();
+            if a_frame == 1 { println!("{frames} steps"); assert!(frames <= STEPS && frames * 2 > STEPS, "{frames}"); }
+            assert!(t.t == whole.t && t.edge == whole.edge);
+            for (a, b) in t.breaks.iter().zip(&whole.breaks) { assert!(a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.out == q.out && p.h == q.h)); }
+        }
     }
 
     #[test]

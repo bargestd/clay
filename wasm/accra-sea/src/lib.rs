@@ -24,6 +24,7 @@ pub mod read;
 pub mod shore;
 pub mod surf;
 pub mod swell;
+pub mod view;
 
 #[cfg(feature = "wasm")]
 pub mod blocks;
@@ -42,11 +43,23 @@ pub mod js;
 #[cfg(feature = "wasm")]
 pub mod levels;
 #[cfg(feature = "wasm")]
+pub mod life;
+#[cfg(feature = "wasm")]
+pub mod lod;
+#[cfg(feature = "wasm")]
+pub mod noise;
+#[cfg(feature = "wasm")]
+pub mod grid;
+#[cfg(feature = "wasm")]
+pub mod frame;
+#[cfg(feature = "wasm")]
 pub mod plain;
 #[cfg(feature = "wasm")]
 pub mod reefrock;
 #[cfg(feature = "wasm")]
 pub mod run;
+#[cfg(feature = "wasm")]
+pub mod splashes;
 #[cfg(feature = "wasm")]
 pub mod spray;
 #[cfg(feature = "wasm")]
@@ -56,12 +69,12 @@ pub mod windsea;
 
 #[cfg(feature = "wasm")]
 mod page {
-    use crate::{bed, blocks, buoy, chain, coast, craft, froth, hull, js, levels, plain, run, spray, sheet, shore, surf, swell, waves, windsea};
+    use crate::{bed, blocks, buoy, chain, coast, craft, froth, hull, js, levels, lod, plain, run, spray, shore, surf, swell, waves, windsea};
     use std::rc::Rc;
     use wasm_bindgen::prelude::*;
 
     /// what the page writes for a frame (src/render/gpuocean/sea.ts IN)
-    const IN: usize = 110;
+    const IN: usize = 208;
     const MATRIX: usize = 16;
     const COPIES: usize = 32;
     const LAYERS: usize = 52;
@@ -70,12 +83,25 @@ mod page {
     const SURF: usize = 100;
     /// the wind's waves as they are drawn (src/render/gpuocean/windsea.ts `now`; how steep at 0: there are none)
     const WIND: usize = 104;
+    /// pixels a metre takes a metre off, and how many a cell is to be (lod.rs Sight)
+    const SEEN: usize = 110;
+    /// and the boats the water is kept out of: a middle and a reach each (hull.rs seen)
+    const BOATS: usize = 112;
+    /// and what their wakes lie on: boxes in the world, least x and z and most (run.rs boxes; lod.rs Boats)
+    const WAKES: usize = 144;
+    /// the shore's two meshes go this far either way (m), and the wash's ribbon this far off the shore and up the beach
+    const ALONG: f64 = 172.0;
+    const WASHED: [f64; 2] = [-24.0, 18.0];
     /// the wind's waves are asked for the eye's own level while it is this near the water (m)
     const NEAR: f64 = 5.0;
     /// what it reads back (sea.ts OUT)
-    const OUT: usize = 26;
+    const OUT: usize = 38;
     /// the surf's own mesh goes this far off the shore (surf.wgsl SHEET_OUT)
     const SHEET_OUT: f64 = 110.0;
+    /// and is not there at all where it would reach no farther than this round its middle: its waves only rise 45 m in from its rim
+    const SHEET_LEAST: f64 = 45.0;
+    /// the wash is, a little of it, wherever its shore is near
+    const FILM_LEAST: f64 = 8.0;
     /// the seconds between looks at where on the coast the camera is
     const FOLLOW_EVERY: f64 = 0.3;
 
@@ -101,6 +127,8 @@ mod page {
     impl SeaNoise {
         #[wasm_bindgen(constructor)]
         pub fn new(size: usize) -> SeaNoise { SeaNoise(Rc::new(waves::Noise::new(size))) }
+        /// all of them, for another instance
+        pub fn all(&self) -> Vec<f32> { self.0.heights.clone() }
         /// one of its fields, before any water is made with it
         pub fn field(&mut self, k: usize, heights: &[f32]) {
             let n = heights.len();
@@ -116,6 +144,12 @@ mod page {
         coast: coast::Coast,
         chain: chain::Chain,
         blocks: blocks::Blocks,
+        /// with the surf its meshes are drawn in pieces by how large they are seen (lod.rs); the grid's cell
+        lod: Option<Box<lod::Lod>>,
+        cell: f64,
+        ends: Vec<[f32; 4]>,
+        near: Vec<[f32; 4]>,
+        spans: Vec<[f64; 2]>,
         /// the surf, where there is any (Quality.surf)
         surf: Option<Box<swell::Surf>>,
         coast_t: f64,
@@ -126,15 +160,47 @@ mod page {
         tide: f64,
         input: Vec<f64>,
         out: Vec<f64>,
+        /// where the wash is worked out (`apart`): here with everything else; WAITS: another instance in a worker does it, and its water is
+        /// taken over from there (`wash_in`); WORKS: this is that one, and does nothing but the wash
+        part: usize,
+        /// how far the table has slid along the shore since it was last laid afresh (m), and how often it was: the two instances' places along the
+        /// shore are told by them
+        slid: f64,
+        fresh: f64,
     }
+    const WHOLE: usize = 0;
+    const WAITS: usize = 1;
+    const WORKS: usize = 2;
+    /// what goes over with the wash's texels (sea.ts HEAD): where its middle column stands, how far its table had slid and how often it was laid
+    /// afresh, how many whole columns it moved this frame, how often its foam was laid
+    pub const HEAD: usize = 8;
 
     #[wasm_bindgen]
     impl Sea {
+        /// see `part`
+        pub fn apart(&mut self, part: usize) { self.part = part; }
+        /// what the wash is for `wash_in`, after a frame
+        pub fn wash_out(&self) -> Vec<f64> {
+            let c = &self.chain;
+            let mut o = vec![c.z_base, self.slid, self.fresh, c.shift as f64, c.laid, c.ready as u32 as f64];
+            o.resize(HEAD, 0.0);
+            o
+        }
+        /// the other instance's wash: its texels lie at `wash_ptr` already, or are about to (true). False: it is of another stretch of the
+        /// shore than the table is of by now, and is left
+        pub fn wash_in(&mut self, z_base: f64, slid: f64, fresh: f64, shift: f64, laid: f64) -> bool {
+            if fresh != self.fresh || !self.chain.ready { return false; }
+            self.chain.z_base = z_base + self.slid - slid;
+            self.chain.shift = shift as i32;
+            self.chain.laid = laid;
+            true
+        }
+
         /// `n` cells a side of the grid, `cell` m each out to `linear` cells
         #[wasm_bindgen(constructor)]
         pub fn new(noise: &SeaNoise, n: usize, cell: f64, linear: f64) -> Sea {
-            Sea { noise: noise.0.clone(), waves: waves::Waves::new(), coast: coast::Coast::new(None), chain: chain::Chain::new(), blocks: blocks::Blocks::new(n, cell, linear), surf: None, crests: None,
-                coast_t: 1.0, asked: false, tide: 0.0, input: vec![0.0; IN], out: vec![0.0; OUT] }
+            Sea { noise: noise.0.clone(), waves: waves::Waves::new(), coast: coast::Coast::new(None), chain: chain::Chain::new(), blocks: blocks::Blocks::new(n, cell, linear), lod: None, cell, ends: Vec::new(), near: Vec::new(), spans: Vec::new(), surf: None, crests: None,
+                coast_t: 1.0, asked: false, tide: 0.0, input: vec![0.0; IN], out: vec![0.0; OUT], part: WHOLE, slid: 0.0, fresh: 0.0 }
         }
         /// the coast field (CoastGrid): its rows (4 numbers each), and room for its texels
         pub fn set_coast(&mut self, x0: f64, y1: f64, res: f64, w: usize, h: usize, rows: &[i32], texels: usize) {
@@ -185,9 +251,17 @@ mod page {
         /// samples off the shore, rows a table, tables, the map's cells a side
         pub fn surf_size() -> Vec<usize> { vec![surf::NS, surf::ROWS, swell::BLOCKS, shore::N] }
 
-        /// the surf's own mesh (sheet.rs): its lattice, its indices, and how far off the shore it goes (m)
-        pub fn sheet_lattice(cell: f64, reach: f64) -> Vec<f32> { sheet::lattice(cell, reach).0 }
-        pub fn sheet_indices(cell: f64, reach: f64) -> Vec<u16> { sheet::lattice(cell, reach).1 }
+        /// makes the meshes by pieces (lod.rs) and gives all their index lists, once; and the lattice along the shore (metres along, cell's width)
+        pub fn lod_indices(&mut self) -> Vec<u16> {
+            let mut l = Box::new(lod::Lod::new(self.cell, ALONG));
+            let index = std::mem::take(&mut l.index);
+            self.lod = Some(l);
+            index
+        }
+        pub fn lod_along(&self) -> Vec<f32> { self.lod.as_ref().map_or(Vec::new(), |l| l.along.concat()) }
+        /// this frame's pieces (three numbers each) and draws (five each: indices, pieces, first index, 0, first piece)
+        pub fn lod_pieces(&self) -> *const f32 { self.lod.as_ref().map_or(std::ptr::null(), |l| l.pieces.as_ptr() as *const f32) }
+        pub fn lod_draws(&self) -> *const u32 { self.lod.as_ref().map_or(std::ptr::null(), |l| l.draws.as_ptr() as *const u32) }
 
         /// a row of blocks of the grid's index buffer
         pub fn indices(&self, row: usize) -> Vec<u32> { self.blocks.indices(row) }
@@ -207,6 +281,7 @@ mod page {
             self.asked = on;
             chain::BLOCK
         }
+        pub fn block_size() -> usize { chain::BLOCK }
         pub fn block_ptr(&self) -> *const f32 { self.chain.block.as_ptr() }
 
         /// one frame. In: seconds, seconds the waves move, the level's share, the water's depth, the camera (3), the local
@@ -226,8 +301,8 @@ mod page {
                 self.coast_t = 0.0;
                 match self.coast.follow(px, pz) {
                     coast::Moved::No => {}
-                    coast::Moved::Slid(m) => self.chain.z_base += m,
-                    coast::Moved::Reset => { self.chain.z_base = 0.0; self.chain.key = None; }
+                    coast::Moved::Slid(m) => { self.chain.z_base += m; self.slid += m; }
+                    coast::Moved::Reset => { self.chain.z_base = 0.0; self.chain.key = None; self.slid = 0.0; self.fresh += 1.0; }
                 }
             }
             let o = &mut self.out[..OUT];
@@ -259,25 +334,39 @@ mod page {
                 o[20] = !s.beach.looks.is_empty() as u32 as f64;
                 let look = if o[20] > 0.0 && py < 1.5 { s.beach.look_in(px, -pz) } else { [0.0; 5] };
                 o[21..26].copy_from_slice(&look);
+                o[37] = s.own[0] as u32 as f64;
             }
             // the film: along the traced coast near the camera, if the camera is near enough to see it
-            let mut film = 0.0;
+            // (and the surf's own mesh round the same place, and either as far as no other shore is about: coast.rs clear)
+            let (mut film, mut sheet) = (0.0, 0.0);
             if self.coast.traced() {
                 let t = self.coast.nearest_arc(ex, ez);
                 let c = self.coast.sample(t);
                 if js::hypot3(c[0] as f64 - ex, py, c[1] as f64 - ez) < range {
                     film = radius;
+                    if self.surf.is_some() {
+                        let room = self.coast.clear(t, radius, SHEET_OUT, dt);
+                        film = room[0].max(FILM_LEAST);
+                        sheet = if room[1] > SHEET_LEAST { room[1] } else { 0.0 };
+                    }
                     o[1] = c[0] as f64;
                     o[2] = c[1] as f64;
                     o[3] = self.coast.range[0].max(t - film - 30.0);
                     o[4] = self.coast.range[1].min(t + film + 30.0);
                 }
                 // (it rests while no film is drawn; its first step sets it up)
-                if film > 0.0 || !self.chain.ready { self.chain.update(wave_dt, lp, depth, &self.coast, &self.noise, &self.waves, self.surf.as_deref(), t); }
+                // (worked out in a worker, and taken over from there: here it only stands still until the first of it comes)
+                if self.part == WAITS {
+                    if self.chain.key != Some(depth) { self.chain.update(0.0, lp, depth, &self.coast, &self.noise, &self.waves, self.surf.as_deref(), t); if self.asked { self.chain.write_block(&self.coast, tide); } }
+                    self.chain.follow(t);
+                }
+                else if film > 0.0 || !self.chain.ready { self.chain.update(wave_dt, lp, depth, &self.coast, &self.noise, &self.waves, self.surf.as_deref(), t); }
                 else { self.chain.shift = 0; }
-                if self.asked { self.chain.write_block(&self.coast, tide); }
+                if self.asked && self.part != WAITS { self.chain.write_block(&self.coast, tide); }
             }
+            if self.part == WORKS { self.coast.dirty = false; o[0] = film; return; }
             o[0] = film;
+            o[36] = sheet;
             o[5] = self.chain.t_cam_snap;
             o[6] = self.chain.z_base;
             o[7] = self.chain.shift as f64;
@@ -297,10 +386,43 @@ mod page {
                 self.waves.height(&self.noise, ex, ez) * chop + h - (py - level)
             };
             // (the vertex shader's snap of the grid's middle, in world coordinates)
-            let low = i[SURF + 3] > 0.5;
-            let snap = |e: f64| if low { e } else { (e / cell + 0.5).floor() * cell };
-            o[9] = self.blocks.cull(&i[MATRIX..COPIES], snap(ex) + ox, snap(ez) + oz, i[14], i[15], low) as f64;
-            o[10] = self.blocks.runs.len() as f64;
+            let snap = |e: f64| (e / cell + 0.5).floor() * cell;
+            if let Some(l) = &mut self.lod {
+                let (view, own) = (lod::planes(&i[MATRIX..COPIES]), [ox, oz]);
+                let s = lod::Sight { x: ex, h: (py - tide).abs(), z: ez, px: i[SEEN], want: i[SEEN + 1] };
+                let boats = lod::Boats::new([ex + ox, i[5], ez + oz], &i[BOATS..BOATS + 32], &i[WAKES..WAKES + 64]);
+                l.begin();
+                if let (true, Some(surf)) = (film > 0.0, self.surf.as_deref()) {
+                    // (the shore, four places a piece, where it is real coast: ocean.wgsl vs)
+                    self.ends.clear();
+                    let t = self.chain.t_cam_snap;
+                    self.ends.extend(l.along.iter().step_by(lod::CHUNK / 4).map(|p| self.coast.sample(t + p[0] as f64)));
+                    surf.spans(o[16] as usize, o[17] as usize, SHEET_OUT, &mut self.spans);
+                    if sheet > 0.0 { l.shore(&s, &view, own, &self.ends, &self.spans, i[14], i[15], false, &boats, |_, _| 0); }
+                }
+                // (what lies under those two is not drawn: where they are, and there is a strip at all)
+                self.near.clear();
+                if sheet > 0.0 && o[17] > 0.0 && i[SURF + 3] > 0.5 {
+                    let t = self.chain.t_cam_snap;
+                    // (as far as the coast goes: past its ends the line only runs on, over open water)
+                    let [a, b] = [self.coast.range[0], self.coast.range[1]];
+                    self.near.extend((-24..=24).map(|k| t + k as f64 * 8.0).filter(|t| (a..=b).contains(t)).map(|t| self.coast.sample(t)));
+                }
+                let cover = lod::Cover { at: [o[1], o[2]], r: sheet, out: SHEET_OUT - 3.0 - self.coast.shift.abs(), shore: &self.near };
+                o[9] = l.open(&s, &view, own, i[14], i[15], Some(&cover).filter(|c| !c.shore.is_empty()), &boats) as f64;
+                if film > 0.0 {
+                    l.shore(&s, &view, own, &self.ends, &[WASHED], i[14], i[15], true, &boats, |along, every| self.chain.dry(&self.coast, along, every));
+                }
+                l.end();
+                o[10] = 0.0;
+                o[32..36].copy_from_slice(&hull::seen(&i[BOATS..BOATS + 32], &i[MATRIX..COPIES]));
+                for k in 0..4 { o[26 + k] = l.counts[k] as f64; }
+                o[30] = l.pieces.len() as f64;
+                o[31] = l.triangles as f64;
+            } else {
+                o[9] = self.blocks.cull(&i[MATRIX..COPIES], snap(ex) + ox, snap(ez) + oz, i[14], i[15]) as f64;
+                o[10] = self.blocks.runs.len() as f64;
+            }
             o[11] = self.coast.dirty as u32 as f64;
             self.coast.dirty = false;
         }
@@ -562,6 +684,8 @@ mod page {
         pub fn round_ptr(&self) -> *const f32 { self.0.round.as_ptr() }
         pub fn trail_ptr(&self) -> *const f32 { self.0.trail.as_ptr() }
         pub fn tiles_ptr(&self) -> *const f64 { self.0.tiles.as_ptr() }
+        /// what of the water each wake lies on: 16 a wake (run.rs BOXES)
+        pub fn boxes_ptr(&self) -> *const f64 { self.0.boxes.as_ptr() }
         /// how the boats ride (the place worker's answer: 4 a boat, and 4 more of the water on their sides), for what they throw up
         pub fn rides(&mut self, at: &[f32], wave: &[f32]) { self.1.rides(at, wave); }
         /// the water they throw up to `t` (spray.rs), measured from (ox, oz), seen from (x, z): how many groups of drops

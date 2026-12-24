@@ -128,11 +128,25 @@ export const FORMATION_LODS = [1.6, 4] as const;
 export const FISH_LODS = [0.22, 1] as const;
 export const FISH_FADE = 0.08;
 export const FISH_NEAR_LEN = 9;
+/** and so many times its own size off, a plant's near and middle models are gone however near the plants' levels end (a loose rock's, whose
+ *  corners show further: the second pair): a hand of sea lettuce is no bigger on the screen at 3 m than a sea fan is at 10, where that has
+ *  long gone over. A fade is then no more of the way to its
+ *  level's end than the near level's is (SIZE_FADE). Formations keep to their own (above) */
+export const SIZE_LODS = [[14, 41], [5, 20]] as const;
+export const SIZE_FADE = PLANT_FADE / PLANT_LODS[0];
 /** the share of the plants drawn (Quality.seaLifeCap) each level may hold */
 export const LOD_SHARE = [0.12, 0.33, 0.55] as const;
+/** the loose rock: in the formations' stone, its levels of detail by its size */
+export const LOOSE = PLANTS.map((p) => p.id === 'rock');
 
 /** the ambient layer's cells (m): plants and formations, and fish (their groups roam further) */
 export const AMB_CELL = 32;
 export const AMB_FISH_CELL = 128;
 /** plants a 100 m² of the most suitable bed in the ambient layer at Quality.seaAmbient 1 */
 export const AMB_DENSITY = 70;
+
+/** how many numbers stand before the rows in what the place worker sends (life.rs HEAD): the rows' lengths */
+export const LIFE_HEAD = 64;
+/** the most plants of a kind at a level (instances), of `cap` drawn in all (Quality.seaLifeCap): the worker thins a row to it, evenly, so
+ *  nothing of one is ever cut off at a distance */
+export const plantRoom = (cap: number, lod: number): number => Math.max(1, Math.floor(cap * LOD_SHARE[lod]));

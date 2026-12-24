@@ -13,7 +13,7 @@ const NAMES = ['', '', 'aWL', 'aBuoy', 'aBuoyV', 'aWave'], RIDES = 3;
 const NONE = new Float32Array(0);
 
 export interface Level { meshes: THREE.InstancedMesh[]; attrs: (THREE.InstancedBufferAttribute | null)[]; views: (Float32Array | null)[] }
-export interface Leveled { at: number; ids: string[]; levels: Level[]; /** in the draw range */ shown: boolean }
+export interface Leveled { at: number; ids: string[]; levels: Level[]; /** in the draw range */ shown: boolean; /** boats under way */ goes?: boolean; /** the water has moved them while they were not shown */ late?: boolean }
 
 export class Levels {
   static ready = initSea;
@@ -81,19 +81,23 @@ export class Levels {
   }
   /** what the water does with a floating batch (src/gen/place/buoy.ts) */
   ride(b: Leveled, r: { a: Float32Array; v: Float32Array; w?: Float32Array }): void {
-    if (!b.shown) return;
+    // (boats under way that are out of the picture for now are told all the same: they come back into it as the water has them)
+    if (!b.shown && !b.goes) return;
     this.k.ride(b.at, r.a, r.v, r.w ?? NONE);
+    if (!b.shown) { b.late = true; return; }
     this.look();
     for (const l of b.levels) if (l.meshes.length && l.meshes[0].count) this.send(l, RIDES);
   }
   /** boats under way (src/render/water/boatRuns.ts), `first` the batch's first among the runs': where they are now, every frame, seen from `eye` */
   go(b: Leveled, runs: InstanceType<typeof built.BoatRuns>, first: number, eye: { x: number; y: number; z: number }): void {
-    const other = this.k.go(b.at, runs, first, eye.x, eye.y, eye.z, this.times);
+    b.goes = true;
+    const other = this.k.go(b.at, runs, first, eye.x, eye.y, eye.z, this.times), all = other || b.late === true;
+    b.late = false;
     this.look();
     for (let j = 0; j < b.levels.length; j++) {
       const l = b.levels[j], count = this.k.count(b.at, j);
       if (other) for (const m of l.meshes) { m.count = count; m.visible = b.shown && count > 0; }
-      if (count) this.send(l, MATRIX, other ? undefined : MATRIX + 1);
+      if (count) this.send(l, MATRIX, all ? undefined : MATRIX + 1);
     }
   }
   /** one of them dragged */

@@ -136,7 +136,7 @@ fn around(p: vec2f) -> Four {
 }
 fn mixed(f: Four, k: u32) -> vec4f { return field[f.i.x + k] * f.w.x + field[f.i.y + k] * f.w.y + field[f.i.z + k] * f.w.z + field[f.i.w + k] * f.w.w; }
 
-// the sheet as it lies: slope x, slope z, their square, its height (m). Of the first sheet once more, for the mesh and the foam: its
+// the sheet as it lies: slope x, slope z, their square, its height (m; of the first sheet how much it draws the water together). Of the first once more, for the mesh and the foam: its
 // height, and how much the water is drawn together (1: not; near 0 a crest about to break)
 @compute @workgroup_size(8, 8)
 fn settle(@builtin(global_invocation_id) g: vec3u) {
@@ -154,6 +154,6 @@ fn settle(@builtin(global_invocation_id) g: vec3u) {
   var s = vec2f(zz * A.w - xz * B.x, xx * B.x - xz * A.w) / max(j, 0.25);
   // (no steeper than water stands)
   s /= sqrt(1.0 + 0.6 * dot(s, s));
-  textureStore(out, g.xy, S.b.x, vec4f(s, dot(s, s), A.x));
+  textureStore(out, g.xy, S.b.x, vec4f(s, dot(s, s), select(A.x, j, S.b.x == 0u)));
   if (S.b.x == 0u) { textureStore(out, g.xy, 3u, vec4f(A.x, j, 0.0, 0.0)); }
 }

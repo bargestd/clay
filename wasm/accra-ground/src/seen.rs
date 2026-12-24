@@ -10,6 +10,8 @@ use wasm_bindgen::prelude::*;
 const ACROSS: usize = 16;
 const UP: usize = 9;
 const STEPS: usize = 16;
+/// the squares the sea's place is told in (m)
+const LEAF: f64 = 64.0;
 /// what the page writes for a frame: the inverse projection and the camera's matrix (three's, column by column), the
 /// camera's place, the jitter
 const CAM: usize = 16 + 16 + 3 + 2;
@@ -43,6 +45,8 @@ pub struct WaterSeen {
     /// inside the sea's extent (src/render/water/seaExtent.ts), a bit a cell of the ring heightmap; empty: everywhere
     extent: Vec<u64>,
     looks: Looks,
+    /// the squares of `sea_boxes` with some sea or shore in them: how many across, theirs in rows
+    leaves: (usize, Vec<bool>),
 }
 
 /// the walk itself: `at` is given points along each ray (world x, z and the way from the camera along the ground) until it
@@ -83,7 +87,7 @@ fn sweep(c: &[f64; CAM], range: f64, mut at: impl FnMut(f64, f64, f64) -> bool) 
 #[wasm_bindgen]
 impl WaterSeen {
     #[wasm_bindgen(constructor)]
-    pub fn new(t: &GroundTerrain) -> WaterSeen { WaterSeen { t: t.inner(), cam: [0.0; CAM], extent: Vec::new(), looks: Looks::default() } }
+    pub fn new(t: &GroundTerrain) -> WaterSeen { WaterSeen { t: t.inner(), cam: [0.0; CAM], extent: Vec::new(), looks: Looks::default(), leaves: (0, Vec::new()) } }
 
     /// where the page writes the frame's camera (CAM numbers)
     pub fn cam_ptr(&self) -> *const f64 { self.cam.as_ptr() }
@@ -98,6 +102,58 @@ impl WaterSeen {
     pub fn sea(&self, range: f64, wash: f64) -> bool {
         let t = &*self.t.borrow();
         self.sea_at(t, self.cam[32], self.cam[34], wash) || sweep(&self.cam, range, |x, z, _| self.sea_at(t, x, z, wash))
+    }
+
+    /// Where the sea and its shore can show, as boxes (min x, y, z, max x, y, z; three's axes), for whether any of it is seen
+    /// (src/render/gpuocean/seaSeen.ts; Quality.seaHide): squares of LEAF m wherever some of one is sea or shore as `sea` has them, four in one as far as they go, to
+    /// 512 m. As high as the waves and the swash stand, and a little wider
+    pub fn sea_boxes(&mut self, wash: f64) -> Vec<f32> {
+        const PAD: f64 = 1.5;
+        let held = self.t.clone();
+        let t = &*held.borrow();
+        let r = &t.ring;
+        let (x0, z0) = (r.x0, -r.y1);
+        let mut n = [(r.w as f64 * r.res / LEAF).ceil() as usize, (r.h as f64 * r.res / LEAF).ceil() as usize];
+        let mut on: Vec<bool> = Vec::with_capacity(n[0] * n[1]);
+        // (every cell of the heightmap in it, and the shore's distance at nine places: between them it changes by no more than the way there)
+        let steps = (LEAF / r.res).ceil().max(3.0) as usize;
+        for j in 0..n[1] { for i in 0..n[0] {
+            on.push((0..steps * steps).any(|k| {
+                let at = |q: usize| (q as f64 + 0.5) / steps as f64 * LEAF;
+                self.sea_at(t, x0 + i as f64 * LEAF + at(k % steps), z0 + j as f64 * LEAF + at(k / steps), wash + LEAF / steps as f64)
+            }));
+        } }
+        self.leaves = (n[0], on.clone());
+        let (wide, high) = (n[0] as f64 * LEAF, n[1] as f64 * LEAF);
+        let mut out = Vec::new();
+        let mut size = LEAF;
+        loop {
+            let up = [n[0].div_ceil(2), n[1].div_ceil(2)];
+            let mut more = vec![false; up[0] * up[1]];
+            for j in 0..up[1] { for i in 0..up[0] {
+                let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(a, b)| (i * 2 + a, j * 2 + b));
+                let is = four.map(|(a, b)| a < n[0] && b < n[1] && on[b * n[0] + a]);
+                if size < 512.0 && is == [true; 4] { more[j * up[0] + i] = true; continue; }
+                for ((a, b), _) in four.iter().zip(is).filter(|(_, s)| *s) {
+                    let (x, z) = (*a as f64 * size, *b as f64 * size);
+                    // (at the map's edge the sea goes on, to the horizon)
+                    let lo = |v: f64| if v <= 0.0 { -1e5 } else { v - PAD };
+                    let hi = |v: f64, end: f64| if v >= end { 1e5 } else { v + PAD };
+                    out.extend([x0 + lo(x), -3.0, z0 + lo(z), x0 + hi(x + size, wide), 8.0, z0 + hi(z + size, high)].map(|v| v as f32));
+                }
+            } }
+            if size >= 512.0 { return out; }
+            (on, n, size) = (more, up, size * 2.0);
+        }
+    }
+
+    /// whether the camera is in one of those boxes, over it, or in a square beside one (off the map too): there it is not asked, the water is seen
+    pub fn by_the_sea(&self) -> bool {
+        let r = self.t.borrow();
+        let (n, on) = (self.leaves.0 as i64, &self.leaves.1);
+        let (i, j) = (((self.cam[32] - r.ring.x0) / LEAF).floor() as i64, ((self.cam[34] + r.ring.y1) / LEAF).floor() as i64);
+        let m = if n > 0 { on.len() as i64 / n } else { 0 };
+        (j - 1..=j + 1).any(|b| (i - 1..=i + 1).any(|a| a < 0 || b < 0 || a >= n || b >= m || on[(b * n + a) as usize]))
     }
 
     /// the inland water's coarse grid of looks, and how many looks there are

@@ -7,6 +7,7 @@
 //   &ui=1|0   the editor's own Entities and Properties with the Sea's rows in them (src/playground/surfEditor.tsx), on
 //             without hold: its parts, their eyes, Inspect. Nothing here is saved
 //   &cover=0..1 &rain=0..1   the weather's cloud and rain (src/render/weather.ts), and __surf.sky(cover, rain)
+//   &pane=1|0   gpuocean's settings pane on the page's own water (src/playground/oceanPane.ts), on unless the page is held
 //   &night=1   the game's night (the sky's palette, no sun), and __surf.night(on)
 //   &shade=1   the city's sun shadows, and a jetty over the water to throw one
 //   &boats=0  no canoes and buoy on the water      &life=0   no plants, rocks or fish       &seaParts=<json>   a saved choice of parts to start with, as in world.json
@@ -67,6 +68,8 @@ if (!/(^|,)surf:/.test(params.get('qset') ?? '')) q.surf = SURF_DESIGN[q.preset]
 if (!/(^|,)hulls:/.test(params.get('qset') ?? '')) q.hulls = HULLS_DESIGN[q.preset];
 if (!/(^|,)wakes:/.test(params.get('qset') ?? '')) q.wakes = WAKES_DESIGN[q.preset];
 if (!/(^|,)wakeSpray:/.test(params.get('qset') ?? '')) q.wakeSpray = WAKE_SPRAY_DESIGN[q.preset];
+/** gpuocean's settings pane (oceanPane.ts), on the water of High and Ultra */
+const paned = q.ocean >= 2 && (params.get('pane') === '1' || (!hold && params.get('pane') !== '0'));
 const viewW = () => Math.max(200, innerWidth - (ui ? PANEL : 0));
 const canvas = document.getElementById('pg-view') as HTMLCanvasElement;
 const say = (t: string) => { document.getElementById('pg-note')!.textContent = t; };
@@ -167,9 +170,10 @@ async function main(): Promise<object> {
   let sea: GpuSea | null = null, ocean: Ocean | null = null;
   if (q.ocean >= 2) {
     const { createGpuSea } = await import('../render/gpuocean');
+    if (paned) (await import('../render/gpuocean/gpuTimes')).seaTimes.want = true;
     sea = await createGpuSea({ data, ground: () => ground.k, camera, composer: post.composer, ao: null, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
       refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays,
-      surf: q.surf, hulls: q.hulls, wakes: q.wakes, shadow });
+      surf: q.surf, lod: q.seaLod, apart: q.seaWorker > 0, hulls: q.hulls, wakes: q.wakes, shadow });
     if (!sea) say('No WebGPU here: the sea of High and Ultra needs it.');
   } else if (q.ocean > 0) {
     ocean = await (await import('../render/water/ocean')).createOcean({ renderer, terrain, data, shared, curve: terrain.u.uCurv, level: 1 });
@@ -348,7 +352,7 @@ async function main(): Promise<object> {
     const t = performance.now();
     if (dt > 0) vel.subVectors(p, was).divideScalar(dt);
     was.copy(p);
-    life?.update(p, t, !!sea && sea.on && sea.ocean.camDepth > -0.3, vel);
+    life?.update(p, t, !!sea && sea.on && sea.ocean.camDepth > -0.3, vel, q.surf > 1 && !!sea && sea.on && sea.ocean.visible && sea.ocean.offShore(p.x, p.z) > -q.seaLife, sea?.bedCull, sea?.ocean.tide);
     hook?.(dt);
     h = ground.heightAt(p.x, -p.z);
     camera.updateMatrixWorld();
@@ -383,7 +387,7 @@ async function main(): Promise<object> {
       sea.pass.env(sea.ocean.envDrawn);
       sea.shallows();
       sea.pass.seaOn = sea.on && sea.ocean.visible;
-      life?.water(0, sea.ocean.params as unknown as Parameters<SeaLife['water']>[1], dark);
+      life?.water(0, sea.ocean.params as unknown as Parameters<SeaLife['water']>[1], false);
     }
     if (ocean) { if (seaShow.water) ocean.mesh.layers.enable(0); else ocean.mesh.layers.disable(0); }
     if (ocean?.mesh.visible && seaShow.water) ocean.update(dt, camera, sky.sun);
@@ -412,12 +416,13 @@ async function main(): Promise<object> {
   const ed = ui ? await (await import('./surfEditor')).start({ renderer, scene, camera, canvas, q, terrain: ground, terrainR: terrain, cam, world: world0, shapeSeaBed, shape, hour: () => hour, overlay, nav, grid: frame,
     sea: () => sea, ocean: () => ocean, plane, seaLife, frame: (f) => { hook = f; }, views: Object.keys(VIEWS), goto: (k) => look(...VIEWS[k]) }) : null;
   say('');
+  const pane = paned && sea ? (await import('./oceanPane')).oceanPane({ sea, shape, eye: () => ({ x: camera.position.x, y: -camera.position.z }), preset: q.preset, old: q.surf === 0, weather: skies, cover: Number(params.get('cover') ?? 0.3), rain: Number(params.get('rain') ?? 0), night, dark, shade }) : null;
   if (!hold) {
     let was = performance.now();
-    const loop = (t: number) => { requestAnimationFrame(loop); draw(Math.min(0.1, Math.max(0, (t - was) / 1000))); was = t; };
+    const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, Math.max(0, (t - was) / 1000)); draw(dt); pane?.tick(dt); was = t; };
     requestAnimationFrame(loop);
   }
-  return { look, sky: skies, night, weather, views: VIEWS, params: sea?.ocean.params ?? ocean?.params, terrain, sea, ocean, camera, ground, cam, show: seaShow, ed, life: () => life, shape, shore, rocks: shore?.rocks, low, boats, floats, hour: (h: number) => { hour = h; },
+  return { look, sky: skies, night, weather, views: VIEWS, params: sea?.ocean.params ?? ocean?.params, terrain, sea, ocean, camera, ground, cam, show: seaShow, ed, life: () => life, shape, shore, rocks: shore?.rocks, low, boats, floats, pane, step: draw, info: () => renderer.info.render, hour: (h: number) => { hour = h; },
     /** n frames of a 60th (or of `dt`; 0: the picture held), one a tick so the sea's own device keeps up; what floats has the water's
      *  answer before the frame after it, so the same frames are the same picture */
     draw: async (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) { draw(dt); await floats?.asked; await new Promise((r) => setTimeout(r, 4)); } } };

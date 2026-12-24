@@ -629,7 +629,7 @@ const CLOUD_DIRECT_FOAM: f32 = 0.5;
 const CLOUD_DIRECT_SAND: f32 = 0.7;
 
 fn cloudShade(p: vec3f, s: SkyState) -> f32 {
-  if (cld.shadow <= 0.0 || cld.coverage <= 0.0) { return 1.0; }
+  if (!MAY_DECK || cld.shadow <= 0.0 || cld.coverage <= 0.0) { return 1.0; } // ACCRA: MAY_DECK
   let mid = cld.altitude + 0.5 * cld.thickness;
   let t = (mid - p.y) / max(s.sunDir.y, 0.08);
   if (t <= 0.0) { return 1.0; }

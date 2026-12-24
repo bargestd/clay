@@ -1,0 +1,112 @@
+{
+ "preset": "medium",
+ "size": "1920x1080",
+ "b": "surf:0,hulls:0,wakes:0,wakeSpray:0",
+ "a": "",
+ "views": {
+  "sea": {
+   "new": 7.39,
+   "old": 4.87,
+   "without, new": 7.39,
+   "without, old": 4.86,
+   "cpuNew": 0.28,
+   "cpuOld": 0.14,
+   "passesNew": {},
+   "passesOld": {},
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    7.55,
+    7.39,
+    7.02,
+    7.35
+   ]
+  },
+  "edge": {
+   "new": 10.12,
+   "old": 5.02,
+   "without, new": 10.08,
+   "without, old": 4.9,
+   "cpuNew": 0.17,
+   "cpuOld": 0.1,
+   "passesNew": {},
+   "passesOld": {},
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    10.12,
+    10.02,
+    10.26,
+    9.84
+   ]
+  },
+  "air600": {
+   "new": 4.96,
+   "old": 2.76,
+   "without, new": 5,
+   "without, old": 2.84,
+   "cpuNew": 0.1,
+   "cpuOld": 0.08,
+   "passesNew": {},
+   "passesOld": {},
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    4.72,
+    4.96,
+    5,
+    4.73
+   ]
+  },
+  "offshore": {
+   "new": 3.35,
+   "old": 2.46,
+   "without, new": 3.45,
+   "without, old": 2.68,
+   "cpuNew": 0.09,
+   "cpuOld": 0.06,
+   "passesNew": {},
+   "passesOld": {},
+   "drawsNew": [
+    1,
+    1
+   ],
+   "drawsOld": [
+    1,
+    1
+   ],
+   "spread": [
+    3.96,
+    3.35,
+    3.26,
+    3.35
+   ]
+  }
+ },
+ "bytesNew": {
+  "mb": 0,
+  "top": []
+ },
+ "bytesOld": {
+  "mb": 0,
+  "top": []
+ }
+}

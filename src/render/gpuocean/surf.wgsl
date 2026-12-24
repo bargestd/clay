@@ -28,10 +28,29 @@ const N_WAVES: i32 = 20;
 
 // where a distance off the shore stands in a row, 0 to 1
 fn surfX(s: f32) -> f32 { return sqrt(clamp(s + T_IN, 0.0, T_FAR) / T_FAR); }
+// what a wave's clock says between two of them (surf.rs stage): one that is long broken and one that rears up for the next bank are the same
+// heap of water, and halfway from the one to the other is not a wave that breaks now
+fn surfStage(a: f32, b: f32, f: f32) -> f32 {
+  return select(mix(a, b, f), select(a, b, f > 0.5), (a > 4.5 && b < -1.0) || (a < -1.0 && b > 4.5));
+}
 fn surfTap(at: f32, row: f32, block: f32) -> vec4f {
   let size = vec2f(textureDimensions(surfTab, 0));
   let x = at * (T_NS - 1.0) + 0.5;
-  return textureSampleLevel(surfTab, samp, vec2f(x / size.x, (block * T_ROWS + row + 0.5) / size.y), 0.0);
+  let y = block * T_ROWS + row + 0.5;
+  var w = textureSampleLevel(surfTab, samp, vec2f(x / size.x, y / size.y), 0.0);
+  // (only a wave that has broken has two such clocks beside each other)
+  if (w.y > 0.01) {
+    let c = floor(vec2f(x, y) - 0.5);
+    let f = vec2f(x, y) - 0.5 - c;
+    let g = textureGather(2, surfTab, samp, (c + 1.0) / size);
+    w.z = surfStage(surfStage(g.w, g.z, f.x), surfStage(g.x, g.y, f.x), f.y);
+  }
+  return w;
+}
+fn surfMix(a: vec4f, b: vec4f, f: f32) -> vec4f {
+  var w = mix(a, b, f);
+  w.z = surfStage(a.z, b.z, f);
+  return w;
 }
 // (a row for this much of the bar, in the coast's own bed or the drawn one: at most two taps, four only where a drawn bed
 // passes over into the coast's)
@@ -39,13 +58,13 @@ fn surfRow(at: f32, row: f32, bar: f32, block: f32) -> vec4f {
   if (bar <= 0.01) { return surfTap(at, row, block); }
   let on = surfTap(at, row, block + 1.0);
   if (bar >= 0.99) { return on; }
-  return mix(surfTap(at, row, block), on, bar);
+  return surfMix(surfTap(at, row, block), on, bar);
 }
 fn surfRows(at: f32, row: f32, bar: f32, own: f32) -> vec4f {
-  if (own <= 0.01) { return surfRow(at, row, bar, 0.0); }
+  if (!MAY_OWN || own <= 0.01) { return surfRow(at, row, bar, 0.0); }
   let mine = surfRow(at, row, bar, 2.0);
   if (own >= 0.99) { return mine; }
-  return mix(surfRow(at, row, bar, 0.0), mine, own);
+  return surfMix(surfRow(at, row, bar, 0.0), mine, own);
 }
 // the way in at a distance: seconds from the deep end, depth, speed. `bar`: how much of the bar is there, `own`: of the
 // drawn bed
@@ -67,7 +86,7 @@ fn surfWayRow(at: f32, bar: f32, block: f32) -> vec4f {
 }
 fn surfWay(s: f32, bar: f32, own: f32) -> vec4f {
   let at = surfX(s);
-  if (own <= 0.01) { return surfWayRow(at, bar, 0.0); }
+  if (!MAY_OWN || own <= 0.01) { return surfWayRow(at, bar, 0.0); }
   let mine = surfWayRow(at, bar, 2.0);
   if (own >= 0.99) { return mine; }
   return mix(surfWayRow(at, bar, 0.0), mine, own);
@@ -90,7 +109,7 @@ fn surfComesRow(to: f32, bar: f32, block: f32) -> f32 {
 }
 fn surfComes(to: f32, bar: f32, own: f32) -> f32 {
   let up = min(to, 0.0);
-  if (own <= 0.01) { return surfComesRow(to, bar, 0.0) + up; }
+  if (!MAY_OWN || own <= 0.01) { return surfComesRow(to, bar, 0.0) + up; }
   let mine = surfComesRow(to, bar, 2.0);
   if (own >= 0.99) { return mine + up; }
   return mix(surfComesRow(to, bar, 0.0), mine, own) + up;
@@ -130,7 +149,7 @@ fn surfLook(xz: vec2f) -> Look {
   var L: Look;
   L.k = 0.0;
   L.foam = 1.0;
-  if (accra.waves[4].w < 0.5) { return L; }
+  if (!MAY_LOOKS || accra.waves[4].w < 0.5) { return L; }
   let uv = (xz - accra.place.xy) * accra.place.z;
   let e = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y));
   if (e <= 0.004) { return L; }
@@ -288,10 +307,18 @@ fn surfOff(xz: vec2f) -> f32 {
   let at = clamp((xz - accra.coastRect.xy) * accra.coastRect.z, vec2f(0.5), size - 0.5) - 0.5;
   let i = min(floor(at), size - 2.0);
   let f = at - i;
-  let p = vec2i(i);
-  let a = mix(textureLoad(sdfTex, p, 0).r, textureLoad(sdfTex, p + vec2i(1, 0), 0).r, f.x);
-  let b = mix(textureLoad(sdfTex, p + vec2i(0, 1), 0).r, textureLoad(sdfTex, p + vec2i(1, 1), 0).r, f.x);
-  return -mix(a, b, f.y);
+  // (the four in one read)
+  let g = textureGather(0, sdfTex, samp, (i + 1.0) / size);
+  return -mix(mix(g.w, g.z, f.x), mix(g.x, g.y, f.x), f.y);
+}
+
+// the share of its white a wave keeps where it comes down to nothing by the shore, `h` high there: it goes in tatters that run in with it, here sooner
+// than there. All of it kept to the end, it drew in to its crest, a line ruled along the beach (24 Dec 2026). Over 0.36 m nothing is torn, whatever
+// the noise. `at`: along the shore, and how far before the crest
+fn surfKeeps(at: vec2f, id: f32, h: f32) -> f32 {
+  let l = at + id * vec2f(43.0, 19.0);
+  let n = 0.55 * textureSampleLevel(matTex, plates, l / 4.7, TORN, 2.0).a + 0.45 * textureSampleLevel(matTex, plates, l.yx / 1.3, TORN, 1.0).a;
+  return smoothstep(0.0, 0.9, h / 0.17 - 1.6 * (n - 0.25));
 }
 
 // `foamToo`: with what the last waves left (the pixels'; the surface's shape has no need of it)
@@ -360,8 +387,10 @@ fn surfOf(xz: vec2f, at: vec2f, s: f32, calm: f32, foamToo: bool, iw: i32, x: f3
   S.hq = Q.x * wet;
   var tear = vec2f(0.5);
   var torn = vec2f(0.5);
-  if (S.hq > 0.05) { tear = surfTear(q.z, w); if (Q.z > -2.2) { Q.z += surfRagged(tear, Q.z); } }
-  if (S.hp > 0.05) { torn = surfTear(p.z, w); if (P.z > -2.2) { P.z += surfRagged(torn, P.z); } }
+  // (of waves about to break or broken alone: nothing asks it of the others)
+  let soon = Q.z > -2.2 || Q.y > 0.01 || Q.w > 0.01;
+  if (S.hq > 0.05 && soon) { tear = surfTear(q.z, w); if (Q.z > -2.2) { Q.z += surfRagged(tear, Q.z); } }
+  if (S.hp > 0.05 && (P.z > -2.2 || P.y > 0.01 || P.w > 0.01)) { torn = surfTear(p.z, w); if (P.z > -2.2) { P.z += surfRagged(torn, P.z); } }
   P.w *= surfPlunges(s - S.xp, S.c, P.z);
   Q.w *= surfPlunges(s + S.xq, S.c, Q.z);
   S.st = Q.z;
@@ -393,10 +422,16 @@ fn surfOf(xz: vec2f, at: vec2f, s: f32, calm: f32, foamToo: bool, iw: i32, x: f3
   if (Q.z > -1.0 && S.hq > 0.05) { over = max(over, smoothstep(0.02, 0.2, S.lip + Bq) * step(Q.z, 1.5)); }
   var bits = 0.5;
   if (foamToo && max(Bq, Bp) > 0.02) {
-    bits = textureSampleLevel(matTex, plates, wt / 11.7, TORN, 3.0).x;
+    // (by the noise without threads in it: by the other the wave was a third lower along each thread, had not broken there, and the white had a
+    // gap and a line drawn round every patch, like the heights on a map, 24 Dec 2026)
+    bits = 0.65 * textureSampleLevel(matTex, plates, wt / 11.7, TORN, 3.0).a + 0.35 * textureSampleLevel(matTex, plates, wt.yx / 3.7, TORN, 3.0).a;
+    // (lower in a third of the places alone: that frays its ends and leaves the middle white)
+    bits = 0.8 * smoothstep(0.55, 1.0, bits);
     if (over > 0.0 && S.xq < 5.0 * hq) { over *= smoothstep(0.05, 0.6, surfBroken(surfWave(q.y * Kq.y * share * (1.0 - 0.34 * bits), s + S.xq, place.x, bed)) + smoothstep(0.1, 0.3, S.lip) * step(Q.z, 0.4)); }
   }
-  S.toe = hq * surfToe(Q.z, fq, surfLobe(q.z, tear, w));
+  var lobe = 0.5;
+  if (soon) { lobe = surfLobe(q.z, tear, w); }
+  S.toe = hq * surfToe(Q.z, fq, lobe);
   // (its white is born here a little before there, in tatters some feet long that run in with the wave. By the wave's own moment alone the white
   // had straight ends, across the whole of its front at once: from the air bits of paper laid on the water, 23 Dec 2026)
   var frayed = 0.0;
@@ -404,7 +439,7 @@ fn surfOf(xz: vec2f, at: vec2f, s: f32, calm: f32, foamToo: bool, iw: i32, x: f3
     let l = vec2f(0.9659 * w.x - 0.2588 * w.y, S.xq) + vec2f(q.z * 61.0, q.z * 23.0);
     let wide = 0.0009 * distance(u.cameraPos.xz, xz) * PLATE;
     frayed = 0.55 * (textureSampleLevel(matTex, plates, l / 7.1, TORN, clamp(log2(wide / 7.1), 1.0, 9.0)).a - 0.5)
-           + 0.40 * (textureSampleLevel(matTex, plates, l.yx / 2.3, TORN, clamp(log2(wide / 2.3), 1.0, 9.0)).x - 0.5);
+           + 0.40 * (textureSampleLevel(matTex, plates, l.yx / 2.3, TORN, clamp(log2(wide / 2.3), 1.0, 9.0)).a - 0.5);
   }
   var front = 0.0;
   if (over > 0.0 && S.xq < 1.3 * S.toe) {
@@ -436,19 +471,38 @@ fn surfOf(xz: vec2f, at: vec2f, s: f32, calm: f32, foamToo: bool, iw: i32, x: f3
     let since = select(t - smoothstep(0.15, 0.4, P.w) * (fp + 0.36), 5.0, P.z < -1.0);
     var trail = 3.0;
     // (uneven from metre to metre, not in blocks: it was notched like a castle's wall, 23 Dec 2026)
-    if (foamToo) { trail = mix(1.6, 8.0, 0.55 * textureSampleLevel(matTex, plates, wt / 14.3, TORN, 3.0).a + 0.45 * textureSampleLevel(matTex, plates, wt.yx / 5.9, TORN, 3.0).x); }
+    if (foamToo) { trail = mix(1.6, 8.0, 0.55 * textureSampleLevel(matTex, plates, wt / 14.3, TORN, 3.0).a + 0.45 * textureSampleLevel(matTex, plates, wt.yx / 5.9, TORN, 3.0).a); }
     trail = min(trail, (0.25 + 3.2 * max(since, 0.0)) * (0.35 + 1.3 * torn.y));
+    // (of a low one by the shore longer, and unlike from pace to pace: a hand wide all along, it was that wave's ruled back, 24 Dec 2026)
+    let low = (1.0 - smoothstep(0.25, 0.6, S.hp)) * (1.0 - smoothstep(6.0, 10.0, s + accra.surf.x / u.slope));
+    var stays = 1.0;
+    if (foamToo && low > 0.0) {
+      let l = vec2f(0.9659 * w.x - 0.2588 * w.y, 1.1 * S.xp) + p.z * vec2f(43.0, 19.0);
+      let n = 0.6 * textureSampleLevel(matTex, plates, l / 4.1, TORN, 2.0).a + 0.4 * textureSampleLevel(matTex, plates, l.yx / 1.4, TORN, 1.0).a;
+      trail = mix(trail, clamp((0.5 + trail) * mix(0.0, 3.4, smoothstep(0.3, 0.75, n)), 0.5, mix(1.0, 8.5, smoothstep(0.25, 0.8, n))), low);
+      // (where it would be shorter than that there is none: a least width all along was the ruled line again, and none at all a division by nothing)
+      stays = mix(1.0, smoothstep(0.34, 0.46, n), low);
+    }
     var ends = max(Bp, smoothstep(0.02, 0.2, P.w + Bp) * step(P.z, 1.5));
     if (foamToo) { ends *= smoothstep(0.05, 0.6, surfBroken(surfWave(p.y * Kp.y * share * (1.0 - 0.34 * bits), s - S.xp, place.x, bed))); }
-    back = ends * smoothstep(-0.04, 0.08, since)
+    back = ends * stays * smoothstep(-0.04, 0.08, since)
          * (1.0 - smoothstep(0.3 * trail, trail, S.xp / hp)) * (1.0 - over * (1.0 - smoothstep(1.05, 2.0, S.xq / S.toe)));
+  }
+  // (whose foam lies here, before any of it is torn: torn, the two came out alike in places, and its grain was the one's or the other's by a rounding)
+  let ahead = front > back;
+  // (over the last metres before the sand: surfKeeps. Each by its own wave: by the whiter of the two it hung on a rounding where both are white)
+  if (foamToo && s + accra.surf.x / u.slope < 9.0) {
+    let along = 0.9659 * w.x - 0.2588 * w.y;
+    if (front > 0.02 && S.hq < 0.36) { front *= surfKeeps(vec2f(along, S.xq), q.z, S.hq); }
+    if (back > 0.02 && S.hp < 0.36) { back *= surfKeeps(vec2f(along, -S.xp), p.z, S.hp); }
   }
   S.roll = max(back, front) * on;
   // (its foam keeps the straight line's places: by the uneven one's it was drawn out sideways at every bend)
-  S.crest = select(s - S.xp, s + S.xq - wanders, front > back);
-  S.id = select(p.z, q.z, front > back);
-  S.foam = 0.0;
-  if (foamToo) {
+  S.crest = select(s - S.xp, s + S.xq - wanders, ahead);
+  S.id = select(p.z, q.z, ahead);
+  S.foam = select(0.0, S.roll, foamToo);
+  // (no farther out than any wave has broken: swell.rs ages)
+  if (foamToo && s < accra.waves[5].w) {
     // what the waves gone by left where they were broken here: the last three
     // (its rim is drawn out and torn, as water thrown about spreads: by the waves' own table it had the smooth outline of a drop
     // of oil, plain to see from the air, 23 Dec 2026)
@@ -507,7 +561,7 @@ fn surfRest(S: Surf, dx: f32) -> f32 {
 fn surfEta(S: Surf, dx: f32) -> f32 { return surfRest(S, dx) + surfFront(S, abs(S.xq - dx)); }
 
 // ---- the surf's own mesh (surfMesh.wgsl), which stands in for the grid's coarse cells from the wash to SHEET_OUT m off the
-// shore round the camera (accra.film; accra.place.w: whether it is drawn)
+// shore round the camera (accra.film.xy; accra.place.w: how far round there, 0: it is not drawn)
 const SHEET_OUT: f32 = 110.0;
 // the rows of a wave's front: over the top of the lip to its tip, back under it, down the hollow to its foot (wasm/accra-sea sheet.rs)
 const SHEET_TOP: f32 = 9.0;
@@ -520,14 +574,15 @@ fn sheetInner(xz: vec2f, off: f32) -> f32 {
   let r = distance(xz, accra.film.xy);
   // (they rise as the camera comes near, rather than all at once)
   let grow = 1.0 - smoothstep(160.0, 196.0, distance(u.cameraPos, vec3f(accra.film.x, 0.0, accra.film.y)));
-  return accra.place.w * grow * (1.0 - smoothstep(accra.film.z - 45.0, accra.film.z - 12.0, r)) * (1.0 - smoothstep(SHEET_OUT - 30.0, SHEET_OUT - 4.0, off));
+  if (accra.place.w < 0.5) { return 0.0; }
+  return grow * (1.0 - smoothstep(accra.place.w - 45.0, accra.place.w - 12.0, r)) * (1.0 - smoothstep(SHEET_OUT - 30.0, SHEET_OUT - 4.0, off));
 }
 // how far the grid, with cells `cell` m wide, is let down under it (0 to 1)
 fn sheetOver(xz: vec2f, off: f32, cell: f32) -> f32 {
   if (accra.place.w < 0.5) { return 0.0; }
   let a = 2.5 * cell + 0.5;
   let b = 1.2 * cell + 0.2;
-  let r = distance(xz, accra.film.xy) - accra.film.z + 4.0;
+  let r = distance(xz, accra.film.xy) - accra.place.w + 4.0;
   let o = off - SHEET_OUT + 2.0;
   return (1.0 - smoothstep(-a, -b, r)) * (1.0 - smoothstep(-a, -b, o));
 }

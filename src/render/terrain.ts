@@ -1604,6 +1604,9 @@ const FRAG_PARS = /* glsl */ `
   ${SEA_BED_GLSL}
   uniform float uTide;                   // m over the mean sea
   varying vec3 vBeach;
+  // how much of a shadow of the sun the water over the bed takes out of it: it throws the light about, and the lit sand all
+  // round lights it from the side (as a boat's own shade, gpuocean/surfGlsl.ts hullShade1: Kobina, 24 Dec 2026)
+  float gSeaSoft = 0.0;
   #endif
   uniform highp usampler2D uCls;
   uniform float uClsOn;
@@ -1874,6 +1877,37 @@ const FRAG_MAP = /* glsl */ `
   #endif
   sl *= uExag * uRelief;
   vec3 nMacro = gWall > 0.5 ? gFace : normalize(vec3(-sl.x, 1.0, sl.y));
+  #if SEA_BED > 0
+  // ---- where nothing but the sea's bed shows (under the sea, off the beach, in cells that are water to the last one, no sand
+  // patch drawn there): the bed below covers whatever the ground's own look comes to, so none of that is worked out. What the
+  // cells would have said of the water is known: it is all water. (The picture is the same with it and without.)
+  bool bedOnly = false;
+  float bedWet = 0.0;
+  // (the derivatives of the ground's metres for the scans, taken here: further down they would be in a branch that some of a
+  // quad's pixels skip)
+  gDx = dFdx(vec2(vRel.x, -vRel.z)); gDy = dFdy(vec2(vRel.x, -vRel.z));
+  #if WATER_TEX > 0
+  const float BED_ONLY = 0.65;
+  #else
+  const float BED_ONLY = 2.0;           // (the wet cells' border wanders there, and a land cell's scan shows a little through the shallows)
+  #endif
+  if (uWaterOwn > 0.5 && cBeach <= 0.0 && uTide - wpos.y > BED_ONLY) {
+    if (uClsOn > 0.5 && eD > 0.0) {
+      vec2 gb = vec2(vLoc.x - uDB.x, uDB.w - vLoc.y) * 0.1 - 0.5;
+      ivec2 b0 = ivec2(floor(gb)), bm = ivec2((uDB.zw - uDB.xy) * 0.1 + 0.5) - 1;
+      uvec4 bk = uvec4(texelFetch(uCls, clamp(b0, ivec2(0), bm), 0).r, texelFetch(uCls, clamp(b0 + ivec2(1, 0), ivec2(0), bm), 0).r,
+        texelFetch(uCls, clamp(b0 + ivec2(0, 1), ivec2(0), bm), 0).r, texelFetch(uCls, clamp(b0 + ivec2(1, 1), ivec2(0), bm), 0).r) & 15u;
+      bedOnly = all(equal(bk, uvec4(9u)));
+      #if SAND_MAP > 0 && SAND_KINDS + SAND_FLAT > 0
+      // (a patch of sand shows through the water down to 5 m: below)
+      if (bedOnly && uTide - wpos.y < 5.0) bedOnly = !sandAt(vec2(wxz.x, -wxz.y));
+      #endif
+      bedWet = bedOnly ? 1.0 : 0.0;
+    } else bedOnly = true;              // (off the city's own land there are no cells)
+  }
+  #else
+  const bool bedOnly = false;
+  #endif
   // ---- Sentinel-2 colour: ring outside the detail domain; inside, the city as photographed, except within the road
   // radius where the ground without roofs and roads lies under the road and building meshes
   #if SAND_WIN > 0
@@ -1894,11 +1928,11 @@ const FRAG_MAP = /* glsl */ `
   // La Palm's sea wall and at the foot of the bars: as rock it was a smeared pink band across the sand, 22 Dec 2026)
   float bLab = smoothstep(8270.0, 8330.0, wxz.x) * (1.0 - smoothstep(9940.0, 10000.0, wxz.x)) * step(wxz.y, -4900.0);
   rk *= 1.0 - cBeach * bLab;
-  mac = mix(mac, vec3(0.20, 0.12, 0.075) * (0.85 + 0.3 * gnoise(wxz * 0.15)), rk * 0.75);
+  if (!bedOnly) mac = mix(mac, vec3(0.20, 0.12, 0.075) * (0.85 + 0.3 * gnoise(wxz * 0.15)), rk * 0.75);
   // the banks of a cutting: cut laterite, greyed where it has been pitched with stone
   #if GRADE_N > 0
   float bank = smoothstep(0.22, 0.5, gSteep);
-  mac = mix(mac, mix(vec3(0.115, 0.062, 0.036), vec3(0.085, 0.08, 0.07), smoothstep(0.5, 0.8, gnoise(wxz * 0.07))) * (0.75 + 0.5 * gnoise(wxz * 0.9)),
+  if (!bedOnly) mac = mix(mac, mix(vec3(0.115, 0.062, 0.036), vec3(0.085, 0.08, 0.07), smoothstep(0.5, 0.8, gnoise(wxz * 0.07))) * (0.75 + 0.5 * gnoise(wxz * 0.9)),
     bank * (0.45 + 0.4 * smoothstep(0.3, 0.7, gnoise(wxz * 0.19 + 5.0))));
   #endif
   // bare and built ground keeps its blue well under its green (dusty ground here is about 0.63 in linear terms): mixed
@@ -1912,7 +1946,7 @@ const FRAG_MAP = /* glsl */ `
   #if SEA_BED > 0
   // (and on every beach, from the waterline out: the photo has the sea's own blue there and its surf, which showed
   // through the water as the colour of the sand)
-  mac = mix(mac, vec3(0.43, 0.338, 0.221), cBeach * (1.0 - smoothstep(-7.0, 5.0, cDw + (gnoise(wxz * 0.11) - 0.5) * 6.0)) * (1.0 - 0.8 * bLab));
+  if (cBeach > 0.0) mac = mix(mac, vec3(0.43, 0.338, 0.221), cBeach * (1.0 - smoothstep(-7.0, 5.0, cDw + (gnoise(wxz * 0.11) - 0.5) * 6.0)) * (1.0 - 0.8 * bLab));
   #endif
   // ---- ground classes: the four nearest 10 m cells (jittered borders) at any distance for water; close up their
   // textures, height-blended
@@ -1936,7 +1970,10 @@ const FRAG_MAP = /* glsl */ `
   #endif
   // (the four noises that wander the class borders: GROUND_DETAIL's edges and its painted look take theirs from them)
   vec4 gj = vec4(0.5);
-  if (uClsOn > 0.5 && eD > 0.0) {
+  #if SEA_BED > 0
+  gWet = gLay = bedWet;
+  #endif
+  if (uClsOn > 0.5 && eD > 0.0 && !bedOnly) {
     vec2 gp = vec2(vLoc.x - uDB.x, uDB.w - vLoc.y) * 0.1 - 0.5;
     gj = vec4(gnoise(wxz * 0.11), gnoise(wxz * 0.11 + 5.7), gnoise(wxz * 0.7 + 1.3), gnoise(wxz * 0.7 + 9.1));
     gp += (gj.xy - 0.5) * 1.3 + (gj.zw - 0.5) * 0.4;
@@ -2066,7 +2103,9 @@ const FRAG_MAP = /* glsl */ `
       // src/render/antiTile.ts), and the ground's derivatives
       AtHex hx = atHex(wxz * ${(1 / GCELL).toFixed(5)});
       vec2 gRel = vec2(vRel.x, -vRel.z);
+      #if SEA_BED == 0
       gDx = dFdx(gRel); gDy = dFdy(gRel);
+      #endif
       #if GROUND_DETAIL > 0
       // (the scans laid a little off true, by the border noises: a scan's rows of brush marks and its one clump of litter
       // stood in a grid across a yard, from 3 m and from the air, 4 Dec 2026. No fetch more; a mark is drawn out by a
@@ -2270,7 +2309,7 @@ const FRAG_MAP = /* glsl */ `
   bool gdOn = gdK > 0.0 && gDirt + gSand + gConc > 0.02;
   // the painted look (below), read here so the detail's noises are made once for both
   vec2 luv0 = (vLoc - uLookR.xy) * uLookR.zw;
-  vec4 lk = uLookOn > 0.5 && luv0.x > 0.0 && luv0.y > 0.0 && luv0.x < 1.0 && luv0.y < 1.0 ? texture(uLook, luv0) : vec4(0.0);
+  vec4 lk = uLookOn > 0.5 && !bedOnly && luv0.x > 0.0 && luv0.y > 0.0 && luv0.x < 1.0 && luv0.y < 1.0 ? texture(uLook, luv0) : vec4(0.0);
   bool lkOn = lk.r + lk.g + lk.b + lk.a > 0.002;
   // a pixel's size on the ground at 1080p, stretched as the view grazes it
   float gdPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.08);
@@ -2555,9 +2594,6 @@ const FRAG_MAP = /* glsl */ `
   // ---- while gpuocean is the water (uWaterOwn), what is under it is its bed, not the photograph (which, taken from
   // above, is the water's own colour): under the sea wet sand at the waterline going to dark silt with depth, under
   // the lagoons and rivers mud. Seen through the water's thin edge, or with the water hidden in the editor.
-  #if SEA_BED > 0
-  vec2 bdDx = dFdx(vec2(vRel.x, -vRel.z)), bdDy = dFdy(vec2(vRel.x, -vRel.z));
-  #endif
   if (uWaterOwn > 0.5) {
     #if SEA_BED > 0
     float depth = uTide - wpos.y, under = smoothstep(-0.05, 0.3, depth);
@@ -2565,6 +2601,8 @@ const FRAG_MAP = /* glsl */ `
     // gives way to the bed over a stretch that wanders with the ground's noises)
     // (from the waterline on: kept down to half a metre it lay along the beach as a dark strip between the clear water and the sand)
     under *= 1.0 - cBeach * (1.0 - smoothstep(0.0, 0.5, depth + (gj.x - 0.5) * 0.2));
+    gSeaSoft = (1.0 - 0.84 * exp(-0.2 * max(depth, 0.0))) * smoothstep(0.05, 0.5, depth);
+    #define getSunShadow(M, L, I) mix(getSunShadow(M, L, I), 1.0, gSeaSoft)
     #if SAND_KINDS > 0 && SAND_MAP > 0
     // (a sand patch drawn in the shallows is as it was drawn, down to a few metres: src/render/shore/sandGlsl.ts)
     under *= 1.0 - clamp(sdP1 + sdP2, 0.0, 1.0) * (1.0 - smoothstep(2.0, 5.0, depth));
@@ -2590,8 +2628,8 @@ const FRAG_MAP = /* glsl */ `
         float tl = uGTile[5];
         AtS bat = atAt(atHex(wxz * ${(1 / GCELL).toFixed(5)}), vec2(vRel.x, -vRel.z) / tl + uGOff[5].xz, floor(vec2(uOrigin.x, -uOrigin.z) / tl - uGOff[5].xz + 0.5), true);
         vec3 bmn = textureLod(uGAlb, vec3(0.5, 0.5, 5.0), 12.0).rgb, bal; vec4 bnr;
-        AT_ALBM(bal, bat, uGAlb, 5.0, bdDx / tl, bdDy / tl, bmn);
-        AT_NRM1(bnr, bat, uGNrm, 5.0, bdDx / tl, bdDy / tl);
+        AT_ALBM(bal, bat, uGAlb, 5.0, gDx / tl, gDy / tl, bmn);
+        AT_NRM1(bnr, bat, uGNrm, 5.0, gDx / tl, gDy / tl);
         bed *= mix(1.0, clamp(glum(bal) / max(glum(bmn), 0.02), 0.35, 1.9), bdScan * bedAmt);
         gTn = normalize(gTn + vec3(bnr.xy * (0.6 * bdScan * bedAmt), 0.0));
       }
@@ -2627,6 +2665,18 @@ const FRAG_MAP = /* glsl */ `
       }
     }
   }
+  #if SEA_BED > 0
+  else {
+    // (under the plain sheet of Low and Medium: what is under water has no mirror of its own, the sheet is the mirror. Left as wet as the
+    // swash leaves it, the sand there threw the sun up through the water as white blobs, seen from 60 m, 24 Dec 2026. At a low angle it
+    // stays: there the two mirror the same sky, and without the sand's the shallows went a dull brown)
+    float sunk = smoothstep(0.0, 0.2, uTide - wpos.y) * max(cBeach, gWet) * smoothstep(0.25, 0.7, toCam.y / dist);
+    tRough = mix(tRough, 0.92, sunk);
+    #if GROUND_DETAIL > 0
+    accraSpec *= 1.0 - sunk;
+    #endif
+  }
+  #endif
   #if GRADE_N > 0
   if (gWall > 0.0) {
     // cast concrete, weathered: streaks down the face, a darker foot

@@ -113,6 +113,19 @@ const REFRACT_FORMAT = 'rgba16float'
 // Which foam plate the shader samples; blend runs the coverage ramp
 const PLATE_SEL = { blend: -1, sparse: 0, mid: 1, dense: 2, procedural: 3 }
 
+// ACCRA: the surface's shader with the clipping of its meshes done by the card (the feature 'clip-distances'): what a vertex says of how far past its
+// mesh's end it is (VSOut.cut) goes to the card as well, which cuts the triangles there. For each `fn xPiece(at, v)` with an entry vs_x_lod there is a vs_x_cut
+function clipped(code) {
+  const body = /struct VSOut \{([\s\S]*?)\n\}/.exec(code)[1], names = [...body.matchAll(/^\s*@.*\)\s*(\w+):/gm)].map(m => m[1])
+  return 'enable clip_distances;\n' + code + `
+struct VSCut {${body}
+  @builtin(clip_distances) ends: array<f32, 1>,
+}
+fn clipAway(o: VSOut) -> VSCut { var c: VSCut; ${names.map(n => `c.${n} = o.${n};`).join(' ')} c.ends[0] = -o.cut; return c; }
+${[...code.matchAll(/fn vs_(\w+)_lod\(/g)].map(([, n]) => `@vertex fn vs_${n}_cut(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSCut { return clipAway(${n}Piece(at, v)); }`).join('\n')}
+`
+}
+
 export class Ocean {
   constructor(device, code, waveTexture, capTexture, foamViews, filmFoamViews, foamPattern, foamPlates, simView, coastView, sdfView, mainTableView, cloudBuffer, format, opts = {}) {
     checkUniformLayout(code)
@@ -122,7 +135,9 @@ export class Ocean {
     this.cell = opts.cell ?? CELL
     this.linearCells = opts.linearCells ?? LINEAR_CELLS
     const sampleCount = opts.sampleCount ?? 4
-    const module = device.createShaderModule({ code })
+    // ACCRA: with opts.clip the card itself cuts the meshes off at their ends (`clipped` below), and with opts.lod they come in pieces
+    const module = device.createShaderModule({ code: opts.clip ? clipped(code) : code })
+    const ends = opts.clip ? '_cut' : '_lod', entry = opts.lod ? { grid: 'vs_grid' + ends, wash: 'vs_wash' + ends, surf: 'vs_sheet' + ends } : { grid: 'vs_grid', wash: 'vs' }
     // The grid and ribbon pipelines share one explicit layout so a single
     // bind group works across all of them ('auto' layouts are pipeline-bound)
     const bindLayout = device.createBindGroupLayout({
@@ -146,6 +161,7 @@ export class Ocean {
         { binding: 13, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 14, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 16, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+        { binding: 33, visibility: GPUShaderStage.FRAGMENT, buffer: {} }, // (the sky's state: ../skyOnce.ts)
         { binding: 17, visibility: GPUShaderStage.VERTEX, texture: {} },
         { binding: 18, visibility: GPUShaderStage.VERTEX, texture: {} },
         // (the surf's table and the map of places: ../surf.wgsl)
@@ -164,7 +180,7 @@ export class Ocean {
         // ACCRA: how high the wakes of boats stand (../wakeRead.wgsl)
         { binding: 29, visibility: GPUShaderStage.VERTEX, texture: {} },
         // ACCRA: what the rows of each column of the surf's own mesh have alike (../surfColumns.ts)
-        ...(opts.accra.columns ? [{ binding: 30, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }] : []),
+        ...(opts.accra.columns ? [30, 32].map(binding => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) : []),
       ],
     })
     const filmLayout = device.createBindGroupLayout({
@@ -179,11 +195,13 @@ export class Ocean {
     }
     // ACCRA: which of the sea's looks the surface's shader is made for (ocean.wgsl SURF)
     const constants = { SURF: opts.surf ?? 0, HULLS: opts.hulls ?? 0, RIPPLE: opts.ripples ? 1 : 0, WAKES: opts.accra.wakes ? 1 : 0 }
-    const vertex = entryPoint => ({
+    const own = mesh => opts.lod ? { ...constants, MESH: mesh, CUT: opts.clip ? 0 : 1 } : constants // (and for which of its meshes)
+    const vertex = (entryPoint, mesh = -1) => ({
       module,
       entryPoint,
-      constants, // ACCRA
-      buffers: [{
+      constants: own(mesh), // ACCRA
+      // ACCRA: (with opts.lod a piece of a mesh is three numbers, and no vertex is sent: ../surfMesh.wgsl)
+      buffers: [opts.lod ? { arrayStride: 12, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] } : {
         arrayStride: 12,
         attributes: [
           { shaderLocation: 0, offset: 0, format: 'float32x2' },
@@ -191,27 +209,41 @@ export class Ocean {
         ],
       }],
     })
-    const makePipeline = (vsEntry, fsEntry, topology) => device.createRenderPipeline({
+    const makePipeline = (vsEntry, fsEntry, topology, mesh) => device.createRenderPipeline({
       ...base,
-      vertex: vertex(vsEntry),
-      fragment: { module, entryPoint: fsEntry, targets: [{ format }], constants }, // ACCRA: (constants)
+      vertex: vertex(vsEntry, mesh), // ACCRA: (mesh, constants)
+      fragment: { module, entryPoint: fsEntry, targets: [{ format }], constants: own(mesh) },
       primitive: { topology },
     })
-    this.fillGridPipeline = makePipeline('vs_grid', 'fs', 'triangle-list')
-    this.fillRibbonPipeline = makePipeline('vs', 'fs', 'triangle-list')
-    if (opts.sheet) this.fillSheetPipeline = makePipeline('vs_surf', 'fs', 'triangle-list') // ACCRA
+    this.fillGridPipeline = makePipeline(entry.grid, 'fs', 'triangle-list', 0)
+    this.fillRibbonPipeline = makePipeline(entry.wash, 'fs', 'triangle-list', 1)
+    if (opts.sheet) { // ACCRA: the surf's own mesh (../surfMesh.wgsl), and the torn edge of its lips
+      this.fillSheetPipeline = makePipeline(entry.surf, 'fs', 'triangle-list', 2)
+      this.fillLipPipeline = makePipeline(entry.surf, 'fs', 'triangle-list', 3)
+    }
     // ACCRA: the same with the surface's second target (ocean.wgsl fs_env), for the game's reflection of its
     // surroundings, made when the host asks for it (opts.auxFormat)
     if (opts.auxFormat) {
-      const envPipeline = (vsEntry) => device.createRenderPipeline({
+      const envPipeline = (vsEntry, mesh) => device.createRenderPipeline({
         ...base,
-        vertex: vertex(vsEntry),
-        fragment: { module, entryPoint: 'fs_env', targets: [{ format }, { format: opts.auxFormat }], constants },
+        vertex: vertex(vsEntry, mesh),
+        fragment: { module, entryPoint: 'fs_env', targets: [{ format }, { format: opts.auxFormat }], constants: own(mesh) },
         primitive: { topology: 'triangle-list' },
       })
-      this.envGridPipeline = envPipeline('vs_grid')
-      this.envRibbonPipeline = envPipeline('vs')
-      if (opts.sheet) this.envSheetPipeline = envPipeline('vs_surf') // ACCRA: the surf's own mesh (../surfMesh.wgsl)
+      this.envGridPipeline = envPipeline(entry.grid, 0)
+      this.envRibbonPipeline = envPipeline(entry.wash, 1)
+      if (opts.sheet) { this.envSheetPipeline = envPipeline(entry.surf, 2); this.envLipPipeline = envPipeline(entry.surf, 3) }
+    }
+    // ACCRA: the surface's pipelines once more with some of its constants otherwise (../programs.ts)
+    this.meshes = async (more, second, washAlone) => {
+      const targets = second ? [{ format }, { format: opts.auxFormat }] : [{ format }]
+      const one = (vsEntry, mesh) => {
+        const v = vertex(vsEntry, mesh), constants = { ...own(mesh), ...more }
+        return device.createRenderPipelineAsync({ ...base, vertex: { ...v, constants }, fragment: { module, entryPoint: second ? 'fs_env' : 'fs', targets, constants }, primitive: { topology: 'triangle-list' } })
+      }
+      if (washAlone) { const wash = await one(entry.wash, 1); return { grid: wash, wash } }
+      const [grid, wash, surf, lip] = await Promise.all([one(entry.grid, 0), one(entry.wash, 1), ...(opts.sheet ? [one(entry.surf, 2), one(entry.surf, 3)] : [])])
+      return { grid, wash, surf, lip }
     }
     // ACCRA: the spray (../surfMesh.wgsl): squares laid over the water by how much of them there is, no depth and nothing
     // in the second target
@@ -228,11 +260,15 @@ export class Ocean {
       this.sprayPipeline = spray([first])
       if (opts.auxFormat) this.envSprayPipeline = spray([first, { format: opts.auxFormat, writeMask: 0 }])
     }
+    // ACCRA: gpuocean's wires, island, land and rocks are not drawn here (with opts.ownIndices: the host draws), and are not made
+    if (!opts.ownIndices) {
     this.wireGridPipeline = makePipeline('vs_grid', 'fs_wire', 'line-list')
     this.wireRibbonPipeline = makePipeline('vs', 'fs_wire', 'line-list')
     this.fillIslandPipeline = makePipeline('vs_island', 'fs', 'triangle-list')
     this.wireIslandPipeline = makePipeline('vs_island', 'fs_wire', 'line-list')
     this.fillLandPipeline = makePipeline('vs_land', 'fs_land', 'triangle-list')
+    }
+    if (!opts.lod) // ACCRA: (nor the floor, which the game's own ground is with the surf)
     this.refractPipeline = device.createRenderPipeline({
       layout: base.layout,
       vertex: vertex('vs_land'),
@@ -241,6 +277,7 @@ export class Ocean {
       multisample: { count: 1 },
       depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
     })
+    if (!opts.ownIndices) { // ACCRA
     this.wireLandPipeline = makePipeline('vs_land', 'fs_wire', 'line-list')
     // Bodies. Two pipelines, both on `base.layout`, so the EXISTING bind groups
     // work unchanged — the transforms live in the uniform buffer the shadow test
@@ -278,6 +315,7 @@ export class Ocean {
     this.bodyVertexBuffer = createVertexBuffer(device, bodyDirs)
     this.bodyIndices = createIndexBuffer(device, bodyIdx)
     this.bodyIndexCount = bodyIdx.length
+    }
     // filled in by main.js; { c: [x,y,z], r: [rx,ry,rz], opacity }
     this.bodies = []
     this.bindLayout = bindLayout
@@ -324,6 +362,7 @@ export class Ocean {
       { binding: 13, resource: opts.accra.bedDetailView },
       { binding: 14, resource: opts.accra.bedRingView },
       { binding: 16, resource: { buffer: opts.accra.buffer } },
+      { binding: 33, resource: { buffer: opts.accra.sky } },
       { binding: 17, resource: opts.accra.levelView },
       { binding: 18, resource: opts.accra.calmView },
       { binding: 19, resource: opts.accra.surfView },
@@ -347,6 +386,7 @@ export class Ocean {
       uniform: device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM }),
     }
     this.ripples_ = this.noRipples
+    this.wakes_ = opts.accra.wakes ? { view: this.noRipples.view, high: this.noRipples.view } : null // ACCRA (setWakes)
     this.makeBindGroups = refrView => foamViews.map(view => device.createBindGroup({
       layout: this.bindLayout,
       entries: [
@@ -358,14 +398,14 @@ export class Ocean {
         { binding: 8, resource: coastView },
         { binding: 9, resource: sdfView },
         { binding: 10, resource: mainTableView },
-        { binding: 11, resource: opts.accra.wakes?.view ?? refrView }, // ACCRA: (the wakes' picture stands there: ../wakeRead.wgsl)
+        { binding: 11, resource: this.wakes_?.view ?? refrView }, // ACCRA: (the wakes' picture stands there: ../wakeRead.wgsl)
         { binding: 12, resource: refrSampler },
         // ACCRA
         { binding: 22, resource: this.ripples_.view },
         { binding: 23, resource: rippleSampler },
         { binding: 24, resource: { buffer: this.ripples_.uniform } },
-        { binding: 29, resource: opts.accra.wakes?.high ?? this.noRipples.view },
-        ...(opts.accra.columns ? [{ binding: 30, resource: { buffer: opts.accra.columns } }] : []),
+        { binding: 29, resource: this.wakes_?.high ?? this.noRipples.view },
+        ...(opts.accra.columns ? [{ binding: 30, resource: { buffer: opts.accra.columns } }, { binding: 32, resource: { buffer: opts.accra.along } }] : []),
       ],
     }))
     this.refrBindGroups = this.makeBindGroups(this.dummyRefr)
@@ -380,11 +420,13 @@ export class Ocean {
       this.triCount = tri.length
       this.lineCount = line.length
     }
+    // ACCRA: nor its corners, nor the ribbon: the host has them (../sea.ts gridMesh, ribbonMesh), or draws neither (opts.lod), and never the island
+    if (!opts.ownIndices) {
     this.vertexBuffer = createVertexBuffer(device, buildVertices(this.gridN, this.cell))
 
     const [ribTri, ribLine] = buildIndices(ribbonCells, this.gridN)
     this.ribbonTriIndices = createIndexBuffer(device, ribTri)
-    if (!opts.ownIndices) this.ribbonLineIndices = createIndexBuffer(device, ribLine) // ACCRA
+    this.ribbonLineIndices = createIndexBuffer(device, ribLine)
     this.ribbonTriCount = ribTri.length
     this.ribbonLineCount = ribLine.length
     this.ribbonVertexBuffer = createVertexBuffer(device, buildRibbonVertices(ribbonCells, this.gridN, this.cell, this.linearCells))
@@ -395,12 +437,15 @@ export class Ocean {
     this.islandTriCount = islTri.length
     this.islandLineCount = islLine.length
     this.islandVertexBuffer = createVertexBuffer(device, buildIslandVertices(ribbonCells, ISLAND_COLS))
+    }
 
     this.time = 0
     this.phases = new Float64Array(MAX_LAYERS)
     this.capPhases = new Float64Array(CAP_ANGLES.length + CAP_ANISO_FRACS.length)
     this.uniformData = new Float32Array(UNIFORM_FLOATS)
     this.layerCache = []
+    this.sums = null // ACCRA (update)
+    this.foamDown = false
     // ACCRA: world xz of the local frame's origin (the layers' scrolls absorb it, so the waves stay put when it
     // moves), and the stretch of the coast table that is real coast, in arclength (ocean.wgsl vs)
     this.origin = [0, 0]
@@ -411,6 +456,12 @@ export class Ocean {
   setRefractionTarget(view) {
     this.refrView = view // ACCRA
     this.bindGroups = this.makeBindGroups(view)
+  }
+
+  // ACCRA: the wakes' picture and how high they stand (../wakeRead.wgsl), made while a boat goes; null: the texel of nothing there is without one
+  setWakes(w) {
+    this.wakes_ = w ?? { view: this.noRipples.view, high: this.noRipples.view }
+    this.setRipples(this.ripples_)
   }
 
   // ACCRA: the rings' picture and where it lies (../ripple.wgsl); null: none
@@ -468,8 +519,15 @@ export class Ocean {
     u[F.qPad1] = this.tableRange[1]
     const ox = this.origin[0]
     const oz = this.origin[1]
-    const frac = v => v - Math.floor(v)
 
+    // ACCRA: with the host's own sums (wasm/accra-sea frame.rs: these two loops to the bit) they are not run: the layers and the ripples' as they lie
+    // in the block, and after them the lean (it falls on two fields that are written further down)
+    const sums = this.sums
+    if (sums) {
+    u.set(sums, F.layers)
+    u[F.leanX] = sums[112]
+    u[F.leanY] = sums[113]
+    } else {
     const spread = params.spread * Math.PI / 180
     let sq = 0
     for (let i = 0; i < count; i++) sq += SCALE_RATIO ** (2 * i)
@@ -495,9 +553,7 @@ export class Ocean {
       // when the layer is filtered out of the normals (ocean.wgsl surfaceNormal `lost`)
       u[o + 6] = (u[o + 3] * 2 * Math.PI / lambda) ** 2
       u[o + 7] = 0
-      this.layerCache[i] = { dx: u[o], dz: u[o + 1], invL: u[o + 2], amp: u[o + 3], su: u[o + 4], sv: u[o + 5] }
     }
-    this.layerCache.length = count
 
     // ripple slider is a slope amplitude; height amplitude = slope * λ / 2π
     const capNorm = params.ripple / Math.sqrt(CAP_SCALES.length) / (2 * Math.PI)
@@ -523,6 +579,16 @@ export class Ocean {
       u[o + 6] = 0
       u[o + 7] = 0
     }
+    const meanLen = Math.hypot(meanX, meanZ) || 1
+    u[F.leanX] = params.lean * meanX / meanLen
+    u[F.leanY] = params.lean * meanZ / meanLen
+    }
+    // (the same objects every frame)
+    for (let i = 0; i < count; i++) {
+      const o = F.layers + i * 8, c = this.layerCache[i] ??= {}
+      c.dx = u[o]; c.dz = u[o + 1]; c.invL = u[o + 2]; c.amp = u[o + 3]; c.su = u[o + 4]; c.sv = u[o + 5]
+    }
+    this.layerCache.length = count
     u[F.capHGrad] = capNoise.size
     u[F.rippleBias] = params.rippleBias
     u[F.sssStrength] = params.sss
@@ -531,9 +597,6 @@ export class Ocean {
     u[F.causticStrength] = params.sCaustics
     // caustic web cells scale with the ripple wavelength; 0.6 is the tuned default
     u[F.causticScale] = params.rippleScale / 0.6
-    const meanLen = Math.hypot(meanX, meanZ) || 1
-    u[F.leanX] = params.lean * meanX / meanLen
-    u[F.leanY] = params.lean * meanZ / meanLen
     u[F.foamThreshold] = params.foam
     u[F.foamRegion] = FOAM_REGION
     const life = params.foamLife * Math.max(params.persistence, 0.01)
@@ -556,7 +619,8 @@ export class Ocean {
       const cz = Math.round(eye[2] / texel) * texel
       fdx = (cx - this.foamC[0]) / (2 * FOAM_REGION)
       fdz = (cz - this.foamC[1]) / (2 * FOAM_REGION)
-      this.foamC = [cx, cz]
+      this.foamC[0] = cx // ACCRA: (in place)
+      this.foamC[1] = cz
     }
     u[F.foamCX] = this.foamC[0]
     u[F.foamCZ] = this.foamC[1]
@@ -604,7 +668,7 @@ export class Ocean {
     u[F.foamDecaySwallow] = Math.exp(-dt / 0.5)
     u[F.simDt] = Math.min(dt, 0.033)
     u[F.waveK] = 2 * Math.PI / params.wavelength
-    u[F.foamScaleUnused] = 1
+    u[F.foamScaleUnused] = this.foamDown ? 2 : 1 // ACCRA: 2: the foam's window makes no more of it (../host.ts FOAM_BEACH windFold)
     // Bodies. Written every frame because the uniform is rewritten wholesale;
     // the shader reads THIS array for the shadow test, the mid-water cone and
     // the draw, so there is no second copy to keep in sync.
@@ -655,6 +719,9 @@ export class Ocean {
     }
   }
 }
+
+// ACCRA: (update's own, made once)
+const frac = v => v - Math.floor(v)
 
 function warpAxis(i, cell = CELL, linearCells = LINEAR_CELLS) {
   const a = Math.abs(i)

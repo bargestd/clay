@@ -29,6 +29,7 @@ import { createWireMeshMaterial } from './render/wireMesh';
 import { NightWindow } from './render/nightWindow';
 import { viewCull } from './render/viewCull';
 import { occlusion } from './render/occlusion';
+import { SeaSeen } from './render/gpuocean/seaSeen';
 import { surfaceTops } from './render/surfaceTops';
 import { mainCull } from './render/mainCull';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals, loadBar, loadThatch } from './render/heroMaterial';
@@ -187,6 +188,8 @@ interface AccraApi {
    *  rivers); or the GLSL ocean, which is only there when asked for (`?qset=ocean:1`; `ocean:0` keeps the plane).
    *  `seaNote` says why gpuocean is not drawing when the quality asks for it ('' while it is, or is starting) */
   gpuSea: GpuSea | null;
+  /** whether the city hides the sea (Quality.seaHide), for the tools */
+  seaSeen: SeaSeen | null;
   water: Ocean | null;
   seaNote: string;
   /** roads upgrade: placed structures and the labels, for scripted checks (the toolbox is the editor now) */
@@ -455,6 +458,7 @@ async function main(): Promise<void> {
   };
   /** why gpuocean is not drawing the water although the quality asks for it (shown in the HUD); '' while it is */
   let seaNote = '';
+  let seaSeen: SeaSeen | null = null;
   let seaRestarts = 0, seaUpAt = 0;
   /**
    * Starts gpuocean (quality `ocean` 2). Whatever stops it, the sea stays the plane and says why: the GLSL ocean is
@@ -503,7 +507,7 @@ async function main(): Promise<void> {
     terrainData.then((data) => import('./render/gpuocean').then((m) => m.createGpuSea({
       data, ground: () => terrain.k, camera, composer: post.composer, ao: post.ao, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
       refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays,
-      surf: q.surf, hulls: q.hulls, wakes: q.wakes, ripples: q.shoreWater > 0, shadow: lighting?.shadow ?? null,
+      surf: q.surf, lod: q.seaLod, apart: q.seaWorker > 0, hulls: q.hulls, wakes: q.wakes, ripples: q.shoreWater > 0, shadow: lighting?.shadow ?? null,
     }))).then((g) => {
       if (!g) {
         seaNote = 'plain water: this browser has no WebGPU, which the water of High and Ultra needs';
@@ -512,6 +516,7 @@ async function main(): Promise<void> {
         return;
       }
       gpuSea = g;
+      if (q.surf > 0 && q.seaHide > 0) g.ocean.hidden = () => seaSeen !== null && seaSeen.hidden();
       // (a world sculpted in the editor: gpuocean's sea bed takes the sculpting too, made in the place worker)
       sculptedSeaBed(g);
       g.on = sea.visible;
@@ -1388,6 +1393,7 @@ async function main(): Promise<void> {
     get water() { return ocean; },
     get gpuSea() { return gpuSea; },
     get seaNote() { return seaNote; },
+    get seaSeen() { return seaSeen; },
     goto(id, view = 'overview') {
       const b = bookmarks.find((x) => x.id === id);
       if (!b) return false;
@@ -2080,9 +2086,11 @@ async function main(): Promise<void> {
     if (nightWin && shared.uNight.value > 0) nightWin.update(p.x, -p.z);
     // placed assets: which blocks' batches are in range, every eighth frame (one distance a batch, after 25 m of travel)
     if (placedAssets && (frameNo & 7) === 0) placedAssets.update(p);
-    // (the sea life: while the camera is in the water, the sea's or a body's, a few comparisons and its clock a frame; the
-    // place worker asked when it has moved or turned)
-    if (seaLife) seaLife.update(p, sNow, !!gpuSea && ((gpuSea.on && gpuSea.ocean.camDepth > -0.3) || (!!gpuSea.inland?.on && gpuSea.inland.ocean.camDepth > -0.3)), camVel);
+    // (the sea life: while the camera is in the water, the sea's or a body's, or low over a sea that is seen through (Quality.surf),
+    // a few comparisons and its clock a frame; the place worker asked when it has moved or turned)
+    if (seaLife) seaLife.update(p, sNow, !!gpuSea && ((gpuSea.on && gpuSea.ocean.camDepth > -0.3) || (!!gpuSea.inland?.on && gpuSea.inland.ocean.camDepth > -0.3)), camVel,
+      // (seen through only while the sea is drawn at all and near its shore: over the dry city nothing is asked for)
+      q.surf > 1 && !!gpuSea && gpuSea.on && gpuSea.ocean.visible && gpuSea.ocean.offShore(p.x, p.z) > -q.seaLife, gpuSea?.bedCull, gpuSea?.ocean.tide);
     // (and in the frame the view's choice changes: its city poles are chosen by it, src/render/viewCull.ts)
     if (powerLines && ((frameNo & 7) === 4 || powerLines.viewStale)) powerLines.update(p);
     // the trains: where each is on its timetable (the scene's clock), five matrices a train in range
@@ -2246,6 +2254,16 @@ async function main(): Promise<void> {
         // close to half of a day's light. At 0.4 of it the wash glowed white beside a black beach, 22 Dec 2026)
         const day = sky.night ? 0 : Math.min(1, Math.max(0, (sd.y + 0.07) / 0.21));
         const gain = gpuSea.pass.gain = gpuSea.gain * (gpuSea.nightGain + (1 - gpuSea.nightGain) * day * day * (3 - 2 * day));
+        // (whether any of the sea is to be seen past the city: Quality.seaHide)
+        if (gpuSea.ocean.hidden) {
+          const boxes = gpuSea.ocean.seaBoxes(camera);
+          if (boxes && seaSeen) seaSeen.set(boxes);
+          else if (boxes) {
+            const s = seaSeen = new SeaSeen(renderer.getContext() as WebGL2RenderingContext, camera, boxes);
+            void renderer.compileAsync(s.mesh, camera, scene).then(() => { scene.add(s.mesh); });
+          }
+          seaSeen?.update(!gpuSea.on || gpuSea.ocean.bySea(camera));
+        }
         if (gpuSea.on) {
           gpuSea.ocean.gain = gain;
           // (the surroundings in it only within 400 m of the water: from higher a building's reflection is a few pixels)

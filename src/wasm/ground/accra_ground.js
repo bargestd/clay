@@ -730,6 +730,129 @@ export class GroundTerrain {
 if (Symbol.dispose) GroundTerrain.prototype[Symbol.dispose] = GroundTerrain.prototype.free;
 
 /**
+ * inland water (water.worker.ts InlandAssets): the cells the ground's classes call water, where the ground is not below sea level
+ * (that is the sea's) and not the open coast's beach (cells the 10 m land cover calls water there are surf)
+ */
+export class InlandMaps {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        InlandMapsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_inlandmaps_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    cells() {
+        const ret = wasm.inlandmaps_cells(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    level_coarse() {
+        const ret = wasm.inlandmaps_level_coarse(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    level() {
+        const ret = wasm.inlandmaps_level(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    look() {
+        const ret = wasm.inlandmaps_look(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * `classes` over `g` (cells a row, rows, west, north, size, east, south); `detail` over `dg`, metres as `off` + n x `step`; the
+     * coast field's rows and numbers over `cg` (none: empty); `bodies`: x, y, level (NaN: none), area, look (0: its name does
+     * not say) each; `levels`: x, y, level each, the editor's; `own`: see own_looks
+     * @param {Uint8Array} classes
+     * @param {Float64Array} g
+     * @param {Uint16Array} detail
+     * @param {Float64Array} dg
+     * @param {number} off
+     * @param {number} step
+     * @param {Int32Array} coast_rows
+     * @param {Float32Array} coast
+     * @param {Float64Array} cg
+     * @param {Float64Array} bodies
+     * @param {Float64Array} levels
+     * @param {Float64Array} own
+     */
+    constructor(classes, g, detail, dg, off, step, coast_rows, coast, cg, bodies, levels, own) {
+        const ptr0 = passArray8ToWasm0(classes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(g, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(detail, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF64ToWasm0(dg, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray32ToWasm0(coast_rows, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF32ToWasm0(coast, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArrayF64ToWasm0(cg, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ptr7 = passArrayF64ToWasm0(bodies, wasm.__wbindgen_malloc);
+        const len7 = WASM_VECTOR_LEN;
+        const ptr8 = passArrayF64ToWasm0(levels, wasm.__wbindgen_malloc);
+        const len8 = WASM_VECTOR_LEN;
+        const ptr9 = passArrayF64ToWasm0(own, wasm.__wbindgen_malloc);
+        const len9 = WASM_VECTOR_LEN;
+        const ret = wasm.inlandmaps_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, off, step, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9);
+        this.__wbg_ptr = ret;
+        InlandMapsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    range() {
+        const ret = wasm.inlandmaps_range(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    shore() {
+        const ret = wasm.inlandmaps_shore(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * at half the classes' resolution, then halved again and again down to one, one after another
+     * @returns {Uint16Array}
+     */
+    wet() {
+        const ret = wasm.inlandmaps_wet(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+}
+if (Symbol.dispose) InlandMaps.prototype[Symbol.dispose] = InlandMaps.prototype.free;
+
+/**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
 export class RailCrossings {
@@ -853,6 +976,199 @@ export class RailCrossings {
 }
 if (Symbol.dispose) RailCrossings.prototype[Symbol.dispose] = RailCrossings.prototype.free;
 
+/**
+ * the sea bed in both heightmaps, and what the renderers make of them (water.worker.ts SeaBedAssets)
+ */
+export class SeaBedMaps {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SeaBedMapsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_seabedmaps_free(ptr, 0);
+    }
+    /**
+     * @param {number} which
+     * @returns {Uint16Array}
+     */
+    beds(which) {
+        const ret = wasm.seabedmaps_beds(this.__wbg_ptr, which);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    detail() {
+        const ret = wasm.seabedmaps_detail(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * as SeaExtent's; `shape`: depth, edge, falloff, taper, or empty: the bed as it is
+     * @param {Uint16Array} detail
+     * @param {Float64Array} dg
+     * @param {Uint16Array} ring
+     * @param {Float64Array} rg
+     * @param {number} off
+     * @param {number} step
+     * @param {Float64Array} pts
+     * @param {Float64Array} shape
+     */
+    constructor(detail, dg, ring, rg, off, step, pts, shape) {
+        const ptr0 = passArray16ToWasm0(detail, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(dg, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(ring, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF64ToWasm0(rg, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF64ToWasm0(shape, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ret = wasm.seabedmaps_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, off, step, ptr4, len4, ptr5, len5);
+        this.__wbg_ptr = ret;
+        SeaBedMapsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    nodes() {
+        const ret = wasm.seabedmaps_nodes(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    ring() {
+        const ret = wasm.seabedmaps_ring(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * the rows that hold sea: the detail grid's first and one after its last, the ring's
+     * @returns {Uint32Array}
+     */
+    rows() {
+        const ret = wasm.seabedmaps_rows(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * (0: the detail grid's, 1: the ring's)
+     * @param {number} which
+     * @returns {Uint16Array}
+     */
+    slopes(which) {
+        const ret = wasm.seabedmaps_slopes(this.__wbg_ptr, which);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+}
+if (Symbol.dispose) SeaBedMaps.prototype[Symbol.dispose] = SeaBedMaps.prototype.free;
+
+/**
+ * the sea's extent made into what each part of the game reads (water.worker.ts SeaAssets)
+ */
+export class SeaExtent {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SeaExtentFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_seaextent_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    bed_detail() {
+        const ret = wasm.seaextent_bed_detail(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Uint16Array}
+     */
+    bed_ring() {
+        const ret = wasm.seaextent_bed_ring(this.__wbg_ptr);
+        var v1 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    mask() {
+        const ret = wasm.seaextent_mask(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * `detail` (empty: no beds are asked for) and `ring`, the heightmaps, with their grids (cells a row, rows, west, north, size);
+     * metres are `off` + n x `step`; `pts`: the extent (x, y each), empty: the default
+     * @param {Uint16Array} detail
+     * @param {Float64Array} dg
+     * @param {Uint16Array} ring
+     * @param {Float64Array} rg
+     * @param {number} off
+     * @param {number} step
+     * @param {Float64Array} pts
+     */
+    constructor(detail, dg, ring, rg, off, step, pts) {
+        const ptr0 = passArray16ToWasm0(detail, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(dg, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(ring, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF64ToWasm0(rg, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF64ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ret = wasm.seaextent_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, off, step, ptr4, len4);
+        this.__wbg_ptr = ret;
+        SeaExtentFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    nodes() {
+        const ret = wasm.seaextent_nodes(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    ring() {
+        const ret = wasm.seaextent_ring(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+}
+if (Symbol.dispose) SeaExtent.prototype[Symbol.dispose] = SeaExtent.prototype.free;
+
 export class WaterSeen {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -863,6 +1179,14 @@ export class WaterSeen {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_waterseen_free(ptr, 0);
+    }
+    /**
+     * whether the camera is in one of those boxes, over it, or in a square beside one (off the map too): there it is not asked, the water is seen
+     * @returns {boolean}
+     */
+    by_the_sea() {
+        const ret = wasm.waterseen_by_the_sea(this.__wbg_ptr);
+        return ret !== 0;
     }
     /**
      * where the page writes the frame's camera (CAM numbers)
@@ -922,6 +1246,19 @@ export class WaterSeen {
         this.__wbg_ptr = ret;
         WaterSeenFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * Where the sea and its shore can show, as boxes (min x, y, z, max x, y, z; three's axes), for whether any of it is seen
+     * (src/render/gpuocean/seaSeen.ts; Quality.seaHide): squares of LEAF m wherever some of one is sea or shore as `sea` has them, four in one as far as they go, to
+     * 512 m. As high as the waves and the swash stand, and a little wider
+     * @param {number} wash
+     * @returns {Float32Array}
+     */
+    sea_boxes(wash) {
+        const ret = wasm.waterseen_sea_boxes(this.__wbg_ptr, wash);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * whether the sea can be in view within `range` m. Below sea level on the ring heightmap and inside the extent is sea,
@@ -1037,6 +1374,26 @@ export function carry_edges(old, levels, _new) {
     var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v4;
+}
+
+/**
+ * the coast field's distance to the waterline alone, in half floats: beyond what is stored, far off on the side it is on
+ * (terrainMaps.ts coastTexels' first channel)
+ * @param {Int32Array} rows
+ * @param {Float32Array} data
+ * @param {number} w
+ * @param {number} h
+ * @returns {Uint16Array}
+ */
+export function coast_distance(rows, data, w, h) {
+    const ptr0 = passArray32ToWasm0(rows, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF32ToWasm0(data, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.coast_distance(ptr0, len0, ptr1, len1, w, h);
+    var v3 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+    return v3;
 }
 
 /**
@@ -1206,6 +1563,27 @@ export function rows_most(table, row_w, rows, at, n) {
 }
 
 /**
+ * where the sea is not open sea, 0 to 1 in half floats: ground below sea level that the open sea (which reaches the ground's
+ * edges) only gets to through a gap narrower than PASSAGE. Those are the lagoons that are open to it (the Densu delta) and the
+ * basins behind breakwaters: still, silted water at sea level, which the heightmap cannot tell from sea
+ * @param {Uint16Array} z
+ * @param {number} w
+ * @param {number} h
+ * @param {number} res
+ * @param {number} off
+ * @param {number} step
+ * @returns {Uint16Array}
+ */
+export function sea_sheltered(z, w, h, res, off, step) {
+    const ptr0 = passArray16ToWasm0(z, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.sea_sheltered(ptr0, len0, w, h, res, off, step);
+    var v2 = getArrayU16FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 2, 2);
+    return v2;
+}
+
+/**
  * The most the grass's rows ask (GrassBlades.fillTable): blades a m², new growth a m², the shortest and the tallest
  * height of those that grow any, over the rows `rows` of the patches' table (`row_w` floats a row: density, height, -,
  * new growth first) whose box (four numbers each, in `rows`' order) comes within `r` m of (x, y) (local m). A row whose
@@ -1268,9 +1646,18 @@ const GroundMeshFinalization = (typeof FinalizationRegistry === 'undefined')
 const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundterrain_free(ptr, 1));
+const InlandMapsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_inlandmaps_free(ptr, 1));
 const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
+const SeaBedMapsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_seabedmaps_free(ptr, 1));
+const SeaExtentFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_seaextent_free(ptr, 1));
 const WaterSeenFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_waterseen_free(ptr, 1));

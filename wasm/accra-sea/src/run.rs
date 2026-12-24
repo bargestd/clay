@@ -5,6 +5,9 @@
 //! the boats and the wakes, the place worker for the boats alone (buoy.rs), by one clock.
 //! Lengths in m, x and z three.js' (z south); times in s.
 
+use crate::view;
+use std::sync::OnceLock;
+
 /// a boat's row for the wake: x, z of her middle, the way she heads (x, z), her speed, half her length, how strong a wake, how long it is
 /// followed back (s)
 pub const HEAD: usize = 8;
@@ -15,7 +18,8 @@ pub const TRAIL: usize = HEAD + NODES * 4;
 pub const LASTS: f64 = 26.0;
 const LONGEST: f64 = 112.0;
 /// the places lie closer together near her: the k'th is this old (0 to 1 of all of it)
-pub fn aged(k: usize) -> f64 { (k as f64 / (NODES - 1) as f64).powf(1.5) }
+pub fn aged(k: usize) -> f64 { AGED.get_or_init(|| std::array::from_fn(|k| (k as f64 / (NODES - 1) as f64).powf(1.5)))[k] }
+static AGED: OnceLock<[f64; NODES]> = OnceLock::new();
 /// a kind of boat that goes: half her length and her beam (m), the most she does (m/s), how hard she is turned (m/s2 to the side), how
 /// she gathers way and loses it (m/s2), and which paintings are hers
 pub struct Craft { pub half: f64, pub beam: f64, pub top: f64, sideways: f64, gathers: f64, slows: f64, pub first: usize, pub paintings: usize }
@@ -28,6 +32,12 @@ pub const CRAFTS: [Craft; 2] = [
 pub const DESIGNS: usize = 7;
 const BOATS: usize = 48;
 const SEEN: f64 = 1200.0;
+/// or where she is no more than this many pixels long
+const LEAST: f64 = 1.5;
+/// how far outside the picture a boat under way is still drawn (m): her shadow may fall into it, long under a low sun
+pub const SHADE: f64 = 45.0;
+/// and a wake is: the sea under it goes up and down with the swell, and its foam is seen on the bed
+const ROUND: f64 = 8.0;
 /// seconds from row to row of a run's table
 const ROW: f64 = 0.1;
 
@@ -187,6 +197,24 @@ pub struct Runs {
     pub trail: Vec<f32>,
     /// a tile's corner (x, z), 1 / its side, whose it is: 4 a wake
     pub tiles: Vec<f64>,
+    /// what of the water each wake lies on, in the world: BOXES a wake, each its least x and z and its most
+    pub boxes: Vec<f64>,
+}
+/// a wake's boxes: a stretch of the way she came by each
+pub const BOXES: usize = 4;
+/// round what is drawn of it its picture is read this far (m): its smallest copy's texels are 2.5 m, and a far pixel is long
+const READ: f64 = 8.0;
+/// a box round what the places `first..=last` of the way she came by have sent out (wake.wgsl): the waves of a moment lie on a circle that goes on at a quarter
+/// of her speed then and widens at as much; the white water, on either side of her way
+fn sent(way: &[At; NODES], first: usize, last: usize, lasts: f64, half: f64) -> [f64; 4] {
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    let mut add = |x: f64, z: f64, r: f64| b = [b[0].min(x - r), b[1].min(z - r), b[2].max(x + r), b[3].max(z + r)];
+    for j in first..=last {
+        let (w, gone) = (&way[j], 0.25 * way[j].speed.max(0.5) * lasts * aged(j));
+        add(w.x + w.ex * gone, w.z + w.ez * gone, gone + half + READ);
+        add(w.x, w.z, 1.6 * half + 13.0 + READ);
+    }
+    b
 }
 
 /// a tile of the wakes' picture: how wide (m), and how many texels
@@ -230,15 +258,20 @@ impl Runs {
     pub fn along(&self) -> Vec<f32> {
         self.list.iter().flat_map(|r| (0..marks(r)).flat_map(move |i| { let a = r.at(r.round() * i as f64 / marks(r) as f64, 0.0); [a.x as f32, a.z as f32] })).collect()
     }
-    /// where every boat is at `t`, and the wakes of the `most` nearest the eye whose water can be seen from it; how many
+    /// where every boat is at `t`, and the wakes of the `most` nearest the eye whose water can be seen from it; how many. Which boats those
+    /// are and how strong each wake is goes by how near they are, whichever way the camera looks, so a turn changes neither; what of them
+    /// the picture has nothing of (view.rs) is left out after that, and has no tile
     pub fn frame(&mut self, t: f64, ex: f64, ez: f64, reach: f64, most: usize) -> usize {
         let mut near: [(f64, usize); 9] = [(f64::INFINITY, 0); 9];
         let most = most.min(8);
+        let view = view::now();
+        let reach = view.map_or(reach, |v| reach.min(v.wake_reach()));
         for k in 0..self.boats.len() {
             let a = self.boat(k, t);
             // (her bow is at -x of her model: src/render/kit/models.ts canoe)
             let d = (a.x - ex).hypot(a.z - ez);
-            let (one, sits) = (if d < SEEN { 1.0 } else { 0.0 }, self.draft[self.craft(k)]);
+            let seen = view.map_or(SEEN, |v| SEEN.min(v.px * 2.0 * CRAFTS[self.craft(k)].half / LEAST));
+            let (one, sits) = (if d < seen { 1.0 } else { 0.0 }, self.draft[self.craft(k)]);
             self.place[k * 16..k * 16 + 16].copy_from_slice(&[-a.ex as f32 * one, 0.0, -a.ez as f32 * one, 0.0, 0.0, one, 0.0, 0.0, a.ez as f32 * one, 0.0, -a.ex as f32 * one, 0.0, a.x as f32, -sits, a.z as f32, 1.0]);
             if d > reach || self.list[self.boats[k].0].wake <= 0.0 { continue; }
             let mut v = (d, k);
@@ -247,7 +280,7 @@ impl Runs {
         for d in 0..DESIGNS {
             let half = CRAFTS[(d >= CRAFTS[1].first) as usize].half;
             let (mut lo, mut hi) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
-            for m in self.place[self.of[d] as usize * 16..self.of[d + 1] as usize * 16].chunks_exact(16).filter(|m| m[5] > 0.0) {
+            for m in self.place[self.of[d] as usize * 16..self.of[d + 1] as usize * 16].chunks_exact(16).filter(|m| m[5] > 0.0 && view::sees(&view, [m[12] as f64, 1.0, m[14] as f64], half + SHADE)) {
                 lo = [lo[0].min(m[12]), lo[1].min(m[14])];
                 hi = [hi[0].max(m[12]), hi[1].max(m[14])];
             }
@@ -259,12 +292,14 @@ impl Runs {
         let next = near[most].0;
         self.trail.resize(count * TRAIL, 0.0);
         self.tiles.resize(count * 4, 0.0);
-        for (i, &(_, k)) in near.iter().take(count).enumerate() {
+        self.boxes.resize(count * BOXES * 4, 0.0);
+        let mut i = 0;
+        for &(d, k) in near.iter().take(count) {
             let (r, p) = self.boats[k];
             let run = &self.list[r];
             let now = run.at(t, p);
             let lasts = run.lasts;
-            let out = &mut self.trail[i * TRAIL..(i + 1) * TRAIL];
+            let half = CRAFTS[run.craft].half;
             let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
             let mut way = [At::default(); NODES];
             for (j, w) in way.iter_mut().enumerate() {
@@ -272,16 +307,23 @@ impl Runs {
                 lo = [lo[0].min(w.x), lo[1].min(w.z)];
                 hi = [hi[0].max(w.x), hi[1].max(w.z)];
             }
+            // (what a moment sent off is within half of how far she would have gone since, round where she was; and the white water along her way)
+            if view.is_some_and(|v| !v.sees_some(way.iter().enumerate().map(|(j, w)| ([w.x, 0.0, w.z], 0.5 * w.speed.max(0.5) * lasts * aged(j) + 1.6 * half + 13.0 + ROUND)))) { continue; }
             // (the tile over the middle of it, on whole texels of the sea: what it holds stays where it is while the tile goes along)
             let texel = TILE / TEXELS * 8.0;
             let corner = [((0.5 * (lo[0] + hi[0]) - 0.5 * TILE) / texel).round() * texel, ((0.5 * (lo[1] + hi[1]) - 0.5 * TILE) / texel).round() * texel];
-            out[..HEAD].copy_from_slice(&[(now.x - corner[0]) as f32, (now.z - corner[1]) as f32, now.ex as f32, now.ez as f32, now.speed as f32, CRAFTS[run.craft].half as f32, (run.wake * ((reach - near[i].0) / (0.15 * reach)).min(1.0) * ((next - near[i].0) / (0.1 * near[i].0).max(4.0)).min(1.0)) as f32, lasts as f32]);
+            let out = &mut self.trail[i * TRAIL..(i + 1) * TRAIL];
+            out[..HEAD].copy_from_slice(&[(now.x - corner[0]) as f32, (now.z - corner[1]) as f32, now.ex as f32, now.ez as f32, now.speed as f32, half as f32, (run.wake * ((reach - d) / (0.15 * reach)).min(1.0) * ((next - d) / (0.1 * d).max(4.0)).min(1.0)) as f32, lasts as f32]);
             for (w, o) in way.iter().zip(out[HEAD..].chunks_exact_mut(4)) {
                 o.copy_from_slice(&[(w.x - corner[0]) as f32, (w.z - corner[1]) as f32, (w.ex * w.speed) as f32, (w.ez * w.speed) as f32]);
             }
             self.tiles[i * 4..i * 4 + 4].copy_from_slice(&[corner[0], corner[1], 1.0 / TILE, k as f64]);
+            for (j, b) in self.boxes[i * BOXES * 4..(i + 1) * BOXES * 4].chunks_exact_mut(4).enumerate() {
+                b.copy_from_slice(&sent(&way, j * (NODES - 1) / BOXES, (j + 1) * (NODES - 1) / BOXES, lasts, half));
+            }
+            i += 1;
         }
-        count
+        i
     }
 }
 
@@ -329,6 +371,53 @@ mod tests {
         s.frame(0.0, 60.0, -40.0, 1e4, 4);
         assert!((0..3).all(|i| (s.trail[i * TRAIL + 6] - s.list[0].wake as f32).abs() < 1e-3));
     }
+    /// a wake the picture has any of is the same to the bit whether or not the rest are left out; one behind the eye has no tile
+    #[test]
+    fn wakes_in_view() {
+        let mut s = Runs::default();
+        s.set(&row(&[[0.0, 0.0], [120.0, 0.0], [150.0, 90.0], [20.0, 110.0], [2.0, 4.0]], 0.0, 5.0, 4.0));
+        let (mut left, mut drawn) = (0, 0);
+        for i in 0..2000 {
+            let (t, eye, way) = (i as f64 * 0.31, [160.0 * (i as f64 * 0.37).sin(), 2.5, 160.0 * (i as f64 * 0.23).cos()], i as f64 * 0.11);
+            view::tell(None);
+            let n = s.frame(t, eye[0], eye[2], 900.0, 4);
+            assert_eq!(n, 4);
+            let (all, whose) = (s.trail.clone(), s.tiles.clone());
+            let v = view::tests::level(eye, way, None);
+            view::tell(Some(v));
+            let m = s.frame(t, eye[0], eye[2], 900.0, 4);
+            let mut j = 0;
+            for k in 0..n {
+                let (row, tile) = (&all[k * TRAIL..(k + 1) * TRAIL], &whose[k * 4..k * 4 + 4]);
+                if j < m && s.tiles[j * 4 + 3] == tile[3] {
+                    // (its strength alone may be less: a wake reaches no farther than it can be seen)
+                    assert!(s.trail[j * TRAIL..(j + 1) * TRAIL] == *row && s.tiles[j * 4..j * 4 + 4] == *tile);
+                    j += 1;
+                    continue;
+                }
+                left += 1;
+                // (nothing of what was left out is in the picture: her waves' places as wake.wgsl has them)
+                for q in 0..NODES {
+                    let w = &row[HEAD + q * 4..HEAD + q * 4 + 4];
+                    let (u, t) = ((w[2] as f64).hypot(w[3] as f64).max(0.5), row[7] as f64 * aged(q));
+                    for a in -8..=8 {
+                        let (sn, c) = (a as f64 * 0.19).sin_cos();
+                        let d = [w[2] as f64 / u, w[3] as f64 / u];
+                        for off in [-0.92, 0.9] {
+                            let r = 0.5 * u * c * t;
+                            let p = [tile[0] + w[0] as f64 + d[0] * off * 7.0 + (d[0] * c - d[1] * sn) * r, 0.0, tile[1] + w[1] as f64 + d[1] * off * 7.0 + (d[1] * c + d[0] * sn) * r];
+                            assert!(!v.sees(p, 0.0), "{p:?}");
+                        }
+                    }
+                }
+            }
+            assert_eq!(j, m);
+            drawn += m;
+        }
+        view::tell(None);
+        println!("{drawn} wakes drawn, {left} left out");
+        assert!(left > 1000 && drawn > 2000);
+    }
     /// she goes at her speed, never leaps, never turns on the spot, comes round to where she was
     #[test]
     fn runs_go_round() {
@@ -360,6 +449,28 @@ mod tests {
             for q in 0..40 {
                 let c = s.frame(q as f64 * 3.1, 0.0, 0.0, 1e4, 4);
                 assert!(c == 2);
+                // and its boxes all that wake.wgsl draws of it, with room to read it
+                for i in 0..c {
+                    let (row, tile) = (&s.trail[i * TRAIL..(i + 1) * TRAIL], &s.tiles[i * 4..i * 4 + 4]);
+                    let (half, lasts) = (row[5] as f64, row[7] as f64);
+                    let held = |x: f64, z: f64| {
+                        let (x, z) = (x + tile[0], z + tile[1]);
+                        assert!(s.boxes[i * BOXES * 4..(i + 1) * BOXES * 4].chunks_exact(4).any(|b| x >= b[0] + 7.9 && z >= b[1] + 7.9 && x <= b[2] - 7.9 && z <= b[3] - 7.9));
+                    };
+                    for j in 0..NODES {
+                        let w = &row[HEAD + j * 4..HEAD + j * 4 + 4];
+                        let u = (w[2] as f64).hypot(w[3] as f64).max(0.5);
+                        let (dx, dz) = (w[2] as f64 / u, w[3] as f64 / u);
+                        for a in -14..=14 {
+                            let (sn, cs) = (a as f64 * 0.1).sin_cos();
+                            for off in [-0.92, 0.9] {
+                                let go = 0.5 * u * cs * lasts * aged(j);
+                                held(w[0] as f64 + dx * off * half + (dx * cs - dz * sn) * go, w[1] as f64 + dz * off * half + (dz * cs + dx * sn) * go);
+                            }
+                        }
+                        for d in [-13.0, 13.0] { held(w[0] as f64 - dx * half - dz * d, w[1] as f64 - dz * half + dx * d); }
+                    }
+                }
                 for i in 0..c { for w in s.trail[i * TRAIL + HEAD..(i + 1) * TRAIL].chunks_exact(4) { assert!(w[0] > 15.0 && w[1] > 15.0 && w[0] < 145.0 && w[1] < 145.0, "{w:?}"); } }
             }
         }

@@ -46,7 +46,9 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   let belt = 1.0 - smoothstep(0.6 * SHORE_BELT * u.shoreWidth, SHORE_BELT * u.shoreWidth, b);
   // surgeRate is the gain from swash convergence to foam birth
   var squeezed = smoothstep(0.25, 0.7, compress * u.surgeRate);
-  if (FILM_SWALLOWS < 0.5) {
+  // ACCRA: (none is made here at all: nothing to look for to either side)
+  if (FILM_SWALLOWS < 0.5 && inFilm * belt <= 0.0) { squeezed = 0.0; }
+  else if (FILM_SWALLOWS < 0.5) {
     // ACCRA (with the surf): the white is at the front; behind it, over the water between the sea and the film's first node, it thins out.
     // All of that strip took what the front made, and a white block with ruled sides followed each wave up the beach (23 Dec 2026).
     // Along the shore it is what the three metres to either side make together: from one column to the next it ended like a cut sheet

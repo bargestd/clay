@@ -16,6 +16,15 @@
 // ACCRA: the sea's look (Quality.surf in src/core/quality.ts): 0 is gpuocean's with the game's seams, as it was; 1 to 3 the
 // one of 23 Dec 2026, everything marked SURF below. Set when the pipelines are made, so at 0 none of it is compiled in.
 override SURF: f32 = 0.0;
+// ACCRA (SURF): which of the surface's meshes a pipeline draws, so that what the others have is not compiled in: 0 the open sea's grid, 1 the wash's
+// ribbon, 2 the surf's own mesh, 3 the torn edge of its lips; -1 any of them. And whether what is past a mesh's end is thrown away here (1) or cut
+// off by the card before it is drawn (../surfMesh.wgsl clipAway): one `discard` in a shader, and the card must work out every pixel that
+// something nearer hides (24 Dec 2026: 2.3 ms of the sea from the beach, 4.8 from 30 m up)
+override MESH: f32 = -1.0;
+override CUT: f32 = 1.0;
+// ACCRA (SURF): what part of the wash's ribbon is drawn (lod.rs CUTS): 0 any of it, 1 the sheet on the sand alone, past where it goes over into the sea, 2 that where
+// no wave stands on it. Each leaves out what comes to nothing there, no more
+override FILM: f32 = 0.0;
 
 struct VSOut {
   @builtin(position) clip: vec4f,
@@ -121,7 +130,9 @@ fn causticWeb(xz: vec2f) -> f32 {
   let turned = select(xz, vec2f(0.5403 * xz.x - 0.8415 * xz.y, 0.8415 * xz.x + 0.5403 * xz.y), SURF > 0.5);
   let cs = textureSampleLevel(capTex, samp, xz / (13.0 * u.causticScale) + vec2f(0.023, 0.011) * u.time, 0.0).x
          + textureSampleLevel(capTex, samp, turned / (8.7 * u.causticScale) + vec2f(-0.017, 0.019) * u.time, 0.0).x;
-  return pow(max(0.0, 1.0 - 0.6 * abs(cs)), 4.0);
+  // (ACCRA: multiplied out, as the powers below)
+  let e = max(0.0, 1.0 - 0.6 * abs(cs));
+  return e * e * e * e;
 }
 // ACCRA (SURF): the net on this floor as it is seen from over the water, against even light: the one the host's pass lays on the shallows
 // (../../surfGlsl.ts lightIn, its lines for `air`: keep the two alike), broad soft dapples that go with the depth. With the web above,
@@ -132,8 +143,10 @@ fn netSeen(xz: vec2f, D: f32, sun: f32) -> f32 {
                 textureSampleLevel(capTex, samp, vec2f(0.5403 * xz.x - 0.8415 * xz.y, 0.8415 * xz.x + 0.5403 * xz.y) / (8.7 * s) + vec2f(-0.017, 0.019) * u.time, 0.0).x);
   let slow = clamp(textureSampleLevel(capTex, samp, xz * 0.17 / (13.0 * s) + vec2f(0.004, -0.003) * u.time, 0.0).x, -1.5, 1.5);
   let k = 0.7 * 0.2 * (1.0 + 0.3 * slow) * exp(-max(D - 3.5, 0.0) / 10.0);
-  let w = pow(max(1.0 - k * abs(f.x + f.y), 0.0), 4.0);
-  let v = pow(max(1.0 - 1.15 * k * abs(f.x - f.y), 0.0), 4.0);
+  let w1 = max(1.0 - k * abs(f.x + f.y), 0.0);
+  let w = w1 * w1 * w1 * w1;
+  let v1 = max(1.0 - 1.15 * k * abs(f.x - f.y), 0.0);
+  let v = v1 * v1 * v1 * v1;
   let net = 3.4 * (1.0 - exp(-0.34 * 0.9 * (0.62 * w + 0.38 * v + 0.9 * w * v) * (1.0 + 4.5 * k + 6.0 * k * k)));
   return 1.0 + 0.68 * sun * 0.95 * mix(0.35, 1.25, smoothstep(-1.0, 1.0, slow)) * exp(-0.45 * max(D - 1.3, 0.0)) * (net - 1.0);
 }
@@ -219,7 +232,7 @@ fn bodyShadowSkip(p: vec3f, lightDir: vec3f, spread: f32, minPen: f32, skip: u32
   // No direct beam to occlude. Both conditions are UNIFORMS, so the nights and
   // the no-bodies case cost one scalar branch for the whole draw rather than a
   // loop per pixel.
-  if (u.numBodies < 0.5 || u.sunDir.y <= 0.02) { return 1.0; }
+  if (!MAY_BODIES || u.numBodies < 0.5 || u.sunDir.y <= 0.02) { return 1.0; }
   let n = i32(u.numBodies);
   var vis = 1.0;
   for (var i = 0; i < n; i++) {
@@ -433,7 +446,7 @@ fn beamShadowMass(sw: vec3f, p0: vec3f, dir: vec3f, len: f32, sigma: f32) -> f32
 // the second-order shift (less direct beam, relatively more ambient) is not
 // worth three quadratics.
 fn beamVis(p0: vec3f, dir: vec3f, len: f32, sigma: f32) -> f32 {
-  if (u.numBodies < 0.5 || u.sunDir.y <= 0.02) { return 1.0; }
+  if (!MAY_BODIES || u.numBodies < 0.5 || u.sunDir.y <= 0.02) { return 1.0; }
   let total = 1.0 - exp(-sigma * max(len, 0.0));
   if (total <= 1e-5) { return 1.0; }
   let sw = sunDirWater();
@@ -517,6 +530,8 @@ fn sampleWaves(xz: vec2f, cell: f32) -> WaveSample {
     // fewer than ~5 vertices per wave the geometry reads as polygons, so
     // the height dies early and the fragment normals carry the detail.
     let att = 1.0 - smoothstep(2.0, 6.0, cell * l.dirScaleAmp.z * u.hGrad);
+    // ACCRA: (nothing of it, nothing to fetch)
+    if (att <= 0.0) { continue; }
     let s = textureSampleLevel(waveTex, samp, layerUV(xz, i), 0.0);
     height += l.dirScaleAmp.w * s.x * att;
     disp += (u.choppiness * l.dirScaleAmp.w * s.y * att) * l.dirScaleAmp.xy;
@@ -552,21 +567,10 @@ fn softClamp(height: f32, ty: f32) -> f32 {
 const REFR_CLAMP: f32 = 0.08;
 
 const WARP_GROWTH: f32 = 1.12;
-// ACCRA (SURF): with the eye near the water the even part is drawn in about it: a hand or two wide where the waves are a step away and
-// their outlines fill the picture (at 0.4 m the waterline on the glass was three straight pieces, 23 Dec 2026), a little wider than it was
-// past some thirty metres. It moves with the eye then, not in steps. wasm/accra-sea blocks.rs has the same
-const DRAWN_IN: f32 = 2.4;
 
 fn warpVertex(p: vec2f) -> vec3f {
-  var snap = floor(u.cameraPos.xz / u.warpCell + 0.5) * u.warpCell;
+  let snap = floor(u.cameraPos.xz / u.warpCell + 0.5) * u.warpCell;
   let r = length(p);
-  if (SURF > 0.5 && accra.underSigma.w > 0.5) {
-    snap = u.cameraPos.xz;
-    if (r <= u.warpLinear) {
-      let k = pow(max(r / u.warpLinear, 1e-4), DRAWN_IN - 1.0);
-      return vec3f(snap + p * k, u.warpCell * DRAWN_IN * k);
-    }
-  }
   if (r <= u.warpLinear) {
     return vec3f(snap + p, u.warpCell);
   }
@@ -579,10 +583,21 @@ fn warpVertex(p: vec2f) -> vec3f {
 // the grid's cell size at a given world distance from the camera: the
 // geometric cell growth sums to an exactly linear distance-cell relation
 fn warpCellAt(dist: f32) -> f32 {
-  if (SURF > 0.5 && accra.underSigma.w > 0.5 && dist < u.warpLinear) {
-    return u.warpCell * DRAWN_IN * pow(max(dist / u.warpLinear, 1e-6), 1.0 - 1.0 / DRAWN_IN);
-  }
+  if (SURF > 0.5) { return cellSeen(dist); }
   return u.warpCell + max((WARP_GROWTH - 1.0) * (dist - u.warpLinear), 0.0);
+}
+// ACCRA (SURF): with the surf the grid is squares round the eye, one round another, each of cells twice as wide as the one inside it, by how large they are
+// seen (wasm/accra-sea lod.rs). How wide they may be `r` m from under the eye (cell_at there, line for line): none is wider, and the waves in the
+// meshes are held to it, so that nothing is seen to change where one square ends or as they follow the eye
+fn cellSeen(r: f32) -> f32 {
+  let h = abs(u.cameraPos.y - accra.surf.x);
+  let d = sqrt(r * r + h * h) + 0.01;
+  let least = u.warpCell * max(pow(min(d / 16.0, 1.0), 0.6), 0.125);
+  if (accra.lod.x <= 0.0) { return max(least, 0.025 * d); }
+  let px = accra.lod.y / d;
+  let unseen = 1.0 - smoothstep(0.8, 1.6, 0.6 * px);
+  let size = accra.lod.x / px * (1.0 + 3.0 * unseen) * sqrt(d / max(h, 0.02 * d));
+  return max(least, min(size, d * (0.03 + 0.09 * smoothstep(60.0, 600.0, d))));
 }
 
 // Open-ocean grid: pure scroll waves. Across the shore ribbon's seaward
@@ -590,8 +605,9 @@ fn warpCellAt(dist: f32) -> f32 {
 // ribbon always covers it; at the band's seaward edge both meshes evaluate
 // the same surface, so the overlap seam has matching shape and color.
 @vertex
-fn vs_grid(in: VSIn) -> VSOut {
-  let wv = warpVertex(in.pos);
+fn vs_grid(in: VSIn) -> VSOut { return gridVertex(warpVertex(in.pos)); }
+// ACCRA: (a function, for surfMesh.wgsl vs_grid_lod. wv: the place, the cell)
+fn gridVertex(wv: vec3f) -> VSOut {
   let xz = wv.xy;
   // ACCRA: most of what this grid covers is a city (wave_common.wgsl accraInland): those vertices go behind the far
   // plane before any wave is sampled
@@ -613,16 +629,20 @@ fn vs_grid(in: VSIn) -> VSOut {
   w.disp *= 1.0 - accra.calmLook.z * calm;
   var seaward = vec2f(0.0);
   var surfUp = 0.0;
+  var off = 0.0;
   if (SURF > 0.5) {
-    let off = surfOff(xz);
+    off = surfOff(xz);
     // (the shorter ones only clear of the surf's own mesh, which has not their height)
-    var short = (windHigh(xz, wv.z) + windFine(xz, wv.z) * smoothstep(112.0, 124.0, abs(off))) * (1.0 - 0.85 * calm);
+    var short = windHigh(xz, wv.z);
+    if (abs(off) > 112.0) { short += windFine(xz, wv.z) * smoothstep(112.0, 124.0, abs(off)); }
+    short *= 1.0 - 0.85 * calm;
     if (off > -12.0 && off < 700.0) {
-      let chop = surfChop(off) * (1.0 - surfLook(xz).calm);
+      let still = 1.0 - surfLook(xz).calm;
+      let chop = surfChop(off) * still;
       w.height *= chop;
       w.disp *= chop;
       let S = surfHere(xz, xz, off, calm, false);
-      short *= 1.0 - surfLook(xz).calm;
+      short *= still;
       if (S.on > 0.0) {
         surfUp = surfEta(S, 0.0) * surfAtt(S, wv.z);
         w.height += surfUp;
@@ -641,8 +661,6 @@ fn vs_grid(in: VSIn) -> VSOut {
   // stays on the MATERIAL position: the landed field folds along steep
   // displacement gradients, and a sink keyed on it opens pit walls along
   // wave fronts outside the ribbon's cover.
-  let sOff = coastSDF(xz);
-  let sOffD = coastSDF(dispXZ);
   let sJ0 = -REST_DEPTH / u.slope;
   // Full height like the ribbon's wave side, so the two surfaces agree at
   // the overlap band's seaward edge; inside the band the dive-under ramp
@@ -650,6 +668,10 @@ fn vs_grid(in: VSIn) -> VSOut {
   // ACCRA: (inFilm: see below) away from the film the surface is held above the sand only below sea level, or the
   // grid's coarse far cells would carry it up the beach with the land
   let inFilm = step(distance(xz, accra.film.xy), accra.film.z);
+  // (and how far off the shore it is matters there alone)
+  var sOff = 0.0;
+  var sOffD = 0.0;
+  if (inFilm > 0.0) { sOff = coastSDF(xz); sOffD = coastSDF(dispXZ); }
   var y = softClamp(w.height, mix(min(ty, 0.0), ty, inFilm));
   // The dive-under ramp is LINEAR: a smoothstep starts flat, leaving the
   // grid coincident with the ribbon deep into the band, where differing
@@ -664,9 +686,11 @@ fn vs_grid(in: VSIn) -> VSOut {
   // ACCRA (SURF): under the surf's own mesh it is let down; with the eye by the water it is not there at all
   var gone = -1.0;
   if (SURF > 0.5) {
-    let under = sheetOver(xz, surfOff(xz), wv.z);
-    y -= 1.3 * under;
-    if (u.camDepth > -1.5) { gone = 2.0 * under - 1.0; }
+    let under = sheetOver(xz, off, wv.z);
+    // (and then it ends at its own height: what was left of the way down hung in the water like a curtain, a slab of sea seen from above with a
+    // saw's edge, ruled along the coast 110 m out: Kobina, 24 Dec 2026, "there's an issue under water")
+    // (a hand's breadth lower where the two overlap, seen from the air: as high as each other they came through one another in pale flat patches)
+    if (u.camDepth > -1.5) { gone = 2.0 * under - 1.0; y -= 0.4 * under * (1.0 - smoothstep(-0.3, 0.1, u.camDepth)); } else { y -= 1.3 * under; }
   }
   // ACCRA (RIPPLE): the rings round whoever wades
   if (RIPPLE > 0.5) { y += rippleAt(dispXZ, wv.z).x; }
@@ -684,6 +708,12 @@ fn vs_grid(in: VSIn) -> VSOut {
   out.seaward = seaward;
   out.fold.x = surfUp;
   out.fold.w = surfUp;
+  // (for the pixels: that they are far enough out for the surf to have worn nothing down, and over water so deep that no bed is asked for: the bed
+  // as it is from corner to corner does)
+  if (SURF > 0.5) {
+    out.fold.y = ty;
+    out.rode = vec2f(select(0.0, 1.0, off > 160.0 + 3.0 * wv.z), select(0.0, 1.0, off > 400.0 + 2.0 * wv.z && ty < -2.0 - max(accra.look.y, 11.0)));
+  }
   out.clip = u.viewProj * vec4f(out.world.x, out.world.y + out.lvl, out.world.z, 1.0);
   return out;
 }
@@ -741,14 +771,19 @@ fn ribbonVertex(b: f32, col: f32, coastP: vec2f, coastN: vec2f, cell: f32, ends:
     sMat -= 1.6 * beside * clamp((-SIM_BAND - SKIRT_W - b) / SKIRT_W, 0.0, 1.0);
   }
   let onLine = coastP + coastN * sMat;
-  let matWorld = onLine - coastN * (coastSDF(onLine) - sMat) * (1.0 - simBlend(b));
+  // (all film, `sb` 1: neither the shore's field nor the waves have a share in it there, and neither is read)
+  // (FILM: its first row has all of it, the rest more)
+  var sb = 1.0;
+  if (FILM < 0.5) { sb = simBlend(b); }
+  var matWorld = onLine;
+  if (sb < 1.0) { matWorld -= coastN * (coastSDF(onLine) - sMat) * (1.0 - sb); }
   // The ribbon's own lattice stays fine near the coast no matter where the
   // camera is, so the vs height attenuation also takes the open grid's cell
   // at this distance — otherwise a far coast keeps full wave height against
   // the grid's flattened surface and the seam shows a step
   let cellW = max(cell, warpCellAt(distance(u.cameraPos.xz, matWorld)));
-  var w = sampleWaves(matWorld, cellW);
-  let sb = simBlend(b);
+  var w = WaveSample(0.0, vec2f(0.0));
+  if (sb < 1.0) { w = sampleWaves(matWorld, cellW); }
   var seaward = vec2f(0.0);
   var surfUp = 0.0;
   if (SURF > 0.5 && sb < 1.0) {
@@ -770,7 +805,7 @@ fn ribbonVertex(b: f32, col: f32, coastP: vec2f, coastN: vec2f, cell: f32, ends:
   // ACCRA (SURF): a wave comes in over the wash's own sheet to where the still water ends, by where that sheet lies now. By the sheet's own
   // places, that ride up the beach, it was pressed flat over the four metres before the sheet, half a metre high at one end of them and
   // nothing at the other: a line ruled along the whole beach (Kobina, 23 Dec 2026: "there is a certain sharp line below")
-  if (SURF > 0.5) {
+  if (SURF > 0.5 && FILM < 1.5) {
     let offNow = surfOff(dispXZ);
     if (offNow + accra.surf.x / u.slope > -0.6) {
       let S = surfHere(dispXZ, dispXZ, offNow, 0.0, false);
@@ -872,12 +907,14 @@ fn mainCoastAt(t: f32) -> vec4f {
 fn vs(in: VSIn) -> VSOut {
   // rows follow the camera's coast arclength, snapped to the fine row
   // pitch; columns map through the film window's moving center
-  let t = u.simTCam + in.pos.y;
-  let b = in.pos.x * (SIM_SPAN + SIM_BAND + 2.0 * SKIRT_W) - SIM_BAND - 2.0 * SKIRT_W;
+  return washVertex(in.pos.x * (SIM_SPAN + SIM_BAND + 2.0 * SKIRT_W) - SIM_BAND - 2.0 * SKIRT_W, u.simTCam + in.pos.y, in.cell);
+}
+// ACCRA: (a function, for surfMesh.wgsl vs_wash_lod)
+fn washVertex(b: f32, t: f32, cell: f32) -> VSOut {
   let col = clamp(((t - u.simZBase) / 160.0 + 0.5) * f32(MAIN_COLS - 1), 0.0, f32(MAIN_COLS - 1));
   let c = mainCoastAt(t);
   let ends = select(1.0, smoothstep(0.0, 60.0, min(t - u.padC, u.qPad1 - t)), SURF > 0.5);
-  var out = ribbonVertex(b, col, c.xy, c.zw, in.cell, ends);
+  var out = ribbonVertex(b, col, c.xy, c.zw, cell, ends);
   // (the way along the shore, for its foam: `col` stops at the last of the wash's columns)
   out.fold.z = t;
   // ACCRA: the coast table is a window on a long coast that is not straight beyond it (gpuocean's authored mainland
@@ -973,6 +1010,8 @@ fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32, f
     lost += (1.0 - att * att) * l.scroll.z * hScale * hScale;
     // ACCRA: a layer that is filtered out altogether added nothing and is no longer fetched (explicit level: the wave
     // field has one mip, and the lookup may then sit behind this branch)
+    // (SURF: nor where the wash has none of them: there they are only counted)
+    if (SURF > 0.5 && hScale <= 0.001) { let c = u.choppiness * amp * u.dGrad * invL; varC += c * c; continue; }
     if (att > 0.0) {
       let s = textureSampleLevel(waveTex, samp, layerUV(xz, i), 0.0);
       let duvdx = vec2f(dir.x, -dir.y) * invL;
@@ -990,11 +1029,21 @@ fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32, f
   dPx += vec3f(u.leanX * leanSlope * dPx.y, 0.0, u.leanY * leanSlope * dPx.y);
   dPz += vec3f(u.leanX * leanSlope * dPz.y, 0.0, u.leanY * leanSlope * dPz.y);
   var jac = dPx.x * dPz.z - dPz.x * dPx.z;
-  // ACCRA (SURF): (as the foam's own window has it: vendor/shaders/foam.wgsl waveSurface)
+  // ACCRA (SURF): the waves the wind raises, see below
+  var wind = vec4f(0.0);
+  var blow = 1.0;
+  if (SURF > 0.5) {
+    // (patches no pixel can tell any more are not asked for: their mean)
+    if (accra.look.z > 0.0 && P.w < 12.0) { blow = 1.0 + 0.45 * accra.look.z * (rippleGust(xz) - 1.0) * (1.0 - smoothstep(6.0, 12.0, P.w)); }
+    var rough = 0.98;
+    if (P.w < 14.0) { rough = mix(riffle(xz, P), 0.98, smoothstep(7.0, 14.0, P.w)); }
+    wind = windWaves(rippleXZ, hold * vec3f(1.0, rough, rough), P, dist);
+  }
+  // (as the foam's own window has it: vendor/shaders/foam.wgsl waveSurface)
   if (SURF > 0.5 && dist > 0.8 * u.foamRegion) {
     let f = 0.12 * accra.sheets[1].w * accra.sheets[1].w * accra.sheets[0].w;
     let seen = 1.0 - smoothstep(0.03, 0.12, P.w * accra.sheets[0].z);
-    jac += (windFold(rippleXZ, P, dist) - 1.0) * mix(0.12, 0.55, smoothstep(0.2, 1.3, eta)) - 0.08 * smoothstep(0.7, 1.7, eta);
+    jac += wind.w * mix(0.12, 0.55, smoothstep(0.2, 1.3, eta)) - 0.08 * smoothstep(0.7, 1.7, eta);
     varC += f * seen * seen;
     varP += f;
   }
@@ -1006,7 +1055,7 @@ fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32, f
   // are anisotropic parasitic-capillary ripples following the gravity waves.
   let front = smoothstep(0.0, 0.15, -dPx.y);
   let squeeze = smoothstep(0.0, 0.3, 2.0 - dPx.x - dPz.z);
-  let conc = front + squeeze;
+  let conc = select(front + squeeze, 1.0, SURF > 0.5 && hScale <= 0.001);
   let fade = clamp(1.0 - dist / (150.0 * u.lodScale), 0.0, 1.0);
   let isoScale = mix(1.0, conc, u.rippleBias * 0.4) * fade;
   let anisoScale = mix(1.0, conc, u.rippleBias) * fade;
@@ -1017,14 +1066,12 @@ fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32, f
   // longer resolve are not lost but go into the roughness, so nothing ends at a line where they do. (hold: how much of each
   // of their three sheets there is here.) From far off their crests count for the whitecaps too
   if (SURF > 0.5) {
-    let blow = 1.0 + 0.45 * accra.look.z * (rippleGust(xz) - 1.0);
-    let rough = riffle(xz, P);
-    let w = windWaves(rippleXZ, hold * vec3f(1.0, rough, rough), P, dist);
+    let w = wind;
     let k = blow * mix(1.0, conc, u.rippleBias * 0.4);
     dPx.y += w.x * k; dPz.y += w.y * k;
     lost += w.z * blow * blow;
     // rain: rings opening where the drops land, close by; farther off, a surface beaten rough
-    if (accra.air.y > 0.0) {
+    if (MAY_RAIN && accra.air.y > 0.0) {
       let ring = rainRings(rippleXZ, mpp);
       dPx.y += ring.x; dPz.y += ring.y;
       lost += 0.02 * accra.air.y;
@@ -1092,7 +1139,7 @@ fn fs_env(in: VSOut, @builtin(front_facing) front: bool) -> AccraOut {
 fn accraBedCol(calm: f32, ty: f32) -> vec3f {
   // (SURF: the host's own sand there, damp by the waterline and pale from knee-deep: water/bedGlsl.ts seaBedCol)
   if (SURF > 0.5) { return mix(accra.bedColor.rgb * mix(vec3f(0.58, 0.518, 0.475), vec3f(1.0), smoothstep(0.0, 0.6, -ty)), accra.calmBed.rgb, calm); }
-  let beach = select(smoothstep(-0.75, -0.1, ty), 0.0, accra.levelRect.w > 0.5);
+  let beach = select(smoothstep(-0.75, -0.1, ty), 0.0, MAY_POND && accra.levelRect.w > 0.5);
   return mix(accra.bedColor.rgb * mix(vec3f(1.0), vec3f(0.62, 0.53, 0.47), beach), accra.calmBed.rgb, calm);
 }
 
@@ -1159,9 +1206,11 @@ fn fromBelow(in: VSOut, up: vec3f, v: vec3f, dist: f32, lost: f32, ty: f32, foam
 
 // ACCRA: gpuocean's `fs`, its returns made AccraOut
 fn fsMain(in: VSOut, front: bool) -> AccraOut {
-  if (in.cut > 0.0) {
+  if (CUT > 0.5 && in.cut > 0.0) {
     discard;
   }
+  // ACCRA (SURF): (where on the wash it is; far out to sea where the mesh is not the wash's)
+  let stX = select(in.st.x, -1000.0, MESH == 0.0 || MESH > 1.5);
   // ACCRA: The grid runs on over the land wherever a cell holds some water (most of all inland, where it follows
   // rivers with cells far wider than they are), and what it draws there comes to nothing: the coverage at the end of
   // this function is zero where the ground stands clear of the water. Those fragments leave here. WGSL takes no
@@ -1178,9 +1227,9 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   // with its foot, many metres at a time: by the strip's own measure the foam was drawn out over all of that into stripes ruled
   // down the beach (23 Dec 2026). And by height as well: laid from straight above, it ran down a wave's face in long teeth
   // (the surf's own height alone: by all of it, a big wave's back out at sea was combed into hair)
-  let foamXZ = select(in.gridXZ, mix(in.gridXZ, in.world.xz, smoothstep(-SIM_BAND, 0.8 - SIM_BAND, in.st.x)), SURF > 0.5 && in.st.x > -500.0) + in.seaward * (in.fold.x * SURF);
+  let foamXZ = select(in.gridXZ, mix(in.gridXZ, in.world.xz, smoothstep(-SIM_BAND, 0.8 - SIM_BAND, stX)), SURF > 0.5 && stX > -500.0) + in.seaward * (in.fold.x * SURF);
   // ACCRA (SURF): the surf's own mesh, and how its crest lies: how much farther off the shore a metre along it
-  let onSheet = SURF > 0.5 && in.st.x < -500.0 && in.shoreN.w > 0.0;
+  let onSheet = SURF > 0.5 && (MESH > 1.5 || (MESH < 0.0 && stX < -500.0 && in.shoreN.w > 0.0));
   let aslant = select(0.0, in.rode.x, onSheet);
   // (what of its front this is: the thrown lip, 1, and how near its tip, 1 at it; the wall of the hollow under it; and how much of a white
   // edge there is, at the tip and along the crest)
@@ -1197,32 +1246,39 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     hollow = flies * smoothstep(0.1, 0.8, q) * smoothstep(9.5, 14.0, r) * (1.0 - smoothstep(17.0, 24.0, r));
     let long = (0.24 + (in.fold.z - 0.24) * clamp(q, 0.0, 1.0)) * in.shoreN.z;
     // (a hand's breadth here and hardly a finger's there: of one width it was a ribbon sewn on)
-    let w = plateAt(in.world.xz + accra.origin.xy, TURN_B, 7.3, TORN, P).x;
     // (from afar it was a stroke of white paint across the wave, beside the white water)
+    if (lip > 0.0) {
+    let w = plateAt(in.world.xz + accra.origin.xy, TURN_B, 7.3, TORN, P).x;
     edged = lip * smoothstep(0.02, 0.3, q) * (1.0 - smoothstep(0.0, 0.05 + 0.42 * w * w * clamp(q, 0.1, 1.2), (1.0 - tipK) * long)) * (1.0 - 0.75 * smoothstep(0.02, 0.09, P.w));
+    }
   }
   var PF: Px;
   PF.x = dpdx(foamXZ);
   PF.y = dpdy(foamXZ);
   PF.w = sqrt(max(abs(PF.x.x * PF.y.y - PF.x.y * PF.y.x), 1e-10));
-  let ty = terrainHeight(in.world.xz);
-  if (in.st.x < -500.0 && ty >= 0.0) {
+  // ACCRA (SURF): (far out the grid's corners have said what is wanted of the bed: gridVertex)
+  let open = SURF > 0.5 && stX < -500.0 && !onSheet;
+  var ty = in.fold.y;
+  if (!(open && in.rode.y > 0.999)) { ty = terrainHeight(in.world.xz); }
+  if (stX < -500.0 && ty >= 0.0) {
     return AccraOut(vec4f(0.0), vec4f(0.0));
   }
   // ACCRA (HULLS): nor inside a boat
   var hullBy = vec3f(9.0, 0.0, -1.0);
-  if (HULLS > 0.5 && accra.spray.w > 0.5) {
-    hullBy = hullSide(in.world + vec3f(accra.origin.x, in.lvl, accra.origin.y), u.cameraPos + vec3f(accra.origin.x, 0.0, accra.origin.y));
+  // (where on the picture there can be one: host.ts knows it with the surf only)
+  if (HULLS > 0.5 && accra.spray.w > 0.5 && (SURF < 0.5 || (all(in.clip.xy >= accra.hullRect.xy) && all(in.clip.xy <= accra.hullRect.zw)))) {
+    hullBy = hullSide(in.world + vec3f(0.0, in.lvl, 0.0), u.cameraPos, vec3f(accra.origin.x, 0.0, accra.origin.y));
     if (hullBy.x < 0.0) { return AccraOut(vec4f(0.0), vec4f(0.0)); }
   }
   // ACCRA: the camera in the surface's own frame (see VSOut.lvl); gpuocean read u.cameraPos here and below
   let camPos = u.cameraPos - vec3f(0.0, in.lvl, 0.0);
   let dist = distance(camPos, in.world);
-  let sbF = simBlend(in.st.x);
+  var sbF = 1.0;
+  if (FILM < 0.5) { sbF = simBlend(stX); }
   // ACCRA (SURF): this is its underside (well under water all of it is: a crest drawn so tight that it crosses itself is no hole in it;
   // nor is such a crest an underside where the glass, `up` over the water, is out of the wind's waves: composite.ts `glass`)
   let glassUp = 0.5 * (in.world.y - camPos.y) / max(dist, 0.01) - u.camDepth;
-  let below = SURF > 0.5 && u.camDepth > EYE_NEAR && ((!front && glassUp < 0.5) || u.camDepth > 1.5);
+  let below = MAY_PORT && SURF > 0.5 && u.camDepth > EYE_NEAR && ((!front && glassUp < 0.5) || u.camDepth > 1.5);
   // Gravity-wave normal detail follows the geometry, whose height dies
   // across the handover band; sampled in the film's compressed material it
   // would otherwise keep painting shading bumps onto the flat sheet.
@@ -1240,13 +1296,17 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var K: Look;
   K.k = 0.0;
   K.foam = 1.0;
-  let gOff = dot(in.seaward, in.seaward);
+  var gOff = 0.0;
+  if (FILM < 1.5) { gOff = dot(in.seaward, in.seaward); }
   if (SURF > 0.5 && (sbF < 1.0 || gOff > 0.2)) {
     // (the wash's own sheet: by where it lies now, see ribbonVertex)
-    let at = select(in.gridXZ, in.world.xz, in.st.x > -500.0);
-    let off = surfOff(at);
+    let at = select(in.gridXZ, in.world.xz, stX > -500.0);
+    let calmSea = open && gOff <= 0.2 && in.rode.x > 0.999;
+    var off = 200.0;
+    if (!calmSea) { off = surfOff(at); }
     K = surfLook(in.gridXZ);
-    chop = surfChop(off) * (1.0 - K.calm);
+    chop = 1.0 - K.calm;
+    if (!calmSea) { chop *= surfChop(off); }
     if (gOff > 0.2) {
       // (on the waves' own mesh the crest is known to the row; reckoned from every place by its own depth it wandered, and the
       // roller's heaps were combed into hair)
@@ -1288,6 +1348,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   // (and which way the wave itself faces there, without its ripples)
   var big = vec3f(0.0, 1.0, 0.0);
   var boil = vec4f(0.0, 0.0, 1.0, 0.0);
+  var which = 0.0;
   let v0 = normalize(camPos - in.world);
   // (looked down on, a face so steep is a line no wider than a hand, and the light that goes about in the wave fills it: lit as a wall it was
   // a dark stroke along every crest from the air, where one sees next to nothing of a wave till it breaks)
@@ -1316,7 +1377,9 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     }
     // (and the heaps of its broken water: froth.wgsl churn)
     if (S.roll > 0.02) {
-      boil = churn(surfRoll(S, foamXZ, g), max(S.hp, S.hq), u.sunDir, PF);
+      let p = surfRoll(S, foamXZ, g);
+      which = castAt(p);
+      boil = churn(p, max(S.hp, S.hq), u.sunDir, PF, which);
       let k = S.roll;
       n = normalize(vec3f(n.x + boil.x * k * n.y, n.y, n.z + boil.y * k * n.y));
       boil.z = mix(1.0, boil.z, k);
@@ -1345,7 +1408,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   if (SURF > 0.5) {
     if (sbF > 0.0) {
       let ran = max(in.rode.x, in.rode.y);
-      let nose = (washNose(in.st.x + 0.15, ran) - washNose(in.st.x - 0.15, ran)) / 0.3;
+      let nose = (washNose(stX + 0.15, ran) - washNose(stX - 0.15, ran)) / 0.3;
       let up = clamp(u.slope + (nose - REST_DEPTH / SIM_SPAN) / max(in.stretch, 0.004), -1.4, 0.3);
       let nWash = normalize(vec3f(-up * in.shoreN.x, 1.0, -up * in.shoreN.y));
       n = normalize(vec3f(n.x + nWash.x * sbF, n.y, n.z + nWash.z * sbF));
@@ -1360,7 +1423,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     n = normalize(mix(nTerr, n, waterM));
   }
   let v = normalize(camPos - in.world);
-  let SKY = skyState(u.sunDir, u.moonDir, u.skyTurbidity, u.skyRayleigh, u.skyIntensity);
+  let SKY = skyNow; // ACCRA: worked out once a frame (../../skyOnce.wgsl), not here
   // ACCRA: gpuocean turned a normal that faces away from the eye right round (n = -n), which is right from under the
   // water. From above, a far wave's back seen past the pixel's own height was turned upside down with it: the ray into
   // the water then ran along the surface for hundreds of metres and the wave came out black, a scatter of dark dashes to
@@ -1372,7 +1435,9 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     // (its normal stays the water's own, up)
   } else
   if (SURF > 0.5 && v.y > 0.0) {
-    let edge = mix(0.17, 0.03, max(in.calm, sbF));
+    // (0.17 kept the mirror under a third of the light at any angle: at the waterline the sea was the same turquoise as from straight above,
+    // Kobina, 24 Dec 2026. Looked along, water is a mirror of the sky but for the faces turned to the eye)
+    let edge = mix(0.07, 0.03, max(in.calm, sbF));
     n = normalize(n + v * (sqrt(nv * nv + edge * edge) - nv));
   } else
   if (nv < 0.02) { if (v.y < 0.0) { if (nv < 0.0) { n = -n; } } else { n = normalize(n + v * (0.02 - nv)); } }
@@ -1387,8 +1452,10 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0 * exp(-2.69 * roughS)) / (1.0 + 22.7 * pow(roughS, 1.5));
   // ACCRA (SURF): where the wash runs out it sinks in, here sooner than there: shining patches between dull ones, not one sheet of sky
   if (SURF > 0.5 && sbF > 0.5) {
+    if (column < 0.16) {
     let lies = 0.6 * slowAt(in.world.xz, 17.0, P) + 0.4 * plateAt(in.world.xz, TURN_A, 6.1, TORN, P).x;
     fresnel *= mix(1.0, mix(0.3, 1.0, smoothstep(0.36, 0.62, lies)), 1.0 - smoothstep(0.03, 0.16, column));
+    }
   }
   // ACCRA (HULLS): a boat's side stands over the water at it: half of the sky is not to be seen from there
   let beside = 1.0 - 0.6 * exp(-hullBy.x * 9.0);
@@ -1402,7 +1469,10 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var specSun = mix(8.0, 4.5, sunWarmth(SKY)) * specK * pow(max(dot(r, SKY.sunDir), 0.0), specN) * SKY.day;
   // ACCRA (SURF): (of waves too small to see it comes in flashes; close by the eye every one of them is seen, and the flashes' cells were
   // little squares)
-  if (SURF > 0.5 && specSun > 0.002) { specSun *= mix(1.0, twinkle(in.world.xz, v, P.w * sqrt(max(v.y, 0.0005))), smoothstep(6e-4, 4e-3, ns.lost) * smoothstep(0.004, 0.018, P.w) * (1.0 - sbF)); }
+  if (SURF > 0.5 && specSun > 0.002) {
+    let glit = smoothstep(6e-4, 4e-3, ns.lost) * smoothstep(0.004, 0.018, P.w) * (1.0 - sbF);
+    if (glit > 0.0) { specSun *= mix(1.0, twinkle(in.world.xz, v, P.w * sqrt(max(v.y, 0.0005))), glit); }
+  }
   let specMoon = 5.0 * specK * pow(max(dot(r, SKY.moonDir), 0.0), specN) * SKY.nightMix * SKY.moonLit;
   var spec = sunTint(SKY) * (specSun * cloudShade(in.world, SKY) + specMoon);
   // ACCRA (SURF): behind cloud nothing of it is left
@@ -1416,8 +1486,8 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   // ACCRA: the buffer is only read inside its window (it was multiplied by edgeFade = 0 outside; one mip level)
   var foamRaw = vec3f(0.0);
   // ACCRA: (and not with the foam hidden: accra.origin.w)
-  let foamOn = accra.origin.w < 0.5;
-  if (edgeFade > 0.0 && foamOn) { foamRaw = textureSampleLevel(foamTex, samp, fuv, 0.0).rgb; }
+  let foamOn = !MAY_HIDE || accra.origin.w < 0.5;
+  if (edgeFade > 0.0 && foamOn && FILM < 0.5 && (SURF < 0.5 || stX < 0.0)) { foamRaw = textureSampleLevel(foamTex, samp, fuv, 0.0).rgb; }
   let foamAcc = foamRaw * edgeFade;
   // Beyond the window the buffer fades out; an instantaneous stand-in from
   // the actual wave field keeps whitecaps alive at any distance. Its
@@ -1474,7 +1544,8 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     raft = left;
     accR *= chop;
   }
-  if (SURF > 0.5) { let k = K.foam * (1.0 - smoothstep(-2.6, 0.0, in.st.x)); accR *= k; raft *= k; }
+  if (SURF > 0.5) { let k = K.foam * (1.0 - smoothstep(-2.6, 0.0, stX)); accR *= k; raft *= k; }
+  if (FILM > 0.5) { accR = 0.0; raft = 0.0; }
   if (RIPPLE > 0.5 && foamOn) { raft = max(raft, ring.w); }
   // ACCRA (HULLS): the water slaps a boat's side and leaves a line of foam there, a hand wide here and none there, never still
   if (hullBy.x < 1.0 && foamOn) {
@@ -1488,7 +1559,17 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   if (below) { return fromBelow(in, n, v, dist, ns.lost, ty, max(max(accR, wake.z), max(raft, S.roll)), u.layers[0].dirScaleAmp.xy, P, SKY); }
   // ACCRA (SURF): the wash's own foam, and how it lies: known before the bed, on which it throws its shade
   var filmAcc = vec3f(0.0);
-  if (in.st.x > -500.0 && foamOn) { filmAcc = filmFoamAt(in.st.x, in.st.y).rgb; }
+  if (stX > -500.0 && foamOn) {
+    var b = stX;
+    // (SURF: a step of water runs up the wash as far at one column as at the next, and its white was a strip with ruled sides, 24 Dec 2026: it is
+    // looked up a pace farther on here and back there, by a noise that lies on the beach)
+    if (SURF > 0.5 && b > -2.4) {
+      let w = in.world.xz + accra.origin.xy;
+      let n = 0.62 * textureSampleLevel(matTex, plates, w / 7.3, TORN, 3.0).a + 0.38 * textureSampleLevel(matTex, plates, w.yx / 2.6, TORN, 2.5).a - 0.5;
+      b += 3.4 * n / clamp(in.stretch, 0.17, 1.0) * smoothstep(-2.4, 1.0, b);
+    }
+    filmAcc = filmFoamAt(b, in.st.y).rgb;
+  }
   var frontK = 1.0;
   var filmCover = filmAcc.b + filmAcc.r * 0.8;
   // (the two sheets of it: where each was laid, the share of the second)
@@ -1497,7 +1578,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var sheetK = 0.0;
   var filmThin = 1.0;
   if (SURF > 0.5 && (filmCover > 0.01 || (sbF > 0.0 && column < 0.03 && foamOn))) {
-    let n1 = slowAt(vec2f(in.fold.z, in.st.x * 0.4), 47.0, P);
+    let n1 = slowAt(vec2f(in.fold.z, stX * 0.4), 47.0, P);
     let n2 = slowAt(in.world.xz - in.shoreN.xy * in.rode.x, 11.0, P);
     frontK = 0.45 + 0.75 * n1;
     // (thinner towards the last of the wash's columns, 80 m along the shore each way, and on past them by the place on the shore: ended
@@ -1507,7 +1588,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     filmAcc.r *= mix(0.62, 1.0, smoothstep(4.0, 42.0, last));
     filmAcc.b *= mix(0.8, 1.0, smoothstep(0.0, 30.0, last));
     // (it wears out over the metre where the surf's own takes over)
-    filmCover = min(filmAcc.b * frontK * 0.95 + filmAcc.r * (1.25 * n2 - 0.12), 0.74) * smoothstep(-2.4, -0.2, in.st.x) * in.fold.y;
+    filmCover = min(filmAcc.b * frontK * 0.95 + filmAcc.r * (1.25 * n2 - 0.12), 0.74) * smoothstep(-2.4, -0.2, stX) * in.fold.y;
     // (and its very edge carries a string of bubbles, a hand wide here and a few of them there, for long stretches none)
     if (column < 0.03 && sbF > 0.0) {
       let w1 = plateAt(in.world.xz - in.shoreN.xy * in.rode.x, TURN_B, 1.9, TORN, P).x;
@@ -1544,7 +1625,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   let lateral = mix(1.0 / max(-refr.y, 0.05), min(1.0 / max(-refr.y, 0.05), 2.0), sbF);
   let pathLen = column * (lateral + 1.4);
   // ACCRA: (with the bed or the water hidden no bed is seen through it: accra.film.w, accra.origin.z)
-  var trans = select(exp(-sigma * pathLen), vec3f(0.0), max(accra.film.w, accra.origin.z) > 0.5);
+  var trans = select(exp(-sigma * pathLen), vec3f(0.0), MAY_HIDE && max(accra.film.w, accra.origin.z) > 0.5);
   // ACCRA (SURF): a wave that stands up is looked into, not down through: the look goes through it to the light behind it, a hand's breadth
   // of water at its top and metres of it lower down; at its foot, where the water turns level, it bends down to the bed before it is
   // through, and so its face goes over into the shallows it stands in with no line between them (Kobina, 23 Dec 2026: "there isn't a proper
@@ -1552,7 +1633,9 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   // the wave itself; `through1`: how much water the look goes through in it (m)
   var wall = 0.0;
   var through1 = 9.0;
-  if (S.on > 0.0 && in.world.y > 0.02) {
+  // (the lip as far down as it hangs: held to the still sea's level it went dark there, along a ruled line over the water drawn off before it,
+  // Kobina, 24 Dec 2026)
+  if (S.on > 0.0 && (in.world.y > 0.02 || lip > 0.01)) {
     // (by its own height, the nearest crest's. Told by which way the water slopes, it was half the next wave's on the level top of a gentle
     // swell, which so stood higher than itself: a pale pane with cut edges lay across every swell that passed close by the eye, 23 Dec 2026)
     let own = S.xq < S.xp;
@@ -1582,7 +1665,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     trans *= body;
     // (the bed of a beach with a bar lies at ten metres where the game's own lay at forty, and its pale floor came through as green: the
     // deep water keeps its dark, 23 Dec 2026)
-    trans *= 1.0 - smoothstep(4.0, 8.5, -ty);
+    trans *= 1.0 - smoothstep(5.5, 11.0, -ty);
   }
   // Sampled at the refracted bottom point so the web swims with the surface;
   // defocus fades it with column depth
@@ -1678,6 +1761,12 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   let sunIn = select(-1.0, 1.0, u.sunDir.y > 0.0) * u.sunDir;
   let facet = select(1.0, clamp(1.0 + 0.2 * accra.air.x * (dot(n.xz, sunIn.xz) / max(n.y, 0.3)) / max(sunIn.y, 0.45), 0.5, 1.8), SURF > 0.5);
   water *= facet;
+  // ACCRA (SURF): from straight above one looks through to the bright sand; looked along, every wavelet's near side is in its own water and
+  // the look goes far through it: the sea is deeper and bluer there, between its strips of sky, and only what stands up thin against the
+  // light is as bright as from above (Kobina, 24 Dec 2026: "at the waterline the surface look seems to be the same as the look from straight
+  // above. real water is not like that"). Not over the last knee-deep water, whose sand is there to be seen from anywhere
+  let along = select(vec3f(1.0), mix(vec3f(1.0), vec3f(0.42, 0.56, 0.66), (1.0 - smoothstep(0.05, 0.5, v0.y)) * smoothstep(0.2, 1.5, -ty) * body), SURF > 0.5);
+  water *= along;
   water += vec3f(0.05, 0.45, 0.38) * sss;
   water *= sunLev * mix(1.0, shade, CLOUD_DIRECT_WATER);
   // ACCRA (SURF): the shallows are seen through. gpuocean painted a bed of its own under the water, one flat colour that the
@@ -1693,7 +1782,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     // (looked at along the water the host's picture is of no use: what lies behind the pixel there is a bed far beyond, past
     // the edge of the beach's shelf it was the deep sea's, a navy band ruled along the horizon from eye level; the bent ray
     // comes down a few metres on. There the flat floor of this shader's own stands in, 23 Dec 2026)
-    let hand = (1.0 - smoothstep(accra.look.x, accra.look.y, -ty)) * (1.0 - accra.film.w) * (1.0 - uw) * max(smoothstep(0.05, 0.16, v.y), smoothstep(-0.35, -0.05, ty));
+    let hand = (1.0 - smoothstep(accra.look.x, accra.look.y, -ty)) * (1.0 - accra.film.w) * (1.0 - uw) * max(smoothstep(0.1, 0.42, v.y), smoothstep(-0.7, -0.1, ty));
     let air = mix(0.55, 1.0, accra.air.x);
     water *= air;
     // (WAKES: water a propeller has been through is full of fine air, and pale from inside)
@@ -1710,6 +1799,15 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
         own += bedCol * trans * lightTint * (sunLev * air * (bedLit(floor, on, fwBed) - bedLit(floor, 0.0, fwBed)));
       }
       through = hand * tOver.g;
+      own *= along;
+      // (the water itself is a little milky: what stands on the bed goes pale into the light of the sand round it the deeper it lies. Black on
+      // it the grass and the rocks stood there like cut paper, 24 Dec 2026. The floor's own colour, so the sand stays as it is)
+      if (dot(sand, vec3f(1.0)) > 0.0) {
+        let veil = 1.0 - exp(-0.045 * pathLen);
+        own += sand * trans * along * lightTint * (veil * sunLev * air * mix(1.0, shade, CLOUD_DIRECT_WATER));
+        through *= 1.0 - veil;
+      }
+      through *= along.g;
       if (S.on > 0.0 && S.hq > 0.15) {
         // (a wave that stands over it keeps some of the sky from the water at its foot)
         // (from above it is the bed one sees there, and with this over it every crest had a dark line drawn along it)
@@ -1739,25 +1837,28 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
       // sea by the shore looked like a sheet of plastic: Kobina, 23 Dec 2026, "sticky water", "the hazy surface")
       // (gone by where the wash begins, which knows nothing of the surf: it ended there on a line)
       var milk = 0.0;
-      if (S.on > 0.0 && max(S.airy, raft) > 0.02) {
+      // (where foam still lies over it, no farther: soft patches of it with nothing on them were clouds drawn in the water, Kobina, 24 Dec 2026)
+      if (S.on > 0.0 && raft > 0.04) {
         // (soft, two hands across at the least: the light goes about in it. With the edges of the torn foam on top it was painted like a
         // soldier's cloth)
         let wide = max(0.42 / max(PF.w, 1e-4), 1.0);
         let cloud = 0.55 * slowAt(foamXZ, 17.0, PF) + 0.45 * plateAt(foamXZ, TURN_B, 11.0, TORN, Px(PF.x * wide, PF.y * wide, PF.w * wide)).x;
-        milk = (1.0 - smoothstep(-3.0, -0.1, in.st.x)) * smoothstep(0.08, 0.7, column) * max(0.7 * smoothstep(0.7 - 0.75 * S.airy, 1.4 - 0.75 * S.airy, cloud), 0.3 * smoothstep(0.35, 0.75, raft)) * mix(0.25, 1.0, body);
+        milk = (1.0 - smoothstep(-3.0, -0.1, stX)) * smoothstep(0.08, 0.7, column) * smoothstep(0.04, 0.55, raft) * (0.16 + 0.34 * S.airy) * mix(0.55, 1.0, cloud) * mix(0.25, 1.0, body);
       }
       // (and the sheet that runs up the sand is full of it, the more the newer it is, right out to its edge: clear, it was not seen at all
       // from the air, and the sea ended in a soft dark smear with foam lying about on it, 23 Dec 2026)
       // (its edge stands: water lies on wet sand a few millimetres deep or not at all)
       // (from the air: looked along, it is the sky in it that shows, and with this over it the wet beach was one pale haze)
       // (and thin towards its edge, in patches: as thick there as anywhere it was a grey pane with a ruled end, 24 Dec 2026)
-      let cloudy = slowAt(in.world.xz - in.shoreN.xy * in.rode.x, 9.0, P);
+      var cloudy = 0.5;
+      if (sbF > 0.0) { cloudy = slowAt(in.world.xz - in.shoreN.xy * in.rode.x, 9.0, P); }
       let sheet = sbF * smoothstep(0.0, 0.0025, column) * mix(0.3, 1.0, smoothstep(0.0, 0.055, column + 0.04 * (cloudy - 0.5))) * mix(0.2, 0.55, smoothstep(0.0, 0.9, filmAcc.b + 0.6 * filmAcc.r) * smoothstep(0.1, 0.7, cloudy))
                 * mix(0.25, 1.0, smoothstep(0.12, 0.6, v.y));
       let air0 = clamp(max(max(max(milk, 0.7 * min(wake.w, 1.0) * smoothstep(0.1, 0.8, column)), sheet), 0.5 * filmThin * smoothstep(0.1, 0.8, filmCover) * smoothstep(0.12, 0.45, column)), 0.0, 0.8);
       if (air0 > 0.0) {
         airy = air0;
-        own = mix(own, vec3f(0.29, 0.58, 0.56) * lightTint * (sunLev * air), air0);
+        // (turquoise in the surf, as white water is once it lies under clear; paler on the sand and behind a boat)
+        own = mix(own, mix(vec3f(0.29, 0.58, 0.56), vec3f(0.15, 0.55, 0.50), clamp(milk / air0, 0.0, 1.0)) * lightTint * (sunLev * air), air0);
         through *= 1.0 - air0;
       }
       water = mix(water, own, hand);
@@ -1799,7 +1900,8 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var skyR: vec3f;
   // (over unresolved waves the facets that reflect towards the eye tilt towards it: the mean reflection looks higher)
   let rSky = normalize(vec3f(r.x, mix(r.y, abs(r.y) + 0.05, 0.0), r.z) + vec3f(0.0, 1.5 * roughS, 0.0));
-  if (accra.skyTop.w > 0.5) { skyR = accraSky(rSky, SKY); } else { skyR = skyColorRough(rSky, SKY, 16.0); }
+  // (SURF: always the host's, so that none of the other is in the program)
+  if (SURF > 0.5 || accra.skyTop.w > 0.5) { skyR = accraSky(rSky, SKY); } else { skyR = skyColorRough(rSky, SKY, 16.0); }
   // ACCRA: the editor's reflection switches (accra.frame.z the sky's, .w the sun's glitter; 1 = gpuocean's own):
   // without the sky's the surface shows the water's own colour at every angle. gpuocean had
   // var color = mix(water, skyR, fresnel) + spec;
@@ -1915,7 +2017,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   let restStretch = REST_DEPTH / u.slope / SIM_SPAN;
   let bToWorld = clamp(in.stretch, restStretch * 0.6, restStretch * 3.0);
   var patFilm = 0.0;
-  if (filmCover > 0.04 && SURF < 0.5) { patFilm = foamPlate(vec2f(in.st.x * bToWorld, colT(in.st.y)), vec2f(1.0, 0.0), filmCover, plateLod); }
+  if (filmCover > 0.04 && SURF < 0.5) { patFilm = foamPlate(vec2f(stX * bToWorld, colT(in.st.y)), vec2f(1.0, 0.0), filmCover, plateLod); }
   var maskWave = smoothstep(0.0, 0.15, patWave - (1.05 - 1.15 * accR));
   var maskFilm = smoothstep(0.0, 0.15, patFilm - (1.05 - 1.15 * filmCover));
   // ACCRA (SURF): the foam of froth.wgsl: the surf's where the water lies, or riding with the wave whose roller it is in; the wash's
@@ -1933,7 +2035,7 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
     I.sky = white * mix(vec3f(0.80, 1.02, 1.03), vec3f(1.0, 0.97, 0.90), sbF * (1.0 - smoothstep(0.02, 0.12, column))) * mix(FOAM_SKY.x, FOAM_SKY.y, accra.air.x);
     I.mirror = skyR;
     // the whitecaps: gpuocean's own, where its waves fold and as long as it keeps their foam
-    if (accR > 0.03) {
+    if (accR > 0.12) {
       let f = whitecap(in.gridXZ, waveFlow, accR, P, n, I);
       let hide = f.hide * u.opacity * (1.0 - in.calm);
       foamNew = vec4f(f.col * hide, hide);
@@ -1945,17 +2047,20 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
       // (its own edge is torn smaller than the rafts are, and it has small dark tears all through, drawn out down its front. It goes
       // over to the wash's own foam as the rafts do: ended where the wash's sheet begins, it was cut off along a ruler)
       let p = surfRoll(S, foamXZ, g);
-      let which = castAt(p);
-      var torn = plateCast(p, TURN_A, 3.1, TORN, PF, which).x;
+      // (that picture says how long a place keeps its foam: where it is high there is white, not a tear. The other way up its threads, the strings
+      // of old foam, were cut through the white, and every patch of it had a line drawn round it, 24 Dec 2026)
+      var torn = 1.0 - plateCast(p, TURN_A, 3.1, TORN, PF, which).x;
       // (close by, its edge and its holes are bubbles, not the smooth line of that picture drawn out: it lay on the wave like spilt paint)
       let near = 1.0 - smoothstep(0.006, 0.03, PF.w);
       if (near > 0.0) {
+        // (a little of it: cut out of the picture hard, each of its holes wore a white line, and the line a gap round it, 24 Dec 2026)
         let net = photoOne(p / 1.15, 1, 0.0, PF.x / 1.15, PF.y / 1.15).w;
-        torn += near * 0.75 * (0.5 - net);
+        torn += near * 0.22 * (0.5 - net);
       }
       let q = vec2f(dot(p, vec2f(-SEAWARD.y, SEAWARD.x)), 0.7 * dot(p, SEAWARD) + 0.8 * u.time);
-      grain = plateCast(q, vec2f(1.0, 0.0), 1.3, TORN, PF, which).x;
-      rolls = smoothstep(0.0, mix(0.08, 0.5, smoothstep(0.1, 0.8, PF.w)), S.roll * smoothstep(0.3, 2.6, S.s + accra.surf.x / u.slope) - 0.08 - 0.5 * torn - 0.4 * grain * grain)
+      grain = 1.0 - plateCast(q, vec2f(1.0, 0.0), 1.3, TORN, PF, which).x;
+      // (it thins out over a hand or two: all white, then with holes in it, then a net and strings of it, which are froth's to draw)
+      rolls = smoothstep(0.0, mix(0.36, 0.5, smoothstep(0.1, 0.8, PF.w)), S.roll * smoothstep(0.3, 2.6, S.s + accra.surf.x / u.slope) - 0.08 - 0.5 * torn - 0.4 * grain * grain)
             * K.foam;
     }
     // (the lip's edge is torn to drops from the moment it is thrown, and the crest carries flecks of white before it goes)
@@ -1968,17 +2073,20 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
         let p = surfRoll(S, foamXZ, g);
         // (and in larger bits the farther it is: of those too small to be seen only the mean is left, and the lip was a slip of paper from the air)
         let bit = clamp(16.0 * P.w, 1.0, 5.0);
-        let a = plateAt(p, TURN_A, 1.9 * bit, TORN, PF).x;
-        let b = plateAt(p.yx, TURN_B, 0.53 * bit, TORN, Px(PF.x.yx, PF.y.yx, PF.w)).x;
-        rolls = max(rolls, smoothstep(0.0, 0.2, e - 0.5 * a - 0.34 * b - 0.8 * (1.0 - smoothstep(0.15, 0.9, select(1.0, in.fold.y, lip > 0.02)))) * K.foam);
+        // (its threads blurred away: each hole wore them as a thin white line round it)
+        let soft = max(0.05 / max(PF.w, 1e-4), 1.0);
+        let a = 1.0 - plateAt(p, TURN_A, 1.9 * bit, TORN, Px(PF.x * soft, PF.y * soft, PF.w)).x;
+        let b = 1.0 - plateAt(p.yx, TURN_B, 0.53 * bit, TORN, Px(PF.x.yx, PF.y.yx, PF.w)).x;
+        rolls = max(rolls, smoothstep(0.0, 0.2, e - 0.5 * a - 0.34 * b - 0.8 * (1.0 - smoothstep(0.1, 0.6, select(1.0, in.fold.y, lip > 0.02)))) * K.foam);
       }
     }
     // (foam on the lip's under side is lit from above, through it: by the way that faces it came out brown)
     let nw = select(n, normalize(vec3f(n.x, abs(n.y) + 0.3, n.z)), lip > 0.01);
     if (max(raft, rolls) > 0.01) {
       // (in the roller it is no sheet of foam but the white water itself; where that is spent it is thick foam)
-      let wild = rolls * smoothstep(0.3, 0.75, S.roll);
-      var f = froth(foamXZ, foamXZ, 0.0, max(raft, rolls * mix(0.5, 0.93, smoothstep(0.15, 0.7, S.roll))), PF, nw, I);
+      let wild = smoothstep(0.42, 0.95, rolls) * smoothstep(0.3, 0.75, S.roll);
+      var f: Froth;
+      if (wild < 0.995) { f = froth(foamXZ, foamXZ, 0.0, max(raft, rolls * mix(0.5, 0.93, smoothstep(0.15, 0.7, S.roll))), PF, nw, I); }
       // (its front stands over the water and sees half the sky, the less the lower down: that shade is what gives it its height)
       let low = select(0.0, 1.0 - smoothstep(0.05, 0.75, in.world.y / max(S.hq, 0.1)), S.xq < 1.3 * S.toe && S.xq > 0.0) * S.bq;
       f.col = mix(f.col, whiteWater(nw, boil.z * (1.0 - 0.62 * low), I) * mix(1.04, 0.80, smoothstep(0.35, 0.95, grain)), wild);
@@ -1992,11 +2100,11 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
       let wild = smoothstep(0.58, 0.95, wake.z);
       var f = froth(foamXZ, foamXZ, 0.0, min(wake.z, mix(0.9, 0.62, wild)), PF, n, I);
       if (wild > 0.0) {
-        let b = churn(foamXZ * 1.6, 0.5, u.sunDir, Px(PF.x * 1.6, PF.y * 1.6, PF.w * 1.6));
-        let tears = plateAt(foamXZ, TURN_A, 1.3, TORN, PF).x;
+        let b = churn(foamXZ * 1.6, 0.5, u.sunDir, Px(PF.x * 1.6, PF.y * 1.6, PF.w * 1.6), castAt(foamXZ * 1.6));
+        let tears = 1.0 - plateAt(foamXZ, TURN_A, 1.3, TORN, PF).x;
         f.col = mix(f.col, whiteWater(normalize(vec3f(n.x + b.x * n.y, n.y, n.z + b.y * n.y)), b.z * b.z, I) * mix(1.04, 0.74, smoothstep(0.35, 0.95, tears)), wild);
         // (pierced everywhere by small holes the water shows through, the finer the nearer it is seen)
-        let fine = mix(tears, plateAt(foamXZ, TURN_B, 0.42, TORN, PF).x, 1.0 - smoothstep(0.012, 0.035, P.w));
+        let fine = mix(tears, 1.0 - plateAt(foamXZ, TURN_B, 0.42, TORN, PF).x, 1.0 - smoothstep(0.012, 0.035, P.w));
         f.hide = max(f.hide * mix(1.0, 0.55, wild), 0.92 * smoothstep(0.30, 0.80, 0.60 * wild + 0.9 * (b.w - 0.42) - 0.42 * (0.5 * tears + 0.5 * fine - 0.42)));
       }
       foamNew = vec4f(foamNew.rgb * (1.0 - f.hide) + f.col * f.hide, 1.0 - (1.0 - foamNew.a) * (1.0 - f.hide));
@@ -2038,8 +2146,8 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   hides = mix(hides, 1.0, foamMask);
   // ACCRA: the water hidden, its foam and what it mirrors are laid over the game's bed by themselves: the share
   // Fresnel reflects covers the ground, and the foam (none of the mirror from under it)
-  if (accra.origin.z > 0.5) {
-    let edge = select(1.0, 1.0 - smoothstep(-0.08, 0.0, ty), in.st.x < -500.0);
+  if (MAY_HIDE && accra.origin.z > 0.5) {
+    let edge = select(1.0, 1.0 - smoothstep(-0.08, 0.0, ty), stX < -500.0);
     let up = waterM * (1.0 - uw);
     let f = fresnel * accra.frame.z * up * (1.0 - foamMask);
     let bare = skyR * f + max(spec, vec3f(0.0)) * (accra.frame.w * up * (1.0 - foamMask)) + foamColor * foamMask;
@@ -2053,14 +2161,14 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   var covered = max(max(waterM, foamMask), ownSand);
   // The grid (st.x parked far seaward) is kept a hair above the sand wherever it runs, which gpuocean hid by cutting
   // it at the junction: where it is not cut, the water ends where the ground comes up through sea level.
-  if (in.st.x < -500.0) { covered *= 1.0 - smoothstep(-0.08, 0.0, ty); }
+  if (stX < -500.0) { covered *= 1.0 - smoothstep(-0.08, 0.0, ty); }
   // Inland water ends in a solid edge (Kobina, 18 Oct 2026: "they have this fluffy edge ... can we give them solid
   // edges?"): it covers the ground wholly out to a line accra.shore.z m (the editor's edge offset) inside the game's
   // own water edge, which is accra.shore.x m inside the shore field's zero, smoothed over a pixel. It thinned out over
   // its bed there, wherever the waves left the column thin, and the terrain cut it along ground classes that wander by
   // up to a cell: between the two lay a band of bare bed under a film, frayed at its outer edge. The bed falls away
   // from the game's edge (accraPond), so the water is never thin inside this line.
-  if (accra.levelRect.w > 0.5) {
+  if (MAY_POND && accra.levelRect.w > 0.5) {
     let inside = -(accraTap(sdfTex, accra.coastRect, in.world.xz) + accra.shore.x + accra.shore.z);
     covered = clamp(inside / max(0.7 * fwWorld, 0.02) + 0.5, 0.0, 1.0);
   }
@@ -2077,14 +2185,15 @@ fn fsMain(in: VSOut, front: bool) -> AccraOut {
   // (HULLS: and what lies behind a boat says which, by powers of four, the nearest boat's the largest: over 0 where nothing is seen through it, under
   // 0 where it is thin, there with its share. So spray laid over it takes neither away. With the eye by the water it is 2 more than its share)
   let hid = hullBy.z >= 0.0 && whole > 0.002;
-  if (SURF > 0.5 && u.camDepth > EYE_NEAR) { whole = select(min(whole, 1.0) + select(0.0, 2.0, hid), 4.0 + 64.0 * min(dist, 1000.0), whole > 0.998); }
+  if (MAY_PORT && SURF > 0.5 && u.camDepth > EYE_NEAR) { whole = select(min(whole, 1.0) + select(0.0, 2.0, hid), 4.0 + 64.0 * min(dist, 1000.0), whole > 0.998); }
   else if (SURF > 0.5 && hid) { let k = exp2(15.0 - 2.0 * hullBy.z); whole = select(-k * (1.0 + min(whole, 0.985)), 1.5 * k, whole > 0.998); }
   // (the sheet's edge is torn: bits of it are gone, the more the farther it has come down)
-  if (lip > 0.3 && tipK > 0.72 && in.shoreN.y < 0.9) {
+  // (till it is down: left whole for the last of its fall it came down as one ruled edge over a dark line, Kobina, 24 Dec 2026)
+  if ((MESH < 0.0 || MESH == 3.0) && lip > 0.15 && tipK > 0.62 && in.shoreN.y < 1.25) {
     let p = surfRoll(S, foamXZ, in.seaward / sqrt(max(gOff, 1e-4)));
-    let a = plateAt(p, TURN_A, 1.3, TORN, PF).x;
-    let b = plateAt(p.yx, TURN_B, 0.41, TORN, Px(PF.x.yx, PF.y.yx, PF.w)).x;
-    if (0.6 * a + 0.4 * b > 1.02 - 0.5 * smoothstep(0.72, 1.0, tipK) * smoothstep(0.1, 0.7, in.shoreN.y)) { discard; }
+    let a = 1.0 - plateAt(p, TURN_A, 1.3, TORN, PF).x;
+    let b = 1.0 - plateAt(p.yx, TURN_B, 0.41, TORN, Px(PF.x.yx, PF.y.yx, PF.w)).x;
+    if (0.6 * a + 0.4 * b > 1.02 - 0.62 * smoothstep(0.62, 1.0, tipK) * smoothstep(0.1, 0.8, in.shoreN.y) * (1.0 - smoothstep(1.05, 1.25, in.shoreN.y))) { discard; }
   }
   return AccraOut(vec4f(max(color, vec3f(0.0)) * covered, whole),
                   vec4f(vec3f(n.x * 0.5 + 0.5, n.z * 0.5 + 0.5, min(roughS, 1.0)) * mirror, mirror));

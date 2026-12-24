@@ -5,22 +5,27 @@
 //
 // Among the drops are clumps that spread and thin as they fly (`how` 6, the white of a splash seen from afar) and what spouts in
 // through a boat's hole (7: src/render/shore/boats.ts), and torn film, long the way it flies: the white that comes off a boat under
-// way (8: wasm/accra-sea spray.rs, with a picture of its own for `foam`). On High and Ultra the rings are not drawn here: they go on to the sea's
+// way (8: wasm/accra-sea spray.rs, with a picture of its own for `foam`), and handfuls of round drops off it (9). On High and Ultra the rings are not drawn here: they go on to the sea's
 // own water (ripples.ts), which moves them on.
 //
 // Drawn in a pass of its own after the sea's (gpuocean lays the sea over the frame, so what is drawn before it is painted
 // over), against the scene's depth read in the shader. Near, a drop is a lens: the ground above, the sky below, a bright
 // rim, a point of sun; far, its own size spread over a pixel, thinner for it, so the spray keeps its light and never sparkles.
 //
-// Cost: with nothing thrown in the last few seconds, one compare a frame and no pass. Else three instanced draws at most:
-// shoreSplash quads, 0 / 2 / 6 / 12 crowns of 320 triangles, shoreWater ring quads. (TypeScript: GPU calls, and one copy.)
+// Which of them are in the air, where each stands in its row and when the last is down is wasm/accra-sea splashes.rs.
+//
+// Cost: with nothing in the air, one compare a frame and no pass. Else three instanced draws of what is: at most shoreSplash
+// quads, 0 / 2 / 6 / 12 crowns of 320 triangles, shoreWater ring quads. (TypeScript: GPU calls, the copies to and from the kernel,
+// and the waves' height, which is asked of the sea.)
 import * as THREE from 'three';
+import * as built from '../../wasm/sea/accra_sea.js';
 import { Pass } from 'postprocessing';
 import type { SplashSheet } from '../../shore/client';
 import { memory } from '../../stream/memory';
+import { initSea, seaMemory } from '../gpuocean/sea';
 import type { Ripples } from './ripples';
 
-const INST = 12, DROPS = 16, KEEP = 6;      // (s: longer than anything here lasts)
+const INST = 12, DROPS = 16;
 export const crownsOf = (drops: number): number => (drops >= 3000 ? 12 : drops >= 1000 ? 6 : drops >= 300 ? 2 : 0);
 export interface SplashLight { sun: { position: THREE.Vector3; color: THREE.Color; intensity: number }; hemi: THREE.HemisphereLight }
 
@@ -54,6 +59,10 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
   vec4 h4(float n) { vec4 p = fract(vec4(n) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); p += dot(p, p.wzxy + 33.33); return fract((p.xxyz + p.yzzw) * p.zywx); }
   void main() {
     float how = floor(iC.z), share = fract(iC.z) / 0.99, t = uTime - iA.w, k = aC.z;
+    // (before anything is worked out: not thrown yet, not one of this group's, or down again whatever its dice: the fastest up, the latest
+    // to start, the farthest to fall. What drips has no height it goes up to)
+    float most = 1.3 * sqrt(19.62 * iB.z);
+    if (t < 0.0 || (k + 0.5) / ${DROPS.toFixed(1)} > share || ((how < 2.5 || how > 3.5) && t > 0.12 + (most + sqrt(most * most + 19.62 * (max(iA.y - iC.y, 0.0) + iC.x + 0.06))) / 9.81)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     vec4 h = h4(iC.w * 971.0 + k * 13.7 + how), g = h4(iC.w * 613.0 + k * 7.3 + 91.0);
     float sp = length(iB.xy), up = sqrt(19.62 * iB.z) * (0.35 + 0.65 * h.y), a = h.x * 6.2832, low = iA.y - 0.015;
     vec2 dir = sp > 1e-3 ? iB.xy / sp : vec2(1.0, 0.0), sd = vec2(-dir.y, dir.x), o = vec2(cos(a), sin(a)), px = vec2(0.0), vx = vec2(0.0);
@@ -64,6 +73,8 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     else if (how < 3.5) { t -= h.x * 0.5; px = iB.xy * h.x + sd * (h.z - 0.5) * 0.3; py = iB.z * (0.25 + 0.75 * h.w); up = 0.0; low = iC.y - 0.01; }
     else if (how < 4.5) { t -= g.y * 0.1; px = o * iC.x * h.z; vx = (o * 0.3 * sqrt(h.w) + iB.xy * 0.4) * up; }
     else if (how < 5.5) { t -= h.z * 0.07; px = o * iC.x * h.w; vx = o * up * 0.05; up *= 1.25 - 0.4 * h.z; }
+    // (beads: a handful of round drops at a time, some thrown far higher and wider than the rest)
+    else if (how > 8.5) { t -= h.x * 0.06; px = sd * (h.z - 0.5) * 2.4 * iC.x; vx = iB.xy * (0.45 + 0.85 * g.y) + sd * (g.x - 0.5) * 0.55 * sp; up = sqrt(19.62 * iB.z) * (0.45 + 0.85 * h.y); low = iC.y - 0.02; }
     // (film: the way it is told, faster and slower side by side, so that it draws out into a fan)
     else if (how > 7.5) { t -= h.x * 0.05; px = sd * (h.z - 0.5) * 2.0 * iC.x; vx = iB.xy * (0.7 + 0.55 * g.y) + sd * (g.x - 0.5) * 0.3 * sp; up = sqrt(19.62 * iB.z) * (0.4 + 0.65 * h.y); low = iC.y - 0.04; }
     // (what spouts in through a hull's hole: the way it is told, breaking up as it goes)
@@ -74,8 +85,11 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
     vec3 p = vec3(iA.x + px.x + vx.x * f, iA.y + py + up * t - 4.905 * t * t, iA.z + px.y + vx.y * f), v = vec3(vx.x * exp(-drag * t), up - 9.81 * t, vx.y * exp(-drag * t));
     p = (modelMatrix * vec4(p, 1.0)).xyz;
     vec3 c = (viewMatrix * vec4(p, 1.0)).xyz, w = mat3(viewMatrix) * v;
-    if (t < 0.0 || (k + 0.5) / ${DROPS.toFixed(1)} > share || p.y < low || c.z > -0.06) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    if (t < 0.0 || p.y < low || c.z > -0.06) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     float r = iB.w * 0.5 * mix(0.45, 1.6, g.z * g.z), pixel = -c.z * uPx, l = r + length(w.xy) * 0.006;
+    // (a boat's drops are round, as drops are: drawn out along their way they were strokes of a brush, Kobina, 24 Dec 2026: "I see not real
+    // water droplets in splashes")
+    if (uClear > 0.0) { r = min(r * mix(0.55, 1.5, h.w * h.w * h.w), 0.011); l = r + min(length(w.xy) * 0.0015, 0.5 * r); }
     float R = sqrt(r * r + 0.42 * pixel * pixel), L = sqrt(l * l + 0.42 * pixel * pixel);
     vec2 ax = length(w.xy) > 1e-3 ? normalize(w.xy) : vec2(0.0, 1.0);
     vPf = vec3(-1.0);
@@ -85,23 +99,37 @@ const DROP_VS = /* glsl */ `${HEAD}${VHEAD}
       R = iB.w * (0.35 + 0.5 * g.z) * (0.5 + 1.5 * q); L = R * (1.15 + min(length(w.xy) * 0.34, 2.0) * (1.0 - 0.8 * q));
       vPf = vec3(g.w * 61.0, q, pixel * 6.5 / R);
       if (q >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    } else if (how > 8.5) {
+      // (they part as they fly)
+      float q = clamp(t * 4.905 / max(up, 0.05), 0.0, 1.0);
+      R = iB.w * (0.6 + 0.8 * g.z) * (0.5 + 1.5 * q); L = R * 1.15;
+      vPf = vec3(200.0 + g.w * 61.0, q, pixel / R);
+      if (q >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     } else if (how > 7.5) {
       // (a piece of film is as long as it flies in some hundredths of a second, opens and parts as it goes, and is gone before it is down)
       float q = clamp(t * 4.905 / max(up, 0.05), 0.0, 1.0);
-      R = iB.w * (1.3 + 1.6 * g.z) * (0.6 + 1.0 * q) + 0.4 * pixel; L = clamp(length(w.xy) * (0.05 + 0.05 * g.w), R * 1.1, R * 2.6);
+      R = iB.w * (1.3 + 1.6 * g.z) * (0.6 + 1.0 * q) + 0.4 * pixel; L = R;
+      // (each turned its own way: all along the way they fly they lay side by side like the hairs of a brush, Kobina, 24 Dec 2026)
+      float turn = (g.w - 0.5) * 2.4; ax = vec2(ax.x * cos(turn) - ax.y * sin(turn), ax.x * sin(turn) + ax.y * cos(turn));
       vPf = vec3(100.0 + g.w * 61.0, q, 0.0);
       if (q >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     }
-    bool white1 = how > 7.5 || (how > 5.5 && how < 6.5);
+    bool white1 = how > 7.5 || (how > 5.5 && how < 6.5);   // (what has a picture or a field of its own, and no single drop)
     vC = aC.xy; vAx = ax;
     vD = vec4((white1 ? 1.0 : min(1.0, (r * l) / (R * L))) * smoothstep(0.0, 0.03, t) * (white1 ? smoothstep(0.7, 2.4, -c.z) : smoothstep(0.12, 0.6, -c.z)), smoothstep(1.0, 3.0, r / pixel), clamp(pixel / R, 0.08, 1.0), -c.z);
     // (thrown fast, off a boat under way, it is a streak and no drop to see into: a hand long, they were panes of glass in the air, 24 Dec 2026)
-    if (!white1) { float fast = smoothstep(3.0, 7.0, length(w)); vD.y *= 1.0 - fast; vD.x *= mix(1.0, min(1.0, 2.4 * R / L) * smoothstep(0.7, 2.2, -c.z), fast); }
-    // (what a boat throws is no drop to see into either where it flies slowly, and one before the eye was a pane as big as a hand)
-    if (!white1 && uClear > 0.0) { vD.y = 0.0; vD.x *= smoothstep(0.35, 1.0, -c.z / uClear); }
+    if (!white1 && uClear <= 0.0) { float fast = smoothstep(3.0, 7.0, length(w)); vD.y *= 1.0 - fast; vD.x *= mix(1.0, min(1.0, 2.4 * R / L) * smoothstep(0.7, 2.2, -c.z), fast); }
+    // (what a boat throws is seen into from two pixels up; one so near that it would be as big as a hand is not there. The small ones are
+    // bright for their size: each has the sun in it)
+    if (!white1 && uClear > 0.0) { vD.y = smoothstep(1.1, 2.4, r / pixel); vD.x = pow(vD.x, 0.6) * (1.0 - smoothstep(0.012, 0.03, r / -c.z)); }
+    // (y: the largest a drop of the handful may be, in the handful's own measure: water holds together to a finger's breadth, and larger ones
+    // were soap bubbles)
+    if (how > 8.5) { vD.x = smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.25, 0.6, R / -c.z)); vD.y = 0.010 / R; }
     vec2 off = vec2(ax.y, -ax.x) * aC.x * R + ax * aC.y * L;
     // (none of a piece of film shows under the water it was torn from: how far this corner stands over it, in hands)
-    if (how > 7.5) vD.y = (p.y + dot(off, viewMatrix[1].xy) - iA.y + 0.02) / 0.08;
+    // (close by the picture's own drops are as long as a finger and flat white, strokes of a brush: there the round ones carry it)
+    if (how > 7.5 && how < 8.5) vD.x *= 1.0 - 0.8 * smoothstep(0.05, 0.18, R / -c.z);
+    if (how > 7.5 && how < 8.5) vD.y = (p.y + dot(off, viewMatrix[1].xy) - iA.y + 0.02) / 0.08;
     c.xy += off;
     gl_Position = projectionMatrix * vec4(c, 1.0);
   }`;
@@ -111,10 +139,39 @@ const DROP_FS = /* glsl */ `${HEAD}${DEPTH}
   // (a field of drops, one to a cell and of every size, stretched the way they fly)
   float field(vec2 p) { vec2 i = floor(p); vec3 h = h3(i + 17.0); vec2 d = p - i - 0.3 - 0.4 * h.xy; return smoothstep(1.0, 0.45, length(d * vec2(1.0, 0.75)) / (0.08 + 0.32 * h.z * h.z)); }
   out vec4 o;
+  // a drop seen into, at q from its middle (1 at its rim) on the picture, r = q.q: what is under it above, upside down, the sky below; its
+  // rim holds the sky all round
+  vec3 lensOf(vec2 q, float r) {
+    vec3 n = vec3(q, sqrt(max(1.0 - r, 0.0))), nw = transpose(mat3(viewMatrix)) * n, s = mat3(viewMatrix) * uSunDir;
+    vec3 c = mix(mix(uGround, uHor, 0.35), mix(uHor, uSkyCol, 0.35), smoothstep(-0.55, 0.75, -nw.y)) + uHor * 0.45 * r * r * r * r * r;
+    return c + uSunCol * (pow(max(dot(reflect(-s, n), vec3(0.0, 0.0, 1.0)), 0.0), 60.0) * 6.0 + pow(max(dot(normalize(s.xy + 1e-4), -q), 0.0), 8.0) * r * 0.5);
+  }
+  // round drops, one to a cell of a field of N across, each its own size, thinning out towards the edge of the handful and as it goes;
+  // pix: a pixel in the handful's own measure. Premultiplied
+  vec4 beads(vec2 at, float N, float seed, float q, float pix, float most, vec3 far, vec2 x, vec2 y) {
+    vec2 p = at * N + seed, i = floor(p); vec3 h = h3(i + seed * 3.1), g = h3(i * 1.7 + seed + 9.0);
+    vec2 m = i + 0.28 + 0.44 * h.xy, d = p - m; float px1 = pix * N, rad = min((0.10 + 0.32 * h.z * h.z) / (0.5 + 1.5 * q), most * N * (0.22 + 0.78 * pow(fract(h.z * 7.0 + g.x), 3.0))), R = min(max(rad, 0.62 * px1), 0.5);
+    float in1 = 1.0 - smoothstep(0.35, 1.0, length(m - seed) / N + 0.4 * g.x), a = in1 * step(q * 0.85, g.y) * (1.0 - smoothstep(R - 0.5 * px1, R + 0.5 * px1, length(d))) * pow(rad / max(R, rad), 0.9);
+    if (a < 0.004) return vec4(0.0);
+    vec2 e = d / R; float into = smoothstep(1.1, 2.6, rad / px1);
+    vec3 c = far * mix(0.8, 1.15, g.z) + uSunCol * step(0.86, g.z) * 0.8;
+    if (into > 0.0) c = mix(c, lensOf(x * e.x + y * e.y, min(dot(e, e), 1.0)), into);
+    a *= mix(1.0, mix(0.82, 0.95, smoothstep(0.3, 1.0, dot(e, e))), into);
+    return vec4(c * a, a);
+  }
   void main() {
     float r = dot(vC, vC);
-    if ((r > 1.0 && vPf.x < 99.0) || behind(vD.w, 0.03)) discard;
+    // (a handful's drops lie to an eighth past its rim: nothing in its corners either)
+    if ((r > 1.0 && (vPf.x < 99.0 || (vPf.x >= 199.0 && r > 1.27))) || behind(vD.w, 0.03)) discard;
     vec3 far = white();
+    if (vPf.x >= 199.0) {
+      vec2 x = vec2(vAx.y, -vAx.x), y = vAx;
+      vec4 a = beads(vC, 4.1, vPf.x - 199.0, vPf.y, vPf.z, vD.y, far, x, y), b = beads(vC, 8.3, vPf.x - 180.0, vPf.y, vPf.z, vD.y, far, x, y);
+      a = (a + b * (1.0 - a.a)) * (vD.x * smoothstep(1.0, 0.85, vPf.y));
+      if (a.a < 0.004) discard;
+      o = seen(a);
+      return;
+    }
     if (vPf.x >= 99.0) {
       // (a picture of torn water, threads and beads and the thin sheet at their foot, one of four and either way round; each bit of it lasts its
       // own time (wasm/accra-sea froth.rs film: uFoam is that picture where this kind is thrown). White as a whole it was a petal, cut out of
@@ -153,11 +210,8 @@ const DROP_FS = /* glsl */ `${HEAD}${DEPTH}
       return;
     }
     vec2 q = vec2(vAx.y, -vAx.x) * vC.x + vAx * vC.y;
-    vec3 n = vec3(q, sqrt(1.0 - r)), nw = transpose(mat3(viewMatrix)) * n, s = mat3(viewMatrix) * uSunDir;
-    // through it, upside down: what is under it above, the sky below; its rim holds the sky all round
-    vec3 lens = mix(mix(uGround, uHor, 0.35), mix(uHor, uSkyCol, 0.35), smoothstep(-0.55, 0.75, -nw.y)) + uHor * 0.7 * r * r * r;
-    lens += uSunCol * (pow(max(dot(reflect(-s, n), vec3(0.0, 0.0, 1.0)), 0.0), 60.0) * 6.0 + pow(max(dot(normalize(s.xy + 1e-4), -q), 0.0), 8.0) * r * 0.5);
-    float a = vD.x * mix(0.75, mix(0.42, 0.95, smoothstep(0.3, 1.0, r)), vD.y) * (1.0 - smoothstep(1.0 - vD.z, 1.0, sqrt(r)));
+    vec3 lens = lensOf(q, r);
+    float a = vD.x * mix(0.85, mix(0.72, 0.95, smoothstep(0.3, 1.0, r)), vD.y) * (1.0 - smoothstep(1.0 - vD.z, 1.0, sqrt(r)));
     o = seen(vec4(mix(far, lens, vD.y) * a, a));
   }`;
 const CROWN_VS = /* glsl */ `${HEAD}${VHEAD}
@@ -273,33 +327,28 @@ const RAIN_FS = /* glsl */ `${HEAD}${DEPTH}
     o = seen(vec4(white() * a, a));
   }`;
 
-/** a row of instances written round and round: the oldest give way */
+/** a row of instances as the kernel keeps them (splashes.rs Row): those in the air first, and only they are drawn */
 class Row {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly buf: THREE.InstancedInterleavedBuffer;
-  private at = 0;
+  private from: Float32Array | null = null;
   constructor(private readonly most: number, g: THREE.InstancedBufferGeometry, m: THREE.ShaderMaterial) {
     this.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(most * INST), INST);
-    for (let k = 0; k < most; k++) this.buf.array[k * INST + 3] = -1e6;
     this.buf.setUsage(THREE.DynamicDrawUsage);
     ['iA', 'iB', 'iC'].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buf, 4, k * 4)));
-    g.instanceCount = most;
+    g.instanceCount = 0;
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
     memory.add('shore', most * INST * 4);
   }
-  put(a: Float32Array, n: number): void {
-    const from = Math.max(0, n - this.most), b = this.buf.array as Float32Array;
-    for (let k = from; k < n;) {
-      const m = Math.min(n - k, this.most - this.at);
-      b.set(a.subarray(k * INST, (k + m) * INST), this.at * INST);
-      this.buf.addUpdateRange(this.at * INST, m * INST);
-      this.at = (this.at + m) % this.most; k += m;
-    }
+  /** the row as it lies at `at` in the kernel's memory, whole: a part of a buffer the GPU is still reading costs more to send than all of it */
+  send(at: number): void {
+    const m = seaMemory().buffer;
+    if (this.from?.buffer !== m || this.from.byteOffset !== at) this.from = new Float32Array(m, at, this.most * INST);
+    this.buf.array.set(this.from);
     this.buf.needsUpdate = true;
   }
-  clear(): void { for (let k = 0; k < this.most; k++) this.buf.array[k * INST + 3] = -1e6; this.buf.clearUpdateRanges(); this.buf.needsUpdate = true; }
 }
 const inst = (at: number[], size: number, ix: number[]): THREE.InstancedBufferGeometry => {
   const g = new THREE.InstancedBufferGeometry();
@@ -314,12 +363,12 @@ export class Splashes {
   readonly pass: Pass | null;
   private scene = new THREE.Scene();
   private mine: THREE.Mesh[] = [];
-  private readonly drops: Row;
-  private readonly crowns: Row | null = null;
-  private readonly rings: Row | null = null;
+  /** drops, crowns, rings, as the kernel has them */
+  private readonly rows: (Row | null)[] = [null, null, null];
   private readonly rain: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null = null;
   private readonly high: THREE.DataTexture | null = null;
-  private readonly rainXY = new Float64Array(GRID * GRID * 2);
+  /** null: the sea's module is not in yet, and what is told is not seen */
+  private k: InstanceType<typeof built.SplashRows> | null = null;
   private readonly at = new THREE.Vector2(NaN, NaN);
   private until = 0;
   /** the clock what is told is thrown by (s): the page's; the boats' spray goes by the boats' own (src/render/water/boatSpray.ts) */
@@ -342,16 +391,16 @@ export class Splashes {
       forceSinglePass: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     const c: number[] = [], ix: number[] = [];
     for (let k = 0; k < DROPS; k++) { for (const [x, y] of quad) c.push(x, y, k); for (const i of QUAD) ix.push(k * 4 + i); }
-    this.drops = new Row(Math.ceil(drops / DROPS), inst(c, 3, ix), raw(DROP_VS, DROP_FS));
-    if (rings > 0) { this.rings = new Row(rings, inst(quad.flat(), 2, QUAD), raw(RING_VS, RING_FS)); this.scene.add(this.rings.mesh); }
+    const row = (this.rows[0] = new Row(Math.ceil(drops / DROPS), inst(c, 3, ix), raw(DROP_VS, DROP_FS)));
+    if (rings > 0) { const r = (this.rows[2] = new Row(rings, inst(quad.flat(), 2, QUAD), raw(RING_VS, RING_FS))); this.scene.add(r.mesh); }
     const n = crowns;
     if (n) {
       const p: number[] = [], q: number[] = [], A = 40, B = 4;
       for (let b = 0; b <= B; b++) for (let a = 0; a <= A; a++) { p.push(a / A, b / B); if (a < A && b < B) { const i = b * (A + 1) + a; q.push(i, i + 1, i + A + 1, i + A + 1, i + 1, i + A + 2); } }
-      this.crowns = new Row(n, inst(p, 2, q), raw(CROWN_VS, CROWN_FS));
-      this.scene.add(this.crowns.mesh);
+      const r = (this.rows[1] = new Row(n, inst(p, 2, q), raw(CROWN_VS, CROWN_FS)));
+      this.scene.add(r.mesh);
     }
-    this.scene.add(this.drops.mesh);
+    this.scene.add(row.mesh);
     if (rain > 0) {
       this.high = new THREE.DataTexture(new Uint16Array(GRID * GRID), GRID, GRID, THREE.RedFormat, THREE.HalfFloatType);
       this.high.internalFormat = 'R16F'; this.high.minFilter = this.high.magFilter = THREE.LinearFilter; this.high.unpackAlignment = 1; this.high.needsUpdate = true;
@@ -371,13 +420,15 @@ export class Splashes {
       for (const m of own) m.onBeforeRender = (r) => { this.lit(r.domElement.height); };
     }
     this.pass = into ? null : new SplashPass(this, (r, into) => this.draw(r, into), (t) => { this.u.uDepth.value = t; });
+    void initSea().then(() => { this.k = new built.SplashRows(Math.ceil(drops / DROPS), n, Math.max(0, rings)); });
     // (each program's first use on the loading screen, not with the first step into the sea)
     if (!into) void renderer.compileAsync(this.scene, view);
   }
   /** a frame: how hard it rains on the shore round the camera (0: it does not, or there is no sand near), and the ground's
    *  heights (x, y pairs), asked again when the camera has gone 3 m: 625 of them in one call */
   raining(k: number, camera: THREE.Vector3, heights: (xy: Float64Array) => ArrayLike<number>): void {
-    if (!this.rain) return;
+    const s = this.k;
+    if (!this.rain || !s) return;
     this.rain.visible = k > 0.01;
     if (!this.rain.visible) return;
     this.u.uRain.value.x = Math.min(1, 0.15 + k * 0.85);
@@ -385,11 +436,10 @@ export class Splashes {
     // (ahead of the camera, where they are seen)
     const a = this.u.uAtR.value, e = this.view.matrixWorld.elements, f = 5 / Math.max(0.2, Math.hypot(e[8], e[10])), x = Math.round((camera.x - e[8] * f) / 3) * 3, z = Math.round((camera.z - e[10] * f) / 3) * 3;
     if (a.x === x && a.z === z && Math.abs(a.y - camera.y) < 8) return;
-    const xy = this.rainXY, d = this.high!.image.data as Uint16Array, y = Math.round(camera.y);
-    for (let j = 0, i = 0; j < GRID; j++) for (let q = 0; q < GRID; q++, i += 2) { xy[i] = x + q - RAIN / 2; xy[i + 1] = -(z + j - RAIN / 2); }
-    const h = heights(xy);
-    // (none where the sea is deeper than a shin: its own surface has the rain's rings)
-    for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(h[i] < this.tide - 0.3 ? -100 : Math.max(h[i], this.tide) - y);
+    const n = GRID * GRID, y = Math.round(camera.y), at = s.rain_places(x, z), h = heights(new Float64Array(seaMemory().buffer, at, n * 2));
+    new Float64Array(seaMemory().buffer, s.rain_ground(), n).set(h);
+    const o = s.rain_high(this.tide, y);
+    (this.high!.image.data as Uint16Array).set(new Uint16Array(seaMemory().buffer, o, n));
     this.high!.needsUpdate = true;
     a.set(x, y, z, 0);
   }
@@ -403,26 +453,49 @@ export class Splashes {
   level: ((x: number, z: number) => number) | null = null;
   /** groups of drops, crowns and rings just told, about (ox, oz); `own`: where they are is known exactly (a boat's spouts) */
   put(s: SplashSheet, own = false): void {
-    if (this.at.x !== s.ox || this.at.y !== s.oz) {
-      this.at.set(s.ox, s.oz);
-      for (const r of [this.drops, this.crowns, this.rings]) if (r) { r.clear(); r.mesh.matrix.makeTranslation(s.ox, 0, s.oz); r.mesh.matrixWorldNeedsUpdate = true; }
-    }
-    const a = new Float32Array(s.data), [d, c, g] = s.n;
-    // (the worker's clock is the page's; told from this one's beginning, to keep a float's milliseconds)
-    for (let k = 0; k < d + c + g; k++) a[k * INST + 3] -= this.epoch;
+    const k = this.k, [d, c, g] = s.n;
+    if (!k) return;
+    const a = new Float32Array(s.data), all = d + c + g, at = k.stage(all);
+    new Float32Array(seaMemory().buffer, at, all * INST).set(a.length > all * INST ? a.subarray(0, all * INST) : a);
     // (out past the wash the worker knows the tide and not the wave that stands there: up on that)
     // (and the drawn rings with them: they lay 36 cm under Low's and Medium's sheet)
-    if (this.level && !own) for (let k = 0, n = d + c + (this.ripples ? 0 : g), x = NaN, z = NaN, up = 0; k < n; k++) {
-      const i = k * INST;
-      if (Math.abs(a[i + 1] - this.tide) > 0.004) continue;
-      if (a[i] !== x || a[i + 2] !== z) { x = a[i]; z = a[i + 2]; up = this.level(s.ox + x, s.oz + z); }
-      if (Number.isFinite(up)) a[i + 1] = up;
+    if (this.level && !own) {
+      const n = k.spots(d + c + (this.ripples ? 0 : g), this.tide), o = k.spots_ptr() >> 2;
+      let f = new Float32Array(seaMemory().buffer);
+      for (let i = 0; i < n; i++) {
+        const up = this.level(s.ox + f[o + i * 3], s.oz + f[o + i * 3 + 1]);
+        // (the sea's answer may have made the memory larger)
+        if (f.buffer !== seaMemory().buffer) f = new Float32Array(seaMemory().buffer);
+        f[o + i * 3 + 2] = up;
+      }
+      if (n) k.raise();
     }
-    if (d) this.drops.put(a, d);
-    if (c) this.crowns?.put(a.subarray(d * INST), c);
-    if (g && this.ripples) this.ripples.put(a, d + c, g, s.ox, s.oz, this.epoch);
-    else if (g) this.rings?.put(a.subarray((d + c) * INST), g);
-    this.until = this.now() + KEEP;
+    this.lay(d, c, this.ripples ? 0 : g, s.ox, s.oz);
+    if (g && this.ripples) this.ripples.put(a, d + c, g, s.ox, s.oz, 0);
+  }
+  /** the boats' spray: `n` groups of drops as they lie at `from` in the kernel's own memory, about (ox, oz) */
+  fly(from: number, n: number, ox: number, oz: number): void {
+    if (!this.k) return;
+    this.k.take(from, n);
+    this.lay(n, 0, 0, ox, oz);
+  }
+  /** what was handed to the kernel, into the rows */
+  private lay(d: number, c: number, g: number, ox: number, oz: number): void {
+    const k = this.k!;
+    if (this.at.x !== ox || this.at.y !== oz) {
+      this.at.set(ox, oz);
+      k.clear();
+      for (let i = 0; i < 3; i++) { const r = this.rows[i]; if (r) { r.mesh.geometry.instanceCount = 0; r.mesh.matrix.makeTranslation(ox, 0, oz); r.mesh.matrixWorldNeedsUpdate = true; } }
+    }
+    // (their times by the page's clock, or the boats'; from this one's beginning on, to keep a float's milliseconds)
+    k.lay(d, c, g, this.epoch, this.now());
+    for (let i = 0; i < 3; i++) {
+      const r = this.rows[i];
+      if (!r || !(i ? i > 1 ? g : c : d)) continue;
+      r.mesh.geometry.instanceCount = k.live(i);
+      r.send(k.row_ptr(i));
+    }
+    this.until = this.epoch + k.until();
     this.told++;
   }
   /** a frame, where they are drawn with the scene: none of them there with nothing in the air */

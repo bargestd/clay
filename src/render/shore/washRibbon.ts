@@ -160,9 +160,11 @@ export class WashRibbon {
   /** the block as it is now, for every square drawn after */
   take(b: Float32Array): void {
     const t = b[SEA.time], n = b[SEA.columns], m = b[SEA.nodes], c = this.cols, d = this.nodes;
-    // (as they lie in the sea's memory: read at once, by the draws that follow)
-    c.image.data = b.subarray(b[SEA.atColumns], b[SEA.atColumns] + n * 8) as Float32Array<ArrayBuffer>; c.needsUpdate = true;
-    d.image.data = b.subarray(b[SEA.atNodes], b[SEA.atNodes] + n * m * 2) as Float32Array<ArrayBuffer>; d.needsUpdate = true;
+    // (as they lie in the sea's memory: read at once, by the draws that follow. The two windows on it are kept while it lies where it lay)
+    const at = b[SEA.atColumns], on = b[SEA.atNodes], i = c.image.data as Float32Array, j = d.image.data as Float32Array;
+    if (i.buffer !== b.buffer || i.byteOffset !== b.byteOffset + at * 4 || i.length !== n * 8) c.image.data = b.subarray(at, at + n * 8) as Float32Array<ArrayBuffer>;
+    if (j.buffer !== b.buffer || j.byteOffset !== b.byteOffset + on * 4 || j.length !== n * m * 2) d.image.data = b.subarray(on, on + n * m * 2) as Float32Array<ArrayBuffer>;
+    c.needsUpdate = d.needsUpdate = true;
     this.u.uN.value.set(n, m, b[SEA.runUp], this.was === this.was ? Math.min(0.25, Math.max(0, t - this.was)) : 0);
     this.was = t;
   }

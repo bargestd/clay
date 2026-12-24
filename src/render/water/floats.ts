@@ -19,6 +19,7 @@ export class Floats {
   private busy = false;
   private noise = false;
   private calmGen = -1;
+  private looked = false;
   private readonly hulls: Hulls | null;
   /** the boats under way (Quality.wakes); null: none ever go */
   runs: BoatRuns | null = null;
@@ -37,6 +38,12 @@ export class Floats {
   frame(now: number, still: boolean, assets: PlacedAssets | null, sea: GpuSea | null, eye: { x: number; y: number; z: number }, level = 0, dt = 0): void {
     buoyLift.value = sea ? 0 : level;
     const runs = this.runs;
+    // (before anything is chosen by it; with no boats that go there is nobody who knows the camera, and everything counts as seen)
+    if (this.hulls?.ready || runs?.kernel) {
+      const looked = runs?.look(eye) ?? false;
+      if (this.looked && !looked) built.view_none();
+      this.looked = looked;
+    }
     runs?.frame(still ? 0 : dt, eye, sea, level);
     if (assets) this.hulls?.frame(now / 1000, assets, runs, sea, eye);
     if (!still && this.hz > 0 && assets && (assets.floating || runs?.count) && sea && !sea.ocean.failed && !this.busy && now - this.at > 1000 / this.hz) {
@@ -84,6 +91,8 @@ class Hulls {
   private many = 0;
   private lot = -1;
   private block = new Float32Array(0);
+  /** the hulls in it, without its head */
+  private rows = new Float32Array(0);
   private any = false;
 
   constructor(private readonly most: number, private readonly uniforms: HullUniforms) {
@@ -97,6 +106,9 @@ class Hulls {
       this.k = new built.HullBlock();
     });
   }
+
+  /** the module is in */
+  get ready(): boolean { return this.k !== null; }
 
   private boats(assets: PlacedAssets, runs: BoatRuns | null): void {
     this.gen = assets.buoyGen;
@@ -133,8 +145,8 @@ class Hulls {
     const n = this.any ? this.k.frame(eye.x, eye.z, t, buoyOn.value > 0.5, buoyLift.value, this.most) : 0;
     if (n > 0) {
       const m = seaMemory().buffer, at = this.k.ptr();
-      if (this.block.buffer !== m || this.block.byteOffset !== at) this.block = new Float32Array(m, at, this.size);
-      const x = this.uniforms.uHulls.value; (x.image.data as Float32Array).set(this.block.subarray(3)); x.needsUpdate = true;
+      if (this.block.buffer !== m || this.block.byteOffset !== at) { this.block = new Float32Array(m, at, this.size); this.rows = this.block.subarray(3); }
+      const x = this.uniforms.uHulls.value; (x.image.data as Float32Array).set(this.rows); x.needsUpdate = true;
     }
     if (sea) sea.ocean.setHulls(this.block, n);
     // (and to the pass that lays the sea over the picture: a boat's planks are dry on her inside)

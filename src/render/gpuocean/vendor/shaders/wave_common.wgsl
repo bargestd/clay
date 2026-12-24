@@ -160,6 +160,19 @@ fn layerUV(xz: vec2f, i: i32) -> vec2f {
 // heightmap's grid. See accraCalm.
 @group(0) @binding(18) var calmTex: texture_2d<f32>;
 
+// ACCRA: what there may be in this frame, a bit each (../../programs.ts MAY). A pixel's program pays for all that is written in it, asked for or not:
+// these, with none of them there, were 1.5 ms of the sea from 30 m up (24 Dec 2026). So the sea has a program for what there is; the
+// one with every bit set can draw anything, and each of the others gives the same picture where what it lacks is not there.
+override MAY: u32 = 0xffffffffu;
+override MAY_PORT: bool = (MAY & 1u) != 0u;   // the eye at the water or in it
+override MAY_RAIN: bool = (MAY & 2u) != 0u;
+override MAY_DECK: bool = (MAY & 4u) != 0u;   // gpuocean's own clouds
+override MAY_LOOKS: bool = (MAY & 8u) != 0u;  // water looks drawn in the editor
+override MAY_HIDE: bool = (MAY & 16u) != 0u;  // a part of the sea hidden there
+override MAY_BODIES: bool = (MAY & 32u) != 0u; // gpuocean's own rocks
+override MAY_POND: bool = (MAY & 64u) != 0u;  // inland water
+override MAY_OWN: bool = (MAY & 128u) != 0u;  // a bed drawn in the editor
+
 struct AccraUniforms {
   // x of the west edge, z of the north edge, 1 / texel size, 1 when the texture is there
   coastRect: vec4f,
@@ -222,12 +235,16 @@ struct AccraUniforms {
   // water goes round
   sheets: array<vec4f, 6>,
   // the water seen from in it (../../composite.ts under()): the light it gives back looked along level just under the surface (rgb, this
-  // frame's radiance), w: how fast the daylight goes with depth, against what a ray loses; and what a ray loses a metre (rgb), w: 1
-  // while the surface's grid is drawn in about the eye (ocean.wgsl warpVertex)
+  // frame's radiance), w: how fast the daylight goes with depth, against what a ray loses; and what a ray loses a metre (rgb)
   under: vec4f,
   underSigma: vec4f,
   // where the wakes' tiles lie (../../wakeRead.wgsl): the corner in the local frame (x, z), 1 / its side, 1 while there is a wake in it
   wakes: array<vec4f, 4>,
+  // how finely the surface's meshes are drawn (wasm/accra-sea lod.rs). x: how many pixels a cell is to be (0: every cell there is), y: how
+  // many pixels a metre takes a metre off
+  lod: vec4f,
+  // what of the frame boats can take from the sea or lay foam on, in its pixels: left, top, right, bottom (hull.rs seen)
+  hullRect: vec4f,
 }
 @group(0) @binding(16) var<uniform> accra: AccraUniforms;
 
@@ -258,7 +275,7 @@ fn accraInland(xz: vec2f, cell: f32) -> bool {
   // Inland water is the other way round: land with a little water in it, and a channel is narrower than a far cell,
   // so point samples would miss it. Binding 13 is then a pyramid of "any water in this texel" (-1000, else 0.5), read
   // at the level whose texels are as large as the vertex's triangles reach.
-  if (accra.levelRect.w > 0.5) {
+  if (MAY_POND && accra.levelRect.w > 0.5) {
     let size = vec2f(textureDimensions(bedDetailTex, 0));
     let lod = clamp(ceil(log2(2.0 * (2.4 * cell + 8.0) * accra.detailRect.z)), 0.0, f32(textureNumLevels(bedDetailTex)) - 1.0);
     let uv = clamp((xz - accra.detailRect.xy) * accra.detailRect.z / size, vec2f(0.0), vec2f(1.0));
@@ -272,7 +289,7 @@ fn accraInland(xz: vec2f, cell: f32) -> bool {
 // Height of the water's surface above sea level: the tide's for the sea (0 without the surf); inland, the terrain's where the nearest water is (the
 // pipeline flattened it under every water body, and the game paints it as water there).
 fn accraLevel(xz: vec2f) -> f32 {
-  if (accra.levelRect.w < 0.5) { return accra.surf.x; }
+  if (!MAY_POND || accra.levelRect.w < 0.5) { return accra.surf.x; }
   return accraTap(levelTex, accra.levelRect, xz);
 }
 
@@ -293,7 +310,7 @@ fn accraCalm(xz: vec2f) -> f32 {
 
 // x: signed distance to the waterline (negative in the sea), y: height of the ground under the sea
 fn accraSea(xz: vec2f) -> vec2f {
-  if (accra.levelRect.w > 0.5) { return accraPond(xz); }
+  if (MAY_POND && accra.levelRect.w > 0.5) { return accraPond(xz); }
   var bed = accraBed(xz);
   // Away from the coast field the heightmap stands in for the distance: the shelf falls 1:50 from 0.3 m at the shore,
   // so in the sea the depth IS the distance offshore; on land only the sign matters.

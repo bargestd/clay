@@ -5,6 +5,8 @@
 //! (src/render/kit/material.ts FLOAT_NORMAL). When the physics floats the boats it writes the block instead, with the water
 //! that stands inside them.
 
+use crate::view;
+
 pub const STATIONS: usize = 16;
 /// a header: how many hulls, how many stations, how many numbers a hull
 pub const HEADER: usize = 3;
@@ -22,6 +24,8 @@ pub const ROW: usize = 16 + 1 + STATIONS * 3 + 1;
 const REACH: f64 = 260.0;
 /// the nearest are looked for again once the camera has gone this far (m)
 const AGAIN: f64 = 4.0;
+/// how far outside the picture a boat still has one (m): the foam and the shade along her side, and she herself upside down in the water
+const BESIDE: f64 = 18.0;
 
 #[derive(Default)]
 pub struct Hulls {
@@ -38,6 +42,25 @@ pub struct Hulls {
     /// how far boats have gone since (m)
     gone: f32,
     pub block: Vec<f32>,
+}
+
+/// what of the picture boats can take from the sea or lay foam on: a rectangle round all of them, 0 to 1 across and down it (left, top, right,
+/// bottom; none: nothing is in it). `round`: a boat's middle and a reach each, `m`: world to clip, three's
+pub fn seen(round: &[f64], m: &[f64]) -> [f64; 4] {
+    let mut o = [2.0f64, 2.0, -1.0, -1.0];
+    for b in round.chunks_exact(4).filter(|b| b[3] > 0.0) {
+        for c in 0..8 {
+            let e = |k: usize| b[k] + if c >> k & 1 == 0 { -b[3] } else { b[3] };
+            let (x, y, z) = (e(0), e(1), e(2));
+            let at = |r: usize| m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r];
+            let w = at(3);
+            // (about the eye, or behind it)
+            if w < 0.05 { if (0..8).any(|c| { let e = |k: usize| b[k] + if c >> k & 1 == 0 { -b[3] } else { b[3] }; m[3] * e(0) + m[7] * e(1) + m[11] * e(2) + m[15] >= 0.05 }) { return [0.0, 0.0, 1.0, 1.0]; } break; }
+            let (u, v) = (0.5 + 0.5 * at(0) / w, 0.5 - 0.5 * at(1) / w);
+            o = [o[0].min(u), o[1].min(v), o[2].max(u), o[3].max(v)];
+        }
+    }
+    o
 }
 
 /// the turn of a matrix's columns (each a unit long) as x, y, z, w
@@ -98,7 +121,8 @@ impl Hulls {
         self.rate[first * 3..(first + n) * 3].copy_from_slice(&rate[..n * 3]);
     }
     /// the block for an eye at (x, z) at time `t` (s, the page's clock); `riding`: by the place worker's answers, else by the
-    /// clock's slow swell about `lift`, the flat sheet's own height. Gives how many hulls are in it
+    /// clock's slow swell about `lift`, the flat sheet's own height. Gives how many hulls are in it: of the nearest `most` those the
+    /// picture has any of (view.rs), still the nearest first
     pub fn frame(&mut self, x: f64, z: f64, t: f64, riding: bool, lift: f64, most: usize) -> usize {
         let n = self.rows.len() / ROW;
         if self.gone as f64 > AGAIN || self.from.is_none_or(|f| (f[0] - x).hypot(f[1] - z) > AGAIN) {
@@ -110,10 +134,12 @@ impl Hulls {
             self.near.clear();
             self.near.extend(near.iter().take(MOST).map(|v| v.1));
         }
-        let count = self.near.len().min(most).min(MOST);
-        self.block[..HEADER].copy_from_slice(&[count as f32, STATIONS as f32, HULL as f32]);
-        for (j, &k) in self.near.iter().take(count).enumerate() {
+        let view = view::now();
+        let mut j = 0;
+        for &k in self.near.iter().take(most.min(MOST)) {
             let r = &self.rows[k * ROW..(k + 1) * ROW];
+            let long = (r[16] * (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt()) as f64;
+            if !view::sees(&view, [r[12] as f64, 0.0, r[14] as f64], 0.5 * long + BESIDE) { continue; }
             let (a, v) = (&self.at[k * 4..k * 4 + 4], &self.rate[k * 3..k * 3 + 3]);
             let (heave, pitch, roll) = if riding {
                 let dt = (t - a[3] as f64).clamp(0.0, 0.12);
@@ -147,8 +173,10 @@ impl Hulls {
                 out[13 + s * 3] = (r[from + 1] as f64 * size[1]) as f32;
                 out[14 + s * 3] = (r[from + 2] as f64 * size[1]) as f32;
             }
+            j += 1;
         }
-        count
+        self.block[..HEADER].copy_from_slice(&[j as f32, STATIONS as f32, HULL as f32]);
+        j
     }
 }
 
@@ -230,5 +258,43 @@ mod tests {
         // (the turn it is handed out with is one: its length)
         let q = &h.block[HEADER + 3..HEADER + 7];
         assert!((q.iter().map(|v| v * v).sum::<f32>() - 1.0).abs() < 1e-5);
+    }
+    /// a boat the picture has any of has the same numbers whether or not the others are left out, and those behind the eye have none
+    #[test]
+    fn hulls_in_view() {
+        let mut h = Hulls::new();
+        let rows: Vec<f32> = (0..24).flat_map(|k| { let a = k as f32 * 0.9; boat((20.0 + 6.0 * k as f32) * a.sin(), (20.0 + 6.0 * k as f32) * a.cos(), a) }).collect();
+        h.set(&rows);
+        let (mut drawn, mut left) = (0, 0);
+        for i in 0..700 {
+            let (eye, way) = ([30.0 * (i as f64 * 0.02).sin(), 1.8, 30.0 * (i as f64 * 0.031).cos()], i as f64 * 0.05);
+            view::tell(None);
+            let n = h.frame(eye[0], eye[2], i as f64 * 0.05, false, 0.0, 8);
+            let all = h.block.clone();
+            let v = view::tests::level(eye, way, None);
+            view::tell(Some(v));
+            let m = h.frame(eye[0], eye[2], i as f64 * 0.05, false, 0.0, 8);
+            assert!(n == 8 && h.block[0] == m as f32);
+            let mut j = 0;
+            for b in all[HEADER..].chunks_exact(HULL) {
+                if j < m && h.block[HEADER + j * HULL..HEADER + (j + 1) * HULL] == *b { j += 1; continue; }
+                assert!(!v.sees([b[0] as f64, 0.0, b[2] as f64], b[8] as f64 + 10.0));
+                left += 1;
+            }
+            assert_eq!(j, m);
+            drawn += m;
+        }
+        view::tell(None);
+        assert!(drawn > 1000 && left > 2000, "{drawn} {left}");
+    }
+    #[test]
+    fn rectangle() {
+        // (an eye at the middle looking down -z, 90 degrees up and across)
+        let m = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, -1.0, 0.0, 0.0, -0.1, 0.0];
+        let near = |a: [f64; 4], b: [f64; 4]| a.iter().zip(&b).all(|(a, b)| (a - b).abs() < 1e-9);
+        assert!(near(super::seen(&[0.0, 0.0, -11.0, 1.0], &m), [0.45, 0.45, 0.55, 0.55]));
+        assert!(near(super::seen(&[0.0, 0.0, -0.5, 1.0], &m), [0.0, 0.0, 1.0, 1.0]));
+        assert!(near(super::seen(&[0.0, 0.0, 9.0, 1.0, 0.0, 0.0, 0.0, 0.0], &m), [2.0, 2.0, -1.0, -1.0]));
+        assert!(near(super::seen(&[0.0, 0.0, 9.0, 1.0, 5.0, 5.0, -11.0, 1.0], &m), [0.5 + 0.5 * 4.0 / 12.0, 0.5 - 0.3, 0.8, 0.5 - 0.5 * 4.0 / 12.0]));
     }
 }

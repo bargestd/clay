@@ -26,6 +26,9 @@ export class Ripples {
   private readonly picture: GPUTexture;
   private readonly sim: GPUBuffer; private readonly deep: GPUBuffer; private readonly blobs: GPUBuffer; private readonly win: GPUBuffer;
   private readonly simData = new ArrayBuffer(SLOT * 3);
+  /** a step's numbers in it, whole ones and others (three steps a frame at the most) */
+  private readonly simI = [0, 1, 2].map((k) => new Int32Array(this.simData, SLOT * k, 3));
+  private readonly simF = [0, 1, 2].map((k) => new Float32Array(this.simData, SLOT * k, 8));
   private readonly winData = new Float32Array(8);
   private deeps: Deeps | null = null;
   /** the square's corner (world x, z): whole cells, moved eight at a time */
@@ -90,7 +93,7 @@ export class Ripples {
     this.left = Math.max(0, this.left - steps * STEP);
     this.x = x; this.z = z; this.shown = true;
     for (let k = 0; k < steps; k++) {
-      const i = new Int32Array(this.simData, SLOT * k, 3), f = new Float32Array(this.simData, SLOT * k, 8);
+      const i = this.simI[k], f = this.simF[k];
       i[0] = k ? 0 : sx; i[1] = k ? 0 : sz; i[2] = n; f[3] = STEP; f[4] = cell; f[5] = d.cell; f[6] = (x - d.x) / d.cell; f[7] = (z - d.z) / d.cell;
     }
     q.writeBuffer(this.sim, 0, this.simData);

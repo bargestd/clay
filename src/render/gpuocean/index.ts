@@ -104,6 +104,10 @@ export interface GpuSeaOptions {
   godSteps?: number;
   /** Quality.surf: which look the sea is made for (0: as it was), and the city's shadows for it, if there are any */
   surf?: number;
+  /** Quality.seaLod: how many pixels wide a cell of the sea's meshes is to be, with the surf */
+  lod?: number;
+  /** Quality.seaWorker, with the surf */
+  apart?: boolean;
   /** Quality.hulls: the most boats the sea is kept out of */
   hulls?: number;
   /** whether it reads the rings the shore makes round whoever wades (Quality.shoreWater; ocean.setRipples) */
@@ -129,15 +133,16 @@ function cityShade(s: CityShadow): SeaShadow {
 
 /** null where gpuocean cannot run (no WebGPU): the caller keeps its own sea */
 export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
-  const [shared, scene] = await Promise.all([GpuOcean.shared(), seaScene(o.data, o.ground, (o.surf ?? 0) >= 1)]);
+  const [shared, scene] = await Promise.all([GpuOcean.shared((o.surf ?? 0) >= 1), seaScene(o.data, o.ground, (o.surf ?? 0) >= 1)]);
   if (!shared) return null;
   const { quality, scale, samples, refraction } = o, surf = Math.min(3, Math.max(0, Math.round(o.surf ?? 0)));
-  const ocean = await GpuOcean.create(shared, { scene, params: surf > 1 ? { ...OCEAN_PARAMS, ...SEA_NET } : OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: (o.envSteps > 0 || surf > 0) && samples === 1, surf, hulls: o.hulls, ripples: o.ripples, wakes: o.wakes });
+  const ocean = await GpuOcean.create(shared, { scene, params: surf > 1 ? { ...OCEAN_PARAMS, ...SEA_NET } : OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: (o.envSteps > 0 || surf > 0) && samples === 1, surf, apart: o.apart, lod: o.lod, hulls: o.hulls, ripples: o.ripples, wakes: o.wakes });
   if (o.data.beach) ocean.setBeach(o.data.beach);
   // (the god rays make gpuocean's ripple field from its own capillary noise, which every instance shares)
   const pass = new OceanCompositePass(o.camera, () => ocean.texture, o.fog, o.haze, ocean.auxTexture ? o.envSteps : 0, () => ocean.auxTexture,
-    o.godSteps ?? 0, { size: shared.capNoise.size, height: shared.capNoise.channels.height }, surf,
+    o.godSteps ?? 0, { size: shared.capNoise.size, height: shared.capHeights! }, surf,
     surf > 0 && o.shadow ? cityShade(o.shadow) : null, o.hulls ? hullUniforms() : null);
+  shared.capHeights = null;
   // (the surface's normals for the surroundings: every frame on Ultra's longer march, every other frame below it)
   ocean.envEvery = o.envSteps > 24 ? 1 : 2;
   // (the new look's waves stand higher in front of the beach than the wash ever ran)
@@ -184,7 +189,7 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
   };
   const sea: GpuSea = {
     ocean, pass, on: true, gain: GAIN, nightGain: 0.018, inland: null, dive: o.dive, env: ocean.auxTexture !== null && o.envOn, envAmount: 1,
-    bedCull: surf > 0 ? -(BED_SEEN[surf][1] * 1.6 + 1) : -1,
+    bedCull: surf > 0 ? -(BED_SEEN[surf][1] * 1.3 + 1) : -1,
     weather(sun, rain) {
       if (surf === 0) return;
       const a = ocean.air, to = ((wind.from + 180) * Math.PI) / 180;
@@ -223,6 +228,8 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
       ocean.dispose();
       sea.inland?.ocean.dispose();
       shared.seaNoise.free();
+      shared.grid?.vertices.destroy();
+      shared.grid?.index.destroy();
       sea.inland = null;
     },
   };

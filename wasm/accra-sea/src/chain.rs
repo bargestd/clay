@@ -77,6 +77,7 @@ fn drawn(i: usize, x: f32) -> f32 { x.max((SJ - 2.4 + 0.02 * 24.0 * i as f64 / S
 /// there down with the water, but never drawn out to more than some one and a half times its length or pressed to less than two
 /// thirds of it: a sheet laid while the water was a hand's breadth wide and then run up twelve metres of beach was drawn out into
 /// rulers' lines (23 Dec 2026)
+#[cfg(test)]
 fn rides(now: &Row, laid: &Row, mut out: impl FnMut(usize, f32)) {
     let (mut p, mut q) = (drawn(SEG, now[SEG]), drawn(SEG, laid[SEG]));
     out(SEG, p - q);
@@ -126,6 +127,8 @@ pub struct Chain {
     /// two numbers a column its lobes are made of, fixed to the place on the shore, and how far its edge lies before the water's own now (m)
     lobes: [[f32; 2]; COLS],
     lobe: [f32; COLS],
+    /// the shore's own numbers at the columns' feet
+    feet: crate::swell::Feet,
     time: f64,
     /// the sea block (read.rs), made only where something asks for it
     pub block: Vec<f32>,
@@ -189,6 +192,104 @@ fn step<const SURF: bool>(x: &mut Row, u: &mut Row, vol: &[f32; SEG], fr: &[f64;
     }
 }
 
+/// four columns' numbers at once, and what is done with them: the machine's own four-wide instructions, for left to the compiler it came out in
+/// single steps and slower than one column after another
+#[derive(Clone, Copy)]
+struct Four(lanes::V);
+#[cfg(target_arch = "wasm32")]
+mod lanes {
+    pub use core::arch::wasm32::{f32x4_add as add, f32x4_div as div, f32x4_mul as mul, f32x4_pmax as most, f32x4_pmin as least, f32x4_splat as of, f32x4_sub as sub, v128 as V};
+    use core::arch::wasm32::*;
+    #[inline(always)] pub fn new(a: [f32; 4]) -> V { f32x4(a[0], a[1], a[2], a[3]) }
+    #[inline(always)] pub fn all(v: V) -> [f32; 4] { [f32x4_extract_lane::<0>(v), f32x4_extract_lane::<1>(v), f32x4_extract_lane::<2>(v), f32x4_extract_lane::<3>(v)] }
+    /// `a` where `v` is under nothing, `b` where not
+    #[inline(always)] pub fn under(v: V, a: V, b: V) -> V { v128_bitselect(a, b, f32x4_lt(v, f32x4_splat(0.0))) }
+    /// rows for columns
+    #[inline(always)] pub fn turned(a: V, b: V, c: V, d: V) -> [V; 4] {
+        let (p, q) = (i32x4_shuffle::<0, 4, 1, 5>(a, b), i32x4_shuffle::<2, 6, 3, 7>(a, b));
+        let (r, s) = (i32x4_shuffle::<0, 4, 1, 5>(c, d), i32x4_shuffle::<2, 6, 3, 7>(c, d));
+        [i64x2_shuffle::<0, 2>(p, r), i64x2_shuffle::<1, 3>(p, r), i64x2_shuffle::<0, 2>(q, s), i64x2_shuffle::<1, 3>(q, s)]
+    }
+}
+// (anywhere else, for the tests)
+#[cfg(not(target_arch = "wasm32"))]
+mod lanes {
+    pub type V = [f32; 4];
+    macro_rules! each { ($n:ident, $a:ident, $b:ident, $e:expr) => { #[inline(always)] pub fn $n(p: V, q: V) -> V { let f = |$a: f32, $b: f32| $e; [f(p[0], q[0]), f(p[1], q[1]), f(p[2], q[2]), f(p[3], q[3])] } } }
+    each!(add, a, b, a + b);
+    each!(sub, a, b, a - b);
+    each!(mul, a, b, a * b);
+    each!(div, a, b, a / b);
+    each!(least, a, b, if b < a { b } else { a });
+    each!(most, a, b, if a < b { b } else { a });
+    #[inline(always)] pub fn of(v: f32) -> V { [v; 4] }
+    #[inline(always)] pub fn new(a: [f32; 4]) -> V { a }
+    #[inline(always)] pub fn all(v: V) -> [f32; 4] { v }
+    #[inline(always)] pub fn under(v: V, a: V, b: V) -> V { std::array::from_fn(|l| if v[l] < 0.0 { a[l] } else { b[l] }) }
+    #[inline(always)] pub fn turned(a: V, b: V, c: V, d: V) -> [V; 4] { std::array::from_fn(|l| [a[l], b[l], c[l], d[l]]) }
+}
+impl Four {
+    #[inline(always)] fn of(v: f32) -> Four { Four(lanes::of(v)) }
+    #[inline(always)] fn at_row(r: &[f32], i: usize) -> Four { Four(lanes::new([r[i], r[i + 1], r[i + 2], r[i + 3]])) }
+    #[inline(always)] fn to_row(self, r: &mut [f32], i: usize) { r[i..i + 4].copy_from_slice(&lanes::all(self.0)); }
+    #[inline(always)] fn least(self, o: Four) -> Four { Four(lanes::least(self.0, o.0)) }
+    #[inline(always)] fn most(self, o: Four) -> Four { Four(lanes::most(self.0, o.0)) }
+    #[inline(always)] fn at(self, a: f32, b: f32) -> Four { self.most(Four::of(a)).least(Four::of(b)) }
+}
+impl std::ops::Add for Four { type Output = Four; #[inline(always)] fn add(self, o: Four) -> Four { Four(lanes::add(self.0, o.0)) } }
+impl std::ops::Sub for Four { type Output = Four; #[inline(always)] fn sub(self, o: Four) -> Four { Four(lanes::sub(self.0, o.0)) } }
+impl std::ops::Mul for Four { type Output = Four; #[inline(always)] fn mul(self, o: Four) -> Four { Four(lanes::mul(self.0, o.0)) } }
+impl std::ops::Div for Four { type Output = Four; #[inline(always)] fn div(self, o: Four) -> Four { Four(lanes::div(self.0, o.0)) } }
+
+/// `n` substeps of four columns with the surf: what `step::<true>` does to each, in 32 bits and all four in one go. Not the same to the last bit
+/// (tests::by_four), and nothing hangs on that bit: gpuocean's own look goes by the other
+#[allow(clippy::too_many_arguments)]
+fn step4(xs: &mut [Row], us: &mut [Row], vol: &[f32; SEG], fr: &[f64; NODES], drive: [f32; 4], ve: [f32; 4], n: usize, sub: f64, depth: f64, berm: [f64; 2]) {
+    let of = Four::of;
+    let (mut x, mut u) = ([of(0.0); NODES], [of(0.0); NODES]);
+    for i in 0..NODES { x[i] = Four(lanes::new([xs[0][i], xs[1][i], xs[2][i], xs[3][i]])); u[i] = Four(lanes::new([us[0][i], us[1][i], us[2][i], us[3][i]])); }
+    let (lr, dt, x_max, l_min) = (LR as f32, of(sub as f32), X_SURF as f32, LR as f32 * 0.2);
+    let terr = |s: Four| {
+        let up = (s - of(berm[0] as f32)).most(of(0.0));
+        (s * of(SLOPE as f32)).at(-depth as f32, 3.0) + of(berm[1] as f32) * up * up
+    };
+    let push = |v: Four, slope: Four, dx: Four, fr: f32| {
+        let a = (of(-GRAVITY as f32) * slope / dx).at(-(A_CAP as f32), A_CAP as f32);
+        let fr = Four(lanes::under(v.0, lanes::of(fr * SURF_BACK as f32), lanes::of(fr)));
+        (v + (a - fr * v) * dt).at(-(U_CAP as f32), U_CAP as f32)
+    };
+    for _ in 0..n {
+        let mut eta = [of(0.0); SEG];
+        for k in 0..SEG {
+            let (a, b) = (x[k], x[k + 1]);
+            let l = (b - a).most(of(0.4 * lr));
+            let du = (u[k + 1] - u[k]).least(of(0.0));
+            eta[k] = terr((a + b) * of(0.5)) + of(vol[k]) / l + (of(VISC_Q as f32) * du * du).least(of(Q_CAP as f32));
+        }
+        for i in 1..SEG { u[i] = push(u[i], eta[i] - eta[i - 1], ((x[i + 1] - x[i - 1]) * of(0.5)).most(of(lr)), fr[i] as f32); }
+        u[SEG] = push(u[SEG], terr(x[SEG]) - eta[SEG - 1], ((x[SEG] - x[SEG - 1]) * of(0.5)).most(of(lr)), fr[SEG] as f32);
+        x[0] = Four(lanes::new(drive));
+        u[0] = Four(lanes::new(ve));
+        for i in 1..NODES { x[i] = x[i] + u[i] * dt; }
+        let mut gap = of(1.0);
+        for i in 1..NODES { gap = gap.least(x[i] - x[i - 1]); }
+        // (nodes too close push the next along, and none goes past the end: rare, so column by column)
+        if lanes::all(gap.0).iter().any(|g| *g < l_min) || lanes::all(x[SEG].0).iter().any(|e| *e > x_max) {
+            for l in 0..4 {
+                let (mut p, mut q): (Row, Row) = (std::array::from_fn(|i| lanes::all(x[i].0)[l]), std::array::from_fn(|i| lanes::all(u[i].0)[l]));
+                for i in 1..NODES { let at = p[i - 1] + l_min; if p[i] < at { p[i] = at; q[i] = q[i].max(q[i - 1]); } }
+                if p[SEG] > x_max { p[SEG] = x_max; q[SEG] = q[SEG].min(0.0); }
+                for i in 0..NODES {
+                    let (mut a, mut b) = (lanes::all(x[i].0), lanes::all(u[i].0));
+                    (a[l], b[l]) = (p[i], q[i]);
+                    (x[i], u[i]) = (Four(lanes::new(a)), Four(lanes::new(b)));
+                }
+            }
+        }
+    }
+    for i in 0..NODES { let (a, b) = (lanes::all(x[i].0), lanes::all(u[i].0)); for l in 0..4 { xs[l][i] = a[l]; us[l][i] = b[l]; } }
+}
+
 /// each node's place drawn to its neighbours' along the shore, from one end to the other (the ends stay)
 fn smooth(a: &mut [Row], k: f64) {
     for j in 1..COLS - 1 {
@@ -202,13 +303,49 @@ fn smooth(a: &mut [Row], k: f64) {
     }
 }
 
+/// the same, four nodes at once (with the surf)
+fn smooth4(a: &mut [Row], k: f32) {
+    let k = Four::of(k);
+    for j in 1..COLS - 1 {
+        let (before, rest) = a.split_at_mut(j);
+        let (now, after) = rest.split_at_mut(1);
+        let (p, c, n) = (&before[j - 1], &mut now[0], &after[0]);
+        for i in (0..NODES).step_by(4) { let v = Four::at_row(c, i); (v + k * (Four::at_row(p, i) + Four::at_row(n, i) - v - v)).to_row(c, i); }
+    }
+}
+/// what the shaders read of four columns with the surf: each node's way from its rest with its share of the column's lobe, how far each sheet
+/// of foam has ridden there (`rides`), the edge. `low`: how far back a node is ever drawn, `rest` where it rests, `part` its share
+fn texels4(t: &mut [f32], x: &[Row], sheets: [&[Row]; 2], lobe: [f32; 4], low: &Row, rest: &Row, part: &Row) {
+    let four = |r: &[Row], i: usize| Four(lanes::new([r[0][i], r[1][i], r[2][i], r[3][i]]));
+    let (lobe, none) = (Four(lanes::new(lobe)), Four::of(0.0));
+    let tip = four(x, SEG) + lobe;
+    let mut p = four(x, SEG).most(Four::of(low[SEG]));
+    let mut last = [four(sheets[0], SEG).most(Four::of(low[SEG])), four(sheets[1], SEG).most(Four::of(low[SEG]))];
+    let mut q = last;
+    for i in (0..NODES).rev() {
+        let now = four(x, i);
+        if i < SEG {
+            let pi = now.most(Four::of(low[i]));
+            let long = (p - pi).most(none);
+            for s in 0..2 {
+                let qi = four(sheets[s], i).most(Four::of(low[i]));
+                q[s] = q[s] - (last[s] - qi).most(Four::of(0.65) * long).least(Four::of(1.5) * long);
+                last[s] = qi;
+            }
+            p = pi;
+        }
+        let out = lanes::turned((now - Four::of(rest[i]) + lobe * Four::of(part[i])).0, (p - q[0]).0, tip.0, (p - q[1]).0);
+        for l in 0..4 { Four(out[l]).to_row(t, (l * NODES + i) * 4); }
+    }
+}
+
 impl Chain {
     pub fn new() -> Self {
         let mut c = Chain {
             x: vec![[0.0; NODES]; COLS], u: vec![[0.0; NODES]; COLS], vol: [0.0; SEG], rest: [0.0; NODES], fr: [0.0; NODES],
             prev_xi: [0.0; COLS], level_lp: [0.0; COLS], junc: [[0.0; 2]; COLS], normal: [[0.0; 2]; COLS],
             z_base: 0.0, shift: 0, t_cam_snap: 0.0, key: None, run: 1.0, ready: false, texels: vec![0.0; COLS * NODES * 4],
-            high: [SJ as f32; COLS], foam: [0.0; COLS], lobes: [[0.0; 2]; COLS], lobe: [0.0; COLS], time: 0.0, block: Vec::new(),
+            high: [SJ as f32; COLS], foam: [0.0; COLS], lobes: [[0.0; 2]; COLS], lobe: [0.0; COLS], feet: Default::default(), time: 0.0, block: Vec::new(),
             rode: [vec![[0.0; NODES]; COLS], vec![[0.0; NODES]; COLS]], laid: 0.0,
         };
         for k in 0..SEG { c.vol[k] = (LR * (REST_DEPTH - (k as f64 + 0.5) * LR * SLOPE)) as f32; }
@@ -273,6 +410,9 @@ impl Chain {
         self.shift = s;
     }
 
+    /// the ribbon's own middle, by the camera's place along the coast
+    pub fn follow(&mut self, t_cam: f64) { self.t_cam_snap = (t_cam / 0.4 + 0.5).floor() * 0.4; }
+
     /// one frame: `dt` 0 while the sea stands still; `lp` the share of the way the level goes to the sea's this frame;
     /// `t_cam` the camera's place along the coast
     pub fn update(&mut self, dt: f64, lp: f64, depth: f64, coast: &Coast, noise: &Noise, waves: &Waves, surf: Option<&Surf>, t_cam: f64) {
@@ -280,18 +420,23 @@ impl Chain {
             self.key = Some(depth);
             self.reset(coast);
         }
-        self.t_cam_snap = (t_cam / 0.4 + 0.5).floor() * 0.4;
+        self.follow(t_cam);
         self.shift = 0;
         if dt > 0.0 {
             let steps = round((t_cam - self.z_base) / PITCH);
             if steps != 0.0 { self.slide(steps, coast); }
-            let sub = min(dt, 0.04) / SUBSTEPS as f64;
+            // (with the surf as many as make the step 60 a second has, so half of them at 120)
+            let substeps = if surf.is_some() { (min(dt, 0.04) / 0.0042).ceil().clamp(1.0, SUBSTEPS as f64) as usize } else { SUBSTEPS };
+            let sub = min(dt, 0.04) / substeps as f64;
             // (with the surf, how high its waves come to each column's foot, those beside it taken in: a wave comes to one column a
             // moment before the next, and the wash went up between them in a wedge with a point to it, 23 Dec 2026)
             let mut comes = [0.0f64; COLS];
             if let Some(s) = surf {
                 let off = -SJ - coast.shift;
-                for (h, &[jx, jz]) in comes.iter_mut().zip(&self.junc) { *h = s.height(jx as f64 + coast.origin[0], -(jz as f64 + coast.origin[1]), off, 0.0).0; }
+                // (at every other foot, a metre apart, the mean of the two between: they are drawn together over more than that below)
+                let junc = &self.junc;
+                s.feet(&mut self.feet, |j| [junc[j][0] as f64 + coast.origin[0], -(junc[j][1] as f64 + coast.origin[1])], COLS, 2, off, &mut comes);
+                for j in (1..COLS - 1).step_by(2) { comes[j] = 0.5 * (comes[j - 1] + comes[j + 1]); }
                 for _ in 0..DRIVE_SOFT {
                     let mut before = comes[0];
                     for j in 1..COLS - 1 { let now = comes[j]; comes[j] = 0.25 * before + 0.5 * now + 0.25 * comes[j + 1]; before = now; }
@@ -300,18 +445,20 @@ impl Chain {
             let near = (DRY_FROM - coast.shift).clamp(RUNS_LEAST, RUNS) / RUNS;
             let reach = near * RUNS * self.run.clamp(0.4, 1.6);
             let berm = [0.35 * reach, 0.6 / (0.65 * reach).powi(2)];
+            let (chop, quick) = surf.map_or((1.0, 0.0), |s| (s.chop(-SJ - coast.shift), 1.0 - (-dt / SURF_TAU).exp()));
+            let (mut feet, mut goes) = ([0.0f32; COLS], [0.0f32; COLS]);
+            let mut own = [0.0f64; COLS + 1];
+            for j in 0..COLS { if surf.is_none() || j % 2 == 0 || j == COLS - 1 { own[j] = waves.height(noise, self.junc[j][0] as f64, self.junc[j][1] as f64); } }
+            // (with the surf at every other one, as above)
+            if surf.is_some() { for j in (1..COLS - 1).step_by(2) { own[j] = 0.5 * (own[j - 1] + own[j + 1]); } }
             for j in 0..COLS {
                 // (the foot is held to the sea's level, its short waves smoothed out)
-                let [jx, jz] = self.junc[j];
-                let level = waves.height(noise, jx as f64, jz as f64) / SLOPE;
+                let level = own[j] / SLOPE;
                 let was = self.level_lp[j] as f64;
                 // (the surf's own broken waves come up to it: they move the foot at once, and as far as they are high)
                 let (level, lp, x_max) = match surf {
                     None => (level, lp, X_MAX),
-                    Some(s) => {
-                        let off = -SJ - coast.shift;
-                        (level * s.chop(off) * 0.5 + comes[j] * (SURF_RUN * near * self.run / SLOPE), 1.0 - (-dt / SURF_TAU).exp(), X_SURF)
-                    }
+                    Some(_) => (level * chop * 0.5 + comes[j] * (SURF_RUN * near * self.run / SLOPE), quick, X_SURF),
                 };
                 self.level_lp[j] = (was + (level - was) * lp) as f32;
                 let xi = self.level_lp[j] as f64;
@@ -319,12 +466,18 @@ impl Chain {
                 self.prev_xi[j] = xi as f32;
                 let (x, u) = (&mut self.x[j], &mut self.u[j]);
                 let foot = (SJ + xi) as f32;
-                if surf.is_some() { for _ in 0..SUBSTEPS { step::<true>(x, u, &self.vol, &self.fr, SURF_BACK, foot, ve, sub, depth, x_max, berm); } }
+                if surf.is_some() { (feet[j], goes[j]) = (foot, ve); }
                 else { for _ in 0..SUBSTEPS { step::<false>(x, u, &self.vol, &self.fr, 1.0, foot, ve, sub, depth, x_max, berm); } }
             }
+            if surf.is_some() {
+                for (j, (x, u)) in self.x.chunks_exact_mut(4).zip(self.u.chunks_exact_mut(4)).enumerate() {
+                    let four = |a: &[f32; COLS]| [a[j * 4], a[j * 4 + 1], a[j * 4 + 2], a[j * 4 + 3]];
+                    step4(x, u, &self.vol, &self.fr, four(&feet), four(&goes), substeps, sub, depth, berm);
+                }
+            }
             let k = if surf.is_some() { (SURF_ACROSS * dt / (PITCH * PITCH)).min(0.33) } else { SMOOTH };
-            smooth(&mut self.x, k);
-            smooth(&mut self.u, k);
+            if surf.is_some() { smooth4(&mut self.x, k as f32); smooth4(&mut self.u, k as f32); }
+            else { smooth(&mut self.x, k); smooth(&mut self.u, k); }
             self.time += dt;
             if surf.is_some() {
                 let was = self.laid;
@@ -347,6 +500,14 @@ impl Chain {
                 self.foam[j] = made.max(self.foam[j] - (FOAM_FALL * dt) as f32);
             }
         }
+        if surf.is_some() {
+            let (low, rest, part): (Row, Row, Row) = (std::array::from_fn(|i| drawn(i, f32::MIN)), std::array::from_fn(|i| self.rest[i] as f32), std::array::from_fn(share));
+            for (j, t) in self.texels.chunks_exact_mut(NODES * 16).enumerate() {
+                let j = j * 4;
+                texels4(t, &self.x[j..j + 4], [&self.rode[0][j..j + 4], &self.rode[1][j..j + 4]], std::array::from_fn(|l| self.lobe[j + l]), &low, &rest, &part);
+            }
+            return;
+        }
         for (t, (x, u)) in self.texels.chunks_exact_mut(NODES * 4).zip(self.x.iter().zip(&self.u)) {
             let tip = x[NODES - 1];
             for i in 0..NODES {
@@ -356,16 +517,45 @@ impl Chain {
                 t[o + 2] = tip;
             }
         }
-        if surf.is_some() {
-            for (j, t) in self.texels.chunks_exact_mut(NODES * 4).enumerate() {
-                let (a, b) = (&self.rode[0][j], &self.rode[1][j]);
-                let now = &self.x[j];
-                rides(now, a, |i, m| t[i * 4 + 1] = m);
-                rides(now, b, |i, m| t[i * 4 + 3] = m);
-                let lobe = self.lobe[j];
-                for i in 0..NODES { t[i * 4] += lobe * share(i); t[i * 4 + 2] += lobe; }
+    }
+
+    /// from which part of the ribbon up (lod.rs CUTS) no wave stands on it, for the corners `every` columns apart of the piece whose columns stand at
+    /// `along`: each lies where ocean.wgsl ribbonVertex puts it, and a corner over 0.6 m up from the waterline has no wave (there `offNow`). The
+    /// places are the very ones the shader reads (texels). All corners above are clear, not only those asked: the field changes by no more than the way
+    pub fn dry(&self, coast: &Coast, along: &[[f32; 2]], every: usize) -> usize {
+        use crate::lod::{CUTS, WASH};
+        /// the edge's own unevenness, and what the card's half floats may be off by, m
+        const SPARE: f64 = 0.25;
+        let last = CUTS.len() - 1;
+        let mut from = 1;
+        for a in along.iter().step_by(every) {
+            let t = self.t_cam_snap + a[0] as f64;
+            // (towards the traced coast's ends the wash runs up less: ocean.wgsl washVertex)
+            if min(t - coast.range[0], coast.range[1] - t) < 61.0 { return last; }
+            let col = min(max(((t - self.z_base) / WINDOW + 0.5) * (COLS as f64 - 1.0), 0.0), COLS as f64 - 1.0);
+            let (j, f) = (min(col.floor(), COLS as f64 - 2.0) as usize, col - min(col.floor(), COLS as f64 - 2.0));
+            let p = coast.sample(t).map(f64::from);
+            // (a row's place up the beach, and what the field has there)
+            let up = |r: usize| {
+                let node = if r <= 71 { r as f64 - 12.0 } else { SEG as f64 - 0.5 * (WASH - r) as f64 };
+                let (i, g) = (min(node.floor(), SEG as f64 - 1.0) as usize, node - min(node.floor(), SEG as f64 - 1.0));
+                let x = |c: usize| { let o = c * NODES * 4; self.texels[o + i * 4] as f64 * (1.0 - g) + self.texels[o + i * 4 + 4] as f64 * g };
+                let rest = SJ + node * LR;
+                let s = max(rest + x(j) * (1.0 - f) + x(j + 1) * f, SJ - 2.4 + 0.02 * 24.0 * node / SEG as f64);
+                (s, coast.up_at(p[0] + p[2] * s, p[1] + p[3] * s))
+            };
+            let mut r = WASH;
+            let (mut s0, mut d0) = up(r);
+            // (from the edge down, a few rows at a time, to where the last piece of it that is clear begins)
+            while r > CUTS[from] {
+                let q = if r > 66 { 66 } else { r - 6 };
+                let (s, d) = up(q);
+                if !(0.5 * (d + d0 - (s0 - s).abs()) > 0.6 + SPARE) { while CUTS[from] < r { from += 1; } break; }
+                (r, s0, d0) = (q, s, d);
             }
+            if from == last { break; }
         }
+        from
     }
 
     /// the sea block for everyone else (read.rs), in world metres
@@ -423,6 +613,138 @@ mod tests {
     use super::*;
     use crate::coast::{Coast, Field};
     use crate::bed::Beach;
+
+    /// four columns at once against each by itself, half a minute of it: the same water, to a few millimetres
+    #[test]
+    fn by_four() {
+        let c = Chain::new();
+        let row: Row = std::array::from_fn(|i| c.rest[i] as f32);
+        let (mut x, mut u) = ([row; 4], [[0.0f32; NODES]; 4]);
+        let (mut p, mut q) = (x, u);
+        let (berm, sub) = ([0.35 * RUNS, 0.6 / (0.65 * RUNS).powi(2)], 1.0 / 240.0);
+        let (mut was, mut worst, mut top) = ([0.0f32; 4], 0.0f32, 0.0f32);
+        for k in 0..1800 {
+            let t = k as f32 / 60.0;
+            let foot: [f32; 4] = std::array::from_fn(|l| SJ as f32 + (2.4 + 0.5 * l as f32) * (t * (0.7 + 0.13 * l as f32)).sin().max(0.0).powi(3));
+            let ve: [f32; 4] = std::array::from_fn(|l| if k == 0 { 0.0 } else { ((foot[l] - was[l]) * 60.0).clamp(-5.0, 5.0) });
+            was = foot;
+            step4(&mut p, &mut q, &c.vol, &c.fr, foot, ve, 4, sub, 40.0, berm);
+            for l in 0..4 { for _ in 0..4 { step::<true>(&mut x[l], &mut u[l], &c.vol, &c.fr, SURF_BACK, foot[l], ve[l], sub, 40.0, X_SURF, berm); } }
+            for l in 0..4 { top = top.max(x[l][SEG]); for i in 0..NODES { worst = worst.max((x[l][i] - p[l][i]).abs()); } }
+        }
+        println!("the edge ran to {top} m; the two apart by {worst} m at most");
+        assert!(top > 2.0 && worst < 0.02, "{top} {worst}");
+    }
+
+    /// every corner the ribbon has in the part said to be free of waves lies out of their reach (ocean.wgsl ribbonVertex `offNow`), on a shore that
+    /// bends, at three tides, half a minute of it; and but for high water some of it is found
+    #[test]
+    fn no_wave_on_the_dry_part() {
+        use crate::lod::{Lod, CHUNK, CUTS, WASH};
+        let (w, h, res) = (700usize, 100usize, 1.0);
+        let rows = (0..h).map(|j| [0, w as i32, (j * w) as i32]).collect();
+        let dw = (0..h * w).map(|k| { let (x, z) = ((k % w) as f32 + 0.5 - 350.0, (k / w) as f32 + 0.5 - 50.0); (5.0 * (x / 21.0).sin() + 2.0 * (x / 8.0).cos() - z) * 0.95 }).collect();
+        let mut coast = Coast::new(Some(Field { x0: -350.0, y1: 50.0, res, w: w as f64, h: h as f64, rows, dw }));
+        coast.soft = true;
+        coast.follow(0.0, 0.0);
+        let (noise, waves, l) = (Noise::new(4), Waves::new(), Lod::new(0.4, 172.0));
+        for tide in [-0.5, 0.0, 0.5] {
+            let mut coast = coast.at_rest();
+            let mut s = Surf::new();
+            s.on = 1.0;
+            s.set_beach(Beach::default());
+            s.tide = tide;
+            coast.shift = s.up();
+            coast.write();
+            let mut c = Chain::new();
+            let (mut found, mut all, mut asked, mut spent) = (0usize, 0usize, 0u32, 0u128);
+            for k in 0..900 {
+                s.step(1.0 / 30.0, 0.0, 0.0);
+                c.update(1.0 / 30.0, 0.05, 6.0, &coast, &noise, &waves, Some(&s), 0.0);
+                if k % 15 != 0 { continue; }
+                for (j, wide) in (0..(l.along.len() - 1) / CHUNK).map(|j| (j, 1 << (j % 4))) {
+                    let along = &l.along[j * CHUNK..=(j + 1) * CHUNK];
+                    let t0 = std::time::Instant::now();
+                    let from = c.dry(&coast, along, wide);
+                    spent += t0.elapsed().as_nanos();
+                    asked += 1;
+                    found += WASH - CUTS[from];
+                    all += WASH - CUTS[1];
+                    for a in along.iter().step_by(wide) { for r in CUTS[from]..=WASH {
+                        if from == CUTS.len() - 1 { continue; }
+                        let t = c.t_cam_snap + a[0] as f64;
+                        let fx = if r <= 71 { r as f64 - 12.0 } else { 63.0 - 0.5 * (79 - r) as f64 };
+                        let col = (((t - c.z_base) / WINDOW + 0.5) * 159.0).clamp(0.0, 159.0);
+                        let of = |j: usize, i: usize| c.texels[(j * NODES + i) * 4] as f64;
+                        let (i, j) = ((fx as usize).min(62), (col as usize).min(158));
+                        let (g, f) = (fx - i as f64, col - j as f64);
+                        let x = (of(j, i) * (1.0 - g) + of(j, i + 1) * g) * (1.0 - f) + (of(j + 1, i) * (1.0 - g) + of(j + 1, i + 1) * g) * f;
+                        let b = fx * 24.0 / 63.0;
+                        let up = (SJ + b * (-SJ / 24.0) + x).max(0.02 * b + SJ - 2.4);
+                        let p = coast.sample(t).map(f64::from);
+                        for uneven in [-0.113, 0.0, 0.113] {
+                            let at = coast.up_at(p[0] + p[2] * (up + uneven), p[1] + p[3] * (up + uneven));
+                            assert!(at > 0.6, "tide {tide}, {t} m along, row {r} from {}: {at} m up", CUTS[from]);
+                        }
+                    } }
+                }
+            }
+            println!("tide {tide:+.1}: {}% of the sheet free of waves, {:.2} us a piece", 100 * found / all, spent as f64 / asked as f64 / 1000.0);
+            // (at high water the runs are short, and round these bends no whole piece is out of the waves' reach)
+            assert!(tide > 0.25 || found * 8 > all);
+        }
+    }
+
+    /// what the shaders get of four columns, against `rides` a column at a time
+    #[test]
+    fn texels_by_four() {
+        let c = Chain::new();
+        let at = |s: f32| -> Vec<Row> { (0..4).map(|l| std::array::from_fn(|i| c.rest[i] as f32 + (s + l as f32) * (i as f32 / 30.0) + 0.02 * ((i * (l + 3)) as f32 * s).sin())).collect() };
+        let (x, a, b, lobe) = (at(2.3), at(0.4), at(-0.9), [0.1f32, -0.2, 0.0, 0.5]);
+        let (low, rest, part): (Row, Row, Row) = (std::array::from_fn(|i| drawn(i, f32::MIN)), std::array::from_fn(|i| c.rest[i] as f32), std::array::from_fn(share));
+        let mut t = vec![0.0; NODES * 16];
+        texels4(&mut t, &x, [&a, &b], lobe, &low, &rest, &part);
+        for l in 0..4 {
+            let mut w = [[0.0f32; 4]; NODES];
+            rides(&x[l], &a[l], |i, m| w[i][1] = m);
+            rides(&x[l], &b[l], |i, m| w[i][3] = m);
+            for i in 0..NODES { w[i][0] = x[l][i] - rest[i] + lobe[l] * part[i]; w[i][2] = x[l][SEG] + lobe[l]; for k in 0..4 { assert!((t[(l * NODES + i) * 4 + k] - w[i][k]).abs() < 1e-5, "{l} {i} {k}"); } }
+        }
+    }
+
+    /// what a frame of it costs, by its parts (cargo test --release -- --ignored --nocapture costs)
+    #[test]
+    #[ignore]
+    fn costs() {
+        let (w, h, res) = (400usize, 18usize, 10.0);
+        let rows = (0..h).map(|j| [0, w as i32, (j * w) as i32]).collect();
+        let dw = (0..h).flat_map(|j| std::iter::repeat((80.0 - (j as f32 + 0.5) * 10.0) + 10.0).take(w)).collect();
+        let mut coast = Coast::new(Some(Field { x0: -2000.0, y1: 80.0, res, w: w as f64, h: h as f64, rows, dw }));
+        coast.soft = true;
+        coast.follow(0.0, 0.0);
+        let (noise, waves) = (Noise::new(4), Waves::new());
+        let mut s = Surf::new();
+        s.on = 1.0;
+        s.set_beach(Beach::default());
+        s.step(1.0 / 60.0, 0.0, 0.0);
+        let mut c = Chain::new();
+        let time = |what: &str, n: u32, f: &mut dyn FnMut()| { f(); let t = std::time::Instant::now(); for _ in 0..n { f(); } println!("{what}: {:.1} us", t.elapsed().as_secs_f64() * 1e6 / n as f64); };
+        for _ in 0..600 { s.step(1.0 / 60.0, 0.0, 0.0); c.update(1.0 / 60.0, 0.02, 40.0, &coast, &noise, &waves, Some(&s), 0.0); }
+        time("the surf's step", 2000, &mut || s.step(1.0 / 60.0, 0.0, 0.0));
+        time("the wash, 60 a second", 600, &mut || c.update(1.0 / 60.0, 0.02, 40.0, &coast, &noise, &waves, Some(&s), 0.0));
+        time("the wash, 120 a second", 600, &mut || c.update(1.0 / 120.0, 0.02, 40.0, &coast, &noise, &waves, Some(&s), 0.0));
+        time("of that what stands still", 600, &mut || c.update(0.0, 0.02, 40.0, &coast, &noise, &waves, Some(&s), 0.0));
+        let mut all = 0.0;
+        time("the surf's height at the feet", 600, &mut || for &[x, z] in &c.junc { all += s.height(x as f64, -(z as f64), 4.0, 0.0).0; });
+        time("the feet's places", 600, &mut || c.place_all(&coast));
+        time("the block", 600, &mut || c.write_block(&coast, 0.0));
+        time("all four tables", 10, &mut || { s.remake(); s.step(0.0, 0.0, 0.0); });
+        let mut tide = 0.0;
+        time("the surf's step with the tide on the move", 400, &mut || { tide += 0.001; s.tide = tide; s.step(1.0 / 60.0, 0.0, 0.0); });
+        let mut x = 0.0;
+        time("the surf's step at 70 m/s", 1500, &mut || { x += 70.0 / 60.0; s.step(1.0 / 60.0, x, 0.0); });
+        println!("{all}");
+    }
 
     /// how far up the beach the wash runs, by the tide: a straight shore, the coast's own bed and swell, a quarter of an hour of it
     #[test]

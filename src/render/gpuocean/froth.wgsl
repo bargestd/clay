@@ -45,7 +45,8 @@ fn plateAt(p: vec2f, c: vec2f, tile: f32, layer: i32, P: Px) -> vec4f {
   return vec4f(t.r, turnBack((t.gb - vec2f(0.502)) * (MAT_G * k), c), t.a);
 }
 // a slow noise, evenly spread, 0 to 1
-fn slowAt(p: vec2f, tile: f32, P: Px) -> f32 { return textureSampleGrad(matTex, plates, p / tile, TORN, P.x / tile, P.y / tile).a; }
+// (one plain look at it, as sharp as a pixel is long: nothing in it is fine enough to need more)
+fn slowAt(p: vec2f, tile: f32, P: Px) -> f32 { return textureSampleLevel(matTex, plates, p / tile, TORN, max(log2(max(max(length(P.x), length(P.y)), 1e-5) * PLATE / tile) - 1.0, 0.0)).a; }
 // patches some `big` m across with smaller ones in them, 0 to 1, that do not come again in sight: the large ones out of gpuocean's own
 // ripple noise, whose tile is then forty-five of them, and the small ones moved about by those (as the river's foam is bent by its slow
 // noise). At one tile of the slow noise, 71 m, they stood in rows out to the horizon (Kobina, 23 Dec 2026: "ripples from afar look
@@ -242,15 +243,22 @@ fn castOf(n: f32) -> vec4f {
   let i = floor(n * 9.0);
   return fract(vec4f(0.7549, 0.5698, 0.7549, 0.5698) * (vec4f(i, i, i + 1.0, i + 1.0) + 0.5));
 }
+// how much of the second place there is: none of it over the first quarter of a stretch and nothing else over the last (each is read only where
+// there is some of it), and between the two the higher of them comes first
+fn castShare(n: f32) -> f32 { return smoothstep(0.24, 0.76, fract(n * 9.0)); }
+fn castMix(t: f32, more: f32) -> f32 { return clamp(t + 1.7 * t * (1.0 - t) * more, 0.0, 1.0); }
 fn castAt(p: vec2f) -> f32 { return textureSampleLevel(matTex, plates, p / 37.0 + 0.31, TORN, 4.0).a; }
 fn plateCast(p: vec2f, c: vec2f, tile: f32, layer: i32, P: Px, n: f32) -> vec4f {
   let o = castOf(n) * tile;
+  let t = castShare(n);
+  if (t <= 0.0) { return plateAt(p + o.xy, c, tile, layer, P); }
+  if (t >= 1.0) { return plateAt(p + o.zw, c, tile, layer, P); }
   let a = plateAt(p + o.xy, c, tile, layer, P);
   let b = plateAt(p + o.zw, c, tile, layer, P);
-  return mix(a, b, smoothstep(0.2, 0.8, fract(n * 9.0) + 0.45 * (b.x - a.x)));
+  return mix(a, b, castMix(t, b.x - a.x));
 }
-fn churn(p: vec2f, high: f32, L: vec3f, P: Px) -> vec4f {
-  let which = castAt(p);
+// (which: castAt(p))
+fn churn(p: vec2f, high: f32, L: vec3f, P: Px, which: f32) -> vec4f {
   let A = plateCast(heapA(p), HEAP_TA, HEAP_A, HEAPS, P, which);
   let B = plateCast(heapB(p), HEAP_TB, HEAP_B, HEAPS, P, which);
   var C = vec4f(0.45, 0.0, 0.0, 0.72);
@@ -269,9 +277,14 @@ fn churn(p: vec2f, high: f32, L: vec3f, P: Px) -> vec4f {
 fn heapCast(p: vec2f, c: vec2f, tile: f32, cell: f32, n: f32) -> f32 {
   let o = castOf(n) * tile;
   let l = max(log2(cell * PLATE / tile), 0.0);
-  let a = textureSampleLevel(matTex, plates, turnBy(p + o.xy, c) / tile, HEAPS, l).r;
-  let b = textureSampleLevel(matTex, plates, turnBy(p + o.zw, c) / tile, HEAPS, l).r;
-  return mix(a, b, smoothstep(0.2, 0.8, fract(n * 9.0) + 0.45 * (b - a)));
+  let t = castShare(n);
+  var a = 0.0;
+  var b = 0.0;
+  if (t < 1.0) { a = textureSampleLevel(matTex, plates, turnBy(p + o.xy, c) / tile, HEAPS, l).r; }
+  if (t <= 0.0) { return a; }
+  b = textureSampleLevel(matTex, plates, turnBy(p + o.zw, c) / tile, HEAPS, l).r;
+  if (t >= 1.0) { return b; }
+  return mix(a, b, castMix(t, b - a));
 }
 // how high they stand there for a mesh whose cells are `cell` m wide (m to a metre of wave), the same heaps
 fn heapsUp(p: vec2f, cell: f32) -> f32 {
@@ -321,26 +334,26 @@ fn cellsAt(xz: vec2f, k: f32) -> Cells {
   let i = i32(s);
   return Cells(cellFrom(B.x + i, B.y + i), cellFrom(B.x + i, B.y + 1 - i), cellFrom(B.x + 1 - i, B.y + i), w);
 }
-// a sheet's slope there and the variance of the slopes too fine for the pixel; far: 0 read plainly, 1 in its cells
-fn sheetAt(xz: vec2f, i: i32, far: f32, P: Px) -> vec3f {
+// a sheet's slope there, the variance of the slopes too fine for the pixel, and (of the first) how much more than 1 the water is drawn out; far: 0 read plainly, 1 in its cells
+fn sheetAt(xz: vec2f, i: i32, far: f32, P: Px) -> vec4f {
   let a = accra.sheets[2 * i];
   let q = turnBy(xz, a.xy) * a.z + accra.sheets[2 * i + 1].xy;
   let gx = turnBy(P.x, a.xy) * (READ * a.z);
   let gy = turnBy(P.y, a.xy) * (READ * a.z);
-  var o = vec3f(0.0);
+  var o = vec4f(0.0);
   if (far < 1.0) {
     let s = textureSampleGrad(seaTex, plates, q, i, gx, gy);
-    o = vec3f(s.xy * sqrt(1.0 - far), max(s.z - dot(s.xy, s.xy), 0.0) * (1.0 - far));
+    o = vec4f(s.xy * sqrt(1.0 - far), max(s.z - dot(s.xy, s.xy), 0.0) * (1.0 - far), (s.w - 1.0) * sqrt(1.0 - far));
   }
   if (far > 0.0) {
     let c = cellsAt(xz, a.z);
     let w = c.w * sqrt(far);
     // (each only where there is some of it: in a cell's middle, which is most of it, one)
-    if (c.w.x > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.a, i, gx, gy); o += vec3f(s.xy * w.x, max(s.z - dot(s.xy, s.xy), 0.0) * w.x * w.x); }
-    if (c.w.y > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.b, i, gx, gy); o += vec3f(s.xy * w.y, max(s.z - dot(s.xy, s.xy), 0.0) * w.y * w.y); }
-    if (c.w.z > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.c, i, gx, gy); o += vec3f(s.xy * w.z, max(s.z - dot(s.xy, s.xy), 0.0) * w.z * w.z); }
+    if (c.w.x > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.a, i, gx, gy); o += vec4f(s.xy * w.x, max(s.z - dot(s.xy, s.xy), 0.0) * w.x * w.x, (s.w - 1.0) * w.x); }
+    if (c.w.y > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.b, i, gx, gy); o += vec4f(s.xy * w.y, max(s.z - dot(s.xy, s.xy), 0.0) * w.y * w.y, (s.w - 1.0) * w.y); }
+    if (c.w.z > 0.04) { let s = textureSampleGrad(seaTex, plates, q + c.c, i, gx, gy); o += vec4f(s.xy * w.z, max(s.z - dot(s.xy, s.xy), 0.0) * w.z * w.z, (s.w - 1.0) * w.z); }
   }
-  return vec3f(turnBack(o.xy, a.xy), o.z);
+  return vec4f(turnBack(o.xy, a.xy), o.zw);
 }
 // how far a sheet is cut into its cells `dist` m from the eye. (The water's mesh has the first one's heights to some 75 m, and the foam's
 // own window goes out to 80)
@@ -349,8 +362,9 @@ fn cutAt(i: i32, dist: f32) -> f32 {
   if (i == 1) { return smoothstep(26.0, 50.0, dist); }
   return smoothstep(9.0, 18.0, dist);
 }
-fn windWaves(xz: vec2f, hold: vec3f, P: Px, dist: f32) -> vec3f {
-  var o = vec3f(0.0);
+// (w: how much the first draws the water together there: 0 not at all, less where a crest is about to break, for the foam past its window)
+fn windWaves(xz: vec2f, hold: vec3f, P: Px, dist: f32) -> vec4f {
+  var o = vec4f(0.0);
   // (the shortest are strong where they are seen one by one, as his own ripples are; farther off all of them together are a chalky haze on
   // every crest. At one strength for both it was either that or oil at one's feet, 23 Dec 2026)
   let short = hold.z * mix(1.0, 0.3, smoothstep(0.006, 0.04, P.w));
@@ -361,7 +375,7 @@ fn windWaves(xz: vec2f, hold: vec3f, P: Px, dist: f32) -> vec3f {
     // (its longest waves are a ninth of its side: none of them is left in a pixel this wide)
     if (P.w * a.z > 0.12) { o.z += a.w * h * h; continue; }
     let s = sheetAt(xz, i, cutAt(i, dist), P);
-    o += vec3f(s.xy * h, s.z * h * h);
+    o += vec4f(s.xy * h, s.z * h * h, select(0.0, s.w, i == 0));
   }
   // close by the eye, where a pixel is a few millimetres of water, the shortest sheet once more at under a third of its size, turned:
   // without it what lies a step away was as smooth as oil (Kobina, 23 Dec 2026: "up close the water looks like sticky water")
@@ -371,7 +385,7 @@ fn windWaves(xz: vec2f, hold: vec3f, P: Px, dist: f32) -> vec3f {
     let c = vec2f(b.x * 0.36 - b.y * 0.933, b.y * 0.36 + b.x * 0.933);
     let z = b.z * 3.3;
     let s = textureSampleGrad(seaTex, plates, turnBy(xz, c) * z, 2, turnBy(P.x, c) * (READ * z), turnBy(P.y, c) * (READ * z));
-    o += vec3f(turnBack(s.xy, c) * near, max(s.z - dot(s.xy, s.xy), 0.0) * near * near);
+    o += vec4f(turnBack(s.xy, c) * near, max(s.z - dot(s.xy, s.xy), 0.0) * near * near, 0.0);
   }
   return o;
 }
@@ -433,25 +447,6 @@ fn windFine(xz: vec2f, cell: f32) -> f32 {
     o += textureSampleLevel(seaTex, plates, turnBy(xz, a.xy) * a.z + accra.sheets[2 * i + 1].xy, i, l).w * accra.sheets[2 * i + 1].z * (1.0 - smoothstep(2.4, 4.0, l));
   }
   return o;
-}
-// how much they draw the water together there: 1 not at all, less where a crest is about to break (for the foam past its window)
-fn windFold(xz: vec2f, P: Px, dist: f32) -> f32 {
-  let a = accra.sheets[0];
-  if (a.w <= 0.0 || P.w * a.z > 0.12) { return 1.0; }
-  let q = turnBy(xz, a.xy) * a.z + accra.sheets[1].xy;
-  let gx = turnBy(P.x, a.xy) * a.z;
-  let gy = turnBy(P.y, a.xy) * a.z;
-  let far = cutAt(0, dist);
-  var o = 0.0;
-  if (far < 1.0) { o = sqrt(1.0 - far) * (textureSampleGrad(seaTex, plates, q, 3, gx, gy).y - 1.0); }
-  if (far > 0.0) {
-    let c = cellsAt(xz, a.z);
-    let w = c.w * sqrt(far);
-    if (c.w.x > 0.04) { o += w.x * (textureSampleGrad(seaTex, plates, q + c.a, 3, gx, gy).y - 1.0); }
-    if (c.w.y > 0.04) { o += w.y * (textureSampleGrad(seaTex, plates, q + c.b, 3, gx, gy).y - 1.0); }
-    if (c.w.z > 0.04) { o += w.z * (textureSampleGrad(seaTex, plates, q + c.c, 3, gx, gy).y - 1.0); }
-  }
-  return 1.0 + o;
 }
 
 // ---- the clouds in the mirror, as patches of the plate's slow noise on a ceiling over the sea, soft as far as the water is rough.

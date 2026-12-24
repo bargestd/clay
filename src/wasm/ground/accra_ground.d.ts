@@ -191,6 +191,31 @@ export class GroundTerrain {
 }
 
 /**
+ * inland water (water.worker.ts InlandAssets): the cells the ground's classes call water, where the ground is not below sea level
+ * (that is the sea's) and not the open coast's beach (cells the 10 m land cover calls water there are surf)
+ */
+export class InlandMaps {
+    free(): void;
+    [Symbol.dispose](): void;
+    cells(): number;
+    level_coarse(): Uint16Array;
+    level(): Uint16Array;
+    look(): Uint8Array;
+    /**
+     * `classes` over `g` (cells a row, rows, west, north, size, east, south); `detail` over `dg`, metres as `off` + n x `step`; the
+     * coast field's rows and numbers over `cg` (none: empty); `bodies`: x, y, level (NaN: none), area, look (0: its name does
+     * not say) each; `levels`: x, y, level each, the editor's; `own`: see own_looks
+     */
+    constructor(classes: Uint8Array, g: Float64Array, detail: Uint16Array, dg: Float64Array, off: number, step: number, coast_rows: Int32Array, coast: Float32Array, cg: Float64Array, bodies: Float64Array, levels: Float64Array, own: Float64Array);
+    range(): Float64Array;
+    shore(): Uint16Array;
+    /**
+     * at half the classes' resolution, then halved again and again down to one, one after another
+     */
+    wet(): Uint16Array;
+}
+
+/**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
  */
 export class RailCrossings {
@@ -215,9 +240,55 @@ export class RailCrossings {
     within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
 }
 
+/**
+ * the sea bed in both heightmaps, and what the renderers make of them (water.worker.ts SeaBedAssets)
+ */
+export class SeaBedMaps {
+    free(): void;
+    [Symbol.dispose](): void;
+    beds(which: number): Uint16Array;
+    detail(): Uint16Array;
+    /**
+     * as SeaExtent's; `shape`: depth, edge, falloff, taper, or empty: the bed as it is
+     */
+    constructor(detail: Uint16Array, dg: Float64Array, ring: Uint16Array, rg: Float64Array, off: number, step: number, pts: Float64Array, shape: Float64Array);
+    nodes(): Float32Array;
+    ring(): Uint16Array;
+    /**
+     * the rows that hold sea: the detail grid's first and one after its last, the ring's
+     */
+    rows(): Uint32Array;
+    /**
+     * (0: the detail grid's, 1: the ring's)
+     */
+    slopes(which: number): Uint16Array;
+}
+
+/**
+ * the sea's extent made into what each part of the game reads (water.worker.ts SeaAssets)
+ */
+export class SeaExtent {
+    free(): void;
+    [Symbol.dispose](): void;
+    bed_detail(): Uint16Array;
+    bed_ring(): Uint16Array;
+    mask(): Uint8Array;
+    /**
+     * `detail` (empty: no beds are asked for) and `ring`, the heightmaps, with their grids (cells a row, rows, west, north, size);
+     * metres are `off` + n x `step`; `pts`: the extent (x, y each), empty: the default
+     */
+    constructor(detail: Uint16Array, dg: Float64Array, ring: Uint16Array, rg: Float64Array, off: number, step: number, pts: Float64Array);
+    nodes(): Uint8Array;
+    ring(): Float64Array;
+}
+
 export class WaterSeen {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * whether the camera is in one of those boxes, over it, or in a square beside one (off the map too): there it is not asked, the water is seen
+     */
+    by_the_sea(): boolean;
     /**
      * where the page writes the frame's camera (CAM numbers)
      */
@@ -239,6 +310,12 @@ export class WaterSeen {
      */
     looks_ptr(): number;
     constructor(t: GroundTerrain);
+    /**
+     * Where the sea and its shore can show, as boxes (min x, y, z, max x, y, z; three's axes), for whether any of it is seen
+     * (src/render/gpuocean/seaSeen.ts; Quality.seaHide): squares of LEAF m wherever some of one is sea or shore as `sea` has them, four in one as far as they go, to
+     * 512 m. As high as the waves and the swash stand, and a little wider
+     */
+    sea_boxes(wash: number): Float32Array;
     /**
      * whether the sea can be in view within `range` m. Below sea level on the ring heightmap and inside the extent is sea,
      * and so is the shore itself, up to `wash` m up the beach from its waterline: the ring's cells are as wide as a beach
@@ -283,6 +360,12 @@ export class Wear {
  * the nearer node's.
  */
 export function carry_edges(old: Float64Array, levels: Float64Array, _new: Float64Array): Float64Array;
+
+/**
+ * the coast field's distance to the waterline alone, in half floats: beyond what is stored, far off on the side it is on
+ * (terrainMaps.ts coastTexels' first channel)
+ */
+export function coast_distance(rows: Int32Array, data: Float32Array, w: number, h: number): Uint16Array;
 
 /**
  * Each ring band's share of its blades this frame (src/render/grass.ts update), into `out`. `bands`: four numbers a
@@ -337,6 +420,13 @@ export function rows_least(table: Float32Array, row_w: number, rows: Uint32Array
 export function rows_most(table: Float32Array, row_w: number, rows: Uint32Array, at: number, n: number): Float32Array;
 
 /**
+ * where the sea is not open sea, 0 to 1 in half floats: ground below sea level that the open sea (which reaches the ground's
+ * edges) only gets to through a gap narrower than PASSAGE. Those are the lagoons that are open to it (the Densu delta) and the
+ * basins behind breakwaters: still, silted water at sea level, which the heightmap cannot tell from sea
+ */
+export function sea_sheltered(z: Uint16Array, w: number, h: number, res: number, off: number, step: number): Uint16Array;
+
+/**
  * The most the grass's rows ask (GrassBlades.fillTable): blades a m², new growth a m², the shortest and the tallest
  * height of those that grow any, over the rows `rows` of the patches' table (`row_w` floats a row: density, height, -,
  * new growth first) whose box (four numbers each, in `rows`' order) comes within `r` m of (x, y) (local m). A row whose
@@ -352,10 +442,14 @@ export interface InitOutput {
     readonly __wbg_groundkit_free: (a: number, b: number) => void;
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
+    readonly __wbg_inlandmaps_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
+    readonly __wbg_seabedmaps_free: (a: number, b: number) => void;
+    readonly __wbg_seaextent_free: (a: number, b: number) => void;
     readonly __wbg_waterseen_free: (a: number, b: number) => void;
     readonly __wbg_wear_free: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly coast_distance: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly grass_shares: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => void;
     readonly groundbed_at: (a: number, b: number, c: number) => number;
     readonly groundbed_corner: (a: number, b: number, c: number) => number;
@@ -420,6 +514,14 @@ export interface InitOutput {
     readonly groundterrain_sculpt_tile: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly groundterrain_sculpt_up: (a: number) => number;
     readonly groundterrain_unsculpted_at: (a: number, b: number, c: number) => number;
+    readonly inlandmaps_cells: (a: number) => number;
+    readonly inlandmaps_level: (a: number) => [number, number];
+    readonly inlandmaps_level_coarse: (a: number) => [number, number];
+    readonly inlandmaps_look: (a: number) => [number, number];
+    readonly inlandmaps_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number) => number;
+    readonly inlandmaps_range: (a: number) => [number, number];
+    readonly inlandmaps_shore: (a: number) => [number, number];
+    readonly inlandmaps_wet: (a: number) => [number, number];
     readonly mown_rings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: any) => number;
     readonly railcrossings_boxes: (a: number) => [number, number];
     readonly railcrossings_dir: (a: number, b: number, c: number) => [number, number];
@@ -437,7 +539,22 @@ export interface InitOutput {
     readonly ring_tris_ground: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly rows_least: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly rows_most: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly sea_sheltered: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly seabedmaps_beds: (a: number, b: number) => [number, number];
+    readonly seabedmaps_detail: (a: number) => [number, number];
+    readonly seabedmaps_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
+    readonly seabedmaps_nodes: (a: number) => [number, number];
+    readonly seabedmaps_ring: (a: number) => [number, number];
+    readonly seabedmaps_rows: (a: number) => [number, number];
+    readonly seabedmaps_slopes: (a: number, b: number) => [number, number];
+    readonly seaextent_bed_detail: (a: number) => [number, number];
+    readonly seaextent_bed_ring: (a: number) => [number, number];
+    readonly seaextent_mask: (a: number) => [number, number];
+    readonly seaextent_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
+    readonly seaextent_nodes: (a: number) => [number, number];
+    readonly seaextent_ring: (a: number) => [number, number];
     readonly turf_bound: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly waterseen_by_the_sea: (a: number) => number;
     readonly waterseen_cam_ptr: (a: number) => number;
     readonly waterseen_extent: (a: number, b: number, c: number) => void;
     readonly waterseen_inland: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
@@ -445,6 +562,7 @@ export interface InitOutput {
     readonly waterseen_looks_ptr: (a: number) => number;
     readonly waterseen_new: (a: number) => number;
     readonly waterseen_sea: (a: number, b: number, c: number) => number;
+    readonly waterseen_sea_boxes: (a: number, b: number) => [number, number];
     readonly wear_clear: (a: number) => void;
     readonly wear_data_ptr: (a: number) => number;
     readonly wear_new: () => number;

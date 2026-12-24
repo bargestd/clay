@@ -49,9 +49,9 @@ export class FoamSim {
   // the others are left cleared
   render(encoder, rows = 0) {
     const dst = this.index ^ 1
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [{ view: this.views[dst], loadOp: 'clear', storeOp: 'store' }],
-    })
+    // ACCRA: (told once, not every frame)
+    this.told ??= this.views.map(view => ({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] }))
+    const pass = encoder.beginRenderPass(this.told[dst])
     pass.setPipeline(this.pipeline)
     pass.setBindGroup(0, this.bindGroups[this.index])
     if (rows > 0) pass.setScissorRect(0, 0, this.textures[dst].width, rows)

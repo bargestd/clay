@@ -33,8 +33,6 @@ export function asMade<T>(f: () => T): T {
     FISH.forEach((q, k) => { [q.len, q.depth] = l[k]; });
   }
 }
-/** a plant kind's four depths as made */
-export const madeDepth = (k: number): readonly number[] => PLANT0[k].depth;
 
 /** the kinds as they are now: `plants` and `fish` by the kind's index. The same for the same record */
 export function setSeaKinds(plants: Record<number, SeaKindRec>, fish: Record<number, SeaKindRec>): void {

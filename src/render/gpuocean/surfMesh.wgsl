@@ -139,9 +139,49 @@ struct Column {
 }
 // (column after column, the strips of each side by side)
 @group(0) @binding(30) var<storage, read> columns: array<Column>;
-// (the same as the pass writes it; and the mesh's vertices, column after column, VSIn's three numbers each)
+// (the same as the pass writes it; and where the columns stand, the same for the wash's ribbon: metres along the shore, the cell's width)
 @group(0) @binding(31) var<storage, read_write> columnsOut: array<Column>;
-@group(0) @binding(32) var<storage, read> lattice: array<f32>;
+@group(0) @binding(32) var<storage, read> along: array<vec2f>;
+
+// ---- the surface's three meshes in pieces, by how large they are seen (wasm/accra-sea lod.rs). No vertex is sent: a piece is three numbers, and
+// a vertex's own number says which of the piece's it is
+const LOD_SIDE: u32 = 9u;
+// a block of the open sea's grid. at: its corner in the local frame, in its own cells, and how wide those are, m
+fn gridPiece(at: vec3f, v: u32) -> VSOut {
+  let p = (at.xy + vec2f(f32(v % LOD_SIDE), f32(v / LOD_SIDE))) * at.z;
+  return gridVertex(vec3f(p, cellSeen(distance(p, u.cameraPos.xz))));
+}
+@vertex
+fn vs_grid_lod(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSOut { return gridPiece(at, v); }
+@vertex
+fn vs_wash_lod(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSOut { return washPiece(at, v); }
+@vertex
+fn vs_sheet_lod(@location(0) at: vec3f, @builtin(vertex_index) v: u32) -> VSOut { return sheetPiece(at, v); }
+// how much wider the waves in a mesh whose steps are `steps` times its own cell are held to: by a step of the level it may have, or half as wide again
+fn lodHeld(steps: f32) -> f32 { return max(0.7 * steps, 1.0); }
+// how much wider a cell of the shore's two meshes may be, `size` m now and seen from `d` m, before it is some pixels: at most `most` times
+fn lodShore(d: f32, size: f32, most: f32) -> f32 {
+  return lodHeld(clamp(accra.lod.x * d / max(accra.lod.y * size, 1e-3), 1.0, most));
+}
+const SURF_ROW: f32 = 0.35;
+// the wash's ribbon: its rows, m up the beach from where the sea hands over (lod.rs WASH): two for the edge that hangs, ten over the hand-over, then the
+// wash's own places, between which it is a straight line, and the last four by halves, where the water ends
+const WASH_ROWS: u32 = 80u;
+fn washRow(r: f32) -> f32 {
+  const NODE = SIM_SPAN / f32(SIM_NODES - 1);
+  if (r <= 2.0) { return SKIRT_W * (r - 2.0) - SIM_BAND; }
+  if (r <= 12.0) { return SIM_BAND * ((r - 2.0) / 10.0 - 1.0); }
+  if (r <= 71.0) { return (r - 12.0) * NODE; }
+  return SIM_SPAN - 0.5 * NODE * (79.0 - r);
+}
+// at: the piece's first column
+fn washPiece(at: vec3f, v: u32) -> VSOut {
+  let c = along[u32(at.x) + v / WASH_ROWS];
+  let t = u.simTCam + c.x;
+  let p = mainCoastAt(t);
+  let d = distance(u.cameraPos, vec3f(p.x, 0.0, p.y));
+  return washVertex(washRow(f32(v % WASH_ROWS)), t, c.y * lodShore(d, c.y, 8.0));
+}
 
 // a column's front. How much of the way over it is still to go goes row by row: in ten steps from every row's own place it ran by fits and
 // starts, and foam and glints lay on the lip in little squares, 23 Dec 2026. (Each row has a sum of its own, added up from itself to the foot: one
@@ -184,21 +224,19 @@ fn frontOut(column: u32, F: Fall, fit: f32, first: f32) {
 
 @compute @workgroup_size(32)
 fn cs_columns(@builtin(global_invocation_id) id: vec3u) {
-  let first = id.x * SHEET_ROWS * 3u;
-  if (first >= arrayLength(&lattice)) { return; }
-  // (its first vertex. Of `in` only the place along the shore and the cell's width are the column's: what wants a row's own number goes in vs_surf)
-  let in = VSIn(vec2f(lattice[first], lattice[first + 1u]), lattice[first + 2u]);
+  if (id.x >= arrayLength(&along)) { return; }
+  let own = along[id.x];
   let strip = id.y;
   let column = id.x * STRIPS + strip;
   columnsOut[column].seen = 0.0;
-  let t = u.simTCam + in.pos.y;
+  let t = u.simTCam + own.x;
   if (t < u.padC || t > u.qPad1) { return; }
   let c = mainCoastAt(t);
   var R: Rail;
   R.p = c.xy;
   R.n = normalize(c.zw);
   R.off = surfOff(R.p);
-  if (railUnseen(R, in.cell)) { return; }
+  if (railUnseen(R, own.y)) { return; }
   R.place = surfPlace(R.p - R.n * 30.0);
   R.ends = surfEnds(R.place.x, R.place.w);
   let i = i32(accra.calmBed.w) + i32(strip);
@@ -208,6 +246,11 @@ fn cs_columns(@builtin(global_invocation_id) id: vec3u) {
   var sea = SHEET_OUT + 1.0;
   if (strip > 0u) { sea = clamp(0.5 * (sc + railCrest(R, i - 1)), foot, sea); }
   let land = clamp(0.5 * (sc + railCrest(R, i + 1)), foot, sea);
+  // (the last metre before the mesh's end is no strip of its own but the one's before it, and a wave that is still out past it, or gone up the
+  // beach, has none at all. They were let down three metres so as not to be seen from the air, and from in the water there they lay, a metre-wide
+  // band of sea seen from above, ruled along the coast 110 m out: Kobina, 24 Dec 2026, "there's an issue under water")
+  if (land > SHEET_OUT || sea - land < 0.02) { return; }
+  if (sea > SHEET_OUT) { sea = SHEET_OUT + 1.0; }
   // the wave where its crest is
   let xc = railAt(R, clamp(sc, foot, SHEET_OUT));
   let wc = xc + accra.origin.xy;
@@ -225,6 +268,9 @@ fn cs_columns(@builtin(global_invocation_id) id: vec3u) {
   F.wide = surfWide(surfSharp(high, way.y, way.z), high, W) / H;
   F.q = W.z / falls;
   F.lands = surfLands(W.w);
+  // (no two strides of a lip come down together: with one moment for all of it it fell as a ruled edge, Kobina, 24 Dec 2026)
+  let tooth = textureSampleLevel(matTex, plates, wc / 3.7 + vec2f(wave.z * 5.0, wave.z * 13.0), TORN, 5.0).a - 0.5;
+  F.q += 0.75 * tooth * smoothstep(0.1, 0.6, F.q) * (1.0 - smoothstep(1.2, 1.7, F.q));
   F.heap = surfHeap(W, falls);
   F.draw = 0.13 * surfRears(W.z);
   F.toe = surfToe(W.z, falls, surfLobe(wave.z, tear, wc));
@@ -269,13 +315,16 @@ fn cs_columns(@builtin(global_invocation_id) id: vec3u) {
   columnsOut[column].seen = 1.0;
 }
 
-@vertex
-fn vs_surf(in: VSIn, @builtin(vertex_index) v: u32, @builtin(instance_index) strip: u32) -> VSOut {
+// at: the piece's first column, which strip it is of
+fn sheetPiece(at0: vec3f, v: u32) -> VSOut {
   var out: VSOut;
   out.cut = 1.0;
   out.clip = vec4f(0.0, 0.0, 2.0, 1.0);
   // (its column's numbers: cs_columns)
-  let column = v / SHEET_ROWS * STRIPS + strip;
+  let strip = u32(at0.y);
+  let place = u32(at0.x) + v / SHEET_ROWS;
+  let ownRow = f32(v % SHEET_ROWS);
+  let column = place * STRIPS + strip;
   if (columns[column].seen < 0.5) { return out; }
   var R: Rail;
   R.p = columns[column].p;
@@ -291,7 +340,7 @@ fn vs_surf(in: VSIn, @builtin(vertex_index) v: u32, @builtin(instance_index) str
   let F = columns[column].F;
   let slant = columns[column].slant;
   // ---- this row: how far before the crest it stands, how high
-  let row = max(in.pos.x, columns[column].first);
+  let row = max(ownRow, columns[column].first);
   let ahead = SHEET_BACK + SHEET_FRONT;
   var x = 0.0;
   var dx = 0.0;
@@ -304,7 +353,7 @@ fn vs_surf(in: VSIn, @builtin(vertex_index) v: u32, @builtin(instance_index) str
   var low = land;
   // (its first row and its last hang under the next strip's: where two strips met each had the water a finger higher or lower than the other,
   // and the sand showed between them, a brown thread through the shallows, 23 Dec 2026)
-  var skirt = select(0.0, 0.5, in.pos.x < 0.5);
+  var skirt = select(0.0, 0.5, ownRow < 0.5);
   if (row < SHEET_BACK) {
     let q = min(1.0 - (row - 1.0) / (SHEET_BACK - 1.0), 1.0);
     let wide = sea - sc;
@@ -342,7 +391,10 @@ fn vs_surf(in: VSIn, @builtin(vertex_index) v: u32, @builtin(instance_index) str
   let xz = railAt(R, s + skirt);
   let calm = accraCalm(xz);
   let chop = surfChop(s) * (1.0 - surfLook(xz).calm);
-  let cell = max(max(in.cell, dx), 0.5 * u.warpCell);
+  // (and as wide as a level of it may have made them there)
+  let seenFrom = distance(u.cameraPos, vec3f(xz.x, 0.0, xz.y));
+  let wide = along[place].y;
+  let cell = max(max(wide * lodShore(seenFrom, wide, 8.0), dx * lodShore(seenFrom, SURF_ROW, 4.0)), 0.5 * u.warpCell);
   var ripple = sampleWaves(xz, cell);
   let keep = (1.0 - accra.calmLook.z * calm) * chop;
   ripple.height = ripple.height * keep + windHigh(xz, cell) * (1.0 - 0.85 * calm);
@@ -370,17 +422,16 @@ fn vs_surf(in: VSIn, @builtin(vertex_index) v: u32, @builtin(instance_index) str
   if (WAKES > 0.5) { y += wakeHigh(at, cell); }
   y = softClamp(y, ty);
   // (its outer edge turned down, under the grid's)
-  y -= 0.15 * smoothstep(SHEET_OUT - 0.5, SHEET_OUT + 0.5, s);
+  // (none of its edges with the eye in the water: from there each is a thread of the sea's upper side hung under it)
+  let hangs = 1.0 - smoothstep(-0.3, 0.1, u.camDepth);
+  y -= 0.15 * hangs * smoothstep(SHEET_OUT - 0.5, SHEET_OUT + 0.5, s);
   // (and its inner one, over a metre, under the wash's ribbon, which does the same the other way: cut on one line a hand's breadth apart, a
   // finger's difference between the two was a slit, seen from low down, and the sand in it a brown thread along the whole shore, 23 Dec 2026)
-  y -= WASH_SINK * (1.0 - smoothstep(washFrom() - WASH_OVER + 0.1, washFrom() + 0.1, offAt)) + 0.3 * abs(skirt);
-  // (of the waves still out past the mesh's edge nothing is in it: their strips stood on that edge a metre wide and as high as they are, a dark
-  // band ruled along the coast 110 m out, seen from the air, 24 Dec 2026)
-  y -= 3.0 * (1.0 - smoothstep(0.0, 0.5, sea - land));
+  y -= WASH_SINK * (1.0 - smoothstep(washFrom() - WASH_OVER + 0.1, washFrom() + 0.1, offAt)) + 0.3 * hangs * abs(skirt);
   out.world = vec3f(at.x, y, at.y);
   out.gridXZ = xz;
   // (no farther along the shore than the grid is let down)
-  out.cut = distance(xz, accra.film.xy) - accra.film.z + 2.0;
+  out.cut = distance(xz, accra.film.xy) - accra.place.w + 2.0;
   // (and no nearer in than the wash's ribbon begins, but for a crest that leans over it)
   out.cut = max(out.cut, washFrom() - WASH_OVER - offAt);
   out.st = vec2f(-1000.0, 0.0);
@@ -442,10 +493,11 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
   var out: SprayOut;
   out.clip = vec4f(0.0, 0.0, 2.0, 1.0);
   let h = sprayHash(n);
-  // of every eight: four splashes on the crest, one at the foot, the rest drops
-  let of8 = n % 8u;
-  let splash = of8 < 5u;
-  let foot = of8 == 4u;
+  // of every twelve: four splashes on the crest, one at the foot, three handfuls of drops, the rest single drops
+  let of12 = n % 12u;
+  let splash = of12 < 5u;
+  let foot = of12 == 4u;
+  let hand = of12 > 4u && of12 < 8u;
   let life = select(mix(0.45, 0.95, h.y), mix(0.55, 0.95, h.y), splash);
   let clock = u.time / life + h.z * 9.0;
   let turn = u32(max(clock, 0.0));
@@ -455,7 +507,7 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
   let e = sprayHash(n * 3u + turn * 104729u + 77u);
   // (closer together near the eye; and never twice in one place)
   let far = h.x * 2.0 - 1.0;
-  var t = u.simTCam + accra.film.z * far * abs(far) * sqrt(abs(far)) + (g.z - 0.5) * 2.4;
+  var t = u.simTCam + accra.place.w * far * abs(far) * sqrt(abs(far)) + (g.z - 0.5) * 2.4;
   // (thrown up in bursts, some metres from one to the next, each of its own size and gone after a second or two: strewn evenly they stood on the
   // crest like the teeth of a comb, 24 Dec 2026)
   let spot = floor(t / BURST);
@@ -464,7 +516,13 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
   let big = burst.x * burst.x;
   t = (spot + 0.5 + 0.5 * (burst.y - 0.5)) * BURST + (t - (spot + 0.5) * BURST) * mix(0.34, 0.62, burst.z);
   if (t < u.padC || t > u.qPad1) { return out; }
+  // (no more of them to a metre than make a fringe, where the eye is close and they stand thickest; what is left out for that alone
+  // goes before the waves are looked through)
+  let thick = clamp(pow(abs(t - u.simTCam) / 5.0, 0.6), 0.25, 1.0);
+  if (e.x > thick * mix(0.22, 1.25, big)) { return out; }
   let c = mainCoastAt(t);
+  // (single drops are a few millimetres across: from a hundred metres on there is nothing of them to see)
+  if (of12 > 7u && distance(u.cameraPos.xz, c.xy) > 80.0 + 50.0 * g.x) { return out; }
   var R: Rail;
   R.p = c.xy;
   R.n = normalize(c.zw);
@@ -490,12 +548,15 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
     let hard = smoothstep(0.15, 0.4, W.w * surfPlunges(sc, speed, gone));
     let born = gone - age - hard * surfFall(H);
     if (born < select(0.0, 0.6, foot)) { continue; }
-    let fierce = smoothstep(-0.1, 0.3, born) * exp(-max(born - 0.9, 0.0) / 2.2);
+    let fierce = smoothstep(-0.1, 0.3, born) * exp(-max(born - 0.9, 0.0) / 1.6);
+    // (it is over where the wave forms again: it stood in the air there with no white under it)
+    let still = smoothstep(0.7, 1.0, W.y) * (1.0 - 0.75 * smoothstep(1.6, 3.6, born));
+    if (still <= 0.0) { continue; }
+    // (nor does any run along a foot that is not there yet: little combs of white stood on the green before the heap)
+    if (foot && surfHeap(W, surfFall(H)) < 0.95) { return out; }
     let lump = textureSampleLevel(matTex, plates, vec2f(t / 13.0 + wave.z * 5.0, wave.z * 11.0), TORN, 3.0).a;
     let force = mix(0.45, 1.0, fierce) * mix(0.6, 1.2, lump) * smoothstep(0.12, 0.45, H) * smoothstep(washFrom() - 1.6, washFrom() + 0.6, sc);
-    // (no more of them to a metre than make a fringe, where the eye is close and they stand thickest)
-    let thick = clamp(pow(abs(t - u.simTCam) / 5.0, 0.6), 0.25, 1.0);
-    if (e.x > thick * mix(0.65, 1.0, fierce) * mix(0.22, 1.25, big) * mix(0.6, 1.0, smoothstep(0.2, 0.6, lump)) * smoothstep(0.1, 0.4, H)) { return out; }
+    if (e.x > thick * still * mix(0.65, 1.0, fierce) * mix(0.22, 1.25, big) * mix(0.6, 1.0, smoothstep(0.2, 0.6, lump)) * smoothstep(0.1, 0.4, H)) { return out; }
     // ---- where on the wave (m before its crest), and how high that stands
     // (first along the line where the lip came down, then all over the heap, then on its crest)
     let lands = surfLands(W.w);
@@ -555,6 +616,17 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
     if (y < max(terrainHeight(p), 0.0)) { return out; }
     let clip = u.viewProj * vec4f(p.x, y + lvl, p.y, 1.0);
     if (clip.w < 0.25) { return out; }
+    if (hand) {
+      // ---- a handful of drops, parting as they fly: round, of every size (Kobina, 24 Dec 2026: "I see not real water droplets in splashes")
+      let R = mix(0.07, 0.24, g.y) * (0.5 + 0.7 * min(H, 1.4)) * (0.5 + 1.4 * old);
+      let q3 = vec2f(f32(v & 1u) * 2.0 - 1.0, f32(v >> 1u) * 2.0 - 1.0);
+      out.clip = clip + vec4f(q3 * (R * accra.spray.z) / vec2f(accra.frame.x / accra.frame.y, 1.0), 0.0, 0.0);
+      out.uv = q3;
+      let show = smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.8, 1.0, old)) * (1.0 - smoothstep(0.25, 0.6, R / clip.w));
+      out.k = vec4f(show, -1.0, 7.0 + 61.0 * g.z, old);
+      out.m = vec2f(2.0 * clip.w / (accra.spray.z * accra.frame.y * R), 0.010 / R);
+      return out;
+    }
     // the way it flies, on the picture
     let go = R.n * on + side * sway;
     let climb = up - 9.8 * age;
@@ -565,9 +637,9 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
     way = select(vec2f(0.0, 1.0), normalize(way), fast > 0.01);
     // m a pixel there
     let px = 2.0 * clip.w / (accra.spray.z * accra.frame.y);
-    let size = mix(0.003, 0.014, g.y * g.y * g.y) * (0.6 + 0.5 * min(H, 1.0));
-    // (a sixtieth of a second's flight is what an eye sees of a drop)
-    let long = min(1.0 + fast * 0.012 / size, 4.0);
+    let size = mix(0.004, 0.012, g.y * g.y * g.y * g.y) * (0.6 + 0.5 * min(H, 1.0));
+    // (round, as drops are, but for a little of the way they fly: drawn out to four times their breadth they were strokes of a brush)
+    let long = min(1.0 + fast * 0.0015 / size, 1.5);
     let wide = max(size, 0.7 * px);
     let q2 = vec2f(f32(v & 1u) * 2.0 - 1.0, f32(v >> 1u) * 2.0 - 1.0);
     let d = way * (q2.x * long * wide) + vec2f(-way.y, way.x) * (q2.y * wide);
@@ -575,17 +647,47 @@ fn vs_spray(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> S
     out.uv = q2;
     let thin = size / wide;
     // (one that fills much of the view is seen through)
-    let close = 1.0 - smoothstep(0.0025, 0.006, size / clip.w);
+    let close = 1.0 - smoothstep(0.012, 0.03, size / clip.w);
     let show = smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.8, 1.0, old));
-    out.k = vec4f(min(thin * thin * 1.6, 1.0) * close * show, 0.0, g.z, old);
+    out.k = vec4f(pow(thin, 1.1) * close * show, 0.0, g.z, old);
     out.m = vec2f(2.0 * wide / px, 0.0);
     return out;
   }
   return out;
 }
+/** a drop seen into, at q from its middle (1 at its rim): the bright sky upside down in its lower half, dark round the rim, the sun's glint above */
+fn bowlOf(q: vec2f, r: f32) -> f32 { return smoothstep(0.1, 0.9, 0.5 - 0.6 * q.y) * smoothstep(1.0, 0.7, r); }
+fn dropOf(q: vec2f, r: f32, bowl: f32, sky: f32, sun: f32) -> vec3f {
+  let lens = vec3f(0.30, 0.48, 0.5) * (0.5 + 0.5 * (1.0 - r * r)) + vec3f(0.62, 0.74, 0.76) * bowl;
+  return lens * (sky + 0.7 * sun) + vec3f(3.0) * (smoothstep(0.24, 0.05, distance(q, vec2f(-0.3, 0.38))) * sun);
+}
+/** round drops, one to a cell of a field of N across the handful, each its own size, fewer towards its edge and as it goes; pix: a pixel in the
+ *  handful's own measure, and the largest drop there is (premultiplied, before the light) */
+fn handOf(at: vec2f, N: f32, seed: f32, q: f32, pix: vec2f, sky: f32, sun: f32) -> vec4f {
+  let p = at * N + seed;
+  let i = floor(p);
+  let h = sprayHash(u32(i32(i.x) + 512) * 1973u + u32(i32(i.y) + 512) * 9277u + u32(seed * 64.0) * 26699u);
+  let px1 = pix.x * N;
+  let its = fract(h * 37.0);
+  let rad = min((0.10 + 0.32 * h.z * h.z) / (0.5 + 1.5 * q), pix.y * N * (0.22 + 0.78 * its.w * its.w * its.w));
+  let R = min(max(rad, 0.62 * px1), 0.42);
+  // (anywhere in its cell it does not reach out of, and more than half the cells empty: near their middles they stood in rows, dots on a grid)
+  let m = i + 0.5 + (h.xy - 0.5) * (1.0 - 2.0 * R);
+  if (fract(h.w * 53.0) > 0.46) { return vec4f(0.0); }
+  let d = p - m;
+  let a = (1.0 - smoothstep(0.35, 1.0, length(m - seed) / N + 0.4 * its.x)) * step(q * 0.85, its.y) * (1.0 - smoothstep(R - 0.5 * px1, R + 0.5 * px1, length(d))) * pow(rad / max(R, rad), 0.9);
+  if (a < 0.004) { return vec4f(0.0); }
+  let e = d / R;
+  let r = min(length(e), 1.0);
+  let into = smoothstep(1.1, 2.6, rad / px1);
+  let bowl = bowlOf(e, r);
+  let c = mix(vec3f((sky + 0.7 * sun) * mix(0.8, 1.1, its.z) + 0.9 * sun * step(0.86, its.z)), dropOf(e, r, bowl, sky, sun), into);
+  let k = a * mix(0.95, mix(0.75, 0.95, max(bowl, smoothstep(0.55, 0.95, r))), into);
+  return vec4f(c * k, k);
+}
 @fragment
 fn fs_spray(in: SprayOut) -> @location(0) vec4f {
-  let SKY = skyState(u.sunDir, u.moonDir, u.skyTurbidity, u.skyRayleigh, u.skyIntensity);
+  let SKY = skyNow;
   // (the roller's own white: ocean.wgsl I.sun, I.sky)
   let light = vec3f(0.94, 1.0, 1.01) * foamWhite(mix(vec3f(1.0), sunTint(SKY), 0.6 * accra.air.x)) * mix(0.45, 1.0, sunLevel(SKY)) * nightWhite(SKY);
   let sun = FOAM_SUN * accra.air.x;
@@ -603,18 +705,23 @@ fn fs_spray(in: SprayOut) -> @location(0) vec4f {
     let col = light * (sun * body + sky * mix(0.62, 1.0, 0.5 + 0.5 * n.y) + 0.10 * sun * (1.0 - t.a));
     return vec4f(col * a, a);
   }
+  if (in.k.y < -0.5) {
+    let a = handOf(in.uv, 4.1, in.k.z, in.k.w, in.m, sky, sun);
+    let b = handOf(in.uv, 8.3, in.k.z + 19.0, in.k.w, in.m, sky, sun);
+    let c = (a + b * (1.0 - a.a)) * in.k.x;
+    if (c.a <= 0.004) { discard; }
+    return vec4f(light * c.rgb, c.a);
+  }
   let r2 = dot(in.uv, in.uv);
   if (r2 >= 1.0) { discard; }
   // ---- a drop. Small on the picture it is a white fleck; large enough to see into, a lens: the bright sky upside down in its
   // lower half, dark round the rim, the sun's glint above
   let r = sqrt(r2);
-  let near = smoothstep(4.0, 12.0, in.m.x);
+  let near = smoothstep(2.6, 6.0, in.m.x);
   let disc = 1.0 - smoothstep(1.0 - min(2.4 / max(in.m.x, 1.0), 0.9), 1.0, r);
-  let bowl = smoothstep(0.1, 0.9, 0.5 - 0.6 * in.uv.y) * smoothstep(1.0, 0.7, r);
-  let glint = smoothstep(0.24, 0.05, distance(in.uv, vec2f(-0.3, 0.38)));
-  let lens = vec3f(0.30, 0.48, 0.5) * (0.5 + 0.5 * (1.0 - r2)) + vec3f(0.62, 0.74, 0.76) * bowl;
-  let col = light * (mix(vec3f(0.98), lens, near) * (sky + 0.7 * sun) + vec3f(3.0) * (glint * near * sun));
-  let a = in.k.x * disc * mix(0.95, mix(0.45, 0.95, max(bowl, smoothstep(0.55, 0.95, r))), near);
+  let bowl = bowlOf(in.uv, r);
+  let col = light * mix(vec3f(0.98) * (sky + 0.7 * sun), dropOf(in.uv, r, bowl, sky, sun), near);
+  let a = in.k.x * disc * mix(0.95, mix(0.7, 0.95, max(bowl, smoothstep(0.55, 0.95, r))), near);
   if (a <= 0.004) { discard; }
   return vec4f(col * a, a);
 }
