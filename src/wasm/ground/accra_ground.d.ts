@@ -102,6 +102,10 @@ export class GroundTerrain {
     bare_at(x: number, y: number): number;
     base_at(x: number, y: number): number;
     /**
+     * the beaches' beds under the surf (src/render/water/beach.ts beachRow); empty: none
+     */
+    beach(row: Float64Array): void;
+    /**
      * the ground laid flat under the roads, for every height here (none: undefined)
      */
     bed(b: GroundBed): void;
@@ -148,9 +152,18 @@ export class GroundTerrain {
     constructor(detail: Uint16Array, dw: number, dh: number, db: Float64Array, dres: number, ring: Uint16Array, rw: number, rh: number, rb: Float64Array, rres: number, off: number, step: number);
     no_bed(): void;
     /**
+     * how far off the open sea's shore (x, y) is, m, more than 0 at sea; NaN where the coast's field does not reach
+     */
+    offshore(x: number, y: number): number;
+    /**
      * where the last batch's answer lies
      */
     out_ptr(): number;
+    /**
+     * the mesh of the beach's rock shelf `k` in at most about `most` vertices (accra-sea rock.rs pack), over the ground without
+     * the shelves; empty: there is none
+     */
+    rock(k: number, most: number): Float32Array;
     /**
      * room for a batch of `n` numbers: where to write them
      */
@@ -200,6 +213,37 @@ export class RailCrossings {
      * the crossings whose middle is in the box
      */
     within(x0: number, y0: number, x1: number, y1: number): Uint32Array;
+}
+
+export class WaterSeen {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * where the page writes the frame's camera (CAM numbers)
+     */
+    cam_ptr(): number;
+    /**
+     * the sea's extent on the ring heightmap's grid: 1 inside (empty: everywhere)
+     */
+    extent(mask: Uint8Array): void;
+    /**
+     * the inland water's coarse grid of looks, and how many looks there are
+     */
+    inland(grid: Uint8Array, w: number, h: number, cell: number, x0: number, y1: number, looks: number): void;
+    /**
+     * whether inland water can be in view within `range` m: how much of each look, near water counting for more
+     */
+    inland_seen(range: number): boolean;
+    /**
+     * how much of each look was in view at the last `inland_seen` (`inland`'s count of numbers)
+     */
+    looks_ptr(): number;
+    constructor(t: GroundTerrain);
+    /**
+     * whether the sea can be in view within `range` m. Below sea level on the ring heightmap and inside the extent is sea,
+     * and so is the shore itself, up to `wash` m up the beach from its waterline: the ring's cells are as wide as a beach
+     */
+    sea(range: number, wash: number): boolean;
 }
 
 export class Wear {
@@ -309,6 +353,7 @@ export interface InitOutput {
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
+    readonly __wbg_waterseen_free: (a: number, b: number) => void;
     readonly __wbg_wear_free: (a: number, b: number) => void;
     readonly carry_edges: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly grass_shares: (a: number, b: number, c: number, d: number, e: number, f: number, g: any) => void;
@@ -345,6 +390,7 @@ export interface InitOutput {
     readonly groundmesh_stand: (a: number, b: number, c: number, d: any, e: number, f: number) => void;
     readonly groundterrain_bare_at: (a: number, b: number, c: number) => number;
     readonly groundterrain_base_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_beach: (a: number, b: number, c: number) => void;
     readonly groundterrain_bed: (a: number, b: number) => void;
     readonly groundterrain_chords: (a: number, b: number, c: number) => [number, number];
     readonly groundterrain_coast: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
@@ -362,7 +408,9 @@ export interface InitOutput {
     readonly groundterrain_natural_at: (a: number, b: number, c: number) => number;
     readonly groundterrain_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => number;
     readonly groundterrain_no_bed: (a: number) => void;
+    readonly groundterrain_offshore: (a: number, b: number, c: number) => number;
     readonly groundterrain_out_ptr: (a: number) => number;
+    readonly groundterrain_rock: (a: number, b: number, c: number) => [number, number];
     readonly groundterrain_room: (a: number, b: number) => number;
     readonly groundterrain_rows: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly groundterrain_sample: (a: number, b: number, c: number, d: number) => number;
@@ -390,6 +438,13 @@ export interface InitOutput {
     readonly rows_least: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly rows_most: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly turf_bound: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly waterseen_cam_ptr: (a: number) => number;
+    readonly waterseen_extent: (a: number, b: number, c: number) => void;
+    readonly waterseen_inland: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly waterseen_inland_seen: (a: number, b: number) => number;
+    readonly waterseen_looks_ptr: (a: number) => number;
+    readonly waterseen_new: (a: number) => number;
+    readonly waterseen_sea: (a: number, b: number, c: number) => number;
     readonly wear_clear: (a: number) => void;
     readonly wear_data_ptr: (a: number) => number;
     readonly wear_new: () => number;

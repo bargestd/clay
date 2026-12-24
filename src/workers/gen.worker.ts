@@ -2,8 +2,10 @@
 // (buildings, road base, LOD0 street detail).
 import { fetchContainer } from '../data/container';
 import { decodePack, decodeWalls, decodeYards, type ChunkSlice, type DecodedPack, type WallData, type YardData } from '../data/pack';
-import { buildChunkMesh, type ChunkMesh } from '../gen/buildings';
-import { buildChunkMeshM5, initBuildingKernel, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
+import type { ChunkMesh } from '../gen/buildings';
+import { buildPlainChunk } from '../gen/plainThatch';
+import { buildChunkMeshM5, initBuildingKernel, setOpenings, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
+import { yardGardens } from '../gen/yardPlants';
 import { buildOccluders } from '../gen/occluders';
 import { TopsGrid, initTops, type Tops } from '../gen/tops';
 import { setRoadLooks } from '../gen/roadLooks';
@@ -23,8 +25,12 @@ import { porchRoomChunk, roomBegin, roomTrees, yard } from '../gen/porchRoom';
 import { setBalconyDoors, type BalconyParts } from '../gen/balconies';
 import { initStructs } from '../gen/structs';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
-import { buildLandmark, landmarkTransfer, type LandmarkMesh } from '../gen/landmark';
-import type { HeroMesh } from '../gen/hero/out';
+import { landmarkTransfer, type LandmarkMesh } from '../gen/landmark';
+import { buildLandmark, setLandmarkTs } from '../gen/landmarkKernel';
+import { lampList, lampRows } from '../gen/landmarkLamps';
+import { nearKitTransfer, readNearKit } from '../gen/nearKit';
+import { unzipped } from '../data/unzip';
+import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
 import { heroSpecsIn, setHeroRoutes } from '../hero/index';
 import { fuelCutRows, fuelSkips, setFuel, setFuelEdits, stationsIn } from '../fuel/index';
 import type { StationRow } from '../fuel/types';
@@ -220,7 +226,7 @@ function landmarkColsIn(x0: number, y0: number, x1: number, y1: number): Promise
     if (!l.col || l.bounds[0] > x1 || l.bounds[2] < x0 || l.bounds[1] > y1 || l.bounds[3] < y0) continue;
     let p = landmarkCols.get(l.id);
     if (p) landmarkCols.delete(l.id);
-    else p = fetch(url(l.col)).then((r) => (r.ok ? r.arrayBuffer() : null))
+    else p = fetch(url(l.col)).then((r) => (r.ok ? r.arrayBuffer().then(unzipped) : null))
       .then((glb) => (glb && terrain ? buildLandmark(glb, l.anchor, l.ground ?? [0, 0], terrain) : null)).catch(() => null);
     landmarkCols.set(l.id, p);
     while (landmarkCols.size > MAX_COLS) landmarkCols.delete(landmarkCols.keys().next().value as string);
@@ -236,21 +242,37 @@ async function handleChunk(m: GenChunk): Promise<void> {
   if (m.kind === 'landmark') {
     // a hand-built model: its file read and made ready to draw here (nothing is kept: the browser's cache holds the file)
     const entry = LANDMARKS[m.cj];
-    const res = await fetch(url(m.file));
+    const [res, lamps] = await Promise.all([fetch(url(m.file)), lampList(dataRoot, entry.id)]);
     if (!res.ok) throw new Error(`${m.file}: ${res.status}`);
-    const glb = await res.arrayBuffer();
+    const glb = await unzipped(await res.arrayBuffer());
     if (cancelled.delete(m.id)) {
       active.delete(m.id);
       scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
       return;
     }
     const fetchMsL = performance.now() - t0;
-    const model = terrain ? buildLandmark(glb, entry.anchor, entry.ground ?? [0, 0], terrain) : null;
+    const model = terrain ? buildLandmark(glb, entry.anchor, entry.ground ?? [0, 0], terrain, lamps.length ? lampRows(lamps) : null,
+      // (High and Ultra have real lamps for 140 and 200 m: what is worked in shows only past them)
+      /-low\.glb/.test(m.file) ? 0.07 : 0.25) : null;
     const lmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, landmark: model,
       tops: model && nearTops && terrain && await initTops() ? landmarkTops(model, entry.anchor) : null,
       fetchMs: fetchMsL, fetchBytes: Number(res.headers.get('content-length')) || glb.byteLength };
     active.delete(m.id);
     scope.postMessage(lmsg, landmarkTransfer(model) as Transferable[]);
+    return;
+  }
+  if (m.kind === 'nearkit') {
+    // a beach bar's fittings: its own small file, read and set out by the kernel in one call
+    const entry = LANDMARKS[m.cj], [gx, gy] = entry.ground ?? [0, 0], res = await fetch(url(m.file));
+    if (!res.ok) throw new Error(`${m.file}: ${res.status}`);
+    const raw = await res.arrayBuffer(), file = await unzipped(raw);
+    await fractureKernelReady;
+    const kfetchMs = performance.now() - t0, gone = cancelled.delete(m.id);
+    const kit = !gone && terrain ? readNearKit(file, terrain.heightAt(entry.anchor[0] + gx, entry.anchor[1] + gy)) : null;
+    active.delete(m.id);
+    if (gone) scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
+    else scope.postMessage({ type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, kit, fetchMs: kfetchMs, fetchBytes: raw.byteLength } satisfies GenResponse,
+      nearKitTransfer(kit) as Transferable[]);
     return;
   }
   if (m.kind === 'lines') {
@@ -347,10 +369,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
       let plants = vd && plantsOn ? buildVegChunkRs(kitC!, vd, vk, centreC, chunkSize, terrain, vegDensity, vegSlot) : null;
       if (yardPlantsLevel && plantsOn) plants = await withYards(plants, m.ci, m.cj, vk, centreC);
       if (vd && plantsOn) plants = editPlants(kitC!, plants, vk, centreC, chunkSize, terrain, vegDensity);
-      const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
+      const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null, gone = p1 && sl ? replacedBy(p1, sl, centreC) : undefined;
       collide = collideBase(key, centreC, chunkSize, terrain,
-        p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: ed?.skip } : null,
-        wd ? buildWallSolids(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false, chunkSize, true, true, false, false) : null, plants,
+        p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: gone && ed ? new Set([...gone, ...ed.skip]) : gone ?? ed?.skip } : null,
+        wd ? buildWallSolids(wd, m.ci, m.cj, centreC, terrain, wallCutsAt(centreC, !!(m5 && hero)), block, round, false, chunkSize, true, true, false, false) : null, plants,
         p4 && s4 ? roadBed(p4, s4, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null);
     }
     if (collide) collide.ms = performance.now() - t0 - fetchMsC;
@@ -404,7 +426,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     if (m.kind === 'bdetail') {
       if (m5) await m5;
       const bare = new Set<number>();
-      let skip = hero ? await heroSkip(pack, slice, centre, bare) : undefined;
+      let skip = hero ? await heroSkip(pack, slice, centre, bare) : replacedBy(pack, slice, centre);
       // the editor's edited buildings: planned as their shells are (their settings, their outline as it now stands,
       // src/gen/buildingsM5.ts planEdited), their parts on that; hidden ones none, and the ones the roof kernel draws
       // from an authored spec (`bare`) none when edited (a change of its shops' gates alone leaves it as it is)
@@ -465,6 +487,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
           overrides = hc.overrides;
         }
       }
+      if (!hero) skip = replacedBy(pack, slice, centre);
       if (ed) {
         skip = new Set([...(skip ?? []), ...ed.skip]);
         if (ed.overrides.size) {
@@ -476,7 +499,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
         }
       }
       mesh = m5 ? buildChunkMeshM5(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, overrides, ed, parts)
-        : buildChunkMesh(ed ? editedPack(pack, slice, centre, ed) : pack, slice, centre, terrain, ed?.skip);
+        : await buildPlainChunk(pack, slice, centre, terrain, skip, ed?.overrides, ed, fractureKernelReady);
       // the buildings placed in the editor (src/gen/placedBuildings.ts): their own small pack, merged into this mesh
       const placed = blockEditsOf(m.ci, m.cj)?.placed;
       if (placed?.length) {
@@ -485,7 +508,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
           // (the parts of the buildings placed in the editor: their tiles beside the chunk's)
           const pm = buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, true);
           if (pm?.tiles) mesh = mesh?.tiles ? { ...mesh, buildings: mesh.buildings + pm.buildings, tiles: [...mesh.tiles, ...pm.tiles] } : pm;
-        } else if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, parts) : buildChunkMesh(pp.pack, pp.slice, centre, terrain));
+        } else if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, parts, slice.count) : await buildPlainChunk(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, null, fractureKernelReady));
       }
       // the occluders: the pack's buildings this mesh draws, less the ones the editor changed (src/gen/occluders.ts)
       if (mesh && occluders && !parts) mesh.occ = buildOccluders(pack, slice, centre, terrain, skip, overrides, ed ? { has: (b: number) => ed.moved.has(b) || ed.shaped.has(b) } : undefined) ?? undefined;
@@ -510,11 +533,13 @@ async function handleChunk(m: GenChunk): Promise<void> {
     if (placed?.length) {
       if (m5) await m5;
       const pp = placedPack(placed, m.ci, m.cj, centre, pack.quant);
-      if (pp.slice.count) mesh = m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, m.kind === 'rparts') : buildChunkMesh(pp.pack, pp.slice, centre, terrain);
+      if (pp.slice.count) mesh = m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, undefined, m.kind === 'rparts') : await buildPlainChunk(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides, null, fractureKernelReady);
     }
   }
-  const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, hero: heroMesh, road, detail: det, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
-  const meshBufs = (m: ChunkMesh): ArrayBufferLike[] => [m.positions.buffer, m.uvs.buffer, m.colors.buffer, m.indices.buffer, m.bounds.buffer, ...(m.styles ? [m.styles.buffer] : []), ...(m.walls ? [m.walls.buffer] : []), ...(m.occ ? [m.occ.buffer] : [])];
+  const tops = nearTops && terrain && (mesh || heroMesh || road) && await initTops() ? chunkTops(centre, mesh, heroMesh, road) : null;
+  const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, hero: heroMesh, road, detail: det, tops, balc, yardPots: yardRecs, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
+  const meshBufs = (m: ChunkMesh): ArrayBufferLike[] => [m.positions.buffer, m.uvs.buffer, m.colors.buffer, m.indices.buffer, m.bounds.buffer, ...(m.styles ? [m.styles.buffer] : []), ...(m.walls ? [m.walls.buffer] : []), ...(m.opens ? [m.opens.buffer] : []), ...(m.openRec ? [m.openRec.buffer] : []), ...(m.occ ? [m.occ.buffer] : []),
+    ...(m.straw ? [m.straw.positions.buffer, m.straw.normals.buffer, m.straw.uvs.buffer, m.straw.colors.buffer, m.straw.pbr.buffer, m.straw.indices.buffer, m.straw.bounds.buffer] : [])];
   // (a parts record's own arrays are shared empties: only its tiles' go across)
   const transfer: ArrayBufferLike[] = mesh ? (mesh.tiles ? [mesh.bounds.buffer, ...mesh.tiles.flatMap(meshBufs)] : meshBufs(mesh)) : roadTransfer(road, det);
   transfer.push(...heroTransfer(heroMesh));
@@ -573,8 +598,18 @@ async function heroSkip(pack: DecodedPack, slice: ChunkSlice, centre: [number, n
   return specs ? heroIndices(pack, slice, centre, specs, zones, bare) : undefined;
 }
 
-/** level ground at 0, for the models read in their own axes */
-const FLAT = { heightAt: () => 0 } as unknown as TerrainSampler;
+/** Pack indices of the shipped footprints that a hand-built model with a low version stands in for (the two beaches):
+ *  that model is drawn and walked through on every preset, so they go on Low and Medium too, and from the collision */
+function replacedBy(pack: DecodedPack, slice: ChunkSlice, centre: [number, number]): Set<number> | undefined {
+  const r = chunkSize / 2;
+  let specs: Map<string, HeroSpec> | null = null;
+  for (const l of LANDMARKS) {
+    if (!l.low || !l.replace.length || l.bounds[0] > centre[0] + r || l.bounds[2] < centre[0] - r || l.bounds[1] > centre[1] + r || l.bounds[3] < centre[1] - r) continue;
+    specs ??= new Map();
+    for (const id of l.replace) specs.set(id, { id, name: l.id, skip: true, floors: 1, skin: [] });
+  }
+  return specs ? heroIndices(pack, slice, centre, specs) : undefined;
+}
 
 /** the messages that came while the kernel was loading (null: it is in): the ground is in its memory (src/gen/
  *  groundKernel.ts), so nothing is answered before it, and then all in the order they came */
@@ -623,6 +658,9 @@ function handle(m: GenRequest): void {
     setShopFronts(m.shopFronts === true);
     setShopRooms(m.shopRooms === true);
     occluders = m.occluders === true;
+    nearTops = m.nearTops === true;
+    setLandmarkTs(m.landmarkTs === true);
+    if (nearTops) void initTops(); // (the Rust raster, wasm/accra-tops: fetched and compiled only when the tops are on)
     setRoofKit((m.roofKit ?? 0) > 0);
     setSecretRoofs(m.secretRoofs ?? 0);
     setOpenings(m.openings === true, m.openDebug === true);
@@ -640,8 +678,11 @@ function handle(m: GenRequest): void {
     fractureKernelReady = (m5 ?? Promise.resolve()).then(() => initFractureKernel(genWasmUrl)).then(() => {
       useGround(genKernel, genKernel.wasm_memory() as WebAssembly.Memory);
       // (forecourts with no compound walls: the hand-built landmarks')
-      setForecourts(Float64Array.from(LANDMARKS.flatMap((l) => l.noWalls ?? []).flat()));
+      // (without the authored buildings, Low and Medium: those with a low version, drawn and walked through there too)
+      setForecourts(Float64Array.from(LANDMARKS.filter((l) => (m5 && hero) || (l.low && l.replace.length)).flatMap((l) => l.noWalls ?? []).flat()));
     }).catch((e: unknown) => { console.error("fracture kernel", e); });
+    if (railFile) xingReady = fractureKernelReady.then(() => initGround()).then(() => railFile).then((f) => { xings = f && new Crossings(f); setRailCrossings(xings); })
+      .catch((e: unknown) => { console.error('level crossings', e); });
     // the ground in that module's memory, its only copy in this worker (the roads and the fallbacks still work on the
     // small module if that one would not load)
     const wait: GenRequest[] = held = [], data = m.terrain;
@@ -693,11 +734,11 @@ function handle(m: GenRequest): void {
       scope.postMessage({ type: 'drawnRoads', id, result: null, ms: performance.now() - t0, message: err instanceof Error ? err.message : String(err) } satisfies GenDrawnRoadsResult);
     });
   } else if (m.type === 'model') {
-    // a model to place on the main thread (the trains): read on flat ground, in its own axes
+    // a model to place on the main thread (the trains): read on level ground at 0, in its own axes
     const id = m.id;
     fetch(url(m.file)).then(async (res) => {
       if (!res.ok) throw new Error(`${m.file}: ${res.status}`);
-      const model = buildLandmark(await res.arrayBuffer(), [0, 0], [0, 0], FLAT);
+      const model = buildLandmark(await unzipped(await res.arrayBuffer()), [0, 0], [0, 0], 0);
       scope.postMessage({ type: 'model', id, model } satisfies GenModelResult, landmarkTransfer(model) as Transferable[]);
     }).catch((err: unknown) => {
       scope.postMessage({ type: 'model', id, model: null, message: err instanceof Error ? err.message : String(err) } satisfies GenModelResult);

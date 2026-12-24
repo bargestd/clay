@@ -16,6 +16,8 @@ pub mod mesh;
 pub mod small;
 pub mod terrain;
 #[cfg(feature = "turf")]
+pub mod seen;
+#[cfg(feature = "turf")]
 pub mod turf;
 #[cfg(feature = "turf")]
 pub mod wear;

@@ -2,6 +2,7 @@
 // the dog. One geometry per model per level of detail, made once here and instanced by src/npc/life.ts; the far
 // vehicles of every model share one geometry and one draw. With the near level (lifeDetail 2 and up) come its two
 // textures, and only then: the vehicles' atlas (lamp lenses, grilles, number plates) and the people's faces.
+import { barMeta, fetchBar, withBar } from './barClips';
 import * as THREE from 'three';
 import { MAX_VARIANT, MODELS, MODEL_STRIDE, N_MODEL, N_ROLE } from './layout';
 import { HK, type FaceHairMeta } from './faceHair';
@@ -14,7 +15,7 @@ import { setSkelFits } from '../hair/scalp';
 import { setSkelEyes } from './eyes';
 
 /** clips, in the simulation's order (wasm/accra-sim/src/ped.rs C_*, tools/npc/pack_models.py CLIPS) */
-export const N_CLIP = 40;
+export const N_CLIP = 48;
 /** the clips' texture's rows a band (src/npc/materials.ts skinGlsl: keep in step) */
 export const ANIM_BAND = 2048;
 
@@ -66,6 +67,8 @@ export interface VehiclesJson {
     /** a bicycle's (tools/npc/bikes.py; the role `bicycle`, which the street never spawns: the game's alone): the head
      *  tube's axis, the cranks, the rider's places */
     bike?: BikeJson;
+    /** the beaches' quad bike (tools/npc/quad.py; the role `quad`: never in the traffic, wasm/accra-sim rides.rs) */
+    quad?: QuadJson;
     /** where its lamps are, five numbers each of eight (src/npc/reflectors.ts lampExtents; tools/npc/pack_models.py lamp_extents) */
     lamps?: number[] }[];
   /** the seated driver's pose per skeleton of the people (tools/npc/cabin.py; src/npc/driver.ts) */
@@ -119,6 +122,9 @@ export interface WheelJson { axles: number[]; r: number; track: number; steer: n
  *  pedals' half spacing, the rider's hip over the saddle, the left hand's grip, the rear wheel's turns a crank turn,
  *  the rider's trunk forward of upright (rad) */
 export interface BikeJson { head: number[]; crank: number[]; pedal: number; saddle: number[]; grip: number[]; ratio: number; lean: number }
+/** a quad bike's numbers (tools/npc/quad.py; the model's frame, m): the steering column (a point on it, its way up), the
+ *  rider's hip joint over the saddle, the left hand's grip, the left ankle, the trunk forward of upright (rad) */
+export interface QuadJson { head: number[]; saddle: number[]; grip: number[]; foot: number[]; lean: number }
 export interface VehicleWheels { axle: Float32Array; wheel: Float32Array; at: THREE.DataTexture }
 export function newWheels(): VehicleWheels {
   const at = new THREE.DataTexture(new Float32Array(N_MODEL * WHEEL_ROW), WHEEL_ROW / 4, N_MODEL, THREE.RGBAFormat, THREE.FloatType);
@@ -156,6 +162,13 @@ export function setBike(w: VehicleWheels, m: number, bike: BikeJson | null | und
   d.set([bike.head[0], bike.head[1], bike.head[2], 2, bike.head[3], bike.head[4], bike.head[5], 0, bike.crank[0], bike.crank[1], bike.crank[2], bike.crank[3]], o);
   w.at.needsUpdate = true;
 }
+/** slot `m` as a quad bike (null: not one): its bars and stem turn about the column as far as its front wheels are turned
+ *  (w 3), which steer each about its own upright, as a car's */
+export function setQuad(w: VehicleWheels, m: number, quad: QuadJson | null | undefined): void {
+  if (!quad) return;
+  (w.at.image.data as Float32Array).set([quad.head[0], quad.head[1], quad.head[2], 3, quad.head[3], quad.head[4], quad.head[5], 0], m * WHEEL_ROW + 16);
+  w.at.needsUpdate = true;
+}
 /** a panel's outline (tools/npc/panels.json): its side view polygon (x forwards, y up, m), and for doors the sides it
  *  is on and how far in it reaches; for lids the half width; its hinge, angle and seal */
 export interface PanelOutline { at: number[][]; sides?: string; inner?: number; w?: number; hinge?: string; deg?: number; seal?: number }
@@ -191,6 +204,8 @@ export interface VehicleModels {
   /** length, width, wheel radius, role and weight per model slot (for the simulation: layout.ts MODEL_STRIDE) and half
    *  length, half width, height (for the shaders) */
   sizes: Float32Array;
+  /** the beaches' quad bike (Quality.beachRides; null: off): its slot, its own far level and its numbers */
+  quad: { m: number; far: THREE.InstancedBufferGeometry; json: QuadJson } | null;
   /** per model slot: the role it plays (the far level is the role's built model; vehicleRole) */
   role: Float32Array;
   /** per model slot: its name (null: an empty slot) */
@@ -277,6 +292,9 @@ export interface PeopleLook {
   /** the hand shapes' texture and the clips whose hands grip ([first row, hands]); null: a pack without finger bones
    *  (src/npc/fingers.ts) */
   fingers?: { tex: THREE.Texture; grips: [number, number][] } | null;
+  /** the same for what the bars' drinkers hold, also where the fingers stay still (Quality.lifeFingers off); null: no
+   *  drinking motion (Quality.barLife under 2) */
+  holds?: { tex: THREE.Texture; grips: [number, number][] } | null;
   /** the pack's near and close levels have finger bones (drawn with their hand where `fingers` is null) */
   fingerBones?: boolean;
   /** Adam's people's face presets and fabrics (assets.ts loadHumans; null: none) */
@@ -389,19 +407,20 @@ export function toGeometry(parts: ReturnType<typeof vehicleGeometry>[], radius: 
 /** `game`: the game may draw its own vehicles with these models (src/game/draw.ts). Where `detail` is 0 (Low) the street
  *  makes no near or middle level, so each model's middle level is kept as its packed bytes (a copy out of vehicles.bin,
  *  which Low fetches anyway) and made the first time the game draws one: `VehicleModels.game` */
-export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false, police = true, motos = true, game = false): Promise<VehicleModels> {
+/** `quads`: Quality.beachRides above 0 (the quad bike's levels made) */
+export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false, police = true, motos = true, game = false, quads = false): Promise<VehicleModels> {
   const meta = await json<VehiclesJson>(root + 'vehicles.json');
   // the slots: the roles' own models, then the converted cars (as many as there are slots)
   const own = MODELS.map((name) => meta.models.find((x) => x.name === name));
   // (the bicycles among them, the game's alone: they play the okada's role in the slots, which the street never spawns)
-  const conv = cars > 0 ? meta.models.filter((x) => x.role && x.role !== x.name && ((MODELS as readonly string[]).includes(x.role) || x.bike)).slice(0, N_MODEL - N_ROLE) : [];
-  const roleOf = (x: VehiclesJson['models'][number]) => (x.bike ? MODELS.indexOf('moto') : MODELS.indexOf(x.role as (typeof MODELS)[number]));
+  const conv = cars > 0 ? meta.models.filter((x) => x.role && x.role !== x.name && ((MODELS as readonly string[]).includes(x.role) || x.bike || (x.quad && quads))).slice(0, N_MODEL - N_ROLE) : [];
+  const roleOf = (x: VehiclesJson['models'][number]) => (x.bike || x.quad ? MODELS.indexOf('moto') : MODELS.indexOf(x.role as (typeof MODELS)[number]));
   const recs = [...own, ...conv];
   // (the converted cars' near level as the game draws it: each one's source reduced until a surface would move 5 mm,
   // tools/npc/carlod.mjs; `?carlod=full` draws the source, as the editor shows it, to compare)
   const reduced = !!meta.near_g && conv.every((x) => x.off || x.g) && new URLSearchParams(location.search).get('carlod') !== 'full';
   const nearC = reduced ? meta.near_g : meta.near_c;
-  const withOuter = outer && reduced && !!meta.near_o && conv.every((x) => x.off || x.o);
+  const withOuter = outer && reduced && !!meta.near_o && conv.every((x) => x.off || x.o || x.quad);
   const [buf, buf0, bufC, bufO] = await Promise.all([bin(root + 'vehicles.bin'), detail >= 2 ? bin(root + 'vehicles0.bin') : Promise.resolve(null),
     detail >= 2 && conv.length && nearC ? bin(root + nearC) : Promise.resolve(null),
     detail >= 2 && conv.length && withOuter ? bin(root + meta.near_o!) : Promise.resolve(null)]);
@@ -417,17 +436,18 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   const panels = newPanels();
   // (the roles the converted cars fill: their built models hidden where `cars` is 2)
   // (not the okada's: the motorbikes ride beside it, Kobina's own built one with its rider)
-  const filled = new Set(conv.filter((x) => !x.bike && x.role !== 'moto').map(roleOf));
+  const filled = new Set(conv.filter((x) => !x.bike && !x.quad && x.role !== 'moto').map(roleOf));
   // (?car=<id>, for looking at and measuring one car: every vehicle of its role is that car)
   const only = new URLSearchParams(location.search).get('car');
   const onlyRole = only ? conv.find((x) => x.name === only)?.role : undefined;
   let bytes = 0, keptBytes = 0;
+  let quad: VehicleModels['quad'] = null;
   const kept: ({ b: ArrayBuffer; L: LodRec; len: number } | null)[] = Array.from({ length: N_MODEL }, () => null);
   for (let m = 0; m < N_MODEL; m++) {
     const rec = recs[m];
     const name = m < N_ROLE ? MODELS[m] : rec?.name ?? null;
     const r = m < N_ROLE ? m : rec ? roleOf(rec) : 0;
-    let weight = !rec && m >= N_ROLE ? 0 : m < N_ROLE ? (cars === 2 && filled.has(m) ? 0 : 1) : rec?.off || rec?.bike ? 0 : rec?.weight ?? 1;
+    let weight = !rec && m >= N_ROLE ? 0 : m < N_ROLE ? (cars === 2 && filled.has(m) ? 0 : 1) : rec?.off || rec?.bike || rec?.quad ? 0 : rec?.weight ?? 1;
     if (rec && m >= N_ROLE && ((rec.police && !police) || (rec.role === 'moto' && !rec.police && !motos))) weight = 0;
     if (onlyRole && (m < N_ROLE ? MODELS[m] === onlyRole : rec?.role === onlyRole)) weight = rec?.name === only ? 1 : 0;
     names.push(rec || m < N_ROLE ? name : null);
@@ -439,16 +459,17 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     const moto = r === MODELS.indexOf('moto') && !rec?.bike;
     sizes[o] = len; sizes[o + 1] = moto ? wid : wid * 0.84; sizes[o + 2] = rec?.wheels?.[0]?.r ?? 0.32; sizes[o + 3] = r; sizes[o + 4] = weight;
     half[m] = len / 2; halfW[m] = sizes[o + 1] / 2; height[m] = rec?.hgt ?? 1.4;
-    wheels.forEach((w, level) => { setWheels(w, m, rec?.wheels?.[level]); setSteering(w, m, rec?.grips?.wheel); setBike(w, m, rec?.bike); });
+    wheels.forEach((w, level) => { setWheels(w, m, rec?.wheels?.[level]); setSteering(w, m, rec?.grips?.wheel); setBike(w, m, rec?.bike); setQuad(w, m, rec?.quad); });
     setPanels(panels, m, rec?.panels);
     if (m < N_ROLE && rec && rec.lods.length >= 3) far.push(vehicleGeometry(buf, rec.lods[2], m));
     // (a slot the simulation never fills has nothing made; but the built saloon and hatchback are the taxis where no
     // car has a taxi's weight (Kobina, 28 Oct 2026: the low-poly picks are never taxis), so they are made though the
     // converted cars take their place in the rest of the traffic: wasm/accra-sim veh.rs spawn_at)
     const taxiStandIn = m < N_ROLE && (MODELS[m] === 'sedan' || MODELS[m] === 'hatch') && !onlyRole;
-    // (and a bicycle, which only the game draws)
-    if (!rec || (weight <= 0 && !taxiStandIn && !rec.bike) || rec.lods.length < 2) { near.push(null); mid.push(null); continue; }
+    // (and a bicycle, which only the game draws, and the beaches' quad bike)
+    if (!rec || (weight <= 0 && !taxiStandIn && !rec.bike && !rec.quad) || rec.lods.length < 2) { near.push(null); mid.push(null); continue; }
     const mk = (b: ArrayBuffer, L: LodRec, size = 20) => { const g = toGeometry([vehicleGeometry(b, L, m, size)], len); bytes += g.bytes; return g.geom; };
+    if (rec.quad) quad = { m, far: mk(buf, rec.lods[2]) as THREE.InstancedBufferGeometry, json: rec.quad };
     const nb = rec.lods[0].f ? bufC : buf0, L0 = rec.lods[0].f && reduced && rec.g ? rec.g : rec.lods[0];
     const n0 = nb ? mk(nb, L0, meta.vertex0 ?? meta.vertex) as THREE.InstancedBufferGeometry : null;
     if (n0) {
@@ -466,8 +487,9 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
       outerGlass[m] = s.glass;
       bytes += s.bytes;
     }
-    mid.push(detail >= 1 ? mk(buf, rec.lods[1]) : null);
-    if (detail < 1 && game) {
+    // (the quad's on every preset: a handful, ridden past within a few metres)
+    mid.push(detail >= 1 || rec.quad ? mk(buf, rec.lods[1]) : null);
+    if (detail < 1 && game && !rec.quad) {
       // (its middle level's vertices and triangles, out of the file into a buffer of their own, for the game alone)
       const L = rec.lods[1], vb = L.nv * 20, ib = (L.ni ?? 0) * (L.i32 ? 4 : 2), b = new Uint8Array(vb + ib);
       b.set(new Uint8Array(buf, L.v, vb));
@@ -492,7 +514,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     return g.geom;
   };
   const f = toGeometry(far, 8);
-  return { near, mid, game: gameLevel, kept: () => keptBytes, far: f.geom, sizes, role, names, half, halfW, height, wheels, panels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
+  return { near, mid, quad, game: gameLevel, kept: () => keptBytes, far: f.geom, sizes, role, names, half, halfW, height, wheels, panels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
     cabin: cabinData(names.map((x) => x ?? ''), recs.concat(Array.from({ length: N_MODEL - recs.length }, () => undefined))), driver: meta.driver ?? null,
     steering: Array.from({ length: N_MODEL }, (_, m) => recs[m]?.grips?.wheel ?? null),
     bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
@@ -761,9 +783,12 @@ export const VTAB = 6;
  *  within a few metres) */
 /** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
 /** `close`: the Sketchfab people's close level is drawn (Quality.lifeClose): its file is fetched */
-export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, fingersOn = true): Promise<PeopleModels> {
-  const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
+export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, fingersOn = true, bars = 0): Promise<PeopleModels> {
+  const [read, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
+  // (Quality.barLife: the bars' motions after the pack's own)
+  const bar = bars > 0 ? await fetchBar(root, read.nb, read.skeletons ?? 1, bars) : null;
+  const meta: PeopleJson = bar ? { ...read, frames: read.frames + bar.meta.frames, ...barMeta(read.clips, read.frames, read.fingers, bar) } as PeopleJson : read;
   const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
   // the faces where there is a level close enough to show them: the near one, or the middle one where that is the nearest
   // (none for Adam's people, the only ones where `variants` and `own` are 0: their faces are their own)
@@ -794,7 +819,8 @@ export async function loadPeople(root: string, variants: number, own: number, de
   // passed them on 7 Nov 2026 with the street's manners. src/npc/materials.ts skinGlsl reads a frame's band)
   const w = meta.nb * 3 + meta.nb * ((meta.skeletons ?? 1) - 1);
   const bands = Math.ceil(meta.frames / ANIM_BAND), rowsTex = Math.min(meta.frames, ANIM_BAND);
-  const src = new Uint16Array(buf.slice(meta.anim, meta.anim + meta.frames * w * 8));
+  const packed = new Uint16Array(buf.slice(meta.anim, meta.anim + read.frames * w * 8));
+  const src = bar ? withBar(packed, read.frames, w, bar) : packed;
   const texels = bands > 1 ? new Uint16Array(w * bands * rowsTex * 4) : src;
   if (bands > 1) for (let f = 0; f < meta.frames; f++) texels.set(src.subarray(f * w * 4, (f + 1) * w * 4), ((f % ANIM_BAND) * w * bands + Math.floor(f / ANIM_BAND) * w) * 4);
   const anim = new THREE.DataTexture(texels, w * bands, rowsTex, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -807,13 +833,14 @@ export async function loadPeople(root: string, variants: number, own: number, de
   // the hand shapes (src/npc/fingers.ts): made once here, for every skeleton
   // (off, Quality.lifeFingers: no texture; a finger bone is drawn with its hand)
   const fingers = meta.fingers && fingersOn ? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(meta.fingers, meta.clips) } : null;
-  if (fingers) bytes += FINGER_W * (meta.skeletons ?? 1) * N_SHAPE * 16;
+  const holds = meta.fingers?.holds && Object.values(meta.fingers.grips).some((g) => g > 3) ? fingers ?? { tex: fingerTexture(meta.fingers, meta.skeletons ?? 1), grips: gripRows(meta.fingers, meta.clips) } : null;
+  if (fingers ?? holds) bytes += FINGER_W * (meta.skeletons ?? 1) * N_SHAPE * 16;
   const restOf = (female: boolean) => { const V = meta.variants.find((x) => x.own && x.female === female && x.skel !== undefined); return V ? meta.fingers?.rest[V.skel!] ?? null : null; };
   return { fingerRest: fingersOn ? { m: restOf(false), f: restOf(true) } : { m: null, f: null }, lods, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
     look: { frames: meta.frames, animW: bands > 1 ? w : 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, prints: art,
       childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null,
-      lengths: meta.lengths ?? null, cloth: meta.cloth ?? null, fingers, fingerBones: !!meta.fingers },
-    download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
+      lengths: meta.lengths ?? null, cloth: meta.cloth ?? null, fingers, holds, fingerBones: !!meta.fingers },
+    download: (bar?.bin.byteLength ?? 0) + buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

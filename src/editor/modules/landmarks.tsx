@@ -26,12 +26,13 @@ function landmarkEntity(i: number): EntityBase {
   });
 }
 
-/** a model's objects in the scene (its plain, glass, clear glass and instanced meshes), when it is streamed in */
+/** a model's objects in the scene (its plain, glass, clear glass and instanced meshes, its near parts: a stadium's
+ *  seats, a beach bar's fittings), when it is streamed in */
 function objectsOf(lid: string): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
   for (const o of host().scene.children) {
     const n = o.name;
-    if ((n.startsWith('landmark_') || n.startsWith('landmarkglass_') || n.startsWith('landmarkclear_')) && (n.endsWith(`_${lid}`) || n.endsWith(`_${lid}_inst`))) out.push(o);
+    if (/^landmark(glass|clear|seat)?_/.test(n) && (n.endsWith(`_${lid}`) || n.endsWith(`_${lid}_inst`))) out.push(o);
   }
   return out;
 }
@@ -54,6 +55,7 @@ function show(lid: string, p: LandmarkPlacement): void {
   placeLandmark(objectsOf(lid), l.anchor, p, t.heightAt(ax + (p.dx ?? 0), ay + (p.dy ?? 0)) - t.heightAt(ax, ay));
   // (its flags with it: src/render/flags/landmarkFlags.ts)
   host().landmarkFlags?.refresh(lid, p);
+  host().barLights?.refresh(lid, p);
 }
 
 const ray = new THREE.Raycaster();

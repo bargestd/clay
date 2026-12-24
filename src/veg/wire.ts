@@ -23,7 +23,7 @@ export const VEG_RUNS = Math.floor((VEG_HEAD * 4 - VEG_H.run0) / 3);
 /** the textures to load: `leaf`, `leafN` the hedges' old leaf atlas; `twig`, `twigN` the trees' twig atlas (the playground's
  *  photo leaves; `twigDiv`: its sides halved that many times, where no tree is seen close enough to want it whole);
  *  `bark`, `barkN` their scanned barks; the shrubs' atlas; the far trees' impostors (Quality.vegImpostor) */
-export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; twig?: boolean; twigN?: boolean; twigDiv?: number; shrub?: boolean; shrubPx?: number }
+export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; twig?: boolean; twigN?: boolean; twigDiv?: number; shrub?: boolean; shrubPx?: number; /** the shrubs' far pictures */ shrubFar?: boolean }
 
 export type VegRequest =
   /** `caps`: records the trees of each rung may take in all (cards, mid, far, shadow), then a shrub kind's (near, far);

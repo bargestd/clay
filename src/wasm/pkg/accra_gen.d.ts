@@ -1,6 +1,123 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class BalconyLayout {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * IDX floats a balcony: centre x, y, height, radius, then (start, count) in each list
+     */
+    index(): Float32Array;
+    /**
+     * list `k`'s records (REC floats each)
+     */
+    list(k: number): Float32Array;
+    constructor();
+    /**
+     * lays out the balconies in `specs` (SPEC floats each); returns how many
+     */
+    run(specs: Float32Array): number;
+}
+
+export class BalconySelect {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a chunk's parts (replacing what the key had)
+     */
+    add(key: number, l0: Float32Array, l1: Float32Array, l2: Float32Array, l3: Float32Array, l4: Float32Array, l5: Float32Array, l6: Float32Array, index: Float32Array): void;
+    balconies(): number;
+    count(k: number): number;
+    /**
+     * the balconies held within `r` of (x, y): each its centre, height, radius, distance, its first record (x, y,
+     * heading, length, depth) and its count in every list (the look tool: tools/looks/balconies.mjs)
+     */
+    near(x: number, y: number, r: number): Float32Array;
+    constructor();
+    out_len(): number;
+    out_ptr(): number;
+    remove(key: number): void;
+    /**
+     * Choose and copy. Returns false (and copies nothing) when a mesh would need more than its cap: `count(k)` then
+     * says how many, for the page to grow its buffers and ask again.
+     */
+    select(p: Float32Array): boolean;
+    /**
+     * the records each mesh's region holds: the page's buffers are this size
+     */
+    set_caps(caps: Uint32Array): void;
+}
+
+export class BinSites {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a job starts: the chunk's centre and size (m)
+     */
+    begin(ox: number, oy: number, size: number): void;
+    /**
+     *
+     *     * A building of the chunk, as the building-detail job plans it: its pack index, kind, context and seed; its
+     *     * outline (x, y corners), the index of its front edge (the pack's; 255 none), its door's and its yard tanks'
+     *     * spots (NaN: none). A house may get a bin in its yard; a shop a drum at its front; a market a skip.
+     *
+     *
+     *     * The chunk's buildings, one call: `meta` four a building (pack index, kind, context, seed), `front` its front edge
+     *     * (255 none), `spots` four (door x, y, yard tanks x, y: NaN none), `lens` its outline's corners, `rings` the
+     *     * outlines' x, y run on one after another. Then `finish`.
+     *
+     */
+    buildings(y: Yard, meta: Uint32Array, front: Uint8Array, spots: Float32Array, lens: Uint16Array, rings: Float32Array): void;
+    /**
+     * the gates' bins and the junctions' skips, once the chunk's buildings are in; the records in `take`
+     */
+    finish(y: Yard): void;
+    /**
+     * the chunk's own gates (every width): their points quantised from (cx, cy), headings (256 a turn: the street on
+     *     *  the left), widths (dm)
+     */
+    gates(gq: Int16Array, head: Uint8Array, w: Uint8Array, cx: number, cy: number, q: number): void;
+    /**
+     * the road pack's lines of a chunk (quantised from (cx, cy)): the carriageways' centre lines' (kind 40) ends
+     */
+    lines(kind: Uint8Array, len: Uint16Array, first: Uint32Array, verts: Int32Array, v_lo: number, cx: number, cy: number, q: number): void;
+    /**
+     * after `finish`: the skips placed, each with the strips before and behind it its litter could lie on. How many (0:
+     *     *  nothing more to ask; a chunk has one or two, most none)
+     */
+    litter_begin(): number;
+    /**
+     * each skip told where its litter lies (its variant's bits 10-11: 0 before it, 1 behind it, 2 nowhere, and then no
+     *     *  roaches either, bit 14: wasm/accra-bins)
+     */
+    litter_end(): void;
+    /**
+     * the road pack's lines of a chunk near (quantised from (cx, cy)): its kerbs, drains, ditches, crossings and
+     *     *  barriers; `w` their widths (dm)
+     */
+    litter_lines(kind: Uint8Array, len: Uint16Array, first: Uint32Array, w: Uint8Array, verts: Int32Array, v_lo: number, cx: number, cy: number, q: number): void;
+    /**
+     * the compound walls of a chunk near
+     */
+    litter_walls(len: Uint16Array, first: Uint32Array, verts: Int32Array, v_lo: number, cx: number, cy: number, q: number): void;
+    constructor();
+    /**
+     * the yard plants of the chunk's buildings, as the preset deals them (src/gen/yardPlants.ts, the yard-plants
+     *     *  session's): `taken` x, y from the chunk centre (cx, cy) and radius, a circle each (yardTaken); `gardens` x, y from
+     *     *  the centre, half long, half short, heading in 256ths of a turn clockwise from north, kind, 0 (yardGardens). No
+     *     *  bin is put on them (a gate bin grew through a bougainvillea in the first look)
+     */
+    plants(taken: Float32Array, gardens: Float32Array, cx: number, cy: number): void;
+    /**
+     * the road pack's surfaces of a chunk (as Yard::roads takes them, with their kinds: src/data/pack.ts rsKind)
+     */
+    surfaces(kind: Uint8Array, ring_first: Uint32Array, rings: Uint16Array, ring_vert: Uint32Array, ring_len: Uint16Array, verts: Int32Array, r_lo: number, v_lo: number, cx: number, cy: number, q: number): void;
+    /**
+     * the records placed: type, x, y, heading (clockwise from north), variant, half sizes along and out
+     */
+    take(): Float32Array;
+}
+
 /**
  * Walls and roofs of a chunk's buildings (straight-skeleton roofs, parapets, eaves). The caller decides what to build
  * (style, pitch, colours, heights) per building; this builds the geometry. See `roof.rs` for the output layout.
@@ -24,13 +141,48 @@ export class BuildingMesher {
     index_count(): number;
     indices(): Uint32Array;
     constructor();
+    /**
+     * Per vertex the openings' tag (roof.rs Mesh::open).
+     */
+    opens(): Uint8Array;
+    /**
+     * Low and Medium (src/gen/plainThatch.ts): the shells made so far with the plain shells' texture coordinates
+     * (src/gen/buildings.ts) in place of the kernel's, for the houses with thatch there (thatch_shell.rs)
+     */
+    plain_uvs(): void;
     positions(): Float32Array;
     /**
      * The parts pass (Quality.roofParts, roof.rs roofparts): with `on`, `add` emits each pitched roof's parts (caps,
      * flashing, fascia, gutters, downpipes) in place of its shell. Then `params[11]` holds the parts' bits, the wall
      * colour the fascia's and `params[6]` the lowest ground under the house (the downpipes' feet).
+     * The loggias of the next `add`'s buildings (src/gen/balconies.ts balconyCuts): 7 floats a hole, the building's
+     * index in the input, its outer-ring edge, u0 and u1 along the edge (m), y0 and y1 (absolute), the recess's depth.
+     * They stay until set again (an empty array clears them); the parts pass ignores them.
      */
+    set_cuts(cuts: Float32Array): void;
+    /**
+     * The openings' tag every vertex of the next `add` carries (roof.rs Mesh::open): `tag` the chunk's ci & 15 |
+     * (cj & 15) << 4, `base` the index the first building of the input takes in the chunk's openings records
+     * (src/gen/openings.ts). A building whose index is 4096 or more gets no record (its vertices say none).
+     */
+    set_open_tag(tag: number, base: number): void;
     set_parts_mode(on: boolean): void;
+    straw_bounds(): Float32Array;
+    straw_colors(): Uint8Array;
+    /**
+     * The thatch roofs' straw of a parts pass (roof.rs thatch): how many indices it has (0: no house has it), and its
+     * buffers in the hand-built models' layout, in plan relative to the last `add`'s (ox, oy).
+     */
+    straw_count(): number;
+    straw_indices(): Uint32Array;
+    straw_normals(): Float32Array;
+    /**
+     * where its plan is from (local metres), and its bounds about there (three.js axes: the least, then the most)
+     */
+    straw_origin(): Float64Array;
+    straw_pbr(): Uint8Array;
+    straw_positions(): Float32Array;
+    straw_uvs(): Float32Array;
     styles(): Uint8Array;
     /**
      * Where each secret roof leaves its slab open for the water tanks (roof.rs Roofer::tank_deck_of), for the same
@@ -170,6 +322,10 @@ export class GroundTerrain {
     bare_at(x: number, y: number): number;
     base_at(x: number, y: number): number;
     /**
+     * the beaches' beds under the surf (src/render/water/beach.ts beachRow); empty: none
+     */
+    beach(row: Float64Array): void;
+    /**
      * the ground laid flat under the roads, for every height here (none: undefined)
      */
     bed(b: GroundBed): void;
@@ -243,6 +399,73 @@ export class GroundTerrain {
     sculpt_tile(ci: number, cj: number, z: Float32Array): void;
     sculpt_up(): number;
     unsculpted_at(x: number, y: number): number;
+}
+
+export class Landmark {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Where everything lies in this module's memory: the ground's level, the triangles drawn; ten numbers for the
+     * opaque, the glass and the clear mesh (vertices; where the positions, normals, texture coordinates, colours and
+     * `extra` begin; the bounding sphere), all 0 where there is none; and sixteen a shape (the ten, its copies, where
+     * their matrices begin, the sphere round them all)
+     */
+    info(): Float64Array;
+    /**
+     * The model's lamps' light worked into it (`rows`: LAMP floats each, in the scene; `off`: how far from true it may be
+     * between two corners, of 1): its opaque mesh has more triangles after, so `info` is read after this.
+     */
+    lamps(rows: Float32Array, off: number): void;
+    /**
+     * the model on level ground at `h`
+     */
+    static level(bin: Uint8Array, objs: Float64Array, prims: Int32Array, shapes: Int32Array, mid: Uint8Array, at: Float64Array, h: number): Landmark;
+    /**
+     * the model on the terrain. `bin`: the file's binary part; `mid`: a byte a ground group, 1 for one that stands on the
+     * mean ground under it; `at`: the anchor (east, north), where its ground level is taken (from the anchor), the metres
+     * of a course of thatch
+     */
+    static on(bin: Uint8Array, objs: Float64Array, prims: Int32Array, shapes: Int32Array, mid: Uint8Array, at: Float64Array, t: GroundTerrain): Landmark;
+}
+
+/**
+ * A bar's fittings as one mesh for the GPU: positions as four 16-bit whole numbers (the fourth unused), normals as four
+ * signed bytes, texture coordinates as two half floats, aCol and aPbr. A position times `step` is metres from
+ * (`x`, the model's ground, `z`), the bar's middle in the model's own frame.
+ *
+ * aPbr's third byte is free: no hand-built model says how shaded a corner is (`_o`), so it is 255 in all of them. It is
+ * kept for the light of the bar's own lamps on the vertex at night, the wrong way round (255 none), so that a mesh
+ * nothing was worked out for looks as it did. The lists stay here until the page's side has copied them: a pass over
+ * `pos`, `nrm` and `pbr` after `read` needs no second reading.
+ */
+export class NearKit {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    col_ptr(): number;
+    /**
+     * how many of the indices are what shows from afar: the first
+     */
+    far(): number;
+    idx_ptr(): number;
+    indices(): number;
+    nrm_ptr(): number;
+    pbr_ptr(): number;
+    pos_ptr(): number;
+    /**
+     * a bar's file (unzipped) read and set out; nothing where it is not one
+     */
+    static read(file: Uint8Array): NearKit | undefined;
+    /**
+     * two bytes an index, or four
+     */
+    short(): boolean;
+    step(): number;
+    uv_ptr(): number;
+    verts(): number;
+    x(): number;
+    z(): number;
 }
 
 /**
@@ -699,6 +922,197 @@ export class Walls {
     stand_on(t: GroundTerrain): void;
 }
 
+export class Yard {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * a chunk's gathering starts: its centre (world m) and a chunk's size; what was gathered and placed goes
+     */
+    begin(ox: number, oy: number, size: number): void;
+    /**
+     * a placed thing's outline (x, y corners of a closed ring) in the way of what is placed after it
+     */
+    block(ring: Float32Array): void;
+    /**
+     * the gathered lines into the grid (over the chunk and a margin), and each gate given its building
+     */
+    build(): void;
+    /**
+     *
+     *     * Where building `b`'s carport stands, if anywhere: `widths` to try in turn (m: a double's then a single's, or
+     *     * one), its depth `d_min` to `d_max`, its yard tanks' spot (`tank_x` NaN: none), its front door's (`door_x` NaN: not
+     *     * known; the wall nearest its gate is taken for its front). `posts_out`: the model's posts stand on its +x side
+     *     * (a single cantilever's, a single fabric shade's), to be turned away from the house. Its depth (0: none); its
+     *     * front's middle, width and heading in `fit_*`; its outline placed (what comes after keeps clear of it).
+     *     *
+     *     * Kobina, 12 Dec 2026: "carport are usually by the right or left wall of a house. orthogonal to the entrance". So:
+     *     * along one of the house's side walls (those at right angles to the wall its door is in), half a metre out from
+     *     * it (its eaves), its open end to the front, from about the front corner backwards; a car's run of free ground in
+     *     * front of it; only for a house with a vehicle gate; the side nearer the gate first.
+     *
+     */
+    carport(b: number, widths: Float32Array, d_min: number, d_max: number, tank_x: number, tank_y: number, door_x: number, door_y: number, posts_out: boolean): number;
+    /**
+     * what the job placed goes (a new job on the same chunk)
+     */
+    clear_placed(): void;
+    /**
+     * the last carport's heading: its gate's line (radians from east; its depth to the right of it)
+     */
+    fit_head(): number;
+    /**
+     * the last carport's width (m)
+     */
+    fit_w(): number;
+    fit_x(): number;
+    fit_y(): number;
+    /**
+     * a walls chunk's gates: their points (quantised from (cx, cy)), headings (256 a turn: the street on the left)
+     *     *  and widths (dm); those a car goes through
+     */
+    gates(gq: Int16Array, head: Uint8Array, w: Uint8Array, cx: number, cy: number, q: number): void;
+    constructor();
+    /**
+     *
+     *     * A pack slice's buildings' outlines (their first rings): `ring_first` the buildings' first rings, `ring_vert` and
+     *     * `ring_len` the rings from ring `r_lo`, `verts` the vertices from vertex `v_lo`, quantised from (cx, cy); building
+     *     * indices from `b0`. A neighbour's (`own` false) only within reach of the chunk.
+     *
+     */
+    outlines(ring_first: Uint32Array, ring_vert: Uint32Array, ring_len: Uint16Array, verts: Int32Array, r_lo: number, v_lo: number, b0: number, cx: number, cy: number, q: number, own: boolean): void;
+    /**
+     *
+     *     * Whether a closed ring (x, y corners) overlaps anything placed (a carport's outline): an edge of one crossing an
+     *     * edge of the other, or a corner of one inside the other. For what stands over the ground beside a house (a first
+     *     * floor's balcony comes down to a carport's roof).
+     *
+     */
+    placed_hits(ring: Float32Array): boolean;
+    /**
+     * a plants chunk's plants (quantised in `vq` steps over a chunk of `size`, centred on (cx, cy)): those over 2 m
+     */
+    plants(x: Uint16Array, y: Uint16Array, a: Uint8Array, b: Uint8Array, cx: number, cy: number, size: number, vq: number): void;
+    /**
+     * the plants gathered into their grid
+     */
+    plants_done(): void;
+    ready(): boolean;
+    /**
+     *
+     *     * A pack slice's road surfaces (carriageways, raised sidewalks, shoulders: no carport stands on them; look check r4,
+     *     * 12 Dec 2026, carports on the pavement in front of houses with no wall on their street side): `ring_first` and
+     *     * `rings` the surfaces' first ring and count, `ring_vert` and `ring_len` the rings from ring `r_lo`, `verts` the
+     *     * vertices from vertex `v_lo`, quantised from (cx, cy). Their edges go in as obstacles (owner -2).
+     *
+     */
+    roads(ring_first: Uint32Array, rings: Uint16Array, ring_vert: Uint32Array, ring_len: Uint16Array, verts: Int32Array, r_lo: number, v_lo: number, cx: number, cy: number, q: number): void;
+    /**
+     *
+     *     * How far out (m) from the line at (ax, ay) along (ux, uy), between u0 and u1 along it, the ground is free, up to
+     *     * `reach`; outward is to the right of (ux, uy). `own` a building whose outline is not in the way (-9: none).
+     *
+     */
+    room(ax: number, ay: number, ux: number, uy: number, u0: number, u1: number, reach: number, own: number): number;
+    /**
+     * the selling points standing in the chunk, eight floats each (four corners, x and y): no porch, carport, bin or shop's
+     *     *  goods where one stands (19 Dec 2026, Nima: a porch's slab through a kiosk)
+     */
+    stands(rings: Float32Array): void;
+    /**
+     * whether a plant over 2 m reaches into the box from (ax, ay) along (ux, uy) u0..u1 and out (to its right) v0..v1
+     */
+    tree_in(ax: number, ay: number, ux: number, uy: number, u0: number, u1: number, v0: number, v1: number): boolean;
+    /**
+     * the plants' heights: by the a byte (the species' height times its size step), and the 4 height classes' factors
+     */
+    tree_table(h: Float32Array, ht: Float32Array): void;
+    /**
+     * a walls chunk's lines: `verts` quantised (x, y) from (cx, cy), `lens` each line's count of them, in order
+     */
+    walls(verts: Int32Array, lens: Uint16Array, cx: number, cy: number, q: number): void;
+}
+
+/**
+ * One g_i_j.bin, held in the module's memory for as long as its pack tile is near (the worker frees it).
+ */
+export class YardFile {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(b: Uint16Array, n: Uint8Array, k: Uint8Array, q: Int16Array, a: Uint8Array, s: Uint8Array);
+}
+
+export class YardPlants {
+    free(): void;
+    [Symbol.dispose](): void;
+    added_len(): number;
+    added_ptr(): number;
+    /**
+     *
+     *     * Deal the yards of the houses `lo..hi` of `f` (a chunk's slice of its building pack), the chunk `key` (ci * 4096 +
+     *     * cj) of side `size` m. `share` the preset's (Quality.yardPlants: 0 none, 1 Accra's rates), `level` what it draws
+     *     * (1 trees only, 2 also shrubs and the garden's crops, 3 also the pots and their plants and the ridges), `edits` 4
+     *     * bytes a house of the slice (or empty). Returns the plants dealt; the props and gardens are read after.
+     *
+     */
+    deal(f: YardFile, lo: number, hi: number, key: number, size: number, share: number, level: number, edits: Uint8Array): number;
+    /**
+     *
+     *     * `deal`'s gardens alone (for a job that reads only their rectangles):
+     *     * the same rectangles as a full deal's, as each garden is decided by its own spot's hash and its house's, and
+     *     * nothing else dealt. Returns the gardens' count (`gardens_ptr`); the plants, props and taken ground are left empty
+     *
+     */
+    deal_gardens(f: YardFile, lo: number, hi: number, key: number, size: number, share: number, edits: Uint8Array): number;
+    /**
+     *
+     *     * The ground points the last deal's props stand on, for the job to read the drawn ground at (`foot_ptr`: x, y in
+     *     * the world, two floats a point): each record's own point, then for a ridge the ends of its pieces. Returns the
+     *     * count; `pack_props` takes the heights in this order.
+     *
+     */
+    foot_points(cx: number, cy: number): number;
+    foot_ptr(): number;
+    gardens_len(): number;
+    gardens_ptr(): number;
+    inst_ptr(): number;
+    m_cells_ptr(): number;
+    m_inst_ptr(): number;
+    m_prm_ptr(): number;
+    /**
+     *
+     *     * The chunk's own plants (`cells` counts, records grouped by cell in that order) with the last deal's put in the
+     *     * cells they stand in; the yard's records keep their foot (inst[1]) for the job to add the ground's height to (those
+     *     * are the last `added` of each cell: their indices are read with `added_ptr`). Returns the count.
+     *
+     */
+    merge(inst: Float32Array, prm: Uint8Array, cells: Uint16Array): number;
+    constructor();
+    /**
+     *
+     *     * The last deal's props, ready to draw (src/render/yardPlants.ts): sorted by model, each 20 floats [model, red,
+     *     * green, blue (linear), then its matrix (three.js's column order, x east, y up, z south, in the world: the chunk's centre `cx`, `cy` added)],
+     *     * standing at `feet` (each record's ground height, m: the job's drawn ground) plus its own foot. A ridge's length in
+     *     * pieces of RIDGE_PIECE m (each its own record, a variant of four). Returns the count.
+     *
+     */
+    pack_props(feet: Float32Array, cx: number, cy: number): number;
+    packed_ptr(): number;
+    /**
+     * the ground taken by the last deal's plants and pots: (x, y from the chunk's centre, radius m) each, the count
+     * the last deal's plants
+     */
+    plants_len(): number;
+    prm_ptr(): number;
+    props_len(): number;
+    props_ptr(): number;
+    /**
+     * the tree models, once: 11 x [model, height, crown radius] (src/gen/yardPlants.ts treeTable)
+     */
+    set_trees(t: Float32Array): void;
+    taken_len(): number;
+    taken_ptr(): number;
+}
+
 /**
  * A chunk's carriageway centre lines for the game (wasm/accra-phys statics.rs ROAD_REC: a spawn goes on the nearest): per
  * segment east and north at each end (m from the chunk's centre), half the width (m), then lanes | one-way << 4. From the
@@ -756,6 +1170,9 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_balconylayout_free: (a: number, b: number) => void;
+    readonly __wbg_balconyselect_free: (a: number, b: number) => void;
+    readonly __wbg_binsites_free: (a: number, b: number) => void;
     readonly __wbg_buildingmesher_free: (a: number, b: number) => void;
     readonly __wbg_conckernel_free: (a: number, b: number) => void;
     readonly __wbg_crackpatternout_free: (a: number, b: number) => void;
@@ -763,12 +1180,44 @@ export interface InitOutput {
     readonly __wbg_groundbed_free: (a: number, b: number) => void;
     readonly __wbg_groundmesh_free: (a: number, b: number) => void;
     readonly __wbg_groundterrain_free: (a: number, b: number) => void;
+    readonly __wbg_landmark_free: (a: number, b: number) => void;
+    readonly __wbg_nearkit_free: (a: number, b: number) => void;
     readonly __wbg_railcrossings_free: (a: number, b: number) => void;
     readonly __wbg_roadcollide_free: (a: number, b: number) => void;
     readonly __wbg_roadkernel_free: (a: number, b: number) => void;
     readonly __wbg_roadlooks_free: (a: number, b: number) => void;
     readonly __wbg_roughout_free: (a: number, b: number) => void;
     readonly __wbg_walls_free: (a: number, b: number) => void;
+    readonly __wbg_yard_free: (a: number, b: number) => void;
+    readonly __wbg_yardfile_free: (a: number, b: number) => void;
+    readonly __wbg_yardplants_free: (a: number, b: number) => void;
+    readonly balconylayout_index: (a: number) => [number, number];
+    readonly balconylayout_list: (a: number, b: number) => [number, number];
+    readonly balconylayout_new: () => number;
+    readonly balconylayout_run: (a: number, b: number, c: number) => number;
+    readonly balconyselect_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number) => void;
+    readonly balconyselect_balconies: (a: number) => number;
+    readonly balconyselect_count: (a: number, b: number) => number;
+    readonly balconyselect_near: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly balconyselect_new: () => number;
+    readonly balconyselect_out_len: (a: number) => number;
+    readonly balconyselect_out_ptr: (a: number) => number;
+    readonly balconyselect_remove: (a: number, b: number) => void;
+    readonly balconyselect_select: (a: number, b: number, c: number) => number;
+    readonly balconyselect_set_caps: (a: number, b: number, c: number) => void;
+    readonly binsites_begin: (a: number, b: number, c: number, d: number) => void;
+    readonly binsites_buildings: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly binsites_finish: (a: number, b: number) => void;
+    readonly binsites_gates: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly binsites_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly binsites_litter_begin: (a: number) => number;
+    readonly binsites_litter_end: (a: number) => void;
+    readonly binsites_litter_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
+    readonly binsites_litter_walls: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly binsites_new: () => number;
+    readonly binsites_plants: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly binsites_surfaces: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number) => void;
+    readonly binsites_take: (a: number) => [number, number];
     readonly buildingmesher_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly buildingmesher_clear: (a: number) => void;
     readonly buildingmesher_colors: (a: number) => [number, number];
@@ -776,8 +1225,21 @@ export interface InitOutput {
     readonly buildingmesher_index_count: (a: number) => number;
     readonly buildingmesher_indices: (a: number) => [number, number];
     readonly buildingmesher_new: () => number;
+    readonly buildingmesher_opens: (a: number) => [number, number];
+    readonly buildingmesher_plain_uvs: (a: number) => void;
     readonly buildingmesher_positions: (a: number) => [number, number];
+    readonly buildingmesher_set_cuts: (a: number, b: number, c: number) => void;
+    readonly buildingmesher_set_open_tag: (a: number, b: number, c: number) => void;
     readonly buildingmesher_set_parts_mode: (a: number, b: number) => void;
+    readonly buildingmesher_straw_bounds: (a: number) => [number, number];
+    readonly buildingmesher_straw_colors: (a: number) => [number, number];
+    readonly buildingmesher_straw_count: (a: number) => number;
+    readonly buildingmesher_straw_indices: (a: number) => [number, number];
+    readonly buildingmesher_straw_normals: (a: number) => [number, number];
+    readonly buildingmesher_straw_origin: (a: number) => [number, number];
+    readonly buildingmesher_straw_pbr: (a: number) => [number, number];
+    readonly buildingmesher_straw_positions: (a: number) => [number, number];
+    readonly buildingmesher_straw_uvs: (a: number) => [number, number];
     readonly buildingmesher_styles: (a: number) => [number, number];
     readonly buildingmesher_tank_decks: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
     readonly buildingmesher_uvs: (a: number) => [number, number];
@@ -826,6 +1288,7 @@ export interface InitOutput {
     readonly groundmesh_stand: (a: number, b: number, c: number, d: any, e: number, f: number) => void;
     readonly groundterrain_bare_at: (a: number, b: number, c: number) => number;
     readonly groundterrain_base_at: (a: number, b: number, c: number) => number;
+    readonly groundterrain_beach: (a: number, b: number, c: number) => void;
     readonly groundterrain_bed: (a: number, b: number) => void;
     readonly groundterrain_chords: (a: number, b: number, c: number) => [number, number];
     readonly groundterrain_coast: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
@@ -853,6 +1316,24 @@ export interface InitOutput {
     readonly groundterrain_sculpt_tile: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly groundterrain_sculpt_up: (a: number) => number;
     readonly groundterrain_unsculpted_at: (a: number, b: number, c: number) => number;
+    readonly landmark_info: (a: number) => [number, number];
+    readonly landmark_lamps: (a: number, b: number, c: number, d: number) => void;
+    readonly landmark_level: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number];
+    readonly landmark_on: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number, number];
+    readonly nearkit_col_ptr: (a: number) => number;
+    readonly nearkit_far: (a: number) => number;
+    readonly nearkit_idx_ptr: (a: number) => number;
+    readonly nearkit_indices: (a: number) => number;
+    readonly nearkit_nrm_ptr: (a: number) => number;
+    readonly nearkit_pbr_ptr: (a: number) => number;
+    readonly nearkit_pos_ptr: (a: number) => number;
+    readonly nearkit_read: (a: number, b: number) => number;
+    readonly nearkit_short: (a: number) => number;
+    readonly nearkit_step: (a: number) => number;
+    readonly nearkit_uv_ptr: (a: number) => number;
+    readonly nearkit_verts: (a: number) => number;
+    readonly nearkit_x: (a: number) => number;
+    readonly nearkit_z: (a: number) => number;
     readonly on_forecourt: (a: number, b: number, c: number, d: number) => [number, number];
     readonly on_ramps: (a: number, b: number, c: number, d: number) => [number, number];
     readonly pit_open: (a: number, b: number, c: number, d: number) => [number, number];
@@ -969,9 +1450,56 @@ export interface InitOutput {
     readonly walls_stand_off: (a: number) => void;
     readonly walls_stand_on: (a: number, b: number) => void;
     readonly wasm_memory: () => any;
+    readonly yard_begin: (a: number, b: number, c: number, d: number) => void;
+    readonly yard_block: (a: number, b: number, c: number) => void;
+    readonly yard_build: (a: number) => void;
+    readonly yard_carport: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly yard_clear_placed: (a: number) => void;
+    readonly yard_fit_head: (a: number) => number;
+    readonly yard_fit_w: (a: number) => number;
+    readonly yard_fit_x: (a: number) => number;
+    readonly yard_fit_y: (a: number) => number;
+    readonly yard_gates: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly yard_new: () => number;
+    readonly yard_outlines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => void;
+    readonly yard_placed_hits: (a: number, b: number, c: number) => number;
+    readonly yard_plants: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly yard_plants_done: (a: number) => void;
+    readonly yard_ready: (a: number) => number;
+    readonly yard_roads: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => void;
+    readonly yard_room: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly yard_stands: (a: number, b: number, c: number) => void;
+    readonly yard_tree_in: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly yard_tree_table: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly yard_walls: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly yardfile_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
+    readonly yardplants_added_len: (a: number) => number;
+    readonly yardplants_added_ptr: (a: number) => number;
+    readonly yardplants_deal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly yardplants_deal_gardens: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly yardplants_foot_points: (a: number, b: number, c: number) => number;
+    readonly yardplants_foot_ptr: (a: number) => number;
+    readonly yardplants_gardens_len: (a: number) => number;
+    readonly yardplants_gardens_ptr: (a: number) => number;
+    readonly yardplants_inst_ptr: (a: number) => number;
+    readonly yardplants_m_cells_ptr: (a: number) => number;
+    readonly yardplants_m_inst_ptr: (a: number) => number;
+    readonly yardplants_m_prm_ptr: (a: number) => number;
+    readonly yardplants_merge: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly yardplants_new: () => number;
+    readonly yardplants_pack_props: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly yardplants_packed_ptr: (a: number) => number;
+    readonly yardplants_plants_len: (a: number) => number;
+    readonly yardplants_prm_ptr: (a: number) => number;
+    readonly yardplants_props_len: (a: number) => number;
+    readonly yardplants_props_ptr: (a: number) => number;
+    readonly yardplants_set_trees: (a: number, b: number, c: number) => void;
+    readonly yardplants_taken_len: (a: number) => number;
+    readonly yardplants_taken_ptr: (a: number) => number;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

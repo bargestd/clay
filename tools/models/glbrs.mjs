@@ -17,6 +17,7 @@
 // Exits 1 if anything differs.
 import { readdirSync, readFileSync } from 'node:fs';
 import { glbBy, glbRsReady, readModel, readModelTs, writeOverlay, writeOverlayTs } from '../../src/editor/model/glb.ts';
+import { readGlb } from './unzip.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 await glbRsReady(readFileSync(`${ROOT}src/wasm/model/accra_model_bg.wasm`));
@@ -175,7 +176,7 @@ const files = readdirSync(dir).filter((f) => f.endsWith('.glb') && (!only.length
 let failed = 0, bytes = 0;
 const bufs = [];
 for (const f of files) {
-  const buf = readFileSync(`${dir}/${f}`);
+  const buf = readGlb(`${dir}/${f}`);
   bytes += buf.length;
   const fails = [];
   for (const [how, b] of [['as it is', buf], ['turned', turned(buf, false)], ['turned and scaled unevenly', turned(buf, true)]]) {

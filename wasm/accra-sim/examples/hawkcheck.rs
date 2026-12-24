@@ -10,8 +10,8 @@ use accra_sim::Sim;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let data = std::fs::read(&args[1]).expect("traffic.raw");
-    let cx: f32 = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(510.0);
-    let cy: f32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(-4468.0);
+    let cx: f32 = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(3411.0);
+    let cy: f32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(-1626.0);
     let secs: f32 = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(600.0);
     let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (show, cap) = (std::env::var("SHOW").is_ok(), env("HAWK", 20.0));
@@ -54,7 +54,7 @@ fn main() {
     let foot = |k: usize| 5.0 + k as f32 * 0.5;
     let stand = |k: usize, dx: f32| -> Vec<f32> {
         let a = k as f32 * 0.157;
-        vec![k as f32 + 100.0, cx + (30.0 + k as f32 * 2.0) * a.cos() + dx, cy + (30.0 + k as f32 * 2.0) * a.sin(), foot(k), a, 1.0, 0.0, 0.7, 0.0, 2.0, -0.4, -0.9, 0.4, -0.9, 0.0, 0.0, 0.0, 0.0, floor(k), 0.13, 0.13, 0.0, 0.0]
+        vec![k as f32 + 100.0, cx + (30.0 + k as f32 * 2.0) * a.cos() + dx, cy + (30.0 + k as f32 * 2.0) * a.sin(), foot(k), a, 1.0, 0.0, 0.7, 0.0, 2.0, -0.4, -0.9, 0.4, -0.9, 0.0, 0.0, 0.0, 0.0, floor(k), 0.13, 0.13, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     };
     if cap > 0.0 {
         let d: Vec<f32> = (0..40).flat_map(|k| stand(k, 0.0)).collect();

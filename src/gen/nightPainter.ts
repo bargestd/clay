@@ -12,6 +12,9 @@ type Ctx = OffscreenCanvasRenderingContext2D;
 // road classes (overview.py ROAD_CLASS) -> default width (m)
 const ROAD_W = [24, 20, 16, 13, 11, 9, 9, 8, 7, 7, 8, 7, 6, 4.5, 3.5, 6, 2, 2, 2, 2, 7, 6];
 const MAJOR = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+/** a pool's light from where it starts to fall to its edge (the root of an even fall: what is lit squares it,
+ *  materials.ts streetLit) */
+const POOL = [[0, 1], [0.2, 0.947], [0.4, 0.805], [0.6, 0.593], [0.8, 0.322], [1, 0]] as const;
 /** the line index's tile (m) */
 const TILE = 2000;
 
@@ -34,6 +37,10 @@ export interface NightSource {
   x0: number;
   y0: number;
   nx: number;
+  /** pools of light that are no road's: the beach bars' lamps and floods (public/data/v1/landmarks/pools.json, written by
+   *  pipeline/accra_pipeline/beach.py write_lamps): x, y, radius (m), how bright (0..1, linear), kelvin, how much of the
+   *  radius is at its full */
+  pools: readonly (readonly [number, number, number, number, number, number])[];
 }
 
 /** Decode and index the overview's lit lines over `bounds` (the detail domain). */
@@ -82,7 +89,7 @@ export function nightSource(ov: Container, bounds: Bounds): NightSource {
   // (the pad covers the stroke's half width and its one-pixel minimum at the coarsest scale painted)
   for (let k = 0; k < rw.length; k++) if (rw[k] >= 0) index(rd, k, k, rw[k] + 80);
   for (let k = 0; k < aw.length; k++) if (aw[k] >= 0) index(ae, k, -k - 1, aw[k] + 80);
-  return { rd, rw, major, ae, aw, order, tiles, x0, y0, nx };
+  return { rd, rw, major, ae, aw, order, tiles, x0, y0, nx, pools: [] };
 }
 
 /** a painted rectangle as RGBA bytes, north-first rows (sent to the main thread as bytes: an ImageBitmap from a worker's
@@ -143,6 +150,18 @@ export function paintNight(src: NightSource, W: number, H: number, rect: Bounds,
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = Math.max(minPx, src.aw[k] * s * 0.7);
     ctx.stroke(pathOf(src.ae, k, new Path2D()));
+  }
+  // the pools: the brighter of two where they meet, and over a road; no narrower than a pixel and a quarter, as bright
+  // there as they are up close (as the roads are). Their two colours say what they are: the shader keeps more of them by
+  // the camera than of a road's light, which has its own lamps there (materials.ts streetLight: blue over red)
+  ctx.globalCompositeOperation = 'lighten';
+  for (const [x, y, r, w, kelvin, full] of src.pools) {
+    const X = px(x), Y = py(y), q = Math.max(1.25 * minPx, r * s);
+    if (X + q < 0 || X - q > W || Y + q < 0 || Y - q > H) continue;
+    const g = ctx.createRadialGradient(X, Y, q * full, X, Y, q), warm = kelvin < 4000 ? [255, 185, 129] : [255, 223, 198];
+    for (const [at, k] of POOL) g.addColorStop(at, `rgb(${warm.map((c) => Math.round(c * (w * k) ** (1 / 2.2))).join(',')})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(X - q, Y - q, q * 2, q * 2);
   }
   return { data: new Uint8Array(ctx.getImageData(0, 0, W, H).data.buffer), w: W, h: H };
 }

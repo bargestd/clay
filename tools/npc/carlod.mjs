@@ -101,7 +101,8 @@ for (const m of meta.models) {
   const W = [0.25, 0.25, 0.25, 0.5, 0.5, 0.5];
   // (a bicycle as it was packed: its spokes and tubes are 2 mm to 4 cm across, and it is small already: tools/npc/bikes.py)
   // (and a motorbike, as small, its spokes and its rider's limbs as thin: tools/npc/police.py, blender/npc/riders.py)
-  const asIs = m.bike || m.role === 'moto';
+  // (and the quad bike, 14,925 triangles, its racks 2 cm tubes: tools/npc/quad.py)
+  const asIs = m.bike || m.quad || m.role === 'moto';
   const [inside] = asIs ? [idx] : M.simplifyWithAttributes(idx, pos, 3, attr, 6, W, cabinOnly, 0, CABIN_ERR, ['ErrorAbsolute']);
   const [out] = asIs ? [idx] : M.simplifyWithAttributes(inside, pos, 3, attr, 6, W, lock, 0, ERR, ['ErrorAbsolute']);
   m.g = put('g', vb, n, out);

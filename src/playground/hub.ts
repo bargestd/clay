@@ -77,4 +77,5 @@ hub.append(
   family('The ground', 'The game\'s own ground and grass on a flat field.', [
     { title: 'Grass', blurb: 'A pitch, a lawn and wild grass: how withered and how patchy, a sharp or a natural edge at each node, the height it is cut at and the mower\'s pattern.', tests: ['Withering', 'Edges, node by node', 'Mowing patterns'], href: '/playground/grass.html' },
   ]),
+  family('Places', 'One place at a time, in the game\'s materials, nothing of the city round it.', [{ title: 'Beach bars', blurb: 'Any bar of Labadi or Laboma, by day or at night, from its counter, its shelves and the sand.', tests: ['The preset views', 'Day and night', 'A bar just built (&model=)'], href: '/playground/bar.html' }]),
 );

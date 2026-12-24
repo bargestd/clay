@@ -87,6 +87,17 @@ export interface PostOptions {
   aa: string;
 }
 
+/** A cut-out's coverage (hair: alphaToCoverage) is for a buffer with samples. Without them it does nothing but stand in the
+ *  channel where glass, water and what floats leave their marks (ssr.ts, terrain.ts WATER_MARK, kit/material.ts): on Ultra
+ *  short hair was full of white dots, taken for glass that mirrors the room (22 Dec 2026). Such a pixel is as solid as any
+ *  other then, and says so. Call before any program compiles. */
+export function solidCutOuts(): void {
+  const s = THREE.ShaderChunk.opaque_fragment, a = '#ifdef OPAQUE', b = '#if defined( OPAQUE ) || defined( ALPHA_TO_COVERAGE )';
+  if (s.includes(b)) return;
+  if (!s.includes(a)) throw new Error('three\'s opaque_fragment changed');
+  THREE.ShaderChunk.opaque_fragment = s.replace(a, b);
+}
+
 export class Post {
   readonly composer: EffectComposer;
   readonly ao: N8AOPostPass | null = null;
@@ -146,7 +157,11 @@ export class Post {
     this.setNight(false);
   }
 
-  setGrade(g: Grade): void { this.gradeDay.set(g); this.gradeNight.set(g); }
+  setGrade(g: Grade): void { this.exposure = g.exposure; this.gradeDay.set(g); this.gradeNight.set(g); }
+
+  private exposure = 1;
+  /** the grade's exposure times `k`: the eye in the shade (src/render/eye.ts) */
+  setEye(k: number): void { this.gradeDay.uniforms.get('uExposure')!.value = this.gradeNight.uniforms.get('uExposure')!.value = this.exposure * k; }
 
   setNight(night: boolean): void {
     const nightPass = this.nightPass;

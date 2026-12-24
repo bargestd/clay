@@ -23,10 +23,11 @@ import { hairWeightsTo } from '../hair/library';
 import { hairMaterial, loadStreetHair, type StreetHair } from '../hair/street';
 import { clothingTo } from './clothing';
 import { carDriversTo, carWeightsTo } from './carEdits';
-import { B, DRV_CAP, H, HAIR_GROUPS, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
+import { B, DRV_CAP, H, HAIR_GROUPS, heldReach, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
 import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type LifeUniforms } from './materials';
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
+import { loadRiders, riderGroups, type QuadRiders } from './rider';
 import { simSignals } from '../traffic/simSignals';
 import { simPaths } from '../traffic/simPaths';
 import { Headlights, type HeadlightSink, type LampLights } from './headlights';
@@ -155,6 +156,11 @@ export class StreetLife {
   private worker: Worker | null = null;
   /** hawkers at red lights at most (Quality.hawkers) */
   private readonly hawkers: number;
+  private readonly standPeople: number;
+  /** how far each mesh of what a drinker holds goes (m) */
+  private readonly heldTo: number[];
+  /** Adam's outfits in the people's slots (Quality.humanPeople; null: the built and Sketchfab people) */
+  outfits: OutfitWindow | null = null;
   /** for the game's own vehicles and people (null until started): LifeKit */
   kit: LifeKit | null = null;
   private readonly u: LifeUniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uLife: { value: null }, uAlpha: { value: 0 }, uLifeTime: { value: 0 } };
@@ -202,7 +208,11 @@ export class StreetLife {
     // (the hawkers at red lights and the loads on heads: Quality.hawkers, wasm/accra-sim hawk.rs, drawn by src/render/trade.ts)
     this.hawkers = q.people > 0 && q.trade > 0 ? q.hawkers : 0;
     // (the hairstyles' lists: the people within Quality.hairCards by the style they wear, src/hair/street.ts)
-    this.rows = snapshotRows(q.traffic + this.parkCap, q.people, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0, q.hairCards > 0 && q.people > 0, this.hawkers);
+    // (the stands' sellers and customers, on top of the street's people: Quality.tradePeople)
+    this.standPeople = q.people > 0 && q.trade > 0 ? q.tradePeople : 0;
+    // (what those who drink at the bars hold: src/render/heldDrinks.ts)
+    this.heldTo = this.standPeople > 0 ? heldReach(q.drinks, q.drinksReal, q.barLife) : [0, 0, 0];
+    this.rows = snapshotRows(q.traffic + this.parkCap, q.people + this.standPeople, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0, q.hairCards > 0 && q.people > 0, this.hawkers, q.beachRides > 0, this.heldTo[2] > 0);
     this.group.name = 'life';
     this.group.matrixAutoUpdate = false;
   }
@@ -320,6 +330,8 @@ export class StreetLife {
       const half = veh.half, halfW = veh.halfW, height = veh.height;
       // (which role each model slot plays, for every vehicle program: the far level draws the role's built model)
       vehicleRole.value.set(veh.role);
+      // (the quad bike's far level is its own, not its role's)
+      if (veh.quad) vehicleRole.value[veh.quad.m] = veh.quad.m;
       // one material for all the middle groups and one for the near ones, which sample the atlas (lamp lenses, grilles,
       // number plates): three then changes no material state between the draws of a level
       // (wheels turn and steer on the near and the middle levels: Quality.lifeWheels)
@@ -339,7 +351,18 @@ export class StreetLife {
         : vehicleMaterial(u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps, gamePanels, q.lifeTread);
       for (let m = 0; m < N_MODEL; m++) {
         for (const [level, geom] of [[0, veh.near[m]], [1, veh.mid[m]]] as const) {
-          if (geom) add(`veh${level}_${m}`, geom as THREE.InstancedBufferGeometry, level ? body : bodyNear, (level ? B.vehMid : B.vehNear) + m, 3);
+          // (the quad on Low: its bars and wheels turn there too, its rider's arms do)
+          const mat = level ? (veh.quad?.m === m && !midWheels ? vehicleMaterial(this.u, shared, half, false, false, null, veh.wheels[1], look(false), q.lifeLamps) : body) : bodyNear;
+          if (geom) add(`veh${level}_${m}`, geom as THREE.InstancedBufferGeometry, mat, (level ? B.vehMid : B.vehNear) + m, 3);
+        }
+      }
+      // the beaches' quads' far level, and their shadows (the shared far geometry has none of theirs)
+      if (veh.quad) {
+        const { m, far } = veh.quad;
+        add(`vehf_${m}`, far, body, B.vehOut + m, 3);
+        if (q.lifeShadows >= 1) {
+          const cast = vehicleMaterial(this.u, shared, half, true, true);
+          for (const b of [B.vehNear, B.vehOut, B.vehMid]) add(`vehfcast_${b + m}`, alias(far), cast, b + m, 3).mesh.renderOrder = 19;
         }
       }
       // the converted cars' outer level beyond Quality.lifeCarOuter, with the near level's program; a built model there
@@ -347,7 +370,7 @@ export class StreetLife {
       const outer = q.lifeCarOuter > 0 && veh.outer.some((g) => g);
       if (outer) for (let m = 0; m < N_MODEL; m++) {
         const geom = veh.outer[m] ?? veh.near[m];
-        if (geom) add(`veh0_o${m}`, geom as THREE.InstancedBufferGeometry, bodyNear, B.vehOut + m, 3);
+        if (geom && m !== veh.quad?.m) add(`veh0_o${m}`, geom as THREE.InstancedBufferGeometry, bodyNear, B.vehOut + m, 3);
       }
       // the near windows, blended over the cabin behind them: a draw per model that has any, after the opaque scene
       // (their reflections are the city's probe, read through its own uniforms: src/render/surfaces.ts CITY_PROBE)
@@ -398,13 +421,14 @@ export class StreetLife {
       // a material per level (the levels skin with four, two and one bone), shared by the variants
       const mats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
       if (this.hawkers > 0) this.carry = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, group: this.group, crowns: this.crowns };
+      const held = ppl.look.holds;
+      if (held && this.heldTo[2] > 0) this.drink = { u: this.u, anim: ppl.anim, frames: ppl.look.frames, animW: ppl.look.animW ?? 0, group: this.group, holds: held.tex, grips: held.grips };
       pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, cut);
       // (his own sum of the shop lights only where the pass that draws them is: the lighting chain's)
       const pools = this.o.scene.userData.nightLights ? q.heroPools : 0;
       heroKit = (u, anim, tex) => heroMaterial(u, shared, anim, tex, ppl.look.frames, undefined, 0, q.heroSweat, pools, tex.loose ? q.heroCloth : 0);
-      // (the close level, the fourth, skins as the near one does)
       ppl.lods.forEach((levels, v) => levels.forEach((geom, level) => {
-        if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
+        if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
       }));
       // the Sketchfab people's hairstyles, beards, brows and lashes: a draw a variant a level, of the same people, which
       // cuts away what of them is not hair (assets.ts cutGeometry)
@@ -439,6 +463,16 @@ export class StreetLife {
         const dg = add('dogcast', alias(ppl.dog[1]), dogMaterial(this.u, shared, ppl.dogParts, ppl.dogPivots, true), B.dog, TEXELS.ped);
         dg.span = 2;
         dg.mesh.renderOrder = 19;
+      }
+      if (riders && veh) {
+        for (const r of riderGroups(riders, veh, (level, cast) => peopleMaterial(this.u, shared, ppl.anim, level, cast, ppl.look), q.lifeShadows >= 2, alias,
+          hair && q.hairCards > 0 ? { pack: hair, mat: () => hairMaterial(this.u, shared, ppl.anim, ppl.look, hair!, q.hairCards) } : null)) {
+          const g = add(r.name, r.geom, r.mat, r.batch, 3);
+          g.span = r.span;
+          if (r.span > 1) g.mesh.renderOrder = 19;
+        }
+        bytes += riders.bytes;
+        this.counts.downloadMB += riders.download / 1048576;
       }
       this.pedShadow = add('pedshadow', quadGeometry(), shadowMaterial(this.u, shared.uNight, TEXELS.ped, z8, z8, z8, q.lifeShadows >= 2 ? 0.2 : 0.5), -1, TEXELS.ped);
       this.pedShadow.mesh.renderOrder = 20;
@@ -501,7 +535,7 @@ export class StreetLife {
     // (the vehicles' and the drivers' with one instance whose vertices are all sent off screen: the GPU's own first use
     // of each program, its pipeline, then too: vehicleLook.ts lifeWarm)
     lifeWarm.value = 1;
-    for (const g of this.groups) if (/^life_(veh[01f]|vehglass|vehcast|driver)/.test(g.mesh.name)) g.geom.instanceCount = 1;
+    for (const g of this.groups) if (/^life_(veh[01f]|vehglass|vehcast|driver|rider)/.test(g.mesh.name)) g.geom.instanceCount = 1;
     // (the headlights': the head lamps' light and beams at night, in the lighting's night light pass where there is one,
     // its program used once now: src/npc/headlights.ts, Quality.lifeHeadlights)
     if (veh) {
@@ -586,6 +620,12 @@ export class StreetLife {
    *  the group they stand in; null while there are none */
   get carriers(): { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; crowns: THREE.Vector2[] } | null { return this.carry; }
   private carry: { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; crowns: THREE.Vector2[] } | null = null;
+  /** and what a glass in a hand needs (src/render/heldDrinks.ts); null: nobody drinks, or no drink is drawn */
+  get drinkers(): { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; holds: THREE.Texture; grips: readonly [number, number][] } | null { return this.drink; }
+  private drink: { u: LifeUniforms; anim: THREE.Texture; frames: number; animW: number; group: THREE.Group; holds: THREE.Texture; grips: readonly [number, number][] } | null = null;
+  private readonly watchers: ((f: Float32Array) => void)[] = [];
+  /** told each snapshot, after its buffer is on its way to the GPU */
+  watch(f: (snapshot: Float32Array) => void): void { this.watchers.push(f); }
   /** the crown of each skeleton's body in its rest pose, height and how far forward (m), for what it carries
    *  (src/render/tradeLoads.ts): the rig's, and Adam's bodies' by their heads' joints (measured on the pack's ten: 0.142 to
    *  0.158 m over the joint, 0.03 behind it) */
@@ -625,6 +665,7 @@ export class StreetLife {
     }
     for (const r of this.repeats) for (const c of r.c) { c.visible = r.g.mesh.visible; c.material = r.g.mesh.material; }
     this.onSnapshot?.(f);
+    for (let i = 0; i < this.watchers.length; i++) this.watchers[i](f);
     this.run(this.vehShadow, f, H.vehRun);
     this.run(this.vehCast, f, H.vehRun);
     this.run(this.pedShadow, f, H.pedRun);
@@ -673,7 +714,7 @@ export class StreetLife {
     f[best + 1] = f[best + 5] = -1e4;
     if (!person) {
       // (its driver: a copy of its three texels in the drivers' groups)
-      for (const b of [B.drvM, B.drvF, B.drvM1, B.drvF1]) {
+      for (const b of [B.drvM, B.drvF, B.drvM1, B.drvF1, B.rider, B.rider + 1, B.rider + 2, B.rider + 3, B.rider + 4, B.rider + 5]) {
         const s0 = f[H.batch + b * 2], c = f[H.batch + b * 2 + 1];
         for (let k = 0; k < c; k++) { const o = (s0 + k * TEXELS.veh) * 4; if (f[o + 4] === px && f[o + 6] === pz) f[o + 1] = f[o + 5] = -1e4; }
       }

@@ -12,6 +12,8 @@ import { standItems } from './trade';
 export function cityStandPanel(e: EntityBase): Items {
   const d = e.data, id = recipeOf(e), k = TRADE_KINDS.findIndex((q) => q.id === id), kind = TRADE_KINDS[k], hd = ((((-e.rotation[1] * 180) / Math.PI) % 360) + 360) % 360;
   const set = (p: Partial<EntityBase>) => useEditor.getState().updateEntity(e.id, p);
+  // (the colour the city's file gave it, before the one its seed picks: a beach's blocks; another kind has its own)
+  const own = (slot: number) => { const c = id === d.was ? (d.look as number[] | undefined)?.[slot] : 0; return c ? `#${(c - 1).toString(16).padStart(6, '0')}` : null; };
   const change = (to: string) => {
     const st = useEditor.getState();
     st.pushHistory('What it sells');
@@ -22,7 +24,7 @@ export function cityStandPanel(e: EntityBase): Items {
     section('What it sells', [
       select('Stand', id, TRADE_KINDS.filter((q) => !q.hidden).map((q) => ({ value: q.id, label: q.name })), change),
     ]),
-    ...(kind ? [standItems(e, kind, { colour: String(d.colour ?? ''), trade: (d.trade as TradeSet | undefined) ?? {}, stock: Number(d.baseStock), age: Number(d.baseAge) }, (slot) => tradeColour(k, Number(d.seed), slot))] : []),
+    ...(kind ? [standItems(e, kind, { colour: String(d.colour ?? ''), trade: (d.trade as TradeSet | undefined) ?? {}, stock: Number(d.baseStock), age: Number(d.baseAge) }, (slot) => own(slot) ?? tradeColour(k, Number(d.seed), slot))] : []),
     section('Place and size', [
       slider('Facing (° from north)', +hd.toFixed(0), [0, 359, 1], (v) => set({ rotation: [0, (-v * Math.PI) / 180, 0] }), { history: 'Turn' }),
       slider('Scale', e.scale[0], [0.2, 5, 0.05], (v) => set({ scale: [v, v, v] }), { history: 'Scale' }),

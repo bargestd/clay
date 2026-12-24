@@ -29,6 +29,16 @@ export interface FracturePieces {
   rubble: Float32Array;
 }
 
+/** Thatch roofs' straw (wasm/accra-gen thatch.rs): a mesh in the hand-built models' vertex layout, drawn with their
+ *  material (src/render/heroMaterial.ts landmark, finish 70), its positions from (origin[0], 0, -origin[1]) */
+export interface StrawMesh {
+  origin: [number, number];
+  positions: Float32Array; normals: Float32Array; uvs: Float32Array; colors: Uint8Array; pbr: Uint8Array;
+  indices: Uint16Array | Uint32Array;
+  /** about its origin (minX, minY, minZ, maxX, maxY, maxZ) */
+  bounds: Float32Array;
+}
+
 export interface ChunkMesh {
   /** walls: the jersey barriers' concrete with each one's look (Quality.concrete; src/surface/material.ts) */
   conc?: ConcMesh;
@@ -55,6 +65,8 @@ export interface ChunkMesh {
   /** the roofs' parts (Quality.roofParts, src/gen/buildingsM5.ts PART_TILES): the chunk cut into tiles, each its own
    *  mesh drawn by its distance; the record's own arrays are then empty */
   tiles?: ChunkMesh[];
+  /** a tile's thatch roofs' straw (wasm thatch.rs), a mesh of its own */
+  straw?: StrawMesh;
   /** M5 walls: the chunk's gates as records for the instanced models (src/gen/walls.ts GATE_REC; Quality.gates) */
   gates?: Float32Array;
   /** walls: the wire mesh panels (src/gen/wallStyles.ts WIRE_STRIDE floats a vertex; src/render/wireMesh.ts), drawn
@@ -80,6 +92,17 @@ const RS = { flat: 1, gabled: 2, hipped: 3, pyramidal: 4, halfHipped: 7 } as con
 const RM = { metal: 1, concrete: 2, tile: 3 } as const;
 
 const NO_WINDOW_U = 10000; // facade u offset the shader reads as "no windows"
+/** whether a plain shell has no windows (its coarse type, common.py BTYPE) */
+export const plainBlind = (type: number): boolean => NO_WINDOWS.has(type);
+/** a plain shell's wall colour (`seed`: the building's) */
+export function plainWallColour(p: DecodedPack, b: number, seed: number): RGB {
+  const type = p.type[b], hgt = Math.max(p.h[b] / 10, 2.5), r1 = rand01(seed, 1);
+  if ((p.flags[b] >> 6) & 1) return rgb565ToLinear(p.col[b]);
+  if (type === T.kiosk) return CONTAINER[(r1 * CONTAINER.length) | 0];
+  if (type === T.industrial) return INDUSTRIAL[(r1 * INDUSTRIAL.length) | 0];
+  if (type === T.church || type === T.mosque) return WORSHIP[(r1 * WORSHIP.length) | 0];
+  return hgt > 20 ? TALL[(r1 * TALL.length) | 0] : WALLS[(r1 * WALLS.length) | 0];
+}
 
 /** `skip`: buildings left out (hidden in the editor: src/gen/worldEdits.ts, which also makes the edited `p`) */
 export function buildChunkMesh(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>): ChunkMesh | null {
@@ -174,14 +197,7 @@ export function buildChunkMesh(p: DecodedPack, s: ChunkSlice, chunkCentre: [numb
     const yb = type === T.roof ? yt - 0.6 : minh > 0 ? g + minh : gmin - 0.6;
 
     // colours
-    const r1 = rand01(seed, 1), r2 = rand01(seed, 2);
-    let wallC: RGB;
-    if ((p.flags[b] >> 6) & 1) wallC = rgb565ToLinear(p.col[b]);
-    else if (type === T.kiosk) wallC = CONTAINER[(r1 * CONTAINER.length) | 0];
-    else if (type === T.industrial) wallC = INDUSTRIAL[(r1 * INDUSTRIAL.length) | 0];
-    else if (type === T.church || type === T.mosque) wallC = WORSHIP[(r1 * WORSHIP.length) | 0];
-    else if (hgt > 20) wallC = TALL[(r1 * TALL.length) | 0];
-    else wallC = WALLS[(r1 * WALLS.length) | 0];
+    const r2 = rand01(seed, 2), wallC = plainWallColour(p, b, seed);
     const uOff = NO_WINDOWS.has(type) ? NO_WINDOW_U : 0;
 
     // walls: outer ring + courtyards (holes come in clockwise, so their walls face into the courtyard)

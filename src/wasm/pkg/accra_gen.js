@@ -1,5 +1,405 @@
 /* @ts-self-types="./accra_gen.d.ts" */
 
+export class BalconyLayout {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BalconyLayoutFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_balconylayout_free(ptr, 0);
+    }
+    /**
+     * IDX floats a balcony: centre x, y, height, radius, then (start, count) in each list
+     * @returns {Float32Array}
+     */
+    index() {
+        const ret = wasm.balconylayout_index(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * list `k`'s records (REC floats each)
+     * @param {number} k
+     * @returns {Float32Array}
+     */
+    list(k) {
+        const ret = wasm.balconylayout_list(this.__wbg_ptr, k);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    constructor() {
+        const ret = wasm.balconylayout_new();
+        this.__wbg_ptr = ret;
+        BalconyLayoutFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * lays out the balconies in `specs` (SPEC floats each); returns how many
+     * @param {Float32Array} specs
+     * @returns {number}
+     */
+    run(specs) {
+        const ptr0 = passArrayF32ToWasm0(specs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.balconylayout_run(this.__wbg_ptr, ptr0, len0);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) BalconyLayout.prototype[Symbol.dispose] = BalconyLayout.prototype.free;
+
+export class BalconySelect {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BalconySelectFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_balconyselect_free(ptr, 0);
+    }
+    /**
+     * a chunk's parts (replacing what the key had)
+     * @param {number} key
+     * @param {Float32Array} l0
+     * @param {Float32Array} l1
+     * @param {Float32Array} l2
+     * @param {Float32Array} l3
+     * @param {Float32Array} l4
+     * @param {Float32Array} l5
+     * @param {Float32Array} l6
+     * @param {Float32Array} index
+     */
+    add(key, l0, l1, l2, l3, l4, l5, l6, index) {
+        const ptr0 = passArrayF32ToWasm0(l0, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(l1, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(l2, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(l3, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF32ToWasm0(l4, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF32ToWasm0(l5, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ptr6 = passArrayF32ToWasm0(l6, wasm.__wbindgen_malloc);
+        const len6 = WASM_VECTOR_LEN;
+        const ptr7 = passArrayF32ToWasm0(index, wasm.__wbindgen_malloc);
+        const len7 = WASM_VECTOR_LEN;
+        wasm.balconyselect_add(this.__wbg_ptr, key, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7);
+    }
+    /**
+     * @returns {number}
+     */
+    balconies() {
+        const ret = wasm.balconyselect_balconies(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} k
+     * @returns {number}
+     */
+    count(k) {
+        const ret = wasm.balconyselect_count(this.__wbg_ptr, k);
+        return ret >>> 0;
+    }
+    /**
+     * the balconies held within `r` of (x, y): each its centre, height, radius, distance, its first record (x, y,
+     * heading, length, depth) and its count in every list (the look tool: tools/looks/balconies.mjs)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} r
+     * @returns {Float32Array}
+     */
+    near(x, y, r) {
+        const ret = wasm.balconyselect_near(this.__wbg_ptr, x, y, r);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    constructor() {
+        const ret = wasm.balconyselect_new();
+        this.__wbg_ptr = ret;
+        BalconySelectFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    out_len() {
+        const ret = wasm.balconyselect_out_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.balconyselect_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} key
+     */
+    remove(key) {
+        wasm.balconyselect_remove(this.__wbg_ptr, key);
+    }
+    /**
+     * Choose and copy. Returns false (and copies nothing) when a mesh would need more than its cap: `count(k)` then
+     * says how many, for the page to grow its buffers and ask again.
+     * @param {Float32Array} p
+     * @returns {boolean}
+     */
+    select(p) {
+        const ptr0 = passArrayF32ToWasm0(p, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.balconyselect_select(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
+     * the records each mesh's region holds: the page's buffers are this size
+     * @param {Uint32Array} caps
+     */
+    set_caps(caps) {
+        const ptr0 = passArray32ToWasm0(caps, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.balconyselect_set_caps(this.__wbg_ptr, ptr0, len0);
+    }
+}
+if (Symbol.dispose) BalconySelect.prototype[Symbol.dispose] = BalconySelect.prototype.free;
+
+export class BinSites {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BinSitesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_binsites_free(ptr, 0);
+    }
+    /**
+     * a job starts: the chunk's centre and size (m)
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} size
+     */
+    begin(ox, oy, size) {
+        wasm.binsites_begin(this.__wbg_ptr, ox, oy, size);
+    }
+    /**
+     *
+     *     * A building of the chunk, as the building-detail job plans it: its pack index, kind, context and seed; its
+     *     * outline (x, y corners), the index of its front edge (the pack's; 255 none), its door's and its yard tanks'
+     *     * spots (NaN: none). A house may get a bin in its yard; a shop a drum at its front; a market a skip.
+     *
+     *
+     *     * The chunk's buildings, one call: `meta` four a building (pack index, kind, context, seed), `front` its front edge
+     *     * (255 none), `spots` four (door x, y, yard tanks x, y: NaN none), `lens` its outline's corners, `rings` the
+     *     * outlines' x, y run on one after another. Then `finish`.
+     *
+     * @param {Yard} y
+     * @param {Uint32Array} meta
+     * @param {Uint8Array} front
+     * @param {Float32Array} spots
+     * @param {Uint16Array} lens
+     * @param {Float32Array} rings
+     */
+    buildings(y, meta, front, spots, lens, rings) {
+        _assertClass(y, Yard);
+        const ptr0 = passArray32ToWasm0(meta, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(front, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(spots, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray16ToWasm0(lens, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF32ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        wasm.binsites_buildings(this.__wbg_ptr, y.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+    }
+    /**
+     * the gates' bins and the junctions' skips, once the chunk's buildings are in; the records in `take`
+     * @param {Yard} y
+     */
+    finish(y) {
+        _assertClass(y, Yard);
+        wasm.binsites_finish(this.__wbg_ptr, y.__wbg_ptr);
+    }
+    /**
+     * the chunk's own gates (every width): their points quantised from (cx, cy), headings (256 a turn: the street on
+     *     *  the left), widths (dm)
+     * @param {Int16Array} gq
+     * @param {Uint8Array} head
+     * @param {Uint8Array} w
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    gates(gq, head, w, cx, cy, q) {
+        const ptr0 = passArray16ToWasm0(gq, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(head, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(w, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.binsites_gates(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, cx, cy, q);
+    }
+    /**
+     * the road pack's lines of a chunk (quantised from (cx, cy)): the carriageways' centre lines' (kind 40) ends
+     * @param {Uint8Array} kind
+     * @param {Uint16Array} len
+     * @param {Uint32Array} first
+     * @param {Int32Array} verts
+     * @param {number} v_lo
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    lines(kind, len, first, verts, v_lo, cx, cy, q) {
+        const ptr0 = passArray8ToWasm0(kind, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(len, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(first, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.binsites_lines(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, v_lo, cx, cy, q);
+    }
+    /**
+     * after `finish`: the skips placed, each with the strips before and behind it its litter could lie on. How many (0:
+     *     *  nothing more to ask; a chunk has one or two, most none)
+     * @returns {number}
+     */
+    litter_begin() {
+        const ret = wasm.binsites_litter_begin(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * each skip told where its litter lies (its variant's bits 10-11: 0 before it, 1 behind it, 2 nowhere, and then no
+     *     *  roaches either, bit 14: wasm/accra-bins)
+     */
+    litter_end() {
+        wasm.binsites_litter_end(this.__wbg_ptr);
+    }
+    /**
+     * the road pack's lines of a chunk near (quantised from (cx, cy)): its kerbs, drains, ditches, crossings and
+     *     *  barriers; `w` their widths (dm)
+     * @param {Uint8Array} kind
+     * @param {Uint16Array} len
+     * @param {Uint32Array} first
+     * @param {Uint8Array} w
+     * @param {Int32Array} verts
+     * @param {number} v_lo
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    litter_lines(kind, len, first, w, verts, v_lo, cx, cy, q) {
+        const ptr0 = passArray8ToWasm0(kind, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(len, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(first, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(w, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        wasm.binsites_litter_lines(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, v_lo, cx, cy, q);
+    }
+    /**
+     * the compound walls of a chunk near
+     * @param {Uint16Array} len
+     * @param {Uint32Array} first
+     * @param {Int32Array} verts
+     * @param {number} v_lo
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    litter_walls(len, first, verts, v_lo, cx, cy, q) {
+        const ptr0 = passArray16ToWasm0(len, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(first, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.binsites_litter_walls(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, v_lo, cx, cy, q);
+    }
+    constructor() {
+        const ret = wasm.binsites_new();
+        this.__wbg_ptr = ret;
+        BinSitesFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the yard plants of the chunk's buildings, as the preset deals them (src/gen/yardPlants.ts, the yard-plants
+     *     *  session's): `taken` x, y from the chunk centre (cx, cy) and radius, a circle each (yardTaken); `gardens` x, y from
+     *     *  the centre, half long, half short, heading in 256ths of a turn clockwise from north, kind, 0 (yardGardens). No
+     *     *  bin is put on them (a gate bin grew through a bougainvillea in the first look)
+     * @param {Float32Array} taken
+     * @param {Float32Array} gardens
+     * @param {number} cx
+     * @param {number} cy
+     */
+    plants(taken, gardens, cx, cy) {
+        const ptr0 = passArrayF32ToWasm0(taken, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(gardens, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.binsites_plants(this.__wbg_ptr, ptr0, len0, ptr1, len1, cx, cy);
+    }
+    /**
+     * the road pack's surfaces of a chunk (as Yard::roads takes them, with their kinds: src/data/pack.ts rsKind)
+     * @param {Uint8Array} kind
+     * @param {Uint32Array} ring_first
+     * @param {Uint16Array} rings
+     * @param {Uint32Array} ring_vert
+     * @param {Uint16Array} ring_len
+     * @param {Int32Array} verts
+     * @param {number} r_lo
+     * @param {number} v_lo
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    surfaces(kind, ring_first, rings, ring_vert, ring_len, verts, r_lo, v_lo, cx, cy, q) {
+        const ptr0 = passArray8ToWasm0(kind, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(ring_first, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(ring_vert, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray16ToWasm0(ring_len, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        wasm.binsites_surfaces(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, r_lo, v_lo, cx, cy, q);
+    }
+    /**
+     * the records placed: type, x, y, heading (clockwise from north), variant, half sizes along and out
+     * @returns {Float32Array}
+     */
+    take() {
+        const ret = wasm.binsites_take(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) BinSites.prototype[Symbol.dispose] = BinSites.prototype.free;
+
 /**
  * Walls and roofs of a chunk's buildings (straight-skeleton roofs, parapets, eaves). The caller decides what to build
  * (style, pitch, colours, heights) per building; this builds the geometry. See `roof.rs` for the output layout.
@@ -87,6 +487,23 @@ export class BuildingMesher {
         return this;
     }
     /**
+     * Per vertex the openings' tag (roof.rs Mesh::open).
+     * @returns {Uint8Array}
+     */
+    opens() {
+        const ret = wasm.buildingmesher_opens(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * Low and Medium (src/gen/plainThatch.ts): the shells made so far with the plain shells' texture coordinates
+     * (src/gen/buildings.ts) in place of the kernel's, for the houses with thatch there (thatch_shell.rs)
+     */
+    plain_uvs() {
+        wasm.buildingmesher_plain_uvs(this.__wbg_ptr);
+    }
+    /**
      * @returns {Float32Array}
      */
     positions() {
@@ -99,10 +516,113 @@ export class BuildingMesher {
      * The parts pass (Quality.roofParts, roof.rs roofparts): with `on`, `add` emits each pitched roof's parts (caps,
      * flashing, fascia, gutters, downpipes) in place of its shell. Then `params[11]` holds the parts' bits, the wall
      * colour the fascia's and `params[6]` the lowest ground under the house (the downpipes' feet).
+     * The loggias of the next `add`'s buildings (src/gen/balconies.ts balconyCuts): 7 floats a hole, the building's
+     * index in the input, its outer-ring edge, u0 and u1 along the edge (m), y0 and y1 (absolute), the recess's depth.
+     * They stay until set again (an empty array clears them); the parts pass ignores them.
+     * @param {Float32Array} cuts
+     */
+    set_cuts(cuts) {
+        const ptr0 = passArrayF32ToWasm0(cuts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.buildingmesher_set_cuts(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * The openings' tag every vertex of the next `add` carries (roof.rs Mesh::open): `tag` the chunk's ci & 15 |
+     * (cj & 15) << 4, `base` the index the first building of the input takes in the chunk's openings records
+     * (src/gen/openings.ts). A building whose index is 4096 or more gets no record (its vertices say none).
+     * @param {number} tag
+     * @param {number} base
+     */
+    set_open_tag(tag, base) {
+        wasm.buildingmesher_set_open_tag(this.__wbg_ptr, tag, base);
+    }
+    /**
      * @param {boolean} on
      */
     set_parts_mode(on) {
         wasm.buildingmesher_set_parts_mode(this.__wbg_ptr, on);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    straw_bounds() {
+        const ret = wasm.buildingmesher_straw_bounds(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    straw_colors() {
+        const ret = wasm.buildingmesher_straw_colors(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * The thatch roofs' straw of a parts pass (roof.rs thatch): how many indices it has (0: no house has it), and its
+     * buffers in the hand-built models' layout, in plan relative to the last `add`'s (ox, oy).
+     * @returns {number}
+     */
+    straw_count() {
+        const ret = wasm.buildingmesher_straw_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    straw_indices() {
+        const ret = wasm.buildingmesher_straw_indices(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    straw_normals() {
+        const ret = wasm.buildingmesher_straw_normals(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * where its plan is from (local metres), and its bounds about there (three.js axes: the least, then the most)
+     * @returns {Float64Array}
+     */
+    straw_origin() {
+        const ret = wasm.buildingmesher_straw_origin(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    straw_pbr() {
+        const ret = wasm.buildingmesher_straw_pbr(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    straw_positions() {
+        const ret = wasm.buildingmesher_straw_positions(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    straw_uvs() {
+        const ret = wasm.buildingmesher_straw_uvs(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * @returns {Uint8Array}
@@ -715,6 +1235,15 @@ export class GroundTerrain {
         return ret;
     }
     /**
+     * the beaches' beds under the surf (src/render/water/beach.ts beachRow); empty: none
+     * @param {Float64Array} row
+     */
+    beach(row) {
+        const ptr0 = passArrayF64ToWasm0(row, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.groundterrain_beach(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * the ground laid flat under the roads, for every height here (none: undefined)
      * @param {GroundBed} b
      */
@@ -997,6 +1526,247 @@ export class GroundTerrain {
     }
 }
 if (Symbol.dispose) GroundTerrain.prototype[Symbol.dispose] = GroundTerrain.prototype.free;
+
+export class Landmark {
+    static __wrap(ptr) {
+        const obj = Object.create(Landmark.prototype);
+        obj.__wbg_ptr = ptr;
+        LandmarkFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LandmarkFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_landmark_free(ptr, 0);
+    }
+    /**
+     * Where everything lies in this module's memory: the ground's level, the triangles drawn; ten numbers for the
+     * opaque, the glass and the clear mesh (vertices; where the positions, normals, texture coordinates, colours and
+     * `extra` begin; the bounding sphere), all 0 where there is none; and sixteen a shape (the ten, its copies, where
+     * their matrices begin, the sphere round them all)
+     * @returns {Float64Array}
+     */
+    info() {
+        const ret = wasm.landmark_info(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * The model's lamps' light worked into it (`rows`: LAMP floats each, in the scene; `off`: how far from true it may be
+     * between two corners, of 1): its opaque mesh has more triangles after, so `info` is read after this.
+     * @param {Float32Array} rows
+     * @param {number} off
+     */
+    lamps(rows, off) {
+        const ptr0 = passArrayF32ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.landmark_lamps(this.__wbg_ptr, ptr0, len0, off);
+    }
+    /**
+     * the model on level ground at `h`
+     * @param {Uint8Array} bin
+     * @param {Float64Array} objs
+     * @param {Int32Array} prims
+     * @param {Int32Array} shapes
+     * @param {Uint8Array} mid
+     * @param {Float64Array} at
+     * @param {number} h
+     * @returns {Landmark}
+     */
+    static level(bin, objs, prims, shapes, mid, at, h) {
+        const ptr0 = passArray8ToWasm0(bin, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(objs, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(prims, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(shapes, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray8ToWasm0(mid, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF64ToWasm0(at, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ret = wasm.landmark_level(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, h);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Landmark.__wrap(ret[0]);
+    }
+    /**
+     * the model on the terrain. `bin`: the file's binary part; `mid`: a byte a ground group, 1 for one that stands on the
+     * mean ground under it; `at`: the anchor (east, north), where its ground level is taken (from the anchor), the metres
+     * of a course of thatch
+     * @param {Uint8Array} bin
+     * @param {Float64Array} objs
+     * @param {Int32Array} prims
+     * @param {Int32Array} shapes
+     * @param {Uint8Array} mid
+     * @param {Float64Array} at
+     * @param {GroundTerrain} t
+     * @returns {Landmark}
+     */
+    static on(bin, objs, prims, shapes, mid, at, t) {
+        const ptr0 = passArray8ToWasm0(bin, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(objs, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(prims, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(shapes, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray8ToWasm0(mid, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArrayF64ToWasm0(at, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        _assertClass(t, GroundTerrain);
+        const ret = wasm.landmark_on(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, t.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Landmark.__wrap(ret[0]);
+    }
+}
+if (Symbol.dispose) Landmark.prototype[Symbol.dispose] = Landmark.prototype.free;
+
+/**
+ * A bar's fittings as one mesh for the GPU: positions as four 16-bit whole numbers (the fourth unused), normals as four
+ * signed bytes, texture coordinates as two half floats, aCol and aPbr. A position times `step` is metres from
+ * (`x`, the model's ground, `z`), the bar's middle in the model's own frame.
+ *
+ * aPbr's third byte is free: no hand-built model says how shaded a corner is (`_o`), so it is 255 in all of them. It is
+ * kept for the light of the bar's own lamps on the vertex at night, the wrong way round (255 none), so that a mesh
+ * nothing was worked out for looks as it did. The lists stay here until the page's side has copied them: a pass over
+ * `pos`, `nrm` and `pbr` after `read` needs no second reading.
+ */
+export class NearKit {
+    static __wrap(ptr) {
+        const obj = Object.create(NearKit.prototype);
+        obj.__wbg_ptr = ptr;
+        NearKitFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        NearKitFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_nearkit_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    col_ptr() {
+        const ret = wasm.nearkit_col_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * how many of the indices are what shows from afar: the first
+     * @returns {number}
+     */
+    far() {
+        const ret = wasm.nearkit_far(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    idx_ptr() {
+        const ret = wasm.nearkit_idx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    indices() {
+        const ret = wasm.nearkit_indices(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    nrm_ptr() {
+        const ret = wasm.nearkit_nrm_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    pbr_ptr() {
+        const ret = wasm.nearkit_pbr_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    pos_ptr() {
+        const ret = wasm.nearkit_pos_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a bar's file (unzipped) read and set out; nothing where it is not one
+     * @param {Uint8Array} file
+     * @returns {NearKit | undefined}
+     */
+    static read(file) {
+        const ptr0 = passArray8ToWasm0(file, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.nearkit_read(ptr0, len0);
+        return ret === 0 ? undefined : NearKit.__wrap(ret);
+    }
+    /**
+     * two bytes an index, or four
+     * @returns {boolean}
+     */
+    short() {
+        const ret = wasm.nearkit_short(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    step() {
+        const ret = wasm.nearkit_step(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    uv_ptr() {
+        const ret = wasm.nearkit_uv_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    verts() {
+        const ret = wasm.nearkit_verts(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    x() {
+        const ret = wasm.nearkit_x(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    z() {
+        const ret = wasm.nearkit_z(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) NearKit.prototype[Symbol.dispose] = NearKit.prototype.free;
 
 /**
  * the crossings for the page's side (src/rail/crossings.ts Crossings)
@@ -2424,6 +3194,602 @@ export class Walls {
 }
 if (Symbol.dispose) Walls.prototype[Symbol.dispose] = Walls.prototype.free;
 
+export class Yard {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        YardFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_yard_free(ptr, 0);
+    }
+    /**
+     * a chunk's gathering starts: its centre (world m) and a chunk's size; what was gathered and placed goes
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} size
+     */
+    begin(ox, oy, size) {
+        wasm.yard_begin(this.__wbg_ptr, ox, oy, size);
+    }
+    /**
+     * a placed thing's outline (x, y corners of a closed ring) in the way of what is placed after it
+     * @param {Float32Array} ring
+     */
+    block(ring) {
+        const ptr0 = passArrayF32ToWasm0(ring, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.yard_block(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the gathered lines into the grid (over the chunk and a margin), and each gate given its building
+     */
+    build() {
+        wasm.yard_build(this.__wbg_ptr);
+    }
+    /**
+     *
+     *     * Where building `b`'s carport stands, if anywhere: `widths` to try in turn (m: a double's then a single's, or
+     *     * one), its depth `d_min` to `d_max`, its yard tanks' spot (`tank_x` NaN: none), its front door's (`door_x` NaN: not
+     *     * known; the wall nearest its gate is taken for its front). `posts_out`: the model's posts stand on its +x side
+     *     * (a single cantilever's, a single fabric shade's), to be turned away from the house. Its depth (0: none); its
+     *     * front's middle, width and heading in `fit_*`; its outline placed (what comes after keeps clear of it).
+     *     *
+     *     * Kobina, 12 Dec 2026: "carport are usually by the right or left wall of a house. orthogonal to the entrance". So:
+     *     * along one of the house's side walls (those at right angles to the wall its door is in), half a metre out from
+     *     * it (its eaves), its open end to the front, from about the front corner backwards; a car's run of free ground in
+     *     * front of it; only for a house with a vehicle gate; the side nearer the gate first.
+     *
+     * @param {number} b
+     * @param {Float32Array} widths
+     * @param {number} d_min
+     * @param {number} d_max
+     * @param {number} tank_x
+     * @param {number} tank_y
+     * @param {number} door_x
+     * @param {number} door_y
+     * @param {boolean} posts_out
+     * @returns {number}
+     */
+    carport(b, widths, d_min, d_max, tank_x, tank_y, door_x, door_y, posts_out) {
+        const ptr0 = passArrayF32ToWasm0(widths, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.yard_carport(this.__wbg_ptr, b, ptr0, len0, d_min, d_max, tank_x, tank_y, door_x, door_y, posts_out);
+        return ret;
+    }
+    /**
+     * what the job placed goes (a new job on the same chunk)
+     */
+    clear_placed() {
+        wasm.yard_clear_placed(this.__wbg_ptr);
+    }
+    /**
+     * the last carport's heading: its gate's line (radians from east; its depth to the right of it)
+     * @returns {number}
+     */
+    fit_head() {
+        const ret = wasm.yard_fit_head(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the last carport's width (m)
+     * @returns {number}
+     */
+    fit_w() {
+        const ret = wasm.yard_fit_w(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    fit_x() {
+        const ret = wasm.yard_fit_x(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    fit_y() {
+        const ret = wasm.yard_fit_y(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * a walls chunk's gates: their points (quantised from (cx, cy)), headings (256 a turn: the street on the left)
+     *     *  and widths (dm); those a car goes through
+     * @param {Int16Array} gq
+     * @param {Uint8Array} head
+     * @param {Uint8Array} w
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    gates(gq, head, w, cx, cy, q) {
+        const ptr0 = passArray16ToWasm0(gq, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(head, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(w, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.yard_gates(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, cx, cy, q);
+    }
+    constructor() {
+        const ret = wasm.yard_new();
+        this.__wbg_ptr = ret;
+        YardFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     *
+     *     * A pack slice's buildings' outlines (their first rings): `ring_first` the buildings' first rings, `ring_vert` and
+     *     * `ring_len` the rings from ring `r_lo`, `verts` the vertices from vertex `v_lo`, quantised from (cx, cy); building
+     *     * indices from `b0`. A neighbour's (`own` false) only within reach of the chunk.
+     *
+     * @param {Uint32Array} ring_first
+     * @param {Uint32Array} ring_vert
+     * @param {Uint16Array} ring_len
+     * @param {Int32Array} verts
+     * @param {number} r_lo
+     * @param {number} v_lo
+     * @param {number} b0
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     * @param {boolean} own
+     */
+    outlines(ring_first, ring_vert, ring_len, verts, r_lo, v_lo, b0, cx, cy, q, own) {
+        const ptr0 = passArray32ToWasm0(ring_first, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(ring_vert, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(ring_len, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.yard_outlines(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, r_lo, v_lo, b0, cx, cy, q, own);
+    }
+    /**
+     *
+     *     * Whether a closed ring (x, y corners) overlaps anything placed (a carport's outline): an edge of one crossing an
+     *     * edge of the other, or a corner of one inside the other. For what stands over the ground beside a house (a first
+     *     * floor's balcony comes down to a carport's roof).
+     *
+     * @param {Float32Array} ring
+     * @returns {boolean}
+     */
+    placed_hits(ring) {
+        const ptr0 = passArrayF32ToWasm0(ring, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.yard_placed_hits(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
+     * a plants chunk's plants (quantised in `vq` steps over a chunk of `size`, centred on (cx, cy)): those over 2 m
+     * @param {Uint16Array} x
+     * @param {Uint16Array} y
+     * @param {Uint8Array} a
+     * @param {Uint8Array} b
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} size
+     * @param {number} vq
+     */
+    plants(x, y, a, b, cx, cy, size, vq) {
+        const ptr0 = passArray16ToWasm0(x, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(y, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(a, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(b, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.yard_plants(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, cx, cy, size, vq);
+    }
+    /**
+     * the plants gathered into their grid
+     */
+    plants_done() {
+        wasm.yard_plants_done(this.__wbg_ptr);
+    }
+    /**
+     * @returns {boolean}
+     */
+    ready() {
+        const ret = wasm.yard_ready(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     *
+     *     * A pack slice's road surfaces (carriageways, raised sidewalks, shoulders: no carport stands on them; look check r4,
+     *     * 12 Dec 2026, carports on the pavement in front of houses with no wall on their street side): `ring_first` and
+     *     * `rings` the surfaces' first ring and count, `ring_vert` and `ring_len` the rings from ring `r_lo`, `verts` the
+     *     * vertices from vertex `v_lo`, quantised from (cx, cy). Their edges go in as obstacles (owner -2).
+     *
+     * @param {Uint32Array} ring_first
+     * @param {Uint16Array} rings
+     * @param {Uint32Array} ring_vert
+     * @param {Uint16Array} ring_len
+     * @param {Int32Array} verts
+     * @param {number} r_lo
+     * @param {number} v_lo
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    roads(ring_first, rings, ring_vert, ring_len, verts, r_lo, v_lo, cx, cy, q) {
+        const ptr0 = passArray32ToWasm0(ring_first, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(ring_vert, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray16ToWasm0(ring_len, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        wasm.yard_roads(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, r_lo, v_lo, cx, cy, q);
+    }
+    /**
+     *
+     *     * How far out (m) from the line at (ax, ay) along (ux, uy), between u0 and u1 along it, the ground is free, up to
+     *     * `reach`; outward is to the right of (ux, uy). `own` a building whose outline is not in the way (-9: none).
+     *
+     * @param {number} ax
+     * @param {number} ay
+     * @param {number} ux
+     * @param {number} uy
+     * @param {number} u0
+     * @param {number} u1
+     * @param {number} reach
+     * @param {number} own
+     * @returns {number}
+     */
+    room(ax, ay, ux, uy, u0, u1, reach, own) {
+        const ret = wasm.yard_room(this.__wbg_ptr, ax, ay, ux, uy, u0, u1, reach, own);
+        return ret;
+    }
+    /**
+     * the selling points standing in the chunk, eight floats each (four corners, x and y): no porch, carport, bin or shop's
+     *     *  goods where one stands (19 Dec 2026, Nima: a porch's slab through a kiosk)
+     * @param {Float32Array} rings
+     */
+    stands(rings) {
+        const ptr0 = passArrayF32ToWasm0(rings, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.yard_stands(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * whether a plant over 2 m reaches into the box from (ax, ay) along (ux, uy) u0..u1 and out (to its right) v0..v1
+     * @param {number} ax
+     * @param {number} ay
+     * @param {number} ux
+     * @param {number} uy
+     * @param {number} u0
+     * @param {number} u1
+     * @param {number} v0
+     * @param {number} v1
+     * @returns {boolean}
+     */
+    tree_in(ax, ay, ux, uy, u0, u1, v0, v1) {
+        const ret = wasm.yard_tree_in(this.__wbg_ptr, ax, ay, ux, uy, u0, u1, v0, v1);
+        return ret !== 0;
+    }
+    /**
+     * the plants' heights: by the a byte (the species' height times its size step), and the 4 height classes' factors
+     * @param {Float32Array} h
+     * @param {Float32Array} ht
+     */
+    tree_table(h, ht) {
+        const ptr0 = passArrayF32ToWasm0(h, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(ht, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.yard_tree_table(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * a walls chunk's lines: `verts` quantised (x, y) from (cx, cy), `lens` each line's count of them, in order
+     * @param {Int32Array} verts
+     * @param {Uint16Array} lens
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} q
+     */
+    walls(verts, lens, cx, cy, q) {
+        const ptr0 = passArray32ToWasm0(verts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray16ToWasm0(lens, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.yard_walls(this.__wbg_ptr, ptr0, len0, ptr1, len1, cx, cy, q);
+    }
+}
+if (Symbol.dispose) Yard.prototype[Symbol.dispose] = Yard.prototype.free;
+
+/**
+ * One g_i_j.bin, held in the module's memory for as long as its pack tile is near (the worker frees it).
+ */
+export class YardFile {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        YardFileFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_yardfile_free(ptr, 0);
+    }
+    /**
+     * @param {Uint16Array} b
+     * @param {Uint8Array} n
+     * @param {Uint8Array} k
+     * @param {Int16Array} q
+     * @param {Uint8Array} a
+     * @param {Uint8Array} s
+     */
+    constructor(b, n, k, q, a, s) {
+        const ptr0 = passArray16ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(n, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(k, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray16ToWasm0(q, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArray8ToWasm0(a, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ptr5 = passArray8ToWasm0(s, wasm.__wbindgen_malloc);
+        const len5 = WASM_VECTOR_LEN;
+        const ret = wasm.yardfile_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5);
+        this.__wbg_ptr = ret;
+        YardFileFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+}
+if (Symbol.dispose) YardFile.prototype[Symbol.dispose] = YardFile.prototype.free;
+
+export class YardPlants {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        YardPlantsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_yardplants_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    added_len() {
+        const ret = wasm.yardplants_added_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    added_ptr() {
+        const ret = wasm.yardplants_added_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     *
+     *     * Deal the yards of the houses `lo..hi` of `f` (a chunk's slice of its building pack), the chunk `key` (ci * 4096 +
+     *     * cj) of side `size` m. `share` the preset's (Quality.yardPlants: 0 none, 1 Accra's rates), `level` what it draws
+     *     * (1 trees only, 2 also shrubs and the garden's crops, 3 also the pots and their plants and the ridges), `edits` 4
+     *     * bytes a house of the slice (or empty). Returns the plants dealt; the props and gardens are read after.
+     *
+     * @param {YardFile} f
+     * @param {number} lo
+     * @param {number} hi
+     * @param {number} key
+     * @param {number} size
+     * @param {number} share
+     * @param {number} level
+     * @param {Uint8Array} edits
+     * @returns {number}
+     */
+    deal(f, lo, hi, key, size, share, level, edits) {
+        _assertClass(f, YardFile);
+        const ptr0 = passArray8ToWasm0(edits, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.yardplants_deal(this.__wbg_ptr, f.__wbg_ptr, lo, hi, key, size, share, level, ptr0, len0);
+        return ret >>> 0;
+    }
+    /**
+     *
+     *     * `deal`'s gardens alone (for a job that reads only their rectangles):
+     *     * the same rectangles as a full deal's, as each garden is decided by its own spot's hash and its house's, and
+     *     * nothing else dealt. Returns the gardens' count (`gardens_ptr`); the plants, props and taken ground are left empty
+     *
+     * @param {YardFile} f
+     * @param {number} lo
+     * @param {number} hi
+     * @param {number} key
+     * @param {number} size
+     * @param {number} share
+     * @param {Uint8Array} edits
+     * @returns {number}
+     */
+    deal_gardens(f, lo, hi, key, size, share, edits) {
+        _assertClass(f, YardFile);
+        const ptr0 = passArray8ToWasm0(edits, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.yardplants_deal_gardens(this.__wbg_ptr, f.__wbg_ptr, lo, hi, key, size, share, ptr0, len0);
+        return ret >>> 0;
+    }
+    /**
+     *
+     *     * The ground points the last deal's props stand on, for the job to read the drawn ground at (`foot_ptr`: x, y in
+     *     * the world, two floats a point): each record's own point, then for a ridge the ends of its pieces. Returns the
+     *     * count; `pack_props` takes the heights in this order.
+     *
+     * @param {number} cx
+     * @param {number} cy
+     * @returns {number}
+     */
+    foot_points(cx, cy) {
+        const ret = wasm.yardplants_foot_points(this.__wbg_ptr, cx, cy);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    foot_ptr() {
+        const ret = wasm.yardplants_foot_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    gardens_len() {
+        const ret = wasm.yardplants_gardens_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    gardens_ptr() {
+        const ret = wasm.yardplants_gardens_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    inst_ptr() {
+        const ret = wasm.yardplants_inst_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    m_cells_ptr() {
+        const ret = wasm.yardplants_m_cells_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    m_inst_ptr() {
+        const ret = wasm.yardplants_m_inst_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    m_prm_ptr() {
+        const ret = wasm.yardplants_m_prm_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     *
+     *     * The chunk's own plants (`cells` counts, records grouped by cell in that order) with the last deal's put in the
+     *     * cells they stand in; the yard's records keep their foot (inst[1]) for the job to add the ground's height to (those
+     *     * are the last `added` of each cell: their indices are read with `added_ptr`). Returns the count.
+     *
+     * @param {Float32Array} inst
+     * @param {Uint8Array} prm
+     * @param {Uint16Array} cells
+     * @returns {number}
+     */
+    merge(inst, prm, cells) {
+        const ptr0 = passArrayF32ToWasm0(inst, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(prm, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray16ToWasm0(cells, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.yardplants_merge(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.yardplants_new();
+        this.__wbg_ptr = ret;
+        YardPlantsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     *
+     *     * The last deal's props, ready to draw (src/render/yardPlants.ts): sorted by model, each 20 floats [model, red,
+     *     * green, blue (linear), then its matrix (three.js's column order, x east, y up, z south, in the world: the chunk's centre `cx`, `cy` added)],
+     *     * standing at `feet` (each record's ground height, m: the job's drawn ground) plus its own foot. A ridge's length in
+     *     * pieces of RIDGE_PIECE m (each its own record, a variant of four). Returns the count.
+     *
+     * @param {Float32Array} feet
+     * @param {number} cx
+     * @param {number} cy
+     * @returns {number}
+     */
+    pack_props(feet, cx, cy) {
+        const ptr0 = passArrayF32ToWasm0(feet, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.yardplants_pack_props(this.__wbg_ptr, ptr0, len0, cx, cy);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    packed_ptr() {
+        const ret = wasm.yardplants_packed_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the ground taken by the last deal's plants and pots: (x, y from the chunk's centre, radius m) each, the count
+     * the last deal's plants
+     * @returns {number}
+     */
+    plants_len() {
+        const ret = wasm.yardplants_plants_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    prm_ptr() {
+        const ret = wasm.yardplants_prm_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    props_len() {
+        const ret = wasm.yardplants_props_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    props_ptr() {
+        const ret = wasm.yardplants_props_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the tree models, once: 11 x [model, height, crown radius] (src/gen/yardPlants.ts treeTable)
+     * @param {Float32Array} t
+     */
+    set_trees(t) {
+        const ptr0 = passArrayF32ToWasm0(t, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.yardplants_set_trees(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    taken_len() {
+        const ret = wasm.yardplants_taken_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    taken_ptr() {
+        const ret = wasm.yardplants_taken_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) YardPlants.prototype[Symbol.dispose] = YardPlants.prototype.free;
+
 /**
  * A chunk's carriageway centre lines for the game (wasm/accra-phys statics.rs ROAD_REC: a spawn goes on the nearest): per
  * segment east and north at each end (m from the chunk's centre), half the width (m), then lanes | one-way << 4. From the
@@ -2596,6 +3962,10 @@ export function wasm_memory() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg_Error_30c8987f7c2ed4e2: function(arg0, arg1) {
+            const ret = Error(getStringFromWasm0(arg0, arg1));
+            return ret;
+        },
         __wbg___wbindgen_copy_to_typed_array_88899a52af046901: function(arg0, arg1, arg2) {
             new Uint8Array(arg2.buffer, arg2.byteOffset, arg2.byteLength).set(getArrayU8FromWasm0(arg0, arg1));
         },
@@ -2693,6 +4063,15 @@ function __wbg_get_imports() {
     };
 }
 
+const BalconyLayoutFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_balconylayout_free(ptr, 1));
+const BalconySelectFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_balconyselect_free(ptr, 1));
+const BinSitesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_binsites_free(ptr, 1));
 const BuildingMesherFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_buildingmesher_free(ptr, 1));
@@ -2714,6 +4093,12 @@ const GroundMeshFinalization = (typeof FinalizationRegistry === 'undefined')
 const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_groundterrain_free(ptr, 1));
+const LandmarkFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_landmark_free(ptr, 1));
+const NearKitFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_nearkit_free(ptr, 1));
 const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
@@ -2732,6 +4117,15 @@ const RoughOutFinalization = (typeof FinalizationRegistry === 'undefined')
 const WallsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_walls_free(ptr, 1));
+const YardFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_yard_free(ptr, 1));
+const YardFileFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_yardfile_free(ptr, 1));
+const YardPlantsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_yardplants_free(ptr, 1));
 
 function _assertClass(instance, klass) {
     if (!(instance instanceof klass)) {
@@ -2844,6 +4238,12 @@ function passArrayF64ToWasm0(arg, malloc) {
     getFloat64ArrayMemory0().set(arg, ptr / 8);
     WASM_VECTOR_LEN = arg.length;
     return ptr;
+}
+
+function takeFromExternrefTable0(idx) {
+    const value = wasm.__wbindgen_externrefs.get(idx);
+    wasm.__externref_table_dealloc(idx);
+    return value;
 }
 
 let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });

@@ -97,7 +97,7 @@ MAST_KINDS.forEach(([id, name, h, r], k) => GAME_PROPS.push({ id: `accra/telecom
 export interface TradeKind {
   id: string; name: string; icon: string; tags: string; family: string; box: number[];
   colours: { a: string[]; b: string[]; c: string[] }; colourNames?: string[]; stocks?: boolean; hours?: boolean; chills?: boolean; hidden?: boolean;
-  solid?: number[][]; lamp?: number[]; seller?: { at: number[]; pose?: string }; customers?: number[][];
+  solid?: number[][]; lamp?: number[]; seller?: { at: number[]; pose?: string }; customers?: (number | string)[][];
 }
 export const TRADE_KINDS = TRADE.kinds as unknown as TradeKind[];
 /** a stand's flags in its record (wasm/accra-trade): 1 never shuts; from bit 2, how cold its drinks are, one over (0: by its seed) */

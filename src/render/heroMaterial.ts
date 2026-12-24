@@ -126,6 +126,9 @@ export interface HeroMaterials {
   landmark: THREE.MeshStandardMaterial;
   /** the landmarks' near parts (a stadium's seats: near_* in Blender), double-sided, dithered out to `detailR` */
   landmarkDetail: THREE.MeshStandardMaterial;
+  /** another of `landmarkDetail`, dithered out to a range of its own (the beach bars' fittings, src/render/nearKits.ts):
+   *  the same program, so nothing is compiled for it */
+  nearTo(range: { value: number }): THREE.MeshStandardMaterial;
   landmarkGlass: THREE.MeshStandardMaterial;
   /** the landmark models' clear glass (balustrades, glass boxes): seen through, blended after the opaque scene */
   landmarkClear: THREE.MeshStandardMaterial;
@@ -135,6 +138,12 @@ export interface HeroMaterials {
   /** the landmarks' murals atlas (4 x 4 tiles, tools/hero/murals_paint.py): a blank texel until loadMurals()
    *  (Quality.murals) */
   murals: { value: THREE.Texture };
+  /** thatch's scans (Quality.thatch, src/surface/thatch.ts): `want` is called when the first thatch comes in, and
+   *  loads them once; until then, and with none, a thatch is its straw's mean colour */
+  thatch: { a: { value: THREE.Texture }; n: { value: THREE.Texture }; on: { value: number }; want: () => void };
+  /** the beach bars' scans and pictures (Quality.barTex, src/surface/bar.ts), as thatch's: `want` when the first model
+   *  with them comes in; until then their mean colour */
+  bar: { a: { value: THREE.Texture }; n: { value: THREE.Texture }; p: { value: THREE.Texture }; on: { value: number }; want: () => void };
 }
 
 /** The fuel stations' logos (Quality.fuel): one 1024 x 2048 atlas of 4 x 8 tiles, drawn by tools/fuel/logos.mjs. Faces
@@ -164,6 +173,75 @@ export function loadMurals(m: HeroMaterials, renderer: THREE.WebGLRenderer): voi
   }).catch((e) => console.warn('murals:', e));
 }
 
+/** Thatch's scans (Quality.thatch, src/surface/thatch.ts), once: 1024 the colour with its height and the slopes, hollows
+ *  and roughness, 512 the colour alone at half size. Sent to the GPU one at a time, a frame apart. */
+export function loadThatch(m: HeroMaterials, renderer: THREE.WebGLRenderer, size: number): void {
+  m.thatch.want = () => {};
+  const at = `${import.meta.env.BASE_URL}textures/`, full = size > 512;
+  loadKtx2(renderer, full ? [`${at}thatch_albedo.ktx2`, `${at}thatch_normal.ktx2`] : [`${at}thatch_albedo_half.ktx2`],
+    { repeat: true, color: [true, false], aniso: full ? 8 : 4 }).then(async (r) => {
+    const [a, n] = r.textures;
+    if (!a) return;
+    for (const t of r.textures) {
+      await new Promise((ok) => setTimeout(ok, 34));
+      renderer.initTexture(t);
+    }
+    m.thatch.a.value = a;
+    if (n) m.thatch.n.value = n;
+    m.thatch.on.value = 1;
+    memory.add('thatch', r.gpuBytes);
+  }).catch((e) => console.warn('thatch:', e));
+}
+
+/** The beach bars' materials (Quality.barTex, src/surface/bar.ts), once: 1024 the colours, three files put together as one
+ *  array, and the slopes; 768 the scans' colours at half size and the pictures whole; 512 both at half size, in one array.
+ *  Sent to the GPU a layer a frame. */
+export function loadBar(m: HeroMaterials, renderer: THREE.WebGLRenderer, size: number): void {
+  m.bar.want = () => {};
+  const at = `${import.meta.env.BASE_URL}textures/`, full = size > 768, own = size > 512 && !full;
+  const files = full ? [...BAR_FILES, 'bar_n'] : ['bar_half', own ? BAR_FILES[BAR_FILES.length - 1] : 'bar_half_art'];
+  loadKtx2(renderer, files.map((f) => `${at}${f}.ktx2`), { repeat: true, color: files.map((f) => f !== 'bar_n'), aniso: full ? 8 : 4 }).then(async (r) => {
+    // (all but the slopes, or the pictures of an array of their own, are one array)
+    const apart = full || own ? r.textures.length - 1 : r.textures.length, colours = r.textures.slice(0, apart);
+    const n = full ? r.textures[apart] : null, pics = own ? r.textures[apart] : null;
+    const a = colours.length > 1 ? joinArrays(colours as THREE.CompressedArrayTexture[]) : colours[0] as THREE.CompressedArrayTexture;
+    for (const t of [a, n as THREE.CompressedArrayTexture | null, pics as THREE.CompressedArrayTexture | null]) {
+      if (!t) continue;
+      const depth = (t.image as unknown as { depth: number }).depth;
+      for (let l = 0; l < depth; l++) {
+        await new Promise((ok) => setTimeout(ok, 17));
+        t.addLayerUpdate(l);
+        t.needsUpdate = true;
+        renderer.initTexture(t);
+      }
+    }
+    m.bar.a.value = a;
+    if (n) m.bar.n.value = n;
+    if (pics) m.bar.p.value = pics;
+    m.bar.on.value = 1;
+    memory.add('barTex', r.gpuBytes);
+  }).catch((e) => console.warn('bar textures:', e));
+}
+
+/** texture arrays of one size and format, one after the other in a single array */
+function joinArrays(ts: THREE.CompressedArrayTexture[]): THREE.CompressedArrayTexture {
+  const t0 = ts[0], depth = ts.reduce((s, t) => s + (t.image as unknown as { depth: number }).depth, 0);
+  if (ts.some((t) => t.format !== t0.format)) throw new Error(`formats differ: ${ts.map((t) => t.format).join(', ')}`);
+  const mips = (t0.mipmaps as unknown as { data: Uint8Array; width: number; height: number }[]).map((m0, i) => {
+    const parts = ts.map((t) => (t.mipmaps as unknown as { data: Uint8Array }[])[i].data);
+    const data = new Uint8Array(parts.reduce((s, p) => s + p.byteLength, 0));
+    let o = 0;
+    for (const p of parts) { data.set(new Uint8Array(p.buffer, p.byteOffset, p.byteLength), o); o += p.byteLength; }
+    return { data, width: m0.width, height: m0.height };
+  });
+  const t = new THREE.CompressedArrayTexture(mips as unknown as THREE.CompressedTextureMipmap[] as never, t0.image.width, t0.image.height, depth, t0.format, t0.type);
+  t.wrapS = t0.wrapS; t.wrapT = t0.wrapT;
+  t.minFilter = t0.minFilter; t.magFilter = t0.magFilter;
+  t.anisotropy = t0.anisotropy;
+  t.colorSpace = t0.colorSpace;
+  return t;
+}
+
 /** World position and normal for the haze, fades and weathering. Instanced landmark parts (src/render/landmarks.ts:
  *  a market's screen blocks) go through their instance matrix, and get the facade uv that convert() gives merged parts
  *  (metres along the wall, height above the model's base, which is the mesh's own position). */
@@ -173,6 +251,16 @@ const INSTANCED_WORLD = `
           vHazeW = hIW.xyz;
           vWN = normalize(mat3(instanceMatrix) * normal);
           float hIL = length(vWN.xz) + 1e-6;
+          #ifdef BEACH_FIN
+          // (the beach bars' scans keep the shape's own coordinates, each part at a place of its own along the grain and
+          // a little lighter or darker than the next; a painted picture stays in its frame)
+          if (aCol.a * 255.0 > ${BAR0 - 0.5}) {
+            // (nothing of the kind for a part there is one of, its origin the model's; the slabs are cut from corners of
+            // their layer, not strips)
+            float hIR = fract(dot(instanceMatrix[3].xyz, vec3(1.7183, 0.8191, 2.6651)));
+            if (aCol.a * 255.0 < ${BAR0 + 10.5} && dot(instanceMatrix[3].xyz, instanceMatrix[3].xyz) > 0.0) { vUv.y += hIR; vCol.rgb *= 0.86 + 0.2 * fract(hIR * 7.31); }
+          } else
+          #endif
           vUv = abs(vWN.y) < 0.7 ? vec2(hIW.x * (-vWN.z / hIL) + hIW.z * (vWN.x / hIL), hIW.y - modelMatrix[3].y) : vec2(hIW.x, -hIW.z);
         #else
           vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -191,12 +279,17 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   blank.needsUpdate = true;
   const uLogos = { value: blank as THREE.Texture };
   const uMurals = { value: blank as THREE.Texture };
+  const blank2 = new THREE.DataArrayTexture(new Uint8Array(8), 1, 1, 2);
+  blank2.needsUpdate = true;
+  const thatch: HeroMaterials['thatch'] = { a: { value: blank2 }, n: { value: blank2 }, on: { value: 0 }, want: () => {} };
+  const bar: HeroMaterials['bar'] = { a: { value: blank2 }, n: { value: blank2 }, p: { value: blank2 }, on: { value: 0 }, want: () => {} };
   const uDetailR = { value: detailR };
   // ---------------------------------------------------------------------------------------------- opaque
-  const makeOpaque = (detail: boolean, double = false, packed = false) => {
+  const makeOpaque = (detail: boolean, double = false, packed = false, range = uDetailR) => {
   const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   // (the lawns lit as a layer of blades: Quality.grassCanopy, grassGlsl.ts)
   opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '', GRASS_CANOPY: canopy } : { USE_UV: '', GRASS_CANOPY: canopy };
+  (opaque.defines as Record<string, string>).SUN_FLAT = '';    // (its normals are its faces' own: sunShadow.ts)
   // (not on the hand-built landmarks, the double-sided ones: their uv is the model's, not metres on the facade)
   const rl = double ? null : rt;
   if (rl) (opaque.defines as Record<string, string>).HERO_RELIEF = '';
@@ -207,7 +300,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   if (double) Object.assign(opaque.defines as Record<string, string | number>, { BEACH_FIN: '', LL_FRONT: '', THATCH: straw[1], BAR_TEX: bars }, straw[0] && !detail ? { THATCH_TEX: straw[0] } : {});
   opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '') + (weather > 0 ? '-cw' : '') + (st ? `-st${st.opt[1]}.${st.opt[2]}` : '') + (double ? `-th${detail ? 0 : straw[0]}.${straw[1]}-bar${bars}` : '');
   opaque.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uGDry: grassDry.uGDry, uLogos,
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR: range, uGrass: shared.uGrass, uGDry: grassDry.uGDry, uLogos,
       uMurals, uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
     if (rl) Object.assign(sh.uniforms, { uFacade: FACADE.uFacade, uRelief: { value: rl.tex }, uReliefG: { value: rl.g }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() } });
     if (st) Object.assign(sh.uniforms, { uStA: st.uA, uStN: st.uN, uStTex: st.uTex, uFade: fadeUniform });
@@ -241,6 +334,9 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
         uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass; uniform vec4 uGDry; uniform sampler2D uLogos; uniform sampler2D uMurals;
         uniform sampler2DArray uKitA; uniform sampler2DArray uKitN;
+        #ifdef BEACH_FIN
+        ${STREETLIGHT_GLSL}
+        #endif
         ${HAZE_PARS}
         ${COMMON}
         #ifdef CONC_WEATHER
@@ -252,6 +348,23 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         ${GRASS_GLSL}
         #if GRASS_CANOPY > 0
         ${GRASS_CANOPY_GLSL}
+        #endif
+        #ifdef STONE
+        uniform sampler2DArray uStA; uniform sampler2DArray uStN; uniform float uStTex;
+        ${ANTI_TILE_GLSL}
+        ${FADE_GLSL}
+        #define ST_N uStN
+        ${STONE_GLSL}
+        #endif
+        #ifdef BEACH_FIN
+        #ifndef STONE
+        ${ANTI_TILE_GLSL}
+        ${FADE_GLSL}
+        #endif
+        ${BEACH_GLSL}
+        ${THATCH_GLSL}
+        ${BAR_GLSL}
+        ${POOL_GLSL}
         #endif`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         streamFade(vHazeW, uFadeR);
@@ -272,11 +385,17 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         vec3 hBase = srgb2lin(vCol.rgb);
         vec2 hFu = vUv;                                     // metres along the facade, metres above the datum
         float hPx = max(max(fwidth(hFu.x), fwidth(hFu.y)), 1e-4);
+        vec2 hFuX = dFdx(hFu), hFuY = dFdy(hFu);
         float hNear = 1.0 - smoothstep(0.02, 0.12, hPx);    // fine detail fades with the size of a pixel
         float hHoriz = step(0.7, abs(vWN.y));
         vec2 hWq = hHoriz > 0.5 ? vHazeW.xz : hFu;
         float hMot = fbm3(hWq * vec2(0.9, 0.7));
         float hK = 1.0;
+        #ifdef BEACH_FIN
+        barLit = 0.0; barDay = 0.0;
+        ${BAR_PAVE}
+        #endif
+        float hRufA = 0.0, hMetK = 1.0;                     // (the beach finishes' own: rust is rough and no metal)
         vec2 hRockSl = vec2(0.0);                           // (crushed rock: its stones' faces' tilt, lit in the landmarks' normal step)
         float hLogo = step(15.5, hFin) * step(hFin, 47.5);
         float hMural = step(48.5, hFin) * step(hFin, 64.5);
@@ -333,6 +452,16 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
+        #ifdef BEACH_FIN
+        } else if (hFin > ${POOL - 0.5}) {       // a swimming pool's water: src/surface/pool.ts
+          ${POOL_COLOUR}
+        } else if (hFin > 70.5) {       // the beach bars' scans and painted pictures (71 + a layer): src/surface/bar.ts
+          ${BAR_COLOUR}
+        } else if (hFin > 69.5) {       // thatch (70): drawn in the normal step below, which has the face's frame
+          hK = 1.0;
+        } else if (hFin > 67.5) {       // corrugated zinc (68), bamboo (69): src/surface/beach.ts
+          beachFin(hFin, hFu, hFuX, hFuY, hPx, vPbr.w, hBase, hK, hRockSl, hRufA, hMetK);
+        #endif
         } else if (hFin > 66.5) {       // bare earth (67), where a site's grass was deleted in the editor: the colour of the
           // ground beside it (pipeline siteground.py), with what the terrain's ground has over its colour: patches of pale
           // dust and redder laterite, clods and stones (a flat colour read as card, 17 Dec 2026)
@@ -459,9 +588,16 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           hK = mix(0.8, hK, hNear);
         }
         hBase *= hK;
-        // occlusion baked by the generator (reveals, soffits)
+        // occlusion baked by the generator (reveals, soffits); a hand-built model's byte is its lamps' light (below)
+        #ifndef BEACH_FIN
         hBase *= vPbr.z;
+        #endif
         // weathering: rain streaks below edges (vertical surfaces) and dust near the ground
+        #ifdef BEACH_FIN
+        if (hFin < 69.5) {               // (thatch and the bars' scans have their own)
+        #else
+        {
+        #endif
         float hWear = vPbr.w;
         // (concrete, precast and facing panels in the weather: rain runs, mould and washed streaks, groundGlsl.ts; any
         // wear at all gives them, a material made with none (_w0) stays new)
@@ -490,14 +626,33 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         } else if (!hConc || vWN.y > 0.0) {
           hBase *= 1.0 - 0.18 * hWear * smoothstep(0.5, 0.8, fbm3(vHazeW.xz * 0.25));
         }
+        }
         diffuseColor.rgb = hBase;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(vPbr.x + 0.08 * (hMot - 0.5), 0.04, 1.0);`)
+        roughnessFactor = clamp(vPbr.x + 0.08 * (hMot - 0.5) + hRufA, 0.04, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = vPbr.y;`)
+        metalnessFactor = vPbr.y * hMetK;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += hLamp * hBase * mix(0.6, 4.0, uNight);
-        totalEmissiveRadiance += hLit * hBase * 1.6 * uNight;`)
+        totalEmissiveRadiance += hLit * hBase * 1.6 * uNight;
+        #ifdef BEACH_FIN
+        totalEmissiveRadiance += barLit * hBase * mix(mix(0.25, 2.0, barDay), 3.2, uNight);
+        // (paving in the open is lit as the ground beside it: the city's painted night light)
+        if (hPave && uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(hBase, streetLight(vHazeW));
+        // the light a hand-built model's own lamps give it at night, where they are no real lights: past those's reach, and
+        // everywhere on Low (worked into its vertices as it is loaded, wasm/accra-gen lamplight.rs: 255 less the byte is
+        // 7 bits of the light's square root, the top bit the side of the face it falls on)
+        if (uNight > 0.0 && vPbr.z < 0.998) {
+          float lgQ = (1.0 - vPbr.z) * 255.0;
+          bool lgBack = lgQ > 127.5;
+          if (lgBack != gl_FrontFacing) {
+            float lgK = (lgBack ? lgQ - 128.0 : lgQ) / 127.0;
+            lgK *= lgK * 4.0 * uNight;
+            if (uLLFade.x > 0.0) lgK *= smoothstep(0.8 * uLLFade.x, uLLFade.x, length(vHazeW - cameraPosition));
+            totalEmissiveRadiance += hBase * vec3(1.717, 0.85, 0.379) * lgK;
+          }
+        }
+        #endif`)
       .replace('#include <fog_fragment>', HAZE_FOG);
     if (double) {
       // timber's grain in relief, from the kit's normal scan, in a frame made from the screen derivatives (no tangents
@@ -594,13 +749,17 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
             float sK = 1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist);
             vec2 sSl = vec2(0.0);
             if (hFin < 0.5) {
-              vec4 r0 = reliefAt(sUv, 1.15, 0.0, 0.003, sU0, sU1);
+              // (the grain only where a pixel is under 15 mm, as on the procedural buildings: farther it is flat)
               vec4 r1 = reliefAt(vec2(sUv.y, -sUv.x) + 3.7, 3.3, 0.0, 0.014, vec2(sU0.y, -sU0.x), vec2(sU1.y, -sU1.x));
-              sSl = r0.xy + vec2(-r1.y, r1.x);
+              sSl = vec2(-r1.y, r1.x);
+              if (sPx < 0.015) sSl += reliefAt(sUv, 1.15, 0.0, 0.003, sU0, sU1).xy;
             } else if (hFin < 1.5 || (hFin > 6.5 && hFin < 7.5)) {
-              vec4 c0 = reliefAt(sUv, 0.8, 1.0, 0.0025, sU0, sU1), c1 = reliefAt(sUv + 2.1, 3.9, 0.0, 0.006, sU0, sU1);
-              sSl = c0.xy + c1.xy;
-              diffuseColor.rgb *= 1.0 - 0.2 * step(0.75, c0.w) * sK;
+              sSl = reliefAt(sUv + 2.1, 3.9, 0.0, 0.006, sU0, sU1).xy;
+              if (sPx < 0.015) {
+                vec4 c0 = reliefAt(sUv, 0.8, 1.0, 0.0025, sU0, sU1);
+                sSl += c0.xy;
+                diffuseColor.rgb *= 1.0 - 0.2 * step(0.75, c0.w) * sK;
+              }
             } else if (hFin > 2.5 && hFin < 5.5) {
               // stone (1.2 x 0.6 m) and brick (225 x 75 mm): a face's grain, the joints 6 mm back
               bool brick = hFin > 4.5;
@@ -841,14 +1000,14 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
     Object.assign(sh.uniforms, { uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aCol;
-        varying vec4 vCol; varying vec3 vHazeW; varying vec3 vWN;`)
+        attribute vec4 aCol; attribute vec4 aPbr;
+        varying vec4 vCol; varying vec3 vHazeW; varying vec3 vWN; varying float vRoof;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vCol = aCol;
+        vCol = aCol; vRoof = aPbr.w;
         ${INSTANCED_WORLD}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vCol; varying vec3 vHazeW; varying vec3 vWN;
+        varying vec4 vCol; varying vec3 vHazeW; varying vec3 vWN; varying float vRoof;
         uniform float uFadeR;
         ${HAZE_PARS}
         ${COMMON}`)
@@ -865,8 +1024,13 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           float cF = 0.04 + 0.96 * pow(1.0 - cCos, 5.0);
           float cAlpha = clamp(cA + (1.0 - cA) * cF, 0.0, 1.0);
           // diffuse in proportion to how much the glass takes away; the specular (reflection) at full strength
+          // (under a roof, a chiller's door in a bar: the open front mirrored as a band at the eye's height, the ceiling over
+          // it and the counter and floor under it dark, where the sky's own reflection has light all round; its lamps small
+          // glints, not flares over what stands behind)
+          float cUp = reflect(normalize(vHazeW - cameraPosition), cN).y;
+          float cMir = 1.0 - vRoof * mix(1.0, 1.6, max(smoothstep(0.1, 0.4, cUp), 0.7 * smoothstep(0.05, 0.4, -cUp)));
           vec3 cOut = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * cAlpha
-            + reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+            + reflectedLight.directSpecular * (1.0 - 0.85 * min(1.0, vRoof * 1.7)) + reflectedLight.indirectSpecular * max(cMir, 0.0);
           gl_FragColor = vec4(cOut, cAlpha);
         }`)
       .replace('#include <fog_fragment>', `
@@ -878,7 +1042,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           }
         #endif`);
   };
-  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkDetail, landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos, murals: uMurals };
+  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkDetail, nearTo: (range) => makeOpaque(true, true, false, range), landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos, murals: uMurals, thatch, bar };
 }
 
 const QUAD_POS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);

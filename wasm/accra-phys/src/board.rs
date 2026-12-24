@@ -52,7 +52,7 @@ use crate::anim::{blend, leg_ik, Anim, BonePose, Local, FOOT_L, FOOT_R, HAND_L, 
 use crate::character::{Character, State};
 use crate::traffic::{Street, FLEE_RUN};
 use crate::tune::{get, on, T};
-use crate::vehicle::{two_wheeled, Vehicle};
+use crate::vehicle::{astride, Vehicle};
 use crate::world::{DT, G_ALL, G_BUILDING, G_GROUND};
 use crate::{push_ev, Game, EV_LEAVE, MODEL_REC};
 use rapier3d::prelude::*;
@@ -418,7 +418,7 @@ impl Game {
         }
         let Some(Some(v)) = self.vehicles.get(slot) else { return false };
         let m = &self.models[v.model as usize * MODEL_REC..];
-        if two_wheeled(v.role) || m[11] < 0.5 || (self.ph.w.bodies[v.body].rotation() * Vector::Y).y < 0.7 {
+        if astride(v.role) || m[11] < 0.5 || (self.ph.w.bodies[v.body].rotation() * Vector::Y).y < 0.7 {
             return false;
         }
         if !self.chars.get(self.player as usize).and_then(|c| c.as_ref()).is_some_and(|c| c.state == State::Animated) {
@@ -445,7 +445,7 @@ impl Game {
         let slot = self.possessed as usize;
         let Some(Some(v)) = self.vehicles.get(slot) else { return false };
         let m = &self.models[v.model as usize * MODEL_REC..];
-        if two_wheeled(v.role) || m[11] < 0.5 || (self.ph.w.bodies[v.body].rotation() * Vector::Y).y < 0.7 {
+        if astride(v.role) || m[11] < 0.5 || (self.ph.w.bodies[v.body].rotation() * Vector::Y).y < 0.7 {
             return false;
         }
         if !self.chars.get(self.player as usize).and_then(|c| c.as_ref()).is_some_and(|c| c.state == State::Seated) {

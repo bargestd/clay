@@ -28,9 +28,9 @@ const ON_OFF = [{ value: '', label: 'as generated' }, { value: 'on', label: 'Yes
 /** what a pitched roof is made of (Quality.roofKit; src/gen/typology.ts RK) */
 const ROOF_KINDS = [{ value: '', label: 'as generated' }, { value: 'zinc', label: 'Corrugated zinc' }, { value: 'ibr', label: 'Long-span (IBR)' },
   { value: 'step', label: 'Step tile' }, { value: 'seam', label: 'Standing seam' }, { value: 'stone', label: 'Stone-coated tile' },
-  { value: 'clay', label: 'Clay tile' }, { value: 'shingle', label: 'Asphalt shingle' }, { value: 'asbestos', label: 'Asbestos-cement' }];
+  { value: 'clay', label: 'Clay tile' }, { value: 'shingle', label: 'Asphalt shingle' }, { value: 'asbestos', label: 'Asbestos-cement' }, { value: 'thatch', label: 'Thatch (straw)' }];
 const ROOF_MATS = [{ value: '', label: 'as generated' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
-const WALL_MATS = [{ value: '', label: 'as generated' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
+const WALL_MATS = [{ value: '', label: 'as generated' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'concrete', label: 'Concrete' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
 const SHOP_KINDS = [{ value: '-1', label: 'its own (by its place)' }, ...SHOP_GATES.map((k, i) => ({ value: String(i), label: k }))];
 /** M5 typology (src/gen/typology.ts TYP): the mixed and market buildings have shopfronts */
 const SHOP_TYPS = new Set([5, 20]);

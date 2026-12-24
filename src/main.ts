@@ -4,6 +4,8 @@ import { grassWindSync } from './render/grassGlsl';
 import type { ChunkMesh } from './gen/buildings';
 import * as THREE from 'three';
 import { LocalLights } from './render/lights';
+import { BarLights } from './render/lights/bars';
+import { Eye } from './render/eye';
 import { LampFeed } from './render/lights/lamps';
 import { PLACED_OWNER, placedRecords } from './render/lights/placed';
 import './style.css';
@@ -29,8 +31,10 @@ import { viewCull } from './render/viewCull';
 import { occlusion } from './render/occlusion';
 import { surfaceTops } from './render/surfaceTops';
 import { mainCull } from './render/mainCull';
-import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals } from './render/heroMaterial';
+import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals, loadBar, loadThatch } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
+import { nearKitLayer } from './render/nearKits';
+import type { NearKitIndex } from './render/nearKitList';
 import { NOISE_TEX_BYTES, WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
 import { SignalHeads } from './traffic/signalHeads';
@@ -63,6 +67,7 @@ import { Carports } from './render/carports';
 import { AcUnits } from './render/acUnits';
 import { WasteBins } from './render/wasteBins';
 import { Trade } from './render/trade';
+import { HeldDrinks } from './render/heldDrinks';
 import { TradeLoads } from './render/tradeLoads';
 import { shopLight } from './render/shopLight';
 import { loadShopStock } from './render/shopStock';
@@ -292,10 +297,12 @@ async function main(): Promise<void> {
   setProgress(0.05, 'reading the manifest…');
   const manifest = await fetchJson<Manifest>('manifest.json');
   const frame = new Frame(manifest.frame);
-  const [places, bookmarks, landmarks, vegIndex] = await Promise.all([
+  const [places, bookmarks, landmarks, vegIndex, barKits] = await Promise.all([
     fetchJson<Place[]>(manifest.files.places), fetchJson<Bookmark[]>(manifest.files.bookmarks), fetchJson<Landmark[]>(manifest.files.landmarks),
     // vegetation: which chunks hold plants (under 1 kB); its code, models and textures follow once the city is flyable
     q.veg && q.vegRadius > 0 ? fetchJson<VegIndex>('veg/index.json').catch(() => null) : null,
+    // the beach bars' fittings: where each bar is and its file (20 kB; the files as one comes near: src/render/nearKits.ts)
+    q.barKit > 0 ? fetchJson<NearKitIndex>('landmarks/near/index.json').catch(() => null) : null,
   ]);
 
   // ------------------------------------------------------------------ renderer
@@ -344,6 +351,8 @@ async function main(): Promise<void> {
   const openStore = q.m5 && q.openings > 0 ? new OpeningsStore() : null;
   // how far each kind of detail reaches (src/render/fade.ts), before any material that reads it compiles
   setFade(q.fade, q.splatFar);
+  setFadeReach('stoneRelief', q.stoneReliefFar);
+  setFadeReach('thatchRelief', Math.max(q.thatchFar, 1));
   setFadeReach('leafSheet', Math.max(q.leafFar, 1));
   setRoofRanges(q.roofDepth, q.roofShadow);
   setAntiTile(q.antiTile);
@@ -851,8 +860,8 @@ async function main(): Promise<void> {
   const wasteBins = q.m5 && q.wasteBins > 0 ? new WasteBins(scene, shared, q.wasteBins, q.binBugs, (x, y) => terrain.drawnAt(x, y)) : null;
   props.bins = wasteBins;
   // the selling points: stands, booths, kiosks, sellers' goods (src/render/trade.ts; Quality.trade 0: none)
-  let standGround: MeshGround | null = null, tradeLoads: TradeLoads | null | undefined, portersX = Infinity, portersZ = Infinity;
-  const trade = q.trade > 0 ? new Trade(scene, shared, q.trade, q.tradeNear, (xy, out) => out.set((standGround ??= new MeshGround(terrain)).heights(xy)), q.tradeClose) : null;
+  let standGround: MeshGround | null = null, tradeLoads: TradeLoads | null | undefined, heldDrinks: HeldDrinks | null | undefined, portersX = Infinity, portersZ = Infinity;
+  const trade = q.trade > 0 ? new Trade(scene, shared, q.trade, q.tradeNear, (xy, out) => out.set((standGround ??= new MeshGround(terrain)).heights(xy)), q.tradeClose, q.tradeNearCap, q.tradeLong) : null;
   props.trade = trade;
   // the advert stands, posters and signs (src/render/ads/stands.ts; Quality.adStands 0: the props' plain billboards)
   const adStands = q.adStands > 0 ? new AdStands(scene, shared, q.adStands, q.adPictures) : null;
@@ -877,12 +886,16 @@ async function main(): Promise<void> {
   if (flags) void worldLoaded.then(() => flags.setGroup('placed', placedFlags(worldEdits.data.flags ?? [], (x, y) => terrain.heightAt(x, y))));
   // the landmarks' flags (their scripts' flags.json) come and go with the landmarks
   const landmarkFlags = flags ? new LandmarkFlags(flags, DATA_ROOT, (x, y) => terrain.heightAt(x, y), (id) => worldEdits.data.landmarks[id]) : null;
+  // (and the beach bars' bulbs as real lights: src/render/lights/bars.ts)
+  const barLights = localLights ? new BarLights(localLights, DATA_ROOT, (x, y) => terrain.heightAt(x, y), (id) => worldEdits.data.landmarks[id]) : null;
+  // (the eye in the bars' shade by day)
+  const eye = q.eye > 1 ? new Eye(DATA_ROOT, q.eye) : null;
   const withFlags = (l: LayerSpec): LayerSpec => {
-    if (!landmarkFlags) return l;
+    if (!landmarkFlags && !barLights && !eye) return l;
     const { attach, detach } = l;
     return { ...l,
-      attach(c, r) { const e = LANDMARKS[c.cj]; if (e && r.landmark) landmarkFlags.attach(e.id, e.anchor, r.landmark.g0); return attach(c, r); },
-      detach(c, a) { const e = LANDMARKS[c.cj]; if (e) landmarkFlags.detach(e.id); detach?.(c, a); } };
+      attach(c, r) { const e = LANDMARKS[c.cj]; if (e && r.landmark) { landmarkFlags?.attach(e.id, e.anchor, r.landmark.g0); barLights?.attach(e.id, e.anchor); eye?.attach(e.id); } return attach(c, r); },
+      detach(c, a) { const e = LANDMARKS[c.cj]; if (e) { landmarkFlags?.detach(e.id); barLights?.detach(e.id); eye?.detach(e.id); } detach?.(c, a); } };
   };
   void worldLoaded.then(() => placedPoles.set(worldEdits.data.poles ?? []));
   // (the street paths as edited in the editor: laid over the lane graph by the street life, src/traffic/simPaths.ts)
@@ -897,7 +910,11 @@ async function main(): Promise<void> {
   const heroFaceMeshes = new Set<THREE.Mesh>();
   // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
   // building data misses altogether). A streamed layer like the others, within the building radius
-  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR, false, q.facadeRelief, q.grassCanopy, q.groundDetail);
+  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR, false, q.facadeRelief, q.grassCanopy, q.groundDetail, heroStone, null, [q.thatch, q.thatchRelief], q.barTex);
+  // (the thatch's scans: fetched when the first thatch roof comes in, Quality.thatch)
+  if (q.thatch > 0) landmarkMats.thatch.want = () => loadThatch(landmarkMats, renderer, q.thatch);
+  // (the beach bars' boards, canes, slabs and signs: with the first of the two beaches, Quality.barTex)
+  if (q.barTex > 0) landmarkMats.bar.want = () => loadBar(landmarkMats, renderer, q.barTex);
   const vegShell = vegIndex ? vegLayer(q, vegIndex, frame.chunk, frame.detail, Object.entries(worldEdits.data.blocks)
     .filter(([, b]) => b.plants?.added?.length || b.plants?.areas?.length).map(([k]) => { const [ci, cj] = k.split(',').map(Number); return ci * 4096 + cj; })) : null;
   // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the
@@ -938,6 +955,7 @@ async function main(): Promise<void> {
     ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
     withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
+    ...(barKits ? [nearKitLayer(scene, landmarkMats, barKits, q.barKit, { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })] : []),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
     // the drains and hedges drawn in the editor (Quality.drains, Quality.hedges)
     ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared, heroStone), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves, conc: concMat, cover: coverMat }, scene, worldEdits.data.drains ?? [])] : []),
@@ -1761,6 +1779,9 @@ async function main(): Promise<void> {
   // audio context only once the page has been touched, and nothing on the main thread a frame (five times a second, a
   // few levels and pans)
   const ambience = q.sounds > 0 ? new Ambience(q.sounds, (x, y) => terrain.heightAt(x, y)) : null;
+  // (the flies' buzz as a live value the graphs and the editor's Graphs tab set: src/game/params.ts)
+  if (ambience) bindParam('flies.volume', () => ambience.flyVolume, (v) => { ambience.flyVolume = v; });
+  if (ambience) bindParam('music.volume', () => ambience.musicVolume, (v) => { ambience.musicVolume = v; });
   let soundAt = 0;
   let buoyAt = 0, buoyBusy = false, buoyNoise = false, buoyCalmGen = -1;
   worldLoaded.then(() => { if (ambience && worldEdits.data.sounds?.length) ambience.set(worldEdits.data.sounds); }).catch((e: unknown) => console.error('sounds', e));
@@ -1791,7 +1812,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, frameHold: hold, sky, shared, lighting, places, bookmarks, landmarks, landmarkMats, roadUniforms, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, fountains: fountainsOf, rivers: riversOf, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, barLights, signs: roadSigns,
     streetBits: {
       props, gates, bins: wasteBins, trade, signals: () => signals, heads: () => headEdits,
       setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
@@ -1981,6 +2002,8 @@ async function main(): Promise<void> {
     // (the goods on their heads, once the stands' models and the people are both in; the stations the porters go to, again
     // each two kilometres)
     if (life && trade && q.hawkers > 0 && tradeLoads === undefined && trade.stuff && life.carriers) tradeLoads = TradeLoads.create(trade, life);
+    // (and what those who drink at the bars hold)
+    if (life && trade && heldDrinks === undefined && trade.stuff && life.drinkers) heldDrinks = HeldDrinks.create(trade, life, q.drinksReal > 0);
     if (life && trade && q.hawkers > 0 && trade.total > 0 && Math.hypot(camera.position.x - portersX, camera.position.z - portersZ) > 2000) {
       portersX = camera.position.x; portersZ = camera.position.z;
       life.setPorters(trade.porters(portersX, -portersZ));
@@ -2078,6 +2101,7 @@ async function main(): Promise<void> {
       terrainCpuMs += (performance.now() - tu - terrainCpuMs) * 0.05;
     }
     lighting?.update(p.y - ground);
+    if (eye) { const was = eye.k, m = camera.matrixWorld.elements, k = eye.update(p.x, -p.z, p.y, -m[8], m[10], -m[9], sdt, !sky.night); if (k !== was) { if (lighting) lighting.post.setEye(k); else renderer.toneMappingExposure = sky.exposure * k; } }
     // the water features: their light and clock a frame, their pools' ripples where one is in view (nothing else runs
     // with none in view: the system's own culling)
     if (fountains) {
@@ -2118,7 +2142,10 @@ async function main(): Promise<void> {
         // the sea reflects the sky the game shows: the dome's colours (the volumetric sky keeps them up to date)
         const du = (sky.mesh.material as THREE.ShaderMaterial).uniforms;
         seaSky.top = du.uTop.value as THREE.Color; seaSky.horizon = du.uHorizon.value as THREE.Color; seaSky.glow = sky.night ? 0 : 0.18;
-        const gain = gpuSea.pass.gain = gpuSea.gain * (sky.night ? gpuSea.nightGain : 1);
+        // (eased down to the night's from a sun 8° up: the game's land goes nearly black, and gpuocean's foam and bed keep
+        // close to half of a day's light. At 0.4 of it the wash glowed white beside a black beach, 22 Dec 2026)
+        const day = sky.night ? 0 : Math.min(1, Math.max(0, (sd.y + 0.07) / 0.21));
+        const gain = gpuSea.pass.gain = gpuSea.gain * (gpuSea.nightGain + (1 - gpuSea.nightGain) * day * day * (3 - 2 * day));
         if (gpuSea.on) {
           gpuSea.ocean.gain = gain;
           // (the surroundings in it only within 400 m of the water: from higher a building's reflection is a few pixels)

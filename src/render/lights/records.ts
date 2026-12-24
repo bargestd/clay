@@ -50,6 +50,8 @@ export interface LightSpec {
   flags?: number;
   /** how far from the camera it is used at most (m; 0 the preset's radius) */
   far?: number;
+  /** how far above it a floor stops its light (m; 0: nothing does) */
+  under?: number;
 }
 
 /** writes a light's record at `o` */
@@ -62,5 +64,5 @@ export function writeLight(out: Float32Array, o: number, s: LightSpec): void {
   out[o + 8] = s.rgb[0] * s.cd; out[o + 9] = s.rgb[1] * s.cd; out[o + 10] = s.rgb[2] * s.cd;
   out[o + 11] = s.dir ? Math.cos(Math.min(s.inner ?? 30, (s.outer ?? 60) - 0.5) * rad) : 1;
   out[o + 12] = s.radius ?? 0.1; out[o + 13] = 0; out[o + 14] = s.flags ?? 0; out[o + 15] = s.far ?? 0;
-  out[o + 16] = 0; out[o + 17] = 0; out[o + 18] = 0; out[o + 19] = 0;
+  out[o + 16] = s.under ?? 0; out[o + 17] = 0; out[o + 18] = 0; out[o + 19] = 0;
 }

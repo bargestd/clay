@@ -140,10 +140,10 @@ export class GenPool {
       // a landmark job waits on a download of its own (several MB, a second or more on a slow line): one a worker at
       // most, so its other place stays with the chunk jobs and a run of models cannot hold the city up
       let model = false;
-      for (const j of slot.inFlight.values()) if (j.kind === 'landmark') model = true;
+      for (const j of slot.inFlight.values()) if (j.kind === 'landmark' || j.kind === 'nearkit') model = true;
       let best = -1;
       for (let k = 0; k < slot.queue.length; k++) {
-        if (model && slot.queue[k].kind === 'landmark') continue;
+        if (model && (slot.queue[k].kind === 'landmark' || slot.queue[k].kind === 'nearkit')) continue;
         if (best < 0 || slot.queue[k].priority < slot.queue[best].priority) best = k;
       }
       if (best < 0) break;

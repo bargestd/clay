@@ -24,7 +24,7 @@ try {
   // (a module as the page has it: the dev server stamps an edited one's address, and a bare one would be a second copy)
   await page.evaluate(() => { window.mod = (p) => import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => new URL(n).pathname === p) ?? p); });
   const E = (f, a) => page.evaluate(f, a), pane = page.getByRole('region', { name: 'Properties' });
-  const shot = (n) => page.screenshot({ path: join(out, `${n}.jpg`), type: 'jpeg', quality: 90 });
+  const shot = (n) => page.screenshot({ path: join(out, `${n}.jpg`), type: 'jpeg', quality: 90, timeout: 60000 }).catch((e) => console.log(`     (no picture of ${n}: ${e.message.split('\n')[0]})`));
   const stands = () => E(() => window.__accra.editor.host.worldEdits.data.stands ?? null);
   const undo = async () => { await E(() => window.__accra.editor.store.getState().undo()); await page.waitForTimeout(350); };
   const key = async (k) => { await E(() => document.activeElement?.blur?.()); await page.keyboard.press(k); await page.waitForTimeout(500); };
@@ -34,9 +34,9 @@ try {
   await E(async () => { const G = await window.mod('/src/render/gameProps.ts'); window.KINDS = G.TRADE_KINDS; window.standKey = G.standKey; });
   // before it at `f` metres and `h` up, looking at `up` over its foot: where that is on the page
   const aim = async (b, f, h, up) => {
-    await E(([b, f, h, up]) => { const A = window.__accra, x = b.x + Math.sin(b.head) * f, y = b.y + Math.cos(b.head) * f, g = A.groundAt(x, y), z = A.groundAt(b.x, b.y); A.look(x, y, h, (Math.atan2(b.x - x, b.y - y) * 180) / Math.PI, (Math.atan2(z + up - g - h, f) * 180) / Math.PI); }, [b, f, h, up]);
+    await E(([b, f, h, up]) => { const A = window.__accra, x = b.x + Math.sin(b.head) * f, y = b.y + Math.cos(b.head) * f, g = A.groundAt(x, y), z = b.z ?? A.groundAt(b.x, b.y), e = b.z === undefined ? h : b.z + h - g; A.look(x, y, e, (Math.atan2(b.x - x, b.y - y) * 180) / Math.PI, (Math.atan2(z + up - g - e, f) * 180) / Math.PI); }, [b, f, h, up]);
     await E(() => window.__accra.idle(60000)); await page.waitForTimeout(500);
-    return E(async ([b, up]) => { const h = window.__accra.editor.host, { viewRect } = await window.mod('/src/ui/viewport.ts'), v = new h.camera.position.constructor(b.x, window.__accra.groundAt(b.x, b.y) + up, -b.y).project(h.camera); return [viewRect.x + ((v.x + 1) / 2) * viewRect.w, viewRect.y + ((1 - v.y) / 2) * viewRect.h]; }, [b, up]);
+    return E(async ([b, up]) => { const h = window.__accra.editor.host, { viewRect } = await window.mod('/src/ui/viewport.ts'), v = new h.camera.position.constructor(b.x, (b.z ?? window.__accra.groundAt(b.x, b.y)) + up, -b.y).project(h.camera); return [viewRect.x + ((v.x + 1) / 2) * viewRect.w, viewRect.y + ((1 - v.y) / 2) * viewRect.h]; }, [b, up]);
   };
   const click = async (at) => {
     await E(() => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.select([]); }); await page.waitForTimeout(200);
@@ -45,11 +45,12 @@ try {
   };
 
   // ---- the city's own, at Makola
-  const C = [4418, -2331];
+  // (a bar's tables stand on its floor: at Labadi, by themselves)
+  const C = only?.includes('city:bar-table') ? [8820, -5312] : [4418, -2331];
   await E(([x, y]) => window.__accra.look(x, y, 30, 0, -60), C); await E(() => window.__accra.idle(90000));
-  const all = await E(([x, y]) => [...window.__accra.trade.within(x - 110, y - 110, x + 110, y + 110)].map((i) => { const r = window.__accra.trade.record(i); return { i, id: window.KINDS[r[0]].id, x: r[1], y: r[2], head: r[4], stock: r[10], d: Math.hypot(r[1] - x, r[2] - y) }; }).sort((a, b) => a.d - b.d), C);
+  const all = await E(([x, y]) => [...window.__accra.trade.within(x - 110, y - 110, x + 110, y + 110)].map((i) => { const r = window.__accra.trade.record(i); return { i, id: window.KINDS[r[0]].id, x: r[1], y: r[2], ...(Number.isFinite(r[3]) ? { z: r[3] } : {}), head: r[4], stock: r[10], d: Math.hypot(r[1] - x, r[2] - y) }; }).sort((a, b) => a.d - b.d), C);
   console.log(`the city's within 110 m: ${all.length}`);
-  for (const [kind, to, up, f] of only && !only.some((o) => o.startsWith('city')) ? [] : [['vegetables', 'popcorn-table', 0.75, 4], ['timber-mercy', 'moca-booth-large', 1.6, 6], ['moca-counter', 'ice-drinks', 0.6, 4]].filter((q) => !only?.some((o) => o.startsWith('city:')) || only.includes(`city:${q[0]}`))) {
+  for (const [kind, to, up, f] of only && !only.some((o) => o.startsWith('city')) ? [] : [['vegetables', 'popcorn-table', 0.75, 4], ['timber-mercy', 'moca-booth-large', 1.6, 6], ['moca-counter', 'ice-drinks', 0.6, 4], ['bar-table', 'bar-table-food', 0.7, 3.2]].filter((q) => !only?.some((o) => o.startsWith('city:')) || only.includes(`city:${q[0]}`))) {
     let b = null, at = null, s = null;
     for (const q of all.filter((q) => q.id === kind).slice(0, 6)) {
       at = await aim(q, f, 1.9, up); s = await click(at);
@@ -58,7 +59,7 @@ try {
     }
     if (!b) await shot(`${kind}-0-missed`);
     if (!check(!!b, `a click picks one of the city's (${kind})`)) continue;
-    const k = await E((b) => window.standKey(b.id, b.x, b.y), b);
+    const k = await E((b) => window.standKey(b.id, b.x, b.y, b.z), b);
     check((await stands()) === null, '  picking it writes nothing');
     await shot(`${kind}-1-picked`);
     if (!check(await pane.getByText('What it sells').first().waitFor({ timeout: 8000 }).then(() => true, () => false), '  its Properties open')) { console.log((await pane.innerText().catch((e) => e.message)).slice(0, 500)); continue; }
@@ -80,12 +81,14 @@ try {
     await page.waitForTimeout(600);
     const m = (await stands())?.[k];
     check(Math.abs(m?.x - b.x - 2) < 0.011 && (await drawn(b.x + 2, b.y)).includes(kind) && !(await drawn(b.x, b.y)).includes(kind), `  moved 2 m east and turned: ${JSON.stringify(m)}`);
+    if (b.z !== undefined) { const p = await sel(), i = await E(([x, y]) => { const n = window.__accra.trade.nearby(x, y, 1, 8, 12); return n[3]; }, [b.x + 2, b.y]); check(Math.abs(p.position[1] - b.z) < 0.02 && Math.abs(i - b.z) < 0.02, `  still on its floor at ${b.z.toFixed(2)} m: ${p.position[1].toFixed(2)}, drawn ${i?.toFixed(2)}`); }
     await shot(`${kind}-4-moved`);
     await pane.getByText('Back as the city has it', { exact: true }).click(); await page.waitForTimeout(500);
     check((await stands()) === null && !(await sel()) && (await drawn(b.x, b.y)).includes(kind), '  "Back as the city has it": nothing kept, drawn where it was');
     const again = await click(at); check(again?.id === s.id, '  and a click picks it again');
   }
 
+  if (only?.length === 1 && only[0] === 'city:bar-table') { console.log(fail ? `${fail} wrong` : 'all right'); process.exitCode = fail ? 1 : 0; await browser.close(); process.exit(); }
   // ---- its block's list
   const listed = await E(async ([x, y]) => { const f = window.__accra.editor.host.frame, b = `${Math.floor((x - f.detail[0]) / f.chunk)},${Math.floor((y - f.detail[1]) / f.chunk)}`; const { blockGroupList } = await window.mod('/src/editor/extensions.ts'); const g = blockGroupList().find((g) => g.key === 'stands'); if (!g) return -blockGroupList().length - 1; g.expand(b); return Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'citystand').length; }, C);
   check(listed > 20, `the block's "Selling points" lists ${listed}`);

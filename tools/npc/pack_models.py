@@ -327,6 +327,9 @@ def build_atlas(src: Image.Image) -> tuple[Image.Image, dict]:
     # the police vehicles' lettering and crest (tools/npc/police.py), in the corner nothing else reads
     import police
     police.draw(at)
+    # the quad bike's panels, wheel, tread and lamps (tools/npc/quad.py), in the blue field beside the motorbike's plate
+    import quad
+    quad.draw(at)
     flat = {"white": PLATE_WHITE, "yellow": PLATE_YELLOW, "moto": PLATE_BLUE, "panel": tuple(int(v) for v in np.asarray(panel).reshape(-1, 3).mean(0)),
             "band": band, "dest": dest, "ads": (214, 214, 210)}
     return at, flat
@@ -710,6 +713,13 @@ def pack_vehicles() -> None:
                 pan=d.get("pan"))
         models.append({"name": c["name"], "role": c["role"], "weight": c["weight"], "title": c["title"], "len": round(c["len"], 3), "wid": round(c["wid"], 3),
                        "hgt": round(c["hgt"], 3), "lods": lods, "wheels": wheels, "cabin": c["cabin"], "bike": c["bike"]})
+    # the beaches' quad bike (tools/npc/quad.py), the last: three levels of its own, no role of the street's
+    import quad
+    for c in quad.quads():
+        lods, wheels = [], []
+        for level, d in enumerate(c["levels"]):
+            put(c["name"], level, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lods, wheels, True)
+        models.append(quad.record(c, lods, wheels, lamps.get(c["name"])))
     # (each file written whole beside its old one and put in its place, so a page loading the vehicles meanwhile reads
     # the old file or the new, never half of one: the editor packs them while the game runs, tools/vite.world.ts)
     def whole(name: str, data: bytes) -> None:
@@ -1195,7 +1205,7 @@ def pack_people() -> None:
         print(f"  {name:9s} triangles {[l['nt'] for l in lods]}, vertices {[l['nv'] for l in lods]}", file=sys.stderr)
     # Kobina's two Sketchfab people (tools/npc/people/lowpoly.py), on skeletons of their own: the clips are retargeted
     # to each (below), and they walk at their own stride
-    from people import lowpoly
+    from people import fingers, lowpoly
     skeletons = [rig.HEAD]
     finger_rests = []
     for spec, meshes, h in lowpoly.variants():
@@ -1405,8 +1415,10 @@ def pack_people() -> None:
         # the finger bones (bones nb on, the Sketchfab people's near and close levels): their parents and each skeleton's
         # finger joints in the rest pose (null for the rig's, which has none), and which hands each clip holds something
         # in (a bit a hand: 1 the left, 2 the right): src/npc/fingers.ts
-        "fingers": {"parents": finger_parents(), "rest": [None] + [[round(float(x), 5) for x in f.reshape(-1)] for f in finger_rests],
-                    "grips": {c: GRIP_CLIPS[c] for c in GRIP_CLIPS}},
+        "fingers": {"parents": finger_parents(), "rest": [None] + [None if f is None else [round(float(x), 5) for x in f.reshape(-1)] for f in finger_rests],
+                    "grips": {c: GRIP_CLIPS[c] for c in GRIP_CLIPS},
+                    # (and how each of Adam's bodies holds a glass and a bottle: people/fingers.py)
+                    "holds": fingers.holds({b: x["skel"] for b, x in hbodies.items()}, 1 + len(finger_rests))},
         # the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks), and the bit of `hair` that marks theirs;
         # what the shader needs of their brows (facehair.brow_info: {"m": {"brow": ...}, "f": {"brow": ...}})
         "heads": lowpoly.heads(), "ownBit": OWN_BIT, "hair": lowpoly.HAIR_INFO,

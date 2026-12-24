@@ -15,6 +15,10 @@ earcut = "0.4"
 # the ground's height, read where it lies (19 Dec 2026)
 accra-ground = { path = "../accra-ground", default-features = false }
 
+# (the tools' alone, never in the wasm: examples/nearpack.rs reads a model's GLB)
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
 [profile.release]
 opt-level = 3
 lto = true

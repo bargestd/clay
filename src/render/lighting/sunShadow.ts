@@ -62,6 +62,9 @@ export class CityShadow extends SunLightShadow {
     const S = this as unknown as ShadowInternals;
     S._cameras = []; S._matrices = []; S._frustums = []; S._cascadeData = []; S._viewports = [];
     S._cascadeSplits = new Array(cascades + 1).fill(0);
+    // (three or four can stand closer together near by: at street level High's first ends at about 85 m, not 125, its
+    // texels 9 cm, not 13, for the same number of texels drawn)
+    if (cascades > 2) this.lambda = 0.8;
     for (let i = 0; i < cascades; i++) {
       S._cameras.push(new THREE.OrthographicCamera());
       S._matrices.push(new THREE.Matrix4());
@@ -220,11 +223,36 @@ export function patchSunShadowChunk(cascades: number): void {
     ['#define SUN_LIGHT_CASCADES 2', `#define SUN_LIGHT_CASCADES ${cascades}`],
     ['vec4 shadowWorldPosition = vec4( vSunShadowWorldPosition.xyz + vSunShadowWorldNormal * sunLightShadow.shadowNormalBias, 1.0 );',
       'vec3 shadowWorldPosition = vSunShadowWorldPosition.xyz;'],
-    ['sunLightShadow.shadowBias,\n', 'sunLightShadow.shadowBias * cascade.w,\n'],
+    ['sunLightShadow.shadowBias,\n', 'sunLightShadow.shadowBias * cascade.w * SUN_DEPTH,\n'],
     ['sunShadowMatrix[ cascadeOffset + i ] * shadowWorldPosition',
-      'sunShadowMatrix[ cascadeOffset + i ] * vec4( shadowWorldPosition + vSunShadowWorldNormal * ( sunLightShadow.shadowNormalBias * cascade.w ), 1.0 )'],
+      // (a wall under a high sun is lit at a slant that takes the filter's outer taps, a texel and a half out, into the wall
+      // itself: it shaded itself in scallops a texel apart, seen on a plain wall behind Laboma 22 Dec 2026. A wall's point
+      // is moved out by twice the ground's share; the ground keeps its own, or shadows would come away from what casts them)
+      'sunShadowMatrix[ cascadeOffset + i ] * vec4( shadowWorldPosition + sunOut * cascade.w, 1.0 )'],
+    // (SUN_FLAT: a material whose normals are its faces' own, the landmarks' and buildings'. Pulled 1.5 texels towards the
+    // sun, as leaves and people need, the top of a wall came out above the thin roof on it: a saw-tooth band of light a
+    // foot high under every eave, seen in the beach bars 22 Dec 2026. Such a face is moved across the light instead, by
+    // what the filter needs at its slant, which leaves its depth as it is, and pulled by under half a texel; never by
+    // more in all than the others are)
+    ['float viewDepth = vSunShadowWorldPosition.w;', `float viewDepth = vSunShadowWorldPosition.w;
+#ifdef SUN_FLAT
+	#define SUN_DEPTH 0.27
+	vec3 sunAx = normalize( vec3( sunShadowMatrix[ shadowIndex * SUN_LIGHT_CASCADES ][ 0 ].z, sunShadowMatrix[ shadowIndex * SUN_LIGHT_CASCADES ][ 1 ].z, sunShadowMatrix[ shadowIndex * SUN_LIGHT_CASCADES ][ 2 ].z ) );
+	float sunCos = dot( vSunShadowWorldNormal, sunAx ), sunSin = sqrt( max( 1.0 - sunCos * sunCos, 1e-4 ) ), sunC = abs( sunCos );
+	vec3 sunOut = ( vSunShadowWorldNormal - sunCos * sunAx ) * ( max( 0.0, min( 2.2 - 0.4 * sunC / sunSin, ( sunLightShadow.shadowNormalBias * ( 2.1 - 1.1 * abs( vSunShadowWorldNormal.y ) ) + 1.1 * sunC ) / sunSin ) ) / sunSin );
+#else
+	#define SUN_DEPTH 1.0
+	vec3 sunOut = vSunShadowWorldNormal * ( sunLightShadow.shadowNormalBias * ( 2.1 - 1.1 * abs( vSunShadowWorldNormal.y ) ) );
+#endif`],
+    // (three turns its five taps by a noise of the pixel, made for a temporal AA: without one every soft edge was a net of
+    // single pixels, seen on the beach terraces 22 Dec 2026. Five taps set as a turned square and its middle, a texel or
+    // less apart along every edge, are smooth by themselves, and save the ten sines a lookup)
+    ['float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', 'radius *= 0.9;'],
+    ...[[0, 0], [1, 0.5], [-0.5, 1], [-1, -0.5], [0.5, -1]].map(([x, y], i): [string, string] =>
+      [`vogelDiskSample( ${i}, 5, phi ) * radius, shadowCoord.z`, `vec2( ${x.toFixed(1)}, ${y.toFixed(1)} ) * radius, shadowCoord.z`]),
   ];
   for (const [a, b] of swaps) {
+    if (s.includes(b)) continue;     // (done already)
     if (!s.includes(a) && !s.includes(b)) throw new Error(`sun shadow chunk changed: "${a.slice(0, 40)}…" not found`);
     s = s.replace(a, b);
   }

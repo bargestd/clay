@@ -31,7 +31,7 @@ use layout::*;
 use props::Props;
 use rapier3d::prelude::*;
 use statics::Statics;
-use vehicle::{two_wheeled, Drive, Vehicle, ROLE_BIKE, ROLE_MOTO};
+use vehicle::{astride, Drive, Vehicle, ROLE_BIKE, ROLE_MOTO, ROLE_QUAD};
 use wasm_bindgen::prelude::*;
 use world::Phys;
 
@@ -466,7 +466,7 @@ impl Game {
     /// jacks); a car taken from the traffic has its driver already (traffic.rs adopt_car)
     pub fn vehicle_set_driver(&mut self, slot: u32, on: bool) {
         if let Some(Some(v)) = self.vehicles.get_mut(slot as usize) {
-            v.driver = on && !two_wheeled(v.role);
+            v.driver = on && !astride(v.role);
             v.running = on && v.role != ROLE_BIKE;
         }
     }
@@ -572,6 +572,11 @@ impl Game {
                 else if v.auto.is_some() { v.autopilot(&self.ph) }
                 else if v.free { Drive::default() }
                 else { Drive { brake: 1.0, handbrake: 1.0, ..Drive::default() } };
+            // (a quad on sand handles as one: is it off the carriageways?)
+            if v.role == ROLE_QUAD {
+                let t = self.ph.w.bodies[v.body].translation();
+                v.soft = self.surface.soft(t.x as f64 + self.ph.ox, self.ph.oy - t.z as f64);
+            }
             v.step(&mut self.ph);
         }
         if let Some(t) = self.leaving {
@@ -776,7 +781,7 @@ impl Game {
                     }
                 }
                 // (an okada of the game's with a rider on it, struck hard: the rider comes off, as a street one's does)
-                if dv > tune::get(tune::T::TakeDv) && tune::on(tune::T::RiderThrow) && self.vehicles[vs].as_ref().is_some_and(|v| v.role == ROLE_MOTO && v.rider) {
+                if dv > tune::get(tune::T::TakeDv) && tune::on(tune::T::RiderThrow) && self.vehicles[vs].as_ref().is_some_and(|v| (v.role == ROLE_MOTO || v.role == ROLE_QUAD) && v.rider) {
                     self.throw_rider(vs, before, now - before);
                 }
                 // a car of the street's struck hard is the physics' from now on, and the blow is shared with it
@@ -1470,7 +1475,7 @@ impl Game {
             return true;
         }
         // (a bike: walked to, by its saddle, first: ride.rs)
-        if !now && self.vehicles[slot as usize].as_ref().is_some_and(|v| two_wheeled(v.role)) && self.bike_walk(slot as usize) {
+        if !now && self.vehicles[slot as usize].as_ref().is_some_and(|v| astride(v.role)) && self.bike_walk(slot as usize) {
             return true;
         }
         if self.player >= 0 {
@@ -1513,7 +1518,7 @@ impl Game {
         let b = &self.ph.w.bodies[v.body];
         let m = &self.models[v.model as usize * MODEL_REC..];
         // (off a bicycle: beside it, by its saddle)
-        let side = if v.role == ROLE_BIKE { Vector::new(-0.2, 0.0, -(m[2] * 0.5 + 0.2)) } else { Vector::new(m[4] * 0.15, 0.0, -(m[2] * 0.5 + 0.55)) };
+        let side = if v.role == ROLE_QUAD { Vector::new(-0.15, 0.0, -(m[2] * 0.5 + 0.42)) } else if v.role == ROLE_BIKE { Vector::new(-0.2, 0.0, -(m[2] * 0.5 + 0.2)) } else { Vector::new(m[4] * 0.15, 0.0, -(m[2] * 0.5 + 0.55)) };
         let at = b.translation() + b.rotation() * side;
         let f = b.rotation() * Vector::X;
         let heading = f.x.atan2(f.z);
@@ -1586,7 +1591,7 @@ impl Game {
         self.veh(slot).is_some_and(|v| v.fallen || (self.ph.w.bodies[v.body].rotation() * Vector::Y).y < 0.35)
     }
     pub fn vehicle_is_bike(&self, slot: i32) -> bool {
-        self.veh(slot).is_some_and(|v| two_wheeled(v.role))
+        self.veh(slot).is_some_and(|v| astride(v.role))
     }
     pub fn vehicle_lights(&self, slot: i32) -> bool {
         self.veh(slot).is_some_and(|v| v.lights)
@@ -1757,7 +1762,7 @@ impl Game {
             }
         }
         if let Some(Some(v)) = self.vehicles.get(self.possessed.max(0) as usize).filter(|_| self.possessed >= 0) {
-            o[S_MODE] = if two_wheeled(v.role) { 3.0 } else { 2.0 };
+            o[S_MODE] = if astride(v.role) { 3.0 } else { 2.0 };
             o[S_SPEED] = v.speed;
             o[S_RPM] = v.rpm;
             o[S_GEAR] = v.gear as f32;

@@ -92,7 +92,8 @@ export function placedPack(list: BuildingPlace[], ci: number, cj: number, centre
     }
     const pr: ProceduralOverride = {};
     if (b.roof) pr.roof = b.roof as ProceduralOverride['roof'];
-    if (b.roofMat) pr.roofMat = b.roofMat as ProceduralOverride['roofMat'];
+    if (b.roofMat === 'thatch') { pr.roofKind = 'thatch'; if (b.roofAge !== undefined) pr.roofAge = b.roofAge; }
+    else if (b.roofMat) pr.roofMat = b.roofMat as ProceduralOverride['roofMat'];
     if (b.roofColour) pr.roofColour = b.roofColour as ProceduralOverride['roofColour'];
     if (b.wallColour) pr.wall = b.wallColour as ProceduralOverride['wall'];
     if (b.wallMat) pr.wallMat = b.wallMat as ProceduralOverride['wallMat'];

@@ -192,11 +192,14 @@ def load() -> None:
     src = (REPO / "src" / "hero" / "landmarks.gen.ts").read_text()
     a = src.index("= [", src.index("export const LANDMARKS")) + 2
     for lm in json.loads(src[a:src.rindex("]") + 1]):
-        if not lm["id"].startswith("cut-"):
+        if not lm["id"].startswith("cut-") and lm["id"] not in ("labadi-beach", "laboma-beach"):       # (theirs: beach.py)
             bare.append(shapely.box(*lm["bounds"]))
     # nor in the storm drains laid by hand (stormdrains.py: the Odaw)
     from . import stormdrains
     bare += [g for g in stormdrains.lying(osm) if not g.is_empty]
+    # nor on the two beaches laid by hand (beach.py: Labadi and Laboma)
+    from .beach import treeless
+    bare += treeless()
     _W["bare"] = (bare, shapely.STRtree(bare))
     trees = []
     for _id, t, x, y in osm["points"]:

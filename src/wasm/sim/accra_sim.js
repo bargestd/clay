@@ -502,6 +502,29 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * The level crossings as the street sees them, for checks (scratchpad tools; a page posts 'railProbe' to the sim
+     * worker): five numbers a crossing in set_fine's order: its shut flag (0 open, 1 shut, 2 the train near), then of
+     * the vehicles whose middle is over its track (the strip and a metre): how many, how many standing (under
+     * 0.5 m/s), how many okadas, and how many of them moving faster than 2 m/s. A walk over every vehicle: not per frame
+     * @returns {Float32Array}
+     */
+    rail_probe() {
+        const ret = wasm.sim_rail_probe(this.__wbg_ptr);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the level crossings shut for a train, a byte each in set_fine's order (src/rail/timetable.ts shutAt): the
+     * street's vehicles stop short of them and its walkers wait at their track
+     * @param {Uint8Array} b
+     */
+    rail_shut(b) {
+        const ptr0 = passArray8ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_rail_shut(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box), those
      * beyond where a vehicle or a walker can be (step_vehicles' and step_peds' reach round the camera, its run ahead
      * and 60 m) given up until next used
@@ -530,6 +553,50 @@ export class Sim {
         } finally {
             wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
         }
+    }
+    /**
+     * @returns {number}
+     */
+    rides_n() {
+        const ret = wasm.sim_rides_n(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the heights are in (or in again): the ones for hire stand on them
+     */
+    rides_ready() {
+        wasm.sim_rides_ready(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    rides_x_ptr() {
+        const ret = wasm.sim_rides_x_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    rides_y_ptr() {
+        const ret = wasm.sim_rides_y_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    rides_z_ptr() {
+        const ret = wasm.sim_rides_z_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
+     * their heights every metre (graph.rs PSTEP_FINE)
+     * @param {Float32Array} b
+     */
+    set_fine(b) {
+        const ptr0 = passArrayF32ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_fine(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
@@ -565,6 +632,16 @@ export class Sim {
         wasm.sim_set_model_weights(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * How many people have the full model, the near one and the full hair from now on (Cfg::full_n, near_n, hair_full),
+     * for a comparison in one page (tools/trade/stands/busytest.mjs) and for a preset turned while playing.
+     * @param {number} full
+     * @param {number} near
+     * @param {number} hair
+     */
+    set_near_limits(full, near, hair) {
+        wasm.sim_set_near_limits(this.__wbg_ptr, full, near, hair);
+    }
+    /**
      * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
      * @param {number} k
      * @param {Float32Array} colours
@@ -585,6 +662,21 @@ export class Sim {
         wasm.sim_set_porters(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * The rides (src/workers/sim.worker.ts, from beach-rides.json): `model` the quad's slot, `most` how many ridden at
+     * once (the preset's). `d`: how many tracks, then each: riders wanted, slowest and fastest (m/s), 1 where the line
+     * closes on itself (0: there and back), how far apart the two ways run (m), how many points, and those (x, y);
+     * then how many quads for hire, each x, y, the way it faces (degrees clockwise from north), its paint (0xRRGGBB, below 0:
+     * one of the usual). The heights are the host's to give after (rides_x/y/z), then rides_ready.
+     * @param {Float32Array} d
+     * @param {number} model
+     * @param {number} most
+     */
+    set_rides(d, model, most) {
+        const ptr0 = passArrayF32ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_rides(this.__wbg_ptr, ptr0, len0, model, most);
+    }
+    /**
      * the room beside the roads (pipeline walkroom.py -> walkroom.bin, after gunzip): walkers keep off the roofs and
      * walls beside them, and a vehicle going round something in its lane keeps off them too. False when it was made
      * from another lane graph (then everything beside the roads counts as open, as before)
@@ -596,6 +688,19 @@ export class Sim {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.sim_set_room(this.__wbg_ptr, ptr0, len0);
         return ret !== 0;
+    }
+    /**
+     * Adam's slots from now on (src/npc/outfits.ts): `ver` the table's version (given back with the slots' wearers:
+     * out.rs H_WEAR), then for each slot ped::SLOT_F numbers (ped.rs Slot::from). The variants become the slots: their
+     * sex, walk, stride, skeleton and shoe are the slot's body's and outfit's. A slot not live dresses no one new; the
+     * people in it keep it until they go.
+     * @param {number} ver
+     * @param {Float32Array} t
+     */
+    set_slots(ver, t) {
+        const ptr0 = passArrayF32ToWasm0(t, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_slots(this.__wbg_ptr, ver, ptr0, len0);
     }
     /**
      * The stands near the player, the nearest first, STAND_F numbers each (at most MAX_STAND, the rest left out): their sellers and
@@ -751,12 +856,56 @@ export class Sim {
         const ret = wasm.sim_sz_ptr(this.__wbg_ptr);
         return ret >>> 0;
     }
+    touch_clear() {
+        wasm.sim_touch_clear(this.__wbg_ptr);
+    }
+    /**
+     * how many marks wait, and the list's address (accra-touch `sheet`: the header and the marks, 32 bytes each)
+     * @returns {number}
+     */
+    touch_n() {
+        const ret = wasm.sim_touch_n(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    touch_sheet() {
+        const ret = wasm.sim_touch_sheet(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * write what touches the ground within `r` of (x, z), world metres (z south), at most `cap` marks a list (0: nothing)
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @param {number} cap
+     */
+    touch_window(x, z, r, cap) {
+        wasm.sim_touch_window(this.__wbg_ptr, x, z, r, cap);
+    }
     /**
      * @returns {number}
      */
     vehicles() {
         const ret = wasm.sim_vehicles(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * How far over the ground someone standing at each point stands (graph.rs walk_raise: a raised sidewalk's top where
+     * the point lies on the sidewalk of the road nearest it, else 0): x, y pairs in, a height each out. For placing a
+     * stander from the page (the railway's flagman, src/rail/flagmen.ts: once a crossing, when he is made); a walk
+     * over the edges round each point, not per frame
+     * @param {Float32Array} xy
+     * @returns {Float32Array}
+     */
+    walk_raise_at(xy) {
+        const ptr0 = passArrayF32ToWasm0(xy, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_walk_raise_at(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
     }
     /**
      * @returns {number}

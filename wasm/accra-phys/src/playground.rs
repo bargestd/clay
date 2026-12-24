@@ -94,7 +94,7 @@ impl Game {
     /// right; m) in scratch 0 .. 3, the bike's lean (rad) and its cranks' angle in 4 and 5; false when not on one
     pub fn pg_ride_gap(&mut self) -> bool {
         let Some(Some(v)) = self.vehicles.get(self.possessed.max(0) as usize).filter(|_| self.possessed >= 0) else { return false };
-        if v.role != crate::vehicle::ROLE_BIKE {
+        if v.role != crate::vehicle::ROLE_BIKE && v.role != crate::vehicle::ROLE_QUAD {
             return false;
         }
         let (lean, crank) = (v.lean, v.crank);

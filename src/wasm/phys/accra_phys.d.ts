@@ -16,6 +16,17 @@ export class Game {
      * where the free camera looks, on the collision world (in scratch 0 .. 2, the surface's normal in 3 .. 5)
      */
     camera_hit(): boolean;
+    /**
+     * person `slot` made to do one of the kit's: 0 crouch, 1 stand up, 2 squat, 3 jump (or go over what is ahead), 4 dive
+     */
+    char_do(slot: number, what: number): boolean;
+    /**
+     * what person `slot` is doing of the kit's (character/traverse.rs state), with in scratch 0 the clip, 1 its frame (a
+     * climber's height), 2 how they walk, 3 .. 6 what the last jump press found ahead (how far, how high, how deep, the
+     * ground past it; -1 nothing), 7 .. 12 where their wrists rest in their own skeleton (left, right: what the page hangs
+     * a stick or a frame from)
+     */
+    char_doing(slot: number): number;
     char_down(slot: number): boolean;
     char_fall(slot: number): boolean;
     /**
@@ -41,6 +52,10 @@ export class Game {
      */
     char_pos(slot: number): boolean;
     /**
+     * person `slot` shows clip `id` of the kit where they stand, from `frame` at `rate` (0: held there); -1: no more
+     */
+    char_show(slot: number, id: number, frame: number, rate: number): boolean;
+    /**
      * A person of `variant` (skeleton `skel`) on its feet at a city point (three.js x, y, z), facing `heading`
      * (clockwise from north, rad). Returns its slot, or -1.
      */
@@ -50,6 +65,10 @@ export class Game {
      * the player.
      */
     char_stroll(slot: number, heading: number, speed: number): boolean;
+    /**
+     * how person `slot` walks: 0 as everyone, 1 old and slow, 2 a shuffle, 3 with a stick, 4 with a walking frame
+     */
+    char_style(slot: number, style: number): boolean;
     char_valid(slot: number): boolean;
     chunk_begin(key: number, cx: number, cy: number, fresh: boolean): void;
     /**
@@ -154,6 +173,15 @@ export class Game {
      */
     pg_clear(keep_vehicle: boolean): void;
     /**
+     * A ladder to climb (the moves kit's): its foot at a city point (three.js x, y, z), climbed facing `heading` (clockwise
+     * from north, rad), leaning `lean` from upright (rad), its top `h` over its foot
+     */
+    pg_ladder(x: number, y: number, z: number, heading: number, lean: number, h: number): void;
+    /**
+     * the moves kit's ladders gone
+     */
+    pg_ladders_clear(): void;
+    /**
      * Vehicle `slot` set going at `speed` (m/s) the way it faces; `hold`: an autopilot holds that speed and way until
      * its first hard contact, after which it brakes (`brake_after`) or rolls on. False when there is no such vehicle.
      */
@@ -226,6 +254,11 @@ export class Game {
      */
     set_gaits(idle: number, walk: number, jog: number, run: number, fast: number): void;
     /**
+     * The moves kit (character/traverse.rs): its clips' records (ACT_REC floats each, in its order) and their root
+     * tracks, the game's clips holding theirs already (set_anim). Only the page that asks for it has it.
+     */
+    set_kit(recs: Float32Array, roots: Float32Array): void;
+    /**
      * Each street variant's head load, six floats a variant (src/game/draw.ts loadBoxes, from its model): the load's
      * centre and half extents in the variant's rest pose (m); all 0 for a variant that carries none.
      */
@@ -294,6 +327,20 @@ export class Game {
      * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.
      */
     step(first: boolean): void;
+    touch_clear(): void;
+    /**
+     * how many marks wait, and the list's address (accra-touch `sheet`: the header and the marks, 32 bytes each)
+     */
+    touch_n(): number;
+    /**
+     * the sea's level now (m over its mean)
+     */
+    touch_sea(level: number): void;
+    touch_sheet(): number;
+    /**
+     * write what touches the ground within `r` of (x, z), world metres, at most `cap` marks a list (0: nothing)
+     */
+    touch_window(x: number, z: number, r: number, cap: number): void;
     traffic_arrive(): void;
     traffic_cmd_clear(): void;
     traffic_cmd_len(): number;
@@ -400,6 +447,8 @@ export interface InitOutput {
     readonly game_camera_eye: (a: number) => void;
     readonly game_camera_forward: (a: number) => void;
     readonly game_camera_hit: (a: number) => number;
+    readonly game_char_do: (a: number, b: number, c: number) => number;
+    readonly game_char_doing: (a: number, b: number) => number;
     readonly game_char_down: (a: number, b: number) => number;
     readonly game_char_fall: (a: number, b: number) => number;
     readonly game_char_gesture: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
@@ -407,8 +456,10 @@ export interface InitOutput {
     readonly game_char_info: (a: number, b: number) => number;
     readonly game_char_knock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly game_char_pos: (a: number, b: number) => number;
+    readonly game_char_show: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_char_spawn: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly game_char_stroll: (a: number, b: number, c: number, d: number) => number;
+    readonly game_char_style: (a: number, b: number, c: number) => number;
     readonly game_char_valid: (a: number, b: number) => number;
     readonly game_chunk_begin: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_chunk_cut: (a: number, b: number, c: number) => void;
@@ -444,6 +495,8 @@ export interface InitOutput {
     readonly game_person_near: (a: number, b: number, c: number) => number;
     readonly game_pg_bump: (a: number, b: number, c: number) => number;
     readonly game_pg_clear: (a: number, b: number) => void;
+    readonly game_pg_ladder: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly game_pg_ladders_clear: (a: number) => void;
     readonly game_pg_launch: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly game_pg_ride_gap: (a: number) => number;
     readonly game_pg_rim_gap: (a: number) => number;
@@ -461,6 +514,7 @@ export interface InitOutput {
     readonly game_set_doors: (a: number, b: number, c: number) => void;
     readonly game_set_drivers: (a: number, b: number, c: number) => void;
     readonly game_set_gaits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly game_set_kit: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_set_loads: (a: number, b: number, c: number) => void;
     readonly game_set_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly game_set_models: (a: number, b: number, c: number) => void;
@@ -476,6 +530,11 @@ export interface InitOutput {
     readonly game_stamina: (a: number) => void;
     readonly game_stamina_set: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_step: (a: number, b: number) => void;
+    readonly game_touch_clear: (a: number) => void;
+    readonly game_touch_n: (a: number) => number;
+    readonly game_touch_sea: (a: number, b: number) => void;
+    readonly game_touch_sheet: (a: number) => number;
+    readonly game_touch_window: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly game_traffic_arrive: (a: number) => void;
     readonly game_traffic_cmd_clear: (a: number) => void;
     readonly game_traffic_cmd_len: (a: number) => number;

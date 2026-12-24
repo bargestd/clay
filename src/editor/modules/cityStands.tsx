@@ -43,12 +43,12 @@ export const recipeOf = (e: EntityBase): string => String(e.data.recipe || e.dat
 function standEntity(i: number): EntityBase | null {
   const r = trade()?.record(i), k = r && TRADE_KINDS[r[0]];
   if (!r || !k) return null;
-  const key = standKey(k.id, r[1], r[2]), e = edits()?.[key] ?? {}, moved = e.x !== undefined && e.y !== undefined;
+  const key = standKey(k.id, r[1], r[2], r[3]), e = edits()?.[key] ?? {}, moved = e.x !== undefined && e.y !== undefined;
   const x = e.x ?? r[1], y = e.y ?? r[2], hd = e.hd ?? turn((r[4] * 180) / Math.PI), s = e.size ?? 1, row = `block:${blockAt(r[1], r[2])}:stands`;
   return entity({
     id: `stand:${key}`, name: TRADE_KINDS.find((q) => q.id === e.recipe)?.name ?? k.name, kind: 'citystand', parentId: useEditor.getState().entities[row] ? row : null,
-    position: [x, ground(x, y) + (!moved && r[12] & 2 ? RAISED : 0) + (e.lift ?? 0), -y], rotation: [0, (-hd * Math.PI) / 180, 0], scale: [s, s, s], visible: !e.hidden,
-    data: { key, index: i, was: k.id, recipe: e.recipe ?? '', bx: r[1], by: r[2], up: !!(r[12] & 2), seed: r[5], baseStock: r[10], baseAge: r[11], baseHd: turn((r[4] * 180) / Math.PI), lift: e.lift ?? 0,
+    position: [x, (Number.isFinite(r[3]) ? r[3] : ground(x, y) + (!moved && r[12] & 2 ? RAISED : 0)) + (e.lift ?? 0), -y], rotation: [0, (-hd * Math.PI) / 180, 0], scale: [s, s, s], visible: !e.hidden,
+    data: { key, index: i, was: k.id, recipe: e.recipe ?? '', bx: r[1], by: r[2], up: !!(r[12] & 2), ...(Number.isFinite(r[3]) ? { floor: r[3] } : {}), seed: r[5], look: [r[6], r[7], r[8]], baseStock: r[10], baseAge: r[11], baseHd: turn((r[4] * 180) / Math.PI), lift: e.lift ?? 0,
       colour: e.colour ?? '', ...(e.trade ? { trade: e.trade } : {}) },
   });
 }
@@ -117,7 +117,7 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
   const p = pickPoint(probe.pointer.x, probe.pointer.y);
   if (p && probe.ray.origin.distanceTo(p) < h.distance - 1) return null;
   const r = trade()!.record(h.own), k = r && TRADE_KINDS[r[0]];
-  return k ? { entityId: `stand:${standKey(k.id, r[1], r[2])}`, kind: 'citystand', subject: h, specificity: MENU_HIT.BODY + 2, distance: h.distance } : null;
+  return k ? { entityId: `stand:${standKey(k.id, r[1], r[2], r[3])}`, kind: 'citystand', subject: h, specificity: MENU_HIT.BODY + 2, distance: h.distance } : null;
 }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
@@ -134,7 +134,8 @@ export function cityStandsModule(): AccraModule {
     apply(e) {
       if (!isStand(e)) return;
       const r = editOf(e), d = e.data, w = worldOf(e);
-      const want = ground(w.x, -w.z) + (r.x === undefined && d.up ? RAISED : 0) + Number(d.lift ?? 0);
+      // (on a bar's floor it stays at the floor's height, wherever it is moved to on it)
+      const want = (d.floor !== undefined ? Number(d.floor) : ground(w.x, -w.z) + (r.x === undefined && d.up ? RAISED : 0)) + Number(d.lift ?? 0);
       if (Math.abs(w.y - want) > 0.01) queueMicrotask(() => {
         const cur = useEditor.getState().entities[e.id];
         if (cur) useEditor.getState().updateEntity(e.id, { position: [cur.position[0], cur.position[1] + want - w.y, cur.position[2]] });

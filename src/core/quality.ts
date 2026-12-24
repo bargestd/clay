@@ -251,14 +251,25 @@ export interface Quality {
    *  normals, relief in the beds of grain and glass; 0: the middle level is the nearest, and only the colours are loaded,
    *  at half the size */
   tradeNear: number;
+  /** stands in view drawn at that level at most, the nearest first (wasm/accra-trade near_reach): a packed market has
+   *  hundreds within `tradeNear`, a street a few dozen. 0: all of them */
+  tradeNearCap: number;
+  /** how far the beaches' umbrellas, tents and benches are seen (m; tools/trade/beach, 22 Dec 2026): past `trade` each is a
+   *  cone and a box, 18 triangles in the two draws the far stands already make. 0: as far as the rest. Costs:
+   *  docs/worklog/beach-session.md */
+  tradeLong: number;
+  /** people sitting, drinking and dancing at the bars and the beaches' benches (src/npc/barClips.ts): 2, all of it, 1.5 MB
+   *  to download, in rows the clips' texture already had spare; 1, only the sitting, in a fifteenth of that; 0, only those
+   *  who stand are there. How many they are is `tradePeople`. At 2 those who drink have a glass or a bottle in their hand
+   *  within `drinks` metres (src/render/heldDrinks.ts: the drinks' own shapes and shader, three draws at most, 64 people at
+   *  most, placed in the vertex shader; bent light within `drinksReal`, not measured yet). Needs `trade` and `people`. Costs:
+   *  docs/worklog/beach-session.md */
+  barLife: number;
   /** the bottles, sachets, bofrot and nkate cake within this many metres as a hand would hold them (src/render/tradeClose.ts,
    *  tools/trade/hawkers/close.py): each bottle its own shape with its drink bending the light, water in its film, dry to
    *  iced, crusts with their relief; 2,000 to 21,000 triangles a basin, for the few that near; on stands and on heads. A pack
    *  of its own, not downloaded at 0. Needs `tradeNear`. Costs: docs/worklog/markets-hawkers.md */
   tradeClose: number;
-  /** stands in view drawn at that level at most, the nearest first (wasm/accra-trade near_reach): a packed market has
-   *  hundreds within `tradeNear`, a street a few dozen. 0: all of them */
-  tradeNearCap: number;
   /** every bottle, can, glass and cup of the bars, stands and hawkers, and the ice they lie in, drawn one by one within this
    *  many metres (Kobina, 22 Dec 2026: "photorealitic platic and glass bottles up close"; src/render/tradeDrinks.ts,
    *  tools/trade/{bottles,drinks}, wasm/accra-trade drinks.rs): one mesh and one shader for all 74 drinks, at five levels
@@ -278,8 +289,10 @@ export interface Quality {
    *  load is drawn. Needs `trade` and `people`. Costs: docs/worklog/markets-hawkers.md, markets-session.md */
   hawkers: number;
   /** sellers and customers at the stands at most, the nearest stands first (wasm/accra-sim hawk.rs spawn_stands): three
-   *  fifths of them sellers, customers with what is left; taken out of `people`, not added to it. 0: the stands stand
-   *  alone. These people, close by and many at once, are what a market costs, not the stands: docs/worklog/markets-session.md */
+   *  quarters of them sellers (Kobina, 20 Dec 2026: "about 200 sellers"), customers with what is left; on top of `people`,
+   *  so a market neither empties the pavements nor is emptied by them; by the beaches' bars the tables near you share what
+   *  the sellers leave (hawk.rs share_out). 0: the stands stand alone. What they cost close by is held by `lifeFull`,
+   *  `lifeNear` and `hairFull`: docs/worklog/markets-stands.md, beach-session.md */
   tradePeople: number;
   /** what shops sell, seen through their openings (src/render/shopStock.ts): the shelves, the counter and the goods of six
    *  kinds of shop, a ray into a room in the facade's own shader, no geometry. 2: goods with depth and normals close up,
@@ -641,6 +654,29 @@ export interface Quality {
    *  water in them are worked out every frame, with the water in each drawn (one small draw and 350 triangles each); the others
    *  one a frame in turn. 0: no holes, no code, and the floating things' program without them */
   floodBodies: number;
+  /** thatch's straw from scans (src/surface/thatch.ts; Kobina, 22 Dec 2026: "get some PBR ones ... and add POM for
+   *  realism"), on the hand-built thatch roofs and the houses given one: the scans' size, 512 (colour alone, 0.25 MB) or
+   *  1024 (with its slopes, hollows and roughness, 4.6 MB), 0 none. Fetched when the first thatch comes in, nothing before.
+   *  `thatchRelief` the most steps its depth takes (0 none), within `thatchFar` metres (FADE.thatchRelief) */
+  thatch: number;
+  thatchRelief: number;
+  thatchFar: number;
+  /** the beach bars' own materials (src/surface/bar.ts; Kobina, 22 Dec 2026: the bars "all look alike and lack
+   *  character"): boards, canes, mats, slabs, rust and painted signs from scans: 512 all at half size (1.2 MB), 768
+   *  the scans at half size and the painted pictures whole (2.8 MB: a name board is read from the sand), 1024 all of it with
+   *  the scans' slopes (5.9 MB), 0 none (each finish its mean colour). Fetched when the first of the two beaches comes in,
+   *  nothing before; one or two reads on the pixels that have them */
+  barTex: number;
+  /** how far (m) a beach bar's fittings show (src/render/nearKits.ts): its bottles, stools and shelves to here, its signs,
+   *  rails and posts to 4 times this. A file of about 50 kB a bar (3.3 MB for the two beaches' 76), fetched when one comes
+   *  that near; 0.8 to 4 MB on the GPU a bar while it is held, 24 bytes a vertex; one draw a bar, two while its small parts fade
+   *  out; at 4 Hz a distance to each bar held, nothing a frame. 0: nothing fetched, drawn or held (Low and Medium draw the
+   *  beaches' low models: plain counters, lamps and stools, part of the one mesh) */
+  barKit: number;
+  /** how far the exposure opens where the camera stands under a beach bar's roof by day (times the city's; 1: not at all;
+   *  src/render/eye.ts): one number of the grade that runs anyway, so nothing on the GPU, and on the main thread up to
+   *  sixteen bytes read a frame while a beach is loaded; 61 and 28 kB for the two beaches */
+  eye: number;
   /** flags as one asset (src/render/flags: Kobina, 22 Oct 2026): a sized pole and a fabric waving in the vertex shader
    *  with the wind, six levels (64 x 40 down to one quad) whose waves fade out with distance before the coarser grid
    *  takes over; the landmarks' (Jubilee House, the Supreme Court, the UG gate), the canoes' and those placed in the
@@ -1138,9 +1174,11 @@ export interface Quality {
   /** the shrubs' atlas layers' size on this preset (px; the painted ones are 256, the relief 128): Medium takes them
    *  halved in the vegetation's worker, 4 MB on the GPU instead of 20 (its whole budget for a feature is 25) */
   shrubTexPx: number;
-  /** the shrubs' far stand-ins (the impostors) painted with their kind's own spray from the atlas, solid in the middle
-   *  and leafy at the rim, instead of a plain shaded ball (4 Nov 2026); one texture read a pixel of a shrub's stand-in,
-   *  only where the atlas is loaded (shrubFarPx > 0) */
+  /** the shrubs' far stand-ins are small pictures of their kind's own model, from the side or from above (22 Dec 2026,
+   *  tools/veg/shrubfar.py), lit as the model is close to, instead of a shaded ball: past 60 to 130 m open ground was
+   *  full of near-black balls, solid where the plants are mostly gaps. 64 pictures of 64 px, 1.4 MB on the GPU, 91 kB to
+   *  download; one texture read a pixel of a far shrub, as the ball's leaves took on Medium and up. On every preset (off:
+   *  the ball) */
   shrubFarLeaves: boolean;
   /** street life (src/npc, wasm/accra-sim; `?life=0|1`): vehicles simulated and drawn at most, within `trafficRadius`
    *  metres of the camera and below `roadMaxAgl`; 0 = none. They keep lanes, obey the signals, give way and brake for
@@ -1524,6 +1562,13 @@ export interface Quality {
    *  triangles near, 440 middle): near levels about 5,000 to 6,000 triangles, middle 1,400 to 1,950. Off: their weights
    *  0 (the okada alone plays the role) */
   lifeMotos: boolean;
+  /** quad bikes on the beaches (wasm/accra-sim rides.rs, src/npc/rider.ts, public/data/v1/beach-rides.json; docs/worklog/quads-session.md):
+   *  how many are ridden at most, over all the tracks (a track's own only while the camera is within reach of it), each
+   *  with one of Adam's people on it; the ones for hire stand there with any number above 0. Cost, with one in view: the
+   *  quad 14,925 triangles within 30 m (High, Ultra), 3,323 within 30 (Low), 55, 85 or 130 m, 1,328 beyond; its rider
+   *  about 6,100 (within 13 or 20 m), 1,600, 450; a draw a level of each and one for their shadows (Medium up; the
+   *  riders' High up). None in view: no draws. 0: nothing fetched, made or stepped */
+  beachRides: number;
   /** the head lamps' light on the street at night (Kobina, 23 Oct 2026: "the head light show no beam and doesn't shed
    *  light on the surroundings"; src/npc/headlights.ts, src/render/lighting/nightLights.ts): within this many metres
    *  the nearest moving vehicles' lamps light the road and whatever stands ahead of them, a low beam's cone a pair, at

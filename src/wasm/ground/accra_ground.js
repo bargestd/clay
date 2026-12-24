@@ -414,6 +414,15 @@ export class GroundTerrain {
         return ret;
     }
     /**
+     * the beaches' beds under the surf (src/render/water/beach.ts beachRow); empty: none
+     * @param {Float64Array} row
+     */
+    beach(row) {
+        const ptr0 = passArrayF64ToWasm0(row, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.groundterrain_beach(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * the ground laid flat under the roads, for every height here (none: undefined)
      * @param {GroundBed} b
      */
@@ -602,12 +611,35 @@ export class GroundTerrain {
         wasm.groundterrain_no_bed(this.__wbg_ptr);
     }
     /**
+     * how far off the open sea's shore (x, y) is, m, more than 0 at sea; NaN where the coast's field does not reach
+     * @param {number} x
+     * @param {number} y
+     * @returns {number}
+     */
+    offshore(x, y) {
+        const ret = wasm.groundterrain_offshore(this.__wbg_ptr, x, y);
+        return ret;
+    }
+    /**
      * where the last batch's answer lies
      * @returns {number}
      */
     out_ptr() {
         const ret = wasm.groundterrain_out_ptr(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * the mesh of the beach's rock shelf `k` in at most about `most` vertices (accra-sea rock.rs pack), over the ground without
+     * the shelves; empty: there is none
+     * @param {number} k
+     * @param {number} most
+     * @returns {Float32Array}
+     */
+    rock(k, most) {
+        const ret = wasm.groundterrain_rock(this.__wbg_ptr, k, most);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * room for a batch of `n` numbers: where to write them
@@ -820,6 +852,90 @@ export class RailCrossings {
     }
 }
 if (Symbol.dispose) RailCrossings.prototype[Symbol.dispose] = RailCrossings.prototype.free;
+
+export class WaterSeen {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WaterSeenFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_waterseen_free(ptr, 0);
+    }
+    /**
+     * where the page writes the frame's camera (CAM numbers)
+     * @returns {number}
+     */
+    cam_ptr() {
+        const ret = wasm.waterseen_cam_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the sea's extent on the ring heightmap's grid: 1 inside (empty: everywhere)
+     * @param {Uint8Array} mask
+     */
+    extent(mask) {
+        const ptr0 = passArray8ToWasm0(mask, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.waterseen_extent(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the inland water's coarse grid of looks, and how many looks there are
+     * @param {Uint8Array} grid
+     * @param {number} w
+     * @param {number} h
+     * @param {number} cell
+     * @param {number} x0
+     * @param {number} y1
+     * @param {number} looks
+     */
+    inland(grid, w, h, cell, x0, y1, looks) {
+        const ptr0 = passArray8ToWasm0(grid, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.waterseen_inland(this.__wbg_ptr, ptr0, len0, w, h, cell, x0, y1, looks);
+    }
+    /**
+     * whether inland water can be in view within `range` m: how much of each look, near water counting for more
+     * @param {number} range
+     * @returns {boolean}
+     */
+    inland_seen(range) {
+        const ret = wasm.waterseen_inland_seen(this.__wbg_ptr, range);
+        return ret !== 0;
+    }
+    /**
+     * how much of each look was in view at the last `inland_seen` (`inland`'s count of numbers)
+     * @returns {number}
+     */
+    looks_ptr() {
+        const ret = wasm.waterseen_looks_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {GroundTerrain} t
+     */
+    constructor(t) {
+        _assertClass(t, GroundTerrain);
+        const ret = wasm.waterseen_new(t.__wbg_ptr);
+        this.__wbg_ptr = ret;
+        WaterSeenFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * whether the sea can be in view within `range` m. Below sea level on the ring heightmap and inside the extent is sea,
+     * and so is the shore itself, up to `wash` m up the beach from its waterline: the ring's cells are as wide as a beach
+     * @param {number} range
+     * @param {number} wash
+     * @returns {boolean}
+     */
+    sea(range, wash) {
+        const ret = wasm.waterseen_sea(this.__wbg_ptr, range, wash);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) WaterSeen.prototype[Symbol.dispose] = WaterSeen.prototype.free;
 
 export class Wear {
     __destroy_into_raw() {
@@ -1155,6 +1271,9 @@ const GroundTerrainFinalization = (typeof FinalizationRegistry === 'undefined')
 const RailCrossingsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_railcrossings_free(ptr, 1));
+const WaterSeenFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_waterseen_free(ptr, 1));
 const WearFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wear_free(ptr, 1));

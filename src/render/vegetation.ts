@@ -43,8 +43,9 @@ import { VEG_TREE_GEO, VEG_TREE_MODELS } from '../veg/eden.gen';
 import { VEG_MODEL_STEP } from '../veg/dealt';
 import type { GenChunkResult } from '../workers/protocol';
 import { VEG_H, VEG_HEAD, VEG_HIDE_H, VEG_HIDE_W, VEG_MODEL_MAX, VEG_TREE_LISTS, type VegAnswer, type VegRequest } from '../veg/wire';
-import { N_SHRUB, SHRUB_BANANA, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
+import { N_SHRUB, SHRUB_BANANA, SHRUB_FLOWERS, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
+import { SHRUB_FAR, SHRUB_FAR_UP } from '../veg/shrubFar.gen';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
 import { shrubMaterial, shrubPaletteTexture } from './shrubs';
 import type { CanopyAtlas } from './canopyAtlas';
@@ -726,8 +727,9 @@ function shadowDepthMaterial(common: U, rung: number): THREE.MeshDepthMaterial {
 /**
  * The far impostor: two triangles facing the camera, shaded as the crown's ellipsoid (sun, sky, a darker underside,
  * a clump mottle) in the tree's own leaves' mean colour, or painted from pictures of its kind (Quality.vegImpostor,
- * once they are baked for these models: src/veg/treeimp.gen.ts). A cheap shader of its own, lit from uniforms: there
- * can be tens of thousands on screen, a few pixels each.
+ * once they are baked for these models: src/veg/treeimp.gen.ts). A shrub is a small picture of its kind's own model
+ * (Quality.shrubFarLeaves, tools/veg/shrubfar.py: 22 Dec 2026, a solid ball until then). A cheap shader of its own, lit
+ * from uniforms: there can be tens of thousands on screen, a few pixels each.
  */
 function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number, farRung: THREE.Vector2, shrubRung: THREE.Vector2, imp: number, hide: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -737,8 +739,10 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
     // (an impostor's record carries no rung: its own thresholds stand at the first place, a shrub's at its own)
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...common, ...light, uHaze: shared.uHaze, uVegRungs: { value: [farRung, farRung, farRung, farRung] },
       uShrubRungs: { value: [shrubRung, shrubRung] },
-      // (the shrubs' atlas, once it is loaded and Quality.shrubFarLeaves says so: a kind's spray over its stand-in)
-      tShrC: { value: null }, uShrubTex: { value: 0 }, uShrubFarLayer: { value: Float32Array.from(SHRUB_MODEL_INFO, (m) => m.farLayer) },
+      // (the shrubs' far pictures, once they are in (none: the ball stands in); for each kind how far its picture
+      // reaches from its crown's middle, what its cover asks a mip level and whether it flowers; its leaves' mean colour)
+      tShrF: { value: null }, uShrubFar: { value: SHRUB_FAR.map((f, k) => new THREE.Vector3(f.half, f.raise, SHRUB_FLOWERS[k] ? 1 : 0)) },
+      uShrubLeaf: { value: SHRUB_FAR.map((f) => new THREE.Vector3(...f.leaf)) }, uShrubFarOn: { value: 0 },
       // (the impostors' atlases, once loaded (none: the ellipsoid stands in); each model's layer, sphere and tint are in
       // the model table)
       tImpC: { value: null }, tImpN: { value: null }, tImpV: { value: null }, uImpOn: { value: 0 }, uImpPx: { value: 0 }, uImpGain: { value: 1.0 },
@@ -749,7 +753,8 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
     fog: true,
     vertexShader: /* glsl */ `${VERT_PARS}${LEAF_PARS}
       uniform vec3 uShrubCrownC[${N_SHRUB}]; uniform vec3 uShrubCrownR[${N_SHRUB}]; uniform sampler2D uShrubPal;
-      uniform vec3 uVegSunDir; uniform float uShrubFarLayer[${N_SHRUB}];
+      uniform vec3 uVegSunDir; uniform vec3 uShrubFar[${N_SHRUB}]; uniform vec3 uShrubLeaf[${N_SHRUB}]; uniform float uShrubFarOn;
+      vec3 shrPal(int slot, int row) { vec3 c = texelFetch(uShrubPal, ivec2(slot, row), 0).rgb; return c * c; }
       varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed; varying float vShrLayer;
       flat varying vec4 vFlow;
       #if VEG_IMP > 0
@@ -798,14 +803,23 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
         vVegFade = vec2(smoothstep(lo, lo * 1.6, vgPx) * vgEdge, vVegFade.y);
         vSeed = vgSeed;
         vec3 C, R;
-        vShrLayer = vgKind >= 0 ? uShrubFarLayer[vgKind] : -1.0;
+        vShrLayer = -1.0;
         if (vgKind >= 0) {
           // a shrub: its kind's outline, and its kind's and tone's colour (leaves, margins, flowers: src/veg/shrubs.ts)
           C = uShrubCrownC[vgKind]; R = uShrubCrownR[vgKind];
           int row = vgKind * 8 + int(vgTone + 0.5);
-          vTA = texelFetch(uShrubPal, ivec2(11, row), 0).rgb; vTA *= vTA;
-          vTB = texelFetch(uShrubPal, ivec2(12, row), 0).rgb; vTB *= vTB;
           vFlow = vec4(0.0);
+          if (uShrubFarOn > 0.5) {
+            // its kind's own picture: the leaves in its tone's tint, its petals (the share of each texel that is the
+            // colour they were drawn in and not the leaves') turned to its tone's flower colour
+            vTA = shrPal(0, row) * 1.6;
+            vTB = vec3(0.0);
+            if (uShrubFar[vgKind].z > 0.5) {
+              vec3 F0 = shrPal(4, vgKind * 8), L = uShrubLeaf[vgKind], d = F0 - L;
+              vFlow = vec4(d, -dot(L, d)) / max(dot(d, d), 1e-4);
+              vTB = shrPal(4, row) - F0 * vTA;
+            }
+          } else { vTA = shrPal(11, row); vTB = shrPal(12, row); }
         } else {
           // a tree: its model's crown, and its leaves' own mean colour (the playground's photographs) lit and shaded, in
           // its stand's tint and the season's dust; its bloom over a share of it in flower
@@ -825,6 +839,13 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
         float hv = sqrt(rh * rh * V.y * V.y + rv * rv * (1.0 - V.y * V.y));
         vUv = corner.xy;
         vec3 wp = wc + right * (corner.x * rh) + up * (corner.y * hv);
+        if (vgKind >= 0 && uShrubFarOn > 0.5) {
+          // (the picture from the side or the one from above, whichever is nearer how it is seen, the line between them
+          // moved about by its seed; the raise its cover asks rides in the layer's fraction)
+          vec3 F = uShrubFar[vgKind];
+          vShrLayer = float(vgKind * 2) + step(${f6(Math.sin(((SHRUB_FAR_UP[0] + SHRUB_FAR_UP[1]) / 2) * Math.PI / 180))} + 0.2 * (vgSeed - 0.5), V.y) + F.y * 0.125;
+          wp = wc + (right * (corner.x * vgScale.x) + up * (corner.y * vgScale.y)) * F.x;
+        }
         if (corner.z > 0.5) {
           // the trunk (where the impostor is the whole tree, on Low): a strip from the ground to the crown's middle,
           // dropped while it is under a pixel wide
@@ -879,12 +900,12 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
       #include <fog_pars_fragment>
       ${FRAG_PARS}
       uniform vec3 uVegSun; uniform vec3 uVegSkyC; uniform vec3 uVegGroundC; uniform vec3 uVegEnv;
-      uniform highp sampler2DArray tShrC; uniform float uShrubTex;
+      uniform highp sampler2DArray tShrF; uniform vec2 uVegSeason; uniform float uVegSky;
       varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed; varying float vShrLayer;
       flat varying vec4 vFlow;
       #if VEG_IMP > 0
       uniform highp sampler2DArray tImpC; uniform highp sampler2DArray tImpN; uniform highp sampler2DArray tImpV;
-      uniform vec3 uVegSunDir; uniform float uVegSky; uniform float uImpGain;
+      uniform vec3 uVegSunDir; uniform float uImpGain;
       varying vec3 vImpP; flat varying vec3 vImpV; flat varying float vImpL; flat varying vec2 vImpTurn; flat varying vec3 vImpTint;
       flat varying vec3 vImpSC; flat varying float vImpSR; flat varying float vImpOne;
       // the impostor's lookup (src/render/treeImpostor.ts): the three pictures round the way it is seen from, the point
@@ -943,23 +964,37 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
           return;
         }
         float r2 = dot(vUv, vUv);
-        vec3 leafc = vec3(-1.0);
-        if (vShrLayer >= 0.0 && uShrubTex > 0.5) {
-          // a shrub: its kind's spray painted over the crown, 1.7 times across from its seed's place; solid towards the
-          // middle, the painted leaves' own outline towards the rim (its gradients from the unwrapped place: no seams)
-          vec2 t = (vUv * 0.5 + 0.5) * 1.7 + vec2(vSeed, vSeed * 1.7);
-          vec4 lc = textureGrad(tShrC, vec3(fract(t), vShrLayer), dFdx(t), dFdy(t));
-          float core = 1.0 - smoothstep(0.2, 0.7, r2);
-          if (r2 > 1.0 || max(core, lc.a * 1.5 * (1.0 - smoothstep(0.7, 1.0, r2))) < 0.5) discard;
-          leafc = mix(vTA * 1.25, lc.rgb * 0.8, lc.a * (1.0 - 0.5 * core));
-        } else if (r2 > 0.78 + 0.22 * vegIGN(floor(gl_FragCoord.xy) + 5.0)) discard;   // a ragged rim
+        vec2 gx = dFdx(vUv), gy = dFdy(vUv);
+        if (vShrLayer >= 0.0) {
+          // a shrub, as its own model looks from here (one way round or the other, by its seed): lit as its crown's mass,
+          // the sun through its leaves as close to (src/render/shrubs.ts)
+          float layer = floor(vShrLayer + 1e-3), flip = vSeed > 0.5 ? 0.5 : -0.5;
+          vec4 c = textureGrad(tShrF, vec3(vUv * vec2(flip, 0.5) + 0.5, layer), gx * vec2(flip, 0.5), gy * vec2(flip, 0.5));
+          float lod = max(0.5 * log2(max(dot(gx, gx), dot(gy, gy))) + 5.0, 0.0);
+          if (c.a * (1.0 + (vShrLayer - layer) * 8.0 * lod) < 0.5) discard;
+          float petal = clamp(dot(c.rgb, vFlow.rgb) + vFlow.w, 0.0, 1.0);
+          vec3 alb = max(c.rgb * vTA + vTB * petal, vec3(0.0));
+          float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+          alb = mix(alb, mix(alb, vec3(ll), 0.25) * vec3(1.22, 1.02, 0.84), uVegSeason.x * 0.7 * (1.0 - petal));
+          float w = sqrt(max(1.0 - r2, 0.0)), nl = dot(vec3(vUv, w), vSun), ny = vUv.y * vUp.x + w * vUp.y;
+          float against = max(-vSun.z, 0.0), thru = against * against * against * 1.35 + max(-nl, 0.0) * 0.4;
+          vec3 lit = uVegSun * (max(nl, 0.0) * 0.64 + thru) + mix(uVegGroundC, uVegSkyC, ny * 0.5 + 0.5) + uVegEnv + vec3(0.1, 0.09, 0.05) * uVegSky;
+          // (and the sky on their gloss, which takes the green out of them; more of it with the sun beyond them)
+          vec3 gloss = uVegEnv * (0.045 + 0.03 * against) + uVegSun * (0.004 + 0.012 * against);
+          gl_FragColor = vec4(alb * lit + gloss, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          ${FRAG_HAZE}
+          return;
+        }
+        if (r2 > 0.78 + 0.22 * vegIGN(floor(gl_FragCoord.xy) + 5.0)) discard;   // a ragged rim
         float w = sqrt(max(1.0 - r2, 0.0));
         float nl = vUv.x * vSun.x + vUv.y * vSun.y + w * vSun.z;
         float ny = vUv.y * vUp.x + w * vUp.y;
         // clumps: soft lumps of tone over the crown, by its seed
         float ph = vSeed * 31.0;
         float clump = 0.5 + 0.27 * sin(vUv.x * 5.3 + ph) * sin(vUv.y * 4.7 + ph * 1.7) + 0.23 * sin((vUv.x + vUv.y) * 8.9 + ph * 2.3) * sin((vUv.x - vUv.y) * 7.3 + ph);
-        vec3 alb = leafc.x >= 0.0 ? leafc * (0.72 + 0.4 * clump) : mix(vTB, vTA, 0.35 + 0.5 * clump) * (0.62 + 0.3 * clump);
+        vec3 alb = mix(vTB, vTA, 0.35 + 0.5 * clump) * (0.62 + 0.3 * clump);
         alb = mix(alb, vFlow.rgb * (0.7 + 0.35 * clump), vFlow.w * 0.4 * smoothstep(0.35, 0.75, clump)); // flowers (vegFlowers)
         alb *= mix(0.45, 1.05, smoothstep(-0.9, 0.7, ny));         // dark underside / inner crown
         vec3 lit = uVegSun * max(nl * 0.8 + 0.2, 0.0) + mix(uVegGroundC, uVegSkyC, ny * 0.5 + 0.5) + uVegEnv;
@@ -1531,11 +1566,11 @@ export class Vegetation implements VegHost {
       // (the twig atlas at half its size where there are no leaf cards (Medium): the middle crowns' cards never cover
       // enough of the screen to read it whole; 11 MB on the GPU instead of 45)
       // (the textures are decoded in Rust in a worker of their own, closed once they are sent: src/workers/vegTex.worker.ts)
-      if (crowns) {
+      if (crowns || q.shrubFarLeaves) {
         const tex = new Worker(new URL('../workers/vegTex.worker.ts', import.meta.url), { type: 'module', name: 'vegTex' });
         tex.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
         tex.onerror = (e) => { console.error('vegetation textures worker', e.message); this.failed = true; this.wake?.(); };
-        tex.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, twig: true, twigN: nrm && cards, twigDiv: cards ? 0 : 1, bark: true, barkN: nrm, shrub: shrubs, shrubPx: q.shrubTexPx } satisfies VegRequest);
+        tex.postMessage({ type: 'textures', base, leaf: crowns, leafN: nrm && cards, twig: crowns, twigN: nrm && cards, twigDiv: cards ? 0 : 1, bark: crowns, barkN: crowns && nrm, shrub: shrubs, shrubPx: q.shrubTexPx, shrubFar: q.shrubFarLeaves } satisfies VegRequest);
       }
       const [models, shrubModels] = await Promise.all([crowns ? fetchContainer(base + 'eden.bin') : null, shrubs ? fetchContainer(base + 'shrubs.bin') : null]);
       const ready = await this.got('ready');
@@ -1551,6 +1586,12 @@ export class Vegetation implements VegHost {
       }
       memory.add('vegTextures', textureBytes(MAX_DRAWS, MT_ROWS) * 4 + textureBytes(MAX_DRAWS, N_RUNG));
       lap('tables');
+      if (q.shrubFarLeaves) {
+        // (the far shrubs' pictures, on every preset: 64 of 64 px)
+        const { shrubF, bytes } = await this.textures({ leaf: false, leafN: false, twig: false, twigN: false, bark: false, barkN: false, shrub: false, imp: false, aniso: 1, shrubFar: true }, frame);
+        if (shrubF) { this.farMat.uniforms.tShrF.value = shrubF; this.farMat.uniforms.uShrubFarOn.value = 1; }
+        memory.add('vegTextures', bytes);
+      }
       if (models) {
         const c = models.container;
         // ---- textures: the twig atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
@@ -1560,8 +1601,6 @@ export class Vegetation implements VegHost {
           const U = this.farMat.uniforms;
           U.tImpC.value = tex.imp.col; U.tImpN.value = tex.imp.nrm; U.tImpV.value = tex.imp.vis; U.uImpOn.value = 1; U.uImpPx.value = q.vegImpostorPx;
         }
-        // (the shrubs' far stand-ins paint their kind's spray once the atlas is here: Quality.shrubFarLeaves)
-        if (tex.shrub && q.shrubFarLeaves && this.farMat) { this.farMat.uniforms.tShrC.value = tex.shrub.col.value; this.farMat.uniforms.uShrubTex.value = 1; }
         memory.add('vegTextures', tex.bytes);
         if (tex.leaf) this.leafKit = { col: tex.leaf, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
         await frame();
@@ -1762,7 +1801,7 @@ export class Vegetation implements VegHost {
   }
 
   /** The textures as the worker decoded them, put on the GPU a piece a frame. */
-  private async textures(want: { leaf: boolean; leafN: boolean; twig: boolean; twigN: boolean; bark: boolean; barkN: boolean; shrub: boolean; imp: boolean; aniso: number }, frame: () => Promise<void>): Promise<VegTextures> {
+  private async textures(want: { leaf: boolean; leafN: boolean; twig: boolean; twigN: boolean; bark: boolean; barkN: boolean; shrub: boolean; imp: boolean; aniso: number; shrubFar?: boolean }, frame: () => Promise<void>): Promise<VegTextures> {
     const { renderer } = this.o, laps = this.loadMs;
     const timed = (name: string, f: () => void) => {
       const t = performance.now(); f();
@@ -1887,7 +1926,8 @@ export class Vegetation implements VegHost {
     const twigN = want.twigN ? await flat('twigN') : null;
     const bark = want.bark ? await array('bark', true) : null;
     const barkN = want.barkN ? await array('barkN', false) : null;
-    // the shrubs' painted atlas (tools/veg/shrubtex.ts)
+    // the shrubs' far pictures (tools/veg/shrubfar.py), and their painted atlas (tools/veg/shrubtex.ts)
+    const shrubF = want.shrubFar ? (await array('shrubF', true)).value : null;
     const shrub = want.shrub ? { col: await array('shrubC', true), nrm: await array('shrubN', false) } : null;
     // (the impostors' atlases, a layer a model (tools/veg/impbake.mjs): UASTC, sent to the GPU as it takes it (ASTC or
     // BC7, a byte a texel), their own mips (each keeps its crown's cover); square roots of colour, read as they are;
@@ -1912,7 +1952,7 @@ export class Vegetation implements VegHost {
         imp = { col, nrm, vis };
       } catch (e) { console.warn('tree impostors not loaded (the ellipsoids stand in):', e); }
     }
-    return { leaf, leafN, twig, twigN, bark, barkN, shrub, imp, bytes };
+    return { leaf, leafN, twig, twigN, bark, barkN, shrub, shrubF, imp, bytes };
   }
 
   /** Draw or hide all of it, and stop or resume its work each frame: the measuring tools' on and off on one page
@@ -2315,5 +2355,7 @@ interface VegTextures {
   imp: { col: THREE.Texture; nrm: THREE.Texture; vis: THREE.Texture } | null;
   /** the shrubs' atlas: colour (alpha the outline), and relief / gloss / tint flag */
   shrub: { col: { value: THREE.Texture }; nrm: { value: THREE.Texture } } | null;
+  /** the shrubs' far pictures, two a kind */
+  shrubF: THREE.Texture | null;
   bytes: number;
 }

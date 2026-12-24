@@ -46,6 +46,7 @@ struct Role {
 
 const CAR_GEARS: &[f32] = &[3.6, 2.2, 1.5, 1.12, 0.9, 0.74];
 const HEAVY_GEARS: &[f32] = &[6.2, 3.9, 2.6, 1.75, 1.3, 1.0];
+const QUAD_GEARS: &[f32] = &[2.6, 1.75, 1.25, 1.0];
 const MOTO_GEARS: &[f32] = &[2.9, 2.0, 1.55, 1.28, 1.08];
 
 /// sedan, hatch, 4x4, pickup, trotro, truck, bus, okada (src/npc/layout.ts MODELS). (Kobina, 25 Oct 2026: "Acceleration
@@ -54,7 +55,9 @@ const MOTO_GEARS: &[f32] = &[2.9, 2.0, 1.55, 1.28, 1.08];
 /// trotro as the city's own are (examples/pace.rs). The okada was geared so tall that first gear went to 100 km/h and it
 /// topped 158: now a small bike's torque through a 125's overall gearing, 0-50 in 5.3 s, 101 km/h at the top)
 /// (and the bicycle: a 15 kg bike and its 75 kg rider, sitting up: CdA 0.5)
-const ROLES: [Role; 9] = [
+/// (and the quad bike, 22 Dec 2026: a 250 kg utility quad and its 80 kg rider, a 500's torque through its belt drive, all
+/// four wheels driven)
+const ROLES: [Role; 10] = [
     Role { mass: 1300.0, torque: 165.0, redline: 6500.0, front: 1.0, cda: 0.65, lock: 0.62, gears: CAR_GEARS, fin: 3.9 },
     Role { mass: 1100.0, torque: 130.0, redline: 6500.0, front: 1.0, cda: 0.62, lock: 0.65, gears: CAR_GEARS, fin: 4.0 },
     Role { mass: 1900.0, torque: 250.0, redline: 6000.0, front: 0.45, cda: 0.95, lock: 0.58, gears: CAR_GEARS, fin: 3.9 },
@@ -64,6 +67,7 @@ const ROLES: [Role; 9] = [
     Role { mass: 11000.0, torque: 1300.0, redline: 2800.0, front: 0.0, cda: 6.5, lock: 0.6, gears: HEAVY_GEARS, fin: 4.9 },
     Role { mass: 260.0, torque: 15.0, redline: 9500.0, front: 0.0, cda: 0.55, lock: 0.55, gears: MOTO_GEARS, fin: 9.0 },
     Role { mass: 90.0, torque: 0.0, redline: 1.0, front: 0.0, cda: 0.5, lock: 0.7, gears: &[1.0], fin: 1.0 },
+    Role { mass: 330.0, torque: 26.0, redline: 7500.0, front: 0.4, cda: 0.8, lock: 0.6, gears: QUAD_GEARS, fin: 10.5 },
 ];
 
 // How fast the pedals follow what is asked (a key is all or nothing at once, a foot takes a moment to press a pedal
@@ -79,6 +83,21 @@ pub const ROLE_BIKE: u32 = 8;
 pub fn two_wheeled(role: u32) -> bool {
     role == ROLE_MOTO || role == ROLE_BIKE
 }
+/// a quad bike (tools/npc/quad.py): four wheels as a car's, sat astride as a bike is
+pub const ROLE_QUAD: u32 = 9;
+/// ridden sat astride, nobody at a wheel in a cabin: got on at its side, no doors, no driver's seat
+pub fn astride(role: u32) -> bool {
+    two_wheeled(role) || role == ROLE_QUAD
+}
+/// a quad's low, soft, knobbed tyres: their grip of a car's on the road and on sand or earth, what sand takes from them
+/// as they roll (of the load) and what it takes of their side grip's bite (a quad pushes and slides wide on sand);
+/// its springs of a car's rate; how far its rider hangs their weight into a turn (m, of a rider's 80 kg)
+const QUAD_ROAD: f32 = 0.74;
+const QUAD_SAND: f32 = 0.6;
+const SAND_ROLL: f32 = 0.055;
+const SAND_BITE: f32 = 0.55;
+const QUAD_SUSP: f32 = 1.5;
+const QUAD_HANG: f32 = 0.22;
 /// a model's cabin as vehicles.json gives it (cabin.box): the glass's foot ahead and behind (m along the model), its
 /// top ahead and behind, the waist's height and the roof's, half the cabin's width
 pub const CABIN: usize = 7;
@@ -189,6 +208,9 @@ pub struct Vehicle {
     pub crank: f32,
     pub ratio: f32,
     pub sprint: bool,
+    /// a quad on soft ground (sand, earth, grass: surface.rs, asked by lib.rs each step), eased 0 .. 1
+    pub soft: bool,
+    sand: f32,
 }
 
 /// a test's autopilot: the speed it holds (m/s), the way it holds (unit, along the ground), and after its first hard
@@ -225,7 +247,7 @@ impl Vehicle {
         let clear = if bike { radius * 0.8 } else if moto { 0.32 } else { radius * 0.85 };
         let (hx, hz) = ((len * 0.5 - 0.05).max(0.3), (wid * 0.5 - 0.08).max(0.15));
         // (a bicycle's: its rider's weight, most of the whole, high over the saddle)
-        let com_y = if bike { hgt * 0.95 } else if moto { 0.62 } else if role >= 5 { hgt * 0.36 } else { radius + 0.24 };
+        let com_y = if bike { hgt * 0.95 } else if moto { 0.62 } else if role == ROLE_QUAD { 0.42 } else if role >= 5 { hgt * 0.36 } else { radius + 0.24 };
         let inertia = Vector::new(
             mass / 12.0 * (hgt * hgt + wid * wid),
             mass / 12.0 * (len * len + wid * wid),
@@ -317,6 +339,8 @@ impl Vehicle {
             crank: 0.0,
             ratio: 2.5,
             sprint: false,
+            soft: false,
+            sand: 0.0,
         }
     }
 
@@ -342,6 +366,7 @@ impl Vehicle {
         let role = &ROLES[(self.role as usize).min(ROLES.len() - 1)];
         let moto = two_wheeled(self.role);
         let bike = self.role == ROLE_BIKE;
+        let quad = self.role == ROLE_QUAD;
         let Some(b) = ph.w.bodies.get(self.body) else { return };
         self.vel_before = b.linvel();
         self.ang_before = b.angvel();
@@ -356,7 +381,11 @@ impl Vehicle {
         self.speed = speed;
         let d = self.drive;
         let g = get(T::Gravity);
-        let mu = get(T::Grip);
+        // (a quad's tyres: on the road and on sand, eased from one to the other over a fifth of a second)
+        if quad {
+            self.sand += (self.soft as u32 as f32 - self.sand).clamp(-DT * 5.0, DT * 5.0);
+        }
+        let mu = get(T::Grip) * if quad { QUAD_ROAD + (QUAD_SAND - QUAD_ROAD) * self.sand } else { 1.0 };
         // (the brakes' most: a car's veh.brakeG; a motorbike's and a bicycle's the 0.95 g they were tuned at, short of
         // going over the bars, whatever the cars' is)
         let brake_g = if moto { TWO_WHEEL_BRAKE_G } else { get(T::BrakeG) };
@@ -366,14 +395,14 @@ impl Vehicle {
         // bike), damped at SuspDamp of critical; each sits at its static compression with the wheel centre at the
         // model's own height (the ground point at y = 0 on level ground)
         let corner = mass / self.n as f32;
-        let wn = 2.0 * std::f32::consts::PI * get(T::SuspHz) * if moto { 1.25 } else { 1.0 };
+        let wn = 2.0 * std::f32::consts::PI * get(T::SuspHz) * if moto { 1.25 } else if quad { QUAD_SUSP } else { 1.0 };
         let k = corner * wn * wn;
         let c = 2.0 * get(T::SuspDamp) * (k * corner).sqrt();
         let ar = k * get(T::AntiRoll);
         let l_nat = MOUNT_UP + g / (wn * wn);
 
         // ---- steering: the lock narrows with speed, and the wheel turns at a rate
-        let lock = role.lock * get(T::SteerLock) / (1.0 + speed.abs() * if moto { 0.14 } else { 0.06 });
+        let lock = role.lock * get(T::SteerLock) / (1.0 + speed.abs() * if moto || quad { 0.14 } else { 0.06 });
         let target = d.steer.clamp(-1.0, 1.0) * lock;
         let rate = get(T::SteerRate) * if target.abs() < self.steer.abs() { 1.6 } else { 1.0 };
         self.steer += (target - self.steer).clamp(-rate * DT, rate * DT);
@@ -589,7 +618,10 @@ impl Vehicle {
         // asked of the brakes took a quarter of a second longer)
         let all_load: f32 = load[..self.n].iter().sum();
         let ebd = !self.driverless && !moto && on(T::Abs) && all_load > 0.0;
-        let roll = get(T::Roll);
+        let roll = get(T::Roll) + SAND_ROLL * self.sand;
+        let bite_y = 8.0 * (1.0 - (1.0 - SAND_BITE) * self.sand);
+        // (what a car's turn about up weighs: twice its mass; a quad's own)
+        let turn_m = if quad { self.i_yaw } else { mass * 2.0 };
         for i in 0..self.n {
             let w = &mut self.wheels[i];
             w.load = load[i];
@@ -608,7 +640,7 @@ impl Vehicle {
             let locked = !w.front && d.handbrake > 0.5 && self.driverless;
             // across: the slip curve, blended into a sideways stop at walking pace
             let alpha = vy.atan2(vx.abs().max(0.5));
-            let ba = 8.0 * alpha;
+            let ba = bite_y * alpha;
             let mu_y = mu * (1.6 * (ba - 0.6 * (ba - ba.atan())).atan()).sin();
             let mut fy = -fz * mu_y;
             let pace = (v.length() / 4.0).min(1.0);
@@ -679,13 +711,13 @@ impl Vehicle {
         // (a drift begun: the turn about up that swings the tail out the way the wheel is turned; in one, no faster a
         // turn than about 90 degrees a second, so it slides round the corner rather than spinning)
         if start && grounded >= 3 {
-            body.apply_torque_impulse(up * (-d.steer.signum() * mass * 2.0 * 3.0 * DT), true);
+            body.apply_torque_impulse(up * (-d.steer.signum() * turn_m * 3.0 * DT), true);
         }
         if self.drift > 0.0 && grounded >= 3 {
             let yaw = body.angvel().dot(up);
             let max = 1.6;
             if yaw.abs() > max {
-                body.apply_torque_impulse(up * (-(yaw - yaw.clamp(-max, max)) * mass * 2.0 * 0.5 * self.drift), true);
+                body.apply_torque_impulse(up * (-(yaw - yaw.clamp(-max, max)) * turn_m * 0.5 * self.drift), true);
             }
             // (and its slide kept under about 45 degrees: the heading turned back towards where it goes, as a driver's
             // counter-steer would, the harder the further past 35 it is)
@@ -697,9 +729,14 @@ impl Vehicle {
                 let beta = f.cross(g).dot(Vector::Y).atan2(f.dot(g));
                 let over = beta.abs() - 0.6;
                 if over > 0.0 {
-                    body.apply_torque_impulse(up * (beta.signum() * over * mass * 2.0 * 12.0 * self.drift * DT), true);
+                    body.apply_torque_impulse(up * (beta.signum() * over * turn_m * 12.0 * self.drift * DT), true);
                 }
             }
+        }
+        // (a quad's rider hangs into the turn: their weight to its inside, as far as the turn's pull asks)
+        if quad && self.ridden && grounded >= 2 {
+            let pull = (-body.angvel().dot(up) * speed / g).clamp(-1.0, 1.0);
+            body.apply_torque_impulse(fwd_body * (pull * 80.0 * g * QUAD_HANG * DT), true);
         }
         // (held: what is left of its creep, along and across, taken out at its middle within what the tyres' grip allows)
         if hold > 0.0 && grounded >= 2 {

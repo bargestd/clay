@@ -28,7 +28,8 @@ use wasm_bindgen::prelude::*;
 ///   14 flags (F_*), 15 how far from the camera it is used at most (m; 0: the preset's radius)
 ///   16-19 a signal's lens (F_SIGNAL): its approach's cycle, when its green begins, the green's length (s, on the
 ///   signals' clock), and which lens (1 red, 2 amber, 3 green): lit only while the signal shows it; a head lamp (F_HEADLAMP)
-///   that is a vehicle's two lamps as one light: 16 their half spacing (m), where the coronas draw each, else 0
+///   that is a vehicle's two lamps as one light: 16 their half spacing (m), where the coronas draw each; any other lamp:
+///   16 how far above it a floor stops its light (m), else 0
 pub const REC: usize = 20;
 pub const F_NIGHT: u32 = 1;
 pub const F_HEADLAMP: u32 = 2;
@@ -439,8 +440,9 @@ impl Lights {
             out[o + 13] = f(0.0);
             out[o + 14] = f(flags as f32);
             // (a vehicle's tail lamps, one light, or its two head lamps as one: the half spacing of the two lamps, where
-            // the coronas draw them)
-            out[o + 15] = f(if flags & F_TAIL != 0 { r[13] } else if flags & F_HEADLAMP != 0 { r[16] } else { 0.0 });
+            // the coronas draw them; under nought, how far above any other lamp a floor stops its light: a lamp throws no
+            // shadow, and those over a bar's counter lit the people on the floor above from under their chins)
+            out[o + 15] = f(if flags & F_TAIL != 0 { r[13] } else if flags & F_HEADLAMP != 0 { r[16] } else if flags & F_SIGNAL != 0 { 0.0 } else { -r[16].max(0.0) });
             if flags & F_HEADLAMP != 0 {
                 out[o + 7] = f(r[11]);      // 1 / tan(spread)
                 out[o + 11] = f(r[7]);      // tan(aim)

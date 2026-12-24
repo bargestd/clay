@@ -15,11 +15,15 @@
 // Each bike's numbers come from the page (lib.rs set_bikes, BIKE_REC a model: src/workers/game.worker.ts bikeTable,
 // from vehicles.json `bike`), in the model's frame (x forward, y up, z right).
 //
+// A quad bike (vehicle.rs ROLE_QUAD, tools/npc/quad.py) is ridden the same way: walked to on its left, got on, sat
+// astride with the hands on its grips; its feet stay on its boards (cranks of no length where they are) and none comes
+// down as it stops, its four wheels hold it.
+//
 // Cost: the player alone, while they ride: a pose sampled, forward kinematics and four limbs' IK a step (about the
 // seated driver's: rage.rs seat_people). Nothing allocated.
 use crate::anim::*;
 use crate::character::State;
-use crate::vehicle::ROLE_BIKE;
+use crate::vehicle::{astride, ROLE_BIKE, ROLE_QUAD};
 use crate::Game;
 use rapier3d::prelude::*;
 
@@ -31,6 +35,8 @@ pub const BIKE_REC: usize = 20;
 /// THERE m of it, walking at WALK m/s for at most WALK_MAX s (an okada too, and the bike thrown from: lib.rs LAST_R)
 const MOUNT: f32 = 0.45;
 const SPOT: Vector = Vector::new(-0.05, 0.0, -0.62);
+/// a quad's: clear of its wheels and boards
+const SPOT_QUAD: Vector = Vector::new(-0.15, 0.0, -0.85);
 const THERE: f32 = 0.3;
 const WALK: f32 = 1.4;
 const WALK_MAX: f32 = 5.0;
@@ -145,10 +151,11 @@ impl Game {
             self.mounting = None;
             return None;
         }
+        let spot = if v?.role == ROLE_QUAD { SPOT_QUAD } else { SPOT };
         let b = &self.ph.w.bodies[v?.body];
         // (by its heading only: a bike lying on its side has its left side down)
         let f = b.rotation() * Vector::X;
-        let to = b.translation() + Rotation::from_rotation_y((-f.z).atan2(f.x)) * SPOT;
+        let to = b.translation() + Rotation::from_rotation_y((-f.z).atan2(f.x)) * spot;
         let me = self.chars.get(self.player.max(0) as usize).and_then(|c| c.as_ref())?;
         if me.state != State::Animated {
             self.mounting = None;
@@ -171,7 +178,7 @@ impl Game {
             return;
         }
         let Some(Some(v)) = self.vehicles.get(self.possessed as usize) else { return };
-        if v.role != ROLE_BIKE {
+        if v.role != ROLE_BIKE && v.role != ROLE_QUAD {
             return;
         }
         let Some(k) = self.bike_of(v.model).copied() else { return };
@@ -185,10 +192,13 @@ impl Game {
         // the left foot's place on the ground beside the bike, for when it is stopped
         let down = at(Vector::new(bb.x + 0.05, 0.0, -half - 0.22));
         let down = Vector::new(down.x, self.ground_under(down, v.body) + 0.08, down.z);
-        let still = v.speed.abs() < FOOT_SPEED && v.drive.throttle < 0.05;
+        let still = v.role == ROLE_BIKE && v.speed.abs() < FOOT_SPEED && v.drive.throttle < 0.05;
         let r = &mut self.ride;
         r.t += crate::world::DT;
         let s = smooth(r.t / MOUNT);
+        if v.role == ROLE_QUAD {
+            r.foot = 0.0;
+        }
         r.foot = (r.foot + crate::world::DT / FOOT_T * if still { 1.0 } else { -1.0 }).clamp(0.0, 1.0);
         let foot = smooth(r.foot);
         let from = r.from;
@@ -222,7 +232,7 @@ impl Game {
     pub(crate) fn pick_up(&mut self, slot: usize) -> bool {
         let Some(Some(v)) = self.vehicles.get(slot) else { return false };
         let b = &self.ph.w.bodies[v.body];
-        if !crate::vehicle::two_wheeled(v.role) || !(v.fallen || (b.rotation() * Vector::Y).y < 0.8) {
+        if !astride(v.role) || !(v.fallen || (b.rotation() * Vector::Y).y < 0.8) {
             return false;
         }
         let (body, at) = (v.body, b.translation());

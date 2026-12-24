@@ -71,11 +71,58 @@ pub const H_LOAD: usize = 540;
 /// z from the snapshot's origin, and yaw)
 pub const H_BASES: usize = 600;
 pub const H_BASE: usize = 604;
+/// The beach quads' riders (rides.rs; src/npc/rider.ts): copies of the ridden quads' records, a group a sex a level of
+/// the people's (the man's near, middle and far, then the woman's), each one's start texel and count from here
+/// (src/npc/layout.ts B.rider)
+pub const H_RIDER: usize = 680;
+/// Those who drink at the bars (ped.rs C_DRINK; src/render/heldDrinks.ts draws what they hold): the lists of their records,
+/// nearest level first (within Cfg::held's three reaches), a list's start texel and count each
+pub const H_HELD: usize = 700;
+pub const HELD_LISTS: usize = 3;
+pub const HELD_CAP: usize = 64;
+const _: () = assert!(H_RIDER + 12 <= H_HELD && H_HELD + 2 * HELD_LISTS <= 1024);
+const _: () = assert!(H_HAIR_L + 4 * HAIR_SLOTS <= 1024 && H_RIDER >= H_HAIR_L + 2 * HAIR_SLOTS && H_RIDER + 12 <= 1024 && (H_RIDER - H_BATCH) % 2 == 0);
 const LOAD_LISTS: usize = 3 * crate::hawk::LOAD_KINDS;
 const _: () = assert!(H_SLOT_VER < H_LOAD && H_LOAD + 2 * LOAD_LISTS <= H_BASES && H_BASE + 4 * crate::hawk::MAX_GROUP <= H_HAIR_L && H_HAIR_L + 2 * HAIR_SLOTS <= 1024);
 const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= H_HAIR && H_HAIR + 2 * HAIR_SLOTS <= H_WEAR && H_SLOT_VER < 1024 && (H_HAIR - H_BATCH) % 2 == 0);
 /// (a person's hairstyle drawn as cards, in their group's word: above the dog they walk, bits 8 and 9)
 const HAIR_BIT: u16 = 0x1000;
+/// (and theirs is the full one, not the light)
+const FULL_BIT: u16 = 0x2000;
+
+/// Where someone drinking is in their motion at `t` seconds, in frames counted on without end. The clip (`len` frames)
+/// lifts the drink to the lips and takes it down again the same way, its first frame the lowest: played over and over they
+/// drank without a pause (Kobina's beach bars, 22 Dec 2026). A sip of theirs is the clip at its own pace; between two of
+/// them the drink stays low for some seconds, SIP_LOW frames either side of the lowest gone through at a crawl, so it and
+/// its holder sway instead of standing still. The pace changes over SIP_EASE seconds. Everybody has a round of their own.
+fn sip(t: f32, seed: u32, len: f32, rate: f32) -> f64 {
+    let (own, own2) = (unit(hash32(seed ^ 0x51b0)) as f64, unit(hash32(seed ^ 0x51b1)) as f64);
+    let (len, fast, rest) = (len as f64, 30.0 * rate as f64, SIP_REST.0 + (SIP_REST.1 - SIP_REST.0) * own);
+    let slow = 2.0 * SIP_LOW / rest;
+    let ease = SIP_EASE * (fast + slow);
+    let top = (len - 2.0 * SIP_LOW - ease).max(0.0) / fast;
+    let round = rest + 2.0 * SIP_EASE + top;
+    let at = t as f64 + own2 * round;
+    let k = (at / round).floor();
+    let u = at - k * round;
+    // (frames from the pace going up, from its middle, from it coming down, then the rest)
+    let half = 0.5 * (fast - slow) / SIP_EASE;
+    let f = if u < SIP_EASE {
+        slow * u + half * u * u
+    } else if u < SIP_EASE + top {
+        0.5 * ease + fast * (u - SIP_EASE)
+    } else if u < 2.0 * SIP_EASE + top {
+        let q = u - SIP_EASE - top;
+        0.5 * ease + fast * top + fast * q - half * q * q
+    } else {
+        ease + fast * top + slow * (u - 2.0 * SIP_EASE - top)
+    };
+    k * len + SIP_LOW + f
+}
+const SIP_LOW: f64 = 8.0;
+const SIP_EASE: f64 = 0.45;
+/// the shortest and the longest somebody goes without a sip (s)
+const SIP_REST: (f64, f64) = (6.0, 15.0);
 
 const VEH_TEXELS: usize = 3;
 const PED_TEXELS: usize = 6;
@@ -191,6 +238,25 @@ impl Sim {
             }
             self.scratch[n_veh + k] = b;
         }
+        // the beaches' quads (rides.rs): the near and the middle level as the rest, their own far one in the outer groups
+        // (the shared far level is a car's of their role)
+        // (the middle one on the lowest preset too, within 30 m: ridden past at arm's length, where the far one's racks come apart)
+        let quad_mid = (mid * 0.5).max(30.0);
+        let rd = &mut self.rd;
+        let (n_ride, n_hire) = if rd.model > 0 { (rd.n, rd.n_hire) } else { (0, 0) };
+        for k in 0..n_ride + n_hire {
+            let (on, x, y, z) = if k < n_ride { let g = &rd.ride[k]; (g.alive && !g.taken, g.x, g.y, g.z) } else { let h = &rd.hire[k - n_ride]; (!h.taken, h.x, h.y, h.z) };
+            rd.b[k] = SKIP;
+            if on && cam.sees(x, y, z + 1.0, 2.0) {
+                let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
+                // (past this a quad is a couple of pixels)
+                if d2 < 600.0 * 600.0 {
+                    let g = rd.model + if d2 < (near * near).min(900.0) { B_VEH_NEAR } else if d2 < quad_mid * quad_mid { B_VEH_MID } else { B_VEH_OUT };
+                    count[g] += 1;
+                    rd.b[k] = g as u16;
+                }
+            }
+        }
         let mut at = w; // records begin in the second row
         for k in 0..=B_VEH_FAR {
             start[k] = at;
@@ -279,6 +345,42 @@ impl Sim {
                 o[11] = -1.0 - p.col[k] * 0.37 % 6.2832;
             }
         }
+        // (the beaches' quads, and their riders: where the record is, the level, the sex)
+        let mut riders = [(0u32, 0u8); crate::rides::RIDE_CAP];
+        let mut n_riders = 0;
+        for k in 0..n_ride + n_hire {
+            let rd = &mut self.rd;
+            let b = rd.b[k];
+            if b != SKIP {
+                let q = cur[b as usize] * 4;
+                cur[b as usize] += VEH_TEXELS;
+                if q + VEH_TEXELS * 4 <= self.out.len() {
+                    let o = &mut self.out[q..q + VEH_TEXELS * 4];
+                    let model = rd.model as f32 * 8.0;
+                    if k < n_ride {
+                        let g = &rd.ride[k];
+                        o.copy_from_slice(&[g.ox - ox, g.oz, -(g.oy - oy), g.oh, g.x - ox, g.z, -(g.y - oy), g.oh + turn(g.oh, g.h), g.col,
+                            g.brake as u32 as f32 + night + model, ((g.slope + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + (g.steer / 1.4 + 0.5).clamp(0.002, 0.998), g.spin]);
+                        // (a rider at the people's levels by their distance: the near one is drawn where the preset has it)
+                        let d2 = (g.x - cam.x).powi(2) + (g.y - cam.y).powi(2) + (g.z + 1.2 - cam.z).powi(2);
+                        let (rn, rm) = match detail { 0 => (0.0f32, 12.0f32), 1 => (0.0, 30.0), 2 => (13.0, 46.0), _ => (20.0, 70.0) };
+                        if d2 < 260.0 * 260.0 {
+                            let l = if d2 < rn * rn { 0 } else if d2 < rm * rm { 1 } else { 2 };
+                            riders[n_riders] = (q as u32, l + if g.woman { 3 } else { 0 });
+                            n_riders += 1;
+                        }
+                    } else {
+                        let h = &rd.hire[k - n_ride];
+                        o.copy_from_slice(&[h.x - ox, h.z, -(h.y - oy), h.h, h.x - ox, h.z, -(h.y - oy), h.h, h.col, model,
+                            ((h.slope + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + 0.5, -1.0 - h.col * 0.37 % 6.2832]);
+                    }
+                }
+            }
+            if k < n_ride {
+                let g = &mut rd.ride[k];
+                (g.ox, g.oy, g.oz, g.oh) = (g.x, g.y, g.z, g.h);
+            }
+        }
         // ---- people, then dogs (strays, and the ones on a leash), in records of one size
         // (the lowest preset has no near level, and draws the middle one only for whoever is within a few metres)
         let (pnear, pmid) = match detail { 0 => (0.0f32, 12.0f32), 1 => (0.0, 30.0), 2 => (13.0, 46.0), _ => (20.0, 70.0) };
@@ -287,6 +389,8 @@ impl Sim {
         self.hair.clear();
         self.rank_people(pnear);
         self.loads.clear();
+        self.held.clear();
+        let held2 = self.cfg.held.map(|r| r * r);
         let (load_n2, load_f2) = (self.cfg.load_near * self.cfg.load_near, self.cfg.load_far * self.cfg.load_far);
         let load_c2 = self.cfg.load_close.min(self.cfg.load_near).powi(2);
         let nv = self.cfg.n_variant;
@@ -371,6 +475,12 @@ impl Sim {
                         self.loads.push(((k / 4) as u32) << 8 | (if d2 < load_c2 { 2 } else { (d2 >= load_n2) as u32 }) << 4 | p.load[i] as u32);
                     }
                 }
+                if held2[2] > 0.0 && !stray && matches!(p.clip[i], crate::ped::C_DRINK | crate::ped::C_DRINK_F) && k + PED_TEXELS * 4 <= len && self.held.len() < HELD_CAP {
+                    let d2 = (p.x[i] - cam.x).powi(2) + (p.y[i] - cam.y).powi(2) + (p.z[i] - cam.z).powi(2);
+                    if let Some(l) = held2.iter().position(|&r| d2 < r) {
+                        self.held.push(((k / 4) as u32) << 2 | l as u32);
+                    }
+                }
                 if k + PED_TEXELS * 4 <= len {
                     // (an Adam outfit's shoes' lift, under its wearer: ped.rs Slot)
                     let lift = if self.hum && !stray { self.slot[(p.variant[i] as usize).min(crate::MAX_VARIANT - 1)].lift } else { 0.0 };
@@ -403,6 +513,12 @@ impl Sim {
                         o[9] = c[1];
                         o[10] = p.clip_rate[i];
                         o[11] = p.clip_t0[i];
+                        if matches!(p.clip[i], crate::ped::C_DRINK | crate::ped::C_DRINK_F) {
+                            // (between this snapshot and the last their motion runs straight from one place to the other)
+                            let (a, b) = (sip(self.t - self.span, p.seed[i], c[1], p.clip_rate[i]), sip(self.t, p.seed[i], c[1], p.clip_rate[i]));
+                            o[10] = (((b - a) as f32) / (self.span * 30.0)).max(1e-3);
+                            o[11] = self.t - (b.rem_euclid(c[1] as f64) as f32) / (o[10] * 30.0);
+                        }
                         o[12] = p.clipb[i] + base;
                         o[13] = p.look[i];
                         o[14] = p.scale[i];
@@ -571,9 +687,23 @@ impl Sim {
             count[b] = n;
         }
         self.drv.clear();
-        // ---- the hairstyles' lists: a style's people, four record starts to a texel, each style from a texel of its own
-        let mut hcount = [0usize; HAIR_SLOTS];
-        let mut hstart = [0usize; HAIR_SLOTS];
+        // (the beach riders', a group a sex a level, the levels of one next to each other: their shadows are one run)
+        let mut rider_run = [(0usize, 0usize); 6];
+        for (b, run) in rider_run.iter_mut().enumerate() {
+            run.0 = at;
+            for &(src, _) in riders[..n_riders].iter().filter(|r| r.1 as usize == b) {
+                if at * 4 + VEH_TEXELS * 4 > len {
+                    break;
+                }
+                self.out.copy_within(src as usize..src as usize + VEH_TEXELS * 4, at * 4);
+                at += VEH_TEXELS;
+                run.1 += 1;
+            }
+        }
+        // ---- the hairstyles' lists: a style's people, four record starts to a texel, each style from a texel of its own;
+        // the full ones, then the light
+        let mut hcount = [0usize; 2 * HAIR_SLOTS];
+        let mut hstart = [0usize; 2 * HAIR_SLOTS];
         for &e in &self.hair {
             hcount[(e & 31) as usize] += 1;
         }
@@ -617,6 +747,19 @@ impl Sim {
                 }
             }
         }
+        // ---- the drinkers' lists, four record starts to a texel
+        let mut dcount = [0usize; HELD_LISTS];
+        let mut dstart = [0usize; HELD_LISTS];
+        for (l, (n, start)) in dcount.iter_mut().zip(&mut dstart).enumerate() {
+            *start = at;
+            for &e in self.held.iter().filter(|&&e| (e & 3) as usize == l) {
+                if let Some(o) = self.out.get_mut(at * 4 + *n) {
+                    *o = (e >> 2) as f32;
+                    *n += 1;
+                }
+            }
+            at += n.div_ceil(4);
+        }
         // ---- header
         let bases = self.hawk_bases(ox, oy);
         let o = &mut self.out;
@@ -624,9 +767,17 @@ impl Sim {
             o[H_LOAD + s * 2] = lstart[s] as f32;
             o[H_LOAD + s * 2 + 1] = lcount[s] as f32;
         }
+        for l in 0..HELD_LISTS {
+            o[H_HELD + l * 2] = dstart[l] as f32;
+            o[H_HELD + l * 2 + 1] = dcount[l] as f32;
+        }
         o[H_BASES] = bases.0 as f32;
         for (k, b) in bases.1.iter().enumerate() {
             o[H_BASE + k * 4..H_BASE + k * 4 + 4].copy_from_slice(b);
+        }
+        for (b, run) in rider_run.iter().enumerate() {
+            o[H_RIDER + b * 2] = run.0 as f32;
+            o[H_RIDER + b * 2 + 1] = run.1 as f32;
         }
         o[0] = 1.0;
         o[H_TIME] = self.t;
@@ -658,5 +809,28 @@ impl Sim {
         }
         o[H_SLOT_VER] = self.slot_ver;
         self.n_events = 0;
+    }
+}
+
+#[cfg(test)]
+mod sips {
+    use super::{sip, SIP_LOW, SIP_REST};
+
+    /// A drinker's motion: never back, never faster than its clip, without a jump, and most of the time with the drink low
+    #[test]
+    fn drink_and_rest() {
+        for (seed, len) in [(1u32, 172.0f32), (77, 136.0), (4_000_000_123, 172.0), (9, 136.0)] {
+            let (mut last, mut low, mut n) = (sip(500.0, seed, len, 1.0), 0, 0);
+            for s in 1..4000 {
+                let f = sip(500.0 + s as f32 * 0.05, seed, len, 1.0);
+                assert!(f >= last && f - last < 1.55, "{seed}: {last} to {f}");
+                let q = f.rem_euclid(len as f64);
+                low += (q <= SIP_LOW + 0.1 || q >= len as f64 - SIP_LOW - 0.1) as usize;
+                n += 1;
+                last = f;
+            }
+            let round = low as f64 / n as f64;
+            assert!(round > SIP_REST.0 / (SIP_REST.0 + 7.5) && round < 0.85, "{seed}: low {round}");
+        }
     }
 }

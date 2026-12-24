@@ -205,6 +205,9 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
       float pow5(float x) { float x2 = x * x; return x2 * x2 * x; }
       ${bsdf}
       vec3 hT_; vec3 hBase_; vec4 hLk_; float hOcc_;
+      // (the game's lamps set it: src/render/lights/glsl.ts)
+      float hLamp_ = 1.0;
+      #define LL_HAIR hLamp_
       float hHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`, /* glsl */ `
       {
         vec4 hA = texture2D(uHairAtlas, vHUv);
@@ -265,7 +268,8 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         void RE_Direct_Hair(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
           uSoftness = hLk_.y;
           vec3 S = hairShading(directLight.direction, geometryViewDir, hT_, geometryNormal, hBase_, hLk_.x, hLk_.z, hLk_.w, 1.0, 0.0);
-          reflectedLight.directDiffuse += S * directLight.color * hOcc_;
+          // (not through the head: src/human/hair/draw.ts)
+          reflectedLight.directDiffuse += S * directLight.color * hOcc_ * hLamp_ * smoothstep(-0.45, 0.1, dot(geometryNormal, directLight.direction));
         }`)
       // (hair does not mirror the sky as a smooth surface does: its sheen is the lights' lobes above)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n        material.specularColor *= 0.12; material.specularColorBlended *= 0.12; material.specularF90 *= 0.12;');

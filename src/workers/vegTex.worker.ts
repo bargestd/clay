@@ -124,6 +124,8 @@ async function textures(w: VegTexWant): Promise<void> {
     post({ type: 'layers', name, data, size: kit.width(), layers, mips }, [data.buffer, ...mips.map((m) => m.buffer)]);
     kit.clear();
   };
+  // (the far shrubs' pictures first: tools/veg/shrubfar.py)
+  if (w.shrubFar) await strip('shrubF', 'shrub_far.webp', 0, true);
   if (w.leaf) await flat('leaf', 'leaves_col.png');
   if (w.leafN) await flat('leafN', 'leaves_nrm.png');
   // our trees' twig atlas (tools/veg/treebake.mjs: the playground's photo leaves, sRGB) and their scanned barks

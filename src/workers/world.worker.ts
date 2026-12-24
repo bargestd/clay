@@ -82,6 +82,8 @@ async function night(m: WorldInit): Promise<void> {
   const t0 = performance.now();
   const { container: ov, bytes } = await fetchContainer(m.dataRoot + m.files.overview);
   lit = nightSource(ov, detailBounds!);
+  // (the beach bars' lamps on the ground round them: a kB or two; the roads' light alone where the file is not there)
+  lit.pools = await fetch(`${m.dataRoot}landmarks/pools.json`).then((r) => (r.ok ? r.json() as Promise<NightSource['pools']> : [])).catch(() => []);
   const img = paintNight(lit, m.nightFar, m.nightFar, detailBounds!, 1);
   scope.postMessage({ type: 'night', night: img, ms: performance.now() - t0, bytes } satisfies WorldResponse, [img.data.buffer] as Transferable[]);
 }

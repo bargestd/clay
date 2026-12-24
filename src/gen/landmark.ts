@@ -13,7 +13,14 @@
 // BufferGeometry.applyMatrix4, the bounding spheres), with a float32 store wherever three kept a value in a vertex
 // buffer: the output is the same, value for value, as the loader this replaced (tools/hero/landmark_parity.mjs
 // checks every model against it).
+//
+// What draws the models is the same in Rust (src/gen/landmarkKernel.ts, wasm/accra-gen/src/landmark.rs, 22 Dec 2026).
+// Here stay what both need, the looks and the scene (`landmarkScene`: the file's JSON, its nodes and their names), and
+// the TypeScript builder: for ?landmark=ts, a page or a tool without the kernel, and the proof that the two agree.
 import type { TerrainSampler } from './terrainSampler';
+import { BAR0, BAR_LAYERS, BAR_MIRROR, BAR_PAVER } from '../surface/bar';
+import { POOL } from '../surface/pool';
+import { TH_COURSE } from '../surface/thatchSize';
 
 export const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11, pitch: 12, turf: 13, lawn: 14, wood: 15,
   // (16..47 are the fuel stations' logos: src/render/heroMaterial.ts hLogo; 49..64 the murals' atlas tiles, mu_<tile>)
@@ -24,19 +31,29 @@ export const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, sto
   gravel: 66,
   // (67: bare earth where a site's grass was deleted in the editor, in the colour of the ground beside it:
   // blender/lib/accra.py bare_grass)
-  soil: 67 };
+  soil: 67,
+  // (68 to 70: the beach bars' corrugated zinc, bamboo and thatch, src/surface/beach.ts)
+  zinc: 68, bamboo: 69, thatch: 70,
+  // (71 on: the beach bars' scans and painted pictures, a layer each, on the model's own texture coordinates:
+  // src/surface/bar.ts)
+  ...Object.fromEntries(BAR_LAYERS.map((n, i) => [n, BAR0 + i])), mirror: BAR_MIRROR,
+  // (a swimming pool's water, its face's texture coordinates 0 to 1 along and across, its wear its depth in 2.5 m:
+  // src/surface/pool.ts)
+  pool: POOL,
+  // (a terrace's paving slabs, src/surface/bar.ts BAR_PAVE: their wear is their width in 2 m)
+  paver: BAR_PAVER };
 /** a painted mural's finish: 49 + its tile in the murals' atlas (src/render/heroMaterial.ts hMural) */
 const MURAL0 = 49, MURALS = 16;
 export const ROUGH: Record<string, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
   precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], pitch: [0.95, 0], turf: [0.97, 0], lawn: [0.95, 0],
-  wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8], gravel: [0.97, 0], soil: [0.97, 0],
+  wood: [0.7, 0], lamp: [0.4, 0], lit: [0.45, 0.8], gravel: [0.97, 0], soil: [0.97, 0], zinc: [0.46, 0.6], bamboo: [0.62, 0], thatch: [0.95, 0], mirror: [0.05, 1], pool: [0.05, 0], paver: [0.8, 0],
   glassy: [0.1, 0.2],                 // glazing drawn opaque (curtains behind it, frosted glass), as the authored streets' glassy
 };
 
 export interface Look { glass: boolean; clear: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
 
-/** op_<finish>_<rrggbb>[_r..][_m..][_w..], gl_<rrggbb>_<refl>[_rooms] or cg_<rrggbb>_<opacity> (blender/lib/accra.py). */
+/** op_<finish>_<rrggbb>[_r..][_m..][_w..], gl_<rrggbb>_<refl>[_rooms] or cg_<rrggbb>_<opacity>[_<mirror>] (blender/lib/accra.py). */
 export function parseLook(name: string): Look {
   const p = name.split('_');
   const hex = (h: string): [number, number, number] => { const v = parseInt(h, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
@@ -51,16 +68,30 @@ export function parseLook(name: string): Look {
     const tile = Math.min(MURALS - 1, Math.max(0, Number(p[1]) | 0));
     return { glass: false, clear: false, rgb: [255, 255, 255], a: MURAL0 + tile, e: [Math.round(0.82 * 255), 0, 255, Math.round(0.15 * 255)] };
   }
-  // clear glass, drawn see-through (heroMaterial.ts landmarkClear): its tint and face-on opacity in aCol, aPbr unused
-  if (p[0] === 'cg') return { glass: false, clear: true, rgb: hex(p[1] ?? 'd3e8dc'), a: Math.round((Number(p[2] ?? 14) / 100) * 255), e: [10, 0, 255, 0] };
+  // clear glass, drawn see-through (heroMaterial.ts landmarkClear): its tint and face-on opacity in aCol; in aPbr's last how
+  // much of the open sky's reflection a roof over it keeps out of it (0: none does)
+  if (p[0] === 'cg') return { glass: false, clear: true, rgb: hex(p[1] ?? 'd3e8dc'), a: Math.round((Number(p[2] ?? 14) / 100) * 255), e: [10, 0, 255, Math.round((1 - Number(p[3] ?? 100) / 100) * 255)] };
   const finish = p[1] in FIN ? p[1] : 'render';
-  let [r, m] = ROUGH[finish];
-  let w = 0.3;
+  // (the beach bars' scans: their wear is the light they give off, none unless the model says so)
+  const scan = FIN[finish] >= BAR0;
+  let [r, m] = ROUGH[finish] ?? [0.72, 0];
+  let w = scan ? 0 : 0.3;
   for (const t of p.slice(3)) {
     const v = Number(t.slice(1)) / 100;
     if (t[0] === 'r') r = v; else if (t[0] === 'm') m = v; else if (t[0] === 'w') w = v;
   }
   return { glass: false, clear: false, rgb: hex(p[2] ?? 'cccccc'), a: FIN[finish], e: [Math.round(r * 255), Math.round(m * 255), 255, Math.round(w * 255)] };
+}
+
+/** how a look's texture coordinates are had, as bits: 1, the model's own where it has them (a mural's, its tile's: glTF's
+ *  v runs down the image, the shader's up; stone pitching's, metres along and up its bank, so the rubble runs on across
+ *  the faces; thatch's, metres along a course and courses up the slope: src/surface/thatch.ts; the beach bars' scans, a
+ *  place in their layer); 2, else worked out level and up the slope it lies on, whatever way it faces, not the map's x
+ *  and y (zinc, bamboo, thatch); 4, in courses of thatch up it. (A glass keeps its reflection where the finish is) */
+export function uvRule(look: Look | undefined): number {
+  const fin = look && !look.glass && !look.clear ? look.a : -1;
+  return ((fin >= MURAL0 && fin < MURAL0 + MURALS) || fin === FIN.pitch || fin === FIN.gravel || fin >= FIN.thatch ? 1 : 0)
+    | (fin >= FIN.zinc && fin <= FIN.thatch ? 2 : 0) | (fin === FIN.thatch ? 4 : 0);
 }
 
 /** One drawn mesh: every triangle with its own three vertices, in the authored-building attributes. */
@@ -92,6 +123,10 @@ export interface LandmarkMesh {
   g0: number;
   tris: number;
   genMs: number;
+  /** it has thatch on it: its scans are wanted (Quality.thatch) */
+  thatch?: boolean;
+  /** it has the beach bars' materials on it: their scans are wanted (Quality.barTex) */
+  bar?: boolean;
 }
 
 interface GAccessor { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean; sparse?: unknown }
@@ -104,11 +139,23 @@ interface Gltf {
   materials?: { name?: string }[]; accessors?: GAccessor[]; bufferViews?: GView[]; buffers?: unknown[]; extensionsRequired?: string[];
 }
 
-/** an object of the scene graph three's loader would build: its name and world matrix, and its parent */
-interface Obj { name: string; parent: Obj | null; world: Float64Array }
-interface Prim { obj: Obj; def: GPrimitive; look: Look }
+/** an object of the scene graph three's loader would build: its name, its parent (none: the scene itself), its place,
+ *  quaternion and scale (absent: none), and its world matrix once it was asked for (`worldOf`) */
+export interface Obj { name: string; parent: Obj | null; t?: number[]; r?: number[]; s?: number[]; world?: Float64Array }
+export interface Prim { obj: Obj; def: GPrimitive; look: Look }
 interface Part extends Prim { drape: boolean; group: string | null }
-interface Inst extends Prim { trs: Record<string, number> }
+interface Inst extends Prim { trs: Record<string, number>; of: GNode }
+/** an accessor's place in the file, how many it has, the bytes of one of its numbers */
+export interface Span { at: number; count: number; bytes: number }
+/** a file's scene: what is drawn where it stands, in order; and what is repeated, or drawn near only, a list a shape (a
+ *  shape of several materials is one part: they are its vertices', so it is one draw) */
+export interface LandmarkScene {
+  parts: Part[]; shapes: Inst[][];
+  /** where the file's binary part begins */ binAt: number;
+  /** an accessor of this type (`float`: 32-bit floats; else whole numbers), or an error */ at(i: number, type: string, float: boolean): Span;
+  /** how many vertices a primitive is drawn with */ corners(def: GPrimitive): number;
+  /** how many copies a shape has */ copies(s: Inst): number;
+}
 interface Box { x0: number; x1: number; z0: number; z1: number }
 
 const INSTANCING = 'EXT_mesh_gpu_instancing';
@@ -158,6 +205,28 @@ function multiply(te: Float64Array, ae: Float64Array, be: Float64Array): void {
   te[7] = a41 * b12 + a42 * b22 + a43 * b32 + a44 * b42;
   te[11] = a41 * b13 + a42 * b23 + a43 * b33 + a44 * b43;
   te[15] = a41 * b14 + a42 * b24 + a43 * b34 + a44 * b44;
+}
+
+/** the object's world matrix, made once */
+function worldOf(o: Obj): Float64Array {
+  if (o.world) return o.world;
+  if (!o.parent) return IDENTITY;
+  const local = new Float64Array(16), world = new Float64Array(16);
+  compose(local, o.t, o.r, o.s);
+  multiply(world, worldOf(o.parent), local);
+  return (o.world = world);
+}
+
+/** how the copies of a shape stand, by the names it is under: on the base of the ground group under each, or the terrain
+ *  (`perch`); on the terrain whatever is there (`onTerrain`); drawn near only (`near`) */
+export function standing(o: Obj): { perch: boolean; onTerrain: boolean; near: boolean } {
+  let perch = false, onTerrain = false, near = false;
+  for (let q: Obj | null = o; q; q = q.parent) {
+    if (q.name.startsWith('perch')) perch = true;
+    if (q.name.startsWith('perchT')) onTerrain = true;
+    if (q.name.startsWith('near')) near = true;
+  }
+  return { perch, onTerrain, near };
 }
 
 /** Matrix3.getNormalMatrix: the inverse transpose of a Matrix4's upper 3 x 3 */
@@ -265,6 +334,85 @@ class Out {
   }
 }
 
+/** The scene in `glb`: its JSON read, its nodes walked as three's GLTFLoader builds them, or an error where the file is
+ *  not what this reads. No vertex is looked at. */
+export function landmarkScene(glb: ArrayBuffer): LandmarkScene {
+  const head = new DataView(glb);
+  if (glb.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67 || head.getUint32(4, true) !== 2) throw new Error('not a glTF 2 binary');
+  const jsonLen = head.getUint32(12, true);
+  if (head.getUint32(16, true) !== 0x4e4f534a) throw new Error('glTF: the first chunk is not JSON');
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, jsonLen))) as Gltf;
+  const binAt = 20 + jsonLen + 8;
+  if (binAt > glb.byteLength || head.getUint32(20 + jsonLen + 4, true) !== 0x004e4942) throw new Error('glTF: no binary chunk');
+  for (const e of json.extensionsRequired ?? []) if (e !== INSTANCING) throw new Error(`glTF: extension ${e} is not read here`);
+  if ((json.buffers?.length ?? 0) > 1) throw new Error('glTF: more than one buffer');
+  const nodes = json.nodes ?? [], meshes = json.meshes ?? [], accessors = json.accessors ?? [], views = json.bufferViews ?? [];
+
+  const at = (i: number, type: string, float: boolean): Span => {
+    const a = accessors[i];
+    if (!a || a.sparse || a.bufferView === undefined || a.type !== type) throw new Error(`glTF: accessor ${i} is not a plain ${type}`);
+    const v = views[a.bufferView], size = type === 'SCALAR' ? 1 : type === 'VEC2' ? 2 : type === 'VEC3' ? 3 : 4;
+    const bytes = a.componentType === 5126 || a.componentType === 5125 ? 4 : a.componentType === 5123 ? 2 : 1;
+    if (float !== (a.componentType === 5126) || (!float && ![5121, 5123, 5125].includes(a.componentType))) throw new Error(`glTF: accessor ${i} has component type ${a.componentType}`);
+    if (v.byteStride && v.byteStride !== size * bytes) throw new Error(`glTF: accessor ${i} is interleaved`);
+    const from = binAt + (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    if (from % bytes) throw new Error(`glTF: accessor ${i} is not aligned`);
+    return { at: from, count: a.count, bytes };
+  };
+
+  // ------------------------------------------------------------------ the scene graph, as three's GLTFLoader builds it
+  const parts: Part[] = [], instanced: Inst[] = [];
+  const walk = (ni: number, parent: Obj): void => {
+    const nd = nodes[ni];
+    if (!nd) throw new Error(`glTF: no node ${ni}`);
+    if (nd.matrix) throw new Error(`glTF: node ${ni} has a matrix (translation, rotation and scale are read)`);
+    const node: Obj = { name: nd.name ? sanitize(nd.name) : '', parent, t: nd.translation, r: nd.rotation, s: nd.scale };
+    const md = nd.mesh !== undefined ? meshes[nd.mesh] : undefined;
+    if (md) {
+      for (const p of md.primitives) if (p.mode === 5 || p.mode === 6) throw new Error(`glTF: mesh ${nd.mesh} has a triangle strip or fan`);
+      const drawn = (p: GPrimitive) => p.mode === undefined || p.mode === 4;
+      const trs = nd.extensions?.[INSTANCING]?.attributes;
+      const inst = trs && Object.keys(trs).length > 0 && md.primitives.every(drawn) ? trs : null;
+      // a mesh with one primitive is the node's own object. With more, each is a child of the node named after the
+      // mesh (three numbers them _1, _2); and where the node also holds a camera or a light, the mesh hangs under it
+      const single = md.primitives.length === 1;
+      const shared = nd.camera !== undefined || !!nd.extensions?.KHR_lights_punctual;
+      const meshName = sanitize(md.name || `mesh_${nd.mesh}`);
+      if (single && !shared && !nd.name) node.name = meshName;
+      const holder: Obj = shared && !single ? { name: '', parent: node } : node;
+      for (const def of md.primitives) {
+        if (!drawn(def)) continue;                       // points and lines are not meshes
+        const obj: Obj = single && !shared ? node : { name: meshName, parent: holder };
+        const look = parseLook((def.material !== undefined ? json.materials?.[def.material]?.name : undefined) ?? '');
+        // (clear glass is not drawn instanced: an instanced part of it is drawn as opaque glossy glass)
+        // (and a near part there is one of, a beach bar's fittings, is an instance of itself: drawn near only, as they are)
+        let near = false;
+        for (let q: Obj | null = node; q; q = q.parent) if (q.name.startsWith('near')) near = true;
+        if (inst || near) { instanced.push({ obj, def, look: look.clear ? { ...look, clear: false, a: FIN.glassy, e: [26, 51, 255, 0] } : look, trs: inst ?? {}, of: nd }); continue; }
+        let drape = false, group: string | null = null;
+        for (let q: Obj | null = obj; q; q = q.parent) {
+          if (q.name.startsWith('drape')) drape = true;
+          const m = /^ground-([A-Za-z0-9]+)/.exec(q.name);
+          if (m && !group) group = m[1];
+        }
+        parts.push({ obj, def, look, drape, group });
+      }
+    }
+    for (const c of nd.children ?? []) walk(c, node);
+  };
+  const scene = json.scenes?.[json.scene ?? 0];
+  const root: Obj = { name: scene?.name ? sanitize(scene.name) : '', parent: null };
+  for (const ni of scene?.nodes ?? []) walk(ni, root);
+
+  const shapes: Inst[][] = [];
+  for (const s of instanced) {
+    const same = shapes[shapes.length - 1];
+    if (same && same[0].of === s.of && same[0].look.glass === s.look.glass) same.push(s); else shapes.push([s]);
+  }
+  return { parts, shapes, binAt, at, corners: (def) => accessors[def.indices ?? def.attributes.POSITION]?.count ?? 0,
+    copies: (s) => { const by = Object.keys(s.trs)[0]; return by ? accessors[s.trs[by]].count : 1; } };
+}
+
 /**
  * The model in `glb`, set at `anchor` (local metres, x east and y north) on the terrain. `ground` is where the model's
  * own ground level is sampled, in metres from the anchor.
@@ -279,78 +427,12 @@ class Out {
  */
 export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground: [number, number], terrain: TerrainSampler): LandmarkMesh {
   const t0 = performance.now();
-  const head = new DataView(glb);
-  if (glb.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67 || head.getUint32(4, true) !== 2) throw new Error('not a glTF 2 binary');
-  const jsonLen = head.getUint32(12, true);
-  if (head.getUint32(16, true) !== 0x4e4f534a) throw new Error('glTF: the first chunk is not JSON');
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, jsonLen))) as Gltf;
-  const binAt = 20 + jsonLen + 8;
-  if (binAt > glb.byteLength || head.getUint32(20 + jsonLen + 4, true) !== 0x004e4942) throw new Error('glTF: no binary chunk');
-  for (const e of json.extensionsRequired ?? []) if (e !== INSTANCING) throw new Error(`glTF: extension ${e} is not read here`);
-  if ((json.buffers?.length ?? 0) > 1) throw new Error('glTF: more than one buffer');
-  const nodes = json.nodes ?? [], meshes = json.meshes ?? [], accessors = json.accessors ?? [], views = json.bufferViews ?? [];
-
+  const scene = landmarkScene(glb), { parts, corners } = scene;
   /** an accessor's values as a typed array over the file (no copy) */
   const read = (i: number, type: string, float: boolean): Float32Array | Uint8Array | Uint16Array | Uint32Array => {
-    const a = accessors[i];
-    if (!a || a.sparse || a.bufferView === undefined || a.type !== type) throw new Error(`glTF: accessor ${i} is not a plain ${type}`);
-    const v = views[a.bufferView], size = type === 'SCALAR' ? 1 : type === 'VEC2' ? 2 : type === 'VEC3' ? 3 : 4;
-    const bytes = a.componentType === 5126 || a.componentType === 5125 ? 4 : a.componentType === 5123 ? 2 : 1;
-    if (float !== (a.componentType === 5126) || (!float && ![5121, 5123, 5125].includes(a.componentType))) throw new Error(`glTF: accessor ${i} has component type ${a.componentType}`);
-    if (v.byteStride && v.byteStride !== size * bytes) throw new Error(`glTF: accessor ${i} is interleaved`);
-    const at = binAt + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), n = a.count * size;
-    if (at % bytes) throw new Error(`glTF: accessor ${i} is not aligned`);
-    return a.componentType === 5126 ? new Float32Array(glb, at, n) : a.componentType === 5125 ? new Uint32Array(glb, at, n)
-      : a.componentType === 5123 ? new Uint16Array(glb, at, n) : new Uint8Array(glb, at, n);
+    const a = scene.at(i, type, float), n = a.count * (type === 'SCALAR' ? 1 : type === 'VEC2' ? 2 : type === 'VEC3' ? 3 : 4);
+    return float ? new Float32Array(glb, a.at, n) : a.bytes === 4 ? new Uint32Array(glb, a.at, n) : a.bytes === 2 ? new Uint16Array(glb, a.at, n) : new Uint8Array(glb, a.at, n);
   };
-
-  // ------------------------------------------------------------------ the scene graph, as three's GLTFLoader builds it
-  const parts: Part[] = [], instanced: Inst[] = [];
-  const child = (name: string, parent: Obj, local: Float64Array): Obj => {
-    const world = new Float64Array(16);
-    multiply(world, parent.world, local);
-    return { name, parent, world };
-  };
-  const local = new Float64Array(16);
-  const walk = (ni: number, parent: Obj): void => {
-    const nd = nodes[ni];
-    if (!nd) throw new Error(`glTF: no node ${ni}`);
-    if (nd.matrix) throw new Error(`glTF: node ${ni} has a matrix (translation, rotation and scale are read)`);
-    compose(local, nd.translation, nd.rotation, nd.scale);
-    const node = child(nd.name ? sanitize(nd.name) : '', parent, local);
-    const md = nd.mesh !== undefined ? meshes[nd.mesh] : undefined;
-    if (md) {
-      for (const p of md.primitives) if (p.mode === 5 || p.mode === 6) throw new Error(`glTF: mesh ${nd.mesh} has a triangle strip or fan`);
-      const drawn = (p: GPrimitive) => p.mode === undefined || p.mode === 4;
-      const trs = nd.extensions?.[INSTANCING]?.attributes;
-      const inst = trs && Object.keys(trs).length > 0 && md.primitives.every(drawn) ? trs : null;
-      // a mesh with one primitive is the node's own object. With more, each is a child of the node named after the
-      // mesh (three numbers them _1, _2); and where the node also holds a camera or a light, the mesh hangs under it
-      const single = md.primitives.length === 1;
-      const shared = nd.camera !== undefined || !!nd.extensions?.KHR_lights_punctual;
-      const meshName = sanitize(md.name || `mesh_${nd.mesh}`);
-      if (single && !shared && !nd.name) node.name = meshName;
-      const holder = shared && !single ? child('', node, IDENTITY) : node;
-      for (const def of md.primitives) {
-        if (!drawn(def)) continue;                       // points and lines are not meshes
-        const obj = single && !shared ? node : child(meshName, holder, IDENTITY);
-        const look = parseLook((def.material !== undefined ? json.materials?.[def.material]?.name : undefined) ?? '');
-        // (clear glass is not drawn instanced: an instanced part of it is drawn as opaque glossy glass)
-        if (inst) { instanced.push({ obj, def, look: look.clear ? { ...look, clear: false, a: FIN.glassy, e: [26, 51, 255, 0] } : look, trs: inst }); continue; }
-        let drape = false, group: string | null = null;
-        for (let q: Obj | null = obj; q; q = q.parent) {
-          if (q.name.startsWith('drape')) drape = true;
-          const m = /^ground-([A-Za-z0-9]+)/.exec(q.name);
-          if (m && !group) group = m[1];
-        }
-        parts.push({ obj, def, look, drape, group });
-      }
-    }
-    for (const c of nd.children ?? []) walk(c, node);
-  };
-  const scene = json.scenes?.[json.scene ?? 0];
-  const root: Obj = { name: scene?.name ? sanitize(scene.name) : '', parent: null, world: IDENTITY };
-  for (const ni of scene?.nodes ?? []) walk(ni, root);
 
   const [ax, ay] = anchor;
   const g0 = terrain.heightAt(ax + ground[0], ay + ground[1]);
@@ -361,7 +443,7 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     if (!p.group) continue;
     let b = boxes.get(p.group);
     if (!b) boxes.set(p.group, b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
-    const pos = read(p.def.attributes.POSITION, 'VEC3', true), e = p.obj.world;
+    const pos = read(p.def.attributes.POSITION, 'VEC3', true), e = worldOf(p.obj);
     for (let i = 0; i < pos.length; i += 3) {
       const x = pos[i], y = pos[i + 1], z = pos[i + 2];
       const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
@@ -384,19 +466,19 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
   }
 
   // ------------------------------------------------------------------ the merged meshes
-  const corners = (def: GPrimitive): number => accessors[def.indices ?? def.attributes.POSITION]?.count ?? 0;
   let nOpaque = 0, nGlass = 0, nClear = 0;
   for (const p of parts) if (p.look.glass) nGlass += corners(p.def); else if (p.look.clear) nClear += corners(p.def); else nOpaque += corners(p.def);
   const opaque = nOpaque ? new Out(nOpaque) : null, glass = nGlass ? new Out(nGlass) : null, clear = nClear ? new Out(nClear) : null;
   const nm = new Float64Array(9);
+  let thatch = false, bar = false;
   /** the part's vertices into V: moved by `e` (null: left in the part's own axes), then set at (ox, oy, oz) */
   const finish = (def: GPrimitive, e: Float64Array | null, ox: number, oy: number, oz: number, drape: boolean, look?: Look): number => {
     if (def.attributes.NORMAL === undefined) throw new Error('glTF: a primitive has no normals');
     const pos = read(def.attributes.POSITION, 'VEC3', true), nrm = read(def.attributes.NORMAL, 'VEC3', true);
-    // (a mural's own texture coordinates, its tile's: glTF's v runs down the image, the shader's up; stone pitching's
-    // where the model gives them, metres along and up its bank, so the rubble runs on across the faces)
-    const tex = look && ((look.a >= MURAL0 && look.a < MURAL0 + MURALS) || look.a === FIN.pitch || look.a === FIN.gravel) && def.attributes.TEXCOORD_0 !== undefined
-      ? read(def.attributes.TEXCOORD_0, 'VEC2', true) : null;
+    const how = uvRule(look), tex = how & 1 && def.attributes.TEXCOORD_0 !== undefined ? read(def.attributes.TEXCOORD_0, 'VEC2', true) : null;
+    const slope = (how & 2) !== 0, up = how & 4 ? 1 / TH_COURSE : 1;
+    if (how & 4) thatch = true;
+    if (look && !look.glass && !look.clear && look.a >= BAR0) bar = true;
     const n = pos.length / 3;
     if (nrm.length !== pos.length) throw new Error('glTF: positions and normals differ in count');
     if (V.length < n * 8) V = new Float32Array(n * 8);
@@ -419,15 +501,15 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
       V[o] = x; V[o + 1] = y; V[o + 2] = z;
       V[o + 3] = nx; V[o + 4] = ny; V[o + 5] = nz;
       // facade uv: metres along the wall and above the part's ground; horizontals use world metres in the shader
-      const hl = Math.hypot(nx, nz) || 1, wall = Math.abs(ny) < 0.7;
+      const hl = Math.hypot(nx, nz) || 1, wall = Math.abs(ny) < 0.7 || (slope && hl > 0.03);
       V[o + 6] = tex ? tex[i * 2] : wall ? x * (-nz / hl) + z * (nx / hl) : x;
-      V[o + 7] = tex ? 1 - tex[i * 2 + 1] : wall ? y - oy : -z;
+      V[o + 7] = tex ? 1 - tex[i * 2 + 1] : wall ? (slope ? (y - oy) / hl * up : y - oy) : -z;
     }
     return n;
   };
   const index = (def: GPrimitive) => (def.indices !== undefined ? read(def.indices, 'SCALAR', false) : null);
   for (const p of parts) {
-    const n = finish(p.def, p.obj.world, ax, p.group ? bases.get(p.group)! : g0, -ay, p.drape, p.look);
+    const n = finish(p.def, worldOf(p.obj), ax, p.group ? bases.get(p.group)! : g0, -ay, p.drape, p.look);
     const idx = index(p.def);
     (p.look.glass ? glass! : p.look.clear ? clear! : opaque!).add(idx, idx ? idx.length : n, p.look);
   }
@@ -445,22 +527,21 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
   };
   const made: LandmarkInstances[] = [];
   const im = new Float64Array(16), lift = new Float64Array(IDENTITY), sph = new Float64Array(4);
-  for (const s of instanced) {
-    const n = finish(s.def, null, 0, 0, 0, false);
-    const idx = index(s.def);
-    const shapeOut = new Out(idx ? idx.length : n);
-    shapeOut.add(idx, shapeOut.count, s.look);
-    const shape = shapeOut.part(s.look.glass);
-    let perch = false, onTerrain = false, near = false;
-    for (let q: Obj | null = s.obj; q; q = q.parent) {
-      if (q.name.startsWith('perch')) perch = true;
-      if (q.name.startsWith('perchT')) onTerrain = true;
-      if (q.name.startsWith('near')) near = true;
+  for (const prims of scene.shapes) {
+    const s = prims[0];
+    const shapeOut = new Out(prims.reduce((c, p) => c + corners(p.def), 0));
+    for (const p of prims) {
+      // (a repeated part keeps the beach bars' texture coordinates its shape has; any other's are worked out where it
+      // stands, in the vertex shader: src/render/heroMaterial.ts INSTANCED_WORLD)
+      const n = finish(p.def, null, 0, 0, 0, false, p.look.a >= BAR0 && !p.look.glass ? p.look : undefined), idx = index(p.def);
+      shapeOut.add(idx, idx ? idx.length : n, p.look);
     }
+    const shape = shapeOut.part(s.look.glass);
+    const { perch, onTerrain, near } = standing(s.obj), world = worldOf(s.obj);
     const T = s.trs.TRANSLATION !== undefined ? read(s.trs.TRANSLATION, 'VEC3', true) : null;
     const R = s.trs.ROTATION !== undefined ? read(s.trs.ROTATION, 'VEC4', true) : null;
     const S = s.trs.SCALE !== undefined ? read(s.trs.SCALE, 'VEC3', true) : null;
-    const count = accessors[s.trs[Object.keys(s.trs)[0]]].count;
+    const count = scene.copies(s);
     const matrices = new Float32Array(count * 16);
     const t = [0, 0, 0], r = [0, 0, 0, 1], sc = [1, 1, 1];
     sph[0] = sph[1] = sph[2] = 0; sph[3] = -1;
@@ -471,7 +552,7 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
       // the loader kept each instance's own matrix in a float32 buffer before the node's was applied
       compose(im, t, r, sc);
       for (let k = 0; k < 16; k++) im[k] = f32(im[k]);
-      multiply(im, s.obj.world, im);
+      multiply(im, world, im);
       if (perch) {
         const base = (onTerrain ? null : groupAt(im[12], im[14])) ?? terrain.heightAt(ax + im[12], ay - im[14]);
         lift[13] = base - g0;
@@ -491,7 +572,7 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     tris += (shapeOut.count / 3) * count;
   }
   return { opaque: opaque ? opaque.part(false) : null, glass: glass ? glass.part(true) : null, clear: clear ? clear.part(false) : null, instanced: made, g0, tris,
-    genMs: performance.now() - t0 };
+    genMs: performance.now() - t0, thatch, bar };
 }
 
 /** the result's buffers, to hand over to the main thread */

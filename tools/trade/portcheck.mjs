@@ -2,7 +2,8 @@
 // and ground, bit for bit; then timed both ways: the ground under stands seen for the first time, a block's solids stood on
 // it, the stands a car knocked loose, the grass's boxes. (The hawkers' stores, src/render/tradeLoads.ts `stores`, were
 // tried too: at most 32 numbers compared, 14 ns in TypeScript, 63 with the call into wasm, so they stay.)
-//   node tools/trade/portcheck.mjs <folder with the accra-trade build as it was> [--bench]
+//   node tools/trade/portcheck.mjs <folder with the accra-trade build as it was> [--bench] [--data=<folder with the trade.bin,
+// tradeKinds.json and stands.bin of that time: a build cannot read tables newer than itself>]
 import { createServer } from 'vite';
 import { rolldown } from 'rolldown';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ const ROOT = new URL('../..', import.meta.url).pathname, OLD = resolve(process.a
 const tmp = mkdtempSync(join(tmpdir(), 'tradeport-'));
 const vite = await createServer({ root: ROOT, configFile: false, logLevel: 'error', define: { __EDITOR__: 'true' }, server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
 let bad = 0;
+const DATA = process.argv.find((a) => a.startsWith('--data='))?.slice(7);
 const bits = (a) => new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2);
 function same(name, n, a, b) {
   let d = a.length === b.length ? 0 : -1;
@@ -45,13 +47,13 @@ try {
   terrain.bed = bed;
 
   // the stands, in the build as it was and as it is
-  const buf = readFileSync(join(ROOT, 'public/textures/trade.bin'));
+  const buf = readFileSync(DATA ? join(DATA, 'trade.bin') : join(ROOT, 'public/textures/trade.bin'));
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), u = new DataView(ab), [nm, nr, np, nc] = [4, 8, 12, 16].map((o) => u.getUint32(o, true));
   let o = 20 + nm * 16;
   const floats = (n) => { const f = new Float32Array(ab, o, n); o += n * 4; return f; };
-  const recipes = floats(nr * 32), pieces = floats(np * 20), colours = floats(nc), K = JSON.parse(readFileSync(join(ROOT, 'src/render/tradeKinds.json'), 'utf8')).kinds;
+  const recipes = floats(nr * 32), pieces = floats(np * 20), colours = floats(nc), K = JSON.parse(readFileSync(DATA ? join(DATA, 'tradeKinds.json') : join(ROOT, 'src/render/tradeKinds.json'), 'utf8')).kinds;
   const solids = new Float32Array(K.flatMap((k, i) => (k.solid ?? []).flatMap((b) => [i, ...b])));
-  const city = new Uint8Array(readFileSync(join(ROOT, 'public/data/v1/stands.bin')));
+  const city = new Uint8Array(readFileSync(DATA ? join(DATA, 'stands.bin') : join(ROOT, 'public/data/v1/stands.bin')));
   const load = async (dir) => {
     const m = await import(join(dir, 'accra_trade.js')), w = m.initSync({ module: readFileSync(join(dir, 'accra_trade_bg.wasm')) });
     return { make: () => { const t = new m.Trade(nm, recipes, pieces, colours); t.set_solids(solids); t.set_city_file(city); return t; }, mem: w.memory };
@@ -130,6 +132,8 @@ try {
   const view = new Float32Array(33), at = [...blocks].sort((p, q) => q.r.length - p.r.length).slice(0, 60);
   for (const t of [[gw, was.mem], [gn, now.mem]]) for (const p of at) for (let k = 0; k < 40; k++) { t[0].select(view, p.x, 5, -p.y, 30, 100, 280, 12); if (!ground(...t)) break; }
   const CAP = 512, ga = new Float32Array(CAP * 4), gb = new Float32Array(CAP * 4), na = new Float32Array(CAP * 4), nbb = new Float32Array(CAP * 4);
+  // (a build from after the port, 20 Dec 2026, gives them as the kernel lays them out now: its own output is compared)
+  { const f = (t) => join2(at.map((p) => t.press_boxes(p.x, p.y, 120, 512))), q = f(gw), z = f(gn); same("the grass's boxes, build against build", q.length / 8, q, z); }
   const pressWas = (p) => {
     const bx = gw.press_boxes(p.x, p.y, 120, CAP), n = bx.length / 8;
     for (let i = 0; i < n; i++) {

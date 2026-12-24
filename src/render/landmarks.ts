@@ -169,6 +169,8 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
 
   const build = (c: Cell, model: LandmarkMesh): Staged => {
     const entry = LANDMARKS[c.cj];
+    if (model.thatch) mats.thatch.want();
+    if (model.bar) mats.bar.want();
     const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
     for (const [part, glass] of [[model.opaque, false], [model.glass, true]] as const) {
       if (!part) continue;
@@ -180,6 +182,9 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
     if (model.clear) {
       const m = new THREE.Mesh(geometry(model.clear, false, bufs), mats.landmarkClear);
       m.name = 'landmarkclear_' + entry.id;
+      // (a bar's: the chillers' doors, over the bottles in them, which are drawn at 5, and under the glasses on the counter, at 6:
+      // src/render/tradeDrinks.ts)
+      if (model.bar) m.renderOrder = 5.5;
       objects.push(m);
     }
     // instanced parts: the mesh stands at the anchor, at the anchor's ground level (heroMaterial.ts reads the instance

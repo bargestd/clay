@@ -64,6 +64,22 @@ impl Sim {
         let taken = if self.cam.night > 0.5 { 62 } else { 48 };
         let g = &self.g.kgrid;
         let (i0, i1, j0, j1) = (g.col(cx - r), g.col(cx + r), g.row(cy - r), g.row(cy + r));
+        // a car park's own cars have what the streets round it leave of the cap, and never less than half of it; where that
+        // is too few for them all, the same share of every row stays empty
+        let (mut near, mut lots) = (0.0f32, 0u32);
+        for &s in &self.g.klots {
+            let s = s as usize;
+            if (self.g.kx[s] - cx).powi(2) + (self.g.ky[s] - cy).powi(2) < r * r {
+                near += self.g.kown[s] as f32 / 255.0;
+                lots += 1;
+            }
+        }
+        let mut share = 1.0f32;
+        if lots > 0 {
+            let all: u32 = (j0..=j1).map(|j| g.start[j * g.w + i1 + 1] - g.start[j * g.w + i0]).sum();
+            let cap = self.k.cap as f32;
+            share = ((cap * 0.97 - (all.saturating_sub(lots) as f32 * taken as f32 * 0.01).min(cap * 0.5)) / near.max(1.0)).min(1.0);
+        }
         for j in j0..=j1 {
             for i in i0..=i1 {
                 let (c0, c1) = (self.g.kgrid.start[j * self.g.kgrid.w + i] as usize, self.g.kgrid.start[j * self.g.kgrid.w + i + 1] as usize);
@@ -74,8 +90,10 @@ impl Sim {
                         continue;
                     }
                     let (x, y, z) = (self.g.kx[s], self.g.ky[s], self.g.kz[s]);
-                    // fuller where the roads are busy, emptier in quiet streets
-                    if hs % 100 >= ((taken as f32 * (0.5 + 0.5 * self.g.activity(x, y).1.min(1.8))) as u32).min(92) {
+                    // fuller where the roads are busy, emptier in quiet streets; a car park as full as it is laid to be
+                    let own = self.g.kown[s] as u32;
+                    let full = if own > 0 { (own as f32 * share * (100.0 / 255.0)) as u32 } else { ((taken as f32 * (0.5 + 0.5 * self.g.activity(x, y).1.min(1.8))) as u32).min(92) };
+                    if hs % 100 >= full {
                         continue;
                     }
                     let d2 = (x - cx).powi(2) + (y - cy).powi(2);

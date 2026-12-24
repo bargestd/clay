@@ -10,6 +10,8 @@ use earcut::Earcut;
 
 #[path = "roofparts.rs"]
 mod parts;
+#[path = "thatch.rs"]
+pub mod thatch;
 pub use parts::{CLS_TRIM, PF_BOX, PF_COPING, PF_FASCIA, PF_GUTTER, PART_CAP, PART_COPING, PART_FASCIA, PART_FLASHING as PART_FLASHING_PUB, PART_GUTTER, PART_PIPE, PART_RIDGE_TILE};
 
 pub const CLS_WALL: u8 = 0;
@@ -172,6 +174,10 @@ pub struct Roofer {
     pub counts: [u32; 7],
     /// the parts pass (roofparts.rs): the same roofs worked out again, their parts emitted in place of the shells
     pub parts_mode: bool,
+    /// the building's loggias: holes in its outer walls with recesses behind (cuts.rs; lib.rs BuildingMesher::set_cuts)
+    pub cuts: Vec<crate::cuts::Cut>,
+    /// the thatch roofs' straw of a parts pass (thatch.rs): a mesh of its own, in the hand-built models' layout
+    pub straw: thatch::Straw,
 }
 
 impl Default for Roofer {
@@ -191,11 +197,14 @@ impl Roofer {
             cur_wall: [0; 4],
             counts: [0; 7],
             parts_mode: false,
+            cuts: Vec::new(),
+            straw: thatch::Straw::default(),
         }
     }
 
     pub fn clear(&mut self) {
         self.mesh.clear();
+        self.straw.clear();
         self.counts = [0; 7];
     }
 
@@ -526,12 +535,20 @@ impl Roofer {
         let rise = (depth * b.pitch).min(if b.max_rise > 0.0 { b.max_rise } else { 3.0 });
         let top_of = |p: [f64; 2]| b.y_eave + rise * (dot(sub(p, ring[best]), nrm) / depth).clamp(0.0, 1.0);
         if self.parts_mode {
-            self.parts_skillion(b, best, &top_of);
+            if b.roof_kind & 15 == thatch::KIND_THATCH {
+                self.thatch_skillion(b, best, rise, depth);
+            } else {
+                self.parts_skillion(b, best, &top_of);
+            }
             return true;
         }
         // walls with a sloping top
         for (ri, r) in b.rings.iter().enumerate() {
             self.wall_segments(b, ri, r, &top_of);
+        }
+        if b.roof_kind & 15 == thatch::KIND_THATCH {
+            self.thatch_shed_shell(b, best, rise, depth);
+            return true;
         }
         let rsty = Self::sty(b, b.roof_cls);
         let mut pts = Vec::new();
@@ -617,7 +634,15 @@ impl Roofer {
         }
         let _ = any_gable;
         if self.parts_mode {
-            self.parts_skeleton(b, &rings, &eave_rings, &weights, c);
+            if b.roof_kind & 15 == thatch::KIND_THATCH {
+                self.thatch_skeleton(b, &rings, c);
+            } else {
+                self.parts_skeleton(b, &rings, &eave_rings, &weights, c);
+            }
+            return true;
+        }
+        if b.roof_kind & 15 == thatch::KIND_THATCH {
+            self.thatch_shell(b, &rings, c);
             return true;
         }
         // faces

@@ -155,10 +155,10 @@ export function planWall(typ: number, ctx: number, seed: number): number {
 // to the shader on the roof faces' aWall bytes (wasm/accra-gen roof.rs). Rates by district from the census (metal 83% of
 // Ghana's roofs in 2021, asbestos 48% of Greater Accra's in 2000 and falling, tiles under 2%) and what is sold now.
 
-/** Roof kinds (0: none, the roof class's look before the kinds) */
-export const RK = { none: 0, zinc: 1, ibr: 2, step: 3, seam: 4, stone: 5, clay: 6, shingle: 7, asbestos: 8 } as const;
+/** Roof kinds (0: none, the roof class's look before the kinds). Thatch is never dealt: only the editor gives it */
+export const RK = { none: 0, zinc: 1, ibr: 2, step: 3, seam: 4, stone: 5, clay: 6, shingle: 7, asbestos: 8, thatch: 9 } as const;
 /** the surface class each kind keeps for everything that reads classes (clutter, the M0 fallbacks) */
-export const RK_CLS: readonly number[] = [CLS.sheet, CLS.sheet, CLS.sheet, CLS.sheet, CLS.sheet, CLS.tile, CLS.tile, CLS.tile, CLS.sheet];
+export const RK_CLS: readonly number[] = [CLS.sheet, CLS.sheet, CLS.sheet, CLS.sheet, CLS.sheet, CLS.tile, CLS.tile, CLS.tile, CLS.sheet, CLS.tile];
 /** kinds laid as courses of tiles (steeper pitch, wider eaves, never a mono-pitch) */
 export const RK_TILED = (k: number) => k === RK.stone || k === RK.clay || k === RK.shingle;
 
@@ -261,6 +261,20 @@ export function roofKindColour(kind: number, u: number): RGB {
   return pickColour(kind === RK.ibr ? IBR_PAINT : RK_COLOURS[kind] ?? RK_COLOURS[RK.zinc], u);
 }
 
+/** thatch's straw (sRGB): cut this year, a few rains old, old and grey (blender/lib/thatch.py's three) */
+const STRAW = [[0xa2, 0x84, 0x5a], [0x8b, 0x74, 0x57], [0x77, 0x68, 0x5c]];
+/** a thatch roof's colour at its `age` (0 to 1), each house's (`u`, 0 to 1) a shade off the next one's: wasm thatch.rs
+ *  and the shader (src/surface/thatch.ts) grey it bundle by bundle from there */
+export function thatchColour(age: number, u: number): RGB {
+  const t = Math.min(1, Math.max(0, age)) * 2, k = t < 1 ? 0 : 1, f = t - k, s = 0.95 + 0.1 * u;
+  return STRAW[k].map((a, i) => srgbLin(Math.min(255, (a + (STRAW[k + 1][i] - a) * f) * s))) as RGB;
+}
+/** a thatch roof's pitch over a plan whose short side is `short` m: steep, or the rain stands in it, but less so over a
+ *  wide house, whose roof would tower over its walls (the ridge about 6.5 m up at the most, never flatter than 24°) */
+export const thatchPitch = (short: number): number => Math.min(0.8, Math.max(0.45, 6.5 / (short / 2 + THATCH_EAVE)));
+/** how far its eaves reach past the walls (m) */
+export const THATCH_EAVE = 0.55;
+
 // ---------------------------------------------------------------------------------------------- roof parts
 // Quality.roofParts (Kobina, 10 Dec 2026: "joint caps, rain gutters and drain pipes"; docs/research/houses): every
 // pitched roof gets its ridge and hip caps and valley flashing; the fascia, barge boards, gutters and downpipes by
@@ -345,7 +359,7 @@ export function planSecret(o: SecretPlan, typ: number, ctx: number, tag: number,
 
 /** a secret roof's sheet: long-span (IBR), standing seam, step tile, as the houses that have them do (RK) */
 export function secretKind(kind: number, typ: number, ctx: number, area: number, hgt: number, seed: number): number {
-  if (!RK_TILED(kind) && kind !== RK.zinc && kind !== RK.asbestos) return kind;
+  if (!RK_TILED(kind) && kind !== RK.zinc && kind !== RK.asbestos && kind !== RK.thatch) return kind;
   const row = roofRow(typ, ctx, area, hgt), u = rand01(seed, 87);
   return row === 'upscale' ? (u < 0.5 ? RK.seam : u < 0.8 ? RK.step : RK.ibr) : (u < 0.65 ? RK.ibr : u < 0.85 ? RK.step : RK.seam);
 }

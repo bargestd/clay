@@ -61,7 +61,8 @@ export interface BuildingEdit {
   /** '#rrggbb' */
   roofColour?: string;
   /** what a pitched roof is made of (Quality.roofKit; src/gen/typology.ts RK): 'zinc' | 'ibr' | 'step' | 'seam' | 'stone' |
-   *  'clay' | 'shingle' | 'asbestos' (the generator's choice otherwise) */
+   *  'clay' | 'shingle' | 'asbestos' (the generator's choice otherwise) | 'thatch' (never the generator's: a hip where the
+   *  roof was flat, steeper and with a deeper eave whatever it was) */
   roofKind?: string;
   /** the roof's age, 0 new to 1 old: rust, fading, algae, dust (the generator's otherwise) */
   roofAge?: number;
@@ -199,7 +200,13 @@ export interface BuildingPlace {
   /** the generator's type (src/gen/typology.ts TYP) and district (CTX) */
   typ: number;
   ctx?: number;
-  roof?: string; roofMat?: string; roofColour?: string; wallColour?: string; wallMat?: string;
+  roof?: string;
+  /** 'sheet' | 'tile' | 'concrete' (a building of the city's) | 'thatch' (its Surface there: BuildingEdit.roofKind), and
+   *  how old the thatch is, 0 new to 1 old (its own otherwise) */
+  roofMat?: string; roofAge?: number;
+  roofColour?: string; wallColour?: string; wallMat?: string;
+  /** its concrete's look (BuildingEdit.surfaceLook) */
+  surfaceLook?: SurfaceLook;
   hidden?: boolean;
   /** the hand-built model or asset drawn in its place ('landmark:<id>' or 'asset:<id>'): it follows this placement */
   model?: string;

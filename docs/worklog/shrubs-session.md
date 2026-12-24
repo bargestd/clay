@@ -362,3 +362,26 @@ Not measured either: the old shrubs' own cost. "Off" here is impostors only, che
    work (git add -p) when committing.
 6. Royal-palm head overlap fixed by the relayout (counts 24-27 were overwritten by thresholds since 17 Oct): worth a
    line in the commit message.
+
+## The far shrubs (22 Dec 2026, by the beaches session)
+
+Kobina was shown them as "far shrubs drawn as near-black balls". What was wrong, measured on one page (every shrub in view as its near model,
+then every one as its stand-in, from the same four places, over the stand-ins' pixels): the stand-in was a solid ellipsoid where the plants are
+mostly gaps (a cassava covers 7 to 9% of its square, a plantain about 15%), and it gave back 0.2 to 0.6 of the near model's green, least with the
+sun beyond it: nothing of the sun came through its leaves.
+
+Now each kind has two small pictures of its own near model (`tools/veg/shrubfar.py`: from 14 and from 52 degrees up, 64 px, drawn six times finer
+and averaged; the painted atlas's colours, the crown's own shade, the first tone's petals) -> `public/veg/shrub_far.webp` (91 kB, 64 layers) and
+`src/veg/shrubFar.gen.ts` (how far each reaches, what its cover asks a mip level, its leaves' mean colour). `farMaterial` draws the picture nearer
+the way the plant is seen (the line between the two moved about by its seed), one way round or the other, in its tone's leaf tint; the share of a
+texel that is petal is worked out from the two colours it was mixed from and turned to the tone's own flower colour. It is lit as a mass with the
+sun through its leaves and the sky on their gloss, as close to. The ball stays only for a page whose pictures did not come.
+`Quality.shrubFarLeaves`, on every preset now (Low too: 1.4 MB on the GPU, one texture read a pixel, which Medium and up paid before).
+
+Far against near, linear, red / green / blue, over the same pixels: looking north 0.44/0.62/0.45 -> 1.06/1.30/1.00, east 0.37/0.55/0.37 ->
+1.00/1.22/0.92, south 0.17/0.23/0.16 -> 0.87/1.05/0.80, west 0.24/0.35/0.22 -> 0.89/1.08/0.83 (the sun's share cut by a further 15% after that).
+Seen on Low, Medium, High and Ultra over the open fields at (7300, 900), (-18300, -9900) and (21300, 14100) and
+over the lagoon behind Labadi beach, from 14 to 150 m up.
+**Run `shrubfar.py` again after `shrubs.mjs` or `shrubtex.ts`** (new kinds, shapes or colours).
+Not measured: the frame (Kobina: no benchmarks until he says). It draws fewer pixels than the ball (about half of them are cut out) with one read each.
+Low's trees are still balls on sticks (`vegImpostor` 0 there: the trees' pictures are 30 MB); the same small pictures would do for them.

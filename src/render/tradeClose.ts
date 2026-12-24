@@ -105,7 +105,11 @@ export function closeClearMaterial(shared: SharedUniforms, maps: Maps, carry?: {
       // (the skin's gloss: film and plastic near a mirror, mist and frost not, a bead of water one)
       .replace('#include <lights_physical_fragment>', `
         roughnessFactor = mix(mix(tcInk.a > 0.5 && vA.y < 0.5 ? 0.24 : 0.10, 0.62, max(tcMist * 0.75, tcFrost)), 0.05, tcBead);
-        #include <lights_physical_fragment>`)
+        #include <lights_physical_fragment>
+        // (a white card, for the lamps' light on it below: what three makes of its diffuse light is used for nothing else)
+        material.diffuseContribution = vec3(1.0);`)
+      // (the local lights' loop is laid into this chunk, src/render/lights/glsl.ts: what it adds to the sun's is theirs)
+      .replace('#include <lights_fragment_end>', 'vec3 tcLamps = reflectedLight.directDiffuse;\n#include <lights_fragment_end>\ntcLamps = reflectedLight.directDiffuse - tcLamps;')
       .replace('#include <opaque_fragment>', `
         {
           vec3 V = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz), N = normalize((vec4(tcWall, 0.0) * viewMatrix).xyz);
@@ -178,7 +182,12 @@ export function closeClearMaterial(shared: SharedUniforms, maps: Maps, carry?: {
             drop += sun * pow(max(dot(lens, sunDir), 0.0), 6.0) * 0.10;
             c = mix(c, drop, tcBead); a += 0.12 * (1.0 - a) * tcBead;
           }
-          if (uNight > 0.0) c += uNight * streetLit(mix(mix(own, vec3(0.5), 0.3) * a, tcInk.rgb, ia), streetLight(vPW)) * 0.5;
+          // (water takes the plastic's grey, a deep red drink little of it: it would be chalk)
+          float pale = min(own.r, min(own.g, own.b)) / max(own.r, max(own.g, own.b));
+          vec3 card = mix(mix(own, vec3(0.5), 0.05 + 0.25 * pale) * a, tcInk.rgb, ia);
+          if (uNight > 0.0) c += uNight * streetLit(card, streetLight(vPW)) * 0.5;
+          // (a bar's bulb, a street lamp, a car's beam: without this what is in a bottle was black at night, 22 Dec 2026)
+          c += card * tcLamps;
           // the shine on its skin, as three has it; less down among the others
           // (the drink's own level face is under the bottle's shoulder, which spreads the sun before it gets there: no mirror)
           vec3 shine = reflectedLight.directSpecular * mix(0.06, 1.0, tcSkin) + reflectedLight.indirectSpecular * open;

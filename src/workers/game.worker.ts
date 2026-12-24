@@ -118,8 +118,8 @@ function modelTable(vj: VehiclesJson): Float32Array {
 }
 
 /** a model's role for the physics (wasm/accra-phys vehicle.rs ROLES): src/npc/layout.ts MODELS', then a bicycle's */
-const ROLE_BIKE = 8;
-const roleOf = (m: VehiclesJson['models'][number]) => (m.bike ? ROLE_BIKE : Math.max(0, MODELS.indexOf((m.role ?? m.name) as (typeof MODELS)[number])));
+const ROLE_BIKE = 8, ROLE_QUAD = 9;
+const roleOf = (m: VehiclesJson['models'][number]) => (m.bike ? ROLE_BIKE : m.quad ? ROLE_QUAD : Math.max(0, MODELS.indexOf((m.role ?? m.name) as (typeof MODELS)[number])));
 
 /** each model's bicycle numbers for the physics (wasm/accra-phys ride.rs BIKE_REC), in vehicles.json's order: the
  *  steering axis, the cranks, the pedals' half spacing, the hips over the saddle, the left grip, the gearing, the
@@ -130,6 +130,9 @@ function bikeTable(vj: VehiclesJson): Float32Array {
   vj.models.forEach((m, i) => {
     const b = m.bike;
     if (b) t.set([...b.head, ...b.crank, b.pedal, ...b.saddle, ...b.grip, b.ratio, b.lean, 1], i * BIKE_REC);
+    // (a quad's: cranks of no length where its boards are, so its rider's ankles come to `foot`: ride.rs ANKLE)
+    const q = m.quad;
+    if (q) t.set([...q.head, q.foot[0] + 0.085, q.foot[1] - 0.075, 0, 0, -q.foot[2], ...q.saddle, ...q.grip, 1, q.lean, 1], i * BIKE_REC);
   });
   return t;
 }

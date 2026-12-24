@@ -256,6 +256,7 @@ into flat colours, scaled to the real vehicle's length and packed for the traffi
 | Pickup; fire engine, rubbish truck, flatbed tow truck | "Generic passenger car pack" and "Generic civil service vehicles pack" by Comrade1280 | sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5, sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465 | CC BY 4.0 |
 | Mercedes-Benz Sprinter ambulance, panel van, police van, minibus, police minibus | "Low Poly Vehicle Mini Pack 7" by Vladek | sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74 | CC BY 4.0 |
 | Ural-4320 army truck | "Ural Truck Diorama Low Poly" by thcyrax | sketchfab.com/3d-models/ural-truck-diorama-low-poly-0f5af026e75248aaa7010990edbf677b | CC BY 4.0 |
+| The beaches' quad bikes (22 Dec 2026, `tools/npc/quad.py`; recoloured, scaled to 2.08 m, wheels and bars split off, two lower levels made) | "Quad Bike 3d" by Tech developers | sketchfab.com/3d-models/quad-bike-3d-aa9d465112c8419a832f204e0d97fa52 | CC BY 4.0 |
 
 The BMW 4 Series and the Aston Martin DB11 come from Vladek's "Low Poly Vehicle Mini Pack 6" (Sketchfab Standard
 licence: no credit required). The sedans, SUVs and hatchbacks (the C63, GT86, M3 E46, Cayenne, G63, Urus, Escalade,

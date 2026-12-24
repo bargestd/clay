@@ -41,6 +41,11 @@ export const H = {
   /** the hawkers' groups at red lights: how many, and four floats each from `base` for where their things stand: x,
    *  height, z from the snapshot's origin, and yaw (the recipe `hawker-base`) */
   bases: 600, base: 604,
+  /** the hairstyles' groups again, of those who wear them light (out.rs H_HAIR_L) */
+  hairLight: 640,
+  /** those who drink at the bars, by the mesh what they hold is drawn with, the finest first (out.rs H_HELD): a list's
+   *  start texel and count each (src/render/heldDrinks.ts) */
+  held: 700,
 } as const;
 
 /** vehicle roles, in the simulation's order (wasm/accra-sim lib.rs M_*): the first model slots are their own built
@@ -75,13 +80,18 @@ export const B = {
    *  each a list of the people within Quality.hairCards who wear it, four record starts to a texel. Past `count`: their
    *  starts and counts are after the horns, where `batch` + 2 x this index lands */
   hair: (488 - 16) / 2,
+  /** and those who wear the light form of it: everybody within the range but the nearest Quality.hairFull (H_HAIR_L) */
+  hairLight: (640 - 16) / 2,
+  /** the beach quads' riders (src/npc/rider.ts; out.rs H_RIDER): copies of the ridden quads' records, the man's near,
+   *  middle and far, then the woman's */
+  rider: (680 - 16) / 2,
 } as const;
 /** the hairstyles' groups (out.rs HAIR_SLOTS) */
 export const HAIR_GROUPS = 16;
 /** what is carried on the head, by its piece (wasm/accra-sim hawk.rs L_*): the first is under every one of them */
 export const LOADS = ['head-ring', 'load-water', 'load-sachets', 'load-drinks', 'load-chips', 'load-bread', 'load-bofrot', 'load-nkate', 'load-yams', 'load-sack'] as const;
 /** floats a stand in SimStands (hawk.rs STAND_F) */
-export const STAND_F = 23;
+export const STAND_F = 27;
 
 /** drivers drawn at most (wasm/accra-sim/src/out.rs DRV_CAP) */
 export const DRV_CAP = 48;
@@ -89,12 +99,22 @@ export const DRV_CAP = 48;
 /** texels a record */
 export const TEXELS = { veh: 3, ped: 6, leash: 4, bird: 3 } as const;
 
+/** the drinkers' lists, and drinkers in them at most (wasm/accra-sim out.rs HELD_LISTS, HELD_CAP) */
+export const HELD_LISTS = 3, HELD_CAP = 64;
+/** how far each list goes (m): the finest mesh to 4 m, then as far as a drink is seen through (Quality.drinksReal), then to
+ *  Quality.drinks; nobody drinks without the bars' motions (Quality.barLife 2) */
+export const heldReach = (drinks: number, real: number, barLife: number): number[] => (barLife < 2 ? [0, 0, 0] : [Math.min(4, drinks), Math.min(real, drinks), drinks]);
+
+/** the beaches' quads, ridden and for hire, and the riders' copies at most (wasm/accra-sim rides.rs RIDE_CAP, HIRE_CAP) */
+export const RIDES_MAX = 48;
+
 /** rows a snapshot needs for these caps (header row included) */
-export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0, hair = false, hawkers = 0): number {
-  // (`vehicles`: the moving ones and the parked; `hair`: the hairstyles' lists, four people a texel and a texel a style
-  // to spare; `hawkers`: the loads' lists, three carriers a hawker at most, each in two lists of the thirty)
+export function snapshotRows(vehicles: number, people: number, dogs: number, birds: number, drivers = 0, hair = false, hawkers = 0, rides = false, held = false): number {
+  // (`vehicles`: the moving ones and the parked; `hair`: the hairstyles' lists, four people a texel and a texel a style,
+  // full and light, to spare; `hawkers`: the loads' lists, three carriers a hawker at most, each in two lists of the thirty)
   const texels = vehicles * TEXELS.veh + (people + 2 * dogs) * TEXELS.ped + dogs * TEXELS.leash + (birds + 16) * TEXELS.bird + drivers * TEXELS.veh
-    + (hair ? Math.ceil(people / 4) + HAIR_GROUPS : 0) + (hawkers > 0 ? Math.ceil(hawkers * 3 / 2) + 3 * LOADS.length : 0);
+    + (hair ? Math.ceil(people / 4) + 2 * HAIR_GROUPS : 0) + (hawkers > 0 ? Math.ceil(hawkers * 3 / 2) + 3 * LOADS.length : 0)
+    + (rides ? RIDES_MAX * TEXELS.veh : 0) + (held ? HELD_CAP / 4 + HELD_LISTS : 0);
   return 1 + Math.ceil(texels / TEX_W);
 }
 
@@ -113,6 +133,11 @@ export interface SimInit {
   bridges?: import('../bridges/types').BridgeDef[];
   /** the street paths as edited in the world editor (src/traffic/simPaths.ts encode, wasm/accra-sim edits.rs) */
   paths?: Float32Array;
+  /** the level crossings' tables (Quality.railCrossings): rail/crossings.json read, the roads' heights lifted onto them */
+  crossings?: boolean;
+  /** the beaches' quad bikes (Quality.beachRides; beach-rides.json, wasm/accra-sim rides.rs): the quad's model slot, how
+   *  many ridden at most */
+  rides?: { model: number; most: number };
 }
 export interface SimStep {
   type: 'step';

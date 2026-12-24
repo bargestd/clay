@@ -64,6 +64,9 @@ export interface LayerSpec {
   detach?(cell: Cell, a: Attached): void;
   /** called with every streaming update (~4 Hz), e.g. to show or hide parts by distance */
   update?(camera: THREE.PerspectiveCamera): void;
+  /** a layer with its own sites, asked before every pass: 'moved' when their rectangles were written over since (the same
+   *  sites: what is loaded stays), 'new' when `sites` is another list (all that is loaded is let go), null as a rule */
+  resited?(): 'moved' | 'new' | null;
 }
 
 interface Slot { state: State; job: Job | null; att: Attached | null;
@@ -71,15 +74,16 @@ interface Slot { state: State; job: Job | null; att: Attached | null;
   old?: Attached | null }
 
 class Layer {
-  readonly slots: Slot[];
+  slots: Slot[];
   R = 0;
   nReady = 0; nQueued = 0; nItems = 0; nTris = 0; nBytes = 0;
   genMs = 0; genCount = 0; genItems = 0;
   /** the cell grid, or the layer's own sites */
-  constructor(readonly spec: LayerSpec, readonly cells: Cell[]) {
-    this.slots = Array.from({ length: cells.length }, () => ({ state: 'idle' as State, job: null, att: null }));
+  constructor(readonly spec: LayerSpec, public cells: Cell[]) {
+    this.slots = slotsFor(cells);
   }
 }
+const slotsFor = (cells: Cell[]): Slot[] => Array.from({ length: cells.length }, () => ({ state: 'idle' as State, job: null, att: null }));
 
 /** a finished result waiting for its turn in the upload budget; `bufs` are its staged vertex buffers, `next` the first
  *  not yet sent, `rest` the bytes that go up when it is shown (what it did not stage: its index buffers) */
@@ -250,6 +254,7 @@ export class Streaming {
   /** the layers on the cell grid, and those with their own sites */
   private readonly grid: Layer[];
   private readonly sited: Layer[];
+  private readonly cellIndex: (cells: Cell[]) => CellIndex;
   /** each cell list (the grid, a sited layer's sites) by chunk, with the layers drawn from it */
   private readonly lists: { ix: CellIndex; layers: Layer[] }[] = [];
   // the pass under way (fields, so its visitor is one function made once)
@@ -303,7 +308,7 @@ export class Streaming {
     this.layers = specs.map((s) => new Layer(s, s.sites ?? this.cells));
     this.grid = this.layers.filter((l) => !l.spec.sites);
     this.sited = this.layers.filter((l) => l.spec.sites);
-    const cellIndex = (cells: Cell[]) => new CellIndex(cells, frame.detail[0], frame.detail[1], frame.chunk, frame.chunksX, frame.chunksY);
+    const cellIndex = this.cellIndex = (cells: Cell[]) => new CellIndex(cells, frame.detail[0], frame.detail[1], frame.chunk, frame.chunksX, frame.chunksY);
     this.lists.push({ ix: cellIndex(this.cells), layers: this.grid });
     for (const l of this.sited) this.lists.push({ ix: cellIndex(l.cells), layers: [l] });
     for (const l of this.layers) this.byKind.set(l.spec.kind, l);
@@ -327,9 +332,25 @@ export class Streaming {
     // only the cells a layer could want or let go of: those within its keep distance of the camera (R * 1.25 + 60) or
     // of the prefetch point (R * 0.8 + 60), and those holding something (which may be farther and must go)
     this.pCx = cx; this.pCy = cy; this.pPx = px; this.pPy = py; this.pPrefetch = prefetch;
-    for (const list of this.lists) this.pass(list);
+    for (const list of this.lists) {
+      const how = list.layers[0]?.spec.resited?.();
+      if (how) this.resite(list, how === 'new');
+      this.pass(list);
+    }
     this.pool.reprioritize();
     for (const l of this.layers) l.spec.update?.(camera);
+  }
+
+  /** a sited layer's sites looked up again by where they now are; `all` of them others: what it had goes first */
+  private resite(list: { ix: CellIndex; layers: Layer[] }, all: boolean): void {
+    const l = list.layers[0], held = list.ix.held;
+    if (all) {
+      for (let i = 0; i < l.slots.length; i++) this.evict(l, i);
+      l.cells = l.spec.sites!;
+      l.slots = slotsFor(l.cells);
+    }
+    list.ix = this.cellIndex(l.cells);
+    if (!all) list.ix.held = held;
   }
 
   /** One 4 Hz pass over one cell list for the layers drawn from it (see `update`). */

@@ -31,6 +31,9 @@ import '../ui/carsLibrary.css';
 import './model.css';
 import { docOf, docTris, isDirty, meshOf, overlayOf, slotAt, trisOf, useModel, type Brush, type Doc, type ModelOpen, type Obj, type Pick, type Tool, type ToolSettings, type ViewMode, type ZoneId, type Zones } from './doc';
 import { glbRsReady, readModel, writeOverlay } from './glb';
+import { unzipped } from '../../data/unzip';
+import { nearKitsPacked, type NearKitIndex } from '../../render/nearKitList';
+import { withThatch } from './placing';
 import { newModel, openModelFile, saveToAssets } from './assetModel';
 import { holdAsset } from '../modules/placedAssets';
 import { FINISHES, STARTERS, fromMaterial, labelOf, nameOf, specOf, toMaterial, type LookKind, type LookSpec } from './looks';
@@ -93,6 +96,19 @@ const stemOf = (file: string) => file.replace(/^.*\//, '').replace(/\.glb$/, '')
 const fileOf = (l: LandmarkEntry, level: ModelOpen['level']): string | null => (level === 'full' ? l.file : level === 'low' ? l.low ?? null : l.col ?? null);
 const dataFolder = () => host().dataRoot.replace(/\/$/, '').split('/').pop() ?? 'v1';
 
+/** what an earlier session's hand edits hold: the dev server keeps them beside the Blender scripts */
+interface Edits { objects?: string[]; deleted?: string[] }
+/** a hand-built model's file as it is edited, and its hand edits. A model whose near parts ship apart (the beaches' bars:
+ *  tools/hero/nearpack.mjs) is read whole from the dev server, which alone has it; the game's file may be zipped */
+async function modelFile(stem: string, file: string): Promise<{ buf: ArrayBuffer; edits: Edits }> {
+  const own = `/__model?kind=landmark&id=${stem}&root=${dataFolder()}`;
+  let edits: Edits = {}, whole = false;
+  try { const m = await fetch(own); if (m.ok) { edits = await m.json() as Edits; whole = m.headers.has('x-model-full'); } } catch { /* a built editor: no dev server */ }
+  const res = await fetch(whole ? `${own}&full=1` : `${host().dataRoot}${file}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error((whole && (await res.json().catch(() => null) as { error?: string } | null)?.error) || `${file}: ${res.status}`);
+  return { buf: await unzipped(await res.arrayBuffer()), edits };
+}
+
 /** a hand-built model opened in the editor: in the window, or where it stands in the game */
 export function openModel(id: string, where: ModelOpen['where'] = 'window', level: ModelOpen['level'] = 'full'): void {
   const l = LANDMARKS.find((x) => x.id === id), file = l ? fileOf(l, level) : null;
@@ -101,16 +117,11 @@ export function openModel(id: string, where: ModelOpen['where'] = 'window', leve
   useModel.setState({ open, loading: `Opening ${open.title}…`, doc: null, saved: null, past: [], future: [], active: null, sel: [], vsel: [], esel: [], osel: [], fade: {}, status: '' });
   void (async () => {
     try {
-      const res = await fetch(`${host().dataRoot}${file}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`${file}: ${res.status}`);
-      const buf = await res.arrayBuffer();
+      const { buf, edits } = await modelFile(open.stem, file);
       await glbRsReady();
       const model = readModel(buf);
-      // (what an earlier session's hand edits hold: the dev server keeps them beside the Blender scripts)
-      let meta: { objects?: string[]; deleted?: string[] } = {};
-      try { const m = await fetch(`/__model?kind=landmark&id=${open.stem}&root=${dataFolder()}`); if (m.ok) meta = await m.json() as typeof meta; } catch { /* a built editor: no dev server */ }
       if (useModel.getState().open !== open) return;
-      const doc = docOf(model, new Set(meta.objects ?? []), meta.deleted ?? []);
+      const doc = docOf(model, new Set(edits.objects ?? []), edits.deleted ?? []);
       useModel.setState({ doc, saved: doc, loading: null, tris0: docTris(doc), active: doc.order.find((k) => !doc.objs[k].inst) ?? null, status: `${open.title}: ${doc.order.length} object${doc.order.length === 1 ? '' : 's'}, ${docTris(doc).toLocaleString()} triangles` });
     } catch (e) {
       if (useModel.getState().open === open) useModel.setState({ loading: `It could not be opened: ${(e as Error).message}` });
@@ -158,14 +169,16 @@ export async function saveModel(): Promise<boolean> {
     const ov = overlayOf(doc), body = writeOverlay(withThatch(ov.objects));
     const res = await fetch(`/__model?kind=landmark&id=${open.stem}&root=${dataFolder()}`, { method: 'POST', body,
       headers: { 'content-type': 'model/gltf-binary', 'x-model-meta': encodeURIComponent(JSON.stringify({ objects: ov.names, deleted: ov.deleted })) } });
-    const out = await res.json().catch(() => null) as { ok?: boolean; error?: string; bytes?: number } | null;
+    const out = await res.json().catch(() => null) as { ok?: boolean; error?: string; bytes?: number; packed?: boolean } | null;
     if (!res.ok || !out?.ok) throw new Error(out?.error ?? `${res.status}`);
+    // (its near parts were packed again, a file a bar: their list is read again, and those loaded let go for the new)
+    if (out.packed) void fetch(`${host().dataRoot}landmarks/near/index.json`, { cache: 'no-store' }).then((r) => r.json() as Promise<NearKitIndex>).then(nearKitsPacked).catch(() => {});
     if (useModel.getState().doc === doc) useModel.setState({ saved: doc });
     else useModel.setState({ saved: doc });
     const l = LANDMARKS.find((x) => x.id === open.id);
     // (the game's own copy made again from the file: the full model on High and Ultra, the far version on the others)
     if (l && open.level !== 'col') refreshGame(l);
-    useModel.getState().say(`${open.title} saved: ${ov.names.length} object${ov.names.length === 1 ? '' : 's'} by hand${ov.deleted.length ? `, ${ov.deleted.length} taken away` : ''}, the file ${((out.bytes ?? 0) / 1e6).toFixed(2)} MB`);
+    useModel.getState().say(`${open.title} saved: ${ov.names.length} object${ov.names.length === 1 ? '' : 's'} by hand${ov.deleted.length ? `, ${ov.deleted.length} taken away` : ''}, the file${out.packed ? 's' : ''} ${((out.bytes ?? 0) / 1e6).toFixed(2)} MB`);
     return true;
   } catch (e) {
     useModel.getState().say(`Not saved: ${(e as Error).message}`);
@@ -1158,9 +1171,7 @@ function AddModel({ hosted }: { hosted: ModelHost | null }) {
     if (hosted?.models) return hosted.models.load(x.id);
     const l = LANDMARKS.find((y) => y.id === x.id);
     if (!l) throw new Error('no such model');
-    const res = await fetch(`${host().dataRoot}${l.file}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`${l.file}: ${res.status}`);
-    const buf = await res.arrayBuffer();
+    const { buf } = await modelFile(stemOf(l.file), l.file);
     await glbRsReady();
     return piecesOfGlb(x.label, buf);
   });

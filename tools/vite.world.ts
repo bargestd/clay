@@ -22,11 +22,13 @@
 // POST /__grass clears grass areas deleted in the editor from the city's data (pipeline/accra_pipeline/grassclear.py).
 // POST /__model?kind=landmark&id=<id>[&root=<data root, v1>] keeps the hand edits made to a hand-built model in the
 // game's model editor (src/editor/model) and lays them over the model the game loads; GET tells them, or with
-// &pristine=1 gives the model as its Blender script made it (see the endpoint below; tools/models/glbmerge.mjs).
-import { spawn } from 'node:child_process';
+// &pristine=1 gives the model as its Blender script made it (see the endpoint below; tools/models/glbmerge.mjs), or with
+// &full=1 the whole of a model whose near parts ship apart (tools/hero/nearpack.mjs).
+import { execFile, spawn } from 'node:child_process';
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 import { bakedEdit } from '../src/roads/cityLook';
 import { handEditsOf, mergeOverlay, objectsOf, printOf } from './models/glbmerge.mjs';
@@ -324,6 +326,12 @@ export function worldEdits(root: string): Plugin {
       // the script's own output put back. GET /__model?kind=landmark&id=<id>: the saved meta ({} when none); with
       // &pristine=1 the model as the script made it (`x-model-pristine` says which file that was: live, kept, or
       // stale when the copy kept is not what the live file was made from).
+      // A model whose near parts ship apart, a file a bar (the beaches: tools/hero/nearpack.mjs, which lists it in
+      // landmarks/near/index.json), is edited whole: its complete file, never shipped, is
+      // models/model-full/<root>/landmarks/<id>.glb. The header `x-model-full` of the plain GET says a model has one,
+      // &full=1 gives it, and a save lays the edits over that one and has the packer make from it what the game loads
+      // (`packed` in the answer). A file kept zipped (a packed model's, its far version, its collision) is read unzipped
+      // and written zipped.
       server.middlewares.use('/__model', (req, res) => {
         const q = new URL(req.url ?? '', 'http://x').searchParams, id = q.get('id') ?? '', data = q.get('root') ?? 'v1';
         const json = (code: number, v: unknown) => {
@@ -337,6 +345,40 @@ export function worldEdits(root: string): Plugin {
         const kept = data === 'v1' ? `${root}/blender/landmarks/edits` : `${root}/models/model-source/${data}/landmarks`;
         const web = `${kept}/${id}.web.glb`, meta = `${kept}/${id}.web.json`;
         const gone = (path: string) => json(404, { ok: false, error: `no such model: ${path.slice(root.length).replace(/^\/+/, '')}` });
+        const lms = `${root}/public/data/${data}/landmarks`, full = `${root}/models/model-full/${data}/landmarks/${id}.glb`;
+        /** the packed models' bars, by model */
+        const bars = async () => JSON.parse(await readFile(`${lms}/near/index.json`, 'utf8').catch(() => '{}')) as Record<string, { bytes: number }[]>;
+        /** the model as it is edited, whole and unzipped, and how the game's file of it is kept: `packed` with its near
+         *  parts apart, `zip` zipped. (A packed model's live file that is not zipped is a whole one its script wrote
+         *  there since: that one is taken, and packed at the next save) */
+        const current = async (): Promise<{ now: Buffer; packed: boolean; zip: boolean } | null> => {
+          const raw = await readFile(live).catch(() => null);
+          if (!raw) return null;
+          const zip = raw.length > 1 && raw[0] === 0x1f && raw[1] === 0x8b;
+          const packed = !!(await bars())[id];
+          if (!packed || !zip) return { now: zip ? gunzipSync(raw) : raw, packed, zip };
+          const now = await readFile(full).catch(() => null);
+          if (!now) throw new Error(`the whole of ${id} is not on this machine (${full.slice(root.length + 1)}): run its Blender script, then node tools/hero/nearpack.mjs ${id.replace(/-beach$/, '')} --live`);
+          return { now, packed, zip };
+        };
+        // written whole and renamed, so a reader never sees half a file
+        const put = async (path: string, bytes: Buffer | string) => { await mkdir(dirname(path), { recursive: true }); await writeFile(`${path}.tmp`, bytes); await rename(`${path}.tmp`, path); };
+        /** the model where the game loads it, as it is kept there: what it comes to, in bytes */
+        const publish = async (bytes: Buffer, how: { packed: boolean; zip: boolean }): Promise<number> => {
+          if (!how.packed) {
+            const out = how.zip ? gzipSync(bytes, { level: 9 }) : bytes;
+            await put(live, out);
+            return out.length;
+          }
+          // (the packer puts the whole one in its place too, once all of it has been packed)
+          const next = `${full}.next`;
+          await put(next, bytes);
+          try {
+            await new Promise<void>((done, fail) => execFile(process.execPath, ['tools/hero/nearpack.mjs', id.replace(/-beach$/, ''), `--from=${next}`, `--root=${data}`, '--live', '--quiet'],
+              { cwd: root, maxBuffer: 1 << 26 }, (e, _out, err) => (e ? fail(new Error(`its near parts could not be packed: ${err.trim().split('\n').pop() || e.message}`)) : done())));
+          } finally { await rm(next, { force: true }); }
+          return (await stat(live)).size + ((await bars())[id] ?? []).reduce((n, k) => n + k.bytes, 0);
+        };
         /** the model as its script made it: the live file while nothing is laid over it, else the copy kept, if it is
          *  what the live file was made from (`stale` otherwise: the script wrote the model since, where this did not see) */
         const scripts = async (now: Buffer) => {
@@ -347,18 +389,25 @@ export function worldEdits(root: string): Plugin {
         };
         if (req.method === 'GET') {
           void (async () => {
+            if (q.get('full') === '1') {
+              const m = await current();
+              if (!m) { gone(live); return; }
+              res.setHeader('content-type', 'model/gltf-binary'); res.setHeader('Cache-Control', 'no-store'); res.statusCode = 200; res.end(m.now);
+              return;
+            }
             if (q.get('pristine') !== '1') {
               let saved: unknown = {};
               try { saved = JSON.parse(await readFile(meta, 'utf8')); } catch { /* none saved */ }
+              if ((await bars())[id]) res.setHeader('x-model-full', '1');
               json(200, saved);
               return;
             }
-            const now = await readFile(live).catch(() => null);
+            const now = (await current())?.now;
             if (!now) { gone(live); return; }
             const { own, stale, from } = await scripts(now);
             res.setHeader('content-type', 'model/gltf-binary'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('x-model-pristine', from);
             res.statusCode = 200; res.end(own ?? stale ?? now);
-          })().catch((e) => json(500, { ok: false, error: String(e) }));
+          })().catch((e) => json(500, { ok: false, error: e instanceof Error ? e.message : String(e) }));
           return;
         }
         const parts: Buffer[] = [];
@@ -372,17 +421,15 @@ export function worldEdits(root: string): Plugin {
             const said = JSON.parse(decodeURIComponent(head)) as { deleted?: unknown; objects?: unknown };
             const names = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
             const deleted = names(said.deleted), objects = names(said.objects);
-            const now = await readFile(live).catch(() => null);
-            if (!now) { gone(live); return; }
-            // written whole and renamed, so a reader never sees half a file
-            const put = async (path: string, bytes: Buffer | string) => { await mkdir(dirname(path), { recursive: true }); await writeFile(`${path}.tmp`, bytes); await rename(`${path}.tmp`, path); };
-            const edited = !!handEditsOf(now), { own } = await scripts(now);
+            const had = await current();
+            if (!had) { gone(live); return; }
+            const { now } = had, edited = !!handEditsOf(now), { own } = await scripts(now);
             if (!objects.length && !deleted.length) {
               // no edits left: their files go, and the model is the script's own again
               await Promise.all([rm(web, { force: true }), rm(meta, { force: true })]);
               if (!own) { json(409, { ok: false, error: `the edits are removed, but ${id} as its script made it is not kept (models/model-source): run its Blender script to have it back` }); return; }
-              if (edited) await put(live, own);
-              json(200, { ok: true, bytes: own.length, objects: 0, deleted: 0 });
+              const bytes = edited ? await publish(own, had) : own.length;
+              json(200, { ok: true, bytes, objects: 0, deleted: 0, packed: had.packed });
               return;
             }
             // (laid over before anything is written: an overlay that cannot be laid over is not kept. Without the
@@ -392,10 +439,11 @@ export function worldEdits(root: string): Plugin {
             if (held.length !== objects.length || held.some((name) => !objects.includes(name))) { json(400, { ok: false, error: `x-model-meta lists ${objects.length} objects, the overlay holds ${held.length}: ${held.join(', ')}` }); return; }
             const merged = mergeOverlay(own ?? now, body, deleted);
             if (!edited) await put(pristine, now);
+            // (before the edits are kept beside the scripts: edits that could not be packed are not kept)
+            const bytes = await publish(merged, had);
             await put(web, body);
             await put(meta, JSON.stringify({ deleted, objects, savedAt: new Date().toISOString() }, null, 1) + '\n');
-            await put(live, merged);
-            json(200, { ok: true, bytes: merged.length, objects: objects.length, deleted: deleted.length });
+            json(200, { ok: true, bytes, objects: objects.length, deleted: deleted.length, packed: had.packed });
           } catch (e) {
             json(500, { ok: false, error: e instanceof Error ? e.message : String(e) });
           }

@@ -92,6 +92,8 @@ const LOOKS30: readonly Look30[] = [
   { far: '#4a7a30', bloom: 0.4, flowers: ['#f080a0', '#d82a4a', '#f2eeec', '#f4b8c8', '#e05a7a', '#f0f4e8', '#f080a0', '#c8203a'] },
   { far: '#3a6a20' }, { far: '#4e7626' }, { far: '#3f7026' }, { far: '#80987e' }, { far: '#4a8a2a' }, { far: '#244c1c' },
 ];
+/** the kinds with petals, bracts or hearts in their tone's own colour */
+export const SHRUB_FLOWERS: readonly boolean[] = LOOKS30.map((l) => !!l.flowers);
 /** each tone's leaf tint: a stand's own greens, a little apart */
 const TINTS: readonly (readonly [number, number, number])[] = [[1, 1, 1], [0.92, 1, 0.9], [1.06, 1.03, 0.94], [0.96, 0.96, 1], [1, 1.04, 0.92], [0.9, 0.95, 0.9], [1.04, 1, 0.98], [0.97, 1.02, 1.02]];
 

@@ -732,6 +732,9 @@ def main(args):
     print("  the fullest hectares:", [(f"{k[0] * 100 + 50},{k[1] * 100 + 50}", v) for k, v in cells.most_common(5)])
     # (the stations, where porters with sacks go too: a middle and a reach each)
     b = pack(out, [(p.x, p.y, min(90.0, math.sqrt(g.area / math.pi))) for g in zones["station"] for p in [g.centroid]])
+    # (and the beaches' umbrellas and benches, laid by hand: beach.py)
+    from .beach import splice
+    b = splice(b)
     import gzip
     print(f"  stands.bin {len(b) / 1e3:.0f} KB, {len(gzip.compress(b, 9)) / 1e3:.0f} KB gzipped")
     if "--dry" not in args and not all_:

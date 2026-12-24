@@ -22,6 +22,7 @@ mod pathgeom;
 mod pathlines;
 mod ped;
 mod placed;
+mod rides;
 mod sound;
 pub mod util;
 mod veh;
@@ -51,7 +52,7 @@ pub const M_BUS: u8 = 6;
 pub const M_MOTO: u8 = 7;
 /// people variants a preset can show, and animation clips (src/npc/assets.ts CLIPS, same order)
 pub const MAX_VARIANT: usize = 16;
-pub const N_CLIP: usize = 40;
+pub const N_CLIP: usize = 48;
 
 #[derive(Default, Clone, Copy)]
 pub struct Cam {
@@ -148,6 +149,8 @@ pub struct Sim {
     pub(crate) t: f32,
     pub(crate) sig_t: f32,
     pub(crate) step_no: u32,
+    /// seconds between the last snapshot and this one (out.rs sip)
+    pub(crate) span: f32,
     pub(crate) warm: f32,
     pub(crate) last_cam: (f32, f32),
     pub(crate) scan: u32,
@@ -244,6 +247,7 @@ pub struct Sim {
     /// the people whose head load is drawn this snapshot: their record's first texel << 8 | near, middle or close (0, 1, 2) << 4 |
     /// what it is (out.rs, cleared each snapshot)
     pub(crate) loads: Vec<u32>,
+    pub(crate) held: Vec<u32>,
     pub(crate) honks: u32,
     /// the far tier: dots on the major roads beyond the simulated radius (flow.rs)
     pub(crate) flow: flow::Flow,
@@ -257,6 +261,8 @@ pub struct Sim {
     pub(crate) snd: sound::Sound,
     /// the street mind: the decisions' slots, the horns lately, the deadlock search (mind.rs)
     pub(crate) mind: mind::Brain,
+    /// the beaches' quad bikes, ridden and for hire (rides.rs)
+    pub(crate) rd: rides::Rides,
     /// the street paths' last answer to the editor, its heights given by the worker (pathlines.rs draws from it)
     pub(crate) paths_kept: Vec<f32>,
     /// the ground's heights the worker gave the street paths' points, for the answers after (pathgeom.rs GroundMemo);
@@ -380,8 +386,8 @@ impl Sim {
             b: birds::Birds::new(cfg.bird_cap),
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
-            drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1), loads: Vec::with_capacity(cfg.hawkers * 3 + 1), hk: hawk::Hawk::new(cfg.hawkers),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, g,
+            drv: Vec::with_capacity(crate::out::DRV_CAP), hair: Vec::with_capacity(cfg.ped_cap + 1), rank: Vec::with_capacity(cfg.ped_cap + 1), lod: vec![0; cfg.ped_cap + cfg.dog_cap + 1], loads: Vec::with_capacity(cfg.hawkers * 3 + 1), held: Vec::with_capacity(out::HELD_CAP), hk: hawk::Hawk::new(cfg.hawkers),
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), rd: rides::Rides::default(), paths_kept: Vec::new(), paths_ground: pathgeom::GroundMemo::new(), paths_fill: Vec::new(), paths_up: Vec::new(), paths_hits: 0, g,
         }
     }
 
@@ -714,6 +720,7 @@ impl Sim {
                     self.spawn_vehicles();
                 }
                 self.step_vehicles();
+                self.step_rides();
                 if self.cfg.park_cap > 0 && (self.step_no % 20 == 11 || self.warm > 0.0) {
                     self.step_parked();
                 }

@@ -13,7 +13,8 @@
 // With none (by day, or the system off) the loop is a uniform branch and nothing else.
 //
 // Per light (4 vec4): position, range; the way it shines, its cone's scale; colour times intensity, its cone's offset;
-// the source's radius squared, a head lamp's 1 / tan(vertical spread) (0: a plain point or spot light), its flags, spare.
+// the source's radius squared, a head lamp's 1 / tan(vertical spread) (0: a plain point or spot light), its flags, and under
+// nought how far above it a floor stops its light (a car's lamps: their half spacing).
 // A head lamp is shaped as a low beam (src/npc/headlights.ts had the same profile in its screen-space pass): across, a
 // hot middle inside a soft edge; up and down, brightest along the aim, cut off sharply above it, a dim floor below.
 
@@ -47,6 +48,9 @@ if ( llHead[1].w > 0.5 ) {
     vec3 llUp = llHead[1].xyz;
     uint llw0 = lllo >> 5u, llw1 = llhi >> 5u;
     int lln = 0;
+    #ifdef LL_FRONT
+    float llRough = saturate( material.roughness * 4.0 - 1.8 );
+    #endif
     for ( uint llw = llw0; llw <= llw1; llw ++ ) {
       uint llm = llw == 0u ? llm4.x : llw == 1u ? llm4.y : llw == 2u ? llm4.z : llm4.w;
       uint lla = llw == llw0 ? ( lllo & 31u ) : 0u;
@@ -62,6 +66,11 @@ if ( llHead[1].w > 0.5 ) {
         vec3 llv = llA.xyz - geometryPosition;
         float lld2 = dot( llv, llv );
         if ( lld2 >= llA.w * llA.w ) continue;
+        #ifdef LL_FRONT
+        // (a surface no light comes through says so: a lamp behind it is no lamp of its own, and takes none of the few a
+        // pixel may have. A bar's bulbs had pushed the lamp over its name board out of it on Medium: a hard line down it)
+        if ( dot( llv, geometryNormal ) <= 0.0 ) continue;
+        #endif
         vec4 llB = llL[lli * 4 + 1], llC = llL[lli * 4 + 2], llD = llL[lli * 4 + 3];
         float llc = 0.0;
         if ( llD.y > 0.0 ) {
@@ -93,6 +102,8 @@ if ( llHead[1].w > 0.5 ) {
             : ( mix( 0.08, 0.025 * llq * llq * llq, smoothstep( 0.8, 1.7, -lle ) ) + 0.92 * exp( -10.0 * lle * lle ) ) * ( 1.0 - smoothstep( 0.55, 1.5, lldn ) );
           llc = llwh * llwv;
         } else {
+          // (a lamp under a floor lights nothing over it: it throws no shadow)
+          if ( llD.w < 0.0 && dot( llv, llUp ) < llD.w ) continue;
           llc = saturate( dot( -llv, llB.xyz ) * inversesqrt( max( lld2, 1e-8 ) ) * llB.w + llC.w );
           llc *= llc;
         }
@@ -104,7 +115,18 @@ if ( llHead[1].w > 0.5 ) {
         llI.direction = lll;
         llI.color = llC.rgb * ( llf * llf * llc / ( lld2 + llD.x ) );
         llI.visible = true;
+        #ifdef LL_HAIR
+        LL_HAIR = 0.5;        // (hair: its strands shade one another, and a lamp has no shadow of its own to show it)
+        #endif
+        #ifdef LL_FRONT
+        vec3 llsp = reflectedLight.directSpecular;
+        #endif
         RE_Direct( llI, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+        #ifdef LL_FRONT
+        // (a lamp behind a rough round thing: its shine runs along the edge, a line thinner than a pixel that broke into
+        // bright dashes on the laths under a thatch at night. The rougher and the more from behind, the less of it)
+        reflectedLight.directSpecular = mix( llsp, reflectedLight.directSpecular, 1.0 - llRough * saturate( - 1.667 * dot( lll, geometryViewDir ) - 0.5 ) );
+        #endif
         // (enough: out of both loops)
         if ( float( ++ lln ) >= llHead[2].x ) { llw = llw1; break; }
       }

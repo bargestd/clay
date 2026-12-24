@@ -1,27 +1,24 @@
-// Checks the worker's landmark builder (src/gen/landmark.ts) against the loader it replaced (three's GLTFLoader and
-// the old main-thread conversion, kept in tools/hero/parity/reference.ts): every model in the registry, full and low,
-// on the game's terrain, compared value for value. Run it after adding or re-exporting a model, and after touching
-// the builder; it also says so when a file uses something the builder does not read.
-//   node tools/hero/landmark_parity.mjs --base=http://localhost:5181/      (a running dev server)
+// Checks the workers' landmark builder in Rust (src/gen/landmarkKernel.ts, wasm/accra-gen/src/landmark.rs) against the
+// TypeScript one (src/gen/landmark.ts), to the bit, and that against the loader it replaced (three's GLTFLoader and the
+// old main-thread conversion, kept in tools/hero/parity/reference.ts) where the old one knows a model's looks: every
+// model in the registry, full, low and what cars hit, on the game's terrain, and the trains. Run it after adding or
+// re-exporting a model, and after touching a builder; it also says so when a file uses something they do not read.
+//   node tools/hero/landmark_parity.mjs [--base=http://localhost:5181/] [--bench=7]      (a running dev server)
+// --bench: the middle time of so many builds each way too: only on a free machine.
 import { launchGpuBrowser } from '../lib.mjs';
 
-const base = process.argv.find((a) => a.startsWith('--base='))?.slice(7) ?? 'http://localhost:5173/';
+const opt = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
+const base = opt('base', 'http://localhost:5173/').replace(/\/?$/, '/'), bench = opt('bench', '');
 const browser = await launchGpuBrowser();
 let failed = false;
 try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('page error:', e.message));
-  await page.goto(`${base}tools/hero/parity/index.html`);
-  await page.waitForFunction(() => window.__parity?.done, null, { timeout: 300000, polling: 250 });
+  await page.goto(`${base}tools/hero/parity/index.html${bench ? `?bench=${bench}` : ''}`);
+  await page.waitForFunction(() => window.__parity?.done, null, { timeout: 600000, polling: 250 });
   const res = await page.evaluate(() => window.__parity);
-  if (res.error) { console.log('failed:', res.error); failed = true; }
-  for (const r of res.rows) {
-    console.log(`${r.ok ? 'same  ' : 'DIFFER'} ${r.file.padEnd(38)} ${String(r.tris).padStart(8)} tris ${String(r.instances).padStart(6)} inst  worker builder ${r.newMs.toFixed(1).padStart(6)} ms, old loader ${r.oldMs.toFixed(1).padStart(6)} ms`);
-    for (const n of r.notes) console.log(`         ${n}`);
-    if (!r.ok) failed = true;
-  }
-  const same = res.rows.filter((r) => r.ok).length;
-  console.log(`${same} of ${res.rows.length} files the same`);
+  console.log(res.text);
+  failed = res.bad > 0;
 } finally {
   await browser.close();
 }

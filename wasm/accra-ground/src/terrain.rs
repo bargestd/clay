@@ -140,6 +140,24 @@ fn coast_model(base: f64, dw: f64, s: f64, top: f64, toe: f64, fade: f64) -> f64
 }
 
 impl Coast {
+    /// signed distance to the open sea's smooth waterline (m, + on land) at world (x, z), bilinear on the stored texels; NaN
+    /// where none are (src/render/gpuocean/coastField.ts coastDistance)
+    #[cfg(feature = "turf")]
+    #[inline]
+    pub fn distance(&self, x: f64, z: f64) -> f64 {
+        let fx = (x - self.x0) / self.res - 0.5;
+        let fy = (self.y1 + z) / self.res - 0.5;
+        if !(fx >= 0.0 && fy >= 0.0 && fx < self.w as f64 - 1.0 && fy < self.h as f64 - 1.0) { return f64::NAN; }
+        let (gi, gj) = (fx.floor(), fy.floor());
+        let (i, j) = (gi as i32, gj as usize);
+        let r = &self.rows[j * 4..j * 4 + 8];
+        if i < r[0] || i + 1 >= r[1] || i < r[4] || i + 1 >= r[5] { return f64::NAN; }
+        let (tx, ty) = (fx - gi, fy - gj);
+        let a = &self.data[(r[2] + (i - r[0]) * 4) as usize..][..5];
+        let b = &self.data[(r[6] + (i - r[4]) * 4) as usize..][..5];
+        (a[0] as f64 * (1.0 - tx) + a[4] as f64 * tx) * (1.0 - ty) + (b[0] as f64 * (1.0 - tx) + b[4] as f64 * tx) * ty
+    }
+
     #[inline]
     fn height(&self, base: f64, x: f64, y: f64) -> f64 {
         let fx = (x - self.x0) / self.res - 0.5;

@@ -32,6 +32,28 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * person `slot` made to do one of the kit's: 0 crouch, 1 stand up, 2 squat, 3 jump (or go over what is ahead), 4 dive
+     * @param {number} slot
+     * @param {number} what
+     * @returns {boolean}
+     */
+    char_do(slot, what) {
+        const ret = wasm.game_char_do(this.__wbg_ptr, slot, what);
+        return ret !== 0;
+    }
+    /**
+     * what person `slot` is doing of the kit's (character/traverse.rs state), with in scratch 0 the clip, 1 its frame (a
+     * climber's height), 2 how they walk, 3 .. 6 what the last jump press found ahead (how far, how high, how deep, the
+     * ground past it; -1 nothing), 7 .. 12 where their wrists rest in their own skeleton (left, right: what the page hangs
+     * a stick or a frame from)
+     * @param {number} slot
+     * @returns {number}
+     */
+    char_doing(slot) {
+        const ret = wasm.game_char_doing(this.__wbg_ptr, slot);
+        return ret;
+    }
+    /**
      * @param {number} slot
      * @returns {boolean}
      */
@@ -108,6 +130,18 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * person `slot` shows clip `id` of the kit where they stand, from `frame` at `rate` (0: held there); -1: no more
+     * @param {number} slot
+     * @param {number} id
+     * @param {number} frame
+     * @param {number} rate
+     * @returns {boolean}
+     */
+    char_show(slot, id, frame, rate) {
+        const ret = wasm.game_char_show(this.__wbg_ptr, slot, id, frame, rate);
+        return ret !== 0;
+    }
+    /**
      * A person of `variant` (skeleton `skel`) on its feet at a city point (three.js x, y, z), facing `heading`
      * (clockwise from north, rad). Returns its slot, or -1.
      * @param {number} variant
@@ -132,6 +166,16 @@ export class Game {
      */
     char_stroll(slot, heading, speed) {
         const ret = wasm.game_char_stroll(this.__wbg_ptr, slot, heading, speed);
+        return ret !== 0;
+    }
+    /**
+     * how person `slot` walks: 0 as everyone, 1 old and slow, 2 a shuffle, 3 with a stick, 4 with a walking frame
+     * @param {number} slot
+     * @param {number} style
+     * @returns {boolean}
+     */
+    char_style(slot, style) {
+        const ret = wasm.game_char_style(this.__wbg_ptr, slot, style);
         return ret !== 0;
     }
     /**
@@ -445,6 +489,25 @@ export class Game {
         wasm.game_pg_clear(this.__wbg_ptr, keep_vehicle);
     }
     /**
+     * A ladder to climb (the moves kit's): its foot at a city point (three.js x, y, z), climbed facing `heading` (clockwise
+     * from north, rad), leaning `lean` from upright (rad), its top `h` over its foot
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @param {number} lean
+     * @param {number} h
+     */
+    pg_ladder(x, y, z, heading, lean, h) {
+        wasm.game_pg_ladder(this.__wbg_ptr, x, y, z, heading, lean, h);
+    }
+    /**
+     * the moves kit's ladders gone
+     */
+    pg_ladders_clear() {
+        wasm.game_pg_ladders_clear(this.__wbg_ptr);
+    }
+    /**
      * Vehicle `slot` set going at `speed` (m/s) the way it faces; `hold`: an autopilot holds that speed and way until
      * its first hard contact, after which it brakes (`brake_after`) or rolls on. False when there is no such vehicle.
      * @param {number} slot
@@ -627,6 +690,19 @@ export class Game {
         wasm.game_set_gaits(this.__wbg_ptr, idle, walk, jog, run, fast);
     }
     /**
+     * The moves kit (character/traverse.rs): its clips' records (ACT_REC floats each, in its order) and their root
+     * tracks, the game's clips holding theirs already (set_anim). Only the page that asks for it has it.
+     * @param {Float32Array} recs
+     * @param {Float32Array} roots
+     */
+    set_kit(recs, roots) {
+        const ptr0 = passArrayF32ToWasm0(recs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(roots, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.game_set_kit(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
      * Each street variant's head load, six floats a variant (src/game/draw.ts loadBoxes, from its model): the load's
      * centre and half extents in the variant's rest pose (m); all 0 for a variant that carries none.
      * @param {Float32Array} v
@@ -777,6 +853,41 @@ export class Game {
      */
     step(first) {
         wasm.game_step(this.__wbg_ptr, first);
+    }
+    touch_clear() {
+        wasm.game_touch_clear(this.__wbg_ptr);
+    }
+    /**
+     * how many marks wait, and the list's address (accra-touch `sheet`: the header and the marks, 32 bytes each)
+     * @returns {number}
+     */
+    touch_n() {
+        const ret = wasm.game_touch_n(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the sea's level now (m over its mean)
+     * @param {number} level
+     */
+    touch_sea(level) {
+        wasm.game_touch_sea(this.__wbg_ptr, level);
+    }
+    /**
+     * @returns {number}
+     */
+    touch_sheet() {
+        const ret = wasm.game_touch_sheet(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * write what touches the ground within `r` of (x, z), world metres, at most `cap` marks a list (0: nothing)
+     * @param {number} x
+     * @param {number} z
+     * @param {number} r
+     * @param {number} cap
+     */
+    touch_window(x, z, r, cap) {
+        wasm.game_touch_window(this.__wbg_ptr, x, z, r, cap);
     }
     traffic_arrive() {
         wasm.game_traffic_arrive(this.__wbg_ptr);

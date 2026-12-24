@@ -198,6 +198,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   terrain.bed = new RoadBed(m.terrain.detail.bounds);
   for (const b of bedsWaiting.values()) terrain.bed.set(b.ci, b.cj, b.tile);
   bedsWaiting.clear();
+  if (m.rides) await rides(s, m.dataRoot, m.rides);
   drawn = new MeshGround(terrain);
   pointsOf(s);
   standOn(-Infinity, -Infinity, Infinity, Infinity);
@@ -239,6 +240,26 @@ let points: [number, number, number, number][] = [];
 function pointsOf(s: Sim): void {
   points = [[s.n_spots(), s.sx_ptr(), s.sy_ptr(), s.sz_ptr()], [s.n_bird_spots(), s.bx_ptr(), s.by_ptr(), s.bz_ptr()],
     [s.n_parking(), s.kx_ptr(), s.ky_ptr(), s.kz_ptr()], [s.n_wander(), s.wx_ptr(), s.wy_ptr(), s.wz_ptr()]];
+  // (the beaches' rides, last: standNew reads the wander points by their place)
+  if (s.rides_n()) points.push([s.rides_n(), s.rides_x_ptr(), s.rides_y_ptr(), s.rides_z_ptr()]);
+}
+/** The beaches' rides (public/data/v1/beach-rides.json, docs/worklog/quads-session.md) handed to the simulation as numbers
+ *  (rides.rs set_rides); the kinds it does not ride (a horse) are left out. Without the file: no quads. */
+async function rides(s: Sim, root: string, o: { model: number; most: number }): Promise<void> {
+  type Ride = { kind?: string; path: number[][]; loop?: string; count?: number; speed?: number[]; width?: number };
+  type Hire = { kind?: string; x: number; y: number; heading?: number; colour?: string };
+  const PAINT: Record<string, number> = { red: 0xc4161c, blue: 0x1a4fa8, yellow: 0xe8b008, green: 0x1f7a35, black: 0x16181b };
+  try {
+    const r = await fetch(root + 'beach-rides.json');
+    if (!r.ok) return;
+    const j = (await r.json()) as { rides?: Ride[]; parked?: Hire[] };
+    const a = (j.rides ?? []).filter((t) => t.kind === 'quad' && t.path?.length > 1), p = (j.parked ?? []).filter((t) => t.kind === 'quad');
+    const d = [a.length];
+    for (const t of a) d.push(t.count ?? 1, (t.speed?.[0] ?? 10) / 3.6, (t.speed?.[1] ?? 30) / 3.6, t.loop === 'loop' ? 1 : 0, t.width ?? 3.8, t.path.length, ...t.path.flatMap(([x, y]) => [x, y]));
+    d.push(p.length);
+    for (const t of p) d.push(t.x, t.y, t.heading ?? 0, PAINT[t.colour ?? ''] ?? (/^#?[0-9a-f]{6}$/i.test(t.colour ?? '') ? parseInt(t.colour!.replace('#', ''), 16) : -1));
+    s.set_rides(Float32Array.from(d), o.model, o.most);
+  } catch (e) { console.warn('street life: beach-rides.json could not be read', e); }
 }
 /** the street paths' edits applied at the start (ms), told with 'ready' */
 let pathsMs = 0;
@@ -271,6 +292,7 @@ function standOn(x0: number, y0: number, x1: number, y1: number): void {
     const x = new Float32Array(buf, xp, n), y = new Float32Array(buf, yp, n), z = new Float32Array(buf, zp, n);
     for (let i = 0; i < n; i++) if (x[i] >= x0 && x[i] <= x1 && y[i] >= y0 && y[i] <= y1) z[i] = drawn.at(x[i], y[i]);
   }
+  sim?.rides_ready();
 }
 /** A road chunk's ground laid flat came, changed or went: what stands in it is put on it again, and the roads that
  *  reach into it ask for their heights again (those in use keep their old ones until the new come; those far from the

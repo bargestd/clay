@@ -5,6 +5,7 @@ import type { NightPixels } from '../gen/nightPainter';
 import type { ChunkMesh } from '../gen/buildings';
 import type { HeroMesh } from '../gen/hero/out';
 import type { LandmarkMesh } from '../gen/landmark';
+import type { NearKitMesh } from '../gen/nearKit';
 import type { RoadBase, RoadDetail } from '../gen/roads';
 import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
@@ -32,14 +33,15 @@ import type { CarportEdit } from '../gen/carports';
  *  `cj` is the chunk's key (ci * 4096 + cj) */
 /** 'collide': the chunk as collision for the game (src/gen/collide.ts); its `file` is the buildings', roads' and walls'
  *  packs joined by '|' */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide' | 'bridges' | 'rparts';
+/** 'nearkit': a beach bar's fittings (src/render/nearKits.ts, Quality.barKit); the layer has its own sites, the job's `cj` is the
+ *  model's index in the registry and `file` the bar's own file */
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide' | 'bridges' | 'rparts' | 'nearkit';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
   /** each building chunk's occluders for the occlusion worker (Quality.occlusion > 0; src/gen/occluders.ts) */ occluders?: boolean;
-  /** the roofs' kinds (Quality.roofKit; M5 only) */ roofKit?: number;
-  /** the share of secret roofs built (Quality.secretRoofs; M5 with roofKit only) */ secretRoofs?: number;
-  /** the share of pitched-roof houses with tanks on a stand in the yard (Quality.yardTanks; M5 only) */ yardTanks?: number;
+  /** each result's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts) */ nearTops?: boolean;
+  /** the hand-built models by the TypeScript, not the Rust (?landmark=ts: src/gen/landmarkKernel.ts) */ landmarkTs?: boolean;
   /** the route streets' authored buildings (Quality.heroRoutes; default on) */ heroRoutes?: boolean;
   /** the fuel stations' kit (Quality.fuel; default off) */ fuel?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;
@@ -139,6 +141,10 @@ export interface GenChunkResult {
   hero?: HeroMesh | null;
   /** the model of a landmark job (src/gen/landmark.ts) */
   landmark?: LandmarkMesh | null;
+  /** the fittings of a 'nearkit' job (src/gen/nearKit.ts) */
+  kit?: NearKitMesh | null;
+  /** the tops of its flat surfaces (roofs, decks) for the near plane (Quality.nearTops; src/gen/tops.ts) */
+  tops?: Tops | null;
   /** the plants of a 'veg' job */
   veg?: VegChunk | null;
   /** the drains and hedges of a 'lines' job */

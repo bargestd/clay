@@ -10,7 +10,7 @@ import type { Quality } from '../../core/quality';
 import type { Sky } from '../sky';
 import type { VolumetricSky } from '../../sky/volumetricSky';
 import { CityShadow, createSun } from './sunShadow';
-import { DAY_GRADE, Post, type Grade } from './post';
+import { DAY_GRADE, Post, solidCutOuts, type Grade } from './post';
 import { NO_PROBE_LAYER, ReflectionProbe, SKY_LAYER } from './probes';
 import { NightLightsPass, lobbyLights } from './nightLights';
 import { GLASS_ALPHA_GLSL, SSRPass } from './ssr';
@@ -135,6 +135,7 @@ export class Lighting {
     const gl = renderer.getContext();
     renderer.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
     renderer.info.autoReset = false;                      // draws and triangles summed over all passes of a frame
+    if (q.aa !== 'msaa') solidCutOuts();
     this.sun = createSun(Math.max(1, q.shadowCascades), q.shadowRes);
     this.sun.castShadow = q.shadowCascades > 0;
     this.shadow = q.shadowCascades > 0 ? (this.sun.shadow as CityShadow) : null;

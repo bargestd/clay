@@ -5,13 +5,18 @@ import init, { BuildingMesher } from '../wasm/pkg/accra_gen.js';
 import wasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
 import { osmSeed, locationSeed } from '../core/hash';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
-import type { ChunkMesh } from './buildings';
+import { plainBlind, plainWallColour, type ChunkMesh, type StrawMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { rgb565ToLinear, type RGB } from './palettes';
-import { CLS, CTX, PF, RK, RK_CLS, RK_TILED, ST, TYP, planParapetParts, planRoof, planRoofKind, planRoofParts, planSecret, planWall, roofColour, roofKindByte, roofKindColour, secretKind, specOf, wallColour, type RoofKind, type RoofParts, type RoofPlan, type SecretPlan } from './typology';
+import { CLS, CTX, PF, RK, RK_CLS, RK_TILED, ST, TYP, planParapetParts, planRoof, planRoofKind, planRoofParts, planSecret, planWall, roofColour, roofKindByte, roofKindColour, secretKind, specOf, THATCH_EAVE, thatchColour, thatchPitch, wallColour, type RoofKind, type RoofParts, type RoofPlan, type SecretPlan } from './typology';
 import { rand01 } from '../core/hash';
 import type { ChunkBuildingEdits } from './worldEdits';
-import type { HeroSpec } from '../hero/types';
+import type { HeroSpec, ProceduralOverride } from '../hero/types';
+import type { BuildingEdit } from '../data/worldEdits';
+import { OPEN_MAX, OPEN_W, facadeBays, newOpenings, planOpenings, writeConcrete, writeRecord, writeShop } from './openings';
+import { BC, buildingConcrete } from './buildingConcrete';
+import { LOOK_BYTES, concreteOf, packConcrete } from '../surface/look';
+import { balconyCuts, balconyCutsOn, balconyDoors, balconyDoorsFor } from './balconies';
 
 const PARAMS = 12;
 const BYTES = 12;
@@ -43,6 +48,8 @@ const secretTmp: SecretPlan = { style: 0, parapet: 0, pitch: 0, tankDeck: 0 };
 const kindTmp: RoofKind = { kind: 0, age: 0, colour: [0, 0, 0] };
 const partsTmp: RoofParts = { flags: 0, fascia: [0, 0, 0] };
 
+/** the kernel, made if there is none yet (Low and Medium, for the houses with thatch: plainThatch.ts) */
+export async function needBuildingKernel(): Promise<void> { if (!kernel) await initBuildingKernel(); }
 export async function initBuildingKernel(): Promise<void> {
   await init({ module_or_path: wasmUrl });
   kernel = new BuildingMesher();
@@ -141,12 +148,24 @@ function hexLinear(hex: string): RGB {
   return [srgbToLinearByte((v >> 16) & 255), srgbToLinearByte((v >> 8) & 255), srgbToLinearByte(v & 255)];
 }
 
-/** Authored settings on a procedurally built building (HeroSpec.procedural): roof shape, pitch, colours, height. */
-function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
+/** whether a building's settings give it a thatch roof: picked, and not with a shape or a material that takes none */
+export const wantsThatch = (ov?: ProceduralOverride): boolean =>
+  ov?.roofKind === 'thatch' && ov.roof !== 'flat' && ov.roof !== 'secret' && ov.roof !== 'secretGable' && ov.roofMat !== 'concrete';
+
+/** Authored settings on a procedurally built building (HeroSpec.procedural): roof shape, pitch, colours, height. `p`, `b`:
+ *  the building's outline as it stands. */
+function applyOverride(bp: BuildingPlan, spec: HeroSpec, p: DecodedPack, b: number): void {
   const ov = spec.procedural!;
   const plan = { ...bp.roof };
   if (ov.roof) plan.style = ST[ov.roof];
   if (ov.roofMat) plan.roofCls = CLS[ov.roofMat];
+  // (thatch asked for on a roof the generator made flat, or hid behind a parapet: thatch has to stand steep, so a hip. A
+  // shape or a material picked with it stands: a flat, secret or concrete roof takes none)
+  const thatch = roofKit && wantsThatch(ov);
+  if (thatch) {
+    if (plan.style === ST.flat || plan.style >= ST.secret) plan.style = ST.hip;
+    plan.roofCls = RK_CLS[RK.thatch];
+  }
   // (a secret roof is sheet, whatever the material says)
   const secret = plan.style >= ST.secret;
   if (secret) plan.roofCls = CLS.sheet;
@@ -161,8 +180,9 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   if (roofKit && plan.style !== ST.flat && plan.roofCls !== CLS.concrete) {
     if (!bp.roofK) { planRoofKind(kindTmp, bp.typ, bp.ctx, 0, plan.style === ST.skillion, bp.seed, bp.area, bp.hgt); bp.roofK = roofKindByte(kindTmp); if (!ov.roofColour) bp.roofC = kindTmp.colour; }
     let k = ov.roofKind ? RK[ov.roofKind] : bp.roofK & 15;
-    if (secret && RK_TILED(k)) k = secretKind(k, bp.typ, bp.ctx, bp.area, bp.hgt, bp.seed);
-    const age = ov.roofAge ?? (bp.roofK >> 4) / 15;
+    if (secret && (RK_TILED(k) || k === RK.thatch)) k = secretKind(k, bp.typ, bp.ctx, bp.area, bp.hgt, bp.seed);
+    // (thatch with no age picked is a few rains old, each house its own: grey right through only when asked for)
+    const own = (bp.roofK >> 4) / 15, age = ov.roofAge ?? (thatch ? 0.08 + 0.42 * own : own);
     if (ov.roofKind && k !== (bp.roofK & 15) && !ov.roofColour) bp.roofC = roofKindColour(k, rand01(bp.seed, 53));
     bp.roofK = k | (Math.round(Math.min(1, Math.max(0, age)) * 15) << 4);
     plan.roofCls = RK_CLS[k];
@@ -174,6 +194,12 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
     plan.parapet = ov.roof === 'flat' ? 0.9 : secret ? (was ? bp.roof.parapet : 1.2) : 0;
     plan.overhang = ov.roof === 'flat' || secret ? 0 : ov.overhang ?? (plan.roofCls === CLS.tile ? 0.55 : 0.4);
     plan.maxRise = 0;
+  }
+  if (thatch) {
+    // steep, with a deep eave (src/gen/typology.ts), whatever the roof was; the straw its age's colour
+    plan.pitch = ov.pitch ?? thatchPitch(shortSide(p, b, p.quant)); plan.overhang = ov.overhang ?? THATCH_EAVE;
+    plan.parapet = 0; plan.maxRise = 0; plan.tankDeck = 0;
+    bp.roofC = thatchColour((bp.roofK >> 4) / 15, rand01(bp.seed, 53));
   }
   // (the parapet's height and the tanks' open deck, on the roofs that have them)
   if (ov.parapet !== undefined && (plan.style === ST.flat || secret)) plan.parapet = ov.parapet;
@@ -219,7 +245,7 @@ export function planEdited(bp: BuildingPlan, p: DecodedPack, b: number, ox: numb
       bp.g += dg; bp.gmin += dg; bp.yEave += dg; bp.yBase += dg; bp.cx += mv.dx; bp.cy += mv.dy;
     }
   }
-  if (ovs) applyOverride(bp, ovs);
+  if (ovs) applyOverride(bp, ovs, geo ?? p, b);
   return bp;
 }
 
@@ -371,8 +397,10 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
       kernel.set_parts_mode(true);
       kernel.add(rings, ringLen, verts, params, bytes, ox, oy, q);
       kernel.set_parts_mode(false);
-      const m = readKernel(s, k, t0);
-      if (m) { count += m.buildings; tiles.push(m); }
+      const straw = readStraw();
+      // (a tile whose only pitched roofs are thatch has no other parts: a mesh of nothing, with the straw)
+      const m = readKernel(s, k, t0) ?? (straw && emptyTile(s, k, straw, t0));
+      if (m) { if (straw) m.straw = straw; count += m.buildings; tiles.push(m); }
     }
     return tiles.length ? partsOf(s, tiles, count, t0) : null;
   }
@@ -381,7 +409,66 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   // (the loggias the balconies asked for: wasm/accra-gen cuts.rs)
   kernel.set_cuts(new Float32Array(chunkCuts));
   kernel.add(rings, ringLen, verts, params, bytes, ox, oy, q);
-  return readKernel(s, n - (skip?.size ?? 0), t0);
+  const mesh = readKernel(s, n - (skip?.size ?? 0), t0);
+  if (mesh && openRec) { mesh.opens = kernel.opens(); mesh.openRec = openRec; if (openDebug) mesh.openDoors = new Float32Array(openDoors); }
+  return mesh;
+}
+
+/** Low and Medium (Quality.m5 off): the buildings of a chunk that have thatch (`specs`: pack index -> settings), built by
+ *  the kernel as High has them from afar (wasm thatch_shell.rs) in the plain shells' layout (its plain_uvs), with the
+ *  walls' colour and windows the plain shells give them. Null before the kernel is in (src/gen/plainThatch.ts). */
+export function plainThatchShells(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, specs: Map<number, HeroSpec>,
+  edits?: Pick<ChunkBuildingEdits, 'moved' | 'shaped' | 'geo'> | null): ChunkMesh | null {
+  if (!kernel || !specs.size) return null;
+  const t0 = performance.now(), n = s.count, [ox, oy] = chunkCentre, geo = edits?.geo ?? p;
+  const params = new Float32Array(n * PARAMS).fill(-1), bytes = new Uint8Array(n * BYTES), bp = newPlan();
+  const was = roofKit;
+  roofKit = true;                                  // (the kinds are off on these presets: thatch is one)
+  for (const [b, spec] of specs) {
+    planEdited(bp, p, b, ox, oy, terrain, spec, edits);
+    if (!spec.procedural?.wall) bp.wallC = plainWallColour(p, b, bp.seed);
+    bp.typ = plainBlind(p.type[b]) ? TYP.kiosk : TYP.unknown;
+    // (the eaves' height in the floors' place, which nothing reads here but plain_uvs: no window over them)
+    writeInput(bp, geo, b, params, bytes, b - s.first, Math.round((bp.yEave - bp.g) * 10));
+  }
+  roofKit = was;
+  const { rings, ringLen, verts } = chunkRings(geo, s);
+  kernel.clear();
+  kernel.set_cuts(new Float32Array(0));
+  kernel.add(rings, ringLen, verts, params, bytes, ox, oy, p.quant);
+  kernel.plain_uvs();
+  const m = readKernel(s, specs.size, t0);
+  if (m) { m.buildings = specs.size; delete m.styles; delete m.walls; }
+  return m;
+}
+
+/** building `b`'s openings (src/gen/openings.ts) as its record at `k`: on its outline as the kernel builds it (`g`, the
+ *  pack as edited) with the editor's settings (`ed`) */
+/** the chunk's loggias for the kernel (BuildingMesher::set_cuts, 7 floats a hole) */
+const chunkCuts: number[] = [];
+/** the chunk being built is the pack's (its buildings have balconies), not the placed buildings' */
+let balcHere = true;
+
+function planRecord(bp: BuildingPlan, g: DecodedPack, b: number, ox: number, oy: number, floors: number, ed: BuildingEdit | undefined, out: Uint8Array | null, k: number): void {
+  const q = g.quant, r0 = g.ringFirst[b], v0 = g.ringVert[r0], n = Math.min(g.ringLen[r0], 1024);
+  for (let j = 0; j < n; j++) { openRing[2 * j] = ox + g.verts[(v0 + j) * 2] * q; openRing[2 * j + 1] = oy + g.verts[(v0 + j) * 2 + 1] * q; }
+  const front = bp.typed && g.front ? g.front[b] : 255, party = bp.typed && g.party ? g.party[b] : 0;
+  planOpenings(openTmp, bp.typ, bp.ctx, bp.seed, openRing, n, front, party, floors, bp.roof.style === ST.flat || bp.roof.style >= ST.secret,
+    bp.wallCls === CLS.glass, ed);
+  // (the doors behind its balconies, Quality.balconies: src/gen/balconies.ts)
+  if (balconyDoors && balcHere) {
+    balconyDoorsFor(openTmp, bp, bp.wallCls === CLS.glass, openRing, n, front, party, floors, ed?.balcony);
+    for (let j = 0; j < balconyCuts.length; j += 6) chunkCuts.push(k, balconyCuts[j], balconyCuts[j + 1], balconyCuts[j + 2], balconyCuts[j + 3], balconyCuts[j + 4], balconyCuts[j + 5]);
+  }
+  if (out) writeRecord(openTmp, out, k);
+  if (out && bp.conc) writeConcrete(out, k, bp.conc, bp.yEave + bp.roof.parapet, bp.concLook);
+  if (out && openDebug && openTmp.door.edge >= 0) {
+    const e = openTmp.door.edge, x0 = openRing[2 * e], y0 = openRing[2 * e + 1], x1 = openRing[2 * ((e + 1) % n)], y1 = openRing[2 * ((e + 1) % n) + 1];
+    const L = Math.hypot(x1 - x0, y1 - y0), B = facadeBays(bp.typ, bp.wallCls === CLS.glass, L, bp.seed & 255, e);
+    const t = Math.min(1, (B.margin + (openTmp.door.bay + 0.5) * B.bw) / Math.max(L, 1e-3));
+    // (counter-clockwise ring: outward is to the right of the edge)
+    openDoors.push(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, (y1 - y0) / L, -(x1 - x0) / L, openTmp.door.kind, b);
+  }
 }
 
 /** the kernel's mesh as a chunk mesh (`n`: the buildings asked for, less those the kernel skipped) */
@@ -419,10 +506,35 @@ function perimeter(p: DecodedPack, b: number, q: number): number {
   return L;
 }
 
+/** the short side (m) a building's outline would have as a rectangle of its area and its length round: what its roof
+ *  spans */
+function shortSide(p: DecodedPack, b: number, q: number): number {
+  const v0 = p.ringVert[p.ringFirst[b]], n = p.ringLen[p.ringFirst[b]];
+  let a = 0;
+  for (let k = 0; k < n; k++) { const i = (v0 + k) * 2, j = (v0 + (k + 1) % n) * 2; a += p.verts[i] * p.verts[j + 1] - p.verts[j] * p.verts[i + 1]; }
+  const h = perimeter(p, b, q) / 4;
+  return h - Math.sqrt(Math.max(0, h * h - Math.abs(a / 2) * q * q));
+}
+
+/** the thatch roofs' straw of the parts' pass just run (wasm thatch.rs), null with none */
+function readStraw(): StrawMesh | null {
+  const k = kernel!;
+  if (!k.straw_count()) return null;
+  const o = k.straw_origin(), positions = k.straw_positions(), idx = k.straw_indices();
+  return { origin: [o[0], o[1]], positions, normals: k.straw_normals(), uvs: k.straw_uvs(), colors: k.straw_colors(), pbr: k.straw_pbr(),
+    indices: positions.length / 3 < 65536 ? new Uint16Array(idx) : idx, bounds: k.straw_bounds() };
+}
+
 /** the roofs' parts are cut into PART_TILES x PART_TILES tiles a chunk (125 m), drawn each by its distance */
 export const PART_TILES = 4;
 const CHUNK_HALF = 250;
 const EMPTY_F = new Float32Array(0), EMPTY_B = new Uint8Array(0), EMPTY_I = new Uint16Array(0);
+/** a tile with nothing but thatch roofs' straw (arrays of its own, which its message hands over), its bounds the straw's */
+function emptyTile(s: ChunkSlice, n: number, straw: StrawMesh, t0: number): ChunkMesh {
+  const [x, y] = straw.origin, b = straw.bounds;
+  return { ci: s.ci, cj: s.cj, buildings: n, positions: new Float32Array(0), uvs: new Float32Array(0), colors: new Uint8Array(0), indices: new Uint16Array(0),
+    bounds: new Float32Array([b[0] + x, b[1], b[2] - y, b[3] + x, b[4], b[5] - y]), genMs: performance.now() - t0 };
+}
 /** a chunk's parts: its tiles' meshes under one record, with nothing of its own */
 function partsOf(s: ChunkSlice, tiles: ChunkMesh[], buildings: number, t0: number): ChunkMesh {
   const b = new Float32Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);

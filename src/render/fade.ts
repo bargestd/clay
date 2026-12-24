@@ -76,6 +76,14 @@ export const FADE = {
   /** the telecom masts' surfaces (src/render/masts.ts): chipped paint, galvanising, concrete, each its own scan; a tube
    *  is a few pixels wide beyond */
   mast: { near: 22, far: 55, mask: 0.3 },
+  /** thatch's scanned straw (src/surface/thatch.ts, Quality.thatch); beyond, its bundles, courses and weather in the
+   *  straw's mean colour (a straw is far under a pixel by then) */
+  thatch: { near: 16, far: 48, mask: 0.35 },
+  /** the straw's depth (the march through it): from 0.6 of Quality.thatchFar to it (setFadeReach) */
+  thatchRelief: { near: 0, far: 0, mask: 0.3 },
+  /** the beach bars' boards, canes and weaves (src/surface/bar.ts, Quality.barTex): the scans' slopes; their colour
+   *  stays, small enough by then to be its own mean */
+  bar: { near: 14, far: 34, mask: 0 },
 } satisfies Record<string, FadeKind>;
 
 export type FadeName = keyof typeof FADE;

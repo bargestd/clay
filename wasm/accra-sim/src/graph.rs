@@ -291,6 +291,10 @@ pub struct Graph {
     pub ky: Vec<f32>,
     pub kz: Vec<f32>,
     pub khd: Vec<f32>,
+    /// how full a car park of its own is kept (of 255; 0: a street's verge, filled by how busy the street is), and which
+    /// places are such a car park's
+    pub kown: Vec<u8>,
+    pub klots: Vec<u32>,
     /// where people are on foot away from the roads: points (a kind each) and, per point, the points it is linked to
     pub wx: Vec<f32>,
     pub wy: Vec<f32>,
@@ -479,6 +483,10 @@ impl Graph {
             g.kx.push(i32le(d, o) as f32 * 0.1);
             g.ky.push(i32le(d, o + 4) as f32 * 0.1);
             g.khd.push(d[o + 8] as f32 * (core::f32::consts::TAU / 256.0));
+            g.kown.push(d[o + 10]);
+            if d[o + 10] > 0 {
+                g.klots.push(g.kown.len() as u32 - 1);
+            }
             o += 12;
         }
         g.kz = vec![f32::NAN; nk];

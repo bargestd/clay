@@ -26,6 +26,8 @@ const TUNED_M = airMass(elOf(TUNED_SUN));
 export class Sky {
   readonly mesh: THREE.Mesh;
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+  /** the look's exposure without the lighting chain (which has its own) */
+  exposure = 1;
   readonly sun = new THREE.DirectionalLight(SUN_COLOUR, 2.5);
   /** the sky's share of its daytime fill at the sun's height now (1 at night, where the night palette is the fill):
    *  the hemisphere light and, where no volumetric sky colours it, the dome the environment is made from. The lighting
@@ -95,7 +97,7 @@ export class Sky {
     this.hemi.color.set(P.hemiSky); this.hemi.groundColor.set(P.hemiGround); this.hemi.intensity = P.hemi * this.fill;
     this.sun.color.set(SUN_COLOUR).multiply(this.tint);
     this.sun.intensity = P.sun * k;
-    this.renderer.toneMappingExposure = P.exposure;
+    this.renderer.toneMappingExposure = this.exposure = P.exposure;
     this.fog.color.set(P.fog).multiplyScalar(this.fill);
     if (this.override) {
       const { dome, haze } = this.override;

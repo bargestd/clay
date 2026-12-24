@@ -54,6 +54,7 @@ import type { Gates } from '../render/gates';
 import type { Signals } from '../traffic/signals';
 import type { HeadEdits } from '../traffic/headEdits';
 import type { LandmarkFlags } from '../render/flags/landmarkFlags';
+import type { BarLights } from '../render/lights/bars';
 
 /** what the status bar shows about the flight, read twice a second */
 export interface FlightReadout {
@@ -139,6 +140,7 @@ export interface EditorHost {
     /** the selling points (src/editor/modules/cityStands.tsx); null with Quality.trade 0 */
     trade: Trade | null };
   landmarkFlags: LandmarkFlags | null;
+  barLights: BarLights | null;
   /** the ambient sound (src/sound/ambience.ts: the sounds placed and the weather's); null with Quality.sounds 0 */
   ambience: Ambience | null;
   /** the sculpting's texture on the terrain (src/render/sculptAtlas.ts), made the first time it is asked for (the

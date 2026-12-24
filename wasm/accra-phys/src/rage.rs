@@ -16,7 +16,7 @@ use crate::character::State;
 use crate::gesture::{near_miss, Gesture, Move};
 use crate::layout::*;
 use crate::tune::{get, on, T};
-use crate::vehicle::two_wheeled;
+use crate::vehicle::astride;
 use crate::{push_ev, Game, MODEL_REC};
 use rapier3d::prelude::*;
 use wasm_bindgen::prelude::*;
@@ -217,7 +217,7 @@ impl Game {
         let Some(Some(v)) = self.vehicles.get(self.possessed as usize) else { return };
         let m = &self.models[v.model as usize * MODEL_REC..(v.model as usize + 1) * MODEL_REC];
         // (an okada's rider is its own, a bicycle's rider is drawn on it by ride.rs; a model with no seat has nobody drawn)
-        if two_wheeled(v.role) || m[11] < 0.5 {
+        if astride(v.role) || m[11] < 0.5 {
             return;
         }
         let b = &self.ph.w.bodies[v.body];

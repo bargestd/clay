@@ -13,6 +13,20 @@ use crate::ped::*;
 use crate::util::{hash32, turn, unit};
 use crate::{Sim, M_MOTO, NONE, STEP};
 
+/// two clothes' colours (packed: util.rs pack_rgb, a root a channel) of the same strong hue; whites, greys and darks never
+fn alike(a: f32, b: f32) -> bool {
+    let of = |c: f32| {
+        let c = c.max(0.0) as u32;
+        let v = [c >> 16 & 255, c >> 8 & 255, c & 255].map(|q| (q * q) as f32);
+        let (hi, lo) = (v[0].max(v[1]).max(v[2]), v[0].min(v[1]).min(v[2]));
+        (hi > 1600.0 && lo < 0.62 * hi).then(|| v.map(|q| q / hi))
+    };
+    match (of(a), of(b)) {
+        (Some(p), Some(q)) => (0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>() < 0.09,
+        _ => false,
+    }
+}
+
 /// what is carried (the pieces `load-*` of the family `hawkers`, in this order; 0 nothing)
 pub const L_WATER: u8 = 1;
 pub const L_SACHETS: u8 = 2;
@@ -29,11 +43,34 @@ pub const LOAD_KINDS: usize = 10;
 pub const MAX_GROUP: usize = 8;
 const GROUP_MOST: usize = 4;
 pub const MAX_STAND: usize = 1024;
+/// a stand's people come while it is in view only from this far off (m)
+const SEEN: f32 = 70.0;
+/// Tables and benches have people within this of the player (m), with 260 people for the stands (fewer: nearer by, share_out);
+/// they come into view only past SEATS_SEEN of it (they sit, in the shade), and stay as far as SEATS_KEEP of it. Where there
+/// are such places the stands with a seller past SELLERS go short first
+const SEATS: f32 = 64.0;
+const SEATS_SEEN: f32 = 0.75;
+const SEATS_KEEP: f32 = 1.19;
+const SELLERS: f32 = 100.0;
+/// how likely a place to sit is taken at the busiest hour; at a table somebody has come to, each of its places; somebody
+/// who stands by it
+const SEATED: f32 = 0.7;
+const TAKEN: f32 = 0.75;
+/// how far apart (m) two in the very same clothes stand or sit (twin)
+const APART: f32 = 9.0;
+/// how far apart (m) two at one table sit at most
+const TABLE: f32 = 2.4;
+const LOOKING: f32 = 0.3;
 /// numbers a stand in set_stands: its key, east, north, height, yaw (three's: 0 its front to the north), how busy (0 to
 /// 1), the seller's place (right of it, behind it: the recipe's x and z) and pose (below 0 no seller; 0 standing, 1
 /// seated), how many customers' places, then four of them; and how far over the stand's height the seller's feet are (m: a
-/// kiosk's floor, the slope) and each customer's
-pub const STAND_F: usize = 23;
+/// kiosk's floor, the slope) and each customer's; then what each customer does there: 0 stands and looks at it, else a
+/// thousand times A_SIT and on, and the way they face (degrees, as the stand's yaw goes, from its front)
+pub const STAND_F: usize = 27;
+const A_SIT: u32 = 1;
+const A_LOUNGE: u32 = 2;
+const A_DRINK: u32 = 3;
+const A_DANCE: u32 = 4;
 /// circles where porters go (stations, lorry parks, wholesale streets)
 const MAX_PORT: usize = 64;
 
@@ -108,11 +145,27 @@ pub struct Stand {
     /// the seller's feet over the stand's height (m), and each customer's
     pub floor: f32,
     pub feet: [f32; 4],
+    pub act: [f32; 4],
     /// people there now; `done`: looked at since it came into range (with or without anyone)
     pub n: u8,
     pub done: bool,
+    /// it was not in the list before this one: its goods have only just come (the ground under it, a jump, the editor),
+    /// so its people come with it, seen or not
+    pub fresh: bool,
     /// its place in the page's list: 0 the nearest to the player
     pub rank: u16,
+}
+
+/// places held for the sellers of the stands the player walks up to
+fn spare_of(most: usize) -> usize {
+    most / 10 + 2
+}
+
+impl Stand {
+    /// a table, benches: places to sit and nobody who sells there (a dance floor is not one: it fills while there is music)
+    fn seats(&self) -> bool {
+        self.pose < 0 && (self.act[..self.nc as usize].iter().all(|a| (*a / 1000.0) as u32 != A_DANCE))
+    }
 }
 
 pub struct Hawk {
@@ -124,6 +177,14 @@ pub struct Hawk {
     pub on: bool,
     /// the stands by rank (`stands` is by key)
     order: Vec<u16>,
+    /// how many of the nearest stands have their people, how full the tables and benches near are, how near that is, and
+    /// how far off a seller may come in view (share_out)
+    keep: usize,
+    seats: f32,
+    seats_r: f32,
+    seen: f32,
+    /// until when the stands new in the list may get their people in view (Stand::fresh)
+    fresh_to: f64,
     cursor: usize,
     /// people standing at the page's stands, and people on foot with a load (hawkers at lights left out)
     pub at_stands: usize,
@@ -138,7 +199,7 @@ impl Hawk {
     pub fn new(cap: usize) -> Hawk {
         let g = Group { de: NONE, n: 0, side: 1.0, s: 0.0, r: 0.0, raise: 0.0, lo: 0.0, hi: 0.0 };
         let m = Man { ped: NONE, grp: 0, j: 0, phase: P_BASE, line: 0, intent: 0, s: 0.0, r: 0.0, to_s: 0.0, timer: 0.0 };
-        Hawk { grp: [g; MAX_GROUP], man: vec![m; cap], n: 0, stands: Vec::with_capacity(if cap > 0 { MAX_STAND } else { 0 }), on: false, order: Vec::with_capacity(if cap > 0 { MAX_STAND } else { 0 }), cursor: 0, at_stands: 0, walking: 0,
+        Hawk { grp: [g; MAX_GROUP], man: vec![m; cap], n: 0, stands: Vec::with_capacity(if cap > 0 { MAX_STAND } else { 0 }), on: false, order: Vec::with_capacity(if cap > 0 { MAX_STAND } else { 0 }), keep: 0, seats: 1.0, seats_r: SEATS, seen: SEEN, fresh_to: 0.0, cursor: 0, at_stands: 0, walking: 0,
             ports: Vec::new(), refused: [NONE; 64], refused_n: 0 }
     }
 }
@@ -173,7 +234,7 @@ impl Sim {
                 continue;
             }
             next.push(Stand { key: q[0] as u32, x: q[1], y: q[2], z: q[3], yaw: q[4], busy: q[5].clamp(0.0, 1.0), seller: [q[6], q[7]], pose: q[8] as i8, nc: (q[9].max(0.0) as u8).min(4),
-                cust: core::array::from_fn(|k| [q[10 + k * 2], q[11 + k * 2]]), floor: if q[18].is_finite() { q[18] } else { 0.0 }, feet: core::array::from_fn(|k| if q[19 + k].is_finite() { q[19 + k] } else { 0.0 }), n: 0, done: false, rank: next.len() as u16 });
+                cust: core::array::from_fn(|k| [q[10 + k * 2], q[11 + k * 2]]), floor: if q[18].is_finite() { q[18] } else { 0.0 }, feet: core::array::from_fn(|k| if q[19 + k].is_finite() { q[19 + k] } else { 0.0 }), act: core::array::from_fn(|k| q[23 + k].max(0.0)), n: 0, done: false, fresh: true, rank: next.len() as u16 });
         }
         // (by key, to find each person's stand again)
         next.sort_unstable_by_key(|s| s.key);
@@ -189,6 +250,11 @@ impl Sim {
         }
         self.hk.on = true;
         let old = std::mem::replace(&mut self.hk.stands, next);
+        for o in &old {
+            if let Ok(k) = self.hk.stands.binary_search_by_key(&o.key, |s| s.key) {
+                self.hk.stands[k].fresh = false;
+            }
+        }
         for i in 0..self.p.hi {
             if !self.p.alive[i] {
                 continue;
@@ -199,7 +265,7 @@ impl Sim {
                 let o = old[self.p.spot[i] as usize];
                 let at = self.hk.stands.binary_search_by_key(&o.key, |s| s.key).ok().filter(|&k| {
                     let s = &self.hk.stands[k];
-                    (s.x - o.x).abs() + (s.y - o.y).abs() + (s.z - o.z).abs() < 0.05 && (s.yaw - o.yaw).abs() < 0.01 && s.seller == o.seller && s.cust == o.cust && (s.floor - o.floor).abs() < 0.01 && (0..4).all(|k| (s.feet[k] - o.feet[k]).abs() < 0.01)
+                    (s.x - o.x).abs() + (s.y - o.y).abs() + (s.z - o.z).abs() < 0.05 && (s.yaw - o.yaw).abs() < 0.01 && s.seller == o.seller && s.cust == o.cust && s.act == o.act && (s.floor - o.floor).abs() < 0.01 && (0..4).all(|k| (s.feet[k] - o.feet[k]).abs() < 0.01)
                 });
                 match at {
                     Some(k) => {
@@ -215,6 +281,8 @@ impl Sim {
             }
         }
         self.hk.cursor = 0;
+        self.hk.fresh_to = self.t as f64 + 2.0;
+        self.share_out();
         self.hk.stands.len()
     }
 
@@ -269,32 +337,88 @@ impl Sim {
     }
 
     // ---------------------------------------------------------------- the stands' people
+    /// Once a list of stands: how many of the nearest have their people, and how full the tables and benches round the
+    /// player are. Three quarters of the people may be sellers, the nearest first, each with the customers of their stand.
+    /// The places at tables and benches, where nobody sells, share evenly what the stands round them leave: a beach has a
+    /// thousand such places round the player, and filled from the nearest on they were full as far as 25 m and empty past
+    /// it. What they do not take goes to the sellers further off.
+    fn share_out(&mut self) {
+        let most = self.cfg.stand_people;
+        let (cx, cy) = (self.cam.x, self.cam.y);
+        // (the same crowd to look at with fewer people: a smaller circle of them)
+        let k = (most as f32 / 260.0).sqrt().clamp(0.55, 1.1);
+        let (seats_r, sell_r) = (SEATS * k, SELLERS * k);
+        let keep_r = seats_r * SEATS_KEEP;
+        let (mut all, mut near, mut sellers, mut sure, mut want) = (0, 0, 0, 0.0f32, 0.0f32);
+        for &k in &self.hk.order {
+            if sellers * 4 >= most * 3 {
+                break;
+            }
+            all += 1;
+            let s = &self.hk.stands[k as usize];
+            let d2 = (s.x - cx).powi(2) + (s.y - cy).powi(2);
+            let places = if d2 < keep_r * keep_r { (0..s.nc as usize).map(|c| if s.act[c] >= 1000.0 { 1.0 } else { LOOKING / TAKEN }).sum() } else { 0.0f32 };
+            if s.seats() {
+                want += places * SEATED * s.busy;
+            } else {
+                sellers += (s.pose >= 0) as usize;
+                if d2 < sell_r * sell_r {
+                    sure += (s.pose >= 0) as u32 as f32 + places * if s.pose >= 0 { SEATED * s.busy } else { 1.0 };
+                }
+            }
+            if d2 < sell_r * sell_r {
+                near = all;
+            }
+        }
+        (self.hk.keep, self.hk.seats, self.hk.seats_r, self.hk.seen) = (all, 1.0, seats_r, SEEN);
+        if want > 0.0 {
+            let left = ((most - spare_of(most)) as f32 - sure).max(most as f32 * 0.25);
+            self.hk.seats = (left / want).min(1.0);
+            // (the list is 20 m old at most: one who is to be there at SELLERS has to come before he is this near)
+            self.hk.seen = SEEN.min(sell_r - 24.0);
+            let mut far = left - want * self.hk.seats;
+            self.hk.keep = near;
+            for &k in &self.hk.order[near..all] {
+                if far < 1.0 {
+                    break;
+                }
+                far -= (self.hk.stands[k as usize].pose >= 0) as u32 as f32;
+                self.hk.keep += 1;
+            }
+        }
+    }
+
     /// The stands' sellers and customers, a few stands a call (all of them after a jump of the camera), out of sight
-    /// or too far to be seen arriving
-    pub(crate) fn spawn_stands(&mut self, cx: f32, cy: f32, r: f32, warm: bool, night: bool, cap: usize) {
+    /// or too far to be seen arriving, or with a stand that has only just come itself
+    pub(crate) fn spawn_stands(&mut self, cx: f32, cy: f32, r: f32, warm: bool, night: bool) {
         let n = self.hk.stands.len();
-        // (never more than a little under half of the people, so the pavements are not emptied by a market)
-        let most = self.cfg.stand_people.min(cap * 9 / 20);
-        // The nearest stands have somebody, as many as there are people for: their sellers, and customers at the nearest
-        // of them with what is left. Somebody at one further than that goes when nobody sees it, so the near ones are never short of them.
-        let keep = (most * 3 / 5).min(n);
+        let (most, cap) = (self.cfg.stand_people, self.cfg.ped_cap);
+        let keep = self.hk.keep.min(n);
         if keep == 0 {
             return;
         }
-        if n > keep && (warm || self.step_no % 40 < 8) {
+        let (seats_r, seen) = (self.hk.seats_r, self.hk.seen);
+        let seats_keep = (seats_r * SEATS_KEEP).powi(2);
+        // Somebody at a stand further than those kept, or at a table the player has left behind, goes when nobody sees it,
+        // so the near ones are never short of them.
+        if warm || self.step_no % 40 < 8 {
             // (the people of a quarter more stay while there is room for everybody)
             let last = if self.hk.at_stands * 10 > most * 9 || self.p.n >= cap { keep } else { keep + keep / 4 };
             for i in 0..self.p.hi {
                 if self.p.alive[i] && self.p.kind[i] == K_STALL && self.p.spot[i] != NONE {
                     let k = self.p.spot[i] as usize;
                     let s = self.hk.stands[k];
-                    if s.rank as usize >= last && ((s.x - cx).powi(2) + (s.y - cy).powi(2) > 130.0 * 130.0 || !self.cam.sees(s.x, s.y, s.z + 1.0, 2.0)) {
+                    let d2 = (s.x - cx).powi(2) + (s.y - cy).powi(2);
+                    if (s.rank as usize >= last || s.seats() && d2 > seats_keep) && (d2 > 130.0 * 130.0 || !self.cam.sees(s.x, s.y, s.z + 1.0, 2.0)) {
                         self.remove_ped(i);
                         self.hk.stands[k].done = false;
                     }
                 }
             }
         }
+        // (the sellers still to come: a place is held for each, and a few for those of the stands the player walks up to)
+        let mut to_come = self.hk.order[..keep].iter().filter(|&&k| { let s = &self.hk.stands[k as usize]; s.pose >= 0 && !s.done }).count();
+        let spare = spare_of(most);
         for _ in 0..keep.min(if warm { MAX_STAND } else { 96 }) {
             let at = self.hk.cursor % keep;
             self.hk.cursor = (at + 1) % keep;
@@ -308,7 +432,15 @@ impl Sim {
                 }
                 continue;
             }
-            if s.done || (!warm && d2 < 70.0 * 70.0 && self.cam.sees(s.x, s.y, s.z + 1.0, 2.0)) {
+            let seats = s.seats();
+            if seats && d2 > seats_r * seats_r {
+                if s.n == 0 && d2 > seats_keep {
+                    self.hk.stands[k].done = false;
+                }
+                continue;
+            }
+            let seen_r = if seats { seats_r * SEATS_SEEN } else { seen };
+            if s.done || (!warm && !(s.fresh && (self.t as f64) < self.hk.fresh_to) && d2 < seen_r * seen_r && self.cam.sees(s.x, s.y, s.z + 1.0, 2.0)) {
                 continue;
             }
             if self.p.n >= cap || self.hk.at_stands >= most {
@@ -318,34 +450,64 @@ impl Sim {
             }
             self.hk.stands[k].done = true;
             let h = hash32(s.key ^ 0x57A2_D001);
-            let a = self.g.activity(s.x, s.y).0.clamp(0.5, 1.4);
-            let dark = if night { 0.5 } else { 1.0 };
             // (every open stand has its seller: one in twenty without was the same stand for good, and read as a fault)
             if s.pose >= 0 {
                 self.spawn_at_stand(k, 0);
+                to_come -= 1;
             }
+            // (a table is taken or free as a whole: a few with company, the rest empty, not one person at each)
+            let share = SEATED * s.busy;
+            if seats && unit(hash32(h ^ 0x7AB1E)) >= share * self.hk.seats / TAKEN {
+                continue;
+            }
+            let a = if seats { 1.0 } else { self.g.activity(s.x, s.y).0.clamp(0.5, 1.4) * if night { 0.5 } else { 1.0 } };
             for c in 0..s.nc as u32 {
-                if self.p.n < cap && self.hk.at_stands + (keep - at) < most && unit(hash32(h ^ c + 1)) < 0.55 * s.busy * a * dark {
+                let looks = s.act[c as usize] < 1000.0;
+                let p = match (seats, looks) { (true, true) => LOOKING, (true, false) => TAKEN.max(share), _ => self.stand_share(&s, c as usize, a) };
+                if self.p.n < cap && self.hk.at_stands + to_come + spare < most && unit(hash32(h ^ c + 1)) < p {
                     self.spawn_at_stand(k, c + 1);
                 }
             }
         }
     }
 
+    /// how likely a customer's place is taken: by how busy the stand and the street are; at a bar as busy as the stand
+    /// says, by night too, and nearly every place on a dance floor while there is music
+    fn stand_share(&self, s: &Stand, c: usize, street: f32) -> f32 {
+        match (s.act[c] / 1000.0) as u32 {
+            A_DANCE => 0.9,
+            0 => 0.55 * s.busy * street,
+            _ => SEATED * s.busy,
+        }
+    }
+
     /// `role`: 0 the seller, 1 and on the customer at that place
     fn spawn_at_stand(&mut self, k: usize, role: u32) {
-        let Some(i) = self.p.alloc() else { return };
         let s = self.hk.stands[k];
+        let does = if role == 0 { 0.0 } else { s.act[role as usize - 1] };
+        let (act, turned) = ((does / 1000.0) as u32, (does % 1000.0).to_radians());
+        // (a pack without the bars' motions: nobody stands in a chair)
+        if (A_SIT..=A_DANCE).contains(&act) && act != A_DRINK && !self.has_clip(C_SIT) {
+            return;
+        }
+        let Some(i) = self.p.alloc() else { return };
         let seed = hash32(s.key.wrapping_mul(0x9E37_79B1) ^ role * 0x1F35 ^ 0x5E11);
+        let q = if role == 0 { s.seller } else { s.cust[role as usize - 1] };
+        let (c, sn) = (s.yaw.cos(), s.yaw.sin());
         if role == 0 {
             self.dress_trader(i, seed, 0);
         } else {
             self.dress(i, seed, false, D_ADULT);
+            let (x, y) = (s.x + q[0] * c + q[1] * sn, s.y + q[0] * sn - q[1] * c);
+            for t in 0..6 {
+                if !self.twin(i, x, y) {
+                    break;
+                }
+                self.dress(i, hash32(seed ^ 0x7717_0000 + t), false, D_ADULT);
+            }
         }
         self.hk.stands[k].n += 1;
         self.hk.at_stands += 1;
-        let q = if role == 0 { s.seller } else { s.cust[role as usize - 1] };
-        let (c, sn) = (s.yaw.cos(), s.yaw.sin());
         let u = unit(hash32(seed ^ 9)) - 0.5;
         let p = &mut self.p;
         p.alive[i] = true;
@@ -360,15 +522,43 @@ impl Sim {
         p.y[i] = s.y + q[0] * sn - q[1] * c;
         p.z[i] = s.z + if role == 0 { s.floor } else { s.feet[role as usize - 1] };
         let (dx, dy) = if role == 0 { (-sn, c) } else { (s.x - p.x[i], s.y - p.y[i]) };
-        p.h[i] = dx.atan2(-dy) + u * 0.5;
+        let (dx, dy) = if act > 0 { (-(s.yaw + turned).sin(), (s.yaw + turned).cos()) } else { (dx, dy) };
+        p.h[i] = dx.atan2(-dy) + u * if act == A_SIT || act == A_LOUNGE { 0.12 } else { 0.5 };
         self.placed(i);
         let pick = (hash32(seed ^ 2) % 4) as usize;
         let clip = if role == 0 { [C_IDLE + 4, C_IDLE + 2, C_IDLE + 1, C_TALK + 1][pick] } else { [C_TALK, C_TALK + 2, C_IDLE + 1, C_IDLE][pick] };
+        let woman = self.var_f[self.p.variant[i] as usize] != 0;
+        let clip = match act {
+            A_SIT if woman => C_SIT_F,
+            A_SIT => if pick == 0 { C_SIT_TALK } else { C_SIT },
+            A_LOUNGE => if woman { C_LOUNGE_F } else { C_LOUNGE },
+            A_DRINK if self.has_clip(C_DRINK) => if woman { C_DRINK_F } else { C_DRINK },
+            A_DANCE => if woman { C_DANCE_F } else { C_DANCE },
+            _ => clip,
+        };
         let p = &mut self.p;
         p.speed[i] = 0.0;
         p.clip[i] = clip;
         p.clip_t0[i] = -unit(hash32(seed ^ 3)) * 8.0;
-        p.clip_rate[i] = 0.9 + 0.2 * unit(hash32(seed ^ 4));
+        // (a clip whose rows are further apart than its frames, Low's: a stride below 0 says how many frames a row is)
+        let apart = (-self.clip[clip as usize][2]).max(1.0);
+        p.clip_rate[i] = (0.9 + 0.2 * unit(hash32(seed ^ 4))) / apart;
+    }
+
+    /// Someone near (x, y) already wears what this one does: an outfit in a colour of its own, which the palettes do not
+    /// vary (a few of them are live at a time: on Medium a whole bar sat in one tan shirt), or at the same table a top
+    /// of the same strong colour (whites and greys may meet)
+    fn twin(&self, i: usize, x: f32, y: f32) -> bool {
+        let p = &self.p;
+        let v = p.variant[i];
+        let own = self.hum && self.slot[v as usize].fixed[0] >= 0;
+        (0..p.alive.len()).any(|j| {
+            if j == i || !p.alive[j] {
+                return false;
+            }
+            let d2 = (p.x[j] - x).powi(2) + (p.y[j] - y).powi(2);
+            d2 < APART * APART && own && p.variant[j] == v || d2 < TABLE * TABLE && alike(p.c_top[i], p.c_top[j])
+        })
     }
 
     /// just put where they are: nothing to move from, no clip to leave
@@ -1148,4 +1338,21 @@ impl Sim {
     /// of the `n` stands nearest the player, how many have somebody
     pub fn near_stands_kept(&self, n: usize) -> usize { self.hk.order.iter().take(n).filter(|&&k| self.hk.stands[k as usize].n > 0).count() }
     pub fn at_stands(&self) -> (usize, usize) { (self.hk.at_stands, self.hk.stands.iter().filter(|s| s.n > 0).count()) }
+}
+
+#[cfg(test)]
+mod twins {
+    use super::alike;
+    use crate::util::pack_hex;
+
+    #[test]
+    fn same_strong_colours_only() {
+        let c = pack_hex;
+        assert!(alike(c(0x1f8a55), c(0x1b7c4b)));      // one green, washed
+        assert!(alike(c(0xd9382e), c(0xc4302a)));      // two reds
+        assert!(!alike(c(0x1f8a55), c(0xe8b820)));     // green, yellow
+        assert!(!alike(c(0x2f6fc0), c(0x7a3fa0)));     // blue, purple
+        assert!(!alike(c(0xf2f0ea), c(0xf6f4ee)));     // whites may meet
+        assert!(!alike(c(0x15161a), c(0x3a3d44)));     // and darks
+    }
 }

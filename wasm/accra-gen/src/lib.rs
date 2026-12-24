@@ -14,6 +14,9 @@ pub mod cuts;
 pub mod fence;
 pub mod forecourts;
 pub mod fracture;
+pub mod lamplight;
+pub mod landmark;
+pub mod nearkit;
 pub mod roadlook;
 pub mod roads;
 pub mod roof;
@@ -347,6 +350,41 @@ impl BuildingMesher {
     }
     pub fn indices(&self) -> Vec<u32> {
         self.roofer.mesh.idx.clone()
+    }
+    /// Low and Medium (src/gen/plainThatch.ts): the shells made so far with the plain shells' texture coordinates
+    /// (src/gen/buildings.ts) in place of the kernel's, for the houses with thatch there (thatch_shell.rs)
+    pub fn plain_uvs(&mut self) {
+        roof::thatch::plain_uvs(&mut self.roofer.mesh);
+    }
+    /// The thatch roofs' straw of a parts pass (roof.rs thatch): how many indices it has (0: no house has it), and its
+    /// buffers in the hand-built models' layout, in plan relative to the last `add`'s (ox, oy).
+    pub fn straw_count(&self) -> u32 {
+        self.roofer.straw.idx.len() as u32
+    }
+    /// where its plan is from (local metres), and its bounds about there (three.js axes: the least, then the most)
+    pub fn straw_origin(&self) -> Vec<f64> {
+        self.roofer.straw.origin.to_vec()
+    }
+    pub fn straw_bounds(&self) -> Vec<f32> {
+        self.roofer.straw.bounds().to_vec()
+    }
+    pub fn straw_positions(&self) -> Vec<f32> {
+        self.roofer.straw.pos.clone()
+    }
+    pub fn straw_normals(&self) -> Vec<f32> {
+        self.roofer.straw.nrm.clone()
+    }
+    pub fn straw_uvs(&self) -> Vec<f32> {
+        self.roofer.straw.uv.clone()
+    }
+    pub fn straw_colors(&self) -> Vec<u8> {
+        self.roofer.straw.col.clone()
+    }
+    pub fn straw_pbr(&self) -> Vec<u8> {
+        self.roofer.straw.pbr.clone()
+    }
+    pub fn straw_indices(&self) -> Vec<u32> {
+        self.roofer.straw.idx.clone()
     }
     /// Outcome counts: skeleton, without eaves, hip instead of gable, flat fallback, skillion, skipped.
     pub fn counts(&self) -> Vec<u32> {

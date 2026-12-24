@@ -552,6 +552,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5590.8
 },
 {
+"n": "Anchor House, Laboma Beach",
+"x": 9655.6,
+"y": -5063.0
+},
+{
 "n": "Anglican Church Legon Hall",
 "x": 3267.7,
 "y": 5085.9
@@ -652,6 +657,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1931.3
 },
 {
+"n": "Bamboo Hut, Laboma Beach",
+"x": 9637.0,
+"y": -5071.8
+},
+{
 "n": "Bank Sahel",
 "x": -3927.2,
 "y": -3603.0
@@ -665,6 +675,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Bank of Ghana",
 "x": 1564.7,
 "y": -7364.4
+},
+{
+"n": "Beach Bar, Labadi Beach",
+"x": 8974.0,
+"y": -5250.5
 },
 {
 "n": "Been-To Complex",
@@ -695,6 +710,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Billion Restaurant & Bar",
 "x": -658.1,
 "y": -869.9
+},
+{
+"n": "Blue Crab, Labadi Beach",
+"x": 8896.5,
+"y": -5292.0
 },
 {
 "n": "Blue Royal Hotel",
@@ -742,7 +762,7 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 888.0
 },
 {
-"n": "CalBank / Société Générale",
+"n": "CalBank / Soci\u00e9t\u00e9 G\u00e9n\u00e9rale",
 "x": 4786.3,
 "y": -703.7
 },
@@ -755,6 +775,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "CalBank head office car park",
 "x": 2662.3,
 "y": -5085.6
+},
+{
+"n": "Cane Hut, Laboma Beach",
+"x": 9757.5,
+"y": -5066.8
 },
 {
 "n": "Careers and Counselling Centre",
@@ -837,9 +862,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1863.1
 },
 {
+"n": "Club East, Laboma Beach",
+"x": 9758.5,
+"y": -4989.0
+},
+{
+"n": "Club Hall, Laboma Beach",
+"x": 9745.0,
+"y": -4998.5
+},
+{
+"n": "Club North, Laboma Beach",
+"x": 9752.0,
+"y": -4973.5
+},
+{
+"n": "Club West, Laboma Beach",
+"x": 9739.2,
+"y": -4983.2
+},
+{
 "n": "Cocoa House",
 "x": 987.6,
 "y": -6464.3
+},
+{
+"n": "Coconut Yard, Labadi Beach",
+"x": 8873.2,
+"y": -5284.0
+},
+{
+"n": "Cold Water, Laboma Beach",
+"x": 9862.5,
+"y": -5042.0
 },
 {
 "n": "College of Agric and Consumer Science",
@@ -907,6 +962,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1125.0
 },
 {
+"n": "Cream Corner, Labadi Beach",
+"x": 9210.6,
+"y": -5177.7
+},
+{
+"n": "Cream House, Labadi Beach",
+"x": 8786.7,
+"y": -5306.0
+},
+{
 "n": "Crown",
 "x": -8771.3,
 "y": 1336.4
@@ -945,6 +1010,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Darkuman Junction TotalEnergies",
 "x": -3816.8,
 "y": -3665.0
+},
+{
+"n": "Deck House, Labadi Beach",
+"x": 8859.0,
+"y": -5282.0
 },
 {
 "n": "Deloitte Ghana offices",
@@ -1100,6 +1170,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "EV Oil",
 "x": 15966.7,
 "y": -95.9
+},
+{
+"n": "East Bar, Laboma Beach",
+"x": 9901.0,
+"y": -5018.9
 },
 {
 "n": "Ecobank",
@@ -1417,6 +1492,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5208.8
 },
 {
+"n": "Golden Hour, Labadi Beach",
+"x": 8959.5,
+"y": -5250.5
+},
+{
 "n": "Good Shepherd Plaza",
 "x": -7561.9,
 "y": -4870.8
@@ -1460,6 +1540,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Great Hall, University of Ghana",
 "x": 2635.0,
 "y": 4494.0
+},
+{
+"n": "Green Hut, Labadi Beach",
+"x": 8985.8,
+"y": -5247.1
+},
+{
+"n": "Green Turtle, Laboma Beach",
+"x": 9764.8,
+"y": -5054.7
 },
 {
 "n": "Grid",
@@ -1510,6 +1600,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Heritage Tower",
 "x": 2046.9,
 "y": -5867.7
+},
+{
+"n": "High Tide, Labadi Beach",
+"x": 9031.5,
+"y": -5231.5
 },
 {
 "n": "Hindu Monastery of Africa",
@@ -1837,9 +1932,19 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5164.2
 },
 {
+"n": "Labadi Beach (La Pleasure Beach)",
+"x": 8993.0,
+"y": -5256.0
+},
+{
 "n": "Labadi Beach Hotel",
 "x": 9172.8,
 "y": -5063.4
+},
+{
+"n": "Laboma Beach",
+"x": 9714.0,
+"y": -5050.0
 },
 {
 "n": "Language Centre",
@@ -1860,6 +1965,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Las Palmas",
 "x": -1049.4,
 "y": 847.6
+},
+{
+"n": "Last Stop, Labadi Beach",
+"x": 9083.6,
+"y": -5240.6
 },
 {
 "n": "Latter-day Saints chapel",
@@ -1955,6 +2065,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Mallet Block",
 "x": 5009.9,
 "y": 569.8
+},
+{
+"n": "Mama's Place, Labadi Beach",
+"x": 8996.5,
+"y": -5244.5
 },
 {
 "n": "Mamprobi Police Station",
@@ -2092,6 +2207,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -524.1
 },
 {
+"n": "Moonrise, Laboma Beach",
+"x": 9714.5,
+"y": -5046.5
+},
+{
 "n": "Movenpick Ambassador Hotel",
 "x": 1918.0,
 "y": -6120.0
@@ -2212,6 +2332,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -2974.3
 },
 {
+"n": "Night Heron, Laboma Beach",
+"x": 9735.5,
+"y": -5066.8
+},
+{
 "n": "North Kaneshie Total",
 "x": -881.4,
 "y": -3484.0
@@ -2317,6 +2442,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6161.8
 },
 {
+"n": "Palm Court, Laboma Beach",
+"x": 9888.2,
+"y": -5021.2
+},
+{
+"n": "Palm Line, Labadi Beach",
+"x": 8913.0,
+"y": -5249.0
+},
+{
 "n": "Pambros Salt Industries",
 "x": -8805.6,
 "y": -5894.0
@@ -2377,6 +2512,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 8120.2
 },
 {
+"n": "Pink Bar, Labadi Beach",
+"x": 9200.2,
+"y": -5179.2
+},
+{
 "n": "Pizzaman Chickenman",
 "x": -573.0,
 "y": -876.0
@@ -2390,6 +2530,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Political Science Department",
 "x": 3722.8,
 "y": 4962.1
+},
+{
+"n": "Pool Bar, Laboma Beach",
+"x": 9805.5,
+"y": -5043.7
 },
 {
 "n": "Power",
@@ -2477,6 +2622,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2200.6
 },
 {
+"n": "Red Roof, Laboma Beach",
+"x": 9785.0,
+"y": -5048.5
+},
+{
 "n": "Reinsurance House",
 "x": 945.9,
 "y": -6034.1
@@ -2525,6 +2675,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Rootsenaf Gas",
 "x": 1168.5,
 "y": -6282.1
+},
+{
+"n": "Round the Corner, Laboma Beach",
+"x": 9879.0,
+"y": -5041.0
 },
 {
 "n": "Roxy bus stop",
@@ -2580,6 +2735,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Sal Heights",
 "x": 135.0,
 "y": 442.0
+},
+{
+"n": "Salt Air, Laboma Beach",
+"x": 9606.5,
+"y": -5039.0
 },
 {
 "n": "Samir Engineering & Trading",
@@ -2645,6 +2805,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "School of Social Science",
 "x": 3622.0,
 "y": 4985.4
+},
+{
+"n": "Sea Breeze Gardens, Labadi Beach",
+"x": 8825.1,
+"y": -5301.2
+},
+{
+"n": "Seagrape, Laboma Beach",
+"x": 9750.2,
+"y": -5056.2
 },
 {
 "n": "Sel",
@@ -2717,12 +2887,12 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4209.0
 },
 {
-"n": "Société Générale / Africa World Airlines",
+"n": "Soci\u00e9t\u00e9 G\u00e9n\u00e9rale / Africa World Airlines",
 "x": 4870.3,
 "y": -878.3
 },
 {
-"n": "Société Générale Ghana",
+"n": "Soci\u00e9t\u00e9 G\u00e9n\u00e9rale Ghana",
 "x": 1138.4,
 "y": -6868.1
 },
@@ -2792,6 +2962,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4065.6
 },
 {
+"n": "Stilt Bar, Labadi Beach",
+"x": 9007.3,
+"y": -5242.5
+},
+{
 "n": "Superior Gas",
 "x": 12197.0,
 "y": 3536.4
@@ -2805,6 +2980,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "T-Tekpor",
 "x": 22269.5,
 "y": 10860.3
+},
+{
+"n": "Tan Bar, Laboma Beach",
+"x": 9735.2,
+"y": -5058.0
 },
 {
 "n": "Tantra Goil",
@@ -2837,6 +3017,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 8951.3
 },
 {
+"n": "Terrace Bar, Labadi Beach",
+"x": 9154.8,
+"y": -5185.0
+},
+{
 "n": "Tesano Baptist Church",
 "x": -622.3,
 "y": -948.6
@@ -2862,6 +3047,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1445.0
 },
 {
+"n": "Thatch Hut, Labadi Beach",
+"x": 9220.6,
+"y": -5185.5
+},
+{
+"n": "Thatch Kiosk, Laboma Beach",
+"x": 9722.0,
+"y": -5064.0
+},
+{
 "n": "The Bank Hospital",
 "x": 6432.5,
 "y": -2752.5
@@ -2870,6 +3065,21 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The Bank Square, Bank of Ghana head office",
 "x": 2215.1,
 "y": -5420.4
+},
+{
+"n": "The Big Thatch, Labadi Beach",
+"x": 8929.0,
+"y": -5256.5
+},
+{
+"n": "The Blue Round, Labadi Beach",
+"x": 9228.5,
+"y": -5171.5
+},
+{
+"n": "The Canoe, Labadi Beach",
+"x": 9019.0,
+"y": -5232.5
 },
 {
 "n": "The Gallery",
@@ -2887,14 +3097,34 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 503.3
 },
 {
+"n": "The Lattice, Laboma Beach",
+"x": 9843.9,
+"y": -5048.4
+},
+{
 "n": "The Lennox",
 "x": 3744.2,
 "y": -393.8
 },
 {
+"n": "The Lookout, Labadi Beach",
+"x": 9183.3,
+"y": -5192.0
+},
+{
+"n": "The Net Loft, Laboma Beach",
+"x": 9641.0,
+"y": -5060.0
+},
+{
 "n": "The Palms by Eagles",
 "x": 4827.7,
 "y": -1040.0
+},
+{
+"n": "The Pavilion, Labadi Beach",
+"x": 9062.0,
+"y": -5225.5
 },
 {
 "n": "The Qodesh, Lighthouse Chapel International",
@@ -2905,6 +3135,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The Signature",
 "x": 5016.0,
 "y": 1774.2
+},
+{
+"n": "The Yard, Laboma Beach",
+"x": 9681.0,
+"y": -5046.0
 },
 {
 "n": "Tipper",
@@ -2920,6 +3155,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Top Oil",
 "x": -13373.0,
 "y": -6253.5
+},
+{
+"n": "Top of the Strip, Labadi Beach",
+"x": 9077.3,
+"y": -5220.0
 },
 {
 "n": "Torrid",
@@ -3272,14 +3512,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -7236.4
 },
 {
+"n": "West Hut, Laboma Beach",
+"x": 9588.0,
+"y": -5042.0
+},
+{
 "n": "West Point Chemists",
 "x": -446.9,
 "y": -8121.2
 },
 {
+"n": "White Box, Labadi Beach",
+"x": 8765.0,
+"y": -5324.0
+},
+{
 "n": "Worldwide Ministry Of Heavenly Vision",
 "x": -1680.9,
 "y": 1972.3
+},
+{
+"n": "Yard Kiosk, Labadi Beach",
+"x": 8887.0,
+"y": -5270.0
 },
 {
 "n": "Yas Hotel",

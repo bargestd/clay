@@ -14,7 +14,16 @@
 import { place } from '../render/placeWorker';
 import { falloffGain, isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDefault, type SoundParams, type SoundSourceDef } from '../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import type { SoundPlace } from '../data/worldEdits';
+import { BarMusic } from './barMusic';
 import { onSoundOn, soundOn } from './master';
+
+/** the flies over the skips (tools/sound/flies.py): a loop of its own, not one of Clay's presets. An MP3's decoder may add
+ *  a delay, so the file holds more than a loop's length and any FLY_LOOP seconds of it go round with no seam */
+const FLY_FILE = `${import.meta.env.BASE_URL}data/v1/sound/flies.mp3`;
+const FLY_LOOP = 11, FLY_AT = 0.3;
+const FLIES: SoundSourceDef = { ...soundSourceOrDefault('wind'), id: 'flies', name: 'Flies', voice: { ...soundSourceOrDefault('wind').voice, filter: 'lowpass', hz: 6500, q: 0.4, swellHz: 0, swellDepth: 0 } };
+/** heard whole within this of the swarm (m), not at all beyond the other; how loud at flyVolume 1 */
+const FLY_NEAR = 1.5, FLY_FAR = 13, FLY_GAIN = 0.45;
 
 const BLOCK = 500;
 /** ramp for levels and pans (s): under what the ear hears as a step */
@@ -45,6 +54,14 @@ export class Ambience {
   private rain = 0;
   private wind = 0;
   private thunderAt: number[] = [];
+  private swarm: { x: number; y: number; z: number; of: number } | null = null;
+  /** how loud the flies are, 0..1: the graphs' live value `flies.volume` (src/game/graph/params.ts; Kobina, 17 Dec 2026:
+   *  "lower the bugs buzzing and make the volume controllable in the game graphs") */
+  flyVolume = 0.35;
+  /** the beach bars' music (barMusic.ts), once there is sound */
+  bars: BarMusic | null = null;
+  /** how loud it is, 0..1: the graphs' live value `music.volume` */
+  musicVolume = 0.6;
   private muted = false;
   private volume = 1;
   /** the placed sounds, and the markets' crowds (the city's own) */
@@ -81,6 +98,7 @@ export class Ambience {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
     const off = !soundOn();
+    if (off) this.bars?.hush();
     this.master.gain.setTargetAtTime(this.muted || off ? 0 : this.volume, ctx.currentTime, RAMP);
     // (off: once faded, the audio context stops altogether, so the audio thread does nothing either)
     if (off) setTimeout(() => { if (!soundOn()) void ctx.suspend(); }, 400);
@@ -179,6 +197,12 @@ export class Ambience {
     if (this.rain > 0.02) this.bed(want, 'rain', 0.5 * Math.min(1, this.rain * 1.2));
     const windy = Math.min(1, Math.max(0, (this.wind - 2) / 10));
     if (windy > 0.03) this.bed(want, 'wind', 0.45 * windy);
+    // the flies over a skip: near by only, from its side
+    if (this.city && this.swarm && this.flyVolume > 0) {
+      const s = this.swarm, dx = s.x - l.x, dy = s.y - l.y, dz = s.z - l.z, d = Math.hypot(dx, dy, dz);
+      const f = falloffGain(d, FLY_NEAR, FLY_FAR), g = FLY_GAIN * this.flyVolume * s.of * f * f;
+      if (g > 0.003) want.set('c:flies', { gain: g, pan: ((dx * l.rx + dz * l.rz) / Math.max(1, d)) * 0.75, def: FLIES, params: soundParamsFrom({ sourceId: 'wind', volume: g, loop: true, pitch: 1 }) });
+    }
     // the city's own: the surf and the traffic from the place worker's last answer (asked again now), the markets once
     if (this.city) {
       if (!this.marketsAsked) {
@@ -203,6 +227,11 @@ export class Ambience {
         if (g > 0.003) this.bed(want, 'traffic', g, n.road[0] > 15 ? side(n.road) * 0.7 : 0, 'c:traffic');
       }
     }
+    if (this.city) {
+      this.bars ??= new BarMusic(ctx, this.master!);
+      this.bars.volume = this.musicVolume;
+      this.bars.update(l, timeOfDay * 24);
+    } else this.bars?.hush();
     // the loudest, up to the preset's count
     const pick = this.pick;
     pick.length = 0;
@@ -243,7 +272,11 @@ export class Ambience {
   private buffer(id: string, ctx: AudioContext): AudioBuffer | null {
     const b = this.buffers.get(id);
     if (b instanceof AudioBuffer) return b;
-    if (!b) {
+    if (!b && id === FLIES.id) {
+      this.buffers.set(id, fetch(FLY_FILE).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .then((a) => ctx.decodeAudioData(a)).then((ab) => { this.buffers.set(id, ab); return ab; })
+        .catch((e: unknown) => { console.warn('sound', id, e); return null; }));
+    } else if (!b) {
       this.buffers.set(id, place<Float32Array>({ type: 'soundbuf', id, rate: ctx.sampleRate }).then((s) => {
         const ab = ctx.createBuffer(1, s.length, ctx.sampleRate);
         ab.copyToChannel(s as Float32Array<ArrayBuffer>, 0);
@@ -280,7 +313,9 @@ export class Ambience {
     const pan = ctx.createStereoPanner();
     source.connect(filter).connect(swell).connect(level).connect(pan).connect(this.master!);
     // (two of the same preset do not start on the same sample)
-    source.start(ctx.currentTime + 0.02, Math.random() * buf.duration);
+    const own = def.id === FLIES.id;
+    if (own) { source.loopStart = FLY_AT; source.loopEnd = FLY_AT + FLY_LOOP; }
+    source.start(ctx.currentTime + 0.02, own ? FLY_AT + Math.random() * FLY_LOOP : Math.random() * buf.duration);
     if (!params.loop) source.stop(ctx.currentTime + 4);
     const v: Voice = { key, source, filter, swell, lfo, lfoDepth, level, pan, next: ctx.currentTime + 8 + Math.random() * 20, dying: 0 };
     this.voices.set(key, v);

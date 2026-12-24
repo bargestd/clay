@@ -415,7 +415,7 @@ export interface ProceduralOverride {
   overhang?: number;
   roofMat?: 'sheet' | 'tile' | 'concrete';
   /** what the pitched roof is made of (src/gen/typology.ts RK names) and its age (0 to 1): Quality.roofKit */
-  roofKind?: 'zinc' | 'ibr' | 'step' | 'seam' | 'stone' | 'clay' | 'shingle' | 'asbestos';
+  roofKind?: 'zinc' | 'ibr' | 'step' | 'seam' | 'stone' | 'clay' | 'shingle' | 'asbestos' | 'thatch';
   roofAge?: number;
   roofColour?: Hex;
   wall?: Hex;

@@ -158,6 +158,18 @@ export class Sim {
     qy_ptr(): number;
     qz_ptr(): number;
     /**
+     * The level crossings as the street sees them, for checks (scratchpad tools; a page posts 'railProbe' to the sim
+     * worker): five numbers a crossing in set_fine's order: its shut flag (0 open, 1 shut, 2 the train near), then of
+     * the vehicles whose middle is over its track (the strip and a metre): how many, how many standing (under
+     * 0.5 m/s), how many okadas, and how many of them moving faster than 2 m/s. A walk over every vehicle: not per frame
+     */
+    rail_probe(): Float32Array;
+    /**
+     * the level crossings shut for a train, a byte each in set_fine's order (src/rail/timetable.ts shutAt): the
+     * street's vehicles stop short of them and its walkers wait at their track
+     */
+    rail_shut(b: Uint8Array): void;
+    /**
      * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box), those
      * beyond where a vehicle or a walker can be (step_vehicles' and step_peds' reach round the camera, its run ahead
      * and 60 m) given up until next used
@@ -167,6 +179,19 @@ export class Sim {
      * a line about the traffic's state, for the checks: mean speed, how many stand still and why
      */
     report(): string;
+    rides_n(): number;
+    /**
+     * the heights are in (or in again): the ones for hire stand on them
+     */
+    rides_ready(): void;
+    rides_x_ptr(): number;
+    rides_y_ptr(): number;
+    rides_z_ptr(): number;
+    /**
+     * the level crossings' boxes (west, south, east, north each: src/rail/crossings.ts): the roads through them take
+     * their heights every metre (graph.rs PSTEP_FINE)
+     */
+    set_fine(b: Float32Array): void;
     /**
      * Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
      * signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
@@ -186,6 +211,11 @@ export class Sim {
      */
     set_model_weights(w: Float32Array): void;
     /**
+     * How many people have the full model, the near one and the full hair from now on (Cfg::full_n, near_n, hair_full),
+     * for a comparison in one page (tools/trade/stands/busytest.mjs) and for a preset turned while playing.
+     */
+    set_near_limits(full: number, near: number, hair: number): void;
+    /**
      * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
      */
     set_palette(k: number, colours: Float32Array): void;
@@ -195,11 +225,26 @@ export class Sim {
      */
     set_porters(d: Float32Array): void;
     /**
+     * The rides (src/workers/sim.worker.ts, from beach-rides.json): `model` the quad's slot, `most` how many ridden at
+     * once (the preset's). `d`: how many tracks, then each: riders wanted, slowest and fastest (m/s), 1 where the line
+     * closes on itself (0: there and back), how far apart the two ways run (m), how many points, and those (x, y);
+     * then how many quads for hire, each x, y, the way it faces (degrees clockwise from north), its paint (0xRRGGBB, below 0:
+     * one of the usual). The heights are the host's to give after (rides_x/y/z), then rides_ready.
+     */
+    set_rides(d: Float32Array, model: number, most: number): void;
+    /**
      * the room beside the roads (pipeline walkroom.py -> walkroom.bin, after gunzip): walkers keep off the roofs and
      * walls beside them, and a vehicle going round something in its lane keeps off them too. False when it was made
      * from another lane graph (then everything beside the roads counts as open, as before)
      */
     set_room(d: Uint8Array): boolean;
+    /**
+     * Adam's slots from now on (src/npc/outfits.ts): `ver` the table's version (given back with the slots' wearers:
+     * out.rs H_WEAR), then for each slot ped::SLOT_F numbers (ped.rs Slot::from). The variants become the slots: their
+     * sex, walk, stride, skeleton and shoe are the slot's body's and outfit's. A slot not live dresses no one new; the
+     * people in it keep it until they go.
+     */
+    set_slots(ver: number, t: Float32Array): void;
     /**
      * The stands near the player, the nearest first, STAND_F numbers each (at most MAX_STAND, the rest left out): their sellers and
      * customers stand where each says from now on, and traffic.bin's stall and kiosk spots are left empty. Call it
@@ -239,7 +284,24 @@ export class Sim {
     sx_ptr(): number;
     sy_ptr(): number;
     sz_ptr(): number;
+    touch_clear(): void;
+    /**
+     * how many marks wait, and the list's address (accra-touch `sheet`: the header and the marks, 32 bytes each)
+     */
+    touch_n(): number;
+    touch_sheet(): number;
+    /**
+     * write what touches the ground within `r` of (x, z), world metres (z south), at most `cap` marks a list (0: nothing)
+     */
+    touch_window(x: number, z: number, r: number, cap: number): void;
     vehicles(): number;
+    /**
+     * How far over the ground someone standing at each point stands (graph.rs walk_raise: a raised sidewalk's top where
+     * the point lies on the sidewalk of the road nearest it, else 0): x, y pairs in, a height each out. For placing a
+     * stander from the page (the railway's flagman, src/rail/flagmen.ts: once a crossing, when he is made); a walk
+     * over the edges round each point, not per frame
+     */
+    walk_raise_at(xy: Float32Array): Float32Array;
     wx_ptr(): number;
     wy_ptr(): number;
     wz_ptr(): number;
@@ -306,14 +368,25 @@ export interface InitOutput {
     readonly sim_qx_ptr: (a: number) => number;
     readonly sim_qy_ptr: (a: number) => number;
     readonly sim_qz_ptr: (a: number) => number;
+    readonly sim_rail_probe: (a: number) => [number, number];
+    readonly sim_rail_shut: (a: number, b: number, c: number) => void;
     readonly sim_refresh_box: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly sim_report: (a: number) => [number, number];
+    readonly sim_rides_n: (a: number) => number;
+    readonly sim_rides_ready: (a: number) => void;
+    readonly sim_rides_x_ptr: (a: number) => number;
+    readonly sim_rides_y_ptr: (a: number) => number;
+    readonly sim_rides_z_ptr: (a: number) => number;
+    readonly sim_set_fine: (a: number, b: number, c: number) => void;
     readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
     readonly sim_set_model_taxi: (a: number, b: number, c: number) => void;
     readonly sim_set_model_weights: (a: number, b: number, c: number) => void;
+    readonly sim_set_near_limits: (a: number, b: number, c: number, d: number) => void;
     readonly sim_set_palette: (a: number, b: number, c: number, d: number) => void;
     readonly sim_set_porters: (a: number, b: number, c: number) => void;
+    readonly sim_set_rides: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sim_set_room: (a: number, b: number, c: number) => number;
+    readonly sim_set_slots: (a: number, b: number, c: number, d: number) => void;
     readonly sim_set_stands: (a: number, b: number, c: number) => number;
     readonly sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sim_signal_city: (a: number, b: number, c: number, d: number, e: number) => number;
@@ -329,7 +402,12 @@ export interface InitOutput {
     readonly sim_sx_ptr: (a: number) => number;
     readonly sim_sy_ptr: (a: number) => number;
     readonly sim_sz_ptr: (a: number) => number;
+    readonly sim_touch_clear: (a: number) => void;
+    readonly sim_touch_n: (a: number) => number;
+    readonly sim_touch_sheet: (a: number) => number;
+    readonly sim_touch_window: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sim_vehicles: (a: number) => number;
+    readonly sim_walk_raise_at: (a: number, b: number, c: number) => [number, number];
     readonly sim_wx_ptr: (a: number) => number;
     readonly sim_wy_ptr: (a: number) => number;
     readonly sim_wz_ptr: (a: number) => number;

@@ -21,7 +21,7 @@
 use crate::character::{Character, State};
 use crate::damage;
 use crate::layout::*;
-use crate::vehicle::{Vehicle, ROLE_MOTO};
+use crate::vehicle::{Vehicle, ROLE_MOTO, ROLE_QUAD};
 use crate::world::{groups, Hit, Phys, DT, G_CHAR, G_DEBRIS, G_PEDS, G_RAGDOLL, G_SENSOR, G_TRAFFIC, G_VEHICLE};
 use crate::{push_ev, Game, EV_DOWN, MODEL_REC};
 use rapier3d::prelude::*;
@@ -69,6 +69,8 @@ const LOAD_HOLD: f32 = 0.3;
 const LOAD_SPIN_DAMP: f32 = 2.0;
 /// the near list's ids of parked cars start here (wasm/accra-sim game.rs PARKED)
 const PARKED: f32 = (1u32 << 23) as f32;
+/// and those of the beaches' hired quads standing (rides.rs HIRE), below them the ridden ones
+const HIRE: f32 = ((1u32 << 22) + (1 << 21)) as f32;
 pub const CMD_TAKE_CAR: f32 = 1.0;
 pub const CMD_TAKE_PERSON: f32 = 2.0;
 pub const CMD_GIVE_PERSON: f32 = 3.0;
@@ -729,7 +731,8 @@ impl Game {
         // an okada's rider comes off it: a person of the game's where they sat, going as the bike went, struck by what
         // struck it (Kobina, 25 Oct 2026: "when you hit a bike with a car the physics ain't right": the rider is part of
         // the bike's model and stayed on it as it was shoved)
-        if crate::tune::on(crate::tune::T::RiderThrow) && self.vehicles[slot].as_ref().is_some_and(|v| v.role == ROLE_MOTO && v.rider) {
+        // (a quad's always: once it is the game's nobody draws them on it)
+        if self.vehicles[slot].as_ref().is_some_and(|v| v.rider && (v.role == ROLE_QUAD || v.role == ROLE_MOTO && crate::tune::on(crate::tune::T::RiderThrow))) {
             self.throw_rider(slot, u2, (u1 - u2).dot(n).max(0.0) * n);
         }
         true
@@ -747,13 +750,16 @@ impl Game {
         v.rider = false;
         v.ridden = false;
         let model = v.model;
+        // (a quad's rider: a man or a woman, bareheaded, in the look the beach drew them in: src/npc/driver.ts)
+        let quad = v.role == ROLE_QUAD;
+        let woman = quad && self.traffic.wreck[slot].on && self.traffic.wreck[slot].flags as u32 & 8 != 0;
         let Some(a) = self.anim.as_ref() else { return };
         let b = &self.ph.w.bodies[v.body];
         let (pose, at) = (*b.position(), b.translation());
         let f = pose.rotation * Vector::X;
         let Some(k) = self.chars.iter().position(|c| c.is_none()) else { return };
         let pick = (at.x.to_bits() ^ at.z.to_bits()) as usize;
-        let variant = if self.drivers[0] != 255 { self.drivers[0] as u32 } else { self.riders.get(pick % self.riders.len().max(1)).copied().unwrap_or(0) as u32 };
+        let variant = if self.drivers[woman as usize] != 255 { self.drivers[woman as usize] as u32 } else { self.riders.get(pick % self.riders.len().max(1)).copied().unwrap_or(0) as u32 };
         let skel = self.skels.get(variant as usize).copied().unwrap_or(0) as usize;
         // (their feet where they would stand astride its seat, a little up: the hips come out at the seat's height)
         let feet = at + pose.rotation * Vector::new(-0.15, 0.2, 0.0);
@@ -772,15 +778,17 @@ impl Game {
         self.chars[k] = Some(c);
         let paint = if self.traffic.wreck[slot].on { self.traffic.wreck[slot].paint } else { 0.0 };
         let mut look = [0.0; 10];
-        look[..5].copy_from_slice(&[paint, model as f32, 0.0, 1.0, slot as f32]);
+        look[..5].copy_from_slice(&[paint, model as f32, woman as u32 as f32, !quad as u32 as f32, slot as f32]);
         // (they walk off from where the blow came)
         self.traffic.street[k] = Street::own(look, at - hit.normalize_or_zero() * 3.0, FLEE_WALK, true);
         let id = self.load_id;
+        if !quad {
         self.load_id = self.load_id.wrapping_add(1) & 0xFF_FFFF;
         let spin = Vector::new(hit.z, 3.0, -hit.x) * 0.6;
         let meets = crate::world::G_ALL & !(G_RAGDOLL | G_CHAR | G_SENSOR | G_PEDS);
         self.props.loose(&mut self.ph, SharedShape::ball(HELMET_R), Pose::IDENTITY, hat, hrot, HELMET_KG, base + hit * 0.8 + Vector::new(0.0, 2.0, 0.0), spin,
             crate::props::KIND_HELMET, model as f32, slot as f32, id as f32, 0.0, meets, 0.8);
+        }
         push_ev(&mut self.ev, [EV_DOWN, k as f32, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         self.injure(k, Vector::new(hit.x, 0.0, hit.z).length(), -1);
     }
@@ -822,9 +830,9 @@ impl Game {
         }
         // (a street okada comes with its rider on it; a car of the traffic with its driver at the wheel and its engine
         // running, a parked one empty: wasm/accra-sim game.rs lists the parked from PARKED)
-        v.rider = v.role == ROLE_MOTO;
-        let parked = r[0] >= PARKED;
-        v.driver = !parked && v.role != ROLE_MOTO;
+        let parked = r[0] >= PARKED || (v.role == ROLE_QUAD && r[0] >= HIRE);
+        v.rider = v.role == ROLE_MOTO || (v.role == ROLE_QUAD && !parked);
+        v.driver = !parked && v.role != ROLE_MOTO && v.role != ROLE_QUAD;
         v.running = !parked;
         self.vehicles[slot] = Some(v);
         self.traffic.wreck[slot] = Wreck { on: true, paint: r[12], flags: r[13], ..Wreck::default() };
@@ -847,6 +855,10 @@ impl Game {
                 continue;
             }
             let r = &self.traffic.near[NV_OFF + p.rec * NV_REC..];
+            // (a quad somebody is riding is not there to take)
+            if r[0] < HIRE && self.models.get(r[11] as usize * MODEL_REC).is_some_and(|&x| x as u32 == ROLE_QUAD) {
+                continue;
+            }
             let len = self.models.get(r[11] as usize * MODEL_REC + 1).copied().unwrap_or(4.4);
             let t = self.ph.w.bodies[p.body].translation();
             let d = Vector::new(t.x - me.x, 0.0, t.z - me.z).length() - len * 0.5;

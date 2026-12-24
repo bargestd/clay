@@ -122,8 +122,13 @@ export const STREETLIGHT_GLSL = /* glsl */ `
     if (k > 0.0) l += textureGrad(uNightTex, vec3(n, 0.0), nx, ny).rgb * k;
     // (within the local lights' radius the lamps light it themselves: the wash keeps a residue there, the sky's glow
     // and what the lamps' light does after its first bounce, and comes back to full as the lamps fade out of the
-    // system's reach: src/render/lights)
-    if (uLLFade.x > 0.0) l *= mix(uLLFade.y, 1.0, smoothstep(0.8 * uLLFade.x, uLLFade.x, length(wp.xz - cameraPosition.xz)));
+    // system's reach: src/render/lights). A pool that is no street's (the beach bars', nightPainter.ts) lies mostly out of
+    // its lamps' reach and keeps four fifths: told by its colour, whiter than any road's light and warmer than a runway's
+    if (uLLFade.x > 0.0) {
+      float w = l.b / max(l.r, 1e-4);
+      float own = smoothstep(0.15, 0.2, w) * (1.0 - smoothstep(0.62, 0.85, w));
+      l *= mix(mix(uLLFade.y, max(uLLFade.y, 0.8), own), 1.0, smoothstep(0.8 * uLLFade.x, uLLFade.x, length(wp.xz - cameraPosition.xz)));
+    }
     return (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) ? vec3(0.0) : l;
   }
   // surfaces reflect the street lighting by their albedo, plus a faint haze so black asphalt is not a void
@@ -999,6 +1004,80 @@ const ROOF_BODY = /* glsl */ `
             #endif
 `;
 
+/** Thatch (kind 9, picked in the editor; Kobina, 22 Dec 2026: "add this tatch to the roof types we have") from afar and
+ *  where the roofs' parts are not drawn: the straw's own shader (src/surface/thatch.ts) with no scan and no sampler, its
+ *  mean colour in its bundles, courses, creases and weather, on the thick shell of wasm/accra-gen thatch_shell.rs. The
+ *  near form is a mesh of its own in the hand-built models' material (src/stream/layers.ts strawMesh); on Low and Medium
+ *  this one is all there is, so near the eye it has its butts' ragged edges and its straws too. */
+const THATCH_FAR_GLSL = /* glsl */ `
+  #define hh12 hash12
+  // (value noise on the hash, as src/surface/beach.ts has it for the hand-built models)
+  float bfN(vec2 p) {
+    vec2 i = floor(p), f = p - i;
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hh12(i), hh12(i + vec2(1.0, 0.0)), f.x), mix(hh12(i + vec2(0.0, 1.0)), hh12(i + 1.0), f.x), f.y);
+  }
+  ${THATCH_GLSL}
+  // uv: metres along the eave and up the slope, its courses the straw's; cut: the roof's cut edges, v up them; w: where
+  // it is in the world
+  ThOut thatchFar(vec2 uv, vec2 gx, vec2 gy, bool cut, bool cap, float age, vec3 base, vec3 w, float px) {
+    float v = uv.y / TH_C, m = cut ? 0.0 : floor(v + 0.5), rag = 0.0, straws = 1.0;
+    if (px < 0.05) {
+      // the butts' edge: ragged by the hank, the pinch and the straw; the straws themselves
+      float k1 = 1.0 - smoothstep(0.012, 0.05, px), k2 = 1.0 - smoothstep(0.003, 0.014, px);
+      float a = th1(uv.x / 0.25, m + 4.0) - 0.5, b = th1(uv.x / 0.06, m) - 0.5, c = th1(uv.x / 0.014, m + 9.0) - 0.5;
+      rag = ((0.20 * a + 0.16 * b) * k1 + 0.12 * c * k2) * (cap ? 0.6 : 1.0);
+      float n = cut ? 0.0 : floor(v + rag * (1.0 - 2.0 * abs(v - m)));
+      float lean = v * 0.7 * (hh12(vec2(n, 3.0)) - 0.5);
+      straws = 1.0 + k1 * 0.22 * (th1(uv.x / 0.052 + v * 0.13, n + 5.0) - 0.5) + k2 * 0.55 * (th1(uv.x / 0.011 + lean, n + 3.0) - 0.5);
+      // (and their ends, a hand long each: without them a course is a row of planks)
+      float sx = uv.x / 0.017 + lean, si = floor(sx), sg = abs(fract(sx) * 2.0 - 1.0), sv = v * 3.2 + hh12(vec2(si, n + 13.0)) * 7.0;
+      straws += (1.0 - smoothstep(0.006, 0.024, px)) * (0.06 + 0.40 * (hh12(vec2(si, floor(sv))) - 0.5) - 0.15 * smoothstep(0.75, 1.0, fract(sv)) - 0.26 * sg * sg * sg);
+    }
+    // (close to, where Low and Medium have nothing else: the shade under a course's butts is a thin line, as on the straw)
+    float at = max(v + rag * (1.0 - 2.0 * abs(v - m)), 1e-3), f = fract(at);
+    if (px < 0.05) at += (1.0 - smoothstep(0.02, 0.05, px)) * ((f < 0.78 ? f * 0.64 : 0.5 + (f - 0.78) * 1.909) - f);
+    ThOut o = thatchAt(vec2(uv.x, cut ? 0.2 : at), gx, gy, 0.0, age, base, vec3(0.0, 0.0, 1.0),
+      w.xz + w.y * vec2(0.6, 0.35), px, 0.0, 0.0);
+    // (an edge: the fringe that hangs over it down to its ragged ends, the cut ends under it in their shade)
+    if (cut) o.col *= mix(0.34, 0.94, smoothstep(-0.03 - px, 0.03 + px, (v - 0.36 - 1.3 * rag) * TH_C));
+    // the straw over a ridge, two flat faces of the shell: lit as one roll, from the slope's own way at its foot to upright
+    else if (cap) o.tn.y += mix(0.2, 0.9, clamp((v - m + 0.16) / 0.63, 0.0, 1.0));
+    // (the strips past each course lie flatter than the slope and catch the light: measured on the near form)
+    else o.tn.y += 0.095;
+    // (the straw over a ridge lies on the roof: only a soft shade along its foot)
+    if (cap && v + rag * (1.0 - 2.0 * abs(v - m)) < m) o.col *= 1.8;
+    o.col *= 1.06 * straws;
+    return o;
+  }
+`;
+/** (vWallA: the kind, its age, the part: 0 the slopes, 0.24 the straw over the ridges, 0.55 the cut ends at the edges) */
+const THATCH_FAR_BODY = /* glsl */ `
+            ThOut th = thatchFar(vUv, sU0, sU1, vWallA.z > 0.5, vWallA.z > 0.1, vWallA.y / 255.0, diffuseColor.rgb, vHazeW, sPx);
+            diffuseColor.rgb = th.col;
+            roughnessFactor = th.ruf;
+            metalnessFactor = 0.0;
+            accraSpec = 0.6; accraWetGloss = 0.3;                       // (straw soaks the rain up)
+            normal = normalize(sT * th.tn.x + sB * th.tn.y + sN * th.tn.z);
+`;
+
+/** the same on the plain shells of Low and Medium, which have no attributes to say so but their v (wasm thatch_shell.rs
+ *  plain_uvs): the age and the cut edges in its steps of 128, the metres up the roof in the rest (fdx, fdy: three's flat
+ *  shading has them) */
+const THATCH_PLAIN_BODY = /* glsl */ `
+            float tv = -vUv.y - 1000.0, tk = floor(tv / 128.0);
+            tG0.y = -tG0.y; tG1.y = -tG1.y;
+            vec3 tC1 = cross(-fdy, normal), tC0 = cross(normal, -fdx);
+            vec3 tT = tC1 * tG0.x + tC0 * tG1.x, tB = tC1 * tG0.y + tC0 * tG1.y;
+            tT *= inversesqrt(max(dot(tT, tT), 1e-24));
+            tB *= inversesqrt(max(dot(tB, tB), 1e-24));
+            ThOut th = thatchFar(vec2(vUv.x, tv - tk * 128.0 - 1.0), tG0, tG1, tk > 15.5 && tk < 31.5, tk > 31.5, mod(tk, 16.0) / 15.0, diffuseColor.rgb, vHazeW, max(max(length(tG0), length(tG1)), 1e-5));
+            diffuseColor.rgb = th.col;
+            roughnessFactor = th.ruf;
+            accraSpec = 0.6; accraWetGloss = 0.3;
+            normal = normalize(tT * th.tn.x + tB * th.tn.y + normal * th.tn.z);
+`;
+
 /** Quality.roofDepth, roofShadow: the roofs' parallax and self-shadow ranges (m), live (setRoofRanges); z 1 draws
  *  every roof as before the kinds, on the same geometry (tools/looks/roofprof.mjs measures the kinds' cost with it) */
 export const ROOF_KIT_U = { uRoofKit: { value: new THREE.Vector4() } };
@@ -1121,6 +1200,9 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
         ${CONC_GLSL}
         #endif
         ${ROOF_GLSL}
+        #endif
+        #if !defined(M5) || ROOF_KIT > 0
+        ${THATCH_FAR_GLSL}
         #endif`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
         {
@@ -1259,7 +1341,9 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           }
           #endif
           #if ROOF_KIT > 0
-          if (rKind > 0.5) {
+          if (rKind > 8.5) {
+            ${THATCH_FAR_BODY}
+          } else if (rKind > 0.5) {
             ${ROOF_BODY}
           }
           if (trim > 0.5) {
@@ -1421,6 +1505,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           }
           #endif
           #else
+          vec2 tG0 = dFdx(vUv), tG1 = dFdy(vUv);
           vec2 cellF = vec2(mod(vUv.x, 5000.0), vUv.y) / vec2(${BAY.toFixed(2)}, ${FLOOR.toFixed(2)});
           vec2 cell = fract(cellF), cellId = floor(cellF);
           vec2 aa = fwidth(cellF) * 1.2;
@@ -1435,6 +1520,9 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
           float seed = hash12(cellId + vColor.rg * 131.0);
           vec3 warm = mix(vec3(1.0, 0.68, 0.34), vec3(0.78, 0.86, 1.0), step(0.9, seed));
           totalEmissiveRadiance += uNight * (win * step(0.62, seed) * warm * 1.6 + wall * tiny * vec3(1.0, 0.72, 0.42) * 0.16);
+          if (vUv.y < -1000.0) {
+            ${THATCH_PLAIN_BODY}
+          }
           #endif
         }`);
   };

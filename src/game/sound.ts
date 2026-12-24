@@ -131,7 +131,7 @@ export class GameSound {
       // running: the player's (once it has caught), an okada ridden, a car whose driver is at it or left it running
       // (wasm/accra-phys lib.rs flags 32), or anything still driven along
       const running = player ? this.t >= this.catchAt[slot] : ridden || (snap[o + V.flags] & 32) !== 0 || (!this.off[slot] && Math.abs(speed) > 0.5);
-      const kind = snap[o + V.wheels] === 2 ? K.moto : snap[o + V.role];
+      const kind = snap[o + V.wheels] === 2 || snap[o + V.role] === 9 ? K.moto : snap[o + V.role];
       e[r + E.id] = this.id[slot];
       e[r + E.kind] = kind;
       e[r + E.seed] = ((snap[o + V.model] + 1) * 7919 + slot * 104729) & 0xffffff;
@@ -190,7 +190,7 @@ export class GameSound {
     if (!snap) return K.sedan;
     for (let i = 0; i < snap[S.nVeh]; i++) {
       const o = VEH_OFF + i * VEH_REC;
-      if (snap[o + V.slot] === slot) return snap[o + V.wheels] === 2 ? K.moto : snap[o + V.role];
+      if (snap[o + V.slot] === slot) return snap[o + V.wheels] === 2 || snap[o + V.role] === 9 ? K.moto : snap[o + V.role];
     }
     return K.sedan;
   }
@@ -327,7 +327,7 @@ export class GameSound {
       if (snap) {
         for (let i = 0; i < snap[S.nVeh]; i++) {
           const o = VEH_OFF + i * VEH_REC, d = Math.hypot(snap[o] + snap[S.ox] - x, snap[o + 2] - snap[S.oy] - z);
-          if (d < nd) { nd = d; kind = snap[o + V.wheels] === 2 ? K.moto : snap[o + V.role]; }
+          if (d < nd) { nd = d; kind = snap[o + V.wheels] === 2 || snap[o + V.role] === 9 ? K.moto : snap[o + V.role]; }
         }
       }
       this.shot(SH.horn, volume, x, y, z, 0, hornOf(kind));

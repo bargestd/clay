@@ -141,7 +141,9 @@ export interface DriverData { pose: THREE.DataTexture; flat: Float32Array; head:
   /** each car's and sex's hand shape (a row a model and sex: the finger bones' matrices with the hand still,
    *  src/npc/fingers.ts), and the people's rest finger joints it is made on (null: a pack without fingers, the hand
    *  still) */
-  fingers: THREE.DataTexture | null; fingerRest: { m: number[] | null; f: number[] | null } }
+  fingers: THREE.DataTexture | null; fingerRest: { m: number[] | null; f: number[] | null };
+  /** the model slot the poses' first rows are (0: every slot has its rows) */
+  first?: number }
 const POSE_W = 55;
 /** The hands go round with the steering wheel (Kobina, 31 Oct 2026: "I want the driver hands to be steering (moving
  *  around the steering wheel)"): each car's driver posed at STEPS turns of the wheel, from STEER_MAX to the left to as
@@ -227,7 +229,10 @@ export function bodyOf(a: readonly number[]): Record<string, number> {
 
 /** GLSL before the people's vertex main(): the record of a driver made from the vehicle's, the seated skinning, the head's
  *  idle turn */
-function driverGlsl(steps: number, fingers: boolean): string {
+/** a quad's riders (src/npc/rider.ts): nothing over them, and Adam's own heads: by sex their skeleton (its face and scalp:
+ *  the record's clip row is the frame plus `frames` times it) and the hairstyle they wear */
+export interface RiderLook { frames: number; skel: readonly number[]; style: readonly number[] }
+export function driverGlsl(steps: number, fingers: boolean, first = 0, open: RiderLook | null = null): string {
   return /* glsl */ `
   uniform float uDrvSex;
   uniform vec4 uDrvPose[108];
@@ -282,7 +287,7 @@ function driverGlsl(steps: number, fingers: boolean): string {
     float st = (turn + ${STEER_MAX.toFixed(2)}) / ${(2 * STEER_MAX / (steps - 1)).toFixed(4)};
     lDrvStep = int(min(floor(st), ${(steps - 2).toFixed(1)}));
     lDrvStepF = st - float(lDrvStep);` : ''}
-    lDrvRow = (m * 2 + (woman ? 1 : 0)) * ${steps};
+    lDrvRow = ((m - ${first}) * 2 + (woman ? 1 : 0)) * ${steps};
     lDrvFRow = m * 2 + (woman ? 1 : 0);
     // the seat's hip point on the vehicle, as its body is turned and tilted
     vec3 sc = vec3(seat.x, seat.y + seat.x * (floor(VM.z) / 4000.0 - 0.5), seat.z);
@@ -297,6 +302,7 @@ function driverGlsl(steps: number, fingers: boolean): string {
     // sunglasses on a few), a print on a few shirts, the hair's colour (black most, then a softer black, brown)
     float face = floor(h2 * 7.999) + (woman ? 8.0 : 0.0);
     float style = floor(h3 * 7.999) + (woman ? 8.0 : 0.0);
+    ${open ? `C.x = woman ? ${(open.frames * open.skel[1]).toFixed(1)} : ${(open.frames * open.skel[0]).toFixed(1)}; style = woman ? ${open.style[1].toFixed(1)} : ${open.style[0].toFixed(1)};` : ''}
     float mask = 32.0 + (!woman && h4 < 0.1 ? 4.0 : 0.0) + (woman && h4 < 0.55 ? 8.0 : 0.0) + (h5 > 0.86 ? 1.0 : 0.0);
     float hc = h6 < 0.7 ? 0.0 : h6 < 0.95 ? 1.0 : 2.0;
     // what they wear, as the street's outfits have it (wasm/accra-sim ped.rs): a man in a tee most often, plain, a
@@ -312,12 +318,13 @@ function driverGlsl(steps: number, fingers: boolean): string {
     else if (r < 0.94) { garm = 22.0; pat = h4 < 0.8 ? 14.0 : 0.0; }
     else if (r < 0.97) { garm = 2.0; pat = 13.0; }
     else pat = 8.0 + floor(h6 * 2.99);
+    ${open ? '// (no cap over the hair)\n    if (mod(floor(mask / 4.0), 2.0) > 0.5) mask -= 4.0;\n    // (a rider at the beach: a tee or a vest, no collar, tie or jacket: src/npc/rider.ts)\n    garm = 0.0; if (pat > 12.5) pat = 0.0;' : ''}
     float look = face + style * 32.0 + mask * 512.0 + mod(pat, 8.0) * 131072.0 + (pat > 0.5 ? 1.0 : 0.0) * 1048576.0 + hc * 4194304.0;
     D = vec4(0.0, look, woman ? 0.95 + 0.06 * h5 : 0.99 + 0.08 * h5, -1000.0);
     float dye = 0.82 + 0.3 * h6;
-    E = vec4(lDrvPack(lDrvShirt(h4, woman) * dye), lDrvPack(vec3(0.03, 0.035, 0.05)), lDrvPack(vec3(0.05)), lDrvPack(vec3(0.05)));
+    E = vec4(lDrvPack(lDrvShirt(h4, woman) * dye), ${open ? 'lDrvPack(h2 < 0.3 ? vec3(0.05, 0.09, 0.2) : h2 < 0.5 ? vec3(0.4, 0.31, 0.19) : h2 < 0.65 ? vec3(0.03) : h2 < 0.8 ? vec3(0.45, 0.06, 0.05) : vec3(0.06, 0.24, 0.3))' : 'lDrvPack(vec3(0.03, 0.035, 0.05))'}, lDrvPack(vec3(0.05)), lDrvPack(vec3(0.05)));
     F = vec4(lDrvPack(lDrvSkin(h5, h6)), 1.0 + 4.0 * floor(h6 * 7.999) + 32.0 * floor(h1 * 7.999)
-      + (woman ? 512.0 : 0.0) + garm * 1024.0 + floor(pat / 8.0) * 262144.0, lDrvPack(vec3(0.03)), 0.0);
+      + (woman ? 512.0 : 0.0) + garm * 1024.0 + floor(pat / 8.0) * 262144.0, ${open ? 'lDrvPack(h3 < 0.45 ? vec3(0.6) : h3 < 0.7 ? vec3(0.04) : vec3(0.25, 0.27, 0.3))' : 'lDrvPack(vec3(0.03))'}, 0.0);
     // the head: a slow drift, and now and then a look to a mirror and back
     float t = uLifeTime + h1 * 97.0;
     float glance = smoothstep(0.82, 0.97, sin(t * 0.21 + h2 * 6.28)) * (h3 < 0.5 ? 1.0 : -1.0);
@@ -377,8 +384,8 @@ const WORLD = 'vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;';
 /** The people's material `mat` (materials.ts peopleMaterial, the near level) made a driver's: its record from the
  *  vehicle's, its pose the seat's, its light what comes in through the glass. Changes the shader at named places only;
  *  if one of them is not where it was (the people's shader changed), the material says so and draws nothing rather than
- *  something wrong. */
-export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, cabin: { box: Float32Array; cabin: Float32Array }): THREE.Material {
+ *  something wrong. `open`: no cabin round them (a quad's rider: src/npc/rider.ts), the light is the street's. */
+export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, cabin: { box: Float32Array; cabin: Float32Array }, open: RiderLook | null = null): THREE.Material {
   const prev = mat.onBeforeCompile.bind(mat);
   const key = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (sh, r) => {
@@ -392,7 +399,7 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
       sh.vertexShader = v.replace('void main() {', 'void main() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;');
       return;
     }
-    v = v.replace('void main() {', `${driverGlsl(d.steps, !!d.fingers)}\nvoid main() {`)
+    v = v.replace('void main() {', `${driverGlsl(d.steps, !!d.fingers, d.first ?? 0, open)}\nvoid main() {`)
       .replace(RECORD, /* glsl */ `float lBase = aStart + float(gl_InstanceID) * 3.0;
         vec4 lA, lB, lC, lD, lE, lF;
         bool lDrvHide;
@@ -405,15 +412,16 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
           vec4 lVA = lifeAt(lBase), lVB = lifeAt(lBase + 1.0), lVM = lifeAt(lBase + 2.0);
           float lVy = mix(lVA.w, lVB.w, uAlpha) - 1.5707963, lVc = cos(lVy), lVs = sin(lVy);
           vec3 lPm = turnY(transformed - mix(lVA.xyz, lVB.xyz, uAlpha), lVc, -lVs);
-          vDrvSun = lHide ? 1.0 : cabinLight(lPm, int(mod(floor(lVM.y / 8.0), 64.0) + 0.5), turnY(uSun, lVc, -lVs));
+          vDrvSun = lHide || ${!!open} ? 1.0 : cabinLight(lPm, int(mod(floor(lVM.y / 8.0), 64.0) + 0.5), turnY(uSun, lVc, -lVs));
         }`);
     sh.vertexShader = v;
+    if (open) return;      // (nothing over them: lit as anybody in the street)
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vDrvSun;\nvoid main() {')
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         reflectedLight.directDiffuse *= vDrvSun; reflectedLight.directSpecular *= vDrvSun;
         reflectedLight.indirectDiffuse *= 0.5 + 0.3 * vDrvSun; reflectedLight.indirectSpecular *= 0.3 + 0.3 * vDrvSun;
         totalEmissiveRadiance *= 0.3;`);
   };
-  mat.customProgramCacheKey = () => `${key()}-drv2-${d.steps}${d.fingers ? 'f' : ''}`;
+  mat.customProgramCacheKey = () => `${key()}-drv2-${d.steps}${d.fingers ? 'f' : ''}${d.first ? `-r${d.first}` : ''}${open ? 'o' : ''}`;
   return mat;
 }

@@ -32,19 +32,18 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { glbBy, glbRsReady, readModel, writeOverlay } from '../../src/editor/model/glb.ts';
 import { handEditsOf, mergeOverlay } from './glbmerge.mjs';
+import { readGlb } from './unzip.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 if (!process.argv.includes('--ts')) await glbRsReady(readFileSync(`${ROOT}src/wasm/model/accra_model_bg.wasm`));
 console.log(`the model's files read and written by ${glbBy() === 'rs' ? 'accra-model (Rust)' : 'the TypeScript'}`);
-// (src/gen/landmark.ts as Node cannot take it: a constructor's `readonly` parameter is not a type to strip. The
-// bundler Vite came with, rolldown, turns it into plain JavaScript here, nothing written to disk)
+// (src/gen/landmark.ts as Node cannot take it: its own imports have no file endings, and a constructor's `readonly`
+// parameter is not a type to strip. The bundler Vite came with, rolldown, makes one plain module of them here, nothing
+// written to disk)
 async function landmark() {
-  const file = `${ROOT}src/gen/landmark.ts`;
-  try { return await import(file); } catch { /* transformed below */ }
-  const { transformSync } = await import('rolldown/utils');
-  const made = transformSync(file, readFileSync(file, 'utf8'), { target: 'es2022' });
-  if (made.errors?.length) throw new Error(`src/gen/landmark.ts: ${made.errors[0].message ?? made.errors[0]}`);
-  return import(`data:text/javascript;base64,${Buffer.from(made.code).toString('base64')}`);
+  const { rolldown } = await import('rolldown');
+  const made = await (await rolldown({ input: `${ROOT}src/gen/landmark.ts`, platform: 'node', logLevel: 'silent' })).generate({ format: 'esm', codeSplitting: false });
+  return import(`data:text/javascript;base64,${Buffer.from(made.output[0].code).toString('base64')}`);
 }
 const { buildLandmark, parseLook } = await landmark();
 
@@ -468,7 +467,7 @@ const files = readdirSync(dir).filter((f) => f.endsWith('.glb') && (!only.length
 let failed = 0, objects = 0, tris = 0, bytes = 0, corners = 0, trueAgain = 0, worst = 0, flat = 0, flatTrue = 0;
 const t0 = performance.now();
 for (const f of files) {
-  const buf = readFileSync(`${dir}/${f}`), t = performance.now();
+  const buf = readGlb(`${dir}/${f}`), t = performance.now();
   let r;
   try { r = check(f, buf); } catch (e) { r = { fails: [`stopped: ${e.stack ?? e}`], notes: [], objects: 0, tris: 0, largest: null }; }
   for (const [how, uneven] of [['turned', false], ['turned and scaled unevenly', true]]) {

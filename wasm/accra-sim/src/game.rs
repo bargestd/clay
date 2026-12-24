@@ -122,6 +122,9 @@ impl Sim {
     }
     /// a vehicle the game has taken (hit hard): it leaves the street for good. False if the slot holds another now
     pub fn game_take_vehicle(&mut self, slot: u32, key: u32) -> bool {
+        if (crate::rides::RIDE..PARKED).contains(&slot) {
+            return self.ride_take(slot);
+        }
         if slot >= PARKED {
             // (a parked car: out of the list, its spot free again; filled once out of sight, as any spot is)
             let spot = slot - PARKED;
@@ -450,10 +453,16 @@ impl Sim {
                 gm.cand.push((d2, PARKED + q as u32));
             }
         }
+        // (and the beaches' quads: rides.rs)
+        Sim::rides_near(&self.rd, px, py, NEAR_V * NEAR_V, &mut gm.cand);
         gm.cand.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         let nv = gm.cand.len().min(NV_CAP);
         for (k, &(_, i)) in gm.cand.iter().take(nv).enumerate() {
             let o = &mut gm.near[NV_OFF + k * NV_REC..NV_OFF + (k + 1) * NV_REC];
+            if (crate::rides::RIDE..PARKED).contains(&i) {
+                Sim::ride_near_rec(&self.rd, i, o);
+                continue;
+            }
             if i >= PARKED {
                 let q = (i - PARKED) as usize;
                 let spot = pk.spot[q];

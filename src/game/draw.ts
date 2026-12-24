@@ -111,6 +111,8 @@ function driverWoman(paint: number, role: number, street: number): boolean {
 
 /** a bicycle's role in the game's snapshot (wasm/accra-phys vehicle.rs ROLE_BIKE) */
 const ROLE_BIKE = 8;
+/** and a quad bike's: sat astride, nobody at a wheel */
+const ROLE_QUAD = 9;
 
 const pack = (r: number, g: number, b: number) => Math.round(Math.sqrt(r) * 255) * 65536 + Math.round(Math.sqrt(g) * 255) * 256 + Math.round(Math.sqrt(b) * 255);
 /** the paint of the game's vehicles by slot: the player's first */
@@ -444,7 +446,7 @@ export class GameDraw {
       const woman = theirs && driverWoman(paint, role, c[o + V.street]);
       const mine = (c[o + V.flags] & 4) !== 0;
       vm.speed = c[o + V.speed];
-      this.driverOf(vm, slot, role === 7 || (mine && seated) || !(mine || theirs) ? -1 : woman ? 1 : 0);
+      this.driverOf(vm, slot, role === 7 || role === ROLE_QUAD || (mine && seated) || !(mine || theirs) ? -1 : woman ? 1 : 0);
       // (an okada nobody rides: its rider thrown off, or the player off it, is drawn without its model's own)
       const ridden = role !== 7 || (c[o + V.flags] & 16) !== 0;
       if (ridden !== vm.ridden) {

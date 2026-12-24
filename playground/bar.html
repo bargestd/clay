@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One beach bar, alone</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="A beach bar of Labadi or Laboma on a page of its own, in the game's materials. Dev only.">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0f; font: 12px/1.4 system-ui, sans-serif; color: #e8e8ea; }
+canvas { display: block; outline: none; }
+#panel { position: fixed; top: 12px; right: 12px; width: 248px; z-index: 4; padding: 10px 12px 12px; border-radius: 12px; background: rgba(26, 27, 31, .66);
+  border: 1px solid rgba(255, 255, 255, .09); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 12px 32px rgba(0, 0, 0, .38); }
+#panel h1 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+#panel label { display: block; margin: 9px 0 3px; color: #a9abb2; font-size: 11px; }
+#panel select, #panel button { font: inherit; color: inherit; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .09); border-radius: 6px; }
+#panel select { width: 100%; padding: 4px 6px; }
+#panel select option { color: #111; }
+#panel .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+#panel .row.two { grid-template-columns: repeat(2, 1fr); }
+#panel button { padding: 4px 0; cursor: pointer; }
+#panel button:hover { background: rgba(255, 255, 255, .14); }
+#panel button.on { background: #c4561f; border-color: transparent; color: #fff; }
+#panel input[type=range] { width: 100%; margin: 0; accent-color: #c4561f; }
+#note { position: fixed; left: 14px; bottom: 12px; z-index: 3; padding: 6px 10px; border-radius: 8px; background: rgba(10, 12, 16, .62); color: #fff; font-weight: 500; pointer-events: none; }
+#note:empty { display: none; }
+body.bare #panel, body.bare #note { display: none; }
+</style>
+</head>
+<body>
+<div id="note">Loading…</div>
+<div id="panel"></div>
+<script type="module" src="/src/playground/bar.ts"></script>
+</body>
+</html>

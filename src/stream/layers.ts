@@ -6,11 +6,12 @@
 // (src/stream/streaming.ts). So a chunk never costs a frame more than the budget, whatever its size.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
-import type { ChunkMesh, FracturePieces } from '../gen/buildings';
+import type { ChunkMesh, FracturePieces, StrawMesh } from '../gen/buildings';
 import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
 import type { ConcMesh, CoverMesh, DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
 import type { Props } from '../render/props';
 import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
+import { geometry as landmarkGeometry } from '../render/landmarks';
 import { warmPrograms, type Warm } from '../render/warm';
 import { wireGeometry } from '../render/wireMesh';
 import type { GenChunkResult } from '../workers/protocol';
@@ -71,7 +72,7 @@ function maskGeometry(m: MaskMesh, bufs: THREE.BufferAttribute[]): THREE.BufferG
 }
 
 /** Procedural buildings and compound walls: the same attributes and material. */
-function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+export function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   const g = new Geo(bufs).set('position', m.positions, 3).set('uv', m.uvs, 2).set('color', m.colors, 3, true);
   if (m.styles) g.set('aStyle', m.styles, 4);
   if (m.walls) g.set('aWall', m.walls, 4);
@@ -79,6 +80,18 @@ function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.Buffe
   if (m.opens) g.set('aOpen', m.opens, 4);
   return g.finish(m.indices, m.bounds);
 }
+
+/** thatch roofs' straw (wasm/accra-gen thatch.rs): a hand-built model's part with an index, drawn with their material
+ *  (src/render/heroMaterial.ts landmark), its plan from its own origin */
+export function strawMesh(s: StrawMesh, mat: THREE.Material, bufs: THREE.BufferAttribute[]): THREE.Mesh {
+  const b = box(s.bounds).getBoundingSphere(new THREE.Sphere());
+  const g = landmarkGeometry({ positions: s.positions, normals: s.normals, uvs: s.uvs, colors: s.colors, extra: s.pbr, sphere: [b.center.x, b.center.y, b.center.z, b.radius] }, false, bufs);
+  g.setIndex(new THREE.BufferAttribute(s.indices, 1));
+  const m = new THREE.Mesh(g, mat);
+  m.position.set(s.origin[0], 0, -s.origin[1]);
+  return m;
+}
+const strawBytes = (s: StrawMesh | undefined) => (s ? s.positions.byteLength + s.normals.byteLength + s.uvs.byteLength + s.colors.byteLength + s.pbr.byteLength + s.indices.byteLength : 0);
 
 /** The game's say over the detail chunks' overhead cables (src/game/cables.ts): each chunk's as it comes, so the wires
  *  of a pole the game knocked down come down, and null when it goes. None while the game is off. */
@@ -529,12 +542,14 @@ export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key
 /** M5: the pitched roofs' parts near the camera (Quality.roofParts; wasm/accra-gen roofparts.rs): ridge and hip caps,
  *  valley flashing, fascia and barge boards, gutters and downpipes, in the buildings' own material (surface class trim,
  *  materials.ts TRIM_BODY), one draw a tile. The same shells planned again by the generation worker with their parts
- *  built in place of them, each chunk's in 125 m tiles, a tile drawn within Quality.roofParts metres of the camera. */
-export function roofPartsLayer(material: THREE.Material, q: Quality): LayerSpec {
+ *  built in place of them, each chunk's in 125 m tiles, a tile drawn within Quality.roofParts metres of the camera.
+ *  A tile with thatch roofs has their straw beside them (wasm thatch.rs), a mesh of the hand-built models' material: the
+ *  first asks for its scans (`mats.thatch.want`), and with none nothing of it is made. */
+export function roofPartsLayer(material: THREE.Material, q: Quality, mats: HeroMaterials): LayerSpec {
   // the chunks stream in whole (500 m), the tiles in them (125 m, src/gen/buildingsM5.ts PART_TILES) are shown by their
   // distance: what is drawn follows Quality.roofParts, not how many houses a chunk holds
   const shown = new Set<THREE.Mesh>();
-  const tileBytes = (m: ChunkMesh | null) => (m?.tiles ? m.tiles.reduce((a, t) => a + meshBytes(t), 0) : meshBytes(m));
+  const tileBytes = (m: ChunkMesh | null) => (m?.tiles ? m.tiles.reduce((a, t) => a + meshBytes(t) + strawBytes(t.straw), 0) : meshBytes(m));
   const c3 = new THREE.Vector3();
   return {
     kind: 'rparts', memKind: 'rparts', bias: 0.55,
@@ -548,12 +563,13 @@ export function roofPartsLayer(material: THREE.Material, q: Quality): LayerSpec 
       if (!list.length) return null;
       const bufs: THREE.BufferAttribute[] = [];
       let tris = 0;
-      const objects = list.map((t, k) => {
-        const mesh = named(new THREE.Mesh(chunkGeometry(t, bufs), material), `rparts_${c.ci}_${c.cj}_${k}`);
-        mesh.visible = false;                                   // (update shows it when the camera is near)
-        tris += t.indices.length / 3;
-        return mesh;
+      const objects: THREE.Mesh[] = [];
+      list.forEach((t, k) => {
+        if (t.indices.length) objects.push(named(new THREE.Mesh(chunkGeometry(t, bufs), material), `rparts_${c.ci}_${c.cj}_${k}`));
+        if (t.straw) { mats.thatch.want(); objects.push(named(strawMesh(t.straw, mats.landmark, bufs), `rparts_straw_${c.ci}_${c.cj}_${k}`)); }
+        tris += (t.indices.length + (t.straw?.indices.length ?? 0)) / 3;
       });
+      for (const o of objects) o.visible = false;               // (update shows one when the camera is near)
       return { objects, bufs, bytes: tileBytes(m), tris, items: m.buildings };
     }, (_c, _r, b) => { for (const o of b.objects) shown.add(o as THREE.Mesh); }),
     detach(_c, a) { for (const o of a.objects) shown.delete(o as THREE.Mesh); },

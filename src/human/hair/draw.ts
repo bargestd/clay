@@ -315,6 +315,9 @@ export function cardMaterial(mask: THREE.Texture, flow: THREE.Texture, look: { b
         float pow5(float x) { float x2 = x * x; return x2 * x2 * x; }
         ${bsdf}
         vec3 hT_; vec3 hBase_; vec3 hGreyBase_; float hGrey_; float hOcc_;
+        // (the game's lamps set it: src/render/lights/glsl.ts)
+        float hLamp_ = 1.0;
+        #define LL_HAIR hLamp_
         float hHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`)
       .replace('#include <map_fragment>', /* glsl */ `
       {
@@ -373,7 +376,9 @@ export function cardMaterial(mask: THREE.Texture, flow: THREE.Texture, look: { b
           uSoftness = uHairLook.y;
           vec3 S = hGrey_ < 0.999 ? hairShading(directLight.direction, geometryViewDir, hT_, geometryNormal, hBase_, uHairLook.x, uHairLook.z, uHairLook.w, 1.0, 0.0) : vec3(0.0);
           if (hGrey_ > 0.001) S = mix(S, hairShading(directLight.direction, geometryViewDir, hT_, geometryNormal, hGreyBase_, uHairLook.x, uHairLook.z, uHairLook.w, 1.0, 0.0), hGrey_);
-          reflectedLight.directDiffuse += S * directLight.color * hOcc_;
+          // (what comes from the far side of the head goes no further than the hair's edge: a lamp has no shadow to stop it,
+          // and black hair in a room with lamps all round shone white, lit through the skull: 22 Dec 2026)
+          reflectedLight.directDiffuse += S * directLight.color * hOcc_ * hLamp_ * smoothstep(-0.45, 0.1, dot(geometryNormal, directLight.direction));
         }`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n        material.specularColor *= 0.12; material.specularColorBlended *= 0.12; material.specularF90 *= 0.12;')
       // the views (his uDebug): the atlas's channels, the occlusion, the tangent; the cards view's flat clay, lit

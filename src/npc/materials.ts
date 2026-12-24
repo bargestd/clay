@@ -311,7 +311,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           }
         }`}` : ''}
         ${wheels ? /* glsl */ `
-        // (a turning vertex's model's steering wheel or, w 2, a bicycle's steering axis: read for those alone)
+        // (a turning vertex's model's steering wheel or, w 2, a bicycle's steering axis, w 3 a quad bike's: read for those alone)
         vec4 lBk = aPM.x > 127.5 ? texelFetch(uWheelAt, ivec2(4, int(lKind + 0.5)), 0) : vec4(0.0);
         if (aPM.x > 127.5 && floor(mod(aPM.x, 128.0) / 32.0) > 2.5) {
           // the steering wheel (tools/npc/carpack.py WHEEL_TURNS, the fourth axle's mark): turned about its column as
@@ -326,7 +326,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             lp = lSc.xyz + lQ3 * lCa + cross(lSx.xyz, lQ3) * lSa + lSx.xyz * dot(lSx.xyz, lQ3) * (1.0 - lCa);
             lN = lN * lCa + cross(lSx.xyz, lN) * lSa + lSx.xyz * dot(lSx.xyz, lN) * (1.0 - lCa);
           }
-        } else if (aPM.x > 127.5 && lBk.w > 1.5 && floor(mod(aPM.x, 128.0) / 32.0) > 1.5) {
+        } else if (aPM.x > 127.5 && lBk.w > 1.5 && lBk.w < 2.5 && floor(mod(aPM.x, 128.0) / 32.0) > 1.5) {
           // a bicycle's cranks and chainring (the third axle's mark): turned about the bottom bracket by the crank's angle
           // (the game's record has it where the street's has the last yaw: src/game/draw.ts), forwards clockwise from the
           // right as a wheel turns; a pedal (part 14) carried round the pedals' circle, level
@@ -366,7 +366,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           lp.xy = lC + vec2(lQ.x * lC1 - lQ.y * lS1, lQ.x * lS1 + lQ.y * lC1);
           lN.xy = vec2(lN.x * lC1 - lN.y * lS1, lN.x * lS1 + lN.y * lC1);
           lTurn = lDs / (${STEP.toFixed(3)} * lWh.x);${tread ? '\n          vTreadS = smoothstep(8.0, 25.0, lTurn);' : ''}
-          if (lAi < 0.5 && lBk.w > 1.5) {
+          if (lAi < 0.5 && lBk.w > 1.5 && lBk.w < 2.5) {
             // (a bicycle's front wheel: turned with its fork about the head tube)
             vec3 lSx = texelFetch(uWheelAt, ivec2(5, lMi), 0).xyz;
             float lSt = (fract(lM.z) - 0.5) * 1.4, lC2 = cos(lSt), lS2 = sin(lSt);
@@ -612,18 +612,8 @@ const NB = 18;
 /** the clips' texture's rows a band (src/npc/assets.ts ANIM_BAND: keep in step) */
 const ANIM_BAND = 2048;
 
-/** The people's skinning (their baked clips' rows, or the game's live rows laid out as they are): a bone's matrix at a
- *  row, a clip's pose of a bone at the clock, and a vertex's blend of its bones (four at `level` 0, two at 1, one at 2;
- *  frames blended below 2). `frames`: a skeleton's rows; the next skeleton's start this many on, in the next columns */
-function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [number, number][] | null = null, hands = false): string {
-  const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
-  // (finger bones, 18 on, at the near and close levels: their hand's matrix over their place in the hand's shape, the
-  // grip while the clip holds something in that hand: src/npc/fingers.ts)
-  const fb = !!fingers && level === 0;
-  // (finger bones with the shapes off: each with its hand, rigid, as before)
-  const B = (b: string) => (fb ? `boneM(C, D, ${b})` : hands && level === 0 ? `poseBone(C, D, ${b} > 17.5 ? (${b} < 32.5 ? 7.0 : 10.0) : ${b})` : `poseBone(C, D, ${b})`);
-  return /* glsl */ `
-        mat4 boneRow(float row, float b) {
+/** a bone's matrix at a whole row of the clips, and its pose at the clock (`blend`: between two frames) */
+export const poseGlsl = (frames: number, blend: boolean, bandW = 0): string => /* glsl */ `mat4 boneRow(float row, float b) {
           // (rows past the clips' frames are another skeleton's, the Sketchfab people's: the bone turns as on the rig, and
           // where it is comes from that skeleton's own texel, after the rig's bones: tools/npc/pack_models.py)
           float sk = floor((row + 0.5) / ${frames.toFixed(1)});
@@ -640,17 +630,35 @@ function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [n
         mat4 poseBone(vec4 C, vec4 D, float b) {
           float fr = mod((uLifeTime - C.w) * C.z * 30.0, C.y);
           float f0 = min(floor(fr), C.y - 1.0);
-          ${level < 2 ? 'float f1 = f0 + 1.0 >= C.y ? 0.0 : f0 + 1.0; float ft = fr - f0;\n          mat4 m = boneRow(C.x + f0, b) * (1.0 - ft) + boneRow(C.x + f1, b) * ft;' : 'mat4 m = boneRow(C.x + f0, b);'}
+          ${blend ? 'float f1 = f0 + 1.0 >= C.y ? 0.0 : f0 + 1.0; float ft = fr - f0;\n          mat4 m = boneRow(C.x + f0, b) * (1.0 - ft) + boneRow(C.x + f1, b) * ft;' : 'mat4 m = boneRow(C.x + f0, b);'}
           float w = clamp((uLifeTime - D.w) * 4.0, 0.0, 1.0);
           if (w < 1.0) m = boneRow(floor(D.x), b) * (1.0 - w) + m * w;
           return m;
-        }${fb ? `
+        }`;
+
+/** The people's skinning (their baked clips' rows, or the game's live rows laid out as they are): a bone's matrix at a
+ *  row, a clip's pose of a bone at the clock, and a vertex's blend of its bones (four at `level` 0, two at 1, one at 2;
+ *  frames blended below 2). `frames`: a skeleton's rows; the next skeleton's start this many on, in the next columns */
+function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [number, number][] | null = null, hands = false): string {
+  const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
+  // (finger bones, 18 on, at the near and close levels: their hand's matrix over their place in the hand's shape, the
+  // grip while the clip holds something in that hand: src/npc/fingers.ts)
+  const fb = !!fingers && level === 0;
+  // (finger bones with the shapes off: each with its hand, rigid, as before)
+  const B = (b: string) => (fb ? `boneM(C, D, ${b})` : hands && level === 0 ? `poseBone(C, D, ${b} > 17.5 ? (${b} < 32.5 ? 7.0 : 10.0) : ${b})` : `poseBone(C, D, ${b})`);
+  return /* glsl */ `
+        ${poseGlsl(frames, level < 2, bandW)}${fb ? `
         ${fingerGlsl(fingers!, frames)}
         mat4 boneM(vec4 C, vec4 D, float b) {
-          if (b < 17.5) return poseBone(C, D, b);
-          int f = int(b + 0.5) - 18, side = f / 15;
           int sk = int(floor((C.x + 0.5) / ${frames.toFixed(1)}));
-          int k = ((fingerGrips(C.x) >> side) & 1) == 1 ? ${SHAPE.grip} : ${SHAPE.relaxed};
+          if (b < 17.5) {
+            // (the hand that holds a drink is turned a little about its wrist, for the rim to come to the lips)
+            if (b < 9.5 || b > 10.5) return poseBone(C, D, b);
+            int h = fingerGrips(C.x);
+            return h > 3 ? poseBone(C, D, b) * fingerShape(sk, heldShape(D.y, h), 31) : poseBone(C, D, b);
+          }
+          int f = int(b + 0.5) - 18, side = f / 15, g = fingerGrips(C.x);
+          int k = ((g >> side) & 1) == 0 ? ${SHAPE.relaxed} : g > 3 ? heldShape(D.y, g) : ${SHAPE.grip};
           return poseBone(C, D, side == 0 ? 7.0 : 10.0) * fingerShape(sk, k, f);
         }` : ''}
         mat4 skin(vec4 C, vec4 D) {
@@ -1582,7 +1590,8 @@ export function birdMaterial(u: LifeUniforms, shared: SharedUniforms): THREE.Mes
  * The soft shadow under a vehicle, a person or a dog: one quad each from the same records, laid on the ground and
  * pushed away from the sun by the thing's height. It stands in for a cast shadow: moving casters would make the sun's
  * shadow cascades redraw every frame, which the static city never needs. `stride`: texels a record (3 vehicles, 5
- * people and dogs).
+ * people and dogs). A person's or a dog's runs from its feet out along the sun's way, and is darkest at the feet: a
+ * round patch pushed out whole lay apart from them, and on the beaches' open sand everyone seemed to float (22 Dec 2026).
  */
 export function shadowMaterial(u: LifeUniforms, night: { value: number },
   stride: number, half: Float32Array, halfW: Float32Array, height: Float32Array, day = 0.5): THREE.ShaderMaterial {
@@ -1592,7 +1601,7 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
     vertexShader: /* glsl */ `
       ${READ}
       uniform float uNight; uniform float uHalf[${N_MODEL}]; uniform float uHalfW[${N_MODEL}]; uniform float uHeight[${N_MODEL}];
-      varying vec2 vQ; varying float vFade; varying vec2 vShape;
+      varying vec2 vQ; varying float vFade; varying vec2 vShape; varying vec2 vFeet;
       void main() {
         float base = aStart + float(gl_InstanceID) * ${stride.toFixed(1)};
         vec4 a = lifeAt(base), b = lifeAt(base + 1.0);
@@ -1601,9 +1610,13 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
     : 'vec4 m = lifeAt(base + 3.0); bool dog = m.z < 0.0; vec2 hs = dog ? vec2(0.2, 0.45) * -m.z : vec2(0.34, 0.3) * m.z; float hgt = dog ? 0.5 : 1.7 * m.z; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.0, 0.75);'}
         // away from the sun, by the height: long when the sun is low (to a limit), nothing to speak of at noon
         vec2 away = -uSun.xz / max(length(uSun.xz), 1e-4) * min(hgt * sqrt(max(1.0 - uSun.y * uSun.y, 0.0)) / max(uSun.y, 0.25), hgt * 2.2) * 0.5 * (1.0 - uNight);
-        float c = cos(yaw), s = sin(yaw);
+        ${stride === 3 ? `float c = cos(yaw), s = sin(yaw);
         vec2 q = position.xz * (hs + 0.25);
-        vec2 w = vec2(c * q.x + s * q.y, -s * q.x + c * q.y) + away;
+        vec2 w = vec2(c * q.x + s * q.y, -s * q.x + c * q.y) + away;`
+    : `float far = min(length(away), hgt * 0.75);
+        vec2 dir = far > 0.02 ? normalize(away) : vec2(sin(yaw), cos(yaw)), q = position.xz * vec2(min(hs.x, hs.y) + 0.16, far * 0.8 + max(hs.x, hs.y) + 0.12);
+        vec2 w = vec2(dir.y, -dir.x) * q.x + dir * (q.y + far * 0.8);`}
+        vFeet = w;
         vec3 p = mix(a.xyz, b.xyz, uAlpha) + vec3(w.x, 0.03, w.y);
         vQ = position.xz;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -1612,12 +1625,14 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
       }`,
     fragmentShader: /* glsl */ `
       uniform float uNight; uniform float uDay;
-      varying vec2 vQ; varying float vFade; varying vec2 vShape;
+      varying vec2 vQ; varying float vFade; varying vec2 vShape; varying vec2 vFeet;
       void main() {
         // a rounded box (vehicles) or an ellipse (people), soft at the edge
         vec2 d = abs(vQ);
         float r = vShape.x > 0.0 ? length(max(d - vShape.x, 0.0)) / (1.0 - vShape.x) : length(vQ);
-        float a = (1.0 - smoothstep(vShape.x > 0.0 ? 0.0 : 0.25, 1.0, r)) * mix(uDay, 0.22, uNight) * vFade;
+        float a = 1.0 - smoothstep(vShape.x > 0.0 ? 0.0 : 0.25, 1.0, r);
+        ${stride === 3 ? '' : 'a = max(a, 1.0 - smoothstep(0.08, 0.4, length(vFeet)));'}
+        a *= mix(uDay, 0.22, uNight) * vFade;
         if (a < 0.004) discard;
         gl_FragColor = vec4(0.0, 0.0, 0.0, a);
       }`,

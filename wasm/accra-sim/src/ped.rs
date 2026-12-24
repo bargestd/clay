@@ -332,6 +332,17 @@ pub const C_WALK_BACK: u8 = 35;
 pub const C_REACT: u8 = 36;
 pub const C_REACT_L: u8 = 37;
 pub const C_COWER: u8 = 38;
+/// the bars' (tools/npc/people/bar.py; Quality.barLife, a pack without them has nobody seated): at a table, a man's, a
+/// woman's and a man leaning in; back in a chair, his and hers; standing with a drink; dancing
+pub const C_SIT: u8 = 39;
+pub const C_SIT_F: u8 = 40;
+pub const C_SIT_TALK: u8 = 41;
+pub const C_LOUNGE: u8 = 42;
+pub const C_LOUNGE_F: u8 = 43;
+pub const C_DRINK: u8 = 44;
+pub const C_DRINK_F: u8 = 45;
+pub const C_DANCE: u8 = 46;
+pub const C_DANCE_F: u8 = 47;
 
 // a clip played once from its first frame, and what it is for
 const ONCE_START: u8 = 1;
@@ -492,6 +503,27 @@ pub const KAFTANS: [u32; 14] = [0xf2f0ea, 0xf2f0ea, 0xe8dcc0, 0x9cc0e0, 0x1f2c4f
     0xb8913c, 0x24438f, 0x1d5e62, 0xc9b79a];
 // skin, deep to light (linear), warm: most people are in the middle three
 // (their warmth is the reference pictures': red to green near 3 to 1, measured with the model laid over them)
+/// a cloth's colour (0xRRGGBB) that would be taken for this skin (linear): of its hue, and not twice as light or half as dark
+fn like_skin(c: u32, skin: [f32; 3]) -> bool {
+    let (r, g, b) = crate::util::hex(c);
+    let red = |r: f32, g: f32, b: f32| r / (r + g + b).max(1e-4);
+    let light = |r: f32, g: f32, b: f32| 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let k = light(r, g, b) / light(skin[0], skin[1], skin[2]).max(1e-4);
+    (red(r, g, b) - red(skin[0], skin[1], skin[2])).abs() < 0.11 && (0.45..2.2).contains(&k)
+}
+
+#[cfg(test)]
+mod cloth_tests {
+    #[test]
+    fn brown_on_brown_is_skin_and_khaki_is_not() {
+        let (deep, light) = (super::SKIN[0], super::SKIN[4]);
+        assert!(super::like_skin(0x5a3a26, deep) && super::like_skin(0x5a3a26, super::SKIN[2]));
+        for c in [0x8c7a56, 0xb8a888, 0x23324e, 0x16171a, 0x4a6591, 0xd9382e, 0xf2f0ea] {
+            assert!(!super::like_skin(c, deep) && !super::like_skin(c, light), "{c:06x}");
+        }
+    }
+}
+
 const SKIN: [[f32; 3]; 5] = [[0.100, 0.034, 0.016], [0.150, 0.051, 0.024], [0.200, 0.068, 0.031], [0.245, 0.082, 0.038], [0.300, 0.104, 0.050]];
 // hairstyles and how common each is (tools/npc/people/build.py STYLES_M, STYLES_F, in their order)
 pub const HAIR_M: [u32; 8] = [10, 28, 24, 10, 12, 4, 6, 6];
@@ -601,7 +633,7 @@ impl Sim {
 
     /// whether the pack has clip `c` (a pack from before Mixamo's clips has only the first twenty)
     #[inline]
-    fn has_clip(&self, c: u8) -> bool {
+    pub(crate) fn has_clip(&self, c: u8) -> bool {
         self.clip[c as usize][0] > 0.5
     }
 
