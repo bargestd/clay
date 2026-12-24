@@ -46,7 +46,8 @@ const TRAIL_RATE = 7;
 const MUD_WET = 0.35;
 const MUD_RATE = 9;
 
-/** the soft ground under a tyre at local (east, north): out[0] how dusty it is, out[1] how wet (each 0 .. 1) */
+/** the soft ground under a tyre at local (east, north): out[0] how dusty it is, out[1] how wet (each 0 .. 1); dusty under 0:
+ *  no dust from it however a tyre slides (the sand the waves wet) */
 export type Soil = (east: number, north: number, out: Float32Array) => void;
 
 const MARK_VERT = /* glsl */ `
@@ -393,7 +394,7 @@ export class Tyres {
             }
           } else this.lastOn[k] = 0;
           // smoke from a road, dust from soft ground: puffs owed by how hard it slides
-          if (this.puffs && onGround && skid > SMOKE_SKID && dt > 0) {
+          if (this.puffs && onGround && skid > SMOKE_SKID && dt > 0 && dusty >= 0) {
             this.owed[k] += dt * (soft ? 14 : 22) * (skid - SMOKE_SKID) / (1 - SMOKE_SKID) * (heavy ? 1.4 : 1);
             // (carried on a little the way the car goes)
             this.f.set(1, 0, 0).applyQuaternion(this.q);

@@ -50,6 +50,7 @@ displacement maps for the relief close up):
 | ground: grass, leaves, sparse (3 Dec 2026) | ambientCG Grass004; Poly Haven dry_decay_leaves (Amal Kumar), brown_mud_leaves_01 (Rob Tuytel) | CC0 1.0 |
 | ground: sand, rock, concrete (3 Dec 2026) | Poly Haven dense_sand (Dimitrios Savva); ambientCG Rock062; Poly Haven dirty_concrete (Rob Tuytel) | CC0 1.0 |
 | ground: sand_wet, shingle, concrete_stained (3 Dec 2026) | Poly Haven damp_beach_sand (Dimitrios Savva), coast_sand_03, concrete_floor_damaged_01 (Rob Tuytel) | CC0 1.0 |
+| ground, the beach's sand kinds: trodden, loose, damp, packed, wash (22 Dec 2026; only in `ground_normal_sand.ktx2`, built by `pipeline/accra_pipeline/sands.py`, off until switched on) | ambientCG Ground080; Poly Haven sand_03 (Charlotte Baglioni), damp_beach_sand_02, dense_sand, damp_beach_sand (Dimitrios Savva) | CC0 1.0 |
 
 CC0 needs no credit; ambientCG and Poly Haven are credited anyway.
 

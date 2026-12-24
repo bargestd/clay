@@ -1,0 +1,20 @@
+[package]
+name = "accra-shore"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight's shore (wasm): the sand patches' map; later the prints, the wash and the splashes"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+accra-touch = { path = "../accra-touch" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1414,16 +1414,16 @@ export class Vegetation implements VegHost {
   }
 
   /** a chunk's impostors from the worker: straight into their run of the block's textures, a row at a time (bound
-   *  through three's state, so its record of what is bound stays true; three sets the unpacking before each of its
-   *  own uploads) */
+   *  and unpacked through three's state, so its record of both stays true: three leaves out a setting it thinks is
+   *  made, and set behind its back the next upload of one-byte rows was read wrong or refused) */
   private onFar(m: Extract<VegAnswer, { type: 'far' }>): void {
     const t0 = performance.now();
     if (m.emptied >= 0) this.freeBlock(m.emptied);
     const blk = this.block(m.block, m.ox, m.oz);
     const r = this.o.renderer, gl = r.getContext() as WebGL2RenderingContext;
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    r.state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    r.state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    r.state.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     for (const [tex, data, fmt, type] of [[blk.rec, m.vf, gl.RGBA, gl.FLOAT], [blk.prm, m.vb, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE]] as const) {
       r.state.bindTexture(gl.TEXTURE_2D, (r.properties.get(tex) as { __webglTexture: WebGLTexture }).__webglTexture);
       for (let t = m.start, end = m.start + m.n; t < end;) {

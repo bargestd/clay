@@ -135,7 +135,9 @@ export class GrassWear implements WearSink {
       this.views();
       const r0 = this.row0, r1 = this.row1;
       this.tex.clearUpdateRanges();
-      if (r0 > 0 || r1 < N - 1) this.tex.addUpdateRange(r0 * N, (r1 - r0 + 1) * N);
+      // (three counts four to a texel whatever the format, and sends one row a range: a range over several rows is
+      // refused by GL, and the marks then never reached the grass. Past a few rows the whole map goes, 64 kB)
+      if (r1 - r0 < 16) for (let j = r0; j <= r1; j++) this.tex.addUpdateRange(j * N * 4, N * 4);
       this.tex.needsUpdate = true;
       this.row0 = N; this.row1 = -1;
     }

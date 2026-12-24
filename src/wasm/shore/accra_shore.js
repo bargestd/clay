@@ -1,0 +1,1065 @@
+/* @ts-self-types="./accra_shore.d.ts" */
+
+export class Boats {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BoatsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_boats_free(ptr, 0);
+    }
+    /**
+     * all of them told again (what draws them was made again)
+     */
+    again() {
+        wasm.boats_again(this.__wbg_ptr);
+    }
+    /**
+     * she was put elsewhere (the editor's drag): her matrix as she stands with nothing wrong
+     * @param {number} boat
+     * @param {Float32Array} m
+     */
+    base(boat, m) {
+        const ptr0 = passArrayF32ToWasm0(m, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.boats_base(this.__wbg_ptr, boat, ptr0, len0);
+    }
+    /**
+     * what the ship's program cuts out of her side and paints round it, in fours: how many holes, whether her engine is off, her
+     * scale along and across; her scale up, half her width by the engine and how that changes along her, her engine's place;
+     * then three fours a hole: where along her (m), its radius, how many times as long, its seed; half her width there, her keel,
+     * and how each changes along her; her sides' top and its change, the way round her, and metres a radian of that
+     * @param {number} boat
+     * @returns {Float32Array}
+     */
+    cuts(boat) {
+        const ret = wasm.boats_cuts(this.__wbg_ptr, boat);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * a frame of it in one call (`step`, then every one's `moved` and the near ones' `pose`): how many are near and how many stand
+     * otherwise, as near + 256 x those. `riding`: by what `ride` told, else by the clock's slow swell
+     * @param {number} dt
+     * @param {number} t
+     * @param {number} x
+     * @param {number} z
+     * @param {number} tide
+     * @param {number} most
+     * @param {boolean} riding
+     * @returns {number}
+     */
+    frame(dt, t, x, z, tide, most, riding) {
+        const ret = wasm.boats_frame(this.__wbg_ptr, dt, t, x, z, tide, most, riding);
+        return ret >>> 0;
+    }
+    /**
+     * how she is: her state, the water in her (m3), what more of it comes a second (m3), how full (0..1), how far down she is (m)
+     * @param {number} boat
+     * @returns {Float32Array}
+     */
+    how(boat) {
+        const ret = wasm.boats_how(this.__wbg_ptr, boat);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    jets_ptr() {
+        const ret = wasm.boats_jets_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    near_ptr() {
+        const ret = wasm.boats_near_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.boats_new();
+        this.__wbg_ptr = ret;
+        BoatsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    poses_ptr() {
+        const ret = wasm.boats_poses_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    read() {
+        const ret = wasm.boats_read(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * how the sea moves one of them: heave, pitch, roll, when, and their rates (the place worker's)
+     * @param {number} boat
+     * @param {Float32Array} v
+     */
+    ride(boat, v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.boats_ride(this.__wbg_ptr, boat, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    rim_bytes() {
+        const ret = wasm.boats_rim_bytes(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * her holes' ragged edges, from her outside to her inside, with their splinters, and the boards nailed over the plugged ones:
+     * triangles in her model's frame, how many corners. In `read` all their places, then their normals, then where each lies on the
+     * kit's wood; in `rim_bytes` all their colours (3), then the kit's picture (4)
+     * @param {number} boat
+     * @returns {number}
+     */
+    rims(boat) {
+        const ret = wasm.boats_rims(this.__wbg_ptr, boat);
+        return ret >>> 0;
+    }
+    /**
+     * the boats there are and their holes. One already here (by her key) goes on as she is, unless how much water she starts with
+     * was changed; a new one with an open hole is where she would have ended by now (`settled`), or starts from nothing
+     * @param {Float32Array} rows
+     * @param {Float32Array} holes
+     * @param {boolean} settled
+     */
+    set(rows, holes, settled) {
+        const ptr0 = passArrayF32ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(holes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.boats_set(this.__wbg_ptr, ptr0, len0, ptr1, len1, settled);
+    }
+    /**
+     * the water in her as a sheet in her model's frame, 25 along by 7 across: x, y, z, how deep it is there and how foamy; then a tube
+     * of water a pouring hole. Nothing where she is dry, or as full as the sea outside, whose own water then stands in her
+     * @param {number} boat
+     * @returns {number}
+     */
+    sheet(boat) {
+        const ret = wasm.boats_sheet(this.__wbg_ptr, boat);
+        return ret >>> 0;
+    }
+    /**
+     * where a place of the world is on her side: along her, round her, and how far off it that is (m)
+     * @param {number} boat
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @returns {Float32Array}
+     */
+    side(boat, x, y, z) {
+        const ret = wasm.boats_side(this.__wbg_ptr, boat, x, y, z);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * numbers a boat, a hole, most holes in one, numbers a place of the near and a telling of one that moved
+     * @returns {Uint32Array}
+     */
+    static sizes() {
+        const ret = wasm.boats_sizes();
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * what spouts in through the near boats' holes since last asked: groups of drops for the page's splashes (their twelve numbers:
+     * splash.rs), about (ox, oz)
+     * @param {number} t
+     * @param {number} ox
+     * @param {number} oz
+     * @returns {number}
+     */
+    spouts(t, ox, oz) {
+        const ret = wasm.boats_spouts(this.__wbg_ptr, t, ox, oz);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    stands_ptr() {
+        const ret = wasm.boats_stands_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * `dt` s on, for an eye at (x, z), the nearest `most` in full; gives how many of them are near (their places in `near`)
+     * @param {number} dt
+     * @param {number} t
+     * @param {number} x
+     * @param {number} z
+     * @param {number} tide
+     * @param {number} most
+     * @returns {number}
+     */
+    step(dt, t, x, z, tide, most) {
+        const ret = wasm.boats_step(this.__wbg_ptr, dt, t, x, z, tide, most);
+        return ret >>> 0;
+    }
+    /**
+     * she is struck: a hole of radius `r` (m) at t along her and a round her, `long` times as long. One near another joins it.
+     * Gives her holes as they now are (HOLE numbers each, less whose), for the page to keep
+     * @param {number} boat
+     * @param {number} t
+     * @param {number} a
+     * @param {number} r
+     * @param {number} long
+     * @returns {Float32Array}
+     */
+    strike(boat, t, a, r, long) {
+        const ret = wasm.boats_strike(this.__wbg_ptr, boat, t, a, r, long);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) Boats.prototype[Symbol.dispose] = Boats.prototype.free;
+
+export class Laid {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        LaidFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_laid_free(ptr, 0);
+    }
+    /**
+     * what has gone in by `now`, on a square of `n` cells of `cell` m with its corner at (x, z): how many squares of 16 cells
+     * @param {number} now
+     * @param {number} x
+     * @param {number} z
+     * @param {number} n
+     * @param {number} cell
+     * @returns {number}
+     */
+    lay(now, x, z, n, cell) {
+        const ret = wasm.laid_lay(this.__wbg_ptr, now, x, z, n, cell);
+        return ret >>> 0;
+    }
+    /**
+     * `most`: squares written in one frame
+     * @param {number} most
+     */
+    constructor(most) {
+        const ret = wasm.laid_new(most);
+        this.__wbg_ptr = ret;
+        LaidFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the rings of a sheet, about (ox, oz), their times less `epoch`
+     * @param {Float32Array} a
+     * @param {number} ox
+     * @param {number} oz
+     * @param {number} epoch
+     */
+    put(a, ox, oz, epoch) {
+        const ptr0 = passArrayF32ToWasm0(a, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.laid_put(this.__wbg_ptr, ptr0, len0, ox, oz, epoch);
+    }
+    /**
+     * @returns {number}
+     */
+    read() {
+        const ret = wasm.laid_read(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    waiting() {
+        const ret = wasm.laid_waiting(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Laid.prototype[Symbol.dispose] = Laid.prototype.free;
+
+export class Runs {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RunsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_runs_free(ptr, 0);
+    }
+    /**
+     * `n`: the floats of the block's header and columns
+     * @param {number} n
+     */
+    constructor(n) {
+        const ret = wasm.runs_new(n);
+        this.__wbg_ptr = ret;
+        RunsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * nine 64-bit floats: the edge now and the furthest it was lately (m up the beach), the last waves' places, how wet
+     * the sand is at each, how far up the waves have planed it
+     * @returns {number}
+     */
+    out() {
+        const ret = wasm.runs_out(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * where the block's header and columns are written
+     * @returns {number}
+     */
+    room() {
+        const ret = wasm.runs_room(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the block in the room, seen from (x, z): whether its water comes within `reach` m (the numbers are told either way:
+     * the beach is seen from further off than its window is drawn)
+     * @param {number} x
+     * @param {number} z
+     * @param {number} reach
+     * @returns {boolean}
+     */
+    step(x, z, reach) {
+        const ret = wasm.runs_step(this.__wbg_ptr, x, z, reach);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) Runs.prototype[Symbol.dispose] = Runs.prototype.free;
+
+/**
+ * A wash where no sea runs (the shore's playground on the presets that have none yet, and the tests): a wave every 8.5 s
+ * up the sand and back, each its own height, along the columns given (x, z of the waterline and the way up the beach)
+ */
+export class StandIn {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        StandInFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_standin_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    block() {
+        const ret = wasm.standin_block(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    len() {
+        const ret = wasm.standin_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {Float32Array} cols
+     */
+    constructor(cols) {
+        const ptr0 = passArrayF32ToWasm0(cols, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.standin_new(ptr0, len0);
+        this.__wbg_ptr = ret;
+        StandInFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the water at `t` s, a metre between two columns
+     * @param {number} t
+     */
+    step(t) {
+        wasm.standin_step(this.__wbg_ptr, t);
+    }
+}
+if (Symbol.dispose) StandIn.prototype[Symbol.dispose] = StandIn.prototype.free;
+
+export class Touches {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TouchesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_touches_free(ptr, 0);
+    }
+    /**
+     * how deep the water is over a square from (x0, z0), `n` x `n` places `cell` m apart, as last told (0: none there)
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} cell
+     * @param {number} n
+     * @returns {Float32Array}
+     */
+    deeps(x0, z0, cell, n) {
+        const ret = wasm.touches_deeps(this.__wbg_ptr, x0, z0, cell, n);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * something of `mass` kg and `wide` m going in at `speed` m/s at a world place, `now`; false where there is no water
+     * @param {number} x
+     * @param {number} z
+     * @param {number} mass
+     * @param {number} speed
+     * @param {number} wide
+     * @param {number} now
+     * @returns {boolean}
+     */
+    dropped(x, z, mass, speed, wide, now) {
+        const ret = wasm.touches_dropped(this.__wbg_ptr, x, z, mass, speed, wide, now);
+        return ret !== 0;
+    }
+    /**
+     * all prints forgotten ("Clear prints")
+     */
+    forget() {
+        wasm.touches_forget(this.__wbg_ptr);
+    }
+    /**
+     * the prints made in play inside an outline (x, z world m) forgotten
+     * @param {Float32Array} ring
+     */
+    forget_in(ring) {
+        const ptr0 = passArrayF32ToWasm0(ring, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.touches_forget_in(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the prints made since they were last asked for, `INST` floats each about the ring's origin (`origin`): how many
+     * @returns {number}
+     */
+    fresh() {
+        const ret = wasm.touches_fresh(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the last `most` records are kept (a power of two)
+     * @param {number} most
+     */
+    constructor(most) {
+        const ret = wasm.touches_new(most);
+        this.__wbg_ptr = ret;
+        TouchesFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the ring's origin (world m, x and z)
+     * @returns {Float64Array}
+     */
+    origin() {
+        const ret = wasm.touches_origin(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * how many prints so far
+     * @returns {number}
+     */
+    printed() {
+        const ret = wasm.touches_printed(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * prints are kept from now on: the last `most` (a power of two), each `life` seconds; the pictures' squares (two a picture) and
+     * the shapes (SHAPE floats each)
+     * @param {number} most
+     * @param {number} life
+     * @param {Float32Array} squares
+     * @param {Float32Array} shapes
+     */
+    prints(most, life, squares, shapes) {
+        const ptr0 = passArrayF32ToWasm0(squares, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(shapes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.touches_prints(this.__wbg_ptr, most, life, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * where a list of `n` records of 32 bytes, its header one of them, is to be written
+     * @param {number} n
+     * @returns {number}
+     */
+    room(n) {
+        const ret = wasm.touches_room(this.__wbg_ptr, n);
+        return ret >>> 0;
+    }
+    /**
+     * where the sea block's `n` floats are to be written
+     * @param {number} n
+     * @returns {number}
+     */
+    sea_room(n) {
+        const ret = wasm.touches_sea_room(this.__wbg_ptr, n);
+        return ret >>> 0;
+    }
+    /**
+     * where the last answer lies
+     * @returns {number}
+     */
+    sheet() {
+        const ret = wasm.touches_sheet(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the records from number `from` on (those still kept), after a header as the writers' (origin, how many)
+     * @param {number} from
+     * @returns {Uint32Array}
+     */
+    since(from) {
+        const ret = wasm.touches_since(this.__wbg_ptr, from);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the Splash points: x, y, z (world m), how high (m), how often (s), 1 tied to the surf; six floats each
+     * @param {Float64Array} p
+     * @param {number} now
+     */
+    splash_points(p, now) {
+        const ptr0 = passArrayF64ToWasm0(p, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.touches_splash_points(this.__wbg_ptr, ptr0, len0, now);
+    }
+    /**
+     * @returns {number}
+     */
+    splash_sheet() {
+        const ret = wasm.touches_splash_sheet(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * what there is to draw, put one after another in `splash_sheet`: groups of drops, crowns, rings, dark spots (how many of each)
+     * @returns {Uint32Array}
+     */
+    splashed() {
+        const ret = wasm.touches_splashed(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * Quality.shoreSplash: how many groups of drops one splash may have, and whether the big ones throw a crown (0: none of this)
+     * @param {number} most
+     * @param {boolean} crowns
+     */
+    splashing(most, crowns) {
+        wasm.touches_splashing(this.__wbg_ptr, most, crowns);
+    }
+    /**
+     * the points whose time has come (`near` m about (x, z)); the surf's go as the wash turns to run up, at least `every` apart
+     * @param {number} x
+     * @param {number} z
+     * @param {number} near
+     * @param {number} now
+     */
+    spout(x, z, near, now) {
+        wasm.touches_spout(this.__wbg_ptr, x, z, near, now);
+    }
+    /**
+     * the list in `room` put in, sent at `now` (s, this worker's clock); how many
+     * @param {number} now
+     * @returns {number}
+     */
+    take(now) {
+        const ret = wasm.touches_take(this.__wbg_ptr, now);
+        return ret >>> 0;
+    }
+    /**
+     * how many of the last answer (`within`) were the tracks', at its front
+     * @returns {number}
+     */
+    theirs() {
+        const ret = wasm.touches_theirs(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * how many so far, how many the writers had no room for, then how many of each kind (0 to 7) from each writer (0 to 3)
+     * @returns {Uint32Array}
+     */
+    told() {
+        const ret = wasm.touches_told(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * the tracks laid by hand: their lines (x, z, the ground's height; one after another), where each begins and the
+     * end, and eight floats each (`lay`). They stay as they are until the wash takes them
+     * @param {Float32Array} pts
+     * @param {Uint32Array} start
+     * @param {Float32Array} sets
+     * @returns {number}
+     */
+    tracks(pts, start, sets) {
+        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(sets, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.touches_tracks(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        return ret >>> 0;
+    }
+    /**
+     * The block in the room is the water at `now` (this worker's clock): what it runs over goes. How many prints went, or
+     * went by half
+     * @param {number} now
+     * @returns {number}
+     */
+    washed(now) {
+        const ret = wasm.touches_washed(this.__wbg_ptr, now);
+        return ret >>> 0;
+    }
+    /**
+     * the water at a world place as last told: depth (m; 0 none), speed, its surface's height
+     * @param {number} x
+     * @param {number} z
+     * @returns {Float32Array}
+     */
+    water(x, z) {
+        const ret = wasm.touches_water(this.__wbg_ptr, x, z);
+        var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The prints that reach into the strips of ground given (x0, z0, x1, z1 each, metres about (ox, oz)), oldest first,
+     * as they are at `now`; about (ox, oz). Those still to be given fresh are left out: they come
+     * @param {number} ox
+     * @param {number} oz
+     * @param {Float32Array} strips
+     * @param {number} now
+     * @returns {number}
+     */
+    within(ox, oz, strips, now) {
+        const ptr0 = passArrayF32ToWasm0(strips, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.touches_within(this.__wbg_ptr, ox, oz, ptr0, len0, now);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Touches.prototype[Symbol.dispose] = Touches.prototype.free;
+
+export class TurfMap {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TurfMapFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_turfmap_free(ptr, 0);
+    }
+    /**
+     * A window of `n` x `n` texels of `s` m from its west and north corner (x0, z0), `band` m either side of an outline.
+     * A row is `n` texels of two bytes, then `n` more: the distance (128 at the outline, more inside; `band` m at 1 and
+     * 255) and the sharpness; then the patch whose outline it is (0: none near and no patch here) and the patch on its
+     * other side (0: the ground's own). Two blocks side by side in a two-byte texture.
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} s
+     * @param {number} n
+     * @param {number} band
+     * @returns {Uint8Array}
+     */
+    draw(x0, z0, s, n, band) {
+        const ret = wasm.turfmap_draw(this.__wbg_ptr, x0, z0, s, n, band);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    constructor() {
+        const ret = wasm.turfmap_new();
+        this.__wbg_ptr = ret;
+        TurfMapFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the patches: their outlines one after another (x, z: world m), where each begins (and the end), each node's
+     * sharpness (0 natural .. 1 sharp), each patch's slot (1 ..)
+     * @param {Float32Array} pts
+     * @param {Uint32Array} start
+     * @param {Float32Array} sharp
+     * @param {Uint8Array} slots
+     */
+    set(pts, start, sharp, slots) {
+        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(sharp, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(slots, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.turfmap_set(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+}
+if (Symbol.dispose) TurfMap.prototype[Symbol.dispose] = TurfMap.prototype.free;
+
+export class Wrack {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WrackFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wrack_free(ptr, 0);
+    }
+    /**
+     * the pieces within `reach` of (x, z), the nearest `most` of them: how many floats, written at `sheet`: how many of
+     * each piece there are (`KINDS` of them), then the pieces, one kind after another
+     * @param {number} x
+     * @param {number} z
+     * @param {number} reach
+     * @param {number} most
+     * @returns {number}
+     */
+    near(x, z, reach, most) {
+        const ret = wasm.wrack_near(this.__wbg_ptr, x, z, reach, most);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.wrack_new();
+        this.__wbg_ptr = ret;
+        WrackFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * the lines (x, z world m, one after another), where each begins and the end, and four floats a line: half its width,
+     * pieces a metre of it, how broken up, its dice; `weights`: how many of each piece there are, against the others
+     * @param {Float32Array} pts
+     * @param {Uint32Array} start
+     * @param {Float32Array} lines
+     * @param {Float32Array} weights
+     */
+    set(pts, start, lines, weights) {
+        const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(lines, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.wrack_set(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * @returns {number}
+     */
+    sheet() {
+        const ret = wasm.wrack_sheet(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Wrack.prototype[Symbol.dispose] = Wrack.prototype.free;
+
+/**
+ * the patches' outlines set in their map as `TurfMap.set` takes them, but where `half` is over 0 the points given are a line,
+ * and its outline is `half` metres either side of it
+ * @param {TurfMap} map
+ * @param {Float32Array} pts
+ * @param {Uint32Array} start
+ * @param {Float32Array} sharp
+ * @param {Uint8Array} slots
+ * @param {Float32Array} half
+ */
+export function outlines(map, pts, start, sharp, slots, half) {
+    _assertClass(map, TurfMap);
+    const ptr0 = passArrayF32ToWasm0(pts, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(start, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF32ToWasm0(sharp, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArray8ToWasm0(slots, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArrayF32ToWasm0(half, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    wasm.outlines(map.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+}
+function __wbg_get_imports() {
+    const import0 = {
+        __proto__: null,
+        __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
+            throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbindgen_init_externref_table: function() {
+            const table = wasm.__wbindgen_externrefs;
+            const offset = table.grow(4);
+            table.set(0, undefined);
+            table.set(offset + 0, undefined);
+            table.set(offset + 1, null);
+            table.set(offset + 2, true);
+            table.set(offset + 3, false);
+        },
+    };
+    return {
+        __proto__: null,
+        "./accra_shore_bg.js": import0,
+    };
+}
+
+const BoatsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_boats_free(ptr, 1));
+const LaidFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_laid_free(ptr, 1));
+const RunsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_runs_free(ptr, 1));
+const StandInFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_standin_free(ptr, 1));
+const TouchesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_touches_free(ptr, 1));
+const TurfMapFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_turfmap_free(ptr, 1));
+const WrackFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wrack_free(ptr, 1));
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
+
+function getArrayF32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
+}
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
+}
+
+function getStringFromWasm0(ptr, len) {
+    return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
+    }
+    return cachedUint32ArrayMemory0;
+}
+
+let cachedUint8ArrayMemory0 = null;
+function getUint8ArrayMemory0() {
+    if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
+        cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
+    }
+    return cachedUint8ArrayMemory0;
+}
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+cachedTextDecoder.decode();
+const MAX_SAFARI_DECODE_BYTES = 2146435072;
+let numBytesDecoded = 0;
+function decodeText(ptr, len) {
+    numBytesDecoded += len;
+    if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+        cachedTextDecoder.decode();
+        numBytesDecoded = len;
+    }
+    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+
+let WASM_VECTOR_LEN = 0;
+
+let wasmModule, wasmInstance, wasm;
+function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
+    wasm = instance.exports;
+    wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
+    cachedFloat64ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
+    cachedUint8ArrayMemory0 = null;
+    wasm.__wbindgen_start();
+    return wasm;
+}
+
+async function __wbg_load(module, imports) {
+    if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+            try {
+                return await WebAssembly.instantiateStreaming(module, imports);
+            } catch (e) {
+                const validResponse = expectedResponseType(module.type);
+
+                if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
+                    console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
+
+                } else { throw e; }
+            }
+        }
+
+        const bytes = await module.arrayBuffer();
+        return await WebAssembly.instantiate(bytes, imports);
+    } else {
+        const instance = await WebAssembly.instantiate(module, imports);
+
+        if (instance instanceof WebAssembly.Instance) {
+            return { instance, module };
+        } else {
+            return instance;
+        }
+    }
+
+    function expectedResponseType(type) {
+        switch (type) {
+            case 'basic': case 'cors': case 'default': return true;
+        }
+        return false;
+    }
+}
+
+function initSync(module) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module !== undefined) {
+        if (Object.getPrototypeOf(module) === Object.prototype) {
+            ({module} = module)
+        } else {
+            console.warn('using deprecated parameters for `initSync()`; pass a single object instead')
+        }
+    }
+
+    const imports = __wbg_get_imports();
+    if (!(module instanceof WebAssembly.Module)) {
+        module = new WebAssembly.Module(module);
+    }
+    const instance = new WebAssembly.Instance(module, imports);
+    return __wbg_finalize_init(instance, module);
+}
+
+/** made once a page: a second init while the first is in flight waits for it (tools/build-wasm.mjs, initOnce) */
+let __wbg_init_once;
+function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return Promise.resolve(wasm);
+    return __wbg_init_once ??= __wbg_init_first(module_or_path).catch((e) => { __wbg_init_once = undefined; throw e; });
+}
+async function __wbg_init_first(module_or_path) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module_or_path !== undefined) {
+        if (Object.getPrototypeOf(module_or_path) === Object.prototype) {
+            ({module_or_path} = module_or_path)
+        } else {
+            console.warn('using deprecated parameters for the initialization function; pass a single object instead')
+        }
+    }
+
+    if (module_or_path === undefined) {
+        module_or_path = new URL('accra_shore_bg.wasm', import.meta.url);
+    }
+    const imports = __wbg_get_imports();
+
+    if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
+        module_or_path = fetch(module_or_path);
+    }
+
+    const { instance, module } = await __wbg_load(await module_or_path, imports);
+
+    return __wbg_finalize_init(instance, module);
+}
+
+export { initSync, __wbg_init as default };

@@ -23,6 +23,11 @@ import type { WaterFeatureRec } from './waterFeatures';
 import type { RiverRec } from './rivers';
 import type { FuelEdit } from '../fuel/types';
 import type { GrassPatchRec, GrassRec, GrassRoadRec } from '../grass/settings';
+import type { SandKindRec, SandPatchRec } from '../shore/settings';
+import type { BeachRec, TrackRec, WrackRec } from '../shore/lines';
+import type { PrintShapeRec } from '../shore/prints';
+import type { SplashPointRec } from '../shore/splash';
+import type { BoatSet, HullHoleRec } from '../shore/boats';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -102,6 +107,8 @@ export interface AssetPlace {
   mast?: MastSet;
   /** a market stand's, booth's or umbrella's: what of it is not its recipe's own (its first colour is `colour`) */
   trade?: TradeSet;
+  /** a boat's (src/shore/boats.ts): her load, age, engine and the water in her, where not as she comes */
+  boat?: BoatSet;
 }
 
 /** a selling point (src/render/trade.ts, tools/trade): its second and third colours (none: its kind's, by its seed), how much
@@ -612,6 +619,20 @@ export interface WorldEditsData {
   settlements?: SettlementRec[];
   /** aquatic zones drawn in the editor (their canoes, smokers and umbrellas are in `assets`, marked with their ids) */
   aquatic?: AquaticRec[];
+  /** the beach's sand (src/shore/settings.ts, src/editor/modules/sand.tsx): the patches drawn on it, the top one
+   *  first, and the kinds made or changed */
+  sandPatches?: SandPatchRec[];
+  sandKinds?: SandKindRec[];
+  /** laid on the beach along a line (src/shore/lines.ts): wrack lines, tracks of prints; the print shapes made or
+   *  changed (src/shore/prints.ts); how much weed and shells the beach has of its own (none: as made) */
+  wracks?: WrackRec[];
+  tracks?: TrackRec[];
+  printShapes?: PrintShapeRec[];
+  sandBeach?: BeachRec;
+  /** places that throw water up (src/shore/splash.ts) */
+  splashPoints?: SplashPointRec[];
+  /** holes in the hulls of placed boats (src/shore/boats.ts) */
+  hullHoles?: HullHoleRec[];
   /** sea beds grown with plants and fish in the editor */
   sealife?: SeaLifeRec[];
   /** the sea life everywhere else under the water (the Sea life group's settings; none: the defaults) */

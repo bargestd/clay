@@ -1,0 +1,20 @@
+[package]
+name = "accra-touch"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight: the one record of something touching the ground or the water (a sole, a hoof, a wheel), and the list each worker writes them into"
+license = "UNLICENSED"
+publish = false
+
+# (a library of the simulations' crates and of the shore's, compiled into each; no module of its own)
+[lib]
+crate-type = ["rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[dev-dependencies]
+serde_json = "1"
