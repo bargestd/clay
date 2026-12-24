@@ -15,6 +15,8 @@
 //   wasm/accra-human -> src/wasm/human  Adam: the body's bake, the joints, the population, the Wardrobe's fit (its
 //                                       worker); its own repo's build until 7 Dec 2026, with these flags
 //   wasm/accra-trees -> src/wasm/trees  our tree generator (EZ-Tree's options, ez.rs), for the plant playground (tools/veg/plants.ts)
+//   wasm/accra-tops -> src/wasm/tops    the tops of the flat surfaces each generation result holds, for the near plane
+//                                       (Quality.nearTops), in the generation and structures workers (src/gen/tops.ts)
 //   wasm/accra-jewel -> src/wasm/jewel  Adam's jewellery: the places' frames, the placements and the per-pose placing on
 //                                       the page, a chain's rest round the neck in its worker (src/human/wardrobe/jewellery)
 //   wasm/accra-shoes -> src/wasm/shoes  Adam's placed shoes on the page: the body's feet measured, the fit stood, a pose's

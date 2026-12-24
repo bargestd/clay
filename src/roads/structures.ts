@@ -14,6 +14,7 @@ import type { FootbridgeSite, InterchangeSite, RoadZone, StructureEdit } from '.
 import type { TerrainData } from '../gen/terrainSampler';
 import { warmPrograms, type Warm } from '../render/warm';
 import type { StructBuild, StructResult } from '../workers/structures.worker';
+import { surfaceTops, type TopsEntry } from '../render/surfaceTops';
 
 interface Common {
   id: string;
@@ -21,6 +22,8 @@ interface Common {
   /** current placement (site merged with the edit) */
   x: number; y: number; heading: number;
   root: THREE.Group | null;
+  /** its flat surfaces' tops while it is in the scene, for the near plane (src/render/surfaceTops.ts) */
+  tops?: TopsEntry;
   hidden: boolean;
   tris: number;
 }
@@ -154,6 +157,8 @@ export class Structures {
     if (!r.meshes || p.hidden) return;
     const old = p.root;
     if (old) { this.group.remove(old); old.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); p.root = null; }
+    if (p.tops) { surfaceTops.remove(p.tops); p.tops = undefined; }
+    if (r.tops) p.tops = surfaceTops.add(r.tops);
     const root = new THREE.Group();
     root.name = `structroot_${p.id}`;
     root.rotation.y = p.heading;
@@ -213,6 +218,7 @@ export class Structures {
   private drop(id: string, forget: boolean): void {
     this.pending.delete(id);
     const p = this.placed.get(id);
+    if (p?.tops) { surfaceTops.remove(p.tops); p.tops = undefined; }
     if (p?.root) {
       this.group.remove(p.root);
       p.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });

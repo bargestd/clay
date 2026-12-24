@@ -7,11 +7,13 @@ import { FOOTBRIDGE_SITES } from '../roads/footbridges.gen';
 import { buildInterchange } from '../roads/interchange';
 import { INTERCHANGE_SITES } from '../roads/interchanges.gen';
 import type { StructureEdit } from '../roads/types';
+import { TopsGrid, initTops, type Tops } from '../gen/tops';
 
 export interface StructInit { type: 'init'; terrain: TerrainData }
 export interface StructBuild { type: 'build'; req: number; id: string; site: string; kind: 'footbridge' | 'interchange'; x: number; y: number; heading: number; edit?: StructureEdit }
 export type StructRequest = StructInit | StructBuild;
-export interface StructResult { type: 'built'; req: number; id: string; kind: 'footbridge' | 'interchange'; meshes: unknown; ms: number }
+export interface StructResult { type: 'built'; req: number; id: string; kind: 'footbridge' | 'interchange'; meshes: unknown; ms: number;
+  /** the tops of its flat surfaces (Quality.nearTops) */ tops?: Tops | null }
 
 const scope = self as unknown as { postMessage(m: unknown, t?: Transferable[]): void; onmessage: ((e: MessageEvent) => void) | null };
 let terrain: TerrainSampler | null = null;
@@ -43,6 +45,19 @@ scope.onmessage = async (e: MessageEvent) => {
     const site = isites.get(m.site);
     if (site) meshes = buildInterchange(site, m.edit, t.k, m.x, m.y, m.heading);
   }
-  const res: StructResult = { type: 'built', req: m.req, id: m.id, kind: m.kind, meshes, ms: performance.now() - t0 };
-  scope.postMessage(res, buffers(meshes));
+  const tops = nearTops && meshes && await initTops() ? structureTops(meshes as Built, m.x, m.y, m.heading, t) : null;
+  const res: StructResult = { type: 'built', req: m.req, id: m.id, kind: m.kind, meshes, ms: performance.now() - t0, tops };
+  scope.postMessage(res, [...buffers(meshes), ...(tops ? [tops.data.buffer] : [])]);
 };
+
+type Part = { positions: Float32Array; indices: ArrayLike<number> } | null | undefined;
+type Built = { z0: number; solid?: Part; paint?: Part; conc?: Part };
+
+/** The tops of a structure's flat surfaces (src/gen/tops.ts): its solid, its concrete and its steel, in its root's axes (turned by
+ *  the heading, standing at x, z0, -y: src/roads/structures.ts arrived) */
+function structureTops(b: Built, x: number, y: number, heading: number, t: TerrainSampler): Tops | null {
+  const t0 = performance.now(), g = new TopsGrid(x, y, x, y);
+  for (const p of [b.solid, b.conc, b.paint]) if (p) g.meshTurned(p.positions, p.indices, x, b.z0, -y, heading);
+  return g.finish(t, t0);
+}
+

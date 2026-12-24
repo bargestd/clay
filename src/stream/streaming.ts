@@ -14,6 +14,7 @@ import type { GenPool, Job } from '../workers/pool';
 import type { GenChunkResult, GenResponse, LayerKind } from '../workers/protocol';
 import type { Quality } from '../core/quality';
 import { memory } from './memory';
+import { surfaceTops, type TopsEntry } from '../render/surfaceTops';
 
 type State = 'idle' | 'queued' | 'ready' | 'empty';
 
@@ -32,7 +33,9 @@ export interface Cell {
 }
 
 /** What a layer put into the scene for one cell. */
-export interface Attached { objects: THREE.Object3D[]; bytes: number; tris: number; items: number }
+export interface Attached { objects: THREE.Object3D[]; bytes: number; tris: number; items: number;
+  /** its flat surfaces' tops, for the near plane (src/render/surfaceTops.ts): set here from the result, never by a layer */
+  tops?: TopsEntry }
 
 export interface LayerSpec {
   kind: LayerKind;
@@ -477,6 +480,7 @@ export class Streaming {
       if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
     }
     l.spec.detach?.(l.cells[i], a);
+    if (a.tops) { surfaceTops.remove(a.tops); a.tops = undefined; }
     memory.remove(l.spec.memKind, a.bytes);
   }
 
@@ -595,6 +599,7 @@ export class Streaming {
     s.job = null;
     l.nQueued--;
     if (!a) { s.state = 'empty'; return; }
+    if (r.tops) a.tops = surfaceTops.add(r.tops);
     for (const o of a.objects) {
       o.matrixAutoUpdate = false;
       o.updateMatrix();
@@ -620,6 +625,7 @@ export class Streaming {
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
       }
       l.spec.detach?.(l.cells[i], a);
+      if (a.tops) { surfaceTops.remove(a.tops); a.tops = undefined; }
       memory.remove(l.spec.memKind, a.bytes);
     }
     s.state = 'idle'; s.job = null; s.att = null;

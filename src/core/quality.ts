@@ -1506,6 +1506,14 @@ export interface Quality {
    *  above 100 m. Measured 8 Nov 2026 at street level on High: 29% of the main pass's draws and 18% of its triangles
    *  were wholly hidden (docs/worklog/culling-session.md). 0 = off: no worker, no occluders made, nothing a frame */
   occlusion: number;
+  /** The near plane follows the height above whatever is under the camera (roofs, roof decks, bridge and flyover decks,
+   *  landmarks), not the terrain alone (src/main.ts; Kobina's roof tanks were cut by a 2 m near plane on a 30 m roof,
+   *  11 Dec 2026). The generation workers send with each building, roof parts, road, bridge and landmark result the top
+   *  of its flat surfaces by 8 m cell (src/gen/tops.ts: a pass over the result's triangles in the worker; a byte a
+   *  cell, 3.8 kB a chunk with anything standing off the ground, none for the rest); the page reads at most 2 x 2 cells
+   *  of a handful of grids round the camera a frame (src/render/surfaceTops.ts). The same on every preset: it is a
+   *  correction, not detail. false = the terrain alone, as before: nothing made, nothing read */
+  nearTops: boolean;
   /** The sun's shadow pass leaves out the casters whose shadow cannot fall in the view (their sphere swept along the
    *  sun to the ground misses the view widened by Quality.viewCull's margin): a test a caster when the view changes
    *  (src/render/lighting chooseCasters), a flag a skipped caster a frame (src/render/mainCull.ts). three's own test

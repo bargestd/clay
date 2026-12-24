@@ -25,6 +25,7 @@ import { createWireMeshMaterial } from './render/wireMesh';
 import { NightWindow } from './render/nightWindow';
 import { viewCull } from './render/viewCull';
 import { occlusion } from './render/occlusion';
+import { surfaceTops } from './render/surfaceTops';
 import { mainCull } from './render/mainCull';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos, loadMurals } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
@@ -1252,10 +1253,10 @@ async function main(): Promise<void> {
       const s = streaming.stats(), f = frames.summary();
       return { ...s, fps: f.fps, low1: f.low1, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs?.length ?? 0,
         gpuMemMB: memory.total() / 1048576, memory: memory.byKind(), flyableMs: api.flyableMs, timings, preset: q.preset, gpu: gpuName,
-        props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, gpuMs: gpuTimer.last,
+        props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, nearTops: { grids: surfaceTops.count, kB: Math.round(surfaceTops.bytes / 1024), made: surfaceTops.made, workerMs: Math.round(surfaceTops.madeMs), maxMs: Math.round(surfaceTops.madeMax * 10) / 10 }, gpuMs: gpuTimer.last,
         cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3), stream: +streamCpuMs.toFixed(3) },
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, fine: terrainR.fineNodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
-        laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null,
+        laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null, lights: localLights?.stats() ?? null,
         structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null, veg: veg?.stats() ?? null,
         grass: grass?.stats() ?? null, occlusion: occlusion.on ? { ...occlusion.stats(), mainHidden: mainCull.count } : null, viewCull: viewCull.on ? { version: viewCull.version, props: props.drawn } : null };
     },
@@ -1817,12 +1818,17 @@ async function main(): Promise<void> {
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
     // the minimap: where the view is, into shared memory (its worker draws it); its night colours with the sky's
     minimap?.update(camera, p.y - ground, camVel, game, sky.night);
-    // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision);
-    // and beside a power pole or its wires up in the air, nearer than they are (0.45 of the way: none of them cut at the
+    // near plane follows the height above what is under the camera: 25 cm at eye level (kerbs, drains), 2 m from the air
+    // (depth precision). What is under it is the ground or the highest flat surface within 4 m of it (a cell and a half
+    // at most: roofs, roof decks, bridge decks, landmarks; src/render/surfaceTops.ts, Quality.nearTops), so on a 30 m
+    // roof the deck, its tanks and parapets are not cut away by a near plane set from the yard below (11 Dec 2026);
+    // under a deck or beside something taller that surface stands over the camera and the near plane is the least.
+    // And beside a power pole or its wires up in the air, nearer than they are (0.45 of the way: none of them cut at the
     // view's corners), 15 cm at least (Kobina, 7 Nov 2026: a pole's top was cut off from 1.1 m). The camera, whatever
     // moves it, is kept 35 cm off them (src/render/powerLines.ts CAMERA_KEEP), so that is never nearer than they are
     // (a cable was cut 13 cm from it)
-    const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45));
+    const under = q.nearTops ? Math.max(ground, surfaceTops.topNear(p.x, -p.z, 4)) : ground;
+    const near = Math.min(2, Math.max(0.2, (p.y - under) * 0.12), Math.max(0.15, (powerLines?.clearance(p, true) ?? Infinity) * 0.45));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
     // which of their instances the props, the street kit and the night lights keep: two comparisons a frame, a frustum
     // after a turn of half the margin or 8 m of travel; with props casting (or the shadow pass choosing its casters),

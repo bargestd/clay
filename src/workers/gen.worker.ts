@@ -5,7 +5,9 @@ import { decodePack, decodeWalls, decodeYards, type ChunkSlice, type DecodedPack
 import { buildChunkMesh, type ChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel, setRoofKit, setSecretRoofs } from '../gen/buildingsM5';
 import { buildOccluders } from '../gen/occluders';
-import { buildWallMesh, buildWallSolids, cityFence, setBarrierDamage, setForecourts, setFractureLook, wallSolids, type WallCuts } from '../gen/walls';
+import { TopsGrid, initTops, type Tops } from '../gen/tops';
+import { setRoadLooks } from '../gen/roadLooks';
+import { buildWallMesh, buildWallSolids, cityFence, hasFence, setBarrierDamage, setForecourts, setFractureLook, wallSolids, type WallCuts } from '../gen/walls';
 import { initFractureKernel } from '../destruct/kernel';
 import genWasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
 import * as genKernel from '../wasm/pkg/accra_gen.js';
@@ -74,6 +76,7 @@ let yardShare = 0;                         // the share of pitched-roof houses w
 /** the yard spots of the pack tiles near (pipeline yards.py; null where a tile has none) */
 const yardPacks = new Map<string, Promise<YardData | null>>();
 let occluders = false;                     // each building chunk's occluders (Quality.occlusion; src/gen/occluders.ts)
+let nearTops = false;                      // each result's flat surfaces' tops for the near plane (Quality.nearTops; src/gen/tops.ts)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
  *  browser's cache */
 let reloads = 0;
@@ -209,6 +212,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const fetchMsL = performance.now() - t0;
     const model = terrain ? buildLandmark(glb, entry.anchor, entry.ground ?? [0, 0], terrain) : null;
     const lmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, landmark: model,
+      tops: model && nearTops && terrain && await initTops() ? landmarkTops(model, entry.anchor) : null,
       fetchMs: fetchMsL, fetchBytes: Number(res.headers.get('content-length')) || glb.byteLength };
     active.delete(m.id);
     scope.postMessage(lmsg, landmarkTransfer(model) as Transferable[]);
@@ -441,6 +445,31 @@ async function handleChunk(m: GenChunk): Promise<void> {
   transfer.push(...heroTransfer(heroMesh));
   active.delete(m.id);
   scope.postMessage(msg, transfer as Transferable[]);
+}
+
+/** The tops of a chunk result's flat surfaces (src/gen/tops.ts): the buildings' shells or their roofs' parts, the
+ *  authored buildings' opaque faces (their small parts and glass are left out), the road decks and their concrete. */
+function chunkTops(centre: [number, number], mesh: ChunkMesh | null, h: HeroMesh | null, road: RoadBase | null): Tops | null {
+  const t0 = performance.now(), half = chunkSize / 2;
+  const g = new TopsGrid(centre[0] - half, centre[1] - half, centre[0] + half, centre[1] + half);
+  if (mesh) for (const m of mesh.tiles ?? [mesh]) g.mesh(m.positions, m.indices);
+  const o = h?.opaque;
+  if (h && o) {
+    if (h.packed) { const f = o as HeroFaces; g.faces(f.a, f.b, f.c, f.d, f.count, h.origin[0], h.origin[1]); }
+    else { const p = o as HeroMeshPart; g.mesh(p.positions, p.indices); }
+  }
+  // (of the road surface only its raised parts: the carriageways lie on the ground, which answers there)
+  if (road?.surface) g.mesh(road.surface.positions, road.raised ? road.surface.indices.subarray(road.raised[0], road.raised[1]) : road.surface.indices);
+  if (road) for (const s of [road.up, road.conc]) if (s) g.mesh(s.positions, s.indices);
+  return g.finish(terrain!, t0);
+}
+
+/** The tops of a landmark's opaque surfaces (src/gen/tops.ts): its model in world axes, listed triangles */
+function landmarkTops(model: LandmarkMesh, anchor: readonly number[]): Tops | null {
+  const t0 = performance.now(), half = chunkSize / 2;
+  const g = new TopsGrid(anchor[0] - half, anchor[1] - half, anchor[0] + half, anchor[1] + half);
+  for (const p of [model.opaque, model.clear]) if (p) g.mesh(p.positions);
+  return g.finish(terrain!, t0);
 }
 
 /** The authored specs of a chunk with the fuel stations' canopy footprints added as skips, and its stations (the

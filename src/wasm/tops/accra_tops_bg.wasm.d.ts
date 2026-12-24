@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_tops_free: (a: number, b: number) => void;
+export const tops_begin: (a: number, b: number, c: number, d: number, e: number) => void;
+export const tops_corner_nx: (a: number) => number;
+export const tops_corner_ny: (a: number) => number;
+export const tops_corner_ptr: (a: number) => number;
+export const tops_corner_x0: (a: number) => number;
+export const tops_corner_y0: (a: number) => number;
+export const tops_faces: (a: number, b: number, c: number, d: number) => void;
+export const tops_finish: (a: number) => number;
+export const tops_idx16_ptr: (a: number, b: number) => number;
+export const tops_idx_ptr: (a: number, b: number) => number;
+export const tops_listed: (a: number, b: number, c: number, d: number) => void;
+export const tops_marked: (a: number) => number;
+export const tops_mesh: (a: number, b: number, c: number, d: number, e: number) => void;
+export const tops_mesh16: (a: number, b: number, c: number, d: number, e: number) => void;
+export const tops_need_ptr: (a: number) => number;
+export const tops_new: () => number;
+export const tops_out_base: (a: number) => number;
+export const tops_out_nx: (a: number) => number;
+export const tops_out_ny: (a: number) => number;
+export const tops_out_ptr: (a: number) => number;
+export const tops_out_x0: (a: number) => number;
+export const tops_out_y0: (a: number) => number;
+export const tops_pos_ptr: (a: number, b: number) => number;
+export const tops_turned: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_start: () => void;

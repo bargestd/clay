@@ -1,0 +1,19 @@
+[package]
+name = "accra-tops"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight surface tops (wasm): the highest flat surface in each 8 m cell of a generation result, for the near plane"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
