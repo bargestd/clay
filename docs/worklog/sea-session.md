@@ -470,7 +470,7 @@ a missing name. The game page itself was not opened. **Until the module is built
 
 ## In git (24 Dec 2026, on Kobina's "Commit the sea")
 
-- **`db7fcaef`, made by the shore session**: the sea, with the beaches session's lines in `terrain.ts` and gpuocean that are mixed with it, and the research. The shore's own part is `8a28d2a5` after it.
+- **`db7fcaef`, made by the beaches session**: the sea, with the beaches session's lines in `terrain.ts` and gpuocean that are mixed with it, and the research. The shore's own part is `8a28d2a5` after it.
 - **Checked from a checkout of `8a28d2a5` by itself**: no type errors; `accra-sea` 45 tests and 1 left out, `accra-ground` 15; `washcheck` the same to the bit, `seencheck` 20,000 cameras the same;
   `playground/surf.html` opened once on High, on Medium and with the new sea off, drawn with no shader or page error.
 - **Three builds in it were behind their source**: ground and sea came in `8eddcf9b`, `src/wasm/pkg` (the city's kernel) in the commit after that. `src/wasm/ground` still had the beach's bed as it was before 23 Dec 19:26 (its bar 35 m out and 1.45 m under, not 46 m and
