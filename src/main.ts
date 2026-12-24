@@ -35,6 +35,7 @@ import { SignalHeads } from './traffic/signalHeads';
 import { simPaths } from './traffic/simPaths';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyRoadCracks } from './render/roadCracks';
+import { startCrackNet } from './render/crackNet';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadCanopy, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
 import { createConcreteMaterial } from './surface/material';
 import { createDrainCoverMaterial } from './render/drainCover';
@@ -1174,6 +1175,13 @@ async function main(): Promise<void> {
       return (roadTexInfo = 'failed');
     }
   });
+  // the roads' crack networks, grown once in a worker of their own after the road textures are in (src/render/crackNet.ts):
+  // till then the cracked places show no network
+  if (q.crackNet > 0) {
+    void roadTextures.then(() => startCrackNet(renderer, roadUniforms, q)).then((r) => {
+      timings.crackNet = Math.round(r.ms); timings.crackNetSlice = Math.round(r.slice);
+    }).catch((e: unknown) => console.warn('crack networks', e));
+  }
   // detailed names after the city is flyable and the road textures are up (pipeline names.py): labels, the where line
   // and Fly-to search
   // (Fly-to search reads the same file in its own worker: src/workers/search.worker.ts)

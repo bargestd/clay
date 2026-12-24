@@ -467,6 +467,14 @@ export interface Quality {
    *  uncapped, paired: on the street 10.4 against 10.1 ms, 150 m up 11.9 against 11.8, the pairs' median +0.3 at
    *  both); not measured on Low and Medium, which read fewer scans. */
   antiTile: number;
+  /** the roads' crack networks (src/render/crackNet.ts, wasm/accra-cracks): alligator cracking in the wheel paths, an
+   *  old lane's block cracking, a yard's concrete and dried mud as networks grown the way real cracks form and baked
+   *  once at load into one texture (Kobina, 10 Dec 2026: no Voronoi cells). 1 on every preset (each bakes only the
+   *  tiles it draws: Low 1.6 MB of texture, Medium 2.8, High and Ultra 7.0; grown in a worker of its own after the
+   *  road textures are in); 0 off: no network, no worker, no texture, the shaders compile without it, and the cracked
+   *  places keep only the single cracks (joints, wheel tracks, edges, across). One filtered fetch a pixel, only inside
+   *  a cracked place. */
+  crackNet: number;
   /** concrete with a look of its own (src/surface; Kobina, 10 Dec 2026: PBR scans, not procedural, on High and Ultra,
    *  and no two bridges aged alike): the bridges' decks, piers, caps, walls and parapets drawn from the concrete library
    *  (pipeline concrete.py: five concretes from his four Sketchfab models, algae, moss, rust, runs, cracks and spalls),

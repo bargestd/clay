@@ -12,6 +12,7 @@ import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type Shared
 import { GRASS_CANOPY_GLSL, GRASS_GLSL, TURF_MASK_GLSL, grassCanopyLight, grassDry, grassWind, turfMask } from './grassGlsl';
 import { CONC_WEATHER_GLSL, GROUND_PARS } from './groundGlsl';
 import { crackUniforms } from './roadCracks';
+import { CN, CRACK_NET_GLSL, crackNetUniforms, type CrackNetUniforms } from './crackNet';
 import { ANTI_TILE_GLSL, AT_CELL } from './antiTile';
 import { FADE_GLSL, fadeUniform } from './fade';
 import { STONE_GLSL, STONE_KINDS, type StoneLook } from '../surface/stone';
@@ -41,7 +42,7 @@ const LAT_PULL = (v: string): string => `mix(${v}, dot(${v}, vec3(0.2126, 0.7152
 /** the terrain's grass: its ground-texture layer and metres a repeat (src/render/terrain.ts GROUND_LAYERS, GTILE) */
 const GRASS_LAYER = 2, GRASS_TILE = 2.6;
 
-export interface RoadUniforms {
+export interface RoadUniforms extends CrackNetUniforms {
   uAlbedo: { value: THREE.Texture | null };
   uNormal: { value: THREE.Texture | null };
   uOrm: { value: THREE.Texture | null };
@@ -90,8 +91,9 @@ export function setRoadCanopy(u: RoadUniforms, atlas: CanopyAtlas): void {
 }
 
 /** `wear`: Quality.roadWear; its lookup textures are made only when it is on (WEAR_TEX_BYTES of GPU memory). `ground`:
- *  Quality.groundDetail, whose painted look reads the smooth noise too (NOISE_TEX_BYTES when road wear is off) */
-export function createRoadUniforms(wear = 0, ground = 0): RoadUniforms {
+ *  Quality.groundDetail, whose painted look reads the smooth noise too (NOISE_TEX_BYTES when road wear is off)
+ *  `crack`: Quality.crackNet, the crack networks' texture (crackNet.ts; filled in after the city is flyable) */
+export function createRoadUniforms(wear = 0, ground = 0, crack = 0): RoadUniforms {
   return {
     uWearNoise: { value: wear > 0 || ground > 0 ? wearNoiseTexture() : null }, uFade: fadeUniform, uGrainTex: { value: wear > 0 ? grainTexture() : null },
     uAlbedo: { value: null }, uNormal: { value: null }, uOrm: { value: null }, uTex: { value: 0 },
@@ -104,7 +106,7 @@ export function createRoadUniforms(wear = 0, ground = 0): RoadUniforms {
     uHeat: { value: 1 },
     uGrAlb: { value: null }, uGrNrm: { value: null }, uGrOn: { value: 0 }, uGrOff: { value: new THREE.Vector3() },
     uReliefFar: { value: 30 },
-    ...crackUniforms(),
+    ...crackUniforms(), ...crackNetUniforms(crack),
     uLook: { value: null }, uLookR: { value: new THREE.Vector4(0, 0, 1, 1) }, uLookOn: { value: 0 },
     uCan: { value: null }, uCanQ: { value: new THREE.Vector4(0, 0, 500, 1) },
   };
@@ -272,12 +274,7 @@ const NOISE = /* glsl */ `
   // steps do not show and the hash keeps all its digits anywhere in the city)
   float rnoiseT(vec2 p, float n){ vec2 i = floor(p), f = p - i; vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(rhash(mod(i, n)), rhash(mod(i + vec2(1,0), n)), u.x), mix(rhash(mod(i + vec2(0,1), n)), rhash(mod(i + vec2(1,1), n)), u.x), u.y); }
-  // half the gap between the nearest two cell centres: distance to a crack in a cellular (alligator) pattern
-  float cellEdge(vec2 p, float n){ vec2 i = floor(p), f = p - i; float d1 = 8.0, d2 = 8.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 g = vec2(float(x), float(y)), c = mod(i + g, n); vec2 o = vec2(rhash(c), rhash(c + 17.31));
-      float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
-    return (d2 - d1) * 0.5; }`;
+`;
 
 
 /**
@@ -369,14 +366,6 @@ const DIRT_TONE = /* glsl */ `
   }`;
 
 const WEAR_PARS = /* glsl */ `
-  // cellular pattern: half the gap between the two nearest cell centres (the distance to a crack) and the cell's number
-  vec2 cellCrack(vec2 p, int salt){ vec2 i = floor(p), f = p - i; float d1 = 8.0, d2 = 8.0, id = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      ivec2 c = ivec2(i) + ivec2(x, y) + ivec2(salt * 37, salt * 91);
-      vec2 o = vec2(ih(c), ih(c + ivec2(1731, 977)));
-      float d = length(vec2(float(x), float(y)) + o - f);
-      if (d < d1) { d2 = d1; d1 = d; id = ih(c + ivec2(55, 3)); } else if (d < d2) d2 = d; }
-    return vec2((d2 - d1) * 0.5, id); }
   // a repair patch in its cell of the road (cells of len metres along it): the signed distance to its outline (m,
   // negative inside), a random number for its look, and the outward direction of the nearest edge; nothing where the
   // cell's draw is above prob
@@ -514,7 +503,8 @@ const WEAR_MAIN = /* glsl */ `
                   crk = max(crk, crackLine(dj - (a.r - 0.5) * 0.2 - (in1(s * 3.3, seed + 22) - 0.5) * 0.03, mix(0.005, 0.017, a.g) * cWid, px, open, slope.y));
                 }
               }
-              // in the wheel tracks
+              #if CRACK_NET == 0
+              // in the wheel tracks (with the networks on, their first crack: below)
               float dw = u - (u < 0.0 ? -tro : tro);
               if (abs(dw) < 0.21 + px) {
                 float open = smoothstep(thr + 0.06, thr + 0.18, nz(vec2(s * 0.05, sideK * 3.9 + 0.5), seed + 24)) * inRoad * site;
@@ -523,6 +513,7 @@ const WEAR_MAIN = /* glsl */ `
                   crk = max(crk, crackLine(dw - (a.r - 0.5) * 0.34 - (in1(s * 4.1 + sideK, seed + 26) - 0.5) * 0.04, mix(0.004, 0.012, a.g) * cWid, px, open, slope.y));
                 }
               }
+              #endif
               // half a metre in from the edge
               float sg = t < 0.0 ? -1.0 : 1.0, de = t - sg * (hw - 0.5);
               if (abs(de) < 0.17 + px) {
@@ -552,21 +543,54 @@ const WEAR_MAIN = /* glsl */ `
               float z0 = smoothstep(gthr, gthr + 0.12, ax ? in2(vec2(s * 0.07, sideK * 1.7), seed + 50) : in2(st * 0.07, seed + 50));
               if (z0 > 0.0) zone = z0 * smoothstep(0.25, 0.6, gband + (in2(st * 0.9, seed + 51) - 0.5) * 0.5) * site;
             }
-            if (zone > 0.01) {
-              vec2 cp = vec2(s / 0.17, t / 0.11) + (in2(st * 2.3, seed + 52) - 0.5) * 0.7;
-              vec2 ce = cellCrack(cp, seed + 53);
-              float a1 = lineCov(ce.x * 0.13, (0.004 + 0.007 * zone * fract(ce.y * 13.7)) * cWid, px) * zone;
-              #if ROAD_WEAR > 1
-              if (zone > 0.5 && px < 0.02) {                    // the middle of a patch of it breaks up finer
-                vec2 ce2 = cellCrack(cp * 2.3 + 7.0, seed + 54);
-                a1 = max(a1, lineCov(ce2.x * 0.055, 0.003 * cWid, px) * smoothstep(0.5, 0.9, zone));
+            #if CRACK_NET > 0
+            // The network (src/render/crackNet.ts, Kobina 10 Dec: no cells), one fetch. Along a road, a wheel path's band:
+            // its first crack the long one down the track that fatigue starts as, open where the single line was drawn
+            // before; the rest grows off it as the zone deepens, the later and finer cracks only where it is deepest, so
+            // a patch is left unfinished round its edges. The band's draw is the place's, mirrored and moved for each,
+            // and another stretch of it for each track. Where a road has no axis, the square tile, turned and moved for
+            // each place. The widest crack is 13 mm at Width 1.
+            float dwB = u - (u < 0.0 ? -tro : tro);
+            float openL = 0.0;
+            // (the first crack lies within 18 cm of the band's middle: looked for only there)
+            if (ax && px < 0.1 && site > 0.0 && abs(dwB) < 0.3)
+              openL = smoothstep(thr + 0.06, thr + 0.18, nz(vec2(s * 0.05, sideK * 3.9 + 0.5), seed + 24)) * inRoad * site;
+            if ((zone > 0.01 || openL > 0.0) && (!ax || abs(dwB) < 0.98)) {
+              float cL = max(uCrackSite.x, 20.0), tm;
+              vec2 way, wayW;
+              vec3 cn;
+              // (where one track's band meets the next, at the lane's middle and its joints, the network fades: their
+              // draws differ)
+              float sf = 1.0;
+              if (ax) {
+                float ph = csh(ivec2(int(floor(s / cL)), seed + 310));
+                vec2 fl = vec2(ph < 0.5 ? 1.0 : -1.0, fract(ph * 7.31) < 0.5 ? 1.0 : -1.0);
+                cn = crackNet(uCnF, vec2(s * fl.x / ${CN.fatigueLen.toFixed(4)} + fract(ph * 13.7) + sideK * 0.381, dwB * fl.y / ${CN.fatigueWid.toFixed(4)} + 0.5), false, way);
+                wayW = way * fl; tm = ${CN.fatigueTexel.toFixed(4)};
+                float djB = t - (floor(lx + 0.5) * lw - hw);
+                sf = smoothstep(0.03, 0.2, abs(u)) * smoothstep(0.03, 0.2, abs(djB)) * smoothstep(0.98, 0.8, abs(dwB));
+              } else {
+                ivec2 pc = ivec2(floor(st / cL)) + ivec2(seed * 7 + 310, seed * 3);
+                int k = int(csh(pc) * 8.0);
+                cn = crackNet(uCnB, cnTurn(st / ${CN.blockTile.toFixed(1)}, k) + vec2(csh(pc + ivec2(1, 0)), csh(pc + ivec2(0, 1))), true, way);
+                wayW = cnUnturn(way, k); tm = ${CN.blockTexel.toFixed(4)};
               }
-              #endif
               float fadeA = 1.0 - smoothstep(0.025, 0.07, px);
-              crk = max(crk, a1 * fadeA);
-              blk = (ce.y - 0.5) * zone * fadeA;                // the blocks settle unevenly and weather apart
-              slope += (vec2(ce.y, fract(ce.y * 57.31)) - 0.5) * 0.3 * zone * fadeA * (1.0 - a1);
+              if (cn.y < 1.5) {
+                float vis = smoothstep(cn.y * 0.8, cn.y * 0.8 + 0.15, zone) * sf * fadeA;
+                if (cn.y < 0.05) vis = max(vis, openL * crkFade);
+                float wd = 0.013 * cWid * (0.6 + 0.4 * max(zone, openL)) * (1.0 - 0.6 * cn.y);
+                float a1 = cnLine(cn.x * tm, wd, px) * vis;
+                crk = max(crk, a1);
+                if (cn.x > 1e-3) slope -= wayW / cn.x * 0.9 * a1 * (1.0 - 0.5 * cn.y);   // its groove
+              }
+              // the pieces settle unevenly and weather apart, where the network is whole
+              // (half what the cells had: whole, they made a checker of light and dark pieces from 25 m up)
+              float pz = smoothstep(0.7, 1.0, zone) * fadeA * sf * 0.5;
+              blk = (cn.z - 0.5) * pz;
+              slope += (vec2(cn.z, fract(cn.z * 57.31)) - 0.5) * 0.3 * pz;
             }
+            #endif
             // potholes: in a share of the cracked places (uCrackHole), where the cracking has gone furthest; the laterite
             // base shows. (One a place at most: its cell is the place's, the hole at the place's middle)
             float hole = 0.0, holeRim = 0.0;
@@ -762,6 +786,7 @@ const CONC_MAIN = /* glsl */ `
             float wash = smoothstep(0.54, 0.76, (1.0 - n1) * 0.45 + n3 * 0.2 + n2 * 0.35 - (scanH - 0.5) * 0.45) * (1.0 - damp);
             float stain = smoothstep(0.6, 0.85, rnoise(q1 * 0.9 + 3.3) * 0.5 + n2 * 0.5) * 0.22 * f2 * (0.4 + 0.6 * age);
             float joint = 0.0, crack = 0.0, tyre = 0.0, slab = 0.5, edgeK = 0.0;
+            float crackR = 1.0;   // how much of a crack's relief shows (a yard's network: none finer than a few pixels)
             #if ROAD_WEAR > 0
             bool onRoad = vRd.z > 0.05;
             if (onRoad) {
@@ -796,11 +821,22 @@ const CONC_MAIN = /* glsl */ `
               // a yard: the cracks of old concrete, some metres apart, wandering, starting and stopping, in its few cracked
               // places (crackSite, round ones here)
               float cz = crackSite(wxz.x, wxz.y, false, 13, age) * mix(0.5, 1.0, age);
+              #if CRACK_NET > 0
               if (cz > 0.0) {
-                vec2 cp = q1 / 5.5 + (vec2(rnoise(q2 * 0.37 + 1.1), rnoise(q2 * 0.37 + 8.7)) - 0.5) * 0.55 + (vec2(gvn(wxz * 2.1, 55), gvn(wxz * 2.1, 56)) - 0.5) * 0.02;
-                float cw = (0.0015 + 0.0035 * age) * uCrackLook.y;
-                crack = (1.0 - smoothstep(cw, cw + gpx, cellEdge(cp, 4096.0) * 5.5)) * f3 * cz * smoothstep(0.6 - 0.4 * uCrackLook.x, 0.8 - 0.4 * uCrackLook.x, rnoise(q2 * 0.29 + 13.0)) * uCrackLook.z;
+                // its network (src/render/crackNet.ts), the tile turned and moved for each place
+                ivec2 pc = ivec2(floor(wxz / max(uCrackSite.x, 20.0))) + ivec2(13 * 7 + 320, 13 * 3);
+                int k = int(csh(pc) * 8.0);
+                vec2 way;
+                vec3 cn = crackNet(uCnY, cnTurn(vRel.xz / ${CN.yardTile.toFixed(1)}, k) + vec2(csh(pc + ivec2(1, 0)), csh(pc + ivec2(0, 1))), true, way);
+                // (3 to 10 mm across: drawn by how much of the pixel it covers, so one finer than a pixel does not
+                // stair-step)
+                float cw = (0.003 + 0.007 * age) * uCrackLook.y * (1.0 - 0.5 * min(cn.y, 1.0));
+                // (its relief only where it is a few pixels wide: taken from the pixels' differences, a finer one came
+                // out as a stair of light and dark)
+                crackR = smoothstep(1.5, 4.0, cw / max(gpx, 1e-5));
+                if (cn.y < 1.5) crack = cnLine(cn.x * ${CN.yardTexel.toFixed(5)}, cw, gpx) * f3 * cz * smoothstep(0.6 - 0.4 * uCrackLook.x, 0.8 - 0.4 * uCrackLook.x, rnoise(q2 * 0.29 + 13.0)) * uCrackLook.z;
               }
+              #endif
             }
             #endif
             float tone = 1.0 + (slab - 0.5) * 0.16 * (1.0 - smoothstep(0.06, 0.15, gpx)) + (n1 - 0.5) * 0.2 + (n2 - 0.5) * 0.12 * f2;
@@ -812,7 +848,7 @@ const CONC_MAIN = /* glsl */ `
             rough = mix(rough, mix(0.92, 0.6, damp), 0.7);
             rough = mix(rough, 0.97, max(dust, max(joint, crack) * 0.6));
             // its relief: the joints and cracks sunk, the dust a skin over it, the scan's own grain stronger close up
-            float hC = -joint * 0.006 - crack * 0.004 + dust * 0.002;
+            float hC = -joint * 0.006 - crack * crackR * 0.004 + dust * 0.002;
             grain += mapGrad(hC, dPx, dPy) * (1.0 - smoothstep(20.0, 60.0, dist));
             tn.xy *= mix(1.0, 1.5, (1.0 - smoothstep(4.0, 30.0, dist)) * (1.0 - dust));
             accraSpec = mix(accraSpec, 0.8, 0.8);
@@ -1200,6 +1236,9 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         ${NOISE}
         ${ROAD_AT}
         ${CRACK_SITE}
+        #if CRACK_NET > 0
+        ${CRACK_NET_GLSL}
+        #endif
         ${RIPRAP_GLSL}
         #if STONE > 0
         #define ST_N uNormal
@@ -1434,19 +1473,27 @@ ${WEAR_MAIN}
           #else
           // cracking on worn and dusty asphalt, in patches; faded out before it can alias
           if (top && (li == 1 || li == 2) && dist < 60.0 && uTex > 0.5) {
-            // ~0.45 m cells in patches a few metres across, hairline and low-contrast like real fatigue cracking
+            // pieces of 0.35 to 0.5 m in patches a few metres across, like real fatigue cracking (the block tile of the
+            // networks, src/render/crackNet.ts, turned and moved for each place)
             vec2 cp = vRel.xz * 2.25;
             float wpx = fwidth(cp.x) + fwidth(cp.y);
             // (in the few cracked places only, as the wear's: CRACK_SITE; round ones, with no road coordinates here)
-            float zone = (wpx < 0.3 ? crackSite(wxz.x, wxz.y, false, 17, li == 1 ? 0.7 : 0.45) : 0.0)
-              * smoothstep(0.62 - 0.3 * uCrackLook.x, 0.8 - 0.3 * uCrackLook.x, rnoise(wxz * 0.11 + 3.1)) * uCrackLook.z;
+            float zs = (wpx < 0.3 ? crackSite(wxz.x, wxz.y, false, 17, li == 1 ? 0.7 : 0.45) : 0.0)
+              * smoothstep(0.62 - 0.3 * uCrackLook.x, 0.8 - 0.3 * uCrackLook.x, rnoise(wxz * 0.11 + 3.1));
+            float zone = zs * uCrackLook.z;
+            #if CRACK_NET > 0
             if (zone > 0.0 && wpx < 0.3) {
-              float e = cellEdge(cp + (rnoiseT(vRel.xz * 2.0, 256.0) - 0.5) * 0.45, 288.0);
-              float crack = (1.0 - smoothstep(0.018 * uCrackLook.y, 0.018 * uCrackLook.y + wpx * 1.2, e)) * zone
-                * (1.0 - smoothstep(25.0, 60.0, dist)) * (1.0 - smoothstep(0.12, 0.3, wpx));
+              ivec2 pc = ivec2(floor(wxz / max(uCrackSite.x, 20.0))) + ivec2(17 * 7 + 330, 17 * 3);
+              int k = int(csh(pc) * 8.0);
+              vec2 way;
+              vec3 cn = crackNet(uCnB, cnTurn(vRel.xz / ${CN.blockTile.toFixed(1)}, k) + vec2(csh(pc + ivec2(1, 0)), csh(pc + ivec2(0, 1))), true, way);
+              float wd = 0.013 * uCrackLook.y * (0.6 + 0.4 * zs) * (1.0 - 0.6 * min(cn.y, 1.0));
+              float crack = (cn.y < 1.5 ? cnLine(cn.x * ${CN.blockTexel.toFixed(4)}, wd, wpx / 2.25) * smoothstep(cn.y * 0.8, cn.y * 0.8 + 0.15, zs) : 0.0)
+                * uCrackLook.z * (1.0 - smoothstep(25.0, 60.0, dist)) * (1.0 - smoothstep(0.12, 0.3, wpx));
               alb *= 1.0 - 0.42 * crack;
               rough = mix(rough, 1.0, crack * 0.5);
             }
+            #endif
           }
           #endif
           // heat shimmer: hot asphalt seen at a grazing angle mirrors the sky in wavering patches (daytime)
@@ -1614,6 +1661,7 @@ ${KERB_MAIN}
             tn = normalize(vec3(tn.xy * 0.35 + (speck - 0.5) * 0.25 + dome * detailS, 1.0));
             rough = mix(0.8, 0.96, grout);
           }
+          #endif
           if (panel && !top) {
             // 1.5 m panels in staggered rows, 2 cm joints, a tone per panel, rain streaks under the joints
             vec2 wp = vec2(abs(nW.x) > abs(nW.z) ? vRel.z + mod(uOrigin.z, 3.0) : vRel.x + mod(uOrigin.x, 3.0), vRel.y + uOrigin.y);
@@ -1768,11 +1816,12 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
   });
   stencilCut(m);
   const gd = Math.max(0, Math.min(2, Math.round(ground)));
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GROUND_DETAIL: gd, GULLY_DEPTH: gully > 0 ? 1 : 0 };
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GROUND_DETAIL: gd, GULLY_DEPTH: gully > 0 ? 1 : 0, CRACK_NET: gd > 0 && u.uCrackNet.value ? 1 : 0 };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uOrigin: u.uOrigin, uWearNoise: u.uWearNoise, uFade: u.uFade, uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
     // (the road's own scans under the decals: paint wears off the asphalt's stones, the verge is the road's earth)
     if (gd > 0) Object.assign(sh.uniforms, { uAlbedo: u.uAlbedo, uNormal: u.uNormal, uOrm: u.uOrm, uTex: u.uTex, uOff: u.uOff, uTile: u.uTile, uTint: u.uTint });
+    if (gd > 0 && u.uCrackNet.value) Object.assign(sh.uniforms, { uCrackNet: u.uCrackNet, uCnM: u.uCnM });
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
@@ -1798,6 +1847,9 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
         #endif
         #if GROUND_DETAIL > 0
         ${GROUND_PARS}
+        #if CRACK_NET > 0
+        ${CRACK_NET_GLSL}
+        #endif
         vec2 paintG = vec2(0.0);                 // the decal's slope on the map (raised paint, ruts, spills), for the normal
         uniform sampler2DArray uAlbedo;
         uniform sampler2DArray uNormal;
@@ -2319,12 +2371,19 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
                 // the crust: pale silt in plates some 10 cm across, a little paler at their curled edges, hairline
                 // dark cracks between, fading out towards the crust's ragged edge
                 float crust = 1.0 - smoothstep(0.25, 0.7, r);
-                vec2 cp = p * 17.0 + seed * 3.1 + (vec2(gvn(p * 6.0 + seed, 78), gvn(p * 6.0 + seed, 79)) - 0.5) * 1.6;
-                float ce = cellEdge(cp, 64.0), fwC = fwidth(cp.x) + fwidth(cp.y);
-                float ck = (1.0 - smoothstep(0.02, 0.02 + fwC, ce)) * (1.0 - smoothstep(0.25, 0.6, fwC)) * crust;
                 col = mix(col, pe * vec3(1.1, 1.08, 1.04) + 0.01, crust * 0.6);
-                col *= 1.0 + 0.12 * smoothstep(0.1, 0.03, ce) * crust;
+                #if CRACK_NET > 0
+                // (the crust's own network, src/render/crackNet.ts: the decal is one tile, turned and moved for each;
+                // ce in seventeenths of the crust, as its plates were cells of before)
+                int k = int(fract(seed * 0.7548) * 8.0);
+                vec2 way;
+                vec3 cn = crackNet(uCnM, cnTurn(p, k) + fract(vec2(seed * 0.4142, seed * 0.7321)), true, way);
+                float fwC = (fwidth(p.x) + fwidth(p.y)) * 17.0;
+                float ce = cn.y < 1.5 ? cn.x * ${(CN.mudTexel * 17).toFixed(5)} : 1.0, cw = 0.02 * (1.0 - 0.5 * min(cn.y, 1.0));
+                float ck = (1.0 - smoothstep(cw, cw + fwC, ce)) * (1.0 - smoothstep(0.25, 0.6, fwC)) * crust;
+                col *= 1.0 + 0.12 * smoothstep(0.085, 0.03, ce) * crust;
                 col = mix(col, col * 0.42, ck * 0.85);
+                #endif
               }
               col = mix(col, vec3(0.055, 0.037, 0.024), pool);
               a = hol * 0.85;

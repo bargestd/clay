@@ -14,6 +14,8 @@
 //                                       frame on the main thread (src/render/lights)
 //   wasm/accra-human -> src/wasm/human  Adam: the body's bake, the joints, the population, the Wardrobe's fit (its
 //                                       worker); its own repo's build until 7 Dec 2026, with these flags
+//   wasm/accra-cracks -> src/wasm/cracks the road cracks: networks grown as real ones form, baked into the road shader's
+//                                       texture once at load, in a worker of their own (src/workers/cracks.worker.ts)
 //   wasm/accra-trees -> src/wasm/trees  our tree generator (EZ-Tree's options, ez.rs), for the plant playground (tools/veg/plants.ts)
 //   wasm/accra-tops -> src/wasm/tops    the tops of the flat surfaces each generation result holds, for the near plane
 //                                       (Quality.nearTops), in the generation and structures workers (src/gen/tops.ts)
