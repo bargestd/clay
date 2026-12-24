@@ -794,7 +794,9 @@ export class GameDraw {
       const o = BOX_OFF + i * BOX_REC, kind = c[o + 7];
       if (kind < 10) continue;
       // (a crash's pieces, each its own mesh, are one batch of them: src/destruct/pieces.ts)
-      const type = kind - 10, variant = c[o + 9], key = type === DEBRIS && variant >= 64 ? DEBRIS * 256 + 64 : type * 256 + variant;
+      // (a tree's variant is its model, and 128 where it stood in a flowering tone: src/gen/collide.ts trunks())
+      const type = kind - 10, variant = c[o + 9];
+      const key = type === DEBRIS && variant >= 64 ? DEBRIS * 512 + 64 : type * 512 + variant;
       let m = this.loose.get(key);
       if (m === undefined) {
         m = this.debris(type, variant, 16);

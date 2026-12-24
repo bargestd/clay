@@ -2,6 +2,7 @@
 //! command bakes every species into the game's files (src/bin/treebake.rs); the library is kept free of I/O so a wasm
 //! build can regrow a species live in the editor later. The research and the plan: docs/research/trees.
 pub mod branch;
+pub mod eden;
 pub mod ez;
 pub mod grow;
 pub mod math;

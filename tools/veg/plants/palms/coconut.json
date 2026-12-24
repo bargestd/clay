@@ -1,0 +1,82 @@
+{
+  "kind": "coconut",
+  "seed": 83,
+  "stem": {
+    "height": 12.6,
+    "girth": 0.15,
+    "taper": 0.26,
+    "swell": 0,
+    "bow": 0.22,
+    "neck": 0.45,
+    "gnarl": 0
+  },
+  "foot": {
+    "flare": 1,
+    "flareHeight": 0.7,
+    "lobes": 16,
+    "lobeStrength": 0.12
+  },
+  "roots": {
+    "fringe": 32,
+    "reach": 0.18,
+    "thickness": 1,
+    "mound": 0,
+    "moundReach": 1
+  },
+  "crown": {
+    "fronds": 26,
+    "dead": 2,
+    "length": 4.9,
+    "arch": 0.75,
+    "rise": 82,
+    "fall": -58,
+    "leaflets": 1,
+    "stalk": 0.15,
+    "stalkGirth": 0.08,
+    "hang": 1,
+    "scatter": 0.12,
+    "semi": 0
+  },
+  "crownFoot": {
+    "length": 1,
+    "width": 1,
+    "spear": 0.2,
+    "spearGirth": 0.32
+  },
+  "nuts": {
+    "bunches": 4,
+    "fewest": 5,
+    "most": 8,
+    "size": 1,
+    "green": 3
+  },
+  "bark": {
+    "tint": 16777215,
+    "rings": 0
+  },
+  "wind": {
+    "swing": 1,
+    "flutter": 1,
+    "beat": 1,
+    "gusts": 0.4
+  },
+  "look": {
+    "bark2": 0.5,
+    "gloss": 0.55
+  },
+  "detail": {
+    "rows": [
+      12,
+      4,
+      3
+    ],
+    "farEvery": 2,
+    "stalkSides": 5,
+    "footSides": 12,
+    "nutSides": 8,
+    "stemSides": [
+      12,
+      5
+    ]
+  }
+}

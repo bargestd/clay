@@ -45,7 +45,7 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   veg: ['wasm/accra-veg', 'src/wasm/veg', 'accra_veg'], phys: ['wasm/accra-phys', 'src/wasm/phys', 'accra_phys'],
   audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'], map: ['wasm/accra-map', 'src/wasm/map', 'accra_map'], grass: ['wasm/accra-grass', 'src/wasm/grass', 'accra_grass'], turf: ['wasm/accra-turf', 'src/wasm/turf', 'accra_turf'],
   vis: ['wasm/accra-vis', 'src/wasm/vis', 'accra_vis'], lights: ['wasm/accra-lights', 'src/wasm/lights', 'accra_lights'], human: ['wasm/accra-human', 'src/wasm/human', 'accra_human'],
-  trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'],
+  cracks: ['wasm/accra-cracks', 'src/wasm/cracks', 'accra_cracks'], trees: ['wasm/accra-trees', 'src/wasm/trees', 'accra_trees'],
   rig: ['wasm/accra-rig', 'src/wasm/rig', 'accra_rig'], live: ['wasm/accra-live', 'src/wasm/live', 'accra_live'],
   hair: ['wasm/accra-hair', 'src/wasm/hair', 'accra_hair'],
   jewel: ['wasm/accra-jewel', 'src/wasm/jewel', 'accra_jewel'],

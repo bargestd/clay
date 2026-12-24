@@ -1,0 +1,82 @@
+{
+  "kind": "royal",
+  "seed": 89,
+  "stem": {
+    "height": 12.8,
+    "girth": 0.27,
+    "taper": 0.4,
+    "swell": 0.22,
+    "bow": 0,
+    "neck": 0.3,
+    "gnarl": 0
+  },
+  "foot": {
+    "flare": 0.5,
+    "flareHeight": 0.7,
+    "lobes": 0,
+    "lobeStrength": 0
+  },
+  "roots": {
+    "fringe": 0,
+    "reach": 0.22,
+    "thickness": 1,
+    "mound": 84,
+    "moundReach": 1
+  },
+  "crown": {
+    "fronds": 16,
+    "dead": 1,
+    "length": 4.4,
+    "arch": 1.35,
+    "rise": 72,
+    "fall": -28,
+    "leaflets": 1,
+    "stalk": 0.2,
+    "stalkGirth": 0.075,
+    "hang": 1,
+    "scatter": 0.25,
+    "semi": 2
+  },
+  "crownFoot": {
+    "length": 0.19,
+    "width": 1,
+    "spear": 0.2,
+    "spearGirth": 0.32
+  },
+  "nuts": {
+    "bunches": 0,
+    "fewest": 5,
+    "most": 8,
+    "size": 1,
+    "green": 3
+  },
+  "bark": {
+    "tint": 16777215,
+    "rings": 0
+  },
+  "wind": {
+    "swing": 1,
+    "flutter": 1,
+    "beat": 1,
+    "gusts": 0.4
+  },
+  "look": {
+    "bark2": 0.5,
+    "gloss": 0.55
+  },
+  "detail": {
+    "rows": [
+      12,
+      4,
+      3
+    ],
+    "farEvery": 2,
+    "stalkSides": 5,
+    "footSides": 12,
+    "nutSides": 8,
+    "stemSides": [
+      12,
+      5
+    ]
+  }
+}

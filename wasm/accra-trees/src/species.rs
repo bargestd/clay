@@ -140,6 +140,6 @@ pub fn all() -> Vec<Species> {
         Species { key: "royal", common: "royal palm", seed: 89, arch: Arch::Palm, height: 17.3, trunk_h: 12.8, trunk_r: 0.27, lean: 0.0,
             limbs: 16, limb_angle: d(0.0), limb_len: 4.4, forks: 0, fork_n: 0, fork_angle: 0.0, gnarl: 0.02,
             crown_r: 4.2, crown_hh: 3.4, crown_y: 15.0, tropism: 0.0,
-            twig: Twig::RoyalPalm, card: 0.7, droop: 1.35, cards: 10, flare: 0.35, flare_h: 0.6, foot_lobes: 0, foot_amp: 0.0, bark: 11 },
+            twig: Twig::RoyalPalm, card: 0.7, droop: 1.35, cards: 10, flare: 0.5, flare_h: 0.7, foot_lobes: 0, foot_amp: 0.0, bark: 11 },
     ]
 }
