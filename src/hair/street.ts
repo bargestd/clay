@@ -25,7 +25,7 @@ import { HEAD_LMS, HEAD_TEXEL0, headGlsl } from '../npc/headMorph';
 import { faceTexture } from '../npc/faces';
 import { hairBsdf } from './vendor/render/glsl';
 import { HAIR_SLOTS, HAIR_VERTEX, PACK_VERSION, type HairPackMeta } from './slots';
-import { scalpCentres, scalpMaps, scalpUniforms, SCALP_GLSL } from './scalp';
+import { scalpCentres, scalpMaps, scalpUniforms, SCALP_GLSL, SKEL_FITS } from './scalp';
 
 export interface StreetHair {
   meta: HairPackMeta;
@@ -152,13 +152,16 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         float lCs = cos(lYaw), lSn = sin(lYaw);
         // (a person built here, on the rig: the style's head fitted to theirs, src/hair/scalp.ts; a child's head grown about
         // its joint as their head is, materials.ts)
-        bool lBuilt = floor((lC.x + 0.5) / ${look.frames.toFixed(1)}) < 0.5;
-        vec3 lPos = lBuilt ? scalpUnfit(position, lFi > 7) : position;
+        // (an Adam person: the style's head fitted to their body's, scalp.ts skelFits, each card kept at its height over
+        // their scalp, skelOnto (a woman's styles are the upper eight); nothing of the Sketchfab heads')
+        int lSkel = int(min(floor((lC.x + 0.5) / ${look.frames.toFixed(1)}), ${(SKEL_FITS - 1).toFixed(1)}));
+        bool lBuilt = lSkel == 0, lDm = skelOwnHead(lSkel);
+        vec3 lPos = lBuilt ? scalpUnfit(position, lFi > 7) : lDm ? skelUnfit(skelOnto(position, lSkel, mod(floor(lLook / 32.0), 16.0) > 7.5), lSkel) : position;
         if (lBuilt && mod(floor(lF.y / 256.0), 2.0) > 0.5) {
           const vec3 lHj = vec3(${PEOPLE_HEAD_JOINT.map((x) => x.toFixed(4)).join(', ')});
           lPos = lHj + (lPos - lHj) * clamp(1.0 + (0.9 - lD.z) * 1.25, 1.0, 1.4);
         }${heads ? /* glsl */ `
-        if (!lBuilt) {
+        if (!lBuilt && !lDm) {
           // the head in its face's size (headMorph.ts: wider from the middle, taller from the chin, a taller forehead),
           // which the hair on it goes with; above the crown it goes up with the crown
           bool lW = lFi > 7;
@@ -214,7 +217,12 @@ export function hairMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         int hc = int(clamp(vHLook.y, 0.0, 3.0) + 0.5);
         hLk_ = uHairLook[int(vHLook.x + 0.5)];
         vec3 hb = uHairBase[hc] * mix(0.72, 1.22, hId);
-        hb = mix(hb, vec3(0.72, 0.7, 0.66), step(fract(hId * 7.137 + 0.31), uHairGrey[hc]));
+        // (grey: each strand its own share of it, from none to all, so a grey head is greys and not black and white
+        // strands; where a pixel holds several strands, their mean. 6 Dec 2026: a strand wholly white or wholly black
+        // read as salt on an Adam's bun at a metre)
+        float hGr = clamp((uHairGrey[hc] - fract(hId * 7.137 + 0.31)) * 2.5 + 0.5, 0.0, 1.0);
+        hGr = mix(hGr, uHairGrey[hc], clamp(hMip * 0.5, 0.0, 1.0)) * step(0.001, uHairGrey[hc]);
+        hb = mix(hb, vec3(0.6, 0.58, 0.55), hGr);
         hb = mix(hb, pow(hb, vec3(0.85)), vHD.x);
         hBase_ = clamp(hb, 0.0005, 0.98);
         // (an afro's body: the roots and hollows dark, seen through the coat on it)

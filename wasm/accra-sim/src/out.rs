@@ -54,6 +54,14 @@ pub const DRV_CAP: usize = 48;
 /// starts and counts after the horns: a group's start texel and count at H_HAIR + 2 x style (src/npc/layout.ts B.hair)
 pub const H_HAIR: usize = 488;
 pub const HAIR_SLOTS: usize = 16;
+/// The same for those who wear it light (src/hair/street.ts, his level 2): everybody within Cfg::hair_r but the nearest
+/// Cfg::hair_full; after the hawkers' groups (src/npc/layout.ts B.hairLight)
+pub const H_HAIR_L: usize = 640;
+/// Adam's slots (Sim::hum): how many people wear each (alive, drawn or not, the game's held ones too), from
+/// H_WEAR, and the slot table's version they were counted under at H_SLOT_VER (src/npc/outfits.ts swaps a slot's
+/// outfit only when none wear it under a table that stopped dressing anyone new in it)
+pub const H_WEAR: usize = 520;
+pub const H_SLOT_VER: usize = H_WEAR + crate::MAX_VARIANT;
 /// What people carry on their heads (hawk.rs, src/render/trade.ts): three levels, near (within Cfg::load_near), middle
 /// (to Cfg::load_far) and close (within Cfg::load_close), of LOAD_KINDS lists each, a list's start texel and count at H_LOAD + 2 x (level x LOAD_KINDS +
 /// kind). Kind 0 is everyone with a load (their head ring), 1 to 9 the loads (L_*). A list is the people's record
@@ -64,8 +72,8 @@ pub const H_LOAD: usize = 540;
 pub const H_BASES: usize = 600;
 pub const H_BASE: usize = 604;
 const LOAD_LISTS: usize = 3 * crate::hawk::LOAD_KINDS;
-const _: () = assert!(H_LOAD + 2 * LOAD_LISTS <= H_BASES && H_BASE + 4 * crate::hawk::MAX_GROUP <= 1024);
-const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= H_HAIR && H_HAIR + 2 * HAIR_SLOTS <= H_LOAD && (H_HAIR - H_BATCH) % 2 == 0);
+const _: () = assert!(H_SLOT_VER < H_LOAD && H_LOAD + 2 * LOAD_LISTS <= H_BASES && H_BASE + 4 * crate::hawk::MAX_GROUP <= H_HAIR_L && H_HAIR_L + 2 * HAIR_SLOTS <= 1024);
+const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= H_HAIR && H_HAIR + 2 * HAIR_SLOTS <= H_WEAR && H_SLOT_VER < 1024 && (H_HAIR - H_BATCH) % 2 == 0);
 /// (a person's hairstyle drawn as cards, in their group's word: above the dog they walk, bits 8 and 9)
 const HAIR_BIT: u16 = 0x1000;
 
@@ -222,8 +230,12 @@ impl Sim {
         let nv = self.cfg.n_variant;
         let mut dogs = 0usize;
         let dog_cap = self.cfg.dog_cap;
+        let mut wear = [0u32; crate::MAX_VARIANT];
         for i in 0..self.p.hi {
             let mut b = SKIP;
+            if self.p.alive[i] && self.p.kind[i] != K_STRAY {
+                wear[(self.p.variant[i] as usize).min(crate::MAX_VARIANT - 1)] += 1;
+            }
             // (not someone the game holds: it draws them itself, game.rs)
             if self.p.alive[i] && self.p.flags[i] & PF_GAME == 0 {
                 let (x, y, z) = (self.p.x[i], self.p.y[i], self.p.z[i]);
@@ -295,13 +307,15 @@ impl Sim {
                     }
                 }
                 if k + PED_TEXELS * 4 <= len {
+                    // (an Adam outfit's shoes' lift, under its wearer: ped.rs Slot)
+                    let lift = if self.hum && !stray { self.slot[(p.variant[i] as usize).min(crate::MAX_VARIANT - 1)].lift } else { 0.0 };
                     let o = &mut self.out[k..k + PED_TEXELS * 4];
                     o[0] = p.ox[i] - ox;
-                    o[1] = p.oz[i];
+                    o[1] = p.oz[i] + lift;
                     o[2] = -(p.oy[i] - oy);
                     o[3] = p.oh[i];
                     o[4] = p.x[i] - ox;
-                    o[5] = p.z[i];
+                    o[5] = p.z[i] + lift;
                     o[6] = -(p.y[i] - oy);
                     o[7] = h;
                     if stray {
@@ -572,6 +586,10 @@ impl Sim {
         for e in 0..self.n_events {
             o[H_EVENT + e * 4..H_EVENT + e * 4 + 4].copy_from_slice(&self.events[e]);
         }
+        for v in 0..crate::MAX_VARIANT {
+            o[H_WEAR + v] = wear[v] as f32;
+        }
+        o[H_SLOT_VER] = self.slot_ver;
         self.n_events = 0;
     }
 }

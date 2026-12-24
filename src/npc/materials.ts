@@ -28,7 +28,8 @@ import { SHAPE, fingerGlsl } from './fingers';
 import { FACE_VEC4, faceTexture } from './faces';
 import { HEAD_LMS, HEAD_Q, headGlsl } from './headMorph';
 import { LIFT_UNIT, faceHairGlsl } from './faceHair';
-import { SCALP_GLSL, scalpUniforms } from '../hair/scalp';
+import { SCALP_GLSL, SKEL_FITS, scalpUniforms } from '../hair/scalp';
+import { EYE_FRAGMENT_GLSL, EYE_VERTEX_GLSL, eyesUniforms } from './eyes';
 import { skirtUniform } from './clothing';
 import { clothLookGlsl, clothMeanGlsl } from './clothLook';
 import { CABIN_FRAG, CABIN_GLSL, COAT_FRAG, FLAKE_FRAG, LAMP_FRAG, LOOK_FRAG_PARS, LOOK_PARTS, MAPS_FRAG, PANE_FRAG, PANE_PARTS, lifeWarm, lookUniforms, vehicleMats, vehicleRole, paneMaterial, type VehicleLook } from './vehicleLook';
@@ -659,6 +660,93 @@ function skinGlsl(frames: number, level: number, bandW = 0, fingers: readonly [n
         }`;
 }
 
+/** Adam's fabrics on the close level's garments (Kobina, 6 Dec 2026: "the clothing looked like shit ... pls get me the
+ *  high quality as I asked"): each garment's own fabric from Adam's library (a layer of uDmCloth: its colour, sRGB,
+ *  and roughness; of uDmClothN: its normal's x and y), at the garment's own scale (aUV: its UV over the fabric's tile,
+ *  street_pack.mjs clothOf), read through the anti-tiling sampler with the hex grid on the garment's UV. A fabric dyed
+ *  the person's colour keeps that colour as its mean (the scan's brightness over its mean's), so nothing changes where
+ *  the near level takes over; one in its own colours (the top bit of its number) is drawn as it is, its mean the
+ *  outfit's colour for that part (adam.py). Its roughness is the scan's; its normal bends the surface by a frame from
+ *  the UVs' change across the pixel (three's own, getTangentFrame). All of it fades out by the fade's `cloth` reach. */
+const dmPars = (cloth: boolean, marks: boolean) => /* glsl */ `
+flat varying float vDmFab; varying vec2 vDmUv;
+vec3 lDmN = vec3(0.0); float lDmK = 0.0;${cloth ? `
+uniform highp sampler2DArray uDmCloth; uniform highp sampler2DArray uDmClothN;
+${ANTI_TILE_GLSL}
+${FADE_GLSL}` : ''}${marks ? `
+uniform sampler2D uDmMarks; uniform vec4 uDmMarkBox;` : ''}`;
+/** An Adam face's brows and lips (adam.py marks_table), in its skin's hm08 UV at the close level: the lips' vermilion
+ *  darker and redder than the skin round it (Adam's own tint over its skin, skin.ts VERMILION, on a darker point of
+ *  the skin), wetter; the brows in the person's hair colour, as thick as they are (vDmFab: -1 - their threshold on how
+ *  near the brow's middle line), matt. Darker and warmer than the hair (a grey head's brows as a neutral grey were slate
+ *  blue under the sky beside the warm skin; salt and pepper reads warmer) */
+const DM_MARKS = /* glsl */ `
+          if (vDmFab < -0.5) {
+            vec2 lMu = (vDmUv - uDmMarkBox.xy) * uDmMarkBox.zw;
+            if (lMu.x > 0.0 && lMu.x < 1.0 && lMu.y > 0.0 && lMu.y < 1.0) {
+              vec4 lMk = textureGrad(uDmMarks, lMu, lUx * uDmMarkBox.zw, lUy * uDmMarkBox.zw);
+              float lT = -vDmFab - 1.0, lBrow = 0.85 * lMk.r * smoothstep(lT - 0.1, lT + 0.2, lMk.g);
+              diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.64, 0.68), lMk.b);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vPHair.rgb * vec3(0.6, 0.5, 0.42) * vPArt.y, lBrow);
+              lRoughK = mix(mix(lRoughK, 0.8, lMk.b), 1.3, lBrow);
+              lSpecK = mix(lSpecK, 0.25, lBrow);
+            }
+          }`;
+const dmPaint = (cloth: boolean, marks: boolean) => /* glsl */ `
+        {
+          // (the UVs' change across the pixel outside the branch: undefined inside one)
+          vec2 lUx = dFdx(vDmUv), lUy = dFdy(vDmUv);${cloth ? DM_CLOTH_FABRIC : ''}${marks ? DM_MARKS : ''}
+        }`;
+const DM_CLOTH_FABRIC = /* glsl */ `
+          float lFab = floor(vDmFab + 0.5);
+          float lK = lFab > 0.5 ? fadeK(uFade[FADE_CLOTH], length(vViewPosition), 0.5) : 0.0;
+          if (lK > 0.0) {
+            // (its layer: the low six bits; 64 a model's own map, 128 in its own colours)
+            float lL = mod(lFab, 64.0) - 1.0;
+            vec3 lC; float lRough; vec2 lNxy;
+            if (mod(floor(lFab / 64.0), 2.0) > 0.5) {
+              // a shoe's look (adam.py fabric_table): its maps on its own UV as they are, no tile to break up
+              vec4 lT = textureGrad(uDmCloth, vec3(vDmUv, lL), lUx, lUy);
+              lC = lT.rgb * vPArt.y;
+              lRough = clamp(lT.a, 0.3, 1.0);
+              lNxy = textureGrad(uDmClothN, vec3(vDmUv, lL), lUx, lUy).xy * 2.0 - 1.0;
+            } else {
+              AtS lA = atAt(atHex(vDmUv / ${AT_CELL.toFixed(2)}), vDmUv, vec2(0.0), true);
+              vec4 lT1 = vec4(0.0), lT2 = vec4(0.0), lT3 = vec4(0.0);
+              if (lA.w.x >= AT_MIN) lT1 = AT_G(uDmCloth, lA.q1, lA.r1, lL, lUx, lUy);
+              if (lA.w.y >= AT_MIN) lT2 = AT_G(uDmCloth, lA.q2, lA.r2, lL, lUx, lUy);
+              if (lA.w.z >= AT_MIN) lT3 = AT_G(uDmCloth, lA.q3, lA.r3, lL, lUx, lUy);
+              vec4 lTm = textureLod(uDmCloth, vec3(0.5, 0.5, lL), 16.0);
+              vec3 lCol = atMix(lA, lT1.rgb, lT2.rgb, lT3.rgb, lTm.rgb);
+              // (the scans' roughness read matter: under the game's sky a cotton knit at its scan's 0.56 shone like
+              // leather; satin still the glossiest)
+              lRough = clamp(0.45 + 0.5 * dot(lA.w, vec3(lT1.a, lT2.a, lT3.a)), 0.5, 1.0);
+              vec4 lNm;
+              AT_NRM3(lNm, lA, uDmClothN, lL, lUx, lUy);
+              lNxy = lNm.xy;
+              const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+              lC = lFab > 127.5 ? lCol * vPArt.y : diffuseColor.rgb * mix(1.0, dot(lCol, LUM) / max(dot(lTm.rgb, LUM), 0.02), 0.85);
+            }
+            diffuseColor.rgb = mix(diffuseColor.rgb, lC, lK);
+            lRoughK = mix(1.0, lRough / max(vLMat.x, 0.05), lK);
+            lDmN = vec3(lNxy * lK, 1.0);
+            lDmK = lK;
+          }`;
+const DM_CLOTH_NORMAL = /* glsl */ `
+        {
+          // (an Adam fabric's normal: the frame from the view position's and the UVs' change across the pixel, outside
+          // the branch)
+          vec3 lQ0 = dFdx(-vViewPosition), lQ1 = dFdy(-vViewPosition);
+          vec2 lS0 = dFdx(vDmUv), lS1 = dFdy(vDmUv);
+          if (lDmK > 0.0) {
+            vec3 lN = normal, lQ1p = cross(lQ1, lN), lQ0p = cross(lN, lQ0);
+            vec3 lTt = lQ1p * lS0.x + lQ0p * lS1.x, lBb = lQ1p * lS0.y + lQ0p * lS1.y;
+            float lDet = max(dot(lTt, lTt), dot(lBb, lBb)), lSc = lDet == 0.0 ? 0.0 : faceDirection * inversesqrt(lDet);
+            vec2 lXy = lDmN.xy;
+            normal = normalize(lTt * (lSc * lXy.x) + lBb * (lSc * lXy.y) + lN * sqrt(max(1.0 - dot(lXy, lXy), 0.04)));
+          }
+        }`;
+
 /** `level`: 0 near (four bones, frames blended), 1 middle (two bones, blended), 2 far (one bone, the nearest frame).
  *  `look`: the sheet of painted faces where the preset draws it and the level that samples it, whether prints are
  *  drawn. A person's skin, hair, footwear and build come in their record (six texels); their hairstyle is his hair
@@ -694,15 +782,54 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
   // what people wear (wasm/accra-sim ped.rs OUTFITS): garments switched per person, a tunic's or a skirt's length (from
   // the pack: a pack without them draws everything as made), the cloth looks (src/npc/clothLook.ts)
   const lens = look?.lengths;
+  // Adam's people's own (assets.ts DmLook): their face presets at the close (near) and middle levels, two blended a
+  // person by who they are; and at the close level (Adam's LOD 0) the fabrics their
+  // garments are made of, through the anti-tiling sampler, gone by the fade's `cloth` reach
+  const dm = look?.dm ?? null;
+  const dmFaces = !cast && !cut && level < 2 && !!dm?.faces ? dm.facePresets : 0;
+  const dmCloth = !cast && !cut && close && art && !!dm?.cloth && !!dm?.clothN;
+  // (and their brows and lips, in the close level's skin: assets.ts DmLook.marks)
+  const dmMarks = !cast && !cut && close && art && !!dm?.marks, dmUv = dmCloth || dmMarks;
+  const DM_FACE = dmFaces ? /* glsl */ `
+        // an Adam face: two of the ${dmFaces} face presets (Adam's face library, MakeHuman's faces), the share of each
+        // and which two from a hash of who this is (their look, colours and skin: the same all their life). Each preset's
+        // move and its normal's change at this vertex: aFace's row in uDmFace (adam.py face_table), faded to nothing
+        // over the scalp and down the neck. The eyes and the scalp keep to the face as made (they read position)
+        if (aFace > 0.5 && !lHide) {
+          uint lQ = dmHash(floatBitsToUint(lD.y) ^ dmHash(floatBitsToUint(lE.x) ^ dmHash(floatBitsToUint(lE.y) ^ dmHash(floatBitsToUint(lF.x) ^ 0x9e3779b9u))));
+          int lP1 = int(lQ % ${dmFaces}u), lP2 = (lP1 + 1 + int((lQ >> 8u) % ${dmFaces - 1}u)) % ${dmFaces};
+          float lW = 0.25 + 0.5 * float((lQ >> 16u) & 255u) / 255.0;
+          int lR = (int(aFace + 0.5) - 1) * ${dmFaces * 2}, lT1 = lR + lP1 * 2, lT2 = lR + lP2 * 2;
+          vec4 lM1 = texelFetch(uDmFace, ivec2(lT1 & 4095, lT1 >> 12), 0), lN1 = texelFetch(uDmFace, ivec2((lT1 + 1) & 4095, (lT1 + 1) >> 12), 0);
+          vec4 lM2 = texelFetch(uDmFace, ivec2(lT2 & 4095, lT2 >> 12), 0), lN2 = texelFetch(uDmFace, ivec2((lT2 + 1) & 4095, (lT2 + 1) >> 12), 0);
+          lPos += lM1.xyz * lW + lM2.xyz * (1.0 - lW);
+          lNrm += lN1.xyz * lW + lN2.xyz * (1.0 - lW);
+        }` : '';
   const LENGTHS = lens ? /* glsl */ `
         const float L_TUNIC[4] = float[4](${lens.tunic.map((x) => x.toFixed(4)).join(', ')});
         const float L_SKIRT[4] = float[4](${lens.skirt.map((x) => x.toFixed(4)).join(', ')});` : '';
   mat.onBeforeCompile = (sh, renderer) => {
     Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uFaceTex: { value: faceTexture() }, uFingers: { value: look?.fingers?.tex ?? null }, uSkirt: skirtUniform,
-      ...(cast ? {} : scalpUniforms()) }));
+      ...(cast ? {} : { ...scalpUniforms(), ...eyesUniforms() }) }));
     if (faces) {
       sh.uniforms.uFaces = { value: faces };
       renderer.initTexture(faces);             // on the GPU with the program, at load
+    }
+    if (dmFaces && dm?.faces) {
+      sh.uniforms.uDmFace = { value: dm.faces };
+      renderer.initTexture(dm.faces);
+    }
+    if (dmCloth && dm?.cloth && dm.clothN) {
+      sh.uniforms.uDmCloth = { value: dm.cloth };
+      sh.uniforms.uDmClothN = { value: dm.clothN };
+      sh.uniforms.uFade = fadeUniform;
+      renderer.initTexture(dm.cloth);
+      renderer.initTexture(dm.clothN);
+    }
+    if (dmMarks && dm?.marks) {
+      sh.uniforms.uDmMarks = { value: dm.marks };
+      sh.uniforms.uDmMarkBox = { value: dm.markBox };
+      renderer.initTexture(dm.marks);
     }
     if (forms) {
       sh.uniforms.uFaceForms = { value: forms };
@@ -715,8 +842,13 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         attribute float aHair;                                          // a face part's kind in the high byte (the top bit: a Sketchfab person's)
         ${heads ? headGlsl(heads) : FACE_AT}                // the faces' numbers (src/npc/faces.ts), a row a face
         uniform float uSkirt;                                             // a Sketchfab dress's skirt length (src/npc/clothing.ts)
-        ${cast ? '' : SCALP_GLSL}
+        ${cast ? '' : SCALP_GLSL + EYE_VERTEX_GLSL}
         ${childUnit > 0 ? 'attribute vec3 aChild;                                          // where the vertex moves to on a child, in steps of childUnit' : ''}
+        ${dmFaces ? `attribute float aFace;                                          // an Adam face vertex's row in uDmFace (0 none)
+        uniform highp sampler2D uDmFace;
+        uint dmHash(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }` : ''}
+        ${dmUv ? `attribute vec2 aUV;                                             // its place on its fabric's tile (its fabric: aRA.w), or the skin's on hm08's UV
+        flat varying float vDmFab; varying vec2 vDmUv;` : ''}
         uniform highp sampler2D uAnim;
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;
         ${art ? `varying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; varying vec4 vPScalp;${faceHair ? ' varying vec4 vPHairK; varying vec4 vPFace;' : ''} varying vec4 vPCloth;` : cast || !prints ? '' : clothMeanGlsl()}
@@ -774,7 +906,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         mat4 lPose = lCode > 0.5 && !lHide ? poseLayer(lCode, aSI, aSW) : mat4(1.0);
         float lYaw = mix(lA.w, lB.w, uAlpha);
         float lCs = cos(lYaw), lSn = sin(lYaw);
-        vec3 lNrm = normal, lMo = vec3(0.0), lPos = position;${heads ? /* glsl */ `
+        vec3 lNrm = normal, lMo = vec3(0.0), lPos = position;${DM_FACE}${heads ? /* glsl */ `
         // a Sketchfab head in its face's shape (headMorph.ts), and the normal through it; a beard as the face under it
         // goes (aRA.z: how far over it it stands), so it keeps to it
         if (lOwn && !lHide && lPos.y > headLow(lFi > 7)) {
@@ -884,8 +1016,33 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           // rest place on the head the style was grown on (a built head fitted to it: uScalpFit). Per pixel where the
           // art is drawn, from here elsewhere
           float lHeadW = (abs(aSI.x - 4.0) < 0.5 ? aSW.x : 0.0) + (abs(aSI.y - 4.0) < 0.5 ? aSW.y : 0.0) + (abs(aSI.z - 4.0) < 0.5 ? aSW.z : 0.0) + (abs(aSI.w - 4.0) < 0.5 ? aSW.w : 0.0);
-          bool lSkin = (R < 0.5 && lOwn) || lHead;
-          vec3 lScalpP = lOwn ? position : scalpFit(position, lFi > 7);`}
+          // (an Adam person's head is their skeleton's own, fitted to the style's as scalp.ts skelFits; a woman's styles are
+          // the upper eight, as her face is: Adam's people have no face number)
+          int lSkel = int(min(floor((lC.x + 0.5) / ${frames.toFixed(1)}), ${(SKEL_FITS - 1).toFixed(1)}));
+          bool lDm = !lOwn && skelOwnHead(lSkel), lWoman = lFi > 7 || lHairId > 7.5;
+          bool lSkin = (R < 0.5 && (lOwn || lDm)) || lHead;
+          // (an Adam minor's base layer, the knit vest and shorts every one under 18 wears on the skin (Adam
+          // baseLayer.ts, nothing turns it off): Adam's own knit, a soft heathered grey, matt; as WHITE it was a white
+          // patch in a vest's or a dress's neckline)
+          if (lDm && R > 7.5 && R < 8.5) { c = vec3(0.337, 0.323, 0.301); rg = 0.92; }
+          vec3 lScalpP = lOwn ? position : lDm ? skelFit(position, lSkel) : scalpFit(position, lFi > 7);
+          // (an Adam person's lashes: strips with no cut-out here, so drawn black they were a band over the eye and a
+          // bag under it. The upper ones a darker line of the lid, the lower ones a shade of it, matt)
+          if (lDm && R > 6.5 && R < 7.5 && lHeadW > 0.5) {
+            vec4 lL = dmEye(position, lSkel, 2.0);
+            if (lL.w > 0.5 && dot(lL.xyz, lL.xyz) > uSkelEye[lSkel].w * uSkelEye[lSkel].w * 1.21) { c = sk * (lL.y > 0.0 ? 0.42 : 0.8); rg = 0.75; }
+          }
+          // (the inside of an Adam mouth: skin no light reaches (its occlusion under 24), 4 to 10 cm under the eyes and
+          // behind the lips' front; as skin, never shaded under half, it was a pale line between the lips)
+          if (lDm && R < 0.5 && aRA.y < 24.0 && lHeadW > 0.3) {
+            vec3 lM = position - uSkelEye[lSkel].xyz * vec3(0.0, 1.0, 1.0);
+            if (abs(lM.x) < 0.03 && lM.y > -0.1 && lM.y < -0.04 && lM.z < 0.03) { c = sk * vec3(0.32, 0.2, 0.2); lShade = 0.25; rg = 0.95; }
+          }${dmUv ? `
+          // (the fabric an Adam garment's vertex is made of; -1 - the brows' threshold on an Adam head's skin, its
+          // marks drawn there: a man's brows full to medium, a woman's medium to groomed thin; the full ones out to two
+          // thirds of the brow's drawn half-width, a groomed thin one to a third)
+          float lBt = fract(lSeed * 7.31 + 0.17);
+          vDmFab = lOwn ? 0.0 : lDm && R < 0.5 && lHeadW > 0.5 ? -1.0 - (lWoman ? 0.42 + 0.3 * lBt : 0.28 + 0.25 * lBt) : aRA.w;` : ''}`}
           ${art ? /* glsl */ `
           vPRest = ${LENGTHS ? '(lKind > 10.5 && lKind < 11.5) || (lKind > 38.5 && lKind < 39.5) ? vec3(position.x, lRest.y, position.z) : position' : 'position'};    // (a skirt's or a tunic's where drawn up, so its pattern is not squeezed)
           // (x: a built head 1, hair 2 (a Sketchfab person's hairstyle or beard 2.4, how much of it is hair in vPHair.w,
@@ -898,7 +1055,9 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           // (the skin under the hair: its rest place on the style's head; 32 + the style + 16 for a woman, the same at every
           // vertex of a person, so it survives the interpolation whole; and in its fraction how much of the skin here the
           // head carries, 0 off the head's skin)
-          vPScalp = vec4(lScalpP, 32.0 + lHairId + 16.0 * float(lFi > 7) + (lSkin ? 0.98 * smoothstep(0.5, 0.9, lHeadW) : 0.0));${faceHair ? `
+          vPScalp = vec4(lScalpP, 32.0 + lHairId + 16.0 * float(lWoman) + (lSkin ? 0.98 * smoothstep(0.5, 0.9, lHeadW) : 0.0));
+          // (an Adam eyeball's white or iris: its place from the ball's centre, for the iris drawn per pixel, src/npc/eyes.ts)
+          if (lDm && (R > 16.5 || (R > 6.5 && R < 7.5))) { vec4 lEy = dmEye(position, lSkel, 1.1); if (lEy.w > 0.5) vPScalp = vec4(lEy.xyz, -1.0); }${faceHair ? `
           // (a face hair's kind and its coordinates: a brow along it -0.25 .. 1.25, across it m; a lash strip along, out)
           vPHairK = vec4(lKind, lKind > 1.5 && lKind < 2.5 ? aRA.z / 255.0 * 1.5 - 0.25 : aRA.z / 255.0,
             lKind > 1.5 && lKind < 2.5 ? (aRA.w - 128.0) * 0.00025 : aRA.w / 255.0, lHairId);
@@ -906,23 +1065,24 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           { vec4 lF0 = faceAt(lFi, 0), lF1 = faceAt(lFi, 1); vPFace = vec4(lF0.w, lF1.x, lF1.y, mod(floor(faceAt(lFi, 2).y / 2.0), 2.0)); }` : ''}${forms ? `
           { mat3 lM = mat3(lSk); vPB0 = normalMatrix * turnY(lM[0], lCs, lSn); vPB1 = normalMatrix * turnY(lM[1], lCs, lSn); }` : ''}`
     : cast ? '' : /* glsl */ `
-          if (lSkin && lHeadW > 0.5) c = mix(c, hr, hairScalp(lScalpP, lHairId, lFi > 7) * smoothstep(0.5, 0.9, lHeadW));   // the skin under the hair, per vertex
+          if (lSkin && lHeadW > 0.5) c = mix(c, hr, hairScalp(lScalpP, lHairId, lWoman) * smoothstep(0.5, 0.9, lHeadW));   // the skin under the hair, per vertex
           ${prints ? 'if (lPrint) c = clothMean(c, lPat, lSeed, 1.0);        // the far level: the mean colour of the pattern' : ''}`}
           vLCol = c * lShade;
           vLMat = vec3(rg, 0.0, mt);${cut ? '\n          vLCut = lCover >= 0.0 ? lCover : 1.0;' : ''}
         }
-        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}`);
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}${dmUv ? `
+        vDmUv = aUV;` : ''}`);
     if (cast) castFragment(sh);
     else if (art) {
       const S = sheet;
-      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; varying vec4 vPScalp; float lRoughK = 1.0; float lSpecK = 1.0;${faceHair ? `\nvarying vec4 vPHairK; varying vec4 vPFace;${FACE_HAIR}` : ''}${grooves && heads ? headGlsl(heads) : ''}\nvarying vec4 vPCloth;${clothMeanGlsl()}${clothLookGlsl(look?.cloth)}${SCALP_GLSL}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
+      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; varying vec4 vPScalp; float lRoughK = 1.0; float lSpecK = 1.0;${faceHair ? `\nvarying vec4 vPHairK; varying vec4 vPFace;${FACE_HAIR}` : ''}${grooves && heads ? headGlsl(heads) : ''}\nvarying vec4 vPCloth;${clothMeanGlsl()}${clothLookGlsl(look?.cloth)}${SCALP_GLSL}${EYE_FRAGMENT_GLSL}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}${dmUv ? dmPars(dmCloth, dmMarks) : ''}`, /* glsl */ `${dmUv ? dmPaint(dmCloth, dmMarks) : ''}
         {
           // gradients outside the branches (they are undefined inside one); the work only where there is something to paint
           vec3 lDx = dFdx(vPRest), lDy = dFdy(vPRest);${faceHair ? '\n          vec2 lUx = dFdx(vPHairK.yz), lUy = dFdy(vPHairK.yz);' : ''}
           float lFoot = length(lDx) + length(lDy);                 // metres of the model a pixel covers
           float lId = floor(vPArt.w + 0.5);
           bool lHead = vPArt.x > 0.5 && vPArt.x < 1.5;
-          ${prints ? 'if (vPCloth.x > 0.5) diffuseColor.rgb = clothLook(diffuseColor.rgb, vPRest, lDx, lDy, vPCloth, vPArt.y);' : ''}
+          ${prints ? `if (vPCloth.x > 0.5${dmCloth ? ' && lDmK <= 0.0' : ''}) diffuseColor.rgb = clothLook(diffuseColor.rgb, vPRest, lDx, lDy, vPCloth, vPArt.y);` : ''}
           ${faces && S ? /* glsl */ `
           // the painted face: a cell of the sheet laid round the head, its columns closer together at the front. It is
           // gone just short of where the next level, which has none, takes over
@@ -957,6 +1117,13 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
               lRoughK = mix(lRoughK, 1.25, lCov);
               lSpecK = mix(lSpecK, 0.2, lCov);
             }
+          } else if (vPScalp.w < -0.5) {
+            // an Adam eye (src/npc/eyes.ts): the iris per pixel; the ball wet, the iris behind the cornea shining less,
+            // what the lids shade shining less
+            float lIr, lAo;
+            diffuseColor.rgb = dmEyeColour(vPScalp.xyz, lFoot, vPArt.y, lIr, lAo);
+            lRoughK = mix(0.3, 0.12, lIr) / max(vLMat.x, 0.05);
+            lSpecK = lAo * lAo * mix(0.8, 0.6, lIr);
           }${faceHair ? /* glsl */ ` else if (vPArt.x > 2.35 && vPArt.x < 2.45) {
             // a Sketchfab brow, lash strip or beard (faceHair.ts): how much is hair here, its shade; the skin where it is not
             float lK = vPHairK.x;
@@ -974,6 +1141,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       sh.fragmentShader = sh.fragmentShader.replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = clamp(vLMat.x * lRoughK, 0.05, 1.0);')
         // hair, brows and beards do not mirror the sky as skin and cloth do: black hair in the sun was a grey cap
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n        material.specularColor *= lSpecK; material.specularColorBlended *= lSpecK; material.specularF90 *= lSpecK;');
+      if (dmCloth) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${DM_CLOTH_NORMAL}`);
       if (grooves) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         {
@@ -999,7 +1167,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       }
     } else fragment(sh, cut ? '\nvarying float vLCut;' : '', cut ? '\n        if (vLCut < 0.5) discard;' : '');
   };
-  mat.customProgramCacheKey = () => `life-ped11${look?.fingers && level === 0 ? 'f' : look?.fingerBones && level === 0 ? 'h' : ''}-${cut ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `life-ped11${look?.fingers && level === 0 ? 'f' : look?.fingerBones && level === 0 ? 'h' : ''}-${cut ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-dm${dmFaces}${dmCloth ? 1 : 0}${dmMarks ? 1 : 0}`;
   return mat;
 }
 

@@ -19,6 +19,7 @@ import type { Subject } from './subjects';
 import { KIT } from '../game/moves';
 import { COURSE } from './arena';
 import { heroClothTune, heroWindUniform, heroWorldWind } from '../npc/hero';
+import { setWind, windVelocity2 } from '../core/wind';
 import { heroShirts, setRingEdits } from '../npc/heroRings';
 import '../editor/ui/carsLibrary.css';
 import './playground.css';
@@ -109,8 +110,9 @@ export function PlaygroundPanel({ pg, view, subject }: { pg: GamePlayground; vie
   const cloth = subject.id === 'cloth';
   useEffect(() => {
     if (!cloth) return;
-    const f = (Number(st.windFrom) * Math.PI) / 180, v = Number(st.windV);
-    heroWorldWind.set(-Math.sin(f) * v, Math.cos(f) * v);
+    // (into the one wind, src/core/wind.ts, and from it over the ground for his clothes)
+    setWind({ speed: Number(st.windV), from: Number(st.windFrom) });
+    windVelocity2(heroWorldWind);
     heroClothTune.value.set(Number(st.clothOut), Number(st.clothRipple), Number(st.clothTrail), Number(st.clothFast));
   }, [cloth, st.windV, st.windFrom, st.clothOut, st.clothRipple, st.clothTrail, st.clothFast]);
   useEffect(() => {

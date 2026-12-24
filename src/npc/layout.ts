@@ -32,6 +32,9 @@ export const H = {
   event: 452,
   /** the hairstyles' groups' starts and counts (out.rs H_HAIR), after the horns: B.hair's groups read them */
   hair: 488,
+  /** Adam's outfit slots (out.rs H_WEAR, H_SLOT_VER): how many people wear each slot's outfit (16 floats), and the
+   *  slot table's version they were counted under (src/npc/outfits.ts) */
+  wear: 520, slotVer: 536,
   /** what people carry on their heads (out.rs H_LOAD; docs/worklog/markets-hawkers.md): a list's start texel and count
    *  at load + 2 (level x LOADS.length + kind), level 0 near, 1 middle and 2 close, kind an index of LOADS */
   load: 540,
@@ -133,12 +136,20 @@ export interface SimHairWeights { type: 'hairWeights'; w: Float32Array }
  *  (ped.rs OUTFITS' order), the men's share (below 0: as built), the beach's share in its own (src/npc/clothing.ts) */
 export interface SimPalette { type: 'palette'; k: number; colours: Float32Array }
 export interface SimWardrobe { type: 'wardrobe'; w: Float32Array; men: number; beach: number }
+/** Adam's outfits resident in the variant slots (src/npc/outfits.ts; ped.rs Slot, SLOT_F floats a slot): the street is
+ *  dressed only from slots marked live; `ver` comes back in each snapshot (H.slotVer) with the wearers counted under it */
+export interface SimSlots { type: 'slots'; ver: number; t: Float32Array }
 /** the markets' and the roadside's stands near the player, STAND_F floats each: key, east, north, height, yaw (three's),
  *  how busy (0 to 1), the seller's x and z (the recipe's) and pose (-1 none, 0 standing, 1 seated), how many customers'
  *  places, four of them (x, z), and how far over the height the seller's feet and each of the four's are (m). Sent when the set round the player changes or the editor moves one; and the circles
  *  (east, north, radius) where porters go besides the markets (hawk.rs set_stands, set_porters) */
 export interface SimStands { type: 'stands'; d: Float32Array }
 export interface SimPorters { type: 'porters'; d: Float32Array }
+/** Quality.lifeFull, lifeNear and hairFull from now on (accra-sim set_near_limits) */
+export interface SimNearLimits { type: 'nearLimits'; full: number; near: number; hair: number }
+/** floats a slot in SimSlots (ped.rs SLOT_F): live, age, female, walk, stride, row, shoe, flags, weight, 4 palettes,
+ *  4 colours */
+export const SLOT_F = 18;
 /** how common each vehicle model is among its role's from now on: a weight per model slot (src/npc/carEdits.ts) */
 export interface SimModelWeights { type: 'modelWeights'; w: Float32Array }
 /** how often each vehicle model is the one a taxi is, from now on (0: never; src/npc/carEdits.ts) */

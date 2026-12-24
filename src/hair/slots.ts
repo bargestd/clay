@@ -12,7 +12,7 @@
 import type { StyleSettings } from './vendor/hair/settings';
 import type { GroomOp } from './vendor/hair/groom';
 import type { HairColor } from './vendor/hair/style';
-import { DEFAULT_SCALP, cloneScalpConfig, type HairlineKnot, type ScalpConfig } from './vendor/head/scalp';
+import { DEFAULT_SCALP, HAIRLINE_PRESETS, cloneScalpConfig, type HairlineKnot, type ScalpConfig } from './vendor/head/scalp';
 
 export const HAIR_SLOTS = 16;
 
@@ -32,12 +32,17 @@ export interface HairSlot {
   scalp?: ScalpConfig;
 }
 
-/** As built: Accra's own first (Kobina's people: low cuts, fades, waves and locs; puffs, braids, cornrows, laid hair),
- *  in the slots whose roles they keep. The simulation's weights as they were (ped.rs HAIR_M, HAIR_F), in tenths. The
- *  head tie's slot (13: cloth, not hair) is a ponytail sleeked flat, as a head load wants. */
-export const SLOT_DEFAULTS: readonly { style: string; weight: number }[] = [
-  { style: 'buzz-cut', weight: 1.0 }, { style: 'afro-taper', weight: 2.8 }, { style: 'curly-top-fade', weight: 2.4 }, { style: 'waves-360', weight: 1.0 },
-  { style: 'sponge-twists', weight: 1.2 }, { style: 'high-top-fade', weight: 0.4 }, { style: 'short-locs-fade', weight: 0.6 }, { style: 'afro', weight: 0.6 },
+/** As built: Accra's own first, in the slots whose roles they keep. The men's (Kobina, 6 Dec 2026: "for the males limit
+ *  it to the buzz cut & waves (+/- fade) as well as the dreads and braids"): the buzz cut plain and over a low skin fade,
+ *  the waves over their low taper and with no fade (the four that lie flat under a cap or a load: ped.rs FLAT_M), short
+ *  locs and freeform locs, a braided top and two braids, both over fades. The women's: puffs, braids, cornrows, laid
+ *  hair (any women's style may be put in their slots). Weights against the sex's other seven, in tenths. The head tie's
+ *  slot (13: cloth, not hair) is a ponytail sleeked flat, as a head load wants. `settings`: his settings on the style as
+ *  it comes (a fade put on or taken off) */
+export const SLOT_DEFAULTS: readonly { style: string; weight: number; settings?: StyleSettings }[] = [
+  { style: 'buzz-cut', weight: 2.0 }, { style: 'buzz-cut', weight: 2.6, settings: { fade: { height: 0.024, blend: 0.026, drop: 0.45, burst: 0, bottom: 0, top: 0.009, connect: 0.03, curve: 1.25 } } },
+  { style: 'waves-360', weight: 2.4 }, { style: 'waves-360', weight: 1.4, settings: { fade: null } },
+  { style: 'short-locs-fade', weight: 0.8 }, { style: 'braided-fade', weight: 0.6 }, { style: 'freeform-locs', weight: 0.4 }, { style: 'two-braids-fade', weight: 0.4 },
   { style: 'afro-puff', weight: 1.4 }, { style: 'high-bun-bangs', weight: 1.2 }, { style: 'twa', weight: 1.2 }, { style: 'box-braids', weight: 2.2 },
   { style: 'feed-in-cornrows', weight: 1.2 }, { style: 'short-ponytail', weight: 1.2 }, { style: 'curly-afro', weight: 0.6 }, { style: 'silk-press', weight: 1.0 },
 ];
@@ -50,10 +55,16 @@ export const slotSex = (k: number): 'm' | 'f' => (k < 8 ? 'm' : 'f');
  *  its face. Measured 19 Nov 2026 in his head space against his head.bin (the midline's profile, the ears' outer rims):
  *  the man's face is shorter, his nose 16 mm and his ears 17 mm higher and 3.5 mm further back, so his hair came down
  *  to the brows and over the ears; his hairline and ears are raised as much (a fade's line is measured from the ears,
- *  so it rises with them). The woman's face is where his is, her ears 4.5 mm higher and 4 mm forward. */
-const HEAD_FIT = { m: { line: 0.016, earY: 0.017, earZ: -0.0035 }, f: { line: 0, earY: 0.0045, earZ: 0.004 } };
+ *  so it rises with them). The woman's face is where his is, her ears 4.5 mm higher and 4 mm forward.
+ *  6 Dec 2026: the street's men are Adam's (their heads fitted onto the Sketchfab man's, src/hair/scalp.ts), and with
+ *  the hairline 16 mm up a plain buzz cut's front sat 7 cm over the brows and read as receding (half of it, 8 mm, still
+ *  did in the game): the man's hairline is his reference head's as drawn, as the woman's is, about 19 mm of an Adam
+ *  head lower.
+ *  6 Dec 2026, Kobina: "men's hairline should use the lined up hairline": the man's is his barbered "Lineup (square)"
+ *  (HAIRLINE_PRESETS.lineup: the front straight across, squared at the temples, a 2 mm edge), the woman's his natural one */
+const HEAD_FIT = { m: { line: 0, earY: 0.017, earZ: -0.0035 }, f: { line: 0, earY: 0.0045, earZ: 0.004 } };
 export function headScalp(sex: 'm' | 'f'): ScalpConfig {
-  const d = HEAD_FIT[sex], c = cloneScalpConfig(DEFAULT_SCALP);
+  const d = HEAD_FIT[sex], c = cloneScalpConfig(sex === 'm' ? { ...DEFAULT_SCALP, hairline: HAIRLINE_PRESETS.lineup.shape } : DEFAULT_SCALP);
   c.hairline.knots = c.hairline.knots.map((p) => { const q = p.slice() as HairlineKnot; q[1] += d.line; return q; });
   c.ears = { ...c.ears, y: c.ears.y + d.earY, z: c.ears.z + d.earZ };
   return c;
@@ -75,7 +86,7 @@ export function slotsFrom(saved: Record<string, unknown> | undefined): HairSlot[
     return {
       style: typeof s.style === 'string' ? s.style : d.style,
       weight: Number.isFinite(Number(s.weight)) && s.weight !== undefined ? Number(s.weight) : d.weight,
-      settings: s.settings && typeof s.settings === 'object' ? s.settings : {},
+      settings: s.settings && typeof s.settings === 'object' ? s.settings : structuredClone(d.settings ?? {}),
       edits: Array.isArray(s.edits) ? s.edits : [],
       ...(s.scalp && typeof s.scalp === 'object' ? { scalp: s.scalp } : {}),
     };

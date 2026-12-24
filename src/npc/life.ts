@@ -15,7 +15,8 @@ import type { Quality } from '../core/quality';
 import type { RoadBed, TerrainData } from '../gen/terrainSampler';
 import type { SharedUniforms } from '../render/materials';
 import { memory } from '../stream/memory';
-import { N_CLIP, VTAB, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
+import { N_CLIP, VTAB, fetchOutfit, humanGeometry, loadHumans, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
+import { OutfitWindow } from './outfits';
 import { FlowLayer, flowCap } from './flow';
 import { Horn } from './horn';
 import { hairWeightsTo } from '../hair/library';
@@ -241,14 +242,44 @@ export class StreetLife {
     const { q, shared, renderer } = this.o;
     const t0 = performance.now();
     const root = `${this.o.dataRoot}npc/`;
-    // (the people built here, Quality.peopleBuilt, then Kobina's Sketchfab ones, Quality.peopleOwn: a draw each per level in view)
-    const variants = q.peopleBuilt, own = q.peopleOwn;
+    // (Adam's people in Quality.humanPeople slots, in place of the people built here, Quality.peopleBuilt, and Kobina's
+    // Sketchfab ones, Quality.peopleOwn: a draw each per level in view)
+    const humans = q.people > 0 ? Math.min(q.humanPeople, MAX_VARIANT) : 0;
+    const variants = humans ? 0 : q.peopleBuilt, own = humans ? 0 : q.peopleOwn;
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null, hair: StreetHair | null = null;
     // (the street's hairstyles, his hair project's cards: Quality.hairCards; without the pack the people go without them)
     const hairing = q.hairCards > 0 && q.people > 0 && variants + own > 0 ? loadStreetHair(root) : Promise.resolve(null);
     try {
       // (the windows a draw of their own where the near level is drawn and has its finish: Quality.lifeGlass, lifeGloss)
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly)) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.lifeFingers) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos, !!(this.o.game || this.o.kitOnly), q.beachRides > 0) : null, q.people > 0 && variants + own + humans > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.lifeFingers, q.barLife) : null]);
+      if (ppl && humans) {
+        // the slots, empty, and the window's first outfits coming into them (the simulation starts once they are in);
+        // the clips, the dog and the anim texture are still the people pack's
+        // (Adam's LOD 0 for the nearest few, its face presets and fabrics: Quality.humanClose, lifeFull, humanFaces,
+        // humanCloth)
+        const hs = await loadHumans(root, humans, q.lifeDetail, q.humanClose > 0 && q.lifeFull > 0, q.humanFaces > 0, q.humanCloth);
+        ppl.look.dm = hs.dm;
+        full = hs.close;
+        for (const b of Object.values(hs.meta.bodies)) this.crowns[b.skel]?.set(b.joints[13] + 0.149, b.joints[14] - 0.03);
+        ppl.lods = hs.lods;
+        ppl.cuts = hs.lods.map((l) => l.map(() => null));
+        ppl.bytes += hs.bytes;
+        this.outfits = new OutfitWindow(hs, root, ppl.look.frames, q.lifeDetail >= 2);
+        filling = this.outfits.fill(performance.now() / 1000);
+        if (veh?.quad && !this.o.kitOnly) riders = await loadRiders(root, hs.meta, veh.quad, q.lifeDetail >= 2, ppl.look.frames);
+        // the drivers: a grown man's and woman's everyday outfit, the most common of each, near and middle levels of
+        // their own, posed on their bodies' joints (src/npc/driver.ts)
+        if (veh?.driver && this.driverR > 0 && q.lifeDetail >= 2) {
+          const pickOf = (female: boolean) => hs.meta.outfits.filter((o) => !o.police && !o.beach && !o.load && hs.meta.bodies[o.body].age === 2 && hs.meta.bodies[o.body].female === female)
+            .sort((a, b) => b.weight - a.weight || a.file.localeCompare(b.file))[0];
+          const [om, of] = [pickOf(false), pickOf(true)];
+          if (om && of) {
+            const [fm, ff] = await Promise.all([fetchOutfit(root, om, true), fetchOutfit(root, of, true)]);
+            const levels = (o: typeof om, f: typeof fm) => [humanGeometry(f.near!, o.lods[0]).geom, humanGeometry(f.rest, o.lods[1]).geom];
+            drivers = { m: levels(om, fm), f: levels(of, ff), rest: { m: hs.meta.bodies[om.body].joints, f: hs.meta.bodies[of.body].joints } };
+          }
+        }
+      }
       hair = await hairing;
       this.hair = hair; this.hairRoot = root;
     } catch (e) {
@@ -408,12 +439,16 @@ export class StreetLife {
       // the drivers of the near vehicles (src/npc/driver.ts; Quality.lifeDriver): two of the people's near levels, seated;
       // a draw for each one's body and one for its hair, over the simulation's run of the vehicles that have them
       const who = [ppl.names.indexOf(DRIVERS.m), ppl.names.indexOf(DRIVERS.f)];
-      const dd = veh?.driver && this.driverR > 0 ? driverData(veh.driver, veh.cabin.seat, veh.steering, q.lifeDriverSteer, ppl?.fingerRest) : null;
-      if (veh && dd && who.every((v) => v >= 0 && ppl.lods[v][0] && ppl.lods[v][1])) {
+      // (Adam's drivers: their own outfits' levels, posed on their own bodies' joints and with no finger bones)
+      const driverOf = (sex: number, level: number): THREE.BufferGeometry | null => (drivers ? (sex ? drivers.f : drivers.m)[level] : ppl.lods[who[sex]]?.[level] ?? null);
+      const cutOf = (sex: number, level: number) => (drivers ? null : ppl.cuts[who[sex]]?.[level] ?? null);
+      const dd = veh?.driver && this.driverR > 0 && (drivers || !humans)
+        ? driverData(drivers ? { ...veh.driver, rest: drivers.rest } : veh.driver, veh.cabin.seat, veh.steering, q.lifeDriverSteer, drivers ? { m: null, f: null } : ppl?.fingerRest) : null;
+      if (veh && dd && [0, 1].every((sex) => driverOf(sex, 0) && driverOf(sex, 1))) {
         // (two levels: the people's near one within their near range, the middle one beyond, as the street's people have)
         for (const level of [0, 1]) {
-          who.forEach((v, sex) => {
-            const geo = driverGeometry(ppl.lods[v][level]!, ppl.cuts[v]?.[level] ?? null);
+          [0, 1].forEach((sex) => {
+            const geo = driverGeometry(driverOf(sex, level)!, cutOf(sex, level));
             const batch = level ? (sex ? B.drvF1 : B.drvM1) : sex ? B.drvF : B.drvM;
             add(`driver${level}${sex}`, geo.body, driverMaterial(peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look), dd, sex, veh.cabin), batch, 3);
             if (geo.cut) add(`drivercut${level}${sex}`, geo.cut, driverMaterial(peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look, true), dd, sex, veh.cabin), batch, 3);
@@ -423,7 +458,7 @@ export class StreetLife {
         this.setDrivers(this.drivers);
         // (and for the game's own vehicles: src/game/draw.ts)
         drvKit = (u, sex, cut) => {
-          const geo = driverGeometry(ppl.lods[who[sex]][0]!, ppl.cuts[who[sex]]?.[0] ?? null);
+          const geo = driverGeometry(driverOf(sex, 0)!, cutOf(sex, 0));
           const g = cut ? geo.cut : geo.body;
           return g ? { geom: g, mat: driverMaterial(peopleMaterial(u, shared, ppl.anim, 0, false, ppl.look, cut), dd, sex, veh.cabin) } : null;
         };
@@ -508,7 +543,16 @@ export class StreetLife {
       this.hawkers, q.tradeNear || q.drinks, Math.min(q.trade, q.peopleRadius), q.trade > 0 ? q.tradePeople : 0, Math.min(q.tradeClose, q.tradeNear)]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
-      seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}) };
+      seed: (Math.random() * 0xffffffff) >>> 0, ...(this.o.bridges?.length ? { bridges: this.o.bridges } : {}),
+      // (the level crossings' tables: the wheels and feet ride them, src/rail/crossings.ts)
+      ...(this.o.q.railCrossings > 0 ? { crossings: true } : {}),
+      // (the beaches' quads: beach-rides.json; none ridden without their riders)
+      ...(veh?.quad ? { rides: { model: veh.quad.m, most: riders ? q.beachRides : 0 } } : {}) };
+    // (Adam's window's first outfits in before the simulation starts, and its table from now on: src/npc/outfits.ts)
+    if (filling && this.outfits) {
+      await filling;
+      this.outfits.attach((ver, t) => worker.postMessage({ type: 'slots', ver, t } satisfies SimRequest, [t.buffer]));
+    }
     // (the street paths as edited in the editor, laid over the city's before the street fills: src/traffic/simPaths.ts)
     const paths = simPaths.initial();
     if (paths) init.paths = paths;
@@ -557,6 +601,7 @@ export class StreetLife {
     this.simSpan = Math.min(0.2, Math.max(STEP, f[H.time] - this.simT));
     this.simT = f[H.time];
     this.pending = false;
+    this.outfits?.snapshot(f, now / 1000);
     this.group.position.set(f[H.ox], 0, -f[H.oy]);
     this.group.updateMatrix();
     let drawn = 0;

@@ -41,8 +41,47 @@ export const BUILT_FIT = { m: { built: [0, 1.7485, 0.00145], style: [0.00025, 1.
 export const scalpFits = { value: [new THREE.Vector4(...BUILT_FIT.m.built, BUILT_FIT.m.scale), new THREE.Vector4(...BUILT_FIT.m.style, 0),
   new THREE.Vector4(...BUILT_FIT.f.built, BUILT_FIT.f.scale), new THREE.Vector4(...BUILT_FIT.f.style, 0)] };
 
+/** the style heads every style was grown on (the Sketchfab man's and woman's): the crown, measured as above, and the
+ *  width and depth of the skin wholly on the head bone */
+export const STYLE_HEAD = { m: { crown: BUILT_FIT.m.style, w: 0.1932, d: 0.2088 }, f: { crown: BUILT_FIT.f.style, w: 0.1818, d: 0.2066 } };
+/** skeletons the fits below are held for (people.json skeletons: the rig's, the two Sketchfab people's, Adam's) */
+export const SKEL_FITS = 16;
+/** Adam's heads (6 Dec 2026: the street's people are Adam's, src/npc/outfits.ts) wear the same styles, each body's
+ *  head (its own skeleton) put on the style head of its sex: p * s + t, each axis its own (an Adam head is deeper for
+ *  its width than the Sketchfab ones: 1.18 to 1.25 against 1.08 and 1.14), the height as the mean of the width's and the
+ *  depth's (humans/index.json `fit`: tools/npc/people/scalpfit.py, from the head measured as the heads above were).
+ *  Two a skeleton: (s, 1 where the head is Adam's), (t); the rig's and the Sketchfab people's left as they are
+ *  (BUILT_FIT; their own) */
+export const skelFits = { value: Array.from({ length: SKEL_FITS * 2 }, (_, k) => (k % 2 ? new THREE.Vector4(0, 0, 0, 0) : new THREE.Vector4(1, 1, 1, 0))) };
+/** The fitted head's shape is still its own: a buzz cut's short hairs over the top of man-1's head were four in five under
+ *  his skin, 2.6 mm at the middle and 8 mm at the most. So for each skeleton, how far out its scalp lies from the style
+ *  head's in each direction from the scalp maps' centre (index.json `dr`, scalpfit.py: an octahedral map as the scalp
+ *  maps', SCALP_SIZE square, (dr / DR_STEP + 128) a byte), a skeleton a square, one under another; the cards are moved out
+ *  or in along their direction by it (street.ts), each keeping its height over the scalp it was grown on. 64 kB */
+const DR_STEP = 0.0002;
+const drBytes = new Uint8Array(SCALP_SIZE * SCALP_SIZE * SKEL_FITS).fill(128);
+const drTex = new THREE.DataTexture(drBytes, SCALP_SIZE, SCALP_SIZE * SKEL_FITS, THREE.RedFormat, THREE.UnsignedByteType);
+drTex.magFilter = drTex.minFilter = THREE.LinearFilter;
+drTex.needsUpdate = true;
+export const skelDr = { value: drTex as THREE.Texture };
+export function setSkelFits(bodies: Record<string, { skel: number; female: boolean; fit?: number[]; dr?: string }>): void {
+  for (const b of Object.values(bodies)) {
+    if (!b.fit || b.skel <= 0 || b.skel >= SKEL_FITS) continue;
+    const [sx, sy, sz, tx, ty, tz] = b.fit;
+    skelFits.value[b.skel * 2].set(sx, sy, sz, 1);
+    skelFits.value[b.skel * 2 + 1].set(tx, ty, tz, 0);
+    if (b.dr) {
+      const raw = atob(b.dr);
+      if (raw.length !== SCALP_SIZE * SCALP_SIZE) continue;
+      const at = b.skel * SCALP_SIZE * SCALP_SIZE;
+      for (let i = 0; i < raw.length; i++) drBytes[at + i] = raw.charCodeAt(i);
+    }
+  }
+  drTex.needsUpdate = true;
+}
+
 export function scalpUniforms(): Record<string, { value: unknown }> {
-  return { uHairScalp: scalpMaps, uScalpC: scalpCentres, uScalpFit: scalpFits, uHairBase: hairColours, uHairGrey: hairGreys };
+  return { uHairScalp: scalpMaps, uScalpC: scalpCentres, uScalpFit: scalpFits, uSkelFit: skelFits, uSkelDr: skelDr, uHairBase: hairColours, uHairGrey: hairGreys };
 }
 
 /** In the people's GLSL: `hairScalp(p, style, woman)`, how much of a head's skin at its rest place p is under the
@@ -56,6 +95,25 @@ export const SCALP_GLSL = /* glsl */ `
   // a built head's rest place on the style's head, and back
   vec3 scalpFit(vec3 p, bool woman) { int k = woman ? 2 : 0; return (p - uScalpFit[k].xyz) * uScalpFit[k].w + uScalpFit[k + 1].xyz; }
   vec3 scalpUnfit(vec3 p, bool woman) { int k = woman ? 2 : 0; return (p - uScalpFit[k + 1].xyz) / uScalpFit[k].w + uScalpFit[k].xyz; }
+  // a skeleton's own head (Adam's) on the style's head, and back; whether skeleton s's head is one
+  uniform vec4 uSkelFit[${SKEL_FITS * 2}];
+  vec3 skelFit(vec3 p, int s) { return p * uSkelFit[2 * s].xyz + uSkelFit[2 * s + 1].xyz; }
+  vec3 skelUnfit(vec3 p, int s) { return (p - uSkelFit[2 * s + 1].xyz) / uSkelFit[2 * s].xyz; }
+  bool skelOwnHead(int s) { return uSkelFit[2 * s].w > 0.5; }
+  // a style's point p (on the style head) moved out or in along its direction from the centre by how far skeleton s's
+  // fitted scalp lies from the style head's there (uSkelDr), so it keeps its height over the scalp; all of it within
+  // 17 cm of the centre, none past 25 (long hair hanging well clear of the head keeps its fall)
+  uniform sampler2D uSkelDr;
+  vec3 skelOnto(vec3 p, int s, bool woman) {
+    vec3 d = p - uScalpC[woman ? 1 : 0];
+    float r = length(d);
+    vec3 n = d / max(abs(d.x) + abs(d.y) + abs(d.z), 1e-6);
+    vec2 o = n.xz;
+    if (n.y < 0.0) o = (1.0 - abs(n.zx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
+    vec2 uv = clamp(o * 0.5 + 0.5, vec2(${(0.5 / SCALP_SIZE).toFixed(6)}), vec2(${(1 - 0.5 / SCALP_SIZE).toFixed(6)}));
+    float dr = (textureLod(uSkelDr, vec2(uv.x, (uv.y + float(s)) / ${SKEL_FITS.toFixed(1)}), 0.0).r * 255.0 - 128.0) * ${DR_STEP.toFixed(4)};
+    return p + d / max(r, 1e-5) * dr * (1.0 - smoothstep(0.17, 0.25, r));
+  }
   uniform vec3 uHairBase[4];
   uniform vec4 uHairGrey;
   float hairScalp(vec3 p, float style, bool woman) {
@@ -65,7 +123,11 @@ export const SCALP_GLSL = /* glsl */ `
     if (d.y < 0.0) o = (1.0 - abs(d.zx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.z >= 0.0 ? 1.0 : -1.0);
     // (inside the style's own square: the next one's edge is not blended in)
     vec2 uv = clamp(o * 0.5 + 0.5, vec2(${(0.5 / SCALP_SIZE).toFixed(6)}), vec2(${(1 - 0.5 / SCALP_SIZE).toFixed(6)}));
-    return texture(uHairScalp, vec2(uv.x, (uv.y + floor(style + 0.5)) / ${HAIR_SLOTS.toFixed(1)})).r;
+    // (the map is the share of the skin the cards' footprints cover: on top of a buzz cut 0.5 to 0.6, which left dark
+    // skin between the hairs on Adam's heads (6 Dec 2026). Short hair hides more of the scalp than its footprint: the
+    // paint is the share uncovered taken to the power 2.5, 0.55 painted 0.86)
+    float c = texture(uHairScalp, vec2(uv.x, (uv.y + floor(style + 0.5)) / ${HAIR_SLOTS.toFixed(1)})).r;
+    return 1.0 - pow(1.0 - c, 2.5);
   }
   vec3 hairTint(float colour) {
     int k = int(clamp(colour, 0.0, 3.0) + 0.5);

@@ -64,6 +64,7 @@ import { streetPathsModule } from './streetPaths';
 import { selectionModule } from '../selection';
 import { modelsModule } from './models';
 import { loadExtensions } from '../extensions';
+import { registerAdam } from '../human/clay';
 
 let done = false;
 
@@ -92,6 +93,9 @@ export function registerAccraModules(): void {
   // (the city's own layers, each a view as the Ground is: Buildings, Roads, Street detail, Trees and plants, ...)
   registerAccra(cityLayersModule());
   registerAccra(settingsModule(lifeRow()));
+  // (Adam, Adam (adam/, moved in on 6 Dec 2026): its characters' row under Street life, its Assets section,
+  // and its window, which the toolbox's Human opens and which takes the old People window's place)
+  registerAdam();
   // (the Sketchfab people's faces, hair and clothing, under Street life: src/editor/ui/PeopleLibrary.tsx)
   registerAccra(facesModule());
   registerAccra(hairModule());

@@ -1234,6 +1234,117 @@ def pack_people() -> None:
                          # the garments it has for some to wear (a bit a switch: lowpoly.G_*, the simulation's G_*)
                          "garments": garment_switches(meshes[0])})
         print(f"  {name:11s} triangles {[l['nt'] for l in lods]}, vertices {[l['nv'] for l in lods]}", file=sys.stderr)
+    # Adam's people (moved into Clay on 6 Dec 2026; Kobina: "all NPCs and characters should
+    # now come from [Adam]", "clothing MUST be [Adam] clothing", "we need to implement streaming and optimistic
+    # windowing"): every outfit Adam's street packer made from the Wardrobe and the police's uniforms, each in files
+    # of its own (tools/npc/people/adam.py) under humans/, which the game streams a window of at a time
+    # (src/npc/outfits.ts); its body's skeleton among the clips' as the Sketchfab people's are
+    from people import adam, scalpfit
+    HOUT = PEOPLE_OUT / "humans"
+    HOUT.mkdir(parents=True, exist_ok=True)
+    for old in HOUT.glob("*.bin"):
+        old.unlink()
+    # (the levels in the game's order: near, middle, far, and close, Adam's LOD 0)
+    hbodies, houtfits, hbytes, hmax = {}, [], [0, 0, 0], [[0, 0], [0, 0], [0, 0], [0, 0]]
+
+    def put_planar(blob: bytearray, v: np.ndarray, idx: np.ndarray, face: np.ndarray, uv: np.ndarray | None) -> dict:
+        # (a level's attributes one after another as the game holds them, so a slot's outfit is copied into its buffers
+        # whole, with no work a vertex on the page: src/npc/assets.ts HUMAN_PLANES; then the 16-bit index. After the
+        # people's vertex, each vertex's face row (Adam's face presets: 0 none), and at the close level its place on
+        # its fabric (its fabric in the vertex's last byte, aRA.w))
+        assert len(v) < 65536 and len(face) == len(v) and (uv is None or len(uv) == len(v))
+        ra = np.stack([v["reg"], v["ao"], v["opt"], v["pad"]], -1).astype("u1")
+        planes = [v["p"].astype("<f4"), v["hair"].astype("<u2"), v["n"].astype("i1"), v["si"].astype("u1"), v["sw"].astype("u1"), ra, v["child"].astype("i1"), face.astype("<u2")]
+        if uv is not None:
+            planes.append(uv.astype("<f4"))
+        vb, ib = b"".join(np.ascontiguousarray(x).tobytes() for x in planes), idx.astype("<u2").tobytes()
+        assert len(vb) == len(v) * (VERTEX.itemsize + 2 + (8 if uv is not None else 0))
+        rec = {"nv": len(v), "nt": len(idx) // 3, "v": len(blob), "i": len(blob) + len(vb), **({"uv": True} if uv is not None else {})}
+        blob.extend(vb + ib)
+        blob.extend(b"\0" * (-len(blob) % 4))
+        return rec
+    for body, b in adam.bodies().items():
+        h = b["joints"]
+        skel = next((k for k, x in enumerate(skeletons) if np.allclose(x, h)), None)
+        if skel is None:
+            skeletons.append(h)
+            skel = len(skeletons) - 1
+            finger_rests.append(np.array(fingers.rest(body)))
+        hbodies[body] = {"female": b["female"], "age": b["age"], "minor": b["minor"], "skel": skel, "stride": round(lowpoly.stride_k(h), 4),
+                         "walk": walk_id["walkF" if b["female"] else "walk"], "load": None if b["minor"] else adam.LOADS.get(body),
+                         # (its rest joints, the rig's eighteen: a car's driver is posed on them, src/npc/driverPose.ts)
+                         "joints": [round(float(x), 5) for x in np.asarray(h, np.float64).reshape(-1)[: rig.NB * 3]]}
+    for rec, levels, extras in adam.outfits(VERTEX):
+        body = hbodies[rec["body"]]
+        if "fit" not in body:
+            # (its head as the street's hairstyles are fitted to it, src/hair/scalp.ts: the skin wholly on the head bone at
+            # the middle level, measured as the built and Sketchfab heads were: the crown (the middle of its width and
+            # depth, its top) and the width and depth; put on its sex's style head by that (`fit`), and how far out its
+            # scalp lies from the style head's in each direction, measured on the near level's skin and the close level's,
+            # the outer of the two (`dr`): people/scalpfit.py)
+            mv = levels[1][0]
+            on = (mv["reg"] == rig.SKIN) & (mv["si"][:, 0] == HEAD_BONE) & (mv["sw"][:, 0] == 255)
+            hp = mv["p"][on].astype(np.float64)
+            lo, hi = hp.min(0), hp.max(0)
+            head = [float((lo[0] + hi[0]) / 2), float(hi[1]), float((lo[2] + hi[2]) / 2), float(hi[0] - lo[0]), float(hi[2] - lo[2])]
+            body["fit"] = scalpfit.fit(head, body["female"])
+            nv, ni = levels[0]
+            cv, ci = levels[3]
+            body["dr"], st = scalpfit.head_dr(nv["p"], scalpfit.head_triangles(nv, ni, HEAD_BONE, rig.SKIN), body["fit"], body["female"],
+                                              also=((cv["p"], scalpfit.head_triangles(cv, ci, HEAD_BONE, rig.SKIN)),))
+            print(f"  {rec['body']}: head {', '.join(f'{x:.4f}' for x in head)}; its scalp from the style head's {st} mm", flush=True)
+        if "eyes" not in body:
+            # (its eyeballs, for the iris drawn per pixel: src/npc/eyes.ts. Adam's WHITE is the eyes' whites alone,
+            # here SCLERA)
+            body["eyes"] = scalpfit.eyes(levels[0][0], HEAD_BONE, rig.SCLERA)
+        h = adam.bodies_cache[rec["body"]]["joints"]
+        # (the phone in the right palm, on the rig's palm's side: its rest pose is the rig's; the head load on the bare
+        # crown, a civilian's)
+        frame = hand_frame(levels[0][0], h, rig.B["handR"], rig.B["forearmR"], palm_ref)
+        seat = adam.crown(levels[0][0])
+        load = None if rec["police"] else body["load"]
+        # (the files: the near level, the middle and far, the close; the close level's phone and load the near level's)
+        files, lods = [bytearray(), bytearray(), bytearray()], []
+        for k, (v, idx) in enumerate(levels):
+            lk = 0 if k == 3 else k
+            pv, pi = phones[lk]
+            pv = phone_in_palm(pv, *frame)
+            v, idx = np.concatenate([v, pv]), np.concatenate([idx.astype(np.int64), pi + len(v)])
+            if load:
+                v, idx, n = with_load(v, idx, load, lk, seat)
+                if k < 3:
+                    added.setdefault(load, [0, 0, 0])[k] = n
+            x = adam.pad_extra(extras[k], len(v))
+            v["pad"] = x["fab"]
+            lods.append(put_planar(files[(0, 1, 1, 2)[k]], v, idx, x["face"], x["uv"] if k == 3 else None))
+            hmax[k] = [max(hmax[k][0], lods[-1]["nv"]), max(hmax[k][1], lods[-1]["nt"])]
+        stem = f"{rec['body']}.{rec['kind']}"
+        (HOUT / f"{stem}.0.bin").write_bytes(files[0])
+        (HOUT / f"{stem}.bin").write_bytes(files[1])
+        (HOUT / f"{stem}.c.bin").write_bytes(files[2])
+        for k in range(3):
+            hbytes[k] += len(files[k])
+        houtfits.append({**{k: rec[k] for k in ("body", "kind", "police", "beach", "hat", "weight", "dressy", "sport", "palettes", "colours", "shoe", "lift")},
+                         "load": bool(load), "file": stem, "lods": lods})
+    # the faces (Adam's sixteen face presets, each body's own: the game's aFace is a row here) and the fabrics the
+    # close level wears (its aRA.w a layer), at two sizes (Quality.humanCloth picks one)
+    ftab, finfo = adam.face_table()
+    (HOUT / "faces.bin").write_bytes(ftab)
+    for body, (at, n) in finfo.pop("rows").items():
+        hbodies[body]["face"] = [at, n]
+    cloth = {}
+    for size in (256, 512):
+        tab, cinfo = adam.fabric_table(size)
+        (HOUT / f"fabrics.{size}.bin").write_bytes(tab)
+        cloth = {k: v for k, v in cinfo.items() if k != "size"}
+        print(f"  Adam fabrics at {size}: {cinfo['layers']} layers, {len(tab) / 1048576:.1f} MB", file=sys.stderr)
+    mtab, minfo = adam.marks_table()
+    (HOUT / "marks.bin").write_bytes(mtab)
+    (HOUT / "index.json").write_text(json.dumps({"v": 2, "bodies": hbodies, "outfits": houtfits, "max": hmax, "faces": {"file": "faces.bin", **finfo},
+                                                 "marks": {"file": "marks.bin", **minfo},
+                                                 "fabrics": {"files": {"256": "fabrics.256.bin", "512": "fabrics.512.bin"}, **cloth}}, separators=(",", ":")))
+    print(f"  Adam: {len(hbodies)} bodies, {len(houtfits)} outfits ({sum(o['police'] for o in houtfits)} police); largest levels (vertices, triangles) {hmax}; "
+          f"files {[round(b / 1048576, 1) for b in hbytes]} MB; faces {len(ftab) / 1048576:.1f} MB", file=sys.stderr)
     dog = {"lods": [put(far, *dog_vertices(src, L)) for L in meta["dog"]["lods"]], "parts": meta["dog"]["parts"], "pivots": meta["dog"]["pivots"]}
     # the clips the game plays, their rows renumbered: Mixamo's where it has one of the name, else the gait's
     nb = meta["nb"]
@@ -1288,7 +1399,7 @@ def pack_people() -> None:
     (PEOPLE_OUT / "people0.bin").write_bytes(near)
     (PEOPLE_OUT / "people00.bin").write_bytes(close)
     (PEOPLE_OUT / "people.json").write_text(json.dumps({
-        "v": 7, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
+        "v": 7, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "humans": "humans/index.json", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
         "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "loadBit": LOAD_BIT,
         # the finger bones (bones nb on, the Sketchfab people's near and close levels): their parents and each skeleton's
@@ -1302,7 +1413,8 @@ def pack_people() -> None:
         # a tunic's and a skirt's lengths, as shares of the longest (the simulation picks one a person: ped.rs)
         "lengths": lowpoly.LENGTHS, "cloth": lowpoly.cloth_info()}, separators=(",", ":")))
     print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, close level {len(close) / 1e6:.2f} MB, "
-          f"faces {(PEOPLE_OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(PEOPLE_OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
+          f"faces {(PEOPLE_OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(PEOPLE_OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}; "
+          f"Adam's outfits {hbytes[1] / 1e6:.2f} MB (middle and far), {hbytes[0] / 1e6:.2f} MB (near), in {len(houtfits)} of each", file=sys.stderr)
 
 
 if __name__ == "__main__":

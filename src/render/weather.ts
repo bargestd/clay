@@ -10,6 +10,7 @@
 // Nothing exists until a weather is set; a clear sky costs nothing.
 import * as THREE from 'three';
 import type { SharedUniforms } from './materials';
+import { setWind, wind } from '../core/wind';
 
 export interface WeatherState {
   /** rain, 0..1 (0 dry) */
@@ -18,7 +19,8 @@ export interface WeatherState {
   cover: number;
   /** harmattan dust, 0..1 */
   dust: number;
-  /** wind (m/s) and where it comes from (degrees from north) */
+  /** wind (m/s) and where it comes from (degrees from north): the one wind's (src/core/wind.ts), read and set through
+   *  these */
   wind: number; windFrom: number;
   lightning: boolean;
 }
@@ -27,7 +29,12 @@ const DUST = new THREE.Color(0.78, 0.65, 0.5).convertSRGBToLinear();
 const BOX = 70, FALL = 9;
 
 export class Weather {
-  state: WeatherState = { rain: 0, cover: 0.3, dust: 0, wind: 2, windFrom: 225, lightning: false };
+  state: WeatherState = {
+    rain: 0, cover: 0.3, dust: 0, lightning: false,
+    // (the wind is the world's one, src/core/wind.ts: a weather set sets it, and making the weather no longer changes it)
+    get wind() { return wind.speed; }, set wind(v: number) { setWind({ speed: v }); },
+    get windFrom() { return wind.from; }, set windFrom(v: number) { setWind({ from: v }); },
+  };
   /** a flash, as it happens (its thunder: src/sound/ambience.ts) */
   onFlash: (() => void) | null = null;
   private rainMesh: THREE.Mesh | null = null;

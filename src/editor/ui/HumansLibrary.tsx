@@ -28,6 +28,7 @@ import { Panel } from './panel/Panel';
 import { UndoRedo } from './HistoryMenu';
 import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from './ViewGizmo';
 import { saveAll } from '../actions';
+import { openAdam } from '../human/clay';
 import { button, buttons, check, color, custom, group, note, row, section, select, slider, sub, toggle, type Items } from './panel/items';
 import { B, BONES, CONTROL, CONTROLS, PARENT, add as vadd, sub as vsub, type V3 } from '../../npc/pose';
 import { onHeroWeights, staleWeights } from '../../npc/heroRig';
@@ -70,7 +71,10 @@ export function bodyTitle(b: { name: string; female: boolean; own: boolean }): s
 // ---- the window's state: who is shown (null: shut), and what is kept from one opening to the next
 const useOpen = create<{ body: number | null; mode: Mode | null }>(() => ({ body: null, mode: null }));
 /** the window opened on a person (`mode`: in that mode; none: the one it was last in) */
-export const openPeople = (body: number, mode?: Mode) => useOpen.setState(mode ? { body, mode } : { body });
+export const openOldPeople = (body: number, mode?: Mode) => useOpen.setState(mode ? { body, mode } : { body });
+/** (Kobina, 6 Dec 2026: Adam's window "should completely replace the editor window": every way into the People
+ *  window, the Assets cards, the main character's clothes and rig rows, opens Adam's instead) */
+export const openPeople = (_body?: number, _mode?: Mode) => openAdam();
 const close = () => useOpen.setState({ body: null, mode: null });
 const kept = { clip: 'walk', look: { ...DEFAULT_LOOK } as PersonLook, rate: 1, moving: true, lib: true, ctl: true };
 

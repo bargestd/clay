@@ -216,6 +216,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   if (modelTaxi) s.set_model_taxi(modelTaxi);
   for (const [k, c] of paletteSet) s.set_palette(k, c);
   if (wardrobeSet) s.set_wardrobe(wardrobeSet.w, wardrobeSet.men, wardrobeSet.beach);
+  if (slotSet) s.set_slots(slotSet.ver, slotSet.t);
   if (standsSet) s.set_stands(standsSet);
   if (portersSet) s.set_porters(portersSet);
   s.sound_set(soundVoices, soundReach);

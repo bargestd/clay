@@ -309,6 +309,6 @@ street car across the camera (traffic, not the lines). Alajo: deck lanes on the 
 below and beside as before. Nothing of this change shows: the heights it gives are the ones it was given.
 
 Committed with the ground session's fix in one commit: this session's files whole, its hunks of the shared ones (the
-DigiMan outfit slots in lib.rs, ped.rs, out.rs, the worker, layout.ts and life.ts, and the walls, kerbs and drains in
+Adam outfit slots in lib.rs, ped.rs, out.rs, the worker, layout.ts and life.ts, and the walls, kerbs and drains in
 worldEdits.ts, are another session's and stay uncommitted), and a sim wasm built from the commit's own Rust (no
-DigiMan slots in it; the working tree keeps the full build).
+Adam slots in it; the working tree keeps the full build).

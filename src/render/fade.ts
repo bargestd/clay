@@ -52,6 +52,10 @@ export const FADE = {
    *  fidelity should be visible from about 40 metres away at any angle, until lower fidelity starts showing". Within
    *  it, each part is filtered by what the pixels can show (the scan's mip, the line's width on the screen) */
   markings: { near: 40, far: 60, mask: 0.35 },
+  /** the street people's fabrics (Adam's scans on the close level's garments, src/npc/materials.ts): gone before the
+   *  close level gives way to the near one (13 m on High, 20 m on Ultra), so the switch shows no change; no mask (a
+   *  person walks through it, so no ring can form) */
+  cloth: { near: 7, far: 12, mask: 0 },
   /** aged concrete (src/surface/glsl.ts, Quality.concrete): the library's scan, then its mean colour with the broad
    *  patches, runs and growth over it */
   conc: { near: 90, far: 260, mask: 0.35 },

@@ -40,7 +40,7 @@ const thumb = (id: string): string => `/__hair/thumbs/hair/${id}.png`;
 /** a slot written to the record: its key taken away when it is as it came (the record holds changes only) */
 function writeSlot(k: number, s: HairSlot, step: string | null): void {
   const d = SLOT_DEFAULTS[k];
-  const plain = s.style === d.style && s.weight === d.weight && !Object.keys(s.settings).length && !s.edits.length && !s.scalp;
+  const plain = s.style === d.style && s.weight === d.weight && JSON.stringify(s.settings) === JSON.stringify(d.settings ?? {}) && !s.edits.length && !s.scalp;
   const st = useEditor.getState(), e = st.entities[HAIR];
   if (!e) return;
   if (step) st.pushHistory(step);
@@ -52,6 +52,10 @@ function writeSlot(k: number, s: HairSlot, step: string | null): void {
   } else setData(HAIR, slotKey(k), slotString(s));
 }
 
+/** a slot groomed past its style as it comes (its own settings beyond the slot's defaults, edits or a scalp) */
+const slotGroomed = (k: number, s: HairSlot): boolean =>
+  JSON.stringify(s.settings) !== JSON.stringify(SLOT_DEFAULTS[k].settings ?? {}) || s.edits.length > 0 || !!s.scalp;
+
 // ---- the cards
 /** the sixteen slots as cards (his thumbnail of each one's style), men's then women's; a click opens the window on it
  *  (or `onPick`) */
@@ -59,7 +63,7 @@ export function HairCards({ selected, onPick, open }: { selected?: number; onPic
   const rec = useEditor((s) => s.entities[HAIR]?.data);
   const slots = slotsFrom(rec);
   const card = (k: number) => {
-    const s = slots[k], groomed = Object.keys(s.settings).length > 0 || s.edits.length > 0 || !!s.scalp;
+    const s = slots[k], groomed = slotGroomed(k, s);
     return (
       <button key={k} type="button" className={`face-card ${selected === k ? 'on' : ''}`} title={`${styleName(s.style)} (the ${SLOT_ROLES[k]} slot)${groomed ? ', groomed' : ''}: click to edit`}
         onClick={() => (onPick ?? open)?.(k)}>
@@ -244,7 +248,7 @@ export function hairItems(k: number): Items {
   const s = slotNow(k), name = styleName(s.style), man = k < 8;
   const rec = record();
   const sum = [...Array(8).keys()].reduce((a, j) => a + slotNow((man ? 0 : 8) + j).weight, 0);
-  const groomed = Object.keys(s.settings).length > 0 || s.edits.length > 0 || !!s.scalp;
+  const groomed = slotGroomed(k, s);
   return [
     group('This slot', [
       section('Style', [
@@ -267,7 +271,7 @@ export function hairItems(k: number): Items {
         note(`Of the ${man ? 'men' : 'women'}, about ${Math.round((100 * s.weight) / Math.max(0.01, sum))}% wear it (where a cap or a head load allows: this slot was the ${SLOT_ROLES[k]} one, and the street still treats it so).`, { inline: true }),
       ], { key: 'common' }),
       (s.style !== SLOT_DEFAULTS[k].style || s.weight !== SLOT_DEFAULTS[k].weight || groomed) && buttons(button('Slot as it came', () => {
-        writeSlot(k, { style: SLOT_DEFAULTS[k].style, weight: SLOT_DEFAULTS[k].weight, settings: {}, edits: [] }, `Hair slot ${k + 1}: as it came`);
+        writeSlot(k, { style: SLOT_DEFAULTS[k].style, weight: SLOT_DEFAULTS[k].weight, settings: structuredClone(SLOT_DEFAULTS[k].settings ?? {}), edits: [] }, `Hair slot ${k + 1}: as it came`);
         useHairUi.setState((u) => ({ gen: u.gen + 1 }));
       })),
     ], { tone: 'plain', key: 'slot' }),

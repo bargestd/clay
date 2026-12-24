@@ -109,6 +109,52 @@ pub const VK_OWN: u16 = 256;
 /// it has a close level (drawn within Cfg.ped_close)
 pub const VK_CLOSE: u16 = 512;
 
+/// An Adam slot (src/npc/outfits.ts; Kobina, 6 Dec 2026: "all NPCs and characters should now come from [Adam]",
+/// "clothing MUST be [Adam] clothing", "streaming and optimistic windowing"): one outfit of one body, in memory and
+/// drawn while it is in the page's window. `live`: new people may be dressed in it (a slot being emptied for its next
+/// outfit is not); `age`: its body's (0 a child, 1 a teen, 2 grown, 3 older); its body's sex, walk clip, stride
+/// against the rig's and first clip row; the shoe's kind (0 trainers, 1 leather, 2 flats); `flags` SF_*; how common it
+/// is; the palettes (P_*) its top, bottom, shoes and outer take, and colours of its own in their place (a uniform's;
+/// below 0: the palette's)
+#[derive(Clone, Copy, Default)]
+pub struct Slot {
+    pub live: bool,
+    pub age: u8,
+    pub female: bool,
+    pub walk: u8,
+    pub stride: f32,
+    pub row: f32,
+    pub shoe: u8,
+    pub flags: u8,
+    pub w: f32,
+    pub pal: [u8; 4],
+    pub fixed: [i32; 4],
+    /// how far its shoes lift the wearer (m): put under them where they are drawn (out.rs), as the outfit's vertices are
+    /// not lifted (tools/npc/people/adam.py), so what is fitted to the skeleton goes up with them
+    pub lift: f32,
+}
+/// numbers a slot in set_slots' table: live, age, female, walk, stride, row, shoe, flags, weight, 4 palettes, 4 colours,
+/// the lift
+pub const SLOT_F: usize = 18;
+pub const SF_POLICE: u8 = 1;
+pub const SF_BEACH: u8 = 2;
+pub const SF_HAT: u8 = 4;
+pub const SF_LOAD: u8 = 8;
+pub const SF_DRESSY: u8 = 16;
+pub const SF_SPORT: u8 = 32;
+impl Slot {
+    pub fn from(t: &[f32]) -> Slot {
+        Slot { live: t[0] > 0.5, age: (t[1] as u8).min(3), female: t[2] > 0.5, walk: t[3] as u8, stride: t[4], row: t[5], shoe: (t[6] as u8).min(2), flags: t[7] as u8,
+            w: t[8].max(0.0), pal: [0, 1, 2, 3].map(|k| (t[9 + k].max(0.0) as usize).min(N_PAL - 1) as u8), fixed: [0, 1, 2, 3].map(|k| t[13 + k] as i32),
+            lift: t[17].clamp(0.0, 0.1) }
+    }
+    /// the variant's bits the rest of the street reads (a head load, the beach's, office or sports wear)
+    pub fn kind_bits(&self) -> u16 {
+        (if self.flags & SF_LOAD != 0 { VK_LOAD } else { 0 }) | (if self.flags & SF_BEACH != 0 { VK_BEACH } else { 0 })
+            | (if self.flags & SF_DRESSY != 0 { VK_FORMAL } else { 0 }) | (if self.flags & SF_SPORT != 0 { VK_SPORT } else { 0 })
+    }
+}
+
 // the palettes, in the order the editor's clothing library sends them (src/npc/clothing.ts PALETTES)
 pub const P_TOPS: usize = 0;
 pub const P_BOTTOMS: usize = 1;
@@ -692,6 +738,9 @@ impl Sim {
     /// A child is one of the same models drawn small, with a child's head for its body (the shader's), a child's
     /// face, cropped hair, and as often as not a school's colours.
     pub(crate) fn dress(&mut self, i: usize, seed: u32, jog: bool, who: u8) {
+        if self.hum {
+            return self.dress_human(i, seed, jog, who);
+        }
         let nv = self.cfg.n_variant;
         let h = |k: u32| hash32(seed ^ k.wrapping_mul(0x9E37_79B9));
         // (the beach's own clothes only at the beach; a body to start from, which the outfit below replaces)
@@ -859,6 +908,160 @@ impl Sim {
         p.traits[i] = if load { T_LOAD } else { 0 } | if old { T_OLD } else { 0 } | if child { T_CHILD } else { 0 } | if uniform { T_UNIFORM } else { 0 };
         // a grown person's height; a child's, from about five years old to twelve (1.05 to 1.4 m)
         p.scale[i] = if child { 0.60 + 0.20 * unit(h(18)) } else { (if female { 0.93 } else { 0.99 }) + 0.09 * unit(h(18)) };
+        p.seed[i] = seed;
+        p.dog_col[i] = pack_hex(DOGS[(h(19) >> 4) as usize % DOGS.len()]);
+    }
+
+    /// Who this is, as Adam's people are (Sim::hum): an age group and a sex, then one of the live slots of that group
+    /// by how common its outfit is (more of the office's where the vehicles outweigh the people on foot, of the beach's
+    /// at the beach, of the sports' on a run), the slot's body and outfit as they are (no child is made of a grown body:
+    /// the children and teens are bodies of their own); the colours from the palettes the outfit names, or its own (a
+    /// police uniform's); the face, skin, hair and build as everyone's. About one in eighty of the grown people out and
+    /// about is a police officer on foot where a police slot is live; nobody else wears a police slot's outfit.
+    fn dress_human(&mut self, i: usize, seed: u32, jog: bool, who: u8) {
+        let nv = self.cfg.n_variant;
+        let h = |k: u32| hash32(seed ^ k.wrapping_mul(0x9E37_79B9));
+        let woman = (h(60) % 1000) as f32 >= self.men_share * 1000.0;
+        // the age group: a child with a parent is a child (now and then a teen); out and about by day about 13 in 100
+        // are under 18, about 10 in 100 older; nobody old runs
+        let r = h(50) % 1000;
+        let want_age: u8 = if who == D_CHILD { if h(51) % 4 == 0 { 1 } else { 0 } }
+            else if (who == D_ANY || who == D_BEACH) && !jog && self.cam.night < 0.5 && r < 130 { if r < 70 { 0 } else { 1 } }
+            else if !jog && r >= 130 && r < (if who == D_TRADE { 430 } else { 230 }) { 3 } else { 2 };
+        let want_police = who == D_ANY && !jog && want_age == 2 && h(63) % 80 == 0;
+        let beach = who == D_BEACH;
+        let (ped, veh) = self.g.activity(self.cam.x, self.cam.y);
+        let office = (veh / ped.max(0.3) - 1.0).clamp(0.0, 2.0);
+        let weight = |v: usize| -> f32 {
+            let s = &self.slot[v];
+            s.w * if s.flags & SF_DRESSY != 0 { if beach || jog { 0.1 } else { 1.0 + 0.8 * office } } else { 1.0 }
+                * if s.flags & SF_BEACH != 0 { if beach { 4.0 } else { 0.0 } } else { 1.0 }
+                * if jog && s.flags & SF_SPORT != 0 { 6.0 } else { 1.0 }
+                // (a trader in any everyday outfit, those made for a load on the head first; hardly ever dressed up. Only a few
+                // outfits are in the window at a time: those for loads alone put a whole market in one skirt, 19 Dec 2026)
+                * if who != D_TRADE { 1.0 } else if s.flags & SF_DRESSY != 0 { 0.04 } else if s.flags & SF_LOAD == 0 { 0.7 } else { 1.0 }
+        };
+        let fits = |v: usize, age: u8, female: bool, police: bool| -> bool {
+            let s = &self.slot[v];
+            v < nv && s.live && s.age == age && s.female == female && (s.flags & SF_POLICE != 0) == police
+        };
+        // (the group wanted; then the grown people of that sex, then the other sex's: a slot of every group is not
+        // always in the window)
+        let tries: [(u8, bool, bool); 5] = [(want_age, woman, want_police), (want_age, woman, false), (2, woman, false), (want_age, !woman, false), (2, !woman, false)];
+        let mut variant = usize::MAX;
+        for (t, &(age, female, police)) in tries.iter().enumerate() {
+            let tot: f32 = (0..nv).filter(|&v| fits(v, age, female, police)).map(weight).sum();
+            if tot <= 0.0 {
+                continue;
+            }
+            let mut roll = unit(h(52 + t as u32)) * tot;
+            for v in (0..nv).filter(|&v| fits(v, age, female, police)) {
+                variant = v;
+                if roll < weight(v) { break; }
+                roll -= weight(v);
+            }
+            break;
+        }
+        if variant == usize::MAX {
+            // (nothing live of either sex: any live civilian slot, or the first)
+            variant = (0..nv).find(|&v| self.slot[v].live && self.slot[v].flags & SF_POLICE == 0).unwrap_or(0);
+        }
+        let s = self.slot[variant];
+        let female = s.female;
+        let child = s.age == 0;
+        let police = s.flags & SF_POLICE != 0;
+        let old = s.age == 3;
+        let pick = |pal: &[u32], k: u32| pal[(h(k) >> 4) as usize % pal.len()];
+        let dye = |c: u32, k: u32| {
+            let (r, g, b) = crate::util::hex(c);
+            let m = 0.82 + 0.3 * unit(h(k));
+            pack_rgb(r * m, g * m, b * m)
+        };
+        // a uniform's colours are the uniform's, washed a little; the rest from their palettes, dyed. (None in the wearer's
+        // own skin's colour: tight brown trousers on a deep brown skin read as no trousers at all, 22 Dec 2026)
+        let colour = |slot: usize, k: u32, skin: [f32; 3]| -> f32 {
+            if s.fixed[slot] >= 0 {
+                let (r, g, b) = crate::util::hex(s.fixed[slot] as u32);
+                let m = 0.94 + 0.1 * unit(h(k));
+                pack_rgb(r * m, g * m, b * m)
+            } else {
+                let (pal, at) = (&self.pal[s.pal[slot] as usize], (h(k) >> 4) as usize);
+                let c = (0..pal.len()).map(|n| pal[(at + n) % pal.len()]).find(|&c| !like_skin(c, skin)).unwrap_or(pal[at % pal.len()]);
+                dye(c, k + 1)
+            }
+        };
+        // (nobody out and about carries one now: hawkers and porters do, as pieces of their own: hawk.rs. Kobina, 19 Dec 2026)
+        let load = false;
+        let uniform = child && !jog && h(54) % 100 < 55;
+        // skin: as everyone's
+        let u = unit(h(30));
+        let x = if u < 0.14 { u / 0.14 * 0.6 } else if u < 0.46 { 0.6 + (u - 0.14) / 0.32 * 0.9 } else if u < 0.80 { 1.5 + (u - 0.46) / 0.34 } else if u < 0.95 { 2.5 + (u - 0.80) / 0.15 * 0.9 }
+            else { 3.4 + (u - 0.95) / 0.05 * 0.6 };
+        let (k, t) = ((x as usize).min(3), x - (x as usize).min(3) as f32);
+        let warm = 0.07 * (unit(h(32)) - 0.5);
+        let sk = [(SKIN[k][0] + (SKIN[k + 1][0] - SKIN[k][0]) * t) * (1.0 + warm), SKIN[k][1] + (SKIN[k + 1][1] - SKIN[k][1]) * t,
+            (SKIN[k][2] + (SKIN[k + 1][2] - SKIN[k][2]) * t) * (1.0 - warm)];
+        let skin = pack_rgb(sk[0], sk[1], sk[2]);
+        // hair: one of the sex's eight by how common (the men's are the buzz cut, waves, the braids and the locs:
+        // src/hair/slots.ts); under a load or a cap only those that lie flat; a schoolchild's short
+        let (weights, flat) = if female { (self.hair_w[1], FLAT_F) } else { (self.hair_w[0], FLAT_M) };
+        let cap = !load && !female && !old && s.flags & SF_HAT != 0 && h(15) % 100 < if police { 60 } else { 33 };
+        let total: u32 = (0..8).filter(|&st| !(load || cap) || flat >> st & 1 != 0).map(|st| weights[st]).sum();
+        let mut roll = h(13) % total.max(1);
+        let mut style = 1u32;
+        for st in 0..8 {
+            if (load || cap) && flat >> st & 1 == 0 {
+                continue;
+            }
+            if roll < weights[st] {
+                style = st as u32;
+                break;
+            }
+            roll -= weights[st];
+        }
+        if child {
+            let r = h(13) % 100;
+            style = if female { if r < 45 { 4 } else if r < 75 { 1 } else { 0 } } else if r < 30 { 0 } else if r < 90 { 1 } else { 2 };
+        }
+        let hair_col = if old && h(11) % 5 != 0 { 3 } else { match h(11) % 20 { 0..=13 => 0, 14..=18 => 1, _ => 2 } };
+        let mut mask = O_CLOSED;
+        if cap { mask |= O_CAP }
+        if female && !child && !police && h(16) % 100 < 55 { mask |= O_JEWEL }
+        if load { mask |= O_LOAD }
+        let shoe = if s.fixed[2] >= 0 { colour(2, 33, sk) } else if uniform { pack_hex(0x121214) } else {
+            pack_hex(pick(&self.pal[s.pal[2] as usize], 33))
+        };
+        let sole = match s.shoe { 1 => 1, 2 => 1 + h(34) % 2, _ => if h(34) % 4 == 0 { 1 } else { 0 } };
+        let wash = |c: u32, k: u32| {
+            let (r, g, b) = crate::util::hex(c);
+            let m = 0.94 + 0.1 * unit(h(k));
+            pack_rgb(r * m, g * m, b * m)
+        };
+        let top = if uniform { wash(SCHOOL_TOP, 3) } else { colour(0, 2, sk) };
+        let bot = if uniform { wash(SCHOOL_BOTTOM, 5) } else { colour(1, 4, sk) };
+        const GOODS: [u32; 10] = [0xe8862a, 0xc22a1e, 0x8aa23a, 0xe0c040, 0xc99a5c, 0x8a6a48, 0xdfe9ef, 0xd8cf9a, 0xb08050, 0x2a2826];
+        const BASINS: [u32; 8] = [0xe9e8e2, 0x8fb4d6, 0xb9bcc0, 0xa3a7ab, 0x3f8a5e, 0x2f62a8, 0xb4322a, 0xe0b838];
+        let out = if load { dye(pick(&GOODS, 21), 7) } else { colour(3, 6, sk) };
+        // (the cap the top's palette's, a uniform's beret its own; a load's basin)
+        let acc = if load { dye(pick(&BASINS, 22), 9) } else if police { colour(3, 8, sk) } else { dye(pick(&self.pal[P_TOPS], 8), 9) };
+        let p = &mut self.p;
+        p.variant[i] = variant as u8;
+        p.c_top[i] = top;
+        p.c_bot[i] = bot;
+        p.c_out[i] = out;
+        p.c_acc[i] = acc;
+        // (no print, no garments of the built people's to switch, no face of theirs: Adam's are its own)
+        p.look[i] = ((style + if female { 8 } else { 0 }) << 5 | mask << 9 | hair_col << 22) as f32;
+        p.skin[i] = skin;
+        p.shoe[i] = shoe;
+        p.look2[i] = (sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 | (female as u32) << 9) as f32;
+        // build: Adam's bodies are their own shapes; a little either way
+        let b = unit(h(37));
+        p.build[i] = if child { -0.02 + 0.04 * b } else if jog { -0.04 + 0.05 * b } else if b < 0.16 { -0.06 + 0.03 * unit(h(38)) } else if b < 0.80 { -0.03 + 0.06 * unit(h(38)) } else { 0.04 + 0.1 * unit(h(38)) };
+        p.load[i] = 0;
+        p.traits[i] = if load { T_LOAD } else { 0 } | if old { T_OLD } else { 0 } | if child { T_CHILD } else { 0 } | if uniform { T_UNIFORM } else { 0 };
+        // their heights are their bodies': a few per cent either way
+        p.scale[i] = 0.97 + 0.06 * unit(h(18));
         p.seed[i] = seed;
         p.dog_col[i] = pack_hex(DOGS[(h(19) >> 4) as usize % DOGS.len()]);
     }

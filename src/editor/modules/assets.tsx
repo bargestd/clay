@@ -68,11 +68,7 @@ function AssetsPanel() {
         <PeopleAssets />
         <Note>The street's Sketchfab people's faces, hairstyles and outfits. Click one to edit it in the people library: a change shows on everyone who wears it.</Note>
       </Section>
-      {/* (shut at first: no person is read, nor drawn, until a card is clicked) */}
-      <Section title="Full-body people" defaultOpen={false} tip="The street's people whole, walking, running, starting, stopping and turning as the game draws them">
-        <HumanCards />
-        <Note>The street's people, each as the game draws them. Click one to see them in any of their clips: Mixamo's walks, starts, stops, turns and runs, the head-load walks, the idles.</Note>
-      </Section>
+      {/* (the full-body people are Adam's since 6 Dec 2026: its section, above, opens its window) */}
       {/* (shut at first: nothing of the traffic's models is read, and no picture drawn, until it is opened) */}
       <Section title="Vehicles" defaultOpen={false} tip="Every model the traffic draws, at each level of detail, drawn as the game draws it">
         <VehicleCards />

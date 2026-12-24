@@ -157,6 +157,14 @@ pub struct Sim {
     /// how far its stride carries it against the rig's, and its skeleton's first clip row (the Sketchfab people's own)
     pub(crate) var_stride: [f32; MAX_VARIANT],
     pub(crate) var_row: [f32; MAX_VARIANT],
+    /// Adam's people (src/npc/outfits.ts; Kobina, 6 Dec 2026): the variants are slots, each one outfit of a body,
+    /// streamed in and out by the page; set_slots says what each holds. `hum`: they are in use (dress_human dresses
+    /// everyone in a live slot's outfit, ped.rs); `slot`: each slot's numbers (ped.rs Slot); `slot_ver`: the table's
+    /// version, given back in the snapshot with how many people wear each slot (out.rs H_WEAR), so the page swaps a
+    /// slot's outfit only once no one wears it
+    pub(crate) hum: bool,
+    pub(crate) slot: [ped::Slot; MAX_VARIANT],
+    pub(crate) slot_ver: f32,
     /// how common each hairstyle is, a man's eight and a woman's (ped.rs HAIR_M, HAIR_F; the editor's hair library
     /// changes them: set_hair_weights)
     pub(crate) hair_w: [[u32; 8]; 2],
@@ -342,8 +350,8 @@ impl Sim {
             k: park::Parked::new(cfg.park_cap, g.kx.len()),
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
-            rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
-            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3,
+            rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, span: STEP, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
+            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hum: false, slot: [ped::Slot::default(); MAX_VARIANT], slot_ver: 0.0, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3,
             out_w: core::array::from_fn(|o| ped::OUTFITS[o].w), men_share: ped::MEN_SHARE,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
@@ -593,6 +601,25 @@ impl Sim {
             let ws: Vec<u32> = (0..8).map(|k| (w[sex * 8 + k].max(0.0) * 10.0).round() as u32).collect();
             self.hair_w[sex] = if ws.iter().sum::<u32>() > 0 { [ws[0], ws[1], ws[2], ws[3], ws[4], ws[5], ws[6], ws[7]] }
                 else if sex == 0 { ped::HAIR_M } else { ped::HAIR_F };
+        }
+    }
+
+    /// Adam's slots from now on (src/npc/outfits.ts): `ver` the table's version (given back with the slots' wearers:
+    /// out.rs H_WEAR), then for each slot ped::SLOT_F numbers (ped.rs Slot::from). The variants become the slots: their
+    /// sex, walk, stride, skeleton and shoe are the slot's body's and outfit's. A slot not live dresses no one new; the
+    /// people in it keep it until they go.
+    pub fn set_slots(&mut self, ver: f32, t: &[f32]) {
+        self.hum = true;
+        self.slot_ver = ver;
+        for k in 0..MAX_VARIANT.min(t.len() / ped::SLOT_F) {
+            let s = ped::Slot::from(&t[k * ped::SLOT_F..(k + 1) * ped::SLOT_F]);
+            self.var_f[k] = s.female as u8;
+            self.var_walk[k] = s.walk.min(N_CLIP as u8 - 1);
+            self.var_stride[k] = s.stride.max(0.5);
+            self.var_row[k] = s.row.max(0.0);
+            self.var_shoe[k] = s.shoe;
+            self.var_kind[k] = s.kind_bits();
+            self.slot[k] = s;
         }
     }
 

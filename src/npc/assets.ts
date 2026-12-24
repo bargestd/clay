@@ -10,6 +10,8 @@ import { FINGER_W, N_SHAPE, fingerTexture, gripRows, type FingerMeta } from './f
 import { cabinData, type CabinData, type CabinJson } from './vehicleLook';
 import type { DriverJson } from './driver';
 import { memory } from '../stream/memory';
+import { setSkelFits } from '../hair/scalp';
+import { setSkelEyes } from './eyes';
 
 /** clips, in the simulation's order (wasm/accra-sim/src/ped.rs C_*, tools/npc/pack_models.py CLIPS) */
 export const N_CLIP = 40;
@@ -276,7 +278,9 @@ export interface PeopleLook {
    *  (src/npc/fingers.ts) */
   fingers?: { tex: THREE.Texture; grips: [number, number][] } | null;
   /** the pack's near and close levels have finger bones (drawn with their hand where `fingers` is null) */
-  fingerBones?: boolean }
+  fingerBones?: boolean;
+  /** Adam's people's face presets and fabrics (assets.ts loadHumans; null: none) */
+  dm?: DmLook | null }
 
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
@@ -553,6 +557,202 @@ function cutGeometry(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry | n
   return c;
 }
 
+/** Adam's people (moved into Clay on 6 Dec 2026: tools/npc/people/adam.py, pack_models.py
+ *  `humans/`): its bodies, and every outfit of them the street wears (the Wardrobe's and the police's uniforms), each in
+ *  files of its own: `<file>.0.bin` its near level, `<file>.bin` its middle and far levels. The page holds a window of
+ *  them in its slots (src/npc/outfits.ts) */
+export interface HumanBody { female: boolean; age: number; minor: boolean; skel: number; stride: number; walk: number; load: string | null;
+  /** its rest joints, the rig's eighteen (x y z): a car's driver is posed on them (src/npc/driverPose.ts) */
+  joints: number[];
+  /** its head put on its sex's style head, the street's hairstyles' (src/hair/scalp.ts setSkelFits; tools/npc/people/
+   *  scalpfit.py): p * s + t as (sx sy sz tx ty tz), and how far out its scalp lies from the style head's in each direction
+   *  (base64, an octahedral map a byte a direction) */
+  fit?: number[]; dr?: string;
+  /** its left eyeball's centre and radius (cx cy cz r), for the iris drawn per pixel (src/npc/eyes.ts) */
+  eyes?: number[] }
+export interface HumanOutfit {
+  body: string; kind: string; police: boolean; beach: boolean; hat: boolean; weight: number; dressy: boolean; sport: boolean;
+  /** the palettes (ped.rs P_*) of its top, bottom, shoes and outer, and colours of its own in their place (0xRRGGBB; -1:
+   *  the palette's) */
+  palettes: number[]; colours: number[]; shoe: number; load: boolean; file: string;
+  /** near, middle, far, close (Adam's LOD 0: `uv`, its own attribute) */
+  lods: (LodRec & { uv?: boolean })[];
+  /** how far its shoes lift the person (m): the simulation puts it under them (adam.py _stance) */
+  lift?: number;
+}
+export interface HumansJson { v: number; bodies: Record<string, HumanBody & { /** its first row in faces.bin and its rows */ face?: [number, number] }>; outfits: HumanOutfit[];
+  /** per level (near, middle, far, close), the largest's vertices and triangles */ max: number[][];
+  /** Adam's face presets, every body's (tools/npc/people/adam.py face_table): `width` x `height` texels, half
+   *  floats, `texels` a face row (each preset's move and its normal's change) */
+  faces?: { file: string; width: number; height: number; presets: number; texels: number };
+  /** the fabrics the close level wears (adam.py fabric_table): a file a size, each layer its colour (sRGB) and
+   *  roughness, then its normal's x and y; whether each is in its own colours */
+  fabrics?: { files: Record<string, string>; layers: number; fabrics: { name: string; own: boolean; title: string }[] };
+  /** the face's marks the close level draws in its skin (adam.py marks_table): RGBA bytes, `width` x `height`, over
+   *  `box` of hm08's UV (u0, v0, u1, v1): the brows' hair, how near their middle line, the lips' vermilion */
+  marks?: { file: string; box: number[]; width: number; height: number } }
+
+type Plane = readonly [string, number, number, typeof Float32Array | typeof Uint16Array | typeof Int8Array | typeof Uint8Array, boolean];
+/** a level's attributes in an Adam outfit's file, one after another (pack_models.py put_planar): name, bytes a vertex,
+ *  numbers a vertex, its array, normalised. The people's other attributes' (personGeometry); then each vertex's face row
+ *  (Adam's face presets: 0 none) */
+const HUMAN_PLANES: readonly Plane[] = [['position', 12, 3, Float32Array, false], ['aHair', 2, 1, Uint16Array, false], ['normal', 3, 3, Int8Array, true],
+  ['aSI', 4, 4, Uint8Array, false], ['aSW', 4, 4, Uint8Array, true], ['aRA', 4, 4, Uint8Array, false], ['aChild', 3, 3, Int8Array, false], ['aFace', 2, 1, Uint16Array, false]];
+/** and the close level's (Adam's LOD 0): each vertex's place on its fabric's tile (its fabric in aRA.w) */
+const CLOSE_PLANES: readonly Plane[] = [...HUMAN_PLANES, ['aUV', 8, 2, Float32Array, false]];
+
+/** A geometry with room for `nv` vertices and `nt` triangles, holding nothing yet: a slot's level, filled by
+ *  setHumanLevel. Its bytes on the GPU in `bytes`. `close`: room for the close level's own attribute too */
+function humanRoom(nv: number, nt: number, close = false): { geom: THREE.InstancedBufferGeometry; bytes: number } {
+  const g = new THREE.InstancedBufferGeometry();
+  let bytes = nt * 6;
+  for (const [name, b, items, A, norm] of close ? CLOSE_PLANES : HUMAN_PLANES) {
+    g.setAttribute(name, new THREE.BufferAttribute(new A(nv * items), items, norm).setUsage(THREE.DynamicDrawUsage));
+    bytes += nv * b;
+  }
+  const idx = new THREE.BufferAttribute(new Uint16Array(nt * 3), 1).setUsage(THREE.DynamicDrawUsage);
+  // (what is drawn is the outfit's triangles, not the room's: the index's count, which three draws to, and which every
+  // geometry sharing the index, the cast shadow's and the game's people's, sees: drawnTo)
+  drawnTo(idx, 0);
+  g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.3);
+  g.instanceCount = 0;
+  return { geom: g, bytes };
+}
+
+/** An Adam outfit's level `L` from its file `buf` into `g` (a slot's, humanRoom): each attribute's bytes copied whole,
+ *  and only they sent to the GPU on its next draw */
+export function setHumanLevel(g: THREE.BufferGeometry, buf: ArrayBuffer, L: LodRec & { uv?: boolean }): void {
+  const n = L.nv;
+  let at = L.v;
+  for (const [name, b] of L.uv ? CLOSE_PLANES : HUMAN_PLANES) {
+    const a = g.attributes[name] as THREE.BufferAttribute, arr = a.array as ArrayLike<number> & ArrayBufferView;
+    new Uint8Array(arr.buffer, arr.byteOffset, n * b).set(new Uint8Array(buf, at, n * b));
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, n * a.itemSize);
+    a.needsUpdate = true;
+    at += n * b;
+  }
+  const idx = g.index!, nt3 = (L.nt ?? 0) * 3;
+  (idx.array as Uint16Array).set(new Uint16Array(buf, L.i, nt3));
+  idx.clearUpdateRanges();
+  idx.addUpdateRange(0, nt3);
+  idx.needsUpdate = true;
+  drawnTo(idx, nt3);
+}
+
+/** an index's count, which three r186 draws to (WebGLRenderer renderBufferDirect: `Math.min(drawEnd, index.count)`). Its
+ *  types have it read-only, as it is the array's length for an attribute made whole; a slot's index has room for any
+ *  outfit and holds one. */
+function drawnTo(idx: THREE.BufferAttribute, n: number): void {
+  (idx as { count: number }).count = n;
+}
+
+/** one Adam outfit's level as a geometry of its own (the drivers': src/npc/driver.ts) */
+export function humanGeometry(buf: ArrayBuffer, L: LodRec & { uv?: boolean }): { geom: THREE.InstancedBufferGeometry; bytes: number } {
+  const r = humanRoom(L.nv, L.nt ?? 0, !!L.uv);
+  setHumanLevel(r.geom, buf, L);
+  return r;
+}
+
+export interface HumanSlots {
+  meta: HumansJson;
+  /** [slot][level]: near (null where the preset draws no near level), middle, far, and close: Adam's LOD 0 (null without
+   *  `close`); empty until the window puts an outfit in */
+  lods: (THREE.InstancedBufferGeometry | null)[][];
+  /** the nearest few are drawn as Adam's LOD 0 (Quality.humanClose, lifeFull), the others near by as the near level */
+  close: boolean;
+  /** what the people's program draws of Adam's (PeopleLook.dm) */
+  dm: DmLook;
+  bytes: number;
+}
+
+/** Adam's people's own in the people's program (src/npc/materials.ts): their face presets' table (null: each body
+ *  the face it was made with), and for the close level, Adam's LOD 0, the fabrics it wears (null: none) */
+export interface DmLook { faces: THREE.DataTexture | null; cloth: THREE.DataArrayTexture | null; clothN: THREE.DataArrayTexture | null; facePresets: number;
+  /** the brows and lips in the close level's skin (null: none), and where in hm08's UV: u0, v0, 1 / its width, 1 / its height */
+  marks: THREE.DataTexture | null; markBox: THREE.Vector4 }
+
+/** Adam's index and `slots` slots, each with room for the largest outfit at each level the preset draws (`detail`
+ *  as loadPeople's: the near level at 2 and above; `close`: Adam's LOD 0 with it, for the nearest few,
+ *  Quality.humanClose, lifeFull), and their faces' and fabrics' textures (`faces`: Quality.humanFaces; `cloth`: the fabrics'
+ *  size, Quality.humanCloth: 0 none) */
+export async function loadHumans(root: string, slots: number, detail: number, close = false, faces = false, cloth = 0): Promise<HumanSlots> {
+  const meta = await json<HumansJson>(root + 'humans/index.json');
+  setSkelFits(meta.bodies);
+  setSkelEyes(meta.bodies);
+  let bytes = 0;
+  const near = detail >= 2, lod0 = near && close && meta.max.length > 3;
+  const lods: (THREE.InstancedBufferGeometry | null)[][] = [];
+  for (let s = 0; s < slots; s++) {
+    lods.push([0, 1, 2, 3].map((k) => {
+      if ((k === 3 && !lod0) || (k === 0 && !near)) return null;
+      const m = meta.max[k], r = humanRoom(m[0], m[1], k === 3);
+      bytes += r.bytes;
+      return r.geom;
+    }));
+  }
+  const dm: DmLook = { faces: null, cloth: null, clothN: null, facePresets: 0, marks: null, markBox: new THREE.Vector4() };
+  const F = meta.faces, C = meta.fabrics, M = meta.marks, size = cloth >= 2 ? '512' : '256';
+  const [fb, cb, mb] = await Promise.all([faces && F ? bin(root + 'humans/' + F.file) : null, lod0 && cloth > 0 && C?.files[size] ? bin(root + 'humans/' + C.files[size]) : null,
+    lod0 && faces && M ? bin(root + 'humans/' + M.file) : null]);
+  if (mb && M) {
+    // (the brows and lips: in the close level's skin, which carries hm08's UV; mipmapped, so a face far off reads them
+    // as the shade they make)
+    const t = new THREE.DataTexture(new Uint8Array(mb), M.width, M.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.colorSpace = THREE.NoColorSpace;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    dm.marks = t;
+    dm.markBox.set(M.box[0], M.box[1], 1 / (M.box[2] - M.box[0]), 1 / (M.box[3] - M.box[1]));
+    bytes += Math.round(mb.byteLength * 4 / 3);
+  }
+  if (fb && F) {
+    // (a row a face vertex, 32 texels: no filtering, fetched by texel)
+    const t = new THREE.DataTexture(new Uint16Array(fb), F.width, F.height, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    dm.faces = t;
+    dm.facePresets = F.presets;
+    bytes += fb.byteLength;
+  }
+  if (cb && C) {
+    // (the colour and roughness, then the normal: a layer a fabric, mipmapped on the GPU, read through the anti-tiling
+    // sampler, src/render/antiTile.ts)
+    const n = +size, L = C.layers, cBytes = n * n * 4 * L;
+    const arr = (data: Uint8Array, format: THREE.PixelFormat, srgb: boolean) => {
+      const t = new THREE.DataArrayTexture(data, n, n, L);
+      t.format = format;
+      t.type = THREE.UnsignedByteType;
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 4;
+      t.unpackAlignment = format === THREE.RGFormat ? 2 : 4;
+      t.needsUpdate = true;
+      return t;
+    };
+    dm.cloth = arr(new Uint8Array(cb, 0, cBytes), THREE.RGBAFormat, true);
+    dm.clothN = arr(new Uint8Array(cb, cBytes, n * n * 2 * L), THREE.RGFormat, false);
+    bytes += Math.round(cb.byteLength * 4 / 3);
+  }
+  return { meta, lods, close: lod0, dm, bytes };
+}
+
+/** an outfit's files: its near level's where the preset draws it (null where not), Adam's LOD 0 (`close`; null where not),
+ *  its middle and far levels' */
+export interface OutfitFiles { near: ArrayBuffer | null; close: ArrayBuffer | null; rest: ArrayBuffer }
+export async function fetchOutfit(root: string, o: HumanOutfit, near: boolean, close = false): Promise<OutfitFiles> {
+  const [n, c, rest] = await Promise.all([near ? bin(`${root}humans/${o.file}.0.bin`) : null, near && close && o.lods[3] ? bin(`${root}humans/${o.file}.c.bin`) : null, bin(`${root}humans/${o.file}.bin`)]);
+  return { near: n, close: c, rest };
+}
+
 /** numbers per variant in PeopleModels.variants */
 export const VTAB = 6;
 
@@ -566,7 +766,8 @@ export async function loadPeople(root: string, variants: number, own: number, de
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
   const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
   // the faces where there is a level close enough to show them: the near one, or the middle one where that is the nearest
-  const [faces, forms] = art && detail >= 1 && meta.faces
+  // (none for Adam's people, the only ones where `variants` and `own` are 0: their faces are their own)
+  const [faces, forms] = art && detail >= 1 && meta.faces && variants + own > 0
     ? await Promise.all([image(root + meta.faces.file, 2), meta.faces.forms ? image(root + meta.faces.forms, 2, false) : null]) : [null, null];
   let bytes = (faces?.bytes ?? 0) + (forms?.bytes ?? 0);
   const lods: (THREE.BufferGeometry | null)[][] = [];

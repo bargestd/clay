@@ -1,5 +1,6 @@
-import { grassWindSync } from './render/grassGlsl';
 import { heroWorldWind } from './npc/hero';
+import { wind, windVelocity2 } from './core/wind';
+import { grassWindSync } from './render/grassGlsl';
 import type { ChunkMesh } from './gen/buildings';
 import * as THREE from 'three';
 import { LocalLights } from './render/lights';
@@ -1943,16 +1944,17 @@ async function main(): Promise<void> {
     shared.uGrass.value.x = sNow / 1000;            // the grass's wind (terrain, lawns, blades)
     grassWindSync();                                 // (the one wind into the grass's shaders, on a change)
     weather?.update(camera, sdt, sNow);              // rain's three uniforms, the wet, the dust on the haze, a flash
-    // the flags: the wind and the clock a frame (a south-westerly sea breeze until a weather is set); their levels
-    // chosen again when the camera has moved 4 m
-    if (flags) flags.update(camera.position, weather?.state.windFrom ?? 215, weather?.state.wind ?? 4.5, sNow / 1000);
+    // the flags: the wind (the one, src/core/wind.ts) and the clock a frame; their levels chosen again when the camera
+    // has moved 4 m
+    if (flags) flags.update(camera.position, wind.from, wind.speed, sNow / 1000);
     // (the main character's clothes: the same wind, over the ground, for src/game/draw.ts to take his speed from)
-    if (q.heroCloth > 0) { const hw = weather?.state.wind ?? 4.5, hf = (((weather?.state.windFrom ?? 215) + 180) * Math.PI) / 180; heroWorldWind.set(Math.sin(hf) * hw, -Math.cos(hf) * hw); }
+    if (q.heroCloth > 0) windVelocity2(heroWorldWind);
     // ambient sound: five times a second, who is heard and from which side (the audio thread does the rest)
     if (ambience && now - soundAt > 200) {
       soundAt = now;
       const m = camera.matrixWorld.elements, sd = (lighting?.sun ?? sky.sun).position;
-      if (weather) ambience.weather(weather.state.rain, weather.state.wind);
+      ambience.weather(weather?.state.rain ?? 0, wind.speed);
+      ambience.flies(wasteBins?.swarm(p) ?? null);
       ambience.update({ x: p.x, y: p.y, z: p.z, rx: m[0], rz: m[2] }, timeOfDayFromSun(sd.x, sd.y, sd.z, sky.night));
     }
     // buoyancy: twenty times a second, what floats is sampled on gpuocean's waves in the place worker (src/gen/place/
@@ -1976,7 +1978,7 @@ async function main(): Promise<void> {
         .then((r) => { if (r) pa.setBuoy(gen, r); }).catch(() => {}).finally(() => { buoyBusy = false; });
     } else if (!gpuSea || q.buoyHz <= 0) buoyOn.value = 0;
     // effects: the clock a frame; the wind, the night and the blocks in range every eighth frame
-    if (fx) fx.update(p, sNow, weather?.state.wind ?? 2, weather?.state.windFrom ?? 225, frameNo);
+    if (fx) fx.update(p, sNow, wind.speed, wind.from, frameNo);
     roadUniforms.uTime.value = sNow / 1000;
     updateRoadOrigin(roadUniforms, camera);
     sky.follow(camera);
@@ -2003,8 +2005,7 @@ async function main(): Promise<void> {
       L.skyCol.copy(sky.hemi.color).multiplyScalar(sky.hemi.intensity * 0.42);
       L.groundCol.copy(sky.hemi.groundColor).multiplyScalar(sky.hemi.intensity * 0.3);
       L.night = sky.night ? 1 : 0;
-      const wv = weather?.state.wind ?? 2, wf = (((weather?.state.windFrom ?? 215) + 180) * Math.PI) / 180;
-      L.wind.set(Math.sin(wf) * wv, -Math.cos(wf) * wv);
+      windVelocity2(L.wind);
       fountains.update(sdt, L);
     }
     // (a heavy sky takes the sun in: after the lighting has set it this frame)

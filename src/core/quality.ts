@@ -1731,7 +1731,7 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
       const [k, v] = kv.split(':');
       if (k && v !== undefined && k in q) {
         const cur = (q as unknown as Record<string, unknown>)[k];
-        (q as unknown as Record<string, unknown>)[k] = typeof cur === 'number' ? Number(v) : typeof cur === 'boolean' ? v === '1' || v === 'true' : v;
+        (q as unknown as Record<string, unknown>)[k] = Array.isArray(cur) ? v.split('/').map(Number) : typeof cur === 'number' ? Number(v) : typeof cur === 'boolean' ? v === '1' || v === 'true' : v;
       }
     }
   }
