@@ -63,7 +63,10 @@ import { Trade } from './render/trade';
 import { TradeLoads } from './render/tradeLoads';
 import type { FallenLeaves } from './render/leaves';
 import { TelecomMasts } from './render/masts';
-import { getParam, paramValues, setParam } from './game/params';
+import { Aerials } from './render/aerials';
+import { YardPots, yardPropsSink } from './render/yardPlants';
+import { Balconies, balconyForceOf } from './render/balconies';
+import { bindParam, getParam, paramValues, setParam } from './game/params';
 import { runLoadGraphs } from './game/graphLoad';
 import { junctionSigns } from './render/signs/roadside';
 import { LandmarkFlags } from './render/flags/landmarkFlags';
@@ -828,6 +831,14 @@ async function main(): Promise<void> {
   // the telecom masts (src/render/masts.ts; Quality.masts 0: none, nothing loaded)
   const masts = q.masts > 0 ? new TelecomMasts(scene, shared, q.masts, q.mastRelief, q.shadowRes, q.grassBlades > 0) : null;
   if (masts) masts.lights = localLights;
+  // the TV dishes and Yagis (src/render/aerials.ts; Quality.aerials 0: the props' plain dish on a few flat roofs)
+  const aerials = q.m5 && q.aerials > 0 ? new Aerials(scene, shared, q.aerials, q.kitTex) : null;
+  props.aerials = aerials;
+  // the yards' pots and the gardens' ridges (src/render/yardPlants.ts; Quality.yardPots 0: none, no records sent)
+  const yardPots = q.m5 && q.veg && q.yardPlants > 0 && q.yardPots > 0 ? new YardPots(scene, shared, renderer, q.kitTex, roadUniforms, q.yardPots) : null;
+  yardPropsSink.attach(yardPots);
+  // the balconies (src/render/balconies.ts; Quality.balconies 0: none), laid out with the building detail
+  const balconies = q.m5 && q.balconies > 0 ? new Balconies(scene, shared, q.balconies, q.balconyFine) : null;
   FACADE.uShopR.value = shopGates ? shopGateFar : 0;
   const placedPoles = new PlacedPoles(props, (x, y) => terrain.heightAt(x, y));
   // flags (Quality.flags: src/render/flags): the landmarks', the canoes' and the editor's, one asset instanced

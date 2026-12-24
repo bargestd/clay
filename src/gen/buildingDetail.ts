@@ -13,6 +13,16 @@ import type { TerrainSampler } from './terrainSampler';
 import { newPlan, planEdited, tankDecksM5 } from './buildingsM5';
 import { STAND, STAND_H, STAND_PAIR, standScale, DECK } from './stands';
 import { CLS, ST, TYP } from './typology';
+import { facadeBays, newOpenings, planOpenings, shopNumber, shopSells } from './openings';
+import { porchRoom, roomReady, yard } from './porchRoom';
+import { porchKind, porchesOn } from './porches';
+import { carportsOn, planCarport } from './carports';
+import { AerialBatch, aerialParts, aerialWalls, aerialsOn } from './aerials';
+import { binsBuilding, binsFinish, binsOn } from './wasteBins';
+import { clearWaysIn, onClearWay } from './footbridgeClear';
+
+/** the TV aerials' buildings of the chunk being made (Quality.aerials: src/gen/aerials.ts, wasm/accra-aerials) */
+const aerialBatch = new AerialBatch();
 
 /** Props ids of M5 (src/render/props.ts PROP continues after the road furniture). */
 export const BPROP = {
@@ -134,6 +144,8 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
   // secret roofs with their slab open for the tanks (roof.rs tank_deck_of): their deck's level, the tanks placed after
   // the loop in the corner the kernel cut
   const decks = new Map<number, [number, number]>();
+  const aerials = aerialsOn();
+  if (aerials) aerialBatch.reset();
   for (let i = 0; i < s.count; i++) {
     const b = s.first + i;
     if (skip?.has(b)) continue;
@@ -157,13 +169,21 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
     const wide = area > 60;
     const kern = bare?.has(b) ?? false;
     if (!kern && bp.roof.style >= ST.secret && bp.roof.tankDeck > 0) decks.set(b, [bp.yEave, seed]);
+    // ---- the TV aerials (Quality.aerials): this building to the batch, placed in Rust after the loop
+    if (aerials && !kern) {
+      const ae = edits?.get(b);
+      aerialBatch.add(ring, n0, typ, bp.ctx, bp.roof.style, bp.yEave, bp.g, bp.roof.pitch, bp.roof.maxRise, bp.roof.parapet, floors,
+        bp.roof.overhang, area, seed, aerialWalls(gp.party ? gp.party[b] : 0, gp.front ? gp.front[b] : 255), aerialParts(bp), bp.wallCls === CLS.glass,
+        ae?.aerials ?? -1, ae?.yagi === undefined ? -1 : ae.yagi ? 1 : 0, ae?.dishYaw, ae?.dishTilt);
+    }
     // ---- the yard's tanks on their stand, where the roof cannot carry them (a pitched roof, a secret one with no deck)
     if (yards && !kern && !flat && !(bp.roof.style >= ST.secret && bp.roof.tankDeck > 0) && b < yards.at.length && yards.at[b] >= 0
       && (typ === TYP.unknown || typ === TYP.compound || typ === TYP.bungalow || typ === TYP.villa) && rand01(seed, 190) < yardShare) {
       yardTanks(out, yards, yards.at[b], ox, oy, q, seed, floors, terrain, ed?.moved.get(b), ed?.shaped.has(b) ? { ring, n: n0 } : undefined);
     }
 
-    // ---- rooftop clutter on flat roofs
+    // ---- rooftop clutter on flat roofs (the TV aerials kept clear of it: from `clutter0` on)
+    const clutter0 = out.n;
     if (!kern && flat && wide && typ !== TYP.kiosk && typ !== TYP.shed && typ !== TYP.hut && typ !== TYP.carport) {
       const big = typ === TYP.tower || typ === TYP.midrise || typ === TYP.hotel || typ === TYP.hospital || typ === TYP.retail || typ === TYP.civic;
       const tankP = big ? 0.6 : typ === TYP.block || typ === TYP.mixed || typ === TYP.unfinished ? 0.55 : 0.28;
@@ -197,11 +217,13 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
         const pt = pointInside(ring, n0, seed, 78, 1.6, bb);
         if (pt) out.push(rand01(seed, 79) < 0.6 ? BPROP.solarHeater : BPROP.solarPanel, pt[0], pt[1], deck, Math.round(rand01(seed, 80) * 4) * 1.5708, 0);
       }
-      if (rand01(seed, 81) < 0.18) {
+      // (the props' plain dish where the aerials are off; with them on, the batch places every dish)
+      if (!aerials && rand01(seed, 81) < 0.18) {
         const pt = pointInside(ring, n0, seed, 82, 0.9, bb);
         if (pt) out.push(BPROP.dish, pt[0], pt[1], deck, rand01(seed, 83) * 6.28, 0);
       }
     }
+    if (aerials && !kern && out.n > clutter0) aerialBatch.avoid(out.a, clutter0, out.n);
     // rebar stumps at the corners of an unfinished top floor (the roof is the slab for the next storey)
     if (!kern && typ === TYP.unfinished) {
       const stride = Math.max(1, Math.round(n0 / 6));

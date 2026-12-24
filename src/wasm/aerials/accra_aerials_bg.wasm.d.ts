@@ -1,0 +1,34 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_aerials_free: (a: number, b: number) => void;
+export const __wbg_dishmesh_free: (a: number, b: number) => void;
+export const __wbg_modelmesh_free: (a: number, b: number) => void;
+export const aerials_count: (a: number, b: number) => number;
+export const aerials_insts_ptr: (a: number, b: number) => number;
+export const aerials_mats_ptr: (a: number, b: number) => number;
+export const aerials_new: () => number;
+export const aerials_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const aerials_set: (a: number, b: number, c: number, d: number) => number;
+export const aerials_total: (a: number) => number;
+export const dishmesh_indices: (a: number) => [number, number];
+export const dishmesh_lf: (a: number) => [number, number];
+export const dishmesh_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const dishmesh_normals: (a: number) => [number, number];
+export const dishmesh_pivots: (a: number) => [number, number];
+export const dishmesh_positions: (a: number) => [number, number];
+export const dishmesh_uvs: (a: number) => [number, number];
+export const modelmesh_aer: (a: number) => [number, number];
+export const modelmesh_colors: (a: number) => [number, number];
+export const modelmesh_indices: (a: number) => [number, number];
+export const modelmesh_kit: (a: number) => [number, number];
+export const modelmesh_kuv: (a: number) => [number, number];
+export const modelmesh_new: (a: number, b: number) => number;
+export const modelmesh_normals: (a: number) => [number, number];
+export const modelmesh_positions: (a: number) => [number, number];
+export const modelmesh_rod: (a: number) => [number, number];
+export const place: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => [number, number];
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_start: () => void;

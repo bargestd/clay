@@ -56,6 +56,11 @@ const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wa
   figure: ['wasm/accra-figure', 'src/wasm/figure', 'accra_figure'],
   crowd: ['wasm/accra-crowd', 'src/wasm/crowd', 'accra_crowd'],
   ladder: ['wasm/accra-ladder', 'src/wasm/ladder', 'accra_ladder'],
+  tops: ['wasm/accra-tops', 'src/wasm/tops', 'accra_tops'],
+  // the TV aerials: their models, where they stand (generation worker), which are drawn at which level (the page)
+  aerials: ['wasm/accra-aerials', 'src/wasm/aerials', 'accra_aerials'],
+  // the waste bins: which are drawn at which level (the page; where they stand is accra-gen bins.rs)
+  bins: ['wasm/accra-bins', 'src/wasm/bins', 'accra_bins'],
   // the selling points (stands, booths, kiosks, market goods): which are drawn at which level (the page)
   trade: ['wasm/accra-trade', 'src/wasm/trade', 'accra_trade'],
   leaves: ['wasm/accra-leaves', 'src/wasm/leaves', 'accra_leaves', 'raw'],

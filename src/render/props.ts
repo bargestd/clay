@@ -713,8 +713,8 @@ export class Props {
   setShown(part: PropPart, on: boolean): void {
     if (on) this.hidden.delete(part); else this.hidden.add(part);
     for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
-    if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); this.shelters?.setShown(on); }
-    if (part === 'building') { this.shopGates?.setShown(on); this.tanks?.setShown(on); }
+    if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); this.shelters?.setShown(on); this.ads?.setShown(on); }
+    if (part === 'building') { this.shopGates?.setShown(on); this.tanks?.setShown(on); this.ac?.setShown(on); this.carports?.setShown(on); this.aerials?.setShown(on); this.bins?.setShown(on); }
     if (part === 'poles') this.poleLines?.setCityShown(on);
   }
 

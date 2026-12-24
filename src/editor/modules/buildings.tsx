@@ -22,6 +22,9 @@ import { BuildingsPanel, applyPlaced, createPlaced, isPlaced, placedHit, placedO
 import { placedHeight } from '../../gen/placedBuildings';
 import { keepShown } from '../shown';
 import { onShape, outlineRings, shapeDouble, shapePress } from './buildingShape';
+import { openingsData, openingsEdit } from '../panels/openings';
+import { aerialsData, aerialsEdit } from '../panels/aerials';
+import { yardPlantsData, yardPlantsEdit, yardRegen } from '../panels/yardPlants';
 
 const TYP_NAMES = ['Building', 'Compound house', 'Bungalow', 'Villa', 'Block of flats', 'Shops and flats', 'Unfinished building', 'Kiosk', 'Hut',
   'Shed', 'Warehouse', 'Church', 'Mosque', 'School', 'Hospital', 'Hotel', 'Tower', 'Mid-rise', 'Shop', 'Civic building', 'Market', 'Fuel station',
