@@ -108,6 +108,7 @@ impl Mesh {
         self.col.clear();
         self.sty.clear();
         self.wall.clear();
+        self.open.clear();
         self.idx.clear();
     }
     pub fn vertex_count(&self) -> u32 {
@@ -118,7 +119,7 @@ impl Mesh {
         self.vert_w(p, uv, rgb, sty, [0; 4])
     }
     #[inline]
-    fn vert_w(&mut self, p: [f64; 3], uv: [f64; 2], rgb: [u8; 3], sty: [u8; 4], wall: [u8; 4]) -> u32 {
+    pub(crate) fn vert_w(&mut self, p: [f64; 3], uv: [f64; 2], rgb: [u8; 3], sty: [u8; 4], wall: [u8; 4]) -> u32 {
         let i = self.vertex_count();
         self.pos.extend_from_slice(&[p[0] as f32, p[1] as f32, p[2] as f32]);
         self.uv.extend_from_slice(&[uv[0] as f32, uv[1] as f32]);
@@ -400,6 +401,11 @@ impl Roofer {
             let hash = ((b.seed as u32).wrapping_mul(31).wrapping_add(e as u32 * 97 + ring_index as u32 * 13) & 255) as u8;
             let attr = [((len * 4.0).round().min(255.0)) as u8, class, hash, 0];
             let (t0, t1) = (top(p0), top(p1));
+            if ring_index == 0 && self.cuts.iter().any(|c| c.edge as usize == e) {
+                // (its loggias: the wall round the holes and the recesses behind, cuts.rs)
+                crate::cuts::wall_with_cuts(&mut self.mesh, &self.cuts, e, p0, p1, len, b.y_base, t0, t1, b.y_ground, b.wall_rgb, sty, attr);
+                continue;
+            }
             let v0 = self.mesh.vert_w([p0[0], b.y_base, -p0[1]], [0.0, b.y_base - b.y_ground], b.wall_rgb, sty, attr);
             let _v1 = self.mesh.vert_w([p0[0], t0, -p0[1]], [0.0, t0 - b.y_ground], b.wall_rgb, sty, attr);
             let _v2 = self.mesh.vert_w([p1[0], b.y_base, -p1[1]], [len, b.y_base - b.y_ground], b.wall_rgb, sty, attr);

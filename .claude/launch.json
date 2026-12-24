@@ -768,6 +768,19 @@
       "port": 5341
     },
     {
+      "name": "accra-balconies",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5335",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5335
+    },
+    {
       "name": "accra-trade",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

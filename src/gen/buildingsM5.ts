@@ -301,6 +301,10 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     const o = i * PARAMS, c = i * BYTES;
     writeInput(bp, edits?.geo ?? p, b, params, bytes, i, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b]);
     if (skip?.has(b)) params[o] = -1;
+    // (with no record for it, still planned for its loggias' cuts: src/gen/balconies.ts)
+    const rec = !!openRec && i < openRec.length / (OPEN_W * 4);
+    if (rec || (balconyCutsOn && balcHere && !parts)) planRecord(bp, edits?.geo ?? p, b, ox, oy, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b], raw?.get(b), rec ? openRec : null, i);
+    if (rec) { const sh = raw?.get(b); writeShop(openRec!, i, sh?.shopSells ?? -1, sh?.shopStock ?? -1, bp.seed); }
     if (parts) {
       // the parts' pass: their bits, the fascia's colour in the wall's place, the downpipes' feet on the lowest ground;
       // a flat or secret roof's parapet its coping and outlets (the walls' colour stays), a secret roof its hidden roof's
@@ -348,6 +352,9 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     return tiles.length ? partsOf(s, tiles, count, t0) : null;
   }
   kernel.clear();
+  kernel.set_open_tag((s.ci & 15) | ((s.cj & 15) << 4), openBase);
+  // (the loggias the balconies asked for: wasm/accra-gen cuts.rs)
+  kernel.set_cuts(new Float32Array(chunkCuts));
   kernel.add(rings, ringLen, verts, params, bytes, ox, oy, q);
   return readKernel(s, n - (skip?.size ?? 0), t0);
 }

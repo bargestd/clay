@@ -92,7 +92,7 @@ export class ViewCull {
     this.version++;
   }
 
-  /** the view as numbers, for a worker that keeps its own lists (wasm/accra-masts View): margin, camera
+  /** the view as numbers, for a worker that keeps its own lists (wasm/accra-gen balcony_select.rs View): margin, camera
    *  x, y, z, the shadow's offset x, z, sun on, near keep, shadow max, then the six planes; 33 floats from `at` */
   pack(out: Float32Array, at: number): void {
     out[at] = this.margin; out[at + 1] = this.cx; out[at + 2] = this.cy; out[at + 3] = this.cz;

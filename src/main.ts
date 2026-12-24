@@ -1916,6 +1916,12 @@ async function main(): Promise<void> {
     if (trade) { const sd = (lighting?.sun ?? sky.sun).position; trade.update(camera.position, sky.night ? 20.5 : timeOfDayFromSun(sd.x, sd.y, sd.z, false) * 24); }
     // (the telecom masts: their lists chosen again in Rust when the view changes or the camera has moved 8 m)
     masts?.update(camera, renderer);
+    // (the aerials: their lists chosen again when the chunks or the view change or the camera has moved 8 m)
+    aerials?.update(camera, renderer);
+    // (the yards' pots: refilled when the chunks or the view change or the camera has moved 8 m)
+    yardPots?.update(camera);
+    // (the balconies: their lists chosen again when the chunks or the view change or the camera has moved 8 m)
+    balconies?.update(p.x, -p.z, p.y);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, sdt);
     // the fallen leaves: the camera, the wind and the vehicles near to their worker, its lists back to the GPU

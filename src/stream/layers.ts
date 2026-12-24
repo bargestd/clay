@@ -14,6 +14,7 @@ import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMate
 import { warmPrograms, type Warm } from '../render/warm';
 import { wireGeometry } from '../render/wireMesh';
 import type { GenChunkResult } from '../workers/protocol';
+import type { BalconyParts } from '../gen/balconies';
 import type { Attached, Cell, LayerSpec } from './streaming';
 import { occlusion } from '../render/occlusion';
 
@@ -552,16 +553,23 @@ export function roofPartsLayer(material: THREE.Material, q: Quality): LayerSpec 
 
 /** M5: LOD0 building detail (rooftop clutter and facade add-ons) as instanced props; keys are offset from the road detail's. */
 const BUILDING_PROPS_KEY = 50_000_000;
-export function buildingDetailLayer(props: Props, q: Quality): LayerSpec {
+export function buildingDetailLayer(props: Props, q: Quality, balc?: { set(key: number, parts: BalconyParts | null): void } | null): LayerSpec {
+  // (the balconies, Quality.balconies: laid out in the same job, src/gen/balconyChunk.ts, drawn by src/render/balconies.ts)
+  const balcBytes = (r: GenChunkResult) => (r.balc ? r.balc.index.byteLength + r.balc.lists.reduce((a, l) => a + l.byteLength, 0) : 0);
   return {
     kind: 'bdetail', memKind: 'bdetail', bias: 0.55,
     radius: (agl) => Math.max(0, q.lod0Radius * 0.8 - agl * 2),
-    bytes: (r) => r.detail?.props.byteLength ?? 0,
-    gen: (r) => (r.detail ? { ms: r.detail.genMs, items: r.detail.props.length / 6 } : null),
+    bytes: (r) => (r.detail?.props.byteLength ?? 0) + balcBytes(r),
+    gen: (r) => (r.detail || r.balc ? { ms: (r.detail?.genMs ?? 0) + (r.balc?.genMs ?? 0), items: (r.detail?.props.length ?? 0) / 6 + (r.balc?.count ?? 0) } : null),
     attach(c, r) {
-      const d = r.detail!;
-      props.set(BUILDING_PROPS_KEY + c.key, d.props);
-      return { objects: [], bytes: d.props.byteLength, tris: 0, items: d.props.length / 6 };
+      const d = r.detail;
+      if (d) props.set(BUILDING_PROPS_KEY + c.key, d.props);
+      // (counted before the balconies' parts are handed on: they travel to their worker, src/workers/balcony.worker.ts)
+      const bytes = (d?.props.byteLength ?? 0) + balcBytes(r);
+      balc?.set(c.key, r.balc ?? null);
+      // (the yards' pots and ridges, Quality.yardPots: src/render/yardPlants.ts)
+      yardPropsSink.set(c.key, r.yardPots);
+      return { objects: [], bytes: bytes + (r.yardPots?.byteLength ?? 0), tris: 0, items: (d?.props.length ?? 0) / 6 };
     },
     detach(c: { key: number }, _a: Attached) { props.set(BUILDING_PROPS_KEY + c.key, null); },
   };

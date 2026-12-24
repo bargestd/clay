@@ -117,6 +117,10 @@ export interface GenChunkResult {
   lines?: LinesChunk | null;
   /** the collision of a 'collide' job */
   collide?: CollideChunk | null;
+  /** the balconies of a 'bdetail' job (Quality.balconies; src/gen/balconyChunk.ts) */
+  balc?: BalconyParts | null;
+  /** the yards' pots and ridges of a 'bdetail' job (Quality.yardPots; src/gen/yardPlants.ts YARD_PACKED floats a record) */
+  yardPots?: Float32Array | null;
   road: RoadBase | null;
   detail: RoadDetail | null;
   fetchMs: number;      // pack fetch + decompress + decode (0 when cached)

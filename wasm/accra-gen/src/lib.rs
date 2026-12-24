@@ -229,6 +229,11 @@ use roof::{Bld, Roofer};
 #[wasm_bindgen]
 pub struct BuildingMesher {
     roofer: Roofer,
+    /// the openings' tag (set_open_tag): the chunk's ci & 15 | cj & 15 << 4, and the index the first building takes
+    open_tag: u32,
+    open_base: u32,
+    /// the loggias of the next `add` (set_cuts): cuts.rs CUT_STRIDE floats each
+    cuts: Vec<f32>,
 }
 
 pub const PARAM_STRIDE: usize = 12;
@@ -238,7 +243,7 @@ pub const BYTE_STRIDE: usize = 12;
 impl BuildingMesher {
     #[wasm_bindgen(constructor)]
     pub fn new() -> BuildingMesher {
-        BuildingMesher { roofer: Roofer::new() }
+        BuildingMesher { roofer: Roofer::new(), open_tag: 0, open_base: 0, cuts: Vec::new() }
     }
 
     pub fn clear(&mut self) {
@@ -248,6 +253,14 @@ impl BuildingMesher {
     /// The parts pass (Quality.roofParts, roof.rs roofparts): with `on`, `add` emits each pitched roof's parts (caps,
     /// flashing, fascia, gutters, downpipes) in place of its shell. Then `params[11]` holds the parts' bits, the wall
     /// colour the fascia's and `params[6]` the lowest ground under the house (the downpipes' feet).
+    /// The loggias of the next `add`'s buildings (src/gen/balconies.ts balconyCuts): 7 floats a hole, the building's
+    /// index in the input, its outer-ring edge, u0 and u1 along the edge (m), y0 and y1 (absolute), the recess's depth.
+    /// They stay until set again (an empty array clears them); the parts pass ignores them.
+    pub fn set_cuts(&mut self, cuts: &[f32]) {
+        self.cuts.clear();
+        self.cuts.extend_from_slice(cuts);
+    }
+
     pub fn set_parts_mode(&mut self, on: bool) {
         self.roofer.parts_mode = on;
     }
@@ -259,7 +272,19 @@ impl BuildingMesher {
     #[allow(clippy::too_many_arguments)]
     pub fn add(&mut self, rings: &[u8], ring_len: &[u16], verts: &[i32], params: &[f32], bytes: &[u8], ox: f64, oy: f64, quant: f64) {
         let roofer = &mut self.roofer;
-        each_bld(rings, ring_len, verts, params, bytes, ox, oy, quant, |_, b| { roofer.add(b); });
+        roofer.straw.origin = [ox, oy];
+        let (tag, base) = (self.open_tag, self.open_base);
+        let cuts = &self.cuts;
+        each_bld(rings, ring_len, verts, params, bytes, ox, oy, quant, |i, b| {
+            let k = base + i as u32;
+            if !cuts.is_empty() {
+                cuts::cuts_of(cuts, i, &mut roofer.cuts);
+            }
+            roofer.mesh.cur_open = if k < 4096 { [255, (k & 255) as u8, ((k >> 8) as u8 & 15) | ((tag as u8 & 15) << 4), ((tag >> 4) as u8 & 15) | 128] } else { [255, 0, 0, 0] };
+            roofer.add(b);
+            roofer.cuts.clear();
+        });
+        self.roofer.mesh.cur_open = [255, 0, 0, 0];
     }
 
     /// Where each secret roof leaves its slab open for the water tanks (roof.rs Roofer::tank_deck_of), for the same

@@ -72,6 +72,7 @@ let fencesOnly = false;                    // the walls jobs build the mesh fenc
 const NO_WALLS: Promise<WallData> = Promise.resolve({ chunks: [], mat: new Uint8Array(0), h: new Uint8Array(0), typ: new Uint8Array(0), cs: new Uint8Array(0), pal: new Uint8Array(0), len: new Uint16Array(0), vert: new Uint32Array(0), verts: new Int32Array(0),
   gq: new Int16Array(0), gHead: new Uint8Array(0), gW: new Uint8Array(0), gTyp: new Uint8Array(0), gCs: new Uint8Array(0), gPal: new Uint8Array(0), quant: 0.1, bytes: 0 });
 let shopKit = false;                       // the shops' gates as records for the models (Quality.shopGates)
+let balcOn = false;                         // the balconies (Quality.balconies > 0): laid out with the building detail
 let yardShare = 0;                         // the share of pitched-roof houses with tanks in the yard (Quality.yardTanks)
 /** the yard spots of the pack tiles near (pipeline yards.py; null where a tile has none) */
 const yardPacks = new Map<string, Promise<YardData | null>>();
